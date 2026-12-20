@@ -39,9 +39,9 @@ resource loader discovers list image URLs in stylesheets and inline styles. Seri
 C markup edits match fresh frames. URL/gradient GPU frames match CPU and fresh GPU frames at 1x/1.5x/2x.
 
 Image marker browser differences are explicit: Chrome 158 uses a smaller default gradient and a fixed
-image gap instead of the draft's image-plus-space model. Tall outside markers do not increase Sprig's
+image gap instead of the draft's image-plus-space model. Tall outside markers do not increase Ruin's
 principal line height; Chrome expands it. That outside height interaction is undefined in the draft.
-See [the image oracle and exact geometry](../crates/sprig-document/src/tests/data/list-images-browser.md).
+See [the image oracle and exact geometry](../crates/ruin-document/src/tests/data/list-images-browser.md).
 Inside image markers participate in ordinary line height. No special rasterization path is introduced.
 
 Markers retain animation/transition timing, important priority and explicit text-inheritance boundaries.
@@ -49,7 +49,7 @@ The supported text paint families animate on both inside and outside markers: co
 text stroke color and discrete text stroke width. Box-only animation properties (opacity, transform,
 backgrounds, borders, box shadows and filters) do not apply to the marker. Pause/resume preserves its clock;
 number changes preserve its generated identity; removing it cancels its animation. Rust and C animation
-events name the originating list item and ::marker. Layout/font/content animation remains outside Sprig's
+events name the originating list item and ::marker. Layout/font/content animation remains outside Ruin's
 current animation subset, as on ordinary elements. Tests compare sampled animated pixels to independent
 static values, check explicit markers under animated ancestors, and cover CPU/GPU retained-frame parity.
 
@@ -58,17 +58,17 @@ Generated ::before and ::after boxes with display:list-item now have their own m
 from their generated parent, while attr() reads the authored origin. Numbering and quotation tokens share
 the sparse context program, including reversed discovery and containment. Nested marker resource edits,
 removal, hit testing and animation use the normal generated-node paths. Rust animation events identify
-BeforeMarker/AfterMarker; C exposes SPRIG_PSEUDO_BEFORE_MARKER and SPRIG_PSEUDO_AFTER_MARKER.
+BeforeMarker/AfterMarker; C exposes RUIN_PSEUDO_BEFORE_MARKER and RUIN_PSEUDO_AFTER_MARKER.
 Geometry matches the captured Chrome fixture. Counter values follow the draft's tree-order increments;
 Chrome 158 gives different values for generated list items and their nested markers. See the
-[nested marker oracle](../crates/sprig-document/src/tests/data/nested-lists-browser.md).
+[nested marker oracle](../crates/ruin-document/src/tests/data/nested-lists-browser.md).
 
 Further list integration still needs completion and verification before merging. The
 local compatibility inventory records the implemented subset and differences. Mixed-size text intersecting
 float bands now uses the candidate line's complete metrics. Inline objects receive the same float exclusions
 for measurement, placement and baselines; live edits match fresh documents. Seven captured browser cases
 cover mixed fonts, short line heights, vertical alignment and inline blocks on both float sides; see the
-[float metrics oracle](../crates/sprig-document/src/tests/data/float-metrics-browser.md).
+[float metrics oracle](../crates/ruin-document/src/tests/data/float-metrics-browser.md).
 The preserved whitespace changes are integrated in this worktree: runs carry both space policy and
 line metrics through worker layout, intrinsic measurement and cache identity. Main remains untouched.
 A reproducible published Glyphux dependency remains the release gate; the current path override is local test scaffolding.

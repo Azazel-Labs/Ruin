@@ -7,7 +7,7 @@
 //! transition between two turns goes the way the ring went. While the pointer holds it the `spinning` class turns
 //! the transition off, so the ring keeps up with the pointer.
 
-use sprig::{Document, EventCursor, EventKind, NodeId, User};
+use ruin::{Document, EventCursor, EventKind, NodeId, User};
 
 /// Degrees between neighboring cards: eight round the ring.
 const STEP: f32 = 45.0;

@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace SprigLumina
+namespace RuinLumina
 {
     struct PaintArgs
     {
@@ -24,14 +24,14 @@ namespace SprigLumina
                 std::uint64_t(Layer) | (std::uint64_t(MaskLayer) << 32)};
         }
     };
-    static_assert(sizeof(PaintArgs) == 80, "PaintArgs matches SprigPaint.slang");
+    static_assert(sizeof(PaintArgs) == 80, "PaintArgs matches RuinPaint.slang");
 
     struct EffectArgs
     {
         std::uint64_t Instances = 0, Globals = 0;
         auto Key() const { return std::array<std::uint64_t, 2>{Instances, Globals}; }
     };
-    static_assert(sizeof(EffectArgs) == 16, "EffectArgs matches SprigFx.slang");
+    static_assert(sizeof(EffectArgs) == 16, "EffectArgs matches RuinFx.slang");
 
     struct RootStats
     {

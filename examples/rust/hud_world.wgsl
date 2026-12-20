@@ -3,7 +3,7 @@
 // its turning rings, its pulsing core and the eye), the embers in the air and the darkened edges. hud_world.rs has the same math for the CPU, line for line: keep
 // the two in step.
 //
-// Colors are premultiplied, in sRGB as Sprig blends them. Lengths are CSS pixels of the canvas, `q` a pixel
+// Colors are premultiplied, in sRGB as Ruin blends them. Lengths are CSS pixels of the canvas, `q` a pixel
 // center's place in it.
 
 struct World {

@@ -24,10 +24,10 @@ as incremental edits. Hiding an ancestor cancels its descendants' transitions. N
 transition from an old hidden style; `@starting-style` is not implemented. A removed target's cancellation keeps
 its stale generational ID; check that a node still exists before inspecting it. Generated targets identify
 their authored owner and exact pseudo-element, including nested markers. Registered effect parameters use
-their custom-property names, such as `--glow-strength`; this typed effect behavior is a Sprig extension.
+their custom-property names, such as `--glow-strength`; this typed effect behavior is a Ruin extension.
 
-The C API exposes `SprigTransitionEvent`, `sprig_document_transition_event_count` and
-`sprig_document_transition_event`. Enable the existing document event log first. The property string is UTF-8
+The C API exposes `RuinTransitionEvent`, `ruin_document_transition_event_count` and
+`ruin_document_transition_event`. Enable the existing document event log first. The property string is UTF-8
 and NUL-terminated, borrowed until the next call on that document; copy it to retain it. Seconds are independent
 of pixel scale. The shared inspector's event history includes these notifications without enabling the
 application log.
@@ -73,5 +73,5 @@ fresh frames for solid, dashed, dotted and double borders at two scales, includi
 48 longhand notifications. Tests compare the events and render static reference frames from every sampled
 set, including overlapping corners. Separate tests cover one-corner reversal, a static corner changing while
 another animates, C/inspector reports and independent percentage keyframes across inline fragment resizing.
-Sprig still draws circular corners with width-relative percentages; elliptical CSS radii remain outside this
+Ruin still draws circular corners with width-relative percentages; elliptical CSS radii remain outside this
 coverage. See the geometry limits in [Animation](design.md#animation).

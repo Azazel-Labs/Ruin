@@ -1,7 +1,7 @@
 """Writes examples/starfold.json, the Lottie emblem of examples/title-screen.html: a ringed planet turning under a
 slow fan of light, a comet running round its ring, moons on their orbits, twinkling stars and drifting sparks, and
 the game's name as a text layer set in the page's own font. Every motion loops in the same eight seconds, so it
-plays on with `loop`. It shows off what Sprig's player draws: gradients with alpha stops, layer masks, trim paths
+plays on with `loop`. It shows off what Ruin's player draws: gradients with alpha stops, layer masks, trim paths
 with an offset, a repeater, star shapes, parenting, text layers with a stroke, the drop shadow and blur effects,
 and the `loopOut` and `wiggle` expressions.
 

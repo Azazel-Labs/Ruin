@@ -51,41 +51,41 @@ jobs:
         run: python3 scripts/update-quotes.py --check
       - name: Check immutable Lumina draw roots without the engine
         run: |
-          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/draw_roots.cpp -o "$RUNNER_TEMP/sprig-draw-roots"
-          "$RUNNER_TEMP/sprig-draw-roots"
-          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/sprig-image-selectors"
-          "$RUNNER_TEMP/sprig-image-selectors"
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/draw_roots.cpp -o "$RUNNER_TEMP/ruin-draw-roots"
+          "$RUNNER_TEMP/ruin-draw-roots"
+          c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/ruin-image-selectors"
+          "$RUNNER_TEMP/ruin-image-selectors"
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Build the viewer without its development inspector
         run: |
-          cargo check -p sprig-cli --no-default-features --locked
-          cargo tree -p sprig-cli --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/sprig-cli-shipping.txt"
-          if grep -E 'sprig-reflector v|sprig-document feature "(event-trace|inspect)"|sprig-style feature "inspect"' "$RUNNER_TEMP/sprig-cli-shipping.txt"; then
+          cargo check -p ruin-cli --no-default-features --locked
+          cargo tree -p ruin-cli --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-cli-shipping.txt"
+          if grep -E 'ruin-reflector v|ruin-document feature "(event-trace|inspect)"|ruin-style feature "inspect"' "$RUNNER_TEMP/ruin-cli-shipping.txt"; then
             echo 'Shipping viewer unexpectedly includes the inspector or event tracing'
             exit 1
           fi
       - name: Check native software builds without GPU dependencies
         run: |
-          cargo clippy -p sprig-host --no-default-features --features inspector --all-targets --locked -- -D warnings
+          cargo clippy -p ruin-host --no-default-features --features inspector --all-targets --locked -- -D warnings
           for features in window-software window-software,inspector; do
-            cargo check -p sprig-ui --no-default-features --features "$features" --locked
-            cargo tree -p sprig-ui --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/sprig-software.txt"
-            if grep -E '(sprig-wgpu|wgpu|wgpu-core|wgpu-hal|naga) v' "$RUNNER_TEMP/sprig-software.txt"; then
+            cargo check -p ruin-ui --no-default-features --features "$features" --locked
+            cargo tree -p ruin-ui --no-default-features --features "$features" --edges normal --locked > "$RUNNER_TEMP/ruin-software.txt"
+            if grep -E '(ruin-wgpu|wgpu|wgpu-core|wgpu-hal|naga) v' "$RUNNER_TEMP/ruin-software.txt"; then
               echo 'Native software window unexpectedly includes a GPU API or shader compiler'
               exit 1
             fi
           done
       - name: Check the optional C inspector and shipping dependency graph
         run: |
-          cargo clippy -p sprig-capi --features inspector,browser --all-targets --locked -- -D warnings
-          cargo test -p sprig-capi --features inspector,browser --locked
-          cargo tree -p sprig-capi --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/sprig-capi-shipping.txt"
-          if grep -E 'sprig-(reflector|widgets) v|sprig-document feature "(event-trace|inspect)"|sprig-style feature "inspect"' "$RUNNER_TEMP/sprig-capi-shipping.txt"; then
+          cargo clippy -p ruin-capi --features inspector,browser --all-targets --locked -- -D warnings
+          cargo test -p ruin-capi --features inspector,browser --locked
+          cargo tree -p ruin-capi --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-capi-shipping.txt"
+          if grep -E 'ruin-(reflector|widgets) v|ruin-document feature "(event-trace|inspect)"|ruin-style feature "inspect"' "$RUNNER_TEMP/ruin-capi-shipping.txt"; then
             echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'
             exit 1
           fi
-          cargo tree --manifest-path examples/godot/Cargo.toml --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/sprig-godot-shipping.txt"
-          if grep -E 'sprig-(reflector|widgets) v|sprig-document feature "(event-trace|inspect)"|sprig-style feature "inspect"' "$RUNNER_TEMP/sprig-godot-shipping.txt"; then
+          cargo tree --manifest-path examples/godot/Cargo.toml --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-godot-shipping.txt"
+          if grep -E 'ruin-(reflector|widgets) v|ruin-document feature "(event-trace|inspect)"|ruin-style feature "inspect"' "$RUNNER_TEMP/ruin-godot-shipping.txt"; then
             echo 'Shipping Godot extension unexpectedly includes inspector widgets or event tracing'
             exit 1
           fi
@@ -104,11 +104,11 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - run: cargo run --release --locked -p sprig-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
+      - run: cargo run --release --locked -p ruin-conform -- --report "$RUNNER_TEMP/conform" --summary "$GITHUB_STEP_SUMMARY"
       - name: Check compatibility inventory and report
         run: |
           node --test conform/compatibility/view.test.cjs
-          SPRIG_CONFORM_REPORT="$RUNNER_TEMP/conform" node --test conform/compatibility/report.test.cjs
+          RUIN_CONFORM_REPORT="$RUNNER_TEMP/conform" node --test conform/compatibility/report.test.cjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -116,8 +116,8 @@ jobs:
           path: ${{ runner.temp }}/conform
 
   # Draws the Lottie suite in conform/lottie with the pinned ThorVG, checks its drawings still match the committed
-  # references, and compares Sprig's with them. The table goes in the summary; the report keeps each case's
-  # reference, Sprig's drawing and where they differ. `cargo test` already fails on a lost case.
+  # references, and compares Ruin's with them. The table goes in the summary; the report keeps each case's
+  # reference, Ruin's drawing and where they differ. `cargo test` already fails on a lost case.
   lottie:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -131,20 +131,20 @@ jobs:
         run: |
           command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
           meson setup "$RUNNER_TEMP/thorvg-lottie" conform/lottie/thorvg
-          meson compile -C "$RUNNER_TEMP/thorvg-lottie" sprig-thorvg-lottie
+          meson compile -C "$RUNNER_TEMP/thorvg-lottie" ruin-thorvg-lottie
       - name: Draw the cases with ThorVG
         run: |
-          "$RUNNER_TEMP/thorvg-lottie/sprig-thorvg-lottie" conform/lottie "$RUNNER_TEMP/thorvg-drawn" \
-            --font Inter=crates/sprig-text/fonts/InterVariable.ttf
+          "$RUNNER_TEMP/thorvg-lottie/ruin-thorvg-lottie" conform/lottie "$RUNNER_TEMP/thorvg-drawn" \
+            --font Inter=crates/ruin-text/fonts/InterVariable.ttf
       - run: >-
-          cargo run --release --locked -p sprig-conform -- --lottie --references "$RUNNER_TEMP/thorvg-drawn"
+          cargo run --release --locked -p ruin-conform -- --lottie --references "$RUNNER_TEMP/thorvg-drawn"
           --report "$RUNNER_TEMP/lottie" --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lottie-report
           path: ${{ runner.temp }}/lottie
-  # The smoke test (sprig-wgpu's tests/smoke.rs): one dense page with a tile for each feature, hovered, clicked,
+  # The smoke test (ruin-wgpu's tests/smoke.rs): one dense page with a tile for each feature, hovered, clicked,
   # typed into and scrolled, checked tile by tile and drawn on the CPU and the GPU (lavapipe), which must match; an
   # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
   # minutes rather than the whole suite's twenty: that runs nightly (nightly.yml) on Linux and Windows.
@@ -161,7 +161,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
-      - run: cargo test -p sprig-wgpu --test smoke --locked -- --test-threads=1
+      - run: cargo test -p ruin-wgpu --test smoke --locked -- --test-threads=1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -171,8 +171,8 @@ jobs:
             target/tmp/parity
           if-no-files-found: ignore
 
-  # The C API: the committed sprig.h must be what sprig-capi-gen writes, it must compile as C99 and C++, and the C
-  # example, linked against the static library, must draw every frame as Sprig's CPU renderer does.
+  # The C API: the committed ruin.h must be what ruin-capi-gen writes, it must compile as C99 and C++, and the C
+  # example, linked against the static library, must draw every frame as Ruin's CPU renderer does.
   c-api:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -182,15 +182,15 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Check that include/sprig.h is current
-        run: cargo run --locked -p sprig-capi-gen -- --check
-      - run: cargo build --release --locked -p sprig-capi
+      - name: Check that include/ruin.h is current
+        run: cargo run --locked -p ruin-capi-gen -- --check
+      - run: cargo build --release --locked -p ruin-capi
       - name: Compile the header as C++
         run: |
-          echo '#include "sprig.h"' | g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/sprig-capi/include -
+          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
           # With the experimental browser declared too, as C and C++.
-          echo '#include "sprig.h"' | g++ -x c++ -std=c++11 -DSPRIG_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/sprig-capi/include -
-          echo '#include "sprig.h"' | gcc -x c -std=c99 -DSPRIG_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/sprig-capi/include -
+          echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
+          echo '#include "ruin.h"' | gcc -x c -std=c99 -DRUIN_FEATURE_BROWSER -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
       - name: Build and run C99 and C23 examples with gcc and clang
         run: |
           for cc in gcc clang; do
@@ -201,52 +201,52 @@ jobs:
                 test "$standard" = c23
                 flag=-std=c2x
               fi
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/main.c -Icrates/sprig-capi/include \
-                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-c-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/main.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-c-$cc"
               mkdir -p "$RUNNER_TEMP/frames-$cc"
-              "$RUNNER_TEMP/sprig-c-$cc" "$RUNNER_TEMP/frames-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/immediate.c -Icrates/sprig-capi/include \
-                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-im-$cc"
-              "$RUNNER_TEMP/sprig-im-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/effects.c -Icrates/sprig-capi/include \
-                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-fx-$cc"
-              "$RUNNER_TEMP/sprig-fx-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/localization.c -Icrates/sprig-capi/include \
-                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-i18n-$cc"
-              "$RUNNER_TEMP/sprig-i18n-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/classes.c -Icrates/sprig-capi/include \
-                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-classes-$cc"
-              "$RUNNER_TEMP/sprig-classes-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/jobs.c -Icrates/sprig-capi/include \
-                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-jobs-$cc"
-              "$RUNNER_TEMP/sprig-jobs-$cc"
-              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/frames.c -Icrates/sprig-capi/include \
-                target/release/libsprig_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/sprig-frames-$cc"
-              "$RUNNER_TEMP/sprig-frames-$cc"
+              "$RUNNER_TEMP/ruin-c-$cc" "$RUNNER_TEMP/frames-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/immediate.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-im-$cc"
+              "$RUNNER_TEMP/ruin-im-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/effects.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-fx-$cc"
+              "$RUNNER_TEMP/ruin-fx-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/localization.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-i18n-$cc"
+              "$RUNNER_TEMP/ruin-i18n-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/classes.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-classes-$cc"
+              "$RUNNER_TEMP/ruin-classes-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/jobs.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-jobs-$cc"
+              "$RUNNER_TEMP/ruin-jobs-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/frames.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-frames-$cc"
+              "$RUNNER_TEMP/ruin-frames-$cc"
             done
           done
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/immediate.c -Icrates/sprig-capi/include
+            examples/c/immediate.c -Icrates/ruin-capi/include
           # C++20's std::source_location as a widget's site.
-          printf '#include "sprig.h"\nSprigSite here(void) { return sprig_site(); }\n' \
-            | g++ -x c++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/sprig-capi/include -
+          printf '#include "ruin.h"\nRuinSite here(void) { return ruin_site(); }\n' \
+            | g++ -x c++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/effects.c -Icrates/sprig-capi/include
+            examples/c/effects.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/localization.c -Icrates/sprig-capi/include
+            examples/c/localization.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/classes.c -Icrates/sprig-capi/include
+            examples/c/classes.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/jobs.c -Icrates/sprig-capi/include
+            examples/c/jobs.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
-            examples/c/frames.c -Icrates/sprig-capi/include
+            examples/c/frames.c -Icrates/ruin-capi/include
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: c-example-frames
           path: ${{ runner.temp }}/frames-gcc
 
-  # The HLSL shaders sprig-capi-gen writes (sprig-capi's tests check they're what the WGSL makes) must compile with
+  # The HLSL shaders ruin-capi-gen writes (ruin-capi's tests check they're what the WGSL makes) must compile with
   # their bindings, warnings as errors, as HLSL 2021 and 2018: dxc from the Windows SDK, so nothing to install.
   hlsl:
     runs-on: windows-latest

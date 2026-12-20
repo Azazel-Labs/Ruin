@@ -1,6 +1,6 @@
-extends SprigView
-## The game's side of the demo page: Sprig reports the buttons pressed by id, and the game writes back.
-## (No _ready or _process here: a script's would replace SprigView's own.)
+extends RuinView
+## The game's side of the demo page: Ruin reports the buttons pressed by id, and the game writes back.
+## (No _ready or _process here: a script's would replace RuinView's own.)
 
 var presses := 0
 

@@ -1,5 +1,5 @@
-// Gameplay on the page's own thread, as a game's would be: it keeps the score and the health and tells Sprig what
-// changed with edits (each a small message), never touching the drawing, which Sprig makes in its own worker.
+// Gameplay on the page's own thread, as a game's would be: it keeps the score and the health and tells Ruin what
+// changed with edits (each a small message), never touching the drawing, which Ruin makes in its own worker.
 // `ui` sends the edits: setText, setClass, toggleClass, setStyle, insert (a promise of a handle for what it made)
 // and remove, each for `#id` or a handle; every(ms, f) runs f while the sample's shown; onActivate(id, f) runs f
 // when the element with that id is clicked.
@@ -22,7 +22,7 @@ ui.every(700, async () => {
   ui.setText("#score", String(score));
   ui.toggleClass("#score", "flash");
   showHealth();
-  // The same markup each time: Sprig parses it once and copies it after that. The handle names the copy.
+  // The same markup each time: Ruin parses it once and copies it after that. The handle names the copy.
   const entry = await ui.insert("#log", "<li>…</li>");
   ui.setText(entry, `${foe} takes ${hit}`);
   log.push(entry);

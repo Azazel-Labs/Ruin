@@ -36,9 +36,9 @@ These behaviors follow [CSS quotation rules](https://www.w3.org/TR/css-content-3
 ## Automatic marks and language
 
 The initial value is `auto`. For a pseudo-element it uses its originating element's inherited `lang`.
-Sprig canonicalizes that BCP 47 tag with its pinned IANA registry, looks for an exact CLDR locale, and drops
+Ruin canonicalizes that BCP 47 tag with its pinned IANA registry, looks for an exact CLDR locale, and drops
 trailing subtags until it finds a match. Unknown or explicitly empty language uses English. This is a
-specified Sprig fallback policy, not full CLDR locale negotiation or likely-subtag maximization.
+specified Ruin fallback policy, not full CLDR locale negotiation or likely-subtag maximization.
 
 The pinned CLDR 48.0.0 snapshot supplies 766 locale entries in 26 distinct quotation systems. Each has an
 outer and inner pair; deeper levels repeat the inner pair. English and British English in this snapshot

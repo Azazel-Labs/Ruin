@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turns one same-machine comparison (compare.sh's output) into a batch record: every ref measured in one job on
-one machine, each with its numbers and, for Sprig's libraries, its time relative to the batch's anchor round by
+one machine, each with its numbers and, for Ruin's libraries, its time relative to the batch's anchor round by
 round. Relative times are what's comparable between batches: two batches on different machines that share an
 anchor (a release tag) can be laid side by side.
 

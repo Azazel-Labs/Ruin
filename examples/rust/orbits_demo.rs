@@ -2,7 +2,7 @@
 //! (`Document::scene3d_mut`), built once with `scene!`: the planet and its moons as lit spheres, each moon a group holding its
 //! sphere and its name, and the lines: the planet's grid, its rings and the moons' orbits. Each frame the app only
 //! moves what moves: each moon's group along its orbit, and the group of meridians round the planet's axis; it
-//! draws nothing itself. Where a line passes behind a solid, Sprig draws it faded (`hidden-line-opacity`), so the
+//! draws nothing itself. Where a line passes behind a solid, Ruin draws it faded (`hidden-line-opacity`), so the
 //! grid's far side shows through the planet and an orbit shows where it goes behind it. The buttons fade those
 //! parts, leave them out or draw them whole.
 //!
@@ -12,10 +12,10 @@
 //! pointer is outlined by its group's `hover:` values, and the picked one by overrides (`Scene::set_override`),
 //! over the moons' own looks.
 
-use sprig::view3d::scene::{Scene, SceneNode, Style, Transform};
-use sprig::view3d::{Camera, Color, Px, Vec3, World};
-use sprig::widgets::scene;
-use sprig::{Document, EventCursor, EventKind, NodeId, SceneEvent, User};
+use ruin::view3d::scene::{Scene, SceneNode, Style, Transform};
+use ruin::view3d::{Camera, Color, Px, Vec3, World};
+use ruin::widgets::scene;
+use ruin::{Document, EventCursor, EventKind, NodeId, SceneEvent, User};
 
 /// Degrees the view turns per pixel dragged, and a second on its own while it isn't held.
 pub const DRAG_TURN: f32 = 0.35;

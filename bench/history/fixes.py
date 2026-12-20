@@ -43,12 +43,12 @@ def write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-# Immediate mode (sprig-ui's `im` feature) arrived in 0.39.
+# Immediate mode (ruin-ui's `im` feature) arrived in 0.39.
 BENCH_IM = re.compile(r', features = \["im"\]')
 
 
 def no_im_needed(sources: Path, _harness: Path | None) -> bool:
-    manifest = read(sources / "crates/sprig-ui/Cargo.toml")
+    manifest = read(sources / "crates/ruin-ui/Cargo.toml")
     return not re.search(r"^im = \[", manifest, re.M) and bool(BENCH_IM.search(read(sources / "bench/Cargo.toml")))
 
 
@@ -83,14 +83,14 @@ def glyphux_apply(sources: Path, harness: Path | None) -> None:
 FIXES = [
     Fix(
         "no-im-feature",
-        "Built without sprig-ui's `im` feature, which arrived with immediate mode (0.39): Sprig im is unavailable.",
+        "Built without ruin-ui's `im` feature, which arrived with immediate mode (0.39): Ruin im is unavailable.",
         no_im_needed,
         no_im_apply,
     ),
     Fix(
         "glyphux-raised",
         "Built with the harness's Glyphux: the sources name a Glyphux that wasn't published when they landed. The "
-        "text engine isn't Sprig's own, so its numbers may move with it.",
+        "text engine isn't Ruin's own, so its numbers may move with it.",
         glyphux_needed,
         glyphux_apply,
         retry=True,

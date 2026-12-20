@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every comparison the cloud bench runs, on this machine's GPU: for its owner to see what Sprig does on their own
+"""Every comparison the cloud bench runs, on this machine's GPU: for its owner to see what Ruin does on their own
 hardware. Run it when the machine is otherwise idle (close games, browsers, builds); background work skews it.
 
     python bench/local.py            # build everything, time everything (several minutes)
@@ -7,8 +7,8 @@ hardware. Run it when the machine is otherwise idle (close games, browsers, buil
 
 It runs, in order, each into bench/results/<time>/ (kept out of git):
 
-- prepare: Sprig, Dear ImGui and egui building the same scenes, CPU time per frame including the GPU upload
-- gpu-1x, gpu-2x: completed frames on the GPU adapter: Sprig's GPU renderer, its CPU renderer, egui and ImGui
+- prepare: Ruin, Dear ImGui and egui building the same scenes, CPU time per frame including the GPU upload
+- gpu-1x, gpu-2x: completed frames on the GPU adapter: Ruin's GPU renderer, its CPU renderer, egui and ImGui
   through their wgpu renderers
 - rmlui-1x, rmlui-2x: RmlUi 6.3 through its GL3 renderer on the GPU (needs CMake and a C++ compiler)
 - thorvg-1x, thorvg-2x: ThorVG 1.1.4's CPU engine with its worker threads (needs Meson, installed into
@@ -31,11 +31,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BENCH = ROOT / "bench"
 TARGET = BENCH / "target"
-FONT = ROOT / "crates" / "sprig-text" / "fonts" / "InterVariable.ttf"
+FONT = ROOT / "crates" / "ruin-text" / "fonts" / "InterVariable.ttf"
 SPINNER = BENCH / "assets" / "spinner.json"
 EXE = ".exe" if os.name == "nt" else ""
 # The order of the summary's columns.
-LIBRARIES = ["sprig-gpu", "sprig-cpu", "imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"]
+LIBRARIES = ["ruin-gpu", "ruin-cpu", "imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"]
 
 
 def step(title):
@@ -106,12 +106,12 @@ def main():
     if not args.smoke:
         print("Timing on this machine: keep it otherwise idle until this finishes.", flush=True)
 
-    step("Building the Sprig bench (release)")
-    bench = BENCH / "target" / "release" / f"sprig-bench{EXE}"
+    step("Building the Ruin bench (release)")
+    bench = BENCH / "target" / "release" / f"ruin-bench{EXE}"
     if not run(["cargo", "build", "--release", "--locked"], cwd=BENCH):
-        sys.exit("the Sprig bench didn't build")
+        sys.exit("the Ruin bench didn't build")
 
-    step("Sprig, Dear ImGui and egui building the scenes")
+    step("Ruin, Dear ImGui and egui building the scenes")
     prepare = ["--smoke"] if args.smoke else ["--local", "--json", out / "prepare.json"]
     if not run([bench, *prepare], cwd=BENCH, out=out / "prepare.md"):
         notes.append("prepare: the run failed (see the console)")
@@ -125,8 +125,8 @@ def main():
     rml_dir = TARGET / "rmlui"
     built = shutil.which("cmake") and run(
         ["cmake", "-S", BENCH / "rmlui", "-B", rml_dir, "-DCMAKE_BUILD_TYPE=Release"]
-    ) and run(["cmake", "--build", rml_dir, "--config", "Release", "--target", "sprig-rmlui", "--parallel"])
-    rml = next((p for p in [rml_dir / "Release" / f"sprig-rmlui{EXE}", rml_dir / f"sprig-rmlui{EXE}"] if p.exists()),
+    ) and run(["cmake", "--build", rml_dir, "--config", "Release", "--target", "ruin-rmlui", "--parallel"])
+    rml = next((p for p in [rml_dir / "Release" / f"ruin-rmlui{EXE}", rml_dir / f"ruin-rmlui{EXE}"] if p.exists()),
                None)
     if not built or rml is None:
         notes.append("rmlui: didn't build (needs CMake and a C++ compiler)")
@@ -141,8 +141,8 @@ def main():
     m = meson()
     built = m is not None and (
         (tvg_dir / "build.ninja").exists() or run([*m, "setup", tvg_dir, BENCH / "thorvg"])
-    ) and run([*m, "compile", "-C", tvg_dir, "sprig-thorvg"])
-    tvg = tvg_dir / f"sprig-thorvg{EXE}"
+    ) and run([*m, "compile", "-C", tvg_dir, "ruin-thorvg"])
+    tvg = tvg_dir / f"ruin-thorvg{EXE}"
     if not built or not tvg.exists():
         notes.append("thorvg: didn't build (needs Meson and a C++ compiler)")
     else:
@@ -156,7 +156,7 @@ def main():
                 notes.append(f"thorvg {s}x: the run failed (see the console)")
 
     step("Summary")
-    lines = [f"# Sprig against everyone on this machine ({out.name})", ""]
+    lines = [f"# Ruin against everyone on this machine ({out.name})", ""]
     env = out / f"gpu-{scales[0]}x" / "environment.txt"
     if env.exists():
         lines += ["```", env.read_text(encoding="utf-8").strip(), "```", ""]
@@ -182,7 +182,7 @@ def main():
             lines.append(f"| {scene} | " + " | ".join(shown) + " |")
         lines.append("")
     if (out / "prepare.md").exists():
-        lines += ["## Building each frame (Sprig, Dear ImGui, egui)", "",
+        lines += ["## Building each frame (Ruin, Dear ImGui, egui)", "",
                   (out / "prepare.md").read_text(encoding="utf-8").strip(), ""]
     for suite in ["gpu", "rmlui", "thorvg"]:
         for s in scales:

@@ -1,7 +1,7 @@
 use std::fmt::Write as _;
 
 use egui::{Color32, FontId, Pos2, Rect, Shape, Stroke, pos2, vec2};
-use sprig::{Damage, Document, NodeId, Viewport};
+use ruin::{Damage, Document, NodeId, Viewport};
 
 use super::gpu::{Device, Target};
 use crate::compat;
@@ -98,24 +98,24 @@ pub(super) fn pixels(width: f32, scale: f32) -> [u32; 2] {
     [(width * scale) as u32, (HEIGHT * scale) as u32]
 }
 
-pub(super) struct SprigApp {
+pub(super) struct RuinApp {
     scene: Scene,
     scale: f32,
     width: f32,
     doc: Document,
     buttons: Vec<NodeId>,
     labels: Vec<String>,
-    #[cfg(sprig_virtual_list)]
-    list: Option<sprig::VirtualList>,
-    #[cfg_attr(not(sprig_virtual_list), allow(dead_code))]
+    #[cfg(ruin_virtual_list)]
+    list: Option<ruin::VirtualList>,
+    #[cfg_attr(not(ruin_virtual_list), allow(dead_code))]
     scroller: NodeId,
     damage: Damage,
     scaled: compat::Scaled,
     hover: compat::Hover,
-    #[cfg_attr(not(sprig_virtual_list), allow(dead_code))]
+    #[cfg_attr(not(ruin_virtual_list), allow(dead_code))]
     row_text: String,
     cpu: compat::Cpu,
-    gpu: Option<(sprig_wgpu::Renderer, Target)>,
+    gpu: Option<(ruin_wgpu::Renderer, Target)>,
 }
 
 /// The scene's page.
@@ -165,10 +165,10 @@ fn open(scene: Scene) -> Result<Document, String> {
     Ok(doc)
 }
 
-impl SprigApp {
-    /// Why Sprig can't run `scene` in this version, if it can't: an API it lacks, or a page it doesn't read whole.
+impl RuinApp {
+    /// Why Ruin can't run `scene` in this version, if it can't: an API it lacks, or a page it doesn't read whole.
     pub fn unavailable(scene: Scene) -> Option<String> {
-        if scene == Scene::Scroll && !cfg!(all(sprig_virtual_list, sprig_scroll)) {
+        if scene == Scene::Scroll && !cfg!(all(ruin_virtual_list, ruin_scroll)) {
             return Some("no virtual lists (VirtualList) or scroll containers".into());
         }
         let mut doc = match open(scene) {
@@ -185,11 +185,11 @@ impl SprigApp {
         doc.update(viewport(1280.0));
         let buttons = (0..COUNT).filter_map(|i| doc.element_by_id(&format!("b{i}"))).collect();
         let scroller = doc.element_by_id("list").unwrap_or(doc.tree().root());
-        #[cfg(sprig_virtual_list)]
+        #[cfg(ruin_virtual_list)]
         let list =
-            (scene == Scene::Scroll).then(|| sprig::VirtualList::new(&mut doc, scroller, ROWS).expect("virtual rows"));
+            (scene == Scene::Scroll).then(|| ruin::VirtualList::new(&mut doc, scroller, ROWS).expect("virtual rows"));
         let gpu = device.map(|d| {
-            let mut renderer = sprig_wgpu::Renderer::new(&d.device, sprig_wgpu::wgpu::TextureFormat::Rgba8Unorm);
+            let mut renderer = ruin_wgpu::Renderer::new(&d.device, ruin_wgpu::wgpu::TextureFormat::Rgba8Unorm);
             compat::gpu_window(&mut renderer);
             (renderer, Target::new(d))
         });
@@ -200,7 +200,7 @@ impl SprigApp {
             doc,
             buttons,
             labels,
-            #[cfg(sprig_virtual_list)]
+            #[cfg(ruin_virtual_list)]
             list,
             scroller,
             damage: Damage::Full,
@@ -232,11 +232,11 @@ impl SprigApp {
             let (x, y) = (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
             compat::pointer_move(&mut self.doc, &mut self.hover, x, y);
         }
-        #[cfg(sprig_virtual_list)]
+        #[cfg(ruin_virtual_list)]
         if let Some(list) = &mut self.list {
             self.doc.scroll_to(self.scroller, (0.0, (frame * 17 % 200_000) as f32));
             let text = &mut self.row_text;
-            list.sync(&mut self.doc, &mut |doc: &mut Document, row: &sprig::Row, k| {
+            list.sync(&mut self.doc, &mut |doc: &mut Document, row: &ruin::Row, k| {
                 text.clear();
                 write!(text, "Row {k:05}").unwrap();
                 doc.set_text(row.texts[0], text);
@@ -264,7 +264,7 @@ impl SprigApp {
                 Damage::Paint(ranges) => {
                     renderer.patch(&target.gpu.device, &target.gpu.queue, list, ranges, engine);
                 }
-                #[cfg(sprig_splice)]
+                #[cfg(ruin_splice)]
                 Damage::Splice(edit) => {
                     renderer.splice(&target.gpu.device, &target.gpu.queue, list, edit, engine);
                 }
@@ -287,13 +287,13 @@ impl SprigApp {
         }
         match std::mem::replace(&mut self.damage, Damage::None) {
             Damage::Paint(ranges) => compat::give_back(&mut self.doc, ranges),
-            #[cfg(sprig_splice)]
+            #[cfg(ruin_splice)]
             Damage::Splice(edit) => self.doc.give_back_splice(edit),
             _ => {}
         }
     }
 
-    pub fn capture(&self) -> sprig::Image {
+    pub fn capture(&self) -> ruin::Image {
         self.gpu
             .as_ref()
             .map_or_else(|| self.cpu.image().clone(), |(_, target)| target.capture())
@@ -364,7 +364,7 @@ impl EguiApp {
         let mut fonts = egui::FontDefinitions::empty();
         fonts.font_data.insert(
             "Inter".into(),
-            egui::FontData::from_static(include_bytes!("../../../crates/sprig-text/fonts/InterVariable.ttf")).into(),
+            egui::FontData::from_static(include_bytes!("../../../crates/ruin-text/fonts/InterVariable.ttf")).into(),
         );
         fonts
             .families
@@ -537,7 +537,7 @@ impl EguiApp {
         self.textures.clear();
     }
 
-    pub fn capture(&self) -> sprig::Image {
+    pub fn capture(&self) -> ruin::Image {
         self.target.capture()
     }
 

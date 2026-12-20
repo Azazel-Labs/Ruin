@@ -7,8 +7,8 @@
 //! Drag the scope to look round it; a click picks what's under the pointer (`Document::pick3d`), there or in the
 //! gizmo, whose axes turn the view to look along them. The list, the readout and the buttons are the page's.
 
-use sprig::view3d::{Camera, Color, Draw3d, Px, Stroke, World};
-use sprig::{Document, EventCursor, EventKind, NodeId, User};
+use ruin::view3d::{Camera, Color, Draw3d, Px, Stroke, World};
+use ruin::{Document, EventCursor, EventKind, NodeId, User};
 
 /// The scope's outer ring, in kilometers.
 const RANGE: f32 = 30.0;

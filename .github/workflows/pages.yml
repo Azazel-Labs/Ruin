@@ -1,8 +1,8 @@
 name: Pages
 
-# Publishes the playground on GitHub Pages: the samples to edit, drawn by Sprig in the browser (sprig-web built
+# Publishes the playground on GitHub Pages: the samples to edit, drawn by Ruin in the browser (ruin-web built
 # for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
-# the browser has it, in a worker that owns the canvas: the export writes sprig_host.js, which runs it, beside
+# the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
 # index.html) beside the browser's own drawing of the same markup, the conformance report at conform/, and
 # the performance history at history/ (a static page that reads the bench-data branch as it loads).
 
@@ -37,13 +37,13 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
       - name: Build the renderer as WebAssembly
-        run: cargo build --release --locked -p sprig-web --target wasm32-unknown-unknown
+        run: cargo build --release --locked -p ruin-web --target wasm32-unknown-unknown
       - name: Export the playground
         run: |
-          cargo run --locked -p sprig-cli -- playground --export site
-          wasm-bindgen --target web --no-typescript --out-dir site target/wasm32-unknown-unknown/release/sprig_web.wasm
+          cargo run --locked -p ruin-cli -- playground --export site
+          wasm-bindgen --target web --no-typescript --out-dir site target/wasm32-unknown-unknown/release/ruin_web.wasm
       - name: Write the conformance report
-        run: cargo run --release --locked -p sprig-conform -- --report site/conform
+        run: cargo run --release --locked -p ruin-conform -- --report site/conform
       # The README's badge: how many of the layout cases match Chrome, in shields.io's endpoint format.
       - name: Write the conformance badge
         run: |
@@ -60,7 +60,7 @@ jobs:
       - name: Validate the published compatibility report
         run: |
           node --test conform/compatibility/view.test.cjs
-          SPRIG_CONFORM_REPORT=site/conform node --test conform/compatibility/report.test.cjs
+          RUIN_CONFORM_REPORT=site/conform node --test conform/compatibility/report.test.cjs
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

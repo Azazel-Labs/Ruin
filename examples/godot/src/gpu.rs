@@ -1,5 +1,5 @@
-//! Sprig's render contract on Godot's RenderingDevice: the buffers, atlases and layer targets a render core
-//! writes, uploaded as its writes say, and its passes drawn with Sprig's paint and effect shaders (translated to
+//! Ruin's render contract on Godot's RenderingDevice: the buffers, atlases and layer targets a render core
+//! writes, uploaded as its writes say, and its passes drawn with Ruin's paint and effect shaders (translated to
 //! SPIR-V by [`crate::shader`]) into a texture of its own, shown through a [`Texture2Drd`].
 //!
 //! Every call goes to the main RenderingDevice from the main thread, which Godot's default render thread model
@@ -15,7 +15,7 @@ use godot::classes::{
     RenderingDevice, RenderingServer, Texture2Drd,
 };
 use godot::prelude::*;
-use sprig::render::{Buffer, GLOBALS_STRIDE, PassItem, RenderCore};
+use ruin::render::{Buffer, GLOBALS_STRIDE, PassItem, RenderCore};
 
 use crate::shader;
 
@@ -68,7 +68,7 @@ const PAINT_BINDING: [Option<i32>; 9] = [
     None,    // EffectGlobals
 ];
 
-/// Sprig's backend on a RenderingDevice.
+/// Ruin's backend on a RenderingDevice.
 pub struct Gpu {
     rd: Gd<RenderingDevice>,
     paint: Program,
@@ -90,7 +90,7 @@ pub struct Gpu {
     max_texture: u32,
     /// The texture that shows the root target in Godot's canvas.
     pub texture: Gd<Texture2Drd>,
-    /// Canvas items skipped: Sprig leaves `<canvas>` to the host, and this host draws none.
+    /// Canvas items skipped: Ruin leaves `<canvas>` to the host, and this host draws none.
     pub skipped_hosts: usize,
     /// A texture on this device the root starts as each frame, instead of transparent: a SubViewport's picture,
     /// for the page to draw over (and for `backdrop-filter` to see).
@@ -671,7 +671,7 @@ fn make_shader(rd: &mut Gd<RenderingDevice>, spirv: shader::Spirv, name: &str) -
         Ok(rid)
     } else {
         Err(format!(
-            "Godot didn't take Sprig's {name} shader (its errors are above)"
+            "Godot didn't take Ruin's {name} shader (its errors are above)"
         ))
     }
 }

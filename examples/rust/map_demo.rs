@@ -14,7 +14,7 @@
 
 use std::fmt::Write as _;
 
-use sprig::{Document, EventCursor, EventKind, NodeId, User};
+use ruin::{Document, EventCursor, EventKind, NodeId, User};
 
 #[path = "map_paint.rs"]
 mod paint;

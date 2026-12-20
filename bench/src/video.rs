@@ -1,8 +1,8 @@
 //! A video of what every scene draws, so a number on the performance history page can be tied to the picture
-//! that cost it: `--video DIR` runs each scene's first frames in Sprig, untimed, and writes them one after another
+//! that cost it: `--video DIR` runs each scene's first frames in Ruin, untimed, and writes them one after another
 //! into `DIR/scenes.mp4`, each under a caption naming it, with `DIR/scenes.json` saying where each one starts.
 //!
-//! The preparation scenes are drawn by Sprig's CPU renderer from the document each frame updated; the
+//! The preparation scenes are drawn by Ruin's CPU renderer from the document each frame updated; the
 //! completed-frame scenes are the CPU backend's own pixels. Frames are piped to `ffmpeg` (built with libx264),
 //! which must be on the path; no clock is read.
 
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sprig::{Document, Viewport};
+use ruin::{Document, Viewport};
 
 /// The picture every frame is drawn into: a caption bar over the scene's top left.
 const WIDTH: usize = 1600;
@@ -50,7 +50,7 @@ struct Open {
     /// Where the scene's pixels start across: frames narrower than the picture are centered.
     left: usize,
     caption: Vec<u8>,
-    /// The top of the last frame Sprig drew in a preparation scene, waiting for [`commit`]: its pixels, width
+    /// The top of the last frame Ruin drew in a preparation scene, waiting for [`commit`]: its pixels, width
     /// and height.
     drawn: Option<(Vec<u8>, usize, usize)>,
 }
@@ -177,7 +177,7 @@ pub fn finish() {
 }
 
 /// Draws the document's current frame, as the frame just updated it; [`commit`] adds it to the video.
-pub fn sprig(doc: &mut Document) {
+pub fn ruin(doc: &mut Document) {
     VIDEO.with_borrow_mut(|v| {
         let Some(v) = v else { return };
         let Some((frame, engine)) = doc.current_with_engine() else {
@@ -193,7 +193,7 @@ pub fn sprig(doc: &mut Document) {
     });
 }
 
-/// Adds the frame Sprig last drew to the video. Called after each of a preparation scene's frames, outside it.
+/// Adds the frame Ruin last drew to the video. Called after each of a preparation scene's frames, outside it.
 pub fn commit() {
     VIDEO.with_borrow_mut(|v| {
         let Some(v) = v else { return };
@@ -204,7 +204,7 @@ pub fn commit() {
 }
 
 /// Adds a frame of RGBA pixels to the video.
-pub fn frame(image: &sprig_paint::cpu::Image) {
+pub fn frame(image: &ruin_paint::cpu::Image) {
     VIDEO.with_borrow_mut(|v| {
         if let Some(v) = v {
             v.push(&image.pixels, image.width as usize, image.height as usize);
@@ -245,7 +245,7 @@ impl Video {
     }
 }
 
-/// The caption bar's pixels, drawn by Sprig: the scene's title and its suite.
+/// The caption bar's pixels, drawn by Ruin: the scene's title and its suite.
 fn caption(renderer: &mut crate::compat::Cpu, title: &str, suite: &str) -> Vec<u8> {
     let html = format!(
         "<body style=\"margin:0\"><div style=\"height:{CAPTION}px;box-sizing:border-box;padding:14px 24px;\

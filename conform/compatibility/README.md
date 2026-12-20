@@ -1,6 +1,6 @@
 # CSS compatibility inventory
 
-The [online report](https://azazel-labs.github.io/Sprig/conform/#compatibility)
+The [online report](https://azazel-labs.github.io/Ruin/conform/#compatibility)
 lists missing features as well as implemented subsets. Layout fixture pass rates
 are separate: they compare boxes, not CSS coverage, painting, text, or interaction.
 
@@ -38,21 +38,21 @@ browsers when at least three of the four have it (Chromium and one other engine)
 entries every major browser, or most of them, has: what to support next.
 
 Vendor-prefixed spellings (`-webkit-`, `-moz-`, `-ms-` and the like) stay in the inventory, but coverage, the gap
-buttons and the backlog leave them out: Sprig isn't any of those engines, and the standard spelling of almost
+buttons and the backlog leave them out: Ruin isn't any of those engines, and the standard spelling of almost
 every one is its own entry. `scripts/update-css-baseline.py` pins the package by its registry SHA-1 and regenerates the file;
 its [Apache-2.0 license](LICENSE.web-features) is retained.
 
 ## Status and evidence
 
-- **Implemented subset:** recognized by Sprig; only the listed syntax and behavior
+- **Implemented subset:** recognized by Ruin; only the listed syntax and behavior
   are claimed. This is not a full browser-conformance pass. The specification's
   grammar is available beside the accepted grammar, including values not supported.
 - **Missing:** no implementation in the audited scope.
 - **Planned:** recognized as future work, not usable now. Property milestones and
-  exclusions come directly from `sprig::style::props::lookup`, including prefix rules.
+  exclusions come directly from `ruin::style::props::lookup`, including prefix rules.
 - **Deliberately unsupported:** rejected with the implementation's reason or alternative.
 - **Behavior differs:** accepted syntax whose semantics differ from the browser.
-- **Sprig addition:** syntax outside this standards inventory, explained separately.
+- **Ruin addition:** syntax outside this standards inventory, explained separately.
 - **Grammar reference:** a value/type production. It is not independently rated as
   supported or missing; support depends on the property/function using it.
 
@@ -84,9 +84,9 @@ the pin in `scripts/update-css-catalog.py`, then run:
 
 ```sh
 python scripts/update-css-catalog.py
-cargo test -p sprig-conform --locked
+cargo test -p ruin-conform --locked
 node --test conform/compatibility/view.test.cjs
-cargo run --release --locked -p sprig-conform -- --report target/conform
+cargo run --release --locked -p ruin-conform -- --report target/conform
 node --test conform/compatibility/report.test.cjs
 ```
 

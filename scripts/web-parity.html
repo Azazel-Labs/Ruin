@@ -3,10 +3,10 @@
      render scripts/web-parity.mjs made of it. That script copies this page beside the exported playground and
      drives it; it isn't served by the playground itself. -->
 <meta charset="utf-8">
-<title>Sprig web parity</title>
+<title>Ruin web parity</title>
 <body style="margin: 0">
 <script type="module">
-import init, { playground } from "./sprig_web.js";
+import init, { playground } from "./ruin_web.js";
 
 const index = await (await fetch("index.html")).text();
 const samples = JSON.parse(index.match(/const SAMPLES = (.*);\n/)[1]);
@@ -14,20 +14,20 @@ await init();
 const canvas = document.createElement("canvas");
 const overlay = document.createElement("canvas");
 document.body.append(canvas);
-const sprig = await playground(canvas, overlay);
-// The fallback fonts the playground's host gives every page (see sprig_host.js).
+const ruin = await playground(canvas, overlay);
+// The fallback fonts the playground's host gives every page (see ruin_host.js).
 for (const font of ["fonts/NotoSansArabic.ttf", "fonts/NotoSansHebrew.ttf"]) {
-  sprig.add_fallback_font(new Uint8Array(await (await fetch(font)).arrayBuffer()));
+  ruin.add_fallback_font(new Uint8Array(await (await fetch(font)).arrayBuffer()));
 }
 const field = (f) => typeof f === "number" ? String(f) : String(f).replace(/\u001b/g, "\u001b0").replace(/\u001f/g, "\u001b1");
-const send = (tag, ...fields) => sprig.message([tag, ...fields.map(field)].join("\u001f"), 0);
+const send = (tag, ...fields) => ruin.message([tag, ...fields.map(field)].join("\u001f"), 0);
 const pixels = (source, width, height) => {
   const c = new OffscreenCanvas(width, height);
   const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(source, 0, 0);
   return g.getImageData(0, 0, width, height).data;
 };
-// The parity test's measure (sprig-wgpu tests/common): the worst channel over black and over white.
+// The parity test's measure (ruin-wgpu tests/common): the worst channel over black and over white.
 const difference = (a, i, b, j) => {
   let worst = Math.abs(a[i + 3] - b[j + 3]);
   for (const bg of [0, 255]) {
@@ -40,21 +40,21 @@ const difference = (a, i, b, j) => {
 };
 
 window.samples = samples.filter((s) => s[1]).map((s) => s[0]);
-window.renderer = sprig.renderer();
+window.renderer = ruin.renderer();
 // Draws sample `name` in a `width` by `height` pane at `scale`, `time` seconds after it loads, and compares it
 // with `native`, the URL of the native render.
 window.check = async (name, width, height, scale, time, native, rounding) => {
   const sample = samples.find((s) => s[0] === name);
   send("size", width, height, scale);
   send("load", name, sample[1]);
-  // Loaded at 0 s, when its animations start, as `sprig render` does, then drawn `time` seconds on; images and
+  // Loaded at 0 s, when its animations start, as `ruin render` does, then drawn `time` seconds on; images and
   // fonts a page loads come in over the first frames.
-  sprig.draw(0);
+  ruin.draw(0);
   for (let i = 0; i < 4; i++) {
-    sprig.draw(time);
+    ruin.draw(time);
     await new Promise((r) => setTimeout(r, 30));
   }
-  const drawn = JSON.parse(sprig.draw(time));
+  const drawn = JSON.parse(ruin.draw(time));
   const [w, h] = [canvas.width, canvas.height];
   const web = pixels(canvas, w, h);
   const image = new Image();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finds which commits between two releases moved Sprig's times, with same-machine batches (compare.sh, batch.py).
+"""Finds which commits between two releases moved Ruin's times, with same-machine batches (compare.sh, batch.py).
 
 First sample the span, every k-th first-parent commit and the later release, each batch measured against the
 earlier release (the anchor):
@@ -27,9 +27,9 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-DATA = "https://raw.githubusercontent.com/Azazel-Labs/Sprig/bench-data/"
+DATA = "https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/"
 # The libraries whose moves are looked for.
-LIBRARIES = ("sprig", "sprig-im")
+LIBRARIES = ("ruin", "ruin-im")
 
 
 def git(*args: str) -> str:

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1060" width="1600" height="1060" font-family="Inter, 'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
-  <title>How Sprig's default viewer makes a frame</title>
+  <title>How Ruin's default viewer makes a frame</title>
   <desc>The default viewer separates window events, document updates and rendering. Document stages retain outputs and use incremental paths with rebuild fallbacks. Ordered FrameDeltas reach a renderer-owned Mirror. The CPU render core retains and prepares records, performs culling and lists uploads; shaders draw the GPU copies and evaluate supported tracks. Normal drawing needs no readback, while captures and parity tests read pixels back.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -120,7 +120,7 @@
     <circle cx="34" cy="36" r="14" fill="#f5c451" fill-opacity="0.15"/>
     <text x="34" y="41" text-anchor="middle" font-size="14" font-weight="700" fill="#f5c451">1</text>
     <text x="58" y="44" class="title">Parse</text>
-    <text x="20" y="72" class="mono crate" fill="#f5c451">sprig-dom</text>
+    <text x="20" y="72" class="mono crate" fill="#f5c451">ruin-dom</text>
     <rect x="20" y="86" width="150" height="82" rx="8" fill="#111218" stroke="#262934"/>
     <text class="mono code">
       <tspan x="30" y="105"><tspan fill="#f472b6">&lt;div</tspan> <tspan fill="#f5c451">class</tspan>=<tspan fill="#3ecf8e">"card"</tspan><tspan fill="#f472b6">&gt;</tspan></tspan>
@@ -155,7 +155,7 @@
     <circle cx="34" cy="36" r="14" fill="#a78bfa" fill-opacity="0.15"/>
     <text x="34" y="41" text-anchor="middle" font-size="14" font-weight="700" fill="#a78bfa">2</text>
     <text x="58" y="44" class="title">Style</text>
-    <text x="20" y="72" class="mono crate" fill="#a78bfa">sprig-style</text>
+    <text x="20" y="72" class="mono crate" fill="#a78bfa">ruin-style</text>
     <rect x="20" y="86" width="160" height="82" rx="8" fill="#111218" stroke="#262934"/>
     <text class="mono code">
       <tspan x="30" y="105"><tspan fill="#a78bfa">.card</tspan> {</tspan>
@@ -188,7 +188,7 @@
     <circle cx="34" cy="36" r="14" fill="#60a5fa" fill-opacity="0.15"/>
     <text x="34" y="41" text-anchor="middle" font-size="14" font-weight="700" fill="#60a5fa">3</text>
     <text x="58" y="44" class="title">Layout</text>
-    <text x="20" y="72" class="mono crate" fill="#60a5fa">sprig-layout · sprig-flow · Glyphux</text>
+    <text x="20" y="72" class="mono crate" fill="#60a5fa">ruin-layout · ruin-flow · Glyphux</text>
     <rect x="20" y="86" width="288" height="82" rx="8" fill="#60a5fa" fill-opacity="0.05" stroke="#60a5fa" stroke-opacity="0.7" stroke-width="1.5"/>
     <rect x="30" y="94" width="268" height="16" rx="4" fill="#60a5fa" fill-opacity="0.22"/>
     <text x="38" y="106" class="tiny mono" fill="#bcd7fd">h2</text>
@@ -217,7 +217,7 @@
     <circle cx="34" cy="36" r="14" fill="#3ecf8e" fill-opacity="0.15"/>
     <text x="34" y="41" text-anchor="middle" font-size="14" font-weight="700" fill="#3ecf8e">4</text>
     <text x="58" y="44" class="title">Paint</text>
-    <text x="20" y="72" class="mono crate" fill="#3ecf8e">sprig-paint</text>
+    <text x="20" y="72" class="mono crate" fill="#3ecf8e">ruin-paint</text>
     <g class="mono" font-size="10.5" fill="#e6e8ee">
       <rect x="20" y="86" width="180" height="13" rx="3" fill="url(#recY)"/><text x="28" y="96">rect · radius 12</text>
       <rect x="20" y="103" width="150" height="13" rx="3" fill="url(#recY)"/><text x="28" y="113">border</text>
@@ -243,7 +243,7 @@
     <g stroke="#a78bfa" stroke-width="2" stroke-linecap="round">
       <path d="M18,10 L18,24 M26,8 L26,26 M34,10 L34,24 M42,12 L42,22"/>
     </g>
-    <text x="58" y="22" font-size="13" fill="#c3c7d2"><tspan class="mono" fill="#a78bfa">sprig-jobs</tspan>   thousands of texts changing at once split into runs of 2048, each shaped on a worker, applied in order: the same frame on any thread count</text>
+    <text x="58" y="22" font-size="13" fill="#c3c7d2"><tspan class="mono" fill="#a78bfa">ruin-jobs</tspan>   thousands of texts changing at once split into runs of 2048, each shaped on a worker, applied in order: the same frame on any thread count</text>
   </g>
 
   <!-- ============ FRAME DELTA ============ -->
@@ -279,7 +279,7 @@
   <g transform="translate(72,792)" filter="url(#shadow)">
     <rect width="260" height="164" rx="16" fill="url(#card)" stroke="#2c2f3b"/>
     <text x="20" y="34" class="title-s">Mirror</text>
-    <text x="20" y="54" class="mono crate" fill="#c4b5fd">sprig-paint</text>
+    <text x="20" y="54" class="mono crate" fill="#c4b5fd">ruin-paint</text>
     <g transform="translate(20,72)">
       <rect x="12" y="0" width="52" height="66" rx="6" fill="#22242e" stroke="#3a3e4b"/>
       <rect x="0" y="10" width="52" height="66" rx="6" fill="#1b1d25" stroke="#8b6cff" stroke-opacity="0.8"/>
@@ -301,7 +301,7 @@
   <g transform="translate(372,792)" filter="url(#shadow)">
     <rect width="260" height="164" rx="16" fill="url(#card)" stroke="#2c2f3b"/>
     <text x="20" y="34" class="title-s">Patch or prepare</text>
-    <text x="20" y="54" class="mono crate" fill="#c4b5fd">sprig-render</text>
+    <text x="20" y="54" class="mono crate" fill="#c4b5fd">ruin-render</text>
     <g transform="translate(20,82)">
       <rect x="0" width="16" height="22" rx="3" fill="#2c2f3b"/><rect x="20" width="16" height="22" rx="3" fill="#2c2f3b"/><rect x="40" width="16" height="22" rx="3" fill="#2c2f3b"/><rect x="60" width="16" height="22" rx="3" fill="#2c2f3b"/>
       <rect x="80" width="16" height="22" rx="3" fill="#3ecf8e"/><rect x="100" width="16" height="22" rx="3" fill="#3ecf8e"/><rect x="120" width="16" height="22" rx="3" fill="#3ecf8e"/>
@@ -319,7 +319,7 @@
   <g transform="translate(672,792)" filter="url(#shadow)">
     <rect width="460" height="164" rx="16" fill="url(#card)" stroke="#2c2f3b"/>
     <text x="20" y="34" class="title-s">GPU scene</text>
-    <text x="20" y="54" class="mono crate" fill="#c4b5fd">sprig-wgpu  ·  or an engine's, from sprig.h + HLSL</text>
+    <text x="20" y="54" class="mono crate" fill="#c4b5fd">ruin-wgpu  ·  or an engine's, from ruin.h + HLSL</text>
     <!-- instances -->
     <g transform="translate(20,68)">
       <rect width="130" height="62" rx="8" fill="#111218" stroke="#262934"/>
@@ -360,7 +360,7 @@
     <rect width="356" height="164" rx="16" fill="url(#card)" stroke="#2c2f3b"/>
     <rect x="18" y="16" width="320" height="108" rx="8" fill="#0d0e13" stroke="#3a3e4b"/>
     <rect x="19" y="17" width="318" height="22" rx="7" fill="url(#screenHead)"/>
-    <text x="30" y="33" font-size="12" font-weight="800" fill="#f5f6fa">Sprig</text>
+    <text x="30" y="33" font-size="12" font-weight="800" fill="#f5f6fa">Ruin</text>
     <rect x="70" y="22" width="50" height="12" rx="6" fill="#7c5cff" fill-opacity="0.3"/>
     <rect x="258" y="22" width="34" height="12" rx="4" fill="#22242e"/>
     <rect x="298" y="22" width="30" height="12" rx="4" fill="none"/>
@@ -384,7 +384,7 @@
   <!-- footer -->
   <g transform="translate(64,1004)">
     <rect x="0" y="-13" width="18" height="18" rx="4" fill="none" stroke="#8b91a0" stroke-dasharray="3 2"/>
-    <text x="28" y="1" font-size="13.5" fill="#9aa0ae">CPU reference: the same display list painted on the CPU (<tspan class="mono" fill="#c3c7d2">sprig-paint</tspan>) gives agents deterministic PNGs, and the GPU's output is image-compared against it.</text>
+    <text x="28" y="1" font-size="13.5" fill="#9aa0ae">CPU reference: the same display list painted on the CPU (<tspan class="mono" fill="#c3c7d2">ruin-paint</tspan>) gives agents deterministic PNGs, and the GPU's output is image-compared against it.</text>
   </g>
   <g transform="translate(64,1032)">
     <text font-size="12.5" fill="#6b7180">Clean stages reuse work. CPU work remains for some animations, culling and scroll splices; supported tracks evaluate in shaders.</text>

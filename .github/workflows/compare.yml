@@ -1,6 +1,6 @@
 name: Compare
 
-# Sprig at two commits on one runner, so a change is measured against the same machine instead of against
+# Ruin at two commits on one runner, so a change is measured against the same machine instead of against
 # another run's (runners differ by more than most changes). Each round runs both builds, alternating, and the
 # summary has every round's median per scene for each.
 
@@ -63,13 +63,13 @@ jobs:
             # FLAGS is split into words on purpose.
             # shellcheck disable=SC2086
             if [ -z "$SCENES" ]; then
-              "$1" --library sprig $FLAGS
+              "$1" --library ruin $FLAGS
             else
-              for scene in $SCENES; do "$1" --library sprig --scene "$scene" $FLAGS; done
+              for scene in $SCENES; do "$1" --library ruin --scene "$scene" $FLAGS; done
             fi
           }
           {
-            echo "## Sprig at head and at base"
+            echo "## Ruin at head and at base"
             echo
             # Changes can measure differently on different processors, and runners differ.
             echo "On $(lscpu | sed -n 's/^Model name: *//p')"
@@ -77,7 +77,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           for round in $(seq 1 "${ROUNDS:-3}"); do
-            run bench/target/release/sprig-bench | grep -E '^\| [A-Z][A-Za-z0-9 ]+ \| Sprig \|' | sed "s/^/head $round /" | tee -a "$GITHUB_STEP_SUMMARY"
-            run bench/target-base/release/sprig-bench | grep -E '^\| [A-Z][A-Za-z0-9 ]+ \| Sprig \|' | sed "s/^/base $round /" | tee -a "$GITHUB_STEP_SUMMARY"
+            run bench/target/release/ruin-bench | grep -E '^\| [A-Z][A-Za-z0-9 ]+ \| Ruin \|' | sed "s/^/head $round /" | tee -a "$GITHUB_STEP_SUMMARY"
+            run bench/target-base/release/ruin-bench | grep -E '^\| [A-Z][A-Za-z0-9 ]+ \| Ruin \|' | sed "s/^/base $round /" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           echo '```' >> "$GITHUB_STEP_SUMMARY"

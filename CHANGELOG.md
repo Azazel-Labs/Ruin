@@ -44,7 +44,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 - `image-orientation`: `none` shows a photo as its file stores it, without the turn or flip its EXIF orientation
   records; `from-image`, the default, keeps turning it upright. It's inherited and applies to every image an
   element shows: an `img` (whose natural size turns back with it), backgrounds, border images (sliced as stored)
-  and list markers. The deprecated `<angle> || flip` form is a warning. `sprig_image::Image::orientation` says
+  and list markers. The deprecated `<angle> || flip` form is a warning. `ruin_image::Image::orientation` says
   how a decoded image was turned, and `Image::as_encoded` gives its pixels as stored.
 - SVG markers: `marker-start`, `marker-mid` and `marker-end` (properties, and svg attributes; the `marker`
   shorthand sets all three) put a `marker` element's drawing on the vertices of a `path`, `line`, `polyline` or
@@ -52,7 +52,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
   on the vertex, turned by `orient` (an angle, `auto` along the path, or `auto-start-reverse`) and scaled by the
   stroke's width unless `markerUnits="userSpaceOnUse"`, so arrowheads point where their lines go. `paint-order`
   puts the markers under the fill or stroke, and what a marker draws is hit as its shape.
-- CI checks every push with one quick smoke test, a page that puts most of Sprig on screen, drives it and draws it
+- CI checks every push with one quick smoke test, a page that puts most of Ruin on screen, drives it and draws it
   on the CPU and GPU; the whole suite runs nightly.
 
 ## 0.182.0
@@ -61,7 +61,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
   a scroll container at its edge passes what it can't take on to the scroll containers around it and to the
   host (`auto`), or keeps it (`contain`, `none`), along each axis. Wheels and touchpads, touch drags and their
   flings, scroll keys and a gamepad's right stick all stop at it, so a list scrolled to its end no longer moves
-  the panel or the page behind it. Sprig draws no bounce or glow at an edge, so `contain` and `none` act alike.
+  the panel or the page behind it. Ruin draws no bounce or glow at an edge, so `contain` and `none` act alike.
 
 ## 0.181.0
 
@@ -101,18 +101,18 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 - An svg shape's geometry is CSS: `cx`, `cy` and `r` of a circle, `rx` and `ry` of an ellipse or a rect's corners,
   and `x` and `y` of a rect or a nested svg. Rules set them over the attributes (`circle:hover { r: 12px }`), and
   they transition and animate, moving and sizing the shape and where it's hit.
-- `sprig spec` lists `@font-face` among the at-rules.
+- `ruin spec` lists `@font-face` among the at-rules.
 
 ## 0.175.0
 
-- `@font-face` rules bring a page's own fonts: TrueType, OpenType and WOFF2 files by `url()`, with `font-family`, `font-weight` (a weight, or a range a variable font draws across), `font-style`, `unicode-range` and `font-display`. `Document::open` reads them beside the page; hosts that keep files elsewhere use `load_fonts_with`, or `wanted_fonts` and `load_font` (`sprig_document_load_font` in C), and the browser component asks for them as `Font` requests. A rule's files are tried in order, and a rule none of whose files loads is a `missing-font` error. Text in a face still loading is drawn in the next font of its `font-family`.
+- `@font-face` rules bring a page's own fonts: TrueType, OpenType and WOFF2 files by `url()`, with `font-family`, `font-weight` (a weight, or a range a variable font draws across), `font-style`, `unicode-range` and `font-display`. `Document::open` reads them beside the page; hosts that keep files elsewhere use `load_fonts_with`, or `wanted_fonts` and `load_font` (`ruin_document_load_font` in C), and the browser component asks for them as `Font` requests. A rule's files are tried in order, and a rule none of whose files loads is a `missing-font` error. Text in a face still loading is drawn in the next font of its `font-family`.
 - A family's faces with `unicode-range`s each draw only their characters, newest first, so a font split into script subsets draws whole.
-- `Document::add_font` and `sprig_document_add_font` take WOFF2 files too.
+- `Document::add_font` and `ruin_document_add_font` take WOFF2 files too.
 
 ## 0.174.0
 
 - Hit testing finds the shapes inside an svg where they're drawn: `hit_test`, hover and clicks land on the topmost shape whose fill (by its fill rule) or stroke (its width, joins, caps and dashes) is under the pointer, through transforms, clip paths and nested viewports, and on the `svg` itself where none is. A shape with `pointer-events: none` lets the one under it be hit, and what a `use` draws is hit as the `use`. Before, the whole `svg` was hit as one box.
-- The world map sample picks zones by their outlines through Sprig's hit test, in place of its own point-in-shape code.
+- The world map sample picks zones by their outlines through Ruin's hit test, in place of its own point-in-shape code.
 
 ## 0.173.0
 
@@ -121,14 +121,14 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 ## 0.172.0
 
 - 3D views redraw fast while their camera moves. A stroke that fades where solids hide it was tested against every solid in the view, at hundreds of points along each of its lines. Now each line is tested only against the solids that can come between it and the eye. In the city sample, panning took 70ms a frame on the CPU and now takes under 1ms, with the same pixels.
-- `sprig render --overdraw` and `sprig capture` count the edges that paths' fragments read, the work each path fragment does on the GPU.
+- `ruin render --overdraw` and `ruin capture` count the edges that paths' fragments read, the work each path fragment does on the GPU.
 
 ## 0.171.0
 
 - **3D scene nodes take input.** A view with a scene sends its pointer events to the node under the pointer, as `EventKind::Scene { node, event }` events after the page's own: `SceneEvent::Press`, `Drag`, `Release`, `Click` (a press let go without a drag), `ContextMenu` and `Wheel`. A drag and its release go to the node the press was on, and nodes `pointer-events: none` leaves out aren't hit. Apps no longer pick on a release and track drags themselves: the planet sample lost its own picking code.
 - **Nodes have hovered and pressed looks.** `Scene::set_state_style` and `set_state_property` (`NodeState::Hover`, `NodeState::Active`) set values that show while a pointer is on a node, or on a node in it, and while it's pressed, between the overrides and the node's own values. `scene!` writes them `hover:stroke = "white"` and `active:opacity = 0.8`, checked as it compiles.
 - **Handlers on scene nodes.** With `Ui`, `on_scene_click`, `on_scene_event`, `on_scene_hover` and `on_scene` put handlers on nodes, and an event goes up the node's groups to them before it goes up the page from the view. `scene! { ui, doc, view; .. }` writes them as `ui!` does: `on:press = |doc, e| ..` and the other pointer events, `on:hover = |doc, over| ..`, and `=> handler` after a node for its click.
-- **From C,** scene events are `SPRIG_EVENT_SCENE`, with `scene_node` and `scene_event` (`SPRIG_SCENE_PRESS` and the rest) added to `SprigEvent`, which makes it 88 bytes. `sprig_scene_set_property` takes a layer (`SPRIG_SCENE_OWN`, `SPRIG_SCENE_OVERRIDES`, `SPRIG_SCENE_HOVER`, `SPRIG_SCENE_ACTIVE`) in place of its `overrides` flag, and `sprig_scene_states` says whether a node is hovered or pressed. `SPRIG_ABI_VERSION` is 19.
+- **From C,** scene events are `RUIN_EVENT_SCENE`, with `scene_node` and `scene_event` (`RUIN_SCENE_PRESS` and the rest) added to `RuinEvent`, which makes it 88 bytes. `ruin_scene_set_property` takes a layer (`RUIN_SCENE_OWN`, `RUIN_SCENE_OVERRIDES`, `RUIN_SCENE_HOVER`, `RUIN_SCENE_ACTIVE`) in place of its `overrides` flag, and `ruin_scene_states` says whether a node is hovered or pressed. `RUIN_ABI_VERSION` is 19.
 
 ## 0.170.0
 
@@ -139,9 +139,9 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 ## 0.169.0
 
-- **3D views can show a scene.** `Document::scene3d_mut(view)` gives a view a scene: a tree of nodes the app builds once and changes where something changed, instead of drawing every frame. A node is a group or one of `draw3d`'s shapes, placed by its own transform (a move, a turn and a scale) inside its group's, with a name and classes to find it by. How it looks is its properties, named and written as CSS writes them (`fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`, `opacity`, `visibility`, `pointer-events`), with `var()` reading the view element's custom properties, so a page's theme colors its scene. Each property comes from the node's overrides, its own values, its named material, then its group. `pick_scene3d` says which node a click hit, and `pin3d_to` pins a label to a node so it follows it. The C API has the same as `sprig_scene_*`.
+- **3D views can show a scene.** `Document::scene3d_mut(view)` gives a view a scene: a tree of nodes the app builds once and changes where something changed, instead of drawing every frame. A node is a group or one of `draw3d`'s shapes, placed by its own transform (a move, a turn and a scale) inside its group's, with a name and classes to find it by. How it looks is its properties, named and written as CSS writes them (`fill`, `stroke`, `stroke-width`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `hidden-line-opacity`, `opacity`, `visibility`, `pointer-events`), with `var()` reading the view element's custom properties, so a page's theme colors its scene. Each property comes from the node's overrides, its own values, its named material, then its group. `pick_scene3d` says which node a click hit, and `pin3d_to` pins a label to a node so it follows it. The C API has the same as `ruin_scene_*`.
 - **The planet sample is built on a scene.** `examples/orbits.html` builds its planet, moons, rings and orbits once and only moves each moon's group and turns the meridians each frame; a test checks it draws the same frames it drew before. Its planet's color and the picked moon's gold come from the page's CSS.
-- **The 3D design note says where 3D stops.** docs/scene3d.md plans meshes with custom UVs and loading glTF models for 3D maps, and lists what Sprig's 3D will not grow into: shadows, PBR, custom shaders, post effects, skinning and physics.
+- **The 3D design note says where 3D stops.** docs/scene3d.md plans meshes with custom UVs and loading glTF models for 3D maps, and lists what Ruin's 3D will not grow into: shadows, PBR, custom shaders, post effects, skinning and physics.
 
 ## 0.168.0
 
@@ -150,7 +150,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 ## 0.167.0
 
 - **The city sample is a game's map screen.** `examples/city.html` with `examples/rust/city_demo.rs` is now a full-screen map of Saltmere seen from above at a slant: districts named on the ground, a coast with shallows, icons for story beats, safehouses, shops, services, travel and sights with cards on hover, and a player arrow. A click on an icon or on a street sets a waypoint, and a route is drawn along the streets to it with its distance and drive time; a right click clears it. Drag to pan, and the wheel or the + and − buttons zoom toward the pointer; the legend hides and shows each kind of place. In the playground as City and in the README.
-- **A wheel event for what doesn't scroll.** A wheel turned over something that doesn't scroll by it (a map, a 3D view, a canvas) now sends a `Wheel` event to the element under the pointer with its position and its delta, so a page can zoom with it. From C it's `SPRIG_EVENT_WHEEL`, with `dx` and `dy` added to `SprigEvent`, which makes it 72 bytes: `SPRIG_ABI_VERSION` is 18.
+- **A wheel event for what doesn't scroll.** A wheel turned over something that doesn't scroll by it (a map, a 3D view, a canvas) now sends a `Wheel` event to the element under the pointer with its position and its delta, so a page can zoom with it. From C it's `RUIN_EVENT_WHEEL`, with `dx` and `dy` added to `RuinEvent`, which makes it 72 bytes: `RUIN_ABI_VERSION` is 18.
 - **Big shapes cost the GPU far less.** A big shape in one color (the ground of a map, as big as the screen) was covered from its edges over its whole rectangle, at every pixel of it. It's now drawn in pieces: the tiles its edges reach still read its edges, the tiles it covers whole are plain fills, which also hide what's under them, and the tiles it doesn't reach aren't drawn. Pieces split their pixels exactly, so the frame is the same; a camera that glides over the shape patches its pieces in place. The city sample shades 14.8 million fragments a frame at 2560x1440 instead of 21.9 million, its shapes 5.7 million instead of 14.7.
 - **3D solids shade only where they are.** The image a 3D view's spheres, capsules and blocks are drawn into covered the whole view; it now covers only the part they can reach, in 32 pixel steps so it keeps its size while they move. With rounded panels now hiding what's under them too, the molecule sample shades 7.2 million fragments a frame at 2560x1440, down from 11.3 million.
 - **Rounded opaque boxes hide what's under them.** A big opaque fill with rounded corners now counts as covering the part of it inside its corners, so what's drawn under that (a page's background under a panel) is left out, as it was for square ones.
@@ -161,7 +161,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 ## 0.165.0
 
-- **Blocks and gable roofs in 3D views.** `d.block(center, [w, h, d])` draws a box lit flat face by face by the view's light, `.along(across, up)` turns it, and `.taper(share)` narrows its top down to a ridge, so a tapered block on a box is a house's roof. Opaque blocks are drawn with depth with the spheres and capsules, on the CPU and the GPU alike, hide the lines behind them, and pick; a translucent one is its faces in sight. From C it's `sprig_view3d_block`. See the guide's [3D views](docs/guide.md#3d-views).
+- **Blocks and gable roofs in 3D views.** `d.block(center, [w, h, d])` draws a box lit flat face by face by the view's light, `.along(across, up)` turns it, and `.taper(share)` narrows its top down to a ridge, so a tapered block on a box is a house's roof. Opaque blocks are drawn with depth with the spheres and capsules, on the CPU and the GPU alike, hide the lines behind them, and pick; a translucent one is its faces in sight. From C it's `ruin_view3d_block`. See the guide's [3D views](docs/guide.md#3d-views).
 - **A city map sample.** `examples/city.html` with `examples/rust/city_demo.rs` lays out Saltmere, an original port city of towers, warehouses, houses under red roofs, a river park and a lighthouse whose beam sweeps the bay, with boats and cars moving. Drag to turn it; a click on a building or a district in the list flies the camera there and tells its story. It's in the playground as City and in the README.
 
 ## 0.164.0
@@ -189,16 +189,16 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 - **Anchor positioning, step 2.** `position-area` puts a positioned box in a cell of the 3×3 grid around its anchor, which becomes its containing block: `position-area: bottom` sets a tooltip under its button and centers it there, and `position-area: right span-bottom` starts a menu beside the button and lets it run down. Physical, logical (`inline-start`, `block-end`, `x-`, `y-`, `self-`) and `span-` keywords work, and an overflowing box is kept inside the original containing block. `justify-self` and `align-self` take `anchor-center`, which centers a box on its anchor. `anchor-scope` keeps anchor names to a subtree, so each list item's tooltip finds its own item's button. `position-try`, for flipping when a side runs out of room, is next; see [docs/anchor.md](docs/anchor.md).
 - **Right-to-left pages.** A root element with `direction: rtl` now makes the initial containing block right-to-left, as in browsers, so positioned boxes against it start from the right.
-- **`sprig render`, `view` and `capture` run the 3D samples' code.** The radar, molecule, orbits and carousel examples got their scenes from code that only `sprig record` and the playground ran, so the other commands drew their 3D views empty.
+- **`ruin render`, `view` and `capture` run the 3D samples' code.** The radar, molecule, orbits and carousel examples got their scenes from code that only `ruin record` and the playground ran, so the other commands drew their 3D views empty.
 - **Web vs native comparison.** `node scripts/web-parity.mjs` builds the web playground, draws every sample in headless Chrome with WebGPU, renders it natively, and compares the two with the GPU parity test's measure, writing both images and a difference for any that differ. It runs locally, not on CI; every sample matches.
 
 ## 0.159.0
 
 - **Anchor positioning.** `anchor-name` names a box an anchor, and an absolutely or fixed positioned box places itself against one with `anchor()` in its insets and `anchor-size()` in its sizes, insets and margins, also inside `calc()`, with `position-anchor` as its default anchor: `top: anchor(--menu bottom); left: anchor(--menu left); width: anchor-size(width)` puts a dropdown under its button at the button's width, and it follows the button as the page changes. Anchors are resolved in the pass that places positioned boxes, so there's no second layout. `position-area`, `anchor-scope` and `position-try` come next; see [docs/anchor.md](docs/anchor.md).
-- **Arabic and Hebrew everywhere.** Hosts can give pages fallback fonts of their own with `Document::add_fallback_font`, looked in before the platform's and drawn at the text's weight. `sprig` and the web playground give every page Noto Sans Arabic and Noto Sans Hebrew (the web build fetches them the first time a page needs them), so the Both directions sample draws its Arabic on the web, where there are no installed fonts to fall back to, instead of boxes.
+- **Arabic and Hebrew everywhere.** Hosts can give pages fallback fonts of their own with `Document::add_fallback_font`, looked in before the platform's and drawn at the text's weight. `ruin` and the web playground give every page Noto Sans Arabic and Noto Sans Hebrew (the web build fetches them the first time a page needs them), so the Both directions sample draws its Arabic on the web, where there are no installed fonts to fall back to, instead of boxes.
 - **Backdrop blur on the web.** The WebGPU canvas now allows copies, which `backdrop-filter` needs to read what's under it: the Animated glass sample blurs on the web as it does natively.
 - **Achievements sample.** The triangle badge's tip reached past the top of its box, where nothing is painted, so it was cut flat. The triangle now sits in its box in line with the other badges, with an even rim and its skull in its widest part.
-- **Playground.** The bar says Sprig and the version it runs, linked to this changelog. Blend modes mix on the web too (they read the backdrop as the glass blur does).
+- **Playground.** The bar says Ruin and the version it runs, linked to this changelog. Blend modes mix on the web too (they read the backdrop as the glass blur does).
 
 ## 0.158.0
 
@@ -207,45 +207,45 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 ## 0.157.0
 
-- **The conformance report leads with CSS coverage.** It opens on how much of CSS Sprig supports, module by module, then layout conformance against Chrome, then every feature.
+- **The conformance report leads with CSS coverage.** It opens on how much of CSS Ruin supports, module by module, then layout conformance against Chrome, then every feature.
 - **Library sample.** Long game titles such as TIDEWARDENS shrink to fit inside their card's padding (`text-fit: shrink`) instead of running off its edge.
 
 ## 0.156.0
 
 - **Faster turning 3D views.** A 3D view's shapes change every frame it turns, so they're no longer rasterized into atlas masks on the CPU each frame: both renderers cover them from their edges, dashed strokes included. The Orbits, Molecule and Radar samples went from 57 to 96 masks a frame to at most one.
-- **`user-select: none` wins over Sprig's defaults.** Sprig makes labels, headings, paragraphs and list items selectable by default, but a page's own `none` now keeps everything inside it unselectable, as in a browser, unless the page says `text`. Game screens such as the Library no longer select their titles when dragged across. The 3D scenes and music player samples are unselectable too.
+- **`user-select: none` wins over Ruin's defaults.** Ruin makes labels, headings, paragraphs and list items selectable by default, but a page's own `none` now keeps everything inside it unselectable, as in a browser, unless the page says `text`. Game screens such as the Library no longer select their titles when dragged across. The 3D scenes and music player samples are unselectable too.
 - **Context menus don't scroll the page.** Showing an element in a `position: fixed` box, such as a context menu's first item when it opens, no longer scrolls the containers around the box, which never moved it. Right-clicking the Gallery's button no longer jumps the page to the top.
 - **Character sample.** Hovering a slot shows its own item, not its neighbor's.
 - **CSS coverage at a glance.** The conformance report shows how much of each CSS module is supported, as bars of supported, differs, planned and missing, for what every major browser ships or for everything. Pick a module to list its features. A checked-in [CSS backlog](docs/css-backlog.md), generated from the same data, lists every feature still to do, and CI fails when it's stale. The report no longer counts the duplicate `<head>` some test pages have, which Chrome ignores too.
-- **Classic scrollbars.** `Document::set_scrollbar_width(width)` lays a page out for scrollbars that take room, as desktop browsers draw them: an `overflow: scroll` box keeps that much room beside its content for its bar, unless `scrollbar-width: none`. Sprig's own scrollbars still overlay the content by default. `overflow: auto` is now told apart from `scroll`; it takes no room (a browser takes it once the content overflows). Conformance lays pages out with Chrome's 15px bars, and layout now matches Chrome in 97.4% of its cases, up from 95.4%.
+- **Classic scrollbars.** `Document::set_scrollbar_width(width)` lays a page out for scrollbars that take room, as desktop browsers draw them: an `overflow: scroll` box keeps that much room beside its content for its bar, unless `scrollbar-width: none`. Ruin's own scrollbars still overlay the content by default. `overflow: auto` is now told apart from `scroll`; it takes no room (a browser takes it once the content overflows). Conformance lays pages out with Chrome's 15px bars, and layout now matches Chrome in 97.4% of its cases, up from 95.4%.
 - **Properties can't quietly slow restyles.** A test holds the computed style's size to a bound, and rare properties go in shared groups.
 - **Design note for depth in 3D views** ([docs/depth3d.md](docs/depth3d.md)): solids drawn with per-pixel depth on both renderers, so crossing shapes hide each other correctly in any order, including many views on screen at once.
 
 ## 0.155.0
 
-- **`mix-blend-mode`.** All sixteen modes, from `multiply`, `screen` and `overlay` through the dodges and burns, `difference` and `exclusion`, to `hue`, `saturation`, `color` and `luminosity`. An element with one is drawn as a layer and mixed with what's under it, as CSS Compositing says, on the CPU and GPU alike. On the GPU, what's under the layer is copied into a pass of its own and the composite reads both. A blended element mixes with the nearest layer below it or the page: unlike in a browser, a `z-index` or a transform doesn't isolate it (`isolation: isolate` with an opacity below 1 does). Inline elements aren't blended, and `sprig check` says so. `plus-lighter` and `plus-darker` aren't supported yet.
+- **`mix-blend-mode`.** All sixteen modes, from `multiply`, `screen` and `overlay` through the dodges and burns, `difference` and `exclusion`, to `hue`, `saturation`, `color` and `luminosity`. An element with one is drawn as a layer and mixed with what's under it, as CSS Compositing says, on the CPU and GPU alike. On the GPU, what's under the layer is copied into a pass of its own and the composite reads both. A blended element mixes with the nearest layer below it or the page: unlike in a browser, a `z-index` or a transform doesn't isolate it (`isolation: isolate` with an opacity below 1 does). Inline elements aren't blended, and `ruin check` says so. `plus-lighter` and `plus-darker` aren't supported yet.
 - **Blend modes sample.** The same glowing rings and letters drift over the same sunset in sixteen tiles, one per mode. It's in the playground and the README.
 
 ## 0.154.0
 
-- **Hidden lines drawn faded in 3D views.** Filled spheres and capsules now hide the lines behind them: each segment, polyline, ring, arc, grid and arrow stroke drawn after them is split where it goes out of sight, and that part is drawn with 0.3 of its stroke's alpha. `Stroke::hidden(share)` sets the share (0 leaves those parts out, 1 draws them as if in sight), and `view3d::HIDDEN` is the default. The outlines of spheres, capsules and text aren't split. The CPU and GPU renderers draw the same. From C: `sprig_view3d_hidden_lines` and `SPRIG_HIDDEN_LINES`.
+- **Hidden lines drawn faded in 3D views.** Filled spheres and capsules now hide the lines behind them: each segment, polyline, ring, arc, grid and arrow stroke drawn after them is split where it goes out of sight, and that part is drawn with 0.3 of its stroke's alpha. `Stroke::hidden(share)` sets the share (0 leaves those parts out, 1 draws them as if in sight), and `view3d::HIDDEN` is the default. The outlines of spheres, capsules and text aren't split. The CPU and GPU renderers draw the same. From C: `ruin_view3d_hidden_lines` and `RUIN_HIDDEN_LINES`.
 - **Orbits sample.** A ringed planet with four moons, its grid, rings and orbits fading where they pass behind it, the moons' names set in 3D. A click on a moon follows it in the panel, and buttons switch the hidden lines between faded, left out and drawn whole. It's in the playground and the README.
 
 ## 0.153.0
 
-- **Text in 3D views.** `Draw3d::text(at, text, size)` sets text in the view element's font and draws its glyph outlines as a shape in the scene, filled and outlined in the recorder's style, each line centered on its point with the first's baseline through it. It faces the camera (a `Px` size stays the same at any distance, a `World` one shrinks with it), and `.along(across, up)` lays it in a plane, such as the ground. A click anywhere in its box picks it, and it's drawn the same by the CPU and GPU renderers. From C: `sprig_view3d_text`. `View3d::add_with` and `Document::letters3d` record text outside `Document::draw3d`.
+- **Text in 3D views.** `Draw3d::text(at, text, size)` sets text in the view element's font and draws its glyph outlines as a shape in the scene, filled and outlined in the recorder's style, each line centered on its point with the first's baseline through it. It faces the camera (a `Px` size stays the same at any distance, a `World` one shrinks with it), and `.along(across, up)` lays it in a plane, such as the ground. A click anywhere in its box picks it, and it's drawn the same by the CPU and GPU renderers. From C: `ruin_view3d_text`. `View3d::add_with` and `Document::letters3d` record text outside `Document::draw3d`.
 - **The radar sample labels its rings.** Range labels and the cardinal points lie on the ground of the scope.
 
 ## 0.152.0
 
-- **Lit spheres and capsules in 3D views.** `Draw3d::sphere(center, radius)` and `Draw3d::capsule(a, b, radius)` are solids shaded by one far light, set with `Draw3d::light(toward)`, with a highlight where they face both the light and the eye. A sphere is its exact outline as the camera sees it, filled with a radial gradient over the ellipse it projects to; a capsule is shaded across as a rod. Both are picked inside their outline, and drawn the same by the CPU and GPU renderers. From C: `sprig_view3d_sphere`, `sprig_view3d_capsule` and `sprig_view3d_light`.
+- **Lit spheres and capsules in 3D views.** `Draw3d::sphere(center, radius)` and `Draw3d::capsule(a, b, radius)` are solids shaded by one far light, set with `Draw3d::light(toward)`, with a highlight where they face both the light and the eye. A sphere is its exact outline as the camera sees it, filled with a radial gradient over the ellipse it projects to; a capsule is shaded across as a rod. Both are picked inside their outline, and drawn the same by the CPU and GPU renderers. From C: `ruin_view3d_sphere`, `ruin_view3d_capsule` and `ruin_view3d_light`.
 - **A molecule viewer sample.** `examples/molecule.html` with `examples/rust/molecule_demo.rs` draws caffeine in a 3D view, its atoms and bonds sorted back to front each frame: drag it round, click an atom to read about it with its name pinned over it, and ease between ball and stick, space filling and sticks. It's in the playground (Molecule) and has a README clip.
 
 ## 0.151.0
 
 - **Labels pinned to 3D points.** `Document::pin3d(label, view, point, anchor)` keeps an element on a scene point of a 3D view: each update moves it where the point is seen, whichever way the camera turns, with nothing restyled or laid out. It's markup, styled and hit as any other. The radar sample's callsigns ride over their contacts this way.
-- **3D views from C.** `sprig_view3d_set_camera`, then a frame recorded between `sprig_view3d_begin` and `sprig_view3d_end` (segments, polylines, rings, arcs, discs, sectors, grids and arrows, each in the last `sprig_view3d_style`), `sprig_view3d_pick` for what a click hit and `sprig_view3d_pin` for labels. In Rust, `View3d::add` records more shapes after those a view has, and `Document::set_shapes3d` sets them whole.
-- **`sprig record` drives the examples' apps.** Recording one of the repository's own `examples/*.html` that comes with a small Rust app (the radar, the hero carousel) runs the app too, as the playground does. The README has a clip of the radar.
+- **3D views from C.** `ruin_view3d_set_camera`, then a frame recorded between `ruin_view3d_begin` and `ruin_view3d_end` (segments, polylines, rings, arcs, discs, sectors, grids and arrows, each in the last `ruin_view3d_style`), `ruin_view3d_pick` for what a click hit and `ruin_view3d_pin` for labels. In Rust, `View3d::add` records more shapes after those a view has, and `Document::set_shapes3d` sets them whole.
+- **`ruin record` drives the examples' apps.** Recording one of the repository's own `examples/*.html` that comes with a small Rust app (the radar, the hero carousel) runs the app too, as the playground does. The README has a clip of the radar.
 
 ## 0.150.0
 
@@ -263,12 +263,12 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 ## 0.148.5
 
-- **Outlined text is outlined once.** `-webkit-text-stroke` stroked every contour of a glyph, and a variable font keeps a glyph's strokes as contours that overlap, so an R, A or P showed boxes and lines inside it where its leg, bar or bowl crossed its stem. Strokes now follow the outline the contours make together (`sprig_text::merged_outline`), and big outlined text is drawn from that outline's own distance field (`sprig_text::stroke_field`), which also clears the faint specks it had.
+- **Outlined text is outlined once.** `-webkit-text-stroke` stroked every contour of a glyph, and a variable font keeps a glyph's strokes as contours that overlap, so an R, A or P showed boxes and lines inside it where its leg, bar or bowl crossed its stem. Strokes now follow the outline the contours make together (`ruin_text::merged_outline`), and big outlined text is drawn from that outline's own distance field (`ruin_text::stroke_field`), which also clears the faint specks it had.
 
 ## 0.148.4
 
 - **Software GPUs draw plain items with the small shader.** A software rasterizer (llvmpipe, Direct3D's WARP) runs every branch of the page's shader for every pixel and switches pipelines for almost nothing, so on a CPU adapter every run of plain fills, glyphs and gradients now takes the plain shader however short it is (`RenderCore::set_plain_run`). Plain runs draw each item's four corners rather than the ten-vertex ring that goes round a border's hollow.
-- **`sprig capture` counts the cleared fill as free.** The opaque fill the renderer clears the window to is listed as left out ("cleared to") rather than as the costliest draw, and `WGPU_ADAPTER_NAME` picks the adapter to time on by name (`"basic render"` for WARP).
+- **`ruin capture` counts the cleared fill as free.** The opaque fill the renderer clears the window to is listed as left out ("cleared to") rather than as the costliest draw, and `WGPU_ADAPTER_NAME` picks the adapter to time on by name (`"basic render"` for WARP).
 
 ## 0.148.3
 
@@ -284,7 +284,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 ## 0.148.0
 
-- **Sprig's windows and the web playground draw again only what changed.** The GPU renderer keeps the frame it drew and copies it into the window, drawing the page again only inside the rectangles where something changed: a counter that ticks, a button hovered, a caret blinking or an animation playing shades a few small pieces instead of the whole window. Builds, scrolling, and anything the renderer can't place (a host's canvas, a backdrop filter, a 3D face) still draw the whole frame. `Renderer::set_retained` turns it on for your own renderer (it needs a backdrop and a target it can copy into), and the render core's `set_root_damage` and `root_damage` give any backend the rectangles. Kept frames match fresh ones pixel for pixel through patches, animations, scrolling and every example.
+- **Ruin's windows and the web playground draw again only what changed.** The GPU renderer keeps the frame it drew and copies it into the window, drawing the page again only inside the rectangles where something changed: a counter that ticks, a button hovered, a caret blinking or an animation playing shades a few small pieces instead of the whole window. Builds, scrolling, and anything the renderer can't place (a host's canvas, a backdrop filter, a 3D face) still draw the whole frame. `Renderer::set_retained` turns it on for your own renderer (it needs a backdrop and a target it can copy into), and the render core's `set_root_damage` and `root_damage` give any backend the rectangles. Kept frames match fresh ones pixel for pixel through patches, animations, scrolling and every example.
 
 ## 0.147.3
 
@@ -307,11 +307,11 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 ## 0.146.1
 
-- **Moving or resizing a Sprig window no longer crashes the GPU viewer.** When the surface reported a frame as suboptimal, the viewer configured the surface again while still holding that frame, which wgpu rejects. It now configures it before the next frame is taken.
+- **Moving or resizing a Ruin window no longer crashes the GPU viewer.** When the surface reported a frame as suboptimal, the viewer configured the surface again while still holding that frame, which wgpu rejects. It now configures it before the next frame is taken.
 
 ## 0.146.0
 
-- **The inspector opens in a window of its own beside the page**, so it never covers what it inspects. Picks and outlines still show on the page. Into page docks it in the page and Window sends it back out; `sprig view --inspector-in-page`, or `Options::inspector_window = false`, starts it in the page as before.
+- **The inspector opens in a window of its own beside the page**, so it never covers what it inspects. Picks and outlines still show on the page. Into page docks it in the page and Window sends it back out; `ruin view --inspector-in-page`, or `Options::inspector_window = false`, starts it in the page as before.
 - **The inspector's sections are tabs under a toolbar that stays put.** Elements, Properties, Cascade, Events, Motion, Draw and Problems are panels of a dock, stacked as tabs when narrow and side by side from 900 pixels wide, while Pick, Painted, Focus, Widgets only, the problem count and the filter stay above them. Properties shows attributes and computed style as tables, every section says what it waits for while empty, and Ctrl+Tab and Ctrl+Page Down walk the tabs. The panel sizes from any edge, and Expand fills the window with it.
 
 ## 0.145.0
@@ -320,17 +320,17 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 - **Panels hide to side tabs.** A stack whose panels may auto-hide gets a pin: unpinned, it collapses to tabs along the dock's nearest side, and a click or a resting pointer slides it out as a flyout.
 - **Tabs have a menu.** A right click (or Context Menu, Shift+F10) on a tab offers Close, Close all but this, to the left, to the right, Close all, Float or Dock, Auto-hide or Pin. Apps add items, hide built-in ones, turn the menu off and veto closes; `close_others`, `close_left`, `close_right` and `close_all` do the same from code.
 - **Floating dock windows resize from any edge or corner**, with matching cursors.
-- **C hosts set all of it with `sprig_ui_dock_with`**: `SprigDockOptions` carries `SPRIG_DOCK_*` flags for every panel and for named panels, groups, the layout lock, the tab menu switch, hidden `SPRIG_DOCK_ACTION_*` items, and `tab_menu` and `may_close` callbacks.
+- **C hosts set all of it with `ruin_ui_dock_with`**: `RuinDockOptions` carries `RUIN_DOCK_*` flags for every panel and for named panels, groups, the layout lock, the tab menu switch, hidden `RUIN_DOCK_ACTION_*` items, and `tab_menu` and `may_close` callbacks.
 
 ## 0.144.0
 
 - **Text fields ask for the keyboard they want.** `inputmode`, `type`, `enterkeyhint`, `autocapitalize` and `autocorrect` now reach every keyboard a field can open:
-  - **Sprig's on-screen keyboard** (the one a gamepad opens) changes its layout to suit the field: a digit pad for `numeric`, a phone pad with `+ * #`, digits and a point for `decimal`, letters with `@` and `.` for email, and `/` and `.com` for a URL. Its Enter key reads Next, Go, Search, Send or Done and does that. Shift turns on by itself where a name's words start.
+  - **Ruin's on-screen keyboard** (the one a gamepad opens) changes its layout to suit the field: a digit pad for `numeric`, a phone pad with `+ * #`, digits and a point for `decimal`, letters with `@` and `.` for email, and `/` and `.com` for a URL. Its Enter key reads Next, Go, Search, Send or Done and does that. Shift turns on by itself where a name's words start.
   - **System keyboards** get the same hints. The web host sets them on its hidden input, so phones open the matching keyboard. The desktop host passes them to the input method. `Document::input_hints` returns them for an engine's own keyboard: Steam's, a console's, or iOS and Android.
-  - **The C API** has `sprig_document_input_hints`. C ABI 17: recompile against the new header.
+  - **The C API** has `ruin_document_input_hints`. C ABI 17: recompile against the new header.
   - `FieldKind`, `TextInput::kind` and `Action::Done` are removed. Use `TextInputHints` and the Enter key's action instead.
 - **examples/input.html has a Keyboards card** with one field for each kind of keyboard.
-- **`sprig record --on-screen-keyboard`** records clips in which Sprig's own keyboard opens when a field is clicked.
+- **`ruin record --on-screen-keyboard`** records clips in which Ruin's own keyboard opens when a field is clicked.
 
 ## 0.143.0
 
@@ -389,16 +389,16 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 
 ## 0.142.2
 
-- **The inspector outlines elements where they're drawn:** a window an app has moved with a translate, as sprig-im's windows are when dragged, is now outlined over the window. Before, it was outlined at the spot where the window was laid out. This applies to the pick's outline, the dashed outline for a pointed outline row, and the position in the details, in `sprig view`, the web playground and C hosts. Picks already found the right element.
+- **The inspector outlines elements where they're drawn:** a window an app has moved with a translate, as ruin-im's windows are when dragged, is now outlined over the window. Before, it was outlined at the spot where the window was laid out. This applies to the pick's outline, the dashed outline for a pointed outline row, and the position in the details, in `ruin view`, the web playground and C hosts. Picks already found the right element.
 
 ## 0.142.1
 
-- **The web playground shows Sprig starting:** until its first frame, the pane shows the WebAssembly download with its size and a progress bar, then "Compiling shaders" while WebGPU builds Sprig's pipelines (or "Starting the CPU renderer" where there's no WebGPU adapter). If Sprig can't start, the pane says why.
+- **The web playground shows Ruin starting:** until its first frame, the pane shows the WebAssembly download with its size and a progress bar, then "Compiling shaders" while WebGPU builds Ruin's pipelines (or "Starting the CPU renderer" where there's no WebGPU adapter). If Ruin can't start, the pane says why.
 
 ## 0.142.0
 
-- **The web playground opens Sprig's inspector:**
-  - It's the same panel `sprig view` opens: the page's outline, each element's box, attributes and computed style, and the page's problems. Sprig draws it into a canvas over the drawing, in the worker or in the page, with WebGPU or the CPU.
+- **The web playground opens Ruin's inspector:**
+  - It's the same panel `ruin view` opens: the page's outline, each element's box, attributes and computed style, and the page's problems. Ruin draws it into a canvas over the drawing, in the worker or in the page, with WebGPU or the CPU.
   - Open it with the toolbar's Inspector button, or Alt+Shift+W anywhere on the page (browsers keep Ctrl+Shift+W on Windows and Linux). Ctrl+Shift+W also works on macOS, and in full screen, where the page asks for the W key.
   - Picking, hovering and editing work as they do natively. The panel stays over the visible part of the pane as it scrolls, and after an edit reloads the page it re-finds the selected element.
   - A markup location it links to is selected in the editor, and a Rust one opens its tab near the line.
@@ -425,7 +425,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
 - **WebGPU in browsers draws again:**
   - 0.140.0's path shader wrote the largest f32 as the decimal `3.40282347e38`, which is just past it. Browser WGSL compilers reject that, so the playground failed to build its pipelines on WebGPU. Native drivers rounded it and were unaffected.
   - The constant is now written exactly, as the hex float `0x1.fffffep+127f`.
-  - A new test scans every WGSL file Sprig ships and fails on any decimal float literal outside f32's range.
+  - A new test scans every WGSL file Ruin ships and fails on any decimal float literal outside f32's range.
 
 ## 0.140.0
 
@@ -449,7 +449,7 @@ Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by cou
   - Runs that hold 3D projections or clip paths are now spliced in place when a page scrolls or gains rows, instead of being rebuilt.
   - Lightning's wide, faint halo follows every fourth point of a bolt. The effects page's GPU time drops by about 28%, and the look is the same.
 - **Tools and examples:**
-  - `sprig capture --gpu-time` times every kind of draw, including effects, canvases and backdrops, so the rows per kind add up to the whole frame.
+  - `ruin capture --gpu-time` times every kind of draw, including effects, canvases and backdrops, so the rows per kind add up to the whole frame.
   - The C example's software renderer draws exact clips: polygons, cuts, ellipses, rounded insets, and parts combined or inverted.
   - The Lumina example draws trimmed pass items, scissored to their rectangles, when it isn't batching textures.
 
@@ -478,7 +478,7 @@ Same runner, against 0.138.2, median µs:
 
 - **The playground's hitch count matches what you see:**
   - A hitch is now a frame presented late: more than 1.5 times the steady time between frames, which means the display showed the previous frame again.
-  - Before, a frame counted as a hitch whenever Sprig's own time for it jumped past its usual time. On fast pages, a 2 ms frame at 120 Hz counted, even though it was well inside the 8.3 ms frame.
+  - Before, a frame counted as a hitch whenever Ruin's own time for it jumped past its usual time. On fast pages, a 2 ms frame at 120 Hz counted, even though it was well inside the 8.3 ms frame.
   - A change in refresh rate is absorbed rather than counted, and the gap after a hidden tab comes back isn't counted either.
   - The count shows only where there's a frame rate, so not for server round trips.
 
@@ -499,7 +499,7 @@ Same runner, against 0.138.2, median µs:
 
 ## 0.138.1
 
-- **C hosts can draw an instance that is mostly under opaque panels only where it shows,** as the built-in renderer has since 0.130.1. Use `SPRIG_ITEM_TRIMMED`, `sprig_core_pass_items_trimmed` and `sprig_core_pass_trims`.
+- **C hosts can draw an instance that is mostly under opaque panels only where it shows,** as the built-in renderer has since 0.130.1. Use `RUIN_ITEM_TRIMMED`, `ruin_core_pass_items_trimmed` and `ruin_core_pass_trims`.
 
 ## 0.138.0
 
@@ -517,7 +517,7 @@ Same runner, against 0.138.2, median µs:
 - **The CPU renderer writes columns where only the page's background shows straight into the image,** with no per-pixel drawing. Resize is 3–7% faster at 2x and 2.6% faster at 1x.
 - **The CPU renderer steps over parts of a path's mask that cover nothing,** four pixels at a time.
 
-On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is about 11% faster and 1x resize about 14% faster. 2x resize now matches ThorVG 1.1.4, and Sprig draws ahead on spinners, numbers, scrolling and 1x resize. Hover still takes about 2.1–2.3x ThorVG's time.
+On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is about 11% faster and 1x resize about 14% faster. 2x resize now matches ThorVG 1.1.4, and Ruin draws ahead on spinners, numbers, scrolling and 1x resize. Hover still takes about 2.1–2.3x ThorVG's time.
 
 ## 0.137.1
 
@@ -553,7 +553,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   | Resize | 8–13% faster |
   | Spinners | 3–6% faster |
 
-  Against ThorVG 1.1.4, hover goes from 1.87x to 1.55x ThorVG's time at 1x, and from 2.7x to 2.2x at 2x. Resize at 2x goes from 1.42x to 1.33x. Sprig draws ahead on spinners, numbers, scrolling and 1x resize. Output is bit-identical.
+  Against ThorVG 1.1.4, hover goes from 1.87x to 1.55x ThorVG's time at 1x, and from 2.7x to 2.2x at 2x. Resize at 2x goes from 1.42x to 1.33x. Ruin draws ahead on spinners, numbers, scrolling and 1x resize. Output is bit-identical.
 
 ## 0.135.2
 
@@ -578,12 +578,12 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 - **Each `<lottie>` element can be controlled while it plays,** from Rust and C:
   - Rust: `Document::pause_lottie`, `play_lottie`, `seek_lottie`, `set_lottie_speed`, `play_lottie_segment` (a stretch of frames), `play_lottie_marker` (a named marker) and `lottie_playback`.
-  - C: the matching `sprig_document_lottie_*` functions, plus `sprig_document_load_animation` for an animation the host read itself.
+  - C: the matching `ruin_document_lottie_*` functions, plus `ruin_document_load_animation` for an animation the host read itself.
 
 ## 0.133.0
 
 - **Lottie image layers draw their images,** whether embedded in the file or loaded from beside it, the same way the page loads images.
-- **Lottie layer effects draw, as ThorVG does:** Gaussian blur, drop shadow, fill, tint and stroke. They reuse Sprig's own blur, color matrix and shadow steps. Unsupported options are reported in diagnostics: the stroke effect's hardness, paint style and spacing, and the fill effect's mask, invert and feather.
+- **Lottie layer effects draw, as ThorVG does:** Gaussian blur, drop shadow, fill, tint and stroke. They reuse Ruin's own blur, color matrix and shadow steps. Unsupported options are reported in diagnostics: the stroke effect's hardness, paint style and spacing, and the fill effect's mask, invert and feather.
 - **An animated effect keeps its filter while the effect changes nothing,** so a tick repaints just the animation.
 
 ## 0.132.1
@@ -602,7 +602,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.131.0
 
-- **Lottie is checked against ThorVG 1.1.4.** A conformance suite draws one small animation per feature with Sprig and with ThorVG and compares the frames. CI fails when a case that matched stops matching. 59 of its 63 cases now match.
+- **Lottie is checked against ThorVG 1.1.4.** A conformance suite draws one small animation per feature with Ruin and with ThorVG and compares the frames. CI fails when a case that matched stops matching. 59 of its 63 cases now match.
 - **Lottie repeaters draw their copies.** Each copy is stepped on by the repeater's transform and faded from its start opacity to its end.
 - **Lottie paths marked to run the other way keep their points' order,** as players draw them, so trims along them start where they should.
 - **Round stroke joins draw only the wedge outside each turn,** so dashes along a curve keep their butt ends square. This applies to SVG strokes too.
@@ -657,20 +657,20 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.126.0
 
-- Borders and box shadows no longer shade the inside they leave untouched: they draw as a ring around it. A big panel's border or shadow costs only its edge, cutting GPU time by 30–50% on pages of bordered panels (gallery and table at 2x on an Intel Arc iGPU: about half). Frame stats, capture fragment counts and the overdraw map count the ring. C embedders: instance ranges can draw `SPRIG_RING_VERTICES` vertices from `SPRIG_RING_FIRST_VERTEX` to get the rings; four vertices from 0 still draw the whole quad. Regenerate the shader with the header (the ABI is unchanged).
+- Borders and box shadows no longer shade the inside they leave untouched: they draw as a ring around it. A big panel's border or shadow costs only its edge, cutting GPU time by 30–50% on pages of bordered panels (gallery and table at 2x on an Intel Arc iGPU: about half). Frame stats, capture fragment counts and the overdraw map count the ring. C embedders: instance ranges can draw `RUIN_RING_VERTICES` vertices from `RUIN_RING_FIRST_VERTEX` to get the rings; four vertices from 0 still draw the whole quad. Regenerate the shader with the header (the ABI is unchanged).
 
 ## 0.125.2
 
-- `sprig capture --gpu-time` holds still while the GPU's clock changes: each run draws a fixed reference workload in the same submission and reads times against it. It reports what each render pass (labeled with its element), each kind of draw and each top finding really costs. Captures of samples include the app's canvases, layers that read the glyph or path atlas are no longer reported as drawn again every frame, and draws that composite filters, layers or masks say they can't be timed alone. `Renderer::gpu_frame_time` gives a frame's GPU time pass by pass.
+- `ruin capture --gpu-time` holds still while the GPU's clock changes: each run draws a fixed reference workload in the same submission and reads times against it. It reports what each render pass (labeled with its element), each kind of draw and each top finding really costs. Captures of samples include the app's canvases, layers that read the glyph or path atlas are no longer reported as drawn again every frame, and draws that composite filters, layers or masks say they can't be timed alone. `Renderer::gpu_frame_time` gives a frame's GPU time pass by pass.
 
 ## 0.125.1
 
-- `bench/local.py`, and the VS Code task "Sprig: benchmark against everyone on this GPU", time everything the cloud bench compares on your own machine: Sprig's GPU and CPU renderers, Dear ImGui, egui, RmlUi through GL3 on the GPU, and ThorVG's CPU engine. It builds each runner (RmlUi with CMake; ThorVG with Meson, installed into `bench/results/meson-venv` when missing) and writes `bench/results/<time>/summary.md`, led by one table of every library's completed frames per scene. `--smoke` checks everything draws, without timings. The runners take `--local` for these runs.
+- `bench/local.py`, and the VS Code task "Ruin: benchmark against everyone on this GPU", time everything the cloud bench compares on your own machine: Ruin's GPU and CPU renderers, Dear ImGui, egui, RmlUi through GL3 on the GPU, and ThorVG's CPU engine. It builds each runner (RmlUi with CMake; ThorVG with Meson, installed into `bench/results/meson-venv` when missing) and writes `bench/results/<time>/summary.md`, led by one table of every library's completed frames per scene. `--smoke` checks everything draws, without timings. The runners take `--local` for these runs.
 
 ## 0.125.0
 
 - `opacity` works on inline elements, such as a `span` in a paragraph, still or animated by transitions and keyframes (the animation plays on the GPU from the clock). It fades the element's text, underlines, shadows, outlines, backgrounds and borders on every line it spans, and the inline elements and inline-blocks inside it. Each draw is faded on its own, as for a box without `isolation: isolate`.
-- `sprig check` warns when an inline element sets something it can't use: a transform, a width or height, `aspect-ratio`, a filter or backdrop filter, an effect, a clip path or mask, `isolation: isolate`, or `position: relative` insets. Each warning suggests `display: inline-block`. The Unreal demo's blurred word is an inline-block now, so its blur draws.
+- `ruin check` warns when an inline element sets something it can't use: a transform, a width or height, `aspect-ratio`, a filter or backdrop filter, an effect, a clip path or mask, `isolation: isolate`, or `position: relative` insets. Each warning suggests `display: inline-block`. The Unreal demo's blurred word is an inline-block now, so its blur draws.
 
 ## 0.124.3
 
@@ -678,11 +678,11 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.124.2
 
-- The features that did nothing are removed: sprig-host's `software` (the CPU renderer is always in) and sprig-ui's `fx` (effects are always in, as `sprig::fx`). A manifest that still names either fails to resolve; drop the name.
+- The features that did nothing are removed: ruin-host's `software` (the CPU renderer is always in) and ruin-ui's `fx` (effects are always in, as `ruin::fx`). A manifest that still names either fails to resolve; drop the name.
 
 ## 0.124.1
 
-- **Every window falls back to Sprig's CPU renderer.** The CPU renderer is no longer an optional backend: an app built with `window` alone now draws with it where there's no GPU, or where the only adapter is a CPU standing in for one (WARP on Windows, lavapipe or llvmpipe on Linux), instead of freezing for minutes while the stand-in compiles the paint shader. `Renderer::Gpu` still takes the stand-in, for pages that need canvas nodes or external textures. `window-software` is now a window with only the CPU renderer and no wgpu; sprig-host's `software` feature is kept for older manifests and does nothing.
+- **Every window falls back to Ruin's CPU renderer.** The CPU renderer is no longer an optional backend: an app built with `window` alone now draws with it where there's no GPU, or where the only adapter is a CPU standing in for one (WARP on Windows, lavapipe or llvmpipe on Linux), instead of freezing for minutes while the stand-in compiles the paint shader. `Renderer::Gpu` still takes the stand-in, for pages that need canvas nodes or external textures. `window-software` is now a window with only the CPU renderer and no wgpu; ruin-host's `software` feature is kept for older manifests and does nothing.
 
 ## 0.124.0
 
@@ -702,19 +702,19 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 - Frame capture, so nobody has to wonder why a frame took 10 ms. Every update records its stage times and why it took the paint path it did (patch, splice or rebuild, and what forced a rebuild) in an always-on ring of the last 240 frames, with no allocation per frame; `Document::set_frame_history(false)` turns it off.
 - The inspector's new Frame section (Ctrl+Shift+W) captures a frame by value and lists findings ranked by estimated cost, each phrased as the change to make: full rebuilds and their cause, text laid out every frame, heavily overdrawn regions, mostly transparent full-screen gradients, oversized shadows, and layers drawn again and why. What the renderer already skips (clips that cut nothing, draws hidden under opaque boxes, layers kept from the last frame) costs nothing in a capture and isn't reported. A scrubber replays the frame draw by draw, and clicking a pixel lists every draw that shaded it, bottom to top, with its coverage, color and the element and declaration behind it.
-- `sprig capture <page|sample|file.sprigcap>` does the same from the command line: it saves and reopens captures, writes replay and heat-map images, and with `--gpu-time` reports what each top finding really costs on the GPU, or that it's within noise. `sprig render --overdraw` draws a heat map of how often each pixel is shaded, and `RenderCore::frame_stats` counts what a frame asks of the GPU.
-- C hosts can save captures with `sprig_document_capture_next_frame` and `sprig_document_save_frame_capture`.
+- `ruin capture <page|sample|file.ruincap>` does the same from the command line: it saves and reopens captures, writes replay and heat-map images, and with `--gpu-time` reports what each top finding really costs on the GPU, or that it's within noise. `ruin render --overdraw` draws a heat map of how often each pixel is shaded, and `RenderCore::frame_stats` counts what a frame asks of the GPU.
+- C hosts can save captures with `ruin_document_capture_next_frame` and `ruin_document_save_frame_capture`.
 - `ui!` writes `img`, `input`, `br` and `hr` without an end tag, so pages built with it no longer warn about them.
 
 ## 0.122.0
 
 - Gradients with five or more color stops draw from a color strip baked when the page is built, instead of checking every stop at every pixel. Eight-stop skies and six-stop radial glows draw about 15–25% faster with the same colors, hard stops still exact. Recolored and animated gradients rewrite their strip in place, so only it is uploaded.
 - Mostly transparent gradients, such as star fields of `radial-gradient` dots in `background-size` tiles, skip their transparent pixels before any shape or clip work: such star layers draw in under half the time.
-- C embedders: render ABI 12 adds `SPRIG_GRADIENT_RAMP`; rebuild with the new header and shader together.
+- C embedders: render ABI 12 adds `RUIN_GRADIENT_RAMP`; rebuild with the new header and shader together.
 
 ## 0.121.0
 
-- A window can draw an app's own canvases under its UI: give a painter for a `<canvas>` in `Options::canvases` and it records its own GPU pass between Sprig's, or paints with the software backend. `sprig render`, `record`, `view` and the playground pass sample canvases through too.
+- A window can draw an app's own canvases under its UI: give a painter for a `<canvas>` in `Options::canvases` and it records its own GPU pass between Ruin's, or paints with the software backend. `ruin render`, `record`, `view` and the playground pass sample canvases through too.
 - The HUD sample now draws its game world (sky, stars, moon, mountains, floor, rift, embers and vignette) in one shader pass under the UI, as a game would, and keeps only the real HUD in the page. At 2x on an integrated GPU its frame drops from about 29 ms to about 10 ms. The README's HUD clip is re-recorded with it.
 
 ## 0.120.0
@@ -723,7 +723,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.119.2
 
-- What a big opaque box covers (a solid fill or opaque gradient drawn later in the same pass) is no longer drawn under it. It shows again as soon as the box moves, animates or turns translucent. Engine hosts get this through `RenderCore::draw_items` and `sprig_core_pass_items`.
+- What a big opaque box covers (a solid fill or opaque gradient drawn later in the same pass) is no longer drawn under it. It shows again as soon as the box moves, animates or turns translucent. Engine hosts get this through `RenderCore::draw_items` and `ruin_core_pass_items`.
 
 ## 0.119.1
 
@@ -743,14 +743,14 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.117.1
 
-- The headless device (`headless_device`, used by `sprig render --gpu` and tests) is one device per process, and `headless_renderer(format)` hands out renderers on it that share one compile of the paint shader per format. That compile takes many seconds on FXC and software Direct3D, so tests and tools that make renderer after renderer no longer pay it each time. A process that compiles the paint shader many times gets a one-time warning pointing at `Renderer::sibling`. Renderers aren't matched up by device behind the scenes: wgpu tells devices apart only within one instance, so a device from another instance would be handed pipelines it can't draw with.
+- The headless device (`headless_device`, used by `ruin render --gpu` and tests) is one device per process, and `headless_renderer(format)` hands out renderers on it that share one compile of the paint shader per format. That compile takes many seconds on FXC and software Direct3D, so tests and tools that make renderer after renderer no longer pay it each time. A process that compiles the paint shader many times gets a one-time warning pointing at `Renderer::sibling`. Renderers aren't matched up by device behind the scenes: wgpu tells devices apart only within one instance, so a device from another instance would be handed pipelines it can't draw with.
 
 ## 0.117.0
 
-- The web playground runs Sprig in a Web Worker that owns the canvas, so style, layout, paint and drawing (WebGPU, or the CPU fallback) all happen off the page's thread. The status line shows which mode is running, e.g. "WebGPU · worker". Browsers that can't give a worker a canvas run Sprig in the page as before, and `?main-thread` forces that mode.
-- The page sends input and small edits to Sprig as compact messages: set text, set or toggle a class, set a style property, insert markup, remove a node. Nodes are named by `#id` or by a handle Sprig hands back. A new Gameplay sample drives its page from JavaScript this way.
+- The web playground runs Ruin in a Web Worker that owns the canvas, so style, layout, paint and drawing (WebGPU, or the CPU fallback) all happen off the page's thread. The status line shows which mode is running, e.g. "WebGPU · worker". Browsers that can't give a worker a canvas run Ruin in the page as before, and `?main-thread` forces that mode.
+- The page sends input and small edits to Ruin as compact messages: set text, set or toggle a class, set a style property, insert markup, remove a node. Nodes are named by `#id` or by a handle Ruin hands back. A new Gameplay sample drives its page from JavaScript this way.
 - The playground's GPU time is measured on the worker's own WebGPU device and shows in both modes.
-- Moving the keyboard from a Sprig text field to something else on the page no longer pulls it back. Returning to the canvas puts it back in the field.
+- Moving the keyboard from a Ruin text field to something else on the page no longer pulls it back. Returning to the canvas puts it back in the field.
 
 ## 0.116.0
 
@@ -778,7 +778,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.113.4
 
-- A page laid out to grow to fit (`auto_height`, as the web playground and `sprig render --size 800xauto` do) keeps the viewport's height for its initial containing block, as a browser's window does: `html, body { height: 100% }`, full-screen layouts and boxes positioned with `inset: 0` fill the pane instead of collapsing to nothing. The page itself still grows to fit taller content, and a short page is as tall as its content as before. The HUD sample now draws in the web playground, where it was a blank pane.
+- A page laid out to grow to fit (`auto_height`, as the web playground and `ruin render --size 800xauto` do) keeps the viewport's height for its initial containing block, as a browser's window does: `html, body { height: 100% }`, full-screen layouts and boxes positioned with `inset: 0` fill the pane instead of collapsing to nothing. The page itself still grows to fit taller content, and a short page is as tall as its content as before. The HUD sample now draws in the web playground, where it was a blank pane.
 - A clip path bigger than the atlas of masks can grow to, such as one across a wide page at a high pixel ratio or under a small `set_atlas_budget`, draws from a mask kept at a lower resolution, softer at its edges, instead of being left out with everything it clips.
 
 ## 0.113.3
@@ -798,8 +798,8 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 - Style sheets parse faster and with about a third fewer allocations: each at-rule's block is found once, rules share one scratch list for their declarations, selectors are built in place, short integers skip the float parser and property names are found by hash. A 540 KB application sheet parses about 23% faster.
 - Documents that use the same big style sheet (2 KB or more, such as an app's sheet linked from every panel) share one parse of it. Each still gets its own sheet, names, source and diagnostics, the same as parsing it alone, so opening 30 panels that link one big sheet takes about 62% less time.
-- The bench has three new Sprig-only scenes for big sheets: `parse-sheet` (the parse alone), `parse-frame` (a panel's first frame) and `parse-many` (30 panels).
-- API: `parse_sheet_shared` and `SharedSheet` are new in `sprig::style`, and `Atoms::adopt`, `Atoms::names` and `AtomMap` in `sprig::dom`. `Rule::declarations` is now an `Arc<[Declaration]>`.
+- The bench has three new Ruin-only scenes for big sheets: `parse-sheet` (the parse alone), `parse-frame` (a panel's first frame) and `parse-many` (30 panels).
+- API: `parse_sheet_shared` and `SharedSheet` are new in `ruin::style`, and `Atoms::adopt`, `Atoms::names` and `AtomMap` in `ruin::dom`. `Rule::declarations` is now an `Arc<[Declaration]>`.
 
 ## 0.112.1
 
@@ -808,7 +808,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 ## 0.112.0
 
 - Touch adjustment: a touch that lands on nothing tappable, just beside a small button, link, field, checkbox label, select option or element with a `tabindex` or `draggable`, presses the nearest one its contact covers, as browsers do for taps. The area is the size the host reports for the contact, or about 4 mm (12 CSS px when the screen's density is unknown), capped at twice that. A touch that lands squarely on something keeps it, and only targets hit testing can reach there count, so covered, clipped and `pointer-events: none` elements are passed over. The press, `:active`, focus, click and a slider's drag go to the adjusted target; scrolling, `touch-action` and gestures go by the real point. Mouse and pen are unchanged.
-- `Document::set_touch_adjustment(false)` (C: `sprig_document_set_touch_adjustment`) turns it off. `EventKind::TouchAdjusted` (C: `SPRIG_EVENT_TOUCH_ADJUSTED`) records where the touch really was, and the inspector's event history shows it.
+- `Document::set_touch_adjustment(false)` (C: `ruin_document_set_touch_adjustment`) turns it off. `EventKind::TouchAdjusted` (C: `RUIN_EVENT_TOUCH_ADJUSTED`) records where the touch really was, and the inspector's event history shows it.
 
 ## 0.111.0
 
@@ -898,7 +898,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.108.3
 
-- New sample, `hud.rs`, live in the playground (`#hud.rs`) and in `sprig view`: a game's HUD over a CSS
+- New sample, `hud.rs`, live in the playground (`#hud.rs`) and in `ruin view`: a game's HUD over a CSS
   battlefield that the app writes every frame. It has health, shield and mana bars with damage trails, a boss
   bar with phases and an enrage timer, and eight ability slots with cooldown sweeps. A radar turns with moving
   blips, foes carry nameplates, and damage numbers and crits float up. A kill feed, a combat log in a
@@ -908,7 +908,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 - Esc or the Menu button pauses into a settings menu over a backdrop blur: Graphics, Audio and Controls tabs of
   sliders, toggles and dropdowns, walked row by row with the arrow keys or a d-pad, that change the HUD behind
   it live.
-- `sprig_web::Page::report_timing` passes the host's measured update and draw times to the page's app, as
+- `ruin_web::Page::report_timing` passes the host's measured update and draw times to the page's app, as
   WebAssembly has no clock in `std` for it to read.
 - The playground labels non-Rust source tabs read-only and notes apps that ship markup. README clips are encoded
   with libwebp's `minimize_size`, about a fifth smaller where most of the frame moves.
@@ -1026,12 +1026,12 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 - Ctrl+Shift+W opens the inspector already picking, as a widget reflector does: point at the page to see what's
   under the pointer, click to keep it. Escape stops picking (a second closes the inspector), and **Pick** starts
-  it again. In Sprig's window, `sprig record`, the C API, Godot and Unreal alike.
+  it again. In Ruin's window, `ruin record`, the C API, Godot and Unreal alike.
 - The README's inspector clips are recorded again to show it.
 
 ## 0.104.6 — One inspector input
 
-- Sprig's window routes the inspector's input through `InspectorInput`, the routing engines and the C API use,
+- Ruin's window routes the inspector's input through `InspectorInput`, the routing engines and the C API use,
   instead of a copy of its own, so the shortcut, presses that cross the panel's edge, picking and Escape behave
   the same everywhere. An input method's text now reaches the panel's fields in the window too.
 - `InspectorInput::set_page_offset` tells it how far a host scrolls the page itself, so picks land on what's
@@ -1053,10 +1053,10 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 ## 0.104.3 — Open in editor
 
 - Click the inspector's **Built at** line, or the **Authored at** line of markup from a file, to open it in your
-  editor at that line and column. Sprig's window runs `SPRIG_EDITOR` (`{file}`, `{line}`, `{column}` filled in),
+  editor at that line and column. Ruin's window runs `RUIN_EDITOR` (`{file}`, `{line}`, `{column}` filled in),
   VS Code's `code -g` when it's unset.
 - Hosts of their own take the click with `InspectorPanel::take_open_request` and can open it with
-  `sprig::reflector::open_in_editor`; C hosts call `sprig_document_inspector_take_source` after each update.
+  `ruin::reflector::open_in_editor`; C hosts call `ruin_document_inspector_take_source` after each update.
 
 ## 0.104.2 — Outline tree
 
@@ -1064,7 +1064,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   in, and the arrow keys walk it (Left and Right close, open, go out and go in).
 - A filter box keeps the rows whose element or code line holds what's typed, with the rows they're in dimmed
   around them. `Reflector::set_open`, `set_filter` and `rows` do the same from code.
-- `sprig-widgets` re-exports `tree_key`, `TreeRow` and `TreeMove` for trees of your own.
+- `ruin-widgets` re-exports `tree_key`, `TreeRow` and `TreeMove` for trees of your own.
 
 ## 0.104.1 — Live picking
 
@@ -1080,11 +1080,11 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   around it with their lines.
 - **Rust records it for you.** Immediate-mode widgets, retained widgets and every item of the `ui!` macro are
   `#[track_caller]`, so a site is where the app called the widget (in `ui!`, the widget's own name), never a
-  line inside Sprig, including the parts a widget builds later. `Ui::site` names a site of your own for the
+  line inside Ruin, including the parts a widget builds later. `Ui::site` names a site of your own for the
   next immediate-mode widget, and `Document::set_site` and `Document::site` set and read any node's.
-- **C passes it**: `SPRIG_UI_SITE(ui);` before a widget, or `sprig_ui_site(ui, SPRIG_HERE)`, gives the file,
-  line and function; C++20's `sprig_site()` uses `std::source_location` and adds the column.
-  `sprig_document_set_site` and `sprig_document_site` set and read any node's site. A widget built from C
+- **C passes it**: `RUIN_UI_SITE(ui);` before a widget, or `ruin_ui_site(ui, RUIN_HERE)`, gives the file,
+  line and function; C++20's `ruin_site()` uses `std::source_location` and adds the column.
+  `ruin_document_set_site` and `ruin_document_site` set and read any node's site. A widget built from C
   without one records none, rather than the binding's line in Rust.
 - Pages that never set a site pay nothing for them; a site is kept once however many nodes it built, and
   copies keep their original's.
@@ -1094,7 +1094,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 - **The widget inspector floats as a window.** Drag its title bar off the right edge, or press Float, and it
   becomes a window over the page with a title bar to move it by and a corner to size it by, kept where its bar
   can be grabbed when the screen shrinks; Dock puts it back. A Close button closes it as Ctrl+Shift+W does. It
-  works the same in Sprig's window, in `sprig record` and through the C API, and hosts can read and set where
+  works the same in Ruin's window, in `ruin record` and through the C API, and hosts can read and set where
   it is with `InspectorPanel::place` and `set_place`.
 - The README's inspector clip is recorded over the README's poster instead of the reflowing cards: docked,
   then torn off into a window, sized, moved and docked again.
@@ -1103,7 +1103,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 ## 0.103.7 — A new README
 
 - **The README is a short showcase**: badges (CI, the latest release, the playground, how many layouts match
-  Chrome, the performance history, Rust, C, Godot, Unreal, the web and the license), what Sprig is in a few
+  Chrome, the performance history, Rust, C, Godot, Unreal, the web and the license), what Ruin is in a few
   lines, the clips, the three ways to write a UI, how it goes into an engine, this release's numbers against Dear
   ImGui and egui (losses included), and a link to the compatibility report instead of a list of what's
   supported. Everything else it held (the Rust API, immediate mode, widgets, binding, effects, embedding from C,
@@ -1115,12 +1115,12 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 - **The compatibility report says whether every major browser ships each feature**, from the web-features
   project's Baseline data (3.50.0, pinned and checked like the W3C catalog): widely available, newly available
   or limited, with the first Chrome, Edge, Firefox and Safari versions and a link to webstatus.dev. A new filter
-  and a "Gaps browsers all ship" button list what Sprig is missing that the web already has everywhere, and the
+  and a "Gaps browsers all ship" button list what Ruin is missing that the web already has everywhere, and the
   summary counts them. `scripts/update-css-baseline.py` updates the data.
 
 ## 0.103.5 — `text-fit: shrink box`
 
-- **Text can wrap again at the one size that fits its box**, with Sprig's own `box` mode: `text-fit: shrink box`
+- **Text can wrap again at the one size that fits its box**, with Ruin's own `box` mode: `text-fit: shrink box`
   (or `grow box`, with an optional limit) searches for the largest single font size at which the text, wrapped
   at that size, fits both its width and its box's height. A paragraph of tips translated into German shrinks
   until every word is shown instead of being cut off. Inline boxes keep their size, and text with inline boxes
@@ -1200,8 +1200,8 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   glass softens; its old soft gradient made the whole clip look blurred.
 - The README's lossy clips (glass, effects, Lottie) are encoded by libwebp's own animation encoder
   (`scripts/webp-anim.py`): ffmpeg's lossy animated WebP left blocks of earlier frames behind wherever fine detail
-  changed. `sprig record --help` notes this under `--quality`.
-- `sprig record -o` writes PNG frames into a folder named with a trailing slash or one that already exists, even
+  changed. `ruin record --help` notes this under `--quality`.
+- `ruin record -o` writes PNG frames into a folder named with a trailing slash or one that already exists, even
   when its name has a dot in it.
 
 ## 0.101.6 — README clips: basics first, sharper encoding
@@ -1213,17 +1213,17 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.101.5 — Flavors in the README
 
-- `sprig view gallery.rs` paints a dusky game scene behind the HUD flavor. The flavor leaves the page see-through
+- `ruin view gallery.rs` paints a dusky game scene behind the HUD flavor. The flavor leaves the page see-through
   for the game to show behind, so over the window's white its menu and status bars read as pale bars.
 - The README shows the gallery going through every flavor from its Flavor menu.
 
 ## 0.101.4 — A table of 100,000 rows
 
-- `sprig view table.rs` opens a new sample built in immediate mode: a table of 100,000 assets, built a screenful
+- `ruin view table.rs` opens a new sample built in immediate mode: a table of 100,000 assets, built a screenful
   at a time, to sort by any column (again to turn it around), size by its headings' edges, filter by name or kind,
   and pick from, with a status bar counting the rows and naming the sort and the pick. It's in the playground's
   samples and the README shows it.
-- VS Code's "Sprig: run a sample" task offers `editor.rs`, `gallery.rs` and `table.rs` too.
+- VS Code's "Ruin: run a sample" task offers `editor.rs`, `gallery.rs` and `table.rs` too.
 
 ## 0.101.3 — A clearer inspector
 
@@ -1236,7 +1236,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.101.2 — The inspector in clips
 
-- `sprig record` opens the widget inspector with `key Ctrl+Shift+W`, over the page as `sprig view` does. Its
+- `ruin record` opens the widget inspector with `key Ctrl+Shift+W`, over the page as `ruin view` does. Its
   input goes to the panel or the page by the inspector's own routing (Pick, then a click on the page, selects
   what's there), each frame draws the panel over the page, and steps aim into the panel first, so
   `click "Pick"` presses its button. Escape closes it.
@@ -1244,7 +1244,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.101.1 — Clips that resize
 
-- `sprig record` takes a `resize W H [S]` step: the page narrows or widens to W by H over S seconds, laid out
+- `ruin record` takes a `resize W H [S]` step: the page narrows or widens to W by H over S seconds, laid out
   again at every frame's size, drawn at the clip's top left over a dark backdrop with an edge where it ends. The
   clip keeps `--size`, and a resize bigger than it is an error.
 - A new README clip shows cards wrapping as a page narrows to a phone's width and widens again
@@ -1268,10 +1268,10 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.100.2 — Docking from C
 
-- `sprig_ui_dock(ui, id, layout, panel, data)` docks panels in C's immediate mode. The layout is its saved
-  text in a `SprigString` the host keeps (`h0.25([Hierarchy],v0.7([Scene|Game],[*Log]))`); the dock rewrites it
+- `ruin_ui_dock(ui, id, layout, panel, data)` docks panels in C's immediate mode. The layout is its saved
+  text in a `RuinString` the host keeps (`h0.25([Hierarchy],v0.7([Scene|Game],[*Log]))`); the dock rewrites it
   when a tab is clicked or dragged or a splitter moves, and sets the response's `changed`. `panel` builds each
-  shown panel, given its name. Text that isn't a layout fails with `SPRIG_ERROR_FORMAT`, saying where. These are
+  shown panel, given its name. Text that isn't a layout fails with `RUIN_ERROR_FORMAT`, saying where. These are
   new functions; the ABI is unchanged.
 
 ## 0.100.1 — Retained docking
@@ -1281,7 +1281,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   first time it's docked and moves with its panel, so its widgets keep their state; a closed panel's content is
   kept for when it comes back. Clicking a tab or dragging a splitter changes the layout without building
   anything again; the frame is rebuilt only when the layout's shape changes, and leaves nothing behind.
-- Immediate and retained docking share one drop-target and hint implementation in `sprig::components::dock`.
+- Immediate and retained docking share one drop-target and hint implementation in `ruin::components::dock`.
 
 ## 0.100.0 — Docking
 
@@ -1297,24 +1297,24 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.99.14 — Clean lossy recordings
 
-- `sprig record --encoder builtin --quality N` encodes what changed as whole 16-pixel blocks. A frame that changed
+- `ruin record --encoder builtin --quality N` encodes what changed as whole 16-pixel blocks. A frame that changed
   a line of a pixel or two (a counter's digit, a moving edge) had come out as green streaks.
 
 ## 0.99.13 — Record by what a page says
 
-- A `sprig record` step can aim at an element by its text: `click "Post quest"`, `move "Complete":2` for the second
+- A `ruin record` step can aim at an element by its text: `click "Post quest"`, `move "Complete":2` for the second
   one drawn. Hidden elements don't count, and a missing or short match is an error naming the text. The README's
   widgets and editor clips use it, so they don't depend on where a button happens to be drawn.
 
-## 0.99.12 — Sprig in action
+## 0.99.12 — Ruin in action
 
-- **`sprig record`** plays a page or a Rust sample as a user would and writes an animated WebP of it: a script
+- **`ruin record`** plays a page or a Rust sample as a user would and writes an animated WebP of it: a script
   (`--script FILE`, or `--do "move #play; click"`) glides the pointer to elements or points, clicks, drags,
   types, presses keys and scrolls, eased as a hand would, with the pointer and click ripples drawn on top.
   `--gpu` draws with the GPU renderer; `--quality N` makes it lossy. The WebP goes through ffmpeg's libwebp when
-  it's installed (`--encoder`), else Sprig's own encoder, which stores only what changed; `-o frames/` writes
+  it's installed (`--encoder`), else Ruin's own encoder, which stores only what changed; `-o frames/` writes
   PNGs instead.
-- **The README shows Sprig in action**: eleven clips recorded with it, of effects, a game editor, every control,
+- **The README shows Ruin in action**: eleven clips recorded with it, of effects, a game editor, every control,
   immediate mode, retained widgets, drag and drop, fields, a game menu, keyframes, Lottie and backdrop filters.
   `scripts/readme-clips.sh` records them again.
 
@@ -1328,11 +1328,11 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 
 ## 0.99.10 — Measured against ThorVG
 
-- **The bench compares Sprig with ThorVG**, the vector graphics engine, through its CPU engine (partial rendering,
-  worker threads) against Sprig's CPU renderer: the same buttons, hover, changing labels, scrolling list and
-  resize, placed by hand since ThorVG has no layout. The [history page](https://azazel-labs.github.io/Sprig/history/)
+- **The bench compares Ruin with ThorVG**, the vector graphics engine, through its CPU engine (partial rendering,
+  worker threads) against Ruin's CPU renderer: the same buttons, hover, changing labels, scrolling list and
+  resize, placed by hand since ThorVG has no layout. The [history page](https://azazel-labs.github.io/Ruin/history/)
   shows it as ThorVG (CPU). See [bench/thorvg](bench/thorvg/README.md).
-- **A spinners scene in completed frames**: 100 Lottie spinners turning, from the same file in Sprig and ThorVG,
+- **A spinners scene in completed frames**: 100 Lottie spinners turning, from the same file in Ruin and ThorVG,
   with egui and Dear ImGui stroking the same arcs.
 
 ## 0.99.9 — JPEG, GIF and WebP images
@@ -1347,27 +1347,27 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 ## 0.99.8 — SVG files as images
 
 - **An `img`, background or list marker that names an SVG file draws its shapes**, sharp at any size and scale,
-  instead of failing as an image Sprig couldn't decode. The file is built once and replayed wherever it's shown.
+  instead of failing as an image Ruin couldn't decode. The file is built once and replayed wherever it's shown.
 - Its `width`, `height` and `viewBox` size it as CSS does: one without a size of its own is 300 by 150 in an
   `img`, fits the area as a background and fits 1em as a list marker. `preserveAspectRatio="none"` stretches it.
-- What the file has that Sprig doesn't draw, and a border image that names one (not drawn yet), are `svg-image`
+- What the file has that Ruin doesn't draw, and a border image that names one (not drawn yet), are `svg-image`
   warnings where the page names the file. See the new SVG images example.
 
 ## 0.99.7 — An experimental Browser component
 
-- **Browser, experimental and opt-in (feature `browser`).** `sprig::components::browser::Browser` shows pages
+- **Browser, experimental and opt-in (feature `browser`).** `ruin::components::browser::Browser` shows pages
   written for browsers: it loads the style sheets and images they link to, follows clicked links with a history
   to go back and forward through, and runs no scripts unless the host plugs in an engine of its own
-  (`Browser::set_scripting`). What Sprig can't show is left out of the page and kept in `Browser::diagnostics`.
+  (`Browser::set_scripting`). What Ruin can't show is left out of the page and kept in `Browser::diagnostics`.
   Its API may change in any release.
 - **The host fetches.** `Files` reads this machine's files and `Web` (feature `web`, with ureq) reads `http:` and
   `https:` pages, following redirects. A host with an HTTP stack of its own makes `Browser::queued()`, takes
   its `Request`s and answers each in its own time, from any thread, through a `Responder`.
   `Document::wanted_images` and `wanted_stylesheets` say what a page still waits for.
-- **From C:** `sprig_browser_*` and `sprig_responder_*`, in a sprig-capi built with `--features browser`;
-  sprig.h declares them when `SPRIG_FEATURE_BROWSER` is defined. The browser's page is a `SprigDocument` that
+- **From C:** `ruin_browser_*` and `ruin_responder_*`, in a ruin-capi built with `--features browser`;
+  ruin.h declares them when `RUIN_FEATURE_BROWSER` is defined. The browser's page is a `RuinDocument` that
   keeps its pointer whichever page is shown, and the host's fonts and settings carry from page to page.
-- `sprig render`, `check` and `dump` take `--browser` to read a page written for browsers, or an http(s) address.
+- `ruin render`, `check` and `dump` take `--browser` to read a page written for browsers, or an http(s) address.
 
 ## 0.99.6 — Hover decorations spliced in
 
@@ -1413,17 +1413,17 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   frame, takes 14 ms a frame instead of 113 ms on the same machine.
 - **Update timings by stage.** `Document::set_update_timing(true)` has each `Document::update` time its stages,
   and `Document::update_timings()` returns the last update's `UpdateTimings`: style, animate, layout, paint and
-  the total, with `other()` for the rest. Every stage runs on the thread that calls `update` (sprig-host's page
+  the total, with `other()` for the rest. Every stage runs on the thread that calls `update` (ruin-host's page
   thread), so hosts can see what a frame costs before the render thread takes it. Off by default; on, it reads
   the clock a few times per update and allocates nothing.
-- **Update timings from C.** `sprig_document_set_update_timing` and `sprig_document_update_timings` give C hosts
-  the same stages in nanoseconds, in a `SprigUpdateTimings`. These are new functions; the ABI is unchanged.
+- **Update timings from C.** `ruin_document_set_update_timing` and `ruin_document_update_timings` give C hosts
+  the same stages in nanoseconds, in a `RuinUpdateTimings`. These are new functions; the ABI is unchanged.
 
-## 0.99.1 — Sprig's CPU renderer in place of a software GPU
+## 0.99.1 — Ruin's CPU renderer in place of a software GPU
 
-- **Windows without a GPU draws with Sprig's own CPU renderer.** Where the only GPU adapter is the CPU standing in
-  for one (WARP on Windows, lavapipe or llvmpipe on Linux), the window's automatic renderer now uses Sprig's CPU
-  renderer when the `software` backend is compiled in, as `sprig view` has it. The stand-in spent seconds
+- **Windows without a GPU draws with Ruin's own CPU renderer.** Where the only GPU adapter is the CPU standing in
+  for one (WARP on Windows, lavapipe or llvmpipe on Linux), the window's automatic renderer now uses Ruin's CPU
+  renderer when the `software` backend is compiled in, as `ruin view` has it. The stand-in spent seconds
   translating the paint shader before the first frame. `Renderer::Gpu` (`--renderer gpu`) still takes the
   stand-in, for pages that need canvas nodes or external textures.
 
@@ -1468,8 +1468,8 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   first's compiled pipelines, so a second view, an overlay or the inspector compiles no shader of its own (which
   takes seconds with FXC or software Direct3D).
 - **Memory:** a first paint gives back glyph and index room it doesn't use.
-- **C ABI change:** version 10 (was 4). `SprigTrack` grows to 128 bytes, `SprigEvent` to 64 and
-  `SprigAnimationEvent` to 40; `SprigImageSource`, `SprigTextureSource` and `SprigClass` are new. Rebuild hosts
+- **C ABI change:** version 10 (was 4). `RuinTrack` grows to 128 bytes, `RuinEvent` to 64 and
+  `RuinAnimationEvent` to 40; `RuinImageSource`, `RuinTextureSource` and `RuinClass` are new. Rebuild hosts
   against the generated header.
 
 ## 0.98.0 — Logical selectors
@@ -1486,7 +1486,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 ## 0.97.0 — CSS-wide keywords
 
 - Every supported CSS property accepts `inherit`, `initial` and `unset`, including shorthands, inline styles,
-  SVG presentation attributes and keyframes. `revert` is an explicit alias for `unset` in Sprig's subset.
+  SVG presentation attributes and keyframes. `revert` is an explicit alias for `unset` in Ruin's subset.
 - Explicit inheritance copies computed values: parent-relative lengths remain stable with a different child
   font size, while percentages keep their basis. Inherited viewport lengths update on resize.
 - Custom properties can inherit or reset; resetting to `initial` enables `var()` fallbacks. The property
@@ -1502,8 +1502,8 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 - Engine textures can be named by image addresses and used by markup images, backgrounds, sprites and
   nine-slice borders. The shared render core emits texture-bound image draws; wgpu and Lumina sample the host
   texture directly. Texture contents can change without a document update, atlas copy or GPU readback.
-- **C ABI change:** `SprigPassItem` grows from 24 to 32 bytes with a 64-bit texture key and gains
-  `SPRIG_ITEM_IMAGE`. Recompile backends against the generated header and implement the new draw item before
+- **C ABI change:** `RuinPassItem` grows from 24 to 32 bytes with a 64-bit texture key and gains
+  `RUIN_ITEM_IMAGE`. Recompile backends against the generated header and implement the new draw item before
   registering external images. Godot and Unreal do not expose external texture registration yet.
 - Lumina demonstrates an animated engine render target in a rounded markup image, alongside typed custom
   effect inputs. GPU/CPU tests cover live texture updates, references, clipping, tint, repeats and nine-slice
@@ -1525,7 +1525,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   data lifetime. Shape builders expose antialiased lines, tapered polylines, discs, rings, arcs, pies and rounded
   rectangles with gradients, dashes, feathering, glow and additive light. Registrations survive C live reload.
   Built-in lightning is available too. CPU rendering over a specified backdrop preserves additive light.
-- Lumina now replays effect draws using Sprig's shared shader math, including offscreen layers and animated
+- Lumina now replays effect draws using Ruin's shared shader math, including offscreen layers and animated
   updates. Its demo combines markup, immediate UI and custom C++ effects. Host triangles have switchable analytic
   AA with an adjustable width. The GPU self-test checks two animation times and hard/antialiased triangles.
 - New C99 examples and regression tests cover mixed UI input, virtualized collections, custom effects, callback
@@ -1536,7 +1536,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
 - Split the six Rust files nearest the 1500-line limit by responsibility: the window host, GPU uploads and
   capture, C document input and density, SVG parsing, text-field keyboards, and GPU parity tests. Rendering,
   input and the C ABI keep the same behavior, and every existing parity test remains.
-- Rust callers of `sprig-capi` now find pointer, key, text and gamepad calls in `input`, drag calls in `drag`,
+- Rust callers of `ruin-capi` now find pointer, key, text and gamepad calls in `input`, drag calls in `drag`,
   and screen-density calls in `density`, instead of `document`. The generated C header retains the same
   declarations, organized into those sections.
 
@@ -1550,8 +1550,8 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   element lets go of `:focus`, editing and its on-screen keyboard at its next `update` or `input`. Users stay
   apart, and the domain is a thread-safe handle. A dropped document lets go of its focus, and live reload carries
   the domain and its focus over to the new page. See [input](docs/input.md).
-- **Focus in the C API.** `sprig_focus_domain_new`, `_free` and `_is_focused`, `sprig_document_join_focus_domain`,
-  and two calls C hosts didn't have: `sprig_document_focused` and `sprig_document_focus`.
+- **Focus in the C API.** `ruin_focus_domain_new`, `_free` and `_is_focused`, `ruin_document_join_focus_domain`,
+  and two calls C hosts didn't have: `ruin_document_focused` and `ruin_document_focus`.
 
 ## 0.92.1 — Text on Direct3D with FXC again
 
@@ -1570,7 +1570,7 @@ On the same runner as 0.136.0, with 0.137.1's threading included, 2x resize is a
   A pixel on a joined side goes wholly to the piece its center is in, so the two split it between them exactly.
   Only the frame's outer sides are antialiased. This holds on the GPU and in the CPU reference, and through
   `space` and no-`fill` frames, whose gaps and open middles still end antialiased. In the C API, the image flags
-  in `aux1[2]` gain `SPRIG_IMAGE_JOIN_TOP` and the three after it.
+  in `aux1[2]` gain `RUIN_IMAGE_JOIN_TOP` and the three after it.
 - **The README's picture shows textured and editor UI.** The pile now has these pieces:
   - A quest panel framed by one small texture cut in nine.
   - A MOBA ability bar made entirely of painted textures: a frame and the slots' frames cut in nine, icons from
@@ -1604,8 +1604,8 @@ own now. This release carries 0.91.0.
   `element_rect` now walk the boxes an element is drawn inside, as paint and hit testing do. New:
   `Document::point_in(node, x, y)`, a page point (as `Press` and `Drag` carry) in the element's own border box,
   and `Document::fraction_in(node, x, y)`, the same as fractions across and down it, held to 0..1, so a widget
-  reads its value with no pixels to get wrong (`sprig_document_fraction_in` in the C API). Sliders, the color
-  square and strips, and splitters in sprig-widgets and sprig-im use it; sprig-components drops `along`, and
+  reads its value with no pixels to get wrong (`ruin_document_fraction_in` in the C API). Sliders, the color
+  square and strips, and splitters in ruin-widgets and ruin-im use it; ruin-components drops `along`, and
   `split_fraction` takes a fraction.
 - **A box that starts or stops clipping its overflow is drawn again.** Turning `overflow: hidden` on or off kept
   the list as it was, clip and all; it builds again now.
@@ -1639,7 +1639,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   (highlighted), `s` and `del` (struck through), `u` and `ins` (underlined), `abbr` (dotted underline with a
   `title`) and `time`. Blocks: `blockquote` and `figure` (indented 40px each side), `figcaption`, `dl`, `dt`,
   `dd` (indented 40px) and `address` (italic). They were drawn as plain runs with a warning before.
-- **A new README hero and social card,** one page drawn by Sprig (`examples/hero.html`, rendered at 2x for the
+- **A new README hero and social card,** one page drawn by Ruin (`examples/hero.html`, rendered at 2x for the
   README and 1x for the card): the three ways to write a UI (HTML and CSS, immediate mode, declarative widgets)
   beside a bin of every kind of UI, with `filter: blur()` and a `backdrop-filter` glass panel in the pile.
 - **The design doc's pipeline is an illustration** (`docs/pipeline.svg`) of the three threads, the four stages
@@ -1648,14 +1648,14 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 ## 0.90.0 — List boxes: `select multiple` and `size`
 
 - **List boxes.** A `select` that's `multiple`, or has a `size` over 1, shows its options all the time: `size`
-  rows of them (4 by default) in a `sprig-list` box that scrolls, groups and disabled options as in the
+  rows of them (4 by default) in a `ruin-list` box that scrolls, groups and disabled options as in the
   drop-down's list. Its chosen options match `:checked`, and the one the keys are on has class `active`.
 - A click chooses an option, and only it. In a `multiple` one, a Ctrl (or Command) click adds an option or lets
   it go, and a Shift click chooses the run from the last clicked. The arrow keys, Home and End choose as they
   move; with Shift they choose a run, and with Ctrl they only move. Space adds or lets go, and Ctrl+A chooses
   them all. The option the keys reach is scrolled into view.
 - `Document::selected_options`, `option_selected` and `set_option_selected` read and set the choice, and C has
-  `sprig_document_option_selected` and `sprig_document_set_option_selected`. `select_option` adds to a
+  `ruin_document_option_selected` and `ruin_document_set_option_selected`. `select_option` adds to a
   `multiple` select's choice; `value` is the first chosen option's.
 - Options added, removed or changed remake the list, keeping its scroll offset and what's still there; setting
   `multiple` or `size` turns a drop-down into a list box and back. Live reload keeps all a `multiple` select
@@ -1739,8 +1739,8 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   - Floated, absolutely positioned, or in a flex or grid container, it's a block, as in CSS.
   - `vertical-align` is still to come.
 - New sample: `inline.html` (keyboard keys, badges and a person chip in a paragraph).
-- `sprig_text::TextRun` has a new `inline_box` field (`Option<Box<sprig_text::InlineBox>>`), and
-  `sprig_layout::InlineText::has_boxes` says whether a text holds inline boxes. This needs Glyphux 0.9.0.
+- `ruin_text::TextRun` has a new `inline_box` field (`Option<Box<ruin_text::InlineBox>>`), and
+  `ruin_layout::InlineText::has_boxes` says whether a text holds inline boxes. This needs Glyphux 0.9.0.
 
 ## 0.84.2 — Animation stress page 20× faster
 
@@ -1752,14 +1752,14 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
     writes are one copy a frame, not 4,800 (each one a WebGPU call in a browser).
   - Animation events find each animation's report by walking the reports in element order.
 - **The playground's CPU drawing moves with GPU-played animations.** Without WebGPU, a page whose every animation
-  plays from the clock on the GPU never redrew. `sprig_web::Page::cpu_behind` says when the CPU must draw again.
-- The bench has a Sprig-only `stress` scene: the stress page as the playground runs it.
+  plays from the clock on the GPU never redrew. `ruin_web::Page::cpu_behind` says when the CPU must draw again.
+- The bench has a Ruin-only `stress` scene: the stress page as the playground runs it.
 
 ## 0.84.1 — Popups placed before they're seen, dragged cards on top
 
 - **A popup is unseen until it has been placed by its size.** A color picker opened near the bottom of the window
   used to show below its chip for a frame and then jump above it. Now it's first seen where it belongs. Until its
-  first placement the popup has the class `sp-placing`, which the theme draws at `opacity: 0`, so it still takes
+  first placement the popup has the class `ru-placing`, which the theme draws at `opacity: 0`, so it still takes
   focus and clicks in its first frame.
 - **A dragged element paints above the page.** The UA sheet gives `:dragging` `position: relative` and the top
   `z-index`, so a dragged card stays over its neighbors and the other columns.
@@ -1778,7 +1778,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - **A word too wide for its line now overflows it by default, as in CSS.** Earlier versions always broke it. To
   get that back, set `overflow-wrap: break-word` on the page (`html { overflow-wrap: break-word }`). A `textarea`
   still breaks words, as browsers' do.
-- `sprig_text::ParagraphParams` has a new `break_words` field (`sprig_text::BreakWords`), and `sprig_text::widest_cluster`
+- `ruin_text::ParagraphParams` has a new `break_words` field (`ruin_text::BreakWords`), and `ruin_text::widest_cluster`
   gives the min-content width of text that breaks anywhere. This needs Glyphux 0.8.0.
 - Conform: 6490 cases pass (4 more: blocks in fixed grid cells whose words no longer break).
 
@@ -1804,12 +1804,12 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Glyphs whose strokes overlap (A's apex, the notch of M, the bar of $) are merged into the outline of what they
   fill before their field is made, so crossings leave no specks or holes. This needs Glyphux 0.7.1, which fixes
   merging where curves cross at a shallow angle.
-- The C API names the new instance kind `SPRIG_KIND_FIELD`, and the HLSL port draws it.
+- The C API names the new instance kind `RUIN_KIND_FIELD`, and the HLSL port draws it.
 - **Faster restyles that only change colors.** A box restyled in its colors alone (a theme switch, a hover color)
   has its fill and border colors rewritten in place instead of being painted again: Restyle is about 11% faster and
   uses 0.8 MB less. Boxes with shadows, images, filters, transforms or scrolling are still patched whole.
 - A page is searched for form fields only when it has an `input`, `select` or `textarea` tag (Startup −1.6%).
-- `sprig_style::StyleChange` has a new `recolor` field, and `sprig_paint::patch` takes the recolored nodes.
+- `ruin_style::StyleChange` has a new `recolor` field, and `ruin_paint::patch` takes the recolored nodes.
 
 ## 0.82.0 — Live reload keeps what users did
 
@@ -1818,13 +1818,13 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   selection, and what's been typed, checked and picked. Elements are matched by `id`, or by their place under the
   nearest element with one, so an edit elsewhere in the page doesn't lose them. A control whose markup changed
   (its `value`, its text, its options) takes the new markup's value.
-- `sprig view` reloads this way, and the C API has it as `sprig_document_keep_state_from`.
+- `ruin view` reloads this way, and the C API has it as `ruin_document_keep_state_from`.
 
 ## 0.81.0 — Data binding in markup
 
 0.80.0 wasn't released, as its checks failed: its text areas come out in this release.
 
-- **`sprig_bind::Model`** lets a page's markup say what it binds. Name values (`Model::value`), records whose fields
+- **`ruin_bind::Model`** lets a page's markup say what it binds. Name values (`Model::value`), records whose fields
   markup reads (`Model::record`) and lists (`Model::list`, of any `Record`), then `Model::bind` a subtree:
   - `{{expr}}` in text shows the expression.
   - `data-if="expr"` hides the element (`hidden`) unless the expression is true.
@@ -1863,12 +1863,12 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   - A selection over several lines is drawn as up to three boxes: the first line's end, the lines between and
     the last line's start. Each caret is as tall as its line.
   - Its text in markup is its starting value: tags in it are text, character references are read, and a line
-    break right after `<textarea>` is left out, as in HTML. That text is kept in a hidden `sprig-default` box,
+    break right after `<textarea>` is left out, as in HTML. That text is kept in a hidden `ruin-default` box,
     which a copy (`insert_clone`) starts from; text put into it later becomes the value until a user edits.
   - `placeholder`, `maxlength`, `disabled`, `Document::value` and `set_value`, pastes (with their lines) and
     input method compositions work as in a field. The user-agent sheet sizes it 180 by 2.4em (two lines); size
     it with CSS, as `rows` and `cols` aren't read.
-  - Words too long for a line run past it, as Sprig doesn't break words yet.
+  - Words too long for a line run past it, as Ruin doesn't break words yet.
 
 ## 0.79.0 — Editor controls in every front end
 
@@ -1877,12 +1877,12 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - **List boxes** with one or many chosen (`list_box`, `list_box_multi`): a click, Ctrl and Shift clicks, the arrow
   keys, Home and End (Shift extends the choice).
 - **Tables** (`table`): a heading's click sorts, its edge sizes its column, and a press selects a row. Only the rows
-  in view are built. In immediate mode a cell holds any widgets; `sprig::widgets` tables take `TableVars`, sit on
+  in view are built. In immediate mode a cell holds any widgets; `ruin::widgets` tables take `TableVars`, sit on
   `VirtualList` and show their rows in the order a compare function puts them.
-- **`sprig::widgets` has every tool control immediate mode has**: drag fields and vectors, toggles, searchable
+- **`ruin::widgets` has every tool control immediate mode has**: drag fields and vectors, toggles, searchable
   pickers, menu bars and context menus, splits and panes, panels, tabs, toolbars, status bars, tooltips, property
   grids, tree views and logs, and `ui!` writes them.
-- Tool buttons and tree rows take inline SVG icons, with a set in `sprig_components::icons`. Popup placement, search
+- Tool buttons and tree rows take inline SVG icons, with a set in `ruin_components::icons`. Popup placement, search
   matching, split sizes and log levels are shared by every front end.
 
 ## 0.78.0 — Drop-down lists
@@ -1898,12 +1898,12 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
     move the highlight (class `active`).
   - Each choice is a `KeyOutcome::Edited` of the select. `Document::value` is the chosen option's `value` (or
     its text), `set_value` chooses by value, and `selected_option`, `select_option` and `is_open` read and set
-    the choice. In C: `sprig_document_selected_option`, `sprig_document_select_option` and
-    `sprig_document_is_open`.
+    the choice. In C: `ruin_document_selected_option`, `ruin_document_select_option` and
+    `ruin_document_is_open`.
   - Options added, removed or relabeled, and `selected` set, are taken in by the next update, an open list
     included.
-  - The box, its arrow and its list are elements the user-agent stylesheet draws (`sprig-shown`, `sprig-arrow`,
-    `sprig-picker` with `sprig-option`s and `sprig-group`s), for a page to restyle.
+  - The box, its arrow and its list are elements the user-agent stylesheet draws (`ruin-shown`, `ruin-arrow`,
+    `ruin-picker` with `ruin-option`s and `ruin-group`s), for a page to restyle.
   - One choice at a time: `multiple` and `size` list boxes aren't there yet.
 - The C API's checkbox functions moved to the header's new controls section, with the select ones.
 
@@ -1931,18 +1931,18 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   - Each change is `KeyOutcome::Edited` and `EventKind::Edited`. `Document::checked` and `set_checked` read and
     set the check, `value` and `set_value` a slider's number as text, `Document::range` its bounds as numbers.
     The `checked`, `value`, `min`, `max` and `step` attributes set them too.
-  - `:checked` matches. The marks are elements, so a page restyles them: `sprig-check` in a checkbox or radio
-    button, and `sprig-track` holding `sprig-fill` and `sprig-thumb` in a slider. The check and the dot are
+  - `:checked` matches. The marks are elements, so a page restyles them: `ruin-check` in a checkbox or radio
+    button, and `ruin-track` holding `ruin-fill` and `ruin-thumb` in a slider. The check and the dot are
     sized as shares of their box, so a bigger checkbox gets a bigger check.
   - An input whose `type` changes from one kind to another is made again, live frame equal to a fresh one.
-- **C API:** `sprig_document_checked` (1, 0, or -1 for a node that's neither) and `sprig_document_set_checked`;
-  `sprig_document_value` reads a slider's number. The ABI is unchanged; these are new functions.
+- **C API:** `ruin_document_checked` (1, 0, or -1 for a node that's neither) and `ruin_document_set_checked`;
+  `ruin_document_value` reads a slider's number. The ABI is unchanged; these are new functions.
 - **Fixed:** a copy of an `input` (`Document::insert_clone`) held its original's text box beside a new one.
 - `select` and `textarea` come next.
 
 ## 0.76.0 — Editor controls and flavors
 
-- **Tool controls in `sprig-im`**, for game editors and tools:
+- **Tool controls in `ruin-im`**, for game editors and tools:
   - drag fields (`drag`, `drag_int`: Shift scrubs 10 times faster, Alt 10 times slower; click or Enter types a
     value, Escape cancels);
   - `vec2`/`vec3`/`vec4` with colored axes, and `toggle`;
@@ -1953,7 +1953,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   - property grids (`props`, `prop`, `prop_group`, and `inspect` for anything implementing `Inspect`);
   - `tree_view`/`tree_item` with arrow keys, Home and End, building children only while open;
   - `log`, which builds only the lines in view and stays scrolled to the end.
-- **Flavors:** the components read every color, type size and row height from tokens on `.sp-root`, and
+- **Flavors:** the components read every color, type size and row height from tokens on `.ru-root`, and
   `components::set_flavor(doc, Flavor)` swaps them all at once:
   - `Editor`: dark and dense, neutral grays so a viewport's colors read true, one blue accent, 12 px type, 20 px
     rows, square corners, no transitions;
@@ -1965,23 +1965,23 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
   docs/design.md compares the controls with what Dear ImGui and Slate offer, as a roadmap, and gives each flavor's
   reasons.
-- **Samples:** `sprig view editor.rs` is a game editor (menus, toolbar, hierarchy, viewport, inspector, log,
-  status bar and a flavor picker), and `gallery.rs` shows every control. `sprig render`, `check` and `dump` take
+- **Samples:** `ruin view editor.rs` is a game editor (menus, toolbar, hierarchy, viewport, inspector, log,
+  status bar and a flavor picker), and `gallery.rs` shows every control. `ruin render`, `check` and `dump` take
   the Rust samples too.
 - **Core:** `EventKind::Key` and context-menu events reach widgets; `Document::modifiers(user)` gives the keys
   held; `navkeys="app"` keeps the arrow keys, Home and End for the app's own widget instead of moving focus.
-  Drag-field scrubbing and tree keys live in `sprig-components`, so immediate-mode and retained controls share them.
+  Drag-field scrubbing and tree keys live in `ruin-components`, so immediate-mode and retained controls share them.
 - **Fixed:** hiding or removing one scroll container while another is shown panicked in a live frame; it paints
   the frame afresh now. `line-height: calc(var(--row) - 2px)` and other math of lengths were dropped as invalid.
 
 ## 0.75.1 — Unreal Engine 5.8 example
 
-- **Unreal Engine 5.8 example** (`examples/unreal`): Sprig pages as a Rust UCLASS through Ferreal. They draw with
-  Sprig's paint shader as an Unreal global shader, through a render-graph backend that uploads only what changed,
-  `backdrop-filter` included. Input is forwarded. `-SprigSelftest` checks every frame against the CPU renderer:
-  19 frames, worst channel difference 2. `-SprigShot=<png>` saves a screenshot. Custom effects and host canvases
+- **Unreal Engine 5.8 example** (`examples/unreal`): Ruin pages as a Rust UCLASS through Ferreal. They draw with
+  Ruin's paint shader as an Unreal global shader, through a render-graph backend that uploads only what changed,
+  `backdrop-filter` included. Input is forwarded. `-RuinSelftest` checks every frame against the CPU renderer:
+  19 frames, worst channel difference 2. `-RuinShot=<png>` saves a screenshot. Custom effects and host canvases
   aren't drawn in Unreal yet; CI can't build the example, since that needs an Unreal install.
-- The generated HLSL has no typedefs, so Unreal's shader preprocessor compiles it; `sprig-capi-gen` refuses shader
+- The generated HLSL has no typedefs, so Unreal's shader preprocessor compiles it; `ruin-capi-gen` refuses shader
   math that would bring them back (arrays built in a function, where a vector does).
 - `scripts/bump.sh` also moves the lockfiles of the bench and the Godot and Unreal examples.
 
@@ -2000,7 +2000,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   loaded, as CSS Backgrounds draws it. A gradient source is taken but not drawn yet.
 - `Cmd::Image` has the image's `region` and a `tint`. The paint shader takes the region through the atlas corner
   and size it already had and the tint in the image instance's last word (`aux1.w`, rgba8), so hosts that build
-  their shader from Sprig's HLSL get both with no change; the instance layout and the C ABI are the same.
+  their shader from Ruin's HLSL get both with no change; the instance layout and the C ABI are the same.
 - `Media::images` and `Media::sprite` give a `Sprite` (an image and its region) in place of a bare image.
 - The GPU matches the CPU on sprites (scaled, pixelated, tiled, from a smaller mip level), tints and every kind of
   border image, at 1x, 1.5x and 2x.
@@ -2008,19 +2008,19 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   (Restyle about 6% faster); fills and borders that only change color are recolored in place when patching (Restyle
   about 17% faster); buffer writes are staged straight into mapped memory (Resize about 6% and Startup about 8%
   faster); recycling a frame's commands touches only those holding paths (Resize about 2% faster).
-- `examples/godot`: Sprig pages in Godot 4.4+ through godot-rust (gdext), drawn on Godot's RenderingDevice with
+- `examples/godot`: Ruin pages in Godot 4.4+ through godot-rust (gdext), drawn on Godot's RenderingDevice with
   the paint shader translated to SPIR-V; input, `backdrop-filter` (glass over the 3D scene through a
-  `SprigView.scene` SubViewport), and a self-test that checks 14 pages against the CPU renderer on Vulkan and D3D12.
+  `RuinView.scene` SubViewport), and a self-test that checks 14 pages against the CPU renderer on Vulkan and D3D12.
 - G5 is done.
 
 ## 0.74.1 — One list-keeping helper
 
-- `ScaledList` (sprig-document, and the `sprig` facade): a front end's display list at its device scale, brought
+- `ScaledList` (ruin-document, and the `ruin` facade): a front end's display list at its device scale, brought
   up to date by each frame's `Damage`. `update` says what the renderer does with the frame (`ListChange::Time`,
-  `Patch`, `Splice` or `Full`). sprig-host, the web playground and the C API used to work that out with three
+  `Patch`, `Splice` or `Full`). ruin-host, the web playground and the C API used to work that out with three
   copies of the same code; now they all use it, and so can an engine integration.
 - `Document::set_text` takes an element too, and sets its first text child's text, as the C API's
-  `sprig_document_set_text` does. Before, it did nothing for an element.
+  `ruin_document_set_text` does. Before, it did nothing for an element.
 
 ## 0.74.0 — Backdrop filters
 
@@ -2035,9 +2035,9 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   backends draw them at the item, not with their target's other passes. The result composites inside the box's
   clip and fades.
 - **Hosts:** the target needs to allow copies out (`COPY_SRC` in wgpu, transfer source elsewhere); one that
-  doesn't shows nothing under the glass. sprig-wgpu's layer textures allow copies out now.
-- **C API, ABI 3:** `SPRIG_ITEM_BACKDROP`, `sprig_core_backdrop_copy` (`SprigBackdropCopy`: the rectangle, where
-  it lands, whether to clear first, and the passes to draw), and `SprigPass::composited` 2 for the late passes.
+  doesn't shows nothing under the glass. ruin-wgpu's layer textures allow copies out now.
+- **C API, ABI 3:** `RUIN_ITEM_BACKDROP`, `ruin_core_backdrop_copy` (`RuinBackdropCopy`: the rectangle, where
+  it lands, whether to clear first, and the passes to draw), and `RuinPass::composited` 2 for the late passes.
   The C example does it on the CPU (and draws blur passes and color matrices now); the Lumina host with a
   texture copy.
 - The CPU renderer copies what's under the box, as far as the filter reaches, and runs the same steps (one step
@@ -2061,11 +2061,11 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   change inside a filter redraws as far as the filter carries it. Its steps run only over what the filter's
   contents drew, grown by each step's reach, not the whole page.
 - The GPU matches the CPU on every filter, under clips, transforms and opacity, nested, at 1x, 1.5x and 2x, and
-  patched (new `sprig-wgpu` parity tests; the shared helpers moved to `tests/common`). The decoration example has a
+  patched (new `ruin-wgpu` parity tests; the shared helpers moved to `tests/common`). The decoration example has a
   row of filters.
 - Changing a filter's functions redraws its pass in place. Turning one on or off builds the list again. Filters
   don't transition yet.
-- C contract: `SPRIG_KIND_BLUR` (12) with its flag `SPRIG_BLUR_DOWN`, and `SPRIG_LAYER_MATRIX` on a layer
+- C contract: `RUIN_KIND_BLUR` (12) with its flag `RUIN_BLUR_DOWN`, and `RUIN_LAYER_MATRIX` on a layer
   composite, whose matrix is the cold record its `stops` names. Both reuse the layer texture binding, so a backend
   binds nothing new. The HLSL is regenerated.
 - A pass that two others read (a drop shadow's content, read by its blur and by the composite over it) is placed
@@ -2074,7 +2074,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 ## 0.72.1 — A C host that draws canvases
 
 - The C example draws two canvases: stripes of its own, in a flat canvas straight in its target (the render pass
-  break) and in a rounded one in a layer, composited inside its corners by the shader's `SPRIG_KIND_HOST`. It
+  break) and in a rounded one in a layer, composited inside its corners by the shader's `RUIN_KIND_HOST`. It
   checks the stripes show, and compares the rest of each frame with the CPU renderer. That finishes G3.
 
 ## 0.72.0 — See-through by default
@@ -2085,29 +2085,29 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - A canvas color is the root pass's first instance, drawn over what the root target held, so a backend no longer
   clears to it. A host drawing over its own frame now gets the page's background too, half see-through when it's
   half see-through. Recoloring it writes four bytes.
-- `sprig_wgpu::Renderer::set_backdrop` clears the root target first. With none, the default, it's loaded. Sprig's
+- `ruin_wgpu::Renderer::set_backdrop` clears the root target first. With none, the default, it's loaded. Ruin's
   window, the playground, the CLI's PNGs and the benchmarks use white, as a browser does.
 - On the CPU, `cpu::render` is see-through too. `cpu::Renderer::set_backdrop` draws over a color, and
   `Image::over` lays a finished image over one.
-- The C contract's step 4 loads the backend's own target or clears it to the host's backdrop. `sprig_core_canvas`
+- The C contract's step 4 loads the backend's own target or clears it to the host's backdrop. `ruin_core_canvas`
   is the page's color, for a host that wants to know it. The C and Lumina examples follow.
 - Fixed: a change to the canvas color alone (the body's background, say) was `Damage::None`, so a GPU kept the old
   color until something else changed. It's a `Damage::Paint` with no ranges now.
 
 ## 0.71.1 — Less for a C host to write
 
-- `sprig_key_name_glfw`, `sprig_key_name_sdl` and `sprig_key_name_win32` give the UI Events name of a key from
-  GLFW's, SDL's (2 or 3) and Win32's codes, for `sprig_document_key`. Letters come back lower case, and
+- `ruin_key_name_glfw`, `ruin_key_name_sdl` and `ruin_key_name_win32` give the UI Events name of a key from
+  GLFW's, SDL's (2 or 3) and Win32's codes, for `ruin_document_key`. Letters come back lower case, and
   punctuation as it is on a US layout.
-- `sprig_document_wheel_lines` takes a wheel's notches: `SPRIG_WHEEL_LINE` (40) CSS pixels each, what Sprig's own
-  window and browsers scroll. In Rust, `sprig_document::WHEEL_LINE`.
-- `sprig_screen_density_for_window` measures the screen a native window is on from its EDID, as Sprig's own
+- `ruin_document_wheel_lines` takes a wheel's notches: `RUIN_WHEEL_LINE` (40) CSS pixels each, what Ruin's own
+  window and browsers scroll. In Rust, `ruin_document::WHEEL_LINE`.
+- `ruin_screen_density_for_window` measures the screen a native window is on from its EDID, as Ruin's own
   window does. It takes an `HWND` on Windows. On other systems it says the density is unknown for now.
-- `SprigHostPlace::target` names the target a canvas is drawn in: 0 for the backend's own, else a layer. A backend
+- `RuinHostPlace::target` names the target a canvas is drawn in: 0 for the backend's own, else a layer. A backend
   whose layers have another format than its own target picks its pipeline by it. It fills the struct's padding,
   so the struct's size and the ABI are the same.
-- The OS code that asks a screen for its size moved from `sprig-host` into a crate of its own, `sprig-screen`,
-  which needs no window library. Both `sprig-host` and `sprig-capi` use it.
+- The OS code that asks a screen for its size moved from `ruin-host` into a crate of its own, `ruin-screen`,
+  which needs no window library. Both `ruin-host` and `ruin-capi` use it.
 - The header generator writes `f32` constants.
 - The Lumina example uses all four.
 - 0.71.0 was never tagged: its CI stopped on a lint of the workflow file. This release carries it.
@@ -2115,49 +2115,49 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 ## 0.71.0 — Shaders an engine can take
 
 - The paint and effect shaders come apart into the math and its bindings. `paint.wgsl` and `fx.wgsl` read the
-  frame's records only through `sprig_*` accessors (`sprig_globals`, `sprig_clip`, `sprig_stop`, `sprig_atlas`,
-  `sprig_xform`, `sprig_cold`, `sprig_image`, `sprig_layer`, `sprig_mask_layer`) and are entered by `sprig_vertex` and
-  `sprig_fragment`; `paint_wgpu.wgsl` and `fx_wgpu.wgsl` bind them for wgpu. `sprig_render::SHADER_CORE` and
-  `sprig_fx::SHADER_CORE` are the math alone.
-- The math comes in HLSL too, translated from the WGSL by naga when `cargo run -p sprig-capi-gen` writes the
-  header: `crates/sprig-capi/shaders/sprig_paint.hlsl` and `sprig_fx.hlsl`, with hand-written bindings beside them
-  (`sprig_paint_bindings.hlsl`, `sprig_fx_bindings.hlsl`) that mirror wgpu's slots and flip y for Vulkan under
-  `SPRIG_CLIP_Y_DOWN`. The HLSL compiles with dxc as HLSL 2021 and 2018, to DXIL and to SPIR-V, and with slangc;
+  frame's records only through `ruin_*` accessors (`ruin_globals`, `ruin_clip`, `ruin_stop`, `ruin_atlas`,
+  `ruin_xform`, `ruin_cold`, `ruin_image`, `ruin_layer`, `ruin_mask_layer`) and are entered by `ruin_vertex` and
+  `ruin_fragment`; `paint_wgpu.wgsl` and `fx_wgpu.wgsl` bind them for wgpu. `ruin_render::SHADER_CORE` and
+  `ruin_fx::SHADER_CORE` are the math alone.
+- The math comes in HLSL too, translated from the WGSL by naga when `cargo run -p ruin-capi-gen` writes the
+  header: `crates/ruin-capi/shaders/ruin_paint.hlsl` and `ruin_fx.hlsl`, with hand-written bindings beside them
+  (`ruin_paint_bindings.hlsl`, `ruin_fx_bindings.hlsl`) that mirror wgpu's slots and flip y for Vulkan under
+  `RUIN_CLIP_Y_DOWN`. The HLSL compiles with dxc as HLSL 2021 and 2018, to DXIL and to SPIR-V, and with slangc;
   CI's `hlsl` job checks it on Windows. An engine writes only its accessors and entry points, about 80 lines,
   instead of porting 900.
-- From C: `sprig_shader_wgsl_core`, `sprig_shader_hlsl` and `sprig_shader_hlsl_bindings`, and the same for
-  effects (`sprig_fx_shader_*`), next to `sprig_shader_wgsl`. They live in the new `shaders` module.
-- The render contract in `sprig.h` is stated in terms of the data rather than wgpu's bind groups: what each
+- From C: `ruin_shader_wgsl_core`, `ruin_shader_hlsl` and `ruin_shader_hlsl_bindings`, and the same for
+  effects (`ruin_fx_shader_*`), next to `ruin_shader_wgsl`. They live in the new `shaders` module.
+- The render contract in `ruin.h` is stated in terms of the data rather than wgpu's bind groups: what each
   accessor reads, then how the wgpu renderer binds it, the clip space (+y up), and that every pass is begun and
   cleared even when all it holds is a host canvas.
-- The Lumina example's `SprigPaint.slang` is bindings only, around the generated HLSL; its self-test still matches
-  Sprig's CPU renderer.
+- The Lumina example's `RuinPaint.slang` is bindings only, around the generated HLSL; its self-test still matches
+  Ruin's CPU renderer.
 - The WGSL picks per component where it used to pick whole vectors, which HLSL 2021 can't do. Frames are the same.
 
 ## 0.70.1 — The C header compiles as C++
 
-- `sprig.h` compiles as C++ again. `sprig_document_insert_template` and `sprig_document_drop_template` called their
+- `ruin.h` compiles as C++ again. `ruin_document_insert_template` and `ruin_document_drop_template` called their
   template parameter `template`, which is a C++ keyword. The parameter is now named `source`. Only the name changed;
   the ABI is the same.
 
 ## 0.70.0 — The C API catches up
 
-- A C host builds the page without markup: `sprig_document_body`, `sprig_document_create_element` (with its
-  attributes as `SprigAttr`s), `sprig_document_create_text`, `sprig_document_insert_html`, `sprig_document_move`,
-  `sprig_document_remove` and `sprig_document_insert_clone`; `sprig_document_template`,
-  `sprig_document_insert_template` and `sprig_document_drop_template` copy a parsed element in with no parsing,
-  for lists. `sprig_document_parent`, `first_child`, `next_sibling` and `tag` walk the tree.
-- `SprigNode` is 64 bits, the node's generational id, and the C API's version is 2. A handle stays its node's
-  while the node is in the page; once removed, it names nothing and calls fail with `SPRIG_ERROR_RANGE`, even
+- A C host builds the page without markup: `ruin_document_body`, `ruin_document_create_element` (with its
+  attributes as `RuinAttr`s), `ruin_document_create_text`, `ruin_document_insert_html`, `ruin_document_move`,
+  `ruin_document_remove` and `ruin_document_insert_clone`; `ruin_document_template`,
+  `ruin_document_insert_template` and `ruin_document_drop_template` copy a parsed element in with no parsing,
+  for lists. `ruin_document_parent`, `first_child`, `next_sibling` and `tag` walk the tree.
+- `RuinNode` is 64 bits, the node's generational id, and the C API's version is 2. A handle stays its node's
+  while the node is in the page; once removed, it names nothing and calls fail with `RUIN_ERROR_RANGE`, even
   after the node's slot is reused. Before, a document kept a table of every handle it had handed out, which only
-  grew. `sprig_core_host_place` no longer takes the document.
-- The event log from C: `sprig_document_set_event_log`, then `sprig_document_event_count` and
-  `sprig_document_event` (`SPRIG_EVENT_ACTIVATED`, `_PRESS`, `_DROP` and the rest, positions in target pixels)
-  once a frame; `sprig_document_animation_event` for where keyframe animations got to.
-- Fonts and typing from C: `sprig_document_add_font` takes a face from memory, static or variable;
-  `sprig_document_set_system_fonts`; `sprig_document_compose` for an input method's composition;
-  `sprig_document_text_input` for the field being edited, its kind and its caret, to place a system keyboard or a
-  candidate window; `sprig_document_commit_text` for a console's text prompt; and `sprig_document_cursor` for the
+  grew. `ruin_core_host_place` no longer takes the document.
+- The event log from C: `ruin_document_set_event_log`, then `ruin_document_event_count` and
+  `ruin_document_event` (`RUIN_EVENT_ACTIVATED`, `_PRESS`, `_DROP` and the rest, positions in target pixels)
+  once a frame; `ruin_document_animation_event` for where keyframe animations got to.
+- Fonts and typing from C: `ruin_document_add_font` takes a face from memory, static or variable;
+  `ruin_document_set_system_fonts`; `ruin_document_compose` for an input method's composition;
+  `ruin_document_text_input` for the field being edited, its kind and its caret, to place a system keyboard or a
+  candidate window; `ruin_document_commit_text` for a console's text prompt; and `ruin_document_cursor` for the
   mouse pointer to show.
 - `NodeId::to_bits` and `NodeId::from_bits`, for handing a node across a boundary and taking it back.
 - docs/engines.md covers building and reading the page from C. Engine textures sampled as images wait for L2 in
@@ -2179,14 +2179,14 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Paint and hit testing follow it: an out-of-flow box is drawn under its containing block, so a scroll container
   or a clip between them neither scrolls nor clips it, and a fixed box stays put as what's under it scrolls. Text
   changed inside such a box still lays out in place. Where it differs from a browser is in docs/design.md.
-- examples/lumina: Sprig drawn natively in Lumina, a C++ engine on Vulkan with a bindless RHI, through the C API
+- examples/lumina: Ruin drawn natively in Lumina, a C++ engine on Vulkan with a bindless RHI, through the C API
   and a Slang port of the paint shader; docs/engines.md is what integrating into a foreign engine takes, and the
   gaps it found.
 - The conformance suite passes 6486 of 6800 cases, 14 more.
 
 ## 0.68.0 — Screen density
 
-- Sprig knows, or says it doesn't, how big a CSS pixel is on the glass. `ScreenDensity` is CSS pixels an inch with a
+- Ruin knows, or says it doesn't, how big a CSS pixel is on the glass. `ScreenDensity` is CSS pixels an inch with a
   `DensitySource`: `Measured` from the screen's own report of its size, `Guessed`, or `Unknown`, which is CSS's
   inch of 96 pixels, so there's always something to go by. `Document::set_screen_density`, `screen_density` and
   `inches(0.15)`, for a gesture measured in inches rather than pixels that are tiny on a dense phone.
@@ -2198,9 +2198,9 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   when it moves to another screen, and throws away a size that disagrees with the screen's pixels. It prints what
   it found; `Options::screen_density` overrides it. The playground guesses (150 on a coarse pointer, 96
   otherwise), and `Playground::set_screen_density` takes what a page knows better.
-- From C: `sprig_document_set_screen_density` with `SPRIG_DENSITY_MEASURED`, `_GUESSED` or `_UNKNOWN`,
-  `sprig_document_screen_density`, `sprig_document_inches`, `sprig_document_set_input_distances`, and
-  `sprig_edid_size_mm` for an engine that has a monitor's EDID bytes. Android and iOS helpers come with a mobile
+- From C: `ruin_document_set_screen_density` with `RUIN_DENSITY_MEASURED`, `_GUESSED` or `_UNKNOWN`,
+  `ruin_document_screen_density`, `ruin_document_inches`, `ruin_document_set_input_distances`, and
+  `ruin_edid_size_mm` for an engine that has a monitor's EDID bytes. Android and iOS helpers come with a mobile
   host (see docs/input.md for what each system offers).
 
 ## 0.67.2 — Transforms at any display scale
@@ -2216,13 +2216,13 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.67.1 — Native samples
 
-- `sprig view im.rs`, `widgets.rs` and `both.rs` run the samples built from Rust in a real window, as an app runs
+- `ruin view im.rs`, `widgets.rs` and `both.rs` run the samples built from Rust in a real window, as an app runs
   them: the page and the app on a thread of their own, drawn on another. Before, they ran only in the browser's
-  playground, held to its frame rate. `sprig_host::run_app` (`sprig::window::run_app`) runs any such app: it's
+  playground, held to its frame rate. `ruin_host::run_app` (`ruin::window::run_app`) runs any such app: it's
   made on the page's thread and builds before each update.
 - `--fps` (`Options::show_fps`) shows frames a second and the mean and longest frame times in the window's title.
-  `--no-vsync` (`Options::vsync` off) draws as fast as frames go, to see how fast Sprig is.
-- VS Code tasks in `.vscode/tasks.json` run the samples in release builds: "Sprig: run a sample" picks one, capped
+  `--no-vsync` (`Options::vsync` off) draws as fast as frames go, to see how fast Ruin is.
+- VS Code tasks in `.vscode/tasks.json` run the samples in release builds: "Ruin: run a sample" picks one, capped
   at the display's refresh or uncapped, and there are tasks for immediate mode, the widgets, both together, drag
   and drop, and the stress page uncapped.
 
@@ -2245,8 +2245,8 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Hosts send the system's drag as `Input::DragEnter`, `DragOver`, `DragLeave` and `Drop`; the response's `taken`
   says whether a target there takes it, for the cursor. The window passes winit's file drags in. winit 0.30 doesn't
   say where they are, so it uses where the pointer was last seen and tells a drop at the first move after it. The
-  playground passes the browser's drags in. From C it's `sprig_document_drag` with `SprigDragItem`s,
-  `sprig_document_dropped_count` and `sprig_document_dropped_item`, and `SPRIG_OUTCOME_DROPPED`.
+  playground passes the browser's drags in. From C it's `ruin_document_drag` with `RuinDragItem`s,
+  `ruin_document_dropped_count` and `ruin_document_dropped_item`, and `RUIN_OUTCOME_DROPPED`.
 - `examples/drag.html`, in the playground's menu too: a board of tasks to drag between columns, and a target for
   images from the desktop.
 
@@ -2297,17 +2297,17 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   Now the page sends its diagnostics only when they differ from the last ones sent (`null` otherwise), the list
   and marks are rebuilt only then, the canvas is resized only when its size changes, and the status line updates
   four times a second. The status line also shows the frame rate the browser is drawing at.
-- `Document` is checked to be `Send` as Sprig compiles, so a page can always move to a thread of its own.
+- `Document` is checked to be `Send` as Ruin compiles, so a page can always move to a thread of its own.
 - The design notes open the roadmap with "one core, equal front ends": typed node building, typed transforms
   and classes, see-through pages by default, events every front end reads, and the rest, ahead of new
   milestones, with the rules handles keep to across threads.
 
 ## 0.65.4 — Style sheets written in Rust; widgets are calls
 
-- `sprig::css!` (with the `components` feature, which `im` and `widgets` bring) is a style sheet written as CSS
+- `ruin::css!` (with the `components` feature, which `im` and `widgets` bring) is a style sheet written as CSS
   in Rust, with Rust comments, giving its text for `Document::set_stylesheet`. It's parsed as it compiles, and
-  what Sprig would leave out at run time (an unknown property, a value it can't read, a refused selector,
-  `!important`) is a compile error on the token it starts at, with the fix when Sprig knows one. Where Rust
+  what Ruin would leave out at run time (an unknown property, a value it can't read, a refused selector,
+  `!important`) is a compile error on the token it starts at, with the fix when Ruin knows one. Where Rust
   can't read CSS as tokens, write it with a space: `2 em` for `2em`, `# "3ecf8e"` for `#3ecf8e`; or pass one
   string, which is checked as it is.
 - The quest board sample styles itself with it.
@@ -2338,7 +2338,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 ## 0.65.0 — UIs without markup, `:nth-child`, and the Rust behind the playground
 
 - Immediate mode and retained widgets need no markup: `Document::new()` is an empty page, and
-  `sprig::im::Context::new(&mut doc)` and `sprig::widgets::Ui::new(&mut doc)` make the UI the whole page, on its
+  `ruin::im::Context::new(&mut doc)` and `ruin::widgets::Ui::new(&mut doc)` make the UI the whole page, on its
   `<body>` (made if a page has none), which the theme fills the view with in its colors. `ui.at(x, y)` places an
   immediate-mode window where it starts out, instead of in the cascade. `Document::body()` finds the body.
 - `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`, `:first-of-type`,
@@ -2354,9 +2354,9 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   shows the source of each effect it names, and the menu groups the samples into pages built from Rust, effects
   and plain pages. An address like `#effects.html/orbit.rs` opens a sample at a tab.
 - Two samples are Rust apps with no markup that run in the web playground every frame: an immediate-mode
-  party, settings and performance panel (`examples/rust/im_demo.rs`, with `sprig::im`), and a quest board built
+  party, settings and performance panel (`examples/rust/im_demo.rs`, with `ruin::im`), and a quest board built
   once with the `ui!` macro that follows its values and brings its own style sheet from Rust
-  (`examples/rust/widgets_demo.rs`, with `sprig::widgets`). Click, type and drag their windows. The local server
+  (`examples/rust/widgets_demo.rs`, with `ruin::widgets`). Click, type and drag their windows. The local server
   draws them as a still.
 - Two more effects, each under a hundred lines of `Fx` calls: `orbit`, comets circling an element with fading
   tails, and `sparkle`, stars twinkling in and out (`examples/rust/`). The effects page shows each under its own
@@ -2377,25 +2377,25 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.63.0 — Embedding from C
 
-- `sprig-capi` embeds Sprig in C, C++ or anything that calls C: a static and a shared library, and a header,
-  `crates/sprig-capi/include/sprig.h`, generated from the crate's own source (`cargo run -p sprig-capi-gen`; CI
+- `ruin-capi` embeds Ruin in C, C++ or anything that calls C: a static and a shared library, and a header,
+  `crates/ruin-capi/include/ruin.h`, generated from the crate's own source (`cargo run -p ruin-capi-gen`; CI
   fails when it's stale). Its 67 functions make and update documents (from HTML or a file, style sheets, the
   clock, element edits, values, diagnostics, the CPU renderer), take every kind of input (pointers, the wheel,
-  keys, text, gamepads, users) and answer with what it did, and drive the render core: `sprig_core_update` does only
+  keys, text, gamepads, users) and answer with what it did, and drive the render core: `ruin_core_update` does only
   the work a document's change needs (nothing, a patch, a splice or a full build), and the backend copies the
   writes and draws the passes.
 - The backend contract is written out in the header: every buffer, record (with its size asserted in C and Rust),
   binding, vertex location, instance kind and flag, and the four steps a backend takes each frame. A test reads
   the shaders and checks every number against them.
-- Images reach C too: `sprig_document_load_image` decodes a file's bytes, `sprig_document_set_image_rgba` takes
-  pixels the host has, and the core's `sprig_core_image_writes`, `sprig_core_image_atlas_size`,
-  `sprig_core_set_image_atlas_budget` and `sprig_core_image_atlas_stats` fill the image atlas at binding 6.
+- Images reach C too: `ruin_document_load_image` decodes a file's bytes, `ruin_document_set_image_rgba` takes
+  pixels the host has, and the core's `ruin_core_image_writes`, `ruin_core_image_atlas_size`,
+  `ruin_core_set_image_atlas_budget` and `ruin_core_image_atlas_stats` fill the image atlas at binding 6.
 - Every call checks its pointers and strings, catches panics (the handle a panic left is refused after, with
-  `SPRIG_ERROR_STATE`), and reports why it failed through `sprig_last_error`. `unsafe` is allowed in this crate
+  `RUIN_ERROR_STATE`), and reports why it failed through `ruin_last_error`. `unsafe` is allowed in this crate
   alone, each block with its reason.
 - `examples/c/main.c` is a complete backend in plain C99: it drives a page through hover, a click, typing,
   scrolling and a scale change, draws each frame on the CPU from the core's records, and checks it against
-  Sprig's CPU renderer. A new CI job builds it with gcc and clang and runs it.
+  Ruin's CPU renderer. A new CI job builds it with gcc and clang and runs it.
 - `README.md` says how: link the library, make a document and a core, update both each frame, draw.
 
 ## 0.62.0 — Layout conformance
@@ -2417,7 +2417,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.61.0 — Images
 
-- `<img src="...">` draws images. A new crate, `sprig-image`, decodes PNG, QOI, BMP, TGA, DDS and KTX2 files (told
+- `<img src="...">` draws images. A new crate, `ruin-image`, decodes PNG, QOI, BMP, TGA, DDS and KTX2 files (told
   apart by their first bytes), the last two with their block-compressed BC1–BC5 and BC7 textures and their own mip
   levels. An `Image` is shared as an `Arc`; each mip level is made the first time something draws at that size
   (decoded from its blocks, or halved from the level above) as premultiplied, sRGB-encoded RGBA8, so an image drawn
@@ -2457,7 +2457,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - The faces' glyph tables (a CPU-side cache of the atlas's slots) start again past 256 faces, so a page that zooms
   through many font sizes doesn't keep a table for each.
 - A backend may now see a mask written over one the core let go of: its texel of padding isn't written, so nothing
-  may sample past a mask's own texels (Sprig's shader doesn't).
+  may sample past a mask's own texels (Ruin's shader doesn't).
 
 ## 0.59.2 — Exact edge coverage
 
@@ -2481,19 +2481,19 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   from where it was to the value its custom property has now, and mixes a color premultiplied. The effect's
   params type them, so no `@property` is needed. Going back partway takes as long as it took to get there, as CSS
   has it, and delays, steps and overshooting curves work as for other properties.
-- A running transition of an input is a `sprig_fx::effect::Ramp` on the element's `Call` (`Call::ramped`,
+- A running transition of an input is a `ruin_fx::effect::Ramp` on the element's `Call` (`Call::ramped`,
   `Call::with_inputs_at`): the effect is drawn each frame with that moment's values, so frames in between change
   nothing but the time, on the CPU and the GPU alike. Its reach covers both ends. `Media::ramps` keeps those
   running.
 - The GPU renderer patches an effect whose inputs changed (set live, or a transition starting or ending) in place,
   where it used to build the page again.
 - `examples/effects.html` fades a card's lightning in on hover and swells another's with an overshooting curve.
-  The bench has an `effects` scene (Sprig only, run by key): 48 cards with lightning, rows warming up in turn.
+  The bench has an `effects` scene (Ruin only, run by key): 48 cards with lightning, rows warming up in turn.
 
 ## 0.58.0 — Registered effects
 
 - Effects are registered, not built in: `Document::register_effect(name, effect)` (or `set_effects` with a whole
-  `sprig_fx::effect::Effects`) and a page names one in CSS, `effect: <name>` (a list draws several), to draw it
+  `ruin_fx::effect::Effects`) and a page names one in CSS, `effect: <name>` (a list draws several), to draw it
   around the element every frame at the document's time. An `Effect` declares its inputs (`Param::number`,
   `length`, `color`), says how far past the border box it reaches, and paints a frame into an `Fx` from the box,
   the time, a seed of the element's own and its inputs, keeping no state, so every renderer draws the same frame.
@@ -2503,36 +2503,36 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   core, arcs, strikes, rate, reach, span, aura, width, glow, brightness).
 - Both renderers draw effects. The CPU renderer redraws only effects when only the clock moved; the GPU renderer
   makes their shapes each frame into a buffer of their own (`Buffer::Effects`, `Buffer::EffectGlobals`,
-  `PassItem::Effect`, `RenderCore::effect_place`) and draws them with `sprig_fx::SHADER` between its own
+  `PassItem::Effect`, `RenderCore::effect_place`) and draws them with `ruin_fx::SHADER` between its own
   instances, in order. Effects move with patches and transforms without a new build, are clipped to their clip's
   bounds, and fade with the opacities around them. `Document::is_animating` is true while the page draws one.
-- `sprig::fx` is always in: the `fx` feature does nothing now. The playground, `sprig render` and `sprig view`
+- `ruin::fx` is always in: the `fx` feature does nothing now. The playground, `ruin render` and `ruin view`
   register lightning, and the playground has `effects.html`.
 
 ## 0.57.0 — Effects
 
-- New: `sprig-fx`, the `fx` feature of `sprig` (`sprig::fx`): vector effects drawn by the thousand. Lines,
+- New: `ruin-fx`, the `fx` feature of `ruin` (`ruin::fx`): vector effects drawn by the thousand. Lines,
   polylines (round joins that cover each pixel once, so translucent ones don't darken at their corners, and
   widths that change along them), discs, rings, arcs, pies and rounded rectangles, filled or outlined, are each
   one GPU instance whose shader works out its coverage: no tessellation, no path rasterizing, nothing cached.
   Strokes take round, butt or square caps, dashes, gradients along their length, glow, additive light and a
   softer edge; lines thinner than a pixel fade instead of breaking up.
-- `FxRenderer` (feature `wgpu` of `sprig-fx`, on with `sprig`'s `wgpu`) draws them into a canvas's target from
-  `capture_with` and `render_with`, or into a pass of your own; `sprig_fx::cpu::render` draws them on the CPU,
+- `FxRenderer` (feature `wgpu` of `ruin-fx`, on with `ruin`'s `wgpu`) draws them into a canvas's target from
+  `capture_with` and `render_with`, or into a pass of your own; `ruin_fx::cpu::render` draws them on the CPU,
   the reference the GPU's are tested against (within 3 of 255 on every kind of shape).
 - `lightning::bolt` and `lightning::crackle`: lightning between two points, and around an element, as a game
   draws its particles but kept nowhere. Each frame is a function of the time, so it's built afresh each frame: arcs
   that crawl along the outline, bowing out, bolts that strike out with forks, sparks where they touch, and an
-  outline that glows, charged and flickering. `cargo run -p sprig-fx --features wgpu --example lightning`
+  outline that glows, charged and flickering. `cargo run -p ruin-fx --features wgpu --example lightning`
   draws it around a button.
 - Playground: a long press on the drawing is the page's, as in a game or an app: no text selection, callout or
-  context menu from the browser. If Sprig panics, the playground names the panic (what, and where) in the
-  status and the problems list and loads Sprig again, rather than freezing with every animation stopped. A frame
+  context menu from the browser. If Ruin panics, the playground names the panic (what, and where) in the
+  status and the problems list and loads Ruin again, rather than freezing with every animation stopped. A frame
   the canvas can't take is skipped rather than stopping the drawing; only a second of them in a row is an error.
 
 ## 0.56.0 — Reflector
 
-- New: `sprig-reflector`, the `reflector` feature of `sprig` (`sprig::reflector`): Sprig's inspector. `outline`
+- New: `ruin-reflector`, the `reflector` feature of `ruin` (`ruin::reflector`): Ruin's inspector. `outline`
   lists a page's elements in order with their depth and a label (`h1#title “Hello”`), `details` gives one
   element's selector, where it's drawn, its attributes, the computed style that matters most and its text, and
   `problems` lists the page's diagnostics.
@@ -2568,10 +2568,10 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.54.0 — Retained widgets
 
-- New: `sprig-widgets`, the `widgets` feature of `sprig` (`sprig::widgets`): a tree of widgets built once, whose
+- New: `ruin-widgets`, the `widgets` feature of `ruin` (`ruin::widgets`): a tree of widgets built once, whose
   text, state and structure follow `Var`s. `Ui::mount` puts it on an element; its methods build buttons,
   checkboxes, radio buttons, sliders, progress bars, text fields, windows that drag by their title, collapsing
-  sections, tree nodes, plots, rows, groups, grids and plain elements, all of them `sprig-components`, so they
+  sections, tree nodes, plots, rows, groups, grids and plain elements, all of them `ruin-components`, so they
   look like immediate mode's. `Ui::update`, once a frame before the page's update, handles the input and changes
   only what follows a value written since: a frame where nothing was written runs nothing.
 - `Ui::show_if` builds part of the tree while a condition holds, and `Ui::each` builds a row per item of a list,
@@ -2589,21 +2589,21 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.53.0 — Components
 
-- New: `sprig-components`, the `components` feature of `sprig` (`sprig::components`): Sprig's components (a
+- New: `ruin-components`, the `components` feature of `ruin` (`ruin::components`): Ruin's components (a
   button, a checkbox, a radio button, a slider, a progress bar, a text field, a window, a collapsing section, a
   tree node, a plot, rows, groups and grids), each its markup and where its parts are, and `THEME`, the default
   theme that styles them. A page that writes the same markup by hand looks the same as immediate mode's widgets.
 - `components::Kit` parses their templates into a page once, puts copies in (`Kit::insert`) and finds their parts:
   the text node of a label, the element children go in, a slider's fill and knob. Components of your own get
   their templates parsed the first time they're put in.
-- Breaking: immediate mode's widgets are built from these components, so their classes are `sp-` instead of
-  `im-` (`sp-button`, `sp-window`, `sp-root`), the theme's colors are `--sp-accent` and the rest instead of
-  `--im-`, and the theme's style sheet is named `sprig-components` instead of `sprig-im`. `sprig_im::THEME` is
+- Breaking: immediate mode's widgets are built from these components, so their classes are `ru-` instead of
+  `im-` (`ru-button`, `ru-window`, `ru-root`), the theme's colors are `--ru-accent` and the rest instead of
+  `--im-`, and the theme's style sheet is named `ruin-components` instead of `ruin-im`. `ruin_im::THEME` is
   still there, the same sheet. The `im` feature turns `components` on.
 
 ## 0.52.0 — Data binding
 
-- New: `sprig-bind`, the `bind` feature of `sprig` (`sprig::bind`): data binding for any page, markup written by
+- New: `ruin-bind`, the `bind` feature of `ruin` (`ruin::bind`): data binding for any page, markup written by
   hand included. A `Var<T>` is a value that knows who reads it, and a binding is a closure that keeps a node's
   text (`Bindings::text`, `text_with`), a class (`class`), an attribute (`attr`) or a field's value (`value`) what
   it returns. A binding depends on whatever values it read the last time it ran, so one that reads one value or
@@ -2617,11 +2617,11 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.51.0 — Your own clipboard in the window
 
-- The window's system clipboard is now a default feature, `system-clipboard`, of `sprig-host` and of `sprig-ui`.
+- The window's system clipboard is now a default feature, `system-clipboard`, of `ruin-host` and of `ruin-ui`.
   Turn it off and arboard isn't compiled: the window keeps a clipboard of its own.
 - New: `window::Options::clipboard` takes a clipboard of your own (an engine's, an app framework's, a test's),
   any `Clipboard` wrapped in a `window::SharedClipboard`. Clones share one clipboard, so the host can keep one to
-  read what the page copied. `sprig_host::Clipboard` is re-exported.
+  read what the page copied. `ruin_host::Clipboard` is re-exported.
 - Breaking: `window::Options` is no longer `Copy` (it's still `Clone`), now that it can hold a clipboard.
 
 ## 0.50.0 — Named grid areas
@@ -2648,7 +2648,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   cascade's scratch until it's stored. On some processors that copy had made Restyle about a third slower.
 - The playground's status line holds still: timings are fixed width to two decimals and smoothed by a Kalman
   filter, a hitch count stands beside them, and the page's input and animation events moved to its tooltip.
-- Bench: a new Sprig-only scene, Inline startup (`--scene inline-startup`), builds the dashboard with every
+- Bench: a new Ruin-only scene, Inline startup (`--scene inline-startup`), builds the dashboard with every
   style in a `style` attribute. Compare and Profile name the runner's processor in their summaries.
 
 ## 0.48.1 — Smaller scroll chunks
@@ -2663,7 +2663,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 - Faster: when a scroll container's window slides into another chunk, the GPU renderer now splices instead of building every instance again. `Document::update` returns the new `Damage::Splice`, which lists the commands cut, the commands added and the commands changed in place. The renderer takes the cut rows out of the draw order, builds only the rows that came, appends them, and uploads only what it appended. A chunk crossing now costs as much as the rows that moved, not the whole list. Rows wrapped in their own transforms splice too.
 - What splices leave behind is compacted by a full build once it outgrows what's drawn, or 4096 instances. A row that came in holding a clip, a layer or a canvas is still built whole.
-- New: `Renderer::splice` (and `RenderCore::splice`), and `DisplayList::splice_scaled`, which applies a splice to your scaled copy of the list. Frame deltas carry splices to a renderer on another thread, and `Mirror` applies them. `sprig-host` and `sprig-web` use splices on their own.
+- New: `Renderer::splice` (and `RenderCore::splice`), and `DisplayList::splice_scaled`, which applies a splice to your scaled copy of the list. Frame deltas carry splices to a renderer on another thread, and `Mirror` applies them. `ruin-host` and `ruin-web` use splices on their own.
 - Breaking: `Damage` has a new variant. A host that matches on it should handle `Damage::Splice` with `splice_scaled` and `splice`, or treat it as `Damage::Full`. `Document::give_back_damage` returns any of a damage's buffers.
 
 ## 0.47.0 — No built-in find and replace
@@ -2675,7 +2675,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - `Document::find` finds text and selects the match, for an app's Find. It searches after the user's selection and wraps past the end. In the field being edited it searches the field; otherwise it searches the text on the page the user can select, and scrolls its scroll containers to show it. `FindOptions` searches backwards and matches case. It returns the element the match is in, for a host that scrolls the page itself.
 - `Document::replace_next` replaces the selected match in a field and selects the next one. `replace_all` replaces every match and returns how many. Password fields are never searched.
 - `Document::delete` deletes the selection in a field, for an Edit menu's Delete.
-- `sprig view` copies and pastes through the system clipboard, so text moves between a page and other programs. Where there's no system clipboard, it keeps one of its own.
+- `ruin view` copies and pastes through the system clipboard, so text moves between a page and other programs. Where there's no system clipboard, it keeps one of its own.
 - Isolated layers have a memory cap. Once a frame's `isolation: isolate` layers and masks use the budget (32 million texels, 128 MiB, by default), later isolated layers fade each thing they draw, as plain `opacity` does. A page with many isolated layers in motion can no longer run the GPU out of memory. `RenderCore::set_layer_budget` (or `Renderer::set_layer_budget`) changes the cap.
 
 ## 0.45.3 — Cuts merged
@@ -2698,7 +2698,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - The animation stress page no longer stalls on load or runs out of GPU memory. Each of its 4800 fading, turning tiles used to be a layer the size of the page.
 - `Document::set_clipboard` plugs in a clipboard, any type that implements `Clipboard`: the system's, an engine's, or your own. Ctrl+C, Ctrl+X and Ctrl+V (and Shift+Delete, Shift+Insert) then copy to it and paste from it with no other host code, in fields and for text selected on the page. Without one, the `Copied`, `Cut` and `Paste` outcomes work as before.
 - `Document::copy`, `cut`, `paste` and `select_all` do what those keys do, for an app's Edit menu or context menu. `paste` types the text you give it, such as from a browser's paste event.
-- `sprig view` copies and pastes through the new clipboard API, with a clipboard of the window's own that survives a reload.
+- `ruin view` copies and pastes through the new clipboard API, with a clipboard of the window's own that survives a reload.
 
 ## 0.44.4 — Drawn in one go
 
@@ -2728,14 +2728,14 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 ## 0.43.1 — Feed lists
 
 - `VirtualList::insert` and `VirtualList::remove` add and take away items. The rows showing items after them keep those items and move. When the change is above the view, the list turns which row shows which item, so the rows in view keep theirs. A feed that takes a new item at the top moves every row down by a translate and binds one row.
-- The Feed benchmark builds Sprig's feed with a `VirtualList`, with rows only for what's in view, as the other libraries' clippers do.
+- The Feed benchmark builds Ruin's feed with a `VirtualList`, with rows only for what's in view, as the other libraries' clippers do.
 
 ## 0.43.0 — Moving keyframes
 
 - `@keyframes` can animate `transform` now. A percentage in a stop, as in `translateX(-100%)`, is of the element's own box, and is worked out again when the box changes size. Stops with different functions are blended as matrices, turning the short way round.
-- With the event log on, `Document::drain_animation_events` reports where each animation got to since the last update: its start, each new iteration, its end, and its cancel when its name leaves the element's style. Sprig im has `Context::animation_events` for the last frame's. The user agent's own animations, such as the caret's blink, aren't reported.
+- With the event log on, `Document::drain_animation_events` reports where each animation got to since the last update: its start, each new iteration, its end, and its cancel when its name leaves the element's style. Ruin im has `Context::animation_events` for the last frame's. The user agent's own animations, such as the caret's blink, aren't reported.
 - Links inside a line of text take the pointer: hovering one shows the hand cursor and its `:hover` style, and clicking it activates it. Before, the pointer was over the paragraph around it. Links are underlined by default, as in a browser.
-- `sprig render --time` draws animations at that time. Before, it drew each one at its start.
+- `ruin render --time` draws animations at that time. Before, it drew each one at its start.
 - The playground has two new samples. Animation shows keyframes and transitions. Stress animates 4,800 tiles with 14,400 animations; turn on Compare with browser to see a browser draw the same page beside it. The status line shows the last animation event.
 
 ## 0.42.6 — Docs build
@@ -2763,11 +2763,11 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.42.1 — Fewer allocations at startup
 
-- Starting a Sprig im page now takes 20,000 allocations instead of 34,000. Frames after the first allocate what they did before, which for an idle UI is nothing.
+- Starting a Ruin im page now takes 20,000 allocations instead of 34,000. Frames after the first allocate what they did before, which for an idle UI is nothing.
 - Widgets given classes with `Ui::class` share one copy of each class string, however many widgets have it. A string that no widget has any more is let go of, so classes made up per row don't pile up.
-- An element keeps up to six classes in place, with no allocation of its own. Adding a second class used to allocate. The new `sprig_hash::Packed` list does this, and is `sprig_dom::Classes` for elements.
-- Sprig im keeps a container's first six widgets in place too. A container that grows past that reuses the memory of lists let go of before making its own.
-- Flex and grid layout keep the measurements a box needs past its first three in one list for the whole tree, reused from layout to layout, instead of a box each. `sprig_flow::Cache` takes the tree's `CacheSpill` in `get`, `store` and `clear`.
+- An element keeps up to six classes in place, with no allocation of its own. Adding a second class used to allocate. The new `ruin_hash::Packed` list does this, and is `ruin_dom::Classes` for elements.
+- Ruin im keeps a container's first six widgets in place too. A container that grows past that reuses the memory of lists let go of before making its own.
+- Flex and grid layout keep the measurements a box needs past its first three in one list for the whole tree, reused from layout to layout, instead of a box each. `ruin_flow::Cache` takes the tree's `CacheSpill` in `get`, `store` and `clear`.
 
 ## 0.42.0 — Spliced rows
 
@@ -2787,9 +2787,9 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - `@keyframes` and the `animation` properties: `animation-name`, `-duration`, `-timing-function`, `-delay`, `-iteration-count`, `-direction`, `-fill-mode`, `-play-state`, and the `animation` shorthand. They animate `color`, `background-color`, `border-color` and `opacity` with any number of keyframes, each easing to the next with its own `animation-timing-function`. Animations can repeat forever, alternate, wait out a delay, hold their first or last keyframe, and pause where they are. Keyframe values are worked out per element, so `currentColor`, `em` and `var()` work in them.
 - Animations run on the GPU, like transitions: while one plays, nothing is restyled, laid out, painted or uploaded but the clock. The CPU renderer draws the same frames, and the GPU matches it to within rounding.
 - An animation that keeps running doesn't count as a change: `Document::update` returns `Damage::None` for a frame where only the clock moved.
-- The caret's blink is now one of these animations, and the user agent stylesheet's `sprig-caret-blink` keyframes can be restyled. The caret stays solid while it moves or you type, and starts blinking once it's still, as before. Nothing runs on the CPU to blink it.
-- `Document::wakes_at` is gone. Hosts draw every frame, as any UI does; a frame where nothing changed records nothing and uploads nothing. `sprig view` draws at the display's refresh rate instead of waking for the caret, and the playground no longer sets a timer for it.
-- A keyframe that sets a property Sprig doesn't animate is a warning naming what does animate. A `@keyframes` rule with no name, or a keyframe selector that isn't `from`, `to` or a percentage, is a warning, and is skipped.
+- The caret's blink is now one of these animations, and the user agent stylesheet's `ruin-caret-blink` keyframes can be restyled. The caret stays solid while it moves or you type, and starts blinking once it's still, as before. Nothing runs on the CPU to blink it.
+- `Document::wakes_at` is gone. Hosts draw every frame, as any UI does; a frame where nothing changed records nothing and uploads nothing. `ruin view` draws at the display's refresh rate instead of waking for the caret, and the playground no longer sets a timer for it.
+- A keyframe that sets a property Ruin doesn't animate is a warning naming what does animate. A `@keyframes` rule with no name, or a keyframe selector that isn't `from`, `to` or a percentage, is a warning, and is skipped.
 
 ## 0.40.2 — Counters change length in place
 
@@ -2809,19 +2809,19 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.39.0 — Immediate mode
 
-- New `sprig-im` crate (the `im` feature of `sprig`): build UI from Rust every frame, as in Dear ImGui, with `ui.button("Save").clicked()`, and get a styled HTML page out of it. Each widget is a plain element with an `im-` class. It's kept between frames and changed only where it changed, so a frame that builds the same UI costs no layout and no upload. Widgets: text, buttons, checkboxes, radio buttons, sliders, progress bars, text fields, separators, space, rows, grids, groups, draggable windows, collapsing sections, tree nodes, line plots, and HTML of your own. Ids come from labels (`##` and `###` work as in Dear ImGui), with `Ui::id` and `Ui::scope` for lists. Duplicate ids are reported with the line that built them. The default dark theme is a stylesheet any page can restyle.
+- New `ruin-im` crate (the `im` feature of `ruin`): build UI from Rust every frame, as in Dear ImGui, with `ui.button("Save").clicked()`, and get a styled HTML page out of it. Each widget is a plain element with an `im-` class. It's kept between frames and changed only where it changed, so a frame that builds the same UI costs no layout and no upload. Widgets: text, buttons, checkboxes, radio buttons, sliders, progress bars, text fields, separators, space, rows, grids, groups, draggable windows, collapsing sections, tree nodes, line plots, and HTML of your own. Ids come from labels (`##` and `###` work as in Dear ImGui), with `Ui::id` and `Ui::scope` for lists. Duplicate ids are reported with the line that built them. The default dark theme is a stylesheet any page can restyle.
 - Templates: `Document::template` parses markup for one element once, and `insert_template` copies it in without parsing again.
 - The event log: `Document::set_event_log(true)`, then `drain_events` lists what input did since you last asked. That covers activations, edits, submits, focus changes, presses, drags and releases, each with the user and the node. Code that builds its UI each frame reads input this way.
 - The playground draws every frame, as any UI does, and a frame where nothing changed costs next to nothing. The Play button and the Time box are gone: transitions and animations just run, from when the markup loads.
-- The bench runs Sprig's immediate mode as a fourth library in every scene.
+- The bench runs Ruin's immediate mode as a fourth library in every scene.
 
 ## 0.38.0 — Scrollbars and fields
 
 - Scroll containers draw scrollbars. They sit over the content, as on phones, so they never take room from it or cause a new layout when content starts to overflow. Each axis with somewhere to scroll gets a rounded thumb sized to the share of the content in view. A mouse or pen drags the thumb, and a press on the lane beside it pages by most of the view. The standard `scrollbar-width` (`auto`, `thin`, `none`) and `scrollbar-color` (thumb, then track) properties style them. Scrolling redraws only the thumb, along with the one transform it already rewrote.
 - `overflow-x` and `overflow-y` now compute together the way CSS specifies: a `visible` axis next to one that scrolls also scrolls. A list with `overflow-y: auto` scrolls sideways when a row is too wide.
 - Text in an `<input>` is centered top to bottom, as in browsers, whatever the field's height.
-- The caret blinks. It shows again whenever it moves or the field is typed into. `Document::wakes_at` returns when the next blink is due, so a host that sleeps while nothing animates still wakes for it. `sprig view` and the playground do this.
-- A real keyboard keeps typing while Sprig's on-screen keyboard is open. Its arrows move the caret instead of the on-screen keyboard's focus, Space types a space, Escape closes the keyboard, and Tab moves on. In the playground, keys typed on the page reach the field in on-screen keyboard mode too.
+- The caret blinks. It shows again whenever it moves or the field is typed into. `Document::wakes_at` returns when the next blink is due, so a host that sleeps while nothing animates still wakes for it. `ruin view` and the playground do this.
+- A real keyboard keeps typing while Ruin's on-screen keyboard is open. Its arrows move the caret instead of the on-screen keyboard's focus, Space types a space, Escape closes the keyboard, and Tab moves on. In the playground, keys typed on the page reach the field in on-screen keyboard mode too.
 
 ## 0.37.0 — Input
 
@@ -2830,10 +2830,10 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Pens: pressure, tilt, twist and the eraser come through to the page. `Document::pointer` and `pointers` read them back.
 - Keys use the web's key and code names on any layout. Ctrl+A selects all on a Cyrillic layout too, AltGr types, dead keys wait for their letter, and Command+Left and Right go to the ends of a field. In a field, Ctrl or Alt with the arrows moves by word, and Ctrl+Backspace and Ctrl+Delete delete by word. Page Up, Page Down, Home and End scroll the scroll container under the focus or the pointer.
 - Text fields: a double click selects a word, a triple click selects everything, and dragging selects text. Copy, cut and paste work through the host's clipboard; a password is never copied. `Document::text_input` gives the field's box, the caret and the field type, so a host can open a system keyboard or prompt in the right place; `commit_text` returns its value.
-- Input methods: a composition shows in the field, underlined, until it's committed or cancelled. The underline is a `sprig-preedit` element that CSS can restyle. The composition stays put when another user types elsewhere in the field. Password fields turn input methods off.
+- Input methods: a composition shows in the field, underlined, until it's committed or cancelled. The underline is a `ruin-preedit` element that CSS can restyle. The composition stays put when another user types elsewhere in the field. Password fields turn input methods off.
 - Gamepads: the d-pad and left stick move the focus, repeating while held. A chooses, B goes back, the bumpers move through the Tab order, the triggers page, and the right stick scrolls. Each controller can be its own user.
-- `sprig view` takes touch, touchpad gestures, every mouse button and the system's input method, with the candidate window kept at the caret. It also shows each element's cursor.
-- The web playground now handles input: hover, clicks, touch, pens, the wheel, pinches, keys, the browser's input method and on-screen keyboard (through a hidden text box over the field), the clipboard and gamepads. There's a new Input sample, and a Sprig keyboard option to type with Sprig's own on-screen keyboard instead.
+- `ruin view` takes touch, touchpad gestures, every mouse button and the system's input method, with the candidate window kept at the caret. It also shows each element's cursor.
+- The web playground now handles input: hover, clicks, touch, pens, the wheel, pinches, keys, the browser's input method and on-screen keyboard (through a hidden text box over the field), the clipboard and gamepads. There's a new Input sample, and a Ruin keyboard option to type with Ruin's own on-screen keyboard instead.
 
 ## 0.36.3 — Rows kept culled
 
@@ -2879,11 +2879,11 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Display list commands are 88 bytes instead of 120, so every page's list takes about a quarter less memory. The dashboard scenes hold 3 to 4% less memory in all, and the 10,000-row list 2.5% less. Restyling and resizing the dashboard are about 2.5% faster.
   - `Cmd::Border` keeps its four colors as `Rgba8`, straight-alpha RGBA8, the form the GPU renderer already drew them in. The CPU renderer now draws borders in exactly the colors the GPU does.
   - A stroke's dash pattern is shared: `Stroke::dash` is an `Option<Arc<Dash>>`, so `Stroke` and `PathStyle` are no longer `Copy`. An animation whose dash lengths don't change makes its pattern once and shares it across every frame.
-- `sprig_paint::Rgba8` packs and unpacks a color as the GPU draws it.
+- `ruin_paint::Rgba8` packs and unpacks a color as the GPU draws it.
 
 ## 0.32.1 — CPU redraws only what changed
 
-- `sprig_paint::cpu::Renderer` draws a page again only where it changed. It keeps the last frame, the glyph and path masks and the layer memory between frames. Given the command ranges an update changed, it draws again only the area where those commands were or now are, and leaves the rest of the frame as it was. The result is checked against a fresh draw, pixel for pixel.
+- `ruin_paint::cpu::Renderer` draws a page again only where it changed. It keeps the last frame, the glyph and path masks and the layer memory between frames. Given the command ranges an update changed, it draws again only the area where those commands were or now are, and leaves the rest of the frame as it was. The result is checked against a fresh draw, pixel for pixel.
 - The web playground uses it when the browser has no WebGPU, so a frame where little changes costs little. It also no longer copies the whole frame for each draw.
 
 ## 0.32.0 — Shared layer textures
@@ -2893,12 +2893,12 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - A frame of a masked Bodymovin animation allocates less: 108 allocations per frame instead of 412.
   - Animation masks reuse their part lists and paths from frame to frame, instead of building new ones each frame.
   - The wgpu backend stages small atlas writes in the staging memory it keeps for buffer writes, instead of having the queue create a staging buffer for each write. Large writes, like the first frame's, still go straight to the queue, so the staging memory stays at its normal size.
-- `sprig_paint::lottie::Scratch::recycle_cmd` takes back the path or clip parts a command holds, for reuse.
+- `ruin_paint::lottie::Scratch::recycle_cmd` takes back the path or clip parts a command holds, for reuse.
 
 ## 0.31.0 — Less memory, and masks that don't stall
 
 - Memory is measured. `cargo run --release -- --memory` in `bench/` reports, per scene and library, the heap held at the end of the scene's frames and the most held at once. The bench workflow adds that table to its summary.
-- Sprig holds less. A dashboard of 1,500 cards holds 16.7 MB, down from 21.1 MB; a document of 10,000 rows holds 70.9 MB, down from 97.8 MB.
+- Ruin holds less. A dashboard of 1,500 cards holds 16.7 MB, down from 21.1 MB; a document of 10,000 rows holds 70.9 MB, down from 97.8 MB.
   - Layout reserves a box per element, not per node.
   - A parsed tree gives back the room its first guess made for end tags.
   - The display list and the renderer's instance arrays size themselves from the last build, and give back what a first build's guess left unused.
@@ -2911,8 +2911,8 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   - Path and clip masks are rasterized into buffers the renderer keeps, rather than into new ones for each mask.
   - The wgpu backend reuses its layer textures for passes of any size up to their own, rather than only for an exact match. Each pass draws within its own corner of the texture, and textures unused for 120 frames are freed.
   - The wgpu backend keeps each masked layer's bind group until its mask texture changes, rather than building it again every frame.
-- `sprig_paint::cpu::path_mask_with` and `clip_mask_with` rasterize into a `MaskScratch` that keeps its memory from mask to mask.
-- `Tree::elements` counts the live elements, and `Tree::shrink_to_fit` gives back unused node room. `sprig_paint::fit` trims a list's spare room.
+- `ruin_paint::cpu::path_mask_with` and `clip_mask_with` rasterize into a `MaskScratch` that keeps its memory from mask to mask.
+- `Tree::elements` counts the live elements, and `Tree::shrink_to_fit` gives back unused node room. `ruin_paint::fit` trims a list's spare room.
 
 ## 0.30.1 — Live numbers pass the fastest
 
@@ -2922,17 +2922,17 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.30.0 — The playground on WebGPU
 
-- The published playground runs Sprig the way a game or an app does. It used to start from nothing for every frame: a new WebAssembly instance, the page parsed and laid out again, and every pixel drawn on the CPU, which cost around 200 ms. Now it keeps one page between frames and updates only what changed. A frame of a playing animation moves the clock and uploads only what it repainted, and Sprig's GPU renderer draws it with WebGPU. Where a browser has no WebGPU, the same kept page is drawn on the CPU.
-- `sprig-web` is now a wasm-bindgen module for `wasm32-unknown-unknown`, built with WebAssembly SIMD. `sprig playground --export DIR` expects `sprig_web.js` and `sprig_web_bg.wasm` beside its `index.html` (see the README).
-- Sprig's shader parenthesizes a comparison it mixed with `&`, which the browser's WebGPU rejected.
+- The published playground runs Ruin the way a game or an app does. It used to start from nothing for every frame: a new WebAssembly instance, the page parsed and laid out again, and every pixel drawn on the CPU, which cost around 200 ms. Now it keeps one page between frames and updates only what changed. A frame of a playing animation moves the clock and uploads only what it repainted, and Ruin's GPU renderer draws it with WebGPU. Where a browser has no WebGPU, the same kept page is drawn on the CPU.
+- `ruin-web` is now a wasm-bindgen module for `wasm32-unknown-unknown`, built with WebAssembly SIMD. `ruin playground --export DIR` expects `ruin_web.js` and `ruin_web_bg.wasm` beside its `index.html` (see the README).
+- Ruin's shader parenthesizes a comparison it mixed with `&`, which the browser's WebGPU rejected.
 - When the same texts change again, with nothing else changed since, layout reuses where it found them last time. A table of live numbers updates about 7% faster than in 0.29.0.
 - Changing text in one color now uploads only its instances. The colors are written only when one changed, which cuts the GPU bytes uploaded per frame by about 11%.
-- Releases attach no built copies: Sprig is used from source. A release checks its tag, then publishes the changelog section as the notes.
+- Releases attach no built copies: Ruin is used from source. A release checks its tag, then publishes the changelog section as the notes.
 
 ## 0.29.0 — Threads for big batches
 
 - An update can split a big batch of like work across threads. When thousands of texts change at once, each is checked and shaped on a worker, and the results are applied in order afterward, so the frame is the same however many threads made it. A worker is a shaper of its own on the engine's shared fonts, learning the pairs of characters it meets as the engine does. Text it can't lay out (text needing the platform's fonts, or running right to left) is left for the engine to lay out after.
-- New crate `sprig-jobs`, in `sprig` as `sprig::jobs` (with `Jobs` and `Pool` at the top): the one-method `Jobs` trait (run a batch, return when it's done) and the `Pool` a document splits work with. Give a document your engine's job system with `doc.set_jobs(Pool::new(jobs))`, or keep updates on their thread with `Pool::serial()`. `jobs::Scoped(n)` runs a batch on scoped threads, for hosts with no pool and for tests. The default feature `threads` uses rayon's global pool; `default-features = false` leaves rayon out.
+- New crate `ruin-jobs`, in `ruin` as `ruin::jobs` (with `Jobs` and `Pool` at the top): the one-method `Jobs` trait (run a batch, return when it's done) and the `Pool` a document splits work with. Give a document your engine's job system with `doc.set_jobs(Pool::new(jobs))`, or keep updates on their thread with `Pool::serial()`. `jobs::Scoped(n)` runs a batch on scoped threads, for hosts with no pool and for tests. The default feature `threads` uses rayon's global pool; `default-features = false` leaves rayon out.
 - Waking a pool's threads costs about what laying out a thousand numbers does on four-core machines, so a batch is split into runs of at least 2048. A table of 1,000 live numbers stays on the calling thread and is as fast as before.
 - Bench: the start from nothing to the dashboard's first frame is now the "Startup" scene, held to a 33 ms budget (two frames at 60 Hz) rather than raced. The run prints whether each library is within it. Every other scene sets each library up before timing.
 
@@ -2949,26 +2949,26 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.28.0 — The window as a pipeline of threads
 
-- The window runs as a pipeline of three threads, as an engine runs: `sprig view` and `sprig::window` take the system's events on the window's thread, run the page (input, hit tests, styles, layout, the display list) on a second, and upload and present on a third. A long restyle or layout no longer holds up the window's events, and the GPU's work no longer holds up the next frame. `Options::threads` (on by default) or `sprig view --one-thread` turns it off.
+- The window runs as a pipeline of three threads, as an engine runs: `ruin view` and `ruin::window` take the system's events on the window's thread, run the page (input, hit tests, styles, layout, the display list) on a second, and upload and present on a third. A long restyle or layout no longer holds up the window's events, and the GPU's work no longer holds up the next frame. `Options::threads` (on by default) or `ruin view --one-thread` turns it off.
 - The page's thread sends a frame delta only when something changed, an animation plays, or the system asks for the window again. The render thread hands deltas back after presenting, so the display's vsync paces the page: with two in flight, a busy page never gets more than one frame ahead.
 - New: `RenderCore::forget_glyphs` and `Renderer::forget_glyphs` empty the glyph atlas for a display list from another text engine, whose font numbers may name other fonts. The window calls it when it reloads a page.
 - The window's input handling is one `Page` type driven by both modes, and is tested without a GPU or a window: input in, frame deltas out, checked against a document of the test's own.
 
 ## 0.27.0 — A render core for any GPU API
 
-- New: `sprig::render`, the GPU renderer's core, with no GPU API attached. A `RenderCore` builds and patches a display list's draw data: instance records, atlas coverage, passes and one WGSL shader (`sprig::render::SHADER`). An engine with a renderer of its own (a console's, Unreal's, a custom Vulkan or D3D12 one) owns seven buffers, an R8 atlas and a texture per layer. After each call it grows what the core says to, copies the listed writes, and replays the passes. The crate docs give every binding.
+- New: `ruin::render`, the GPU renderer's core, with no GPU API attached. A `RenderCore` builds and patches a display list's draw data: instance records, atlas coverage, passes and one WGSL shader (`ruin::render::SHADER`). An engine with a renderer of its own (a console's, Unreal's, a custom Vulkan or D3D12 one) owns seven buffers, an R8 atlas and a texture per layer. After each call it grows what the core says to, copies the listed writes, and replays the passes. The crate docs give every binding.
 - Writes are byte ranges of the core's own copy of each buffer, so nothing is copied twice. Glyph and path coverage waits in one pooled arena instead of a new allocation per mask.
-- `sprig::gpu` (wgpu) is now a thin backend over the core, under 900 lines, and the model for writing your own. Its API is unchanged; `Renderer::core` exposes the draw data it draws.
+- `ruin::gpu` (wgpu) is now a thin backend over the core, under 900 lines, and the model for writing your own. Its API is unchanged; `Renderer::core` exposes the draw data it draws.
 - The wgpu backend stages all of a frame's writes in one piece of staging memory, patches included (they used one slice per write before).
 - A new test replays every write the core lists into plain memory after each kind of change (hover, recolor, text, transforms, transitions, page growth, view moves) and checks that it matches the core's records. It needs no GPU, so a patch that forgets a write fails on any machine.
 
 ## 0.26.0 — One crate
 
-- Sprig is one crate from outside: depend on `sprig-ui` and write `use sprig::Document`. It re-exports every stage as a module (`sprig::dom`, `sprig::style`, `sprig::text`, `sprig::layout`, `sprig::paint`).
-- Features: `wgpu` adds the GPU renderer as `sprig::gpu`, and `window` adds the live-reloading window as `sprig::window`. With no features, no GPU or windowing code is compiled, for engines that draw with a renderer of their own from the display list or from frame deltas.
-- Breaking: the crate that held `Document` is now `sprig-document`, an internal part of Sprig. Code that used `sprig_ui::` uses `sprig::` instead.
-- The CLI, the web renderer, conformance and the bench now use `sprig-ui` alone, as any user would.
-- Docs: Speedline isn't a dependency. Only its testing method (a CPU reference that the GPU output is compared against) shaped Sprig, and `<scene>` is still planned.
+- Ruin is one crate from outside: depend on `ruin-ui` and write `use ruin::Document`. It re-exports every stage as a module (`ruin::dom`, `ruin::style`, `ruin::text`, `ruin::layout`, `ruin::paint`).
+- Features: `wgpu` adds the GPU renderer as `ruin::gpu`, and `window` adds the live-reloading window as `ruin::window`. With no features, no GPU or windowing code is compiled, for engines that draw with a renderer of their own from the display list or from frame deltas.
+- Breaking: the crate that held `Document` is now `ruin-document`, an internal part of Ruin. Code that used `ruin_ui::` uses `ruin::` instead.
+- The CLI, the web renderer, conformance and the bench now use `ruin-ui` alone, as any user would.
+- Docs: Speedline isn't a dependency. Only its testing method (a CPU reference that the GPU output is compared against) shaped Ruin, and `<scene>` is still planned.
 
 ## 0.25.0 — Threads, and the playground plays animations
 
@@ -2982,9 +2982,9 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Text entry: `<input>` is a one-line text field with `value`, `placeholder`, `maxlength` and `type="password"`. `:placeholder-shown` matches while the placeholder shows. Other `type`s are a warning and act as text.
 - Up to eight users edit fields apart, even the same field at once. Each has their own caret and selection, in their own color. One user's typing shifts the others' carets instead of moving them. `Document::value`, `set_value`, `editing`, `selection`, `select`, `selected_text` and `insert_text` drive it from the host.
 - In a field, the arrow keys, Home and End move the caret (with Shift, they select), and Backspace, Delete and `Key::SelectAll` edit. Up and Down still move the focus. A click puts the caret by the point. The text scrolls to keep the caret in view. Enter is `KeyOutcome::Submitted`, and edits are `KeyOutcome::Edited`.
-- On-screen keyboard: `Document::set_keyboard_mode(user, KeyboardMode::OnScreen)` makes Enter or a click on a field open Sprig's keyboard for that user alone, below the field. It has Shift, a symbols page, Back, space and Done. The user's d-pad stays among its keys, and other users can't focus them. Local players type at once, without a console's own keyboard pausing everyone's input. `sprig view --on-screen-keyboard` turns it on.
-- Carets, selections and keys are elements (`sprig-caret`, `sprig-selection`, `sprig-keyboard`, `sprig-key`), so pages restyle them with CSS. Moving a caret repaints only the caret.
-- `sprig view` types into fields. It also activates buttons and links on click, and Escape leaves a field before it closes the window.
+- On-screen keyboard: `Document::set_keyboard_mode(user, KeyboardMode::OnScreen)` makes Enter or a click on a field open Ruin's keyboard for that user alone, below the field. It has Shift, a symbols page, Back, space and Done. The user's d-pad stays among its keys, and other users can't focus them. Local players type at once, without a console's own keyboard pausing everyone's input. `ruin view --on-screen-keyboard` turns it on.
+- Carets, selections and keys are elements (`ruin-caret`, `ruin-selection`, `ruin-keyboard`, `ruin-key`), so pages restyle them with CSS. Moving a caret repaints only the caret.
+- `ruin view` types into fields. It also activates buttons and links on click, and Escape leaves a field before it closes the window.
 - Fix: an absolutely positioned inline element (a `span` with `position: absolute`) is laid out as a block, as in CSS. It used to get no box at all.
 - Fix: `button` is `box-sizing: border-box`, as in browsers, so `width: 100%` buttons fit their cell.
 - `examples/players.html` is a four-player character select, with a name field per player in their own color.
@@ -2993,8 +2993,8 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 - CSS transitions: `transition` and its longhands `transition-property`, `-duration`, `-delay`, `-timing-function` and `-behavior`, on `color`, `background-color`, `border-color` and `opacity`. Easings are the named ones, `cubic-bezier()` and `steps()` with every step position. Text that inherits a transitioning color follows it.
 - Transitions run on the GPU from the clock. Starting one paints only what the change itself would have painted. After that, a frame where only time moved restyles, lays out and paints nothing, and the GPU renderer uploads four bytes (`Renderer::set_time`). The CPU renderer draws the same frames from `DisplayList::time`, and the two are image-compared along a transition.
-- A transition turned back halfway returns from where it is, as quickly as it came (CSS's reversing shortening). One also stops when its property changes without a transition, or when `transition-property` stops covering it. `Document::transitions` lists those running, and `is_animating` stays true while any runs, so `sprig view` keeps drawing until they end.
-- Naming a property Sprig doesn't transition yet in `transition-property` is a warning. That property changes at once. `linear()` easing with stops is a warning too, naming what to use instead, and the declaration is ignored.
+- A transition turned back halfway returns from where it is, as quickly as it came (CSS's reversing shortening). One also stops when its property changes without a transition, or when `transition-property` stops covering it. `Document::transitions` lists those running, and `is_animating` stays true while any runs, so `ruin view` keeps drawing until they end.
+- Naming a property Ruin doesn't transition yet in `transition-property` is a warning. That property changes at once. `linear()` easing with stops is a warning too, naming what to use instead, and the declaration is ignored.
 - `examples/menu.html` fades its buttons' and panel's colors.
 
 ## 0.22.1 — Play in the playground
@@ -3007,7 +3007,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Focus and keyboard navigation, per user. Each user can focus one element, and two can focus the same one: buttons, links with an `href`, text fields and anything with a `tabindex` can take it, unless they're disabled or not rendered. `Document::focus`, `focused`, `is_focusable`, `focus_next` (Tab order, as HTML has it: positive `tabindex`es first, then document order, wrapping around), `focus_toward` (the nearest focusable element in a direction, for arrow keys and a gamepad's d-pad) and `focus_at` (what a click focuses). Moving the focus scrolls the scroll containers it's in as little as shows it, and `element_rect` says where it is for a host that scrolls the page.
 - `Document::key_down` and `key_up` take a user's Tab, Enter, Space and arrow keys, acting on that user's focus alone. Enter activates the focused button or link, Space a button when it's let go (`:active` while it's down), and the host is told which with `KeyOutcome::Activated`.
 - `:focus-visible` (focus from the keyboard, or from a script after it, not from the pointer) and `:focus-within`. The user-agent style sheet rings focused buttons and links with `:focus-visible`.
-- `sprig view` moves the focus with Tab, Shift+Tab and the arrow keys (the arrows scroll the page while nothing is focused), focuses what you click, and prints what Enter or Space activates. `examples/menu.html` is a game menu to try it on.
+- `ruin view` moves the focus with Tab, Shift+Tab and the arrow keys (the arrows scroll the page while nothing is focused), focuses what you click, and prints what Enter or Space activates. `examples/menu.html` is a game menu to try it on.
 - The `tabindex` attribute is known, so it isn't reported as a mistake.
 
 ## 0.21.2 — One staging piece per frame
@@ -3020,30 +3020,30 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Grids start faster. A grid item that lays out the same whether or not its height is given (a block of text, labels and buttons) is laid out once as its row is sized, rather than measured for the row and laid out again in it.
 - Pages start faster when they have no `<svg>` or `<lottie>` tags: the tree is no longer searched for them.
 
-## 0.21.0 — Playground editor with Sprig-aware completion, and a steady drawing
+## 0.21.0 — Playground editor with Ruin-aware completion, and a steady drawing
 
-- The playground's editor is Monaco, loaded from a CDN, with a plain text box kept for when it can't load. HTML and CSS are highlighted. Completions and hovers come from `sprig spec`, so they offer what Sprig supports: elements and attributes in the markup; properties in style sheets and `style` attributes, with planned ones marked; each property's keywords and functions; colors; the page's own custom properties; and pseudo-classes in selectors. Diagnostics show as squiggles too.
+- The playground's editor is Monaco, loaded from a CDN, with a plain text box kept for when it can't load. HTML and CSS are highlighted. Completions and hovers come from `ruin spec`, so they offer what Ruin supports: elements and attributes in the markup; properties in style sheets and `style` attributes, with planned ones marked; each property's keywords and functions; colors; the page's own custom properties; and pseudo-classes in selectors. Diagnostics show as squiggles too.
 - The playground's drawing no longer flickers or shows scrollbars that come and go. It is exactly as wide as its pane, measured in fractional pixels (the rounded width could be up to half a pixel too wide), and the scrollbar's room is kept. It's only drawn again when the pane's size really changes. The status line can no longer wrap the header and resize the pane.
 - The published playground draws pages that have diagnostics again. Before, any warning or error made it say "can't draw", because the diagnostics spanned several lines of what should have been one.
 - Changing text is faster. Glyphs already in the atlas are written in a loop of their own and snapped to the pixel grid with one conversion. Layout marks the boxes it has already gone up through instead of searching the path it took before.
-- Benchmark: cold starts upload with no staging memory or buffers for every library, as Sprig's renderer does with each new start, and the other libraries' font textures are uploaded too.
+- Benchmark: cold starts upload with no staging memory or buffers for every library, as Ruin's renderer does with each new start, and the other libraries' font textures are uploaded too.
 
 ## 0.20.1 — Every library's GPU upload timed the same way
 
-- The benchmark times every library's upload to the GPU the same way: the immediate mode libraries' vertices and indices are written into a wgpu staging belt and copied into GPU buffers inside their timed frames, as Sprig's own upload always was, and each library's commands are submitted after its frame. Before, only Sprig's frames included an upload.
+- The benchmark times every library's upload to the GPU the same way: the immediate mode libraries' vertices and indices are written into a wgpu staging belt and copied into GPU buffers inside their timed frames, as Ruin's own upload always was, and each library's commands are submitted after its frame. Before, only Ruin's frames included an upload.
 
 ## 0.20.0 — System fonts
 
-- System fonts: `Document::set_system_fonts(true)` (or `--system-fonts` for `render`, `view`, `check` and `dump`, `Options::system_fonts` in sprig-host) finds font families among the fonts installed on the machine, as a browser does. Faces are matched by family name, weight and style, with italic faces and variable weight axes; `serif`, `monospace` and `system-ui` stand for the platform's own families; and characters the chosen font lacks (CJK, Hangul, Devanagari, symbols) are drawn from the platform's fallback fonts. Fonts the host adds come before installed fonts of the same name. It's off by default, so every machine draws a page the same way with the built-in Inter.
+- System fonts: `Document::set_system_fonts(true)` (or `--system-fonts` for `render`, `view`, `check` and `dump`, `Options::system_fonts` in ruin-host) finds font families among the fonts installed on the machine, as a browser does. Faces are matched by family name, weight and style, with italic faces and variable weight axes; `serif`, `monospace` and `system-ui` stand for the platform's own families; and characters the chosen font lacks (CJK, Hangul, Devanagari, symbols) are drawn from the platform's fallback fonts. Fonts the host adds come before installed fonts of the same name. It's off by default, so every machine draws a page the same way with the built-in Inter.
 - The installed fonts are found by one scan of the platform's font directories per process, which reads only each file's name, OS/2 and fvar tables; a font's file is loaded when a page first names it.
 - The local playground has a **System fonts** box, and with it ticked the browser pane draws the markup with the same installed fonts.
 - The playground's asset route builds on Rust 1.93 again.
 
 ## 0.19.0 — Playground on the web
 
-- The playground is on the web at https://azazel-labs.github.io/Sprig/: the samples to edit, drawn as you type by Sprig built as WebAssembly, in a worker in the page. The Pages workflow builds and publishes it on every push to main, with the conformance report at `conform/`.
-- **Compare with browser** shows the same markup as the browser draws it, in a third pane that scrolls along with Sprig's. The font names Sprig draws with its built-in Inter (`sans-serif`, `system-ui`, `Segoe UI`, `Arial` and the like) stand for Inter there too, so the two differ by what each engine does, not by which fonts are installed. It works in `sprig playground` too.
-- `sprig playground --export DIR` writes the playground as a static site that draws in the browser, given `sprig-web.wasm` beside it. `sprig-web` is the CPU renderer as a plain WASI command (arguments in, the page on stdin, JSON and RGBA out), so the web build needs no bindings and no unsafe code.
+- The playground is on the web at https://azazel-labs.github.io/Ruin/: the samples to edit, drawn as you type by Ruin built as WebAssembly, in a worker in the page. The Pages workflow builds and publishes it on every push to main, with the conformance report at `conform/`.
+- **Compare with browser** shows the same markup as the browser draws it, in a third pane that scrolls along with Ruin's. The font names Ruin draws with its built-in Inter (`sans-serif`, `system-ui`, `Segoe UI`, `Arial` and the like) stand for Inter there too, so the two differ by what each engine does, not by which fonts are installed. It works in `ruin playground` too.
+- `ruin playground --export DIR` writes the playground as a static site that draws in the browser, given `ruin-web.wasm` beside it. `ruin-web` is the CPU renderer as a plain WASI command (arguments in, the page on stdin, JSON and RGBA out), so the web build needs no bindings and no unsafe code.
 - A restyle in a document with no `svg` element no longer looks for SVG roots to lay out again.
 
 ## 0.18.1 — Animations drawn in place
@@ -3062,7 +3062,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Text that has changed before gets half as many glyphs again to grow into, and three at least, rather than as many again: a table of numbers uploads a quarter less each frame.
 - A first frame makes room for its display list and its GPU instances once, from how many boxes, commands and glyphs it has, instead of growing into them.
 - glyphux-gpu 0.6.5, which shapes plain ASCII lines in one pass.
-- The Profile workflow can show where the time in a function comes from by the Sprig functions that called it (`^name` in `within`), for page faults, the allocator and copies, whose callers are mostly inlined.
+- The Profile workflow can show where the time in a function comes from by the Ruin functions that called it (`^name` in `within`), for page faults, the allocator and copies, whose callers are mostly inlined.
 
 ## 0.17.8 — Group origins once
 
@@ -3177,7 +3177,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.15.75 — Floats
 
-- `float: left | right | none` and `clear: left | right | both | none`, in sprig-flow. Clearance follows CSS 2.2 section 9.5.2, forced clearance included. A block that's its own formatting context (`flow-root`, `overflow` other than `visible`, `contain`) fits beside floats, and a formatting context's root grows to hold its floats. A floated element is blockified, so a floated `span` takes its width and height. A float paints after the in-flow boxes beside it, in the box holding it.
+- `float: left | right | none` and `clear: left | right | both | none`, in ruin-flow. Clearance follows CSS 2.2 section 9.5.2, forced clearance included. A block that's its own formatting context (`flow-root`, `overflow` other than `visible`, `contain`) fits beside floats, and a formatting context's root grows to hold its floats. A floated element is blockified, so a floated `span` takes its width and height. A float paints after the in-flow boxes beside it, in the box holding it.
 - `contain: none | content | [layout || paint || style]`: layout and paint containment make a box its own formatting context, and paint containment clips as overflow does. `size`, `inline-size` and `strict` report an unsupported value.
 - Not yet: text doesn't wrap around floats (a paragraph beside one sets its lines across its whole width), `inline-start` and `inline-end` report an unsupported value, and a float inside an inline element is laid out with the inline's text, with a warning.
 - Pages with no floats keep every cached and incremental layout path. While any box floats or clears, a block in another box's formatting context is laid out afresh each time it's asked, since its cache doesn't know which floats came before it.
@@ -3229,19 +3229,19 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 - The GPU renderer finds a glyph's atlas slot by its id and subpixel offset in a table for its run's font, size, skew and blur, instead of hashing the whole key for every glyph, and rounds a run's origin once instead of per glyph.
 
-## 0.15.63 — sprig playground
+## 0.15.63 — ruin playground
 
-- `sprig playground` serves a local page with an editor beside Sprig's drawing of it, redrawn as you type (on the GPU when there is one), with the diagnostics under the editor (click one to select its text), a menu of samples to start from, a time box for animations and a switch to the CPU reference renderer. Edits are kept per sample until Reset.
+- `ruin playground` serves a local page with an editor beside Ruin's drawing of it, redrawn as you type (on the GPU when there is one), with the diagnostics under the editor (click one to select its text), a menu of samples to start from, a time box for animations and a switch to the CPU reference renderer. Edits are kept per sample until Reset.
 - Five new examples: flex cards, a grid dashboard, text styles, decoration (gradients, shadows and radii) and transforms.
 - `Document::load_links_with` and `load_animations_with` load a page's files from a reader instead of a folder.
 
 ## 0.15.62 — CSS roadmap: M6
 
-- `float`, `clear`, `vertical-align`, `filter`, `backdrop-filter`, `perspective` (with `perspective-origin`, `transform-style` and `backface-visibility`) and `content` are planned for a new milestone, M6, and `animation` joins transitions in M3. `sprig check` and `sprig spec` report them as planned instead of unsupported. M6 also plans vello-rendered svg and lottie layers for drawings too large or too animated for the path atlas.
+- `float`, `clear`, `vertical-align`, `filter`, `backdrop-filter`, `perspective` (with `perspective-origin`, `transform-style` and `backface-visibility`) and `content` are planned for a new milestone, M6, and `animation` joins transitions in M3. `ruin check` and `ruin spec` report them as planned instead of unsupported. M6 also plans vello-rendered svg and lottie layers for drawings too large or too animated for the path atlas.
 
 ## 0.15.61 — One-pass ASCII lines
 
-- The usual label or number, one run of printable ASCII with no width to wrap in, is shaped and placed in one pass straight into the paragraph (Glyphux 0.6.1's `ascii_line`), skipping the line breaker and the copy from Glyphux's glyphs into Sprig's.
+- The usual label or number, one run of printable ASCII with no width to wrap in, is shaped and placed in one pass straight into the paragraph (Glyphux 0.6.1's `ascii_line`), skipping the line breaker and the copy from Glyphux's glyphs into Ruin's.
 
 ## 0.15.60 — No svg walk without an svg
 
@@ -3259,11 +3259,11 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.15.57 — Doc fixes
 
-- The API docs build without warnings again, as CI checks: broken doc links in sprig-hash and sprig-flow and a malformed table in sprig-flow are fixed.
+- The API docs build without warnings again, as CI checks: broken doc links in ruin-hash and ruin-flow and a malformed table in ruin-flow are fixed.
 
 ## 0.15.56 — Conformance suite
 
-- A conformance suite, in `conform/`, checks Sprig's layout against Chrome's. It holds Taffy's 1,717 test pages, which cover block, flexbox, grid, floats and more, each laid out by Chrome in four variants: border-box or content-box, left-to-right or right-to-left. Sprig lays out each page in its 6,800 cases and compares every element's border box with Chrome's, to the pixel. `cargo run -p sprig-conform --release` prints pass rates by group and variant and the warnings on the most failing cases. It also writes `target/conform/index.html`, a page for browsing the results that draws Chrome's boxes over Sprig's for each case. Today 49.8% of cases match: 74.5% left-to-right and 25% right-to-left, since Sprig doesn't read `direction` yet. `conform/passing.txt` lists the cases that pass, and `cargo test` fails when one stops passing. CI runs the suite on every push, puts the tables in the run's summary and keeps the page as an artifact. `sprig spec` lists the properties Sprig leaves out on purpose under `left_out`, each with what to use instead.
+- A conformance suite, in `conform/`, checks Ruin's layout against Chrome's. It holds Taffy's 1,717 test pages, which cover block, flexbox, grid, floats and more, each laid out by Chrome in four variants: border-box or content-box, left-to-right or right-to-left. Ruin lays out each page in its 6,800 cases and compares every element's border box with Chrome's, to the pixel. `cargo run -p ruin-conform --release` prints pass rates by group and variant and the warnings on the most failing cases. It also writes `target/conform/index.html`, a page for browsing the results that draws Chrome's boxes over Ruin's for each case. Today 49.8% of cases match: 74.5% left-to-right and 25% right-to-left, since Ruin doesn't read `direction` yet. `conform/passing.txt` lists the cases that pass, and `cargo test` fails when one stops passing. CI runs the suite on every push, puts the tables in the run's summary and keeps the page as an artifact. `ruin spec` lists the properties Ruin leaves out on purpose under `left_out`, each with what to use instead.
 
 ## 0.15.55 — First-build reserves
 
@@ -3285,9 +3285,9 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 - `letter-spacing` (`normal` or a length, negative too) spaces page and svg text, where it was planned: it goes after each character, so a ligature or a letter with its marks takes it once, and wrapping, alignment and decorations see the wider text. An `em` is of the font size where it's declared, and descendants inherit those pixels, as in CSS. Changing it lays the text out again. Glyphux 0.6.0 spaces the glyphs as it shapes them. `TextRun` has a new `letter_spacing` field.
 
-## 0.15.50 — Sprig's own box layout
+## 0.15.50 — Ruin's own box layout
 
-- Sprig lays out with its own crate, `sprig-flow`: a copy of taffy 0.16 (MIT, its notice kept in the crate) cut to the block, flexbox, grid and `calc()` paths Sprig uses. Its lengths are plain 64-bit values rather than tagged pointers, so it has no `unsafe` code, and taffy is no longer a dependency. Layout is unchanged; owning it is what lets its scratch come from pools next.
+- Ruin lays out with its own crate, `ruin-flow`: a copy of taffy 0.16 (MIT, its notice kept in the crate) cut to the block, flexbox, grid and `calc()` paths Ruin uses. Its lengths are plain 64-bit values rather than tagged pointers, so it has no `unsafe` code, and taffy is no longer a dependency. Layout is unchanged; owning it is what lets its scratch come from pools next.
 
 ## 0.15.49 — Conic gradients
 
@@ -3338,7 +3338,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - Cold start allocates less than half as often (about 49k allocations to 23k on the benchmark dashboard).
   Short strings (text nodes, attribute values, laid-out text and the shaping cache's keys) are kept in place
   in a new `SmallString` up to 22 bytes, and an element's classes and attributes keep one in place with
-  `Few`, now in `sprig-hash` and re-exported from `sprig-dom` and `sprig-text`. A text cut for an ellipsis
+  `Few`, now in `ruin-hash` and re-exported from `ruin-dom` and `ruin-text`. A text cut for an ellipsis
   reserves its glyphs at once instead of growing. `NodeKind::Text`, `Attr::value`, `InlineText::text`,
   `Element::classes` and `Element::attrs` change type; they read as before through `Deref`.
 
@@ -3394,13 +3394,13 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 ## 0.15.32 — One line held in place
 
 - A paragraph's lines are held like its runs: a single line in place, more in a list (`Paragraph::lines` is now
-  `sprig_text::Few<Line>`, which reads as a slice and iterates like one). Most texts are one line, so a frame of
+  `ruin_text::Few<Line>`, which reads as a slice and iterates like one). Most texts are one line, so a frame of
   changing numbers allocates about a third less and a large page about 3,000 fewer times.
 
 ## 0.15.31 — One run held in place
 
 - A text's runs and run styles, and the text cache's copy of its runs, hold a single item in place instead of in
-  a list of their own (`sprig_text::Few`, also exported by `sprig_layout`; `InlineText::runs` and `run_styles`
+  a list of their own (`ruin_text::Few`, also exported by `ruin_layout`; `InlineText::runs` and `run_styles`
   are now `Few`, which reads as a slice). Most texts are one run in one style, so building a large page
   allocates about a fifth less.
 
@@ -3418,7 +3418,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.15.28 — Names looked up once
 
-- Parsing a page looks up each distinct tag and attribute name among the ones Sprig knows once, not at every
+- Parsing a page looks up each distinct tag and attribute name among the ones Ruin knows once, not at every
   use: a page of many elements no longer scans the element and attribute lists for each tag. Unknown and
   planned names are still reported every time they appear.
 
@@ -3646,7 +3646,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 - Scroll containers: a box with `overflow: scroll` or `auto` scrolls by rewriting one GPU transform, however much
   it holds, and hit testing follows it. `Document::scroll_by`, `scroll_to`, `scroll_offset`, `scroll_range` and
-  `scroller_at` drive it; `sprig view` scrolls the innermost one under the pointer with the wheel. Content that
+  `scroller_at` drive it; `ruin view` scrolls the innermost one under the pointer with the wheel. Content that
   shrinks scrolls back with it at the next layout. The bench scrolls a 10,000-row list in about a microsecond a
   frame.
 - Text leaves keep their unwrapped paragraph, ask the engine once per change, and lay out without taffy's general
@@ -3699,7 +3699,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   A grid of live numbers updates with no layout pass at all.
 - The text cache looks a paragraph up with one hash, drops a text's old content as soon as it changes, and keeps
   buffers that a frame still holds for later instead of dropping them. Font choices are remembered per family list.
-- Taffy's `content_size` feature, which Sprig never read, is off.
+- Taffy's `content_size` feature, which Ruin never read, is off.
 - Live numbers in the bench take about a third less time.
 
 ## 0.12.4 — Numbers shaped without the shaper
@@ -3724,9 +3724,9 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 
 ## 0.12.1 — Fast hashing
 
-- Sprig's own maps (atoms, the cascade's rule indices and `var()`s, the text cache, glyph and mask atlases) hash
-  with a multiply-and-add hasher from the new `sprig-hash` crate instead of the standard library's, which is
-  several times the cost per key and guards against inputs chosen to collide that Sprig's keys never are.
+- Ruin's own maps (atoms, the cascade's rule indices and `var()`s, the text cache, glyph and mask atlases) hash
+  with a multiply-and-add hasher from the new `ruin-hash` crate instead of the standard library's, which is
+  several times the cost per key and guards against inputs chosen to collide that Ruin's keys never are.
 
 ## 0.12.0 — Uploads in memory kept
 
@@ -3735,12 +3735,12 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   own. A frame's uploads allocate less and touch no fresh memory.
 - `render`, `render_with`, `capture` and `capture_with` take `&mut self`; `set_view` no longer takes the queue.
   `record_uploads` records the staged copies into an encoder for a host that submits them apart from drawing.
-- The bench submits each Sprig frame outside its timing, as a host does every frame: before, uploads piled up
+- The bench submits each Ruin frame outside its timing, as a host does every frame: before, uploads piled up
   unsubmitted from frame to frame, which made the upload-heavy scenes look slower and the light ones faster than
   they are.
 - The Profile workflow annotates the hottest functions by source line.
 
-## 0.11.2 — A box tree of Sprig's own
+## 0.11.2 — A box tree of Ruin's own
 
 - Layout keeps its boxes in flat arrays with every node's children in one list, instead of taffy's tree of maps
   and per-node lists, and a rebuild clears and fills the arrays again: building a page allocates less, and a
@@ -3763,7 +3763,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   the page's text; text in a gradient, stroked, or turned draws its glyphs' outlines. Clip paths, masks, `use` and
   `objectBoundingBox` gradients take its bounds.
 - Changing the text in an svg repaints the svg in place, instead of laying out the page again.
-- `sprig_paint::build`, `build_indexed`, `rebuild` and `patch` take the text engine as `&mut`, to shape svg text.
+- `ruin_paint::build`, `build_indexed`, `rebuild` and `patch` take the text engine as `&mut`, to shape svg text.
 - `examples/text.html` shows badges, a chart's labels and a title in svg text.
 
 ## 0.10.3 — Hover without allocating
@@ -3784,7 +3784,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   glyph runs into the display list's runs in place, so a steady restyle allocates about a tenth of what it did.
 - `StyleChange` is now `{ node, layout }`: whether layout has to take the change in, worked out during the
   restyle. `Styles::recycle` is gone (there's nothing to hand back), and `affects_layout` lives in
-  `sprig_style::computed` (sprig-layout still re-exports it).
+  `ruin_style::computed` (ruin-layout still re-exports it).
 
 ## 0.10.0 — Masks
 
@@ -3860,11 +3860,11 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   position (joined or split), scale, rotation, skew and opacity, with Bézier easing, holds and curved motion
   paths. What isn't drawn is a `lottie-unsupported` warning naming it.
 - **A document clock:** `Document::set_time` moves it, `update` repaints the animations whose frame moved as a
-  paint-only patch, and `is_animating` says whether to keep drawing. `sprig view` plays animations;
-  `sprig render --time S` draws any moment.
+  paint-only patch, and `is_animating` says whether to keep drawing. `ruin view` plays animations;
+  `ruin render --time S` draws any moment.
 - `Document::set_animation` loads an animation from JSON; `Document::open` loads the files `lottie` elements name,
-  and `sprig view` reloads when one changes.
-- `sprig_dom::json::parse` reads JSON. `sprig_paint::lottie::Animation` parses and draws animations outside a
+  and `ruin view` reloads when one changes.
+- `ruin_dom::json::parse` reads JSON. `ruin_paint::lottie::Animation` parses and draws animations outside a
   page; `build_indexed`, `rebuild` and `patch` take a `Media` (loaded animations and the time).
 - `PathGradient::linear` and `PathGradient::radial` build gradients from their geometry, for svg and Lottie alike.
 - `examples/loader.html` shows one animation at three sizes.
@@ -3886,7 +3886,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   commas or spaces, odd counts repeated, a negative offset counting back. The pattern starts again on each
   subpath, a closed one's last dash joins its first, and a zero-length dash with round or square caps is a dot.
   Up to eight lengths (four written, doubled) are kept.
-- `sprig_paint::vector::Dash` and `dash()` cut flattened polylines into dashes; `Stroke` has a `dash`.
+- `ruin_paint::vector::Dash` and `dash()` cut flattened polylines into dashes; `Stroke` has a `dash`.
 
 ## 0.7.0 — Transforms
 
@@ -3900,8 +3900,8 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - **Changing a transform patches in place:** on the GPU it rewrites one 64-byte record (and those nested in it),
   however much is inside. Gaining or losing a transform rebuilds the list.
 - **Hit testing follows transforms**, so a turned button is hit where it's drawn.
-- `Cmd::PushTransform` and `Cmd::PopTransform` are new; `sprig_paint::box_transform` gives a box's matrix and
-  `sprig_paint::vector` gained `invert`, `is_translation` and `bounds`.
+- `Cmd::PushTransform` and `Cmd::PopTransform` are new; `ruin_paint::box_transform` gives a box's matrix and
+  `ruin_paint::vector` gained `invert`, `is_translation` and `bounds`.
 
 ## 0.6.1 — Svg paint is CSS
 
@@ -3927,7 +3927,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - **A new `Cmd::Path`** draws a path, filled or stroked, through a transform. Strokes are outlined in-house
   (miter, round and bevel joins; butt, round and square caps); the outline fills with the glyph rasterizer, and
   the GPU draws the cached mask from the glyph atlas as one instance. The CPU and GPU agree to within one level
-  per channel. `sprig_paint::vector` has the path model, the parsers, flattening and the stroker.
+  per channel. `ruin_paint::vector` has the path model, the parsers, flattening and the stroker.
 - **Changes inside an svg patch in place:** an attribute or a restyled shape repaints the svg's commands, and its
   `width`, `height` or `viewBox` lays it out again. `Document::set_attr` keeps names lowercase, as markup does,
   so `viewBox` and `viewbox` are one attribute.
@@ -3956,7 +3956,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 ## 0.5.4 — Glyph runs are filled again
 
 - **Paint keeps the glyph runs it replaces** and fills them for the next ones. `patch` takes the `PaintIndex`
-  mutably to keep them, and the new `sprig_paint::rebuild` builds a list again over the old one and its index,
+  mutably to keep them, and the new `ruin_paint::rebuild` builds a list again over the old one and its index,
   reusing their memory. `Document::update` uses it when a change can't be patched.
 - On the benchmark, 1,000 live numbers allocate 243 times a frame instead of 1.2k, a theme switch 7.2k instead
   of 10.7k, and a resize 4.6k instead of 13.6k. Pixels are the same as before.
@@ -3983,16 +3983,16 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   `TextEngine::layout_unaligned` returns the cached paragraph as it is. Pixels are the same as before.
 - On the benchmark, 1,000 right-aligned live numbers allocate 11k times a frame instead of 14k.
 
-## 0.5.0 — Your engine draws between Sprig's UI
+## 0.5.0 — Your engine draws between Ruin's UI
 
 - **`<canvas>` is where the host draws.** A canvas paints a new `Cmd::Host` at its content box, in paint order, and
   `Renderer::render_with` calls the host there with the command encoder, the target, the canvas's viewport and a
   scissor (`HostDraw`), then draws the rest of the page over it. A game draws its UI, then its forward-rendered
   scene, then a HUD on top, in one frame, with its own pipelines and depth buffer.
 - A rectangular canvas is drawn straight into the target (one render pass break, no copy) and moves with no
-  upload. A rounded one, or one in a rounded clip, gets a texture that Sprig composites with antialiased corners,
+  upload. A rounded one, or one in a rounded clip, gets a texture that Ruin composites with antialiased corners,
   and one in an opacity layer is drawn into the layer, so the opacity applies.
-- **The CPU reference draws canvases too:** `sprig_paint::cpu::render_with` asks the host for an image of each
+- **The CPU reference draws canvases too:** `ruin_paint::cpu::render_with` asks the host for an image of each
   canvas's pixels. The GPU parity test checks a host's drawing in plain, rounded, clipped, faded and moved
   canvases.
 - A canvas is a block, 300 by 150 unless styled, and its children are fallback content that isn't rendered.
@@ -4025,7 +4025,7 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
   old one; when the page has the same boxes and texts and fewer than half of them moved, it repaints only the
   restyled and moved ones and returns `Damage::Paint`. A live number that changes width, or a row that grows near
   the bottom of a list, no longer rebuilds the display list or uploads all of it.
-- **`sprig_paint::patch` takes the texts whose layout changed** (a new `texts` argument), repaints moved boxes,
+- **`ruin_paint::patch` takes the texts whose layout changed** (a new `texts` argument), repaints moved boxes,
   updates the list's page size, and refuses (returning `None`) when a box's clip moved.
 - **Glyph runs have room to grow on the GPU.** Each glyph run gets a quarter more instances than it draws, unused
   ones draw nothing, and `Renderer::patch` takes a page that grew or shrank, so a counter that gains a digit is
@@ -4046,34 +4046,34 @@ the difference is on the roadmap. This release carries 0.90.1 and 0.90.0.
 - **The GPU renderer patches.** `Renderer::patch` rewrites only the instances of the commands a paint-only change
   touched, falling back to `prepare` when their count changes; it matches the CPU reference pixel for pixel.
   `Renderer::capture` reads a frame back and `Renderer::uploaded` reports the bytes the last upload wrote.
-- **Hover and active in `sprig view`**: the pointer hovers the element under it and its ancestors, and the left
+- **Hover and active in `ruin view`**: the pointer hovers the element under it and its ancestors, and the left
   button presses them. The dashboard example has hover styles to show it.
 - **Text is shaped once.** The text engine keeps every paragraph's layout and reuses it at any width it fits in,
   aligned any way (`TextEngine::measure`, `layout_shared` and `trim`); `Paragraph` no longer has a `width`.
-- **Layout persists:** `sprig_layout::Layouter` keeps the tree between passes, and `TextLayout` shares its text and
+- **Layout persists:** `ruin_layout::Layouter` keeps the tree between passes, and `TextLayout` shares its text and
   styles (`InlineText`) and its paragraph through `Arc`s.
 - **The cascade allocates far less**: the initial style is shared, and a `var()` declaration is substituted and
   parsed once per set of custom properties instead of once per element.
-- **The benchmark workspace (`bench/`)** runs the same scenes in Sprig, Dear ImGui and egui on CI runners: idle,
+- **The benchmark workspace (`bench/`)** runs the same scenes in Ruin, Dear ImGui and egui on CI runners: idle,
   hover, live numbers, restyle, resize and cold start, with CPU time, allocations and bytes per frame. Since
   0.2.0, allocations per frame on its 10,500-node dashboard fell from 694k to 23k for a resize, from 153k to 18k
   for a theme switch, and from 872k to 334k for a cold start; 1,000 live numbers went from 157k to 46k.
 
 ## 0.2.0 — The GPU renderer and a live window
 
-- **GPU renderer (`sprig-wgpu`).** Display lists draw on wgpu, native or WebGPU, as one instanced quad per
+- **GPU renderer (`ruin-wgpu`).** Display lists draw on wgpu, native or WebGPU, as one instanced quad per
   fill, border, shadow or glyph, with the CPU reference renderer's analytic coverage in the shader. Gradients,
   per-side and dashed borders, outer and inset shadows, rounded clips and nested opacity layers (rendered into
   textures sized to their content) all match the reference to within rounding, and a test renders every example
   and a page of every item kind both ways to keep it so. Glyphs are rasterized once into an atlas texture. Each
   item is a 96-byte record with room for the transform and animation indices to come.
-- **`sprig view`** opens a page in a window, drawn on the GPU, and reloads it when the page or a style sheet it
+- **`ruin view`** opens a page in a window, drawn on the GPU, and reloads it when the page or a style sheet it
   links to changes. A version with errors is reported and the window keeps the last one without. It draws only
   when something changed, and scrolling (the mouse wheel) is one uniform write, not a new upload.
-- **`sprig render --gpu`** renders with the GPU renderer instead of the CPU reference.
+- **`ruin render --gpu`** renders with the GPU renderer instead of the CPU reference.
 - **For hosts:** `Document::engine_mut` (for rasterizing glyphs) and `Document::linked_files` (what to watch).
 
-## 0.1.0 — Sprig: the headless pipeline (M0)
+## 0.1.0 — Ruin: the headless pipeline (M0)
 
 The first version: an HTML and CSS subset in, a PNG out, and a diagnostic for everything in between.
 
@@ -4091,5 +4091,5 @@ The first version: an HTML and CSS subset in, a PNG out, and a diagnostic for ev
 - **Paint.** A display list of rounded-rect fills (solid colors, linear and radial gradients), per-side borders
   (solid, dashed), outer and inset box shadows, glyph runs, clips and opacity layers. The root's or body's
   background becomes the canvas. The CPU reference renderer draws the list with analytic coverage.
-- **The `sprig` command:** `render` to PNG at any scale, `check` with text or JSON diagnostics, `dump` of the
+- **The `ruin` command:** `render` to PNG at any scale, `check` with text or JSON diagnostics, `dump` of the
   laid-out boxes, and `spec`, the supported subset as JSON.

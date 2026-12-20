@@ -1,13 +1,13 @@
 # Numeric spin boxes
 
 `spin` combines a numeric text field with increment/decrement arrow buttons. Immediate mode, retained
-widgets and the C immediate API use the same `components::SpinControl` behavior and `.sp-spin` theme.
+widgets and the C immediate API use the same `components::SpinControl` behavior and `.ru-spin` theme.
 Values use `f64` in Rust and `double` in C. `SpinSpec` specifies the positive step, inclusive bounds and
 zero to nine decimal places; infinity can leave either end unbounded. Zero decimal places give integer
 formatting. Invalid specifications are rejected, rather than reaching a panicking clamp operation.
 
 ```rust
-let spec = sprig::im::SpinSpec::new(0.25, 0.0, 100.0, 2).unwrap();
+let spec = ruin::im::SpinSpec::new(0.25, 0.0, 100.0, 2).unwrap();
 ui.spin("Exposure", &mut exposure, spec); // exposure: f64
 ```
 
@@ -19,15 +19,15 @@ ui.spin(doc, parent, "Exposure", &exposure, spec);
 // ui! also accepts spin("Exposure", exposure, spec).
 ```
 
-C hosts call `sprig_ui_spin` in their immediate frame callback:
+C hosts call `ruin_ui_spin` in their immediate frame callback:
 
 ```c
-SprigSpinSpec spec = sprig_ui_spin_defaults();
+RuinSpinSpec spec = ruin_ui_spin_defaults();
 spec.step = 0.25;
 spec.min = 0.0;
 spec.max = 100.0;
 spec.decimals = 2;
-SprigUiResponse response = sprig_ui_spin(ui, label, &exposure, spec);
+RuinUiResponse response = ruin_ui_spin(ui, label, &exposure, spec);
 ```
 
 The value pointer is borrowed only during the call. `response.changed` reports an input-driven value change;
@@ -56,4 +56,4 @@ The markup and theme alone do not install event handlers.
 Control state and queued events are retained only for spin boxes. Unchanged values do not format strings or
 edit the document, and no timer requests continuous redraws. Removing an immediate widget releases its state;
 retained widget handlers, bindings and ticks follow their normal scope lifetime. These are implementation
-properties, not cloud performance measurements. See the Numbers panel in `sprig view gallery.rs`.
+properties, not cloud performance measurements. See the Numbers panel in `ruin view gallery.rs`.

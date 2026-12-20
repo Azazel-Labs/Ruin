@@ -17,7 +17,7 @@ click 466 346 0.3
 wait 0.4
 click 740 96 0.6
 key Ctrl+A
-type "Sprig" 0.08
+type "Ruin" 0.08
 wait 0.3
 click 60 362 0.6
 wait 0.4

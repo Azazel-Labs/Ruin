@@ -1,7 +1,7 @@
 name: Release
 
 # Publishes the GitHub release of a vX.Y.Z tag, once it matches Cargo.toml, with that version's CHANGELOG.md
-# section as the notes. No built copies are attached: Sprig is used from source. Auto release calls this after tagging (the usual
+# section as the notes. No built copies are attached: Ruin is used from source. Auto release calls this after tagging (the usual
 # path); run it by hand (Actions → Release → Run workflow) with an existing tag to retry. Nothing goes to crates.io yet.
 on:
   workflow_dispatch:
@@ -82,5 +82,5 @@ jobs:
           highest="$(git ls-remote --tags --refs origin 'v[0-9]*' | sed 's|.*refs/tags/||' | grep -v -- - | sort -V | tail -1)"
           latest=false
           if [ "$prerelease" = false ] && [ "$TAG" = "$highest" ]; then latest=true; fi
-          gh release create "$TAG" --verify-tag --title "Sprig $TAG" --notes-file notes.md --prerelease="$prerelease" \
+          gh release create "$TAG" --verify-tag --title "Ruin $TAG" --notes-file notes.md --prerelease="$prerelease" \
             --latest="$latest"

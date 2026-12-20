@@ -1,6 +1,6 @@
 #pragma once
 
-namespace SprigDemo
+namespace RuinDemo
 {
 inline constexpr const char* Page = R"HTML(<!doctype html>
 <html>
@@ -64,8 +64,8 @@ input {
 </head>
 <body>
 <div class="panel">
-  <h1>Sprig in Lumina</h1>
-  <div class="sub">HTML and CSS by Sprig, pixels by Lumina's renderer. The triangle is Lumina's, drawn inside the page.</div>
+  <h1>Ruin in Lumina</h1>
+  <div class="sub">HTML and CSS by Ruin, pixels by Lumina's renderer. The triangle is Lumina's, drawn inside the page.</div>
   <canvas id="view"></canvas>
   <div class="row">
     <button id="go">Press me</button>
@@ -85,7 +85,7 @@ input {
     <div>Scroll this list with the wheel</div>
     <div>Its bottom fades: a mask layer</div>
     <div>Clipped to rounded corners</div>
-    <div>Every row is Sprig instances</div>
+    <div>Every row is Ruin instances</div>
     <div>Drawn with one Slang pipeline</div>
     <div>Through Lumina's bindless heap</div>
     <div>And device addresses</div>

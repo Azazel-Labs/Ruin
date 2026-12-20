@@ -3,7 +3,7 @@
 Reads `perf script` output on stdin; the first argument is part of the function's name. Shares are of those
 samples alone, so time outside the function (a bench's setup, say) doesn't dilute them. Any further arguments
 are parts of other functions' names: for each, where its time goes, by the function it called next. A name
-starting with `^` shows instead where the time in it comes from, by the nearest two Sprig functions it was
+starting with `^` shows instead where the time in it comes from, by the nearest two Ruin functions it was
 called from (for kernel, allocator and copy functions, whose callers are mostly inlined). The first argument
 starting with `=` is the function's whole name instead, so a closure isn't matched by a generic named after it.
 A further argument starting with `!` leaves out the samples passing through a function whose whole name it is
@@ -72,8 +72,8 @@ def main():
         for name, callers in sources.items():
             at = max((i for i, f in enumerate(stack) if name in f), default=None)
             if at is not None:
-                ours = [f for f in stack[at + 1 :] if "sprig" in f][:2]
-                callers[" <- ".join(ours) or "(no Sprig caller)"] += 1
+                ours = [f for f in stack[at + 1 :] if "ruin" in f][:2]
+                callers[" <- ".join(ours) or "(no Ruin caller)"] += 1
     if samples == 0:
         print(f"no samples within {within}")
         return

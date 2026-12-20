@@ -1,32 +1,32 @@
 /* Register once and reuse a document-scoped class value, in C99 or C23. */
-#include "sprig.h"
+#include "ruin.h"
 #include <assert.h>
 #include <string.h>
 
 int main(void) {
-    SprigDocument *doc = sprig_document_from_html("<body><button id='save'>Save</button></body>", SPRIG_NUL);
-    SprigDocument *other = sprig_document_from_html("<body></body>", SPRIG_NUL);
+    RuinDocument *doc = ruin_document_from_html("<body><button id='save'>Save</button></body>", RUIN_NUL);
+    RuinDocument *other = ruin_document_from_html("<body></body>", RUIN_NUL);
     assert(doc && other);
-    SprigNode button = sprig_document_element(doc, "save", SPRIG_NUL);
-    SprigClass selected = sprig_document_class(doc, "selected", SPRIG_NUL);
-    SprigClass again = sprig_document_class(doc, "selected", SPRIG_NUL);
+    RuinNode button = ruin_document_element(doc, "save", RUIN_NUL);
+    RuinClass selected = ruin_document_class(doc, "selected", RUIN_NUL);
+    RuinClass again = ruin_document_class(doc, "selected", RUIN_NUL);
     assert(selected.document && selected.value);
     assert(selected.document == again.document && selected.value == again.value);
-    assert(sprig_document_set_class_id(doc, button, selected, true) == SPRIG_OK);
+    assert(ruin_document_set_class_id(doc, button, selected, true) == RUIN_OK);
     bool present = false;
-    assert(sprig_document_has_class_id(doc, button, selected, &present) == SPRIG_OK && present);
-    SprigStr name = sprig_document_class_name(doc, selected);
+    assert(ruin_document_has_class_id(doc, button, selected, &present) == RUIN_OK && present);
+    RuinStr name = ruin_document_class_name(doc, selected);
     assert(name.len == 8 && memcmp(name.ptr, "selected", 8) == 0);
-    sprig_document_update(doc, 200, 100, 1.0);
-    assert(sprig_document_set_class_id(doc, button, selected, true) == SPRIG_OK);
-    assert(sprig_document_update(doc, 200, 100, 1.0) == SPRIG_DAMAGE_NONE);
-    assert(sprig_document_set_class_id(other, sprig_document_body(other), selected, true) == SPRIG_ERROR_RANGE);
-    assert(sprig_document_set_class_id(doc, button, selected, false) == SPRIG_OK);
-    assert(sprig_document_has_class_id(doc, button, selected, &present) == SPRIG_OK && !present);
-    assert(sprig_document_remove(doc, button) == SPRIG_OK);
-    assert(sprig_document_set_class_id(doc, button, selected, true) == SPRIG_ERROR_RANGE);
-    sprig_document_free(doc);
-    assert(sprig_document_set_class_id(other, sprig_document_body(other), selected, true) == SPRIG_ERROR_RANGE);
-    sprig_document_free(other);
+    ruin_document_update(doc, 200, 100, 1.0);
+    assert(ruin_document_set_class_id(doc, button, selected, true) == RUIN_OK);
+    assert(ruin_document_update(doc, 200, 100, 1.0) == RUIN_DAMAGE_NONE);
+    assert(ruin_document_set_class_id(other, ruin_document_body(other), selected, true) == RUIN_ERROR_RANGE);
+    assert(ruin_document_set_class_id(doc, button, selected, false) == RUIN_OK);
+    assert(ruin_document_has_class_id(doc, button, selected, &present) == RUIN_OK && !present);
+    assert(ruin_document_remove(doc, button) == RUIN_OK);
+    assert(ruin_document_set_class_id(doc, button, selected, true) == RUIN_ERROR_RANGE);
+    ruin_document_free(doc);
+    assert(ruin_document_set_class_id(other, ruin_document_body(other), selected, true) == RUIN_ERROR_RANGE);
+    ruin_document_free(other);
     return 0;
 }

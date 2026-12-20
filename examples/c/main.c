@@ -1,33 +1,33 @@
 /*
- * Sprig from C: a page, its input, and a backend that draws it.
+ * Ruin from C: a page, its input, and a backend that draws it.
  *
- * This program embeds Sprig the way an engine would. It makes a document from HTML, sends it pointer, wheel and
- * text input, and runs the render core each frame. Its backend follows the contract in sprig.h step by step, but
+ * This program embeds Ruin the way an engine would. It makes a document from HTML, sends it pointer, wheel and
+ * text input, and runs the render core each frame. Its backend follows the contract in ruin.h step by step, but
  * draws on the CPU instead of a GPU: each step says what a GPU backend does in its place. The fragment shading
- * below is a port of part of the paint shader (sprig_shader_wgsl), enough for this page: fills, borders, glyphs,
- * layers, clips, clip paths, fades and transforms. Every frame is checked against Sprig's own CPU renderer, so the program
+ * below is a port of part of the paint shader (ruin_shader_wgsl), enough for this page: fills, borders, glyphs,
+ * layers, clips, clip paths, fades and transforms. Every frame is checked against Ruin's own CPU renderer, so the program
  * exits nonzero if the backend contract and the records drift apart.
  *
  * Build the static library, then compile this file against it (from the repository root):
  *
- *   cargo build -p sprig-capi --release
+ *   cargo build -p ruin-capi --release
  *
  *   Linux (gcc or clang):
- *     cc -std=c99 -O2 -Wall -Wextra examples/c/main.c -Icrates/sprig-capi/include \
- *        target/release/libsprig_capi.a -lpthread -ldl -lm -o sprig-c
+ *     cc -std=c99 -O2 -Wall -Wextra examples/c/main.c -Icrates/ruin-capi/include \
+ *        target/release/libruin_capi.a -lpthread -ldl -lm -o ruin-c
  *   Windows (MSVC, from a developer prompt):
- *     cl /O2 /W3 examples\c\main.c /Icrates\sprig-capi\include target\release\sprig_capi.lib ^
+ *     cl /O2 /W3 examples\c\main.c /Icrates\ruin-capi\include target\release\ruin_capi.lib ^
  *        kernel32.lib ntdll.lib userenv.lib ws2_32.lib dbghelp.lib synchronization.lib user32.lib advapi32.lib ^
- *        /Fe:sprig-c.exe
+ *        /Fe:ruin-c.exe
  *   Windows (clang, MSVC target):
- *     clang -std=c99 -O2 -Wall -Wextra -D_CRT_SECURE_NO_WARNINGS examples/c/main.c -Icrates/sprig-capi/include ^
- *        target/release/sprig_capi.lib -lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp -lsynchronization ^
- *        -luser32 -ladvapi32 -o sprig-c.exe
+ *     clang -std=c99 -O2 -Wall -Wextra -D_CRT_SECURE_NO_WARNINGS examples/c/main.c -Icrates/ruin-capi/include ^
+ *        target/release/ruin_capi.lib -lkernel32 -lntdll -luserenv -lws2_32 -ldbghelp -lsynchronization ^
+ *        -luser32 -ladvapi32 -o ruin-c.exe
  *
  * The system libraries the static library needs on each platform (macOS included) are printed by
- *   cargo rustc -p sprig-capi --release --crate-type staticlib -- --print native-static-libs
+ *   cargo rustc -p ruin-capi --release --crate-type staticlib -- --print native-static-libs
  *
- * Run it as `sprig-c` to check every frame, or `sprig-c out-dir` to also write each frame as a PPM image there.
+ * Run it as `ruin-c` to check every frame, or `ruin-c out-dir` to also write each frame as a PPM image there.
  */
 
 #include <math.h>
@@ -36,7 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "sprig.h"
+#include "ruin.h"
 
 /* The page: a panel with a button, a text field, a scrolling list, a faded note, an isolated layer, a rounded
  * clip, a tilted badge, shapes cut by clip paths (a circle, a star, and a tilted ellipse), two canvases the host draws
@@ -80,7 +80,7 @@ static const char PAGE[] =
     "         backdrop-filter: blur(3px) saturate(1.6); background: rgba(255, 255, 255, 0.15); }"
     "lottie { position: absolute; left: 290px; top: 240px; width: 90px; height: 30px; }"
     "</style></head><body>"
-    "<div class=\"panel\"><div></div></div><h1>Sprig from C</h1><span class=\"badge\">new</span>"
+    "<div class=\"panel\"><div></div></div><h1>Ruin from C</h1><span class=\"badge\">new</span>"
     "<button id=\"go\">Press me</button><span id=\"status\">Not pressed</span>"
     "<input id=\"name\">"
     "<div class=\"list\" id=\"list\">"
@@ -115,10 +115,10 @@ enum { WIDTH = 400, HEIGHT = 284 };
 static const char *out_dir;
 static int frame_number;
 
-/* Stops with Sprig's last error when a call fails. */
+/* Stops with Ruin's last error when a call fails. */
 static void fail(const char *what) {
-    SprigStr e = sprig_last_error();
-    fprintf(stderr, "FAILED: %s (status %u: %.*s)\n", what, sprig_last_status(), (int)e.len, e.ptr ? e.ptr : "");
+    RuinStr e = ruin_last_error();
+    fprintf(stderr, "FAILED: %s (status %u: %.*s)\n", what, ruin_last_status(), (int)e.len, e.ptr ? e.ptr : "");
     exit(1);
 }
 
@@ -128,8 +128,8 @@ static void check(int ok, const char *what) {
     }
 }
 
-static void check_status(SprigStatus s, const char *what) {
-    if (s != SPRIG_OK) {
+static void check_status(RuinStatus s, const char *what) {
+    if (s != RUIN_OK) {
         fail(what);
     }
 }
@@ -150,7 +150,7 @@ typedef struct {
     uint8_t *rgba;
 } Texture;
 
-static Buffer buffers[SPRIG_BUFFER_COUNT];
+static Buffer buffers[RUIN_BUFFER_COUNT];
 static uint8_t *atlas;
 static uint32_t atlas_side;
 static Texture *layers; /* layers[t - 1] is the texture of target t */
@@ -184,20 +184,20 @@ static void texture_size(Texture *t, uint32_t width, uint32_t height) {
     }
 }
 
-/* Step 1 of the contract: make each buffer at least sprig_core_capacity bytes and the atlas
- * sprig_core_atlas_size texels square. A GPU backend creates a bigger buffer (usage: vertex, storage or uniform,
+/* Step 1 of the contract: make each buffer at least ruin_core_capacity bytes and the atlas
+ * ruin_core_atlas_size texels square. A GPU backend creates a bigger buffer (usage: vertex, storage or uniform,
  * plus copy destination) and drops the old one; the core writes a grown buffer's contents whole, so nothing is
  * copied across. A new atlas texture starts empty: the core sends every mask again. */
-static void backend_resize(SprigCore *core) {
-    for (SprigBuffer b = 0; b < SPRIG_BUFFER_COUNT; b++) {
-        size_t need = (size_t)sprig_core_capacity(core, b);
+static void backend_resize(RuinCore *core) {
+    for (RuinBuffer b = 0; b < RUIN_BUFFER_COUNT; b++) {
+        size_t need = (size_t)ruin_core_capacity(core, b);
         if (buffers[b].size < need) {
             buffers[b].data = grow(buffers[b].data, need);
             memset(buffers[b].data, 0, need);
             buffers[b].size = need;
         }
     }
-    uint32_t side = sprig_core_atlas_size(core);
+    uint32_t side = ruin_core_atlas_size(core);
     if (side != atlas_side) {
         atlas = grow(atlas, (size_t)side * side);
         memset(atlas, 0, (size_t)side * side);
@@ -208,33 +208,33 @@ static void backend_resize(SprigCore *core) {
 /* Step 2: copy the atlas writes and the buffer writes, in order, then clear them. A GPU backend calls
  * queue.writeTexture / vkCmdCopyBufferToImage / UpdateSubresource for each mask (rows of `width` bytes), and
  * queue.writeBuffer or a staging copy for each byte range. Returns the bytes copied into buffers. */
-static size_t backend_upload(SprigCore *core) {
+static size_t backend_upload(RuinCore *core) {
     size_t count = 0, bytes = 0;
-    const SprigAtlasWrite *masks = sprig_core_atlas_writes(core, &count);
+    const RuinAtlasWrite *masks = ruin_core_atlas_writes(core, &count);
     for (size_t i = 0; i < count; i++) {
-        const SprigAtlasWrite *m = &masks[i];
+        const RuinAtlasWrite *m = &masks[i];
         check(m->x + m->width <= atlas_side && m->y + m->height <= atlas_side, "an atlas write fits the atlas");
         for (uint32_t row = 0; row < m->height; row++) {
             memcpy(atlas + (size_t)(m->y + row) * atlas_side + m->x, m->pixels + (size_t)row * m->width, m->width);
         }
     }
-    const SprigBufferWrite *writes = sprig_core_writes(core, &count);
+    const RuinBufferWrite *writes = ruin_core_writes(core, &count);
     for (size_t i = 0; i < count; i++) {
-        const SprigBufferWrite *w = &writes[i];
-        check(w->buffer < SPRIG_BUFFER_COUNT && w->offset + w->len <= buffers[w->buffer].size,
+        const RuinBufferWrite *w = &writes[i];
+        check(w->buffer < RUIN_BUFFER_COUNT && w->offset + w->len <= buffers[w->buffer].size,
               "a buffer write fits its buffer");
         memcpy(buffers[w->buffer].data + w->offset, w->data, w->len);
         bytes += w->len;
     }
-    check_status(sprig_core_clear_writes(core), "clear the writes");
+    check_status(ruin_core_clear_writes(core), "clear the writes");
     return bytes;
 }
 
 /* Step 3: a texture for each layer target. A GPU backend makes them RGBA8 unorm (not sRGB), usable as a render
  * attachment and a sampled texture, and may keep them while the sizes stay the same. */
-static void backend_targets(SprigCore *core) {
+static void backend_targets(RuinCore *core) {
     size_t count = 0;
-    const SprigSize *sizes = sprig_core_targets(core, &count);
+    const RuinSize *sizes = ruin_core_targets(core, &count);
     if (count > layer_count) {
         layers = grow(layers, count * sizeof *layers);
         memset(layers + layer_count, 0, (count - layer_count) * sizeof *layers);
@@ -244,7 +244,7 @@ static void backend_targets(SprigCore *core) {
         texture_size(&layers[t], sizes[t].width, sizes[t].height);
     }
     target_count = count;
-    SprigView view = sprig_core_view(core);
+    RuinView view = ruin_core_view(core);
     texture_size(&screen, view.width, view.height);
 }
 
@@ -253,7 +253,7 @@ static void backend_targets(SprigCore *core) {
  * zeros, as a GPU's robust buffer access does.
  */
 
-static void fetch(SprigBuffer b, uint32_t index, size_t stride, void *out, size_t size) {
+static void fetch(RuinBuffer b, uint32_t index, size_t stride, void *out, size_t size) {
     size_t at = (size_t)index * stride;
     if (at + size <= buffers[b].size) {
         memcpy(out, buffers[b].data + at, size);
@@ -262,33 +262,33 @@ static void fetch(SprigBuffer b, uint32_t index, size_t stride, void *out, size_
     }
 }
 
-static SprigInstance instance_at(uint32_t i) {
-    SprigInstance r;
-    fetch(SPRIG_BUFFER_INSTANCES, i, SPRIG_INSTANCE_STRIDE, &r, sizeof r);
+static RuinInstance instance_at(uint32_t i) {
+    RuinInstance r;
+    fetch(RUIN_BUFFER_INSTANCES, i, RUIN_INSTANCE_STRIDE, &r, sizeof r);
     return r;
 }
 
 static uint32_t color_at(uint32_t i) {
     uint32_t c;
-    fetch(SPRIG_BUFFER_COLORS, i, SPRIG_COLOR_STRIDE, &c, sizeof c);
+    fetch(RUIN_BUFFER_COLORS, i, RUIN_COLOR_STRIDE, &c, sizeof c);
     return c;
 }
 
-static SprigCold cold_at(uint32_t i) {
-    SprigCold r;
-    fetch(SPRIG_BUFFER_COLDS, i, SPRIG_COLD_STRIDE, &r, sizeof r);
+static RuinCold cold_at(uint32_t i) {
+    RuinCold r;
+    fetch(RUIN_BUFFER_COLDS, i, RUIN_COLD_STRIDE, &r, sizeof r);
     return r;
 }
 
-static SprigClip clip_at(uint32_t i) {
-    SprigClip r;
-    fetch(SPRIG_BUFFER_CLIPS, i, SPRIG_CLIP_STRIDE, &r, sizeof r);
+static RuinClip clip_at(uint32_t i) {
+    RuinClip r;
+    fetch(RUIN_BUFFER_CLIPS, i, RUIN_CLIP_STRIDE, &r, sizeof r);
     return r;
 }
 
-static SprigXform xform_at(uint32_t i) {
-    SprigXform r;
-    fetch(SPRIG_BUFFER_XFORMS, i, SPRIG_XFORM_STRIDE, &r, sizeof r);
+static RuinXform xform_at(uint32_t i) {
+    RuinXform r;
+    fetch(RUIN_BUFFER_XFORMS, i, RUIN_XFORM_STRIDE, &r, sizeof r);
     return r;
 }
 
@@ -296,9 +296,9 @@ static float clamp01(float f) {
     return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
 }
 
-static SprigStop stop_at(uint32_t i) {
-    SprigStop r;
-    fetch(SPRIG_BUFFER_STOPS, i, SPRIG_STOP_STRIDE, &r, sizeof r);
+static RuinStop stop_at(uint32_t i) {
+    RuinStop r;
+    fetch(RUIN_BUFFER_STOPS, i, RUIN_STOP_STRIDE, &r, sizeof r);
     return r;
 }
 
@@ -342,18 +342,18 @@ static void texture_load(const Texture *t, int x, int y, float out[4]) {
 }
 
 /* ---------------------------------------------------------------------------------------------------------------
- * The paint shader's coverage math, ported from sprig_shader_wgsl: the same names, the same steps.
+ * The paint shader's coverage math, ported from ruin_shader_wgsl: the same names, the same steps.
  */
 
 /* Transform record x, composed with its parent's when it only moves from it (the shader's `xform`). */
-static SprigXform xform(uint32_t x) {
-    SprigXform f = xform_at(x);
+static RuinXform xform(uint32_t x) {
+    RuinXform f = xform_at(x);
     if (f.it[3] == 0.0f) {
         return f;
     }
-    SprigXform p = xform_at(bits_of(f.it[2]));
+    RuinXform p = xform_at(bits_of(f.it[2]));
     float dx = f.t[0], dy = f.t[1];
-    SprigXform r = p;
+    RuinXform r = p;
     r.t[0] = p.m[0] * dx + p.m[2] * dy + p.t[0];
     r.t[1] = p.m[1] * dx + p.m[3] * dy + p.t[1];
     r.it[0] = p.it[0] - dx;
@@ -363,7 +363,7 @@ static SprigXform xform(uint32_t x) {
     return r;
 }
 
-static void to_device(const SprigXform *f, float x, float y, float out[2]) {
+static void to_device(const RuinXform *f, float x, float y, float out[2]) {
     out[0] = f->m[0] * x + f->m[2] * y + f->t[0];
     out[1] = f->m[1] * x + f->m[3] * y + f->t[1];
 }
@@ -376,7 +376,7 @@ static void local(uint32_t x, float cx, float cy, float out[2]) {
         out[1] = cy;
         return;
     }
-    SprigXform f = xform(x);
+    RuinXform f = xform(x);
     if (f.t[3] == 0.0f) {
         out[0] = cx - f.t[0];
         out[1] = cy - f.t[1];
@@ -391,7 +391,7 @@ static void device_bounds(uint32_t x, float b[4]) {
     if (x == 0) {
         return;
     }
-    SprigXform f = xform(x);
+    RuinXform f = xform(x);
     if (f.t[3] == 0.0f) {
         b[0] += f.t[0];
         b[1] += f.t[1];
@@ -482,7 +482,7 @@ static float coverage_x(const float rect[4], const float radii[4], uint32_t x, f
     if (x == 0) {
         return coverage(rect, radii, px, py);
     }
-    SprigXform f = xform(x);
+    RuinXform f = xform(x);
     if (f.t[3] == 0.0f) {
         return coverage(rect, radii, px - f.t[0], py - f.t[1]);
     }
@@ -524,13 +524,13 @@ enum {
 
 /* The two floats stop i holds: one in its offset, the other's bits in its color. */
 static void stop_pair(uint32_t i, float out[2]) {
-    SprigStop s = stop_at(i);
+    RuinStop s = stop_at(i);
     out[0] = s.offset;
     out[1] = float_of(s.color);
 }
 
 /* Stop i's pair through transform f, to device pixels. */
-static void stop_device(const SprigXform *f, uint32_t i, float out[2]) {
+static void stop_device(const RuinXform *f, uint32_t i, float out[2]) {
     float l[2];
     stop_pair(i, l);
     to_device(f, l[0], l[1], out);
@@ -582,7 +582,7 @@ static float polygon_coverage(uint32_t at, uint32_t n, int even_odd, uint32_t x,
     if (n == 0) {
         return 0.0f;
     }
-    SprigXform f = xform(x);
+    RuinXform f = xform(x);
     float prev[2], q[2];
     stop_device(&f, at + n - 1, prev);
     float a = 0.0f;
@@ -606,7 +606,7 @@ static float cut_coverage(uint32_t at, uint32_t n, uint32_t edges, uint32_t x, f
     if (n < 3) {
         return 0.0f;
     }
-    SprigXform f = xform(x);
+    RuinXform f = xform(x);
     float o[2], a[2], b[2];
     stop_device(&f, at, o);
     stop_device(&f, at + 1, a);
@@ -686,7 +686,7 @@ static float shape_coverage(uint32_t kind, uint32_t at, int matrix, uint32_t x, 
             return coverage_x(rect, radii, x, px, py);
         }
     }
-    SprigXform f = xform(x);
+    RuinXform f = xform(x);
     int moves = f.t[3] == 0.0f;
     float l[2];
     if (moves) {
@@ -723,12 +723,12 @@ static float shape_coverage(uint32_t kind, uint32_t at, int matrix, uint32_t x, 
 
 /* A clip path covered exactly: the radii[1] parts of its program, from stop radii[0], each covering the pixel
  * exactly and combined with those before it in order, from 0. */
-static float exact_clip(const SprigClip *k, float px, float py) {
+static float exact_clip(const RuinClip *k, float px, float py) {
     uint32_t at = (uint32_t)k->radii[0];
     uint32_t parts = (uint32_t)k->radii[1];
     float c = 0.0f;
     for (uint32_t i = 0; i < parts; i++) {
-        SprigStop head = stop_at(at);
+        RuinStop head = stop_at(at);
         uint32_t word = head.color, kind = word & 3u;
         int matrix = (word & PART_MATRIX) != 0;
         float v = 0.0f;
@@ -768,8 +768,8 @@ static float exact_clip(const SprigClip *k, float px, float py) {
 static float clip_coverage(uint32_t clip, float px, float py) {
     float c = 1.0f;
     for (uint32_t i = clip; i != 0 && c > 0.0f;) {
-        SprigClip k = clip_at(i);
-        if (k.flags & SPRIG_CLIP_FADES) {
+        RuinClip k = clip_at(i);
+        if (k.flags & RUIN_CLIP_FADES) {
             /* A fade, which doesn't clip. */
         } else if (k.radii[3] < -1.5f) {
             /* A clip path covered exactly by its program (-2). */
@@ -792,12 +792,12 @@ static float clip_coverage(uint32_t clip, float px, float py) {
 /* Transitions and keyframe animations: their records follow the cold records, from the pass' `tracks` on, and
  * record 0 holds the time. */
 
-static uint32_t tracks; /* the pass' SprigGlobals::tracks */
+static uint32_t tracks; /* the pass' RuinGlobals::tracks */
 
 
-static SprigTrack track(uint32_t k) {
-    SprigTrack r;
-    fetch(SPRIG_BUFFER_COLDS, tracks + k * (SPRIG_TRACK_STRIDE / SPRIG_COLD_STRIDE), SPRIG_COLD_STRIDE, &r, sizeof r);
+static RuinTrack track(uint32_t k) {
+    RuinTrack r;
+    fetch(RUIN_BUFFER_COLDS, tracks + k * (RUIN_TRACK_STRIDE / RUIN_COLD_STRIDE), RUIN_COLD_STRIDE, &r, sizeof r);
     return r;
 }
 
@@ -807,7 +807,7 @@ static float bezier(float a, float b, float s) {
 }
 
 /* How far along transition tr is at t of the way through: steps, or a curve solved by halving. */
-static float ease(const SprigTrack *tr, float t0) {
+static float ease(const RuinTrack *tr, float t0) {
     float t = clamp01(t0);
     if ((tr->head[0] & 0xff) == 1) {
         float n = (float)(tr->head[1] > 1 ? tr->head[1] : 1);
@@ -836,11 +836,11 @@ static float ease(const SprigTrack *tr, float t0) {
 }
 
 static float now(void) {
-    SprigTrack clock = track(0);
+    RuinTrack clock = track(0);
     return float_of(clock.head[2]);
 }
 
-static float progress(const SprigTrack *tr) {
+static float progress(const RuinTrack *tr) {
     float time = now(), start = float_of(tr->head[2]), duration = float_of(tr->head[3]);
     if (time < start) {
         return 0.0f;
@@ -855,7 +855,7 @@ static float directed(uint32_t d, float n, float f) {
 }
 
 /* Where keyframe animation tr is through its keyframes, 0 to 1, or -1 when it has no effect. */
-static float animation_progress(const SprigTrack *tr) {
+static float animation_progress(const RuinTrack *tr) {
     uint32_t d = (tr->head[1] >> 8) & 3, fill = (tr->head[1] >> 10) & 3;
     float elapsed = (tr->head[1] & 0x1000) ? tr->ease[1] : now() - float_of(tr->head[2]);
     if (elapsed < 0.0f) {
@@ -881,9 +881,9 @@ typedef struct {
 } Mix;
 
 static Mix track_mix(uint32_t k) {
-    SprigTrack tr = track(k);
+    RuinTrack tr = track(k);
     Mix m;
-    if ((tr.head[0] & SPRIG_TRACK_ANIMATION) == 0) {
+    if ((tr.head[0] & RUIN_TRACK_ANIMATION) == 0) {
         memcpy(m.a, tr.from, sizeof m.a);
         memcpy(m.b, tr.to, sizeof m.b);
         m.e = progress(&tr);
@@ -898,13 +898,13 @@ static Mix track_mix(uint32_t k) {
     }
     uint32_t first = bits_of(tr.ease[2]), n = tr.head[1] & 0xff, at = 0;
     for (uint32_t i = 1; i + 1 < n; i++) {
-        SprigTrack stop = track(first + i);
+        RuinTrack stop = track(first + i);
         if (float_of(stop.head[2]) <= p) {
             at = i;
         }
     }
-    SprigTrack a = track(first + at);
-    SprigTrack b = track(first + (at + 1 < n - 1 ? at + 1 : n - 1));
+    RuinTrack a = track(first + at);
+    RuinTrack b = track(first + (at + 1 < n - 1 ? at + 1 : n - 1));
     float span = float_of(b.head[2]) - float_of(a.head[2]);
     memcpy(m.a, a.from, sizeof m.a);
     memcpy(m.b, b.from, sizeof m.b);
@@ -935,7 +935,7 @@ static float fade_of(uint32_t c) {
     float a = 1.0f;
     uint32_t k = clip_at(c).alpha;
     while (k != 0 && a > 0.0f) {
-        SprigClip r = clip_at(k);
+        RuinClip r = clip_at(k);
         float o = r.rect[0];
         if (r.flags >> 16) {
             Mix m = track_mix(r.flags >> 16);
@@ -971,14 +971,14 @@ static float dot_coverage(float along, float across, float w, float len, float s
 /* What the vertex shader hands the fragment shader for one instance. */
 typedef struct {
     float rect[4];
-    SprigCold cold;
+    RuinCold cold;
     uint32_t color, kind, clip, transform;
     float alpha;
 } Varyings;
 
 /* A BLUR's layer at q, its pixel's offset from the corner of its rectangle (aux0): transparent outside it. In its
  * texture, the rectangle's corner is at radii.xy (the shader's `blur_texel`). */
-static void blur_texel(const SprigCold *c, const Texture *layer, float qx, float qy, float out[4]) {
+static void blur_texel(const RuinCold *c, const Texture *layer, float qx, float qy, float out[4]) {
     out[0] = out[1] = out[2] = out[3] = 0.0f;
     if (qx >= 0.0f && qy >= 0.0f && qx < c->aux0[2] && qy < c->aux0[3]) {
         texture_load(layer, (int)(qx + c->radii[0]), (int)(qy + c->radii[1]), out);
@@ -987,7 +987,7 @@ static void blur_texel(const SprigCold *c, const Texture *layer, float qx, float
 
 /* A blur shrunk by f, grown back at its page pixel (qx, qy): bilinearly between the four shrunk pixels around
  * (q + 0.5) / f - 0.5 (the shader's `grown_texel`); the shrunk rectangle (aux0) is in shrunk pixels. */
-static void grown_texel(const SprigCold *c, const Texture *layer, float qx, float qy, float f, float out[4]) {
+static void grown_texel(const RuinCold *c, const Texture *layer, float qx, float qy, float f, float out[4]) {
     float ux = (qx + 0.5f) / f - 0.5f, uy = (qy + 0.5f) / f - 0.5f;
     float kx = floorf(ux), ky = floorf(uy), tx = ux - kx, ty = uy - ky;
     float sx = kx - c->aux0[0], sy = ky - c->aux0[1], a[4], b[4], d[4], e[4];
@@ -1001,14 +1001,14 @@ static void grown_texel(const SprigCold *c, const Texture *layer, float qx, floa
     }
 }
 
-/* A BLUR that shrinks its layer by f along x, or y with SPRIG_BLUR_DOWN (SPRIG_BLUR_SHRINK), or grows it back
- * (SPRIG_BLUR_GROW), at page pixel (px, py) (the shader's `blur_resample`). Shrinking, each of the 2f layer pixels
+/* A BLUR that shrinks its layer by f along x, or y with RUIN_BLUR_DOWN (RUIN_BLUR_SHRINK), or grows it back
+ * (RUIN_BLUR_GROW), at page pixel (px, py) (the shader's `blur_resample`). Shrinking, each of the 2f layer pixels
  * around the shrunk pixel's center along the axis counts f - |d|. */
-static void blur_resample(const SprigCold *c, const Texture *layer, float px, float py, float out[4]) {
+static void blur_resample(const RuinCold *c, const Texture *layer, float px, float py, float out[4]) {
     float f = c->param, t[4];
     out[0] = out[1] = out[2] = out[3] = 0.0f;
-    if (c->flags & SPRIG_BLUR_SHRINK) {
-        int n = 2 * (int)f, down = (c->flags & SPRIG_BLUR_DOWN) != 0;
+    if (c->flags & RUIN_BLUR_SHRINK) {
+        int n = 2 * (int)f, down = (c->flags & RUIN_BLUR_DOWN) != 0;
         /* The first layer pixel the tent reaches, from the rectangle's corner. */
         float fx = (down ? px : (px + 0.5f) * f - f) - c->aux0[0];
         float fy = (down ? (py + 0.5f) * f - f : py) - c->aux0[1];
@@ -1033,16 +1033,16 @@ static uint32_t blur_level(float sigma) {
     return sigma >= 32.0f ? 8 : sigma >= 14.0f ? 4 : 2;
 }
 
-/* The param a gated blur (SPRIG_BLUR_GATED) draws with, from its sigma, or -1 while its sigma's level isn't its
+/* The param a gated blur (RUIN_BLUR_GATED) draws with, from its sigma, or -1 while its sigma's level isn't its
  * chain's (the shader's `gated_blur`). */
-static float gated_blur(const SprigCold *c) {
+static float gated_blur(const RuinCold *c) {
     float sigma = c->param;
-    uint32_t f = (c->flags >> SPRIG_BLUR_LEVEL_SHIFT) & 0xff, level = blur_level(sigma);
-    int open = level == f || (level < f && (c->flags & SPRIG_BLUR_FLOOR)) || (level > f && (c->flags & SPRIG_BLUR_CEIL));
+    uint32_t f = (c->flags >> RUIN_BLUR_LEVEL_SHIFT) & 0xff, level = blur_level(sigma);
+    int open = level == f || (level < f && (c->flags & RUIN_BLUR_FLOOR)) || (level > f && (c->flags & RUIN_BLUR_CEIL));
     if (!open) return -1.0f;
     if (f == 1) return sigma;
     float ff = (float)f;
-    if (c->flags & (SPRIG_BLUR_SHRINK | SPRIG_BLUR_GROW)) return ff;
+    if (c->flags & (RUIN_BLUR_SHRINK | RUIN_BLUR_GROW)) return ff;
     return sqrtf(fmaxf(sigma * sigma / (ff * ff) - 1.0f / 3.0f - 1.0f / (6.0f * ff * ff), 0.0f));
 }
 
@@ -1052,20 +1052,20 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
     uint32_t x = v->transform;
     out[0] = out[1] = out[2] = out[3] = 0.0f;
     if (x != 0) {
-        SprigXform f = xform(x);
+        RuinXform f = xform(x);
         if (f.t[2] <= 0.0f) {
             return; /* a transform that flattens everything */
         }
     }
     float lc[2];
     local(x, px + 0.5f, py + 0.5f, lc);
-    const SprigCold *c = &v->cold;
+    const RuinCold *c = &v->cold;
     switch (v->kind) {
-    case SPRIG_KIND_FILL:
+    case RUIN_KIND_FILL:
         cov = coverage_x(v->rect, c->radii, x, px, py);
         premul(v->color, src);
         break;
-    case SPRIG_KIND_BORDER: {
+    case RUIN_KIND_BORDER: {
         const float *w = c->aux0, *r = v->rect;
         float inner[4] = {r[0] + w[3], r[1] + w[0], fmaxf(r[2] - w[1] - w[3], 0.0f), fmaxf(r[3] - w[2] - w[0], 0.0f)};
         float iradii[4];
@@ -1080,7 +1080,7 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
                 side = i;
             }
         }
-        if ((c->flags >> side) & SPRIG_BORDER_DASHED) {
+        if ((c->flags >> side) & RUIN_BORDER_DASHED) {
             float dw = fmaxf(w[side], 1.0f), dash = 3.0f * dw;
             float t = side % 2 == 0 ? lc[0] - r[0] : lc[1] - r[1];
             float corner = side % 2 == 0 ? w[3] : w[0];
@@ -1089,7 +1089,7 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
                 cov = 0.0f;
             }
         }
-        if ((c->flags >> side) & SPRIG_BORDER_DOTTED) {
+        if ((c->flags >> side) & RUIN_BORDER_DOTTED) {
             float along = lc[0] - r[0], across = lc[1] - r[1], len = r[2];
             if (side == 1) {
                 along = lc[1] - r[1];
@@ -1104,10 +1104,10 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
             }
             cov = fminf(cov, dot_coverage(along, across, w[side], len, x == 0 ? 1.0f : xform(x).t[2]));
         }
-        premul((c->flags & SPRIG_BORDER_ONE_COLOR) ? v->color : c->aux1[side], src);
+        premul((c->flags & RUIN_BORDER_ONE_COLOR) ? v->color : c->aux1[side], src);
         break;
     }
-    case SPRIG_KIND_GLYPH:
+    case RUIN_KIND_GLYPH:
         if (x == 0) {
             cov = atlas_texel((int)(c->aux0[0] + (px - v->rect[0])), (int)(c->aux0[1] + (py - v->rect[1])));
         } else {
@@ -1118,9 +1118,9 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
         }
         premul(v->color, src);
         break;
-    case SPRIG_KIND_LAYER:
+    case RUIN_KIND_LAYER:
         /* The layer's top-left corner is at rect.xy on the page, and at radii.xy in its texture. */
-        if (c->flags & SPRIG_LAYER_GROW) {
+        if (c->flags & RUIN_LAYER_GROW) {
             /* A blur still shrunk by aux1[0], grown back at the page pixel this one shows of it unmoved. */
             grown_texel(c, layer, px - v->rect[0] + float_of(c->aux1[1]), py - v->rect[1] + float_of(c->aux1[2]),
                         (float)c->aux1[0], src);
@@ -1128,10 +1128,10 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
             texture_load(layer, (int)(px - v->rect[0] + c->radii[0]), (int)(py - v->rect[1] + c->radii[1]), src);
         }
         cov = c->param;
-        if (c->flags & SPRIG_LAYER_MATRIX) {
+        if (c->flags & RUIN_LAYER_MATRIX) {
             /* A filter's color matrix: its rows in the matrix record's radii, aux0, aux1 and its last four words
              * (f32 bits), clamped to a premultiplied color. */
-            SprigCold m = cold_at(c->stops);
+            RuinCold m = cold_at(c->stops);
             float a4[4] = {m.param, float_of(m.stops), float_of(m.tracks), float_of(m.flags)};
             float b4[4] = {float_of(m.aux1[0]), float_of(m.aux1[1]), float_of(m.aux1[2]), float_of(m.aux1[3])};
             const float *rows[4] = {m.radii, m.aux0, b4, a4};
@@ -1145,11 +1145,11 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
             }
             src[3] = alpha;
         }
-        if (c->flags & SPRIG_LAYER_TRITONE) {
+        if (c->flags & RUIN_LAYER_TRITONE) {
             /* A tritone, in the record after the matrix's: the straight color's luminance picks a tone between
              * the dark color (radii) and the midtone (aux0), or the midtone and the bright color (aux1, f32 bits),
              * which keeps the alpha and is mixed radii[3] of the way back to the color. */
-            SprigCold t = cold_at(c->stops + ((c->flags & SPRIG_LAYER_MATRIX) ? 1u : 0u));
+            RuinCold t = cold_at(c->stops + ((c->flags & RUIN_LAYER_MATRIX) ? 1u : 0u));
             float a = src[3];
             if (a <= 0.0f) {
                 src[0] = src[1] = src[2] = src[3] = 0.0f;
@@ -1166,8 +1166,8 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
             }
         }
         break;
-    case SPRIG_KIND_BLUR: {
-        if (c->flags & (SPRIG_BLUR_SHRINK | SPRIG_BLUR_GROW)) {
+    case RUIN_KIND_BLUR: {
+        if (c->flags & (RUIN_BLUR_SHRINK | RUIN_BLUR_GROW)) {
             blur_resample(c, layer, px, py, src);
             cov = 1.0f;
             break;
@@ -1177,7 +1177,7 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
         float sigma = c->param;
         int reach = (int)ceilf(3.0f * sigma);
         reach = reach > 512 ? 512 : reach;
-        int down = (c->flags & SPRIG_BLUR_DOWN) != 0;
+        int down = (c->flags & RUIN_BLUR_DOWN) != 0;
         float total = 0.0f;
         for (int i = -reach; i <= reach; i++) {
             float w = expf(-(float)(i * i) / (2.0f * sigma * sigma));
@@ -1198,7 +1198,7 @@ static void shade(const Varyings *v, const Texture *layer, float px, float py, f
         cov = 1.0f;
         break;
     }
-    case SPRIG_KIND_HOST:
+    case RUIN_KIND_HOST:
         /* A canvas the host drew into a texture of its own, whose top-left corner is page pixel aux0.xy, shown
          * inside its rounded corners. */
         texture_load(layer, (int)(px - c->aux0[0]), (int)(py - c->aux0[1]), src);
@@ -1223,16 +1223,16 @@ static uint8_t unorm(float f) {
 
 /* One instance, as the vertex shader places it and the fragment shader colors it, blended with premultiplied
  * alpha (one, one minus source alpha) into `dst`, inside `scissor` (x0, y0, x1, y1 in target pixels). */
-static void draw_instance(Texture *dst, const SprigGlobals *g, const uint32_t scissor[4], uint32_t index,
+static void draw_instance(Texture *dst, const RuinGlobals *g, const uint32_t scissor[4], uint32_t index,
                           const Texture *layer) {
-    SprigInstance inst = instance_at(index);
+    RuinInstance inst = instance_at(index);
     Varyings v;
     memcpy(v.rect, inst.rect, sizeof v.rect);
-    v.kind = inst.kind & SPRIG_KIND_MASK;
-    uint32_t follows = inst.kind >> SPRIG_KIND_TRACK_SHIFT;
-    if (v.kind == SPRIG_KIND_BARE_GLYPH) {
+    v.kind = inst.kind & RUIN_KIND_MASK;
+    uint32_t follows = inst.kind >> RUIN_KIND_TRACK_SHIFT;
+    if (v.kind == RUIN_KIND_BARE_GLYPH) {
         memset(&v.cold, 0, sizeof v.cold);
-        v.kind = SPRIG_KIND_GLYPH;
+        v.kind = RUIN_KIND_GLYPH;
         v.cold.aux0[0] = (float)(inst.more & 0xffff);
         v.cold.aux0[1] = (float)(inst.more >> 16);
     } else {
@@ -1245,21 +1245,21 @@ static void draw_instance(Texture *dst, const SprigGlobals *g, const uint32_t sc
      * anything else. */
     if (follows != 0) {
         Mix m = track_mix(follows);
-        if (v.kind == SPRIG_KIND_LAYER) {
+        if (v.kind == RUIN_KIND_LAYER) {
             float a = float_of(m.a[0]);
             v.cold.param = clamp01(a + (float_of(m.b[0]) - a) * m.e);
-        } else if (v.kind == SPRIG_KIND_BORDER) {
+        } else if (v.kind == RUIN_KIND_BORDER) {
             for (int i = 0; i < 4; i++) {
                 v.cold.aux1[i] = mix_color(m.a[i], m.b[i], m.e);
             }
-            v.cold.flags &= ~SPRIG_BORDER_ONE_COLOR;
+            v.cold.flags &= ~RUIN_BORDER_ONE_COLOR;
         } else {
             v.color = mix_color(m.a[0], m.b[0], m.e);
         }
     }
 
     /* A pass of an animated blur's chain draws only while its sigma's level is the chain's. */
-    if (v.kind == SPRIG_KIND_BLUR && (v.cold.flags & SPRIG_BLUR_GATED)) {
+    if (v.kind == RUIN_KIND_BLUR && (v.cold.flags & RUIN_BLUR_GATED)) {
         v.cold.param = gated_blur(&v.cold);
         if (v.cold.param < 0.0f) {
             return;
@@ -1269,7 +1269,7 @@ static void draw_instance(Texture *dst, const SprigGlobals *g, const uint32_t sc
     /* The vertex shader: the pixels it may touch, inside its clips, out to whole pixels. */
     float b[4] = {inst.rect[0], inst.rect[1], inst.rect[0] + inst.rect[2], inst.rect[1] + inst.rect[3]};
     device_bounds(inst.transform, b);
-    SprigClip clip = clip_at(inst.clip);
+    RuinClip clip = clip_at(inst.clip);
     b[0] = floorf(fmaxf(b[0], clip.bounds[0]));
     b[1] = floorf(fmaxf(b[1], clip.bounds[1]));
     b[2] = ceilf(fminf(b[2], clip.bounds[2]));
@@ -1302,13 +1302,13 @@ static void draw_instance(Texture *dst, const SprigGlobals *g, const uint32_t sc
 /* The host's own drawing in a canvas: stripes, opaque, in the target pixels `place` lets it draw (a GPU host
  * sets its scissor to them, and its viewport to the canvas' rect). Where the canvas starts on the page, the
  * stripes start too, so they're where they were whichever target the canvas is drawn in. */
-static void host_color(const SprigHostPlace *place, long qx, long qy, uint8_t out[4]) {
+static void host_color(const RuinHostPlace *place, long qx, long qy, uint8_t out[4]) {
     long band = (long)floorf(((float)qx - place->rect[0] + (float)qy - place->rect[1]) / 8.0f);
     static const uint8_t stripes[2][4] = {{0xe0, 0x6c, 0x3a, 0xff}, {0x2a, 0x6f, 0xd6, 0xff}};
     memcpy(out, stripes[band & 1], 4);
 }
 
-static void host_draw(Texture *dst, const SprigHostPlace *place) {
+static void host_draw(Texture *dst, const RuinHostPlace *place) {
     const uint32_t *s = place->scissor;
     for (uint32_t qy = s[1]; qy < s[1] + s[3] && qy < dst->height; qy++) {
         for (uint32_t qx = s[0]; qx < s[0] + s[2] && qx < dst->width; qx++) {
@@ -1325,22 +1325,22 @@ static Texture *target_texture(uint32_t target) {
     return target <= target_count ? &layers[target - 1] : NULL;
 }
 
-static unsigned draw_pass(SprigCore *core, uint32_t p, long target);
+static unsigned draw_pass(RuinCore *core, uint32_t p, long target);
 
 static void clear_texture(Texture *t) {
     memset(t->rgba, 0, (size_t)t->width * t->height * 4);
 }
 
-/* A SPRIG_ITEM_BACKDROP: a GPU backend ends the render pass here, copies the rectangle out of the target texture
+/* A RUIN_ITEM_BACKDROP: a GPU backend ends the render pass here, copies the rectangle out of the target texture
  * (copy_texture_to_texture, CopySubresourceRegion and the like: the target needs to allow copies out), draws the
  * backdrop's passes, each a render pass of its own into its own cleared texture, and begins its pass again,
  * loading. */
-static unsigned draw_backdrop(SprigCore *core, uint32_t p, const SprigPassItem *item, const Texture *src) {
-    SprigBackdropCopy copy;
-    check_status(sprig_core_backdrop_copy(core, p, item->index, &copy), "read a backdrop's copy");
+static unsigned draw_backdrop(RuinCore *core, uint32_t p, const RuinPassItem *item, const Texture *src) {
+    RuinBackdropCopy copy;
+    check_status(ruin_core_backdrop_copy(core, p, item->index, &copy), "read a backdrop's copy");
     check(copy.pass == item->pass, "a backdrop copies into its item's pass");
-    SprigPass into;
-    check_status(sprig_core_pass(core, copy.pass, &into), "read a backdrop's pass");
+    RuinPass into;
+    check_status(ruin_core_pass(core, copy.pass, &into), "read a backdrop's pass");
     check(into.composited == 2, "a backdrop's passes are its own to draw");
     Texture *dst = target_texture(into.target);
     if (!copy.covers) {
@@ -1352,8 +1352,8 @@ static unsigned draw_backdrop(SprigCore *core, uint32_t p, const SprigPassItem *
     }
     unsigned drawn = 0;
     for (uint32_t q = copy.first_pass; q < copy.end_pass; q++) {
-        SprigPass pass;
-        check_status(sprig_core_pass(core, q, &pass), "read a backdrop's pass");
+        RuinPass pass;
+        check_status(ruin_core_pass(core, q, &pass), "read a backdrop's pass");
         clear_texture(target_texture(pass.target));
         drawn += draw_pass(core, q, (long)pass.target);
     }
@@ -1363,18 +1363,18 @@ static unsigned draw_backdrop(SprigCore *core, uint32_t p, const SprigPassItem *
 /* Draws pass p into target texture `target`: with its uniforms, its items in order. A GPU backend binds group 0
  * at dynamic offset globals_offset and sets the scissor; instances are a draw of four vertices per instance,
  * first..end, as a triangle strip. Returns the items drawn. */
-static unsigned draw_pass(SprigCore *core, uint32_t p, long target) {
+static unsigned draw_pass(RuinCore *core, uint32_t p, long target) {
     Texture *dst = target_texture((uint32_t)target);
     unsigned drawn = 0;
-    SprigPass pass;
-    check_status(sprig_core_pass(core, p, &pass), "read a pass");
+    RuinPass pass;
+    check_status(ruin_core_pass(core, p, &pass), "read a pass");
     /* The uniforms as the shader reads them: from the globals buffer, at the pass' dynamic offset. */
-    SprigGlobals g;
-    check(pass.globals_offset + sizeof g <= buffers[SPRIG_BUFFER_GLOBALS].size, "the globals fit");
-    memcpy(&g, buffers[SPRIG_BUFFER_GLOBALS].data + pass.globals_offset, sizeof g);
+    RuinGlobals g;
+    check(pass.globals_offset + sizeof g <= buffers[RUIN_BUFFER_GLOBALS].size, "the globals fit");
+    memcpy(&g, buffers[RUIN_BUFFER_GLOBALS].data + pass.globals_offset, sizeof g);
     tracks = g.tracks;
     check(g.size[0] == (float)pass.frame_size[0] && g.origin[0] == pass.frame_origin[0],
-          "a pass' uniforms are what sprig_core_pass says");
+          "a pass' uniforms are what ruin_core_pass says");
     uint32_t scissor[4] = {0, 0, dst->width, dst->height};
     if (target != 0) {
         scissor[0] = pass.offset[0];
@@ -1382,25 +1382,25 @@ static unsigned draw_pass(SprigCore *core, uint32_t p, long target) {
         scissor[2] = pass.offset[0] + pass.size[0];
         scissor[3] = pass.offset[1] + pass.size[1];
     }
-    /* The trimmed getter: an instance that opaque ones drawn after it hide in part comes as SPRIG_ITEM_TRIMMED
+    /* The trimmed getter: an instance that opaque ones drawn after it hide in part comes as RUIN_ITEM_TRIMMED
      * items, one for each rectangle of it that shows. A backend that draws them whole may use
-     * sprig_core_pass_items instead, which has none: the frame is the same. */
+     * ruin_core_pass_items instead, which has none: the frame is the same. */
     size_t count = 0;
-    const SprigPassItem *items = sprig_core_pass_items_trimmed(core, p, &count);
+    const RuinPassItem *items = ruin_core_pass_items_trimmed(core, p, &count);
     for (size_t i = 0; i < count; i++) {
         /* A backdrop's passes read items too, which reuses the list: keep this one's item by value. */
-        SprigPassItem item = items[i];
-        if (item.kind == SPRIG_ITEM_INSTANCES) {
+        RuinPassItem item = items[i];
+        if (item.kind == RUIN_ITEM_INSTANCES) {
             for (uint32_t k = item.first; k < item.end; k++) {
                 draw_instance(dst, &g, scissor, k, NULL);
             }
-        } else if (item.kind == SPRIG_ITEM_TRIMMED) {
+        } else if (item.kind == RUIN_ITEM_TRIMMED) {
             /* A GPU backend sets the scissor to the rectangle (within the pass' own), draws the one instance, and
              * sets the pass' scissor back. */
             size_t trims = 0;
-            const SprigTrim *trim = sprig_core_pass_trims(core, p, &trims);
+            const RuinTrim *trim = ruin_core_pass_trims(core, p, &trims);
             check(item.index < trims && trim[item.index].instance == item.first, "a trimmed item names its rectangle");
-            const SprigTrim t = trim[item.index];
+            const RuinTrim t = trim[item.index];
             uint32_t cut[4] = {t.origin[0], t.origin[1], t.origin[0] + t.size[0], t.origin[1] + t.size[1]};
             for (int k = 0; k < 2; k++) {
                 if (cut[k] < scissor[k]) cut[k] = scissor[k];
@@ -1408,30 +1408,30 @@ static unsigned draw_pass(SprigCore *core, uint32_t p, long target) {
             }
             draw_instance(dst, &g, cut, item.first, NULL);
             trimmed++;
-        } else if (item.kind == SPRIG_ITEM_LAYER) {
+        } else if (item.kind == RUIN_ITEM_LAYER) {
             /* A composite: bind the child pass' target texture at group 1, draw its one instance. */
-            SprigPass child;
-            check_status(sprig_core_pass(core, item.pass, &child), "read a layer's pass");
+            RuinPass child;
+            check_status(ruin_core_pass(core, item.pass, &child), "read a layer's pass");
             if (child.composited) {
                 draw_instance(dst, &g, scissor, item.first, target_texture(child.target));
             }
-        } else if (item.kind == SPRIG_ITEM_HOST) {
+        } else if (item.kind == RUIN_ITEM_HOST) {
             /* A GPU backend ends the render pass here, and the host records its own (loading what's drawn), in
              * the target the place names; then the backend begins its pass again, loading. A rounded canvas is
-             * drawn into a layer, which a SPRIG_KIND_HOST instance composites. */
-            SprigHostPlace place;
-            check_status(sprig_core_host_place(core, p, item.index, &place), "place a canvas");
+             * drawn into a layer, which a RUIN_KIND_HOST instance composites. */
+            RuinHostPlace place;
+            check_status(ruin_core_host_place(core, p, item.index, &place), "place a canvas");
             check(place.target == (uint32_t)target, "a canvas is drawn in its pass' target");
             if (place.visible) {
                 host_draw(dst, &place);
                 canvases++;
             }
-        } else if (item.kind == SPRIG_ITEM_BACKDROP) {
+        } else if (item.kind == RUIN_ITEM_BACKDROP) {
             drawn += draw_backdrop(core, p, &item, dst);
-            items = sprig_core_pass_items_trimmed(core, p, &count);
+            items = ruin_core_pass_items_trimmed(core, p, &count);
         } else {
-            /* SPRIG_ITEM_MASKED binds a mask's texture too; SPRIG_ITEM_EFFECT switches to the effect pipeline
-             * (sprig_core_effect_place). This page has neither. */
+            /* RUIN_ITEM_MASKED binds a mask's texture too; RUIN_ITEM_EFFECT switches to the effect pipeline
+             * (ruin_core_effect_place). This page has neither. */
             skip("a masked composite or effect item");
         }
         drawn++;
@@ -1443,8 +1443,8 @@ static unsigned draw_pass(SprigCore *core, uint32_t p, long target) {
  * it from the last to the first (but not a backdrop's, which its item draws). A GPU backend begins one render
  * pass per target here (a layer's cleared, its own loaded or cleared to a backdrop) and sets the viewport to
  * the target's size. Returns the items drawn. */
-static unsigned backend_draw(SprigCore *core) {
-    uint32_t passes = sprig_core_pass_count(core);
+static unsigned backend_draw(RuinCore *core) {
+    uint32_t passes = ruin_core_pass_count(core);
     unsigned drawn = 0;
     for (long target = (long)target_count; target >= 0; target--) {
         /* Layers start transparent. The backend's own would be loaded, to draw over an engine's frame, or cleared
@@ -1452,8 +1452,8 @@ static unsigned backend_draw(SprigCore *core) {
          * canvas color, when it has one, is pass 0's first instance. */
         clear_texture(target_texture((uint32_t)target));
         for (long p = (long)passes - 1; p >= 0; p--) {
-            SprigPass pass;
-            check_status(sprig_core_pass(core, (uint32_t)p, &pass), "read a pass");
+            RuinPass pass;
+            check_status(ruin_core_pass(core, (uint32_t)p, &pass), "read a pass");
             if (pass.target == (uint32_t)target && pass.composited == 1) {
                 drawn += draw_pass(core, (uint32_t)p, target);
             }
@@ -1463,7 +1463,7 @@ static unsigned backend_draw(SprigCore *core) {
 }
 
 /* ---------------------------------------------------------------------------------------------------------------
- * Checking: each frame against Sprig's CPU renderer.
+ * Checking: each frame against Ruin's CPU renderer.
  */
 
 static void write_ppm(const char *name, const Texture *t) {
@@ -1484,9 +1484,9 @@ static void write_ppm(const char *name, const Texture *t) {
     fclose(f);
 }
 
-/* Draws a frame: the four steps of the contract, then compares it with Sprig's CPU renderer. */
-static void frame(SprigDocument *doc, SprigCore *core, const char *what) {
-    check_status(sprig_core_update(core, doc), "update the core");
+/* Draws a frame: the four steps of the contract, then compares it with Ruin's CPU renderer. */
+static void frame(RuinDocument *doc, RuinCore *core, const char *what) {
+    check_status(ruin_core_update(core, doc), "update the core");
     backend_resize(core);
     size_t bytes = backend_upload(core);
     backend_targets(core);
@@ -1507,14 +1507,14 @@ static void frame(SprigDocument *doc, SprigCore *core, const char *what) {
     float boxes[2][4];
     const char *ids[2] = {"flat", "round"};
     for (int k = 0; k < 2; k++) {
-        SprigNode n = sprig_document_element(doc, ids[k], SPRIG_NUL);
-        SprigRect r;
-        check_status(sprig_document_element_rect(doc, n, &r), "find a canvas");
+        RuinNode n = ruin_document_element(doc, ids[k], RUIN_NUL);
+        RuinRect r;
+        check_status(ruin_document_element_rect(doc, n, &r), "find a canvas");
         boxes[k][0] = r.x;
         boxes[k][1] = r.y;
         boxes[k][2] = r.x + r.width;
         boxes[k][3] = r.y + r.height;
-        SprigHostPlace mid = {0};
+        RuinHostPlace mid = {0};
         mid.rect[0] = r.x;
         mid.rect[1] = r.y;
         for (long qx = (long)(r.x + r.width / 4); qx < (long)(r.x + 3 * r.width / 4); qx++) {
@@ -1526,8 +1526,8 @@ static void frame(SprigDocument *doc, SprigCore *core, const char *what) {
         }
     }
 
-    SprigImage reference = {0, 0, NULL, 0};
-    check_status(sprig_document_render_cpu(doc, &reference), "render on the CPU");
+    RuinImage reference = {0, 0, NULL, 0};
+    check_status(ruin_document_render_cpu(doc, &reference), "render on the CPU");
     check(reference.width == screen.width && reference.height == screen.height, "the frames are the same size");
     unsigned worst = 0, off = 0;
     for (size_t i = 0; i < (size_t)screen.width * screen.height; i++) {
@@ -1555,20 +1555,20 @@ static void frame(SprigDocument *doc, SprigCore *core, const char *what) {
     snprintf(name, sizeof name, "frame%d.ppm", frame_number++);
     write_ppm(name, &screen);
     printf("%-28s %3u passes, %3u items, %6zu bytes uploaded, atlas %u, max difference %u, %u pixels past 2\n",
-           what, sprig_core_pass_count(core), items, bytes, atlas_side, worst, off);
-    sprig_image_free(&reference);
+           what, ruin_core_pass_count(core), items, bytes, atlas_side, worst, off);
+    ruin_image_free(&reference);
     if (worst > 24 || off > (unsigned)(screen.width * screen.height / 500)) {
-        fprintf(stderr, "FAILED: %s differs from Sprig's CPU renderer\n", what);
+        fprintf(stderr, "FAILED: %s differs from Ruin's CPU renderer\n", what);
         exit(1);
     }
 }
 
 /* The middle of element `id`, in target pixels. */
-static SprigNode middle(SprigDocument *doc, const char *id, float *x, float *y) {
-    SprigNode node = sprig_document_element(doc, id, SPRIG_NUL);
-    check(node != SPRIG_NO_NODE, id);
-    SprigRect r;
-    check_status(sprig_document_element_rect(doc, node, &r), "find an element");
+static RuinNode middle(RuinDocument *doc, const char *id, float *x, float *y) {
+    RuinNode node = ruin_document_element(doc, id, RUIN_NUL);
+    check(node != RUIN_NO_NODE, id);
+    RuinRect r;
+    check_status(ruin_document_element_rect(doc, node, &r), "find an element");
     *x = r.x + r.width / 2;
     *y = r.y + r.height / 2;
     return node;
@@ -1576,99 +1576,99 @@ static SprigNode middle(SprigDocument *doc, const char *id, float *x, float *y) 
 
 int main(int argc, char **argv) {
     out_dir = argc > 1 ? argv[1] : NULL;
-    if (sprig_abi_version() != SPRIG_ABI_VERSION) {
-        fprintf(stderr, "FAILED: sprig.h is ABI %u, the library %u\n", SPRIG_ABI_VERSION, sprig_abi_version());
+    if (ruin_abi_version() != RUIN_ABI_VERSION) {
+        fprintf(stderr, "FAILED: ruin.h is ABI %u, the library %u\n", RUIN_ABI_VERSION, ruin_abi_version());
         return 1;
     }
-    SprigStr version = sprig_version();
-    SprigStr shader = sprig_shader_wgsl();
-    printf("Sprig %.*s, C API %u; the paint shader is %zu bytes of WGSL\n", (int)version.len, version.ptr,
-           sprig_abi_version(), shader.len);
+    RuinStr version = ruin_version();
+    RuinStr shader = ruin_shader_wgsl();
+    printf("Ruin %.*s, C API %u; the paint shader is %zu bytes of WGSL\n", (int)version.len, version.ptr,
+           ruin_abi_version(), shader.len);
     /* A GPU backend makes its pipelines here, once: the paint shader with entry points vs and fs, its vertex
-     * buffers and bind groups as sprig.h's records section lists them; and the effect shader likewise. */
+     * buffers and bind groups as ruin.h's records section lists them; and the effect shader likewise. */
 
     /* The three calls: make a document and a core, then update both every frame. */
-    SprigDocument *doc = sprig_document_from_html(PAGE, SPRIG_NUL);
+    RuinDocument *doc = ruin_document_from_html(PAGE, RUIN_NUL);
     check(doc != NULL, "make the document");
-    check_status(sprig_document_load_animation(doc, "tones.json", 10, TONES, sizeof TONES - 1), "load the animation");
-    SprigCore *core = sprig_core_new(8192);
+    check_status(ruin_document_load_animation(doc, "tones.json", 10, TONES, sizeof TONES - 1), "load the animation");
+    RuinCore *core = ruin_core_new(8192);
     check(core != NULL, "make the core");
-    SprigStr problems = sprig_document_diagnostics(doc);
+    RuinStr problems = ruin_document_diagnostics(doc);
     if (problems.len) {
         printf("diagnostics:\n%.*s\n", (int)problems.len, problems.ptr);
     }
 
-    check(sprig_document_update(doc, WIDTH, HEIGHT, 1.0f) == SPRIG_DAMAGE_FULL, "the first update is full");
+    check(ruin_document_update(doc, WIDTH, HEIGHT, 1.0f) == RUIN_DAMAGE_FULL, "the first update is full");
     frame(doc, core, "first frame");
 
     /* Hovering the button recolors it: a paint, which the core patches in place. */
     float x, y;
-    SprigNode go = middle(doc, "go", &x, &y);
-    check(sprig_document_pointer_move(doc, x, y).taken, "the page takes a pointer over the button");
-    check(sprig_document_update(doc, WIDTH, HEIGHT, 1.0f) == SPRIG_DAMAGE_PAINT, "a hover is a paint");
+    RuinNode go = middle(doc, "go", &x, &y);
+    check(ruin_document_pointer_move(doc, x, y).taken, "the page takes a pointer over the button");
+    check(ruin_document_update(doc, WIDTH, HEIGHT, 1.0f) == RUIN_DAMAGE_PAINT, "a hover is a paint");
     frame(doc, core, "hover the button");
 
     /* Clicking it activates it, and what that does is the host's: here, new text. */
-    sprig_document_pointer_down(doc, x, y, SPRIG_BUTTON_PRIMARY);
-    SprigResponse up = sprig_document_pointer_up(doc, x, y, SPRIG_BUTTON_PRIMARY);
-    check(up.outcome == SPRIG_OUTCOME_ACTIVATED && up.node == go, "a click activates the button");
-    SprigNode status = sprig_document_element(doc, "status", SPRIG_NUL);
-    check_status(sprig_document_set_text(doc, status, "Pressed once", SPRIG_NUL), "set the status");
-    sprig_document_update(doc, WIDTH, HEIGHT, 1.0f);
+    ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
+    RuinResponse up = ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
+    check(up.outcome == RUIN_OUTCOME_ACTIVATED && up.node == go, "a click activates the button");
+    RuinNode status = ruin_document_element(doc, "status", RUIN_NUL);
+    check_status(ruin_document_set_text(doc, status, "Pressed once", RUIN_NUL), "set the status");
+    ruin_document_update(doc, WIDTH, HEIGHT, 1.0f);
     frame(doc, core, "click it");
 
     /* Typing into the text field. */
-    SprigNode name = middle(doc, "name", &x, &y);
-    sprig_document_pointer_down(doc, x, y, SPRIG_BUTTON_PRIMARY);
-    sprig_document_pointer_up(doc, x, y, SPRIG_BUTTON_PRIMARY);
-    sprig_document_pointer_leave(doc);
-    SprigResponse typed = sprig_document_text(doc, "Hello from C", SPRIG_NUL);
-    check(typed.outcome == SPRIG_OUTCOME_EDITED && typed.node == name, "text edits the field");
-    SprigStr value = sprig_document_value(doc, name);
+    RuinNode name = middle(doc, "name", &x, &y);
+    ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
+    ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
+    ruin_document_pointer_leave(doc);
+    RuinResponse typed = ruin_document_text(doc, "Hello from C", RUIN_NUL);
+    check(typed.outcome == RUIN_OUTCOME_EDITED && typed.node == name, "text edits the field");
+    RuinStr value = ruin_document_value(doc, name);
     check(value.len == 12 && memcmp(value.ptr, "Hello from C", 12) == 0, "the field has the text");
-    sprig_document_update(doc, WIDTH, HEIGHT, 1.0f);
+    ruin_document_update(doc, WIDTH, HEIGHT, 1.0f);
     frame(doc, core, "type into the field");
 
     /* Scrolling the list. */
     middle(doc, "list", &x, &y);
-    sprig_document_pointer_move(doc, x, y);
-    sprig_document_wheel(doc, 0.0f, 40.0f);
-    check(sprig_document_update(doc, WIDTH, HEIGHT, 1.0f) != SPRIG_DAMAGE_NONE, "a scroll redraws");
+    ruin_document_pointer_move(doc, x, y);
+    ruin_document_wheel(doc, 0.0f, 40.0f);
+    check(ruin_document_update(doc, WIDTH, HEIGHT, 1.0f) != RUIN_DAMAGE_NONE, "a scroll redraws");
     frame(doc, core, "scroll the list");
 
     /* Building without markup: a row made from a template, and the event log read once a frame. */
-    check_status(sprig_document_set_event_log(doc, true), "turn on the event log");
-    SprigNode list = sprig_document_element(doc, "list", SPRIG_NUL);
-    SprigTemplate row = sprig_document_template(doc, "<p class=\"row\">Made in C</p>", SPRIG_NUL);
-    check(row != SPRIG_NO_TEMPLATE, "make a template");
-    SprigNode made = sprig_document_insert_template(doc, row, list, sprig_document_first_child(doc, list));
-    check(made != SPRIG_NO_NODE && sprig_document_parent(doc, made) == list, "copy it into the list");
-    check_status(sprig_document_drop_template(doc, row), "drop the template");
-    sprig_document_update(doc, WIDTH, HEIGHT, 1.0f);
+    check_status(ruin_document_set_event_log(doc, true), "turn on the event log");
+    RuinNode list = ruin_document_element(doc, "list", RUIN_NUL);
+    RuinTemplate row = ruin_document_template(doc, "<p class=\"row\">Made in C</p>", RUIN_NUL);
+    check(row != RUIN_NO_TEMPLATE, "make a template");
+    RuinNode made = ruin_document_insert_template(doc, row, list, ruin_document_first_child(doc, list));
+    check(made != RUIN_NO_NODE && ruin_document_parent(doc, made) == list, "copy it into the list");
+    check_status(ruin_document_drop_template(doc, row), "drop the template");
+    ruin_document_update(doc, WIDTH, HEIGHT, 1.0f);
     frame(doc, core, "insert a row");
     middle(doc, "go", &x, &y);
-    sprig_document_pointer_down(doc, x, y, SPRIG_BUTTON_PRIMARY);
-    sprig_document_pointer_up(doc, x, y, SPRIG_BUTTON_PRIMARY);
+    ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
+    ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
     int activated = 0;
-    for (size_t i = 0; i < sprig_document_event_count(doc); i++) {
-        SprigEvent e;
-        check(sprig_document_event(doc, i, &e), "read an event");
-        activated += e.kind == SPRIG_EVENT_ACTIVATED && e.node == go;
+    for (size_t i = 0; i < ruin_document_event_count(doc); i++) {
+        RuinEvent e;
+        check(ruin_document_event(doc, i, &e), "read an event");
+        activated += e.kind == RUIN_EVENT_ACTIVATED && e.node == go;
     }
     check(activated == 1, "the log has the click");
-    check_status(sprig_document_remove(doc, made), "remove the row");
-    check(sprig_document_parent(doc, made) == SPRIG_NO_NODE && sprig_last_status() == SPRIG_ERROR_RANGE,
+    check_status(ruin_document_remove(doc, made), "remove the row");
+    check(ruin_document_parent(doc, made) == RUIN_NO_NODE && ruin_last_status() == RUIN_ERROR_RANGE,
           "a removed node's handle names nothing");
-    sprig_document_update(doc, WIDTH, HEIGHT, 1.0f);
+    ruin_document_update(doc, WIDTH, HEIGHT, 1.0f);
     frame(doc, core, "remove the row");
 
     /* Twice the pixels: a new scale draws everything again. */
-    sprig_document_update(doc, WIDTH * 2, HEIGHT * 2, 2.0f);
+    ruin_document_update(doc, WIDTH * 2, HEIGHT * 2, 2.0f);
     frame(doc, core, "at scale 2");
 
-    sprig_core_free(core);
-    sprig_document_free(doc);
-    for (int b = 0; b < (int)SPRIG_BUFFER_COUNT; b++) {
+    ruin_core_free(core);
+    ruin_document_free(doc);
+    for (int b = 0; b < (int)RUIN_BUFFER_COUNT; b++) {
         free(buffers[b].data);
     }
     for (size_t t = 0; t < layer_count; t++) {
@@ -1677,6 +1677,6 @@ int main(int argc, char **argv) {
     free(layers);
     free(screen.rgba);
     free(atlas);
-    printf("ok: every frame matches Sprig's CPU renderer\n");
+    printf("ok: every frame matches Ruin's CPU renderer\n");
     return 0;
 }

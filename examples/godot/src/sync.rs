@@ -1,8 +1,8 @@
 //! Keeping a render core in step with a document: each update's damage becomes the smallest change to the core
 //! that's right (a time step, a patch, a splice, or a whole new build), as [`ScaledList`] works it out.
 
-use sprig::render::RenderCore;
-use sprig::{Damage, Document, ListChange, ScaledList};
+use ruin::render::RenderCore;
+use ruin::{Damage, Document, ListChange, ScaledList};
 
 /// A render core and the display list it was built from, in device pixels.
 pub struct Synced {

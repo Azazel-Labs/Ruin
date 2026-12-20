@@ -1,10 +1,10 @@
-//! A page: a Sprig document opened from Godot's files, updated each frame and drawn on the GPU (with
-//! [`Gpu`]) or by Sprig's CPU renderer into an [`ImageTexture`].
+//! A page: a Ruin document opened from Godot's files, updated each frame and drawn on the GPU (with
+//! [`Gpu`]) or by Ruin's CPU renderer into an [`ImageTexture`].
 
 use godot::classes::image::Format;
 use godot::classes::{FileAccess, Image, ImageTexture, Texture2D};
 use godot::prelude::*;
-use sprig::{Damage, Document, ScreenDensity, Viewport};
+use ruin::{Damage, Document, ScreenDensity, Viewport};
 
 use crate::gpu::Gpu;
 use crate::input::GodotClipboard;
@@ -50,7 +50,7 @@ impl Page {
                 gpu: Box::new(gpu),
             },
             Some(Err(e)) => {
-                godot_warn!("Sprig draws on the CPU instead: {e}");
+                godot_warn!("Ruin draws on the CPU instead: {e}");
                 Renderer::Cpu {
                     texture: None,
                     stale: true,
@@ -72,18 +72,18 @@ impl Page {
         }
     }
 
-    pub fn input(&mut self, input: sprig::Input<'_>) -> crate::input::InputResult {
+    pub fn input(&mut self, input: ruin::Input<'_>) -> crate::input::InputResult {
         #[cfg(feature = "inspector")]
         {
             let gpu = self.on_gpu();
             if self.inspector.input(&mut self.doc, input, gpu) {
                 return crate::input::InputResult {
                     taken: true,
-                    outcome: sprig::KeyOutcome::Ignored,
+                    outcome: ruin::KeyOutcome::Ignored,
                 };
             }
         }
-        let r = self.doc.input(sprig::User::FIRST, input);
+        let r = self.doc.input(ruin::User::FIRST, input);
         crate::input::InputResult {
             taken: r.taken,
             outcome: r.outcome,
@@ -95,7 +95,7 @@ impl Page {
         if let Some(cursor) = self.inspector.cursor() {
             return cursor;
         }
-        self.doc.cursor(sprig::User::FIRST)
+        self.doc.cursor(ruin::User::FIRST)
     }
 
     /// Whether it draws on the GPU rather than the CPU. Both uploaded textures are premultiplied.
@@ -151,8 +151,8 @@ impl Page {
         self.scale = scale;
     }
 
-    /// The page drawn by Sprig's CPU renderer at `scale`: straight-alpha RGBA, the size of its display list.
-    pub fn cpu_image(&mut self, scale: f32) -> Option<sprig::Image> {
+    /// The page drawn by Ruin's CPU renderer at `scale`: straight-alpha RGBA, the size of its display list.
+    pub fn cpu_image(&mut self, scale: f32) -> Option<ruin::Image> {
         cpu_image(&mut self.doc, scale)
     }
 
@@ -165,13 +165,13 @@ impl Page {
     }
 }
 
-fn cpu_image(doc: &mut Document, scale: f32) -> Option<sprig::Image> {
+fn cpu_image(doc: &mut Document, scale: f32) -> Option<ruin::Image> {
     let (frame, engine) = doc.current_with_engine()?;
-    Some(sprig::paint::cpu::render(&frame.display_list.scaled(scale), engine))
+    Some(ruin::paint::cpu::render(&frame.display_list.scaled(scale), engine))
 }
 
 /// Puts a CPU image into `texture`, making it the first time or when the size changed.
-fn draw_image(texture: &mut Option<Gd<ImageTexture>>, mut image: sprig::Image) {
+fn draw_image(texture: &mut Option<Gd<ImageTexture>>, mut image: ruin::Image) {
     for pixel in image.pixels.as_chunks_mut::<4>().0 {
         for c in 0..3 {
             pixel[c] = ((u32::from(pixel[c]) * u32::from(pixel[3]) + 127) / 255) as u8;
@@ -208,7 +208,7 @@ pub fn open_document(path: &str) -> Result<Document, String> {
     doc.load_fonts_with(|src| read_bytes(&near(src)));
     doc.load_animations_with(|src| read_text(&near(src)));
     doc.set_clipboard(Some(Box::new(GodotClipboard)));
-    // Godot's DPI is the system's guess, as Sprig's density API calls it.
+    // Godot's DPI is the system's guess, as Ruin's density API calls it.
     let dpi = godot::classes::DisplayServer::singleton().screen_get_dpi();
     if dpi > 0 {
         doc.set_screen_density(ScreenDensity::guessed(dpi as f32));

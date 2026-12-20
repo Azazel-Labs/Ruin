@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace SprigLumina
+namespace RuinLumina
 {
     template<class Buffer>
     class ImageSelectors

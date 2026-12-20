@@ -16,11 +16,11 @@
 //! }
 //! ```
 //!
-//! The widgets are plain elements with `sp-` classes, so CSS can restyle them if you want it to
+//! The widgets are plain elements with `ru-` classes, so CSS can restyle them if you want it to
 //! (`doc.set_stylesheet`), but nothing here needs any.
 
-use sprig::Document;
-use sprig::im::Context;
+use ruin::Document;
+use ruin::im::Context;
 
 /// A member of the party: the state is ordinary Rust.
 struct Hero {

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Draws every playground sample with the web build in headless Chrome, as the playground does (WebGPU where
-// Chrome has it), and compares each with `sprig render --gpu` of the same page at the same size and time, by the
+// Chrome has it), and compares each with `ruin render --gpu` of the same page at the same size and time, by the
 // GPU parity test's measure. A sample that differs by more than rounding on more than a few pixels fails: what
-// it finds are bugs in how the web build sets Sprig up (a canvas that can't be copied, a font it doesn't have),
+// it finds are bugs in how the web build sets Ruin up (a canvas that can't be copied, a font it doesn't have),
 // which a native test can't see. A local check, not run on CI.
 //
 //   node scripts/web-parity.mjs                    every sample
@@ -30,7 +30,7 @@ const time = Number(option("--time", "2"));
 const out = path.resolve(root, option("--out", "target/web-parity"));
 const build = !args.includes("--no-build");
 const wanted = args.filter((a) => !a.startsWith("--"));
-// The parity test's (sprig-wgpu tests/common): how far a channel may be off, and the share of pixels that may be.
+// The parity test's (ruin-wgpu tests/common): how far a channel may be off, and the share of pixels that may be.
 const ROUNDING = 3;
 const MAX_OFF = 0.001;
 
@@ -39,17 +39,17 @@ const run = (command, list, options = {}) => {
   if (r.status !== 0) throw new Error(`${command} ${list.join(" ")} failed`);
 };
 const exe = process.platform === "win32" ? ".exe" : "";
-const sprig = path.join(root, "target", "release", "sprig" + exe);
+const ruin = path.join(root, "target", "release", "ruin" + exe);
 const site = path.join(out, "site");
 const native = path.join(out, "native");
 fs.mkdirSync(native, { recursive: true });
 
 if (build) {
-  run("cargo", ["build", "--release", "-p", "sprig-web", "--target", "wasm32-unknown-unknown"]);
-  run("cargo", ["build", "--release", "-p", "sprig-cli"]);
-  run(sprig, ["playground", "--export", site]);
+  run("cargo", ["build", "--release", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
+  run("cargo", ["build", "--release", "-p", "ruin-cli"]);
+  run(ruin, ["playground", "--export", site]);
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
-    path.join(root, "target", "wasm32-unknown-unknown", "release", "sprig_web.wasm")]);
+    path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
 }
 fs.copyFileSync(path.join(root, "scripts", "web-parity.html"), path.join(site, "parity.html"));
 
@@ -75,7 +75,7 @@ const chrome = process.env.CHROME ?? [
   "/usr/bin/google-chrome", "/usr/bin/chromium",
 ].find((p) => fs.existsSync(p));
 if (!chrome) throw new Error("no Chrome found: set CHROME to its path");
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "sprig-web-parity-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ruin-web-parity-"));
 const browser = spawn(chrome, ["--headless=new", "--no-first-run", "--enable-unsafe-webgpu", "--disable-gpu-sandbox",
   `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" });
 const portFile = path.join(profile, "DevToolsActivePort");
@@ -110,7 +110,7 @@ const evaluate = async (expression) => {
 };
 await call("Runtime.enable");
 for (let i = 0; !(await evaluate("window.ready === true")); i++) {
-  if (i > 600) throw new Error("the page didn't start Sprig");
+  if (i > 600) throw new Error("the page didn't start Ruin");
   await new Promise((r) => setTimeout(r, 100));
 }
 const renderer = await evaluate("window.renderer");
@@ -122,7 +122,7 @@ const samples = (await evaluate("window.samples"))
 const failed = [];
 for (const name of samples) {
   const png = path.join(native, name.replace(/\.html$/, ".png"));
-  run(sprig, ["render", path.join("examples", name), "-o", png, "--gpu", "--size", `${width}x${height}`,
+  run(ruin, ["render", path.join("examples", name), "-o", png, "--gpu", "--size", `${width}x${height}`,
     "--scale", String(scale), "--time", String(time)], { stdio: "ignore" });
   const r = await evaluate(`window.check(${JSON.stringify(name)}, ${width}, ${height}, ${scale}, ${time}, ` +
     `${JSON.stringify(`${origin}/native/${path.basename(png)}`)}, ${ROUNDING})`);

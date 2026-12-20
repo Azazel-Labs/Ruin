@@ -15,7 +15,7 @@ The last three performance experiments were reviewed against the current rendere
 | `perf/stage-room` | Archived, not adopted | Rounding every large staging allocation up to another 256KiB chunk increases retained GPU staging memory. It may help gradually growing uploads, but no cloud result establishes the tradeoff; current large atlas uploads already bypass retained staging. |
 
 Before cleanup, all refs and their complete history were saved and verified in
-`../_workspace/sprig-c-api-review/release-integration-20261212/sprig-before.bundle`.
+`../_workspace/ruin-c-api-review/release-integration-20261212/ruin-before.bundle`.
 The unadopted experiment commits remain recoverable from that bundle; no active branch is needed to preserve them.
 
 ## Original audit: 2026-12-11
@@ -69,11 +69,11 @@ was integrated with an additional border-image correctness fix.
 ## Recovery
 
 Before cleanup, all refs and their full history were saved to a verified Git bundle outside the repository:
-`../_workspace/sprig-c-api-review/branch-cleanup-2026-12-11/before-cleanup.bundle`.
+`../_workspace/ruin-c-api-review/branch-cleanup-2026-12-11/before-cleanup.bundle`.
 That folder also contains the branch inventory, cleanup results, worktree inventory, and a ZIP of the 15
 already-integrated files in the dirty refactor worktree. A removed branch can be recovered without changing
 main, for example:
 
 ```sh
-git fetch ../_workspace/sprig-c-api-review/branch-cleanup-2026-12-11/before-cleanup.bundle refs/heads/perf/alloc-trace:refs/heads/recovered/alloc-trace
+git fetch ../_workspace/ruin-c-api-review/branch-cleanup-2026-12-11/before-cleanup.bundle refs/heads/perf/alloc-trace:refs/heads/recovered/alloc-trace
 ```

@@ -73,7 +73,7 @@ pub fn lap(stage: &'static str) {
 
 /// Charges the time since the last lap to the stages measured inside it (`parts`), and the rest of it to `rest`,
 /// which ran before them.
-#[cfg_attr(not(sprig_stages), allow(dead_code))]
+#[cfg_attr(not(ruin_stages), allow(dead_code))]
 pub fn split(parts: &[(&'static str, Duration)], rest: &'static str) {
     if !on() {
         return;
@@ -137,24 +137,24 @@ pub fn take() -> Vec<(&'static str, f64)> {
     })
 }
 
-/// Has `doc` time its updates' stages from the next, where this Sprig can.
-pub fn time_updates(doc: &mut sprig::Document) {
-    #[cfg(sprig_stages)]
+/// Has `doc` time its updates' stages from the next, where this Ruin can.
+pub fn time_updates(doc: &mut ruin::Document) {
+    #[cfg(ruin_stages)]
     if on() {
         doc.set_update_timing(true);
     }
-    #[cfg(not(sprig_stages))]
+    #[cfg(not(ruin_stages))]
     let _ = doc;
 }
 
 /// Charges the frame so far, which ended with `doc`'s update: the app's change to the document (`change`), then
-/// the update's stages, or the update whole (`update`, with the change in it) from a Sprig that doesn't time
+/// the update's stages, or the update whole (`update`, with the change in it) from a Ruin that doesn't time
 /// them.
-pub fn document(doc: &mut sprig::Document) {
+pub fn document(doc: &mut ruin::Document) {
     if !on() {
         return;
     }
-    #[cfg(sprig_stages)]
+    #[cfg(ruin_stages)]
     {
         let t = doc.update_timings();
         if !t.total.is_zero() {
@@ -175,20 +175,20 @@ pub fn document(doc: &mut sprig::Document) {
     lap("update");
 }
 
-/// The thread a stage runs on in a threaded host: for Sprig, sprig-host's page thread (the app's changes, the
+/// The thread a stage runs on in a threaded host: for Ruin, ruin-host's page thread (the app's changes, the
 /// update, recording the delta) or render thread (the rest). Dear ImGui and egui build, tessellate and upload on
 /// the app's thread.
 pub fn thread(library: crate::scenes::Library, stage: &str) -> &'static str {
     use crate::scenes::Library;
     match library {
-        Library::Sprig | Library::SprigIm => sprig_thread(stage),
+        Library::Ruin | Library::RuinIm => ruin_thread(stage),
         Library::DearImGui | Library::Egui => "app",
     }
 }
 
-/// The thread a Sprig stage runs on in sprig-host: the page thread changes the document, updates it and records
+/// The thread a Ruin stage runs on in ruin-host: the page thread changes the document, updates it and records
 /// the delta; the render thread applies it, prepares, encodes, rasterizes (with the CPU renderer) and submits.
-pub fn sprig_thread(stage: &str) -> &'static str {
+pub fn ruin_thread(stage: &str) -> &'static str {
     match stage {
         "apply" | "upload" | "prepare" | "encode" | "raster" | "submit" | "submit + wait" => "render",
         _ => "page",

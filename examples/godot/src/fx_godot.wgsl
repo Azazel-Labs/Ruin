@@ -1,15 +1,15 @@
 
-// Godot's bindings for Sprig's effect math (sprig::fx::SHADER_CORE, which comes before this file), as
+// Godot's bindings for Ruin's effect math (ruin::fx::SHADER_CORE, which comes before this file), as
 // paint_godot.wgsl binds the paint math: the shapes and each draw's globals come from storage buffers, and the
 // draw's first shape and globals from the immediate (push constant) data.
 
-// One effect draw's globals, as SPRIG_BUFFER_EFFECT_GLOBALS holds them: GLOBALS_STRIDE (256) bytes apart.
+// One effect draw's globals, as RUIN_BUFFER_EFFECT_GLOBALS holds them: GLOBALS_STRIDE (256) bytes apart.
 struct FxGlobalsSlot {
     g: Globals,
     pad: array<vec4<u32>, 14>,
 }
 
-// A shape as SPRIG_BUFFER_EFFECTS holds it, 80 bytes.
+// A shape as RUIN_BUFFER_EFFECTS holds it, 80 bytes.
 struct InstRecord {
     u: vec4<u32>,
     ab: vec4<f32>,
@@ -30,7 +30,7 @@ struct FxDraw {
 
 var<immediate> fx_draw: FxDraw;
 
-fn sprig_fx_globals() -> Globals {
+fn ruin_fx_globals() -> Globals {
     return fx_globals[fx_draw.globals].g;
 }
 
@@ -43,13 +43,13 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Vary 
     i.pn = r.pn;
     i.rg = r.rg;
     i.dash = r.dash;
-    var v = sprig_fx_vertex(vi, i);
-    // +y up in Sprig's clip space, down in RenderingDevice's.
+    var v = ruin_fx_vertex(vi, i);
+    // +y up in Ruin's clip space, down in RenderingDevice's.
     v.pos.y = -v.pos.y;
     return v;
 }
 
 @fragment
 fn fs(v: Vary) -> @location(0) vec4<f32> {
-    return sprig_fx_fragment(v);
+    return ruin_fx_fragment(v);
 }

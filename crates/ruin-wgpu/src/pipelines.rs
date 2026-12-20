@@ -1,0 +1,231 @@
+//! The compiled pipelines, shared by a renderer and its siblings.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use std::ops::Range;
+
+use ruin_render::{GLOBALS_SIZE, INSTANCE_STRIDE, SHADER, Shading};
+
+use crate::fx::fx_pipeline;
+
+/// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
+/// compiled once and shared by a renderer's siblings ([`crate::Renderer::sibling`]), since compiling the paint
+/// shader takes seconds on some drivers (FXC, software Direct3D).
+///
+/// They're not found again by device: wgpu tells devices apart only within one instance, so a device from another
+/// instance can look like this one, and drawing with pipelines from another device panics.
+pub(crate) struct Pipelines {
+    /// What draws anything, paths too ([`Shading::Whole`]).
+    pub pipeline: wgpu::RenderPipeline,
+    /// What draws what doesn't need paths ([`Shading::Page`]), which is most of a page: the same vertices, the
+    /// whole fragment shader without the code that covers paths.
+    pub page: wgpu::RenderPipeline,
+    /// What draws paths ([`Shading::Path`]): the same vertices, a fragment shader with only what a path needs.
+    pub path: wgpu::RenderPipeline,
+    /// What draws plain items ([`ruin_render::RenderCore::plain`]): the same vertices, a small fragment shader.
+    pub plain: wgpu::RenderPipeline,
+    /// What draws a filter's blurs and the composites that grow shrunk ones back
+    /// ([`ruin_render::RenderCore::filter_shaded`]), so the whole pipeline goes without their loops.
+    pub filter: wgpu::RenderPipeline,
+    pub layout0: wgpu::BindGroupLayout,
+    pub layout1: wgpu::BindGroupLayout,
+    /// What draws the effects' shapes, and its uniforms' layout.
+    pub fx_pipeline: wgpu::RenderPipeline,
+    pub fx_layout: wgpu::BindGroupLayout,
+    /// What draws 3D views' solids, compiled the first time a page has some.
+    pub solids: std::sync::OnceLock<crate::solids::SolidsPipeline>,
+}
+
+/// How many times this process compiled the paint shader.
+static COMPILES: AtomicUsize = AtomicUsize::new(0);
+
+/// More compiles than this in one process says renderers are made afresh where siblings would do.
+const MANY_COMPILES: usize = 8;
+
+impl Pipelines {
+    /// Compiles the pipelines that draw into `format` targets on `device`.
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+        if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
+            eprintln!(
+                "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
+                 some drivers; make further renderers with Renderer::sibling (or ruin_wgpu::headless_renderer) to share one compile"
+            );
+        }
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("ruin paint"),
+            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        });
+        let storage = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let texture = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let layout0 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ruin paint"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(GLOBALS_SIZE),
+                    },
+                    count: None,
+                },
+                storage(1),
+                storage(2),
+                texture(3),
+                storage(4),
+                storage(5),
+                texture(6),
+            ],
+        });
+        let layout1 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("ruin layer"),
+            entries: &[texture(0), texture(1)],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("ruin paint"),
+            bind_group_layouts: &[Some(&layout0), Some(&layout1)],
+            immediate_size: 0,
+        });
+        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
+        let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
+        let paint = |fragment: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("ruin paint"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs"),
+                    compilation_options: Default::default(),
+                    buffers: &[
+                        Some(wgpu::VertexBufferLayout {
+                            array_stride: INSTANCE_STRIDE,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &attrs,
+                        }),
+                        Some(wgpu::VertexBufferLayout {
+                            array_stride: size_of::<u32>() as u64,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &color_attrs,
+                        }),
+                    ],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(fragment),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        // Each pipeline's shader translation and driver compile take a while and share nothing, so they're made
+        // at once, one thread each, where there are threads.
+        #[cfg(not(target_arch = "wasm32"))]
+        let ([pipeline, path, page, plain, filter], (fx_pipeline, fx_layout)) = std::thread::scope(|s| {
+            let paint = &paint;
+            let fx = s.spawn(|| fx_pipeline(device, format));
+            let rest = ["fs_path", "fs_page", "fs_plain", "fs_filter"].map(|f| s.spawn(move || paint(f)));
+            let whole = paint("fs");
+            let [path, page, plain, filter] = rest.map(join);
+            ([whole, path, page, plain, filter], join(fx))
+        });
+        #[cfg(target_arch = "wasm32")]
+        let ([pipeline, path, page, plain, filter], (fx_pipeline, fx_layout)) = (
+            ["fs", "fs_path", "fs_page", "fs_plain", "fs_filter"].map(paint),
+            fx_pipeline(device, format),
+        );
+        Pipelines {
+            pipeline,
+            page,
+            path,
+            plain,
+            filter,
+            layout0,
+            layout1,
+            fx_pipeline,
+            fx_layout,
+            solids: std::sync::OnceLock::new(),
+        }
+    }
+}
+
+/// What thread `h` made, or its panic, carried on.
+#[cfg(not(target_arch = "wasm32"))]
+fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
+impl Pipelines {
+    /// The pipeline that draws with `shading`.
+    pub fn of(&self, shading: Shading) -> &wgpu::RenderPipeline {
+        match shading {
+            Shading::Plain => &self.plain,
+            Shading::Page => &self.page,
+            Shading::Path => &self.path,
+            Shading::Filter => &self.filter,
+            Shading::Whole => &self.pipeline,
+        }
+    }
+
+    /// Binds the pipeline that draws with `shading` in `rp`, unless it's the one bound there (`bound`).
+    pub fn bind(&self, rp: &mut wgpu::RenderPass<'_>, bound: &mut Shading, shading: Shading) {
+        if *bound != shading {
+            rp.set_pipeline(self.of(shading));
+            *bound = shading;
+        }
+    }
+
+    /// Draws `runs` ([`ruin_render::RenderCore::runs`]) in `rp`, its pipeline `bound`, each with its shader.
+    pub fn draw_runs(
+        &self,
+        rp: &mut wgpu::RenderPass<'_>,
+        bound: &mut Shading,
+        runs: impl IntoIterator<Item = (Range<u32>, Shading)>,
+    ) {
+        for (run, shading) in runs {
+            self.bind(rp, bound, shading);
+            // A plain run (fills, glyphs, gradients) has no hollow to go around: its quad's four vertices, not
+            // the ring's ten, which a software rasterizer shades every one of.
+            let vertices = if shading == Shading::Plain { 0..4 } else { crate::RING };
+            rp.draw(vertices, run);
+        }
+    }
+
+    /// Binds a pipeline that can draw instance `k` alone (a layer's, a filter's, an image's) in `rp`: the one
+    /// bound when it's the whole one or `k`'s own, `k`'s own otherwise ([`ruin_render::RenderCore::shading`]).
+    pub fn bind_for(&self, rp: &mut wgpu::RenderPass<'_>, bound: &mut Shading, core: &ruin_render::RenderCore, k: u32) {
+        if *bound != Shading::Whole {
+            self.bind(rp, bound, core.shading(k as usize));
+        }
+    }
+}

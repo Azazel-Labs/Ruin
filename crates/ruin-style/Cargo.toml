@@ -1,0 +1,19 @@
+[package]
+name = "ruin-style"
+description = "Ruin's CSS subset: tokenizer, style sheets, selectors, the cascade and computed styles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[features]
+# Development cascade replay and source snapshots for live animation inspection.
+inspect = []
+
+[dependencies]
+ruin-hash.workspace = true
+ruin-dom.workspace = true
+
+[lints]
+workspace = true

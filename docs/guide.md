@@ -1,22 +1,22 @@
-# Using Sprig
+# Using Ruin
 
-Everything about building with Sprig: its tools, what it supports, its Rust API, embedding it from C, and how
+Everything about building with Ruin: its tools, what it supports, its Rust API, embedding it from C, and how
 it is checked against the browser and measured. The [README](../README.md) has the overview, and
 [design.md](design.md) the plan and what differs from a browser.
 
-## The `sprig` command
+## The `ruin` command
 
 ```
-sprig render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
+ruin render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
                                                                        --time S: S seconds into its animations;
                                                                        editor.rs and the other Rust samples too;
                                                                        --overdraw: a heat map of GPU overdraw)
-sprig view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
-sprig view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
+ruin view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
+ruin view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
              table.rs | hud.rs | servers.rs
                                                                        app runs them (--fps: rate in the title,
                                                                        --no-vsync: uncapped)
-sprig record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
+ruin record page.html -o clip.webp [--do "move #play; click"]         play the page as a user would (glide the
                                                                        pointer, click, drag, type, keys, scroll)
                                                                        and write an animated WebP of it
                                                                        (--script FILE: steps a line; --gpu;
@@ -24,21 +24,21 @@ sprig record page.html -o clip.webp [--do "move #play; click"]         play the 
                                                                        resize W H S lays the page out again
                                                                        at a new size inside the clip;
                                                                        key Ctrl+Shift+W opens the inspector)
-sprig capture page.html | hud.rs | frame.sprigcap [-o frame.sprigcap] what a frame cost and why: the update's stage
+ruin capture page.html | hud.rs | frame.ruincap [-o frame.ruincap] what a frame cost and why: the update's stage
                                                                        times, paint path and fallback reasons, the
                                                                        findings (what to change, costliest first),
                                                                        the costliest draws (--draw N, --pixel X Y,
                                                                        --png, --heat, --gpu-time, --frames N)
-sprig check  page.html [--json]                                        report every problem; exit 1 on errors
+ruin check  page.html [--json]                                        report every problem; exit 1 on errors
                                                                        (--browser on render, check and dump, experimental: read a
                                                                        page written for browsers, as the Browser component does)
-sprig dump   page.html [--json]                                        the laid-out boxes and text
-sprig playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
+ruin dump   page.html [--json]                                        the laid-out boxes and text
+ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
-sprig spec                                                             the supported subset, as JSON
+ruin spec                                                             the supported subset, as JSON
 ```
 
-`sprig view --renderer software --event-driven page.html` draws and presents CPU pixels without creating a
+`ruin view --renderer software --event-driven page.html` draws and presents CPU pixels without creating a
 GPU device. The default `auto` tries the GPU and falls back to software on initialization failure; `gpu`
 requires the GPU backend. Both support the inspector and either threading mode. Every `window` has the CPU
 renderer as its fallback, also taken where the only adapter is a CPU standing in for a GPU (WARP, lavapipe,
@@ -46,13 +46,13 @@ llvmpipe), which spends minutes compiling the paint shader. Rust apps enable `wi
 without wgpu. See
 [native renderer selection](input.md#native-renderer-selection) for limitations.
 
-In VS Code, the Sprig folder's tasks (`.vscode/tasks.json`) run these samples in release builds: pick one with
-"Sprig: run a sample", capped at the display's refresh or uncapped.
+In VS Code, the Ruin folder's tasks (`.vscode/tasks.json`) run these samples in release builds: pick one with
+"Ruin: run a sample", capped at the display's refresh or uncapped.
 
-Press **Ctrl+Shift+W** in `sprig view` (markup or Rust samples) to open the widget inspector. Pick an element or
+Press **Ctrl+Shift+W** in `ruin view` (markup or Rust samples) to open the widget inspector. Pick an element or
 select it in the tree to see its box, attributes, computed properties, original markup location and diagnostics.
 Markup locations survive template insertion and cloning. Widgets built in code show the line that built them
-and the containers around them: Rust's widgets and `ui!` record it themselves, C passes `SPRIG_HERE` (see
+and the containers around them: Rust's widgets and `ui!` record it themselves, C passes `RUIN_HERE` (see
 [code sites](inspector.md#where-code-built-a-widget)).
 Open **Cascade** for selected/overridden longhands, variable resolution, importance, selector specificity,
 layers and stylesheet locations. Enter a property to follow inheritance with selectable ancestor links.
@@ -67,8 +67,8 @@ Close closes the panel. It opens in a window of its own beside the page; **Into 
 window (`--inspector-in-page` starts it there) and **Window** sends it back out. Docked, drag its title bar (or press
 Float) to float it over the page, moved by its bar and sized from any edge; Dock puts it back on the right edge.
 The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
-Embedded Rust window apps opt in with `sprig-ui` features `window,inspector`; shipping builds can leave it out.
-C hosts build `sprig-capi` with `--features inspector`, enable it per document, and draw its separate overlay
+Embedded Rust window apps opt in with `ruin-ui` features `window,inspector`; shipping builds can leave it out.
+C hosts build `ruin-capi` with `--features inspector`, enable it per document, and draw its separate overlay
 through their usual render core. The Lumina development sample wires this up; see [engine integration](engines.md#development-inspector).
 The [Godot sample](../examples/godot/README.md#development-inspector) also supports the shortcut on GPU and CPU;
 build it with `--no-default-features` to exclude its inspector. The
@@ -77,8 +77,8 @@ it automatically from Shipping.
 
 ## Playground
 
-`sprig playground` serves a page on `http://127.0.0.1:8642/` and opens it in your browser: markup on one side,
-Sprig's drawing of it on the other, redrawn as you type, with every diagnostic under the editor (click one to
+`ruin playground` serves a page on `http://127.0.0.1:8642/` and opens it in your browser: markup on one side,
+Ruin's drawing of it on the other, redrawn as you type, with every diagnostic under the editor (click one to
 select its source). The menu holds the pages in [`examples/`](../examples), with their linked style sheets
 inlined so you can edit them too, and the images and Lottie files they name built in. The game and app screens
 come first, each a believable screen that shows off a feature or two: a Lottie title screen
@@ -91,23 +91,23 @@ hero and showcase pages, and the Azazel Labs banner animated by CSS
 (`goat-garden.html`). The game screens set `user-select: none`, as a game's UI does, so a drag across them
 doesn't select their text; edits are kept in the browser per sample until you press Reset. It draws on
 the GPU when there is one (tick CPU for the reference renderer), at the browser's pixel ratio, and shows how
-long layout and drawing took. The server reads no files and only answers to this machine. Sprig draws every
+long layout and drawing took. The server reads no files and only answers to this machine. Ruin draws every
 frame, as a game's or an app's UI does: animations run with the clock from when the markup loads, and a frame
 that changes nothing is an update with nothing to do. Hide code gives the drawing the whole width, to try a
-sample's UI rather than read it (a link with `?hide-code`, such as `…/Sprig/?hide-code#hud.rs`, opens it so), and
+sample's UI rather than read it (a link with `?hide-code`, such as `…/Ruin/?hide-code#hud.rs`, opens it so), and
 Full screen shows the drawing alone on the whole screen.
 
 The editor is [Monaco](https://microsoft.github.io/monaco-editor/), loaded from a CDN (the page keeps a plain
-text box without it): HTML and CSS are highlighted, and completions and hovers come from `sprig spec`, so they
-offer what Sprig supports: its elements and attributes, its properties in style sheets and `style` attributes,
+text box without it): HTML and CSS are highlighted, and completions and hovers come from `ruin spec`, so they
+offer what Ruin supports: its elements and attributes, its properties in style sheets and `style` attributes,
 each property's keywords, and the page's own custom properties. Diagnostics show as squiggles too.
 
 Some samples come with Rust, shown in read-only tabs over the markup: the effects page shows the source of the
 effects it names (lightning, and two small ones written for it in [`examples/rust/`](../examples/rust): `orbit` and
 `sparkle`), and three samples are Rust apps with no markup at all, each starting from an empty
 `Document::new()`: an immediate-mode party and settings panel ([`im_demo.rs`](../examples/rust/im_demo.rs), with
-`sprig::im`), a quest board built once with the `ui!` macro ([`widgets_demo.rs`](../examples/rust/widgets_demo.rs),
-with `sprig::widgets`), which hands the page its own style sheet from Rust, and both on one page
+`ruin::im`), a quest board built once with the `ui!` macro ([`widgets_demo.rs`](../examples/rust/widgets_demo.rs),
+with `ruin::widgets`), which hands the page its own style sheet from Rust, and both on one page
 ([`menu_demo.rs`](../examples/rust/menu_demo.rs)): a game menu in widgets under an immediate-mode debug overlay that
 shows what each costs a frame and writes the menu's values. A server browser
 ([`servers_demo.rs`](../examples/rust/servers_demo.rs)) lists 250,000 servers in a `VirtualList` styled by its
@@ -116,46 +116,46 @@ every frame, so you can click, type and drag their windows there; the local serv
 address like `#effects.html/orbit.rs` opens a sample at one of its tabs.
 
 Tick **Compare with browser** to see the same markup as your browser draws it in a third pane, scrolled along
-with Sprig's. Font names Sprig draws with its built-in Inter (`sans-serif`, `system-ui`, `Segoe UI`, `Arial` and
+with Ruin's. Font names Ruin draws with its built-in Inter (`sans-serif`, `system-ui`, `Segoe UI`, `Arial` and
 the like) stand for Inter there too, so the two differ by what each engine does, not by which fonts you have.
 Tick **System fonts** to have both draw with the fonts installed on your machine instead.
 
-`sprig playground --export DIR` writes the same page as a static site that draws in the browser instead: put
-`sprig_web.js` and `sprig_web_bg.wasm` beside its `index.html`, built with
-`cargo build --release -p sprig-web --target wasm32-unknown-unknown` and then
-`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/sprig_web.wasm`. That's the
-[published playground](https://azazel-labs.github.io/Sprig/), which [`pages.yml`](../.github/workflows/pages.yml)
-builds and deploys on every push to main (with `sprig_host.js`, which the export writes beside `index.html`).
+`ruin playground --export DIR` writes the same page as a static site that draws in the browser instead: put
+`ruin_web.js` and `ruin_web_bg.wasm` beside its `index.html`, built with
+`cargo build --release -p ruin-web --target wasm32-unknown-unknown` and then
+`wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. That's the
+[published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
+builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
 `node scripts/web-parity.mjs` checks that build against the native one on your machine (it isn't run on CI): it
 builds and exports the site, draws every sample with it in headless Chrome, with WebGPU, and compares each with
-`sprig render --gpu` of the same page by the GPU parity test's measure, which finds what only the web build gets
+`ruin render --gpu` of the same page by the GPU parity test's measure, which finds what only the web build gets
 wrong, such as a canvas it can't copy or a font it lacks (name samples to check only those).
 `node scripts/web-gpu-memory.mjs` goes through a sequence of samples there (the HUD, the radar, the map, the
 molecule, then the HUD again) and counts the WebGPU textures and buffers the page made and hasn't destroyed: a
 browser frees one that's only dropped when its garbage collector runs, so a sample that holds more the second time
 fails (`--labels` lists what's held). The playground
-runs Sprig as a game or an app would: one page kept between frames and brought up to date with what changed,
+runs Ruin as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
-canvas (see below). Until its first frame the pane says how Sprig's start is going: the WebAssembly's
+canvas (see below). Until its first frame the pane says how Ruin's start is going: the WebAssembly's
 download, with its size, then compiling the shaders (or starting the CPU renderer, where there's no WebGPU
 adapter). The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
-is how often frames are presented. Add `?main-thread` to the address to run Sprig in the page instead, to
-compare. The status line shows layout and draw, Sprig's time on the CPU (draw records and submits the GPU's
+is how often frames are presented. Add `?main-thread` to the address to run Ruin in the page instead, to
+compare. The status line shows layout and draw, Ruin's time on the CPU (draw records and submits the GPU's
 work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass to
 the end of its last, by timestamp queries (Chrome rounds them to 0.1 ms), in the worker as in the page. It's
 read back without waiting, so it's a frame or a few behind. Where the browser has no timestamp queries it shows
 `gpu latency` instead: from submitting a frame to the GPU saying it's done, which takes in whatever waited ahead
 of it. The HUD sample's Performance panel shows the same GPU time. A host that draws with
-`sprig::gpu::Renderer` itself can time its frames the same way, with `Renderer::set_gpu_timing` and
+`ruin::gpu::Renderer` itself can time its frames the same way, with `Renderer::set_gpu_timing` and
 `Renderer::gpu_time` (or `Renderer::gpu_frame_time`, which also times each render pass: the frame's target,
 each layer target, each backdrop filter pass), on a device made with `wgpu::Features::TIMESTAMP_QUERY`. The **Gameplay in JavaScript**
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.
 
-The web playground has Sprig's inspector too, the one `sprig view` and `sprig record` open with Ctrl+Shift+W:
+The web playground has Ruin's inspector too, the one `ruin view` and `ruin record` open with Ctrl+Shift+W:
 press **Inspector** in the toolbar, or **Alt+Shift+W**, the web's key for it, anywhere on the page. Browsers on
 Windows and Linux keep Ctrl+Shift+W to close the window, so the page never sees it there; it works where the browser
-passes it on (macOS, and Full screen, where the playground asks for the W key with the Keyboard Lock API). Sprig
+passes it on (macOS, and Full screen, where the playground asks for the W key with the Keyboard Lock API). Ruin
 draws the panel itself, in a canvas over the drawing, in the worker or in the page and with WebGPU or the CPU: the
 outline, each element's box, attributes and computed style, the cascade, motion, events, frame captures and the
 page's problems. It opens picking: point at the page to select what's there, click to keep it, Escape stops
@@ -166,7 +166,7 @@ its tab at the line); a browser can't open your editor, so any other site is nam
 `check` is made for the edit loop:
 
 ```
-card.css:4:3: error[unknown-property]: `colr` isn't a property Sprig knows
+card.css:4:3: error[unknown-property]: `colr` isn't a property Ruin knows
   4 |   colr: #333;
     |   ^^^^
   help: did you mean `color`?
@@ -180,20 +180,20 @@ card.css:9:3: warning[planned-property]: `animation` is planned for M3 and ignor
 card.html: 1 error, 2 warnings
 ```
 
-Unknown properties, invalid values and malformed markup are errors. CSS that Sprig will support but hasn't built yet
+Unknown properties, invalid values and malformed markup are errors. CSS that Ruin will support but hasn't built yet
 is a warning naming its milestone; CSS it won't support is a warning saying what to use instead.
 
-### Sprig in a worker, with edits from the page
+### Ruin in a worker, with edits from the page
 
-In the web playground Sprig runs in a dedicated worker: style, layout, paint and the GPU's submissions all happen
+In the web playground Ruin runs in a dedicated worker: style, layout, paint and the GPU's submissions all happen
 off the browser's main thread, so gameplay or page script there only forwards input and submits edits. The page
 hands the worker its canvas (`transferControlToOffscreen`); the worker gets WebGPU from its own `navigator.gpu`,
 or draws the CPU renderer's pixels into the canvas's 2D context, and draws every display frame. The playground's
 Rust samples (the HUD, the immediate-mode and widgets apps) run inside the worker with their page, as their
-gameplay compiled into Sprig. Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, module workers
+gameplay compiled into Ruin. Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, module workers
 or `transferControlToOffscreen`), the same code runs in the page.
 
-The page talks to Sprig in messages, `sprig_web::protocol::Message`: the page to load, the pane's size, pointer
+The page talks to Ruin in messages, `ruin_web::protocol::Message`: the page to load, the pane's size, pointer
 (with pressure and tilt), wheel, key, text, input-method and gamepad input, the clipboard's text, settings, and
 edits. Each is one string: a tag, then its fields, each after U+001F; text escapes U+001B as U+001B `0` and U+001F
 as U+001B `1`. `Message::encode` and `Message::decode` write and read them from Rust. The edits are:
@@ -208,7 +208,7 @@ as U+001B `1`. `Message::encode` and `Message::decode` write and read them from 
 
 (␟ stands for U+001F.) The inspector has two more: `inspector␟1` opens it (`0` closes it), and `scroll␟x␟y`
 says how far the pane showing the page is scrolled, for the inspector's overlay. A target is `#id` or a handle,
-`@` and a number, which an insert answers with. With a `seq` other than 0, Sprig answers
+`@` and a number, which an insert answers with. With a `seq` other than 0, Ruin answers
 `{"edit":seq,"handle":"@…"}` (the handle is `null` but for an insert); a failed edit answers
 `{"edit":seq,"error":"…"}` whatever its `seq`. In the playground, a sample's `.js` tab runs on the page's thread
 with `ui` in reach; from `examples/gameplay.js`:
@@ -311,7 +311,7 @@ API once the answer comes.
   (`examples/blend.html` shows every mode). On an inline element (a `span` in a paragraph) it fades
   its text, decorations, line fragments, the inline elements in it and the boxes it holds, still or animated. What
   such an element can't use (a transform, a size, a filter, a clip path or mask, `isolation`, relative insets)
-  `sprig check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
+  `ruin check` reports; make it `display: inline-block` to give it a box. `filter` (blur, drop shadows, and the color functions, run
   together as one matrix) draws into a pass the size of the element, a blur in two more (a big blur, four pixels or more, in four, at
   a fraction of the size, animated or not). `backdrop-filter` runs the
   same functions over all that's under an element (frosted glass): the page, game canvases and the engine's frame.
@@ -379,11 +379,11 @@ API once the answer comes.
   (`Input::Text`, `Input::Compose`), the composition shown underlined in the field until it's committed;
   `Document::text_input` says where the field and its caret are, and which keyboard it wants, for a system
   keyboard or prompt to open with. Or set a user's keyboard to
-  `KeyboardMode::OnScreen` and Enter or a click on a field opens Sprig's on-screen keyboard for that user alone,
+  `KeyboardMode::OnScreen` and Enter or a click on a field opens Ruin's on-screen keyboard for that user alone,
   driven by their d-pad, with shift and a symbols page: what a console's own keyboard would pause everyone for.
   `inputmode`, `enterkeyhint`, `autocapitalize` and `autocorrect` choose its keys, its Enter key and its Shift
   ([keyboards a field asks for](#keyboards-a-field-asks-for)).
-  Carets, selections and keys are elements (`sprig-caret`, `sprig-selection`, `sprig-key`), so a page restyles
+  Carets, selections and keys are elements (`ruin-caret`, `ruin-selection`, `ruin-key`), so a page restyles
   them with CSS, and a caret moving repaints only itself. `examples/players.html` is a character select with a
   name field per player. A `<textarea>` is the same over several lines: its text wraps, Enter types a line break,
   Up and Down move a line, Home and End go to the line's ends, it scrolls to keep the caret in view, and a
@@ -395,7 +395,7 @@ API once the answer comes.
   the pointer pressed or dragged on it (a touch moving along it, not across), its arrow keys move it by its
   `step`, Page Up and Down by a tenth, Home and End to its ends. Each change is `KeyOutcome::Edited`;
   `Document::checked`, `set_checked`, `value`, `set_value` and `range` read and set them, from C too. `:checked`
-  matches, and the marks are elements (`sprig-check`, `sprig-track`, `sprig-fill`, `sprig-thumb`) a page
+  matches, and the marks are elements (`ruin-check`, `ruin-track`, `ruin-fill`, `ruin-thumb`) a page
   restyles.
 - **Drop-down lists:** `<select>` with `<option>`s (`value`, `label`, `selected`, `disabled`) and `<optgroup>`s.
   A click, Space or Enter opens its list (`:open`) under it, or over it when there's no room below, above
@@ -405,9 +405,9 @@ API once the answer comes.
   the prefix; each user has a separate one-second search. Open pickers highlight matches until committed.
   Each choice is `KeyOutcome::Edited`; `value`, `set_value`, `selected_option`,
   `select_option` and `is_open` read and set it, from C too. The chosen option matches `:checked`, and the box,
-  arrow and list are elements (`sprig-shown`, `sprig-arrow`, `sprig-picker`, `sprig-option`, `sprig-group`) a
+  arrow and list are elements (`ruin-shown`, `ruin-arrow`, `ruin-picker`, `ruin-option`, `ruin-group`) a
   page restyles. A `multiple` select, or one with a `size` over 1, is a list box: its options always shown,
-  `size` rows of them (4 by default) in a `sprig-list` that scrolls. A click chooses one; in a `multiple` one,
+  `size` rows of them (4 by default) in a `ruin-list` that scrolls. A click chooses one; in a `multiple` one,
   Ctrl and Shift clicks add, let go and choose a run, Shift and Ctrl with the arrow keys do the same, Space adds
   or lets go and Ctrl+A chooses all. `selected_options`, `option_selected` and `set_option_selected` read and
   set them, from C too. Mouse/pen range drags support Shift, Ctrl/Command and edge autoscroll, with per-user
@@ -471,10 +471,10 @@ API once the answer comes.
   and `time` expressions. It draws through the same vector paths as svg, between the page's own boxes and text, and
   each clock tick repaints just its commands. Each element plays on its own: `pause_lottie`, `play_lottie`,
   `seek_lottie`, `set_lottie_speed`, `play_lottie_segment` and `play_lottie_marker` (by the file's markers) on the
-  `Document`, `sprig_document_lottie_*` from C. Files are read to the
+  `Document`, `ruin_document_lottie_*` from C. Files are read to the
   [Lottie Animation Format 1.0.1](https://lottie.github.io/lottie-spec/1.0.1/) specification, its defaults included
   (round caps and joins, intersecting masks), with After Effects' extensions besides (text, effects, expressions,
-  the shape modifiers the spec leaves out). `sprig check` names what a file uses that isn't drawn: a key that's in
+  the shape modifiers the spec leaves out). `ruin check` names what a file uses that isn't drawn: a key that's in
   neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
   and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it, unless
@@ -497,7 +497,7 @@ API once the answer comes.
   draw nine-slice frames from URL images or procedural gradients: the source is cut into corners, sides and a middle, and the sides and middle are
   stretched, repeated, rounded or spaced. Spacing keeps at most nine image commands even for large repeat
   counts, with equal gaps before, between and after whole tiles; a region too small for one tile stays empty.
-  Engine textures can also be image sources: `Image::external` in Rust or `sprig_document_set_image_texture`
+  Engine textures can also be image sources: `Image::external` in Rust or `ruin_document_set_image_texture`
   in C associates an address with a host texture key. wgpu and Lumina sample it directly, including render
   targets updated each frame, with optional CPU reference pixels. See [the engine contract](engines.md#engine-textures-as-images).
   Lumina batches compatible adjacent engine/atlas images and unmasked layer composites, retaining immutable
@@ -537,13 +537,13 @@ API once the answer comes.
   container in `…`, and `line-clamp` (or `-webkit-line-clamp`) keeps a block's first lines, the last ending in
   `…` when more were cut. `text-fit` (`grow` or `shrink`, `consistent`, `per-line` or `per-line-all`, with an
   optional limit) scales broken lines to fill their width: a title as large as its box, a translated label just
-  small enough for its button. Sprig's own `text-fit: shrink box` wraps a paragraph again at the one size that
+  small enough for its button. Ruin's own `text-fit: shrink box` wraps a paragraph again at the one size that
   fits both its box's width and height.
   Big text, and text scaled up by a transform, is drawn from each glyph's multi-channel distance field (from 48
   device pixels up): one field per glyph serves every size, so headings stay sharp at any zoom without a mask per
   size. Smaller text keeps hinted, cached coverage masks.
   Inter (variable weight, upright and italic) is built in, so a page renders the same on every machine.
-  Turn on system fonts (`Document::set_system_fonts`, `--system-fonts` in the CLI) and Sprig finds families
+  Turn on system fonts (`Document::set_system_fonts`, `--system-fonts` in the CLI) and Ruin finds families
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen
   font lacks (CJK, Hangul, Devanagari, symbols) drawn from the platform's fallback fonts. Fonts the host adds
@@ -553,7 +553,7 @@ API once the answer comes.
   `@font-face` rules bring a page's own fonts, TrueType, OpenType or WOFF2 files by `url()` beside the page,
   with `font-weight` (a variable font's range too), `font-style` and `unicode-range`; `Document::open` reads
   them, and a host that keeps its files elsewhere hands them over with `load_fonts_with`, or `wanted_fonts`
-  and `load_font` (`sprig_document_load_font` in C). Text in a face still loading is drawn in the next font of
+  and `load_font` (`ruin_document_load_font` in C). Text in a face still loading is drawn in the next font of
   its `font-family`.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
@@ -597,29 +597,29 @@ API once the answer comes.
   Case-sensitive names keep their case; escaped punctuation stays part of its name.
   `!important` honors author, user and user-agent priority, including inline styles and custom properties.
   Hosts can supply user preferences with `Document::set_stylesheet_with_origin` or
-  `sprig_document_set_stylesheet_origin`; important user rules override application styling.
+  `ruin_document_set_stylesheet_origin`; important user rules override application styling.
 
 - **Directional focus:** draft CSS UI `nav-up`, `nav-right`, `nav-down` and `nav-left` route arrows/d-pad
   input to an element ID, including ordinary elements outside the Tab order. Self-routes hold focus; invalid
   targets fall back to geometric navigation. Routes stay within one document. See [input](input.md#directional-focus-routes-draft-css-ui)
   for control precedence, live reload, discrete animation and the remaining syntax limits.
 
-`sprig spec` lists all of it, with each planned feature's milestone.
+`ruin spec` lists all of it, with each planned feature's milestone.
 
 ## From Rust
 
-Sprig is one crate, `sprig-ui`, used as `sprig`:
+Ruin is one crate, `ruin-ui`, used as `ruin`:
 
 ```toml
 [dependencies]
-sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig" } # the document and the CPU renderer
-# sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["wgpu"] }   # and the GPU renderer, on wgpu
-# sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["window"] } # and a live-reloading window
-# sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["im"] }     # and immediate mode
-# sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["bind"] }   # and data binding
-# sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["components"] } # and the default components and theme
-# sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["widgets"] }   # and retained widgets, with the ui! macro
-# sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["reflector"] } # and the inspector
+ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin" } # the document and the CPU renderer
+# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["wgpu"] }   # and the GPU renderer, on wgpu
+# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["window"] } # and a live-reloading window
+# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["im"] }     # and immediate mode
+# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["bind"] }   # and data binding
+# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["components"] } # and the default components and theme
+# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["widgets"] }   # and retained widgets, with the ui! macro
+# ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["reflector"] } # and the inspector
 ```
 
 With no features it compiles no GPU or windowing code, for an engine that draws with a renderer of its own: it reads
@@ -627,12 +627,12 @@ the display list (a short list of drawing commands, patched in place, with the r
 frame's `FrameDelta` on its render thread.
 
 Its default feature `threads` splits big batches of work in an update (thousands of texts changing at once)
-across rayon's global pool. An engine with a job system of its own implements `sprig::Jobs` over it (one method:
+across rayon's global pool. An engine with a job system of its own implements `ruin::Jobs` over it (one method:
 run a batch and return when it's done) and gives it to the document with `doc.set_jobs(Pool::new(jobs))`;
 `Pool::serial()` keeps an update on its thread. `default-features = false` leaves rayon out.
-C hosts select the same scheduling choices with `sprig_jobs_new`, `sprig_jobs_serial` and
-`sprig_document_set_jobs`; see [the worker-pool guide](jobs.md) and [the C example](../examples/c/jobs.c).
-For a separate render thread, C hosts record owned `SprigFrame` packets and apply them to a render-owned core;
+C hosts select the same scheduling choices with `ruin_jobs_new`, `ruin_jobs_serial` and
+`ruin_document_set_jobs`; see [the worker-pool guide](jobs.md) and [the C example](../examples/c/jobs.c).
+For a separate render thread, C hosts record owned `RuinFrame` packets and apply them to a render-owned core;
 [the frame-handoff guide](frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
 The other default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
@@ -640,7 +640,7 @@ arboard. Without it the window keeps a clipboard of its own, and either way `win
 any `Clipboard`, wrapped in a `window::SharedClipboard`.
 
 ```rust
-use sprig::{Document, Viewport};
+use ruin::{Document, Viewport};
 
 let mut doc = Document::open("examples/dashboard.html")?;
 for d in doc.diagnostics() {
@@ -668,7 +668,7 @@ let damage = doc.update(viewport); // Damage::Paint: the scroll container's one 
 ```
 
 For repeated class changes, `doc.class("selected")` registers a document-scoped `ClassId`;
-`set_class_id` and `has_class_id` use it directly. The C API exposes the same operations through `SprigClass`.
+`set_class_id` and `has_class_id` use it directly. The C API exposes the same operations through `RuinClass`.
 See [registered classes](classes.md) for lifetime rules and examples.
 
 Elements are added, moved and removed between updates too. Each edit checks its nodes and says why it was
@@ -697,7 +697,7 @@ new item at the top binds one row.
 ```rust
 // <div id="log" style="height: 400px; overflow-y: scroll"><div class="row"><b>time</b> <span>message</span></div></div>
 let log = doc.element_by_id("log").unwrap();
-let mut list = sprig::VirtualList::new(&mut doc, log, entries.len())?; // after a first update
+let mut list = ruin::VirtualList::new(&mut doc, log, entries.len())?; // after a first update
 // Each frame, before update: bind the rows that show a different item.
 list.sync(&mut doc, |doc, row, i| {
     doc.set_text(row.texts[0], &entries[i].time);
@@ -758,14 +758,14 @@ field a user is typing into) or `doc.input_hints_of(field)` gives them as a `Tex
 | `<textarea>` | `multiline: true` |
 | `type="password"` | `secret: true` |
 
-A value Sprig doesn't know is a warning in the page's problems, from markup or from `set_attr` (`inputmode="number"`
+A value Ruin doesn't know is a warning in the page's problems, from markup or from `set_attr` (`inputmode="number"`
 says to use `type="number"`), and so is a hint on an element nothing reads it from; the field then takes its
 keyboard from its `type`. Without markup, `doc.set_input_hints(field, hints)` writes the attributes;
-`Ui::input_hints(hints)` before a `text_field` or `search` does it in `sprig-im` and `sprig-widgets`, and C has
-`sprig_document_input_hints`, `sprig_document_input_hints_of`, `sprig_document_set_input_hints` and
-`sprig_ui_input_hints`.
+`Ui::input_hints(hints)` before a `text_field` or `search` does it in `ruin-im` and `ruin-widgets`, and C has
+`ruin_document_input_hints`, `ruin_document_input_hints_of`, `ruin_document_set_input_hints` and
+`ruin_ui_input_hints`.
 
-**Sprig's on-screen keyboard** lays itself out for the mode, and its `sprig-keyboard` carries `data-mode` (the
+**Ruin's on-screen keyboard** lays itself out for the mode, and its `ruin-keyboard` carries `data-mode` (the
 mode's name) for CSS:
 
 | Mode | Keys |
@@ -779,7 +779,7 @@ mode's name) for CSS:
 | `tel` | a phone pad: digits, `*`, `#`, `+` |
 | `none` | no keyboard opens; Enter on the field acts as on a real keyboard |
 
-Keys are `sprig-key` elements with `data-key` (`a`, `1`, `shift`, `symbols`, `space`, `backspace`, `enter`,
+Keys are `ruin-key` elements with `data-key` (`a`, `1`, `shift`, `symbols`, `space`, `backspace`, `enter`,
 `.com`...); Shift is `.on` once and `.locked` for `characters`. The Enter key's `data-enter` and label follow
 `enterkeyhint`: Done by default (Search in a search field), Enter, Go, Next, Prev, Search or Send. Next and
 Previous move the focus as Tab and Shift+Tab do, and the keyboard opens again by the next field; Go, Search, Send
@@ -816,18 +816,18 @@ on a pad), Xbox's `Password` scope and Steam's `k_EGamepadTextInputModePassword`
 ### Showing web pages (experimental)
 
 **Experimental:** the browser is behind the `browser` feature (`web` turns it on too), and what it shows and its
-API may change in any release; from C, build sprig-capi with `--features browser` and define
-`SPRIG_FEATURE_BROWSER` before including sprig.h.
+API may change in any release; from C, build ruin-capi with `--features browser` and define
+`RUIN_FEATURE_BROWSER` before including ruin.h.
 
-`sprig::components::browser::Browser` shows pages written for browsers: it reads a page and the style sheets and
+`ruin::components::browser::Browser` shows pages written for browsers: it reads a page and the style sheets and
 images it links to through a `Fetch` the host gives it (`Files` reads this machine's files; `Web`, with feature
 `web`, reads `http:` and `https:` pages too, following redirects), follows the links that are clicked, and keeps a history to go back and forward
-through. What Sprig can't show it leaves out and goes on drawing, and `Browser::diagnostics` lists every such
+through. What Ruin can't show it leaves out and goes on drawing, and `Browser::diagnostics` lists every such
 thing for the developer. It runs no scripts: a page shows what its markup and style sheets say, as a browser
 with scripts turned off shows it, and a host with an engine of its own plugs it in with `Browser::set_scripting`.
 
 ```rust
-use sprig::components::browser::{Browser, Navigation};
+use ruin::components::browser::{Browser, Navigation};
 
 let mut browser = Browser::files();
 browser.navigate("file:///D:/site/index.html")?;
@@ -851,15 +851,15 @@ while let Some(request) = browser.next_request() {
 // Each frame, poll() takes the answers that came in and shows what they make.
 ```
 
-From C, C++ or an engine's plugin it works the same way: `sprig_browser_new`, `sprig_browser_next_request`, then
-`sprig_browser_respond` (or `sprig_responder_respond` from any thread), and `sprig_browser_poll` each frame.
-`sprig_browser_document` is the page, a `SprigDocument` that updates and draws as any does and keeps its pointer
-whichever page is shown. Fonts given with `sprig_browser_add_font` (`Browser::add_font`) are every page's, and the
+From C, C++ or an engine's plugin it works the same way: `ruin_browser_new`, `ruin_browser_next_request`, then
+`ruin_browser_respond` (or `ruin_responder_respond` from any thread), and `ruin_browser_poll` each frame.
+`ruin_browser_document` is the page, a `RuinDocument` that updates and draws as any does and keeps its pointer
+whichever page is shown. Fonts given with `ruin_browser_add_font` (`Browser::add_font`) are every page's, and the
 host's media and job settings carry from page to page.
 
 The page is a `Document` of its own, so its style sheets can't restyle the host's UI. Draw it in a `canvas` of
 the host's page (`browser::BROWSER`) with `Renderer::render_with`. Tables, frames and video get stand-ins of
-about the right size until Sprig lays them out or plays them.
+about the right size until Ruin lays them out or plays them.
 
 ### 3D views
 
@@ -869,7 +869,7 @@ transforms and fades the box as any other; the shapes are projected onto it exac
 CPU and the GPU alike. `examples/radar.html` with `examples/rust/radar_demo.rs` is one (the playground's Radar).
 
 ```rust
-use sprig::view3d::{Camera, Color, Px, Stroke, World};
+use ruin::view3d::{Camera, Color, Px, Stroke, World};
 
 let radar = doc.element_by_id("radar").unwrap();
 // Looking at the origin from 30° round and 40° up, 80 units away, y up.
@@ -950,8 +950,8 @@ placed by its own `Transform` (a move, a turn and a scale) inside its group's, w
 by. How it looks is its properties, named and written as CSS writes them:
 
 ```rust
-use sprig::view3d::scene::{Shape, Style, Transform};
-use sprig::view3d::{Px, World};
+use ruin::view3d::scene::{Shape, Style, Transform};
+use ruin::view3d::{Px, World};
 
 let scene = doc.scene3d_mut(stage).unwrap();
 let planet = scene.add(Shape::sphere([0.0; 3], World(2.5)));
@@ -974,7 +974,7 @@ there. `hover:fill = ..` and `active:fill = ..` (any property) set what a node l
 on a node in it, and while it's pressed:
 
 ```rust
-use sprig::widgets::scene;
+use ruin::widgets::scene;
 
 scene! { doc.scene3d_mut(stage).unwrap();
     planet @ sphere([0.0; 3], World(2.5), fill = "var(--planet)")
@@ -1003,9 +1003,9 @@ white stroke). `opacity` multiplies down the tree. Layers for style rules and an
 A view with a scene sends its pointer events to the node under the pointer, as `EventKind::Scene { node, event }`
 events whose element is the view, after the page's own: `SceneEvent::Press`, `Drag` and `Release` (a drag and the
 release go to the node the press was on), `Click` (a press let go without moving more than 4 pixels), `ContextMenu`
-and `Wheel`. A node `pointer-events: none` leaves out isn't hit. From C they're `SPRIG_EVENT_SCENE`, with
-`scene_node` and `scene_event` (`SPRIG_SCENE_PRESS` and the rest); `sprig_scene_set_property` takes the layer
-(`SPRIG_SCENE_HOVER`, `SPRIG_SCENE_ACTIVE`) and `sprig_scene_states` says what a node is in.
+and `Wheel`. A node `pointer-events: none` leaves out isn't hit. From C they're `RUIN_EVENT_SCENE`, with
+`scene_node` and `scene_event` (`RUIN_SCENE_PRESS` and the rest); `ruin_scene_set_property` takes the layer
+(`RUIN_SCENE_HOVER`, `RUIN_SCENE_ACTIVE`) and `ruin_scene_states` says what a node is in.
 
 With `Ui`, handlers go on nodes as they go on elements, and an event goes up the node's groups to them before it
 goes up the page from the view: `ui.on_scene_click(view, node, ..)`, `on_scene_event(view, node, On::Press, ..)`,
@@ -1032,9 +1032,9 @@ picked by their `SceneEvent::Click`.
 
 ### Immediate mode
 
-<img alt="Two windows drawn by sprig-im: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
+<img alt="Two windows drawn by ruin-im: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
 
-With the `im` feature, `sprig::im` builds a page from Rust code every frame, as Dear ImGui does: no widget tree
+With the `im` feature, `ruin::im` builds a page from Rust code every frame, as Dear ImGui does: no widget tree
 to keep in step, and the widgets are styled elements. A frame that builds the same UI changes nothing (the update
 is `Damage::None`), a label that changes is a text edit, a slider moving or a window dragged is repainted without
 layout, and widgets that come and go are spliced in from templates.
@@ -1043,8 +1043,8 @@ No markup is needed: `Context::new` makes the UI the whole page, in an empty doc
 in an element of a page of your own instead).
 
 ```rust
-let mut doc = sprig::Document::new();
-let mut im = sprig::im::Context::new(&mut doc);
+let mut doc = ruin::Document::new();
+let mut im = ruin::im::Context::new(&mut doc);
 // Each frame, after passing input to doc.input:
 im.frame(&mut doc, |ui| {
     ui.window("Settings", |ui| {
@@ -1063,26 +1063,26 @@ let damage = doc.update(viewport);
 
 Widgets are matched to last frame's by id, from their label (`"Save##2"` shows "Save"), or by count for text and
 the others without one; `ui.scope(key, ..)` keys a list's rows by item. Two widgets with one id are reported, with
-the line that built the second (`im.problems()`). Every widget is one of Sprig's components (`sprig::components`,
-feature `components`), a plain element with an `sp-` class, and their default theme is plain CSS: restyle it from
-the page (`#ui .sp-button { .. }`, `--sp-accent`), or put classes of your own on the next widget with
-`ui.class("danger")`. Markup written by hand with the same classes (`<button class="sp-button">`) looks the same,
+the line that built the second (`im.problems()`). Every widget is one of Ruin's components (`ruin::components`,
+feature `components`), a plain element with an `ru-` class, and their default theme is plain CSS: restyle it from
+the page (`#ui .ru-button { .. }`, `--ru-accent`), or put classes of your own on the next widget with
+`ui.class("danger")`. Markup written by hand with the same classes (`<button class="ru-button">`) looks the same,
 and `components::Kit` puts copies of any component into a page and finds its parts.
 
-For editors and tools, `sprig::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
+For editors and tools, `ruin::im` also has drag fields (`drag`, `drag_int`, and `vec2`/`vec3`/`vec4` with colored
 axes; drag to scrub, click to type), [numeric spin boxes](spin.md) (`spin`, shared with retained widgets
-and C's `sprig_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
+and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a menu bar with menus,
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
-tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `sprig_ui_dock` keeps that line in a `SprigString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
+tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
 property grids (`props`, `prop`, `prop_group`, and `inspect` for any value that implements `Inspect`), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
-and which build only the rows in view (`table`). The retained widgets (`sprig::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their
+and which build only the rows in view (`table`). The retained widgets (`ruin::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their
 tables on `VirtualList`. Multiline text uses `ui.input_text_multiline("Notes", &mut notes)` in immediate mode
 or `ui.textarea(doc, parent, "Notes", &notes)` with a retained `Var<String>` (also `textarea("Notes", notes)` in
-`ui!`). C has `sprig_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
-selection and IME behavior, with Enter inserting a line break. Size them with `.sp-textarea` CSS.
+`ui!`). C has `ruin_ui_input_text_multiline`; markup uses `<textarea>`. These share the core's editing,
+selection and IME behavior, with Enter inserting a line break. Size them with `.ru-textarea` CSS.
 Menus in both Rust front ends and the C immediate API support arrows, Home/End, Enter, nested Escape and
 Tab exit and per-user Unicode label type-ahead. Context Menu and Shift+F10 open context menus from focus. [Menu input](menus.md) describes the controls and remaining gaps.
 Menus, pickers and tooltips stay in view at the screen's edges: one with no room on its side of what it opens from
@@ -1091,8 +1091,8 @@ its header lines up with the header's far edge instead, so a context menu at the
 the pointer. Where both sides have room, it opens away from the other popups open, so a submenu doesn't cover its
 menu. `components::place_popup(doc, popup, anchor, side, gap, avoid)` places a popup of your own the same way.
 `components::set_flavor` restyles every control at once: `Editor` (dark and dense),
-`EditorLight`, `App` (light and roomy), `AppDark`, `Hud` (for game overlays) and `Base`. `sprig view editor.rs` opens
-an editor built this way, `sprig view gallery.rs` shows every control, and `sprig view table.rs` a table of
+`EditorLight`, `App` (light and roomy), `AppDark`, `Hud` (for game overlays) and `Base`. `ruin view editor.rs` opens
+an editor built this way, `ruin view gallery.rs` shows every control, and `ruin view table.rs` a table of
 100,000 rows.
 
 #### Docking options
@@ -1124,12 +1124,12 @@ floating) and Auto-hide (Pin when hidden). Items the panel's options rule out ar
 do are disabled. The closes act on the tab's stack and skip panels that can't close, which keep their tabs.
 `hide_tab_action` leaves a built-in item out, `set_tab_menu(false)` turns the menus off, and the app adds items of
 its own: `DockApp::tab_menu` in immediate mode (`ui.dock_with`), `DockHooks::tab_menu` in retained widgets
-(`ui.dock_with`), and C's `SprigDockOptions::tab_menu`. The same hooks' `may_close` vetoes a close the user asks
+(`ui.dock_with`), and C's `RuinDockOptions::tab_menu`. The same hooks' `may_close` vetoes a close the user asks
 for (to confirm unsaved work, say). From code, `close`, `close_others`, `close_left`, `close_right` and
 `close_all` return the panels they closed, and `close_with` takes a veto.
 
 ```rust
-use sprig::im::{DockLayout, PanelOptions};
+use ruin::im::{DockLayout, PanelOptions};
 
 let mut layout: DockLayout = "h0.2(#tools[Hierarchy],#docs[main.rs|lib.rs])".parse()?;
 layout.set_defaults(PanelOptions::new().group("tools").auto_hide(true));
@@ -1138,8 +1138,8 @@ for doc in ["main.rs", "lib.rs"] {
 }
 ```
 
-C sets the same with `sprig_ui_dock_with` and a `SprigDockOptions`: SPRIG_DOCK_* flags for the defaults and each
-panel, groups separated by `|`, `locked`, `no_tab_menu`, SPRIG_DOCK_ACTION_* bits in `hidden_actions`, and the
+C sets the same with `ruin_ui_dock_with` and a `RuinDockOptions`: RUIN_DOCK_* flags for the defaults and each
+panel, groups separated by `|`, `locked`, `no_tab_menu`, RUIN_DOCK_ACTION_* bits in `hidden_actions`, and the
 `tab_menu` and `may_close` callbacks.
 
 Data binding (feature `bind`) keeps any page's text, classes and attributes in step with values in Rust, markup
@@ -1147,7 +1147,7 @@ written by hand included. A binding runs again only when a value it read changes
 written runs nothing:
 
 ```rust
-use sprig::bind::{Bindings, bind};
+use ruin::bind::{Bindings, bind};
 
 let mut binds = Bindings::new();
 let score = binds.var(0u32);
@@ -1175,7 +1175,7 @@ Markup can say what it binds itself: a `Model` names values, lists and a transla
 ```
 
 ```rust
-use sprig::bind::{Bindings, Model};
+use ruin::bind::{Bindings, Model};
 
 let model = Model::new(&binds);
 model.value("name", &name).value("score", &score).list("tasks", &tasks);
@@ -1185,7 +1185,7 @@ model.locale_changed(); // when the language changes: translated text runs again
 ```
 
 Translations receive typed named arguments and optional message attributes (`t_attr`). Empty results remain empty,
-and formatted text is never interpolated again. C hosts use `SprigModel` and `SprigTranslate` for the same reactive
+and formatted text is never interpolated again. C hosts use `RuinModel` and `RuinTranslate` for the same reactive
 markup. For Fluent integration and the remaining internationalization gaps, see
 [localization](localization.md).
 
@@ -1195,9 +1195,9 @@ structure follow `Var`s through data binding, events bubble up the tree until a 
 `<input>`) caught at compile time:
 
 ```rust
-use sprig::widgets::{Ui, ui};
+use ruin::widgets::{Ui, ui};
 
-let mut doc = sprig::Document::new();
+let mut doc = ruin::Document::new();
 let mut ui = Ui::new(&mut doc); // the whole page; or Ui::mount on an element of your own
 let app = ui.root();
 let (volume, muted, players) = (ui.var(0.5), ui.var(false), ui.var(vec![]));
@@ -1223,7 +1223,7 @@ handlers for more than activation, and declarations of their style, checked as t
 sheet:
 
 ```rust
-use sprig::widgets::{Ui, percent, ui};
+use ruin::widgets::{Ui, percent, ui};
 
 fn card(ui: &mut Ui, doc: &mut Document, parent: NodeId, title: &str) -> NodeId {
     let title = title.to_owned();
@@ -1244,14 +1244,14 @@ ui! { &mut ui, &mut doc, app; [hp, over] use [card]
 }
 ```
 
-An app's own styles can live in Rust too: `sprig::css!` (with `im`, `widgets` or `components`) is a sheet
-written as CSS, with Rust comments, checked as it compiles. A property Sprig doesn't know, a value it can't read
-or a selector it refuses is a compile error on the token it starts at, with the fix when Sprig knows one:
+An app's own styles can live in Rust too: `ruin::css!` (with `im`, `widgets` or `components`) is a sheet
+written as CSS, with Rust comments, checked as it compiles. A property Ruin doesn't know, a value it can't read
+or a selector it refuses is a compile error on the token it starts at, with the fix when Ruin knows one:
 
 ```rust
-doc.set_stylesheet("app.css", sprig::css! {
+doc.set_stylesheet("app.css", ruin::css! {
     // The theme's widgets take their accent from this.
-    body.sp-root { --sp-accent: #ff8a3d }
+    body.ru-root { --ru-accent: #ff8a3d }
     .quest { display: flex; gap: 10px; padding: 0.5 em }  // `0.5 em`: Rust can't read `0.5em`
     .quest:hover { background: rgba(255, 255, 255, 0.08); transition: background-color 0.3s }
 });
@@ -1262,7 +1262,7 @@ location, box, attributes and computed style, `problems` its diagnostics. `Refle
 widgets in a separate document; they never enter the inspected page's tree:
 
 ```rust
-let mut reflector = sprig::reflector::Reflector::mount(&mut panel, panel_root)?;
+let mut reflector = ruin::reflector::Reflector::mount(&mut panel, panel_root)?;
 reflector.observe_events(&mut page);    // optional bounded history, independent of the application log
 reflector.update(&mut panel);           // the panel's input
 reflector.inspect(&page);               // after the page's update: its outline, the picked element, its problems
@@ -1271,7 +1271,7 @@ if reflector.picking() && clicked { reflector.pick(&page, x, y); } // a click ke
 if let Some(rect) = reflector.highlight(&page) { /* outline it over the page */ }
 ```
 
-Effects (`sprig::fx`) are vector shapes drawn by the thousand: lines, polylines with round joins and widths
+Effects (`ruin::fx`) are vector shapes drawn by the thousand: lines, polylines with round joins and widths
 that taper, discs, rings, arcs, pies and rounded rectangles, each one GPU instance whose shader works out its
 coverage, with dashes, gradients, glow, additive light and lines thinner than a pixel that fade instead of
 breaking up. An app registers an effect under a name, and a page names it in CSS: `effect: <name>` draws it
@@ -1280,7 +1280,7 @@ properties, `--<name>-<input>`, so they cascade, a class, `:hover` or an inline 
 they transition, typed by the effect's params (numbers and lengths ease, colors mix):
 
 ```rust
-doc.register_effect("lightning", sprig::fx::lightning::Lightning::default()); // or your own `impl Effect`
+doc.register_effect("lightning", ruin::fx::lightning::Lightning::default()); // or your own `impl Effect`
 ```
 
 ```css
@@ -1296,20 +1296,20 @@ the time, a seed of its own and its inputs, so every renderer draws the same fra
 frame, as a game builds its particles, and draw them into a `canvas` of the page (or anywhere in your own pass):
 
 ```rust
-let mut fx = sprig::fx::Fx::new();
+let mut fx = ruin::fx::Fx::new();
 fx.polyline(&points, false, &Stroke::new(3.0, color).glow(8.0, 0.8).add());
-sprig::fx::lightning::crackle(&mut fx, &button_shape, time, seed, &Crackle::default());
+ruin::fx::lightning::crackle(&mut fx, &button_shape, time, seed, &Crackle::default());
 effects.prepare(&device, &queue, &fx, draw.target_size, Placement { offset: [-draw.origin.0, -draw.origin.1], scale: 1.0 });
 effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's capture_with / render_with callback
 ```
 
-`sprig_fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
--p sprig-fx --features wgpu --example lightning` writes a few frames of lightning around a button.
+`ruin_fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
+-p ruin-fx --features wgpu --example lightning` writes a few frames of lightning around a button.
 
 On the GPU, with your own wgpu device and a non-sRGB target:
 
 ```rust
-let mut renderer = sprig::gpu::Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm);
+let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Bgra8Unorm);
 renderer.prepare(&device, &queue, &frame.display_list.scaled(2.0), doc.engine_mut()); // when the page changed
 list.patch_scaled(&frame.display_list, &ranges, 2.0); // after Damage::Paint: only those commands, scaled
 renderer.patch(&device, &queue, &list, &ranges, engine); // then only their instances
@@ -1319,7 +1319,7 @@ renderer.set_view((width, height), (0.0, scroll_y)); // a resize or scroll: one 
 renderer.render(&mut encoder, &target_view); // every frame you present; it records the uploads first
 ```
 
-A `<canvas>` is where your engine draws: a game view, a forward-rendered model, video. Sprig draws what's under
+A `<canvas>` is where your engine draws: a game view, a forward-rendered model, video. Ruin draws what's under
 it, calls you to record your own passes (your pipelines, your depth buffer) into its box, then draws what's over
 it, such as a HUD:
 
@@ -1334,11 +1334,11 @@ renderer.render_with(&mut encoder, &target_view, |draw, encoder| {
 ```
 
 A rectangular canvas is drawn straight into the target; a rounded one, or one inside a rounded clip or an
-element's `opacity`, is drawn into a texture that Sprig composites with antialiased corners. See
-[`engine_canvas.rs`](../crates/sprig-wgpu/examples/engine_canvas.rs), and the game HUD sample, whose world (sky,
+element's `opacity`, is drawn into a texture that Ruin composites with antialiased corners. See
+[`engine_canvas.rs`](../crates/ruin-wgpu/examples/engine_canvas.rs), and the game HUD sample, whose world (sky,
 stars, floor, the boss, embers) is one full-screen pass of the game's own shader in a canvas under the HUD
 ([`hud_world.rs`](../examples/rust/hud_world.rs), with the same pixels drawn on the CPU where there's no GPU). A
-`sprig::window` draws the canvases given in `Options::canvases`.
+`ruin::window` draws the canvases given in `Options::canvases`.
 
 The host chooses which thread owns the `Document` (parsing, input, style, layout and paint). It can share the game
 thread, use a dedicated UI thread, or run as an exclusively scheduled task. Rendering can share its thread or
@@ -1369,20 +1369,20 @@ spare.send(delta)?;
 
 `Document`, `DisplayList`, `Renderer` and the CPU renderer are all `Send`, and a renderer takes its glyph outlines
 from anything that is a `GlyphSource`: the document's `TextEngine` on one thread, a `Glyphs` of its own on another.
-`sprig::window` (behind `sprig view`) is this pipeline, working: the window's thread passes input to the page's
+`ruin::window` (behind `ruin view`) is this pipeline, working: the window's thread passes input to the page's
 thread, which sends a delta each frame, empty when nothing changed. Deltas come back
 only after a present, so the page records frames as fast as the display shows them and no faster.
 
-An engine with a renderer of its own (a console's, Unreal's, a custom one on Vulkan or D3D12) draws Sprig with
-`sprig::render`, the core under the wgpu renderer, with no GPU API attached. A `RenderCore` turns display lists
+An engine with a renderer of its own (a console's, Unreal's, a custom one on Vulkan or D3D12) draws Ruin with
+`ruin::render`, the core under the wgpu renderer, with no GPU API attached. A `RenderCore` turns display lists
 into draw data and patches it as they change; a backend owns nine buffers, an atlas texture, an image atlas texture
 and a texture per layer, and after each call copies what the core lists, then replays its passes with one pipeline:
 
 ```rust
-let mut core = sprig::render::RenderCore::new(max_texture_size);
+let mut core = ruin::render::RenderCore::new(max_texture_size);
 core.set_atlas_budget(8 << 20); // glyph masks (and busy paths'): 16 MiB by default, least recently used pages go past it
 core.prepare(&list, &mut glyphs); // or core.patch(&list, ranges, &mut glyphs)
-for b in sprig::render::Buffer::ALL {
+for b in ruin::render::Buffer::ALL {
     my_gpu.ensure_buffer(b, core.capacity(b)); // a buffer that grows is written whole after
 }
 my_gpu.ensure_atlas(core.atlas_size()); // R8, square
@@ -1397,7 +1397,7 @@ for (i, pass) in core.passes().iter().enumerate().rev() {
 }
 ```
 
-The shader is `sprig::render::SHADER`, in WGSL (naga or Tint translate it for other APIs), and the crate docs list
+The shader is `ruin::render::SHADER`, in WGSL (naga or Tint translate it for other APIs), and the crate docs list
 its bindings.
 
 To see what a frame asks of the GPU without a GPU profiler, count it: `core.frame_stats()` (or
@@ -1405,126 +1405,126 @@ To see what a frame asks of the GPU without a GPU profiler, count it: `core.fram
 and the fragments each kind of instance shades, its quad as the vertex stage places it, clipped to its pass. It
 also sums the fragment shader's loops (clip records tested, gradient stops read, blur taps) over the fragments
 that run them, and prints as a table. `core.overdraw()` counts the fragments each pixel of the frame shades, in all
-passes, and `heat_map()` colors them. `sprig render page.html --overdraw` writes that heat map instead of the page
+passes, and `heat_map()` colors them. `ruin render page.html --overdraw` writes that heat map instead of the page
 and prints the counts:
 
 ```
-sprig render hud.rs --size 1585x854 --overdraw -o hud-overdraw.png
+ruin render hud.rs --size 1585x854 --overdraw -o hud-overdraw.png
 ```
 
-To see why a frame costs what it does, capture it: `sprig::render::capture::FrameCapture::next_frame(&mut doc,
+To see why a frame costs what it does, capture it: `ruin::render::capture::FrameCapture::next_frame(&mut doc,
 viewport, scale)` keeps the frame by value (its list, the elements it draws for, what the update did and why, every
 draw in order with its clips and cost), draws it again on the CPU up to any draw, lists what shaded a pixel, and
-finds what to change (`capture.findings()`). `sprig capture` prints the same for a page or a saved capture, and the
+finds what to change (`capture.findings()`). `ruin capture` prints the same for a page or a saved capture, and the
 inspector's **Frame** section shows it; see [inspection](inspector.md#why-a-frame-cost-what-it-did).
 
 ```
-sprig capture hud.rs --size 1585x854 -o hud.sprigcap
-sprig capture hud.sprigcap --pixel 400 300 --draw 12 --png draw12.png
+ruin capture hud.rs --size 1585x854 -o hud.ruincap
+ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
 ```
 
 The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
 
-Under `sprig-ui`, Sprig is a workspace of crates, one per stage. They're published so it can depend on them; depend
-on `sprig-ui`, which re-exports each as a module (`sprig::style`, `sprig::paint`, `sprig::gpu`, ...).
+Under `ruin-ui`, Ruin is a workspace of crates, one per stage. They're published so it can depend on them; depend
+on `ruin-ui`, which re-exports each as a module (`ruin::style`, `ruin::paint`, `ruin::gpu`, ...).
 
 | Crate | |
 |---|---|
-| `sprig-ui` | Sprig: the one crate to depend on, as `sprig` |
-| `sprig-dom` | The node arena, the markup parser, diagnostics |
-| `sprig-style` | CSS tokens, values, selectors, sheets and the cascade |
-| `sprig-jobs` | Work split across threads: rayon by default, or your engine's job system |
-| `sprig-text` | Fonts, shaping and paragraph layout through Glyphux |
-| `sprig-flow` | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
-| `sprig-layout` | Styles and text into boxes, laid out by `sprig-flow` |
-| `sprig-image` | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
-| `sprig-paint` | The display list and the CPU reference renderer |
-| `sprig-render` | The GPU renderer's core: draw data and one shader, for any GPU API |
-| `sprig-wgpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `sprig-render` |
-| `sprig-document` | `Document` and `Frame`: the whole pipeline |
-| `sprig-im` | Immediate mode: the page built from Rust code every frame (`sprig::im`, feature `im`) |
-| `sprig-bind` | Data binding: text, classes and attributes that follow values in Rust (`sprig::bind`, feature `bind`) |
-| `sprig-components` | The markup and default theme of buttons, sliders, windows and the rest (`sprig::components`, feature `components`) |
-| `sprig-widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro (`sprig::widgets`, feature `widgets`) |
-| `sprig-widgets-macros` | The `ui!` and `css!` macros, used through `sprig-widgets` and `sprig` |
-| `sprig-reflector` | The inspector: a page's outline, element details and problems, as data and as a panel (`sprig::reflector`, feature `reflector`) |
-| `sprig-fx` | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS (`sprig::fx`) |
-| `sprig-host` | A window for a page: GPU or native CPU rendering, reloaded live |
-| `sprig-screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `sprig-host` and the C API |
-| `sprig-cli` | The `sprig` command |
-| `sprig-web` | The playground's renderer for the browser, a WASI command (not published) |
-| `sprig-capi` | Sprig's C API: documents, input and the render core behind a C ABI, with the generated `include/sprig.h` |
+| `ruin-ui` | Ruin: the one crate to depend on, as `ruin` |
+| `ruin-dom` | The node arena, the markup parser, diagnostics |
+| `ruin-style` | CSS tokens, values, selectors, sheets and the cascade |
+| `ruin-jobs` | Work split across threads: rayon by default, or your engine's job system |
+| `ruin-text` | Fonts, shaping and paragraph layout through Glyphux |
+| `ruin-flow` | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
+| `ruin-layout` | Styles and text into boxes, laid out by `ruin-flow` |
+| `ruin-image` | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
+| `ruin-paint` | The display list and the CPU reference renderer |
+| `ruin-render` | The GPU renderer's core: draw data and one shader, for any GPU API |
+| `ruin-wgpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin-render` |
+| `ruin-document` | `Document` and `Frame`: the whole pipeline |
+| `ruin-im` | Immediate mode: the page built from Rust code every frame (`ruin::im`, feature `im`) |
+| `ruin-bind` | Data binding: text, classes and attributes that follow values in Rust (`ruin::bind`, feature `bind`) |
+| `ruin-components` | The markup and default theme of buttons, sliders, windows and the rest (`ruin::components`, feature `components`) |
+| `ruin-widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro (`ruin::widgets`, feature `widgets`) |
+| `ruin-widgets-macros` | The `ui!` and `css!` macros, used through `ruin-widgets` and `ruin` |
+| `ruin-reflector` | The inspector: a page's outline, element details and problems, as data and as a panel (`ruin::reflector`, feature `reflector`) |
+| `ruin-fx` | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS (`ruin::fx`) |
+| `ruin-host` | A window for a page: GPU or native CPU rendering, reloaded live |
+| `ruin-screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin-host` and the C API |
+| `ruin-cli` | The `ruin` command |
+| `ruin-web` | The playground's renderer for the browser, a WASI command (not published) |
+| `ruin-capi` | Ruin's C API: documents, input and the render core behind a C ABI, with the generated `include/ruin.h` |
 
 ## Embedding from C
 
-A C or C++ program uses Sprig the way it would use Dear ImGui: link one library, call it every frame, and draw
-what it hands back with your own GPU code. Build the static library with `cargo build -p sprig-capi --release`,
-then link `target/release/libsprig_capi.a` (`sprig_capi.lib` on Windows) and include
-[`crates/sprig-capi/include/sprig.h`](../crates/sprig-capi/include/sprig.h):
+A C or C++ program uses Ruin the way it would use Dear ImGui: link one library, call it every frame, and draw
+what it hands back with your own GPU code. Build the static library with `cargo build -p ruin-capi --release`,
+then link `target/release/libruin_capi.a` (`ruin_capi.lib` on Windows) and include
+[`crates/ruin-capi/include/ruin.h`](../crates/ruin-capi/include/ruin.h):
 
 ```c
-#include "sprig.h"
+#include "ruin.h"
 
-SprigDocument *doc = sprig_document_from_html(html, SPRIG_NUL);
-SprigCore *core = sprig_core_new(8192); // your GPU's largest texture
+RuinDocument *doc = ruin_document_from_html(html, RUIN_NUL);
+RuinCore *core = ruin_core_new(8192); // your GPU's largest texture
 
 for (;;) {
-    sprig_document_pointer_move(doc, mouse_x, mouse_y); // and down, up, wheel, key, text
-    sprig_document_update(doc, width, height, scale);   // returns what changed
-    sprig_core_update(core, doc);                       // only the work that change needs
+    ruin_document_pointer_move(doc, mouse_x, mouse_y); // and down, up, wheel, key, text
+    ruin_document_update(doc, width, height, scale);   // returns what changed
+    ruin_core_update(core, doc);                       // only the work that change needs
     my_backend_draw(core);
 }
 ```
 
 `my_backend_draw` is yours, and it's short:
 
-1. Grow nine buffers to `sprig_core_capacity` and an R8 atlas texture to `sprig_core_atlas_size`, and, once a
-   page draws an image, an RGBA8 image atlas to `sprig_core_image_atlas_size`.
-2. Copy `sprig_core_atlas_writes`, `sprig_core_image_writes` and `sprig_core_writes`, then call
-   `sprig_core_clear_writes`.
-3. Make a texture for each of `sprig_core_targets`.
-4. Draw each target's passes (`sprig_core_pass`, `sprig_core_pass_items`) with one pipeline running
-   `sprig_shader_wgsl`. Translate the shader with naga or Tint if your API doesn't take WGSL. With
-   `sprig_core_pass_items_trimmed` instead, an instance mostly under opaque panels drawn after it comes as
-   `SPRIG_ITEM_TRIMMED` items, drawn scissored to the rectangles of it that show (`sprig_core_pass_trims`): a
+1. Grow nine buffers to `ruin_core_capacity` and an R8 atlas texture to `ruin_core_atlas_size`, and, once a
+   page draws an image, an RGBA8 image atlas to `ruin_core_image_atlas_size`.
+2. Copy `ruin_core_atlas_writes`, `ruin_core_image_writes` and `ruin_core_writes`, then call
+   `ruin_core_clear_writes`.
+3. Make a texture for each of `ruin_core_targets`.
+4. Draw each target's passes (`ruin_core_pass`, `ruin_core_pass_items`) with one pipeline running
+   `ruin_shader_wgsl`. Translate the shader with naga or Tint if your API doesn't take WGSL. With
+   `ruin_core_pass_items_trimmed` instead, an instance mostly under opaque panels drawn after it comes as
+   `RUIN_ITEM_TRIMMED` items, drawn scissored to the rectangles of it that show (`ruin_core_pass_trims`): a
    page's background between its panels is drawn there only.
 
 The header spells out every record, binding and step, and asserts each record's size on both sides.
 [`examples/c/main.c`](../examples/c/main.c) is a complete backend in plain C. It draws on the CPU, with each step
-commented with what a GPU backend does there, and CI checks every frame it draws against Sprig's CPU renderer.
+commented with what a GPU backend does there, and CI checks every frame it draws against Ruin's CPU renderer.
 
-A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `sprig_view3d_set_camera`, then
-`sprig_view3d_begin`, shapes (`sprig_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
-`_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `sprig_view3d_style`, `sprig_view3d_light` and
-`sprig_view3d_hidden_lines`, and `sprig_view3d_end`. `sprig_view3d_pick` says what a
-click hit, and `sprig_view3d_pin` keeps a label on a scene point. A scene is built with `sprig_scene_add` (a
-`SprigShape3d`, in a parent or at the top), changed with `sprig_scene_set_transform`, `_set_property` (as CSS
+A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera`, then
+`ruin_view3d_begin`, shapes (`ruin_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
+`_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `ruin_view3d_style`, `ruin_view3d_light` and
+`ruin_view3d_hidden_lines`, and `ruin_view3d_end`. `ruin_view3d_pick` says what a
+click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is built with `ruin_scene_add` (a
+`RuinShape3d`, in a parent or at the top), changed with `ruin_scene_set_transform`, `_set_property` (as CSS
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
-`_remove`, and asked with `sprig_scene_find`, `sprig_scene_pick` and `sprig_scene_pin`.
+`_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`.
 
-No call unwinds into C: a panic returns `SPRIG_ERROR_PANIC`, and `sprig_last_error` says why. Strings are UTF-8,
-passed as a pointer and a length (`SPRIG_NUL` for a NUL-terminated one). Check `sprig_abi_version()` against
-`SPRIG_ABI_VERSION` at startup.
+No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Strings are UTF-8,
+passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `ruin_abi_version()` against
+`RUIN_ABI_VERSION` at startup.
 
-The header is generated from the crate's Rust sources by `cargo run -p sprig-capi-gen`, and CI fails when the
+The header is generated from the crate's Rust sources by `cargo run -p ruin-capi-gen`, and CI fails when the
 committed copy is stale.
 
 ## Conformance
 
 [`conform/`](../conform) holds 1,717 test pages that Chrome laid out, from Taffy's fixtures: block, flexbox, grid,
 floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,800 cases in
-all. Sprig lays out every page and compares the border box of every element with Chrome's, to the pixel:
+all. Ruin lays out every page and compares the border box of every element with Chrome's, to the pixel:
 
 ```sh
-cargo run -p sprig-conform --release              # tables by group and variant, and what blocks the most cases
-cargo run -p sprig-conform --release -- --fails   # every case that doesn't match
+cargo run -p ruin-conform --release              # tables by group and variant, and what blocks the most cases
+cargo run -p ruin-conform --release -- --fails   # every case that doesn't match
 ```
 
 It writes `target/conform/index.html`, a page to browse the results in: pass rates by group and variant, the
 warnings on the most failing cases, a searchable [CSS compatibility inventory](../conform/compatibility/README.md),
-and each case with Chrome's boxes drawn over Sprig's. The inventory includes missing and excluded properties,
+and each case with Chrome's boxes drawn over Ruin's. The inventory includes missing and excluded properties,
 accepted value subsets, selectors, at-rules, functions, descriptors and grammar definitions from a pinned W3C
-Webref snapshot, plus separate Sprig additions and behavior differences. The fixture pass rate measures layout
+Webref snapshot, plus separate Ruin additions and behavior differences. The fixture pass rate measures layout
 boxes only, not overall CSS compatibility. CI runs it on every push, with the tables in the run's summary and the page as an artifact.
 [`conform/passing.txt`](../conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
 passing; `--bless` lists the ones that pass now.
@@ -1532,13 +1532,13 @@ passing; `--bless` lists the ones that pass now.
 **Lottie.** [`conform/lottie/`](../conform/lottie) holds small Lottie files written for the suite, each about one
 feature ([`cases.txt`](../conform/lottie/cases.txt) lists them with the frames compared and what they cover).
 [ThorVG 1.1.4](https://github.com/thorvg/thorvg/releases/tag/v1.1.4) drew each at those frames, at twice its size,
-into `reference/`; Sprig's CPU renderer draws them the same way and compares every pixel. A pixel counts as
+into `reference/`; Ruin's CPU renderer draws them the same way and compares every pixel. A pixel counts as
 different only when it's off by more than a little and outside the range of the reference's pixels around it, so
 edges antialiased differently don't count; each case allows a share of differing pixels, usually half a percent:
 
 ```sh
-cargo run -p sprig-conform --release -- --lottie                        # the table: each case, how much differs
-cargo run -p sprig-conform --release -- --lottie --report target/lottie # and the reference, Sprig and the
+cargo run -p ruin-conform --release -- --lottie                        # the table: each case, how much differs
+cargo run -p ruin-conform --release -- --lottie --report target/lottie # and the reference, Ruin and the
                                                                         # differences of each, one above the other
 ```
 
@@ -1546,23 +1546,23 @@ The reference renderer is [`conform/lottie/thorvg`](../conform/lottie/thorvg/mai
 the same pinned ThorVG release as the benchmark's. CI builds it, draws every case again, checks its drawings still
 match `reference/` (`--references <dir>`) and runs the comparison, with the table in the run's summary and the
 report as an artifact. To add a case, put its file in `cases/` and a line in `cases.txt`, draw it with ThorVG
-(`sprig-thorvg-lottie conform/lottie <dir> --font Inter=crates/sprig-text/fonts/InterVariable.ttf`) and import the
+(`ruin-thorvg-lottie conform/lottie <dir> --font Inter=crates/ruin-text/fonts/InterVariable.ttf`) and import the
 drawings with `--bless-references <dir>`. [`lottie/passing.txt`](../conform/lottie/passing.txt) lists the cases
-Sprig draws like ThorVG, and `cargo test` fails when one stops; `--lottie --bless` lists the ones that pass now.
-Known differences, where Sprig draws differently on purpose, have `known` for their tolerance: they're drawn and
-reported, but neither pass nor fail. They are an inverted mask whose opacity fades (Sprig fades what's outside the
-hole, as the spec's Mask section has it; ThorVG fades the hole) and a turning image layer (ThorVG blurs its edges; Sprig keeps them
-sharp). What ThorVG leaves out (twist, merge paths, mask feathering) has no case here; Sprig's own tests cover it.
+Ruin draws like ThorVG, and `cargo test` fails when one stops; `--lottie --bless` lists the ones that pass now.
+Known differences, where Ruin draws differently on purpose, have `known` for their tolerance: they're drawn and
+reported, but neither pass nor fail. They are an inverted mask whose opacity fades (Ruin fades what's outside the
+hole, as the spec's Mask section has it; ThorVG fades the hole) and a turning image layer (ThorVG blurs its edges; Ruin keeps them
+sharp). What ThorVG leaves out (twist, merge paths, mask feathering) has no case here; Ruin's own tests cover it.
 
 The specification's [JSON schema](../conform/lottie/spec/lottie-1.0.1.schema.json) is in `conform/lottie/spec/`
 (Community Specification License 1.0; see its [NOTICE](../conform/lottie/spec/NOTICE)). A test walks it and checks
 every object type, property and enumeration value against what the reader knows, and prints the coverage per
-section: `cargo test -p sprig-paint coverage -- --nocapture`.
+section: `cargo test -p ruin-paint coverage -- --nocapture`.
 
 ## Benchmarks
 
-[`bench/`](../bench/README.md) builds the same scenes in Sprig, Dear ImGui and egui (an idle dashboard, hover, live
+[`bench/`](../bench/README.md) builds the same scenes in Ruin, Dear ImGui and egui (an idle dashboard, hover, live
 numbers, a theme switch, a resize, a start and a grid of animated spinners) and measures each frame's CPU time, with its upload to the GPU
 done the same way for every library, its allocations and the bytes it hands the GPU. A start from nothing is held to a
 33 ms budget for its first frame rather than raced: an app starts once, and every frame after counts. The numbers come from CI runners, losses included: the README has the latest, and the
-[performance history](https://azazel-labs.github.io/Sprig/history/) every release on every runner.
+[performance history](https://azazel-labs.github.io/Ruin/history/) every release on every runner.

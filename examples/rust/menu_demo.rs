@@ -9,10 +9,10 @@
 //!
 //! The page is built without markup: `create_element` makes the two places they go.
 
-use sprig::css;
-use sprig::im::Context;
-use sprig::widgets::{Ui, Var, ui};
-use sprig::{Document, components};
+use ruin::css;
+use ruin::im::Context;
+use ruin::widgets::{Ui, Var, ui};
+use ruin::{Document, components};
 
 pub struct MenuDemo {
     menu: Ui,
@@ -43,15 +43,15 @@ impl MenuDemo {
         doc.set_stylesheet(
             "menu.css",
             css! {
-                body.sp-root {
-                    --sp-accent: #f0a04b;
-                    --sp-accent-soft: rgba(240, 160, 75, 0.25);
+                body.ru-root {
+                    --ru-accent: #f0a04b;
+                    --ru-accent-soft: rgba(240, 160, 75, 0.25);
                     background: radial-gradient(circle at 30% 20%, #2b2017, #0e0b09);
                 }
                 #menu, #overlay { position: absolute; top: 0 }
                 #menu { left: 0 }
                 #overlay { left: 380px }
-                #menu > .sp-window { left: 16px; top: 16px; width: 340px }
+                #menu > .ru-window { left: 16px; top: 16px; width: 340px }
                 .title { font-size: 22px; font-weight: 700; color: #f0a04b; padding: 4px 0 8px }
                 .menu-button { display: flex; flex-direction: column; gap: 6px }
                 .note { color: #b9a58f }

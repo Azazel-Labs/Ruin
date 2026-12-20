@@ -11,12 +11,12 @@ when that child originates a decoration. A propagated ancestor decoration instea
 used thickness. Descendants cannot resize it by setting their own thickness without originating a new line.
 
 `from-font` uses the originating element's first available font, weight, style and size, even when its first
-text is in a differently styled descendant. `auto` retains Sprig's existing first-decorated-run metric choice.
+text is in a differently styled descendant. `auto` retains Ruin's existing first-decorated-run metric choice.
 Decorated descendants share immutable records; undecorated styles allocate none. Painting uses the existing
 fill, gradient and path commands on CPU and GPU, with no new shader or renderer binding.
 
 The [current Text Decoration draft](https://drafts.csswg.org/css-text-decor-4/#text-decoration-thickness-property)
-also admits `thin`, `medium` and `thick`; Sprig uses 1px, 3px and 5px, as for border widths. The captured Chrome
+also admits `thin`, `medium` and `thick`; Ruin uses 1px, 3px and 5px, as for border widths. The captured Chrome
 158 oracle does not accept those three keywords. The other captured syntax, inheritance and shorthand-reset
 cases agree with Chrome. See [the runnable probe](fixtures/decoration-thickness-oracle.html) and
 [captured computed values](fixtures/decoration-thickness-oracle.txt). These values do not establish pixel parity

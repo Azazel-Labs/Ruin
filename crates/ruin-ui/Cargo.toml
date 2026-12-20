@@ -1,0 +1,82 @@
+[package]
+name = "ruin-ui"
+description = "Ruin, a fast UI system for games and apps, styled with HTML and CSS conventions and built for agents to write: the whole library in one crate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+keywords = ["ui", "gui", "gamedev", "css", "wgpu"]
+categories = ["gui", "game-development", "rendering"]
+
+[lib]
+# `use ruin::Document`: the crate is Ruin, whatever the package is called.
+name = "ruin"
+
+[features]
+# The document, the CPU renderer and threads by default: an engine with a renderer of its own (a console's, a
+# commercial engine's) compiles no GPU or windowing code.
+default = ["threads", "system-clipboard"]
+# Big batches of work (a thousand texts changing at once, a first layout) split across rayon's global thread pool.
+# Without it, they run on the thread that updates the document, unless you give it a job system of your own
+# (`Document::set_jobs`).
+threads = ["ruin-jobs/rayon"]
+# The GPU renderer, on wgpu: `ruin::gpu`.
+wgpu = ["dep:ruin-wgpu", "ruin-fx/wgpu"]
+# A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
+# renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
+window = ["wgpu", "dep:ruin-host", "ruin-host/gpu"]
+# A window drawn only by the CPU renderer, with no GPU dependency.
+window-software = ["dep:ruin-host"]
+# The window copies and pastes through the system's clipboard, with arboard. Without it the window keeps a clipboard
+# of its own, unless you give it yours (`ruin::window::Options::clipboard`). Does nothing without a window feature.
+system-clipboard = ["ruin-host?/system-clipboard"]
+# Immediate mode: the UI built from Rust code every frame, as with Dear ImGui (`ruin::im`).
+im = ["dep:ruin-im", "components"]
+# Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
+bind = ["dep:ruin-bind"]
+# The markup and default theme of buttons, sliders, windows and the rest, for pages and builders of your own
+# (`ruin::components`), and `ruin::css!`, a style sheet written in Rust and checked as it compiles. Immediate mode builds its widgets from them.
+components = ["dep:ruin-components", "dep:ruin-widgets-macros"]
+# Experimental: the browser component, which shows web pages written for browsers (`ruin::components::browser`).
+# Its API may change in any release.
+browser = ["components", "ruin-components/browser"]
+# The browser component reads `http:` and `https:` pages (`ruin::components::browser::Web`), with ureq.
+web = ["browser", "ruin-components/web"]
+# Retained widgets: a tree built once that follows values in Rust, with events that bubble, and the ui! macro
+# (`ruin::widgets`).
+widgets = ["dep:ruin-widgets", "components", "bind"]
+# Bounded development event observers without a widget or window dependency.
+event-trace = ["ruin-document/event-trace"]
+# On-demand cascade and live motion reports without widgets or a window.
+inspect = ["ruin-document/inspect"]
+# The inspector: a page's outline, each element's box, attributes, computed style and problems, as data and as a
+# panel (`ruin::reflector`).
+reflector = ["dep:ruin-reflector", "widgets", "event-trace", "inspect"]
+# The window host's Ctrl+Shift+W overlay, compiled out when this feature is omitted.
+inspector = ["reflector", "ruin-host?/inspector"]
+
+[dependencies]
+ruin-document.workspace = true
+ruin-jobs.workspace = true
+ruin-dom.workspace = true
+ruin-style.workspace = true
+ruin-text.workspace = true
+ruin-layout.workspace = true
+ruin-paint.workspace = true
+ruin-render.workspace = true
+ruin-wgpu = { workspace = true, optional = true }
+ruin-host = { workspace = true, optional = true }
+ruin-im = { workspace = true, optional = true }
+ruin-bind = { workspace = true, optional = true }
+ruin-components = { workspace = true, optional = true }
+ruin-widgets = { workspace = true, optional = true }
+ruin-widgets-macros = { workspace = true, optional = true }
+ruin-reflector = { workspace = true, optional = true }
+ruin-fx.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true

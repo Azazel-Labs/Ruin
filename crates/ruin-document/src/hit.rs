@@ -1,0 +1,401 @@
+//! Hit testing, scrolling, and offsets set from code.
+
+use super::*;
+
+impl Document {
+    /// The topmost element at a point of the live frame, in page pixels; `None` outside every box, or when
+    /// there's no frame yet. Over text, it's the innermost inline element the glyph there is in (a link, a
+    /// `span`). Elements with `pointer-events: none` or that aren't visible are passed over. A transformed
+    /// element is hit where it's drawn.
+    pub fn hit_test(&self, x: f32, y: f32) -> Option<NodeId> {
+        self.hit_test_without(x, y, None)
+    }
+
+    /// [`Document::hit_test`] as if `skip`, and everything in it, weren't there: what's under an element being
+    /// dragged.
+    pub(crate) fn hit_test_without(&self, x: f32, y: f32, skip: Option<NodeId>) -> Option<NodeId> {
+        self.hit(x, y, skip, false)
+    }
+
+    /// The innermost element drawn at a point of the live frame, as [`Document::hit_test`] finds it but counting
+    /// those with `pointer-events: none` too: what an inspector picks when it picks what's painted, such as a
+    /// label or an overlay the pointer passes through.
+    pub fn painted_at(&self, x: f32, y: f32) -> Option<NodeId> {
+        self.hit(x, y, None, true)
+    }
+
+    /// [`Document::hit_test_without`], or with `painted`, [`Document::painted_at`].
+    fn hit(&self, x: f32, y: f32, skip: Option<NodeId>, painted: bool) -> Option<NodeId> {
+        let (frame, index) = self.current.as_ref()?;
+        /// What a search passes over (`skip`, and everything in it), whether it hits what's painted, and the
+        /// paint index, which keeps the 3D scenes drawn.
+        #[derive(Clone, Copy)]
+        struct Seek<'a> {
+            skip: Option<NodeId>,
+            painted: bool,
+            index: &'a PaintIndex,
+        }
+        /// Whether style `s` is hit: visible, and taking the pointer unless what's painted is hit.
+        fn takes(s: &ComputedStyle, painted: bool) -> bool {
+            (painted || s.pointer_events != PointerEvents::None) && s.visibility == Visibility::Visible
+        }
+        /// The innermost inline element of text `t` whose glyph is at the point.
+        fn inline_at(frame: &Frame, t: usize, x: f32, y: f32, painted: bool) -> Option<NodeId> {
+            let t = &frame.layout.texts[t];
+            let p = &t.paragraph;
+            let inside = t.rect.contains(x, y);
+            let (x, y) = t.from_page(x - t.rect.x, y - t.rect.y);
+            let line = p.lines.iter().find(|l| y >= l.top && y < l.top + l.height);
+            // Beside every line and outside its box nothing of it is hit, which is so of most texts a pointer
+            // passes over: they're passed over without reading their spans.
+            if line.is_none() && !inside {
+                return None;
+            }
+            let spans = &t.content.spans;
+            if spans.is_empty() {
+                // An outside marker is a detached text leaf, without an inline span or a principal box.
+                // Its generated owner maps to the originating list item after the normal ancestor clips.
+                return (inside
+                    && frame
+                        .styles
+                        .get(t.owner)
+                        .is_some_and(|s| s.marker.is_some() && takes(s, painted)))
+                .then_some(t.owner);
+            }
+            let line = line?;
+            let shift = t.shift(line);
+            let g = p.glyphs[line.glyphs.clone()]
+                .iter()
+                .find(|g| x >= g.x + shift && x < g.x + shift + g.advance)?;
+            let at = g.cluster as usize;
+            spans
+                .iter()
+                .rev()
+                .filter(|s| s.range.contains(&at))
+                .min_by_key(|s| s.range.len())
+                .map(|s| s.node)
+                .filter(|&n| frame.styles.get(n).is_some_and(|s| takes(s, painted)))
+        }
+        fn search(
+            tree: &Tree,
+            frame: &Frame,
+            media: &Media,
+            items: &[Item],
+            x: f32,
+            y: f32,
+            seek: Seek<'_>,
+        ) -> Option<NodeId> {
+            let viewport = (frame.viewport.width, frame.viewport.height);
+            for &item in items.iter().rev() {
+                let i = match item {
+                    Item::Box(i) => i,
+                    Item::Text(t) => match inline_at(frame, t, x, y, seek.painted) {
+                        Some(n) => return Some(n),
+                        None => continue,
+                    },
+                };
+                let b = &frame.layout.boxes[i];
+                // What `position-visibility` hides isn't hit, nor what's in it.
+                if Some(b.node) == seek.skip || media.hides(b.node) {
+                    continue;
+                }
+                let style = frame.styles.get(b.node);
+                // A box starting a 3D scene is hit as the scene is drawn: its planes' pieces, the nearest first.
+                if style.is_some_and(ComputedStyle::preserves_3d) {
+                    match scene_at(tree, frame, media, i, x, y, seek) {
+                        Some(n) => return Some(n),
+                        None => continue,
+                    }
+                }
+                // The point in the box's own coordinates.
+                let (mut x, mut y) = (x, y);
+                let moves = style.is_some_and(|s| ruin_paint::may_move(s, media, b.node));
+                if let Some(p) = moves
+                    .then(|| ruin_paint::placement_now(tree, &frame.styles, &frame.layout, viewport, media, b.node))
+                    .flatten()
+                {
+                    // A transform that flattens it or turns it away, or a point past its horizon, leaves nothing
+                    // to hit.
+                    let Some(q) = p.unproject([x, y]) else {
+                        continue;
+                    };
+                    [x, y] = q;
+                }
+                if let Some(n) = within(tree, frame, media, i, style, x, y, seek, false) {
+                    return Some(n);
+                }
+            }
+            None
+        }
+        /// What of box `i`, styled `style`, is hit at (`x`, `y`), in its own coordinates: what it holds, then
+        /// itself. A plane that carries a 3D scene on (`planes`) holds planes the scene hits, and only its text here.
+        #[allow(clippy::too_many_arguments)]
+        fn within(
+            tree: &Tree,
+            frame: &Frame,
+            media: &Media,
+            i: usize,
+            style: Option<&ComputedStyle>,
+            x: f32,
+            y: f32,
+            seek: Seek<'_>,
+            planes: bool,
+        ) -> Option<NodeId> {
+            let b = &frame.layout.boxes[i];
+            // What its overflow clips is hit only inside its padding box, and a scroll container's content
+            // where it's scrolled to.
+            let clips = style.is_some_and(ComputedStyle::clips);
+            if !clips || b.padding_box().contains(x, y) {
+                let (sx, sy) = media.scroll_offset(b.node);
+                let children = frame.layout.children(b);
+                let found = if planes {
+                    let texts: Vec<Item> = children
+                        .iter()
+                        .copied()
+                        .filter(|c| matches!(c, Item::Text(_)))
+                        .collect();
+                    search(tree, frame, media, &texts, x + sx, y + sy, seek)
+                } else {
+                    search(tree, frame, media, children, x + sx, y + sy, seek)
+                };
+                if found.is_some() {
+                    return found;
+                }
+            }
+            let style = style?;
+            if !b.rect.contains(x, y) {
+                return None;
+            }
+            // An svg's shapes are hit where they're drawn, the topmost first, and the svg itself elsewhere in
+            // its box.
+            let shape = seek.index.svg_shape_at(&frame.display_list, i, b.node, [x, y], |n| {
+                seek.skip.is_none_or(|s| s != n && !tree.ancestors(n).any(|a| a == s))
+                    && frame.styles.get(n).is_some_and(|s| takes(s, seek.painted))
+            });
+            shape.or(takes(style, seek.painted).then_some(b.node))
+        }
+        /// What of the 3D scene box `i` starts is hit at (`x`, `y`): the pieces of its planes from the front, each
+        /// where it's drawn.
+        fn scene_at(
+            tree: &Tree,
+            frame: &Frame,
+            media: &Media,
+            i: usize,
+            x: f32,
+            y: f32,
+            seek: Seek<'_>,
+        ) -> Option<NodeId> {
+            // As the list draws it, sorted when it was drawn; one it doesn't draw is sorted here.
+            let sorted;
+            let scene = match seek.index.scene_of(frame.layout.boxes[i].node) {
+                Some(scene) => scene,
+                None => {
+                    let viewport = (frame.viewport.width, frame.viewport.height);
+                    sorted = ruin_paint::scene(tree, &frame.styles, &frame.layout, viewport, media, i);
+                    &sorted
+                }
+            };
+            for k in (0..scene.pieces.len()).rev() {
+                let plane = &scene.planes[scene.pieces[k].plane as usize];
+                let node = frame.layout.boxes[plane.i as usize].node;
+                if seek
+                    .skip
+                    .is_some_and(|s| s == node || tree.ancestors(node).any(|a| a == s))
+                {
+                    continue;
+                }
+                let Some([x, y]) = scene.at(k, [x, y]) else {
+                    continue;
+                };
+                let style = frame.styles.get(node);
+                if let Some(n) = within(tree, frame, media, plane.i as usize, style, x, y, seek, plane.extends) {
+                    return Some(n);
+                }
+            }
+            None
+        }
+        // A generated box is hit as its element.
+        search(
+            &self.tree,
+            frame,
+            &self.media,
+            frame.layout.root(),
+            x,
+            y,
+            Seek { skip, painted, index },
+        )
+        .map(|n| self.tree.outside_generated(n))
+    }
+
+    /// How far scroll container `node` is scrolled, `(x, y)`: how far its content is moved left and up.
+    pub fn scroll_offset(&self, node: NodeId) -> (f32, f32) {
+        self.media.scroll_offset(node)
+    }
+
+    /// How far scroll container `node` can scroll in the live frame, `(x, y)`: how far its content reaches past
+    /// its padding box, with its end padding, on each axis that scrolls. `None` when it isn't a scroll container
+    /// (`overflow: scroll` or `auto`) in the live frame.
+    pub fn scroll_range(&self, node: NodeId) -> Option<(f32, f32)> {
+        let (frame, _) = self.current.as_ref()?;
+        scroll_range_in(&frame.styles, &frame.layout, node)
+    }
+
+    /// [`Document::scroll_range`], kept until the next layout.
+    pub(crate) fn kept_scroll_range(&mut self, node: NodeId) -> Option<(f32, f32)> {
+        if let Some(&(_, r)) = self.scroll_ranges.iter().find(|(n, _)| *n == node) {
+            return Some(r);
+        }
+        let r = self.scroll_range(node)?;
+        self.scroll_ranges.push((node, r));
+        Some(r)
+    }
+
+    /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame, or, when it snaps
+    /// (`scroll-snap-type`), to the snap position nearest it. Returns whether it moved. The next update moves its
+    /// content by rewriting one transform.
+    pub fn scroll_to(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
+        if self.snaps(node) {
+            return self.scroll_snapped(node, offset, SnapIntent::Nearest);
+        }
+        self.scroll_set(node, offset)
+    }
+
+    /// Scrolls scroll container `node` to `offset`, kept within its range, whether or not it snaps there.
+    pub(crate) fn scroll_set(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
+        let Some((w, h)) = self.kept_scroll_range(node) else {
+            return false;
+        };
+        let to = (offset.0.clamp(0.0, w), offset.1.clamp(0.0, h));
+        if to == self.media.scroll_offset(node) {
+            return false;
+        }
+        if to == (0.0, 0.0) {
+            self.media.scroll.remove(&node);
+        } else {
+            self.media.scroll.insert(node, to);
+        }
+        if !self.scrolled.contains(&node) {
+            self.scrolled.push(node);
+        }
+        true
+    }
+
+    /// Moves element `node`'s box by `offset`, `(x, y)` in pixels, through a translate before its `transform`,
+    /// as CSS's `translate` property does; `None` takes it away. Nothing is restyled or laid out: the next update
+    /// repaints the box alone, and hit testing follows it. What places or animates many boxes every frame (a
+    /// virtual list's rows, a dragged item) moves them this way. Returns whether it moved.
+    pub fn set_translate(&mut self, node: NodeId, offset: Option<(f32, f32)>) -> bool {
+        self.set_offset(node, offset.map(|(x, y)| Translate::px(x, y)))
+    }
+
+    /// Moves element `node`'s box as [`Document::set_translate`] does, by pixels and percentages of its own size
+    /// ([`Translate`]): what CSS's `translate: 40% 0` would, without the style text, its parsing or a restyle. A
+    /// slider's fill or a progress bar's moves this way each time its value changes. Returns whether it moved.
+    pub fn set_offset(&mut self, node: NodeId, offset: Option<Translate>) -> bool {
+        if self.tree.element(node).is_none() || self.media.translate.get(&node).copied() == offset {
+            return false;
+        }
+        match offset {
+            Some(o) => self.media.translate.insert(node, o),
+            None => self.media.translate.remove(&node),
+        };
+        // Each node once: the list is sorted and deduplicated as the update takes it.
+        self.translated.push(node);
+        true
+    }
+
+    /// How far [`Document::set_translate`] moved element `node`, in pixels, if it did (not counting the
+    /// percentages [`Document::set_offset`] can add: see [`Document::offset`]).
+    pub fn translate(&self, node: NodeId) -> Option<(f32, f32)> {
+        self.media.translate.get(&node).map(|t| (t.x, t.y))
+    }
+
+    /// How far [`Document::set_offset`] or [`Document::set_translate`] moved element `node`, if they did.
+    pub fn offset(&self, node: NodeId) -> Option<Translate> {
+        self.media.translate.get(&node).copied()
+    }
+
+    /// Scrolls scroll container `node` by `delta`, as [`Document::scroll_to`] does, but one that snaps goes on
+    /// to the next snap position the way it scrolls (as a key or a scrollbar's page does), unless a
+    /// `scroll-snap-stop: always` one is on the way.
+    pub fn scroll_by(&mut self, node: NodeId, delta: (f32, f32)) -> bool {
+        let (x, y) = self.media.scroll_offset(node);
+        let end = (x + delta.0, y + delta.1);
+        if self.snaps(node) {
+            return self.scroll_snapped(node, end, SnapIntent::Onward);
+        }
+        self.scroll_set(node, end)
+    }
+
+    /// The innermost scroll container at a point of the live frame that can scroll some way by `delta`: what a
+    /// wheel there scrolls. `None` when none can, and the page scrolls instead, or when one that can't keeps the
+    /// scroll from what's around it (`overscroll-behavior`).
+    pub fn scroller_at(&mut self, x: f32, y: f32, delta: (f32, f32)) -> Option<NodeId> {
+        let at = self.hit_test(x, y);
+        self.scroller_from(at, delta).0
+    }
+
+    /// The innermost scroll container from `node` out that can scroll some way by `delta`, and what of `delta`
+    /// reaches it: one on the way that can't move along an axis, and whose `overscroll-behavior` there isn't
+    /// `auto`, passes none of it on. With none, what of `delta` reaches the page (the host's to scroll).
+    pub(crate) fn scroller_from(&mut self, node: Option<NodeId>, delta: (f32, f32)) -> (Option<NodeId>, (f32, f32)) {
+        let mut delta = delta;
+        let mut at = node;
+        while let Some(n) = at {
+            if let Some((w, h)) = self.kept_scroll_range(n) {
+                let (sx, sy) = self.media.scroll_offset(n);
+                let moves = |d: f32, s: f32, range: f32| (d < 0.0 && s > 0.0) || (d > 0.0 && s < range);
+                if moves(delta.0, sx, w) || moves(delta.1, sy, h) {
+                    return (Some(n), delta);
+                }
+                delta = self.kept_by(n, delta);
+                if delta == (0.0, 0.0) {
+                    return (None, delta);
+                }
+            }
+            at = self.tree.node(n).parent();
+        }
+        (None, delta)
+    }
+
+    /// What of `rest`, left over by a scroll of scroll container `node`, reaches the page: nothing along an axis
+    /// that it or a scroll container around it keeps (`overscroll-behavior` other than `auto`).
+    pub(crate) fn past_scrollers(&mut self, node: NodeId, rest: (f32, f32)) -> (f32, f32) {
+        let mut rest = rest;
+        let mut at = Some(node);
+        while let Some(n) = at
+            && rest != (0.0, 0.0)
+        {
+            if self.kept_scroll_range(n).is_some() {
+                rest = self.kept_by(n, rest);
+            }
+            at = self.tree.node(n).parent();
+        }
+        rest
+    }
+
+    /// What of `delta`, a scroll from `node`, reaches scroll container `scroller` around it: nothing along an axis
+    /// that a scroll container between them keeps.
+    pub(crate) fn reaching(&mut self, node: Option<NodeId>, scroller: NodeId, delta: (f32, f32)) -> (f32, f32) {
+        let mut delta = delta;
+        let mut at = node;
+        while let Some(n) = at
+            && n != scroller
+        {
+            if self.kept_scroll_range(n).is_some() {
+                delta = self.kept_by(n, delta);
+            }
+            at = self.tree.node(n).parent();
+        }
+        delta
+    }
+
+    /// `delta` with the axes scroll container `node` keeps from what's around it taken out.
+    pub(crate) fn kept_by(&self, node: NodeId, delta: (f32, f32)) -> (f32, f32) {
+        let Some(s) = self.current.as_ref().and_then(|(f, _)| f.styles.get(node)) else {
+            return delta;
+        };
+        let pass = |d: f32, b: ruin_style::computed::OverscrollBehavior| if b.chains() { d } else { 0.0 };
+        (pass(delta.0, s.overscroll[0]), pass(delta.1, s.overscroll[1]))
+    }
+}

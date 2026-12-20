@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Encodes numbered PNG frames (from `sprig record -o frames/`) as a lossy animated WebP with libwebp's own
+"""Encodes numbered PNG frames (from `ruin record -o frames/`) as a lossy animated WebP with libwebp's own
 animation encoder, through Pillow.
 
 ffmpeg's libwebp_anim leaves blocks of earlier frames behind in lossy clips whose fine detail changes (blur

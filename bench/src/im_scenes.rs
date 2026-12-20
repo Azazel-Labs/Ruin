@@ -1,17 +1,17 @@
-//! The scenes in Sprig's immediate mode (`sprig-im`): the whole UI built every frame, as in Dear ImGui and egui,
+//! The scenes in Ruin's immediate mode (`ruin-im`): the whole UI built every frame, as in Dear ImGui and egui,
 //! with the widgets kept in a document between frames, so only what changed reaches the page. Then the document
-//! updates and uploads what changed, as Sprig's own scenes do.
+//! updates and uploads what changed, as Ruin's own scenes do.
 
-use sprig::im::{Context, Ui};
-use sprig::{Document, User};
+use ruin::im::{Context, Ui};
+use ruin::{Document, User};
 
+use crate::ruin_scenes::{Gpu, Ruin, elements, startup, upload, viewport};
 use crate::scenes::{
     BUTTON_COLUMNS, BUTTONS, BUTTONS_HEIGHT, CARD_COLUMNS, CARDS, DASHBOARD_HEIGHT, FEED_ROWS, LIST_HEIGHT, LONG_ROWS,
     NARROW, NUMBER_COLUMNS, NUMBERS, NUMBERS_HEIGHT, ROWS, SPINNER, SPINNER_COLUMNS, SPINNER_GAP, SPINNER_JSON,
     SPINNERS, SPINNERS_HEIGHT, Scene, WIDTH, button_label, label, live_number, row_label, row_label_into,
     scroll_offset, spinner_time, value, value_into,
 };
-use crate::sprig_scenes::{Gpu, Sprig, elements, startup, upload, viewport};
 use crate::{Frames, Stats, measure_with};
 
 /// The page the widgets go in: `#ui`, with the scene's own styles on top of the widgets' theme.
@@ -20,8 +20,8 @@ fn page(style: &str) -> String {
         r#"<html><head><style>
         body {{ margin: 0; background: #12141a }}
         #ui {{ padding: 8px }}
-        .light .sp-root {{ --sp-bg: #f4f5f7; --sp-panel: #ffffff; --sp-raised: #ffffff; --sp-hover: #dde3ff;
-                           --sp-line: #dde0e8; --sp-text: #1c2030; --sp-muted: #667085; --sp-accent: #5b5bd6 }}
+        .light .ru-root {{ --ru-bg: #f4f5f7; --ru-panel: #ffffff; --ru-raised: #ffffff; --ru-hover: #dde3ff;
+                           --ru-line: #dde0e8; --ru-text: #1c2030; --ru-muted: #667085; --ru-accent: #5b5bd6 }}
         .light body {{ background: #f4f5f7 }}
         {style}
         </style></head><body><div id="ui"></div></body></html>"#
@@ -29,14 +29,14 @@ fn page(style: &str) -> String {
 }
 
 const DASHBOARD: &str = r#"
-    .card { background: var(--sp-panel); border: 1px solid var(--sp-line); border-radius: 6px; padding: 8px }
-    .label { color: var(--sp-muted); font-size: 11px }
+    .card { background: var(--ru-panel); border: 1px solid var(--ru-line); border-radius: 6px; padding: 8px }
+    .label { color: var(--ru-muted); font-size: 11px }
     .value { font-size: 18px; font-weight: 700 }
 "#;
 
 const LIST: &str = r#"
     #ui { height: 600px; overflow-y: scroll; padding: 0 }
-    .row { justify-content: space-between; padding: 2px 8px; border-bottom: 1px solid var(--sp-line) }
+    .row { justify-content: space-between; padding: 2px 8px; border-bottom: 1px solid var(--ru-line) }
 "#;
 
 /// A page mounted with its widgets' context.
@@ -103,7 +103,7 @@ fn row_height(doc: &mut Document, cx: &mut Context) -> f32 {
     row.and_then(|r| doc.element_rect(r)).map_or(20.0, |r| r.h)
 }
 
-impl Sprig {
+impl Ruin {
     pub fn run_im(&mut self, scene: Scene, frames: Frames) -> Stats {
         self.hosted(|gpu, submit| scene_in(gpu, submit, scene, frames))
     }
@@ -117,7 +117,7 @@ fn scene_in(gpu: &mut Option<Gpu>, mut submit: &mut dyn FnMut(), scene: Scene, f
         | Scene::Hud
         | Scene::ParseSheet
         | Scene::ParseFrame
-        | Scene::ParseMany => unreachable!("a scene for Sprig only"),
+        | Scene::ParseMany => unreachable!("a scene for Ruin only"),
         Scene::Startup => {
             let d = Dashboard::new();
             startup(gpu, submit, frames, || {

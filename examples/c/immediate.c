@@ -1,130 +1,130 @@
 /* Markup and ImGui-style widgets, together through the C ABI. Also compiled as C++ in CI. */
-#include "sprig.h"
+#include "ruin.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
 typedef struct App {
-    SprigNode button;
-    SprigNode input;
+    RuinNode button;
+    RuinNode input;
     unsigned clicks;
     bool enabled;
     float volume;
     double exposure;
-    SprigString *name;
-    SprigString *notes;
-    SprigUiResponse multiline;
+    RuinString *name;
+    RuinString *notes;
+    RuinUiResponse multiline;
 } App;
 
-static SprigStr text(const char *value) {
-    SprigStr s = { value, SPRIG_NUL };
+static RuinStr text(const char *value) {
+    RuinStr s = { value, RUIN_NUL };
     return s;
 }
 
-static void controls(SprigUi *ui, void *data) {
+static void controls(RuinUi *ui, void *data) {
     App *app = (App *)data;
     // The widget inspector shows this line as where the button was built.
-    SPRIG_UI_SITE(ui);
-    SprigUiResponse r = sprig_ui_button(ui, text("Press###press"));
+    RUIN_UI_SITE(ui);
+    RuinUiResponse r = ruin_ui_button(ui, text("Press###press"));
     app->button = r.node;
     if (r.clicked) ++app->clicks;
-    sprig_ui_checkbox(ui, text("Enabled"), &app->enabled);
-    sprig_ui_slider(ui, text("Volume"), &app->volume, 0.0f, 1.0f);
-    SprigSpinSpec spin = sprig_ui_spin_defaults();
+    ruin_ui_checkbox(ui, text("Enabled"), &app->enabled);
+    ruin_ui_slider(ui, text("Volume"), &app->volume, 0.0f, 1.0f);
+    RuinSpinSpec spin = ruin_ui_spin_defaults();
     spin.step = 0.25;
     spin.min = 0.0;
     spin.max = 10.0;
     spin.decimals = 2;
-    sprig_ui_spin(ui, text("Exposure"), &app->exposure, spin);
-    app->input = sprig_ui_input_text(ui, text("Name"), app->name).node;
-    app->multiline = sprig_ui_input_text_multiline(ui, text("Notes"), app->notes);
+    ruin_ui_spin(ui, text("Exposure"), &app->exposure, spin);
+    app->input = ruin_ui_input_text(ui, text("Name"), app->name).node;
+    app->multiline = ruin_ui_input_text_multiline(ui, text("Notes"), app->notes);
 }
 
-static void frame(SprigUi *ui, void *data) {
-    sprig_ui_panel(ui, text("Immediate controls"), controls, data);
+static void frame(RuinUi *ui, void *data) {
+    ruin_ui_panel(ui, text("Immediate controls"), controls, data);
 }
 
-static SprigNode find_input(SprigDocument *doc, SprigNode node) {
-    SprigStr tag = sprig_document_tag(doc, node);
+static RuinNode find_input(RuinDocument *doc, RuinNode node) {
+    RuinStr tag = ruin_document_tag(doc, node);
     if (tag.len == 5 && memcmp(tag.ptr, "input", 5) == 0) return node;
-    for (SprigNode child = sprig_document_first_child(doc, node); child;
-         child = sprig_document_next_sibling(doc, child)) {
-        SprigNode found = find_input(doc, child);
+    for (RuinNode child = ruin_document_first_child(doc, node); child;
+         child = ruin_document_next_sibling(doc, child)) {
+        RuinNode found = find_input(doc, child);
         if (found) return found;
     }
-    return SPRIG_NO_NODE;
+    return RUIN_NO_NODE;
 }
 
 int main(void) {
-    SprigDocument *doc = sprig_document_from_html(
+    RuinDocument *doc = ruin_document_from_html(
         "<body><p id=\"markup\">Retained markup</p><input id=\"retained-field\" value=\"before\">"
-        "<div id=\"tools\"></div></body>", SPRIG_NUL);
+        "<div id=\"tools\"></div></body>", RUIN_NUL);
     assert(doc);
-    SprigNode retained = sprig_document_element(doc, "markup", SPRIG_NUL);
-    SprigNode root = sprig_document_element(doc, "tools", SPRIG_NUL);
-    SprigIm *im = sprig_im_new(doc, root);
-    SprigCore *core = sprig_core_new(8192);
+    RuinNode retained = ruin_document_element(doc, "markup", RUIN_NUL);
+    RuinNode root = ruin_document_element(doc, "tools", RUIN_NUL);
+    RuinIm *im = ruin_im_new(doc, root);
+    RuinCore *core = ruin_core_new(8192);
     App app = { 0, 0, 0, true, 0.5f, 1.0, NULL, NULL, { 0, false, false, false, false, false } };
-    app.name = sprig_string_new("hello", SPRIG_NUL);
-    app.notes = sprig_string_new("first\nsecond", SPRIG_NUL);
+    app.name = ruin_string_new("hello", RUIN_NUL);
+    app.notes = ruin_string_new("first\nsecond", RUIN_NUL);
     assert(im && core && app.name && app.notes);
-    assert(sprig_document_set_theme(doc, "editor", SPRIG_NUL) == SPRIG_OK);
-    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
-    assert(sprig_document_update(doc, 600, 500, 1.0f) != SPRIG_DAMAGE_ERROR);
-    assert(sprig_core_update(core, doc) == SPRIG_OK);
-    SprigNode original_button = app.button;
-    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
+    assert(ruin_document_set_theme(doc, "editor", RUIN_NUL) == RUIN_OK);
+    assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
+    assert(ruin_document_update(doc, 600, 500, 1.0f) != RUIN_DAMAGE_ERROR);
+    assert(ruin_core_update(core, doc) == RUIN_OK);
+    RuinNode original_button = app.button;
+    assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(app.button == original_button);
-    assert(sprig_document_update(doc, 600, 500, 1.0f) == SPRIG_DAMAGE_NONE);
+    assert(ruin_document_update(doc, 600, 500, 1.0f) == RUIN_DAMAGE_NONE);
 
-    SprigRect rect;
-    assert(sprig_document_element_rect(doc, app.button, &rect) == SPRIG_OK);
+    RuinRect rect;
+    assert(ruin_document_element_rect(doc, app.button, &rect) == RUIN_OK);
     float x = rect.x + rect.width * 0.5f, y = rect.y + rect.height * 0.5f;
-    sprig_document_pointer_down(doc, x, y, SPRIG_BUTTON_PRIMARY);
-    sprig_document_pointer_up(doc, x, y, SPRIG_BUTTON_PRIMARY);
-    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
+    ruin_document_pointer_down(doc, x, y, RUIN_BUTTON_PRIMARY);
+    ruin_document_pointer_up(doc, x, y, RUIN_BUTTON_PRIMARY);
+    assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(app.clicks == 1);
-    sprig_document_update(doc, 600, 500, 1.0f);
+    ruin_document_update(doc, 600, 500, 1.0f);
 
-    SprigNode field = find_input(doc, app.input);
+    RuinNode field = find_input(doc, app.input);
     assert(field);
-    assert(sprig_document_focus(doc, 1, field));
-    sprig_document_text(doc, "!", SPRIG_NUL);
-    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
-    SprigStr name = sprig_string_get(app.name);
+    assert(ruin_document_focus(doc, 1, field));
+    ruin_document_text(doc, "!", RUIN_NUL);
+    assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
+    RuinStr name = ruin_string_get(app.name);
     assert(name.len == 6 && memcmp(name.ptr, "hello!", 6) == 0);
     assert(app.clicks == 1);
-    SprigNode area = sprig_document_first_child(doc, app.multiline.node);
-    SprigStr tag = sprig_document_tag(doc, area);
+    RuinNode area = ruin_document_first_child(doc, app.multiline.node);
+    RuinStr tag = ruin_document_tag(doc, area);
     assert(tag.len == 8 && memcmp(tag.ptr, "textarea", 8) == 0);
-    assert(sprig_document_focus(doc, 1, area));
-    sprig_document_key(doc, "Enter", SPRIG_NUL, "Enter", SPRIG_NUL, true, false, 0);
-    sprig_document_text(doc, "third", SPRIG_NUL);
-    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
+    assert(ruin_document_focus(doc, 1, area));
+    ruin_document_key(doc, "Enter", RUIN_NUL, "Enter", RUIN_NUL, true, false, 0);
+    ruin_document_text(doc, "third", RUIN_NUL);
+    assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(app.multiline.changed && !app.multiline.submitted);
-    SprigStr notes = sprig_string_get(app.notes);
+    RuinStr notes = ruin_string_get(app.notes);
     assert(notes.len == 18 && memcmp(notes.ptr, "first\nsecond\nthird", 18) == 0);
-    assert(sprig_string_set(app.notes, "host\nreplacement", SPRIG_NUL) == SPRIG_OK);
-    assert(sprig_im_frame(im, doc, frame, &app) == SPRIG_OK);
+    assert(ruin_string_set(app.notes, "host\nreplacement", RUIN_NUL) == RUIN_OK);
+    assert(ruin_im_frame(im, doc, frame, &app) == RUIN_OK);
     assert(!app.multiline.changed);
-    notes = sprig_document_value(doc, area);
+    notes = ruin_document_value(doc, area);
     assert(notes.len == 16 && memcmp(notes.ptr, "host\nreplacement", 16) == 0);
-    assert(sprig_document_element(doc, "markup", SPRIG_NUL) == retained);
-    SprigNode retained_field = sprig_document_element(doc, "retained-field", SPRIG_NUL);
-    assert(sprig_document_set_value(doc, retained_field, "after", SPRIG_NUL));
-    assert(sprig_document_set_text(doc, retained, "Updated markup", SPRIG_NUL) == SPRIG_OK);
-    assert(sprig_document_update(doc, 600, 500, 1.0f) != SPRIG_DAMAGE_ERROR);
-    assert(sprig_core_update(core, doc) == SPRIG_OK);
-    SprigImage image;
-    assert(sprig_document_render_cpu(doc, &image) == SPRIG_OK);
+    assert(ruin_document_element(doc, "markup", RUIN_NUL) == retained);
+    RuinNode retained_field = ruin_document_element(doc, "retained-field", RUIN_NUL);
+    assert(ruin_document_set_value(doc, retained_field, "after", RUIN_NUL));
+    assert(ruin_document_set_text(doc, retained, "Updated markup", RUIN_NUL) == RUIN_OK);
+    assert(ruin_document_update(doc, 600, 500, 1.0f) != RUIN_DAMAGE_ERROR);
+    assert(ruin_core_update(core, doc) == RUIN_OK);
+    RuinImage image;
+    assert(ruin_document_render_cpu(doc, &image) == RUIN_OK);
     assert(image.width == 600 && image.height == 500);
-    sprig_image_free(&image);
-    assert(sprig_im_problems(im).len == 0);
-    sprig_string_free(app.name);
-    sprig_string_free(app.notes);
-    sprig_im_free(im);
-    sprig_core_free(core);
-    sprig_document_free(doc);
+    ruin_image_free(&image);
+    assert(ruin_im_problems(im).len == 0);
+    ruin_string_free(app.name);
+    ruin_string_free(app.notes);
+    ruin_im_free(im);
+    ruin_core_free(core);
+    ruin_document_free(doc);
     puts("Markup and immediate-mode C API: passed");
     return 0;
 }

@@ -1,4 +1,4 @@
-//! Completed offscreen frames: native Sprig CPU, Sprig GPU, and the official egui GPU backend.
+//! Completed offscreen frames: native Ruin CPU, Ruin GPU, and the official egui GPU backend.
 //! Software-adapter measurements are explicitly separate from hardware measurements.
 
 mod app;
@@ -10,14 +10,14 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
-use app::{EguiApp, Scene, SprigApp};
+use app::{EguiApp, RuinApp, Scene};
 use gpu::Device;
 use imgui::ImguiApp;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Backend {
     Cpu,
-    SprigGpu,
+    RuinGpu,
     Egui,
     Imgui,
 }
@@ -25,8 +25,8 @@ enum Backend {
 impl Backend {
     fn name(self) -> &'static str {
         match self {
-            Self::Cpu => "sprig-cpu",
-            Self::SprigGpu => "sprig-gpu",
+            Self::Cpu => "ruin-cpu",
+            Self::RuinGpu => "ruin-gpu",
             Self::Egui => "egui-wgpu",
             Self::Imgui => "imgui-wgpu",
         }
@@ -50,17 +50,17 @@ pub(super) fn run(args: &[String]) {
         !(software && args.iter().any(|a| a == "--rendered")),
         "choose --software or --rendered"
     );
-    // With --stages, each frame's time stage by stage, and the GPU's where the adapter can time it; Sprig's GPU
+    // With --stages, each frame's time stage by stage, and the GPU's where the adapter can time it; Ruin's GPU
     // renderer on the software adapter too, which the timed run leaves out.
     let staged = crate::stages::on();
-    let backends: Vec<_> = [Backend::Cpu, Backend::SprigGpu, Backend::Egui, Backend::Imgui]
+    let backends: Vec<_> = [Backend::Cpu, Backend::RuinGpu, Backend::Egui, Backend::Imgui]
         .into_iter()
         .filter(|b| value(args, "--library").is_none_or(|v| v == b.name()))
-        .filter(|b| !software || staged || *b != Backend::SprigGpu)
+        .filter(|b| !software || staged || *b != Backend::RuinGpu)
         .collect();
     assert!(
         !backends.is_empty(),
-        "use --library sprig-cpu, sprig-gpu (--rendered), egui-wgpu, or imgui-wgpu"
+        "use --library ruin-cpu, ruin-gpu (--rendered), egui-wgpu, or imgui-wgpu"
     );
     let scenes: Vec<_> = Scene::ALL
         .into_iter()
@@ -83,7 +83,7 @@ pub(super) fn run(args: &[String]) {
         .as_ref()
         .map_or("none (native CPU only)".to_owned(), |d| d.description.clone());
     eprintln!("Completed offscreen frames; adapter: {adapter}; scale: {scale}; smoke: {smoke}");
-    // The adapter's fields too, for every library drawing through it (all but sprig-cpu, which draws on the CPU).
+    // The adapter's fields too, for every library drawing through it (all but ruin-cpu, which draws on the CPU).
     let fields = device.as_ref().map_or("", |d| d.environment.as_str());
     std::fs::write(out.join("environment.txt"), format!(
         "adapter: {adapter}\n{fields}software requested: {software}\nscale: {scale}\nsmoke (no clocks): {smoke}\nviewport: 1280x720 logical; resize alternates 960/1280\ncompletion: submission and wait included; capture/presentation excluded\n"
@@ -96,9 +96,9 @@ pub(super) fn run(args: &[String]) {
     let mut rows = Vec::new();
     for scene in scenes {
         for &backend in &backends {
-            let sprig = matches!(backend, Backend::Cpu | Backend::SprigGpu);
+            let ruin = matches!(backend, Backend::Cpu | Backend::RuinGpu);
             // What this version can't run is a row saying why (see [`crate::compat`]).
-            let why = sprig.then(|| SprigApp::unavailable(scene)).flatten();
+            let why = ruin.then(|| RuinApp::unavailable(scene)).flatten();
             let ran = match why {
                 Some(why) => Err(why),
                 None => crate::compat::guarded(|| {
@@ -156,8 +156,8 @@ fn measure(
 ) -> String {
     {
         {
-            let sprig = matches!(backend, Backend::Cpu | Backend::SprigGpu);
-            let adapted = sprig
+            let ruin = matches!(backend, Backend::Cpu | Backend::RuinGpu);
+            let adapted = ruin
                 .then(|| crate::compat::rendered_adapted(backend == Backend::Cpu, scale != 1.0))
                 .flatten();
             if let Some(how) = adapted {
@@ -225,7 +225,7 @@ fn measure(
             if staged {
                 let stages = crate::stages::take();
                 let thread = |stage: &str| match backend {
-                    Backend::Cpu | Backend::SprigGpu => crate::stages::sprig_thread(stage),
+                    Backend::Cpu | Backend::RuinGpu => crate::stages::ruin_thread(stage),
                     Backend::Egui | Backend::Imgui => "app",
                 };
                 let times: Vec<String> = stages.iter().map(|(n, us)| format!("\"{n}\":{us:.3}")).collect();
@@ -280,7 +280,7 @@ fn measure(
     }
 }
 
-/// Adds each scene's first frames, drawn by Sprig's CPU backend at 1x, to the video (see [`crate::video`]),
+/// Adds each scene's first frames, drawn by Ruin's CPU backend at 1x, to the video (see [`crate::video`]),
 /// untimed.
 pub(super) fn record_video() {
     for scene in Scene::ALL {
@@ -292,7 +292,7 @@ pub(super) fn record_video() {
             Scene::Numbers => (6, 3),
             Scene::Hover | Scene::Scroll | Scene::Spinners => (60, 30),
         };
-        if SprigApp::unavailable(scene).is_some() {
+        if RuinApp::unavailable(scene).is_some() {
             continue;
         }
         let mut runner = Runner::new(Backend::Cpu, scene, 1.0, None);
@@ -321,7 +321,7 @@ struct Sample {
 }
 
 enum Runner {
-    Sprig(Box<SprigApp>),
+    Ruin(Box<RuinApp>),
     Egui(Box<EguiApp>),
     Imgui(Box<ImguiApp>),
 }
@@ -329,8 +329,8 @@ enum Runner {
 impl Runner {
     fn new(backend: Backend, scene: Scene, scale: f32, device: Option<&Device>) -> Self {
         match backend {
-            Backend::Cpu => Self::Sprig(Box::new(SprigApp::new(scene, scale, None))),
-            Backend::SprigGpu => Self::Sprig(Box::new(SprigApp::new(scene, scale, device))),
+            Backend::Cpu => Self::Ruin(Box::new(RuinApp::new(scene, scale, None))),
+            Backend::RuinGpu => Self::Ruin(Box::new(RuinApp::new(scene, scale, device))),
             Backend::Egui => Self::Egui(Box::new(EguiApp::new(scene, scale, device.expect("egui device")))),
             Backend::Imgui => Self::Imgui(Box::new(ImguiApp::new(scene, scale, device.expect("imgui device")))),
         }
@@ -339,14 +339,14 @@ impl Runner {
         let start = timing.then(Instant::now);
         crate::stages::begin();
         let changed = match self {
-            Self::Sprig(app) => app.update(frame),
+            Self::Ruin(app) => app.update(frame),
             Self::Egui(app) => app.update(frame),
             Self::Imgui(app) => app.update(frame),
         };
         let update = elapsed(start);
         if changed {
             match self {
-                Self::Sprig(app) => app.draw(),
+                Self::Ruin(app) => app.draw(),
                 Self::Egui(app) => app.draw(),
                 Self::Imgui(app) => app.draw(),
             }
@@ -365,23 +365,23 @@ impl Runner {
             completed: changed,
         }
     }
-    fn capture(&mut self) -> sprig::Image {
+    fn capture(&mut self) -> ruin::Image {
         match self {
-            Self::Sprig(app) => app.capture(),
+            Self::Ruin(app) => app.capture(),
             Self::Egui(app) => app.capture(),
             Self::Imgui(app) => app.capture(),
         }
     }
     fn verify_layout(&self) {
         match self {
-            Self::Sprig(app) => app.verify_layout(),
+            Self::Ruin(app) => app.verify_layout(),
             Self::Egui(app) => app.verify(),
             Self::Imgui(app) => app.verify(),
         }
     }
     fn verify(&mut self) {
         match self {
-            Self::Sprig(app) => app.verify(),
+            Self::Ruin(app) => app.verify(),
             Self::Egui(app) => app.verify(),
             Self::Imgui(app) => app.verify(),
         }
@@ -393,7 +393,7 @@ fn elapsed(start: Option<Instant>) -> f64 {
 }
 
 /// Simple opaque BMP artifacts, with no additional image-encoder dependency.
-fn save_bmp(path: &Path, image: &sprig::Image) {
+fn save_bmp(path: &Path, image: &ruin::Image) {
     use std::io::Write;
     let stride = (image.width * 3).next_multiple_of(4);
     let size = stride * image.height;

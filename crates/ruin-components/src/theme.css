@@ -1,0 +1,1092 @@
+/* Ruin's component theme. Every component is a plain element with an `ru-` class: restyle any of them from the
+   page with one more class or an id (`#ui .ru-button`), or change the tokens on the container.
+
+   The tokens below are the only values the rules read: colors, type, sizes and radii. A flavor
+   (`ruin_components::Flavor`) is a style sheet that sets them again; a page's own flavor is the same: copy one and
+   change the values. These defaults are the base flavor: dark, rounded, with quick hover transitions. */
+
+.ru-root {
+  /* Surfaces, from the page up. */
+  --ru-bg: #12141a;
+  --ru-panel: #1a1d25;
+  --ru-header: #221c3d;
+  --ru-raised: #252a35;
+  --ru-hover: #2f3543;
+  --ru-active: #383f50;
+  --ru-field: #14171e;
+  --ru-popup: #1f232d;
+  --ru-shadow: rgba(0, 0, 0, 0.45);
+  /* Lines. */
+  --ru-line: #2c3240;
+  --ru-line-strong: #3a4256;
+  /* Text. */
+  --ru-text: #e6e9ef;
+  --ru-strong: #ffffff;
+  --ru-muted: #8b93a7;
+  --ru-faint: #5c6478;
+  /* The accent: what's on, chosen, focused or filled. */
+  --ru-accent: #7c5cff;
+  --ru-accent-soft: rgba(124, 92, 255, 0.25);
+  --ru-accent-text: #ffffff;
+  --ru-select: rgba(124, 92, 255, 0.35);
+  --ru-focus: #7c5cff;
+  /* Meanings: log levels, toasts, validation. */
+  --ru-ok: #3fcf8e;
+  --ru-warn: #f0b429;
+  --ru-danger: #ef5a5a;
+  --ru-info: #5aa9ef;
+  /* The axes of a vector field. */
+  --ru-axis-x: #d9534f;
+  --ru-axis-y: #5cb85c;
+  --ru-axis-z: #428bca;
+  --ru-axis-w: #9b8bd4;
+  /* Type. */
+  --ru-font: system-ui, sans-serif;
+  --ru-font-size: 13px;
+  --ru-font-small: 12px;
+  --ru-line-height: 1.35;
+  --ru-weight-strong: 600;
+  /* Sizes. A control is a row tall; its text is padded in from its sides. */
+  --ru-row: 24px;
+  --ru-pad-x: 10px;
+  --ru-gap: 6px;
+  --ru-indent: 14px;
+  --ru-radius: 6px;
+  --ru-radius-small: 4px;
+  --ru-icon: 14px;
+  --ru-key-width: 38%;
+  --ru-focus-width: 1px;
+  position: relative;
+  color: var(--ru-text);
+  font-family: var(--ru-font);
+  font-size: var(--ru-font-size);
+  line-height: var(--ru-line-height);
+}
+
+/* The whole page, as `Context::new` makes it: filling the view, in the theme's colors. */
+body.ru-root {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--ru-bg);
+}
+
+.ru-text { margin: 0; padding: 2px 0; }
+
+/* Buttons. */
+.ru-button {
+  box-sizing: border-box;
+  min-height: var(--ru-row);
+  padding: 0 var(--ru-pad-x);
+  border: 1px solid var(--ru-line);
+  border-radius: var(--ru-radius);
+  background: var(--ru-raised);
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.ru-button:hover { background: var(--ru-hover); border-color: var(--ru-line-strong); }
+.ru-button:active { background: var(--ru-accent-soft); border-color: var(--ru-accent); }
+.ru-button:focus-visible { border-color: var(--ru-focus); }
+.ru-button:disabled { background: var(--ru-panel); border-color: var(--ru-line); color: var(--ru-faint); }
+
+/* Checkboxes, radio buttons, toggles and section headers: a button drawn as its box and label. */
+.ru-check, .ru-radio, .ru-toggle, .ru-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: var(--ru-row);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+  text-align: left;
+}
+.ru-box {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: var(--ru-icon);
+  height: var(--ru-icon);
+  border: 1px solid var(--ru-line-strong);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-field);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.ru-radio .ru-box { border-radius: 999px; }
+.ru-check:hover .ru-box, .ru-radio:hover .ru-box { border-color: var(--ru-accent); }
+.ru-check:focus-visible .ru-box, .ru-radio:focus-visible .ru-box { border-color: var(--ru-focus); }
+.ru-check.on .ru-box, .ru-radio.on .ru-box {
+  border-color: var(--ru-accent);
+  background: var(--ru-accent);
+  box-shadow: inset 0 0 0 3px var(--ru-field);
+}
+.ru-check:disabled, .ru-radio:disabled, .ru-toggle:disabled { color: var(--ru-faint); }
+
+.ru-switch {
+  box-sizing: border-box;
+  position: relative;
+  flex-shrink: 0;
+  width: calc(var(--ru-icon) * 2);
+  height: var(--ru-icon);
+  border: 1px solid var(--ru-line-strong);
+  border-radius: 999px;
+  background: var(--ru-field);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.ru-thumb {
+  position: absolute;
+  left: 1px;
+  top: 1px;
+  width: calc(var(--ru-icon) - 4px);
+  height: calc(var(--ru-icon) - 4px);
+  border-radius: 999px;
+  background: var(--ru-muted);
+  transition: transform 0.12s, background-color 0.12s;
+}
+.ru-toggle:hover .ru-switch { border-color: var(--ru-accent); }
+.ru-toggle:focus-visible .ru-switch { border-color: var(--ru-focus); }
+.ru-toggle.on .ru-switch { background: var(--ru-accent); border-color: var(--ru-accent); }
+.ru-toggle.on .ru-thumb { background: var(--ru-accent-text); transform: translateX(var(--ru-icon)); }
+
+/* Sliders, fields and plots: a control, then its label. */
+.ru-slider, .ru-field, .ru-plot, .ru-drag, .ru-spin, .ru-vec, .ru-combo, .ru-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+.ru-progress { padding: 2px 0; }
+.ru-spin-control { display: flex; flex: 1; min-width: 0; }
+.ru-spin-control .ru-input { flex: 1; min-width: 0; }
+.ru-spin-buttons { display: flex; flex-direction: column; width: var(--ru-row); }
+.ru-spin-up, .ru-spin-down {
+  flex: 1;
+  padding: 0;
+  font-size: 8px;
+  line-height: 1;
+  border: 1px solid var(--ru-line);
+  background: var(--ru-field);
+  color: var(--ru-muted);
+}
+.ru-spin-up:hover, .ru-spin-down:hover { color: var(--ru-accent); border-color: var(--ru-accent); }
+.ru-spin-up:active, .ru-spin-down:active { background: var(--ru-accent); color: var(--ru-accent-text); }
+.ru-spin-up:disabled, .ru-spin-down:disabled { color: var(--ru-faint); }
+.ru-spin-up:focus-visible, .ru-spin-down:focus-visible { outline: 1px solid var(--ru-focus); }
+.ru-track {
+  position: relative;
+  flex: 1;
+  height: var(--ru-row);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-field);
+  overflow: hidden;
+}
+.ru-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--ru-accent-soft);
+  transform: translateX(-100%);
+}
+.ru-progress .ru-fill { background: var(--ru-accent); }
+.ru-rail { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.ru-knob {
+  position: absolute;
+  left: -3px;
+  top: 2px;
+  width: 6px;
+  height: calc(var(--ru-row) - 4px);
+  border-radius: 3px;
+  background: var(--ru-accent);
+}
+.ru-value {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  text-align: center;
+  line-height: var(--ru-row);
+  font-size: var(--ru-font-small);
+  white-space: nowrap;
+}
+.ru-label { color: var(--ru-text); }
+/* A control whose label is left out: its control takes the row. */
+.nolabel > .ru-label { display: none; }
+.ru-slider > .ru-label, .ru-field > .ru-label, .ru-plot > .ru-label, .ru-drag > .ru-label, .ru-spin > .ru-label, .ru-vec > .ru-label,
+.ru-combo > .ru-label, .ru-color > .ru-label, .ru-listbox > .ru-label {
+  width: 35%;
+  flex-shrink: 0;
+  color: var(--ru-muted);
+}
+
+.ru-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: var(--ru-row);
+  padding: 0 6px;
+  border: 1px solid var(--ru-line);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-field);
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+}
+.ru-textarea { height: calc(var(--ru-row) * 4); padding: 6px; overflow: auto; }
+.ru-input:hover { border-color: var(--ru-line-strong); }
+.ru-input:focus { border-color: var(--ru-focus); }
+
+/* A number dragged to scrub it and clicked to type it, with its axis' color when it's one of a vector's. */
+.ru-num {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: var(--ru-row);
+  padding: 0;
+  border: 1px solid var(--ru-line);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-field);
+  color: var(--ru-text);
+  font-size: var(--ru-font-small);
+  overflow: hidden;
+  cursor: ew-resize;
+  transition: border-color 0.12s;
+}
+.ru-num:hover { border-color: var(--ru-line-strong); }
+.ru-num:focus-visible { border-color: var(--ru-focus); }
+.ru-num > .ru-value { line-height: calc(var(--ru-row) - 2px); }
+.ru-num:disabled { color: var(--ru-faint); cursor: default; }
+.ru-axis { display: none; position: absolute; left: 0; top: 0; width: 3px; height: 100%; }
+.ru-drag.x .ru-axis, .ru-drag.y .ru-axis, .ru-drag.z .ru-axis, .ru-drag.w .ru-axis { display: block; }
+.ru-drag.x .ru-axis { background: var(--ru-axis-x); }
+.ru-drag.y .ru-axis { background: var(--ru-axis-y); }
+.ru-drag.z .ru-axis { background: var(--ru-axis-z); }
+.ru-drag.w .ru-axis { background: var(--ru-axis-w); }
+.ru-drag > .ru-edit { display: none; }
+.ru-drag.editing > .ru-edit { display: block; }
+.ru-drag.editing > .ru-num { display: none; }
+.ru-vec-fields { display: flex; flex: 1; min-width: 0; gap: 3px; }
+.ru-vec-fields > .ru-drag { flex: 1; min-width: 0; padding: 0; }
+
+/* A pick from a list: the choice and a caret, opening a popup of the rest. */
+.ru-pick {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: var(--ru-row);
+  padding: 0 24px 0 8px;
+  border: 1px solid var(--ru-line);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-raised);
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+  text-align: left;
+}
+.ru-pick:hover { background: var(--ru-hover); border-color: var(--ru-line-strong); }
+.ru-pick:focus-visible { border-color: var(--ru-focus); }
+.ru-pick > .ru-value {
+  position: static;
+  flex: 1;
+  /* As tall as its line, which the button centers: not the button's full height, its text at the top. */
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  line-height: normal;
+  font-size: var(--ru-font-size);
+}
+.ru-caret {
+  position: absolute;
+  right: 8px;
+  top: calc(var(--ru-row) / 2 - 3px);
+  width: 0;
+  height: 0;
+  border-top: 5px solid var(--ru-muted);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+}
+
+.ru-sep { flex-shrink: 0; height: 1px; margin: var(--ru-gap) 0; background: var(--ru-line); }
+
+.ru-space { flex-shrink: 0; }
+.ru-row { display: flex; align-items: center; gap: var(--ru-gap); }
+.ru-grid { display: grid; gap: var(--ru-gap) 8px; }
+.ru-group { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+
+/* Windows: floating, dragged by their title. */
+.ru-window {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 300px;
+  border: 1px solid var(--ru-line);
+  border-radius: calc(var(--ru-radius) + 4px);
+  background: var(--ru-panel);
+  box-shadow: 0 10px 30px var(--ru-shadow);
+}
+.ru-title {
+  padding: 6px var(--ru-pad-x);
+  border-bottom: 1px solid var(--ru-line);
+  border-radius: calc(var(--ru-radius) + 4px) calc(var(--ru-radius) + 4px) 0 0;
+  background: linear-gradient(90deg, var(--ru-header), var(--ru-panel));
+  font-weight: var(--ru-weight-strong);
+}
+.ru-body { display: flex; flex-direction: column; gap: 4px; padding: 8px var(--ru-pad-x) 10px; }
+
+/* Collapsing sections. */
+.ru-collapse { display: flex; flex-direction: column; }
+.ru-arrow {
+  flex-shrink: 0;
+  width: 0;
+  height: 0;
+  border-left: 5px solid var(--ru-muted);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+.ru-collapse.open > .ru-head .ru-arrow { transform: rotate(90deg); }
+.ru-head:hover .ru-label { color: var(--ru-strong); }
+.ru-head:focus-visible .ru-label { color: var(--ru-focus); }
+.ru-collapse > .ru-head {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 8px;
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-raised);
+}
+.ru-tree > .ru-head { padding: 0; background: transparent; }
+.ru-collapse > .ru-content { display: none; }
+.ru-collapse.open > .ru-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0 4px var(--ru-indent);
+}
+
+.ru-chart { flex: 1; height: 36px; border-radius: var(--ru-radius-small); background: var(--ru-field); }
+.ru-chart polyline { fill: none; stroke: var(--ru-accent); stroke-width: 1.5; }
+
+/* An app's frame: menu bar, toolbar, panes and status bar filling the view, top to bottom. */
+.ru-app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--ru-bg); }
+.ru-app > .ru-split, .ru-pane > .ru-split, .ru-panel-body > .ru-split { flex: 1; min-height: 0; }
+
+/* Two panes split by a bar that's dragged to share the room out. */
+.ru-split { display: flex; flex-direction: row; min-width: 0; min-height: 0; }
+.ru-split.v { flex-direction: column; }
+.ru-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.ru-pane.first { flex: 0 0 50%; }
+.ru-pane.second { flex: 1 1 0; }
+.ru-splitter { flex-shrink: 0; width: 4px; background: var(--ru-bg); cursor: col-resize; }
+.ru-split.v > .ru-splitter { width: auto; height: 4px; cursor: row-resize; }
+.ru-splitter:hover, .ru-splitter.held { background: var(--ru-accent); }
+
+/* Docking: stacks of tabbed panels in splits. A tab is dragged to another stack: its hint shows where it would
+   go, the middle (a tab there) or an edge (splitting it), and the ghost follows the pointer. */
+.ru-dock { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.ru-dock > .ru-split, .ru-pane > .ru-dock-stack { flex: 1; min-height: 0; }
+.ru-dock-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ru-panel);
+}
+.ru-dock-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 2px;
+  padding: 4px 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ru-dock-shelf, .ru-dock-body.off { display: none; }
+.ru-dock-tab { cursor: grab; }
+.ru-dock-tab.dragging { opacity: 0.4; }
+.ru-dock-hint {
+  display: none;
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--ru-accent);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-accent-soft);
+  pointer-events: none;
+}
+.ru-dock-hint.on { display: block; }
+.ru-dock-hint.center { inset: 0; }
+.ru-dock-hint.left { top: 0; bottom: 0; left: 0; width: 50%; }
+.ru-dock-hint.right { top: 0; bottom: 0; right: 0; width: 50%; }
+.ru-dock-hint.top { top: 0; left: 0; right: 0; height: 50%; }
+.ru-dock-hint.bottom { bottom: 0; left: 0; right: 0; height: 50%; }
+.ru-dock-hint.tab { top: 2px; left: 0; width: 2px; height: var(--ru-row); border: 0; border-radius: 1px; background: var(--ru-accent); }
+.ru-dock-ghost {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0 var(--ru-pad-x);
+  line-height: var(--ru-row);
+  border: 1px solid var(--ru-accent);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-raised);
+  color: var(--ru-strong);
+  font-size: var(--ru-font-size);
+  box-shadow: 0 4px 12px var(--ru-shadow);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ru-dock-ghost.on { display: block; }
+.ru-dock-ghost.float {
+  width: 160px;
+  height: 100px;
+  border-style: dashed;
+  background: var(--ru-accent-soft);
+}
+/* A floating window of panels: a bar to move it by, what's in it, and edges and corners to size it by. */
+.ru-dock-float {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border: 1px solid var(--ru-line-strong);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-panel);
+  box-shadow: 0 6px 18px var(--ru-shadow);
+  overflow: hidden;
+}
+.ru-dock-float > .ru-split { flex: 1; min-height: 0; }
+.ru-dock-float-bar { flex: none; height: 8px; background: var(--ru-raised); cursor: move; }
+.ru-dock-float-bar:hover, .ru-dock-float-bar.held { background: var(--ru-accent); }
+/* A closable tab's close button, and the pin of a stack that may hide to the dock's side. */
+.ru-dock-tab { display: flex; align-items: center; gap: 4px; }
+.ru-dock-close {
+  display: flex;
+  order: 1;
+  width: 14px;
+  height: 14px;
+  margin-right: -4px;
+  border-radius: var(--ru-radius-small);
+  color: var(--ru-faint);
+  cursor: default;
+}
+.ru-dock-close svg, .ru-dock-pin svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.ru-dock-close:hover { background: var(--ru-hover); color: var(--ru-strong); }
+.ru-dock-pin {
+  display: flex;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--ru-radius-small);
+  background: transparent;
+  color: var(--ru-faint);
+}
+.ru-dock-pin:hover { background: var(--ru-hover); color: var(--ru-strong); }
+.ru-dock-pin:focus-visible { color: var(--ru-focus); }
+.ru-dock-pin:not(.on) svg { transform: rotate(90deg); }
+.ru-dock-stack > .ru-dock-pin { position: absolute; top: 3px; right: 4px; }
+.ru-dock-stack.pinnable > .ru-tabs { padding-right: 28px; }
+/* Hidden stacks: a strip of tabs along a side of the dock (turned on the left and right), and the flyout that
+   slides out over the dock showing one. */
+.ru-dock.side-left { padding-left: 24px; }
+.ru-dock.side-right { padding-right: 24px; }
+.ru-dock.side-top { padding-top: 24px; }
+.ru-dock.side-bottom { padding-bottom: 24px; }
+.ru-dock-side { position: absolute; z-index: 2; background: var(--ru-header); container-type: size; }
+.ru-dock-side.left { left: 0; top: 0; bottom: 0; width: 24px; box-shadow: inset -1px 0 0 var(--ru-line); }
+.ru-dock-side.right { right: 0; top: 0; bottom: 0; width: 24px; box-shadow: inset 1px 0 0 var(--ru-line); }
+.ru-dock-side.top { top: 0; left: 0; right: 0; height: 24px; box-shadow: inset 0 -1px 0 var(--ru-line); }
+.ru-dock-side.bottom { bottom: 0; left: 0; right: 0; height: 24px; box-shadow: inset 0 1px 0 var(--ru-line); }
+.ru-dock.side-top > .ru-dock-side.left, .ru-dock.side-top > .ru-dock-side.right { top: 24px; }
+.ru-dock.side-bottom > .ru-dock-side.left, .ru-dock.side-bottom > .ru-dock-side.right { bottom: 24px; }
+.ru-dock-rail {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 6px;
+}
+.ru-dock-side.top > .ru-dock-rail, .ru-dock-side.bottom > .ru-dock-rail { left: 0; top: 0; right: 0; }
+/* Turned a quarter: the left side's tabs read up, the right side's down, both starting at the top. */
+.ru-dock-side.left > .ru-dock-rail {
+  left: 0;
+  top: 100cqh;
+  width: 100cqh;
+  flex-direction: row-reverse;
+  transform-origin: 0 0;
+  transform: rotate(-90deg);
+}
+.ru-dock-side.right > .ru-dock-rail {
+  left: 24px;
+  top: 0;
+  width: 100cqh;
+  transform-origin: 0 0;
+  transform: rotate(90deg);
+}
+.ru-dock-side-tab {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ru-muted);
+  font-size: var(--ru-font-size);
+  white-space: nowrap;
+  box-shadow: inset 0 -3px 0 var(--ru-line-strong);
+}
+.ru-dock-side.bottom .ru-dock-side-tab { box-shadow: inset 0 3px 0 var(--ru-line-strong); }
+.ru-dock-side-tab.gap { margin-inline-start: 10px; }
+.ru-dock-side.left .ru-dock-side-tab.gap { margin-inline-start: 0; margin-inline-end: 10px; }
+.ru-dock-side-tab:hover { background: var(--ru-hover); color: var(--ru-text); }
+.ru-dock-side-tab:focus-visible { color: var(--ru-focus); }
+.ru-dock-side-tab.on { color: var(--ru-strong); box-shadow: inset 0 -3px 0 var(--ru-accent); }
+.ru-dock-side.bottom .ru-dock-side-tab.on { box-shadow: inset 0 3px 0 var(--ru-accent); }
+.ru-dock-flyout {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--ru-line-strong);
+  background: var(--ru-panel);
+  box-shadow: 0 6px 18px var(--ru-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.16s ease-out, opacity 0.16s ease-out;
+}
+.ru-dock-flyout.left { left: 24px; top: 0; bottom: 0; transform: translateX(-32px); }
+.ru-dock-flyout.right { right: 24px; top: 0; bottom: 0; transform: translateX(32px); }
+.ru-dock-flyout.top { top: 24px; left: 0; right: 0; transform: translateY(-32px); }
+.ru-dock-flyout.bottom { bottom: 24px; left: 0; right: 0; transform: translateY(32px); }
+.ru-dock.side-top > .ru-dock-flyout.left, .ru-dock.side-top > .ru-dock-flyout.right { top: 24px; }
+.ru-dock.side-bottom > .ru-dock-flyout.left, .ru-dock.side-bottom > .ru-dock-flyout.right { bottom: 24px; }
+.ru-dock.side-left > .ru-dock-flyout.top, .ru-dock.side-left > .ru-dock-flyout.bottom { left: 24px; }
+.ru-dock.side-right > .ru-dock-flyout.top, .ru-dock.side-right > .ru-dock-flyout.bottom { right: 24px; }
+.ru-dock-flyout.open { opacity: 1; transform: none; pointer-events: auto; }
+.ru-dock-flyout.shut { visibility: hidden; }
+.ru-dock-flyout-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--ru-row);
+  padding: 0 2px 0 8px;
+  border-bottom: 1px solid var(--ru-line);
+  background: var(--ru-header);
+  color: var(--ru-strong);
+  font-size: var(--ru-font-size);
+  cursor: grab;
+}
+.ru-dock-flyout-bar.held { cursor: grabbing; }
+.ru-dock-flyout-bar > .ru-dock-pin { order: 1; }
+.ru-dock-flyout-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The edges and corners a window is sized by: thin strips along its sides and squares at its corners, inside it,
+   each with its cursor. The top one is thinnest, leaving the bar a window is moved by under it. The bottom right
+   corner shows a grip. */
+.ru-edge { position: absolute; z-index: 3; }
+.ru-edge.n, .ru-edge.s { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.ru-edge.w, .ru-edge.e { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.ru-edge.n { top: 0; height: 3px; }
+.ru-edge.s { bottom: 0; }
+.ru-edge.w { left: 0; }
+.ru-edge.e { right: 0; }
+.ru-edge.nw, .ru-edge.ne, .ru-edge.sw, .ru-edge.se { width: 12px; height: 12px; }
+.ru-edge.nw { left: 0; top: 0; cursor: nwse-resize; }
+.ru-edge.ne { right: 0; top: 0; cursor: nesw-resize; }
+.ru-edge.sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.ru-edge.se {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 55%, var(--ru-line-strong) 55%, var(--ru-line-strong) 65%, transparent 65%, transparent 75%, var(--ru-line-strong) 75%, var(--ru-line-strong) 85%, transparent 85%);
+}
+.ru-edge.n:hover, .ru-edge.s:hover, .ru-edge.w:hover, .ru-edge.e:hover,
+.ru-edge.n.held, .ru-edge.s.held, .ru-edge.w.held, .ru-edge.e.held { background: var(--ru-accent); }
+.ru-edge.nw:hover, .ru-edge.ne:hover, .ru-edge.sw:hover, .ru-edge.nw.held, .ru-edge.ne.held, .ru-edge.sw.held {
+  background: var(--ru-accent-soft);
+}
+.ru-edge.se:hover, .ru-edge.se.held {
+  background: linear-gradient(135deg, transparent 55%, var(--ru-accent) 55%, var(--ru-accent) 65%, transparent 65%, transparent 75%, var(--ru-accent) 75%, var(--ru-accent) 85%, transparent 85%);
+}
+
+/* A docked panel: a title strip and what's in it, filling its pane. */
+.ru-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--ru-panel); }
+.ru-panel-title {
+  flex-shrink: 0;
+  padding: 0 var(--ru-pad-x);
+  line-height: var(--ru-row);
+  border-bottom: 1px solid var(--ru-line);
+  background: var(--ru-header);
+  color: var(--ru-muted);
+  font-size: var(--ru-font-small);
+  font-weight: var(--ru-weight-strong);
+}
+.ru-panel-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 2px;
+  padding: 4px 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* Tab strips. */
+.ru-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 2px 4px 0;
+  border-bottom: 1px solid var(--ru-line);
+  background: var(--ru-header);
+}
+.ru-tab {
+  box-sizing: border-box;
+  height: var(--ru-row);
+  padding: 0 var(--ru-pad-x);
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--ru-radius-small) var(--ru-radius-small) 0 0;
+  background: transparent;
+  color: var(--ru-muted);
+  font-size: var(--ru-font-size);
+}
+.ru-tab:hover { background: var(--ru-hover); color: var(--ru-text); }
+.ru-tab:focus-visible { color: var(--ru-focus); }
+.ru-tab.on {
+  border-color: var(--ru-line);
+  background: var(--ru-panel);
+  color: var(--ru-strong);
+  box-shadow: inset 0 2px 0 var(--ru-accent);
+}
+
+/* Menu bars, menus and their popups. */
+.ru-menubar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--ru-line);
+  background: var(--ru-header);
+}
+.ru-menu { position: relative; }
+.ru-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ru-row);
+  padding: 0 var(--ru-pad-x);
+  border: 0;
+  border-radius: var(--ru-radius-small);
+  background: transparent;
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+}
+.ru-menu-head:hover, .ru-menu.open > .ru-menu-head { background: var(--ru-hover); }
+.ru-menu-head:focus-visible { background: var(--ru-accent-soft); }
+.ru-more { display: none; }
+.ru-popup {
+  display: none;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  min-width: 160px;
+  max-height: 70vh;
+  padding: 4px;
+  border: 1px solid var(--ru-line-strong);
+  border-radius: var(--ru-radius);
+  background: var(--ru-popup);
+  box-shadow: 0 8px 24px var(--ru-shadow);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ru-popup.open, .ru-menu.open > .ru-popup { display: flex; flex-direction: column; gap: 1px; }
+/* Laid out but not seen until it's placed by its size (see place_popup). */
+.ru-root .ru-placing { opacity: 0; }
+.ru-popup .ru-menu-head, .ru-mitem, .ru-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--ru-row);
+  padding: 0 var(--ru-pad-x) 0 6px;
+  border: 0;
+  border-radius: var(--ru-radius-small);
+  background: transparent;
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+  text-align: left;
+  white-space: nowrap;
+}
+.ru-popup .ru-menu-head > .ru-label, .ru-mitem > .ru-label, .ru-option > .ru-label { flex: 1; }
+.ru-option[hidden] { display: none; }
+.ru-popup .ru-menu-head { padding-left: calc(var(--ru-icon) + 14px); }
+.ru-popup .ru-menu.open > .ru-menu-head { background: var(--ru-hover); }
+.ru-popup .ru-more {
+  display: block;
+  width: 0;
+  height: 0;
+  border-left: 4px solid var(--ru-muted);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+.ru-mitem:hover, .ru-option:hover, .ru-mitem:focus-visible, .ru-option:focus-visible,
+.ru-popup .ru-menu-head:focus-visible {
+  background: var(--ru-accent);
+  color: var(--ru-accent-text);
+}
+.ru-mitem:hover > .ru-keys, .ru-mitem:focus-visible > .ru-keys { color: var(--ru-accent-text); }
+.ru-mitem:disabled, .ru-option:disabled { background: transparent; color: var(--ru-faint); }
+.ru-mark { flex-shrink: 0; width: var(--ru-icon); height: var(--ru-icon); }
+.ru-mitem.on > .ru-mark, .ru-option.on > .ru-mark {
+  background: radial-gradient(circle, var(--ru-accent) 3px, transparent 3.5px);
+}
+.ru-mitem.on:hover > .ru-mark, .ru-mitem.on:focus-visible > .ru-mark, .ru-option.on:hover > .ru-mark,
+.ru-option.on:focus-visible > .ru-mark {
+  background: radial-gradient(circle, var(--ru-accent-text) 3px, transparent 3.5px);
+}
+.ru-keys { color: var(--ru-faint); font-size: var(--ru-font-small); }
+.ru-popup > .ru-sep { margin: 3px 2px; }
+.ru-popup > .ru-search { margin-bottom: 3px; }
+
+/* Search and filter boxes. */
+.ru-search { display: flex; align-items: center; position: relative; flex-shrink: 0; }
+.ru-search > .ru-input { padding-left: 24px; }
+.ru-search-icon {
+  position: absolute;
+  left: 8px;
+  top: calc(var(--ru-row) / 2 - 5px);
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ru-muted);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* Property grids: a column of names and a column of what edits them. */
+.ru-props { display: flex; flex-direction: column; gap: 1px; }
+.ru-prop { display: flex; align-items: center; min-height: var(--ru-row); gap: 6px; }
+.ru-key {
+  box-sizing: border-box;
+  flex: 0 0 var(--ru-key-width);
+  min-width: 0;
+  padding-left: 6px;
+  overflow: hidden;
+  color: var(--ru-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ru-prop:hover > .ru-key { color: var(--ru-text); }
+.ru-val { display: flex; align-items: center; flex: 1; min-width: 0; gap: 4px; }
+.ru-val > .ru-drag, .ru-val > .ru-vec, .ru-val > .ru-combo, .ru-val > .ru-field, .ru-val > .ru-slider,
+.ru-val > .ru-input, .ru-val > .ru-button, .ru-val > .ru-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.ru-pgroup > .ru-head {
+  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: 0;
+  background: var(--ru-raised);
+  font-weight: var(--ru-weight-strong);
+}
+.ru-pgroup.open > .ru-content { gap: 1px; padding: 2px 0 2px var(--ru-indent); }
+
+/* Tree views: a flat run of rows, each indented by its depth. */
+.ru-treeview { display: flex; flex-direction: column; }
+.ru-titem {
+  --d: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: 100%;
+  min-height: var(--ru-row);
+  padding: 0 6px 0 calc(2px + var(--d) * var(--ru-indent));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+  text-align: left;
+  white-space: nowrap;
+}
+.ru-titem:hover { background: var(--ru-hover); }
+.ru-titem:focus-visible { box-shadow: inset 0 0 0 var(--ru-focus-width) var(--ru-focus); }
+.ru-titem.on { background: var(--ru-select); color: var(--ru-strong); }
+.ru-titem > .ru-arrow { margin: 0 3px; }
+.ru-titem.leaf > .ru-arrow { visibility: hidden; }
+.ru-titem.open > .ru-arrow { transform: rotate(90deg); }
+.ru-titem > .ru-label { overflow: hidden; text-overflow: ellipsis; }
+.ru-icon {
+  display: none;
+  flex-shrink: 0;
+  width: var(--ru-icon);
+  height: var(--ru-icon);
+  color: var(--ru-muted);
+  font-size: var(--ru-font-small);
+  line-height: var(--ru-icon);
+  text-align: center;
+}
+.with-icon > .ru-icon { display: block; }
+.ru-icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ru-icon > svg .f { fill: currentColor; stroke: none; }
+
+/* Toolbars of icon buttons, and the status bar. */
+.ru-toolbar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--ru-line);
+  background: var(--ru-panel);
+}
+.ru-tool {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: calc(var(--ru-row) + 2px);
+  min-width: calc(var(--ru-row) + 2px);
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--ru-radius-small);
+  background: transparent;
+  color: var(--ru-text);
+  font-size: var(--ru-font-size);
+}
+.ru-tool > .ru-icon { color: var(--ru-text); }
+.ru-tool:hover { background: var(--ru-hover); }
+.ru-tool:active { background: var(--ru-active); }
+.ru-tool:focus-visible { border-color: var(--ru-focus); }
+.ru-tool.on { background: var(--ru-accent-soft); border-color: var(--ru-accent); }
+.ru-tool:disabled { background: transparent; color: var(--ru-faint); }
+.ru-tool:disabled > .ru-icon { color: var(--ru-faint); }
+.ru-toolbar > .ru-combo { flex-shrink: 0; width: 220px; }
+.ru-toolbar > .ru-combo > .ru-label { width: auto; }
+.ru-toolsep { flex-shrink: 0; width: 1px; height: var(--ru-row); margin: 0 4px; background: var(--ru-line); }
+.ru-statusbar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16px;
+  padding: 0 var(--ru-pad-x);
+  line-height: calc(var(--ru-row) - 2px);
+  border-top: 1px solid var(--ru-line);
+  background: var(--ru-header);
+  color: var(--ru-muted);
+  font-size: var(--ru-font-small);
+}
+.ru-statusbar > .ru-text { padding: 0; }
+
+/* Tooltips. */
+.ru-tooltip {
+  display: none;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1001;
+  max-width: 320px;
+  padding: 4px 8px;
+  border: 1px solid var(--ru-line-strong);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-popup);
+  box-shadow: 0 4px 12px var(--ru-shadow);
+  color: var(--ru-text);
+  font-size: var(--ru-font-small);
+  pointer-events: none;
+}
+.ru-tooltip.open { display: block; }
+
+/* Log and console panels. */
+.ru-log {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  background: var(--ru-field);
+  font-size: var(--ru-font-small);
+}
+.ru-logline {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 6px;
+  height: calc(var(--ru-row) - 4px);
+  line-height: calc(var(--ru-row) - 4px);
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ru-logline.debug { color: var(--ru-muted); }
+.ru-logline.warn { color: var(--ru-warn); }
+.ru-logline.error { color: var(--ru-danger); }
+
+/* Colors: a chip and the hex code, opening a picker of saturation and value, hue and opacity. */
+.ru-swatch {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: var(--ru-row);
+  padding: 0 8px 0 3px;
+  border: 1px solid var(--ru-line);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-raised);
+  color: var(--ru-text);
+  font-size: var(--ru-font-small);
+  text-align: left;
+}
+.ru-swatch:hover { background: var(--ru-hover); border-color: var(--ru-line-strong); }
+.ru-swatch:focus-visible { border-color: var(--ru-focus); }
+.ru-swatch > .ru-value { position: static; flex: 1; width: auto; height: auto; text-align: left; line-height: normal; }
+.ru-chip, .ru-strip { position: relative; flex-shrink: 0; overflow: hidden; }
+.ru-strip { background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+/* What shows through a see-through color: a checkerboard. */
+.ru-chip, .ru-strip.alpha { background: repeating-conic-gradient(#8a8a8a 0 25%, #c8c8c8 0 50%) 0 0 / 8px 8px; }
+.ru-chip { width: 32px; height: calc(var(--ru-row) - 8px); border-radius: 3px; }
+.ru-chip-fill, .ru-strip-fill { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.ru-picker.open { gap: 8px; width: 220px; padding: 8px; overflow: visible; }
+.ru-sv {
+  position: relative;
+  flex-shrink: 0;
+  height: 150px;
+  border-radius: var(--ru-radius-small);
+  background-image: linear-gradient(to top, #000, rgba(0, 0, 0, 0)), linear-gradient(to right, #fff, rgba(255, 255, 255, 0));
+  cursor: crosshair;
+}
+.ru-sv-thumb, .ru-strip-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.ru-sv-thumb { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 6px; }
+.ru-strip { height: 14px; border-radius: 3px; overflow: visible; }
+.ru-strip.alpha > .ru-strip-fill { border-radius: 3px; }
+.ru-strip-thumb { top: -2px; width: 8px; height: 18px; margin-left: -4px; border-radius: 3px; }
+.ru-picker .ru-vec > .ru-label, .ru-picker .ru-field > .ru-label { width: 28px; }
+.ru-color.no-alpha .ru-strip.alpha { display: none; }
+
+/* List boxes: a scrolling list of choices, one or many chosen. */
+.ru-listbox { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; }
+.ru-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  max-height: calc(var(--ru-row) * 7);
+  padding: 2px;
+  border: 1px solid var(--ru-line);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-field);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ru-list > .ru-option { flex-shrink: 0; }
+.ru-list > .ru-option.on { background: var(--ru-select); color: var(--ru-strong); }
+.ru-list > .ru-option > .ru-mark { display: none; }
+
+/* Tables: headings that sort and size their columns over rows that scroll. */
+.ru-table {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 120px;
+  border: 1px solid var(--ru-line);
+  border-radius: var(--ru-radius-small);
+  background: var(--ru-field);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.ru-thead, .ru-tbody { width: var(--ru-cols, 100%); min-width: 100%; }
+.ru-thead { display: flex; flex-shrink: 0; background: var(--ru-raised); border-bottom: 1px solid var(--ru-line); }
+.ru-th { position: relative; display: flex; flex: none; box-sizing: border-box; }
+.ru-th-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  height: var(--ru-row);
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ru-muted);
+  font-size: var(--ru-font-small);
+  font-weight: var(--ru-weight-strong);
+  text-align: left;
+}
+.ru-th-name > .ru-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ru-th.sortable > .ru-th-name:hover { background: var(--ru-hover); color: var(--ru-text); }
+.ru-sort { flex-shrink: 0; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; }
+.ru-th.asc .ru-sort { border-bottom: 5px solid var(--ru-accent); }
+.ru-th.desc .ru-sort { border-top: 5px solid var(--ru-accent); }
+.ru-grip {
+  position: absolute;
+  right: 0;
+  top: 4px;
+  box-sizing: border-box;
+  width: 6px;
+  height: calc(100% - 8px);
+  border-right: 1px solid var(--ru-line-strong);
+  cursor: col-resize;
+}
+.ru-th.held > .ru-grip { border-right: 3px solid var(--ru-accent); }
+.ru-tbody { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.ru-tr { display: flex; flex-shrink: 0; box-sizing: border-box; height: var(--ru-row); }
+.ru-tr:hover { background: var(--ru-hover); }
+.ru-tr.on { background: var(--ru-select); color: var(--ru-strong); }
+.ru-td {
+  display: flex;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--ru-font-small);
+}
+.ru-td > .ru-label { overflow: hidden; text-overflow: ellipsis; }
+.ru-td > .ru-text { padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

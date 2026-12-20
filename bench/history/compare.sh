@@ -69,7 +69,7 @@ for i in "${!refs[@]}"; do
     skip "$i" "doesn't build"
     continue
   fi
-  cp "$CARGO_TARGET_DIR/release/sprig-bench$exe" "$work/bin/sprig-bench-$i$exe"
+  cp "$CARGO_TARGET_DIR/release/ruin-bench$exe" "$work/bin/ruin-bench-$i$exe"
   cp "$dir/bench/Cargo.lock" "$result/Cargo.lock"
   built+=("$i")
 done
@@ -78,7 +78,7 @@ done
 bench() {
   local i="$1"
   shift
-  (cd "$work/ref-$i/bench" && "$work/bin/sprig-bench-$i$exe" "$@")
+  (cd "$work/ref-$i/bench" && "$work/bin/ruin-bench-$i$exe" "$@")
 }
 
 failed=()

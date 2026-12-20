@@ -39,9 +39,9 @@ import record as recorder  # noqa: E402
 
 SCHEMA = 1
 
-README = """# Sprig performance history
+README = """# Ruin performance history
 
-Data for the [performance history page](https://azazel-labs.github.io/Sprig/history/), written by the Bench
+Data for the [performance history page](https://azazel-labs.github.io/Ruin/history/), written by the Bench
 workflow (`.github/workflows/bench.yml`) when a release is tagged. Nothing here is edited by hand.
 
 - `index.json`: every version measured, oldest first, with its records; every hardware setup measured, with how

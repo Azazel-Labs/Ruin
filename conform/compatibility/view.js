@@ -2,7 +2,7 @@
 const COMPAT_LABELS = {
   subset: "Implemented subset", missing: "Missing", planned: "Planned",
   excluded: "Deliberately unsupported", difference: "Behavior differs",
-  extension: "Sprig addition", reference: "Grammar reference"
+  extension: "Ruin addition", reference: "Grammar reference"
 };
 /* Whether browsers ship it, from web-features' Baseline: in every major browser for 30 months (high), newly in
    every one (low), or not yet in all of them (limited). */
@@ -11,7 +11,7 @@ const GAPS = ["missing", "planned", "excluded", "difference"];
 /* The major browsers web-features tracks. "Most" is at least three of them: Chromium and one other engine. */
 const BROWSERS = ["chrome", "edge", "firefox", "safari"];
 const MOST = 3;
-/* Vendor-prefixed spellings (-webkit-, -moz-, -ms-, ...): Sprig isn't any of those engines, and almost all of them
+/* Vendor-prefixed spellings (-webkit-, -moz-, -ms-, ...): Ruin isn't any of those engines, and almost all of them
    have a standard spelling, so they're left out of coverage and the gap lists. The inventory still has them. */
 const PREFIXED = /^[:@]*-[a-z]+-/;
 
@@ -32,12 +32,12 @@ function compatibilityRows(spec, data) {
         row.accepted = prop.status === "supported" ? prop.values : `Planned syntax (not accepted): ${prop.values}`;
         row.group = prop.group;
       }
-      row.evidence = "crates/sprig-style/src/props/table.rs";
+      row.evidence = "crates/ruin-style/src/props/table.rs";
       if (data.audit.notes[row.name]) row.note += " " + data.audit.notes[row.name];
     } else if (row.kind === "selector" && pseudos.has(row.name)) {
       row.status = "subset";
-      row.note = "Implemented for Sprig's element and host interaction model; see behavior differences.";
-      row.evidence = "crates/sprig-style/src/selector.rs";
+      row.note = "Implemented for Ruin's element and host interaction model; see behavior differences.";
+      row.evidence = "crates/ruin-style/src/selector.rs";
     } else if (row.kind === "grammar") {
       row.status = "reference";
       row.note = "Reference production, not a support claim. Read it with the accepted syntax of the property/function that uses it.";
@@ -45,10 +45,10 @@ function compatibilityRows(spec, data) {
       // Webref lists media features as @media's descriptors: the audit rates them as media features.
       const feature = groups.find(g => g.kind === "media-feature" && g.names.includes(row.name));
       if (feature) Object.assign(row, {status: feature.status, note: feature.note, evidence: feature.evidence});
-      else row.note = "Not a media feature Sprig recognizes; a query that uses it is reported and doesn't match.";
+      else row.note = "Not a media feature Ruin recognizes; a query that uses it is reported and doesn't match.";
     } else if (row.kind === "descriptor") {
       row.note = `${row.context} descriptors are not implemented; property support does not imply descriptor support.`;
-      row.evidence = "crates/sprig-style/src/sheet.rs";
+      row.evidence = "crates/ruin-style/src/sheet.rs";
     }
     if (rule) Object.assign(row, {status: rule.status, note: rule.note, evidence: rule.evidence});
     return row;
@@ -60,7 +60,7 @@ function compatibilityRows(spec, data) {
       note: name.startsWith("[")
         ? "All six value operators support ASCII-insensitive i and exact s flags. HTML default value casing is respected; SVG defaults stay sensitive. Namespace selector syntax is not implemented."
         : "Basic selector syntax; namespace selector syntax is not implemented.",
-      evidence: "crates/sprig-style/src/selector.rs", definitions: []});
+      evidence: "crates/ruin-style/src/selector.rs", definitions: []});
   }
   for (const group of groups.filter(g => g.kind === "unit")) for (const name of group.names) {
     rows.push({...group, name, definitions: [{href: "https://drafts.csswg.org/css-values-4/#units"}]});
@@ -80,17 +80,17 @@ function compatibilityRows(spec, data) {
   }
   rows.push({kind: "property", name: "--* (custom properties)", status: "subset", accepted: spec.custom_properties,
     note: "Unregistered inherited token values; @property registration is missing.",
-    evidence: "crates/sprig-style/src/sheet.rs", definitions: [{href: "https://drafts.csswg.org/css-variables-1/#defining-variables"}]});
+    evidence: "crates/ruin-style/src/sheet.rs", definitions: [{href: "https://drafts.csswg.org/css-variables-1/#defining-variables"}]});
   rows.push({kind: "syntax", name: "!important", status: "subset", note: "Per-longhand priority, including custom properties and reversed author/user/user-agent origins; overrides keyframes but not transitions. Invalid inside keyframes.",
-    evidence: "crates/sprig-style/src/sheet.rs", definitions: []});
+    evidence: "crates/ruin-style/src/sheet.rs", definitions: []});
   rows.push({kind: "syntax", name: "inherit / initial / unset / revert", status: "subset",
     note: "CSS-wide keywords work on supported properties; revert rolls back the current origin, including author and user sheets.",
-    evidence: "crates/sprig-style/src/cascade/rollback.rs", definitions: []});
+    evidence: "crates/ruin-style/src/cascade/rollback.rs", definitions: []});
   rows.push({kind: "syntax", name: "revert-layer", status: "subset", note: "Layer rollback on supported properties, including custom properties, shorthands, variables, inline importance and keyframes.",
-    evidence: "crates/sprig-style/src/props/decl.rs", definitions: []});
+    evidence: "crates/ruin-style/src/props/decl.rs", definitions: []});
   rows.push({kind: "syntax", name: "CSS escapes", status: "subset",
     note: "Simple/hex escapes in supported selectors, names, keywords, functions, units, strings and URLs. Unicode replacement and string continuations; source spans are preserved. This does not imply all CSS Syntax recovery rules are implemented.",
-    evidence: "crates/sprig-style/src/token/escape.rs", definitions: [{href: "https://www.w3.org/TR/css-syntax-3/#escaping"}]});
+    evidence: "crates/ruin-style/src/token/escape.rs", definitions: [{href: "https://www.w3.org/TR/css-syntax-3/#escaping"}]});
   for (const row of rows) {
     row.baseline = ships(row.kind, row.name, row.context) ||
       (row.kind === "media-feature" ? ships("descriptor", row.name, "@media") : undefined);
@@ -133,7 +133,7 @@ function shipsText(row) {
 }
 
 /* Coverage by specification module, for the bars: a row's module is its first definition's spec, without its
-   level (css-flexbox-2 is Flexbox). Grammar references and Sprig's own additions aren't counted. */
+   level (css-flexbox-2 is Flexbox). Grammar references and Ruin's own additions aren't counted. */
 const COVERAGE = [
   ["supported", "Supported", "var(--pass)", ["subset"]],
   ["differs", "Supported, behaves differently", "var(--near)", ["difference"]],
@@ -212,7 +212,7 @@ function renderCoverage(rows, filterTo) {
 
 function renderCompatibility(spec, data) {
   const rows = compatibilityRows(spec, data);
-  const source = path => `https://github.com/azazel-labs/Sprig/blob/main/${path}`;
+  const source = path => `https://github.com/azazel-labs/Ruin/blob/main/${path}`;
   const link = (href, label) => /^https:\/\//.test(href || "") ? `<a href="${esc(href)}">${esc(label)}</a>` : esc(label);
   const counts = Object.entries(COMPAT_LABELS).map(([key,label]) => `${rows.filter(r => r.status === key).length} ${label.toLowerCase()}`);
   const gaps = rows.filter(r => GAPS.includes(r.status) && !r.prefixed);
@@ -226,7 +226,7 @@ function renderCompatibility(spec, data) {
     `Pinned data includes published specifications, editor drafts and legacy aliases; inclusion is not a claim of standard maturity. ` +
     `CSS has modular levels, not a single exhaustive “CSS3” checklist. Each definition links to its specification. ` +
     `Browser availability is ${link("https://github.com/web-platform-dx/web-features", "web-features")} ${esc(data.baseline?.version || "")} Baseline. ` +
-    `${link("https://github.com/azazel-labs/Sprig/blob/main/conform/compatibility/README.md", "Scope, updates and license")}.`;
+    `${link("https://github.com/azazel-labs/Ruin/blob/main/conform/compatibility/README.md", "Scope, updates and license")}.`;
   $("compat-status").insertAdjacentHTML("beforeend", Object.entries(COMPAT_LABELS).map(([value,label]) =>
     `<option value="${value}">${label}</option>`).join(""));
   $("compat-kind").insertAdjacentHTML("beforeend", [...new Set(rows.map(r => r.kind))].sort().map(k =>

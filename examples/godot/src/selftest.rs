@@ -1,4 +1,4 @@
-//! `SprigSelftest`: draws pages with the GPU backend, reads the frames back and compares them with Sprig's CPU
+//! `RuinSelftest`: draws pages with the GPU backend, reads the frames back and compares them with Ruin's CPU
 //! renderer, then quits with a pass or fail line and exit code. Each page is checked after its first frame (a
 //! whole build), then after each change a game or a user would make that it has something for: a class, a
 //! text, a hover, a wheel. Those take the core's incremental paths (patch, splice, time), whose damage each line
@@ -8,11 +8,11 @@ use godot::classes::image::Format;
 use godot::classes::{Control, IControl, Image, ProjectSettings};
 use godot::prelude::*;
 
-use sprig::{Input, Pointer, User, WHEEL_LINE};
+use ruin::{Input, Pointer, User, WHEEL_LINE};
 
 use crate::page::Page;
 
-/// The phases of a page's check: its first frame, then the changes, in order (see [`SprigSelftest::change`]).
+/// The phases of a page's check: its first frame, then the changes, in order (see [`RuinSelftest::change`]).
 const PHASES: [&str; 5] = ["first frame", "class", "text", "hover", "wheel"];
 
 /// The size every page is drawn at, in pixels.
@@ -32,7 +32,7 @@ const SETTLE: u32 = 3;
 
 #[derive(GodotClass)]
 #[class(base = Control)]
-pub struct SprigSelftest {
+pub struct RuinSelftest {
     /// The pages to check: `res://` paths, or paths relative to the repository's `examples` folder.
     #[export]
     pages: PackedStringArray,
@@ -44,15 +44,15 @@ pub struct SprigSelftest {
     checks: u32,
     failures: Vec<String>,
     done: bool,
-    /// Save every frame's images, not only those that differ: `-- --sprig-save` on Godot's command line.
+    /// Save every frame's images, not only those that differ: `-- --ruin-save` on Godot's command line.
     save_all: bool,
     base: Base<Control>,
 }
 
 #[godot_api]
-impl IControl for SprigSelftest {
-    fn init(base: Base<Control>) -> SprigSelftest {
-        SprigSelftest {
+impl IControl for RuinSelftest {
+    fn init(base: Base<Control>) -> RuinSelftest {
+        RuinSelftest {
             pages: PackedStringArray::new(),
             page: 0,
             open: None,
@@ -65,7 +65,7 @@ impl IControl for SprigSelftest {
                 .get_cmdline_user_args()
                 .as_slice()
                 .iter()
-                .any(|a| *a == "--sprig-save"),
+                .any(|a| *a == "--ruin-save"),
             base,
         }
     }
@@ -118,7 +118,7 @@ impl IControl for SprigSelftest {
     }
 }
 
-impl SprigSelftest {
+impl RuinSelftest {
     /// Page `i`'s path: as given when it's a Godot path, else in the repository's `examples` folder.
     fn path(&self, i: usize) -> String {
         let p = self.pages.get(i).map(|s| s.to_string()).unwrap_or_default();
@@ -205,7 +205,7 @@ impl SprigSelftest {
         let drawn = ours.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count() as u64;
         let same = sized && drawn > 0 && worst <= MAX_DIFFERENCE && off * 1_000_000 <= total * PAST_TWO_PER_MILLION;
         let mut line = format!(
-            "sprig selftest: {name} ({phase}, {damage}): max difference {worst}, {off} of {total} pixels past 2, {drawn} drawn: {}",
+            "ruin selftest: {name} ({phase}, {damage}): max difference {worst}, {off} of {total} pixels past 2, {drawn} drawn: {}",
             if same { "match" } else { "DIFFER" }
         );
         if !sized {
@@ -217,8 +217,8 @@ impl SprigSelftest {
         godot_print!("{line}");
         if !same || self.save_all {
             let stem = format!("{}-{}", name.trim_end_matches(".html"), phase.replace(' ', "-"));
-            save(&format!("user://sprig-selftest/{stem}-gpu.png"), w, h, &ours);
-            save(&format!("user://sprig-selftest/{stem}-cpu.png"), w, h, &want);
+            save(&format!("user://ruin-selftest/{stem}-gpu.png"), w, h, &ours);
+            save(&format!("user://ruin-selftest/{stem}-cpu.png"), w, h, &want);
         }
         if !same {
             self.failures.push(format!("{name} ({phase})"));
@@ -226,7 +226,7 @@ impl SprigSelftest {
     }
 
     fn fail(&mut self, page: &str, why: &str) {
-        godot_print!("sprig selftest: {page}: FAILED: {why}");
+        godot_print!("ruin selftest: {page}: FAILED: {why}");
         self.failures.push(page.to_owned());
         self.open = None;
         self.page += 1;
@@ -235,15 +235,15 @@ impl SprigSelftest {
     fn finish(&mut self) {
         let code = if self.failures.is_empty() {
             godot_print!(
-                "SPRIG SELFTEST PASSED: {} checks of {} pages",
+                "RUIN SELFTEST PASSED: {} checks of {} pages",
                 self.checks,
                 self.pages.len()
             );
             0
         } else {
-            let dir = ProjectSettings::singleton().globalize_path("user://sprig-selftest");
+            let dir = ProjectSettings::singleton().globalize_path("user://ruin-selftest");
             godot_print!(
-                "SPRIG SELFTEST FAILED: {} of {} checks differ: {} (images in {dir})",
+                "RUIN SELFTEST FAILED: {} of {} checks differ: {} (images in {dir})",
                 self.failures.len(),
                 self.checks,
                 self.failures.join(", ")

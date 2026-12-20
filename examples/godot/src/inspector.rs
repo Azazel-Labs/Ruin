@@ -3,8 +3,8 @@ use crate::page::Page;
 mod selftest;
 use godot::classes::Texture2D;
 use godot::prelude::*;
-use sprig::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
-use sprig::{Document, Input, User};
+use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
+use ruin::{Document, Input, User};
 
 pub struct Overlay {
     pub page: Page,

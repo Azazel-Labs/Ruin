@@ -1,5 +1,5 @@
-# Conformance cases Sprig passes; `cargo test -p sprig-conform` fails when one stops passing.
-# Written by `cargo run -p sprig-conform --release -- --bless`.
+# Conformance cases Ruin passes; `cargo test -p ruin-conform` fails when one stops passing.
+# Written by `cargo run -p ruin-conform --release -- --bless`.
 block/absolute_correct_cross_child_size_with_percentage__border_box_ltr
 block/absolute_correct_cross_child_size_with_percentage__border_box_rtl
 block/absolute_correct_cross_child_size_with_percentage__content_box_ltr

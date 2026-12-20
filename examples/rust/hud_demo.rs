@@ -1,10 +1,10 @@
 //! Emberfall: a game's HUD and pause menu, with the game simulated under it. The HUD is a page of markup and
 //! CSS (`examples/hud.html` and `hud.css`); this app plays the encounter and keeps the HUD up to date every frame,
 //! as a game's UI code would. The world under it (sky, stars, floor, embers) is the game's own drawing, not the
-//! page's: a shader in a `canvas` under the HUD (`hud_world.rs`), as a game draws its view, so Sprig draws only the
+//! page's: a shader in a `canvas` under the HUD (`hud_world.rs`), as a game draws its view, so Ruin draws only the
 //! HUD over it.
 //!
-//! Everything moves on the paths Sprig makes cheap. Radar blips, foes, bar fills and damage-number spawns are
+//! Everything moves on the paths Ruin makes cheap. Radar blips, foes, bar fills and damage-number spawns are
 //! placed with `Document::set_translate`, which restyles and lays out nothing. Damage numbers, the rift, the kill
 //! feed and toasts animate on the GPU's clock: the app only starts them, by switching a class. Numbers
 //! and labels change with `set_text`, a few states with classes, and the combat log is a `VirtualList` of
@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use super::{CanvasDraw, Canvases, HostSlot, Image, wgpu};
 
-use sprig::{ClassId, Document, Event, EventCursor, EventKind, FocusFrom, Key, NodeId, Template, User, VirtualList};
+use ruin::{ClassId, Document, Event, EventCursor, EventKind, FocusFrom, Key, NodeId, Template, User, VirtualList};
 
 /// The HUD's markup and style sheet: the page `examples/hud.html` opens as a still.
 const PAGE: &str = include_str!("../hud.html");
@@ -529,7 +529,7 @@ impl HudDemo {
         doc.set_event_log(true);
         doc.set_update_timing(true);
         doc.set_stylesheet("hud.css", CSS);
-        let body = sprig::components::body(doc);
+        let body = ruin::components::body(doc);
         let start = PAGE.find("<body>").expect("the page has a body") + "<body>".len();
         let end = PAGE.rfind("</body>").expect("the page has a body");
         doc.insert_html(body, None, &PAGE[start..end])

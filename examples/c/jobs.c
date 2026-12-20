@@ -1,6 +1,6 @@
-/* C99 scheduler bridge: join native worker threads, then compare against serial Sprig output.
+/* C99 scheduler bridge: join native worker threads, then compare against serial Ruin output.
    An engine should dispatch these tasks onto its existing pool rather than create threads per batch. */
-#include "sprig.h"
+#include "ruin.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,10 +24,10 @@ static void lock_free(Mutex *m) { if (pthread_mutex_destroy(m)) abort(); }
 
 typedef struct Host { Mutex mutex; size_t batches, tasks; bool released; } Host;
 typedef struct Work {
-    SprigJobTask task;
+    RuinJobTask task;
     void *context;
     size_t index;
-    SprigStatus status;
+    RuinStatus status;
 #ifdef _WIN32
     HANDLE thread;
 #else
@@ -44,12 +44,12 @@ static void *worker(void *arg) {
     work->status = work->task(work->context, work->index);
     return 0;
 }
-static SprigStatus dispatch(void *data, size_t count, SprigJobTask task, void *context) {
+static RuinStatus dispatch(void *data, size_t count, RuinJobTask task, void *context) {
     Host *host = (Host *)data;
     Work *work = (Work *)calloc(count, sizeof(*work));
-    SprigStatus status = SPRIG_OK;
+    RuinStatus status = RUIN_OK;
     size_t i;
-    if (count && !work) return SPRIG_ERROR_STATE;
+    if (count && !work) return RUIN_ERROR_STATE;
     lock(&host->mutex); ++host->batches; unlock(&host->mutex);
     for (i = 0; i < count; ++i) {
         work[i].task = task; work[i].context = context; work[i].index = count - 1 - i;
@@ -71,7 +71,7 @@ static SprigStatus dispatch(void *data, size_t count, SprigJobTask task, void *c
             if (pthread_join(work[i].thread, NULL)) abort();
 #endif
         }
-        if (work[i].status != SPRIG_OK) status = work[i].status;
+        if (work[i].status != RUIN_OK) status = work[i].status;
     }
     lock(&host->mutex); host->tasks += count; unlock(&host->mutex);
     free(work);
@@ -81,25 +81,25 @@ static void release_host(void *data) {
     Host *host = (Host *)data;
     lock(&host->mutex); host->released = true; unlock(&host->mutex);
 }
-static void collect(SprigDocument *doc, SprigNode *nodes, size_t count) {
-    SprigNode grid = sprig_document_element(doc, "grid", SPRIG_NUL);
-    SprigNode node = sprig_document_first_child(doc, grid);
+static void collect(RuinDocument *doc, RuinNode *nodes, size_t count) {
+    RuinNode grid = ruin_document_element(doc, "grid", RUIN_NUL);
+    RuinNode node = ruin_document_first_child(doc, grid);
     size_t i;
     for (i = 0; i < count; ++i) {
-        assert(node != SPRIG_NO_NODE); nodes[i] = node;
-        node = sprig_document_next_sibling(doc, node);
+        assert(node != RUIN_NO_NODE); nodes[i] = node;
+        node = ruin_document_next_sibling(doc, node);
     }
-    assert(node == SPRIG_NO_NODE);
+    assert(node == RUIN_NO_NODE);
 }
 int main(void) {
     const size_t count = 8192, capacity = count * 32 + 512;
     const char *head = "<style>#grid {display:grid;grid-template-columns:repeat(8,1fr)} span {text-align:right}</style><main id='grid'>";
     char *html = (char *)malloc(capacity);
-    SprigNode *nodes = (SprigNode *)malloc(count * sizeof(*nodes));
-    SprigNode *reference = (SprigNode *)malloc(count * sizeof(*reference));
+    RuinNode *nodes = (RuinNode *)malloc(count * sizeof(*nodes));
+    RuinNode *reference = (RuinNode *)malloc(count * sizeof(*reference));
     Host host;
-    SprigJobs *jobs, *serial;
-    SprigDocument *doc, *expected, *reload;
+    RuinJobs *jobs, *serial;
+    RuinDocument *doc, *expected, *reload;
     size_t used, i;
     int round;
     memset(&host, 0, sizeof(host)); lock_init(&host.mutex);
@@ -107,37 +107,37 @@ int main(void) {
     used = (size_t)snprintf(html, capacity, "%s", head);
     for (i = 0; i < count; ++i) used += (size_t)snprintf(html + used, capacity - used, "<span>%zu.00</span>", i);
     assert(used + 8 < capacity); memcpy(html + used, "</main>", sizeof("</main>"));
-    doc = sprig_document_from_html(html, SPRIG_NUL);
-    expected = sprig_document_from_html(html, SPRIG_NUL);
+    doc = ruin_document_from_html(html, RUIN_NUL);
+    expected = ruin_document_from_html(html, RUIN_NUL);
     assert(doc && expected);
-    jobs = sprig_jobs_new(4, dispatch, release_host, &host); serial = sprig_jobs_serial();
-    assert(jobs && serial && sprig_jobs_threads(jobs) == 4);
-    assert(sprig_document_set_jobs(doc, jobs) == SPRIG_OK);
-    assert(sprig_document_set_jobs(expected, serial) == SPRIG_OK);
-    sprig_jobs_free(jobs); sprig_jobs_free(serial); /* Documents retain their pools. */
+    jobs = ruin_jobs_new(4, dispatch, release_host, &host); serial = ruin_jobs_serial();
+    assert(jobs && serial && ruin_jobs_threads(jobs) == 4);
+    assert(ruin_document_set_jobs(doc, jobs) == RUIN_OK);
+    assert(ruin_document_set_jobs(expected, serial) == RUIN_OK);
+    ruin_jobs_free(jobs); ruin_jobs_free(serial); /* Documents retain their pools. */
     collect(doc, nodes, count); collect(expected, reference, count);
     for (round = 0; round < 5; ++round) {
-        SprigImage a, b;
+        RuinImage a, b;
         if (round) for (i = 0; i < count; ++i) {
             char value[32]; snprintf(value, sizeof(value), "%zu.%d", i, round);
-            assert(sprig_document_set_text(doc, nodes[i], value, SPRIG_NUL) == SPRIG_OK);
-            assert(sprig_document_set_text(expected, reference[i], value, SPRIG_NUL) == SPRIG_OK);
+            assert(ruin_document_set_text(doc, nodes[i], value, RUIN_NUL) == RUIN_OK);
+            assert(ruin_document_set_text(expected, reference[i], value, RUIN_NUL) == RUIN_OK);
         }
-        assert(sprig_document_update(doc, 800, 600, 1) != SPRIG_DAMAGE_ERROR);
-        assert(sprig_document_update(expected, 800, 600, 1) != SPRIG_DAMAGE_ERROR);
-        assert(sprig_document_render_cpu(doc, &a) == SPRIG_OK);
-        assert(sprig_document_render_cpu(expected, &b) == SPRIG_OK);
+        assert(ruin_document_update(doc, 800, 600, 1) != RUIN_DAMAGE_ERROR);
+        assert(ruin_document_update(expected, 800, 600, 1) != RUIN_DAMAGE_ERROR);
+        assert(ruin_document_render_cpu(doc, &a) == RUIN_OK);
+        assert(ruin_document_render_cpu(expected, &b) == RUIN_OK);
         assert(a.width == b.width && a.height == b.height && a.len == b.len);
         assert(memcmp(a.pixels, b.pixels, a.len) == 0);
-        sprig_image_free(&a); sprig_image_free(&b);
+        ruin_image_free(&a); ruin_image_free(&b);
     }
     assert(host.batches > 0 && host.tasks >= 4 && !host.released);
-    reload = sprig_document_from_html(html, SPRIG_NUL); assert(reload);
-    assert(sprig_document_keep_state_from(reload, doc) == SPRIG_OK);
-    sprig_document_free(doc); assert(!host.released);
-    assert(sprig_document_jobs_threads(reload) == 4);
-    assert(sprig_document_set_jobs(reload, NULL) == SPRIG_OK); assert(host.released);
-    sprig_document_free(reload); sprig_document_free(expected);
+    reload = ruin_document_from_html(html, RUIN_NUL); assert(reload);
+    assert(ruin_document_keep_state_from(reload, doc) == RUIN_OK);
+    ruin_document_free(doc); assert(!host.released);
+    assert(ruin_document_jobs_threads(reload) == 4);
+    assert(ruin_document_set_jobs(reload, NULL) == RUIN_OK); assert(host.released);
+    ruin_document_free(reload); ruin_document_free(expected);
     lock_free(&host.mutex); free(html); free(nodes); free(reference);
     puts("C job scheduler: joined workers, serial pixel parity and shared lifetime PASS");
     return 0;

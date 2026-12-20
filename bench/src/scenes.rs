@@ -25,34 +25,34 @@ pub enum Scene {
     /// A list of 10,000 rows in a scrolling box, scrolled further every frame.
     Scrolling,
     /// A list of 1,000,000 rows, scrolled as the 10,000-row one is, with rows only for what's in view: a
-    /// virtual list in Sprig, a list clipper in Dear ImGui, `show_rows` in egui.
+    /// virtual list in Ruin, a list clipper in Dear ImGui, `show_rows` in egui.
     LongList,
     /// A feed of 200 rows in a scrolling box: each frame a new row comes in at the top and the oldest leaves
-    /// at the bottom. Sprig adds and removes elements; the others keep the rows' text in a ring.
+    /// at the bottom. Ruin adds and removes elements; the others keep the rows' text in a ring.
     Feed,
-    /// Startup with the dashboard's styles written in `style` attributes instead of a style sheet. Sprig's
+    /// Startup with the dashboard's styles written in `style` attributes instead of a style sheet. Ruin's
     /// only (the others have no style sheets to begin with), and run only when asked for by key.
     InlineStartup,
     /// A grid of cards that each draw a registered lightning effect, a frame of time apart; every 30 frames a
-    /// row's cards take a class whose effect inputs transition. Sprig's only, run only when asked for by key.
+    /// row's cards take a class whose effect inputs transition. Ruin's only, run only when asked for by key.
     Effects,
     /// The playground's animation stress page (`examples/stress.html`), run as the playground runs it: 4,800
     /// tiles, each turning, changing color and breathing, a frame of time apart, with the animation events read
-    /// each frame. Sprig's only, run only when asked for by key.
+    /// each frame. Ruin's only, run only when asked for by key.
     Stress,
     /// The game HUD sample (`examples/rust/hud_demo.rs`) at its ×16 stress level, run as the playground runs it:
     /// about 4,600 elements, of which the app moves or changes some 2,500 a frame (foes, nameplates, radar
-    /// blips and bars placed with `set_translate`, texts and classes), with about 1,200 animating. Sprig's
+    /// blips and bars placed with `set_translate`, texts and classes), with about 1,200 animating. Ruin's
     /// only, run only when asked for by key.
     Hud,
-    /// Parsing a big application style sheet ([`crate::app_sheet`]) alone, as `sprig::style::parse_sheet` does
-    /// for each `<style>` and linked sheet. Sprig's only, run only when asked for by key.
+    /// Parsing a big application style sheet ([`crate::app_sheet`]) alone, as `ruin::style::parse_sheet` does
+    /// for each `<style>` and linked sheet. Ruin's only, run only when asked for by key.
     ParseSheet,
     /// From nothing to the first frame of a small panel that links the big sheet: parsing it, the panel's
-    /// cascade, layout, paint and upload. Sprig's only, run only when asked for by key.
+    /// cascade, layout, paint and upload. Ruin's only, run only when asked for by key.
     ParseFrame,
     /// [`PANELS`] small panels opened and updated once, each linking the same big sheet, as an app that builds
-    /// many documents does. Sprig's only, run only when asked for by key.
+    /// many documents does. Ruin's only, run only when asked for by key.
     ParseMany,
 }
 
@@ -69,8 +69,8 @@ pub const SCENES: &[Scene] = &[
     Scene::Feed,
 ];
 
-/// Scenes run only when asked for by key, and only in Sprig: they measure Sprig against itself.
-pub const SPRIG_ONLY: &[Scene] = &[
+/// Scenes run only when asked for by key, and only in Ruin: they measure Ruin against itself.
+pub const RUIN_ONLY: &[Scene] = &[
     Scene::InlineStartup,
     Scene::Effects,
     Scene::Stress,
@@ -164,20 +164,20 @@ pub const STARTUP_BUDGET_US: f64 = 33_000.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Library {
-    Sprig,
-    /// Sprig's immediate mode, `sprig-im`.
-    SprigIm,
+    Ruin,
+    /// Ruin's immediate mode, `ruin-im`.
+    RuinIm,
     DearImGui,
     Egui,
 }
 
 impl Library {
-    pub const ALL: [Library; 4] = [Library::Sprig, Library::SprigIm, Library::DearImGui, Library::Egui];
+    pub const ALL: [Library; 4] = [Library::Ruin, Library::RuinIm, Library::DearImGui, Library::Egui];
 
     pub fn key(self) -> &'static str {
         match self {
-            Library::Sprig => "sprig",
-            Library::SprigIm => "sprig-im",
+            Library::Ruin => "ruin",
+            Library::RuinIm => "ruin-im",
             Library::DearImGui => "dear-imgui",
             Library::Egui => "egui",
         }
@@ -185,8 +185,8 @@ impl Library {
 
     pub fn title(self) -> &'static str {
         match self {
-            Library::Sprig => "Sprig",
-            Library::SprigIm => "Sprig im",
+            Library::Ruin => "Ruin",
+            Library::RuinIm => "Ruin im",
             Library::DearImGui => "Dear ImGui",
             Library::Egui => "egui",
         }
@@ -198,7 +198,7 @@ pub const WIDTH: f32 = 1600.0;
 pub const NARROW: f32 = 1400.0;
 
 /// The dashboard: cards of a label, a value and a button, in a grid. 1,500 cards make about 10,500 nodes in
-/// Sprig (an element and a text per label, value and button, and the card).
+/// Ruin (an element and a text per label, value and button, and the card).
 pub const CARDS: usize = 1500;
 pub const CARD_COLUMNS: usize = 10;
 /// The window height that shows the whole dashboard, in every library.
@@ -256,7 +256,7 @@ pub const SPINNER: f32 = 48.0;
 pub const SPINNER_GAP: f32 = 8.0;
 pub const SPINNERS_HEIGHT: f32 = 600.0;
 /// The playground's animation stress page, in the releases that have it (see [`crate::compat`]).
-#[cfg(sprig_stress_page)]
+#[cfg(ruin_stress_page)]
 pub const STRESS_HTML: &str = include_str!("../../examples/stress.html");
 /// The playground's pane, which the stress page is laid out in (it's drawn as tall as it is).
 pub const STRESS_PANE: (f32, f32) = (900.0, 700.0);
@@ -304,7 +304,7 @@ pub fn spinner(t: f64) -> (f32, f32, f32) {
 /// (ThorVG's runner reads the same file.)
 pub const SPINNER_JSON: &str = include_str!("../assets/spinner.json");
 
-/// The spinner grid in Sprig.
+/// The spinner grid in Ruin.
 pub fn spinners_html() -> String {
     let mut html = format!(
         r#"<html><head><style>{THEME}
@@ -355,7 +355,7 @@ const THEME: &str = r#"
     body { margin: 0; background: var(--bg); color: var(--text); font-size: 13px }
 "#;
 
-/// The dashboard in Sprig.
+/// The dashboard in Ruin.
 pub fn dashboard_html() -> String {
     let mut html = format!(
         r#"<html><head><style>{THEME}
@@ -379,7 +379,7 @@ pub fn dashboard_html() -> String {
     html
 }
 
-/// The dashboard in Sprig with every style in a `style` attribute, as a page made without a style sheet is.
+/// The dashboard in Ruin with every style in a `style` attribute, as a page made without a style sheet is.
 pub fn inline_dashboard_html() -> String {
     let mut html = format!(
         r#"<html><head><style>{THEME}</style></head><body><div style="display: grid;
@@ -403,7 +403,7 @@ pub fn inline_dashboard_html() -> String {
     html
 }
 
-/// The hover grid in Sprig.
+/// The hover grid in Ruin.
 pub fn buttons_html() -> String {
     let mut html = format!(
         r#"<html><head><style>{THEME}
@@ -420,7 +420,7 @@ pub fn buttons_html() -> String {
     html
 }
 
-/// The scrolling list in Sprig.
+/// The scrolling list in Ruin.
 pub fn rows_html() -> String {
     let mut html = format!(
         r#"<html><head><style>{THEME}
@@ -440,7 +440,7 @@ pub fn rows_html() -> String {
     html
 }
 
-/// The long list and the feed in Sprig: one row, the template their virtual lists make the rest from.
+/// The long list and the feed in Ruin: one row, the template their virtual lists make the rest from.
 pub fn long_list_html() -> String {
     format!(
         r#"<html><head><style>{THEME}
@@ -450,9 +450,9 @@ pub fn long_list_html() -> String {
     )
 }
 
-/// The feed in Sprig before virtual lists could take rows in and out (0.43): every item is a row in the page,
+/// The feed in Ruin before virtual lists could take rows in and out (0.43): every item is a row in the page,
 /// newest first, which the scene adds to and takes from with element edits.
-#[cfg(all(sprig_insert_clone, not(sprig_list_edits)))]
+#[cfg(all(ruin_insert_clone, not(ruin_list_edits)))]
 pub fn feed_html() -> String {
     let mut html = format!(
         r#"<html><head><style>{THEME}
@@ -472,7 +472,7 @@ pub fn feed_html() -> String {
     html
 }
 
-/// The live table in Sprig.
+/// The live table in Ruin.
 pub fn numbers_html() -> String {
     let mut html = format!(
         r#"<html><head><style>{THEME}

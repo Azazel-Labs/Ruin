@@ -58,30 +58,30 @@
   .row:focus-within .seg label:has(input:checked) { background: var(--gold); color: oklch(20% 0.04 75) }
 
   input[type="range"] { width: 150px; height: 20px; padding: 0 8px }
-  sprig-track { height: 4px; border-radius: 2px; background: oklch(100% 0 0 / 0.15) }
-  sprig-fill { background: linear-gradient(90deg, oklch(60% 0.12 60), var(--gold)) }
-  sprig-thumb { width: 14px; height: 14px; margin: 0 -7px; border: 2px solid white; background: var(--gold) }
-  input[type="range"]:focus sprig-thumb { box-shadow: 0 0 0 5px oklch(from var(--gold) l c h / 0.35) }
+  ruin-track { height: 4px; border-radius: 2px; background: oklch(100% 0 0 / 0.15) }
+  ruin-fill { background: linear-gradient(90deg, oklch(60% 0.12 60), var(--gold)) }
+  ruin-thumb { width: 14px; height: 14px; margin: 0 -7px; border: 2px solid white; background: var(--gold) }
+  input[type="range"]:focus ruin-thumb { box-shadow: 0 0 0 5px oklch(from var(--gold) l c h / 0.35) }
 
   input.switch {
     width: 40px; height: 22px; margin: 0; border-radius: 11px; justify-content: flex-start; padding: 0 3px;
     background: oklch(100% 0 0 / 0.12); border: 1px solid oklch(100% 0 0 / 0.18);
     transition: background-color 200ms;
-    > sprig-check {
+    > ruin-check {
       visibility: visible; width: 16px; height: 16px; margin: 0; border: none; border-radius: 50%; background: white;
       transition: transform 200ms ease-out;
     }
   }
-  input.switch:checked { background: var(--gold); border-color: var(--gold); > sprig-check { transform: translateX(17px) } }
+  input.switch:checked { background: var(--gold); border-color: var(--gold); > ruin-check { transform: translateX(17px) } }
 
   select {
     width: 150px; height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12px; color: var(--ink);
     background: oklch(100% 0 0 / 0.07); border: 1px solid oklch(100% 0 0 / 0.15);
   }
-  sprig-arrow { color: var(--gold) }
-  sprig-picker { padding: 4px; border-radius: 8px; background: oklch(20% 0.03 265); border: 1px solid var(--gold); font-size: 12px }
-  sprig-option { padding: 4px 10px; border-radius: 5px }
-  sprig-picker > sprig-option.active { background: var(--gold); color: oklch(20% 0.04 75) }
+  ruin-arrow { color: var(--gold) }
+  ruin-picker { padding: 4px; border-radius: 8px; background: oklch(20% 0.03 265); border: 1px solid var(--gold); font-size: 12px }
+  ruin-option { padding: 4px 10px; border-radius: 5px }
+  ruin-picker > ruin-option.active { background: var(--gold); color: oklch(20% 0.04 75) }
 
   input.name {
     width: 128px; height: 24px; padding: 0 10px; border-radius: 7px; font-size: 12px; color: var(--ink);

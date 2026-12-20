@@ -1,12 +1,12 @@
 [package]
-name = "sprig-godot"
-description = "Sprig in Godot 4: a node that shows an HTML/CSS page, drawn with Godot's RenderingDevice"
+name = "ruin-godot"
+description = "Ruin in Godot 4: a node that shows an HTML/CSS page, drawn with Godot's RenderingDevice"
 version = "0.0.0"
 edition = "2024"
 license = "MIT-0"
 publish = false
 
-# A workspace of its own, so godot-rust never becomes a dependency of Sprig's crates.
+# A workspace of its own, so godot-rust never becomes a dependency of Ruin's crates.
 [workspace]
 
 [lib]
@@ -15,14 +15,14 @@ crate-type = ["cdylib"]
 
 [features]
 default = ["inspector"]
-inspector = ["sprig/reflector"]
+inspector = ["ruin/reflector"]
 
 [dependencies]
-# Sprig as one library, as a user takes it: the document, the CPU renderer and the render core, no GPU API.
-sprig = { package = "sprig-ui", path = "../../crates/sprig-ui" }
+# Ruin as one library, as a user takes it: the document, the CPU renderer and the render core, no GPU API.
+ruin = { package = "ruin-ui", path = "../../crates/ruin-ui" }
 # godot-rust, built against Godot 4.4's API: the first with RenderingDevice's draw flags, and it runs on any later 4.x.
 godot = { version = "0.5.6", features = ["api-4-4"] }
-# Sprig's paint shader, translated from WGSL to SPIR-V for RenderingDevice: the naga Sprig's own crates use.
+# Ruin's paint shader, translated from WGSL to SPIR-V for RenderingDevice: the naga Ruin's own crates use.
 naga = { version = "30.0.2", features = ["wgsl-in", "spv-out"] }
 
 [profile.release]

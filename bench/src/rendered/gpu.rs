@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use sprig_wgpu::{block_on, wgpu};
+use ruin_wgpu::{block_on, wgpu};
 
 #[derive(Clone)]
 pub(super) struct Device {
@@ -34,7 +34,7 @@ impl Device {
             force_fallback_adapter: software,
             ..Default::default()
         }))
-        .expect("requested adapter unavailable; --software --library sprig-cpu needs no graphics device");
+        .expect("requested adapter unavailable; --software --library ruin-cpu needs no graphics device");
         let info = adapter.get_info();
         assert_eq!(
             info.device_type == wgpu::DeviceType::Cpu,
@@ -181,7 +181,7 @@ impl Target {
         self.texture.as_ref().unwrap().create_view(&Default::default())
     }
 
-    pub fn capture(&self) -> sprig::Image {
+    pub fn capture(&self) -> ruin::Image {
         let texture = self.texture.as_ref().expect("a frame was drawn");
         let (width, height) = (texture.width(), texture.height());
         let stride = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -222,6 +222,6 @@ impl Target {
             .chunks_exact(stride as usize)
             .flat_map(|row| row[..width as usize * 4].iter().copied())
             .collect();
-        sprig::Image { width, height, pixels }
+        ruin::Image { width, height, pixels }
     }
 }

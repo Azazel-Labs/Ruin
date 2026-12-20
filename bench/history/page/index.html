@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sprig performance history</title>
+<title>Ruin performance history</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -76,9 +76,9 @@
 </head>
 <body>
 <main>
-  <h1>Sprig performance history</h1>
+  <h1>Ruin performance history</h1>
   <p class="sub">Every release measured by the same harness on GitHub's runners, next to Dear ImGui, egui, RmlUi and ThorVG measured in
-    the same run. <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Sprig/tree/main/bench">The bench</a> ·
+    the same run. <a href="../">Playground</a> · <a href="https://github.com/Azazel-Labs/Ruin/tree/main/bench">The bench</a> ·
     <a id="data-link" href="#">The data</a></p>
 
   <section id="scenes-section" hidden>
@@ -115,16 +115,16 @@
   <div class="stage-grid" id="stages"></div>
 
   <h2>What's comparable</h2>
-  <p><b>Ratios are the numbers to follow over time.</b> Each ratio divides Sprig's time by another library's, both measured
-    in the same job on the same machine, so most of a runner's speed cancels out. Below 1 means Sprig is faster.</p>
+  <p><b>Ratios are the numbers to follow over time.</b> Each ratio divides Ruin's time by another library's, both measured
+    in the same job on the same machine, so most of a runner's speed cancels out. Below 1 means Ruin is faster.</p>
   <p><b>Raw times move with the runner.</b> GitHub's hosted runners are shared virtual machines whose CPU model changes from
     run to run (each version's CPU is listed above). A change in raw time between two versions can be the machine. The other
-    libraries' times, which don't change between Sprig releases, show how much the machine moved.</p>
+    libraries' times, which don't change between Ruin releases, show how much the machine moved.</p>
   <p><b>Allocations are exact</b> and don't depend on the machine: they're counted, not timed. Memory held is also counted,
     though it depends on the allocator's platform.</p>
   <p><b>A harness change resets the comparison.</b> Older releases are measured by laying today's harness over their source,
     so scenes are the same everywhere. When the harness itself changes, a dashed line marks the first version measured by
-    the new one; numbers either side of it may differ because the test changed, not Sprig. A change in the versions of
+    the new one; numbers either side of it may differ because the test changed, not Ruin. A change in the versions of
     the other libraries (listed with each version) is marked the same way.</p>
   <p><b>Commits between releases are measured on one machine.</b> With <b>Show commits</b>, the charts zoom to the
     releases that have commits measured between them. Each commit was built and run in the same job as the release
@@ -150,26 +150,26 @@
 "use strict";
 
 const params = new URLSearchParams(location.search);
-const DATA = (params.get("data") || "https://raw.githubusercontent.com/Azazel-Labs/Sprig/bench-data/").replace(/\/?$/, "/");
-document.getElementById("data-link").href = DATA.includes("raw.githubusercontent.com/Azazel-Labs/Sprig/bench-data")
-  ? "https://github.com/Azazel-Labs/Sprig/tree/bench-data" : DATA;
+const DATA = (params.get("data") || "https://raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data/").replace(/\/?$/, "/");
+document.getElementById("data-link").href = DATA.includes("raw.githubusercontent.com/Azazel-Labs/Ruin/bench-data")
+  ? "https://github.com/Azazel-Labs/Ruin/tree/bench-data" : DATA;
 
 // Each library keeps its color whatever is shown, in the palette's fixed order.
 const LIBRARIES = {
-  "sprig": { name: "Sprig", color: "--s-blue" },
+  "ruin": { name: "Ruin", color: "--s-blue" },
   "dear-imgui": { name: "Dear ImGui", color: "--s-orange" },
   "egui": { name: "egui", color: "--s-aqua" },
-  "sprig-im": { name: "Sprig im", color: "--s-yellow" },
-  "sprig-cpu": { name: "Sprig (CPU)", color: "--s-blue" },
+  "ruin-im": { name: "Ruin im", color: "--s-yellow" },
+  "ruin-cpu": { name: "Ruin (CPU)", color: "--s-blue" },
   "imgui-wgpu": { name: "Dear ImGui (wgpu)", color: "--s-orange" },
   "egui-wgpu": { name: "egui (wgpu)", color: "--s-aqua" },
-  "sprig-gpu": { name: "Sprig (GPU)", color: "--s-yellow" },
+  "ruin-gpu": { name: "Ruin (GPU)", color: "--s-yellow" },
   "rmlui-gl3": { name: "RmlUi (GL3)", color: "--s-magenta" },
   "thorvg-sw": { name: "ThorVG (CPU)", color: "--s-violet" },
 };
 const SUITES = {
   prepare: {
-    name: "Preparation (CPU work per frame)", key: "library", sprig: ["sprig", "sprig-im"], others: ["dear-imgui", "egui"],
+    name: "Preparation (CPU work per frame)", key: "library", ruin: ["ruin", "ruin-im"], others: ["dear-imgui", "egui"],
     rows: r => r.prepare?.results, missing: r => r.prepare?.unavailable, video: "prepare",
     measures: [
       ["ratio:dear-imgui", "Time ÷ Dear ImGui's"], ["ratio:egui", "Time ÷ egui's"],
@@ -180,7 +180,7 @@ const SUITES = {
 };
 for (const scale of ["1x", "2x"]) {
   SUITES["software-" + scale] = {
-    name: `Completed frames, software adapter, ${scale}`, key: "backend", sprig: ["sprig-cpu", "sprig-gpu"],
+    name: `Completed frames, software adapter, ${scale}`, key: "backend", ruin: ["ruin-cpu", "ruin-gpu"],
     others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"], rows: r => r.software?.[scale]?.results,
     missing: r => r.software?.[scale]?.unavailable, video: "software",
     measures: [
@@ -197,7 +197,7 @@ for (const scale of ["1x", "2x"]) {
   };
 }
 const NOTES = {
-  ratio: "Sprig's median time divided by the other library's, from the same run: below 1 is faster. Log scale; the line at 1 is parity.",
+  ratio: "Ruin's median time divided by the other library's, from the same run: below 1 is faster. Log scale; the line at 1 is parity.",
   median_us: "Median time to prepare a frame. Raw times move with the runner's CPU; the other libraries' lines show how much.",
   complete_us: "Median time until a frame is complete on the adapter. Raw times move with the runner.",
   p99_us: "The slowest 1% of frames. Noisier than the median.",
@@ -273,9 +273,9 @@ function tickLabel(t, measure) {
   return t >= 10000 ? +(t / 1000).toPrecision(3) + "k" : String(+t.toPrecision(6));
 }
 
-// The series a measure shows: Sprig's libraries for a ratio, every library for the rest.
+// The series a measure shows: Ruin's libraries for a ratio, every library for the rest.
 function seriesFor(suite, measure) {
-  return measure.startsWith("ratio") ? suite.sprig : [...suite.sprig, ...suite.others];
+  return measure.startsWith("ratio") ? suite.ruin : [...suite.ruin, ...suite.others];
 }
 
 function value(rec, suite, scene, library, measure) {
@@ -565,7 +565,7 @@ function missingCell(missing, scene, lib, key) {
 }
 
 function detailCommit(point) {
-  const repo = "https://github.com/Azazel-Labs/Sprig", ref = point.ref, batch = point.batch, machine = batch.machine || {};
+  const repo = "https://github.com/Azazel-Labs/Ruin", ref = point.ref, batch = point.batch, machine = batch.machine || {};
   state.point = point;
   $("detail-title").textContent = `Commit ${short(ref.commit)}`;
   const skipped = batch.refs.filter(r => r.status !== "measured");
@@ -600,7 +600,7 @@ function detailCommit(point) {
   stagesView(`commit ${short(ref.commit)}`, ref.prepare?.stages, SUITES.prepare);
 }
 
-// Each thread a frame's stages run on keeps its color: Sprig's page and render threads in sprig-host, and the one
+// Each thread a frame's stages run on keeps its color: Ruin's page and render threads in ruin-host, and the one
 // thread Dear ImGui and egui do everything on.
 const THREADS = {
   page: { name: "Page thread", color: "--s-blue" },
@@ -608,11 +608,11 @@ const THREADS = {
   app: { name: "App thread", color: "--s-yellow" },
 };
 const STAGE_NOTE = "Each bar is one frame's CPU time, split into its stages in the order they run (the mean per frame, "
-  + "in µs) and colored by the thread each stage runs on. In sprig-host, Sprig's page thread (your changes, then style, "
+  + "in µs) and colored by the thread each stage runs on. In ruin-host, Ruin's page thread (your changes, then style, "
   + "layout, paint and recording the frame's delta) and its render thread (applying the delta, uploading, encoding and "
   + "submitting) work on consecutive frames at the same time, so a pipelined frame costs about the longer of the two "
   + "threads (the dashed mark), not the whole bar. Dear ImGui and egui run every stage on the app thread, so their "
-  + "whole bar is the frame. To balance work, look at which of Sprig's threads is longer: what your code changes each "
+  + "whole bar is the frame. To balance work, look at which of Ruin's threads is longer: what your code changes each "
   + "frame lands on the page thread, and what the renderer uploads and draws lands on the render thread. The GPU bar "
   + "is the GPU's own time for the frame, which overlaps the CPU's.";
 
@@ -643,7 +643,7 @@ function stagesView(title, rows, suite, device) {
     return;
   }
   status.textContent = "";
-  const key = suite.key, order = [...suite.sprig, ...suite.others];
+  const key = suite.key, order = [...suite.ruin, ...suite.others];
   const gpuKinds = new Set(rows.filter(r => r.gpu_us != null).map(r => r.gpu_kind));
   const threads = Object.keys(THREADS).filter(t => rows.some(r => Object.values(r.threads || {}).includes(t)));
   const pipelined = rows.some(r => { const s = threadSums(r); return s.page != null && s.render != null; });
@@ -775,11 +775,11 @@ async function detail() {
   const own = await record(v.version);
   const rec = own || await record(v.version, state.platform, "*") || await load(Object.values(v.platforms)[0]);
   const suite = SUITES[state.suite];
-  $("detail-title").textContent = `Sprig ${v.version}`;
+  $("detail-title").textContent = `Ruin ${v.version}`;
   const machine = rec?.machine || {}, env = rec?.software?.["1x"]?.environment || {};
   const scaleOf = state.suite.split("-")[1] || "1x";
   const devices = (state.suite.startsWith("rendered") ? rec?.rendered : rec?.software)?.[scaleOf]?.devices;
-  const repo = "https://github.com/Azazel-Labs/Sprig";
+  const repo = "https://github.com/Azazel-Labs/Ruin";
   const rows = [
     ["Commit", `<a href="${repo}/commit/${esc(v.commit)}">${esc(v.commit.slice(0, 10))}</a>${v.tag ? ` · <a href="${repo}/releases/tag/${esc(v.tag)}">${esc(v.tag)}</a>` : ""}, ${esc((v.date || "").slice(0, 10))}`],
     ["Runner", `${esc(rec?.platform)} · ${esc(machine.cpu)} · ${esc(machine.cores)} cores · ${esc(machine.os)} ${machine.image ? "· image " + esc(machine.image) : ""}`],
@@ -795,19 +795,19 @@ async function detail() {
   const results = (rec && suite.rows(rec)) || [], missing = (rec && suite.missing(rec)) || [];
   rows.push(...fixRows(rec?.harness?.build_fixes), ...missingRows(missing, results, suite.key));
   $("detail-meta").innerHTML = rows.map(([k, x]) => `<dt>${k}</dt><dd>${x}</dd>`).join("");
-  const libs = [...suite.sprig, ...suite.others].filter(l => [...results, ...missing].some(r => r[suite.key] === l));
+  const libs = [...suite.ruin, ...suite.others].filter(l => [...results, ...missing].some(r => r[suite.key] === l));
   const scenes = [...new Set([...results, ...missing].map(r => r.scene))];
   const main = suite.key === "library" ? "median_us" : "complete_us";
   $("detail-table").innerHTML = results.length ? `<table class="data"><thead><tr><th>Scene (${esc(suite.name)})</th>`
     + libs.map(l => `<th>${esc(LIBRARIES[l].name)}</th>`).join("")
-    + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<th>${esc(LIBRARIES[s].name)} ÷ ${esc(LIBRARIES[o].name)}</th>`)).join("")
+    + suite.ruin.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<th>${esc(LIBRARIES[s].name)} ÷ ${esc(LIBRARIES[o].name)}</th>`)).join("")
     + `</tr></thead><tbody>` + scenes.map(scene => `<tr><td>${esc(scene)}</td>`
       + libs.map(l => { const r = results.find(x => x.scene === scene && x[suite.key] === l); return missingCell(missing, scene, l, suite.key) || `<td title="p99 ${fmt(r?.p99_us, "p99_us")} µs, ${fmt(r?.allocations, "allocations")} allocations">${fmt(r?.[main], main)} µs</td>`; }).join("")
-      + suite.sprig.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<td>${fmt(value(rec, suite, scene, s, "ratio:" + o), "ratio")}</td>`)).join("")
+      + suite.ruin.flatMap(s => suite.others.filter(o => libs.includes(o) && libs.includes(s)).map(o => `<td>${fmt(value(rec, suite, scene, s, "ratio:" + o), "ratio")}</td>`)).join("")
       + `</tr>`).join("") + `</tbody></table>` : `<p class="sub">No ${esc(suite.name.toLowerCase())} results for this version on this hardware setup.</p>`;
   const scale = state.suite === "prepare" ? null : scaleOf;
   const staged = scale ? (state.suite.startsWith("rendered") ? rec?.rendered : rec?.software)?.[scale]?.stages : rec?.prepare?.stages;
-  stagesView(`Sprig ${v.version}`, staged, suite, deviceName(rec));
+  stagesView(`Ruin ${v.version}`, staged, suite, deviceName(rec));
 }
 
 function redetail() {
@@ -829,8 +829,8 @@ async function loadVideo() {
     if (blob) video.src = URL.createObjectURL(new Blob([blob], { type: "video/mp4" }));
   }, { once: true });
   video.src = DATA + entry.file;
-  const repo = "https://github.com/Azazel-Labs/Sprig";
-  $("video-note").innerHTML = `Every scene the charts measure, as Sprig ${esc(data.version)} draws it: the first frames of each, `
+  const repo = "https://github.com/Azazel-Labs/Ruin";
+  $("video-note").innerHTML = `Every scene the charts measure, as Ruin ${esc(data.version)} draws it: the first frames of each, `
     + `one after another, so a number below can be tied to the picture that cost it. Use <b>Watch</b> on a chart to play its scene. `
     + `Recorded in a separate, untimed run on the CPU renderer, so it shows what was drawn, not how fast. Only the newest `
     + `release's video is kept (<a href="${esc(DATA + entry.file)}">the file</a>).`;

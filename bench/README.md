@@ -1,12 +1,12 @@
-# sprig-bench
+# ruin-bench
 
-Sprig against the UI libraries it means to beat, scene by scene. The same UI is built in each, and each frame
+Ruin against the UI libraries it means to beat, scene by scene. The same UI is built in each, and each frame
 is timed on the CPU the way an app would run it:
 
-- **Sprig:** change the document, `Document::update`, then upload what changed with the GPU renderer
+- **Ruin:** change the document, `Document::update`, then upload what changed with the GPU renderer
   (`Renderer::patch` or `Renderer::prepare`).
-- **Sprig im** (Sprig's immediate mode, `sprig-im`): build the whole UI with widget calls, which change the
-  document only where a widget changed, then update and upload as Sprig does. Its lists build only the rows in
+- **Ruin im** (Ruin's immediate mode, `ruin-im`): build the whole UI with widget calls, which change the
+  document only where a widget changed, then update and upload as Ruin does. Its lists build only the rows in
   view, with space for the rest, as a list clipper does.
 - **Dear ImGui** (through `dear-imgui-rs`): submit the whole UI, generate the frame's draw data, and upload its
   vertices and indices.
@@ -14,32 +14,32 @@ is timed on the CPU the way an app would run it:
 
 Every library uploads the same way, on the same device: written into a wgpu staging belt with the copies into
 its GPU buffers recorded, as their wgpu renderers do, and submitted after the timed frame
-([`src/upload.rs`](src/upload.rs)). The immediate mode libraries upload their whole frame, as they must; Sprig
+([`src/upload.rs`](src/upload.rs)). The immediate mode libraries upload their whole frame, as they must; Ruin
 uploads what changed. Without a GPU adapter no library uploads, and the run says so.
 
-This is a workspace of its own, so these libraries never become dependencies of Sprig's crates.
+This is a workspace of its own, so these libraries never become dependencies of Ruin's crates.
 
 | Scene | What changes each frame |
 |---|---|
-| Idle | Nothing, on a dashboard of 1,500 cards (about 10,500 Sprig nodes). |
+| Idle | Nothing, on a dashboard of 1,500 cards (about 10,500 Ruin nodes). |
 | Hover | The pointer moves to the next of 1,000 buttons with hover styles. |
 | Live numbers | All 1,000 numbers of a table. |
 | Restyle | The dashboard switches between light and dark themes. |
 | Resize | The dashboard's window switches between 1,600 and 1,400 pixels wide. |
 | Startup | Everything: from nothing to the dashboard's first frame. Held to a 33 ms budget, not raced: the run says whether each library is within it. |
-| Spinners | 100 animated spinners (a turning, growing arc and a pulsing dot), a Lottie animation in Sprig. |
+| Spinners | 100 animated spinners (a turning, growing arc and a pulsing dot), a Lottie animation in Ruin. |
 | Scrolling | The scroll offset of a list of 10,000 rows. |
-| Long list | The scroll offset of a list of 1,000,000 rows, with rows only for what's in view: a `VirtualList` in Sprig, a list clipper in Dear ImGui, `show_rows` in egui. |
-| Feed | A list of 200 rows where every frame a new row comes in at the top and the oldest leaves at the bottom, with rows only for what's in view: a `VirtualList` in Sprig, with the item inserted at the top and the oldest removed, the rows' text kept in a ring in Dear ImGui (a list clipper) and egui (`show_rows`). |
+| Long list | The scroll offset of a list of 1,000,000 rows, with rows only for what's in view: a `VirtualList` in Ruin, a list clipper in Dear ImGui, `show_rows` in egui. |
+| Feed | A list of 200 rows where every frame a new row comes in at the top and the oldest leaves at the bottom, with rows only for what's in view: a `VirtualList` in Ruin, with the item inserted at the top and the oldest removed, the rows' text kept in a ring in Dear ImGui (a list clipper) and egui (`show_rows`). |
 
 For each, the table reports the median and 99th percentile CPU time per frame, heap allocations per frame, and
-the bytes the frame hands the GPU (vertices and indices, texture updates, or Sprig's instance records).
+the bytes the frame hands the GPU (vertices and indices, texture updates, or Ruin's instance records).
 
-Some scenes measure Sprig against itself and run only when asked for by key (`--scene KEY`), Sprig only:
+Some scenes measure Ruin against itself and run only when asked for by key (`--scene KEY`), Ruin only:
 `inline-startup`, `effects` and `stress`, and three for a big application style sheet
 ([`src/app_sheet.rs`](src/app_sheet.rs), made the same way every run: about 530 KB, 6,800 rules of utility
 scales with hover, focus and breakpoint variants, nested components, custom properties, layers, `@media`,
-`@container`, `@supports` and `@keyframes`, and some browser-only parts Sprig reports). `parse-sheet` parses it
+`@container`, `@supports` and `@keyframes`, and some browser-only parts Ruin reports). `parse-sheet` parses it
 alone; `parse-frame` goes from nothing to the first frame of a small panel that links it; `parse-many` opens and
 updates 30 such panels, as an app that builds many documents does.
 
@@ -51,25 +51,25 @@ machine's numbers say more about the machine than the code, so locally run it on
 ```sh
 cargo run -- --smoke                 # a few frames of each scene: allocations and bytes, no timings
 cargo run -- --smoke --scene hover   # functional check of one scene
-cargo run --release -- --video video  # one video of what every scene draws, in Sprig (needs ffmpeg)
+cargo run --release -- --video video  # one video of what every scene draws, in Ruin (needs ffmpeg)
 ```
 
-`--video DIR` draws every scene's first frames in Sprig, untimed, the preparation suite's and then the
+`--video DIR` draws every scene's first frames in Ruin, untimed, the preparation suite's and then the
 completed-frame suite's, and writes them one after another to `DIR/scenes.mp4` through `ffmpeg` (built with
 libx264), each under a caption naming it, with `DIR/scenes.json` giving each scene's start and end in seconds (see
-[src/video.rs](src/video.rs)). The preparation scenes are drawn by Sprig's CPU renderer from the document each
+[src/video.rs](src/video.rs)). The preparation scenes are drawn by Ruin's CPU renderer from the document each
 frame updated; the completed-frame scenes are the CPU backend's own frames.
 
-To see what every library does on your own GPU, run [local.py](local.py) (or the VS Code task "Sprig: benchmark
+To see what every library does on your own GPU, run [local.py](local.py) (or the VS Code task "Ruin: benchmark
 against everyone on this GPU") on an otherwise idle machine. It builds and times everything the cloud bench does:
-Sprig's GPU and CPU renderers, Dear ImGui, egui, RmlUi on the GPU through GL3, and ThorVG's CPU engine. It writes
+Ruin's GPU and CPU renderers, Dear ImGui, egui, RmlUi on the GPU through GL3, and ThorVG's CPU engine. It writes
 `bench/results/<time>/summary.md`, which starts with one table of every library's completed frames per scene. RmlUi
 needs CMake and a C++ compiler; ThorVG needs Meson, which it installs into `bench/results/meson-venv` when missing.
 `--smoke` checks everything builds and draws, with no timings. These numbers stay on the machine; the history is the
 cloud's.
 
 Every release is measured and kept: see [history/README.md](history/README.md) and the
-[performance history page](https://azazel-labs.github.io/Sprig/history/).
+[performance history page](https://azazel-labs.github.io/Ruin/history/).
 
 ## Where a frame's time goes: `--stages`
 
@@ -77,7 +77,7 @@ Every release is measured and kept: see [history/README.md](history/README.md) a
 frame and the thread it runs on, instead of the usual tables (`--json FILE` writes the rows). It's a separate
 run, since reading the clock costs a little; the medians to compare stay the ones without it.
 
-- **Sprig**, on sprig-host's two threads. The page thread: `change` (the scene's own DOM changes), then
+- **Ruin**, on ruin-host's two threads. The page thread: `change` (the scene's own DOM changes), then
   `style`, `animate`, `layout`, `paint` and `update` (the rest of `Document::update`), from
   `Document::update_timings`, and in the preparation suite `delta` (`Document::record_delta`, what the render
   thread gets). The render thread: in the preparation suite `apply` (`Mirror::apply`) and `upload` (the
@@ -96,7 +96,7 @@ run, since reading the clock costs a little; the medians to compare stay the one
   `driver info` and PCI ids, which the history keys hardware setups by.
 
 A harness laid over a release from before `Document::update_timings` (see [history/overlay.sh](history/overlay.sh))
-still builds: [build.rs](build.rs) checks the Sprig sources for the API, and without it Sprig's update is one
+still builds: [build.rs](build.rs) checks the Ruin sources for the API, and without it Ruin's update is one
 `update` stage. The same goes for every other API the harness uses. A scene whose API a release lacks is
 reported as unavailable, with why, instead of failing the build. See
 [history/README.md](history/README.md#how-a-release-gets-measured).
@@ -112,12 +112,12 @@ the cost of being called, not either library's normal event-driven idle consumpt
 
 The separate completed-frame suite runs actual renderers:
 
-- `sprig-cpu`: Sprig's retained native software renderer; no wgpu instance or graphics device is created when
+- `ruin-cpu`: Ruin's retained native software renderer; no wgpu instance or graphics device is created when
   this is the only selected backend. Ordinary UI must remain usable without a GPU or working GPU API.
   Every native window can present CPU pixels through softbuffer; `window-software` alone has no wgpu device.
   With `window`, `Options::renderer = Renderer::Auto` tries GPU initialization and falls back to software.
   This benchmark measures offscreen pixel generation; it excludes that host's conversion and presentation.
-- `sprig-gpu`: Sprig's actual wgpu renderer on the selected hardware device, enabled by `--rendered`.
+- `ruin-gpu`: Ruin's actual wgpu renderer on the selected hardware device, enabled by `--rendered`.
 - `egui-wgpu`: the official renderer, on the same hardware device for `--rendered`, or a required CPU adapter
   for `--software` (WARP/lavapipe). A software-adapter result is not a measurement of a native egui CPU painter.
 - `imgui-wgpu`: the maintained `dear-imgui-wgpu` renderer, using that same device and the same completion wait.
@@ -130,14 +130,14 @@ The separate completed-frame suite runs actual renderers:
 The scene is 1280x720 logical pixels (resize alternates 960/1280 wide), using the same Inter font at 14 points.
 It draws 128 native buttons in an eight-column grid, or a virtualized 10,000-row list in a 660-pixel viewport.
 Scenes cover settled event-driven idle, forced redraw, pointer hover, all button labels changing, scrolling and
-resize, and 100 Lottie spinners turning (`spinners`, the same `assets/spinner.json` in Sprig and ThorVG; egui and
+resize, and 100 Lottie spinners turning (`spinners`, the same `assets/spinner.json` in Ruin and ThorVG; egui and
 Dear ImGui stroke the same arcs). The libraries retain their own layout, text rasterization, AA and control implementations; this is a
 shared-task comparison, not pixel-identical rendering between libraries. BMP captures make those differences
 reviewable. Neither screenshot similarity nor these workloads proves parity for every desktop application.
 Editing/IME, selection, menus, trees, images, charts and startup-to-first-pixel need additional scenarios.
 
 The idle scene simulates host suppression after the initial frame. It does not run a native window event loop
-or measure OS wakeups/power. Sprig's host exposes `Options::event_driven` (`--event-driven` in the CLI) in both
+or measure OS wakeups/power. Ruin's host exposes `Options::event_driven` (`--event-driven` in the CLI) in both
 threading models; its default remains continuous drawing. Host scheduling needs a separate cloud measurement.
 Dear ImGui's idle scene uses the same host suppression; neither immediate-mode API mandates continuous redraw.
 
@@ -146,7 +146,7 @@ median/p99, allocations and completed-frame count. Rendering includes preparatio
 waiting for completion; it is **not** isolated GPU execution time. Targets are retained between frames except
 when their size changes. Readback, verification and image writing occur outside the measured interval. Window
 presentation, compositor copies and v-sync are excluded for every backend. Threaded software drivers and ThorVG's
-worker threads may use more cores than native Sprig; record the adapter and measure total process CPU separately before drawing power
+worker threads may use more cores than native Ruin; record the adapter and measure total process CPU separately before drawing power
 or CPU-budget conclusions. Native allocations inside drivers are not counted by the Rust allocator.
 
 Local functional checks never sample a clock:
@@ -155,18 +155,18 @@ Every completed-frame runner rejects timing runs without the `CI` environment. D
 bypass the cloud-only timing policy. Allocation-only `--smoke`/`--memory` checks remain available locally.
 
 ```sh
-cargo run -- --software --library sprig-cpu --smoke --out rendered-cpu
+cargo run -- --software --library ruin-cpu --smoke --out rendered-cpu
 cargo run -- --software --smoke --out rendered-software
 cargo run -- --rendered --smoke --out rendered-hardware
 ```
 
-`--software --library sprig-cpu` works without any graphics adapter. Other software runs fail if the selected
+`--software --library ruin-cpu` works without any graphics adapter. Other software runs fail if the selected
 adapter is not a CPU device, rather than silently timing hardware. `--rendered` requires actual hardware.
 `--scale 1`, `1.5` or `2`, `--scene idle|redraw|hover|numbers|scroll|resize`, and `--library` select the case.
-The native CPU images are checked byte-for-byte against fresh renders; Sprig GPU images use the existing
+The native CPU images are checked byte-for-byte against fresh renders; Ruin GPU images use the existing
 three-channel rounding/0.1% edge allowance. Every scene must produce nonblank opaque pixels.
 
-Scaled Sprig lists and virtual-row formatting buffers are retained. CPU canvas rendering uses the same
+Scaled Ruin lists and virtual-row formatting buffers are retained. CPU canvas rendering uses the same
 incremental scaling helper, including clock-only changes and output extents different from document size.
 
 CI runs `cargo run --release --locked -- --software` on Linux and Windows at 1x and 2x, saving adapter metadata,
@@ -178,15 +178,15 @@ hardware completed-frame results into one speed ratio.
 
 ## Exporting unpublished sources for a cloud run
 
-When testing coordinated Sprig/Glyphux changes before publication, the committed registry dependency may not
+When testing coordinated Ruin/Glyphux changes before publication, the committed registry dependency may not
 describe the local build. `export_cloud.py` exports both **committed HEADs**, substitutes a relative Glyphux
-path and includes the two matching local Sprig lockfiles. It does not build, benchmark, upload or modify either
+path and includes the two matching local Ruin lockfiles. It does not build, benchmark, upload or modify either
 checkout. Python 3.11+ and Git are required. Commit source changes first; untracked files, build outputs and
 Git metadata are excluded. Tracked edits other than the three checked dependency overrides are rejected.
 The exporter also rejects unrelated manifest/lockfile changes and never overwrites an existing bundle.
 
 ```sh
-python bench/export_cloud.py create --glyphux /path/to/Glyphux --out /path/to/sprig-cloud.tar.gz
+python bench/export_cloud.py create --glyphux /path/to/Glyphux --out /path/to/ruin-cloud.tar.gz
 ```
 
 The local `glyphux-gpu` dependency must point to that Glyphux checkout. Its only changes must be the path and
@@ -205,10 +205,10 @@ existing completed-frame commands. `CI` must be supplied by the cloud execution 
 a developer machine to bypass the timing guard.
 
 ```sh
-python sprig/bench/export_cloud.py verify .
+python ruin/bench/export_cloud.py verify .
 mkdir results
 cp sources.json results/sources.json
-cd sprig
+cd ruin
 rustc -Vv > ../results/toolchain.txt
 cargo metadata --manifest-path bench/Cargo.toml --locked --format-version 1 > ../results/dependencies.json
 cd bench

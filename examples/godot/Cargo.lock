@@ -1573,6 +1573,218 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruin-bind"
+version = "0.184.0"
+dependencies = [
+ "ruin-document",
+]
+
+[[package]]
+name = "ruin-components"
+version = "0.184.0"
+dependencies = [
+ "ruin-document",
+]
+
+[[package]]
+name = "ruin-document"
+version = "0.184.0"
+dependencies = [
+ "ruin-dom",
+ "ruin-fx",
+ "ruin-hash",
+ "ruin-jobs",
+ "ruin-layout",
+ "ruin-paint",
+ "ruin-style",
+ "ruin-text",
+]
+
+[[package]]
+name = "ruin-dom"
+version = "0.184.0"
+dependencies = [
+ "ruin-hash",
+]
+
+[[package]]
+name = "ruin-flow"
+version = "0.184.0"
+dependencies = [
+ "smallvec",
+]
+
+[[package]]
+name = "ruin-fx"
+version = "0.184.0"
+dependencies = [
+ "bytemuck",
+ "ruin-layout",
+ "ruin-style",
+]
+
+[[package]]
+name = "ruin-godot"
+version = "0.0.0"
+dependencies = [
+ "godot",
+ "naga",
+ "ruin-ui",
+]
+
+[[package]]
+name = "ruin-hash"
+version = "0.184.0"
+
+[[package]]
+name = "ruin-host"
+version = "0.184.0"
+dependencies = [
+ "arboard",
+ "ruin-document",
+ "ruin-fx",
+ "ruin-paint",
+ "ruin-render",
+ "ruin-screen",
+ "ruin-style",
+ "softbuffer",
+ "winit",
+]
+
+[[package]]
+name = "ruin-image"
+version = "0.184.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "png",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "ruin-jobs"
+version = "0.184.0"
+dependencies = [
+ "rayon",
+ "smallvec",
+]
+
+[[package]]
+name = "ruin-layout"
+version = "0.184.0"
+dependencies = [
+ "ruin-dom",
+ "ruin-flow",
+ "ruin-jobs",
+ "ruin-style",
+ "ruin-text",
+]
+
+[[package]]
+name = "ruin-paint"
+version = "0.184.0"
+dependencies = [
+ "ruin-dom",
+ "ruin-fx",
+ "ruin-hash",
+ "ruin-image",
+ "ruin-jobs",
+ "ruin-layout",
+ "ruin-style",
+ "ruin-text",
+]
+
+[[package]]
+name = "ruin-reflector"
+version = "0.184.0"
+dependencies = [
+ "ruin-document",
+ "ruin-render",
+ "ruin-style",
+ "ruin-widgets",
+]
+
+[[package]]
+name = "ruin-render"
+version = "0.184.0"
+dependencies = [
+ "bytemuck",
+ "ruin-document",
+ "ruin-fx",
+ "ruin-hash",
+ "ruin-paint",
+ "ruin-style",
+ "ruin-text",
+]
+
+[[package]]
+name = "ruin-screen"
+version = "0.184.0"
+dependencies = [
+ "ruin-document",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "ruin-style"
+version = "0.184.0"
+dependencies = [
+ "ruin-dom",
+ "ruin-hash",
+]
+
+[[package]]
+name = "ruin-text"
+version = "0.184.0"
+dependencies = [
+ "brotli-decompressor",
+ "glyphux-gpu",
+ "ruin-hash",
+]
+
+[[package]]
+name = "ruin-ui"
+version = "0.184.0"
+dependencies = [
+ "ruin-bind",
+ "ruin-components",
+ "ruin-document",
+ "ruin-dom",
+ "ruin-fx",
+ "ruin-host",
+ "ruin-jobs",
+ "ruin-layout",
+ "ruin-paint",
+ "ruin-reflector",
+ "ruin-render",
+ "ruin-style",
+ "ruin-text",
+ "ruin-widgets",
+ "ruin-widgets-macros",
+]
+
+[[package]]
+name = "ruin-widgets"
+version = "0.184.0"
+dependencies = [
+ "ruin-bind",
+ "ruin-components",
+ "ruin-document",
+ "ruin-widgets-macros",
+]
+
+[[package]]
+name = "ruin-widgets-macros"
+version = "0.184.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "ruin-dom",
+ "ruin-style",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1799,218 +2011,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.2",
-]
-
-[[package]]
-name = "sprig-bind"
-version = "0.184.0"
-dependencies = [
- "sprig-document",
-]
-
-[[package]]
-name = "sprig-components"
-version = "0.184.0"
-dependencies = [
- "sprig-document",
-]
-
-[[package]]
-name = "sprig-document"
-version = "0.184.0"
-dependencies = [
- "sprig-dom",
- "sprig-fx",
- "sprig-hash",
- "sprig-jobs",
- "sprig-layout",
- "sprig-paint",
- "sprig-style",
- "sprig-text",
-]
-
-[[package]]
-name = "sprig-dom"
-version = "0.184.0"
-dependencies = [
- "sprig-hash",
-]
-
-[[package]]
-name = "sprig-flow"
-version = "0.184.0"
-dependencies = [
- "smallvec",
-]
-
-[[package]]
-name = "sprig-fx"
-version = "0.184.0"
-dependencies = [
- "bytemuck",
- "sprig-layout",
- "sprig-style",
-]
-
-[[package]]
-name = "sprig-godot"
-version = "0.0.0"
-dependencies = [
- "godot",
- "naga",
- "sprig-ui",
-]
-
-[[package]]
-name = "sprig-hash"
-version = "0.184.0"
-
-[[package]]
-name = "sprig-host"
-version = "0.184.0"
-dependencies = [
- "arboard",
- "softbuffer",
- "sprig-document",
- "sprig-fx",
- "sprig-paint",
- "sprig-render",
- "sprig-screen",
- "sprig-style",
- "winit",
-]
-
-[[package]]
-name = "sprig-image"
-version = "0.184.0"
-dependencies = [
- "gif",
- "image-webp",
- "png",
- "zune-jpeg",
-]
-
-[[package]]
-name = "sprig-jobs"
-version = "0.184.0"
-dependencies = [
- "rayon",
- "smallvec",
-]
-
-[[package]]
-name = "sprig-layout"
-version = "0.184.0"
-dependencies = [
- "sprig-dom",
- "sprig-flow",
- "sprig-jobs",
- "sprig-style",
- "sprig-text",
-]
-
-[[package]]
-name = "sprig-paint"
-version = "0.184.0"
-dependencies = [
- "sprig-dom",
- "sprig-fx",
- "sprig-hash",
- "sprig-image",
- "sprig-jobs",
- "sprig-layout",
- "sprig-style",
- "sprig-text",
-]
-
-[[package]]
-name = "sprig-reflector"
-version = "0.184.0"
-dependencies = [
- "sprig-document",
- "sprig-render",
- "sprig-style",
- "sprig-widgets",
-]
-
-[[package]]
-name = "sprig-render"
-version = "0.184.0"
-dependencies = [
- "bytemuck",
- "sprig-document",
- "sprig-fx",
- "sprig-hash",
- "sprig-paint",
- "sprig-style",
- "sprig-text",
-]
-
-[[package]]
-name = "sprig-screen"
-version = "0.184.0"
-dependencies = [
- "sprig-document",
- "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "sprig-style"
-version = "0.184.0"
-dependencies = [
- "sprig-dom",
- "sprig-hash",
-]
-
-[[package]]
-name = "sprig-text"
-version = "0.184.0"
-dependencies = [
- "brotli-decompressor",
- "glyphux-gpu",
- "sprig-hash",
-]
-
-[[package]]
-name = "sprig-ui"
-version = "0.184.0"
-dependencies = [
- "sprig-bind",
- "sprig-components",
- "sprig-document",
- "sprig-dom",
- "sprig-fx",
- "sprig-host",
- "sprig-jobs",
- "sprig-layout",
- "sprig-paint",
- "sprig-reflector",
- "sprig-render",
- "sprig-style",
- "sprig-text",
- "sprig-widgets",
- "sprig-widgets-macros",
-]
-
-[[package]]
-name = "sprig-widgets"
-version = "0.184.0"
-dependencies = [
- "sprig-bind",
- "sprig-components",
- "sprig-document",
- "sprig-widgets-macros",
-]
-
-[[package]]
-name = "sprig-widgets-macros"
-version = "0.184.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "sprig-dom",
- "sprig-style",
- "syn 2.0.119",
 ]
 
 [[package]]

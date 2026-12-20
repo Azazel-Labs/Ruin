@@ -1,6 +1,6 @@
 name: Profile
 
-# Where Sprig's time goes in the bench scenes: perf samples on a runner, never a developer machine. The hottest
+# Where Ruin's time goes in the bench scenes: perf samples on a runner, never a developer machine. The hottest
 # functions by self and by total time go in the run's summary; perf.data is kept as an artifact.
 
 on:
@@ -31,8 +31,8 @@ on:
         default: '5'
         required: false
       library:
-        description: The bench library to profile, sprig or sprig-im
-        default: sprig
+        description: The bench library to profile, ruin or ruin-im
+        default: ruin
         required: false
 
 permissions:
@@ -88,7 +88,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/perf"
           {
-            echo "## Where Sprig's frames go"
+            echo "## Where Ruin's frames go"
             echo
             # Changes can measure differently on different processors, and runners differ.
             echo "On $(lscpu | sed -n 's/^Model name: *//p')"
@@ -96,7 +96,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for scene in $SCENES; do
             data="$RUNNER_TEMP/perf/$scene.data"
-            perf record -F 2999 -g -o "$data" -- target/release/sprig-bench --scene "$scene" --library "${LIBRARY:-sprig}" --repeat "${REPEAT:-5}"
+            perf record -F 2999 -g -o "$data" -- target/release/ruin-bench --scene "$scene" --library "${LIBRARY:-ruin}" --repeat "${REPEAT:-5}"
             {
               echo "### $scene"
               echo
@@ -127,7 +127,7 @@ jobs:
               echo
               echo '```'
               perf report -i "$data" --stdio --no-children --sort srcline,symbol --full-source-path -g none --percent-limit 0.6 2>/dev/null |
-                grep -v '^#' | grep -v '^$' | sed -E 's#/home/runner/(work/Sprig/Sprig|\.cargo/registry/src/[^/]+)/##; s#/rustc/[0-9a-f]+/library/#std/#' | head -45
+                grep -v '^#' | grep -v '^$' | sed -E 's#/home/runner/(work/Ruin/Ruin|\.cargo/registry/src/[^/]+)/##; s#/rustc/[0-9a-f]+/library/#std/#' | head -45
               echo '```'
               echo
               # Time in libc (copies, mostly) by who called it: frame pointers skip a leaf's own caller, so it's
@@ -157,7 +157,7 @@ jobs:
                 echo
                 echo '```'
                 perf report -i "$data" --stdio --no-children --sort srcline --symbol-filter="$name" --full-source-path -g none --percent-limit 0.1 2>/dev/null |
-                  grep -v '^#' | grep -v '^$' | sed -E 's#/home/runner/(work/Sprig/Sprig|\.cargo/registry/src/[^/]+)/##; s#/rustc/[0-9a-f]+/library/#std/#' | head -40
+                  grep -v '^#' | grep -v '^$' | sed -E 's#/home/runner/(work/Ruin/Ruin|\.cargo/registry/src/[^/]+)/##; s#/rustc/[0-9a-f]+/library/#std/#' | head -40
                 echo '```'
                 echo
               done
@@ -165,7 +165,7 @@ jobs:
               # of runners differ more than versions do.
               if [ -n "$BASE" ]; then
                 based="$RUNNER_TEMP/perf/$scene-base.data"
-                perf record -F 2999 -g -o "$based" -- target-base/release/sprig-bench --scene "$scene" --library "${LIBRARY:-sprig}" --repeat "${REPEAT:-5}"
+                perf record -F 2999 -g -o "$based" -- target-base/release/ruin-bench --scene "$scene" --library "${LIBRARY:-ruin}" --repeat "${REPEAT:-5}"
                 if [ -n "$WITHIN" ]; then
                   echo "Base inside \`$WITHIN\` alone:"
                   echo
@@ -178,10 +178,10 @@ jobs:
                 echo "Counts, head then base, twice:"
                 echo
                 echo '```'
-                for bin in target/release/sprig-bench target-base/release/sprig-bench target/release/sprig-bench target-base/release/sprig-bench; do
+                for bin in target/release/ruin-bench target-base/release/ruin-bench target/release/ruin-bench target-base/release/ruin-bench; do
                   echo "$bin"
-                  perf stat -e task-clock,instructions:u,cycles:u,cache-misses:u -- "$bin" --scene "$scene" --library "${LIBRARY:-sprig}" --repeat "${REPEAT:-5}" 2>&1 |
-                    grep -E 'Median|\| Sprig|task-clock|instructions|cycles|cache-misses' | cut -c1-120
+                  perf stat -e task-clock,instructions:u,cycles:u,cache-misses:u -- "$bin" --scene "$scene" --library "${LIBRARY:-ruin}" --repeat "${REPEAT:-5}" 2>&1 |
+                    grep -E 'Median|\| Ruin|task-clock|instructions|cycles|cache-misses' | cut -c1-120
                 done
                 echo '```'
                 echo

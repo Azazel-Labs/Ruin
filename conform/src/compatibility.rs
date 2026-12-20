@@ -2,8 +2,8 @@
 //! inventory includes names the implementation has never heard of.
 use std::fmt::Write;
 
-use sprig::dom::json;
-use sprig::style::props::{DeclError, lookup};
+use ruin::dom::json;
+use ruin::style::props::{DeclError, lookup};
 
 pub const CATALOG: &str = include_str!("../compatibility/catalog.json");
 pub const AUDIT: &str = include_str!("../compatibility/audit.json");
@@ -103,7 +103,7 @@ mod tests {
             }
         }
         let catalog = json::parse(CATALOG).unwrap();
-        for property in sprig::style::props::PROPERTIES {
+        for property in ruin::style::props::PROPERTIES {
             let standard = catalog
                 .at("features")
                 .items()

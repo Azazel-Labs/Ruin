@@ -1,0 +1,270 @@
+//! 3D views through the C boundary: a camera, a recorded frame, picking and its errors.
+#![allow(unsafe_code)]
+use ruin_capi::{document::*, ffi::*, views3d::*};
+
+fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
+    RuinVec3 { x, y, z }
+}
+
+const PX: u32 = RUIN_LENGTH3D_PX;
+
+#[test]
+fn a_view_records_draws_and_picks() {
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div><p id='p'>x</p></body>";
+        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        let p = ruin_document_element(doc, c"p".as_ptr(), RUIN_NUL);
+        ruin_document_update(doc, 400, 400, 2.0);
+        assert_eq!(ruin_view3d_begin(doc, a), RUIN_ERROR_STATE, "not a view yet");
+        let camera = RuinCamera {
+            eye: v(0.0, 0.0, 10.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.1,
+        };
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        let dot = RuinRound3d {
+            kind: RUIN_ROUND3D_DISC,
+            radius: RuinLength3d { value: 10.0, unit: PX },
+            orient: RUIN_ORIENT3D_FACING,
+            ..Default::default()
+        };
+        assert_eq!(ruin_view3d_round(doc, dot), RUIN_ERROR_STATE, "not recording");
+        let frame = |doc: *mut RuinDocument| {
+            assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
+            let style = RuinStyle3d {
+                fill_on: true,
+                fill: 0xff3dd6c6,
+                stroke_on: true,
+                stroke: 0xffffffff,
+                width: RuinLength3d { value: 1.5, unit: PX },
+                dash_on: RuinLength3d { value: 4.0, unit: PX },
+                dash_off: RuinLength3d { value: 4.0, unit: PX },
+                cap: 1,
+                join: 1,
+                pick: 0,
+            };
+            assert_eq!(ruin_view3d_style(doc, style), RUIN_OK);
+            let ring = RuinRound3d {
+                kind: RUIN_ROUND3D_RING,
+                radius: RuinLength3d {
+                    value: 3.0,
+                    unit: RUIN_LENGTH3D_WORLD,
+                },
+                orient: RUIN_ORIENT3D_NORMAL,
+                normal: v(0.0, 0.0, 1.0),
+                ..Default::default()
+            };
+            assert_eq!(ruin_view3d_round(doc, ring), RUIN_OK);
+            let square = [v(-4.0, -2.0, 0.0), v(4.0, -2.0, 0.0), v(4.0, 2.0, 0.0)];
+            assert_eq!(ruin_view3d_polyline(doc, square.as_ptr(), square.len(), false), RUIN_OK);
+            assert_eq!(
+                ruin_view3d_grid(doc, v(-2.0, -2.0, 0.0), v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), 4, 4),
+                RUIN_OK
+            );
+            let head = RuinLength3d { value: 8.0, unit: PX };
+            assert_eq!(
+                ruin_view3d_arrow(doc, v(0.0, 0.0, 0.0), v(3.0, 0.0, 0.0), head),
+                RUIN_OK
+            );
+            assert_eq!(ruin_view3d_segment(doc, v(-1.0, 0.0, 0.0), v(1.0, 0.0, 0.0)), RUIN_OK);
+            assert_eq!(
+                ruin_view3d_style(
+                    doc,
+                    RuinStyle3d {
+                        fill_on: true,
+                        fill: 0xffffffff,
+                        pick: 5,
+                        ..style
+                    }
+                ),
+                RUIN_OK
+            );
+            assert_eq!(ruin_view3d_round(doc, dot), RUIN_OK);
+            let mut changed = false;
+            assert_eq!(ruin_view3d_end(doc, &mut changed), RUIN_OK);
+            changed
+        };
+        assert!(frame(doc), "the first frame draws");
+        assert!(!frame(doc), "the same frame again changes nothing");
+        ruin_document_update(doc, 400, 400, 2.0);
+        // The box's middle, in target pixels (scale 2), is where the origin is seen.
+        let mut pick = 0;
+        assert_eq!(ruin_view3d_pick(doc, a, 200.0, 100.0, &mut pick), RUIN_OK);
+        assert_eq!(pick, 5);
+        assert_eq!(ruin_view3d_pick(doc, a, 200.0 + 60.0, 100.0, &mut pick), RUIN_OK);
+        assert_eq!(pick, 0);
+        // Errors leave the frame as it was.
+        assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
+        let bad = RuinStyle3d {
+            cap: 9,
+            ..Default::default()
+        };
+        assert_eq!(ruin_view3d_style(doc, bad), RUIN_ERROR_RANGE);
+        let bad = RuinRound3d {
+            radius: RuinLength3d { value: 1.0, unit: 7 },
+            ..dot
+        };
+        assert_eq!(ruin_view3d_round(doc, bad), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_view3d_round(doc, RuinRound3d { kind: 9, ..dot }), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_view3d_polyline(doc, std::ptr::null(), 3, false), RUIN_ERROR_NULL);
+        // Pinned, a label goes where its point is seen.
+        assert_eq!(ruin_view3d_pin(doc, p, a, v(0.0, 0.0, 0.0), 0.0, 0.0), RUIN_OK);
+        ruin_document_update(doc, 400, 400, 2.0);
+        assert_eq!(ruin_view3d_unpin(doc, p), RUIN_OK);
+        assert_eq!(ruin_view3d_remove(doc, a), RUIN_OK);
+        ruin_document_update(doc, 400, 400, 2.0);
+        assert_eq!(ruin_view3d_pick(doc, a, 200.0, 100.0, &mut pick), RUIN_OK);
+        assert_eq!(pick, 0);
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn spheres_and_capsules_are_lit_and_picked() {
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        ruin_document_update(doc, 400, 400, 2.0);
+        let camera = RuinCamera {
+            eye: v(0.0, 0.0, 10.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.1,
+        };
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(
+            ruin_view3d_light(doc, v(0.0, 1.0, 0.0)),
+            RUIN_ERROR_STATE,
+            "not recording"
+        );
+        assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
+        let world = |value| RuinLength3d {
+            value,
+            unit: RUIN_LENGTH3D_WORLD,
+        };
+        let style = RuinStyle3d {
+            fill_on: true,
+            fill: 0xff3dd6c6,
+            pick: 2,
+            ..Default::default()
+        };
+        assert_eq!(ruin_view3d_style(doc, style), RUIN_OK);
+        assert_eq!(ruin_view3d_light(doc, v(0.0, 0.0, 0.0)), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_view3d_light(doc, v(f32::NAN, 1.0, 0.0)), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_view3d_light(doc, v(-1.0, 1.0, 1.0)), RUIN_OK);
+        assert_eq!(ruin_view3d_hidden_lines(doc, f32::NAN), RUIN_ERROR_RANGE);
+        assert_eq!(ruin_view3d_hidden_lines(doc, 0.5), RUIN_OK);
+        assert_eq!(ruin_view3d_sphere(doc, v(-3.0, 0.0, 0.0), world(1.0)), RUIN_OK);
+        assert_eq!(ruin_view3d_style(doc, RuinStyle3d { pick: 3, ..style }), RUIN_OK);
+        assert_eq!(
+            ruin_view3d_capsule(doc, v(1.0, 0.0, 0.0), v(4.0, 0.0, 0.0), world(0.5)),
+            RUIN_OK
+        );
+        assert_eq!(
+            ruin_view3d_sphere(doc, v(0.0, 0.0, 0.0), RuinLength3d { value: 1.0, unit: 9 }),
+            RUIN_ERROR_RANGE
+        );
+        // A roofed block below them, turned, and one with no size.
+        assert_eq!(ruin_view3d_style(doc, RuinStyle3d { pick: 4, ..style }), RUIN_OK);
+        let flat = v(0.0, 0.0, 0.0);
+        assert_eq!(
+            ruin_view3d_block(
+                doc,
+                v(0.0, -3.0, 0.0),
+                v(2.0, 1.0, 1.0),
+                v(1.0, 0.0, 1.0),
+                v(0.0, 1.0, 0.0),
+                1.0
+            ),
+            RUIN_OK
+        );
+        assert_eq!(
+            ruin_view3d_block(doc, flat, v(0.0, 1.0, 1.0), flat, flat, 0.0),
+            RUIN_ERROR_RANGE
+        );
+        let mut changed = false;
+        assert_eq!(ruin_view3d_end(doc, &mut changed), RUIN_OK);
+        assert!(changed);
+        ruin_document_update(doc, 400, 400, 2.0);
+        // The view is 200 by 100 at scale 2; a unit at the origin's depth is 100 / (2 tan 30°) / 10 css pixels.
+        let unit = 50.0 / 30f32.to_radians().tan() / 10.0;
+        let at = |x: f32| (2.0 * (100.0 + x * unit), 100.0);
+        let mut pick = 0;
+        let (x, y) = at(-3.0);
+        assert_eq!(ruin_view3d_pick(doc, a, x, y, &mut pick), RUIN_OK);
+        assert_eq!(pick, 2);
+        let (x, y) = at(2.5);
+        assert_eq!(ruin_view3d_pick(doc, a, x, y, &mut pick), RUIN_OK);
+        assert_eq!(pick, 3);
+        let (x, y) = at(-0.8);
+        assert_eq!(ruin_view3d_pick(doc, a, x, y, &mut pick), RUIN_OK);
+        assert_eq!(pick, 0);
+        let (x, _) = at(0.0);
+        assert_eq!(
+            ruin_view3d_pick(doc, a, x, 2.0 * (50.0 + 3.0 * unit), &mut pick),
+            RUIN_OK
+        );
+        assert_eq!(pick, 4);
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn text_is_set_in_the_views_font_and_picked_in_its_box() {
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        ruin_document_update(doc, 400, 400, 1.0);
+        let camera = RuinCamera {
+            eye: v(0.0, 0.0, 10.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.1,
+        };
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_begin(doc, a), RUIN_OK);
+        let px = |value| RuinLength3d {
+            value,
+            unit: RUIN_LENGTH3D_PX,
+        };
+        let style = RuinStyle3d {
+            fill_on: true,
+            fill: 0xffffffff,
+            pick: 5,
+            ..Default::default()
+        };
+        assert_eq!(ruin_view3d_style(doc, style), RUIN_OK);
+        let zero = v(0.0, 0.0, 0.0);
+        let text = "H  H";
+        assert_eq!(
+            ruin_view3d_text(doc, zero, text.as_ptr().cast(), text.len(), px(20.0), zero, zero),
+            RUIN_OK
+        );
+        let bad = [0xffu8];
+        assert_eq!(
+            ruin_view3d_text(doc, zero, bad.as_ptr().cast(), 1, px(20.0), zero, zero),
+            RUIN_ERROR_UTF8
+        );
+        let mut changed = false;
+        assert_eq!(ruin_view3d_end(doc, &mut changed), RUIN_OK);
+        assert!(changed);
+        ruin_document_update(doc, 400, 400, 1.0);
+        let mut pick = 0;
+        // Between the letters, a little over the baseline through the view's middle.
+        assert_eq!(ruin_view3d_pick(doc, a, 100.0, 45.0, &mut pick), RUIN_OK);
+        assert_eq!(pick, 5);
+        assert_eq!(ruin_view3d_pick(doc, a, 100.0, 30.0, &mut pick), RUIN_OK);
+        assert_eq!(pick, 0);
+        ruin_document_free(doc);
+    }
+}

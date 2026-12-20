@@ -1,33 +1,33 @@
-<img alt="A poster drawn by Sprig: the word Sprig in heavy black type on cream under 'The last UI framework you need', the line 'UI for games and apps, on the GPU and changed only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="docs/readme/hero.png" width="100%">
+<img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'The last UI framework you need', the line 'UI for games and apps, on the GPU and changed only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="docs/readme/hero.png" width="100%">
 
 <p align="center">
-  <a href="https://github.com/Azazel-Labs/Sprig/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Azazel-Labs/Sprig/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/Azazel-Labs/Sprig/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Azazel-Labs/Sprig?label=release&color=2ea44f"></a>
-  <a href="https://azazel-labs.github.io/Sprig/"><img alt="Try it in your browser" src="https://img.shields.io/badge/try_it-in_your_browser-ff8a3d?logo=webassembly&logoColor=white"></a>
-  <a href="https://azazel-labs.github.io/Sprig/conform/"><img alt="Layout cases that match Chrome" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FSprig%2Fconform%2Fbadge.json"></a>
-  <a href="https://azazel-labs.github.io/Sprig/history/"><img alt="Performance history" src="https://img.shields.io/badge/perf-measured_every_release-8a63d2"></a>
+  <a href="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Azazel-Labs/Ruin/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Azazel-Labs/Ruin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Azazel-Labs/Ruin?label=release&color=2ea44f"></a>
+  <a href="https://azazel-labs.github.io/Ruin/"><img alt="Try it in your browser" src="https://img.shields.io/badge/try_it-in_your_browser-ff8a3d?logo=webassembly&logoColor=white"></a>
+  <a href="https://azazel-labs.github.io/Ruin/conform/"><img alt="Layout cases that match Chrome" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FRuin%2Fconform%2Fbadge.json"></a>
+  <a href="https://azazel-labs.github.io/Ruin/history/"><img alt="Performance history" src="https://img.shields.io/badge/perf-measured_every_release-8a63d2"></a>
   <br>
   <a href="https://www.rust-lang.org"><img alt="Rust 1.93 or later" src="https://img.shields.io/badge/rust-1.93%2B-dea584?logo=rust&logoColor=white"></a>
-  <a href="crates/sprig-capi/include/sprig.h"><img alt="C API" src="https://img.shields.io/badge/C_%2F_C%2B%2B-sprig.h-00599c?logo=c&logoColor=white"></a>
+  <a href="crates/ruin-capi/include/ruin.h"><img alt="C API" src="https://img.shields.io/badge/C_%2F_C%2B%2B-ruin.h-00599c?logo=c&logoColor=white"></a>
   <a href="examples/godot/README.md"><img alt="Godot 4" src="https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white"></a>
   <a href="examples/unreal/README.md"><img alt="Unreal Engine" src="https://img.shields.io/badge/Unreal_Engine-5-0e1128?logo=unrealengine&logoColor=white"></a>
-  <a href="https://azazel-labs.github.io/Sprig/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>
+  <a href="https://azazel-labs.github.io/Ruin/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>
   <a href="LICENSE"><img alt="License: MIT-0" src="https://img.shields.io/badge/license-MIT--0-blue"></a>
 </p>
 
 <h3 align="center">Game and app UI, written like the web, drawn on the GPU, and only redone where it changed.</h3>
 
 <p align="center">
-  <a href="https://azazel-labs.github.io/Sprig/"><b>Try it in your browser</b></a> ·
+  <a href="https://azazel-labs.github.io/Ruin/"><b>Try it in your browser</b></a> ·
   <a href="#see-it-in-action">See it in action</a> ·
   <a href="#write-it-your-way">Write it your way</a> ·
   <a href="#put-it-in-your-engine">Put it in your engine</a> ·
   <a href="#fast-and-measured">Fast</a> ·
-  <a href="https://azazel-labs.github.io/Sprig/conform/#compatibility">CSS compatibility</a>
+  <a href="https://azazel-labs.github.io/Ruin/conform/#compatibility">CSS compatibility</a>
 </p>
 
-**Sprig** is a UI system for games and apps. You write HTML and CSS, or Rust in immediate mode, or retained
-widgets, or all three on one page. Sprig lays the page out the way Chrome does, draws it on the GPU, and after
+**Ruin** is a UI system for games and apps. You write HTML and CSS, or Rust in immediate mode, or retained
+widgets, or all three on one page. Ruin lays the page out the way Chrome does, draws it on the GPU, and after
 that does only the work a change needs: a hover repaints one button, a counter reshapes one line of text, and an
 idle frame costs a fraction of a microsecond.
 
@@ -35,7 +35,7 @@ It also tells you exactly what it can't do. Every property it ignores and every 
 diagnostic with a line, a column and a fix, so you (or your coding agent) learn what works by being told
 instead of guessing.
 
-## Why Sprig
+## Why Ruin
 
 - ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
   keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes 0.2 µs.
@@ -49,12 +49,12 @@ instead of guessing.
   stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
 - ✨ **The good stuff.** Backdrop blur, filters, 3D transforms, border images, SVG, Lottie, gradients, custom
   GPU effects written in Rust and set from CSS, docking, virtualized tables of 100,000 rows, and drag and drop.
-- 🔍 **An inspector built in.** Press Ctrl+Shift+W in any Sprig window, including one inside a game, to pick an
+- 🔍 **An inspector built in.** Press Ctrl+Shift+W in any Ruin window, including one inside a game, to pick an
   element and see its box, the line of markup or code that made it, its cascade and its animations.
 
 ## See it in action
 
-Every clip below is Sprig drawing itself: a page or a Rust app played as a user would, by pointer, keys and
+Every clip below is Ruin drawing itself: a page or a Rust app played as a user would, by pointer, keys and
 typing, and recorded frame by frame.
 
 <table>
@@ -65,7 +65,7 @@ typing, and recorded frame by frame.
 <tr><td colspan="2"><img src="docs/readme/table.webp" width="100%" alt="A table of 100,000 assets: the rows fling past and back, a click on Size sorts them ascending and another descending, the Name column is dragged wider, typing glacier_peak filters them to 761 rows, and a row is picked; the status bar counts the rows and names the sort and the pick"><br>
 <b>100,000 rows</b> in immediate mode, built a screenful at a time: sort, size columns, filter and pick (<a href="examples/rust/table_demo.rs"><code>table_demo.rs</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/hud.webp" width="100%" alt="A game's HUD over a dusk battlefield with a glowing rift: health, shield and mana bars drain and refill behind trailing damage, the boss bar ticks down, eight ability slots sweep through their cooldowns, a radar full of red blips turns with the player, damage numbers pop over drifting foes, kills slide into a feed and a combat log scrolls. The x4 and x16 buttons fill the radar, the field and the air with ever more foes, blips and embers while a performance panel graphs each frame and counts thousands of elements changed in it. Esc opens a pause menu over a blurred, dimmed game; the arrow keys walk its settings, nudging the field of view, turning V-Sync off and moving to the Controls tab, and Esc resumes the game"><br>
-<b>A game HUD that never sits still</b>: bars, cooldowns, a radar of 2,400 blips, foes and damage numbers, thousands of elements written by the app every frame on Sprig's fast paths, and a pause menu run by the arrow keys or a d-pad, over a world the game draws itself in a canvas, one shader pass (<a href="examples/rust/hud_demo.rs"><code>hud_demo.rs</code></a>, <a href="examples/rust/hud_world.wgsl"><code>hud_world.wgsl</code></a>, <a href="https://azazel-labs.github.io/Sprig/#hud.rs">try it live</a>).</td></tr>
+<b>A game HUD that never sits still</b>: bars, cooldowns, a radar of 2,400 blips, foes and damage numbers, thousands of elements written by the app every frame on Ruin's fast paths, and a pause menu run by the arrow keys or a d-pad, over a world the game draws itself in a canvas, one shader pass (<a href="examples/rust/hud_demo.rs"><code>hud_demo.rs</code></a>, <a href="examples/rust/hud_world.wgsl"><code>hud_world.wgsl</code></a>, <a href="https://azazel-labs.github.io/Ruin/#hud.rs">try it live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/stress.webp" width="100%" alt="A field of 4,800 small tiles, each turning, scaling, changing color and fading in waves across the grid"><br>
 <b>14,400 animations at once</b>: 4,800 tiles turning, changing color and fading on the GPU's clock, with nothing laid out again while they play (<a href="examples/stress.html"><code>stress.html</code></a>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/input.webp" width="100%" alt="Buttons light up under the pointer and press, a name and an email address are typed into fields, Tab moves between them"><br>
@@ -91,7 +91,7 @@ typing, and recorded frame by frame.
 <tr><td colspan="2"><img src="docs/readme/anchors.webp" width="100%" alt="A game's inventory of item slots beside a scrolling quest log. The pointer moves to slots at each corner and the item's tooltip opens beside its slot, above and to the right in the open, below near the top edge, to the left near the right edge; clicking a slot opens its menu of Equip, Compare, Mark as junk and Drop the same way. The quest log scrolls and a gold Tracked tag stays beside the tracked quest as it moves, vanishing once the quest scrolls out of the log and coming back with it"><br>
 <b>Anchor positioning</b>: every tooltip and menu is placed against its slot by <code>position-area</code> and flips at the edges with <code>position-try-fallbacks</code>, and a tag follows the quest it marks as the log scrolls, hidden by <code>position-visibility</code> once the quest is out of sight, with no code (<a href="examples/anchors.html"><code>anchors.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/text-fit.webp" width="100%" alt="A game's pause menu shown twice, side by side; a checkbox switches it to German: on the left the long labels are cut short with an ellipsis, on the right each label shrinks just enough to fit its button and the title grows to fill its width, and the long tip below wraps again at a smaller size that fits its box where the left one is cut off; switching back to English, the labels return to full size"><br>
-<b>Text that fits</b> in any language: <code>text-fit: shrink</code> sets each label just small enough for its button, <code>text-fit: grow</code> sets the title as large as its width, and Sprig's own <code>text-fit: shrink box</code> wraps the tip again at the size that fits its box (<a href="examples/text-fit.html"><code>text-fit.html</code></a>).</td></tr>
+<b>Text that fits</b> in any language: <code>text-fit: shrink</code> sets each label just small enough for its button, <code>text-fit: grow</code> sets the title as large as its width, and Ruin's own <code>text-fit: shrink box</code> wraps the tip again at the size that fits its box (<a href="examples/text-fit.html"><code>text-fit.html</code></a>).</td></tr>
 <tr><td width="50%"><img src="docs/readme/im.webp" width="100%" alt="A party panel: Heal and Cast buttons move health and mana bars, a potion is bought, the log fills, a volume slider is dragged and a name is typed into a settings window"><br>
 <b>Immediate mode</b>, written as ImGui is (<a href="examples/rust/im_demo.rs"><code>im_demo.rs</code></a>).</td>
 <td width="50%"><img src="docs/readme/widgets.webp" width="100%" alt="A quest board: quests are completed and struck through, gold and the progress bar rise, a new quest is typed and posted, finished ones are hidden and cleared, and the accent color is picked from a color picker"><br>
@@ -109,17 +109,17 @@ typing, and recorded frame by frame.
 <tr><td colspan="2"><img src="docs/readme/radar.webp" width="100%" alt="A tactical radar game screen: a teal scope seen at an angle, with dashed range rings, a rotating sweep trailing a fading wedge, and five contacts floating above it on dashed stalks, each with a heading arrow and a small callsign label riding over it; a drag turns the whole scope round, clicks on Bandit A and Unknown in the contact list ring the picked contact and fill the track readout with its range, bearing, altitude and heading, TOP swings the camera up to look straight down, LOW drops it near the horizon and ORBIT brings it back, while an axis gizmo in the corner turns with the view"><br>
 <b>3D views</b>: an element's box gets a camera of its own, and a few lines of Rust draw rings, arcs, discs and arrows in it each frame, projected exactly at any angle; clicks pick the shape under them, and the callsigns are plain markup pinned to points in the scene (<a href="examples/radar.html"><code>radar.html</code></a>, <a href="examples/rust/radar_demo.rs"><code>radar_demo.rs</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/molecule.webp" width="100%" alt="A molecule viewer showing caffeine in ball and stick: glossy blue nitrogen, red oxygen, gray carbon and white hydrogen balls joined by two-tone rods, double bonds drawn as pairs, all lit from the upper left with a soft shadow below, turning slowly; a drag turns it round, a click on an oxygen and then a carbon rings it, pins its name over it and fills the panel with its element, ring and bonds, then Space filling swells every atom to its full size, Sticks thins them to rods and Ball and stick brings it back"><br>
-<b>Lit spheres and capsules</b>: in a 3D view, a sphere is its exact outline filled with a gradient that shades it from one light, highlight and all, and a capsule is shaded across as a rod; a small Rust app sorts caffeine's atoms and bonds back to front and draws them every frame, and the label over the picked atom is markup pinned to it (<a href="examples/molecule.html"><code>molecule.html</code></a>, <a href="examples/rust/molecule_demo.rs"><code>molecule_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Sprig/#molecule.html">try it live</a>).</td></tr>
+<b>Lit spheres and capsules</b>: in a 3D view, a sphere is its exact outline filled with a gradient that shades it from one light, highlight and all, and a capsule is shaded across as a rod; a small Rust app sorts caffeine's atoms and bonds back to front and draws them every frame, and the label over the picked atom is markup pinned to it (<a href="examples/molecule.html"><code>molecule.html</code></a>, <a href="examples/rust/molecule_demo.rs"><code>molecule_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#molecule.html">try it live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/city.webp" width="100%" alt="A game's map screen of Saltmere, a low-poly port city at night: pale gray towers, warehouses and gabled houses in a dark street grid by a dark sea, round icons for story, shops, services, travel and sights over it, the player's blue arrow in the middle, a legend on the right and key hints along the bottom. The pointer hovers two story icons, their cards giving name, district and distance by road, then clicks one: a violet route draws itself along the streets to it and a waypoint panel gives its distance and time by car. The wheel zooms in toward the pointer, a drag pans, a click on a street moves the waypoint there, the legend hides the shops and brings them back, and the zoom button backs out over the bay">
-<b>A 3D map screen</b>: a 3D view drawn each frame by a small Rust app, with lit blocks and gable roofs for its buildings; its icons, cards and labels are markup pinned to the scene, and the app turns drags, the wheel and clicks into panning, zooming and waypoints, routing along the streets (<a href="examples/city.html"><code>city.html</code></a>, <a href="examples/rust/city_demo.rs"><code>city_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Sprig/#city.html">try it live</a>).</td></tr>
+<b>A 3D map screen</b>: a 3D view drawn each frame by a small Rust app, with lit blocks and gable roofs for its buildings; its icons, cards and labels are markup pinned to the scene, and the app turns drags, the wheel and clicks into panning, zooming and waypoints, routing along the streets (<a href="examples/city.html"><code>city.html</code></a>, <a href="examples/rust/city_demo.rs"><code>city_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#city.html">try it live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/orbits.webp" width="100%" alt="A ringed blue planet named Veyra with four moons, its latitude and longitude grid turning, golden rings round it and dashed orbits looping out to the moons, each moon's name set over it; where the grid, rings and orbits pass behind the planet they show through faintly. A click on the orange moon Corvo rings it in gold, brightens its orbit and fills the panel with its orbit, period and tilt; a drag tips the view over the poles, then Hidden leaves the lines behind the planet out, X-ray draws them whole, and Faded brings back the default"><br>
-<b>Hidden lines, faded</b>: in a 3D view, filled spheres and capsules hide the lines behind them, and Sprig splits each line, ring and orbit where it goes out of sight and draws that part faint, so the planet's far side and the orbits going behind it still read; the moons' names are text set in 3D (<a href="examples/orbits.html"><code>orbits.html</code></a>, <a href="examples/rust/orbits_demo.rs"><code>orbits_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Sprig/#orbits.html">try it live</a>).</td></tr>
+<b>Hidden lines, faded</b>: in a 3D view, filled spheres and capsules hide the lines behind them, and Ruin splits each line, ring and orbit where it goes out of sight and draws that part faint, so the planet's far side and the orbits going behind it still read; the moons' names are text set in 3D (<a href="examples/orbits.html"><code>orbits.html</code></a>, <a href="examples/rust/orbits_demo.rs"><code>orbits_demo.rs</code></a>, <a href="https://azazel-labs.github.io/Ruin/#orbits.html">try it live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/achievements.webp" width="100%" alt="An achievements screen of twelve gilt badges cut as hexagons, diamonds, six-pointed stars, a triangle and a scalloped seal, beside a large emblem; an Achievement unlocked toast slides in as its badge's flame irises open in a circle and the progress bar fills from 8 to 9 of 12; clicking Crowned, Deathless and Night Owl morphs the big emblem from a hexagon into a star, a triangle and a seal, its points sweeping round one after another while the new badge's art irises open over the old; the pointer passes over three locked badges and a colored star, heart and compass iris open under it and close again; then Hoarder, Stormborn and Dragonfall morph it into a diamond, a star and back to a hexagon"><br>
 <b>Clip-path shapes</b>: <code>polygon()</code>, <code>circle()</code> and <code>inset()</code> worked out exactly for each pixel in the shader, sharp at any size, with no masks; the emblem's twelve points sit on registered custom properties, so it morphs from shape to shape by transition (<a href="examples/achievements.html"><code>achievements.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/dock.webp" width="100%" alt="The game editor's panels rearranged by dragging their tabs: Stats dropped on the inspector's bottom edge goes under it, the inspector dropped under the hierarchy, the log dropped on the viewport's tabs joins them and is dragged in front, a splitter is dragged wider, and View, Reset layout puts everything back; a hint shows where each tab will land"><br>
 <b>Docking</b>: drag a tab to a panel's edge to split it, between its tabs to stack it there, or into its own panel to float it in a window you move and size; the layout is a value the app keeps and saves as a line of text (<a href="examples/rust/editor_demo.rs"><code>editor_demo.rs</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/inspector.webp" width="100%" alt="Ctrl+Shift+W opens the widget inspector docked at the right of the README's poster; it opens picking, and the pointer glides to the 'Immediate, like ImGui' label and clicks it, which outlines it and shows its box, source line and styles; the panel's title bar is dragged and it comes off as a floating window, the PLAY button under where it was is picked, the window is sized larger by its corner and moved by its bar, then Dock puts it back and Escape closes it"><br>
-<b>The widget inspector</b>: Ctrl+Shift+W in any Sprig window, or a game's, through the C API. Pick an element to see its box, where it was written, its styles, cascade and animations, docked at the edge or floating as a window you move and size (<a href="docs/inspector.md">inspection</a>).</td></tr>
+<b>The widget inspector</b>: Ctrl+Shift+W in any Ruin window, or a game's, through the C API. Pick an element to see its box, where it was written, its styles, cascade and animations, docked at the edge or floating as a window you move and size (<a href="docs/inspector.md">inspection</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/code-inspector.webp" width="100%" alt="The inspector over the game editor, which is built in Rust: it opens picking, and the pointer glides over Main camera, Crate A, the File menu and Crate B, and the outline opens to each widget as it's pointed at, its row lit and the line of editor_demo.rs that built it shown; a click keeps Crate B, then typing editor_demo.rs:343 in the filter leaves just the tree rows that line built, with the panels they're in dimmed around them, and pointing at those rows outlines each item in the hierarchy, dashed"><br>
 <b>It knows your code.</b> In a UI built in Rust or C, the inspector shows the line that built each widget. Point at the app and it follows; click a line to open it in your editor, or filter by one to find everything it built (<a href="docs/inspector.md#where-code-built-a-widget">code sites</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/flavors.webp" width="100%" alt="The control gallery restyled from its Flavor menu: Editor light, App, App dark, then HUD with large bold type, square corners and amber accents over a dusky game scene, and back to the dense dark Editor flavor"><br>
@@ -131,12 +131,12 @@ typing, and recorded frame by frame.
 <tr><td colspan="2"><img src="docs/readme/effects.webp" width="100%" alt="Cards ringed by animated lightning in blue, amber, green and violet, and cards circled by orbiting comets; the pointer hovers a card and its lightning eases in"><br>
 <b>Effects written in Rust</b>, registered by name and set from CSS: <code>effect: lightning</code>, with custom properties for color, count and reach that transitions ease (<a href="examples/effects.html"><code>effects.html</code></a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/blend.webp" width="100%" alt="A four by four grid of tiles, each the same sunset over a striped sea with two glowing rings, cyan and magenta, and the letters Aa drifting across it; each tile mixes the rings and letters into the sunset by a different blend mode, from normal, multiply and screen to difference, hue and luminosity, and tiles lift as the pointer passes over them"><br>
-<b>Blend modes</b>: all sixteen of CSS's <code>mix-blend-mode</code>s, from multiply to luminosity, on the GPU and CPU alike (<a href="examples/blend.html"><code>blend.html</code></a>, <a href="https://azazel-labs.github.io/Sprig/#blend.html">try it live</a>).</td></tr>
+<b>Blend modes</b>: all sixteen of CSS's <code>mix-blend-mode</code>s, from multiply to luminosity, on the GPU and CPU alike (<a href="examples/blend.html"><code>blend.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#blend.html">try it live</a>).</td></tr>
 </table>
 
 ## Write it your way
 
-**HTML and CSS**, live-reloaded as you edit, with web-standard CSS where Sprig supports it:
+**HTML and CSS**, live-reloaded as you edit, with web-standard CSS where Ruin supports it:
 
 ```html
 <div class="menu">
@@ -154,7 +154,7 @@ typing, and recorded frame by frame.
 ```
 
 ```rust
-sprig::window::run(std::path::Path::new("menu.html"), sprig::window::Options::default())?;
+ruin::window::run(std::path::Path::new("menu.html"), ruin::window::Options::default())?;
 ```
 
 **Immediate mode**, as Dear ImGui is written. A frame that builds the same UI changes nothing:
@@ -187,33 +187,33 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 
 ## Put it in your engine
 
-- **Rust:** one crate, `sprig-ui`, with a window, the GPU renderer and each front end behind a feature. Without
+- **Rust:** one crate, `ruin-ui`, with a window, the GPU renderer and each front end behind a feature. Without
   them it compiles no GPU or windowing code at all.
-- **Your own renderer:** read Sprig's display list or each frame's delta, and draw it your way.
+- **Your own renderer:** read Ruin's display list or each frame's delta, and draw it your way.
 - **C and C++:** link one library, call it once a frame, and draw what it hands back with one shader, as you
-  would Dear ImGui. [`sprig.h`](crates/sprig-capi/include/sprig.h) is generated and checked in CI.
-- **Godot 4:** a `SprigView` node drawn by Godot's own `RenderingDevice`, over your 3D scene
+  would Dear ImGui. [`ruin.h`](crates/ruin-capi/include/ruin.h) is generated and checked in CI.
+- **Godot 4:** a `RuinView` node drawn by Godot's own `RenderingDevice`, over your 3D scene
   ([example](examples/godot/README.md)).
-- **Unreal Engine 5:** a `USprigView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by
-  Sprig's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
+- **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by
+  Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
-  ([playground](https://azazel-labs.github.io/Sprig/)).
+  ([playground](https://azazel-labs.github.io/Ruin/)).
 
 ```toml
 [dependencies]
-sprig-ui = { git = "https://github.com/Azazel-Labs/Sprig", features = ["window", "im", "widgets"] }
+ruin-ui = { git = "https://github.com/Azazel-Labs/Ruin", features = ["window", "im", "widgets"] }
 ```
 
-[`docs/engines.md`](docs/engines.md) walks through putting Sprig in an engine of your own, and
+[`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and
 [`docs/input.md`](docs/input.md) wiring up its input.
 
 ## Fast and measured
 
-Each scene is built the same way in Sprig, Dear ImGui and egui, and timed on CI for every release: the CPU time
+Each scene is built the same way in Ruin, Dear ImGui and egui, and timed on CI for every release: the CPU time
 of a frame, including handing it to the GPU. These are medians for v0.103.3 on a GitHub-hosted Linux runner
 (AMD EPYC 9V74), losses included:
 
-| Scene | Sprig | Dear ImGui | egui |
+| Scene | Ruin | Dear ImGui | egui |
 |---|---:|---:|---:|
 | Idle dashboard | **0.2 µs** | 1,568 µs | 12,700 µs |
 | Hovering a button | **30 µs** | 257 µs | 2,471 µs |
@@ -223,18 +223,18 @@ of a frame, including handing it to the GPU. These are medians for v0.103.3 on a
 | Live numbers ticking | 322 µs | **287 µs** | 8,646 µs |
 | Resizing the window | 1.9 ms | **1.7 ms** | 15.6 ms |
 
-The [performance history](https://azazel-labs.github.io/Sprig/history/) has every release on every runner,
+The [performance history](https://azazel-labs.github.io/Ruin/history/) has every release on every runner,
 stage by stage, and [`bench/`](bench/README.md) explains how each scene is measured.
 
 ## CSS compatibility
 
-The [compatibility report](https://azazel-labs.github.io/Sprig/conform/#compatibility) lists every CSS property,
-selector, at-rule and function the W3C defines, whether Sprig supports it, and whether every major browser ships
+The [compatibility report](https://azazel-labs.github.io/Ruin/conform/#compatibility) lists every CSS property,
+selector, at-rule and function the W3C defines, whether Ruin supports it, and whether every major browser ships
 it. It's rebuilt from `main` on every push, next to the layout conformance results.
 
 ## Learn more
 
-- [Using Sprig](docs/guide.md): the Rust API, immediate mode, widgets, data binding, effects, embedding from C,
+- [Using Ruin](docs/guide.md): the Rust API, immediate mode, widgets, data binding, effects, embedding from C,
   and the development tools.
 - [Design](docs/design.md): the plan, the CSS subset and what differs from a browser today.
 - [Engines](docs/engines.md), [input](docs/input.md), [threads and jobs](docs/jobs.md),
@@ -244,6 +244,6 @@ it. It's rebuilt from `main` on every push, next to the layout conformance resul
 ## License
 
 [MIT-0](LICENSE): use it for anything, no attribution required. The built-in Inter font is under the SIL Open
-Font License ([`crates/sprig-text/fonts/Inter-OFL.txt`](crates/sprig-text/fonts/Inter-OFL.txt)). The
+Font License ([`crates/ruin-text/fonts/Inter-OFL.txt`](crates/ruin-text/fonts/Inter-OFL.txt)). The
 conformance pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
 their Ahem font is in the public domain ([`conform/fonts/COPYING`](conform/fonts/COPYING)).

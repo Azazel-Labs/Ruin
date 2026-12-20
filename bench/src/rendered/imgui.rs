@@ -6,7 +6,7 @@ use dear_imgui_rs::{
     Condition, Context, DrawFlags, DrawSegmentCount, FontSource, ListClipper, StyleColor, StyleVar, WindowFlags,
 };
 use dear_imgui_wgpu::{FramebufferExtent, WgpuInitInfo, WgpuRenderer};
-use sprig_wgpu::wgpu;
+use ruin_wgpu::wgpu;
 
 use super::app::{COLS, COUNT, HEIGHT, ROWS, Scene, labels, numbers, pixels, spinner_at};
 use super::gpu::{Device, Target};
@@ -32,7 +32,7 @@ impl ImguiApp {
         // SAFETY: the repository's complete, immutable Inter font is valid stb_truetype input.
         let font = unsafe {
             FontSource::ttf_data_with_size(
-                include_bytes!("../../../crates/sprig-text/fonts/InterVariable.ttf"),
+                include_bytes!("../../../crates/ruin-text/fonts/InterVariable.ttf"),
                 14.0,
             )
         };
@@ -179,7 +179,7 @@ impl ImguiApp {
         gpu.finish(encoder);
     }
 
-    pub fn capture(&self) -> sprig::Image {
+    pub fn capture(&self) -> ruin::Image {
         self.target.capture()
     }
 

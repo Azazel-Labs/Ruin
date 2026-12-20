@@ -2,7 +2,7 @@ name: Nightly
 
 # The whole test suite, on Linux and Windows: every crate's tests (the GPU drawing every example against the CPU, the
 # window hosts' event loops, the software host) and every example page rendered. It takes about 20 minutes, so it
-# runs once a night rather than on each push, where CI runs the smoke test instead (sprig-wgpu's tests/smoke.rs).
+# runs once a night rather than on each push, where CI runs the smoke test instead (ruin-wgpu's tests/smoke.rs).
 # It runs only when main has moved since the last nightly that passed. Run it by hand (Actions → Nightly → Run
 # workflow) before a release that touches much, or to check a branch.
 
@@ -96,31 +96,31 @@ jobs:
           WGPU_BACKEND: vulkan
       - name: Check repaint deadlines through the native Linux event loop
         if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test -p sprig-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
+        run: xvfb-run -a cargo test -p ruin-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
       - name: Check repaint deadlines through the native Windows event loop
         if: runner.os == 'Windows'
-        run: cargo test -p sprig-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
+        run: cargo test -p ruin-host --locked repaint_deadlines_wake_the_real_event_loop -- --ignored
       - name: Check the native software host and optional inspector
         shell: bash
         run: |
           # Without the GPU, the CPU renderer is all the host has.
           for features in "" inspector; do
-            cargo test -p sprig-host --no-default-features --features "$features" --locked --lib
+            cargo test -p ruin-host --no-default-features --features "$features" --locked --lib
             if [ "$RUNNER_OS" = Linux ]; then
-              xvfb-run -a cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
+              xvfb-run -a cargo test -p ruin-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
             else
-              cargo test -p sprig-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
+              cargo test -p ruin-host --no-default-features --features "$features" --locked software_presents_on_owner_and_render_threads -- --ignored
             fi
           done
       # The GPU renders only on Linux: each is a new process, which WARP compiles the paint shader for again, and
-      # sprig-wgpu's parity test has drawn every example on the GPU against the CPU already.
+      # ruin-wgpu's parity test has drawn every example on the GPU against the CPU already.
       - name: Render the example pages
         shell: bash
         run: |
           for page in examples/*.html; do
-            cargo run --quiet --locked -p sprig-cli -- render "$page" -o "$RUNNER_TEMP/$(basename "$page" .html).png"
+            cargo run --quiet --locked -p ruin-cli -- render "$page" -o "$RUNNER_TEMP/$(basename "$page" .html).png"
             if [ "$RUNNER_OS" = Linux ]; then
-              cargo run --quiet --locked -p sprig-cli -- render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
+              cargo run --quiet --locked -p ruin-cli -- render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
             fi
           done
       - uses: actions/upload-artifact@v7

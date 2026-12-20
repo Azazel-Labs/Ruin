@@ -585,20 +585,20 @@ button.tab:focus-visible { outline: none }
 }
 .row select:focus { border-color: var(--gold) }
 .row select:focus-visible { outline: none }
-.row sprig-arrow { color: var(--gold) }
-sprig-picker {
+.row ruin-arrow { color: var(--gold) }
+ruin-picker {
   padding: 4px; border-radius: 8px; border: 1px solid rgba(255, 181, 71, 0.45); background: #15172f; color: var(--ink);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); font-size: 12px;
 }
-sprig-option { padding: 5px 10px; border-radius: 5px }
-sprig-option:hover { background: rgba(255, 255, 255, 0.08) }
-sprig-picker > sprig-option.active { background: rgba(255, 181, 71, 0.85); color: #1a0f00 }
+ruin-option { padding: 5px 10px; border-radius: 5px }
+ruin-option:hover { background: rgba(255, 255, 255, 0.08) }
+ruin-picker > ruin-option.active { background: rgba(255, 181, 71, 0.85); color: #1a0f00 }
 .row input[type="range"] { width: 172px; height: 20px; padding: 0 8px }
-.row sprig-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14) }
-.row sprig-fill { background: linear-gradient(90deg, #b8741a, var(--gold)) }
-.row sprig-thumb { width: 16px; height: 16px; margin: 0 -8px; border: 2px solid #fff; background: var(--gold); box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.25) }
+.row ruin-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14) }
+.row ruin-fill { background: linear-gradient(90deg, #b8741a, var(--gold)) }
+.row ruin-thumb { width: 16px; height: 16px; margin: 0 -8px; border: 2px solid #fff; background: var(--gold); box-shadow: 0 0 0 3px rgba(255, 181, 71, 0.25) }
 .row input[type="range"]:focus-visible { outline: none }
-.row input[type="range"]:focus sprig-thumb { box-shadow: 0 0 0 5px rgba(255, 181, 71, 0.35) }
+.row input[type="range"]:focus ruin-thumb { box-shadow: 0 0 0 5px rgba(255, 181, 71, 0.35) }
 .row input.switch {
   width: 42px; height: 22px; margin: 0; border-radius: 11px; justify-content: flex-start; padding: 0 3px;
   background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.18);
@@ -606,11 +606,11 @@ sprig-picker > sprig-option.active { background: rgba(255, 181, 71, 0.85); color
 }
 .row input.switch:checked { background: rgba(255, 181, 71, 0.85); border-color: var(--gold) }
 .row input.switch:focus-visible { outline: none }
-.row input.switch > sprig-check {
+.row input.switch > ruin-check {
   visibility: visible; width: 16px; height: 16px; margin: 0; border: none; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); transform: translateX(0); transition: transform 0.2s ease-out;
 }
-.row input.switch:checked > sprig-check { transform: translateX(19px) }
+.row input.switch:checked > ruin-check { transform: translateX(19px) }
 .bind { display: flex; gap: 6px }
 .bind .cap { min-width: 16px; padding: 3px 7px; font-size: 11px }
 .hints {

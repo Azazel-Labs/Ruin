@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <vector>
 
-using namespace SprigLumina;
+using namespace RuinLumina;
 
 struct Collisions
 {

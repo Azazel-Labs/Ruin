@@ -14,8 +14,8 @@
 //! The city is laid out once from a seeded hash: towers rise toward the Glass Quarter's middle, houses scatter
 //! over the hill with gardens between, warehouses line the harbor.
 
-use sprig::view3d::{Camera, Color, Draw3d, LineCap, LineJoin, Stroke, Vec3, World};
-use sprig::{Document, EventCursor, EventKind, NodeId, User};
+use ruin::view3d::{Camera, Color, Draw3d, LineCap, LineJoin, Stroke, Vec3, World};
+use ruin::{Document, EventCursor, EventKind, NodeId, User};
 
 /// Where the camera looks from: its turn, its pitch, how wide it sees, and how near and far it may zoom.
 const YAW: f32 = -16.0;

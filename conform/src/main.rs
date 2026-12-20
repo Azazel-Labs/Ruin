@@ -1,4 +1,4 @@
-//! `cargo run -p sprig-conform --release -- [--filter <text>] [--report <dir>] [--summary <file>] [--bless] [--fails]`
+//! `cargo run -p ruin-conform --release -- [--filter <text>] [--report <dir>] [--summary <file>] [--bless] [--fails]`
 //!
 //! Runs the conformance suite and prints how much of it passes, by group and by variant, with the diagnostics
 //! that come with the most failures. `--report` writes `index.html` (a page to browse the results in) and
@@ -7,12 +7,12 @@
 //! to a file (such as a CI job's summary). It exits with an error when a case in
 //! `passing.txt` doesn't pass.
 //!
-//! `--lottie` (first) runs the Lottie suite in `lottie/` instead: see [`sprig_conform::lottie::main`].
+//! `--lottie` (first) runs the Lottie suite in `lottie/` instead: see [`ruin_conform::lottie::main`].
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use sprig_conform::{Outcome, Tally, VARIANTS};
+use ruin_conform::{Outcome, Tally, VARIANTS};
 
 const REPORT: &str = include_str!("../report.html");
 
@@ -25,7 +25,7 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1).peekable();
     if args.peek().is_some_and(|a| a == "--lottie") {
         args.next();
-        return sprig_conform::lottie::main(args);
+        return ruin_conform::lottie::main(args);
     }
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -35,9 +35,9 @@ fn main() -> ExitCode {
             "--bless" => bless = true,
             "--fails" => fails = true,
             "-h" | "--help" => {
-                println!("sprig-conform [--filter <text>] [--report <dir>] [--summary <file>] [--bless] [--fails]");
+                println!("ruin-conform [--filter <text>] [--report <dir>] [--summary <file>] [--bless] [--fails]");
                 println!(
-                    "sprig-conform --lottie [--filter <text>] [--report <dir>] [--summary <file>] [--bless] \\
+                    "ruin-conform --lottie [--filter <text>] [--report <dir>] [--summary <file>] [--bless] \\
                      [--references <dir>] [--bless-references <dir>]"
                 );
                 return ExitCode::SUCCESS;
@@ -48,16 +48,16 @@ fn main() -> ExitCode {
             }
         }
     }
-    let home = sprig_conform::home();
+    let home = ruin_conform::home();
     let report = report.unwrap_or_else(|| home.join("..").join("target").join("conform"));
     let run = || -> Result<_, String> {
-        let mut cases = sprig_conform::load(&home)?;
+        let mut cases = ruin_conform::load(&home)?;
         if let Some(f) = &filter {
             cases.retain(|c| c.name().contains(f.as_str()));
         }
-        let font = sprig_conform::ahem(&home)?;
+        let font = ruin_conform::ahem(&home)?;
         let start = std::time::Instant::now();
-        let results = sprig_conform::run(&home, &cases, &font)?;
+        let results = ruin_conform::run(&home, &cases, &font)?;
         Ok((cases, results, start.elapsed()))
     };
     let (cases, results, took) = match run() {
@@ -176,8 +176,8 @@ fn main() -> ExitCode {
     }
 
     if std::fs::create_dir_all(&report).is_ok() {
-        let spec = sprig::spec_json();
-        let json = sprig_conform::results_json(&cases, &results, &spec, env!("CARGO_PKG_VERSION"));
+        let spec = ruin::spec_json();
+        let json = ruin_conform::results_json(&cases, &results, &spec, env!("CARGO_PKG_VERSION"));
         // `</` can't appear in a script element's text.
         let page = format!(
             "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n\
@@ -195,7 +195,7 @@ fn main() -> ExitCode {
     }
 
     if bless {
-        match sprig_conform::write_passing_list(&home, &cases, &results) {
+        match ruin_conform::write_passing_list(&home, &cases, &results) {
             Ok(n) => println!("Listed {n} passing cases in conform/passing.txt"),
             Err(e) => {
                 eprintln!("can't write passing.txt: {e}");
@@ -204,8 +204,8 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    let listed = sprig_conform::passing_list(&home);
-    let lost = sprig_conform::regressions(&listed, &cases, &results);
+    let listed = ruin_conform::passing_list(&home);
+    let lost = ruin_conform::regressions(&listed, &cases, &results);
     if !lost.is_empty() {
         eprintln!("\n{} cases in passing.txt don't pass now:", lost.len());
         for n in lost.iter().take(40) {

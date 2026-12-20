@@ -28,23 +28,23 @@ roots return `NotAnElement`. Class handles do not change the underlying NodeId a
 
 ## C99
 
-`SprigClass` is a value, not an allocation the host must free. All zeroes means no class.
+`RuinClass` is a value, not an allocation the host must free. All zeroes means no class.
 Do not edit its fields. A value from another document is rejected even if both documents
 use the same class name.
 
 ```c
-SprigClass selected = sprig_document_class(doc, "selected", SPRIG_NUL);
-if (selected.value == 0) { /* read sprig_last_error() */ }
-SprigStatus status = sprig_document_set_class_id(doc, card, selected, true);
+RuinClass selected = ruin_document_class(doc, "selected", RUIN_NUL);
+if (selected.value == 0) { /* read ruin_last_error() */ }
+RuinStatus status = ruin_document_set_class_id(doc, card, selected, true);
 bool present = false;
-status = sprig_document_has_class_id(doc, card, selected, &present);
-/* Read present only when status == SPRIG_OK. */
+status = ruin_document_has_class_id(doc, card, selected, &present);
+/* Read present only when status == RUIN_OK. */
 ```
 
-`sprig_document_class_name` returns a borrowed `SprigStr`, valid until the next call on
-that document. Invalid names return `SPRIG_ERROR_FORMAT`, foreign/unregistered classes
-and removed nodes return `SPRIG_ERROR_RANGE`, and non-elements return
-`SPRIG_ERROR_STATE`. Failed operations do not mutate the page. Freeing the document ends
+`ruin_document_class_name` returns a borrowed `RuinStr`, valid until the next call on
+that document. Invalid names return `RUIN_ERROR_FORMAT`, foreign/unregistered classes
+and removed nodes return `RUIN_ERROR_RANGE`, and non-elements return
+`RUIN_ERROR_STATE`. Failed operations do not mutate the page. Freeing the document ends
 the handle's lifetime; class values do not keep documents alive.
 
 [The complete C example](../examples/c/classes.c) is compiled and run as C99 and C23 with

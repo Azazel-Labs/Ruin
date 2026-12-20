@@ -1,7 +1,7 @@
-//! The GPU upload the immediate mode libraries' renderers make every frame, timed with the frame as Sprig's own is:
+//! The GPU upload the immediate mode libraries' renderers make every frame, timed with the frame as Ruin's own is:
 //! the frame's vertices and indices written into a staging belt and copied into GPU buffers on the same device,
 //! and their font textures written through the queue, as their wgpu backends do. Submitting is the host's part,
-//! outside the timed frame, as it is for Sprig.
+//! outside the timed frame, as it is for Ruin.
 
 use std::cell::RefCell;
 
@@ -28,7 +28,7 @@ thread_local! {
     static UPLOAD: RefCell<Option<Upload>> = const { RefCell::new(None) };
 }
 
-/// Staging memory comes in chunks at least this big (a write bigger than it gets a chunk its size), as Sprig's
+/// Staging memory comes in chunks at least this big (a write bigger than it gets a chunk its size), as Ruin's
 /// renderer has it.
 const CHUNK: u64 = 256 * 1024;
 

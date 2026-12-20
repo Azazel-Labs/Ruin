@@ -1,10 +1,10 @@
-<title>Sprig CSS Compatibility and Layout Conformance</title>
+<title>Ruin CSS Compatibility and Layout Conformance</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: a proof sheet. Summary up top, then groups, blockers and compatibility, then a case browser whose
-   detail overlays Chrome's boxes (cyan) on Sprig's (magenta), as a print proof overlays plates. */
+   detail overlays Chrome's boxes (cyan) on Ruin's (magenta), as a print proof overlays plates. */
 :root {
   --bg: #f4f6f8; --panel: #ffffff; --ink: #18202a; --muted: #5d6875; --line: #dde3ea;
   --cyan: #0a9bc4; --magenta: #c8287a;
@@ -112,14 +112,14 @@ a { color: var(--cyan); }
 
 <div class="wrap">
   <header>
-    <div class="eyebrow">Sprig <span id="version"></span> · CSS compatibility</div>
-    <h1>How much of CSS Sprig supports, and how closely it lays pages out the way Chrome does</h1>
-    <nav><a href="#coverage">CSS coverage</a> · <a href="#layout">Layout conformance</a> · <a href="#compatibility">Every feature</a> · <a href="#additions">Sprig additions</a> · <a href="#differences">Behavior differences</a> · <a href="#cases">Layout cases</a></nav>
+    <div class="eyebrow">Ruin <span id="version"></span> · CSS compatibility</div>
+    <h1>How much of CSS Ruin supports, and how closely it lays pages out the way Chrome does</h1>
+    <nav><a href="#coverage">CSS coverage</a> · <a href="#layout">Layout conformance</a> · <a href="#compatibility">Every feature</a> · <a href="#additions">Ruin additions</a> · <a href="#differences">Behavior differences</a> · <a href="#cases">Layout cases</a></nav>
   </header>
 
   <section id="coverage">
     <h2>CSS coverage</h2>
-    <p class="muted" style="max-width:72ch">How much of CSS Sprig supports, by the status of every feature in the specifications, module by module. Pick a module to list its features. Vendor-prefixed spellings (<code>-webkit-</code>, <code>-moz-</code>) aren't counted.</p>
+    <p class="muted" style="max-width:72ch">How much of CSS Ruin supports, by the status of every feature in the specifications, module by module. Pick a module to list its features. Vendor-prefixed spellings (<code>-webkit-</code>, <code>-moz-</code>) aren't counted.</p>
     <div class="filters">
       <select id="cov-kind" aria-label="Feature category for coverage"><option value="property" selected>Properties</option><option value="function">Functions</option><option value="selector">Selectors</option><option value="at-rule">At-rules</option><option value="descriptor">Descriptors</option></select>
       <select id="cov-ships" aria-label="Which features to count"><option value="everywhere" selected>What every major browser ships</option><option value="most">What most major browsers ship (3 of 4)</option><option value="">Everything</option></select>
@@ -133,7 +133,7 @@ a { color: var(--cyan); }
 
   <section id="layout">
     <h2>Layout conformance</h2>
-    <p class="muted" style="max-width:68ch">Every case is a test page from Taffy's fixture suite, laid out by Chrome and by Sprig, with every element's border box compared to the pixel. Each page runs four ways: border-box or content-box, left-to-right or right-to-left.</p>
+    <p class="muted" style="max-width:68ch">Every case is a test page from Taffy's fixture suite, laid out by Chrome and by Ruin, with every element's border box compared to the pixel. Each page runs four ways: border-box or content-box, left-to-right or right-to-left.</p>
     <p><b>This percentage measures only these layout fixtures.</b> It does not measure CSS feature coverage (above), text shaping, paint, animation, interaction or full browser compatibility.</p>
     <div class="headline">
       <div class="big" id="pct">–</div>
@@ -143,7 +143,7 @@ a { color: var(--cyan); }
     <h3>By group</h3>
     <div class="panel scroll"><table id="groups"></table></div>
     <h3>What stands in the way</h3>
-    <p class="muted" style="max-width:72ch">Warnings Sprig gave on pages that don't match, ranked by how many such cases carry each. A warning means Sprig read the page but ignored a part of it, so these point at what to support next. Warnings on every page come from the shared test style sheet and are left out.</p>
+    <p class="muted" style="max-width:72ch">Warnings Ruin gave on pages that don't match, ranked by how many such cases carry each. A warning means Ruin read the page but ignored a part of it, so these point at what to support next. Warnings on every page come from the shared test style sheet and are left out.</p>
     <div class="panel scroll"><table id="blockers"></table></div>
   </section>
 
@@ -166,7 +166,7 @@ a { color: var(--cyan); }
     <div class="panel scroll compat-table"><table><caption class="muted">CSS feature status and accepted syntax</caption><thead><tr><th>Feature</th><th>Status</th><th>Support, gaps and evidence</th></tr></thead><tbody id="compat-body"></tbody></table></div>
   </section>
   <section id="additions">
-    <h2>Sprig additions to CSS</h2>
+    <h2>Ruin additions to CSS</h2>
     <p class="muted">Host and UI conveniences outside the pinned CSS inventory. These are not counted as standards support.</p>
     <div id="compat-additions" class="compat-notes"></div>
   </section>
@@ -190,7 +190,7 @@ a { color: var(--cyan); }
     </div>
     <div class="browser">
       <div class="panel list" id="list"></div>
-      <div class="panel detail" id="detail"><div class="empty">Pick a case to see Chrome's boxes over Sprig's.</div></div>
+      <div class="panel detail" id="detail"><div class="empty">Pick a case to see Chrome's boxes over Ruin's.</div></div>
     </div>
   </section>
 </div>
@@ -200,7 +200,7 @@ const EMBEDDED = /*RESULTS*/null;
 const COLORS = { pass: "var(--pass)", near: "var(--near)", fail: "var(--fail)", crash: "var(--crash)" };
 const LABELS = { pass: "Pass", near: "Within a pixel", fail: "Fail", crash: "Crash" };
 const ORDER = ["pass", "near", "fail", "crash"];
-const REPO = "https://github.com/Azazel-Labs/Sprig/blob/main/conform/taffy/test_fixtures/";
+const REPO = "https://github.com/Azazel-Labs/Ruin/blob/main/conform/taffy/test_fixtures/";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const pct = (n, d) => d ? (100 * n / d) : 0;
@@ -305,16 +305,16 @@ function render(R) {
       const pad = Math.max(4, (maxX - minX) * 0.03);
       const off = (r) => r && (Math.abs(r.x - (byPath.get(r.path)?.x ?? NaN)) > 1 || Math.abs(r.y - (byPath.get(r.path)?.y ?? NaN)) > 1 || Math.abs(r.w - (byPath.get(r.path)?.w ?? NaN)) > 1 || Math.abs(r.h - (byPath.get(r.path)?.h ?? NaN)) > 1);
       const sw = Math.max(0.6, (maxX - minX) / 400);
-      body += `<svg class="proof" viewBox="${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}" role="img" aria-label="Chrome's boxes in cyan over Sprig's in magenta">` +
+      body += `<svg class="proof" viewBox="${minX - pad} ${minY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}" role="img" aria-label="Chrome's boxes in cyan over Ruin's in magenta">` +
         e.map((r) => `<rect class="e ${off(r) ? "bad" : ""}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" stroke-width="${off(r) ? sw * 2.5 : sw}"></rect>`).join("") +
         a.map((r) => `<rect class="a" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" stroke-width="${sw}"></rect>`).join("") + "</svg>";
-      body += `<div class="legend"><span style="--c:var(--cyan)">Chrome</span><span style="--c:var(--magenta)">Sprig (dashed)</span><span class="muted">Thick: more than a pixel off</span></div>`;
+      body += `<div class="legend"><span style="--c:var(--cyan)">Chrome</span><span style="--c:var(--magenta)">Ruin (dashed)</span><span class="muted">Thick: more than a pixel off</span></div>`;
       const rowsOff = e.filter(off).slice(0, 12).map((r) => { const s = byPath.get(r.path);
         return `<tr><td class="mono">${r.path}</td><td class="r mono">${r.x},${r.y} ${r.w}×${r.h}</td><td class="r mono">${s ? `${s.x},${s.y} ${s.w}×${s.h}` : "none"}</td></tr>`; }).join("");
-      if (rowsOff) body += `<div class="scroll"><table><tr><th>Box</th><th class="r">Chrome</th><th class="r">Sprig</th></tr>${rowsOff}</table></div>`;
+      if (rowsOff) body += `<div class="scroll"><table><tr><th>Box</th><th class="r">Chrome</th><th class="r">Ruin</th></tr>${rowsOff}</table></div>`;
       if (c.n) body += `<p class="muted">${esc(c.n)}</p>`;
     } else body += `<p class="muted">Every box is where Chrome put it.</p>`;
-    if (c.d && c.d.length) body += `<div class="diags"><div class="eyebrow" style="background:none;padding:0">Sprig's warnings</div>${c.d.map((d) => `<div>${esc(R.diagnostics[d])}</div>`).join("")}</div>`;
+    if (c.d && c.d.length) body += `<div class="diags"><div class="eyebrow" style="background:none;padding:0">Ruin's warnings</div>${c.d.map((d) => `<div>${esc(R.diagnostics[d])}</div>`).join("")}</div>`;
     body += `<a href="${REPO}${encodeURIComponent(c.g)}/${encodeURIComponent(c.t)}.html" target="_blank" rel="noopener">Open the test page's source</a>`;
     $("detail").innerHTML = body;
   }
@@ -325,5 +325,5 @@ function render(R) {
 
 (EMBEDDED ? Promise.resolve(EMBEDDED) : fetch("results.json").then((r) => r.json()))
   .then(render)
-  .catch((e) => { document.querySelector(".wrap").insertAdjacentHTML("afterbegin", `<p class="panel">The results couldn't be read (${esc(e.message)}). Run <span class="mono">cargo run -p sprig-conform --release</span> to make them.</p>`); });
+  .catch((e) => { document.querySelector(".wrap").insertAdjacentHTML("afterbegin", `<p class="panel">The results couldn't be read (${esc(e.message)}). Run <span class="mono">cargo run -p ruin-conform --release</span> to make them.</p>`); });
 </script>

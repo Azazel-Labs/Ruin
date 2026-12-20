@@ -1,8 +1,8 @@
 name: Bench
 
-# Sprig, and its immediate mode, against Dear ImGui, egui and RmlUi, scene by scene (bench/). Timings come from these
+# Ruin, and its immediate mode, against Dear ImGui, egui and RmlUi, scene by scene (bench/). Timings come from these
 # runners only: never from a developer machine. Every run keeps its tables and JSON, a history record per runner
-# (bench/history/record.py) and a video of what every scene draws in Sprig, as artifacts, and puts the tables in
+# (bench/history/record.py) and a video of what every scene draws in Ruin, as artifacts, and puts the tables in
 # its summary.
 #
 # When Auto release has tagged a release, this measures the tag and stores the records and the video on the
@@ -48,8 +48,8 @@ on:
         default: '7'
         required: false
       libraries:
-        description: With compare, the libraries to run, separated by commas (sprig,sprig-im); empty for all
-        default: 'sprig,sprig-im'
+        description: With compare, the libraries to run, separated by commas (ruin,ruin-im); empty for all
+        default: 'ruin,ruin-im'
         required: false
       from_run:
         description: Store the same-machine batches of an earlier run (its id) whose store failed, measuring nothing
@@ -217,14 +217,14 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ matrix.ref }}
-          path: sprig
+          path: ruin
       - name: Lay the harness over the sources measured
-        run: harness/bench/history/overlay.sh harness sprig "${{ matrix.ref }}"
+        run: harness/bench/history/overlay.sh harness ruin "${{ matrix.ref }}"
       - run: rustup toolchain install
-        working-directory: sprig
+        working-directory: ruin
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: sprig/bench
+          workspaces: ruin/bench
       # No GPU on the runners: lavapipe (Linux) and WARP (Windows) stand in, so every library's frames include
       # their upload and the completed-frame suite has a CPU adapter for egui's and Dear ImGui's renderers.
       # A self-hosted runner brings its own: lavapipe for the software suite, and the libraries RmlUi builds against.
@@ -233,14 +233,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libgl1-mesa-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev xvfb xauth
       - name: Check the bench code
         if: runner.os == 'Linux' && github.event_name == 'push'
-        working-directory: sprig/bench
+        working-directory: ruin/bench
         run: |
           cargo fmt --check
           cargo clippy --locked -- -D warnings
       - name: Build
-        working-directory: sprig/bench
+        working-directory: ruin/bench
         run: |
-          # An earlier release may need other versions of Sprig's own dependencies than the harness's lockfile
+          # An earlier release may need other versions of Ruin's own dependencies than the harness's lockfile
           # has; the compared libraries keep theirs, and the record says the lockfile changed.
           if ! cargo build --release --locked; then
             echo "LOCK_ADJUSTED=--lock-adjusted" >> "$GITHUB_ENV"
@@ -254,19 +254,19 @@ jobs:
           rustc -Vv > "$OUT/toolchain.txt"
       - name: Run every scene, three times
         if: runner.os == 'Linux'
-        working-directory: sprig/bench
+        working-directory: ruin/bench
         run: |
           mkdir -p "$OUT/prepare"
           for round in 1 2 3; do
-            target/release/sprig-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
+            target/release/ruin-bench --json "$OUT/prepare/round-$round.json" | tee "$OUT/prepare/round-$round.md"
           done
-          target/release/sprig-bench --memory --json "$OUT/prepare/memory.json" | tee "$OUT/prepare/memory.md"
+          target/release/ruin-bench --memory --json "$OUT/prepare/memory.json" | tee "$OUT/prepare/memory.md"
           # Each frame stage by stage, and the thread of each: a run of its own, as reading the clock between
           # stages costs a little. A release the stages run fails on keeps the rest.
-          target/release/sprig-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
+          target/release/ruin-bench --stages --json "$OUT/prepare/stages.json" > "$OUT/prepare/stages.md" \
             || rm -f "$OUT/prepare/stages.json"
           {
-            echo "## Sprig against Dear ImGui and egui"
+            echo "## Ruin against Dear ImGui and egui"
             echo
             echo "CPU time per frame on a GitHub runner (the first of three rounds); bytes are what the frame hands the GPU."
             echo
@@ -281,27 +281,27 @@ jobs:
               echo
               echo "## Where each frame goes"
               echo
-              echo "Mean µs per frame of each stage, and the thread it runs on: Sprig's page and render threads in sprig-host, the app's thread for the others."
+              echo "Mean µs per frame of each stage, and the thread it runs on: Ruin's page and render threads in ruin-host, the app's thread for the others."
               echo
               grep '^|' "$OUT/prepare/stages.md"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare native CPU Sprig with egui and ImGui on a verified software adapter
-        working-directory: sprig/bench
+      - name: Compare native CPU Ruin with egui and ImGui on a verified software adapter
+        working-directory: ruin/bench
         # A self-hosted machine may have no software adapter; its hardware adapter's frames are measured next.
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
         run: |
-          target/release/sprig-bench --software --out "$OUT/rendered/1x"
-          target/release/sprig-bench --software --scale 2 --out "$OUT/rendered/2x"
+          target/release/ruin-bench --software --out "$OUT/rendered/1x"
+          target/release/ruin-bench --software --scale 2 --out "$OUT/rendered/2x"
           # Stage by stage, with the GPU's time from timestamps where the adapter has them (on a software adapter,
-          # CPU threads rasterizing), and Sprig's GPU renderer too. Linux only: Windows's suite is slow already.
+          # CPU threads rasterizing), and Ruin's GPU renderer too. Linux only: Windows's suite is slow already.
           if [ "$RUNNER_OS" = Linux ]; then
-            target/release/sprig-bench --software --stages --out "$OUT/rendered/stages-1x" || rm -rf "$OUT/rendered/stages-1x"
+            target/release/ruin-bench --software --stages --out "$OUT/rendered/stages-1x" || rm -rf "$OUT/rendered/stages-1x"
           fi
           {
             echo "## Completed software-rendered UI frames"
             echo
-            echo "Sprig uses its native CPU rasterizer; egui and ImGui use their maintained wgpu renderers on a verified CPU adapter."
+            echo "Ruin uses its native CPU rasterizer; egui and ImGui use their maintained wgpu renderers on a verified CPU adapter."
             echo "Submission and completion waits are included. Presentation and screenshot readback are excluded."
             echo "These are latency measurements, not GPU timestamp durations or total process CPU consumption."
             cat "$OUT/rendered/1x/environment.txt"
@@ -320,14 +320,14 @@ jobs:
       # machine without a GPU has none. GitHub's runners have no GPU.
       - name: Measure completed frames on the hardware adapter
         if: runner.environment == 'self-hosted'
-        working-directory: sprig/bench
+        working-directory: ruin/bench
         run: |
           for scale in 1 2; do
-            if ! target/release/sprig-bench --rendered --scale "$scale" --out "$OUT/gpu/${scale}x"; then
+            if ! target/release/ruin-bench --rendered --scale "$scale" --out "$OUT/gpu/${scale}x"; then
               echo "No hardware adapter here: no GPU frames"; rm -rf "$OUT/gpu"; exit 0
             fi
           done
-          target/release/sprig-bench --rendered --stages --out "$OUT/gpu/stages-1x" || rm -rf "$OUT/gpu/stages-1x"
+          target/release/ruin-bench --rendered --stages --out "$OUT/gpu/stages-1x" || rm -rf "$OUT/gpu/stages-1x"
           {
             echo "## Completed UI frames on the hardware adapter"
             echo
@@ -337,42 +337,42 @@ jobs:
       - name: Build pinned RmlUi comparison
         if: runner.os == 'Linux'
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
-        working-directory: sprig
+        working-directory: ruin
         run: |
           cmake -S bench/rmlui -B bench/target/rmlui -DCMAKE_BUILD_TYPE=Release
-          cmake --build bench/target/rmlui --target sprig-rmlui --parallel 2
+          cmake --build bench/target/rmlui --target ruin-rmlui --parallel 2
       - name: Validate and measure RmlUi on llvmpipe
         if: runner.os == 'Linux'
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
-        working-directory: sprig
+        working-directory: ruin
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           GALLIUM_DRIVER: llvmpipe
         run: |
           for scale in 1 2; do
-            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --smoke --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-check-${scale}x"
-            xvfb-run -a bench/target/rmlui/sprig-rmlui --software --scale "$scale" --font crates/sprig-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-${scale}x"
+            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --smoke --scale "$scale" --font crates/ruin-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-check-${scale}x"
+            xvfb-run -a bench/target/rmlui/ruin-rmlui --software --scale "$scale" --font crates/ruin-text/fonts/InterVariable.ttf --out "$OUT/rendered/rmlui-${scale}x"
             cat "$OUT/rendered/rmlui-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
             cat "$OUT/rendered/rmlui-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
           done
       # ThorVG draws on the CPU, so it needs no adapter; a harness from before it existed has no runner to build.
       - name: Build pinned ThorVG comparison
-        if: runner.os == 'Linux' && hashFiles('sprig/bench/thorvg/meson.build') != ''
+        if: runner.os == 'Linux' && hashFiles('ruin/bench/thorvg/meson.build') != ''
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
-        working-directory: sprig
+        working-directory: ruin
         run: |
           command -v meson >/dev/null || sudo apt-get install -y meson ninja-build
           meson setup bench/target/thorvg bench/thorvg
-          meson compile -C bench/target/thorvg sprig-thorvg
+          meson compile -C bench/target/thorvg ruin-thorvg
       - name: Validate and measure ThorVG on the CPU
-        if: runner.os == 'Linux' && hashFiles('sprig/bench/thorvg/meson.build') != ''
+        if: runner.os == 'Linux' && hashFiles('ruin/bench/thorvg/meson.build') != ''
         continue-on-error: ${{ runner.environment == 'self-hosted' }}
-        working-directory: sprig
+        working-directory: ruin
         run: |
-          files=(--font crates/sprig-text/fonts/InterVariable.ttf --spinner bench/assets/spinner.json)
+          files=(--font crates/ruin-text/fonts/InterVariable.ttf --spinner bench/assets/spinner.json)
           for scale in 1 2; do
-            bench/target/thorvg/sprig-thorvg --smoke --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-check-${scale}x"
-            bench/target/thorvg/sprig-thorvg --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-${scale}x"
+            bench/target/thorvg/ruin-thorvg --smoke --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-check-${scale}x"
+            bench/target/thorvg/ruin-thorvg --scale "$scale" "${files[@]}" --out "$OUT/rendered/thorvg-${scale}x"
             cat "$OUT/rendered/thorvg-${scale}x/environment.txt" >> "$GITHUB_STEP_SUMMARY"
             cat "$OUT/rendered/thorvg-${scale}x/results.md" >> "$GITHUB_STEP_SUMMARY"
           done
@@ -388,10 +388,10 @@ jobs:
           [ -d "$OUT/rendered/rmlui-1x" ] && rmlui=(--rmlui "1x=$OUT/rendered/rmlui-1x" --rmlui "2x=$OUT/rendered/rmlui-2x")
           [ -d "$OUT/rendered/thorvg-1x" ] && thorvg=(--thorvg "1x=$OUT/rendered/thorvg-1x" --thorvg "2x=$OUT/rendered/thorvg-2x")
           [ -d "$OUT/gpu/1x" ] && gpu=(--rendered "1x=$OUT/gpu/1x" --rendered "2x=$OUT/gpu/2x")
-          read -ra source < sprig/.bench-source
+          read -ra source < ruin/.bench-source
           lock=(); [ -n "${LOCK_ADJUSTED:-}" ] && lock=("$LOCK_ADJUSTED")
           "$python" harness/bench/history/record.py --out "$OUT/record/${REF//\//-}-$PLATFORM.json" --platform "$PLATFORM" \
-            "${source[@]}" --lock sprig/bench/Cargo.lock "${lock[@]}" --run-url "$RUN_URL" \
+            "${source[@]}" --lock ruin/bench/Cargo.lock "${lock[@]}" --run-url "$RUN_URL" \
             "${prepare[@]}" --software "1x=$OUT/rendered/1x" --software "2x=$OUT/rendered/2x" "${rmlui[@]}" "${thorvg[@]}" "${gpu[@]}" \
             >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
@@ -489,21 +489,21 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.plan.outputs.video }}
-          path: sprig
+          path: ruin
       - name: Lay the harness over the sources measured
-        run: harness/bench/history/overlay.sh harness sprig "${{ needs.plan.outputs.video }}"
+        run: harness/bench/history/overlay.sh harness ruin "${{ needs.plan.outputs.video }}"
       - run: rustup toolchain install
-        working-directory: sprig
+        working-directory: ruin
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: sprig/bench
+          workspaces: ruin/bench
       - name: Install lavapipe and ffmpeg
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers ffmpeg
-      - name: Record every scene's first frames in Sprig, untimed
-        working-directory: sprig/bench
+      - name: Record every scene's first frames in Ruin, untimed
+        working-directory: ruin/bench
         run: |
           cargo build --release --locked || cargo build --release
-          target/release/sprig-bench --video "$RUNNER_TEMP/video"
+          target/release/ruin-bench --video "$RUNNER_TEMP/video"
           {
             echo "## Video"
             echo
@@ -588,7 +588,7 @@ jobs:
             python3 ../harness/bench/history/store.py --data . "${video[@]}" "${records[@]}"
             git add -A
             tree=$(git write-tree)
-            commit=$(git commit-tree "$tree" -m "Record the bench results of Sprig $REFS")
+            commit=$(git commit-tree "$tree" -m "Record the bench results of Ruin $REFS")
             if git push -q --force-with-lease="$lease" origin "$commit:refs/heads/bench-data"; then
               echo "Stored $REFS on bench-data: $commit" >> "$GITHUB_STEP_SUMMARY"
               exit 0

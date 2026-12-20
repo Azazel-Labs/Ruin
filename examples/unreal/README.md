@@ -1,30 +1,30 @@
-# Sprig in Unreal
+# Ruin in Unreal
 
-An Unreal Engine 5.8 project that shows a page written in HTML and CSS over a game. Sprig lays the page out, and
-Sprig's own paint shader draws it on Unreal's GPU. The page comes from `USprigView`, a `UCLASS` written in Rust
+An Unreal Engine 5.8 project that shows a page written in HTML and CSS over a game. Ruin lays the page out, and
+Ruin's own paint shader draws it on Unreal's GPU. The page comes from `URuinView`, a `UCLASS` written in Rust
 with [Ferreal](https://github.com/Azazel-Labs/Ferreal).
 
-The project lives outside Sprig's cargo workspace, as `bench/` does: its crate has a `[workspace]` of its own.
+The project lives outside Ruin's cargo workspace, as `bench/` does: its crate has a `[workspace]` of its own.
 
 ## Layout
 
-- `Plugins/SprigUnreal`: the plugin, in two modules.
-  - `Source/SprigRender` is plain C++ and loads at `PostConfigInit`, before the engine compiles its global
+- `Plugins/RuinUnreal`: the plugin, in two modules.
+  - `Source/RuinRender` is plain C++ and loads at `PostConfigInit`, before the engine compiles its global
     shaders. It holds two things:
-    - Sprig's paint and effect shaders as global shaders. `Shaders/Private/SprigPaint.usf` and `SprigFx.usf`
-      bind the shared records as byte-address buffers. `SprigPaintMath.ush` and `SprigFxMath.ush` come from
-      `crates/sprig-capi/shaders`, copied at build time by `SprigRender.Build.cs`; both are generated from the
+    - Ruin's paint and effect shaders as global shaders. `Shaders/Private/RuinPaint.usf` and `RuinFx.usf`
+      bind the shared records as byte-address buffers. `RuinPaintMath.ush` and `RuinFxMath.ush` come from
+      `crates/ruin-capi/shaders`, copied at build time by `RuinRender.Build.cs`; both are generated from the
       WGSL the wgpu renderer runs. CI compiles both Unreal wrappers against that generated math.
-    - `FSprigRenderer`, a render-graph backend for `sprig::render::RenderCore`. It follows the contract in
-      `crates/sprig-capi/src/records.rs`. Buffers and atlases stay on the GPU between frames, and each frame copies
+    - `FRuinRenderer`, a render-graph backend for `ruin::render::RenderCore`. It follows the contract in
+      `crates/ruin-capi/src/records.rs`. Buffers and atlases stay on the GPU between frames, and each frame copies
       only the byte ranges and atlas rectangles that the core's writes name. Layers, masks and filters each draw
       into their own transient textures and composite back. A backdrop (`backdrop-filter`) splits its pass: the
       target under the box is copied out, filtered in late passes, and composited back over it.
-  - `Source/SprigUnreal` holds `USprigViewBase`, the C++ parent of the Rust class, plus `SSprigView`, its Slate
+  - `Source/RuinUnreal` holds `URuinViewBase`, the C++ parent of the Rust class, plus `SRuinView`, its Slate
     widget. The widget ticks the view at its size in pixels and can draw directly into Slate's surface. It also forwards the
     pointer, wheel, keys, text and focus. Whatever the page doesn't take passes on to the game.
-  - `Rust/`: the `sprig-unreal` crate.
-    - `src/lib.rs` defines `USprigView`. It owns a `Document`, turns Unreal's input into `sprig::Input`, and runs
+  - `Rust/`: the `ruin-unreal` crate.
+    - `src/lib.rs` defines `URuinView`. It owns a `Document`, turns Unreal's input into `ruin::Input`, and runs
       the demo's button.
     - `src/frame.rs` keeps a `RenderCore` up to date with `Damage`: it patches, splices or rebuilds as needed. It
       also hands each frame to the C++. Overlapping writes are merged first, because the render graph may reorder
@@ -32,38 +32,38 @@ The project lives outside Sprig's cargo workspace, as `bench/` does: its crate h
     - `src/keys.rs` maps `FKey` names to UI Events names.
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
-- `Source/SprigUnrealGame`: the demo. `USprigDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
+- `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
   over the viewport.
 
 ## Building
 
-You need Unreal Engine 5.8, Rust (stable, Sprig's MSRV or newer), and Ferreal checked out next to Sprig, as
+You need Unreal Engine 5.8, Rust (stable, Ruin's MSRV or newer), and Ferreal checked out next to Ruin, as
 `../Ferreal` from the repository root. The plugin's `Build.cs` runs cargo, and cargo's build script writes the
 generated C++.
 
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" SprigUnrealEditor Win64 Development -Project=%CD%\SprigUnreal.uproject
+"C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" RuinUnrealEditor Win64 Development -Project=%CD%\RuinUnreal.uproject
 ```
 
-To open the project in the editor, run `SprigUnreal.uproject`. To play it without the editor:
+To open the project in the editor, run `RuinUnreal.uproject`. To play it without the editor:
 
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" %CD%\SprigUnreal.uproject -game -windowed -ResX=1280 -ResY=720
+"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" %CD%\RuinUnreal.uproject -game -windowed -ResX=1280 -ResY=720
 ```
 
 ## Custom effects
 
-Implement `sprig::fx::effect::Effect` in Rust and register it with `Document::register_effect` for each page
-opened. The sample's `Rust/src/effects.rs` is the registration point called by `USprigView::open_page`; its
+Implement `ruin::fx::effect::Effect` in Rust and register it with `Document::register_effect` for each page
+opened. The sample's `Rust/src/effects.rs` is the registration point called by `URuinView::open_page`; its
 `Orbit` draws animated discs. CSS selects it with `effect: orbit` and supplies `--orbit-color`, `--orbit-radius`
 and `--orbit-count`. The callback declares those input types and its maximum drawing reach. Hosts can change
 inputs with `Document::set_effect_input` without rewriting CSS.
 
-Callbacks run on the document/render-core owner and emit Sprig's antialiased shape records. The render thread
+Callbacks run on the document/render-core owner and emit Ruin's antialiased shape records. The render thread
 reads copied records, never callback pointers. Unreal draws six vertices per shape with the shared effect
 shader, using the core's instance range, globals offset and scissor. It preserves painter order with page draws
 and backdrop captures; transformed, clipped, masked and filtered effects use the core's layer passes. This is
-Sprig shape drawing, not an arbitrary Unreal material or user shader API. Effects remain enabled in Shipping.
+Ruin shape drawing, not an arbitrary Unreal material or user shader API. Effects remain enabled in Shipping.
 
 The core regenerates animated shapes when the clock advances, even when the document has no style/layout
 damage. It uploads changed effect records; there is no CPU pixel rasterization in the GPU path. Empty effects
@@ -72,7 +72,7 @@ issue no draw, and buffers grow when callbacks emit more shapes.
 ## Direct Slate drawing
 
 The demo uses `View->SetDirectSlate(true)` before its first frame. Ordinary rectangular SDR widgets then add
-Sprig's paint, effect and canvas passes to Slate's own RDG graph through `ICustomSlateElement::Draw_RenderThread`.
+Ruin's paint, effect and canvas passes to Slate's own RDG graph through `ICustomSlateElement::Draw_RenderThread`.
 They load the existing surface and draw at the widget's pixel origin, within its scissor. No page-sized
 presentation texture or final textured quad is needed. Internal layers for masks, filters and composition still
 use transient textures. This is UE 5.8's RDG interface, not its deprecated raw-RHI custom-draw callback.
@@ -84,31 +84,31 @@ renders into a capture texture when requested; it is not part of ordinary direct
 
 Slate render transforms that change scale/rotation, stencil clips, and HDR windows use the texture presentation
 path so Slate can apply its own transformation, clipping and color conversion. Pure translation and the normal
-DPI scale use direct drawing. `-SprigTexture` selects texture mode for the entire demo; library views default
+DPI scale use direct drawing. `-RuinTexture` selects texture mode for the entire demo; library views default
 to that mode until `SetDirectSlate(true)` is called. Choose the mode before submitting frames. Native surface
-tests cover SDR RGBA8/BGRA8; HDR output remains a Slate fallback, not a tested native Sprig HDR pipeline.
+tests cover SDR RGBA8/BGRA8; HDR output remains a Slate fallback, not a tested native Ruin HDR pipeline.
 
 Backdrop filters in direct mode can sample the engine/Slate drawing already in the surface. At a host clip's
 edge, that can differ from cropping a page rendered previously into a transparent texture: pixels the page
 was prevented from drawing still contain the host's content. Cross-format backdrop captures convert through
 Unreal's draw-copy shader; matching formats copy directly.
 
-For other native hosts, `FSprigRenderer::Upload` applies a frame's writes and retains its replay data;
-`Draw` uses it in a caller's graph. `FSprigSurface` supplies a pixel origin and clip; set `bClear=false` to
+For other native hosts, `FRuinRenderer::Upload` applies a frame's writes and retains its replay data;
+`Draw` uses it in a caller's graph. `FRuinSurface` supplies a pixel origin and clip; set `bClear=false` to
 preserve the host target. These calls are render-thread-only, with uploads ordered before their draws.
 
 ## Native canvas drawing
 
 Put a `<canvas id="engine">` in the page and give it a CSS size. On the game thread, resolve its full node ID
-with `View->FindElement(TEXT("engine"))`, then install an immutable `ISprigCanvasRenderer` snapshot using
-`View->SetCanvasRenderer(0, Renderer)`. Add `SprigRender` to the consuming module's dependencies. The demo's
-`MakeSprigDemoCanvasRenderer(Node)` is a small working example with a CPU reference pattern.
+with `View->FindElement(TEXT("engine"))`, then install an immutable `IRuinCanvasRenderer` snapshot using
+`View->SetCanvasRenderer(0, Renderer)`. Add `RuinRender` to the consuming module's dependencies. The demo's
+`MakeRuinDemoCanvasRenderer(Node)` is a small working example with a CPU reference pattern.
 
 `Draw(GraphBuilder, Target, Place)` runs on the render thread during graph construction, at that canvas's
 position in the page's drawing order. Add RDG passes loading `Target`, write premultiplied sRGB-encoded color,
 and restrict writes to `Place.Scissor`. The placement supplies the full document-scoped node ID, target size,
 page origin, content rectangle and corner radii. The host owns its shader, antialiasing, depth and resources;
-Sprig composes rounded coverage, transforms, clips, masks, filters and opacity around the result. A transformed
+Ruin composes rounded coverage, transforms, clips, masks, filters and opacity around the result. A transformed
 canvas receives a rectangular drawing region; it does not automatically rotate the host's viewport.
 
 Do not read live UObjects or game/document state in the renderer. Snapshot that data before submission and
@@ -118,12 +118,12 @@ retains its provider for Slate replays until replaced or released. `ReleaseSlot`
 slot's provider; page reload requires resolving IDs again. Return `false` for an unhandled canvas (logged as
 a warning), or `true` when handled, including deliberately drawing nothing.
 
-This draws engine content inside a Sprig page, with either direct Slate or texture presentation. Engine texture
+This draws engine content inside a Ruin page, with either direct Slate or texture presentation. Engine texture
 registration is separate work and remains pending.
 
 ## Development inspector
 
-In non-Shipping builds, focus the Sprig view (click a page control), then press **Ctrl+Shift+W** to toggle the
+In non-Shipping builds, focus the Ruin view (click a page control), then press **Ctrl+Shift+W** to toggle the
 inspector. **Escape** closes it. Select an element in its tree or use **Pick** to inspect a page element without
 activating it. The panel shows attributes, selected computed styles, diagnostics and box bounds; it is not a
 full cascade debugger or GPU capture tool.
@@ -134,8 +134,8 @@ allocate one when needed. Input consumed by the panel or a picking gesture stays
 Closing releases the slot through render-thread retirement. Loading a new page closes the inspector and clears
 its selection. No overlay document or renderer exists before it is opened.
 
-The plugin's `Build.cs` enables the Rust `inspector` feature and native `SPRIG_INSPECTOR=1` for non-Shipping
-configurations. Shipping passes `--no-default-features` and sets `SPRIG_INSPECTOR=0`, excluding the adapter,
+The plugin's `Build.cs` enables the Rust `inspector` feature and native `RUIN_INSPECTOR=1` for non-Shipping
+configurations. Shipping passes `--no-default-features` and sets `RUIN_INSPECTOR=0`, excluding the adapter,
 shortcut, reflector and inspector widgets. Standalone Cargo builds enable the feature by default; pass
 `--no-default-features` to omit it. Features are additive, so other dependencies must not re-enable the reflector.
 
@@ -146,19 +146,19 @@ it does not reuse a development library for Shipping.
 ## The selftest
 
 ```
-"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" %CD%\SprigUnreal.uproject -game -RenderOffscreen -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput -SprigSelftest
+"C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" %CD%\RuinUnreal.uproject -game -RenderOffscreen -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput -RuinSelftest
 ```
 
-Add `-SprigDirect` to test direct Slate presentation, including a check that the callback drew without a
+Add `-RuinDirect` to test direct Slate presentation, including a check that the callback drew without a
 presentation texture before readback tests allocate captures. The default selftest exercises texture presentation.
-Add `-SprigSlateScale` with `-SprigDirect` to
+Add `-RuinSlateScale` with `-RuinDirect` to
 exercise automatic texture fallback for a Slate render transform.
 
-The game starts with a real RHI (Direct3D 12) and no window, then draws 40 frames. Next it renders Sprig's test
-pages on the GPU through `FSprigRenderer` and compares each frame, pixel by pixel, with Sprig's CPU renderer. The
+The game starts with a real RHI (Direct3D 12) and no window, then draws 40 frames. Next it renders Ruin's test
+pages on the GPU through `FRuinRenderer` and compares each frame, pixel by pixel, with Ruin's CPU renderer. The
 pages are:
 
-- the feature page from Sprig's wgpu parity test: text, gradients, borders, shadows, opacity, an isolated layer, a
+- the feature page from Ruin's wgpu parity test: text, gradients, borders, shadows, opacity, an isolated layer, a
   clip and a transform;
 - the filter page: blur, drop-shadow and color matrices under clips, transforms and opacity;
 - the backdrop page: `backdrop-filter` blurs, saturate, invert and drop-shadow, turned, faded and clipped;
@@ -175,9 +175,9 @@ pages are:
   reopening. The test also checks shortcut repeats/releases, gesture ownership, selection and resource retirement.
   Before these comparisons, the demo drives the generated C++/Rust input bridge and checks the live overlay target.
 
-Each frame is held to the bar Sprig's own GPU tests use: at most 0.1% of pixels may differ by more than 3 in any
-channel. The test logs one line with each frame's numbers, `SPRIG SELFTEST: PASS ...` or `SPRIG SELFTEST: FAIL ...`.
-Automation must require the `SPRIG SELFTEST: PASS` report; the editor can return status 0 even when
+Each frame is held to the bar Ruin's own GPU tests use: at most 0.1% of pixels may differ by more than 3 in any
+channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS ...` or `RUIN SELFTEST: FAIL ...`.
+Automation must require the `RUIN SELFTEST: PASS` report; the editor can return status 0 even when
 the game requests a failing exit status.
 
 The 39 main comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
@@ -185,10 +185,10 @@ host clip and existing background pixels. They compare against a replay with the
 origin, and require every pixel outside the clip to remain unchanged. This checks placement, channel conversion,
 loading and backdrop captures as well as the independent CPU/GPU comparisons.
 
-A frame that fails names where its pixels are off and their colors there. `-SprigShot=shot.png` saves a
-screenshot of the viewport, page and scene together, after 30 frames; without `-SprigSelftest` the game then quits.
+A frame that fails names where its pixels are off and their colors there. `-RuinShot=shot.png` saves a
+screenshot of the viewport, page and scene together, after 30 frames; without `-RuinSelftest` the game then quits.
 
-`cargo test` in `Plugins/SprigUnreal/Rust` runs the crate's own tests without Unreal: write merging, pass
+`cargo test` in `Plugins/RuinUnreal/Rust` runs the crate's own tests without Unreal: write merging, pass
 encoding, key names, the demo page and inspector input/resource ownership.
 
 Unregistered or declined canvas items log a warning; the rest of the page continues drawing.

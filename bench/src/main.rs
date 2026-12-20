@@ -1,15 +1,15 @@
-//! Sprig, and its immediate mode, against Dear ImGui and egui, scene by scene: the same UI built in each, timed frame by frame on the CPU.
+//! Ruin, and its immediate mode, against Dear ImGui and egui, scene by scene: the same UI built in each, timed frame by frame on the CPU.
 //!
 //! ```text
 //! cargo run --release                  # every scene, a markdown table on stdout
 //! cargo run --release -- --json out.json
 //! cargo run --release -- --scene hover # one scene
-//! cargo run --release -- --library sprig --repeat 10 # one library, ten times the frames (for a profiler)
-//! cargo run --release -- --library sprig,sprig-im   # some libraries, separated by commas
+//! cargo run --release -- --library ruin --repeat 10 # one library, ten times the frames (for a profiler)
+//! cargo run --release -- --library ruin,ruin-im   # some libraries, separated by commas
 //! cargo run --release -- --smoke       # a few frames of each, to check they run; no timings
 //! cargo run --release -- --memory      # the heap each library holds in each scene, instead of timings
 //! cargo run --release -- --stages --json stages.json # each frame's time stage by stage, and the thread of each
-//! cargo run --release -- --video DIR   # one video of every scene's first frames in Sprig, untimed (needs ffmpeg)
+//! cargo run --release -- --video DIR   # one video of every scene's first frames in Ruin, untimed (needs ffmpeg)
 //! ```
 //!
 //! Timings belong to CI runners: a developer machine's numbers say more about the machine than the code.
@@ -20,14 +20,14 @@
 mod app_sheet;
 mod compat;
 mod egui_scenes;
-#[cfg(sprig_hud)]
+#[cfg(ruin_hud)]
 mod hud;
-#[cfg(sprig_im)]
+#[cfg(ruin_im)]
 mod im_scenes;
 mod imgui_scenes;
 mod rendered;
+mod ruin_scenes;
 mod scenes;
-mod sprig_scenes;
 mod stages;
 mod upload;
 mod video;
@@ -37,7 +37,7 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::time::Instant;
 
-use scenes::{Library, SCENES, SPRIG_ONLY, STARTUP_BUDGET_US, Scene};
+use scenes::{Library, RUIN_ONLY, SCENES, STARTUP_BUDGET_US, Scene};
 
 /// Counts heap allocations, to report them per frame, and with `--memory` the bytes held and the most held.
 struct Counting;
@@ -113,7 +113,7 @@ pub struct Stats {
     pub median_us: f64,
     pub p99_us: f64,
     pub allocations: f64,
-    /// Bytes of geometry the frame produced for the GPU: vertices and indices, or what Sprig uploaded.
+    /// Bytes of geometry the frame produced for the GPU: vertices and indices, or what Ruin uploaded.
     pub bytes: f64,
     /// With `--memory`, the heap bytes held after the timed frames, and the most held while they ran, both counted
     /// from before the scene was set up (see [`main`]).
@@ -122,12 +122,12 @@ pub struct Stats {
 }
 
 /// Runs `frame` for `frames` and summarizes it. `frame` gets the frame number and returns the bytes it produced.
-/// The immediate mode libraries' uploads are submitted after each frame, as Sprig's are.
+/// The immediate mode libraries' uploads are submitted after each frame, as Ruin's are.
 pub fn measure(frames: Frames, frame: impl FnMut(usize) -> u64) -> Stats {
     measure_with(frames, frame, upload::submit)
 }
 
-/// [`measure`] for starts: each frame uploads with no staging memory or buffers yet, as Sprig's starts do with a
+/// [`measure`] for starts: each frame uploads with no staging memory or buffers yet, as Ruin's starts do with a
 /// new renderer each.
 pub fn measure_cold(frames: Frames, frame: impl FnMut(usize) -> u64) -> Stats {
     measure_with(frames, frame, || {
@@ -209,7 +209,7 @@ fn main() {
         return;
     }
 
-    let gpu = sprig_wgpu::headless_device();
+    let gpu = ruin_wgpu::headless_device();
     upload::init(gpu.clone());
     eprintln!(
         "Every library's frames {} its GPU upload",
@@ -219,7 +219,7 @@ fn main() {
             "don't include (no GPU adapter)"
         }
     );
-    let mut sprig = sprig_scenes::Sprig::new(gpu);
+    let mut ruin = ruin_scenes::Ruin::new(gpu);
     if let Some(dir) = &video_dir {
         video::start(dir);
     }
@@ -227,9 +227,9 @@ fn main() {
     let mut results: Vec<(Scene, Library, Stats)> = Vec::new();
     let mut unavailable: Vec<Unavailable> = Vec::new();
     let mut staged: Vec<Staged> = Vec::new();
-    for &scene in SCENES.iter().chain(SPRIG_ONLY) {
-        let sprig_only = SPRIG_ONLY.contains(&scene);
-        if only.as_deref().map_or(sprig_only, |o| o != scene.key()) {
+    for &scene in SCENES.iter().chain(RUIN_ONLY) {
+        let ruin_only = RUIN_ONLY.contains(&scene);
+        if only.as_deref().map_or(ruin_only, |o| o != scene.key()) {
             continue;
         }
         let frames = if video_dir.is_some() {
@@ -250,7 +250,7 @@ fn main() {
             if library_only
                 .as_deref()
                 .is_some_and(|o| !o.split(',').any(|k| k == library.key()))
-                || sprig_only && library != Library::Sprig
+                || ruin_only && library != Library::Ruin
             {
                 continue;
             }
@@ -266,8 +266,8 @@ fn main() {
             // Each starts without the upload memory the last one left, and counts what it holds from here.
             upload::fresh();
             if video_dir.is_some() {
-                // The video shows what each scene draws, in Sprig.
-                if library != Library::Sprig {
+                // The video shows what each scene draws, in Ruin.
+                if library != Library::Ruin {
                     continue;
                 }
                 video::begin(
@@ -281,11 +281,11 @@ fn main() {
             let base = LIVE.load(Ordering::Relaxed);
             PEAK.store(base, Ordering::Relaxed);
             let run = compat::guarded(|| match library {
-                Library::Sprig => sprig.run(scene, frames),
-                #[cfg(sprig_im)]
-                Library::SprigIm => sprig.run_im(scene, frames),
-                #[cfg(not(sprig_im))]
-                Library::SprigIm => unreachable!("availability turns it away"),
+                Library::Ruin => ruin.run(scene, frames),
+                #[cfg(ruin_im)]
+                Library::RuinIm => ruin.run_im(scene, frames),
+                #[cfg(not(ruin_im))]
+                Library::RuinIm => unreachable!("availability turns it away"),
                 Library::DearImGui => imgui_scenes::run(scene, frames),
                 Library::Egui => egui_scenes::run(scene, frames),
             });
@@ -314,7 +314,7 @@ fn main() {
             results.push((scene, library, stats));
         }
     }
-    // The device goes before the thread's other storage, as Sprig's does.
+    // The device goes before the thread's other storage, as Ruin's does.
     upload::init(None);
 
     if video_dir.is_some() {
@@ -377,10 +377,10 @@ fn main() {
 /// A scene and library this version can't run, and why.
 type Unavailable = (Scene, Library, String);
 
-/// Why `library` can't run `scene` in the Sprig this harness was built against, if it can't.
+/// Why `library` can't run `scene` in the Ruin this harness was built against, if it can't.
 fn availability(scene: Scene, library: Library) -> Option<String> {
     match library {
-        Library::Sprig => sprig_scenes::unavailable(scene),
+        Library::Ruin => ruin_scenes::unavailable(scene),
         _ => compat::missing(scene, library).map(Into::into),
     }
 }

@@ -1,0 +1,51 @@
+/* The app flavor: light and roomy, for desktop apps and settings screens. Larger type, 32 px rows that are easy
+   to hit with a mouse or a finger, soft rounded corners and a blue accent, with thicker focus rings. */
+
+.ru-root {
+  --ru-bg: #f5f6f8;
+  --ru-panel: #ffffff;
+  --ru-header: #f0f2f5;
+  --ru-raised: #ffffff;
+  --ru-hover: #eef1f6;
+  --ru-active: #e1e7f0;
+  --ru-field: #ffffff;
+  --ru-popup: #ffffff;
+  --ru-shadow: rgba(15, 23, 42, 0.16);
+  --ru-line: #dde1e7;
+  --ru-line-strong: #c1c7d0;
+  --ru-text: #1d2330;
+  --ru-strong: #0b0f17;
+  --ru-muted: #5f6979;
+  --ru-faint: #a2a9b5;
+  --ru-accent: #2563eb;
+  --ru-accent-soft: rgba(37, 99, 235, 0.14);
+  --ru-accent-text: #ffffff;
+  --ru-select: rgba(37, 99, 235, 0.16);
+  --ru-focus: #2563eb;
+  --ru-ok: #16a34a;
+  --ru-warn: #b45309;
+  --ru-danger: #dc2626;
+  --ru-info: #2563eb;
+  --ru-axis-x: #dc2626;
+  --ru-axis-y: #16a34a;
+  --ru-axis-z: #2563eb;
+  --ru-axis-w: #7c3aed;
+  --ru-font-size: 14px;
+  --ru-font-small: 13px;
+  --ru-line-height: 1.45;
+  --ru-row: 32px;
+  --ru-pad-x: 14px;
+  --ru-gap: 10px;
+  --ru-indent: 18px;
+  --ru-radius: 8px;
+  --ru-radius-small: 6px;
+  --ru-icon: 16px;
+  --ru-key-width: 35%;
+  --ru-focus-width: 2px;
+}
+
+.ru-root .ru-title { background: var(--ru-header); }
+.ru-root .ru-button:focus-visible, .ru-root .ru-input:focus, .ru-root .ru-num:focus-visible,
+.ru-root .ru-pick:focus-visible {
+  box-shadow: 0 0 0 3px var(--ru-accent-soft);
+}

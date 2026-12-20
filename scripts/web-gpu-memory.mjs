@@ -2,8 +2,8 @@
 // Opens the playground in headless Chrome, goes through a sequence of samples as a person would, and counts the
 // WebGPU textures and buffers the page made and hasn't destroyed after each one. A browser frees a texture or
 // buffer that's only dropped when its garbage collector runs, which may be never while the page is busy, so
-// what Sprig lets go of without destroying stays on the GPU. The playground draws in a worker: it's watched there. Back on the first sample, the page should hold what
-// it held the first time; it fails when it holds more. A local check, not run on CI (sprig-wgpu's `released`
+// what Ruin lets go of without destroying stays on the GPU. The playground draws in a worker: it's watched there. Back on the first sample, the page should hold what
+// it held the first time; it fails when it holds more. A local check, not run on CI (ruin-wgpu's `released`
 // test checks the same sequence natively).
 //
 //   node scripts/web-gpu-memory.mjs                                  the HUD, radar, map, molecule, then the HUD
@@ -40,11 +40,11 @@ const run = (command, list) => {
 const site = path.join(out, "site");
 if (build) {
   const exe = process.platform === "win32" ? ".exe" : "";
-  run("cargo", ["build", "--release", "-p", "sprig-web", "--target", "wasm32-unknown-unknown"]);
-  run("cargo", ["build", "--release", "-p", "sprig-cli"]);
-  run(path.join(root, "target", "release", "sprig" + exe), ["playground", "--export", site]);
+  run("cargo", ["build", "--release", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
+  run("cargo", ["build", "--release", "-p", "ruin-cli"]);
+  run(path.join(root, "target", "release", "ruin" + exe), ["playground", "--export", site]);
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
-    path.join(root, "target", "wasm32-unknown-unknown", "release", "sprig_web.wasm")]);
+    path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
 }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
@@ -67,7 +67,7 @@ const chrome = process.env.CHROME ?? [
   "/usr/bin/google-chrome", "/usr/bin/chromium",
 ].find((p) => fs.existsSync(p));
 if (!chrome) throw new Error("no Chrome found: set CHROME to its path");
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "sprig-web-gpu-memory-"));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ruin-web-gpu-memory-"));
 const browser = spawn(chrome, ["--headless=new", "--no-first-run", "--enable-unsafe-webgpu", "--disable-gpu-sandbox",
   "--window-size=1280,800", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"],
 { stdio: "ignore" });
@@ -169,7 +169,7 @@ const track = () => {
 };
 // Each worker the page starts waits until it's watched.
 onWorker = async ({ sessionId, targetInfo }) => {
-  if (targetInfo.type === "worker" && targetInfo.url.endsWith("sprig_host.js")) {
+  if (targetInfo.type === "worker" && targetInfo.url.endsWith("ruin_host.js")) {
     await evaluate(`(${track})()`, sessionId).catch((e) => console.error("worker:", e.message));
     workers.push(sessionId);
   }

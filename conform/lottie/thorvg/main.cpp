@@ -1,10 +1,10 @@
-// Draws every case of the Lottie conformance suite with ThorVG's CPU engine, as Sprig's harness draws them: each
+// Draws every case of the Lottie conformance suite with ThorVG's CPU engine, as Ruin's harness draws them: each
 // listed frame at twice the composition's size, side by side in one image, straight-alpha RGBA on nothing.
 //
-//     sprig-thorvg-lottie <conform/lottie> <out dir> [--font <family>=<file.ttf>]... [--filter <text>]
+//     ruin-thorvg-lottie <conform/lottie> <out dir> [--font <family>=<file.ttf>]... [--filter <text>]
 //
-// Writes <out dir>/<case>.pam (a Netpbm RGB_ALPHA image) per case; `cargo run -p sprig-conform -- --lottie
-// --references <out dir>` compares them with the committed references and Sprig's drawing, and `--bless-references`
+// Writes <out dir>/<case>.pam (a Netpbm RGB_ALPHA image) per case; `cargo run -p ruin-conform -- --lottie
+// --references <out dir>` compares them with the committed references and Ruin's drawing, and `--bless-references`
 // turns them into the PNGs in conform/lottie/reference.
 #include <thorvg.h>
 #include <algorithm>
@@ -101,7 +101,7 @@ static void draw(const fs::path& home, const Case& c, const fs::path& out) {
 
 int main(int argc, char** argv) {
     try {
-        require(argc >= 3, "usage: sprig-thorvg-lottie <conform/lottie> <out dir> [--font <family>=<file>]... "
+        require(argc >= 3, "usage: ruin-thorvg-lottie <conform/lottie> <out dir> [--font <family>=<file>]... "
                            "[--filter <text>]");
         const fs::path home = argv[1], out = argv[2];
         fs::create_directories(out);

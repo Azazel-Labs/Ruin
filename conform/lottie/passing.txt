@@ -1,5 +1,5 @@
-# Lottie cases Sprig draws like ThorVG; `cargo test -p sprig-conform` fails when one stops passing.
-# Written by `cargo run -p sprig-conform --release -- --lottie --bless`.
+# Lottie cases Ruin draws like ThorVG; `cargo test -p ruin-conform` fails when one stops passing.
+# Written by `cargo run -p ruin-conform --release -- --lottie --bless`.
 rect
 ellipse
 star

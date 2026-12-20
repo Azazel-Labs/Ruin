@@ -1,14 +1,14 @@
-# Sprig design
+# Ruin design
 
-Sprig is a retained UI core with markup, immediate-mode and retained-widget front ends, styled with an HTML/CSS
-subset. It runs in native apps, engine integrations and the browser. The public Rust entry point is `sprig-ui`;
+Ruin is a retained UI core with markup, immediate-mode and retained-widget front ends, styled with an HTML/CSS
+subset. It runs in native apps, engine integrations and the browser. The public Rust entry point is `ruin-ui`;
 engines can use the C API and their own renderer.
 
 This document describes the local implementation as reviewed on **12 December 2026**: the 0.98.0 version line
 plus subsequent local work. It is not a release announcement or evidence that the published website has been
 updated. [Milestones](#milestones) separates implemented work from partial and planned work;
 [Status](#status) records limitations and browser differences. Release history belongs in
-[CHANGELOG.md](../CHANGELOG.md). The registries exposed by `sprig spec` and the
+[CHANGELOG.md](../CHANGELOG.md). The registries exposed by `ruin spec` and the
 [compatibility inventory](../conform/compatibility/README.md) are the detailed support lists.
 
 ## Goals
@@ -40,13 +40,13 @@ updated. [Milestones](#milestones) separates implemented work from partial and p
 
 ## Non-goals
 
-- Web compatibility. No JavaScript DOM API, no quirks, no `display: table`, no arbitrary selectors. Sprig follows
+- Web compatibility. No JavaScript DOM API, no quirks, no `display: table`, no arbitrary selectors. Ruin follows
   the standards where it implements them, with browser fixtures checking layout and documented exceptions; it is not a browser.
-- An editor. Agents and text editors write the source; Sprig renders it and reports what it couldn't use.
+- An editor. Agents and text editors write the source; Ruin renders it and reports what it couldn't use.
 
 ## Unified content and rendering direction
 
-**Product goal, agreed December 2026.** Sprig should provide the UI system an application or game needs:
+**Product goal, agreed December 2026.** Ruin should provide the UI system an application or game needs:
 HTML/CSS authoring, immediate mode, retained widgets, Lottie animation, procedural vector shapes and embedded
 engine content such as a 3D minimap. They must compose together without requiring a second UI framework.
 This is a direction and acceptance contract, not a claim that all these capabilities are complete today.
@@ -65,22 +65,22 @@ layers, effects and composition. One pipeline means one coordinated rendering ar
 shader, one draw call, or a ban on intermediate targets. Use specialized draws/passes where the content requires
 them; retain unchanged geometry and upload only changes.
 
-Lottie and procedural vector geometry should emit native Sprig drawing/effect records, using the same
+Lottie and procedural vector geometry should emit native Ruin drawing/effect records, using the same
 AA and composition rules as other UI. Complete useful Lottie gaps against representative authored assets and
 reference output, with explicit unsupported-feature diagnostics. Do not create a separate renderer per format.
-Host-rendered 3D retains the engine's camera, materials, lighting and depth ownership; Sprig owns its placement
+Host-rendered 3D retains the engine's camera, materials, lighting and depth ownership; Ruin owns its placement
 and composition in the UI. Direct drawing into the current target is preferred where the target, clipping and
 ordering permit it. Depth attachments, rounded clipping, isolation and effects may require extra passes or
 surfaces. Avoid an obligatory render-to-texture/blit for every embedded view, without removing necessary
 composition boundaries. A 3D minimap does not depend on completing CSS 3D transforms.
 
-**Speedline is optional research, not the foundation.** Sprig currently uses none of its code, including its
+**Speedline is optional research, not the foundation.** Ruin currently uses none of its code, including its
 reader/parser. Its runtime code has not been established as production-ready by this integration. Evaluate
 individual algorithms or components on correctness, representative workloads and fit; no commitment to its
 renderer, scene runtime, dependency or `.pvs` format follows from its existence. The earlier M5 proposal for
 Speedline scene playback is superseded by this shared-content goal. The currently recognized `scene` element
 remains unimplemented; changing that diagnostic/API is separate implementation work. Reuse from Speedline or
-other projects must reduce maintenance and satisfy Sprig's contracts, not introduce a parallel stack.
+other projects must reduce maintenance and satisfy Ruin's contracts, not introduce a parallel stack.
 
 ### Optional HDR and emissive bloom
 
@@ -102,13 +102,13 @@ planned, not implemented by this document.** Merely selecting a floating-point o
   values above `1.0`; generate bloom from that emission and combine in linear space before output conversion.
   Specify alpha/coverage weighting, occlusion, masks, group opacity, effect ordering and bloom extent before
   implementation, so hidden or clipped content cannot leak light unintentionally. This is an emission/bloom
-  buffer, not a promise that Sprig will light the engine's 3D scene.
-- Let the engine own exposure, bloom and tone mapping when Sprig contributes to its HDR composition. Provide
-  an explicit choice of host-owned or Sprig-owned bloom; never apply it twice. Standalone Sprig needs its own
+  buffer, not a promise that Ruin will light the engine's 3D scene.
+- Let the engine own exposure, bloom and tone mapping when Ruin contributes to its HDR composition. Provide
+  an explicit choice of host-owned or Ruin-owned bloom; never apply it twice. Standalone Ruin needs its own
   output conversion/tone mapping. Support HDR working content with tone-mapped SDR output as well as negotiated
   HDR display output; these are separate capabilities.
 - Expose the same capabilities through Rust, C and engine backends, independent of authoring front end.
-  Select public syntax/APIs only after the color/composition contract is settled. Sprig-specific emission
+  Select public syntax/APIs only after the color/composition contract is settled. Ruin-specific emission
   controls must be documented as additions, not presented as standard CSS or standard Lottie behavior.
 
 ### Pay only for enabled capabilities
@@ -159,8 +159,8 @@ Normal drawing needs no GPU readback; screenshots and parity tests do read pixel
 
 ### Threads
 
-Sprig does not require a page thread. **The game thread is the thread your engine uses for game logic; the
-document owner can be that same thread or a different one.** "Page thread" names the document owner in Sprig's
+Ruin does not require a page thread. **The game thread is the thread your engine uses for game logic; the
+document owner can be that same thread or a different one.** "Page thread" names the document owner in Ruin's
 window host, not another thread that every embedding must start. The pipeline above shows that host's default.
 
 A `Document` owns parsing, input routing, styles, layout and paint. It is `Send`, so a host can move it between
@@ -184,7 +184,7 @@ in every diagram. Keep platform window/event-loop calls on the thread the platfo
 
 **One application thread.** Run input, game logic, UI construction, `Document::update`, render preparation and
 submission sequentially. The renderer can use the document's display list and text engine directly; no mirror
-or delta queue is needed. `sprig view --one-thread` / `Options::threads = false` combines the viewer's three
+or delta queue is needed. `ruin view --one-thread` / `Options::threads = false` combines the viewer's three
 roles this way. That setting does **not** disable the optional text worker pool.
 
 <img src="threading-single.svg" width="100%" alt="One CPU thread runs game logic, owns and updates the document, then prepares and submits rendering. The GPU executes separately. No cross-thread frame handoff is needed.">
@@ -205,7 +205,7 @@ keeping render submission on the main thread.
 **Game + UI + render.** Give each role its own thread. Game/UI messages carry input, game data and UI actions;
 document/render messages carry ordered deltas. The host chooses queue bounds and whether to wait for a particular
 UI update or draw the last applied scene. Decoupling allows overlap, but queueing can add visible input latency.
-Sprig does not provide a game-state synchronization protocol.
+Ruin does not provide a game-state synchronization protocol.
 
 <img src="threading-game-ui-render.svg" width="100%" alt="Three CPU owners: game logic, a UI thread with the Document, and a render thread with the Mirror. Input and state go from game to UI, actions return to game, and ordered frame deltas go from UI to render.">
 
@@ -244,7 +244,7 @@ Deltas are applied in order, starting with a full frame; do not drop intermediat
 queued deltas and then draw once. `Mirror::apply` checks list/glyph/font consistency, but these are not sequence
 numbers and cannot detect every skipped patch. Queue ordering and reliable delivery remain the host's job.
 
-`sprig view` runs this way by default, as a pipeline of three threads. The window's thread only takes the
+`ruin view` runs this way by default, as a pipeline of three threads. The window's thread only takes the
 system's events and sends them on as input. The page's thread owns the document: it applies input (hit tests,
 focus, typing, scrolling), watches the page's files, updates and records a delta each frame, including an empty
 delta when nothing changed. The render thread applies deltas, uploads
@@ -257,13 +257,13 @@ text engine numbers its fonts afresh.
 
 The web playground uses the dedicated-UI-thread arrangement, with a browser worker as the UI thread. The page
 calls `transferControlToOffscreen` on its canvases and hands them to a dedicated module worker
-(`sprig_host.js`). The worker loads `sprig-web`, owns the `Document`, gets WebGPU from its own `navigator.gpu`
+(`ruin_host.js`). The worker loads `ruin-web`, owns the `Document`, gets WebGPU from its own `navigator.gpu`
 and creates the surface from the `OffscreenCanvas`; style, layout, paint, upload and submission all run there,
 in the worker's own `requestAnimationFrame` loop (a timer where a browser has none). Without WebGPU, the CPU
 renderer's pixels go into the other offscreen canvas's 2D context, also in the worker. The page's thread keeps
 what only it can do: the DOM events, the hidden `<input>` an input method composes in, gamepad polling (workers
-have no `navigator.getGamepads`), the clipboard, the cursor and scrolling the pane. It sends Sprig
-`sprig_web::protocol::Message`s: the page, the pane's size and scale, input, settings, and `Edit`s from
+have no `navigator.getGamepads`), the clipboard, the cursor and scrolling the pane. It sends Ruin
+`ruin_web::protocol::Message`s: the page, the pane's size and scale, input, settings, and `Edit`s from
 gameplay running beside it (set text, set or toggle a class, set one inline style property, insert markup,
 remove a node; nodes are named by `#id` or by the `@handle` an insert answers with). Each message is one string,
 fields separated by U+001F. The worker answers input with what it did (cursor, the text field's caret box, text
@@ -274,15 +274,15 @@ hides the text box over a field, and its return is `Focus`, which puts it back.
 
 Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, `transferControlToOffscreen` or module
 workers), the same host script runs in the page, and `?main-thread` forces that for comparison. Both modes give
-the same messages to the same `sprig_web::Session`, so only the transport differs. Answers from a worker arrive
-after the browser has acted on the event, so the page predicts what Sprig takes: it cancels the keys a page acts
+the same messages to the same `ruin_web::Session`, so only the transport differs. Answers from a worker arrive
+after the browser has acted on the event, so the page predicts what Ruin takes: it cancels the keys a page acts
 on (focus, caret and selection keys, Enter, Escape, Backspace, Delete, select all, undo and redo) and leaves the
 browser's shortcuts alone; a drag's drop effect follows the previous answer; and copied text is written with the
 async clipboard API instead of in the copy event.
 
-The inspector runs in the same `Session` as the page (`sprig_web::inspector`): the reflector's `InspectorPanel` in
+The inspector runs in the same `Session` as the page (`ruin_web::inspector`): the reflector's `InspectorPanel` in
 a document of its own, with user 1's input routed by the shared `InspectorInput`, so its shortcut, Escape, picking
-and the panel's pointer and keys behave as in the native hosts. It draws into a second canvas the page hands Sprig
+and the panel's pointer and keys behave as in the native hosts. It draws into a second canvas the page hands Ruin
 with the first (an offscreen one in a worker), laid over the pane rather than into the page's canvas: that canvas
 is as tall as the page and the browser scrolls it, so a panel drawn into it would slide with every scroll until
 the next frame, and the CPU path would composite a page-tall image each frame. The overlay is laid out at the
@@ -304,7 +304,7 @@ delta to the renderer. Keep non-`Send` front-end state on a fixed owner thread; 
 does not extend to every object an application attaches to its UI.
 
 Separately, **any ownership arrangement can use a pool inside an update**. `Document::set_jobs` accepts a `Pool`
-of `Jobs` (`sprig-jobs`): rayon's global pool by default with feature `threads`, an engine's own job system via
+of `Jobs` (`ruin-jobs`): rayon's global pool by default with feature `threads`, an engine's own job system via
 `Jobs::threads` and `Jobs::run`, or `Pool::serial()` to keep that document's work on its caller. Building Rust
 without `threads` changes the default pool to serial; it does not prohibit moving documents to other threads.
 
@@ -319,16 +319,16 @@ document task uses that same pool; use a serial inner pool if it cannot. Hosts c
 
 #### C API threading
 
-The C build enables the default text worker pool. `sprig_document_set_jobs` selects a shared host scheduler
-created with `sprig_jobs_new`, a caller-only pool from `sprig_jobs_serial`, or the default pool again with null.
+The C build enables the default text worker pool. `ruin_document_set_jobs` selects a shared host scheduler
+created with `ruin_jobs_new`, a caller-only pool from `ruin_jobs_serial`, or the default pool again with null.
 Documents retain their pool and share it through reload; freeing a pool handle does not detach documents.
 The host callback must join every started task before returning, including on failure. A shared pool can
 receive simultaneous batches from different documents, and its final release can run on another thread.
 Worker panics and batch protocol errors are reported only after the callback returns and poison the invoking
 document. See [the worker-pool guide](jobs.md) and [the executable C example](../examples/c/jobs.c).
 Calling the C API from one application thread keeps internal work there only when a serial pool is selected.
-The C API exposes owned `SprigFrame` packets and per-stream `SprigFrameRecorder` handles.
-`sprig_document_record_frame` captures the last completed update; `sprig_core_apply_frame` maintains a
+The C API exposes owned `RuinFrame` packets and per-stream `RuinFrameRecorder` handles.
+`ruin_document_record_frame` captures the last completed update; `ruin_core_apply_frame` maintains a
 render-owned mirror and prepares/patches the core without accessing the document. Captures own commands,
 fonts, image pixels and effect references. A consumer can free or recycle a packet after applying it; the
 core keeps its own state. Each recorder has independent font and sequence tracking. Incremental packets
@@ -337,7 +337,7 @@ snapshot recovers from dropped packets or starts another renderer. First capture
 scale changes and a different document automatically produce full snapshots. See [frame handoff](frames.md)
 and [the native-thread C example](../examples/c/frames.c).
 
-`sprig_core_update(core, doc)` remains the direct path and needs exclusive access to **both** handles during
+`ruin_core_update(core, doc)` remains the direct path and needs exclusive access to **both** handles during
 the call. Use owned packets for independent document and render work, keeping the core on its render owner.
 The frame queue and its backpressure belong to the host. Recycle packets only after every consumer finishes;
 apply every incremental packet or request a full snapshot after dropping any. Core arrays and data pointers
@@ -346,9 +346,9 @@ Copy upload bytes before mutating the core. Native texture keys and canvas node 
 resources, whose lifetime must extend through actual GPU consumption. Effect callbacks may run on the render
 thread under their existing thread-safe contract.
 
-The implementation and existing checks are in [the window pipeline](../crates/sprig-host/src/pipeline.rs),
-[the cross-thread document test](../crates/sprig-document/tests/threads.rs),
-[the jobs contract](../crates/sprig-jobs/src/lib.rs), and [the C render boundary](../crates/sprig-capi/src/render.rs).
+The implementation and existing checks are in [the window pipeline](../crates/ruin-host/src/pipeline.rs),
+[the cross-thread document test](../crates/ruin-document/tests/threads.rs),
+[the jobs contract](../crates/ruin-jobs/src/lib.rs), and [the C render boundary](../crates/ruin-capi/src/render.rs).
 
 Spaced background tiles use the same image/gradient draw paths. Each layer carries its tile size and gaps;
 CPU and GPU coverage integrate the periodic gaps without expanding tiles into draw commands. With at least
@@ -382,7 +382,7 @@ C render ABI 7 adds shared-edge flags for solid and gradient fills in `aux1.x`, 
 Conic gradients also use `aux0.w` for their horizontal-to-vertical stretch (1 for ordinary conics).
 Buffer sizes and bindings are unchanged. The Rust `Cmd::Fill` now carries `joins`, in top/right/bottom/left
 order; ordinary fills use `[false; 4]`. CPU and GPU use the same half-open edge partition as URL image slices.
-ABI 8 adds a primary source argument to `sprig_layer(p, source)` for optional bindless composites. It changes
+ABI 8 adds a primary source argument to `ruin_layer(p, source)` for optional bindless composites. It changes
 neither GPU records nor paint math. Backends must rebuild the current header, shared shader and binding wrappers
 together; uniform wrappers ignore the new argument. Lumina retains its device-address accessors.
 ABI 9 adds a border-color flag and side selector to existing track-header bits. Records keep their sizes,
@@ -391,7 +391,7 @@ ABI 10 uses reserved radius-binding words for independent corner-track reference
 index; not every reserved binding slot is reachable. Rebuild the library, header and shader together.
 
 Fill gradients (linear, radial and conic backgrounds, repeating or not, tiled or not) bake their colors once,
-when built, into a ramp that follows their stops in the stops buffer ([strip.rs](../crates/sprig-render/src/strip.rs)).
+when built, into a ramp that follows their stops in the stops buffer ([strip.rs](../crates/ruin-render/src/strip.rs)).
 The ramp starts with a three-record header. For five stops or more, a strip of evenly spaced points over the
 stops' range follows: 16 bits per premultiplied channel, 16 intervals for each stretch between stops (at most
 1024). A fragment computes `t` as before, then reads the two points around it and mixes them, where the stop loop
@@ -412,12 +412,12 @@ which filter across the pixel, skip the test. The vertex stage reads the clear e
 (`gradient_reach`): a linear or radial gradient that fades out before its box's edges, such as a page's soft
 glow, draws only the box around the band or ellipse it colors, a unit wider, so its clear pixels aren't shaded at
 all; on an Intel Arc, the achievements example, under two such glows, went from 4.50 to 4.23 times
-`sprig capture --gpu-time`'s fixed reference. Frame stats count the cut quad. Recoloring a gradient, or moving its stops,
+`ruin capture --gpu-time`'s fixed reference. Frame stats count the cut quad. Recoloring a gradient, or moving its stops,
 bakes the ramp again and writes it over the old one in place when it fits (the stop count is the same), so a
 patch uploads only those records; animated stops restyle and patch this way every frame. Path gradients
 (glyphs and SVG brushes), spaced tiles' nine samples and repeating linear gradients' pixel-wide filter keep the
 loop. The CPU renderer always walks the stops, and the parity tests compare against it. ABI 12 adds
-`SPRIG_GRADIENT_RAMP` to a gradient's `aux1[0]` flags: the ramp follows its stops. Records keep their sizes and
+`RUIN_GRADIENT_RAMP` to a gradient's `aux1[0]` flags: the ramp follows its stops. Records keep their sizes and
 bindings; rebuild the header and shared shader together.
 
 ## Bindless Advantage
@@ -426,11 +426,11 @@ Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2
 findings and proposed improvements; no GPU speedup has been measured. The portable render core stays independent
 of Vulkan, Slang and descriptor-set layouts.
 
-**Already in place.** [SprigPaint.slang](../examples/lumina/Source/SprigPaint.slang) reads instances, colors,
+**Already in place.** [RuinPaint.slang](../examples/lumina/Source/RuinPaint.slang) reads instances, colors,
 clips, cold records, gradient stops, transforms and pass globals through device addresses. An 80-byte root block
 holds eight addresses and four texture heap indices; Lumina passes its address through push constants. Effects
 have a separate 16-byte root. The engine supplies texture slots for opaque image keys without copying those images
-into Sprig's atlas. The shared coverage and animation math comes from the generated HLSL, so the Vulkan host does
+into Ruin's atlas. The shared coverage and animation math comes from the generated HLSL, so the Vulkan host does
 not maintain a second paint implementation. The shader accesses textures through the engine's descriptor heap;
 buffer addresses do not remove image descriptors. See the Vulkan guidance on
 [buffer device addresses](https://docs.vulkan.org/guide/latest/buffer_device_address.html) and
@@ -444,17 +444,17 @@ tests exercise key completeness, collisions, growth, reset and failed uploads; t
 cached and uncached rendering byte for byte. This reduces duplicate root uploads without changing draw order.
 The self-test reports sample-specific counters, not GPU timing or a general performance guarantee.
 
-**Mixed images and composites (implemented).** `Pass::image_batches` and the C API's `sprig_core_pass_items_batched`
+**Mixed images and composites (implemented).** `Pass::image_batches` and the C API's `ruin_core_pass_items_batched`
 merge adjacent image/instance runs only when their global instance indices are contiguous. The portable records
-and ordinary pass stream are unchanged. `sprig_core_image_sources` supplies opaque keys and instance indices;
+and ordinary pass stream are unchanged. `ruin_core_image_sources` supplies opaque keys and instance indices;
 Lumina resolves them into a backend-owned array of heap slots, defaulting other entries to the image atlas.
-The vertex wrapper passes the selector in the reserved flat `tail.z` varying; the shared `sprig_image(p, source)`
+The vertex wrapper passes the selector in the reserved flat `tail.z` varying; the shared `ruin_image(p, source)`
 accessor samples it with `NonUniformResourceIndex`. Distance-field glyphs still select the atlas.
 
-`Pass::texture_batches` and `sprig_core_pass_items_bindless` also merge unmasked layer composites into
-adjacent contiguous runs. `sprig_core_texture_sources` gives each external image's opaque key or composite's
+`Pass::texture_batches` and `ruin_core_pass_items_bindless` also merge unmasked layer composites into
+adjacent contiguous runs. `ruin_core_texture_sources` gives each external image's opaque key or composite's
 source pass. Lumina resolves the source pass to its target heap slot, including late backdrop passes. The
-same flat selector reaches `sprig_layer(p, source)` for LAYER, BLUR and HOST instances; MASKED keeps its per-draw
+same flat selector reaches `ruin_layer(p, source)` for LAYER, BLUR and HOST instances; MASKED keeps its per-draw
 layer and separate mask texture. No second selector buffer, larger instance record or extra pass is needed.
 The ordinary and image-only interfaces remain available. Target offsets and shared coverage math are unchanged.
 
@@ -513,8 +513,8 @@ AA controls, texture ownership or frame handoff. This work complements G21's rem
 ## Inspector and standards completion
 
 The development host's optional `inspector` feature exposes the existing reflector with **Ctrl+Shift+W**.
-The CLI enables it by default; `cargo build -p sprig-cli --no-default-features` omits it. Applications opt in with
-`sprig-ui` features `window,inspector`; omitting `inspector` removes the host overlay and its shortcut, and omitting
+The CLI enables it by default; `cargo build -p ruin-cli --no-default-features` omits it. Applications opt in with
+`ruin-ui` features `window,inspector`; omitting `inspector` removes the host overlay and its shortcut, and omitting
 `reflector` as well leaves out that library. Features are additive across a Cargo dependency graph, so a shipping
 workspace must not enable them through another dependency.
 
@@ -527,10 +527,10 @@ It docks down the right edge or floats as a window (dragged off by its title bar
 corner, kept within reach on screen), and its Close button asks the host to close it as the shortcut does.
 Code sites: the tree keeps, per node, where the app's code built it (a file, line, column and, from C, a
 function), interned once per place and nothing on pages that never set one. Rust's widgets and `ui!` record
-`#[track_caller]` locations (parts a widget builds in closures take the widget's); C passes `SPRIG_HERE`, and
+`#[track_caller]` locations (parts a widget builds in closures take the widget's); C passes `RUIN_HERE`, and
 widgets it doesn't place record none. The panel shows a widget's own site, a part's widget's, and the chain of
-containers around it. Clicking a site, or a markup file's location, asks the host to open it; Sprig's window runs
-`SPRIG_EDITOR` (VS Code by default), and other hosts take the request. A site set on an element already shown
+containers around it. Clicking a site, or a markup file's location, asks the host to open it; Ruin's window runs
+`RUIN_EDITOR` (VS Code by default), and other hosts take the request. A site set on an element already shown
 appears when the page next changes.
 The source view shows a file/fragment name, line, character column and bounded original start tag. Parsed nodes
 keep their source through insertion, cloning, moves and templates; runtime-created nodes have no markup source.
@@ -562,8 +562,8 @@ observer. Clock-only updates share the baseline; observed restyles replay ancest
 count, not source bytes. Shipping builds omit the capture registry and hooks. Variable/unit dependencies,
 inherited motion consumers and runtime mutation call sites remain open.
 See [inspector contracts and limits](inspector.md).
-Event inspection now uses independent bounded observers in `sprig-document`'s optional `event-trace` feature,
-enabled by `sprig-reflector` and also exposed as `sprig-ui/event-trace` for hosts with their own debugger.
+Event inspection now uses independent bounded observers in `ruin-document`'s optional `event-trace` feature,
+enabled by `ruin-reflector` and also exposed as `ruin-ui/event-trace` for hosts with their own debugger.
 The panel retains 128 input outcomes and animation/transition notifications, with frame,
 document-clock time, user and the target's selector at capture time. Text, animation/property names and selector labels
 are limited to 256 characters each; shortened entries and discarded older records are identified. Pause freezes
@@ -576,22 +576,22 @@ reflector omit the tracing feature and its state. This records input outcomes an
 raw platform input, script mutations, handler call stacks or event bubbling. Those remain debugger extensions.
 
 The C API now has an optional `inspector` Cargo feature. Hosts opt a document in with
-`sprig_document_enable_inspector`; user 1's Ctrl+Shift+W, Escape, picking and panel input are then routed by the
+`ruin_document_enable_inspector`; user 1's Ctrl+Shift+W, Escape, picking and panel input are then routed by the
 library. Other users retain their input and focus. The owner updates an independent overlay even when its own
-damage is `NONE`. `sprig_document_inspector` borrows that overlay for a separate core/backend; fetching it again
+damage is `NONE`. `ruin_document_inspector` borrows that overlay for a separate core/backend; fetching it again
 per frame avoids retaining a handle across closing or reopening. Overlay outcomes never masquerade as nodes
-of the inspected document. The Rust and C adapters share `InspectorPanel` in `sprig-reflector`.
+of the inspected document. The Rust and C adapters share `InspectorPanel` in `ruin-reflector`.
 
 Lumina now enables this in its development sample and renders the overlay with a separate instance of the same
 backend. It allocates nothing for the overlay while closed, retires its GPU resources on close, and its self-test
 opens, closes and reopens through the shortcut before checking the overlay against the CPU renderer. Set
-`SPRIG_INSPECTOR=0` when building the sample, and omit the C library's `inspector` feature, to exclude both the
+`RUIN_INSPECTOR=0` when building the sample, and omit the C library's `inspector` feature, to exclude both the
 sample adapter and reflector widgets. Capability stubs remain in the C ABI. CI checks the shipping dependency
 graph as well as the enabled tests. Godot also exposes Ctrl+Shift+W through its optional `inspector` feature,
 enabled by default in the sample. Its overlay uses a separate RenderingDevice surface or CPU texture, follows
 the view's zoom, and releases resources on close. Build that extension with `--no-default-features` to omit it.
-Sprig's window, `sprig record`, Godot, Unreal and the C adapter share gesture ownership, shortcut handling and
-picking in `sprig-reflector::InspectorInput` (a host that scrolls the page itself says how far with
+Ruin's window, `ruin record`, Godot, Unreal and the C adapter share gesture ownership, shortcut handling and
+picking in `ruin-reflector::InspectorInput` (a host that scrolls the page itself says how far with
 `set_page_offset`); the Godot runtime test checks both rendering paths and input conversion.
 Unreal draws the overlay through a separate render-target slot above the page in Slate, at the view's DPI scale.
 Ctrl+Shift+W works while the view has keyboard focus; Escape closes it, and closing or loading a new page
@@ -631,25 +631,25 @@ priority over advertising new syntax. This source review is not a complete seman
 | Piece | Source | How |
 |---|---|---|
 | Node tree, events, invalidation | slate-rs (ideas) | Re-implemented as a generational arena with dirty bits; slate-rs's `Reply` deferred effects and snapshot-then-route event handling carry over. Its `Rc<RefCell>` tree and compile-time `ui!` macro don't. |
-| Layout | [taffy](https://github.com/DioxusLabs/taffy) 0.16 (code) | Copied whole into `sprig-flow` (MIT, its notice kept): CSS block, flexbox and grid, tested against browsers, with its own layout cache. Sprig's own from there, cut to what Sprig lays out with, its lengths plain integers rather than tagged pointers, so it can be changed to pool its scratch and fit how Sprig caches. |
-| Threads | [rayon](https://github.com/rayon-rs/rayon) (dependency, feature `threads`) | The default `Jobs`: a batch's runs on rayon's global pool. Everything else about splitting work (how big a run is, which worker it gets, applying results in order) is Sprig's, so a host's own job system runs the same batches. |
-| Shaping and glyphs | Glyphux | HarfRust shaping, bidi and line breaking through `glyphux-gpu`; MSDF glyphs from its atlas on the GPU. Sprig adds what UI text needs on top: caret, selection, ellipsis, a shaping cache, atlas pinning, and a small-size path for crisp body text. Fonts are the built-in Inter and what the host adds; with system fonts on, also the installed fonts, found by a scan of the platform's font directories that reads only each file's name, OS/2 and fvar tables, once per process, and loaded when a page first names them. A paragraph with a glyph its fonts lack is laid again with the fallback fonts: the host's (`Document::add_fallback_font`, at the text's weight where the font has a `wght` axis), then with system fonts on the platform's. The CLI and the playground give every page Noto Sans Arabic and Noto Sans Hebrew, which the web build fetches the first time a page has text in those scripts. |
-| Analytic antialiasing | Sprig's own | Trapezoid-CDF pixel coverage, a Jacobian clamp and rounded-rect, border and dash evaluators in a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. |
-| CPU reference renderer | Sprig's own | A CPU rasterizer for the display list; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
-| Animated vector content | Sprig's Lottie implementation and vector/effect primitives; external code evaluated individually | Lottie emits native drawing commands. The earlier Speedline integration proposal is superseded by [Unified content and rendering direction](#unified-content-and-rendering-direction); Speedline is not a dependency, and `scene` remains unimplemented. |
+| Layout | [taffy](https://github.com/DioxusLabs/taffy) 0.16 (code) | Copied whole into `ruin-flow` (MIT, its notice kept): CSS block, flexbox and grid, tested against browsers, with its own layout cache. Ruin's own from there, cut to what Ruin lays out with, its lengths plain integers rather than tagged pointers, so it can be changed to pool its scratch and fit how Ruin caches. |
+| Threads | [rayon](https://github.com/rayon-rs/rayon) (dependency, feature `threads`) | The default `Jobs`: a batch's runs on rayon's global pool. Everything else about splitting work (how big a run is, which worker it gets, applying results in order) is Ruin's, so a host's own job system runs the same batches. |
+| Shaping and glyphs | Glyphux | HarfRust shaping, bidi and line breaking through `glyphux-gpu`; MSDF glyphs from its atlas on the GPU. Ruin adds what UI text needs on top: caret, selection, ellipsis, a shaping cache, atlas pinning, and a small-size path for crisp body text. Fonts are the built-in Inter and what the host adds; with system fonts on, also the installed fonts, found by a scan of the platform's font directories that reads only each file's name, OS/2 and fvar tables, once per process, and loaded when a page first names them. A paragraph with a glyph its fonts lack is laid again with the fallback fonts: the host's (`Document::add_fallback_font`, at the text's weight where the font has a `wght` axis), then with system fonts on the platform's. The CLI and the playground give every page Noto Sans Arabic and Noto Sans Hebrew, which the web build fetches the first time a page has text in those scripts. |
+| Analytic antialiasing | Ruin's own | Trapezoid-CDF pixel coverage, a Jacobian clamp and rounded-rect, border and dash evaluators in a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. |
+| CPU reference renderer | Ruin's own | A CPU rasterizer for the display list; GPU output is image-compared against it, and agents get deterministic PNGs from it. |
+| Animated vector content | Ruin's Lottie implementation and vector/effect primitives; external code evaluated individually | Lottie emits native drawing commands. The earlier Speedline integration proposal is superseded by [Unified content and rendering direction](#unified-content-and-rendering-direction); Speedline is not a dependency, and `scene` remains unimplemented. |
 
 ## The subset
 
-The tables below summarize support; they are not an exhaustive CSS inventory. `sprig spec` prints the current
+The tables below summarize support; they are not an exhaustive CSS inventory. `ruin spec` prints the current
 property and element registries, accepted values and diagnostics. The compatibility report also lists missing
-standard features, Sprig additions and differences. Keep these sources together when support changes.
+standard features, Ruin additions and differences. Keep these sources together when support changes.
 
 ### Markup
 
 The parser accepts HTML-shaped elements, attributes, text and comments. Prefer explicit closing tags and
 quoted attributes. It reports malformed input, but also performs limited recovery, including optional end tags;
 it is neither a strict XML parser nor the full browser HTML parser. The
-[element registry](../crates/sprig-dom/src/markup.rs) is the complete list.
+[element registry](../crates/ruin-dom/src/markup.rs) is the complete list.
 
 | Elements | Current behavior |
 |---|---|
@@ -761,12 +761,12 @@ the Level 4/RFC expectations. [The language example](../examples/language-styles
 
 ### Compatibility reporting
 
-The [online CSS inventory](https://azazel-labs.github.io/Sprig/conform/#compatibility) joins
-Sprig's property registry to a pinned W3C Webref inventory, so missing properties remain visible.
+The [online CSS inventory](https://azazel-labs.github.io/Ruin/conform/#compatibility) joins
+Ruin's property registry to a pinned W3C Webref inventory, so missing properties remain visible.
 It also lists selectors, at-rules, functions, descriptors and value grammars, with separate additions
 and behavior differences. See [the inventory maintenance guide](../conform/compatibility/README.md).
 Its layout fixture percentage is not a percentage of CSS implemented. A recognized property still
-has only the accepted value subset shown by `sprig spec`.
+has only the accepted value subset shown by `ruin spec`.
 
 ### Properties
 
@@ -777,9 +777,9 @@ has only the accepted value subset shown by `sprig spec`.
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Grid | `grid-template-columns`, `grid-template-rows` (with `[line names]`), `grid-template-areas`, `grid-template`, `grid-auto-columns`, `grid-auto-rows`, `grid-area`, `grid-column`, `grid-row` (by number, name or span), `grid-auto-flow` |
 | Paint | `background` / `background-image` (any number of layers) / `background-color`, `background-size` (lengths, `auto`, `cover`, `contain`), `background-position` (one to four values, including edge offsets), `background-repeat` (`repeat`, `no-repeat`, `round`, `space`, `repeat-x`, `repeat-y`), `linear-gradient()`, `radial-gradient()` (`circle`/`ellipse`, an extent keyword or explicit radii: one length for a circle, two lengths or percentages for an ellipse), `repeating-linear-gradient()`, `repeating-radial-gradient()`, `conic-gradient()` (`from`, `at`, stops at angles or percentages), `repeating-conic-gradient()`, `url()` images (loaded as an `img`'s `src` is; `image-rendering` applies), `border`, `border-width`/`-color`/`-style` (`solid`, `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset`, `outset`) per side, `border-radius` per corner, `box-shadow` (outer and inset), `outline`, `outline-width`/`-style`/`-color`/`-offset`, `opacity`, `isolation` (`auto`, `isolate`; see Opacity), `mix-blend-mode` (all sixteen modes; see Blend modes), `filter` (`blur()`, `brightness()`, `contrast()`, `drop-shadow()`, `grayscale()`, `hue-rotate()`, `invert()`, `opacity()`, `saturate()`, `sepia()`; see Filters), `color`, `clip-path` (`url()`, `inset()`, `circle()`, `ellipse()`, `polygon()`, `path()`) |
-| Text | `font` (style, small caps, weight, size, line height and family; resets feature settings, kerning and variants), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Sprig's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms` only) longhands, `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `unicode-range`, `font-display`); `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
+| Text | `font` (style, small caps, weight, size, line height and family; resets feature settings, kerning and variants), `font-family`, `font-size`, `font-weight`, `font-style`, `line-height`, `text-align` (with `-webkit-left`, `-webkit-right`, `-webkit-center`), `direction` (`ltr`, `rtl`, and the `dir` attribute; sets the containing block's paragraph base as well as box order and start/end alignment), `letter-spacing`, `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`, `pre-line`, `break-spaces`), `overflow-wrap` (and `word-wrap`: `normal`, `break-word`, `anywhere`), `word-break` (`normal`, `break-all`, `break-word`; `keep-all` reads as `normal`), `text-overflow: ellipsis`, `line-clamp` (and `-webkit-line-clamp`: `none` or a number of lines), `text-fit` (`none`, `grow`, `shrink`; `consistent`, `per-line`, `per-line-all`, or Ruin's `box`; a percentage limit), `text-transform` (`none`, `uppercase`, `lowercase`, `capitalize`), `font-feature-settings` (four printable ASCII characters per tag, optional on/off or integer value; overrides variants), `font-kerning` (`auto`, `normal`, `none`), `font-variant` and its `-ligatures`, `-caps`, `-position`, `-east-asian`, `-alternates` (`historical-forms` only) longhands, `font-variant-numeric` (`normal`, `lining-nums`, `oldstyle-nums`, `proportional-nums`, `tabular-nums`, `diagonal-fractions`, `stacked-fractions`, `ordinal`, `slashed-zero`: OpenType features the font may lack), `-webkit-text-fill-color`, `-webkit-text-stroke` (`-width`, `-color`), `vertical-align`, `text-decoration` (`-line`, `-color`, `-thickness`, `-style`: `solid`, `double`, `dotted`, `dashed`, `wavy`), `text-shadow`, `ruby-position` (`over`, `under`, `alternate`), `ruby-align` (`start`, `center`, `space-between`, `space-around`), `ruby-merge` (`separate`, `merge`, `auto`), `@font-face` (`font-family`, `src` with TrueType, OpenType and WOFF2 files, `font-weight`, `font-style`, `unicode-range`, `font-display`); `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`, `sideways-lr`), `text-orientation` (`mixed`, `upright`, `sideways`) and `text-combine-upright` (`none`, `all`) |
 | Motion | `transform` (2D: `translate`, `scale`, `rotate`, `skew`, `matrix`, with their X and Y forms), the `translate`, `rotate` and `scale` properties (applied in that order before `transform`), `transform-origin`, `transition` (`-property`, `-duration`, `-delay`, `-timing-function`, `-behavior`) on `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `box-shadow`, `border-radius`, `filter` and `text-shadow`, and custom properties registered with `@property`, which move whatever reads them (gradient stops included) by restyling; gradient stops themselves remain planned (see Animation) |
-| Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `image-orientation`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Sprig `effect` registry with typed inputs |
+| Art and effects | `border-image` nine-slice, `image-tint`, `image-rendering`, `image-orientation`, `mask-image`, `mask-type`, `backdrop-filter`, SVG fill/stroke properties, and the Ruin `effect` registry with typed inputs |
 | Generated content and navigation | `content` on `::before`/`::after` (strings, `attr()`, the four quotation tokens, `counter()` and `counters()`), `counter-reset`, `counter-increment`, `counter-set`, inherited `quotes` (`auto`, `none`, string pairs), `nav-up`, `nav-right`, `nav-down`, `nav-left` (local directional focus routes) |
 | Misc | `cursor`, `pointer-events`, `touch-action` (`auto`, `none`, `pan-x`, `pan-y`, `pinch-zoom`, `manipulation`), `user-select` (`auto`, `none`, `text`), `visibility` |
 
@@ -797,14 +797,14 @@ falls back to inheritance or the initial value. Rollback happens after shorthand
 substitution, before computed values, so lower-origin em lengths use the element's final font size. The same
 rules apply to generated content and keyframes (animations belong to the author origin for rollback).
 Inherited custom-property references resolve on their parent, so changing a dependency on a child cannot
-change an inherited token's meaning. Sprig has author, user and user-agent origins. Normal declarations prefer author over user
+change an inherited token's meaning. Ruin has author, user and user-agent origins. Normal declarations prefer author over user
 and user-agent rules; `!important` reverses that order. Inline styles win within the author origin at the same
 priority. Shorthands expand before priority is applied, so an important border side or corner does not protect
 the others. Custom-property importance selects its token value; it is neither inherited nor transferred into a
 property consuming `var()`. Invalid substituted values compute to `unset`, rather than exposing a losing rule.
 
 Hosts add preference/accessibility sheets through `Document::set_stylesheet_with_origin` or
-`sprig_document_set_stylesheet_origin` (`SPRIG_ORIGIN_USER`); the existing setters add author sheets. Replacing
+`ruin_document_set_stylesheet_origin` (`RUIN_ORIGIN_USER`); the existing setters add author sheets. Replacing
 a named sheet can change its origin. Important declarations outrank keyframes, while transitions still run
 between important computed values. `!important` inside keyframes is invalid and reported. A named animation
 keeps its clock, pause state and events even when every property is overridden, without keeping dummy paint
@@ -813,7 +813,7 @@ These rules follow [CSS Cascade](https://www.w3.org/TR/css-cascade-5/#importance
 [CSS Animations](https://www.w3.org/TR/css-animations-1/#animations).
 
 The standard [`all` shorthand](https://www.w3.org/TR/css-cascade-5/#all-shorthand) accepts `initial`, `inherit`,
-`unset`, `revert` and `revert-layer`. It resets supported longhands, including Sprig additions, while preserving `direction`
+`unset`, `revert` and `revert-layer`. It resets supported longhands, including Ruin additions, while preserving `direction`
 and custom properties (`unicode-bidi`, also excepted by CSS, is not implemented). Its longhand set is derived
 once from the property registry, deduplicating aliases and overlapping shorthands. Priority, origin rollback
 and later declarations apply per longhand. `all: initial` also removes user-agent defaults such as a div's
@@ -899,7 +899,7 @@ with the same samples, so live and fresh frames match at any clock time.
 `Document::open` and `Document::load_fonts(dir)` from the page's directory, `load_fonts_with` through a closure,
 or `wanted_fonts` and `load_font` in the host's own time (the browser component asks for them as `Font`
 requests). Each rule's `src` is tried in order, a file that can't be read or isn't a font leaving the next, and
-`format()` and `tech()` hints pass over files Sprig doesn't read without asking for them. A rule none of whose
+`format()` and `tech()` hints pass over files Ruin doesn't read without asking for them. A rule none of whose
 files loads is a `missing-font` error. TrueType and OpenType files are read as they are; WOFF2 files are
 decompressed (Brotli) and their `glyf`, `loca` and `hmtx` transforms rebuilt into the TrueType font they were
 made from; WOFF 1 is reported, not read. Until its file loads, a face's text is drawn in the next font of its
@@ -907,7 +907,7 @@ made from; WOFF 1 is reported, not read. Until its file loads, a face's text is 
 drawn across the range as far as its `wght` axis goes, a static one at its first weight, and `auto` takes the
 font's own. A family's faces with `unicode-range`s form one font, newest first, each drawing only its
 characters, then the built-in and the fallbacks: so a family split into script subsets, as font services serve
-them, draws whole. Descriptors Sprig doesn't take yet (`font-stretch`, `font-feature-settings`,
+them, draws whole. Descriptors Ruin doesn't take yet (`font-stretch`, `font-feature-settings`,
 `font-variation-settings`, `size-adjust`, the metric overrides) are warnings.
 
 **Media queries.** `@media` implements screen/all media types, viewport `width`, `height`, `aspect-ratio`
@@ -925,7 +925,7 @@ Dimensions use CSS pixels from the host's viewport, including fractional breakpo
 change the queried height: queries use the supplied viewport, never resulting content height. Nor does it
 change the initial containing block: the root's percentage heights and positioned boxes resolve against the
 supplied height, as in a browser's window, and only the page's own size grows to fit its content. Font-relative
-values use Sprig's initial 16px font and normal line height, independent of author/root styles. Other length
+values use Ruin's initial 16px font and normal line height, independent of author/root styles. Other length
 units and math use the existing length resolver, with its documented font-metric and viewport-unit limits.
 
 The retained rule index stores effective results of whole sheets and nested groups. An unchanged media environment
@@ -941,7 +941,7 @@ Missing or empty attributes match all media. Linked resources load even when ina
 resource reads. Each occurrence keeps its owner and tree order, including repeated links to the same source;
 `set_stylesheet` reloads every occurrence under that name while preserving their individual conditions.
 Moving or removing an owner reorders or removes its sheet; ordinary element moves do not rebuild sheet order.
-Changing/removing `media` through `Document::set_attr` or `sprig_document_set_attr` takes effect at the next
+Changing/removing `media` through `Document::set_attr` or `ruin_document_set_attr` takes effect at the next
 update and starts transitions normally. Lower-level condition edits call `RuleIndex::invalidate_media` before
 `update_media`. Invalid queries are diagnosed; runtime values use their own diagnostic source.
 This follows the [HTML stylesheet media model](https://html.spec.whatwg.org/multipage/semantics.html#attr-style-media).
@@ -960,16 +960,16 @@ globally. CSS chooses the response, for example `@media (prefers-reduced-motion:
 `window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them.
 
 ```rust
-doc.set_media_preferences(sprig::MediaPreferences {
-    color_scheme: sprig::ColorScheme::Dark,
+doc.set_media_preferences(ruin::MediaPreferences {
+    color_scheme: ruin::ColorScheme::Dark,
     reduced_motion: true,
 });
 ```
 
 ```c
-SprigMediaPreferences preferences = { SPRIG_COLOR_SCHEME_DARK, true };
-sprig_document_set_media_preferences(doc, preferences);
-preferences = sprig_document_media_preferences(doc);
+RuinMediaPreferences preferences = { RUIN_COLOR_SCHEME_DARK, true };
+ruin_document_set_media_preferences(doc, preferences);
+preferences = ruin_document_media_preferences(doc);
 ```
 
 C rejects unknown color-scheme constants without partially changing preferences. These APIs were added without
@@ -977,13 +977,13 @@ changing ABI version 5; the current render contract is ABI 12. Low-level query/i
 an environment or a viewport tuple using
 default preferences, no pointing devices and 1dppx resolution. The viewport used for media evaluation must match the cascade viewport.
 
-**Input capabilities.** `Document::set_media_input(MediaInput)` and `sprig_document_set_media_input`
+**Input capabilities.** `Document::set_media_input(MediaInput)` and `ruin_document_set_media_input`
 supply the primary `PointerAccuracy` (`None`, `Coarse`, `Fine`), its `hover` capability and the aggregate
 `any_coarse`, `any_fine`, `any_hover` flags. Defaults report no pointing devices. The primary device can
 be touch or keyboard while a secondary mouse remains available. Both aggregate pointer accuracies can
 match simultaneously; `any-pointer:none` matches only when neither does. `any-hover:none` means no device
 can hover. These discrete queries reject range/min/max syntax. Actual pointer events and `:hover` state
-remain independent. Hosts choose capabilities, including accessibility overrides; Sprig does not infer
+remain independent. Hosts choose capabilities, including accessibility overrides; Ruin does not infer
 them from the last event. `window::Options::media_input` optionally supplies initial capabilities.
 See [Media Queries 4 interaction features](https://www.w3.org/TR/mediaqueries-4/#mf-interaction).
 
@@ -996,12 +996,12 @@ by [Media Queries 4](https://www.w3.org/TR/mediaqueries-4/#resolution). Absolute
 `clamp` fold at parse time with typed number/resolution arithmetic, bounded to 32 nested levels and f32
 precision. Other dimension types and math functions are diagnosed. Numeric infinity is clamped to the
 representable range; the `infinite` keyword is distinct. NaN math becomes zero at the calculation boundary.
-The Chrome version checked rejects negative resolution syntax and `infinite`; Sprig follows the standard
+The Chrome version checked rejects negative resolution syntax and `infinite`; Ruin follows the standard
 here. These differences are recorded separately from browser-matching checks.
 
-C updates automatically use their validated scale for resolution. `sprig_document_set_media_resolution`
+C updates automatically use their validated scale for resolution. `ruin_document_set_media_resolution`
 overrides it: positive finite dppx or positive infinity are accepted; zero restores automatic scale, and
-invalid values leave state unchanged. `sprig_document_media_resolution` reads the current effective value.
+invalid values leave state unchanged. `ruin_document_media_resolution` reads the current effective value.
 This changes media queries only, not layout or rendering scale. The window host similarly uses its scale
 unless `Options::media_resolution` overrides it; the web playground uses requested device scale, before
 any canvas quality cap. Physical screen DPI remains a separate measurement. Input capabilities and
@@ -1056,10 +1056,10 @@ Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5e
 Container units are of the nearest query container's content box on their axis, from the last layout (see
 Container queries), and of the viewport on an axis with none, as in CSS. Logical viewport and container axes map
 to width/height: accepting their names does not implement multiple viewport sizes or writing-mode-aware axes. See
-[the length parser](../crates/sprig-style/src/values.rs).
+[the length parser](../crates/ruin-style/src/values.rs).
 
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
-that aren't percentages resolve when the style is converted for layout. One with a percentage goes to sprig-flow as a
+that aren't percentages resolve when the style is converted for layout. One with a percentage goes to ruin-flow as a
 handle: a linear one (pixels plus a fraction of the basis, which is most) carries both numbers in the handle, so
 resolving it is a multiply-add; any other names an entry in a per-element list that layout keeps beside the tree.
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
@@ -1078,8 +1078,8 @@ is deliberately unsupported. The milestones below distinguish planned features f
   property that most elements leave at its initial value goes in an `Option<Arc<..>>` group of rare ones (as
   `border_image` does), where it costs a pointer; a test holds the struct's size to a bound raised only on
   purpose, and the bench's restyle scenes time the cascade on CI.
-- **Layout is incremental.** The sprig-flow tree lives between frames: an element whose style changes its geometry gets
-  its new sprig-flow style, and only what it reaches is measured again. Text is shaped once and kept, keyed by its text,
+- **Layout is incremental.** The ruin-flow tree lives between frames: an element whose style changes its geometry gets
+  its new ruin-flow style, and only what it reaches is measured again. Text is shaped once and kept, keyed by its text,
   runs and line height but not its width: it's reused at any width it fits in unbroken, aligned any way.
 - **A block that only stretches resizes without layout.** When everything in a block stretches across it (auto
   width, fixed margins and padding, text that no longer wraps) or is a leaf as wide as its content with room to
@@ -1087,16 +1087,16 @@ is deliberately unsupported. The milestones below distinguish planned features f
   laid out from that: the boxes in it stay where they are and widen or narrow with it. A resize of a page of cards
   then lays out the grid, not every card.
 - **A box of only text is one layout node.** A block holding just inline content, and a flex row whose one item
-  would be its text (a button's label, a centered caption), are laid out as their text: sprig-flow measures it inside
+  would be its text (a button's label, a centered caption), are laid out as their text: ruin-flow measures it inside
   the box, and the text is placed where block or flex layout would put it. Labels are most of a UI's boxes.
-- **A grid of like columns skips sprig-flow's grid layout.** Most grids are a run of equal columns (`repeat(4, 1fr)`,
-  `repeat(6, 40px)`) filled row by row with items that take their place and size from it. Sprig lays those out
-  itself: a column share, one height per row, each item at its cell. It works the numbers out in sprig-flow's order and
-  hands any other shape to sprig-flow (spans, margins, set row sizes, centering, an item too wide for its share, rows
+- **A grid of like columns skips ruin-flow's grid layout.** Most grids are a run of equal columns (`repeat(4, 1fr)`,
+  `repeat(6, 40px)`) filled row by row with items that take their place and size from it. Ruin lays those out
+  itself: a column share, one height per row, each item at its cell. It works the numbers out in ruin-flow's order and
+  hands any other shape to ruin-flow (spans, margins, set row sizes, centering, an item too wide for its share, rows
   that a min- and a max-content height would size apart). A test lays grids out both ways and expects the same
   boxes to the bit.
 - **Intrinsic sizes ask for no more than they need.** A width asked for alone (a grid's fr columns, a flex row's
-  minimums) is a text's widest word, not a paragraph wrapped there for a height nobody reads; sprig-flow's cache keys
+  minimums) is a text's widest word, not a paragraph wrapped there for a height nobody reads; ruin-flow's cache keys
   don't tell such questions from whole ones, so they're answered outside it. Block layout reads no available
   height, so a block's questions that differ only there share one cache entry.
 - **Reuse memory within retained capacity.** Growth, first use and rebuilds can allocate. Shaping entries, leaf contents, layout results and computed styles that a
@@ -1126,32 +1126,32 @@ is deliberately unsupported. The milestones below distinguish planned features f
 
 ## The GPU scene
 
-Sprig keeps a retained scene on both CPU and GPU. The render core builds and patches it on the CPU; shaders
+Ruin keeps a retained scene on both CPU and GPU. The render core builds and patches it on the CPU; shaders
 sample its records and supported animation tracks when drawing. This is a retained instanced renderer, not a
 GPU compute layout/culling pipeline.
 
-**Core and backends.** Everything but the GPU calls is in `sprig-render`, which knows no GPU API: it builds and
+**Core and backends.** Everything but the GPU calls is in `ruin-render`, which knows no GPU API: it builds and
 patches the records, packs the atlas (its coverage waits in memory, as rectangles), plans the passes and their
 textures, and lists every write as a byte range of its own copy of a buffer, with the room each buffer needs. A
 backend owns GPU buffers, textures and paint/effect pipelines: it grows what the core says to, copies the writes, and
-replays the passes. `sprig-wgpu` implements this contract; Lumina uses its own bindings and translated shader
+replays the passes. `ruin-wgpu` implements this contract; Lumina uses its own bindings and translated shader
 math. Other engines must supply a backend. A write names a range in the core's retained CPU data; consume or
 copy it before a later mutation invalidates the borrowed data. See [engines.md](engines.md).
 
 **Drawing less of each item.** The paint shader is one big fragment shader, and its size costs every fragment:
 on an Intel Arc iGPU, a fill drawn by it takes about twice what a shader of only fills takes, though the work
-done is the same. So `sprig-wgpu` draws long runs of plain items (fills, one-color glyphs and gradients sampled once
+done is the same. So `ruin-wgpu` draws long runs of plain items (fills, one-color glyphs and gradients sampled once
 a pixel, which is all but repeating linear ones and those with gaps between their tiles; untransformed, in no clip
 the shader tests: `RenderCore::runs`) with a second pipeline whose fragment shader is only that,
-`sprig_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
+`ruin_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
 small runs between other items stay with the page's shader (switching for every run cost more than it saved on a
 table page). A software rasterizer (llvmpipe, Direct3D's WARP) is the other way round: it runs every branch of the
-page's shader for every fragment and switches pipelines for next to nothing, so on a CPU adapter `sprig-wgpu` sets
+page's shader for every fragment and switches pipelines for next to nothing, so on a CPU adapter `ruin-wgpu` sets
 the threshold to 0 (`RenderCore::set_plain_run`) and every plain run takes the small shader. A plain run draws each
-item's four corners, not the ring of ten vertices that goes round a border's or a shadow's hollow. The page's shader (`sprig_page_fragment`) has no code that covers paths from their edges either:
+item's four corners, not the ring of ten vertices that goes round a border's or a shadow's hollow. The page's shader (`ruin_page_fragment`) has no code that covers paths from their edges either:
 those loops took registers that slowed every fragment of a page by about a third, paths or not. Paths covered
-from their edges draw with a shader of their own (`sprig_path_fragment`), items in a clip path with a part
-covered from its edges with the whole one (`sprig_fragment`), and a filter's passes with theirs;
+from their edges draw with a shader of their own (`ruin_path_fragment`), items in a clip path with a part
+covered from its edges with the whole one (`ruin_fragment`), and a filter's passes with theirs;
 `RenderCore::runs` says which (`Shading`). Instance ranges are drawn with ten vertices from vertex 4, a ring around a border's inside, around
 the box an outer shadow is cut out around, or around the middle of an inset shadow's hole, so those insides aren't
 shaded at all. An inset shadow draws nothing where less than a 512th of it is left, on the GPU and the CPU alike
@@ -1159,7 +1159,7 @@ shaded at all. An inset shadow draws nothing where less than a 512th of it is le
 always left, so that middle is its ring's hollow. A hollow is the inside clear of its rounded corners across or
 down, or in from every side to where each corner's curve is at 45 degrees, whichever is biggest: a round dial's
 shadow then skips the square inside its circle, where the band between its corners would be empty. On an Intel
-Arc, that took the HUD example from 3.09 to 2.97 times `sprig capture --gpu-time`'s fixed reference.
+Arc, that took the HUD example from 3.09 to 2.97 times `ruin capture --gpu-time`'s fixed reference.
 
 **What's resident:** instance records (one per fill, border, shadow or individual glyph, each compact and fixed-size),
 transforms (one per node that has or animates a transform, with its parent's index), clips, animation tracks,
@@ -1192,7 +1192,7 @@ its record and composing those inside it again, as a changed 2D transform does.
 **3D scenes are sorted when the list is built.** A box with `transform-style: preserve-3d` that nothing flattens
 (`ComputedStyle::preserves_3d`: overflow other than visible, `contain: paint`, opacity below 1, `filter`,
 `backdrop-filter`, `clip-path`, `mask`, `isolation: isolate` or an effect draw it flat) starts a scene
-(`sprig_paint::scene`): its boxes are planes, each through its own matrix after those of the planes holding it,
+(`ruin_paint::scene`): its boxes are planes, each through its own matrix after those of the planes holding it,
 and a plane that preserves 3D itself carries the scene on. The builder sorts the planes back to front with a BSP
 tree in f64, in the projected space after each plane's perspective (the viewer looks down z from +∞): what of
 each plane is behind the eye (w at or below the near limit) is cut away first, planes seen edge on or turned away
@@ -1231,7 +1231,7 @@ scene (its children would go in among a plane's copies) still build the list aga
 testing takes the scene the index keeps and tries its pieces from the front.
 
 **3D views are paths on the page.** `Document::set_camera` makes an element's content box a 3D view
-(`Media::views`, a `sprig_paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
+(`Media::views`, a `ruin_paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
 what it draws, repainting the box only when the shapes changed. Painting the box projects each shape on the CPU
 into a page-space `Cmd::Path` (identity transform) inside a clip of the content box, so the renderers draw it with
 the path machinery they already share and need no 3D of their own. Those paths are marked live (`Path::live`): they
@@ -1246,7 +1246,7 @@ box by more than it reaches (twice its width, for miters), and a piece of a curv
 fitted at all. So a ring or floor that runs under the camera, tens of thousands of pixels across if drawn whole,
 makes a path the size of the box, under the 2048 px path-mask cap. `Px` lengths are taken as they are, `World`
 lengths at the shape's middle's depth. Picking projects the same paths and tests them in order from the last. A view
-can show a scene (`sprig_paint::view3d::scene::Scene`, kept per view in `Document::scenes`): nodes in an arena with
+can show a scene (`ruin_paint::view3d::scene::Scene`, kept per view in `Document::scenes`): nodes in an arena with
 generation-checked handles, each a group or a shape in its own space, its values resolved through overrides,
 tracks, its own, style rules and its material, then its parent. It's recorded into the view's shapes (each picked
 as its node, with a high bit set) before the first pass of an update when it changed, and again after the restyle
@@ -1275,7 +1275,7 @@ disagree the edge is found by bisection to 1/65536 of the span. The parts out of
 with the stroke's alpha times its `hidden` share, so splitting adds paths only where something hides. Outlines of
 spheres, capsules, blocks and text aren't split; a solid drawn later than a line simply covers it. Opaque filled spheres,
 capsules and blocks are drawn with depth (docs/depth3d.md): together they're one image at the first one's place, two by
-two samples a pixel, drawn by rays on the CPU and by a depth-tested pass in `sprig-wgpu`, so crossing solids meet
+two samples a pixel, drawn by rays on the CPU and by a depth-tested pass in `ruin-wgpu`, so crossing solids meet
 correctly in any order; translucent ones stay gradients in recorded order. The image covers only the part of the
 view the solids can (the box round their corners as the eye sees them, grown to whole 32 pixel steps from the
 view's corner, so it keeps its size while they move a little): a molecule in a big view shades its atoms' box,
@@ -1285,15 +1285,15 @@ not the view's.
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
 The stroke follows the outline the glyph's contours make together: a variable font keeps strokes as
 contours that overlap (an R's leg over its bowl, an A's bar across its sides), and their edges inside the
-glyph aren't outlined (`sprig_text::merged_outline`). Small outlines use cached coverage masks. Large or
+glyph aren't outlined (`ruin_text::merged_outline`). Small outlines use cached coverage masks. Large or
 scaled outlines use a distance field of their own: the merged outline's multi-channel field, read as
 half the width less the distance from the outline, with a range that reaches past the stroke, so its
-corners stay mitered (`sprig_text::stroke_field`). Mask keys include width in pixels; field keys include width divided by font size, so equivalent
+corners stay mitered (`ruin_text::stroke_field`). Mask keys include width in pixels; field keys include width divided by font size, so equivalent
 scaled outlines reuse the field. CPU and GPU renderers share these shapes and retain the existing mask
 and MSDF sampling shader. CSS `-webkit-text-stroke*` uses this path for ordinary HTML text, generated text,
 controls and ellipses. SVG text continues to use its separate SVG `stroke` properties.
 
-**Current division of work.** [RenderCore](../crates/sprig-render/src/render_core.rs) retains CPU copies of
+**Current division of work.** [RenderCore](../crates/ruin-render/src/render_core.rs) retains CPU copies of
 instances, colors, cold records, clips, transforms, stops, globals and tracks. It builds/patches records, culls
 eligible offscreen content, plans layers and passes, prepares atlas uploads, and evaluates/composes transforms
 and animation parameters that the shaders do not handle. The backend uploads requested ranges and submits draws.
@@ -1309,18 +1309,18 @@ would need measurements and correctness work; there is no guarantee they preserv
 current renderer. Ordered translucent UI cannot use a nearest-surface visibility result in place of compositing.
 
 **Custom effects and AA.** Rust hosts register `Effect` implementations through `Document::register_effect`.
-C/C++ hosts use `sprig_document_register_effect`, with typed number, length and color parameters, reach/paint callbacks
+C/C++ hosts use `ruin_document_register_effect`, with typed number, length and color parameters, reach/paint callbacks
 and an optional destruction callback. CSS selects the effect and supplies inputs; typed host overrides use
-`set_effect_input` / `sprig_document_set_effect_input`. Effects emit Sprig shapes through `Fx` / `sprig_fx_*`,
+`set_effect_input` / `ruin_document_set_effect_input`. Effects emit Ruin shapes through `Fx` / `ruin_fx_*`,
 so their drawing participates in CPU rendering and the backend's effect passes. A backend must implement those
 passes; skipping them is not a supported fallback. Callback concurrency, borrowing and lifetime requirements
-are documented in [the C effect API](../crates/sprig-capi/src/effects.rs).
+are documented in [the C effect API](../crates/ruin-capi/src/effects.rs).
 Unreal now implements the effect pipeline too: Rust callbacks emit shape records on the owner thread and its
 render graph draws those copied records with the generated shared shader. The sample registers a custom orbit
 effect with typed color, radius and count inputs. [Its README](../examples/unreal/README.md#custom-effects)
 describes registration and native parity coverage; this does not add arbitrary Unreal material callbacks.
 
-Effect primitives use Sprig's analytic antialiasing. Host drawing owns its own AA: the
+Effect primitives use Ruin's analytic antialiasing. Host drawing owns its own AA: the
 [Lumina sample](../examples/lumina/README.md) provides hard-edge and analytic triangle modes, with a 0.5–2 target
 pixel coverage width, for both its background triangle and canvas. That switch affects the host triangle;
 it does not disable or change the UI shader's coverage.
@@ -1329,15 +1329,15 @@ A polyline's segments are an instance each, cut where they join at the bisector 
 from its own signed distance. A segment's quad reaches as far as its widest half-width, glow and feather, and at a
 joined end only to that bisector, a pixel past it: neighbors' quads then barely overlap, where they once covered
 twice their width past each end. On an Intel Arc, the effects example's lightning went from 3.51 to 2.40 times
-`sprig capture --gpu-time`'s fixed reference.
+`ruin capture --gpu-time`'s fixed reference.
 
-**Drawing with the host.** A game or app draws its own content in a `canvas` element's box, between Sprig's
+**Drawing with the host.** A game or app draws its own content in a `canvas` element's box, between Ruin's
 drawing: UI, then a forward-rendered model, then more UI over it. The canvas paints a `Host` command at its content
 box, in paint order with everything else, and the GPU renderer's `render_with` stops there and hands the host the
 command encoder, the target, the content box (its viewport) and a scissor; the host records its own passes, with
-its own pipelines and depth buffer, and Sprig draws the rest of the page on top. A rectangular canvas is drawn
+its own pipelines and depth buffer, and Ruin draws the rest of the page on top. A rectangular canvas is drawn
 straight into the target it is in, with a render pass break but no intermediate canvas texture. A
-rounded canvas, or one in a rounded clip, gets a texture of its own, which Sprig composites with the canvas's
+rounded canvas, or one in a rounded clip, gets a texture of its own, which Ruin composites with the canvas's
 corners and clips at full antialiasing, as it does an opacity layer; so does one inside an element's `opacity`,
 whose composite is faded, and in an isolated opacity layer the host draws into the layer's texture, so the layer's
 opacity applies to it too. Every texture the host sees has the renderer's format.
@@ -1345,7 +1345,7 @@ The CPU reference asks the host for an image of each canvas's pixels and draws i
 is image-compared too.
 
 **Opacity fades what's drawn; a layer is opt-in.** CSS opacity has group-compositing semantics for an element
-and its contents; browsers may optimize how they implement that grouping. Sprig defaults to `PushOpacity`,
+and its contents; browsers may optimize how they implement that grouping. Ruin defaults to `PushOpacity`,
 which multiplies the alpha of each draw inside it (nested ones multiply), avoiding a target for each fade.
 Overlapping children show through one another: two children at full alpha, under an
 `opacity: 0.5`, draw their overlap darker than a browser would. An element whose contents must fade as one (a
@@ -1374,7 +1374,7 @@ elements are, recorded in the paint index (`TextRun::Fade`) so a patch rewrites 
 on the element tie to each. Boxes it holds (an inline-block, an image) fold the fading ancestors' opacity into
 their own layer command; an animated one ties its track there, scaled by any other opacity folded in. What an
 inline element can't use (transforms, sizes, filters, clip paths, masks, isolation, relative insets) is a
-`sprig check` warning at its declaration.
+`ruin check` warning at its declaration.
 
 **Clips that can't cut are skipped.** The vertex shader already cuts every quad to its clip's bounds, rounded out
 to whole pixels, and a clip's bounds lie inside those around it. So a clip with no corners whose rectangle has
@@ -1395,8 +1395,8 @@ full-screen sky, rows under an opaque panel. One they cover only in part, saving
 is drawn once for each of up to four rectangles of what shows of it, scissored to it (`PassItem::Trimmed`): an
 editor's background between its panels, a panel around the page in it. A scissor leaves out only pixels an opaque
 draw later in the pass writes over whole, so the frame is the same. A backend draws `RenderCore::draw_items`
-instead of the pass's items. The C API's `sprig_core_pass_items_trimmed` gives them as `SPRIG_ITEM_TRIMMED`
-items naming their rectangles in `sprig_core_pass_trims`, which `examples/c/main.c` draws scissored; its other
+instead of the pass's items. The C API's `ruin_core_pass_items_trimmed` gives them as `RUIN_ITEM_TRIMMED`
+items naming their rectangles in `ruin_core_pass_trims`, which `examples/c/main.c` draws scissored; its other
 getters, and the batched forms, give the trimmed instances whole. Nothing is left
 out of a pass with a backdrop or a custom effect, which may read what's under them, nor anything a transition
 moves. Candidates are found as instances are written; what's hidden and trimmed is worked out again from the
@@ -1404,7 +1404,7 @@ records after every build, patch and splice and when the view changes, so a patc
 does. The fill under everything is cleared rather than drawn: when the first instance the root pass draws, past
 what's hidden, is such a fill and covers every pixel of the target (an opaque canvas color, a page's background
 over the whole view, or a box over the whole view that hides the background, such as a map's ground),
-`RenderCore::root_clear` gives its color as the instance draws it, and `sprig-wgpu` clears the root target to that
+`RenderCore::root_clear` gives its color as the instance draws it, and `ruin-wgpu` clears the root target to that
 and leaves the instance out, so a full frame shades the window once less.
 
 **Layers share textures.** Isolated opacity layers, masks and what they mask draw into textures before they're composited,
@@ -1436,7 +1436,7 @@ engine's frame the glass reads what the core doesn't know. The backend then skip
 what they hold. Nothing more is held than the textures the pool already keeps, so `set_layer_budget` caps the same
 memory. Pool textures are given out again only by a full build, which draws every target.
 
-**The frame is kept too, and drawn again only where it changed.** With `Renderer::set_retained` (on in Sprig's
+**The frame is kept too, and drawn again only where it changed.** With `Renderer::set_retained` (on in Ruin's
 windows and the web playground, off by default, since a game's frame under the page is the host's), the root pass
 draws into a texture the renderer keeps, which is copied into the target each frame. The core notes where each
 instance of the root pass draws (its quad inside its clip's bounds) and, at each look, works out what may have
@@ -1448,7 +1448,7 @@ drawn again only inside them, each over the backdrop, with only the instances wh
 (`RenderCore::root_runs_in`): a hovered button draws its own ten instances, not the page's fourteen hundred. What the core can't place is the whole frame: a build, other items or uniforms in the root pass, a
 view that moved (a scroll), an atlas upload, another clear color, a host's image, canvas or effect, a backdrop, an
 instance seen in perspective, a shadow a transition sizes, or damage past half the frame. A counter, a hover or a
-caret then shades a few small rectangles and a copy instead of the whole window. `sprig-wgpu`'s `retained_frames`
+caret then shades a few small rectangles and a copy instead of the whole window. `ruin-wgpu`'s `retained_frames`
 tests compare kept frames with fresh ones pixel for pixel, through patches, animations, scrolling and every example.
 
 **Filters are passes the size of the element.** `filter` draws the element into a layer of its own, covering what
@@ -1471,7 +1471,7 @@ chain of passes for each level its sigmas reach (sized by the largest sigma of t
 full-size pass; each pass carries the sigma and its chain's level (`BLUR_GATED`), and the vertex shader draws
 only the chain whose level the sigma has now, so a clock tick still uploads only the clock, the level follows the
 sigma alone (nothing pops back and forth), and a blur growing from nothing runs shrunk once it's big. The blur
-passes and the composites growing them back draw with a fragment shader of their own (`sprig_filter_fragment`),
+passes and the composites growing them back draw with a fragment shader of their own (`ruin_filter_fragment`),
 so the paint shader everything else draws with keeps its code. (The paint shader still holds a copy of the blur
 case: without it, the Intel Arc driver compiles code 3 to 10% slower for every page.) Values are clamped once per run, where browsers clamp after each function: a difference only
 where a run pushes a channel past its range and back. The CPU reference draws the same steps with exact taps at
@@ -1493,7 +1493,7 @@ changes. A clock-only blur backdrop also uploads just the four-byte clock. Start
 track can rebuild the pass graph; color functions and multiple blurs per run retain the shared render-core
 evaluation path. The CPU reference redraws animated filters fully to clear old extents. The C render core and
 engine backends consume the existing records and backdrop pass protocol; no shader or C ABI extension is needed.
-The [browser oracle](../crates/sprig-document/src/tests/data/backdrop-animation-browser.md) checks 55 values,
+The [browser oracle](../crates/ruin-document/src/tests/data/backdrop-animation-browser.md) checks 55 values,
 including all supported functions, identity padding, discrete changes, relative lengths and easing overshoot.
 This follows the [Filter Effects 2 draft](https://drafts.csswg.org/filter-effects-2/#BackdropFilterProperty),
 which delegates interpolation to Filter Effects 1. Backdrop-root semantics retain the limits described below.
@@ -1534,7 +1534,7 @@ for stops and attributes, `objectBoundingBox` coordinates taken from the shape's
 attributes), and the opacities multiplied into the stops.
 
 **Paths from their edges.** Both renderers cover a shape exactly, per pixel, from its edges, with nothing
-rasterized ahead (sprig-paint `edges`, paths.wgsl; the GPU runs the CPU's math in its order of operations). Its
+rasterized ahead (ruin-paint `edges`, paths.wgsl; the GPU runs the CPU's math in its order of operations). Its
 curves become quadratic Béziers (a cubic split until each piece is within 0.02 of a device pixel; a fill's split
 where they turn in y), and they go into a program in the stops buffer, binned into tiles 16 device pixels across
 at the scale the shape is drawn (at most 32 a side, halved down to 4 pixels while a tile lists too many). Each
@@ -1641,7 +1641,7 @@ svg in place.
 
 **Lottie.** A `lottie` element is a box like an svg's: sized by CSS, then its `width` and `height` attributes,
 then 300 by 150, with the animation fitted into its content box and centered (as web players do, it has no size
-of its own). The JSON is parsed once, by Sprig's own reader, into a model of layers, shape items and animated
+of its own). The JSON is parsed once, by Ruin's own reader, into a model of layers, shape items and animated
 properties. The reader follows the Lottie Animation Community's Lottie Animation Format 1.0.1, whose JSON schema is
 vendored in `conform/lottie/spec/` (Community Specification License 1.0, with its attribution). It's made of tables
 (`lottie/spec.rs`): each object it reads lists the spec's object types it's made of, by schema name, with each
@@ -1653,7 +1653,7 @@ one it doesn't have, and prints the coverage per section: every property of ever
 names, a group's property count and an unknown type's `ty`. The spec's defaults are drawn (round caps and joins,
 a miter limit of 0, masks intersecting). Slots (`slots`, `sid`) give properties and image assets their values. A
 file targeting another major version, or a newer minor one, is diagnosed. Where the spec's text and the players
-all disagree, Sprig draws as the players do, and the difference is recorded: a stretched layer's time is
+all disagree, Ruin draws as the players do, and the difference is recorded: a stretched layer's time is
 (t − st) / sr, not the t / sr − st its Precomposition Layer section writes, and its skew matrix, read literally,
 is the transpose of the skew its text describes. Drawing a frame evaluates that model and emits `Path` commands with brushes, the same commands an
 svg makes, so edge programs, gradients and masks are shared. Paths that aren't animated are built once at
@@ -1683,13 +1683,13 @@ size on both renderers without cutting paths. Strokes, trims and modifiers after
 outline, which waits for path booleans, and are diagnosed; so is twist. The document keeps a clock: `set_time`
 marks the lottie elements whose frame moved, and the next update repaints their commands in place, the same patch
 a hover makes (a frame that adds or drops a shape rebuilds the list). `is_animating` tells the host to keep
-drawing, and `sprig view` advances the clock every frame while it's true. Each element plays by that clock on its
+drawing, and `ruin view` advances the clock every frame while it's true. Each element plays by that clock on its
 own (`Playing::playback`, a `lottie::Playback`): where it was at a moment, at a speed (negative plays backwards),
 paused or not, through a stretch of frames or the whole timeline, looping or holding the end as its `loop`
 attribute says. `Document::pause_lottie`, `play_lottie`, `seek_lottie`, `set_lottie_speed`, `play_lottie_segment`
 and `play_lottie_marker` (a stretch the file's `markers` name) change it from the frame shown, which only repaints
 when that frame moves; it lasts while the element plays an animation, through edits and a new file. C has the same
-as `sprig_document_lottie_*`, and `sprig_document_load_animation` for a file the host read. Layer opacity
+as `ruin_document_lottie_*`, and `ruin_document_load_animation` for a file the host read. Layer opacity
 multiplies into colors, as on a single svg shape. An image layer is a `PushTransform` around a `Cmd::Image` of its
 asset, faded by its tint's alpha: embedded as base64 in the file, or a file the document names beside the
 animation (`Animation::image_files`) and loads with the page's images, `Document::set_image` handing it to the
@@ -1797,10 +1797,10 @@ This follows [CSS Easing 2](https://drafts.csswg.org/css-easing-2/) and
 [Web Animations fill phases](https://www.w3.org/TR/web-animations-1/#calculating-the-transformed-progress).
 The current draft allows a single constant point and gives linear discontinuities a before flag. Captured
 Chrome 158.0.8127.108 rejects a single point and uses the last coincident point even in the affected fill phases.
-Its paused `steps(..., jump-start)` at exactly zero also retains the pre-jump value, while Sprig treats zero
+Its paused `steps(..., jump-start)` at exactly zero also retains the pre-jump value, while Ruin treats zero
 elapsed time as active. [The reproducible oracle](fixtures/linear-easing-oracle.html) and
 [captured values](fixtures/linear-easing-oracle.txt) keep those exceptions explicit; tests compare the remaining
-syntax and sampled transforms. Sprig exposes resolved curves, not a CSSOM specified-value serialization API.
+syntax and sampled transforms. Ruin exposes resolved curves, not a CSSOM specified-value serialization API.
 
 **What's built.** Transitions of `color`, `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color` (independent top/right/bottom/left longhands),
 `opacity`, `transform`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow` (see Transforms and Filters).
@@ -1870,9 +1870,9 @@ corner has its own track record.
 [Captured browser values and events](fixtures/corner-radii-oracle.txt) cover 40 sampled sets and 48 notifications;
 retained/fresh CPU/GPU tests cover the resulting geometry, separate clocks, reversal and changing static corners.
 
-Radii still use Sprig's circular-corner subset: one radius per corner, percentages resolved against width.
+Radii still use Ruin's circular-corner subset: one radius per corner, percentages resolved against width.
 CSS elliptical pairs/slash syntax and separate height-relative percentage radii remain missing. The new browser
-oracle uses pixel radii; inline percentage tests verify Sprig's retained/fresh consistency, not browser ellipse parity.
+oracle uses pixel radii; inline percentage tests verify Ruin's retained/fresh consistency, not browser ellipse parity.
 Radius tracks resolve percentages for each box or inline fragment. Images and background
 tiles keep that box's rounded shape; a partial tile cuts only the edges inside it, so an edge shared with the
 box is antialiased once. Nine-slice border images keep their own piece shapes, and SVG/Lottie drawing commands
@@ -1946,7 +1946,7 @@ tracks', up to 16 a property (the ones in between go past that), and the shader 
 direction and the segment from the time. An animation is drawn over a transition of the same property; when
 several animations set one property, the last named wins. A restyle that still names an animation keeps its start;
 one that finished without a fill isn't started again until its name goes away and comes back. A paused animation
-is held where it was. The caret blinks this way: `sprig-caret.on` plays the user agent's `sprig-caret-blink` (half
+is held where it was. The caret blinks this way: `ruin-caret.on` plays the user agent's `ruin-caret-blink` (half
 a second shown, half hidden, forever), and the document restarts it from now each time the caret moves, so it
 stays solid while you type and blinks once it's still.
 
@@ -2015,7 +2015,7 @@ evaluated entirely by the shader. Other CPU evaluations include:
 - **Hit testing:** the boxes under the pointer are evaluated at the event's time.
 - **Animation events:** the document reports keyframe start/iteration/end/cancel and transition
   run/start/end/cancel notifications when subscribed. These are frame logs, not DOM dispatch.
-- **The CPU reference renderer:** `sprig render --time 0.3s` draws any moment of an animation, so an agent can
+- **The CPU reference renderer:** `ruin render --time 0.3s` draws any moment of an animation, so an agent can
   check a transition frame by frame and GPU frames can be image-compared at fixed times.
 
 **Bounds.** Culling and redraw regions use the area an element covers over the whole animation, not its current box.
@@ -2024,7 +2024,7 @@ control points and extrapolated endpoints.
 
 ## Benchmarks
 
-**Idle scheduling.** The native host offers `Options::event_driven` (`sprig view --event-driven`) in both
+**Idle scheduling.** The native host offers `Options::event_driven` (`ruin view --event-driven`) in both
 threading models. It waits for input/system repaint when the document and inspector have no active animation
 or timed interaction; the page/render pipeline stops sending empty frames. Continuous drawing remains the
 default for game-style callbacks. `Options::repaint` accepts a cloneable, thread-safe `RepaintHandle` for
@@ -2039,7 +2039,7 @@ page. The offscreen benchmark's idle case simulates host suppression and does no
 or actual window-event-loop CPU consumption. Test those separately on cloud hosts.
 
 **Native software windows.** Every native window has CPU rasterization and native pixel presentation through
-softbuffer; `sprig-ui` feature `window-software` is a window with only that, no wgpu dependency or
+softbuffer; `ruin-ui` feature `window-software` is a window with only that, no wgpu dependency or
 initialization. `window` adds the GPU for `Options::renderer = Renderer::Auto`: try the GPU, then use software if
 adapter, device or surface initialization returns an error, or the only adapter is a CPU standing in for one. Explicit `Software` bypasses GPU initialization; explicit `Gpu` reports its
 failure. The CLI includes both and accepts `--renderer auto|gpu|software`. This is startup fallback; switching
@@ -2062,29 +2062,29 @@ Remaining completion gates are real hardware/driver failure coverage, device-los
 occlusion integration checks, and cloud measurements of pixel generation, conversion/copy, presentation and
 idle wakeups. Passing these correctness checks does not establish a performance result.
 
-The separate [bench workspace](../bench/) compares Sprig markup and immediate mode with Dear ImGui and egui.
+The separate [bench workspace](../bench/) compares Ruin markup and immediate mode with Dear ImGui and egui.
 The completed-frame harness also includes Dear ImGui's maintained wgpu renderer and a separate pinned
 [RmlUi 6.3 runner](../bench/rmlui/README.md), using RmlUi's supplied GL3 backend. It records 2x MSAA, FreeType,
 hidden-backbuffer rendering and absent allocator instrumentation as differences. Linux CI compares llvmpipe
 with the native CPU/wgpu workloads on the same runner; no new timing result is established by adding the harness.
 A pinned [ThorVG 1.1.4 runner](../bench/thorvg/README.md) draws the same scenes, placed by hand, and 100 Lottie
-spinners from the same file through ThorVG's CPU engine, as the comparison for Sprig's CPU renderer.
+spinners from the same file through ThorVG's CPU engine, as the comparison for Ruin's CPU renderer.
 [The CI workflow](../.github/workflows/bench.yml) runs scenes on Ubuntu with lavapipe and publishes CPU frame
 measurements, upload/allocation counters, a memory table and a JSON artifact. It does not currently collect GPU
 timestamp durations or enforce a historical timing-regression threshold. The startup budget is reported, not
 a timing-based CI failure gate. The [scene definitions](../bench/src/scenes.rs) are the current workload list.
 
-The completed-render comparison includes native Sprig CPU rendering and actual
-Sprig/egui/ImGui GPU rendering, with software-adapter and hardware runs labeled separately. Its initial workload set
+The completed-render comparison includes native Ruin CPU rendering and actual
+Ruin/egui/ImGui GPU rendering, with software-adapter and hardware runs labeled separately. Its initial workload set
 is settled idle, forced redraw, hover, changing labels, virtualized scrolling and resize, at fixed viewports
 and matched font/scale. See [the benchmark contract](../bench/README.md#completed-rendering-and-the-software-fallback)
 for measurement boundaries, image validation and the unimplemented editing/IME, selection, menus, trees,
 images, charts and startup scenarios. This harness does not yet establish a software performance result or
 equivalence to WPF/wxWidgets. A native CPU-only run must not initialize a GPU device; GPU-driver emulation is a
-separate comparison, not a prerequisite for Sprig's fallback. Presentation cost also needs host-level testing.
+separate comparison, not a prerequisite for Ruin's fallback. Presentation cost also needs host-level testing.
 
 Cloud runs of coordinated, unpublished text changes can use the [source exporter](../bench/README.md#exporting-unpublished-sources-for-a-cloud-run).
-It records Sprig/Glyphux commits, checks the local dependency overrides, replaces the machine-specific path
+It records Ruin/Glyphux commits, checks the local dependency overrides, replaces the machine-specific path
 and hashes every exported source file. Keep that provenance with the runner/toolchain/adapter metadata and
 results; neither a source bundle nor a local correctness check establishes a performance result.
 
@@ -2100,17 +2100,17 @@ reports diagnostics and, if there are no errors, calls `Document::keep_state_fro
 An error leaves the last error-free page visible. The new page restyles and lays out in full; the render mirror
 and font/glyph state reset. This is not an incremental DOM diff.
 
-[State transfer](../crates/sprig-document/src/keep.rs) matches by ID or by position under the nearest ID. It carries
+[State transfer](../crates/ruin-document/src/keep.rs) matches by ID or by position under the nearest ID. It carries
 scroll offsets, each user's focus and field selection, the focus domain, control values/checks/selections and
 compatible typed host effect inputs. New markup wins when it changes a control's declared starting state.
 Register effects on the new document before transferring their inputs. Arbitrary Rust objects, script state,
 widget contexts and animation clocks are not preserved by this operation. Hosts using the C API can invoke
-`sprig_document_keep_state_from`; they own file watching and application-state restoration.
+`ruin_document_keep_state_from`; they own file watching and application-state restoration.
 
 ## Scripting
 
 There is no embedded JavaScript, TypeScript, Luau or WASM scripting runtime. `<script>` is recognized as planned
-and diagnosed. Behavior currently comes from Rust callbacks and document mutations, `sprig-bind`, immediate
+and diagnosed. Behavior currently comes from Rust callbacks and document mutations, `ruin-bind`, immediate
 mode, retained widgets, or an engine using the C API. The host decides what activation and other events mean.
 
 Agent tooling currently consists of the CLI and the playground's local HTTP API. A general socket/MCP mutation
@@ -2119,13 +2119,13 @@ a separate design decision.
 
 ## C API and front ends
 
-The generated [C header](../crates/sprig-capi/include/sprig.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `SPRIG_ABI_VERSION` against the linked library (currently 19). Breaking API changes are allowed
+The generated [C header](../crates/ruin-capi/include/ruin.h) remains usable from **C99** and C++; C23 is not a
+requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 19). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
-Both authoring paths exist: retained markup/tree APIs and the ImGui-style `SprigIm` callback builder. The latter
+Both authoring paths exist: retained markup/tree APIs and the ImGui-style `RuinIm` callback builder. The latter
 mounts in a document element, shares CSS, input, focus and rendering with markup, and offers controls, containers
-and HTML islands through `sprig_ui_*`. Its borrowed `SprigUi` is valid only for the current synchronous callback;
+and HTML islands through `ruin_ui_*`. Its borrowed `RuinUi` is valid only for the current synchronous callback;
 do not re-enter document/core functions from that callback. Free the context before its document.
 
 The C surface also exposes events, control state, fonts, IME, focus domains, custom effects and typed inputs,
@@ -2136,9 +2136,9 @@ entry has a C wrapper.
 
 ## Immediate mode
 
-`sprig-im` (the `im` feature of `sprig`) builds UI the way Dear ImGui does: `ui.button("Save")` every frame, with
+`ruin-im` (the `im` feature of `ruin`) builds UI the way Dear ImGui does: `ui.button("Save")` every frame, with
 `clicked()` on the response, and no tree for the program to keep. The widgets live in a document anyway. Each is
-one of `sprig-components`' components, a plain element with an `sp-` class, copied in from a parsed template (`Document::template` and
+one of `ruin-components`' components, a plain element with an `ru-` class, copied in from a parsed template (`Document::template` and
 `insert_template`) the first frame it's built, and kept while the code keeps building it. Widgets are matched
 by an id made from their container, their kind and their label (or their count among their kind, or an id the
 code gives); a widget built ahead of where it was is moved, one built for the first time is inserted, and one
@@ -2154,33 +2154,33 @@ one container are reported with the line that built the second, and kept apart.
 
 ## Tool controls and flavors
 
-Sprig's controls are meant to carry a game editor or a desktop tool, as Dear ImGui and Unreal's Slate do. Each
-control is one component in `sprig-components` (markup, its named parts, and the theme's rules), and its behavior
+Ruin's controls are meant to carry a game editor or a desktop tool, as Dear ImGui and Unreal's Slate do. Each
+control is one component in `ruin-components` (markup, its named parts, and the theme's rules), and its behavior
 that isn't markup (a drag field's scrubbing and parsing, a tree's arrow keys) is plain functions there too
 (`DragSpec`, `tree_key`), so immediate mode and the retained widgets build the same elements and act the same.
 
-The table lists the Rust front ends, control by control. "im" is `sprig-im`, "widgets" is `sprig-widgets`; a dash
+The table lists the Rust front ends, control by control. "im" is `ruin-im`, "widgets" is `ruin-widgets`; a dash
 means no dedicated wrapper is built. Core markup may already provide the underlying control (for example,
 `textarea`). The final column records remaining work, not a release schedule.
 
-| Control | Sprig im | Sprig widgets | Next |
+| Control | Ruin im | Ruin widgets | Next |
 | --- | --- | --- | --- |
 | Drag field (min, max, step, format) | `drag`, `drag_int` with `DragSpec`: Shift ×10, Alt ×0.1, click or Enter to type, Escape cancels | `drag`, `drag_int` |  |
 | Vector fields, colored axes | `vec2`, `vec3`, `vec4` | `vec2`, `vec3`, `vec4` |  |
 | Slider | `slider` | `slider` |  |
-| Spin box (arrows) | `spin` with validated `SpinSpec`, f64 values, commit/cancel and keyboard stepping; C: `sprig_ui_spin` | `spin` bound to `Var<f64>`, including `ui!` | pointer-hold repetition, wheel stepping; [behavior](spin.md) |
+| Spin box (arrows) | `spin` with validated `SpinSpec`, f64 values, commit/cancel and keyboard stepping; C: `ruin_ui_spin` | `spin` bound to `Var<f64>`, including `ui!` | pointer-hold repetition, wheel stepping; [behavior](spin.md) |
 | Checkbox, toggle, radio group | `checkbox`, `toggle`, `radio` | `checkbox`, `toggle`, `radio` |  |
 | Combo, searchable | `combo` (search box past 9 items), `combo_enum`, `combo_with` | `combo`, `combo_enum`, `combo_with` |  |
 | Color swatch and picker (HSV, alpha, hex) | `color`, `color3`: a chip and its hex code, opening a square of saturation and value, hue and opacity strips, the channels as drag fields and the hex code to type | `color`, `color3` | eyedropper, saved colors |
 | Text input, placeholder, search box | `input_text`, `search` | `field`, `search` |  |
-| Multiline text | `input_text_multiline` (C: `sprig_ui_input_text_multiline`) | `textarea`, including `ui!` |  |
+| Multiline text | `input_text_multiline` (C: `ruin_ui_input_text_multiline`) | `textarea`, including `ui!` |  |
 | Collapsing header | `collapsing` | `collapse` |  |
 | Tree view (selection, keys, lazy children) | `tree_view`, `tree_item`: arrows, Home, End; children built only while open | `tree_view`, `tree_item` | multi-selection |
 | List box (single, multiple) | `list_box`, `list_box_multi`: a click, Ctrl and Shift clicks, arrows, Home and End (Shift extends) | `list_box`, `list_box_multi` | virtual rows for long lists |
 | Table (resizable, sortable, virtual rows) | `table`: a heading's click sorts, its edge sizes its column, a press selects a row; only the rows in view built, and a cell holds any widgets | `table` with `TableVars`, on `VirtualList`: text cells, the rows shown in the order a compare function puts them | keys through rows; widgets' cells holding widgets |
 | Tabs | `tabs` | `tabs` |  |
 | Splitters | `split_h`, `split_v`, `pane` | `split_h`, `split_v`, `pane` |  |
-| Docking | `dock` draws a `DockLayout` (stacks of tabs in splits, and floating windows over them): a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, with a hint of where; panels keep their widgets' state when moved; the layout saves as a line of text | `dock` on a `Var<DockLayout>`: the same drags; each panel built once, moved with its panel, kept while it's closed; the frame built again only when the layout's shape changes | C: `sprig_ui_dock` on the layout's text in a `SprigString`, rewritten when the user changes it; floating windows in all three: a tab let go over its own panel's middle or off the dock floats, a window's bar moves it (kept in the dock) and its edges and corners size it, a let-go bar puts it on top, and an empty dock takes a panel back; per-panel options (closable, floatable, auto-hide to side tabs with flyouts, movable, reorderable, groups), a layout lock, and tab menus with close actions, app items and a close veto (C: `sprig_ui_dock_with`) | windows outside the app's window (OS windows) |
+| Docking | `dock` draws a `DockLayout` (stacks of tabs in splits, and floating windows over them): a tab dragged to a stack's middle joins it, to an edge splits it, along tabs goes between them, with a hint of where; panels keep their widgets' state when moved; the layout saves as a line of text | `dock` on a `Var<DockLayout>`: the same drags; each panel built once, moved with its panel, kept while it's closed; the frame built again only when the layout's shape changes | C: `ruin_ui_dock` on the layout's text in a `RuinString`, rewritten when the user changes it; floating windows in all three: a tab let go over its own panel's middle or off the dock floats, a window's bar moves it (kept in the dock) and its edges and corners size it, a let-go bar puts it on top, and an empty dock takes a panel back; per-panel options (closable, floatable, auto-hide to side tabs with flyouts, movable, reorderable, groups), a layout lock, and tab menus with close actions, app items and a close veto (C: `ruin_ui_dock_with`) | windows outside the app's window (OS windows) |
 | Menu bar, menus, submenus | `menu_bar`, `menu`, `menu_item`, `menu_check`; arrows, Home/End, Enter, nested Escape, Tab exit, per-user label type-ahead | same shared navigation |  |
 | Context menu | `context_menu`, Context Menu / Shift+F10 invocation, keyboard navigation and focus restoration | same |  |
 | Toolbar, icon buttons | `toolbar`, `tool` with `icon` (inline SVG), `tool_separator` | `toolbar`, `tool` with `icon`, `tool_separator` |  |
@@ -2190,15 +2190,15 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Toasts | — | — | next |
 | Progress bar | `progress` | `progress` |  |
 | Breadcrumbs | — | — | next |
-| Property grid, inspector | `props`, `prop`, `prop_group`, `inspect` with the `Inspect` trait | `props`, `prop`, `prop_group` | widgets' `inspect`, reflection through `sprig-reflector` |
+| Property grid, inspector | `props`, `prop`, `prop_group`, `inspect` with the `Inspect` trait | `props`, `prop`, `prop_group` | widgets' `inspect`, reflection through `ruin-reflector` |
 | Log, console | `log`: only the lines in view built, keeps to the end | `log`, the same | filter by level |
 | Asset browser grid | — | — | later |
 | Curve, gradient editor | — | — | later |
 | Keyboard focus and navigation | Tab, arrows, Enter; trees, pickers and menus move their own focus | same | see [menu behavior and differences](menus.md) |
 | Disabled, hover, active, focus states | theme rules for each, `:focus-visible` rings | same |  |
 
-A flavor is the look of all of them at once: a style sheet of the theme's custom properties (`--sp-bg`,
-`--sp-accent`, `--sp-row`, `--sp-font-size` and the rest, set on `.sp-root`), applied after the theme, so
+A flavor is the look of all of them at once: a style sheet of the theme's custom properties (`--ru-bg`,
+`--ru-accent`, `--ru-row`, `--ru-font-size` and the rest, set on `.ru-root`), applied after the theme, so
 switching flavors is swapping one sheet (`set_flavor`) and nothing is restyled by hand. Every rule in the theme
 reads its colors, type and sizes from the tokens, and a page can set any token itself. The flavors:
 
@@ -2215,8 +2215,8 @@ reads its colors, type and sizes from the tokens, and a page can set any token i
   since a controller's focus must be seen from across a room; a text shadow over busy scenes.
 - **base**: the theme's own tokens, the look pages had before flavors.
 
-`sprig view editor.rs` runs an editor built from them: menus, a toolbar, a hierarchy, a viewport, an inspector,
-a log and a status bar, with a flavor picker in the toolbar. `sprig view gallery.rs` shows every control, with the
+`ruin view editor.rs` runs an editor built from them: menus, a toolbar, a hierarchy, a viewport, an inspector,
+a log and a status bar, with a flavor picker in the toolbar. `ruin view gallery.rs` shows every control, with the
 same picker.
 
 ## Frame capture
@@ -2230,7 +2230,7 @@ are enums, not strings: each has a name, what it means and what avoids it, and n
 A `FrameCapture` holds one frame by value: the baked display list (glyph outlines recorded, images by pixels) with
 the element each command draws for as text, the frame history, and the render core's draws in backend order with
 their pass, quad, fragments, clip chain and which clips trim them. It points into nothing live; element ids are
-kept as bits, to find an element again if it still exists. It saves to a versioned binary of its own (`SPRIGCAP`,
+kept as bits, to find an element again if it still exists. It saves to a versioned binary of its own (`RUINCAP`,
 version 1, no new dependencies), and a version it doesn't read is an error that says so.
 
 Playback draws the capture's list on the CPU renderer with only the commands drawn by draw N kept (layers whose
@@ -2243,7 +2243,7 @@ each hold them whole (the vertex stage tests none for those), works out what opa
 which layers it would keep on a next frame where nothing changes (`RenderCore::passes_changed` after a clock
 step); those draws are left out at no cost, and so is the opaque fill under everything that the renderer clears
 the window to instead (`RenderCore::root_clear`). Real GPU time comes from
-timestamp queries on a replay (`sprig capture --gpu-time`): each run also draws a fixed reference workload, and
+timestamp queries on a replay (`ruin capture --gpu-time`): each run also draws a fixed reference workload, and
 times are read as ratios to it, since an integrated GPU's clock steps between runs (and with the CPU's load) far
 more than any one draw costs. `WGPU_ADAPTER_NAME` picks the adapter by name (`"basic render"` for WARP), to time
 a frame on a software rasterizer as the CI's runners draw it. Parts are timed by taking their draws out, alternating with the whole run by run,
@@ -2253,17 +2253,17 @@ canvases, backdrops), so the kinds account for the frame.
 
 ## Agent tooling
 
-- `sprig render page.html --size 800x600 -o page.png`: a deterministic PNG from the CPU reference renderer, and
+- `ruin render page.html --size 800x600 -o page.png`: a deterministic PNG from the CPU reference renderer, and
   with `--time`, a chosen moment of the page's transitions.
-- `sprig check page.html`: diagnostics as text or JSON, each with a file, line, column, and what to use instead.
-- `sprig capture page.html`: what a frame cost and why (stage times, paint path and fallback reasons, findings
-  as what to change, costliest draws), from a page or a saved `.sprigcap`; `--pixel X Y` and `--draw N` explain
+- `ruin check page.html`: diagnostics as text or JSON, each with a file, line, column, and what to use instead.
+- `ruin capture page.html`: what a frame cost and why (stage times, paint path and fallback reasons, findings
+  as what to change, costliest draws), from a page or a saved `.ruincap`; `--pixel X Y` and `--draw N` explain
   a pixel or a draw.
-- `sprig dump page.html`: the node tree with computed styles and laid-out boxes, for checking layout without pixels.
-- `sprig spec`: the supported subset as JSON, so an agent can look up a property before using it.
-- `sprig playground`: a local page with an editor beside Sprig's drawing, for trying the subset by hand (its completions and hovers come from `sprig spec`, so it offers only what Sprig
+- `ruin dump page.html`: the node tree with computed styles and laid-out boxes, for checking layout without pixels.
+- `ruin spec`: the supported subset as JSON, so an agent can look up a property before using it.
+- `ruin playground`: a local page with an editor beside Ruin's drawing, for trying the subset by hand (its completions and hovers come from `ruin spec`, so it offers only what Ruin
   supports), with the browser's drawing of the same markup beside it to compare. The same page
-  is published on GitHub Pages, drawing with `sprig-web` (built for `wasm32-unknown-unknown` with wasm-bindgen:
+  is published on GitHub Pages, drawing with `ruin-web` (built for `wasm32-unknown-unknown` with wasm-bindgen:
   one page kept between frames, drawn by the GPU renderer with WebGPU, or on the CPU where the browser has
   none; there `cpu::Renderer` keeps the last frame, its glyph and path masks and its layers, and draws again
   only where the commands an update changed were or now are), along with the conformance report. It runs in a
@@ -2305,17 +2305,17 @@ and child-index paths; the typed-front-end work is incomplete.
 |---|---|
 | Direct node creation (S1) | Implemented in Rust and exposed through C tree APIs. |
 | Paint offsets (S2) | `set_offset`, `set_translate` and `Translate` are implemented. These do not constitute a general typed CSS transform setter. |
-| Class handles (S3) | Implemented: document-scoped `ClassId`, registration/query/mutation in Rust and `SprigClass` in C. Invalid names, foreign handles and removed/non-element targets are rejected. |
+| Class handles (S3) | Implemented: document-scoped `ClassId`, registration/query/mutation in Rust and `RuinClass` in C. Invalid names, foreign handles and removed/non-element targets are rejected. |
 | Transparent composition (S4) | Implemented; drawing can preserve the engine frame, with an optional backdrop. |
 | Shared events (E1) | Implemented: readers use their own cursors instead of draining each other's events. |
 | Restyle-root set (P1) | Implemented. |
 | Element kinds | Planned typed primitive kinds rather than repeated tag-name classification. |
 | Style handles | Planned public typed inline declaration blocks. Internal computed-style interning is not this API. |
 | Typed geometry/effect updates | `set_effect_input` and its C equivalent are implemented. General typed plot-point updates remain. |
-| Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `sprig-components`. |
+| Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `ruin-components`. |
 | C front ends | Markup/tree editing and immediate-mode building are implemented. Full Rust API/widget parity is not claimed. |
 | Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. Compiled rule construction remains planned. |
-| Separate markup front end (L1) | Planned `sprig-markup` split, optional markup feature and front-end authoring guide. |
+| Separate markup front end (L1) | Planned `ruin-markup` split, optional markup feature and front-end authoring guide. |
 | Host-content primitive (L2) | Host canvases and engine-backed images work. A general typed host-content kind with intrinsic sizing and local-coordinate input remains. |
 | General root model (L3) | Widgets can mount under an existing element, but default component construction still assumes/creates a body. Removing that assumption is separate work. |
 
@@ -2387,14 +2387,14 @@ fallback, negative signs, prefix and suffix. Origin/layer/source order selects w
 stylesheet changes refresh the shared registry and live generated text. Extends resolution and fallback walks
 are iterative, including cyclic references; ranges normalize for binary lookup. A 4096-definition chain is
 covered by tests. Of 590 captured strings, 586 match Chrome; four extreme empty-symbol cases differ because
-Chrome falls back based on repetition count while Sprig emits the bounded empty result in constant work.
+Chrome falls back based on repetition count while Ruin emits the bounded empty result in constant work.
 The 55 predefined names from the published Counter Styles Level 3 specification now use that same registry,
 including Armenian, Georgian, Hebrew, CJK and Ethiopic numbering. Standard definitions and handles are shared
 across ordinary pages; author definitions replace entries and refresh dependent aliases and fallbacks.
 Directional disclosure markers follow horizontal LTR/RTL, including through `extends` and live changes.
 The new browser capture checks 5,066 strings: 4,744 match Chrome exactly, while 322 record broader browser
 ranges, square glyph choice and RTL disclosure string differences. A separate five-case capture documents
-Chrome's pinned built-in aliases/fallbacks versus Sprig's live standard definition graph. No font geometry is
+Chrome's pinned built-in aliases/fallbacks versus Ruin's live standard definition graph. No font geometry is
 inferred from these strings. [Predefined counter styles](predefined-counters.md) lists ranges and evidence.
 Padding requires shared grapheme segmentation; speech descriptors, image symbols, newer draft names and the
 broader ready-made style collection remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
@@ -2436,7 +2436,7 @@ handles layout. C hosts have the same scalar model and a synchronous output-writ
 remains independent of the page-thread binding model. C record/list registration is not exposed yet.
 
 The app owns translation resources, locale negotiation, fallback between bundles and formatting-error reporting.
-Fluent can supply the formatter without becoming a Sprig dependency. Its output is not parsed as markup or
+Fluent can supply the formatter without becoming a Ruin dependency. Its output is not parsed as markup or
 passed through another placeholder formatter. Direct document text/attribute setters remain available for apps
 that format elsewhere. See [localization](localization.md) for Rust/Fluent wiring and the executable C example.
 Tests cover numeric plural selection in a host formatter, typed arguments, attributes, missing/empty results,
@@ -2445,7 +2445,7 @@ Fluent resource test and resource-reload adapter remain optional integration wor
 Fluent's own formatting behavior.
 
 Glyphux already supplies Unicode bidi analysis and visual reordering, including isolation characters in text.
-Sprig passes the containing block's CSS `direction` (including inherited `dir="ltr|rtl"`) as the paragraph base.
+Ruin passes the containing block's CSS `direction` (including inherited `dir="ltr|rtl"`) as the paragraph base.
 Physical text alignment is resolved separately, and direction participates in shaping cache identity and worker
 inputs. This follows [CSS Writing Modes paragraph direction](https://www.w3.org/TR/css-writing-modes-3/#direction).
 CSS `unicode-bidi`, `dir="auto"`, bidi-aware ellipsis/editing, locale-aware casing and
@@ -2550,9 +2550,9 @@ differences, not a claim of complete browser compatibility. The
   keeps that room on each axis (none with `scrollbar-width: none`, the same for `thin`), but `overflow: auto`
   takes none even once its content overflows, where a browser lays the box out again with the bar's room.
   `scrollbar-gutter` and browser-specific scrollbar pseudo-elements are unsupported.
-- **Overscroll:** Sprig draws no bounce, stretch or glow at a scroll container's edge, so `overscroll-behavior:
+- **Overscroll:** Ruin draws no bounce, stretch or glow at a scroll container's edge, so `overscroll-behavior:
   contain` and `none` both just keep the scroll; a host that draws its own effect reads the value. On the root
-  it's the viewport's, which is the host's: Sprig's hosts pass nothing on past the page anyway. Only
+  it's the viewport's, which is the host's: Ruin's hosts pass nothing on past the page anyway. Only
   `overflow: scroll | auto` boxes are scroll containers here, so the property does nothing on `overflow: hidden`.
 - **Virtual lists:** rows use one template height. Variable heights are unsupported; f32 offsets lose subpixel
   precision for content around 16 million pixels long. Virtualization bounds rendered rows, not all host data.
@@ -2594,7 +2594,7 @@ differences, not a claim of complete browser compatibility. The
   collation, full case folding and Unicode normalization are not implemented. Mouse/pen list range drags support
   per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.
   Selection changes use the shared Rust/C Edited event stream. Touch retains tap selection and scrolling.
-  [List selection](input.md#selecting-list-box-ranges) records Sprig's gesture and event-timing policy.
+  [List selection](input.md#selecting-list-box-ranges) records Ruin's gesture and event-timing policy.
 - **Focus:** users have separate input/focus state. Directional route targets are revalidated when hidden or
   disabled; explicit focus-affecting attribute edits also check focus. Do not infer full browser focus lifecycle
   semantics for every style mutation. Shared domains arbitrate per-user ownership immediately; the losing
@@ -2638,15 +2638,15 @@ differences, not a claim of complete browser compatibility. The
 - **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
   opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.
-  An inline element always fades per draw: `isolation: isolate` doesn't group it (`sprig check` says so), and
+  An inline element always fades per draw: `isolation: isolate` doesn't group it (`ruin check` says so), and
   its overlapping fragments, shadows and text show through one another. When opacity animates on more than one
   of an inline box's fading inline ancestors at once, or on the box itself too, the box follows only one track.
   Relative insets don't move inline elements, and filters, clip paths and masks aren't drawn on them (each a
-  `sprig check` warning).
+  `ruin check` warning).
 - **Blend modes:** a blended element mixes with what the nearest layer below it holds (an isolated or masked
   ancestor, a filter's pass) or the page, where browsers mix it with the nearest stacking context: a `z-index`
   or a transform makes a stacking context but no layer, so it doesn't isolate what's blended in it. Give such an
-  element `isolation: isolate` and an opacity below 1 to make it one. An inline element isn't blended (`sprig
+  element `isolation: isolate` and an opacity below 1 to make it one. An inline element isn't blended (`ruin
   check` says so). `plus-lighter` and `plus-darker` aren't supported.
 - **Colors:** every color is converted to sRGB as it's parsed, and colors outside sRGB are gamut mapped then,
   so wide-gamut displays show the mapped color. Transitions and animations interpolate in sRGB, where browsers
@@ -2659,7 +2659,7 @@ differences, not a claim of complete browser compatibility. The
   font size (`normal`, or a number); a length line height is kept, the text centered in it as it was. Beside
   floats lines aren't fitted, and intrinsic sizes are the unfitted text's. A limit the draft would read as no
   limit (a grow under 100%, a shrink over 100%) is a warning, and the declaration is dropped. `box` in place of
-  `consistent` is Sprig's own, not CSS's: the text is wrapped again at one size, the largest that fits the width
+  `consistent` is Ruin's own, not CSS's: the text is wrapped again at one size, the largest that fits the width
   and the content box's height (with no height of its own, the width alone), found by halving to within 0.2%.
   Inline boxes keep their size, and a text with inline boxes fits its width alone, as it's measured. `grow` never shrinks, so
   text too tall at its size stays so with `grow box`.
@@ -2720,7 +2720,7 @@ differences, not a claim of complete browser compatibility. The
   color-managed browser. A JPEG's, PNG's or WebP's EXIF orientation turns it upright, as
   `image-orientation: from-image`, the default, says; `image-orientation: none` shows it as the file stores it, in
   an `img` (whose natural size turns back with it), a background, a border image (sliced as stored) and a list
-  marker. Sprig has no origins, so `none` applies to every image, where a browser keeps a cross-origin image
+  marker. Ruin has no origins, so `none` applies to every image, where a browser keeps a cross-origin image
   upright. A `#xywh=` region is of the upright image: with `none` the same pixels show, as stored. The deprecated
   `<angle> || flip` form is an `unsupported-value` warning (a `transform` turns an image). JPEG and lossy WebP pixels can differ from a browser's decoder by
   a few levels of rounding.
@@ -2729,7 +2729,7 @@ differences, not a claim of complete browser compatibility. The
   without a width and height of its own is 300 by 150 in an `img` (its `viewBox` fitted in that), fits the area
   as a background and fits 1em as a list marker, as CSS's default sizing says. Only `preserveAspectRatio` `none` or the default (`xMidYMid meet`) is honored; other alignments center. Fragment
   identifiers (`#id` views) are ignored, its text is drawn as outlines without text blur, and a border image
-  doesn't use an SVG file yet (it draws the border's own style). What the file has that Sprig doesn't draw is an
+  doesn't use an SVG file yet (it draws the border's own style). What the file has that Ruin doesn't draw is an
   `svg-image` warning on the element or rule that names it.
 - **Host drawing:** a transformed canvas receives a rectangular drawing region rather than an automatically
   rotated host viewport. The host supplies its own AA/depth behavior. Clips, masks and canvases can force a
@@ -2787,13 +2787,13 @@ differences, not a claim of complete browser compatibility. The
   providers warn. Direct Slate presentation loads the existing SDR surface through its RDG custom-draw callback;
   transformed/stencil-clipped Slate widgets and HDR windows fall back to texture presentation. Engine texture
   registration remains separate work. Native tests cover offset/clipped RGBA8/BGRA8 surfaces and preserved host
-  pixels; HDR output is not a tested native Sprig pipeline.
+  pixels; HDR output is not a tested native Ruin pipeline.
 - **Touch adjustment** follows what browsers do for taps, which no standard specifies: a touch on nothing that
   takes taps presses the nearest tap target its contact covers. It's decided when the touch goes down, so the
   press, `:active` and drag events go to the adjusted target too, where a browser adjusts only the tap and
   long-press gestures and leaves `pointerdown` on the touched element. Its candidates are focusable elements,
   labels for checkboxes and radio buttons, open select options and `draggable` elements, not elements with
-  script click handlers, which Sprig doesn't have. The C pointer event has no contact size, so C hosts get the
+  script click handlers, which Ruin doesn't have. The C pointer event has no contact size, so C hosts get the
   default reach.
 - **Diagnostics** report many missing features, but recognized/aliased syntax and the limitations above still
   need semantic audits. A clean diagnostic result is not proof of browser equivalence. Historical milestone

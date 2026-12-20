@@ -3,17 +3,17 @@ use crate::{input, page::Page};
 use godot::classes::{Control, IControl, InputEventKey, InputEventMouseButton};
 use godot::global::{Key, MouseButton};
 use godot::prelude::*;
-use sprig::{Document, KeyOutcome};
+use ruin::{Document, KeyOutcome};
 
 #[derive(GodotClass)]
 #[class(base = Control)]
-pub struct SprigInspectorSelftest {
+pub struct RuinInspectorSelftest {
     done: bool,
     base: Base<Control>,
 }
 
 #[godot_api]
-impl IControl for SprigInspectorSelftest {
+impl IControl for RuinInspectorSelftest {
     fn init(base: Base<Control>) -> Self {
         Self { done: false, base }
     }
@@ -28,7 +28,7 @@ impl IControl for SprigInspectorSelftest {
             check(true);
         });
         godot_print!(
-            "SPRIG INSPECTOR SELFTEST {}",
+            "RUIN INSPECTOR SELFTEST {}",
             if result.is_ok() { "PASSED" } else { "FAILED" }
         );
         self.base()

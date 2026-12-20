@@ -1,0 +1,63 @@
+//! Host preference mutation, validation and reload through the C boundary.
+#![allow(unsafe_code)]
+use ruin_capi::{document::*, ffi::*, preferences::*};
+
+#[test]
+fn c_preferences_restyle_validate_and_survive_reload() {
+    // SAFETY: documents remain live until freed; all C literals and output rectangles are valid.
+    unsafe {
+        let html = c"<style>#c {width:10px;height:10px} @media (prefers-color-scheme:dark) {#c {width:30px}} @media (prefers-reduced-motion:reduce) {#c {height:40px}}</style><div id='c'></div>";
+        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        assert!(!d.is_null() && !next.is_null());
+        assert_eq!(ruin_document_media_preferences(d), RuinMediaPreferences::default());
+        let c = ruin_document_element(d, c"c".as_ptr(), RUIN_NUL);
+        let mut rect = RuinRect::default();
+        ruin_document_update(d, 800, 600, 1.0);
+        assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
+        assert_eq!((rect.width, rect.height), (10.0, 10.0));
+        let preferences = RuinMediaPreferences {
+            color_scheme: RUIN_COLOR_SCHEME_DARK,
+            reduced_motion: true,
+        };
+        assert_eq!(ruin_document_set_media_preferences(d, preferences), RUIN_OK);
+        ruin_document_update(d, 800, 600, 1.0);
+        assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
+        assert_eq!((rect.width, rect.height), (30.0, 40.0));
+        assert_eq!(
+            ruin_document_set_media_preferences(
+                d,
+                RuinMediaPreferences {
+                    color_scheme: 99,
+                    reduced_motion: false
+                }
+            ),
+            RUIN_ERROR_RANGE
+        );
+        assert_eq!(ruin_document_media_preferences(d), preferences);
+        assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
+        assert_eq!(ruin_document_media_preferences(next), preferences);
+        ruin_document_update(next, 800, 600, 1.0);
+        let nc = ruin_document_element(next, c"c".as_ptr(), RUIN_NUL);
+        assert_eq!(ruin_document_element_rect(next, nc, &mut rect), RUIN_OK);
+        assert_eq!((rect.width, rect.height), (30.0, 40.0));
+        assert_eq!(
+            ruin_document_set_media_preferences(d, RuinMediaPreferences::default()),
+            RUIN_OK
+        );
+        ruin_document_update(d, 800, 600, 1.0);
+        assert_eq!(ruin_document_element_rect(d, c, &mut rect), RUIN_OK);
+        assert_eq!((rect.width, rect.height), (10.0, 10.0));
+        assert_eq!(
+            ruin_document_set_media_preferences(std::ptr::null_mut(), preferences),
+            RUIN_ERROR_NULL
+        );
+        assert_eq!(
+            ruin_document_media_preferences(std::ptr::null_mut()),
+            RuinMediaPreferences::default()
+        );
+        assert_eq!(ruin_last_status(), RUIN_ERROR_NULL);
+        ruin_document_free(d);
+        ruin_document_free(next);
+    }
+}

@@ -8,7 +8,7 @@
 
 use std::fmt::Write as _;
 
-use sprig::{Document, EventCursor, EventKind, NodeId, VirtualList};
+use ruin::{Document, EventCursor, EventKind, NodeId, VirtualList};
 
 const SERVERS: u32 = 250_000;
 const REGIONS: [&str; 5] = ["EU", "NA", "ASIA", "OCE", "SA"];
@@ -277,7 +277,7 @@ impl ServersDemo {
     pub fn new(doc: &mut Document) -> ServersDemo {
         doc.set_event_log(true);
         doc.set_stylesheet("servers.css", CSS);
-        let body = sprig::components::body(doc);
+        let body = ruin::components::body(doc);
         doc.insert_html(body, None, PAGE).expect("the body takes markup");
         let servers: Vec<Server> = (0..SERVERS).map(server).collect();
         ServersDemo {

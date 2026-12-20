@@ -1,8 +1,8 @@
 //! Backdrop filters: a copy of what a pass's target holds under the box, filtered in passes of its own. The
-//! reference is sprig-wgpu's `backdrop.rs`.
+//! reference is ruin-wgpu's `backdrop.rs`.
 
 use godot::prelude::*;
-use sprig::render::{GLOBALS_STRIDE, PassItem, RenderCore};
+use ruin::render::{GLOBALS_STRIDE, PassItem, RenderCore};
 
 use super::{Gpu, pipeline, rect};
 

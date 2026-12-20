@@ -7,9 +7,9 @@
 //! The scene is plain Rust data. The hierarchy's arrow keys move through it, a right click on an entity opens its
 //! menu, and the inspector's number fields drag sideways or take typing when clicked.
 
-use sprig::Document;
-use sprig::components::icons;
-use sprig::im::{Context, DockLayout, DragSpec, Flavor, Level, Ui, set_flavor};
+use ruin::Document;
+use ruin::components::icons;
+use ruin::im::{Context, DockLayout, DragSpec, Flavor, Level, Ui, set_flavor};
 
 /// The demo's own styles: the viewport and what's drawn in it. Everything else is the components' theme.
 const CSS: &str = "
@@ -18,22 +18,22 @@ const CSS: &str = "
   position: relative;
   overflow: hidden;
   background:
-    repeating-linear-gradient(0deg, transparent 0 31px, var(--sp-line) 31px 32px),
-    repeating-linear-gradient(90deg, transparent 0 31px, var(--sp-line) 31px 32px),
-    var(--sp-field);
+    repeating-linear-gradient(0deg, transparent 0 31px, var(--ru-line) 31px 32px),
+    repeating-linear-gradient(90deg, transparent 0 31px, var(--ru-line) 31px 32px),
+    var(--ru-field);
 }
-.viewport.nogrid { background: var(--sp-field); }
+.viewport.nogrid { background: var(--ru-field); }
 .entity {
   position: absolute;
-  border: 1px solid var(--sp-line-strong);
-  border-radius: var(--sp-radius-small);
-  color: var(--sp-strong);
-  font-size: var(--sp-font-small);
+  border: 1px solid var(--ru-line-strong);
+  border-radius: var(--ru-radius-small);
+  color: var(--ru-strong);
+  font-size: var(--ru-font-small);
   padding: 2px 4px;
 }
-.entity.on { border-color: var(--sp-accent); box-shadow: 0 0 0 2px var(--sp-accent-soft); }
+.entity.on { border-color: var(--ru-accent); box-shadow: 0 0 0 2px var(--ru-accent-soft); }
 .entity.hidden { opacity: 0.35; }
-.gizmo { position: absolute; left: 8px; bottom: 8px; color: var(--sp-muted); font-size: var(--sp-font-small); }
+.gizmo { position: absolute; left: 8px; bottom: 8px; color: var(--ru-muted); font-size: var(--ru-font-small); }
 ";
 
 /// Where the panels are docked at first: the hierarchy, viewport and inspector side by side over the log and stats.
@@ -285,7 +285,7 @@ impl Editor {
             });
             ui.menu("Help", |ui| {
                 if ui.menu_item("About", "").clicked() {
-                    self.say(Level::Info, "Sprig editor demo: immediate-mode tool controls.");
+                    self.say(Level::Info, "Ruin editor demo: immediate-mode tool controls.");
                 }
             });
         });

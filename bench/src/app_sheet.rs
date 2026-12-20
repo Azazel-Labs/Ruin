@@ -3,14 +3,14 @@
 //! custom properties, `calc()`, gradients and shadows, in layers, with `@media`, `@container`, `@supports` and
 //! `@keyframes` blocks. It's made the same way every run, with no files, so every version reads the same text.
 //!
-//! Some of it is what Sprig reports and leaves out, as app sheets written for browsers have: `@font-face`,
+//! Some of it is what Ruin reports and leaves out, as app sheets written for browsers have: `@font-face`,
 //! `@page`, vendor-prefixed properties and selectors, `table-layout` and `position: sticky`. So the diagnostics
 //! are part of what's measured; [`DELIBERATE`] lists them, so the harness can tell them from a version that
 //! can't read the rest.
 
 use std::fmt::Write as _;
 
-/// The beginnings of the text Sprig's diagnostics point at, for what the sheet leaves out on purpose.
+/// The beginnings of the text Ruin's diagnostics point at, for what the sheet leaves out on purpose.
 pub const DELIBERATE: &[&str] = &[
     "@font-face",
     "@page",
@@ -287,7 +287,7 @@ fn component(out: &mut String, i: usize, name: &str) {
          .{name}[data-size=\"compact\" i] .{name}__label, .{name}[data-dense] ~ .{name} {{ font-size: 12px }}\n\
          nav .{name} a[href^=\"https://\"]::after, .{name} a[target=\"_blank\"]::after {{ content: \"\\2197\"; margin-left: 2px }}"
     );
-    // Browser sheets carry these; Sprig reports them.
+    // Browser sheets carry these; Ruin reports them.
     if i.is_multiple_of(10) {
         let _ = writeln!(
             out,

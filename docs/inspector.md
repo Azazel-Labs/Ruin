@@ -1,4 +1,4 @@
-# Inspecting a Sprig page
+# Inspecting a Ruin page
 
 Development samples open the separate inspector document with **Ctrl+Shift+W**. It opens picking: point at the
 page, and the element under the pointer is selected as the pointer moves, with its box outlined and its line in the
@@ -31,16 +31,16 @@ On a UI built in code, **Widgets only** shows just the widgets the code built, n
 then selects the widget under the pointer, not the label or icon inside it. `Reflector::set_widgets_only` turns
 it on from code. The button shows when the page has code sites.
 
-In Sprig's own window (`sprig view` and Rust apps with the `inspector` feature) the inspector opens in a window
+In Ruin's own window (`ruin view` and Rust apps with the `inspector` feature) the inspector opens in a window
 of its own beside the page, so it never covers what you're inspecting; picks and outlines still show on the page.
 **Into page** docks it in the page's window instead and **Window** sends it back out; it opens where it last was.
-`Options::inspector_window = false`, or `sprig view --inspector-in-page`, starts it in the page.
+`Options::inspector_window = false`, or `ruin view --inspector-in-page`, starts it in the page.
 
 In the page, the panel opens docked down the right edge. Drag its title bar, or press **Float**, and it comes off as a window
 over the page: moved by its bar, sized by its bottom-right corner, kept where its bar can be grabbed when the
 screen shrinks, and docked again with **Dock**. Outside the window, the page takes input as usual. Hosts read
 and set where it is with `InspectorPanel::place` and `set_place`, and close it when `take_close_request` says
-Close was pressed; Sprig's window, `sprig record` and the C API already do. The tree, current attributes/computed properties, original markup locations,
+Close was pressed; Ruin's window, `ruin record` and the C API already do. The tree, current attributes/computed properties, original markup locations,
 diagnostics and bounded event history are described in [the design](design.md#inspector-and-standards-completion).
 The history includes transition Run/Start/End/Cancel with property, pseudo-element and active elapsed time;
 see [transition notifications](transition-events.md) for timing, removal and the longhand names and rendering limits.
@@ -50,16 +50,16 @@ see [transition notifications](transition-events.md) for timing, removal and the
 A UI built in code says which line built each widget, as markup says where each element was authored. The
 outline shows a widget's file and line beside it, and the details say `Built at examples/editor.rs:243:16`; for
 a part of a widget (a label, a slider's rail) they say which widget it's part of, and they list the containers
-around it with their lines: `In nav.sp-menubar (editor.rs:242:12) › div.sp-app (editor.rs:219:12)`.
+around it with their lines: `In nav.ru-menubar (editor.rs:242:12) › div.ru-app (editor.rs:219:12)`.
 
-- **Rust** records it for you: immediate-mode widgets (`sprig::im`), retained widgets (`sprig::widgets`) and
+- **Rust** records it for you: immediate-mode widgets (`ruin::im`), retained widgets (`ruin::widgets`) and
   the `ui!` macro are `#[track_caller]`, so the line is where the app called the widget, or the widget's own
-  name in `ui!`, never a line inside Sprig. `Ui::site` gives the next immediate-mode widget a site of your own
+  name in `ui!`, never a line inside Ruin. `Ui::site` gives the next immediate-mode widget a site of your own
   (for a wrapper whose callers should be named instead), and `Document::set_site` any node, with
   `CodeSite::caller()` in a `#[track_caller]` function.
-- **C** says it with `SPRIG_HERE`, which is `__FILE__`, `__LINE__` and `__func__`: `SPRIG_UI_SITE(ui);` before a
-  widget, or `sprig_ui_site(ui, SPRIG_HERE)`. C++20 has `sprig_site()`, from `std::source_location`, with the
-  column too. `sprig_document_set_site(doc, node, SPRIG_HERE)` marks any node, and `sprig_document_site`
+- **C** says it with `RUIN_HERE`, which is `__FILE__`, `__LINE__` and `__func__`: `RUIN_UI_SITE(ui);` before a
+  widget, or `ruin_ui_site(ui, RUIN_HERE)`. C++20 has `ruin_site()`, from `std::source_location`, with the
+  column too. `ruin_document_set_site(doc, node, RUIN_HERE)` marks any node, and `ruin_document_site`
   reads one back. A widget built from C without a site records none (not the binding's line in Rust), and shows
   as part of the nearest container that has one.
 
@@ -67,12 +67,12 @@ Sites cost nothing on pages that don't set them. A site is kept once however man
 keep their original's.
 
 Click the **Built at** line, or the **Authored at** line of markup from a file, to open it in your editor at that
-line and column. Sprig's window (`sprig view` and apps with the `inspector` feature) runs the command in
-`SPRIG_EDITOR`, its `{file}`, `{line}` and `{column}` filled in, and VS Code's `code -g {file}:{line}:{column}` when
-it's unset: `SPRIG_EDITOR="rider --line {line} {file}"` or `"subl {file}:{line}:{column}"` for others. A relative
+line and column. Ruin's window (`ruin view` and apps with the `inspector` feature) runs the command in
+`RUIN_EDITOR`, its `{file}`, `{line}` and `{column}` filled in, and VS Code's `code -g {file}:{line}:{column}` when
+it's unset: `RUIN_EDITOR="rider --line {line} {file}"` or `"subl {file}:{line}:{column}"` for others. A relative
 file (Rust's `file!()` is relative to the workspace) is found from where the app was started. Hosts of their own
-take the click with `InspectorPanel::take_open_request` and open it with `sprig::reflector::open_in_editor` or a
-way of their own; C hosts call `sprig_document_inspector_take_source` after each update.
+take the click with `InspectorPanel::take_open_request` and open it with `ruin::reflector::open_in_editor` or a
+way of their own; C hosts call `ruin_document_inspector_take_source` after each update.
 
 ## Explaining the base cascade
 
@@ -143,7 +143,7 @@ is captured. The capture is the frame by value: its display list with glyph outl
 command draws for (its `tag#id.class` label, path, the line that made it, and the declarations that styled what
 it draws, with their sites), the frame history, and every instance the GPU renderer draws, in order. Nothing in it
 points into the page, so it explains the frame after the page has moved on, and **Save** writes it to a
-`.sprigcap` file (in `SPRIG_CAPTURE_DIR`, or the working folder) to open later with `sprig capture`.
+`.ruincap` file (in `RUIN_CAPTURE_DIR`, or the working folder) to open later with `ruin capture`.
 
 The section shows, top down:
 
@@ -173,7 +173,7 @@ The section shows, top down:
 
 Costs are counted, not timed: a draw's fragments weighed by what the shader does for its kind, with each clip it
 tests, gradient stop it reads and blur tap it takes adding to it, in plain fill fragments. They rank draws and
-findings; `sprig capture --gpu-time` times the captured frame on a GPU, and says what each part really takes:
+findings; `ruin capture --gpu-time` times the captured frame on a GPU, and says what each part really takes:
 
 - the frame at the fastest clock the GPU ran it at, the middle of the runs as they came, and its ratio to a fixed
   reference drawn in the same submission (GPUs, integrated ones most, change clock speed from run to run; the
@@ -184,18 +184,18 @@ findings; `sprig capture --gpu-time` times the captured frame on a GPU, and says
   layer's, a mask's) can't be taken out alone, and overdraw isn't timed this way: its passes say what it costs.
 
 A sample's canvases (the app's own drawing, such as a game world) are left empty in a capture; what's timed is
-Sprig's drawing over them.
+Ruin's drawing over them.
 
 From code, `FrameCapture::next_frame(&mut doc, viewport, scale)` runs the next update and captures it, or
 `FrameCapture::current(&mut doc, scale)` the last (after `Document::record_update_detail` for what it touched);
 `summary`, `findings`, `describe_draw`, `replay`, `pixel_stack` and `overdraw` read it, and `save`/`load` keep it.
 Documents keep the last 240 frames' summaries whether the inspector is open or not (`Document::frame_history`;
 `set_frame_history(false)` turns it off): a fixed ring, filled in place, with no allocation per frame once full.
-C hosts call `sprig_document_capture_next_frame` before an update and `sprig_document_save_frame_capture` after it.
+C hosts call `ruin_document_capture_next_frame` before an update and `ruin_document_save_frame_capture` after it.
 
 ## Report API and shipping builds
 
-Enable `sprig-ui`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,
+Enable `ruin-ui`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,
 GPU, widgets or event tracing. `reflector` enables it automatically. Use the live frame's viewport to compare
 its styles, or supply a viewport to inspect a page before its first update.
 

@@ -12,9 +12,9 @@
 
 use std::f32::consts::TAU;
 
-use sprig::fx::effect::{Effect, Frame, Inputs, Param};
-use sprig::fx::{Fill, Fx, Stroke};
-use sprig::style::values::Color;
+use ruin::fx::effect::{Effect, Frame, Inputs, Param};
+use ruin::fx::{Fill, Fx, Stroke};
+use ruin::style::values::Color;
 
 /// How many points each tail is drawn with: enough that it curves smoothly.
 const TAIL_POINTS: usize = 24;

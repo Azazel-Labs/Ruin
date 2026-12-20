@@ -1,4 +1,4 @@
-//! Sprig's shaders as SPIR-V for RenderingDevice: their math (the WGSL the wgpu renderer runs) with Godot's
+//! Ruin's shaders as SPIR-V for RenderingDevice: their math (the WGSL the wgpu renderer runs) with Godot's
 //! bindings (paint_godot.wgsl, fx_godot.wgsl), translated by naga. Each stage is a module of its own whose entry
 //! point is `main`, as RenderingDevice's drivers look it up.
 
@@ -8,14 +8,14 @@ pub struct Spirv {
     pub fragment: Vec<u32>,
 }
 
-/// Sprig's paint shader for RenderingDevice.
+/// Ruin's paint shader for RenderingDevice.
 pub fn paint() -> Result<Spirv, String> {
-    translate(sprig::render::SHADER_CORE, include_str!("paint_godot.wgsl"))
+    translate(ruin::render::SHADER_CORE, include_str!("paint_godot.wgsl"))
 }
 
-/// Sprig's effect shader for RenderingDevice.
+/// Ruin's effect shader for RenderingDevice.
 pub fn effects() -> Result<Spirv, String> {
-    translate(sprig::fx::SHADER_CORE, include_str!("fx_godot.wgsl"))
+    translate(ruin::fx::SHADER_CORE, include_str!("fx_godot.wgsl"))
 }
 
 /// The blit that copies a scene into the root target, opaque.
@@ -89,18 +89,18 @@ mod tests {
 
     #[test]
     fn the_records_have_the_render_cores_strides() {
-        let paint = (sprig::render::SHADER_CORE, include_str!("paint_godot.wgsl"));
-        let fx = (sprig::fx::SHADER_CORE, include_str!("fx_godot.wgsl"));
-        let stride = sprig::render::GLOBALS_STRIDE as u32;
+        let paint = (ruin::render::SHADER_CORE, include_str!("paint_godot.wgsl"));
+        let fx = (ruin::fx::SHADER_CORE, include_str!("fx_godot.wgsl"));
+        let stride = ruin::render::GLOBALS_STRIDE as u32;
         assert_eq!(size_of_struct(paint.0, paint.1, "GlobalsSlot"), stride);
         assert_eq!(
             size_of_struct(paint.0, paint.1, "InstanceRecord") as u64,
-            sprig::render::INSTANCE_STRIDE
+            ruin::render::INSTANCE_STRIDE
         );
         assert_eq!(size_of_struct(fx.0, fx.1, "FxGlobalsSlot"), stride);
         assert_eq!(
             size_of_struct(fx.0, fx.1, "InstRecord") as usize,
-            size_of::<sprig::fx::Instance>()
+            size_of::<ruin::fx::Instance>()
         );
     }
 }

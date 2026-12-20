@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Records the README's clips (docs/readme/*.webp) with `sprig record`, from the examples and the steps in
+# Records the README's clips (docs/readme/*.webp) with `ruin record`, from the examples and the steps in
 # docs/readme/clips/. Needs ffmpeg with libwebp on the path for clips of a sensible size, and Python with Pillow
 # for the lossy ones.
 #
@@ -8,13 +8,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-cargo build --release -p sprig-cli
-sprig=target/release/sprig
+cargo build --release -p ruin-cli
+ruin=target/release/ruin
 command -v ffmpeg >/dev/null || echo "warning: no ffmpeg on the path; the built-in encoder's clips are several times larger" >&2
 
 # name | page | size | extra options (steps come from docs/readme/clips/<name>.txt when it exists). Lossless
 # keeps flat UI exact and small. Glow, gradients and blur would run to megabytes lossless, so they're lossy, but
-# at quality 90 or more: below that, text softens and edges smear, which reads as Sprig drawing them badly. Lossy
+# at quality 90 or more: below that, text softens and edges smear, which reads as Ruin drawing them badly. Lossy
 # clips are recorded as frames and encoded by scripts/webp-anim.py: ffmpeg's lossy animated WebP leaves blocks of
 # earlier frames behind wherever fine detail changes.
 clips=(
@@ -73,11 +73,11 @@ for clip in "${clips[@]}"; do
     if [[ "$extra" =~ --fps\ ([0-9]+) ]]; then fps=${BASH_REMATCH[1]}; fi
     frames=$(mktemp -d)
     # shellcheck disable=SC2086 # extra is a list of options
-    "$sprig" record "$page" -o "$frames/" --size "$size" --gpu "${steps[@]}" ${extra/--quality $quality/}
+    "$ruin" record "$page" -o "$frames/" --size "$size" --gpu "${steps[@]}" ${extra/--quality $quality/}
     python scripts/webp-anim.py "$frames" "docs/readme/$name.webp" --fps "$fps" --quality "$quality"
     rm -rf "$frames"
   else
     # shellcheck disable=SC2086 # extra is a list of options
-    "$sprig" record "$page" -o "docs/readme/$name.webp" --size "$size" --gpu "${steps[@]}" $extra
+    "$ruin" record "$page" -o "docs/readme/$name.webp" --size "$size" --gpu "${steps[@]}" $extra
   fi
 done

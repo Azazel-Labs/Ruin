@@ -1,0 +1,523 @@
+//! The browser side: the playground makes a [`Playground`] on its canvas with [`playground`] (in the page) or
+//! [`playground_offscreen`] (in a worker the canvas was handed to), sends it [`crate::protocol::Message`]s, and
+//! draws a frame each display frame. A second canvas, laid over the pane, shows the inspector when it's open
+//! (see [`crate::inspector`]).
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use ruin::gpu::wgpu;
+use wasm_bindgen::prelude::*;
+use web_sys::{HtmlCanvasElement, OffscreenCanvas};
+
+use crate::protocol::Message;
+use crate::{CPU_MAX_SIDE, Canvas, GpuTime, Screen, Session, draw_on_cpu, drawn_json, inspector_json};
+
+/// The frames in a row the canvas may have nothing to draw into before drawing fails: a second's worth.
+const MISSED_FRAMES: u32 = 60;
+
+/// Ruin on the playground's canvas.
+#[wasm_bindgen]
+pub struct Playground {
+    gpu: Result<Gpu, String>,
+    session: Session,
+    /// The last CPU drawing, RGBA, row by row.
+    pixels: Vec<u8>,
+    /// The inspector's last CPU drawing, straight-alpha RGBA, row by row.
+    overlay_pixels: Vec<u8>,
+}
+
+/// The message of the panic that stopped this module, if one did.
+static PANIC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// What panicked, where, if anything did: a panic stops the module, after which every call into a
+/// [`Playground`] fails with wasm-bindgen's own message, so the page asks here what went wrong.
+#[wasm_bindgen]
+pub fn last_panic() -> Option<String> {
+    PANIC.lock().ok()?.clone()
+}
+
+/// Makes a [`Playground`] that draws into `canvas`, a canvas in the page, with WebGPU, or on the CPU where the
+/// browser has no WebGPU (see [`Playground::renderer`]); with WebGPU, the inspector draws into `overlay`, a
+/// canvas over the pane.
+#[wasm_bindgen]
+pub async fn playground(canvas: HtmlCanvasElement, overlay: HtmlCanvasElement) -> Playground {
+    Playground::open(Target::Element(canvas), Target::Element(overlay)).await
+}
+
+/// Makes a [`Playground`] that draws into `canvas`, an offscreen canvas a worker was handed: the page's canvas
+/// shows what's drawn into it. The inspector draws into `overlay` the same way.
+#[wasm_bindgen]
+pub async fn playground_offscreen(canvas: OffscreenCanvas, overlay: OffscreenCanvas) -> Playground {
+    Playground::open(Target::Offscreen(canvas), Target::Offscreen(overlay)).await
+}
+
+impl Playground {
+    async fn open(target: Target, overlay: Target) -> Playground {
+        std::panic::set_hook(Box::new(|info| {
+            let message = info.to_string();
+            web_sys::console::error_1(&message.as_str().into());
+            if let Ok(mut last) = PANIC.lock() {
+                last.get_or_insert(message);
+            }
+        }));
+        Playground {
+            gpu: Gpu::open(target, overlay).await,
+            session: Session::new(),
+            pixels: Vec::new(),
+            overlay_pixels: Vec::new(),
+        }
+    }
+}
+
+#[wasm_bindgen]
+impl Playground {
+    /// What draws: `webgpu` into the canvas, or `wasm`, the CPU, into [`Playground::pixels`].
+    pub fn renderer(&self) -> String {
+        if self.gpu.is_ok() { "webgpu" } else { "wasm" }.into()
+    }
+
+    /// Why it draws on the CPU, if it does.
+    pub fn cpu_reason(&self) -> Option<String> {
+        self.gpu.as_ref().err().cloned()
+    }
+
+    /// Adds `data`, a font file, for characters no font a page chose nor the built-in Inter has, to this page and
+    /// every page loaded after it: the browser's installed fonts can't be read, so a script the page uses that
+    /// Inter lacks (Arabic, Hebrew) needs one. False if it isn't a font.
+    pub fn add_fallback_font(&mut self, data: Vec<u8>) -> bool {
+        self.session.add_fallback_font(data)
+    }
+
+    /// Takes a message, encoded (see [`crate::protocol`]), at `time` seconds on the page's clock, and answers as
+    /// [`Session::message`] does, with an empty string for no answer. Fails on a message that doesn't read.
+    pub fn message(&mut self, message: &str, time: f64) -> Result<String, String> {
+        let m = Message::decode(message)?;
+        let reply = self.session.message(&m, time);
+        // A new page: what's drawn of the one before is let go.
+        if matches!(m, Message::Load { .. })
+            && let Ok(gpu) = &mut self.gpu
+        {
+            gpu.screen.forget();
+        }
+        Ok(reply.unwrap_or_default())
+    }
+
+    /// Brings the page up to date at `time` seconds, laid out in the pane the last `size` message gave, and draws
+    /// it. Returns what it drew, as JSON (see [`drawn_json`]): with WebGPU it's in the canvas, sized to it, and
+    /// on the CPU in [`Playground::pixels`]. With WebGPU it says what the GPU took for the newest frame it
+    /// finished, too (see [`GpuTime`]).
+    pub fn draw(&mut self, time: f64) -> Result<String, String> {
+        let Session {
+            page, pane, inspector, ..
+        } = &mut self.session;
+        let pane = *pane;
+        let (width, height, scale) = (pane.width, pane.height, pane.scale);
+        let page = page.as_mut().ok_or("no page loaded")?;
+        let start = now();
+        page.doc
+            .set_media_resolution(ruin::MediaResolution::dppx(scale).ok_or("scale must be positive and finite")?);
+        let damage = page.update(width, height, time);
+        let mut changed = !matches!(damage, ruin::Damage::None);
+        let page_changed = changed;
+        let size = page.doc.current().map_or((width, height), |f| f.layout.size);
+        let layout_ms = now() - start;
+        let start = now();
+        let (canvas, renderer) = match &mut self.gpu {
+            Ok(gpu) => {
+                let canvas = Canvas::new(width, size, height, scale, gpu.max_side);
+                gpu.screen.upload(&gpu.device, &gpu.queue, page, damage, canvas.scale);
+                gpu.present(&canvas, page.canvases(), time)?;
+                (canvas, "webgpu")
+            }
+            Err(_) => {
+                let canvas = Canvas::new(width, size, height, scale, CPU_MAX_SIDE);
+                changed |= page.cpu_behind(&damage, canvas.scale);
+                // A frame that changed nothing leaves the last pixels as they are, for the page not to copy them.
+                if changed && let Some(image) = draw_on_cpu(page, &canvas, &damage) {
+                    self.pixels.clone_from(&image.pixels);
+                }
+                (canvas, "wasm")
+            }
+        };
+        // The inspector, after the page's update, over the pane: in the overlay canvas with WebGPU, else in
+        // `overlay_pixels`.
+        let mut overlay_error = None;
+        let overlay = match inspector.update(&mut page.doc, page_changed, pane) {
+            None => {
+                if let Ok(gpu) = &mut self.gpu {
+                    gpu.overlay_screen = None;
+                }
+                None
+            }
+            Some(damage) => {
+                let open = inspector.open_mut().expect("an update came from the open inspector");
+                match &mut self.gpu {
+                    Ok(gpu) => {
+                        let canvas = Canvas::new(width, (width, height), height, scale, gpu.max_side);
+                        // An inspector that can't draw says why, and the page goes on drawing.
+                        let fresh = std::mem::take(&mut open.fresh);
+                        if let Err(e) = gpu.draw_overlay(&mut open.doc, fresh, damage, &canvas) {
+                            overlay_error = Some(e);
+                        }
+                        Some((canvas, true))
+                    }
+                    Err(_) => {
+                        let canvas = Canvas::new(width, (width, height), height, scale, CPU_MAX_SIDE);
+                        let behind = open.fresh || open.cpu_behind(&damage, canvas.scale);
+                        open.fresh = false;
+                        if behind && let Some(image) = open.draw_on_cpu(&canvas, &damage) {
+                            self.overlay_pixels.clone_from(&image.pixels);
+                        }
+                        open.doc.give_back_damage(damage);
+                        Some((canvas, behind))
+                    }
+                }
+            }
+        };
+        let overlay = inspector_json(
+            overlay.as_ref().map(|(c, changed)| (c, *changed)),
+            overlay_error.as_deref(),
+            inspector,
+        );
+        let draw_ms = now() - start;
+        let gpu = self.gpu.as_mut().ok().and_then(Gpu::time);
+        page.report_timing(layout_ms, draw_ms, gpu);
+        Ok(drawn_json(
+            &canvas, renderer, changed, layout_ms, draw_ms, gpu, page, &overlay,
+        ))
+    }
+
+    /// The last CPU drawing, RGBA, row by row.
+    pub fn pixels(&self) -> Vec<u8> {
+        self.pixels.clone()
+    }
+
+    /// The inspector's last CPU drawing, straight-alpha RGBA, row by row, at the size the drawing's `inspector`
+    /// says.
+    pub fn overlay_pixels(&self) -> Vec<u8> {
+        self.overlay_pixels.clone()
+    }
+}
+
+#[wasm_bindgen]
+extern "C" {
+    /// Milliseconds on the clock of the page or the worker this runs in: both have `performance`.
+    #[wasm_bindgen(js_namespace = performance)]
+    fn now() -> f64;
+}
+
+/// The canvas drawn into: one in the page, or one handed to a worker.
+enum Target {
+    Element(HtmlCanvasElement),
+    Offscreen(OffscreenCanvas),
+}
+
+impl Target {
+    fn size(&self) -> (u32, u32) {
+        match self {
+            Target::Element(c) => (c.width(), c.height()),
+            Target::Offscreen(c) => (c.width(), c.height()),
+        }
+    }
+
+    fn set_size(&self, (width, height): (u32, u32)) {
+        match self {
+            Target::Element(c) => {
+                c.set_width(width);
+                c.set_height(height);
+            }
+            Target::Offscreen(c) => {
+                c.set_width(width);
+                c.set_height(height);
+            }
+        }
+    }
+
+    fn surface(&self) -> wgpu::SurfaceTarget<'static> {
+        match self {
+            Target::Element(c) => wgpu::SurfaceTarget::Canvas(c.clone()),
+            Target::Offscreen(c) => wgpu::SurfaceTarget::OffscreenCanvas(c.clone()),
+        }
+    }
+}
+
+/// A canvas drawn into with WebGPU, configured at its size.
+struct Surface {
+    canvas: Target,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    /// The frames in a row the canvas had nothing to draw into: a few are skipped (a phone's browser busy with a
+    /// gesture of its own, the canvas resized under it), a run of them is an error.
+    missed: u32,
+}
+
+impl Surface {
+    /// Sizes the canvas to `size` and gives what to draw into next: `None` to skip a frame the canvas has nothing
+    /// for.
+    fn texture(&mut self, device: &wgpu::Device, size: (u32, u32)) -> Result<Option<wgpu::SurfaceTexture>, String> {
+        if size != (self.config.width, self.config.height) {
+            self.canvas.set_size(size);
+            (self.config.width, self.config.height) = size;
+            self.surface.configure(device, &self.config);
+        }
+        let texture = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            // Configured again, it's tried once more.
+            _ => {
+                self.surface.configure(device, &self.config);
+                match self.surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+                    _ => {
+                        self.missed += 1;
+                        if self.missed < MISSED_FRAMES {
+                            return Ok(None);
+                        }
+                        return Err("the canvas has nothing to draw into".into());
+                    }
+                }
+            }
+        };
+        self.missed = 0;
+        Ok(Some(texture))
+    }
+}
+
+struct Gpu {
+    page: Surface,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    /// The format Ruin draws in: the surface's, without sRGB encoding.
+    view_format: wgpu::TextureFormat,
+    screen: Screen,
+    /// The inspector's canvas, or why there's none.
+    overlay: Result<Surface, String>,
+    /// What draws the inspector while it's open: the page's pipelines, see-through around the panel.
+    overlay_screen: Option<Screen>,
+    /// The largest canvas side the device draws.
+    max_side: u32,
+    /// Frames are timed on the GPU with timestamp queries ([`ruin::gpu::Renderer::set_gpu_timing`]).
+    timestamps: bool,
+    /// Without them, the milliseconds from submitting the last frame finished to the GPU saying it's done, as
+    /// `f64` bits; NaN before the first.
+    latency: Arc<AtomicU64>,
+}
+
+impl Gpu {
+    async fn open(canvas: Target, overlay: Target) -> Result<Gpu, String> {
+        if !wgpu::util::is_browser_webgpu_supported().await {
+            return Err("this browser has no WebGPU".into());
+        }
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgpu::Backends::BROWSER_WEBGPU;
+        let instance = wgpu::Instance::new(desc);
+        let surface = instance
+            .create_surface(canvas.surface())
+            .map_err(|e| format!("no WebGPU canvas: {e}"))?;
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                compatible_surface: Some(&surface),
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| format!("no GPU adapter: {e}"))?;
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("ruin"),
+                // Timestamps where the browser has them, to time frames on the GPU.
+                required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+                required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                trace: wgpu::Trace::Off,
+            })
+            .await
+            .map_err(|e| format!("no GPU device: {e}"))?;
+        let caps = surface.get_capabilities(&adapter);
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
+            .or_else(|| caps.formats.first().copied())
+            .ok_or("the canvas has no formats")?;
+        let view_format = format.remove_srgb_suffix();
+        let config = wgpu::SurfaceConfiguration {
+            // Copies out too, so a backdrop filter blurs what's under it; and in, so the frame kept from the last
+            // is copied in rather than drawn whole. A WebGPU canvas takes both, though wgpu reports only
+            // RENDER_ATTACHMENT for one (and passes what's asked on to the browser).
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+            format,
+            width: canvas.size().0.max(1),
+            height: canvas.size().1.max(1),
+            present_mode: wgpu::PresentMode::AutoVsync,
+            desired_maximum_frame_latency: 2,
+            // Where the page leaves its canvas see-through, the checks behind it show.
+            alpha_mode: if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
+                wgpu::CompositeAlphaMode::PreMultiplied
+            } else {
+                caps.alpha_modes
+                    .first()
+                    .copied()
+                    .unwrap_or(wgpu::CompositeAlphaMode::Auto)
+            },
+            view_formats: if view_format == format {
+                Vec::new()
+            } else {
+                vec![view_format]
+            },
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        surface.configure(&device, &config);
+        // The inspector's canvas, on the same device, in the same format; see-through around the panel, so the
+        // page shows under it.
+        let overlay = match instance.create_surface(overlay.surface()) {
+            Ok(surface) if config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied => {
+                let config = wgpu::SurfaceConfiguration {
+                    width: overlay.size().0.max(1),
+                    height: overlay.size().1.max(1),
+                    ..config.clone()
+                };
+                surface.configure(&device, &config);
+                Ok(Surface {
+                    canvas: overlay,
+                    surface,
+                    config,
+                    missed: 0,
+                })
+            }
+            Ok(_) => Err(
+                "the browser's WebGPU canvas can't be see-through, so the inspector can't show over the page".into(),
+            ),
+            Err(e) => Err(format!("no WebGPU canvas for the inspector: {e}")),
+        };
+        let mut screen = Screen::new(&device, view_format);
+        // The page's frame is kept, and drawn again only where it changes.
+        screen.renderer.set_retained(true);
+        let timestamps = screen.renderer.set_gpu_timing(&queue, true);
+        let max_side = device.limits().max_texture_dimension_2d;
+        Ok(Gpu {
+            page: Surface {
+                canvas,
+                surface,
+                config,
+                missed: 0,
+            },
+            device,
+            queue,
+            view_format,
+            screen,
+            overlay,
+            overlay_screen: None,
+            max_side,
+            timestamps,
+            latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
+        })
+    }
+
+    /// What the GPU took for the newest frame it finished: by timestamps where the browser has them, else from
+    /// submitting it to done.
+    fn time(&mut self) -> Option<GpuTime> {
+        if self.timestamps {
+            return self.screen.renderer.gpu_time().map(GpuTime::Busy);
+        }
+        let ms = f64::from_bits(self.latency.load(Ordering::Relaxed));
+        (!ms.is_nan()).then_some(GpuTime::Latency(ms))
+    }
+
+    /// Sizes the canvas to `canvas` and draws what's uploaded into it, the page's canvases by `canvases` as they
+    /// are at `time`.
+    fn present(
+        &mut self,
+        canvas: &Canvas,
+        canvases: Option<&dyn crate::samples::Canvases>,
+        time: f64,
+    ) -> Result<(), String> {
+        let size = (canvas.width, canvas.height);
+        self.screen.renderer.set_view(size, (0.0, 0.0));
+        let Some(texture) = self.page.texture(&self.device, size)? else {
+            return Ok(());
+        };
+        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.view_format),
+            ..Default::default()
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        match canvases {
+            Some(canvases) => {
+                let (device, queue, scale) = (&self.device, &self.queue, canvas.scale);
+                self.screen
+                    .renderer
+                    .render_with(&mut encoder, &target, |draw, encoder| {
+                        let canvas = crate::samples::CanvasDraw {
+                            device,
+                            queue,
+                            draw,
+                            time,
+                            scale,
+                        };
+                        canvases.draw(&canvas, encoder);
+                    });
+            }
+            None => self.screen.renderer.render(&mut encoder, &target),
+        }
+        self.queue.submit([encoder.finish()]);
+        if !self.timestamps {
+            let (submitted, latency) = (now(), self.latency.clone());
+            self.queue.on_submitted_work_done(move || {
+                latency.store((now() - submitted).to_bits(), Ordering::Relaxed);
+            });
+        }
+        self.queue.present(texture);
+        Ok(())
+    }
+
+    /// Uploads what `damage` says changed of the inspector's document `doc` (all of it when `fresh`: it was just
+    /// opened) and draws it into the overlay canvas, sized to `canvas`.
+    fn draw_overlay(
+        &mut self,
+        doc: &mut ruin::Document,
+        fresh: bool,
+        damage: ruin::Damage,
+        canvas: &Canvas,
+    ) -> Result<(), String> {
+        let overlay = match &mut self.overlay {
+            Ok(overlay) => overlay,
+            Err(e) => {
+                doc.give_back_damage(damage);
+                return Err(e.clone());
+            }
+        };
+        if fresh || self.overlay_screen.is_none() {
+            self.overlay_screen = Some(self.screen.overlay());
+        }
+        let screen = self.overlay_screen.as_mut().expect("just made");
+        let damage = if fresh {
+            doc.give_back_damage(damage);
+            ruin::Damage::Full
+        } else {
+            damage
+        };
+        screen.upload_document(&self.device, &self.queue, doc, damage, canvas.scale);
+        let size = (canvas.width, canvas.height);
+        screen.renderer.set_view(size, (0.0, 0.0));
+        let Some(texture) = overlay.texture(&self.device, size)? else {
+            return Ok(());
+        };
+        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.view_format),
+            ..Default::default()
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        screen.renderer.render(&mut encoder, &target);
+        self.queue.submit([encoder.finish()]);
+        self.queue.present(texture);
+        Ok(())
+    }
+}

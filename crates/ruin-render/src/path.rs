@@ -1,0 +1,347 @@
+//! Paths covered exactly from their edges ([`ruin_paint::edges`]): a [`PATH`] instance over the rectangle its
+//! program covers, the program in the stops. Nothing goes in the atlas, so a path stays sharp at any zoom and
+//! through perspective, and one that changes (a morph) rewrites its program where it was when it fits.
+
+use super::*;
+use ruin_paint::edges;
+use ruin_paint::vector::{Path, PathStyle, Transform};
+
+/// The room a program is given past its length, as a share of it, for a patched path to be rewritten in place.
+const PROGRAM_SLACK: usize = 4;
+
+impl Build {
+    /// Draws `path` covered from its edges; `false`, having drawn nothing, when it isn't (a mask is as sharp and
+    /// not too big and the path isn't live, [`edges::covers`], a tile would read too many edges, or it's too big a program): it's
+    /// drawn from a mask then.
+    pub(crate) fn edge_path(&mut self, path: &Path, transform: &Transform, style: &PathStyle, brush: &Brush) -> bool {
+        let xf = self.xf();
+        let Some(bounds) = edges::bounds_through(path, transform) else {
+            return false;
+        };
+        if !edges::covers(path, &xf, bounds) {
+            return false;
+        }
+        let Some(prog) =
+            edges::unit_of(&xf, transform, bounds).and_then(|unit| edges::program(path, transform, style, unit))
+        else {
+            return false;
+        };
+        if prog.is_empty() {
+            // Always one instance, so a path that comes to draw something is patched in place.
+            self.push_spare(1);
+            return true;
+        }
+        let [x0, y0, x1, y1] = prog.bounds;
+        let mut inst = Instance {
+            kind: PATH,
+            rect: [x0, y0, x1 - x0, y1 - y0],
+            ..Instance::default()
+        };
+        if !self.path_brush(&mut inst, brush, transform) {
+            self.push_spare(1);
+            return true;
+        }
+        let (at, room) = self.program(&prog.stops);
+        inst.aux0[0] = at as f32;
+        inst.aux0[1] = room as f32;
+        let pieces = match brush {
+            // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't
+            // carry the gradient, and the gradient is the same at a pixel in any piece.
+            _ if xf.persp.is_some() => None,
+            b => prog
+                .tiles()
+                .and_then(|g| pieces(&g, prog.bounds, matches!(b, Brush::Solid(_)))),
+        };
+        let Some(pieces) = pieces else {
+            self.push(inst, prog.bounds);
+            return true;
+        };
+        let first = self.placed();
+        for piece in &pieces {
+            let [x0, y0, x1, y1] = piece.rect;
+            let rect = [x0, y0, x1 - x0, y1 - y0];
+            if piece.fill {
+                // Joined on every side, it covers whole the pixels whose centers are in it, as a path's piece does.
+                let mut fill = Instance {
+                    kind: FILL,
+                    rect,
+                    color: inst.color,
+                    ..Instance::default()
+                };
+                fill.aux1[0] = 15 * FILL_JOIN_TOP;
+                self.push(fill, piece.rect);
+            } else {
+                self.push(Instance { rect, ..inst }, piece.rect);
+            }
+        }
+        // As many instances each time, each with its record, for a patch to write the pieces over them where they
+        // were whether more or fewer of them show.
+        let room = pieces.len().next_power_of_two().max(PIECES_ROOM);
+        let mut spare = inst;
+        spare.rect = [0.0; 4];
+        for _ in self.placed().saturating_sub(first)..room {
+            let (hot, cold) = spare.split(self.clip, self.xform);
+            self.place(hot, cold, None, inst.color, [0.0; 4]);
+        }
+        true
+    }
+
+    /// Draws `inst`, a path's mask ([`GLYPH`]), in pieces by its mask's `tiles`, as [`pieces`] cuts a path's: its
+    /// texels read only over the tiles it reaches. `false`, having drawn nothing, when that leaves nothing out. A
+    /// mask over a map's sea that holds a few waves runs no fragments over the water between them.
+    ///
+    /// Every piece is the mask's own instance, a texel to a pixel as the whole is: none is a plain fill where the
+    /// mask covers a tile whole, which would need a record of its own where a patch may find the bare glyph of
+    /// another frame's piece. Through a transform, which filters the mask, a piece of a mask painted a color has
+    /// the sides it shares with the rest of the mask in aux0.z (`case GLYPH` in paint.wgsl): there it shades only
+    /// the pixels whose centers are in it, as its neighbor shades the rest, and reads the mask's texels past it.
+    pub(crate) fn mask_pieces(&mut self, inst: Instance, tiles: &MaskTiles) -> bool {
+        let [x, y, w, h] = inst.rect;
+        let side = tiles.side as f32;
+        let grid = edges::TileGrid {
+            cols: tiles.cols,
+            rows: tiles.rows,
+            xs: (0..=tiles.cols).map(|c| x + (c as f32 * side).min(w)).collect(),
+            ys: (0..=tiles.rows).map(|r| y + (r as f32 * side).min(h)).collect(),
+            covers: tiles.covers.clone(),
+            entries: Vec::new(),
+        };
+        let Some(pieces) = pieces(&grid, [x, y, x + w, y + h], false) else {
+            return false;
+        };
+        // A patch writes them over the room a fresh frame gave it, or draws it whole in the first instance there:
+        // through a transform, the pieces' records over pieces' (or their spares'), not a whole mask's bare glyph.
+        if let Some(p) = &self.patch {
+            let over = &self.hot[p.at..p.end.min(p.at + pieces.len())];
+            let bare = |h: &Hot| h.kind & KIND == BARE_GLYPH || h.more == 0;
+            if pieces.len() > p.end - p.at || (self.xform != 0 && over.iter().any(bare)) {
+                return false;
+            }
+        }
+        let first = self.placed();
+        for piece in &pieces {
+            let [x0, y0, x1, y1] = piece.rect;
+            // Its texels from where the piece starts in the mask: the same texel at each pixel.
+            let mut aux0 = inst.aux0;
+            aux0[0] += x0 - x;
+            aux0[1] += y0 - y;
+            if self.xform != 0 {
+                let open = [x0 > x, x1 < x + w, y0 > y, y1 < y + h];
+                aux0[2] = open.iter().enumerate().map(|(i, &o)| u32::from(o) << i).sum::<u32>() as f32;
+            }
+            self.push(
+                Instance {
+                    rect: [x0, y0, x1 - x0, y1 - y0],
+                    aux0,
+                    ..inst
+                },
+                piece.rect,
+            );
+        }
+        // As many instances each time, for a patch to write the pieces over them, as `edge_path` keeps.
+        let room = pieces.len().next_power_of_two().max(PIECES_ROOM);
+        let mut spare = inst;
+        spare.rect = [0.0; 4];
+        if self.xform != 0 {
+            // A record, as a piece's is, so a patch can write a piece over it.
+            spare.aux0[2] = 15.0;
+        }
+        for _ in self.placed().saturating_sub(first)..room {
+            let (hot, cold) = spare.split(self.clip, self.xform);
+            self.place(hot, cold, None, inst.color, [0.0; 4]);
+        }
+        true
+    }
+
+    /// Where the next instance goes: in a patch, the slot it writes over; otherwise the end.
+    fn placed(&self) -> usize {
+        match &self.patch {
+            Some(p) => p.at,
+            None => self.hot.len(),
+        }
+    }
+
+    /// Paints a path's instance (a mask's [`GLYPH`] or a [`PATH`]) with `brush`: a gradient's matrix to unit space
+    /// in radii and aux0.zw, its focal point and spread in aux1 (`path_paint` in paint.wgsl). `false` for a
+    /// gradient that draws nothing through `transform`.
+    pub(crate) fn path_brush(&mut self, inst: &mut Instance, brush: &Brush, transform: &Transform) -> bool {
+        match brush {
+            Brush::Solid(c) => inst.color = pack(*c),
+            Brush::Gradient(g) => {
+                let Some(u) = g.to_unit_through(transform) else {
+                    return false;
+                };
+                inst.radii = [u[0], u[1], u[2], u[3]];
+                inst.aux0[2..].copy_from_slice(&u[4..]);
+                let [fx, fy] = g.focal.unwrap_or([0.0; 2]);
+                let spread = match g.spread {
+                    Spread::Pad => 0,
+                    Spread::Reflect => 1,
+                    Spread::Repeat => 2,
+                };
+                inst.aux1 = [fx.to_bits(), fy.to_bits(), u32::from(g.focal.is_some()), spread];
+                (inst.stops, inst.flags) = self.stops(&g.stops);
+            }
+        }
+        true
+    }
+
+    /// Where a program goes in the stops: its first stop and the room it has. A patched path whose program fits
+    /// in the room its instance had is written over it (nothing, when it's the same), so a path that changes
+    /// uploads only its program; otherwise it's appended, with room to grow.
+    fn program(&mut self, prog: &[[f32; 2]]) -> (usize, usize) {
+        let len = prog.len();
+        let start = self.stops.len();
+        self.stops.extend(prog.iter().map(|&[a, b]| StopRecord {
+            offset: a,
+            color: b.to_bits(),
+        }));
+        let old = self
+            .patch
+            .as_ref()
+            .filter(|p| p.at < p.end)
+            .and_then(|p| self.hot.get(p.at))
+            .filter(|h| h.kind & KIND == PATH && h.more != 0)
+            .and_then(|h| self.colds.get(h.more as usize))
+            .map(|c| (c.aux0[0] as usize, c.aux0[1] as usize))
+            .filter(|&(at, room)| len <= room && at + room <= start);
+        if let Some((at, room)) = old {
+            if bytemuck::cast_slice::<_, u32>(&self.stops[at..at + len])
+                != bytemuck::cast_slice::<_, u32>(&self.stops[start..])
+            {
+                self.stops.copy_within(start.., at);
+                self.stops_written.push(at..at + len);
+            }
+            self.stops.truncate(start);
+            return (at, room);
+        }
+        let room = len + len / PROGRAM_SLACK;
+        self.stops.resize(start + room, StopRecord { offset: 0.0, color: 0 });
+        (start, room)
+    }
+}
+
+/// The fewest tiles a path's program has for it to be drawn in pieces, and the most pieces it's drawn in. Fewer
+/// pieces than [`PIECES_ROOM`] keep room for that many.
+const PIECE_TILES: usize = 16;
+const MAX_PIECES: usize = 128;
+const PIECES_ROOM: usize = 8;
+
+/// A rectangle of a path drawn in pieces, in the command's coordinates (x0, y0, x1, y1): a plain fill where the
+/// path covers it all, otherwise the path's program read over it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Piece {
+    pub(crate) rect: [f32; 4],
+    pub(crate) fill: bool,
+}
+
+/// A big path's pieces, when it has fewer than [`MAX_PIECES`] and leaves something out: the tiles its edges
+/// reach, the program read over them; the tiles it covers whole, plain fills (which hide what's under them, as a
+/// path can't) where `fills`, otherwise the program's too; the tiles it doesn't reach, nothing. A path read over
+/// its whole rectangle runs its program at every pixel of it, and the ground of a map is as big as the screen.
+/// Runs of tiles of a kind along a row make a piece, and the same runs on the rows below it join it; when that
+/// makes too many, bands of rows do ([`rows`]). Pieces meet at the tiles' sides, each pixel the piece's its center
+/// is in (paint.wgsl's `ruin_path_fragment`, a fill's joined sides); `bounds` cuts them.
+pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Option<Vec<Piece>> {
+    if g.cols * g.rows < PIECE_TILES || !g.covers.iter().any(|c| *c != edges::TileCover::Edges) {
+        return None;
+    }
+    let try_with = |fills: bool| {
+        let kind = |c: edges::TileCover| match c {
+            edges::TileCover::Outside => None,
+            edges::TileCover::Inside if fills => Some(true),
+            _ => Some(false),
+        };
+        // The pieces still growing down: first and last column, kind, first row.
+        let mut open: Vec<(usize, usize, bool, usize)> = Vec::new();
+        let mut done: Vec<(usize, usize, bool, usize, usize)> = Vec::new();
+        let mut runs = Vec::new();
+        for row in 0..=g.rows {
+            runs.clear();
+            if row < g.rows {
+                let mut col = 0;
+                while col < g.cols {
+                    let k = kind(g.covers[row * g.cols + col]);
+                    let start = col;
+                    while col < g.cols && kind(g.covers[row * g.cols + col]) == k {
+                        col += 1;
+                    }
+                    if let Some(fill) = k {
+                        runs.push((start, col, fill));
+                    }
+                }
+            }
+            let mut next = Vec::with_capacity(runs.len());
+            for &(c0, c1, fill) in &runs {
+                let r0 = match open.iter().position(|o| (o.0, o.1, o.2) == (c0, c1, fill)) {
+                    Some(i) => open.swap_remove(i).3,
+                    None => row,
+                };
+                next.push((c0, c1, fill, r0));
+            }
+            done.extend(open.drain(..).map(|(c0, c1, fill, r0)| (c0, c1, fill, r0, row)));
+            open = next;
+            if done.len() > MAX_PIECES {
+                return None;
+            }
+        }
+        // The program's piece first: a patch finds where the program was from the first instance.
+        done.sort_by_key(|p| p.2);
+        Some(
+            done.into_iter()
+                .filter_map(|(c0, c1, fill, r0, r1)| {
+                    let r = [g.xs[c0], g.ys[r0], g.xs[c1], g.ys[r1]];
+                    let rect = [
+                        r[0].max(bounds[0]),
+                        r[1].max(bounds[1]),
+                        r[2].min(bounds[2]),
+                        r[3].min(bounds[3]),
+                    ];
+                    (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill })
+                })
+                .collect(),
+        )
+    };
+    fills
+        .then(|| try_with(true))
+        .flatten()
+        .or_else(|| try_with(false))
+        .or_else(|| rows(g, bounds))
+}
+
+/// A path's pieces when its runs make too many: each band of rows from the first tile its edges reach to the last,
+/// the program read over it, so what's left and right of the path along its rows, and the rows it misses, are
+/// still left out. Rows with the same span join. `None` when that's too many too, or leaves nothing out.
+fn rows(g: &edges::TileGrid, bounds: [f32; 4]) -> Option<Vec<Piece>> {
+    let mut bands: Vec<(usize, usize, usize, usize)> = Vec::new();
+    for row in 0..g.rows {
+        let tiles = &g.covers[row * g.cols..(row + 1) * g.cols];
+        let reached = |c: &edges::TileCover| *c != edges::TileCover::Outside;
+        let (Some(c0), Some(c1)) = (tiles.iter().position(reached), tiles.iter().rposition(reached)) else {
+            continue;
+        };
+        match bands.last_mut() {
+            Some(b) if (b.0, b.1, b.3) == (c0, c1 + 1, row) => b.3 = row + 1,
+            _ => bands.push((c0, c1 + 1, row, row + 1)),
+        }
+    }
+    let area: usize = bands.iter().map(|b| (b.1 - b.0) * (b.3 - b.2)).sum();
+    if bands.len() > MAX_PIECES || area >= g.cols * g.rows {
+        return None;
+    }
+    Some(
+        bands
+            .into_iter()
+            .filter_map(|(c0, c1, r0, r1)| {
+                let r = [g.xs[c0], g.ys[r0], g.xs[c1], g.ys[r1]];
+                let rect = [
+                    r[0].max(bounds[0]),
+                    r[1].max(bounds[1]),
+                    r[2].min(bounds[2]),
+                    r[3].min(bounds[3]),
+                ];
+                (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill: false })
+            })
+            .collect(),
+    )
+}

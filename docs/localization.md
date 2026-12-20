@@ -1,7 +1,7 @@
 # Localization and Fluent
 
-Sprig's markup bindings can call an app-owned translator with typed named arguments and an optional message
-attribute. This works in Rust and C. Sprig displays the returned text unchanged; the app owns Fluent resources,
+Ruin's markup bindings can call an app-owned translator with typed named arguments and an optional message
+attribute. This works in Rust and C. Ruin displays the returned text unchanged; the app owns Fluent resources,
 locale selection, message fallback and formatting-error reporting. Fluent is not a core dependency.
 
 ## Reactive messages
@@ -23,7 +23,7 @@ instead if that is the desired policy. The formatted result is never parsed as m
 stripped of directionality marks. Literal `{0}`, `{{name}}`, `<b>` and isolation characters stay literal text.
 
 ```rust
-use sprig::bind::{Bindings, Model, Value};
+use ruin::bind::{Bindings, Model, Value};
 
 let mut bindings = Bindings::new();
 let count = bindings.var(1u32);
@@ -93,7 +93,7 @@ The [FluentBundle API](https://docs.rs/fluent-bundle/latest/fluent_bundle/bundle
 provides message/attribute lookup and formatting; [FluentArgs](https://docs.rs/fluent-bundle/latest/fluent_bundle/struct.FluentArgs.html)
 preserves numeric arguments for plural selection. Keep the output opaque. A bundle holds messages for one
 locale; its formatter locale list is not message fallback across bundles. Implement the app's fallback policy
-around lookup and report formatting errors. The example adapter is illustrative; Sprig's tests use host
+around lookup and report formatting errors. The example adapter is illustrative; Ruin's tests use host
 formatters and do not exercise the Fluent crate or certify its plural rules.
 
 Keep the bundle with the model on the page thread, or format elsewhere and send owned strings to that owner.
@@ -104,23 +104,23 @@ text/attribute setter remains useful when the host owns all binding logic.
 
 [`examples/c/localization.c`](../examples/c/localization.c) is an executable C99 example with locale changes,
 numeric arguments, message attributes, empty/missing messages, literal braces and two-way field editing.
-Register scalar values with `sprig_model_set`, install `sprig_model_set_translator`, then call
-`sprig_model_bind` once. Bind reports invalid expressions and unknown names through `sprig_model_problems`;
-valid bindings still run. `sprig_model_flush` applies later value changes. `sprig_model_locale_changed`
+Register scalar values with `ruin_model_set`, install `ruin_model_set_translator`, then call
+`ruin_model_bind` once. Bind reports invalid expressions and unknown names through `ruin_model_problems`;
+valid bindings still run. `ruin_model_flush` applies later value changes. `ruin_model_locale_changed`
 invalidates translations. Flush before updating the document.
 
-The translator receives a borrowed `SprigTranslation` and an output handle. Call `sprig_translation_write`
+The translator receives a borrowed `RuinTranslation` and an output handle. Call `ruin_translation_write`
 with temporary UTF-8 strings: each write copies immediately. Return true for found (even without writing),
 false for missing. Invalid UTF-8 makes bind/flush return an error even if the callback ignores the write's
 status. Callback input views are length-delimited and need not be NUL terminated. Never retain the request,
 its views, or the output handle; never reenter the model or document from the callback. The host owns callback
 data until it replaces the translator or frees the model. Models stay on the thread that created them.
 
-For two-way fields, enable the document event log, call `sprig_model_take_events` after input, then flush and
+For two-way fields, enable the document event log, call `ruin_model_take_events` after input, then flush and
 update. Text fields write strings and checkboxes write booleans. C models currently register scalars, not Rust
 records/lists. Recreate the model and bind fresh markup on document reload; binding consumes interpolation
-syntax, so rebinding already-bound text is not a reload strategy. Direct `sprig_document_set_text` and
-`sprig_document_set_attr` work without a model.
+syntax, so rebinding already-bound text is not a reload strategy. Direct `ruin_document_set_text` and
+`ruin_document_set_attr` work without a model.
 
 ## Text direction and remaining work
 
@@ -146,7 +146,7 @@ doc.set_attr(translated_root, "lang", Some("fr-BE"));
 bindings.flush(&mut doc);
 ```
 
-C hosts use `sprig_document_set_attr` for `lang` and the model's locale-change API as usual.
+C hosts use `ruin_document_set_attr` for `lang` and the model's locale-change API as usual.
 
 ```css
 :lang(fr) .heading { font-size: 22px }
@@ -160,10 +160,10 @@ The range list is strict; quote or escape `*`. Matching ignores ASCII case and u
 `und` is a nonempty tag and does match the wildcard. Changes to languages, overrides and parents update matching
 styles on the next document update. The C API and both Rust front ends share this behavior.
 
-Sprig reads `lang`, including on its SVG elements, without guessing from HTTP headers, metadata or the machine's
+Ruin reads `lang`, including on its SVG elements, without guessing from HTTP headers, metadata or the machine's
 locale. XML namespaced language attributes are not implemented. Set `dir` separately when required; `lang` does
 not currently change shaping language, casing or editing behavior. This is not a replacement for Fluent's locale
-negotiation or message fallback. The checked Chrome build implements older identifier/prefix matching; Sprig's
+negotiation or message fallback. The checked Chrome build implements older identifier/prefix matching; Ruin's
 Level 4 range syntax and BCP 47 normalization go further.
 
 The generated registry tables are pinned to IANA's 2026-11-30 snapshot and include source/checksum metadata.
@@ -175,6 +175,6 @@ selector tests. Builds require no network or new runtime dependency.
 ## Quotation marks
 
 `lang` also selects automatic `<q>` quotation marks from pinned CLDR data. Set it when the app changes locale;
-Sprig updates the generated marks and layout. Use CSS `quotes` to override the pairs or suppress them.
+Ruin updates the generated marks and layout. Use CSS `quotes` to override the pairs or suppress them.
 Translation output remains plain text, so use `<q>` around a translated binding when the UI needs structural
 quotation marks. See [quotation marks](quotes.md) for nesting, fallback and browser differences.

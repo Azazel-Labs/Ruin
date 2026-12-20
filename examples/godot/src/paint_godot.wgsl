@@ -1,5 +1,5 @@
 
-// Godot's bindings for Sprig's paint math (sprig::render::SHADER_CORE, which comes before this file): the
+// Godot's bindings for Ruin's paint math (ruin::render::SHADER_CORE, which comes before this file): the
 // accessors the math reads its records through, defined in RenderingDevice's binding model, and the entry points.
 // shader.rs translates the two to SPIR-V with naga, for RDShaderSPIRV.
 //
@@ -7,13 +7,13 @@
 // dynamic offset and steps vertex buffers from the first instance, this reads every record from storage buffers
 // and takes the pass's globals and the draw's first instance from the immediate (push constant) data.
 
-// One pass's globals, as SPRIG_BUFFER_GLOBALS holds them: GLOBALS_STRIDE (256) bytes apart.
+// One pass's globals, as RUIN_BUFFER_GLOBALS holds them: GLOBALS_STRIDE (256) bytes apart.
 struct GlobalsSlot {
     g: Globals,
     pad: array<u32, 58>,
 }
 
-// An instance as SPRIG_BUFFER_INSTANCES holds it, 32 bytes; its color is in SPRIG_BUFFER_COLORS.
+// An instance as RUIN_BUFFER_INSTANCES holds it, 32 bytes; its color is in RUIN_BUFFER_COLORS.
 struct InstanceRecord {
     rect: vec4<f32>,
     head: vec4<u32>,
@@ -41,39 +41,39 @@ struct Draw {
 
 var<immediate> draw: Draw;
 
-fn sprig_globals() -> Globals {
+fn ruin_globals() -> Globals {
     return globals[draw.globals].g;
 }
 
-fn sprig_clip(i: u32) -> Clip {
+fn ruin_clip(i: u32) -> Clip {
     return clips[i];
 }
 
-fn sprig_stop(i: u32) -> Stop {
+fn ruin_stop(i: u32) -> Stop {
     return stops[i];
 }
 
-fn sprig_xform(i: u32) -> Xform {
+fn ruin_xform(i: u32) -> Xform {
     return xforms[i];
 }
 
-fn sprig_cold(i: u32) -> Cold {
+fn ruin_cold(i: u32) -> Cold {
     return colds[i];
 }
 
-fn sprig_atlas(p: vec2<i32>) -> f32 {
+fn ruin_atlas(p: vec2<i32>) -> f32 {
     return textureLoad(atlas, p, 0).r;
 }
 
-fn sprig_image(p: vec2<i32>, source: u32) -> vec4<f32> {
+fn ruin_image(p: vec2<i32>, source: u32) -> vec4<f32> {
     return textureLoad(images, p, 0);
 }
 
-fn sprig_layer(p: vec2<i32>, source: u32) -> vec4<f32> {
+fn ruin_layer(p: vec2<i32>, source: u32) -> vec4<f32> {
     return textureLoad(layer, p, 0);
 }
 
-fn sprig_mask_layer(p: vec2<i32>) -> vec4<f32> {
+fn ruin_mask_layer(p: vec2<i32>) -> vec4<f32> {
     return textureLoad(mask_layer, p, 0);
 }
 
@@ -85,13 +85,13 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Varyi
     inst.rect = record.rect;
     inst.head = record.head;
     inst.color = colors[k];
-    var v = sprig_vertex(vi, inst);
-    // Sprig's clip space has +y up; RenderingDevice's, Vulkan's, has +y down (Godot's other drivers follow it).
+    var v = ruin_vertex(vi, inst);
+    // Ruin's clip space has +y up; RenderingDevice's, Vulkan's, has +y down (Godot's other drivers follow it).
     v.position.y = -v.position.y;
     return v;
 }
 
 @fragment
 fn fs(v: Varyings) -> @location(0) vec4<f32> {
-    return sprig_fragment(v);
+    return ruin_fragment(v);
 }

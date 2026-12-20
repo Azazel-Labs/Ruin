@@ -1,0 +1,27 @@
+[package]
+name = "ruin-cli"
+description = "The ruin command: render pages to PNG, check them, dump their layout, and print the supported subset"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[features]
+default = ["inspector"]
+inspector = ["ruin-ui/inspector"]
+
+[dependencies]
+ruin-ui = { workspace = true, features = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets", "web"] }
+png.workspace = true
+# `ruin record`'s animated WebP frames.
+image-webp.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ruin"
+path = "src/main.rs"
+# Shares its name with no library, but there's nothing to document.
+doc = false

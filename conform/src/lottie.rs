@@ -1,6 +1,6 @@
 //! The Lottie conformance suite: small files in `lottie/cases`, each about one feature, drawn at a few frames by
-//! ThorVG 1.1.4 (the PNGs in `lottie/reference`, made by `lottie/thorvg`) and by Sprig's CPU renderer, and
-//! compared pixel by pixel with a tolerance per file. `lottie/passing.txt` lists the cases Sprig draws like
+//! ThorVG 1.1.4 (the PNGs in `lottie/reference`, made by `lottie/thorvg`) and by Ruin's CPU renderer, and
+//! compared pixel by pixel with a tolerance per file. `lottie/passing.txt` lists the cases Ruin draws like
 //! ThorVG; `cargo test` fails when one of them stops.
 //!
 //! A pixel differs when it's more than [`CLOSE`] from the reference's in some channel (premultiplied), and also
@@ -8,17 +8,17 @@
 //! so edges antialiased a little differently, or a hair apart, don't count; a case passes when no more of its
 //! pixels differ than its tolerance (a percentage) allows.
 //!
-//! A case whose tolerance is `known` shows a known difference: Sprig draws it differently on purpose (as web
+//! A case whose tolerance is `known` shows a known difference: Ruin draws it differently on purpose (as web
 //! players do, say), so it's drawn and reported but neither passes nor fails.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use sprig::paint::cpu::{self, Image};
-use sprig::paint::lottie::Animation;
-use sprig::paint::{Cmd, DisplayList};
-use sprig::style::values::Color;
+use ruin::paint::cpu::{self, Image};
+use ruin::paint::lottie::Animation;
+use ruin::paint::{Cmd, DisplayList};
+use ruin::style::values::Color;
 
 /// How much larger than its composition each frame is drawn (`lottie/thorvg/main.cpp`'s `SCALE`).
 pub const SCALE: f32 = 2.0;
@@ -35,7 +35,7 @@ pub struct Case {
     pub frames: Vec<f32>,
     /// The percentage of pixels that may differ; 0 for a known difference.
     pub tolerance: f32,
-    /// Whether Sprig draws it differently on purpose: reported, never passing or failing.
+    /// Whether Ruin draws it differently on purpose: reported, never passing or failing.
     pub known: bool,
     /// What it covers.
     pub note: String,
@@ -46,9 +46,9 @@ pub struct Case {
 pub struct Outcome {
     /// The percentage of pixels that differ, or why it couldn't be drawn.
     pub differs: Result<f32, String>,
-    /// What Sprig reported it doesn't draw.
+    /// What Ruin reported it doesn't draw.
     pub warnings: Vec<String>,
-    /// Sprig's drawing, the frames side by side, when there is one.
+    /// Ruin's drawing, the frames side by side, when there is one.
     pub image: Option<Image>,
 }
 
@@ -110,13 +110,13 @@ pub fn passing_list(home: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Draws a case with Sprig: each frame at [`SCALE`], side by side, on nothing.
+/// Draws a case with Ruin: each frame at [`SCALE`], side by side, on nothing.
 pub fn draw(home: &Path, case: &Case) -> Result<(Image, Vec<String>), String> {
     let file = home.join("cases").join(format!("{}.json", case.name));
     let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     let mut anim = Animation::parse(&text)?;
     // Text in fonts the file has no glyphs for is set in the engine's (Inter, as the references load it).
-    let mut engine = sprig::text::TextEngine::new();
+    let mut engine = ruin::text::TextEngine::new();
     anim.set_fonts(&mut engine);
     let (fw, fh) = (
         (anim.width * SCALE).round() as u32,
@@ -152,7 +152,7 @@ pub fn draw(home: &Path, case: &Case) -> Result<(Image, Vec<String>), String> {
 pub fn compare(ours: &Image, reference: &Image) -> Result<(f32, Image), String> {
     if (ours.width, ours.height) != (reference.width, reference.height) {
         return Err(format!(
-            "Sprig drew {}x{}, the reference is {}x{}",
+            "Ruin drew {}x{}, the reference is {}x{}",
             ours.width, ours.height, reference.width, reference.height
         ));
     }
@@ -200,12 +200,12 @@ pub fn compare(ours: &Image, reference: &Image) -> Result<(f32, Image), String> 
     Ok((100.0 * bad as f32 / (w * h).max(1) as f32, diff))
 }
 
-/// Runs every case: Sprig's drawing compared with the reference.
+/// Runs every case: Ruin's drawing compared with the reference.
 pub fn run(home: &Path, cases: &[Case]) -> Vec<Outcome> {
     cases
         .iter()
         .map(|c| {
-            let drawn = std::panic::catch_unwind(|| draw(home, c)).unwrap_or_else(|_| Err("Sprig panicked".into()));
+            let drawn = std::panic::catch_unwind(|| draw(home, c)).unwrap_or_else(|_| Err("Ruin panicked".into()));
             let (image, warnings) = match drawn {
                 Ok(d) => d,
                 Err(e) => {
@@ -264,7 +264,7 @@ pub fn write_png(path: &Path, img: &Image) -> Result<(), String> {
     w.write_image_data(&img.pixels).map_err(|e| e.to_string())
 }
 
-/// Reads a Netpbm PAM image of RGB_ALPHA tuples, as `sprig-thorvg-lottie` writes them.
+/// Reads a Netpbm PAM image of RGB_ALPHA tuples, as `ruin-thorvg-lottie` writes them.
 pub fn read_pam(path: &Path) -> Result<Image, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let end = bytes
@@ -288,7 +288,7 @@ pub fn read_pam(path: &Path) -> Result<Image, String> {
     Ok(Image { width, height, pixels })
 }
 
-/// `sprig-conform --lottie [--filter <text>] [--report <dir>] [--summary <file>] [--bless]
+/// `ruin-conform --lottie [--filter <text>] [--report <dir>] [--summary <file>] [--bless]
 /// [--references <dir>] [--bless-references <dir>]`: see docs/guide.md's Conformance section.
 pub fn main(mut args: impl Iterator<Item = String>) -> ExitCode {
     let (mut filter, mut report, mut summary, mut fresh, mut import) = (None, None, None, None, None);
@@ -360,7 +360,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> ExitCode {
     let outcomes = run(&home, &cases);
     let listed = passing_list(&home);
     let mut table = String::from(
-        "| Case | Differs | Tolerance | | What it covers | Sprig's warnings |\n|---|--:|--:|---|---|---|\n",
+        "| Case | Differs | Tolerance | | What it covers | Ruin's warnings |\n|---|--:|--:|---|---|---|\n",
     );
     let (mut pass, mut known, mut lost) = (0, 0, Vec::new());
     for (c, o) in cases.iter().zip(&outcomes) {
@@ -409,7 +409,7 @@ pub fn main(mut args: impl Iterator<Item = String>) -> ExitCode {
             let Ok((_, diff)) = compare(ours, &reference) else {
                 continue;
             };
-            // The reference, Sprig's drawing and where they differ, one above the other.
+            // The reference, Ruin's drawing and where they differ, one above the other.
             let mut sheet = Image {
                 width: ours.width,
                 height: ours.height * 3,
@@ -422,14 +422,14 @@ pub fn main(mut args: impl Iterator<Item = String>) -> ExitCode {
             }
         }
         println!(
-            "Wrote the reference, Sprig's drawing and the differences of each case to {}",
+            "Wrote the reference, Ruin's drawing and the differences of each case to {}",
             dir.display()
         );
     }
     if bless && filter.is_none() {
         let mut text = String::from(
-            "# Lottie cases Sprig draws like ThorVG; `cargo test -p sprig-conform` fails when one stops passing.\n\
-             # Written by `cargo run -p sprig-conform --release -- --lottie --bless`.\n",
+            "# Lottie cases Ruin draws like ThorVG; `cargo test -p ruin-conform` fails when one stops passing.\n\
+             # Written by `cargo run -p ruin-conform --release -- --lottie --bless`.\n",
         );
         for (c, o) in cases.iter().zip(&outcomes) {
             if o.passes(c) {

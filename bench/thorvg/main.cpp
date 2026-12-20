@@ -2,7 +2,7 @@
 //
 // ThorVG draws vector scenes and has no layout or controls, so this places every shape and line of text where the
 // Rust harness's page puts them, and changes them as its scenes do. Lottie spinners are ThorVG's own ground: there it
-// plays the same spinner.json that Sprig does.
+// plays the same spinner.json that Ruin does.
 #include <thorvg.h>
 #include <algorithm>
 #include <chrono>

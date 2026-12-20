@@ -4,8 +4,8 @@
 
 use std::cmp::Ordering;
 
-use sprig::Document;
-use sprig::im::{Column, Context, Sort, Ui};
+use ruin::Document;
+use ruin::im::{Column, Context, Sort, Ui};
 
 const ROWS: u32 = 100_000;
 const KINDS: [&str; 6] = ["Texture", "Mesh", "Sound", "Script", "Material", "Animation"];

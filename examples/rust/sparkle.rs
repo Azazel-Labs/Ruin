@@ -7,9 +7,9 @@
 
 use std::f32::consts::PI;
 
-use sprig::fx::effect::{Effect, Frame, Inputs, Param};
-use sprig::fx::{Fill, Fx, Stroke};
-use sprig::style::values::Color;
+use ruin::fx::effect::{Effect, Frame, Inputs, Param};
+use ruin::fx::{Fill, Fx, Stroke};
+use ruin::style::values::Color;
 
 pub struct Sparkle;
 

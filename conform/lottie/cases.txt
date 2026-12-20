@@ -1,8 +1,8 @@
 # The Lottie conformance cases: one small file per feature in cases/, drawn by ThorVG 1.1.4 into
-# reference/ and by Sprig's CPU renderer, then compared (see Conformance in docs/guide.md). The files
+# reference/ and by Ruin's CPU renderer, then compared (see Conformance in docs/guide.md). The files
 # were written for this suite and are under the repository's license (MIT-0).
 # <name> <frames, from the in point> <tolerance: % of pixels that may differ>  # what it covers
-# A tolerance of `known` marks a known difference: Sprig draws it differently on purpose.
+# A tolerance of `known` marks a known difference: Ruin draws it differently on purpose.
 rect                     0,10,20      0.5   # rectangles, sharp and with animated size and corner radius
 ellipse                  0,10,20      0.5   # ellipses, filled with animated size and stroked
 star                     0,10,20      0.5   # a five-point star and a hexagon, turning
@@ -36,7 +36,7 @@ precomp-clip             0,10,20      0.5   # a precomposition clipped to its wi
 masks                    0,10,20      0.5   # masks adding and subtracting, one of them moving
 mask-intersect           0,10,20      0.5   # a mask intersecting the one before it, moving
 mask-inverted            0,10,20      0.5   # an inverted mask
-mask-inverted-fade       0,10,20      known  # an inverted mask whose opacity fades; Sprig fades what is outside it, as Lottie 1.0.1's Mask section has it, ThorVG the hole
+mask-inverted-fade       0,10,20      known  # an inverted mask whose opacity fades; Ruin fades what is outside it, as Lottie 1.0.1's Mask section has it, ThorVG the hole
 mask-modes               0            0.5   # difference, lighten and darken masks
 mask-expansion           0,10,20      0.5   # mask expansion, growing and shrinking a mask's outline
 matte-alpha              0,10,20      0.5   # an alpha track matte
@@ -52,7 +52,7 @@ offset-path              0,10,20      0.5   # offset paths growing (miter, round
 pucker-bloat             0,10,20      0.5   # bloat growing on a rectangle, pucker on a hexagon
 zig-zag                  0,10,20      0.5   # zig-zag ridges, corner and smooth, on a closed and an open path
 image-layer              0,10,20      3.0   # an image layer from an embedded PNG, scaled up and moving
-image-layer-turned       0,10,20      known  # an image layer turning; ThorVG blurs a turned image's edges, Sprig keeps them sharp
+image-layer-turned       0,10,20      known  # an image layer turning; ThorVG blurs a turned image's edges, Ruin keeps them sharp
 effect-drop-shadow       0,20         3.0   # a drop shadow effect
 effect-blur              0,10,20      3.0   # a gaussian blur effect
 effect-fill              0            0.5   # a fill effect recoloring the layer

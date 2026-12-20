@@ -1,21 +1,21 @@
 [package]
-name = "sprig-bench"
-description = "Sprig against the UI libraries it means to beat, scene by scene"
+name = "ruin-bench"
+description = "Ruin against the UI libraries it means to beat, scene by scene"
 version = "0.0.0"
 edition = "2024"
 license = "MIT-0"
 publish = false
 
-# A workspace of its own, so the libraries compared against never become dependencies of Sprig's crates.
+# A workspace of its own, so the libraries compared against never become dependencies of Ruin's crates.
 [workspace]
 
 [dependencies]
-# Named `sprig` whatever its library is called: before 0.26 it was `sprig_ui`. Releases before immediate mode (0.39)
+# Named `ruin` whatever its library is called: before 0.26 it was `ruin_ui`. Releases before immediate mode (0.39)
 # have no `im` feature, and the overlay leaves it out for them (history/fixes.py).
-sprig = { package = "sprig-ui", path = "../crates/sprig-ui", features = ["im"] }
-# The CPU renderer, from the stage that has it in every release: sprig-ui re-exports it only from 0.26.
-sprig-paint = { path = "../crates/sprig-paint" }
-sprig-wgpu = { path = "../crates/sprig-wgpu" }
+ruin = { package = "ruin-ui", path = "../crates/ruin-ui", features = ["im"] }
+# The CPU renderer, from the stage that has it in every release: ruin-ui re-exports it only from 0.26.
+ruin-paint = { path = "../crates/ruin-paint" }
+ruin-wgpu = { path = "../crates/ruin-wgpu" }
 wgpu = "30.0.1"
 bytemuck = { version = "1.25", features = ["derive"] }
 dear-imgui-rs = "0.23"

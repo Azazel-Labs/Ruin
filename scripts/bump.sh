@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Raise Sprig's version in Cargo.toml, the one place it's set, and Cargo.lock with it. Once a commit that changes
+# Raise Ruin's version in Cargo.toml, the one place it's set, and Cargo.lock with it. Once a commit that changes
 # it is pushed to main and passes CI, CI tags that commit vX.Y.Z and releases it.
 #
 #   scripts/bump.sh patch        # 1.2.3 -> 1.2.4 (1.3.0-rc.1 -> 1.3.0)
@@ -47,12 +47,12 @@ sed -i "/^\[$SECTION\]/,/^\[/ s/^version = \"[^\"]*\"/version = \"$next\"/" Carg
 # The crates depend on each other by path and version (so they can be published together), and Cargo can't take that
 # version from the workspace, so those requirements move here too.
 sed -i -E "/path = /s/version = \"=?${current//./\\.}\"/version = \"$next\"/" Cargo.toml
-# CI and releases build with --locked, so the lockfile moves with it; only Sprig's own entries change.
+# CI and releases build with --locked, so the lockfile moves with it; only Ruin's own entries change.
 cargo update --workspace --quiet
-# The bench and the engine examples are workspaces of their own, each with a lockfile naming Sprig's crates.
-for dir in bench examples/godot examples/unreal/Plugins/SprigUnreal/Rust; do
+# The bench and the engine examples are workspaces of their own, each with a lockfile naming Ruin's crates.
+for dir in bench examples/godot examples/unreal/Plugins/RuinUnreal/Rust; do
   [ -f "$dir/Cargo.lock" ] && (cd "$dir" && cargo update --workspace --offline --quiet)
 done
 
-echo "Sprig is $next (was $current). Add its CHANGELOG.md section, commit (git commit -am \"Release $next\") and push"
+echo "Ruin is $next (was $current). Add its CHANGELOG.md section, commit (git commit -am \"Release $next\") and push"
 echo "to main: once CI passes, that commit is tagged v$next and released."

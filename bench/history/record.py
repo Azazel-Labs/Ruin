@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Turns one runner's bench output into a history record: a JSON file of the version measured, the harness that
-measured it, the machine it ran on, every suite's numbers, and Sprig's ratios to the other libraries measured in the
+measured it, the machine it ran on, every suite's numbers, and Ruin's ratios to the other libraries measured in the
 same run. Run it on the runner that measured, so the machine it describes is the one that ran the numbers.
 
     python bench/history/record.py --out linux-x64.json --platform linux-x64 --version 0.99.0 --tag v0.99.0 \\
@@ -13,7 +13,7 @@ Prints a markdown summary of the ratios for the run's summary page.
 
 A release older than the harness may lack what a scene needs: the bench writes a row saying why instead of its
 numbers (`{"scene", "library" or "backend", "unavailable": why}`), which the record keeps apart, in each suite's
-`unavailable` list. A scene it ran another way, costing Sprig more, has an `adapted` field saying how. The build
+`unavailable` list. A scene it ran another way, costing Ruin more, has an `adapted` field saying how. The build
 fixes the release needed (fixes.py) are the harness's `build_fixes`.
 """
 
@@ -35,10 +35,10 @@ import fixes
 
 SCHEMA = 1
 
-# Sprig's libraries, and the libraries each suite compares them with, as the bench names them.
-PREPARE_SPRIG = ["sprig", "sprig-im"]
+# Ruin's libraries, and the libraries each suite compares them with, as the bench names them.
+PREPARE_RUIN = ["ruin", "ruin-im"]
 PREPARE_OTHERS = ["dear-imgui", "egui"]
-SOFTWARE_SPRIG = ["sprig-cpu", "sprig-gpu"]
+SOFTWARE_RUIN = ["ruin-cpu", "ruin-gpu"]
 SOFTWARE_OTHERS = ["imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"]
 
 # The bench's dependencies whose versions are worth keeping with the numbers.
@@ -160,13 +160,13 @@ def hardware_of(record: dict) -> dict:
 
 
 def devices(suite: dict) -> list[dict]:
-    """Which device each library of a completed-frame suite drew through: Sprig's CPU renderer none, the wgpu
+    """Which device each library of a completed-frame suite drew through: Ruin's CPU renderer none, the wgpu
     renderers the suite's adapter, RmlUi its GL renderer, ThorVG none (its CPU engine)."""
     libraries = list(dict.fromkeys(r["backend"] for r in suite.get("results", [])))
     out = []
-    if "sprig-cpu" in libraries:
-        out.append({"libraries": ["sprig-cpu"], "name": "none: Sprig's CPU renderer draws on the CPU"})
-    wgpu = [lib for lib in libraries if lib not in ("sprig-cpu", "rmlui-gl3", "thorvg-sw")]
+    if "ruin-cpu" in libraries:
+        out.append({"libraries": ["ruin-cpu"], "name": "none: Ruin's CPU renderer draws on the CPU"})
+    wgpu = [lib for lib in libraries if lib not in ("ruin-cpu", "rmlui-gl3", "thorvg-sw")]
     if wgpu and (found := device(suite.get("environment") or {})):
         out.append({"libraries": wgpu, **found})
     if "rmlui-gl3" in libraries and (found := device(suite.get("rmlui_environment") or {})):
@@ -187,12 +187,12 @@ def ratio(a: float | None, b: float | None) -> float | None:
     return round(a / b, 4) if a and b else None
 
 
-def ratios(rows: list[dict], key: str, sprig: list[str], others: list[str], field: str) -> dict:
-    """Each Sprig library's `field` divided by each other library's, scene by scene: below 1 is faster than it."""
+def ratios(rows: list[dict], key: str, ruin: list[str], others: list[str], field: str) -> dict:
+    """Each Ruin library's `field` divided by each other library's, scene by scene: below 1 is faster than it."""
     by = {(r["scene"], r[key]): r for r in rows}
     out: dict = {}
     for scene in dict.fromkeys(r["scene"] for r in rows):
-        for s in sprig:
+        for s in ruin:
             for o in others:
                 value = ratio(by.get((scene, s), {}).get(field), by.get((scene, o), {}).get(field))
                 if value is not None:
@@ -245,7 +245,7 @@ def prepare(directory: Path) -> dict:
     out = {
         "rounds": len(rounds),
         "results": rows,
-        "ratios": ratios(rows, "library", PREPARE_SPRIG, PREPARE_OTHERS, "median_us"),
+        "ratios": ratios(rows, "library", PREPARE_RUIN, PREPARE_OTHERS, "median_us"),
     }
     if missing:
         out["unavailable"] = missing
@@ -295,28 +295,28 @@ def merge(software: dict, rmlui: dict, thorvg: dict | None = None) -> dict:
             target["results"] = target["results"] + suite["results"]
             target[f"{name}_environment"] = suite["environment"]
     for suite in software.values():
-        suite["ratios"] = ratios(suite["results"], "backend", SOFTWARE_SPRIG, SOFTWARE_OTHERS, "complete_us")
+        suite["ratios"] = ratios(suite["results"], "backend", SOFTWARE_RUIN, SOFTWARE_OTHERS, "complete_us")
         suite["devices"] = devices(suite)
     return software
 
 
 def summary(record: dict) -> str:
-    lines = [f"## Sprig {record['version']} against the others ({record['platform']})", ""]
-    lines.append(f"On {record['machine'].get('cpu')}, {record['machine'].get('cores')} cores. Ratios are Sprig's time "
+    lines = [f"## Ruin {record['version']} against the others ({record['platform']})", ""]
+    lines.append(f"On {record['machine'].get('cpu')}, {record['machine'].get('cores')} cores. Ratios are Ruin's time "
                  "divided by the other library's in this run: below 1 is faster. They're steadier from runner to runner "
                  "than the times themselves.")
     if "prepare" in record:
-        lines += ["", "| Scene | Sprig / Dear ImGui | Sprig / egui | Sprig im / Dear ImGui | Sprig im / egui |",
+        lines += ["", "| Scene | Ruin / Dear ImGui | Ruin / egui | Ruin im / Dear ImGui | Ruin im / egui |",
                   "|---|--:|--:|--:|--:|"]
         for scene, r in record["prepare"]["ratios"].items():
-            cells = [r.get(k) for k in ("sprig/dear-imgui", "sprig/egui", "sprig-im/dear-imgui", "sprig-im/egui")]
+            cells = [r.get(k) for k in ("ruin/dear-imgui", "ruin/egui", "ruin-im/dear-imgui", "ruin-im/egui")]
             lines.append(f"| {scene} | " + " | ".join("" if c is None else f"{c:.2f}" for c in cells) + " |")
     for scale, suite in record.get("software", {}).items():
         lines += ["", f"Completed software frames at {scale}:", "",
-                  "| Scene | sprig-cpu / imgui-wgpu | sprig-cpu / egui-wgpu | sprig-cpu / rmlui-gl3 | sprig-cpu / thorvg-sw |",
+                  "| Scene | ruin-cpu / imgui-wgpu | ruin-cpu / egui-wgpu | ruin-cpu / rmlui-gl3 | ruin-cpu / thorvg-sw |",
                   "|---|--:|--:|--:|--:|"]
         for scene, r in suite["ratios"].items():
-            cells = [r.get(f"sprig-cpu/{o}") for o in ("imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw")]
+            cells = [r.get(f"ruin-cpu/{o}") for o in ("imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw")]
             lines.append(f"| {scene} | " + " | ".join("" if c is None else f"{c:.2f}" for c in cells) + " |")
     missing = [(f"{m['scene']} / {m['library']}", m["why"]) for m in record.get("prepare", {}).get("unavailable", [])]
     for scale, suite in record.get("software", {}).items():

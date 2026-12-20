@@ -104,7 +104,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for version in "${versions[@]}"; do
             echo "Releasing v$version at ${at[$version]}"
-            git tag -a "v$version" -m "Sprig $version" "${at[$version]}"
+            git tag -a "v$version" -m "Ruin $version" "${at[$version]}"
           done
           # One push for all of them, oldest first in the list, so a failure leaves none half-made.
           refs=()

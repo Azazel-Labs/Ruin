@@ -3,7 +3,7 @@
 //! keeps a row per quest, keyed by its id, so finishing one moves nothing else, and an `if` builds its part only
 //! while the condition holds.
 //!
-//! There's no markup: the board is the whole page, in an empty `Document::new()`. The widgets are the same `sp-`
+//! There's no markup: the board is the whole page, in an empty `Document::new()`. The widgets are the same `ru-`
 //! elements as immediate mode's, styled by the built-in theme; the app's own look (the plain `div.quest` and
 //! `span.reward` elements, the green accent) is a style sheet it hands the page from Rust, written as CSS in a `css!`
 //! block, which checks it as it compiles: a misspelled property is a compile error. A quest's row is a
@@ -12,10 +12,10 @@
 
 use std::fmt::Write;
 
-use sprig::components::write_css;
-use sprig::css;
-use sprig::widgets::{Column, TableVars, Ui, Var, ui};
-use sprig::{Document, NodeId};
+use ruin::components::write_css;
+use ruin::css;
+use ruin::widgets::{Column, TableVars, Ui, Var, ui};
+use ruin::{Document, NodeId};
 
 #[derive(Clone, PartialEq)]
 pub struct Quest {
@@ -37,15 +37,15 @@ impl WidgetsDemo {
         doc.set_stylesheet(
             "quests.css",
             css! {
-                body.sp-root {
+                body.ru-root {
                     // The theme's widgets take their accent from these.
-                    --sp-accent: #3fcf8e;
-                    --sp-accent-soft: rgba(62, 207, 142, 0.25);
+                    --ru-accent: #3fcf8e;
+                    --ru-accent-soft: rgba(62, 207, 142, 0.25);
                     background: linear-gradient(160deg, #1b2a22, #0d120f);
                 }
                 // The window starts 20px in, with a translate that dragging its title changes.
-                body > .sp-window { left: 12px; top: 8px; width: 380px }
-                .sp-table { height: 150px; flex: none }
+                body > .ru-window { left: 12px; top: 8px; width: 380px }
+                .ru-table { height: 150px; flex: none }
                 .gold { color: #ffd166; font-weight: 700; margin-right: auto }
                 .quest {
                     display: flex;
@@ -136,7 +136,7 @@ impl WidgetsDemo {
         ui.effect(doc, move |doc| {
             let [r, g, b] = accent.get();
             style.clear();
-            style.push_str("--sp-accent: ");
+            style.push_str("--ru-accent: ");
             write_css([r, g, b, 1.0], &mut style);
             doc.set_attr(app, "style", Some(&style));
         });

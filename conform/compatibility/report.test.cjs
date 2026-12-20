@@ -1,11 +1,11 @@
-// Run after generating target/conform, or set SPRIG_CONFORM_REPORT to another directory.
+// Run after generating target/conform, or set RUIN_CONFORM_REPORT to another directory.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const {compatibilityRows} = require('./view.js');
-const directory = process.env.SPRIG_CONFORM_REPORT || path.join(__dirname, '../../target/conform');
+const directory = process.env.RUIN_CONFORM_REPORT || path.join(__dirname, '../../target/conform');
 const report = JSON.parse(fs.readFileSync(path.join(directory, 'results.json'), 'utf8'));
 const html = fs.readFileSync(path.join(directory, 'index.html'), 'utf8');
 

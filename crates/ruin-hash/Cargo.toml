@@ -1,0 +1,13 @@
+[package]
+name = "ruin-hash"
+description = "Ruin's hash maps, with a fast hasher for the keys Ruin makes itself, and its one-item lists"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-//! Godot's input events as Sprig's: the mouse, the wheel, keys and the text they type, and the cursor shape and
+//! Godot's input events as Ruin's: the mouse, the wheel, keys and the text they type, and the cursor shape and
 //! clipboard back.
 
 use godot::classes::control::CursorShape;
@@ -6,15 +6,15 @@ use godot::classes::{DisplayServer, InputEvent, InputEventKey, InputEventMouseBu
 use godot::global::{Key, MouseButton};
 use godot::obj::EngineEnum;
 use godot::prelude::*;
-use sprig::{Button, Input, KeyEvent, Modifiers, Pointer, WHEEL_LINE};
+use ruin::{Button, Input, KeyEvent, Modifiers, Pointer, WHEEL_LINE};
 
 pub struct InputResult {
     pub taken: bool,
-    pub outcome: sprig::KeyOutcome,
+    pub outcome: ruin::KeyOutcome,
 }
 
 /// Sends `event` to `doc`, with positions in the view's pixels turned into CSS pixels by `scale`: the responses
-/// of what it sent (none for an event Sprig has no use for).
+/// of what it sent (none for an event Ruin has no use for).
 pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) -> Vec<InputResult> {
     let css = |p: Vector2| (p.x / scale, p.y / scale);
     if let Ok(m) = event.clone().try_cast::<InputEventMouseMotion>() {
@@ -210,7 +210,7 @@ pub fn cursor_shape(css: &str) -> CursorShape {
 /// The system clipboard, through Godot's DisplayServer, for [`Document::set_clipboard`].
 pub struct GodotClipboard;
 
-impl sprig::Clipboard for GodotClipboard {
+impl ruin::Clipboard for GodotClipboard {
     fn get_text(&mut self) -> Option<String> {
         let ds = DisplayServer::singleton();
         ds.clipboard_has().then(|| ds.clipboard_get().to_string())

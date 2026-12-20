@@ -87,7 +87,7 @@ Animation is a **timeline**, the model motion graphics tools share:
 - **Markers** name times ("in", "hold", "out"), and a timeline can **nest** another, offset and time-stretched,
   so a lower third is one sequence placed three times in a show.
 - **Playback** is per timeline: play, pause, seek, rate (negative plays it backward), loop, and play to a
-  marker. A seek draws exactly the frame at that time, so scrubbing and `sprig record` see the same thing.
+  marker. A seek draws exactly the frame at that time, so scrubbing and `ruin record` see the same thing.
 - **Data.** An app sets a property directly, or sets a track's value at a key, so a score that counts up is a
   track whose last key the app moves. Text is set on its node. No binding language is added.
 
@@ -114,7 +114,7 @@ the first step; that's the smallest piece of the same door.
 ### Three ways in, one model
 
 - **Rust and C API.** `Document::scene(view)` returns the view's scene; nodes, materials and timelines are
-  created, changed and removed through handles. C gets the same through `sprig_scene_*`, and engines through it.
+  created, changed and removed through handles. C gets the same through `ruin_scene_*`, and engines through it.
 - **Scene files.** A scene, its materials and its timelines can be written as a document of their own and
   loaded into a view, from Rust, C or a page (`<scene src="intro.scene">` in a 3D view's element, or inline). The
   format is plain markup with attributes, no style sheet and no selectors:
@@ -185,18 +185,18 @@ These apply to scenes and immediate drawing alike, since both record the same sh
 - **Mattes.** A group drawn only where another group (or an HTML element) is, as boxes are masked now.
 - **Extruded text and shapes.** Text or a path given depth, as a prism of its outline. This needs the outline
   triangulated and lit by face, and comes after the rest.
-- **Export with alpha.** `sprig record` writing frames or a clip with a transparent background, so a graphic can
+- **Export with alpha.** `ruin record` writing frames or a clip with a transparent background, so a graphic can
   be keyed over video in an editor or a broadcast switcher.
 
 Lottie stays the way to bring in animation made in After Effects. Its 3D layers are flat layers placed in space,
-which most players leave out and Sprig does too. Its keys and easing are the same model as a scene's tracks, so
+which most players leave out and Ruin does too. Its keys and easing are the same model as a scene's tracks, so
 importing a Lottie's 2D layers as flat nodes in a scene is a possible later step, not part of this one.
 
 ### Meshes and models
 
 Primitives cover gizmos, charts, radars and motion graphics, but a 3D map wants buildings and terrain someone
 modeled, and a 2D page can do a lot with an image bent over a mesh: a map tile draped on hills, a card that
-curls, a sprite that squashes, a texture warped to fit a shape. So Sprig gets one new primitive, the mesh, and
+curls, a sprite that squashes, a texture warped to fit a shape. So Ruin gets one new primitive, the mesh, and
 reads models into it.
 
 - **The mesh primitive.** Triangles with positions, optional UVs, normals and per-vertex colors, and one
@@ -218,7 +218,7 @@ reads models into it.
 
 ### Where the line is
 
-Sprig's 3D is for interfaces: views inside a page that show a map, a model to inspect, a gizmo, a chart, a
+Ruin's 3D is for interfaces: views inside a page that show a map, a model to inspect, a gizmo, a chart, a
 scoreboard or a broadcast graphic, styled and laid out with the rest of the page. It isn't a game engine or a
 general 3D renderer, and it won't grow toward one. It will not have:
 
@@ -227,12 +227,12 @@ general 3D renderer, and it won't grow toward one. It will not have:
 - custom shaders, post-processing (bloom, depth of field, tone mapping), or a render graph to configure;
 - skinned characters, morph targets, physics, collision, or a character controller;
 - terrain systems, level streaming, levels of detail or occlusion culling (a host that needs them builds them
-  and hands Sprig what's in view);
+  and hands Ruin what's in view);
 - its own asset pipeline: glTF is the one model format, read as it is.
 
 What comes close to the line is weighed by one question: does an interface need it to show something clearly?
 Picking, labels, hidden lines, outlines and a readable look are in; realism for its own sake is out. A host that
-needs more draws its own 3D (a game's renderer) and shows it in a page as a texture, as engines embed Sprig now.
+needs more draws its own 3D (a game's renderer) and shows it in a page as a texture, as engines embed Ruin now.
 
 ## Many views and cost
 

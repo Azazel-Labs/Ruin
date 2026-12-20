@@ -1,9 +1,9 @@
-//! Sprig's conformance suite: test pages a browser laid out, laid out again with Sprig, every box compared.
+//! Ruin's conformance suite: test pages a browser laid out, laid out again with Ruin, every box compared.
 //!
 //! The pages and what Chrome made of them come from Taffy's test fixtures (see `taffy/LICENSE`), imported by
 //! `scripts/import-taffy-fixtures.py`: each page has a `#test-root` and four variants (border-box or content-box,
 //! ltr or rtl, set by classes on `body`), and for each variant the border box of `#test-root` and of every element
-//! in it, measured from its containing block with its edges rounded to whole pixels. Sprig loads each page with
+//! in it, measured from its containing block with its edges rounded to whole pixels. Ruin loads each page with
 //! its base style sheet and the Ahem font the pages' text is set in (every glyph a 1em square), in an 800x600
 //! viewport like headless Chrome's, and measures the same boxes the same way.
 #![warn(missing_docs)]
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sprig::{Document, FaceInfo, Frame, NodeId, Rect, Severity, Viewport};
+use ruin::{Document, FaceInfo, Frame, NodeId, Rect, Severity, Viewport};
 
 /// The variants of every page, in the order cases are named with: `<test>__<variant>`.
 pub const VARIANTS: [&str; 4] = ["border_box_ltr", "content_box_ltr", "border_box_rtl", "content_box_rtl"];
@@ -186,7 +186,7 @@ pub enum Outcome {
     Near,
     /// Some box further out, or a different set of elements.
     Fail,
-    /// Sprig panicked.
+    /// Ruin panicked.
     Crash,
 }
 
@@ -209,11 +209,11 @@ pub struct CaseResult {
     pub outcome: Outcome,
     /// The largest difference from Chrome's boxes, in pixels (infinite when the elements differ).
     pub worst: f32,
-    /// Sprig's boxes, unless it crashed.
+    /// Ruin's boxes, unless it crashed.
     pub actual: Option<Boxes>,
     /// What went wrong, for a crash or missing root.
     pub note: String,
-    /// The warnings and errors Sprig reported for the page, as `code: message`.
+    /// The warnings and errors Ruin reported for the page, as `code: message`.
     pub diagnostics: Vec<String>,
 }
 
@@ -291,7 +291,7 @@ fn run_case(dir: &Path, case: &Case, html: &str, font: &[u8]) -> CaseResult {
         .into_iter()
         .chain(frame.diagnostics.iter().cloned())
         .filter(|d| matches!(d.severity, Severity::Warning | Severity::Error))
-        // Some of Taffy's pages write `<head/>` for `</head>`: Chrome leaves that second head out as Sprig does, so it
+        // Some of Taffy's pages write `<head/>` for `</head>`: Chrome leaves that second head out as Ruin does, so it
         // isn't why a page differs.
         .filter(|d| d.code != "duplicate-head")
         .map(|d| format!("{}: {}", d.code, d.message))
@@ -427,8 +427,8 @@ pub fn write_passing_list(home: &Path, cases: &[Case], results: &[CaseResult]) -
         .collect();
     names.sort();
     let mut text = String::from(
-        "# Conformance cases Sprig passes; `cargo test -p sprig-conform` fails when one stops passing.\n\
-         # Written by `cargo run -p sprig-conform --release -- --bless`.\n",
+        "# Conformance cases Ruin passes; `cargo test -p ruin-conform` fails when one stops passing.\n\
+         # Written by `cargo run -p ruin-conform --release -- --bless`.\n",
     );
     for n in &names {
         text.push_str(n);
@@ -455,7 +455,7 @@ pub fn regressions(listed: &[String], cases: &[Case], results: &[CaseResult]) ->
 }
 
 /// The results as JSON, for the report: every case's name, variant, outcome and diagnostics (by index into a
-/// shared list), and for those that didn't pass, both sets of boxes. `spec` is Sprig's language spec, for the
+/// shared list), and for those that didn't pass, both sets of boxes. `spec` is Ruin's language spec, for the
 /// report's property coverage.
 pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version: &str) -> String {
     let mut diags: Vec<&str> = results
@@ -466,23 +466,19 @@ pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version:
     diags.dedup();
     let index: HashMap<&str, usize> = diags.iter().enumerate().map(|(i, d)| (*d, i)).collect();
     let mut out = String::new();
-    let _ = write!(
-        out,
-        "{{\"version\":{},\"variants\":[",
-        sprig::dom::json::string(version)
-    );
+    let _ = write!(out, "{{\"version\":{},\"variants\":[", ruin::dom::json::string(version));
     for (i, v) in VARIANTS.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        out.push_str(&sprig::dom::json::string(v));
+        out.push_str(&ruin::dom::json::string(v));
     }
     out.push_str("],\"diagnostics\":[");
     for (i, d) in diags.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        out.push_str(&sprig::dom::json::string(d));
+        out.push_str(&ruin::dom::json::string(d));
     }
     out.push_str("],\"cases\":[");
     for (i, (c, r)) in cases.iter().zip(results).enumerate() {
@@ -492,8 +488,8 @@ pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version:
         let _ = write!(
             out,
             "{{\"g\":{},\"t\":{},\"v\":{},\"o\":\"{}\",\"w\":{}",
-            sprig::dom::json::string(&c.group),
-            sprig::dom::json::string(&c.test),
+            ruin::dom::json::string(&c.group),
+            ruin::dom::json::string(&c.test),
             c.variant,
             r.outcome.name(),
             num(r.worst)
@@ -516,7 +512,7 @@ pub fn results_json(cases: &[Case], results: &[CaseResult], spec: &str, version:
                 a.write_json(&mut out);
             }
             if !r.note.is_empty() {
-                let _ = write!(out, ",\"n\":{}", sprig::dom::json::string(&r.note));
+                let _ = write!(out, ",\"n\":{}", ruin::dom::json::string(&r.note));
             }
         }
         out.push('}');

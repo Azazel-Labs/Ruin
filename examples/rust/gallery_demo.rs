@@ -1,9 +1,9 @@
 //! Every tool control, in whichever flavor is picked at the top: buttons and fields, pickers, menus, trees,
 //! tabs, splitters, property grids, logs, colors, list boxes and tables. Each section is built with immediate mode, from plain Rust values.
 
-use sprig::Document;
-use sprig::components::icons;
-use sprig::im::{Column, Context, DragSpec, Flavor, Level, Sort, SpinSpec, Ui, set_flavor};
+use ruin::Document;
+use ruin::components::icons;
+use ruin::im::{Column, Context, DragSpec, Flavor, Level, Sort, SpinSpec, Ui, set_flavor};
 
 const FLAVORS: &[(Flavor, &str)] = &[
     (Flavor::Editor, "Editor"),
@@ -25,7 +25,7 @@ const CSS: &str = "
   flex: 1;
   min-height: 0;
 }
-.gallery > .sp-panel { height: 240px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); }
+.gallery > .ru-panel { height: 240px; border: 1px solid var(--ru-line); border-radius: var(--ru-radius); }
 ";
 
 /// What a game would draw behind the HUD flavor, which leaves the page see-through: a dusky sky.

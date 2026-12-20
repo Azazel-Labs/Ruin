@@ -1,7 +1,7 @@
 //! Emberfall's world, drawn by the game as a game draws its own: the HUD's page has a `canvas` under everything
 //! (`#world`), and the host hands it to [`World`] each frame. On the GPU it's one full-screen pass of a shader of
-//! the game's own (`hud_world.wgsl`), one fragment a pixel, between Sprig's passes; on the CPU it's the same math
-//! in Rust, line for line, so both draw the same. Sprig draws only the HUD over it.
+//! the game's own (`hud_world.wgsl`), one fragment a pixel, between Ruin's passes; on the CPU it's the same math
+//! in Rust, line for line, so both draw the same. Ruin draws only the HUD over it.
 //!
 //! The world is a function of the time, the canvas's size, how many embers the stress level asks for and when
 //! the rift was last hit, which the app sets ([`World::set_embers`], [`World::hit`]); the host may draw it on a

@@ -61,25 +61,25 @@ RTL selection is resolved from the styled element, including inherited and custo
 
 ## Validation and browser differences
 
-The [Chrome fixture](../crates/sprig-document/src/tests/data/predefined-counters-browser.html) captures
+The [Chrome fixture](../crates/ruin-document/src/tests/data/predefined-counters-browser.html) captures
 5,066 marker/content strings from Chrome 158.0.8127.108: 55 styles, 42 signed/boundary values each, four
 values through `extends` for each style, and six directional disclosure markers. Of those, 4,744 match
-exactly; [322 explicit expectations](../crates/sprig-document/src/tests/data/predefined-counters-differences.tsv)
-record these differences without replacing the [raw browser strings](../crates/sprig-document/src/tests/data/predefined-counters-browser.tsv):
+exactly; [322 explicit expectations](../crates/ruin-document/src/tests/data/predefined-counters-differences.tsv)
+record these differences without replacing the [raw browser strings](../crates/ruin-document/src/tests/data/predefined-counters-browser.tsv):
 
 - Chrome supports Armenian beyond 9,999 and Hebrew zero and values above 10,999.
-- Chrome extends Korean and Chinese longhand forms beyond the required signed 9,999 range. Sprig uses the
+- Chrome extends Korean and Chinese longhand forms beyond the required signed 9,999 range. Ruin uses the
   specified fallback outside that range. This does not affect Japanese strings in this capture.
-- Chrome returns U+25A0 BLACK SQUARE; Sprig uses the normative U+25AA BLACK SMALL SQUARE string.
-- Chrome's DOM snapshot reports a right-pointing disclosure character for RTL markers. Sprig selects the
+- Chrome returns U+25A0 BLACK SQUARE; Ruin uses the normative U+25AA BLACK SMALL SQUARE string.
+- Chrome's DOM snapshot reports a right-pointing disclosure character for RTL markers. Ruin selects the
   left-pointing character. A string capture does not establish Chrome's final painted orientation.
 
-A [second capture](../crates/sprig-document/src/tests/data/predefined-override-browser.html) records five
+A [second capture](../crates/ruin-document/src/tests/data/predefined-override-browser.html) records five
 overridden alias/fallback cases. Chrome keeps those built-in references pinned to its original definitions;
-Sprig follows the normative UA definition graph, so the dependent output changes. The test asserts the
+Ruin follows the normative UA definition graph, so the dependent output changes. The test asserts the
 standard result and retains the differing Chrome strings.
 
 Live style/direction changes match separately built serial and worker documents. C markup mutations and
 CPU/GPU parity cover script changes and directional markers. Browser fixtures assert generated strings,
-not font availability or glyph geometry. The data's [W3C license](../crates/sprig-style/src/counters/named/predefined/LICENSE-counter-styles)
+not font availability or glyph geometry. The data's [W3C license](../crates/ruin-style/src/counters/named/predefined/LICENSE-counter-styles)
 and source URLs are retained with the implementation.

@@ -1,0 +1,26 @@
+[package]
+name = "ruin-document"
+description = "Part of Ruin, a fast UI system styled with HTML and CSS conventions: documents, frames and diagnostics. Depend on ruin-ui, which brings in all of Ruin."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[features]
+# Bounded development-only event observers; the reflector enables this.
+event-trace = []
+inspect = ["ruin-style/inspect"]
+
+[dependencies]
+ruin-dom.workspace = true
+ruin-fx.workspace = true
+ruin-hash.workspace = true
+ruin-jobs.workspace = true
+ruin-style.workspace = true
+ruin-text.workspace = true
+ruin-layout.workspace = true
+ruin-paint.workspace = true
+
+[lints]
+workspace = true

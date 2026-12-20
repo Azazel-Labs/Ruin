@@ -1,4 +1,4 @@
-"""Writes crates/sprig-dom/src/entities.rs: HTML's named character references, from the WHATWG's list.
+"""Writes crates/ruin-dom/src/entities.rs: HTML's named character references, from the WHATWG's list.
 
     curl -sSL https://html.spec.whatwg.org/entities.json -o entities.json
     python scripts/gen-entities.py entities.json
@@ -39,7 +39,7 @@ def main():
     )
     body = "".join('    ("%s", "%s"),\n' % (n, escape(c)) for n, c in names)
     root = pathlib.Path(__file__).resolve().parent.parent
-    out = root / "crates" / "sprig-dom" / "src" / "entities.rs"
+    out = root / "crates" / "ruin-dom" / "src" / "entities.rs"
     out.write_text(HEADER + body + "];\n", encoding="utf-8", newline="\n")
     print(f"{len(names)} names to {out}")
 

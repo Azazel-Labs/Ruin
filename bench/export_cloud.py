@@ -1,4 +1,4 @@
-"""Export committed Sprig/Glyphux sources with portable, checked dependency overrides.
+"""Export committed Ruin/Glyphux sources with portable, checked dependency overrides.
 
 No build, timing run, network access or repository mutation. Python 3.11+ and Git.
 """
@@ -40,17 +40,17 @@ def source(repo, allowed=()):
     return commit
 
 
-def portable_overrides(sprig, sprig_commit, glyphux, glyphux_commit):
-    original = git(sprig, "show", f"{sprig_commit}:Cargo.toml").decode()
+def portable_overrides(ruin, ruin_commit, glyphux, glyphux_commit):
+    original = git(ruin, "show", f"{ruin_commit}:Cargo.toml").decode()
     expected = tomllib.loads(original)
     glyphux_manifest = tomllib.loads(git(glyphux, "show", f"{glyphux_commit}:Cargo.toml").decode())
     version = glyphux_manifest["workspace"]["package"]["version"]
     dependency = expected["workspace"]["dependencies"]["glyphux-gpu"]
     dependency["version"] = version
     dependency["path"] = "../glyphux/crates/glyphux-gpu"
-    actual = tomllib.loads((sprig / "Cargo.toml").read_text(encoding="utf-8"))
+    actual = tomllib.loads((ruin / "Cargo.toml").read_text(encoding="utf-8"))
     local = actual["workspace"]["dependencies"]["glyphux-gpu"]
-    if (sprig / local.get("path", "")).resolve() != (glyphux / "crates/glyphux-gpu").resolve():
+    if (ruin / local.get("path", "")).resolve() != (glyphux / "crates/glyphux-gpu").resolve():
         raise ValueError("Local glyphux-gpu dependency must point to the selected Glyphux source")
     local["path"] = dependency["path"]
     if actual != expected:
@@ -68,7 +68,7 @@ def portable_overrides(sprig, sprig_commit, glyphux, glyphux_commit):
         raise ValueError("Cannot rewrite glyphux-gpu dependency unambiguously")
     overrides = {"Cargo.toml": portable.encode()}
     for name in ("Cargo.lock", "bench/Cargo.lock"):
-        locked = tomllib.loads(git(sprig, "show", f"{sprig_commit}:{name}").decode())
+        locked = tomllib.loads(git(ruin, "show", f"{ruin_commit}:{name}").decode())
         expected_lock = copy.deepcopy(locked)
         changed = set()
         for package in expected_lock["package"]:
@@ -77,7 +77,7 @@ def portable_overrides(sprig, sprig_commit, glyphux, glyphux_commit):
                 package["version"] = version
                 package.pop("source", None)
                 package.pop("checksum", None)
-        data = (sprig / name).read_bytes().replace(b"\r\n", b"\n")
+        data = (ruin / name).read_bytes().replace(b"\r\n", b"\n")
         if changed != {"glyphux", "glyphux-gpu"} or tomllib.loads(data.decode()) != expected_lock:
             raise ValueError(f"{name} must differ only in the selected Glyphux packages' version/source")
         overrides[name] = data
@@ -98,15 +98,15 @@ def add_file(archive, name, data, mode):
     archive.addfile(entry, io.BytesIO(data))
 
 
-def export(sprig, glyphux, output):
-    sprig, glyphux = sprig.resolve(), glyphux.resolve()
-    sprig_commit = source(sprig, OVERRIDES)
+def export(ruin, glyphux, output):
+    ruin, glyphux = ruin.resolve(), glyphux.resolve()
+    ruin_commit = source(ruin, OVERRIDES)
     glyphux_commit = source(glyphux)
-    overrides = portable_overrides(sprig, sprig_commit, glyphux, glyphux_commit)
+    overrides = portable_overrides(ruin, ruin_commit, glyphux, glyphux_commit)
     manifest = {
         "format": 1,
-        "sources": {"sprig": sprig_commit, "glyphux": glyphux_commit},
-        "overrides": sorted(f"sprig/{name}" for name in overrides),
+        "sources": {"ruin": ruin_commit, "glyphux": glyphux_commit},
+        "overrides": sorted(f"ruin/{name}" for name in overrides),
         "files": {},
     }
     # Exclusive creation: an existing artifact is never overwritten.
@@ -115,7 +115,7 @@ def export(sprig, glyphux, output):
             with gzip.GzipFile(filename="", fileobj=destination, mode="wb", mtime=0) as compressed:
                 with tarfile.open(fileobj=compressed, mode="w|") as archive:
                     for prefix, repo, commit in (
-                        ("sprig", sprig, sprig_commit), ("glyphux", glyphux, glyphux_commit)
+                        ("ruin", ruin, ruin_commit), ("glyphux", glyphux, glyphux_commit)
                     ):
                         with tempfile.TemporaryFile() as snapshot:
                             subprocess.run(
@@ -131,7 +131,7 @@ def export(sprig, glyphux, output):
                                     if not entry.isfile():
                                         raise ValueError(f"Unsupported source entry: {prefix}/{entry.name}")
                                     data = original.extractfile(entry).read()
-                                    if prefix == "sprig" and entry.name in overrides:
+                                    if prefix == "ruin" and entry.name in overrides:
                                         data = overrides[entry.name]
                                     name = f"{prefix}/{entry.name}"
                                     mode = 0o755 if entry.mode & 0o111 else 0o644
@@ -170,7 +170,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     create = sub.add_parser("create", help="export both committed trees and checked local lockfiles")
-    create.add_argument("--sprig", type=Path, default=Path(__file__).resolve().parent.parent)
+    create.add_argument("--ruin", type=Path, default=Path(__file__).resolve().parent.parent)
     create.add_argument("--glyphux", type=Path, required=True)
     create.add_argument("--out", type=Path, required=True)
     check = sub.add_parser("verify", help="verify all source checksums in an extracted bundle")
@@ -178,7 +178,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "create":
-            manifest, digest = export(args.sprig, args.glyphux, args.out)
+            manifest, digest = export(args.ruin, args.glyphux, args.out)
             print(f"{digest}  {args.out.name}")
         else:
             manifest = verify(args.directory)

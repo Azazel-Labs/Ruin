@@ -16,7 +16,7 @@ int main()
         return Buffer{Stored.size()};
     };
     auto Retire = [&](Buffer B) { Retired.push_back(B.Gpu); };
-    SprigLumina::ImageSelectors<Buffer> Cache;
+    RuinLumina::ImageSelectors<Buffer> Cache;
     std::vector<std::uint32_t> Wanted = {10, 20, 10, 30};
     const auto First = Cache.Get(Wanted, true, Upload, Retire);
     assert(First && Retired.empty());

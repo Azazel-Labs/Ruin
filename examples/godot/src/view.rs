@@ -1,4 +1,4 @@
-//! `SprigView`, a Control that shows a Sprig page and takes its input.
+//! `RuinView`, a Control that shows a Ruin page and takes its input.
 
 use godot::classes::canvas_item::TextureFilter;
 use godot::classes::canvas_item_material::BlendMode;
@@ -6,20 +6,20 @@ use godot::classes::control::{FocusMode, MouseFilter};
 use godot::classes::notify::ControlNotification;
 use godot::classes::{CanvasItemMaterial, Control, IControl, InputEvent, RenderingServer, SubViewport};
 use godot::prelude::*;
-use sprig::{Input, KeyOutcome, NodeId, Pointer};
+use ruin::{Input, KeyOutcome, NodeId, Pointer};
 
 use crate::input;
 use crate::page::Page;
 
-/// Shows an HTML/CSS page drawn by Sprig, sized to the control, and sends it the control's mouse and keyboard
+/// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse and keyboard
 /// input. Input the page doesn't take goes on to the rest of the scene.
 #[derive(GodotClass)]
 #[class(base = Control)]
-pub struct SprigView {
+pub struct RuinView {
     /// The page: an HTML file, as `res://` or a path.
     #[export(file = "*.html")]
     page: GString,
-    /// Draw with Godot's RenderingDevice (on) or Sprig's CPU renderer into an ImageTexture (off).
+    /// Draw with Godot's RenderingDevice (on) or Ruin's CPU renderer into an ImageTexture (off).
     #[export]
     gpu: bool,
     /// The view's pixels per CSS pixel.
@@ -37,9 +37,9 @@ pub struct SprigView {
 }
 
 #[godot_api]
-impl IControl for SprigView {
-    fn init(base: Base<Control>) -> SprigView {
-        SprigView {
+impl IControl for RuinView {
+    fn init(base: Base<Control>) -> RuinView {
+        RuinView {
             page: GString::new(),
             gpu: true,
             zoom: 1.0,
@@ -142,7 +142,7 @@ impl IControl for SprigView {
 }
 
 #[godot_api]
-impl SprigView {
+impl RuinView {
     /// A button or link on the page was activated (or Enter submitted a field): its `id`, empty for none.
     #[signal]
     fn activated(id: GString);
@@ -165,7 +165,7 @@ impl SprigView {
                 drop(base);
                 self.open = Some(page);
             }
-            Err(e) => godot_error!("SprigView couldn't open {}: {e}", self.page),
+            Err(e) => godot_error!("RuinView couldn't open {}: {e}", self.page),
         }
     }
 
@@ -211,7 +211,7 @@ impl SprigView {
 }
 
 /// The `id` attribute of an element, empty when it has none.
-fn element_id(doc: &sprig::Document, node: NodeId) -> GString {
+fn element_id(doc: &ruin::Document, node: NodeId) -> GString {
     let id = doc
         .tree()
         .get(node)

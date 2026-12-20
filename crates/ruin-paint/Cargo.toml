@@ -1,0 +1,21 @@
+[package]
+name = "ruin-paint"
+description = "Ruin's paint: the display list and the CPU reference renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+ruin-hash.workspace = true
+ruin-image.workspace = true
+ruin-dom.workspace = true
+ruin-style.workspace = true
+ruin-text.workspace = true
+ruin-layout.workspace = true
+ruin-fx.workspace = true
+ruin-jobs.workspace = true
+
+[lints]
+workspace = true

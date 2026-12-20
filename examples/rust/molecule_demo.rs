@@ -7,8 +7,8 @@
 //! It turns slowly on its own until the pointer is on it. Drag to turn it; a click picks the atom under the pointer (`Document::pick3d`), and its name is pinned over it
 //! (`Document::pin3d`). The buttons ease between ball and stick, space filling and sticks. The panel is the page's.
 
-use sprig::view3d::{Camera, Color, Draw3d, Stroke, Vec3, World};
-use sprig::{Document, EventCursor, EventKind, NodeId, User};
+use ruin::view3d::{Camera, Color, Draw3d, Stroke, Vec3, World};
+use ruin::{Document, EventCursor, EventKind, NodeId, User};
 
 /// Degrees the view turns per pixel dragged, and a second on its own while it isn't held.
 const DRAG_TURN: f32 = 0.4;

@@ -1,10 +1,10 @@
 #!/bin/bash
-# Compiles sprig-capi's HLSL shaders (the math sprig-capi-gen writes, with the reference bindings) as each
+# Compiles ruin-capi's HLSL shaders (the math ruin-capi-gen writes, with the reference bindings) as each
 # compiler here takes them, warnings as errors: dxc as HLSL 2021 and 2018 to DXIL, and, where it can, to SPIR-V
 # for Vulkan; and slangc, when it's installed, with reference and Lumina GPU-pointer bindings.
 # DXC names the dxc to use (CI: the Windows SDK's).
 set -u
-cd "$(dirname "$0")/../crates/sprig-capi/shaders" || exit 1
+cd "$(dirname "$0")/../crates/ruin-capi/shaders" || exit 1
 dxc=${DXC:-dxc}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -20,10 +20,10 @@ echo 'float4 main() : SV_Target0 { return 0; }' >"$work/probe.hlsl"
 spirv=0
 "$dxc" -nologo -spirv -T ps_6_0 -E main "$work/probe.hlsl" -Fo "$work/probe.spv" >/dev/null 2>&1 && spirv=1
 for shader in paint fx; do
-    printf '#include "sprig_%s.hlsl"\n#include "sprig_%s_bindings.hlsl"\n' "$shader" "$shader" >"$work/$shader.hlsl"
+    printf '#include "ruin_%s.hlsl"\n#include "ruin_%s_bindings.hlsl"\n' "$shader" "$shader" >"$work/$shader.hlsl"
     if command -v slangc >/dev/null; then
-        case "$shader" in paint) lumina=SprigPaint ;; fx) lumina=SprigFx ;; esac
-        cat "sprig_$shader.hlsl" "../../../examples/lumina/Source/$lumina.slang" >"$work/lumina-$shader.slang"
+        case "$shader" in paint) lumina=RuinPaint ;; fx) lumina=RuinFx ;; esac
+        cat "ruin_$shader.hlsl" "../../../examples/lumina/Source/$lumina.slang" >"$work/lumina-$shader.slang"
     fi
     for stage in "vs vs_6_0 vertex" "fs ps_6_0 fragment"; do
         set -- $stage
@@ -31,11 +31,11 @@ for shader in paint fx; do
             run "$dxc" -nologo -WX -HV "$version" -I . -T "$2" -E "$1" "$work/$shader.hlsl" -Fo "$work/out.dxil"
         done
         if [ "$spirv" = 1 ]; then
-            run "$dxc" -nologo -WX -spirv -DSPRIG_CLIP_Y_DOWN -I . -T "$2" -E "$1" "$work/$shader.hlsl" -Fo "$work/out.spv"
+            run "$dxc" -nologo -WX -spirv -DRUIN_CLIP_Y_DOWN -I . -T "$2" -E "$1" "$work/$shader.hlsl" -Fo "$work/out.spv"
         fi
         if command -v slangc >/dev/null; then
-            run slangc "$work/$shader.hlsl" -I . -DSPRIG_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/slang.spv"
-            run slangc "$work/lumina-$shader.slang" -DSPRIG_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/lumina.spv"
+            run slangc "$work/$shader.hlsl" -I . -DRUIN_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/slang.spv"
+            run slangc "$work/lumina-$shader.slang" -DRUIN_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/lumina.spv"
             if [ "$shader" = paint ]; then
                 if command -v spirv-dis >/dev/null; then
                     spirv-dis "$work/lumina.spv" >"$work/uniform.spvasm"
@@ -44,7 +44,7 @@ for shader in paint fx; do
                         failed=1
                     fi
                 fi
-                run slangc "$work/lumina-$shader.slang" -DSPRIG_BINDLESS_TEXTURES -target spirv -entry "$1" -stage "$3" -o "$work/batched.spv"
+                run slangc "$work/lumina-$shader.slang" -DRUIN_BINDLESS_TEXTURES -target spirv -entry "$1" -stage "$3" -o "$work/batched.spv"
                 if [ "$3" = fragment ] && command -v spirv-dis >/dev/null; then
                     spirv-dis "$work/batched.spv" >"$work/batched.spvasm"
                     if ! grep -q 'OpCapability SampledImageArrayNonUniformIndexing' "$work/batched.spvasm" ||
@@ -61,9 +61,9 @@ done
 # Its Platform include establishes engine conventions but supplies none of this wrapper's HLSL identifiers.
 for shader in paint fx; do
     case "$shader" in paint) unreal=Paint ;; fx) unreal=Fx ;; esac
-    cat "sprig_$shader.hlsl" >"$work/unreal.hlsl"
-    sed '/^#include "\/Engine\/Public\/Platform.ush"$/d; /^#include "\/Plugin\/SprigUnreal\/Private\/Sprig.*Math.ush"$/d' \
-        "../../../examples/unreal/Plugins/SprigUnreal/Shaders/Private/Sprig$unreal.usf" >>"$work/unreal.hlsl"
+    cat "ruin_$shader.hlsl" >"$work/unreal.hlsl"
+    sed '/^#include "\/Engine\/Public\/Platform.ush"$/d; /^#include "\/Plugin\/RuinUnreal\/Private\/Ruin.*Math.ush"$/d' \
+        "../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/Ruin$unreal.usf" >>"$work/unreal.hlsl"
     for stage in "MainVS vs_6_0" "MainPS ps_6_0"; do
         set -- $stage
         for version in 2021 2018; do
@@ -72,9 +72,9 @@ for shader in paint fx; do
     done
 done
 
-# The example's native canvas shader has its own coverage contract, with no Sprig math dependency.
+# The example's native canvas shader has its own coverage contract, with no Ruin math dependency.
 sed '/^#include "\/Engine\/Public\/Platform.ush"$/d' \
-    ../../../examples/unreal/Plugins/SprigUnreal/Shaders/Private/SprigDemoCanvas.usf >"$work/canvas.hlsl"
+    ../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/RuinDemoCanvas.usf >"$work/canvas.hlsl"
 for stage in "MainVS vs_6_0" "MainPS ps_6_0"; do
     set -- $stage
     for version in 2021 2018; do

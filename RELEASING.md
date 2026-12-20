@@ -1,8 +1,8 @@
-# Releasing Sprig
+# Releasing Ruin
 
 The `[workspace.package]` version in Cargo.toml is the one source of truth, and every crate shares it. After CI
 passes on a push to `main`, the
-[Auto release workflow](https://github.com/Azazel-Labs/Sprig/actions/workflows/auto-release.yml) reads it: if no
+[Auto release workflow](https://github.com/Azazel-Labs/Ruin/actions/workflows/auto-release.yml) reads it: if no
 `vX.Y.Z` tag has that version yet, it tags the commit and releases it; otherwise it does nothing. So to release,
 raise the version and push:
 
@@ -20,9 +20,9 @@ version then. A version behind the newest tag fails the workflow rather than rel
 
 ## What a release has
 
-The [Release workflow](https://github.com/Azazel-Labs/Sprig/actions/workflows/release.yml) checks that the tag's
+The [Release workflow](https://github.com/Azazel-Labs/Ruin/actions/workflows/release.yml) checks that the tag's
 version matches Cargo.toml and has a CHANGELOG.md section, then publishes the GitHub release with that section as
-the notes. No built copies are attached: Sprig is used from source. To retry, use **Actions → Release → Run
+the notes. No built copies are attached: Ruin is used from source. To retry, use **Actions → Release → Run
 workflow** with the existing tag; a version already released isn't touched, so a fix needs a new version.
 
 ## crates.io

@@ -1,9 +1,9 @@
-# Sprig in Lumina
+# Ruin in Lumina
 
-Sprig drawn by a C++ engine's own renderer: [Lumina](https://github.com/MrDrElliot/LuminaEngine) (Vulkan, Slang,
-a bindless "no graphics API" RHI). No wgpu: the host takes Sprig's draw data through the C API (`sprig.h`),
-uploads it with `RHI::Malloc` and draws it with Sprig's own paint math (`sprig_shader_hlsl`, HLSL that Slang
-compiles) and `SprigPaint.slang`, which binds it in Lumina's model. Each draw points to an immutable root block
+Ruin drawn by a C++ engine's own renderer: [Lumina](https://github.com/MrDrElliot/LuminaEngine) (Vulkan, Slang,
+a bindless "no graphics API" RHI). No wgpu: the host takes Ruin's draw data through the C API (`ruin.h`),
+uploads it with `RHI::Malloc` and draws it with Ruin's own paint math (`ruin_shader_hlsl`, HLSL that Slang
+compiles) and `RuinPaint.slang`, which binds it in Lumina's model. Each draw points to an immutable root block
 of device addresses and heap slots, with no vertex buffers or per-draw descriptor sets.
 
 Press **Ctrl+Shift+W** for the widget inspector; Escape closes it. Pick selects a page element without clicking
@@ -14,8 +14,8 @@ the CPU, writing `inspector-gpu.ppm` and `inspector-cpu.ppm`.
 
 What it shows:
 
-- A page laid out and animated by Sprig, drawn over the engine's frame (a backdrop and a spinning triangle).
-- The page's `<canvas>` with Lumina drawing inside it, between Sprig's passes, clipped to its rounded corners.
+- A page laid out and animated by Ruin, drawn over the engine's frame (a backdrop and a spinning triangle).
+- The page's `<canvas>` with Lumina drawing inside it, between Ruin's passes, clipped to its rounded corners.
 - Layers, a mask, gradients, text, a hover transition and a keyframe animation, all through the one pipeline.
 - Lumina's window input forwarded to the page: pointer, wheel, keys and text. Density comes from the OS.
 - A C immediate-mode panel mounted beside the markup, using the same document, input and renderer.
@@ -27,32 +27,32 @@ What it shows:
   or readback during normal rendering. The same scene updates on the GPU every frame.
 - Optional bindless batching: adjacent engine/atlas images and unmasked composites share instanced draws
   on capable devices. Without it, instances that opaque ones drawn after them hide in part are drawn scissored
-  to the rectangles of them that show (`sprig_core_pass_items_trimmed`): a page's background around a panel,
+  to the rectangles of them that show (`ruin_core_pass_items_trimmed`): a page's background around a panel,
   not under it.
 - Direct typed effect inputs: the AA width control also sets the custom effect's radius without editing CSS.
 
 `Source/Scene.slang` draws the host's triangle. The AA mode draws a padded quad, computes signed distances
 to the triangle edges in target pixels, and blends premultiplied coverage over the backdrop. Padding lets
 the outside half of the edge contribute, unlike fading only the fragments inside a rasterized triangle.
-It needs no multisampled targets and works inside Sprig's rounded canvas layers. Sprig's own UI edges
+It needs no multisampled targets and works inside Ruin's rounded canvas layers. Ruin's own UI edges
 already use its paint shader's antialiasing; this switch controls only the host's drawing.
 
-`-selftest` renders at two fixed times offscreen and compares both with Sprig's CPU renderer, including
+`-selftest` renders at two fixed times offscreen and compares both with Ruin's CPU renderer, including
 time-only effect updates. It writes the last frame's
-`sprig-gpu.ppm`, `sprig-cpu.ppm` and `sprig-shot.ppm`, and exits non-zero if the frames differ.
+`ruin-gpu.ppm`, `ruin-cpu.ppm` and `ruin-shot.ppm`, and exits non-zero if the frames differ.
 It also compares hard triangles and 0.5/2-pixel AA against a CPU reference, writing `triangle-hard.ppm`,
 `triangle-aa-half.ppm` and `triangle-aa-wide.ppm`. A mismatch or a missing AA fringe fails the self-test.
 The UI comparison draws over opaque black in both renderers, preserving additive light that a transparent
 straight-alpha image cannot encode, and requires both root and offscreen effect draws. `CustomEffect.h`
-shows the registration, reach and paint callbacks. `SprigFx.slang` binds Sprig's shared effect math to Lumina;
+shows the registration, reach and paint callbacks. `RuinFx.slang` binds Ruin's shared effect math to Lumina;
 effect draws restore the paint pipeline and scissor before later UI items.
 The self-test also compares the engine image against an independent CPU scene reference and requires an
-external texture draw. `FSprigBackend::TextureSources` maps keys to borrowed bindless slots; the host keeps
-the texture alive and finishes rendering it before Sprig samples it. Rebuild against the new 32-byte
-`SprigPassItem` ABI when updating this example.
+external texture draw. `FRuinBackend::TextureSources` maps keys to borrowed bindless slots; the host keeps
+the texture alive and finishes rendering it before Ruin samples it. Rebuild against the new 32-byte
+`RuinPassItem` ABI when updating this example.
 
 `DrawRoots.h` reuses a paint or effect root when its complete address/texture tuple repeats within one
-`FSprigBackend::Draw` invocation. It preserves every draw, scissor, pipeline switch and pass boundary. The CPU
+`FRuinBackend::Draw` invocation. It preserves every draw, scissor, pipeline switch and pass boundary. The CPU
 hash table retains its allocation between invocations, but invalidates every stored GPU address: transient
 memory belongs to Lumina's current frame slot and is recycled only after its completion fence. Root blocks
 are never rewritten after upload. Buffer growth, different pass globals and changes to any texture slot
@@ -63,12 +63,12 @@ copies, reuse count and copied payload bytes (excluding allocator alignment). Th
 not timing measurements. `tests/draw_roots.cpp` tests complete keys, collisions, table growth, invalidation,
 upload failures and bypass mode without Lumina or a GPU; CI compiles it as C++17.
 
-`sprig_core_pass_items_bindless` merges adjacent, contiguous image/instance/unmasked-composite ranges. The
-adapter resolves `sprig_core_texture_sources` image keys and layer pass targets into an immutable per-instance
+`ruin_core_pass_items_bindless` merges adjacent, contiguous image/instance/unmasked-composite ranges. The
+adapter resolves `ruin_core_texture_sources` image keys and layer pass targets into an immutable per-instance
 heap-slot buffer and uses Slang's `NonUniformResourceIndex`. LAYER, BLUR and HOST kinds select their layer;
 MASKED keeps per-draw layer/mask bindings, and distance-field glyphs keep the atlas. Host callbacks, effects,
 masks, backdrop copies and pass boundaries remain ordered. Late backdrop passes still run at the copy site.
-ABI 8 adds the source argument to `sprig_layer`; ABI 9 adds independent border-color selectors in existing
+ABI 8 adds the source argument to `ruin_layer`; ABI 9 adds independent border-color selectors in existing
 track-header bits. The current ABI 10 adds corner-track references in existing radius bindings.
 Rebuild the C library, generated header, shared math and shader wrappers together.
 The 80-byte paint root includes the selector buffer address; the portable GPU records are unchanged.
@@ -95,23 +95,23 @@ enabled on the Vulkan device. Borrowed slots/textures and selector allocations m
 
 ## Building
 
-1. In Sprig, build the C library: `cargo build --release -p sprig-capi --features inspector`.
+1. In Ruin, build the C library: `cargo build --release -p ruin-capi --features inspector`.
 2. Apply `nonuniform-capability.patch` at the Lumina root (`git apply path/to/nonuniform-capability.patch`)
    if its `FDeviceCaps` does not yet expose `bNonUniformSampledImages`. This reports the feature Lumina enables.
-3. Copy this folder to `Engine/Applications/SprigDemo` in a Lumina checkout that `Setup.bat` has set up.
-4. Set `SPRIG_ROOT` to the Sprig checkout. Without it, the build looks for Sprig beside the engine's folder.
-5. Run `LuminaBuild.bat Build SprigDemo -Configuration=Development`, then
-   `Binaries\Windows64\SprigDemo-Editor-Development.exe [-selftest]`.
+3. Copy this folder to `Engine/Applications/RuinDemo` in a Lumina checkout that `Setup.bat` has set up.
+4. Set `RUIN_ROOT` to the Ruin checkout. Without it, the build looks for Ruin beside the engine's folder.
+5. Run `LuminaBuild.bat Build RuinDemo -Configuration=Development`, then
+   `Binaries\Windows64\RuinDemo-Editor-Development.exe [-selftest]`.
 
-For iteration with `cargo build -p sprig-capi --features inspector`, set `SPRIG_PROFILE=debug` before building the demo. The default
-is `release`. `Scene.slang`, `SprigPaint.slang` and `SprigFx.slang` are copied beside the executable by the build rules.
+For iteration with `cargo build -p ruin-capi --features inspector`, set `RUIN_PROFILE=debug` before building the demo. The default
+is `release`. `Scene.slang`, `RuinPaint.slang` and `RuinFx.slang` are copied beside the executable by the build rules.
 
 For a shipping configuration, build the C library without `--features inspector` (its default) and set
-`SPRIG_INSPECTOR=0` before building SprigDemo. This compiles out the sample's inspector adapter and excludes the
+`RUIN_INSPECTOR=0` before building RuinDemo. This compiles out the sample's inspector adapter and excludes the
 reflector/widgets from the C library. Its capability query remains available and returns false. Keep separate
 build artifacts if development and shipping variants are needed at once.
 
 ## What integrating took
 
-See [docs/engines.md](../../docs/engines.md): what a foreign renderer has to do, and what Sprig changed to make
+See [docs/engines.md](../../docs/engines.md): what a foreign renderer has to do, and what Ruin changed to make
 it easier.
