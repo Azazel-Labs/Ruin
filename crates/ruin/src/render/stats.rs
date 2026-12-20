@@ -503,7 +503,8 @@ impl RenderCore {
 
     /// The pixels inside instance `k`'s quad that its ring draw leaves out (paint.wgsl `hollow`, drawn by
     /// `ruin_vertex` from vertex 4): a border's inside, the box an outer shadow is cut out around, or the middle of
-    /// an inset shadow's hole, when it's untransformed, moved, scaled, flipped or turned by quarter turns. `None` when there are none. From its records as prepared: a transition of
+    /// an inset shadow's hole, untransformed or through any transform but a perspective one (the largest level box
+    /// inside it when it's turned or slanted). `None` when there are none. From its records as prepared: a transition of
     /// its corners isn't followed.
     pub(crate) fn hollow(&self, k: usize) -> Option<[f32; 4]> {
         let hot = self.cpu_hot.get(k)?;
@@ -577,6 +578,11 @@ impl RenderCore {
                     let at = |p: [f32; 2]| [m[0] * p[0] + m[2] * p[1] + x.t[0], m[1] * p[0] + m[3] * p[1] + x.t[1]];
                     let (a, c) = (at([h[0], h[1]]), at([h[2], h[3]]));
                     h = [a[0].min(c[0]), a[1].min(c[1]), a[0].max(c[0]), a[1].max(c[1])];
+                }
+            } else if x.t[3] == 1.0 {
+                // Turned or slanted: the largest level box inside it.
+                if h[2] > h[0] && h[3] > h[1] {
+                    h = inscribed(&x, h);
                 }
             } else {
                 return None;
@@ -918,4 +924,35 @@ fn level(m: [f32; 4]) -> bool {
     let along = m[0].abs() + m[3].abs();
     let across = m[1].abs() + m[2].abs();
     across <= 1e-5 * along || along <= 1e-5 * across
+}
+
+/// The largest device box, level and centered where local box `h`'s (x0 y0 x1 y1) center lands through `x`, whose
+/// corners taken back through `x` stay inside `h` (paint.wgsl `inscribed`).
+fn inscribed(x: &XformRecord, h: [f32; 4]) -> [f32; 4] {
+    let half = [(h[2] - h[0]) * 0.5, (h[3] - h[1]) * 0.5];
+    let (cx, cy) = ((h[0] + h[2]) * 0.5, (h[1] + h[3]) * 0.5);
+    let m = x.m;
+    let c = [m[0] * cx + m[2] * cy + x.t[0], m[1] * cx + m[3] * cy + x.t[1]];
+    let p = [x.im[0].abs(), x.im[1].abs()];
+    let q = [x.im[2].abs(), x.im[3].abs()];
+    let mut best = [0.0f32, 0.0];
+    let a = [half[0] / (2.0 * p[0]), half[0] / (2.0 * q[0])];
+    if p[1] * a[0] + q[1] * a[1] <= half[1] {
+        best = a;
+    }
+    let b = [half[1] / (2.0 * p[1]), half[1] / (2.0 * q[1])];
+    if p[0] * b[0] + q[0] * b[1] <= half[0] && b[0] * b[1] > best[0] * best[1] {
+        best = b;
+    }
+    let det = p[0] * q[1] - q[0] * p[1];
+    if det != 0.0 {
+        let cross = [
+            (half[0] * q[1] - q[0] * half[1]) / det,
+            (p[0] * half[1] - half[0] * p[1]) / det,
+        ];
+        if cross[0] >= 0.0 && cross[1] >= 0.0 && cross[0] * cross[1] > best[0] * best[1] {
+            best = cross;
+        }
+    }
+    [c[0] - best[0], c[1] - best[1], c[0] + best[0], c[1] + best[1]]
 }
