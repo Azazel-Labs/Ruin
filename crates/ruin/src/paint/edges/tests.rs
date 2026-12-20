@@ -311,3 +311,60 @@ fn a_programs_tiles_say_where_it_covers_nothing_and_everything() {
         assert_eq!(seen.map(|n| n > 0), want, "{name}: {seen:?}");
     }
 }
+
+/// A wide path keeps tiles 16 pixels across, up to 96 of them a side: a sea of rings, filled by either rule, with
+/// edges across many tiles' rows that change only their winding numbers, and its waves stroked thin. Its tiles
+/// still say where it covers nothing and everything.
+#[test]
+fn a_wide_paths_tiles_stay_small() {
+    let mut sea = String::new();
+    for i in 0..14 {
+        let x = 20.0 + i as f32 * 98.0;
+        sea += &format!("M{x} 30 h70 v240 h-70 Z M{} 60 h30 v{} h-30 Z ", x + 20.0, 60 + i * 9);
+    }
+    let mut waves = String::new();
+    for i in 0..9 {
+        let y = 25.0 + i as f32 * 30.0;
+        waves += &format!("M10 {y} C300 {} 600 {} 1390 {y} ", y - 20.0, y + 20.0);
+    }
+    let thin = PathStyle::Stroke(Stroke {
+        width: 1.2,
+        ..Stroke::default()
+    });
+    for (name, d, style) in [
+        ("nonzero", &sea, PathStyle::Fill(FillRule::NonZero)),
+        ("evenodd", &sea, PathStyle::Fill(FillRule::EvenOdd)),
+        ("waves", &waves, thin),
+    ] {
+        let (path, _) = parse_path_data(d);
+        let prog = program(&path, &vector::IDENTITY, &style, 1.0).expect("a program");
+        let g = prog.tiles().expect("tiles");
+        assert_eq!(g.xs[1] - g.xs[0], 16.0, "{name}");
+        assert!(g.cols > 64, "{name}: {} columns", g.cols);
+        let mut seen = [0; 3];
+        for y in (0..300).step_by(3) {
+            for x in (0..1400).step_by(3) {
+                let p = [x as f32 + 0.5, y as f32 + 0.5];
+                let (Some(col), Some(row)) = (
+                    g.xs.windows(2).position(|s| p[0] >= s[0] && p[0] < s[1]),
+                    g.ys.windows(2).position(|s| p[1] >= s[0] && p[1] < s[1]),
+                ) else {
+                    continue;
+                };
+                let c = coverage(&prog.stops, p, [1.0, 0.0, 0.0, 1.0]);
+                let cover = g.covers[row * g.cols + col];
+                match cover {
+                    TileCover::Outside => assert_eq!(c, 0.0, "{name} ({x}, {y})"),
+                    TileCover::Inside => assert_eq!(c, 1.0, "{name} ({x}, {y})"),
+                    TileCover::Edges => {}
+                }
+                seen[cover as usize] += 1;
+            }
+        }
+        let want = match name {
+            "waves" => [true, false, true],
+            _ => [true, true, true],
+        };
+        assert_eq!(seen.map(|n| n > 0), want, "{name}: {seen:?}");
+    }
+}

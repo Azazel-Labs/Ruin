@@ -37,8 +37,8 @@ const TILE_PX: f32 = 16.0;
 const MIN_TILE_PX: f32 = 4.0;
 
 /// The most tiles along a side to begin with, and when halving them.
-const MAX_GRID: f32 = 32.0;
-const MAX_FINE_GRID: f32 = 64.0;
+const MAX_GRID: f32 = 96.0;
+const MAX_FINE_GRID: f32 = 192.0;
 
 /// How far past a tile, in device pixels, edges are listed for its pixels' distances: past
 /// [`CULL`], so a pixel finds every edge that changes its coverage.
@@ -553,84 +553,65 @@ fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32, to_path: Tra
     let cols = (((grid[2] - grid[0]) / side).ceil() as usize).max(1);
     let rows = (((grid[3] - grid[1]) / side).ceil() as usize).max(1);
     let fill = layout.mode & 3 != MODE_STROKE;
-    // Each tile's entries, and for a fill, its winding-only entries and winding number ahead toward each side.
     let n = cols * rows;
-    let mut full: Vec<Vec<u32>> = vec![Vec::new(); n];
-    let mut winds: [Vec<Vec<u32>>; 2] = [vec![Vec::new(); n], vec![Vec::new(); n]];
-    let mut ahead = [vec![0i32; n], vec![0i32; n]];
-    let eps = side * 1e-3;
-    let tile_x = |i: usize| grid[0] + i as f32 * side;
-    let tile_y = |j: usize| grid[1] + j as f32 * side;
-    let span = |lo: f32, hi: f32, start: f32, count: usize| {
-        let a = (((lo - start) / side).floor().max(0.0) as usize).min(count);
-        let b = ((((hi - start) / side).floor() + 1.0).max(0.0) as usize).min(count);
-        a..b
-    };
-    for p in &layout.pieces {
-        let r = p.reach;
-        // Tiles whose pixels it may be near.
-        let cs = span(r[0] - margin, r[2] + margin, grid[0], cols);
-        let rs = span(r[1] - margin, r[3] + margin, grid[1], rows);
-        for j in rs.clone() {
-            for i in cs.clone() {
-                full[j * cols + i].push(p.entry);
-            }
-        }
-        if !fill || p.dir == 0 {
-            continue;
-        }
-        // Rows whose pixels it may cross the level of, and the tiles there it's to one side of.
-        for j in span(r[1] - eps, r[3] + eps, grid[1], rows) {
-            let (y0, y1) = (tile_y(j), tile_y(j + 1));
-            let spans = r[1] <= y0 - eps && r[3] > y1 + eps;
-            for i in 0..cols {
-                if rs.contains(&j) && cs.contains(&i) {
-                    continue;
-                }
-                let (x0, x1) = (tile_x(i), tile_x(i + 1));
-                let k = j * cols + i;
-                // Toward +x the tile is left of it; toward -x, right of it.
-                let side_of = if r[0] > x1 + margin {
-                    0
-                } else if r[2] < x0 - margin {
-                    1
-                } else {
-                    continue;
-                };
-                match spans {
-                    true => ahead[side_of][k] += if side_of == 0 { p.dir } else { -p.dir },
-                    false => winds[side_of][k].push(p.entry + ENTRY_WINDING),
-                }
-            }
-        }
-    }
+    // Each tile's entries, and for a fill, its winding-only entries toward each side: counted, then listed, each
+    // list in the pieces' order. Where the winding numbers ahead toward each side change along each row, for the
+    // edges across it.
+    let mut lists = Lists::new(n);
+    let mut steps = vec![[0i32; 2]; if fill { rows * (cols + 1) } else { 0 }];
+    walk(
+        layout,
+        grid,
+        side,
+        margin,
+        cols,
+        rows,
+        &mut |list, k, _| lists.count(list, k),
+        &mut steps,
+    );
+    lists.start();
+    walk(
+        layout,
+        grid,
+        side,
+        margin,
+        cols,
+        rows,
+        &mut |list, k, e| lists.put(list, k, e),
+        &mut [],
+    );
     // Each tile counts toward the side that lists fewer.
     let mut tiles = Vec::with_capacity(n);
     let mut entries: Vec<f32> = Vec::new();
+    let mut run = [0; 2];
     for k in 0..n {
-        let side_of = usize::from(fill && winds[1][k].len() < winds[0][k].len());
-        let wound = if fill { winds[side_of][k].len() } else { 0 };
-        let count = full[k].len() + wound;
-        let backdrop = ahead[side_of][k];
+        if fill {
+            if k % cols == 0 {
+                run = [0; 2];
+            }
+            let step = steps[k / cols * (cols + 1) + k % cols];
+            run = [run[0] + step[0], run[1] + step[1]];
+        }
+        let winds = [lists.of(1, k), lists.of(2, k)];
+        let side_of = usize::from(fill && winds[1].len() < winds[0].len());
+        let full = lists.of(0, k);
+        let wound = if fill { winds[side_of] } else { &[] };
+        let count = full.len() + wound.len();
+        let backdrop = run[side_of];
         if count > MAX_TILE_ENTRIES || backdrop.abs() >= BACKDROP_BIAS {
             return None;
         }
         let start = entries.len();
-        if fill {
-            // In the pieces' order, the winding-only ones among the others.
-            let (a, b) = (&full[k], &winds[side_of][k]);
-            let (mut x, mut y) = (0, 0);
-            while x < a.len() || y < b.len() {
-                if y == b.len() || (x < a.len() && a[x] < b[y]) {
-                    entries.push(a[x] as f32);
-                    x += 1;
-                } else {
-                    entries.push(b[y] as f32);
-                    y += 1;
-                }
+        // In the pieces' order, the winding-only ones among the others.
+        let (mut x, mut y) = (0, 0);
+        while x < full.len() || y < wound.len() {
+            if y == wound.len() || (x < full.len() && full[x] < wound[y]) {
+                entries.push(full[x] as f32);
+                x += 1;
+            } else {
+                entries.push(wound[y] as f32);
+                y += 1;
             }
-        } else {
-            entries.extend(full[k].iter().map(|&e| e as f32));
         }
         let word = count as u32 + TILE_LEFT * side_of as u32 + TILE_BACKDROP * (backdrop + BACKDROP_BIAS) as u32;
         tiles.push([start as f32, word as f32]);
@@ -658,6 +639,130 @@ fn lay_out(layout: &Layout, grid: [f32; 4], side: f32, margin: f32, to_path: Tra
     stops.extend_from_slice(&tiles);
     stops.extend(entries.chunks(2).map(|c| [c[0], c.get(1).copied().unwrap_or(0.0)]));
     Some(stops)
+}
+
+/// Three lists for each of `n` tiles in one buffer: each tile's are counted first, then put in order.
+struct Lists {
+    n: usize,
+    at: Vec<u32>,
+    items: Vec<u32>,
+}
+
+impl Lists {
+    fn new(n: usize) -> Self {
+        Lists {
+            n,
+            at: vec![0; 3 * n + 1],
+            items: Vec::new(),
+        }
+    }
+
+    fn count(&mut self, list: usize, k: usize) {
+        self.at[list * self.n + k + 1] += 1;
+    }
+
+    /// Where each list starts, once they're counted; `put` then moves a list's start to its end.
+    fn start(&mut self) {
+        for i in 1..self.at.len() {
+            self.at[i] += self.at[i - 1];
+        }
+        self.items = vec![0; self.at[3 * self.n] as usize];
+        self.at.rotate_right(1);
+        self.at[0] = 0;
+    }
+
+    fn put(&mut self, list: usize, k: usize, item: u32) {
+        let at = &mut self.at[list * self.n + k + 1];
+        self.items[*at as usize] = item;
+        *at += 1;
+    }
+
+    /// A list, once every item is put.
+    fn of(&self, list: usize, k: usize) -> &[u32] {
+        let i = list * self.n + k;
+        &self.items[self.at[i] as usize..self.at[i + 1] as usize]
+    }
+}
+
+/// Calls `put` with each entry a tile of `layout`'s lists, in the pieces' order: list 0 for the edges near it, 1
+/// and 2 for a fill's edges it's left and right of, which only change its winding number. Into `steps`, when it
+/// has a row's worth for each, the runs of tiles an edge across a row is to one side of.
+#[allow(clippy::too_many_arguments)]
+fn walk(
+    layout: &Layout,
+    grid: [f32; 4],
+    side: f32,
+    margin: f32,
+    cols: usize,
+    rows: usize,
+    put: &mut impl FnMut(usize, usize, u32),
+    steps: &mut [[i32; 2]],
+) {
+    let fill = layout.mode & 3 != MODE_STROKE;
+    let eps = side * 1e-3;
+    let tile_x = |i: usize| grid[0] + i as f32 * side;
+    let tile_y = |j: usize| grid[1] + j as f32 * side;
+    let span = |lo: f32, hi: f32, start: f32, count: usize| {
+        let a = (((lo - start) / side).floor().max(0.0) as usize).min(count);
+        let b = ((((hi - start) / side).floor() + 1.0).max(0.0) as usize).min(count);
+        a..b
+    };
+    for p in &layout.pieces {
+        let r = p.reach;
+        // Tiles whose pixels it may be near.
+        let cs = span(r[0] - margin, r[2] + margin, grid[0], cols);
+        let rs = span(r[1] - margin, r[3] + margin, grid[1], rows);
+        for j in rs.clone() {
+            for i in cs.clone() {
+                put(0, j * cols + i, p.entry);
+            }
+        }
+        if !fill || p.dir == 0 {
+            continue;
+        }
+        // The tiles left of it, [0, before), and right of it, [after, cols): monotone in a tile's column.
+        let left_of = |i: usize| r[0] > tile_x(i + 1) + margin;
+        let right_of = |i: usize| r[2] < tile_x(i) - margin;
+        let guess = |x: f32| (((x - grid[0]) / side).floor().max(0.0) as usize).min(cols);
+        let mut before = guess(r[0] - margin);
+        while before < cols && left_of(before) {
+            before += 1;
+        }
+        while before > 0 && !left_of(before - 1) {
+            before -= 1;
+        }
+        let mut after = guess(r[2] + margin);
+        while after > 0 && right_of(after - 1) {
+            after -= 1;
+        }
+        while after < cols && !right_of(after) {
+            after += 1;
+        }
+        // Rows whose pixels it may cross the level of, and the tiles there it's to one side of: toward +x those
+        // left of it, toward -x those right of it, of those it isn't near.
+        for j in span(r[1] - eps, r[3] + eps, grid[1], rows) {
+            let (y0, y1) = (tile_y(j), tile_y(j + 1));
+            let spans = r[1] <= y0 - eps && r[3] > y1 + eps;
+            let near = if rs.contains(&j) { cs.clone() } else { 0..0 };
+            for (side_of, lo, hi) in [(0, 0, before), (1, after, cols)] {
+                for (a, b) in [(lo, hi.min(near.start)), (lo.max(near.end), hi)] {
+                    if a >= b {
+                        continue;
+                    }
+                    if !spans {
+                        for k in j * cols + a..j * cols + b {
+                            put(1 + side_of, k, p.entry + ENTRY_WINDING);
+                        }
+                    } else if !steps.is_empty() {
+                        // Across the whole row: the winding number ahead of each of them, counted in a run.
+                        let d = if side_of == 0 { p.dir } else { -p.dir };
+                        steps[j * (cols + 1) + a][side_of] += d;
+                        steps[j * (cols + 1) + b][side_of] -= d;
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[inline]

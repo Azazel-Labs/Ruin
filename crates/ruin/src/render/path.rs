@@ -235,7 +235,7 @@ impl Build {
 /// The fewest tiles a path's program has for it to be drawn in pieces, and the most pieces it's drawn in. Fewer
 /// pieces than [`PIECES_ROOM`] keep room for that many.
 const PIECE_TILES: usize = 16;
-const MAX_PIECES: usize = 128;
+const MAX_PIECES: usize = 1024;
 const PIECES_ROOM: usize = 8;
 
 /// A rectangle of a path drawn in pieces, in the command's coordinates (x0, y0, x1, y1): a plain fill where the

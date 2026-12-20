@@ -46,6 +46,13 @@ fn a_big_path_is_drawn_in_pieces_that_meet_at_its_tiles() {
                     let inside = |r: &[f32; 4]| c[0] >= r[0] && c[0] < r[2] && c[1] >= r[1] && c[1] < r[3];
                     let found: Vec<_> = pieces.iter().filter(|p| inside(&p.rect)).collect();
                     let at = format!("{name}: tile ({col}, {row})");
+                    // A tile past the path's bounds (the grid's last row or column, 16 pixels across, can reach
+                    // past them) is in no piece: no pixel there is covered.
+                    let [bx0, by0, bx1, by1] = prog.bounds;
+                    if !(c[0] >= bx0 && c[0] < bx1 && c[1] >= by0 && c[1] < by1) {
+                        assert!(found.is_empty(), "{at}: {found:?}");
+                        continue;
+                    }
                     match g.covers[row * g.cols + col] {
                         TileCover::Outside => assert!(found.is_empty(), "{at}: {found:?}"),
                         TileCover::Inside => {
