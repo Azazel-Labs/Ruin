@@ -2479,9 +2479,9 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
                 let texel = vec2<i32>(v.aux0.xy + (p - v.rect.xy));
                 cov = ruin_atlas(texel);
             } else {
-                // Through a transform, filtered bilinearly (cpu.rs `bilinear`). A piece of a mask painted a color
-                // has the sides it shares with the rest of the mask in aux0.z (path.rs `Build::mask_pieces`): past
-                // them it shades nothing, its neighbor shading those pixels, and it reads the mask's texels there.
+                // Through a transform, filtered bilinearly (cpu.rs `bilinear`). A piece of a mask has the sides it
+                // shares with the rest of the mask in its param (path.rs `Build::mask_pieces`): past them it shades
+                // nothing, its neighbor shading those pixels, and it reads the mask's texels there.
                 let u = lc - v.rect.xy - 0.5;
                 let i = floor(u);
                 let f = u - i;
@@ -2489,7 +2489,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
                 var lo = vec2(0.0);
                 var hi = v.rect.zw;
                 var mine = true;
-                let open = select(0u, u32(v.aux0.z), v.tail.w == 0u);
+                let open = u32(param);
                 if open != 0u {
                     // Left, right, top and bottom, each 1 where it's shared.
                     let near = vec2(f32(open & 1u), f32((open >> 2u) & 1u));

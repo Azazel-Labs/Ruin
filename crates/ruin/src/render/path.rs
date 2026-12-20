@@ -92,9 +92,9 @@ impl Build {
     ///
     /// Every piece is the mask's own instance, a texel to a pixel as the whole is: none is a plain fill where the
     /// mask covers a tile whole, which would need a record of its own where a patch may find the bare glyph of
-    /// another frame's piece. Through a transform, which filters the mask, a piece of a mask painted a color has
-    /// the sides it shares with the rest of the mask in aux0.z (`case GLYPH` in paint.wgsl): there it shades only
-    /// the pixels whose centers are in it, as its neighbor shades the rest, and reads the mask's texels past it.
+    /// another frame's piece. Through a transform, which filters the mask, a piece has the sides it shares with the
+    /// rest of the mask in its param (`case GLYPH` in paint.wgsl): there it shades only the pixels whose centers
+    /// are in it, as its neighbor shades the rest, and reads the mask's texels past it.
     pub(crate) fn mask_pieces(&mut self, inst: Instance, tiles: &MaskTiles) -> bool {
         let [x, y, w, h] = inst.rect;
         let side = tiles.side as f32;
@@ -109,6 +109,15 @@ impl Build {
         let Some(pieces) = pieces(&grid, [x, y, x + w, y + h], false) else {
             return false;
         };
+        // Only when they shade fewer pixels than it whole, counted in the device pixels each one's quad covers:
+        // through a transform, a quad grows to whole pixels and more, and many small pieces may cover more.
+        let shaded = |b: Bounds| {
+            let d = device_bounds_at(&self.xf_info, self.xform as usize, b);
+            (d[2].ceil() - d[0].floor()).max(0.0) * (d[3].ceil() - d[1].floor()).max(0.0)
+        };
+        if pieces.iter().map(|p| shaded(p.rect)).sum::<f32>() >= shaded([x, y, x + w, y + h]) {
+            return false;
+        }
         // A patch writes them over the room a fresh frame gave it, or draws it whole in the first instance there:
         // through a transform, the pieces' records over pieces' (or their spares'), not a whole mask's bare glyph.
         if let Some(p) = &self.patch {
@@ -125,14 +134,16 @@ impl Build {
             let mut aux0 = inst.aux0;
             aux0[0] += x0 - x;
             aux0[1] += y0 - y;
+            let mut param = 0.0;
             if self.xform != 0 {
                 let open = [x0 > x, x1 < x + w, y0 > y, y1 < y + h];
-                aux0[2] = open.iter().enumerate().map(|(i, &o)| u32::from(o) << i).sum::<u32>() as f32;
+                param = open.iter().enumerate().map(|(i, &o)| u32::from(o) << i).sum::<u32>() as f32;
             }
             self.push(
                 Instance {
                     rect: [x0, y0, x1 - x0, y1 - y0],
                     aux0,
+                    param,
                     ..inst
                 },
                 piece.rect,
@@ -144,7 +155,7 @@ impl Build {
         spare.rect = [0.0; 4];
         if self.xform != 0 {
             // A record, as a piece's is, so a patch can write a piece over it.
-            spare.aux0[2] = 15.0;
+            spare.param = 15.0;
         }
         for _ in self.placed().saturating_sub(first)..room {
             let (hot, cold) = spare.split(self.clip, self.xform);

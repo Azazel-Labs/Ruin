@@ -304,8 +304,8 @@ impl Build {
                     self.push_spare(1);
                     return;
                 }
-                // A big one only where its tiles reach: through a transform, painted a color.
-                let tiles = (w * h >= 4096.0 && (self.xform == 0 || matches!(brush, Brush::Solid(_))))
+                // A big one only where its tiles reach.
+                let tiles = (w * h >= 4096.0)
                     .then(|| atlas.tiles.get(&slot.uv))
                     .flatten()
                     .filter(|t| (t.w, t.h) == (w as u32, h as u32));

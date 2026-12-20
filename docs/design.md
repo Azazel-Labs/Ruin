@@ -1567,9 +1567,10 @@ by up to about a sixth, and edges of separate subpaths that coincide, facing eac
 A big path drawn from a mask is drawn only over the tiles of its mask that it reaches: tiles at least 16 texels
 square, at most 32 across, cut and joined as a path's pieces are, those whose texels and the texels around them are
 all 0 left out, so the waves over a map's sea shade their own pixels and not the water between them. Each piece reads
-the mask a texel to a pixel as the whole does. Through a transform, which filters the mask, a piece painted a color
-has the sides it shares with the rest of the mask: past them it shades nothing, as its neighbor shades those pixels,
-and it reads the mask's texels across them. A patch writes the pieces over the room a fresh frame gave them, or
+the mask a texel to a pixel as the whole does. Through a transform, which filters the mask, a piece has the sides
+it shares with the rest of the mask: past them it shades nothing, as its neighbor shades those pixels, and it reads
+the mask's texels across them. A mask is cut only when its pieces' quads cover fewer device pixels than its own,
+which many small pieces through a transform that turns them may not. A patch writes the pieces over the room a fresh frame gave them, or
 draws the mask whole in the first instance there.
 
 Covering a pixel from its edges costs the GPU two to three times what reading a mask does (4.5 ns a fragment
