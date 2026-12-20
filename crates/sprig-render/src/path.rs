@@ -86,6 +86,73 @@ impl Build {
         true
     }
 
+    /// Draws `inst`, a path's mask ([`GLYPH`]), in pieces by its mask's `tiles`, as [`pieces`] cuts a path's: its
+    /// texels read only over the tiles it reaches. `false`, having drawn nothing, when that leaves nothing out. A
+    /// mask over a map's sea that holds a few waves runs no fragments over the water between them.
+    ///
+    /// Every piece is the mask's own instance, a texel to a pixel as the whole is: none is a plain fill where the
+    /// mask covers a tile whole, which would need a record of its own where a patch may find the bare glyph of
+    /// another frame's piece. Through a transform, which filters the mask, a piece of a mask painted a color has
+    /// the sides it shares with the rest of the mask in aux0.z (`case GLYPH` in paint.wgsl): there it shades only
+    /// the pixels whose centers are in it, as its neighbor shades the rest, and reads the mask's texels past it.
+    pub(crate) fn mask_pieces(&mut self, inst: Instance, tiles: &MaskTiles) -> bool {
+        let [x, y, w, h] = inst.rect;
+        let side = tiles.side as f32;
+        let grid = edges::TileGrid {
+            cols: tiles.cols,
+            rows: tiles.rows,
+            xs: (0..=tiles.cols).map(|c| x + (c as f32 * side).min(w)).collect(),
+            ys: (0..=tiles.rows).map(|r| y + (r as f32 * side).min(h)).collect(),
+            covers: tiles.covers.clone(),
+            entries: Vec::new(),
+        };
+        let Some(pieces) = pieces(&grid, [x, y, x + w, y + h], false) else {
+            return false;
+        };
+        // A patch writes them over the room a fresh frame gave it, or draws it whole in the first instance there:
+        // through a transform, the pieces' records over pieces' (or their spares'), not a whole mask's bare glyph.
+        if let Some(p) = &self.patch {
+            let over = &self.hot[p.at..p.end.min(p.at + pieces.len())];
+            let bare = |h: &Hot| h.kind & KIND == BARE_GLYPH || h.more == 0;
+            if pieces.len() > p.end - p.at || (self.xform != 0 && over.iter().any(bare)) {
+                return false;
+            }
+        }
+        let first = self.placed();
+        for piece in &pieces {
+            let [x0, y0, x1, y1] = piece.rect;
+            // Its texels from where the piece starts in the mask: the same texel at each pixel.
+            let mut aux0 = inst.aux0;
+            aux0[0] += x0 - x;
+            aux0[1] += y0 - y;
+            if self.xform != 0 {
+                let open = [x0 > x, x1 < x + w, y0 > y, y1 < y + h];
+                aux0[2] = open.iter().enumerate().map(|(i, &o)| u32::from(o) << i).sum::<u32>() as f32;
+            }
+            self.push(
+                Instance {
+                    rect: [x0, y0, x1 - x0, y1 - y0],
+                    aux0,
+                    ..inst
+                },
+                piece.rect,
+            );
+        }
+        // As many instances each time, for a patch to write the pieces over them, as `edge_path` keeps.
+        let room = pieces.len().next_power_of_two().max(PIECES_ROOM);
+        let mut spare = inst;
+        spare.rect = [0.0; 4];
+        if self.xform != 0 {
+            // A record, as a piece's is, so a patch can write a piece over it.
+            spare.aux0[2] = 15.0;
+        }
+        for _ in self.placed().saturating_sub(first)..room {
+            let (hot, cold) = spare.split(self.clip, self.xform);
+            self.place(hot, cold, None, inst.color, [0.0; 4]);
+        }
+        true
+    }
+
     /// Where the next instance goes: in a patch, the slot it writes over; otherwise the end.
     fn placed(&self) -> usize {
         match &self.patch {

@@ -1563,6 +1563,14 @@ its old one when it fits in the room it was given (a quarter more than it took),
 Corners are covered from the nearer of their two edges, so a pixel at a sharp corner can be off its exact area
 by up to about a sixth, and edges of separate subpaths that coincide, facing each other, can leave a faint seam.
 
+A big path drawn from a mask is drawn only over the tiles of its mask that it reaches: tiles at least 16 texels
+square, at most 32 across, cut and joined as a path's pieces are, those whose texels and the texels around them are
+all 0 left out, so the waves over a map's sea shade their own pixels and not the water between them. Each piece reads
+the mask a texel to a pixel as the whole does. Through a transform, which filters the mask, a piece painted a color
+has the sides it shares with the rest of the mask: past them it shades nothing, as its neighbor shades those pixels,
+and it reads the mask's texels across them. A patch writes the pieces over the room a fresh frame gave them, or
+draws the mask whole in the first instance there.
+
 Covering a pixel from its edges costs the GPU two to three times what reading a mask does (4.5 ns a fragment
 against 1.5 to 2 on an Intel Arc iGPU), so it's kept for where a mask falls short: a shape drawn through a
 transform that magnifies it in any direction, or in perspective, whose mask's texels would show

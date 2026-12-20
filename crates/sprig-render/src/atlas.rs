@@ -1,6 +1,7 @@
 //! The atlases: glyph and image texels packed into pages, with budgets and eviction.
 
 use super::*;
+use sprig_paint::edges::TileCover;
 
 /// Where a glyph's mask is in the atlas, in the forms instances take it: worked out once when the mask is put in,
 /// rather than for every glyph drawn with it.
@@ -74,6 +75,60 @@ pub(crate) const RECENT: usize = 256;
 
 /// How many paths [`Atlas::recent_paths`] holds.
 pub(crate) const RECENT_PATHS: usize = 4;
+
+/// The fewest texels a side a big path mask's tiles have, the most of them across or down, and the fewest it has
+/// for them to be kept (see [`MaskTiles`]).
+const MASK_TILE: usize = 16;
+const MASK_GRID: usize = 32;
+const MASK_TILES: usize = 16;
+
+/// Which tiles of a big path's mask it reaches, so it's drawn only there (`Build::mask_pieces`): `side` texels
+/// square, `cols` by `rows` of them row by row, those on the right and bottom cut by its `w` by `h`. A tile is
+/// [`TileCover::Outside`] where every texel in it and the texels around it are 0 as uploaded, and
+/// [`TileCover::Edges`] otherwise: a mask filtered through a transform reads a texel past its pixel's, so with
+/// those 0 the pixels over a tile left out shade 0, and a piece reads 0s past a side it doesn't share with another.
+pub(crate) struct MaskTiles {
+    pub(crate) w: u32,
+    pub(crate) h: u32,
+    pub(crate) side: u32,
+    pub(crate) cols: usize,
+    pub(crate) rows: usize,
+    pub(crate) covers: Vec<TileCover>,
+}
+
+/// A mask's tiles, when it has [`MASK_TILES`] and some are empty.
+fn mask_tiles(mask: &GlyphMask) -> Option<MaskTiles> {
+    let side = MASK_TILE.max(mask.w.max(mask.h).div_ceil(MASK_GRID));
+    let (cols, rows) = (mask.w.div_ceil(side), mask.h.div_ceil(side));
+    if cols * rows < MASK_TILES {
+        return None;
+    }
+    let mut covers = vec![TileCover::Outside; cols * rows];
+    let tiles = |i: usize, n: usize| i.saturating_sub(1) / side..=(i + 1).min(n - 1) / side;
+    for (y, row) in mask.cov.chunks_exact(mask.w).enumerate() {
+        // As `Atlas::upload` writes the texels.
+        for (x, _) in row.iter().enumerate().filter(|(_, v)| texel(**v) != 0) {
+            for r in tiles(y, mask.h) {
+                for c in tiles(x, mask.w) {
+                    covers[r * cols + c] = TileCover::Edges;
+                }
+            }
+        }
+    }
+    covers.contains(&TileCover::Outside).then_some(MaskTiles {
+        w: mask.w as u32,
+        h: mask.h as u32,
+        side: side as u32,
+        cols,
+        rows,
+        covers,
+    })
+}
+
+/// A mask's coverage as an atlas texel.
+fn texel(c: f32) -> u8 {
+    (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
+}
 
 /// Where a glyph goes in [`Atlas::recent`].
 pub(crate) fn recent_slot(key: &GlyphKey) -> usize {
@@ -581,6 +636,8 @@ pub(crate) struct Atlas {
     /// for the same few masks in turn.
     pub(crate) recent_paths: [Option<(MaskKey, Option<AtlasSlot>)>; RECENT_PATHS],
     pub(crate) next_recent_path: usize,
+    /// Big paths' masks' tiles, by their slots' corners ([`AtlasSlot::uv`]).
+    pub(crate) tiles: FastMap<u32, Arc<MaskTiles>>,
     /// Clip masks too big for the atlas at its limit, by key: how many pixels a side each of their texels covers
     /// (see [`Atlas::clip`]).
     pub(crate) shrunk: FastMap<MaskKey, u32>,
@@ -621,6 +678,7 @@ impl Atlas {
             paths: FastMap::default(),
             recent_paths: [None; RECENT_PATHS],
             next_recent_path: 0,
+            tiles: FastMap::default(),
             shrunk: FastMap::default(),
             stable_paths: true,
             may_evict: false,
@@ -695,6 +753,7 @@ impl Atlas {
         self.paths.clear();
         self.shrunk.clear();
         self.recent_paths = [None; RECENT_PATHS];
+        self.tiles.clear();
         self.packer.clear();
     }
 
@@ -726,6 +785,7 @@ impl Atlas {
         let kept = |slot: &Option<AtlasSlot>| slot.is_none_or(|s| !packer.gone_uv(s.uv));
         self.slots.retain(|_, slot| kept(slot));
         self.paths.retain(|_, slot| kept(slot));
+        self.tiles.retain(|&uv, _| !packer.gone_uv(uv));
         for r in self.recent.iter_mut() {
             if r.is_some_and(|(_, slot)| !kept(&slot)) {
                 *r = None;
@@ -882,7 +942,14 @@ impl Atlas {
             Some(&slot) => slot,
             None => {
                 let mut scratch = std::mem::take(&mut self.mask);
-                let slot = self.upload(path_mask_with(path, t, style, sub, &mut scratch), true);
+                let mask = path_mask_with(path, t, style, sub, &mut scratch);
+                let slot = self.upload(mask, true);
+                if let Ok(Some(s)) = &slot {
+                    match mask_tiles(mask) {
+                        Some(tiles) => self.tiles.insert(s.uv, Arc::new(tiles)),
+                        None => self.tiles.remove(&s.uv),
+                    };
+                }
                 self.mask = scratch;
                 let slot = slot?;
                 self.paths.insert(key, slot);
@@ -963,8 +1030,7 @@ impl Atlas {
         let (w, h) = (mask.w as u32, mask.h as u32);
         let (u, v) = self.allocate(w, h, path).ok_or(())?;
         let at = self.pixels.len();
-        self.pixels
-            .extend(mask.cov.iter().map(|&c| (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8));
+        self.pixels.extend(mask.cov.iter().map(|&c| texel(c)));
         self.pending.push(Pending { x: u, y: v, w, h, at });
         Ok(Some(AtlasSlot {
             uv: u | v << 16,

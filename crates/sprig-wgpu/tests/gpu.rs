@@ -29,6 +29,7 @@ mod inline_fades;
 mod inset_rings;
 mod linear_easing;
 mod lists;
+mod mask_pieces;
 mod parity;
 mod partly_hidden;
 mod patches;

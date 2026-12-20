@@ -1490,6 +1490,15 @@ fn mask_texel(base: vec2<f32>, size: vec2<f32>, i: vec2<f32>) -> f32 {
     return sprig_atlas(vec2<i32>(base + i));
 }
 
+// Texel i of a mask's piece whose atlas corner is base, 0 outside lo to hi (its own texels, and one more past each
+// side it shares with the rest of the mask).
+fn piece_texel(base: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, i: vec2<f32>) -> f32 {
+    if any(i < lo) || any(i >= hi) {
+        return 0.0;
+    }
+    return sprig_atlas(vec2<i32>(base + i));
+}
+
 // Texel i of the image level whose atlas corner is base and whose size is size: clamped to its edge texels, or
 // wrapped around on an axis that repeats (cpu.rs `image_color`).
 fn image_texel(base: vec2<i32>, size: vec2<i32>, flags: u32, i: vec2<i32>, source: u32) -> vec4<f32> {
@@ -2458,15 +2467,30 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
                 let texel = vec2<i32>(v.aux0.xy + (p - v.rect.xy));
                 cov = sprig_atlas(texel);
             } else {
-                // Through a transform, filtered bilinearly (cpu.rs `bilinear`).
+                // Through a transform, filtered bilinearly (cpu.rs `bilinear`). A piece of a mask painted a color
+                // has the sides it shares with the rest of the mask in aux0.z (path.rs `Build::mask_pieces`): past
+                // them it shades nothing, its neighbor shading those pixels, and it reads the mask's texels there.
                 let u = lc - v.rect.xy - 0.5;
                 let i = floor(u);
                 let f = u - i;
                 let base = v.aux0.xy;
-                let size = v.rect.zw;
-                let top = mix(mask_texel(base, size, i), mask_texel(base, size, i + vec2(1.0, 0.0)), f.x);
-                let bottom = mix(mask_texel(base, size, i + vec2(0.0, 1.0)), mask_texel(base, size, i + 1.0), f.x);
-                cov = mix(top, bottom, f.y);
+                var lo = vec2(0.0);
+                var hi = v.rect.zw;
+                var mine = true;
+                let open = select(0u, u32(v.aux0.z), v.tail.w == 0u);
+                if open != 0u {
+                    // Left, right, top and bottom, each 1 where it's shared.
+                    let near = vec2(f32(open & 1u), f32((open >> 2u) & 1u));
+                    let far = vec2(f32((open >> 1u) & 1u), f32((open >> 3u) & 1u));
+                    let end = v.rect.xy + v.rect.zw;
+                    mine = !((near.x > 0.0 && lc.x < v.rect.x) || (near.y > 0.0 && lc.y < v.rect.y)
+                        || (far.x > 0.0 && lc.x >= end.x) || (far.y > 0.0 && lc.y >= end.y));
+                    lo = -near;
+                    hi = hi + far;
+                }
+                let top = mix(piece_texel(base, lo, hi, i), piece_texel(base, lo, hi, i + vec2(1.0, 0.0)), f.x);
+                let bottom = mix(piece_texel(base, lo, hi, i + vec2(0.0, 1.0)), piece_texel(base, lo, hi, i + 1.0), f.x);
+                cov = select(0.0, mix(top, bottom, f.y), mine);
             }
             if v.tail.w != 0u {
                 src = path_paint(v, lc);

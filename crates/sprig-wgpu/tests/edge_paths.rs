@@ -93,7 +93,11 @@ fn edge_paths_draw_what_the_cpu_draws() {
     ] {
         let (paths, glyphs) = draw(name, &page(transform), &mut gpu, scales);
         match transform {
-            "none" | "scale(0.3)" => assert_eq!((paths, glyphs), (0, 16), "{name}: every path from a mask"),
+            // From a mask, a big one in pieces (`Build::mask_pieces`).
+            "none" | "scale(0.3)" => assert!(
+                paths == 0 && glyphs >= 16,
+                "{name}: every path from a mask: {paths}, {glyphs}"
+            ),
             // A big one is drawn in pieces, each an instance.
             _ => assert!(
                 paths >= 16 && glyphs == 0,
