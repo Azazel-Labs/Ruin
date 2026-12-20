@@ -88,6 +88,9 @@ pub(crate) struct Leaf {
     /// asked (see [`TextEngine::unwrapped`]): what it measures and lays out as wherever it fits unbroken, without
     /// asking the engine again. `Some(None)` when the engine has none to give.
     pub(crate) unwrapped: Option<Option<(Option<u64>, Arc<Paragraph>)>>,
+    /// The unwrapped paragraph's content width, height and lines, kept beside it when it's found (it doesn't
+    /// change while it's held): each walk asks them of every text, which needn't read the paragraph to tell.
+    pub(crate) unwrapped_size: (f32, f32, usize),
     /// Whether its content changed since the tree was built: text that changes lays out afresh, out of the
     /// engine's cache (see [`TextEngine::unwrapped_fresh`]).
     pub(crate) fresh: bool,
@@ -303,14 +306,25 @@ impl Leaf {
                     .unwrapped(text, runs, metrics, Some(self.base_rtl))
                     .map(|(key, p)| (Some(key), p))
             });
+            if let Some(Some((_, p))) = &self.unwrapped {
+                self.unwrapped_size = (p.content_width, p.height, p.lines.len());
+            }
         }
         let p = &self.unwrapped.as_ref()?.as_ref()?.1;
-        let fits = !self.wrap || limit.is_none_or(|l| sprig_text::fits_unbroken(l, p.content_width));
+        let (width, _, lines) = self.unwrapped_size;
+        let fits = !self.wrap || limit.is_none_or(|l| sprig_text::fits_unbroken(l, width));
         // More lines than its clamp keeps (lines it breaks itself) are laid out clamped instead, and lines
         // fitted to a width are as that width has them.
-        let kept = self.max_lines.is_none_or(|m| p.lines.len() <= usize::from(m));
+        let kept = self.max_lines.is_none_or(|m| lines <= usize::from(m));
         let fitted = self.fit.is_some() && limit.is_some();
         (fits && kept && !fitted).then_some(p)
+    }
+
+    /// The content width and height of its unwrapped paragraph, if that's how it's laid out unwrapped (see
+    /// [`Leaf::fitting`]).
+    pub(crate) fn unwrapped_size(&mut self, engine: &mut TextEngine) -> Option<(f32, f32)> {
+        self.fitting(engine, None)?;
+        Some((self.unwrapped_size.0, self.unwrapped_size.1))
     }
 
     /// Lets the engine forget its paragraph: it's laid out no more (unless another leaf has it). A flex row's

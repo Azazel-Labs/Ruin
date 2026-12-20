@@ -470,6 +470,7 @@ impl Builder<'_> {
             room: None,
             min_content: None,
             unwrapped: None,
+            unwrapped_size: (0.0, 0.0, 0),
             fresh: false,
             cached: false,
             retired: [None, None],

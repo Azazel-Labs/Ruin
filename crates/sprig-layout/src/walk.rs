@@ -410,9 +410,7 @@ impl Walk<'_> {
         // Its max-content width, shrunk to the row but not past its min-content width (see `Leaf::flex_width`):
         // its unwrapped paragraph's, which it keeps (so a walk after the first needn't look it up), unless it has
         // right-to-left lines.
-        let unwrapped = self.leaves[i]
-            .fitting(self.engine, None)
-            .map(|p| (p.content_width, p.height));
+        let unwrapped = self.leaves[i].unwrapped_size(self.engine);
         let leaf = &self.leaves[i];
         let (text, runs) = (&leaf.content.text, &leaf.content.runs);
         let (max, max_h) = match unwrapped {
