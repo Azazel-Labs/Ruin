@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.184.0
+
+Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by counting the work done:
+
+- Big path masks are drawn only over the tiles they reach, and tiles with nothing in them are skipped. Masks
+  under a transform share their tile edges exactly, so filtered masks show no seams. The world map shades 14%
+  fewer fragments (4.15M to 3.57M); title-screen, store and dashboard shade a little less too.
+- A box that covers the whole view and hides the page's background becomes the frame's clear color instead of a
+  full-screen draw. The city map's estimated GPU fill drops 12% (4.00M to 3.52M fragments).
+- A new renderer compiles its six pipelines at once, one thread each, so `Renderer::new` takes about 32 ms of CPU
+  instead of about 51 ms on Arc over Vulkan (a first
+  measurement on a busy machine).
+- Hit testing skips the texts and boxes a pointer isn't on before reading their spans or placing their
+  transforms, which was most of a hover frame's cost.
+- A renderer patch looks over the commands that changed once, not twice (13,498 fewer reads per restyle frame on
+  the bench dashboard).
+- Relayout reads each text's unwrapped size from its leaf instead of its paragraph (4,500 fewer lookups per
+  resize frame on the bench dashboard).
+
 ## 0.183.0
 
 - **Vertical writing.** `writing-mode` (`horizontal-tb`, `vertical-rl`, `vertical-lr`, `sideways-rl`,
