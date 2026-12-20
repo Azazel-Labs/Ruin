@@ -7,7 +7,7 @@ use crate::style::values::Color;
 const PAGE: &str = "<html><head><style>#a { --ink: #3dd6c6 } #a.warm { --ink: #f08a4b }</style></head><body style='margin:0;background:black'><div id='a' style='position:relative;overflow:clip;margin:20px;width:200px;height:100px'><span id='tag' style='position:absolute;left:0;top:0;width:30px;height:12px'>K1</span></div></body></html>";
 
 fn fills(doc: &Document, view: NodeId) -> Vec<Option<Color>> {
-    doc.view3d(view).unwrap().shapes.iter().map(|s| s.fill).collect()
+    doc.view3d(view).unwrap().shapes().iter().map(|s| s.fill).collect()
 }
 
 #[test]

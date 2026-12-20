@@ -147,7 +147,7 @@ fn words(s: &str) -> String {
 
 fn hidden_share(page: &Page) -> f32 {
     let view = page.doc.view3d(page.id("stage")).unwrap();
-    view.shapes
+    view.shapes()
         .iter()
         .filter(|s| matches!(s.geometry, Geometry::Ring(_)))
         .find_map(|s| s.stroke)
@@ -168,13 +168,13 @@ fn the_planet_on_a_scene_draws_what_the_app_drew_each_frame() {
         });
         // Text isn't set without a text engine: the old drawing leaves its names out, so the scene's are taken out.
         let drawn: Vec<Shape3d> = view
-            .shapes
+            .shapes()
             .iter()
             .filter(|s| !matches!(s.geometry, Geometry::Flat { .. }))
             .cloned()
             .collect();
-        assert_eq!(drawn.len() + 4, view.shapes.len(), "the moons' names");
-        if let Err(e) = same(&drawn, &old.shapes) {
+        assert_eq!(drawn.len() + 4, view.shapes().len(), "the moons' names");
+        if let Err(e) = same(&drawn, old.shapes()) {
             panic!("at {}: {e}", page.time);
         }
     };

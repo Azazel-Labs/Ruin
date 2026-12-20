@@ -32,8 +32,10 @@ pub(crate) struct Pipelines {
     /// What draws the effects' shapes, and its uniforms' layout.
     pub fx_pipeline: wgpu::RenderPipeline,
     pub fx_layout: wgpu::BindGroupLayout,
-    /// What draws 3D views' solids, compiled the first time a page has some.
-    pub solids: std::sync::OnceLock<crate::gpu::solids::SolidsPipeline>,
+    /// What draws 3D views, made the first time a page has one.
+    pub view3d: std::sync::OnceLock<crate::gpu::view3d::Shared3d>,
+    /// The sample counts 3D views may be drawn with on the device, a bit each (1 << n for n samples).
+    pub samples3d: std::sync::atomic::AtomicU32,
 }
 
 /// How many times this process compiled the paint shader.
@@ -184,7 +186,8 @@ impl Pipelines {
             layout1,
             fx_pipeline,
             fx_layout,
-            solids: std::sync::OnceLock::new(),
+            view3d: std::sync::OnceLock::new(),
+            samples3d: std::sync::atomic::AtomicU32::new(crate::render::BASE_SAMPLES),
         }
     }
 }

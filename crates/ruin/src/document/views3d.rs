@@ -44,6 +44,32 @@ impl Document {
         true
     }
 
+    /// Draws 3D view `node` with `samples` a pixel, or with the document's for `None` (see
+    /// [`View3d::set_samples`]). Returns whether it changed; false for a node that isn't a 3D view.
+    pub fn set_view_samples3d(&mut self, node: NodeId, samples: Option<u8>) -> bool {
+        let Some(view) = self.media.views.get_mut(&node) else {
+            return false;
+        };
+        if view.samples() == samples.map(crate::paint::view3d::held_samples) {
+            return false;
+        }
+        Arc::make_mut(view).set_samples(samples);
+        self.repainted.push(node);
+        true
+    }
+
+    /// Draws the document's 3D views with `samples` a pixel (1, 2, 4 or 8; others as the nearest below), unless a
+    /// view says otherwise ([`Document::set_view_samples3d`]). It starts at [`crate::paint::view3d::SAMPLES`].
+    pub fn set_samples3d(&mut self, samples: u8) {
+        let samples = crate::paint::view3d::held_samples(samples);
+        if self.media.samples3d == samples {
+            return;
+        }
+        self.media.samples3d = samples;
+        let nodes: Vec<NodeId> = self.media.views.keys().copied().collect();
+        self.repainted.extend(nodes);
+    }
+
     /// Records what 3D view `node` draws: what `f` adds replaces what it drew before. A frame that draws the same
     /// as the last repaints nothing. Returns whether it changed; false, with `f` not called, when `node` isn't
     /// a 3D view yet ([`Document::set_camera`] makes it one). In a view with a scene ([`Document::scene3d_mut`]),
@@ -70,7 +96,7 @@ impl Document {
         };
         let mut next = View3d::new(view.camera);
         next.add_with(Some(self.letters3d(node)), f);
-        self.set_shapes3d(node, next.shapes)
+        self.set_shapes3d(node, next.into_shapes())
     }
 
     /// What [`Document::set_shapes3d`] gives a view: the shapes it draws, or, for a view with a scene, the
@@ -87,10 +113,10 @@ impl Document {
         let Some(view) = self.media.views.get_mut(&node) else {
             return false;
         };
-        if view.shapes == shapes {
+        if view.shapes() == shapes {
             return false;
         }
-        Arc::make_mut(view).shapes = shapes;
+        Arc::make_mut(view).set_shapes(shapes);
         self.repainted.push(node);
         true
     }

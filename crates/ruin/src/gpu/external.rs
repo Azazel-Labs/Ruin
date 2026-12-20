@@ -81,34 +81,52 @@ impl Renderer {
             })
             .collect();
         self.retire_external(|id, _| images.contains_key(&id));
-        for (id, image) in images {
-            if self.external.contains_key(&id) {
+        let mut encoder3d = None;
+        for (id, image) in &images {
+            if let Some(r) = crate::render::render3d_of(image) {
+                self.views3d.keep(r.key());
+            }
+            if self.external.contains_key(id) {
                 continue;
             }
+            let id = *id;
             let key = image.texture_key().expect("external image");
             let (width, height) = image.size();
-            let solids = crate::render::solids_job(&image);
             // A host texture of another size (the image was resized before its new texture came) isn't bound:
             // the image shows its reference until a texture of its size is.
             let host = self
                 .textures
                 .get(&key)
                 .filter(|t| (t.width(), t.height()) == (width, height));
+            let view3d = crate::render::render3d_of(image)
+                .filter(|_| !self.textures.contains_key(&key))
+                .and_then(|r| Some((r, crate::render::frame3d_job(r)?)));
             let (texture, owned) = if let Some(texture) = host {
                 (texture.clone(), false)
-            } else if let Some(job) = solids {
-                // A 3D view's solids: drawn here, not uploaded from the CPU.
-                let name = format!("3D solids {key:#x} ({width}x{height})");
+            } else if let Some((r, job)) = view3d.filter(|(_, job)| job.size == (width, height)) {
+                // A 3D view: drawn here from the geometry kept for it, not uploaded from the CPU.
+                let name = format!("3D view {key:#x} ({width}x{height})");
                 // Timed with the next frame drawn, apart from its time (see GpuPass::Solids).
                 if let Some(timer) = &mut self.timer {
                     timer.begin_frame(device);
                 }
                 let writes = (self.timer.as_ref()).and_then(|tm| tm.pass_writes(GpuPass::Solids, &name));
-                let texture = self
-                    .shared
-                    .solids
-                    .get_or_init(|| solids::SolidsPipeline::new(device))
-                    .draw(device, queue, &job, &mut self.retired, &name, writes);
+                let shared = self.shared.view3d.get_or_init(|| view3d::Shared3d::new(device, queue));
+                let encoder = encoder3d.get_or_insert_with(|| {
+                    device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("ruin 3D") })
+                });
+                let supported = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
+                let texture = self.views3d.draw(
+                    device,
+                    queue,
+                    shared,
+                    encoder,
+                    (r.key(), &name, writes),
+                    r,
+                    &job,
+                    supported,
+                    &mut self.retired,
+                );
                 (texture, true)
             } else {
                 let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -145,5 +163,10 @@ impl Renderer {
             let owned = owned.then_some(texture);
             self.external.insert(id, ExternalTexture { key, owned, view, bind });
         }
+        let drew = encoder3d.is_some();
+        if let Some(encoder) = encoder3d {
+            queue.submit([encoder.finish()]);
+        }
+        self.views3d.sweep(drew, &mut self.retired);
     }
 }

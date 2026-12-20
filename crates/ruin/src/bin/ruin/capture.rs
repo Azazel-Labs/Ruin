@@ -330,7 +330,7 @@ fn pass_label(capture: &FrameCapture, what: GpuPass) -> String {
         GpuPass::Uploads => "uploads to the GPU's buffers and atlases".into(),
         GpuPass::BackdropCopy(k) => format!("backdrop {k}'s copy of what's under it"),
         GpuPass::KeptCopy => "the kept frame copied into the target".into(),
-        GpuPass::Solids => "a 3D view's solids".into(),
+        GpuPass::Solids => "a 3D view".into(),
         other => format!("{other:?}"),
     }
 }

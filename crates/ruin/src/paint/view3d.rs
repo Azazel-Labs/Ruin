@@ -12,7 +12,10 @@
 //! shrink with distance), or a fraction of the view's height. Shapes are drawn in the order they were recorded,
 //! each over those before it.
 
+pub mod piece;
 mod project;
+mod raster;
+pub mod render3d;
 pub mod scene;
 pub mod solids;
 mod text;
@@ -28,6 +31,7 @@ use crate::paint::{Cmd, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
 use project::Projection;
+pub use render3d::Render3d;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
 use crate::style as css;
 pub use text::Letters;
@@ -311,11 +315,36 @@ pub struct Shape3d {
     pub pick: Option<u64>,
 }
 
-/// What a 3D view draws: its camera and its shapes, in order.
-#[derive(Clone, Debug, PartialEq)]
+/// What a 3D view draws: its camera and its shapes, in order ([`View3d::shapes`]), and how many samples a pixel
+/// it's drawn with ([`View3d::set_samples`]).
+#[derive(Clone, Debug)]
 pub struct View3d {
     pub camera: Camera,
-    pub shapes: Vec<Shape3d>,
+    shapes: Vec<Shape3d>,
+    samples: Option<u8>,
+    /// The shapes' pieces, made when first drawn after they change.
+    pieces: piece::PieceCache,
+}
+
+/// Equal when they draw the same.
+impl PartialEq for View3d {
+    fn eq(&self, other: &View3d) -> bool {
+        self.camera == other.camera && self.samples == other.samples && self.shapes == other.shapes
+    }
+}
+
+/// How many samples a pixel 3D views are drawn with unless a view or its document says otherwise
+/// ([`View3d::set_samples`]).
+pub const SAMPLES: u8 = 4;
+
+/// `samples` as a view takes it ([`View3d::set_samples`]): 1, 2, 4 or 8, the nearest at or below it.
+pub fn held_samples(samples: u8) -> u8 {
+    match samples {
+        0 | 1 => 1,
+        2 | 3 => 2,
+        4..=7 => 4,
+        _ => 8,
+    }
 }
 
 /// A shape's longest sweep, a whole turn.
@@ -327,12 +356,48 @@ impl View3d {
         View3d {
             camera,
             shapes: Vec::new(),
+            samples: None,
+            pieces: Default::default(),
         }
+    }
+
+    /// Its shapes, in the order they're drawn.
+    pub fn shapes(&self) -> &[Shape3d] {
+        &self.shapes
+    }
+
+    /// Its shapes, to change.
+    pub fn shapes_mut(&mut self) -> &mut Vec<Shape3d> {
+        self.pieces.stale();
+        &mut self.shapes
+    }
+
+    /// Replaces its shapes.
+    pub fn set_shapes(&mut self, shapes: Vec<Shape3d>) {
+        *self.shapes_mut() = shapes;
+    }
+
+    /// Its shapes, taken out of it.
+    pub fn into_shapes(self) -> Vec<Shape3d> {
+        self.shapes
+    }
+
+    /// How many samples a pixel it's drawn with: `None` for its document's ([`SAMPLES`] unless the document
+    /// says otherwise).
+    pub fn samples(&self) -> Option<u8> {
+        self.samples
+    }
+
+    /// Draws it with `samples` a pixel (1, 2, 4 or 8; others are taken as the nearest below, and a GPU holds it
+    /// to what it supports), or with its document's for `None`. More samples smooth its edges at a cost in
+    /// memory and fill: on the CPU, 1 draws one sample a pixel, 2 two and 4 or 8 four.
+    pub fn set_samples(&mut self, samples: Option<u8>) {
+        self.samples = samples.map(held_samples);
     }
 
     /// Records the view's shapes again: what `f` draws replaces what was there.
     pub fn record(&mut self, f: impl FnOnce(&mut Draw3d<'_>)) {
-        self.shapes.clear();
+        self.shapes_mut().clear();
         self.add(f);
     }
 
@@ -346,7 +411,7 @@ impl View3d {
     /// text draws nothing. `Document::draw3d` sets text in the view element's font.
     pub fn add_with(&mut self, letters: Option<Letters<'_>>, f: impl FnOnce(&mut Draw3d<'_>)) {
         let mut d = Draw3d {
-            shapes: &mut self.shapes,
+            shapes: self.shapes_mut(),
             fill: None,
             stroke: Some(Stroke::px(1.0)),
             pick: None,
@@ -363,36 +428,33 @@ impl View3d {
     }
 
     /// Draws the view's shapes as [`View3d::draw`] does, `id` telling it from the other views drawn (the same
-    /// from frame to frame: its element's). Its opaque filled spheres and capsules are drawn with depth, as one
-    /// image ([`solids`]), so each sample shows the nearest whatever order they were recorded in, and crossing
-    /// ones meet where they cross; the image is drawn where the first of them was recorded, so shapes recorded
-    /// before it are under them all and those after it over them all.
+    /// from frame to frame: its element's), with [`SAMPLES`] a pixel unless it says otherwise.
     pub fn draw_as(&self, id: u64, content: Rect, cmds: &mut Vec<Cmd>) {
+        self.paint(id, content, SAMPLES, cmds);
+    }
+
+    /// Draws the view's shapes as [`View3d::draw_as`] does, with `samples` a pixel unless it says otherwise. Its
+    /// opaque filled spheres, capsules and blocks are drawn with depth, as one image ([`Render3d`]), so each
+    /// sample shows the nearest whatever order they were recorded in, and crossing ones meet where they cross;
+    /// the image is drawn where the first of them was recorded, so shapes recorded before it are under them all
+    /// and those after it over them all.
+    pub fn paint(&self, id: u64, content: Rect, samples: u8, cmds: &mut Vec<Cmd>) {
         let Some(mut p) = Projection::new(&self.camera, content) else {
             return;
         };
         p.find_solids(&self.shapes);
-        let mut items = Vec::new();
         let mut at = None;
         for shape in &self.shapes {
-            let solid = matches!(
-                shape.geometry,
-                Geometry::Sphere { .. } | Geometry::Capsule { .. } | Geometry::Block { .. }
-            ) && shape.fill.is_some_and(|c| c.a >= 1.0);
-            if !solid {
+            if !piece::is_solid(shape) {
                 p.shape(shape, cmds);
                 continue;
             }
             at.get_or_insert(cmds.len());
-            if let Some(s) = p.solid(shape) {
-                items.push(s);
-            }
-            // A sphere's dashed outline, and a block's edges, are drawn as paths over the solids.
-            let over = match (&shape.geometry, shape.stroke) {
-                (Geometry::Sphere { .. }, Some(stroke)) => stroke.dash.is_some(),
-                (Geometry::Block { .. }, Some(_)) => true,
-                _ => false,
-            };
+            // A sphere's outline, and a block's edges, are drawn as paths over the solids.
+            let over = matches!(
+                (&shape.geometry, shape.stroke),
+                (Geometry::Sphere { .. } | Geometry::Block { .. }, Some(_))
+            );
             if over {
                 let outline = Shape3d {
                     fill: None,
@@ -401,7 +463,10 @@ impl View3d {
                 p.shape(&outline, cmds);
             }
         }
-        if let (Some(at), Some(cmd)) = (at, p.solids(id, items).cmd()) {
+        let pieces = self.pieces.get(&self.shapes);
+        let samples = self.samples.unwrap_or(samples);
+        let cmd = Render3d::new(id, pieces, self.camera, content, 1.0, samples).and_then(Render3d::cmd);
+        if let (Some(at), Some(cmd)) = (at, cmd) {
             cmds.insert(at, cmd);
         }
     }

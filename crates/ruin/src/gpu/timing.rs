@@ -62,7 +62,7 @@ pub enum GpuPass {
     /// The frame kept from render to render ([`Renderer::set_retained`]) copied into the target. Timed only with
     /// encoder timestamps, as [`GpuPass::Uploads`].
     KeptCopy,
-    /// A 3D view's solids drawn into their image. It's drawn when the page is prepared, in work submitted apart
+    /// A 3D view drawn into its image. It's drawn when the page is prepared or patched, in work submitted apart
     /// from the frame's, so it's not part of the frame's [`GpuFrameTime::ms`].
     Solids,
 }
@@ -139,7 +139,7 @@ impl GpuTimer {
     }
 
     /// Starts a frame, unless one is begun: it's timed if a read-back buffer is free. Work recorded before the
-    /// frame is drawn (a 3D view's solids, when the page is prepared) begins it too.
+    /// frame is drawn (a 3D view, when the page is prepared) begins it too.
     pub(crate) fn begin_frame(&mut self, device: &wgpu::Device) {
         if self.open {
             return;

@@ -65,12 +65,12 @@ pub struct FrameStats {
     pub kinds: [KindStats; KIND_NAMES.len()],
     /// Each pass drawn, in the order a backend draws them.
     pub passes: Vec<PassStats>,
-    /// 3D views' solids drawn this frame, each into a texture of its own before the frame's passes (see
-    /// [`solids_job`]): how many, their textures' texels (each cleared, with a depth texel of its own), and the
-    /// fragments their quads shade.
-    pub solids: u32,
-    pub solids_texels: u64,
-    pub solids_fragments: u64,
+    /// 3D views drawn this frame, each into a texture of its own before the frame's passes (see
+    /// [`frame3d_job`]): how many, their targets' samples (each cleared, with a depth sample of its own), and the
+    /// triangles they draw.
+    pub views3d: u32,
+    pub views3d_samples: u64,
+    pub views3d_triangles: u64,
 }
 
 impl FrameStats {
@@ -126,14 +126,11 @@ impl std::fmt::Display for FrameStats {
                 p.pass, p.target, p.pixels, p.draws, p.instances, p.fragments
             )?;
         }
-        if self.solids > 0 {
+        if self.views3d > 0 {
             writeln!(
                 f,
-                "3D solids: {} texture{} of {} texels, {} fragments shaded in them",
-                self.solids,
-                if self.solids == 1 { "" } else { "s" },
-                self.solids_texels,
-                self.solids_fragments
+                "3D views: {} of {} samples, {} triangles drawn in them",
+                self.views3d, self.views3d_samples, self.views3d_triangles
             )?;
         }
         Ok(())
@@ -334,21 +331,21 @@ impl RenderCore {
             s.fragments += p.fragments;
             s.passes.push(p);
         });
-        // Each new image of solids is drawn once, however many times the frame draws it.
+        // Each new image of a 3D view is drawn once, however many times the frame draws it.
         let mut seen = Vec::new();
         for item in self.passes.iter().flat_map(|p| &p.items) {
             let PassItem::Image(image, _) = item else { continue };
-            let Some(solids) = crate::paint::view3d::solids::Solids::of(image) else {
+            let Some(job) = render3d_of(image).and_then(|r| Some((r, frame3d_job(r)?))) else {
                 continue;
             };
             if seen.contains(&image.id()) {
                 continue;
             }
             seen.push(image.id());
-            let (w, h) = image.size();
-            s.solids += 1;
-            s.solids_texels += u64::from(w) * u64::from(h);
-            s.solids_fragments += solids.quad_texels();
+            let (r, job) = job;
+            s.views3d += 1;
+            s.views3d_samples += u64::from(job.size.0) * u64::from(job.size.1) * u64::from(job.samples);
+            s.views3d_triangles += triangles(r, &job);
         }
         s
     }

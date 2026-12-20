@@ -313,7 +313,11 @@ impl<'a> Builder<'a> {
             return;
         }
         self.cmds.push(Cmd::PushClip(content));
-        view.draw_as(b.node.index() as u64 + 1, content.rect, &mut self.cmds);
+        let samples = match self.media.samples3d {
+            0 => view3d::SAMPLES,
+            n => n,
+        };
+        view.paint(b.node.index() as u64 + 1, content.rect, samples, &mut self.cmds);
         self.cmds.push(Cmd::PopClip);
     }
 

@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use super::super::solids::Solid as DepthSolid;
 use super::super::{Color, Geometry, Length, Vec3};
 use super::{Conic, Pen, Projection, add, cross, dot, len, scale, sub, unit};
 use crate::paint::vector::{self, Point};
@@ -242,81 +241,5 @@ impl Projection {
             })
             .collect();
         PathGradient::linear(pa, pb, &vector::IDENTITY, Spread::Pad, stops).map(|g| Brush::Gradient(Arc::new(g)))
-    }
-}
-
-impl Projection {
-    /// `shape` as a solid drawn with depth ([`super::super::solids`]): an opaque filled sphere or capsule, its
-    /// light and ends in the camera's coordinates, a sphere's solid stroke its outline. `None` for other shapes,
-    /// translucent ones (drawn as paths, after), and ones reaching behind the near plane (not drawn).
-    pub(in crate::paint::view3d) fn solid(&self, shape: &super::super::Shape3d) -> Option<DepthSolid> {
-        let fill = shape.fill.filter(|c| c.a >= 1.0)?;
-        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
-        if let Geometry::Block {
-            center,
-            axes,
-            taper,
-            light,
-        } = &shape.geometry
-        {
-            let (c, block) = self.block(*center, *axes, *taper)?;
-            return Some(DepthSolid {
-                ends: [c, c],
-                block: Some(block),
-                radius: 0.0,
-                color: rgba(fill),
-                light: unit(self.turn(*light)).unwrap_or([0.0, 0.0, 1.0]),
-                outline: 0.0,
-                outline_color: [0.0; 4],
-            });
-        }
-        let (ends, radius, light, outline) = match &shape.geometry {
-            Geometry::Sphere { center, radius, light } => {
-                let c = self.view(*center);
-                (
-                    [c, c],
-                    self.units(*radius, c[2])?,
-                    light,
-                    shape.stroke.filter(|s| s.dash.is_none()),
-                )
-            }
-            Geometry::Capsule { ends, radius, light } => {
-                let (a, b) = (self.view(ends[0]), self.view(ends[1]));
-                ([a, b], self.units(*radius, (a[2] + b[2]) / 2.0)?, light, None)
-            }
-            _ => return None,
-        };
-        let (width, outline_color) = match outline {
-            Some(s) => {
-                let ppu = self.px_per_unit(ends[0][2]);
-                let w = s.width.px(ppu, self.height) / ppu;
-                (if w > 0.0 && w.is_finite() { w } else { 0.0 }, s.color)
-            }
-            None => (0.0, Color::TRANSPARENT),
-        };
-        if ends[0][2].min(ends[1][2]) - radius - width / 2.0 < self.near {
-            return None;
-        }
-        Some(DepthSolid {
-            ends,
-            block: None,
-            radius,
-            color: rgba(fill),
-            light: unit(self.turn(*light)).unwrap_or([0.0, 0.0, 1.0]),
-            outline: width,
-            outline_color: rgba(outline_color),
-        })
-    }
-
-    /// Their view's solids, for the view with id `id`.
-    pub(in crate::paint::view3d) fn solids(&self, id: u64, items: Vec<DepthSolid>) -> super::super::solids::Solids {
-        let [x0, y0, x1, y1] = self.window;
-        let rect = crate::paint::Rect {
-            x: x0,
-            y: y0,
-            w: x1 - x0,
-            h: y1 - y0,
-        };
-        super::super::solids::Solids::new(id, rect, self.focal, self.center, items)
     }
 }

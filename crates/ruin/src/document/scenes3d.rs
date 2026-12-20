@@ -66,7 +66,7 @@ impl Document {
             return false;
         };
         if let Some(view) = self.media.views.get_mut(&node) {
-            Arc::make_mut(view).shapes = slot.overlay;
+            Arc::make_mut(view).set_shapes(slot.overlay);
             self.repainted.push(node);
         }
         true
@@ -112,13 +112,13 @@ impl Document {
             let mut next = View3d::new(camera);
             let lookup = |name: &str| vars.iter().find(|(n, _)| &**n == name).and_then(|(_, c)| *c);
             next.add_with(Some(self.letters3d(node)), |d| slot.scene.record(d, &lookup));
-            next.shapes.extend(slot.overlay.iter().cloned());
+            next.shapes_mut().extend(slot.overlay.iter().cloned());
             slot.dirty = false;
             slot.vars = vars;
             self.scenes.insert(node, slot);
             let view = self.media.views.get_mut(&node).expect("the view was there");
-            if view.shapes != next.shapes {
-                Arc::make_mut(view).shapes = next.shapes;
+            if view.shapes() != next.shapes() {
+                Arc::make_mut(view).set_shapes(next.into_shapes());
                 self.repainted.push(node);
                 drawn = true;
             }

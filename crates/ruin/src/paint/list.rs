@@ -671,13 +671,13 @@ impl PartialEq for DisplayList {
                 }
                 a == *b && self.run(*x) == other.run(*y)
             }
-            // A 3D view's solids are a new image each time a frame is built: two of the same solids are the same.
-            (Cmd::Image { image: x, .. }, Cmd::Image { image: y, .. }) if view3d::solids::Solids::of(x).is_some() => {
+            // A 3D view is a new image each time a frame is built: two that draw the same are the same.
+            (Cmd::Image { image: x, .. }, Cmd::Image { image: y, .. }) if view3d::Render3d::of(x).is_some() => {
                 let mut a = a.clone();
                 if let Cmd::Image { image, .. } = &mut a {
                     *image = y.clone();
                 }
-                a == *b && view3d::solids::Solids::of(x) == view3d::solids::Solids::of(y)
+                a == *b && view3d::Render3d::of(x) == view3d::Render3d::of(y)
             }
             _ => a == b,
         };
@@ -1329,12 +1329,10 @@ impl Cmd {
                 node: *node,
                 shape: rr(*shape),
             },
-            // A 3D view's solids are drawn again at the new size, four samples a pixel still.
-            Cmd::Image { image, .. } if view3d::solids::Solids::of(image).is_some() => {
-                view3d::solids::Solids::of(image)
-                    .and_then(|solids| solids.scaled(s).cmd())
-                    .unwrap_or_else(|| self.clone())
-            }
+            // A 3D view is drawn again at the new size.
+            Cmd::Image { image, .. } if view3d::Render3d::of(image).is_some() => view3d::Render3d::of(image)
+                .and_then(|r| r.scaled(s)?.cmd())
+                .unwrap_or_else(|| self.clone()),
             Cmd::Image {
                 image,
                 region,

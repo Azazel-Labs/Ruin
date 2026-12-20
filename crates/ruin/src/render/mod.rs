@@ -73,10 +73,10 @@ mod projection;
 mod records;
 mod render_core;
 mod reuse;
-mod solids;
 mod stats;
 mod strip;
 mod tracks;
+mod view3d;
 
 pub use atlas::*;
 pub use buffers::*;
@@ -94,8 +94,8 @@ use plain::*;
 use records::*;
 pub use render_core::*;
 use reuse::Reuse;
-pub use solids::*;
 pub use stats::*;
+pub use view3d::*;
 
 use crate::hash::{FastHasher, FastMap};
 use std::hash::{Hash, Hasher};

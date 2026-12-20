@@ -553,7 +553,7 @@ pub unsafe extern "C" fn ruin_view3d_end(doc: *mut RuinDocument, out_changed: *m
                 .drawing3d
                 .take()
                 .ok_or_else(|| Fail::new(RUIN_ERROR_STATE, "no 3D view is being drawn"))?;
-            let changed = d.doc.set_shapes3d(r.node, r.view.shapes);
+            let changed = d.doc.set_shapes3d(r.node, r.view.into_shapes());
             put(out_changed, changed);
             Ok(())
         })

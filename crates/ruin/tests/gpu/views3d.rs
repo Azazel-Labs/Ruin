@@ -116,7 +116,7 @@ fn views_draw_what_the_cpu_draws() {
         doc.draw3d(c, floor);
         doc.update(VIEW);
         for scale in [1.0, 2.0] {
-            compare(&format!("views3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
+            compare3d(&format!("views3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
         }
     }
 }

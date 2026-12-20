@@ -5,7 +5,7 @@ use crate::paint::view3d::{Camera, Color, LineCap, Px, Stroke, View3d, World};
 fn shapes(scene: &Scene, var: &dyn Fn(&str) -> Option<Color>) -> Vec<Shape3d> {
     let mut v = View3d::new(Camera::orbit([0.0; 3], 30.0, 30.0, 20.0));
     v.add(|d| scene.record(d, var));
-    v.shapes
+    v.into_shapes()
 }
 
 fn no_vars(_: &str) -> Option<Color> {
@@ -60,7 +60,7 @@ fn a_scene_draws_what_the_same_calls_to_draw3d_draw() {
         d.disc([2.0, 0.0, 0.0], Px(4.0)).facing_camera();
         d.fill(Color::WHITE).block([0.0, 1.0, 0.0], [2.0, 2.0, 1.0]).taper(0.5);
     });
-    assert_eq!(unpicked(shapes(&scene, &no_vars)), v.shapes);
+    assert_eq!(unpicked(shapes(&scene, &no_vars)), v.shapes());
 }
 
 #[test]

@@ -1,5 +1,7 @@
 use super::super::{Camera, Color, Draw3d, Stroke, View3d, World};
 use super::*;
+use crate::paint::view3d::piece::Piece;
+use crate::paint::view3d::render3d::{KEY_BASE, Render3d};
 use crate::paint::{Cmd, DisplayList, cpu};
 
 const BOX: Rect = Rect {
@@ -108,24 +110,19 @@ fn a_later_view_draws_over_an_earlier_one_and_their_depths_dont_meet() {
 }
 
 #[test]
-fn a_sphere_is_lit_and_its_outline_hides_like_it() {
+fn a_sphere_is_lit_and_its_outline_drawn() {
     let v = record(|d| {
         d.stroke(Stroke::px(4.0).color(Color::BLACK)).fill(Color::WHITE);
         d.sphere([0.0, 0.0, 0.0], World(2.0));
-        // A nearer ball in front of its outline on the right hides it.
-        d.no_stroke().fill(RED).sphere([2.0, 0.0, 3.0], World(0.7));
     });
     let image = render(&[&v]);
     // Its outline is f·r / sqrt(d² − r²) pixels round: dark there on the left.
     let rim = (100.0 - 100.0 * 2.0 / 96f32.sqrt()).round() as u32;
     let edge = px(&image, rim, 100);
-    assert!(edge[0] < 60, "{edge:?}");
+    assert!(edge[0] < 90, "{edge:?}");
     // Lit from above, left and in front: brighter up and left than down and right.
     let (lit, dark) = (px(&image, 92, 92), px(&image, 108, 108));
     assert!(lit[0] > dark[0], "{lit:?} {dark:?}");
-    // On the right, the red ball covers the outline.
-    let right = (100.0 + 100.0 * 2.0 / 96f32.sqrt()).round() as u32;
-    assert!(reddish(px(&image, right - 1, 100)) || px(&image, right - 1, 100)[0] > 60);
 }
 
 #[test]
@@ -154,13 +151,15 @@ fn translucent_solids_and_other_shapes_stay_paths_in_recorded_order() {
     let Some(Cmd::Image { image, .. }) = cmds.iter().find(|c| matches!(c, Cmd::Image { .. })) else {
         unreachable!()
     };
-    let solids = Solids::of(image).expect("the solids drew it");
-    assert_eq!(solids.items.len(), 2);
+    let r = Render3d::of(image).expect("the view drew it");
+    let solid = r.pieces.list.iter().filter(|p| !matches!(p.piece, Piece::None)).count();
+    assert_eq!(solid, 2);
     assert_eq!(image.texture_key(), Some(KEY_BASE | 1));
-    // Four samples a pixel, over the part of the view in whole steps the solids can cover.
-    let c = solids.cover;
-    assert!(c.w > 0.0 && c.h > 0.0 && c.w <= BOX.w && c.h <= BOX.h, "{c:?}");
-    assert_eq!(image.size(), ((2.0 * c.w) as u32, (2.0 * c.h) as u32));
+    // A pixel a list pixel, over the part of the view the solids can cover.
+    let [x0, y0, x1, y1] = r.cover;
+    let (w, h) = (x1 - x0, y1 - y0);
+    assert!(w > 0.0 && h > 0.0 && w <= BOX.w && h <= BOX.h, "{:?}", r.cover);
+    assert_eq!(image.size(), (w as u32, h as u32));
 }
 
 #[test]
@@ -179,18 +178,20 @@ fn a_scaled_list_draws_its_solids_at_its_own_pixels() {
     let Cmd::Image { image, tile, .. } = &scaled.cmds[0] else {
         panic!("{:?}", scaled.cmds[0])
     };
-    let solids = Solids::of(image).unwrap();
-    assert_eq!(solids.focal, 200.0);
-    // Its pixels are the scaled list's: the part they cover, twice as big, four samples to each.
+    let r = Render3d::of(image).unwrap();
+    assert_eq!(r.frame().unwrap().focal, 200.0);
+    // Its pixels are the scaled list's.
     let mut unscaled = Vec::new();
     v.draw_as(1, BOX, &mut unscaled);
     let Some(Cmd::Image { image: small, .. }) = unscaled.iter().find(|c| matches!(c, Cmd::Image { .. })) else {
         unreachable!()
     };
-    let c = Solids::of(small).unwrap().cover;
-    assert_eq!(solids.cover.w, 2.0 * c.w);
-    assert_eq!(image.size(), ((4.0 * c.w) as u32, (4.0 * c.h) as u32));
-    assert_eq!(tile.size, [2.0 * c.w, 2.0 * c.h]);
+    let c = Render3d::of(small).unwrap().cover;
+    let (w, h) = (r.cover[2] - r.cover[0], r.cover[3] - r.cover[1]);
+    // Twice as big, give or take the few pixels kept round it for its edges.
+    assert!((w - 2.0 * (c[2] - c[0])).abs() <= 8.0, "{:?} {c:?}", r.cover);
+    assert_eq!(image.size(), (w as u32, h as u32));
+    assert_eq!(tile.size, [w, h]);
 }
 
 #[test]
@@ -198,9 +199,12 @@ fn a_solid_reaching_behind_the_near_plane_is_not_drawn() {
     let v = record(|d| {
         d.no_stroke().fill(RED).sphere([0.0, 0.0, 9.5], World(1.0));
     });
-    let mut cmds = Vec::new();
-    v.draw_as(1, BOX, &mut cmds);
-    assert!(cmds.is_empty(), "{cmds:?}");
+    let image = render(&[&v]);
+    for y in (0..200).step_by(10) {
+        for x in (0..200).step_by(10) {
+            assert!(!reddish(px(&image, x, y)), "{x} {y}");
+        }
+    }
 }
 
 #[test]

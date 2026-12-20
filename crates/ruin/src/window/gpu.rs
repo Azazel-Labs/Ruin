@@ -46,8 +46,9 @@ impl Gpu {
         }
         let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("ruin"),
-            // Timestamps where the GPU has them, to time frames when asked to.
-            required_features: crate::gpu::timing_features(&adapter),
+            // Timestamps where the GPU has them, to time frames when asked to, and the adapter's own format
+            // features, so 3D views draw with every sample count it supports.
+            required_features: crate::gpu::wanted_features(&adapter),
             required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
@@ -88,6 +89,7 @@ impl Gpu {
         };
         surface.configure(&device, &config);
         let mut renderer = Renderer::new(&device, view_format);
+        renderer.set_samples3d_supported(crate::gpu::samples3d_supported(&adapter, &device));
         // Nothing's under the page in a window of its own: it's on white, as in a browser, or on nothing for the
         // desktop to show through.
         renderer.set_backdrop(Some(if options.transparent {

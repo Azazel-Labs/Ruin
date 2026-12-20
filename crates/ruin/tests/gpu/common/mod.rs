@@ -12,6 +12,11 @@ pub const ROUNDING: u8 = 3;
 /// The share of pixels allowed to differ by more than rounding (edge pixels where `f32` math lands on the
 /// other side of a coverage threshold).
 pub const MAX_OFF: f64 = 0.001;
+/// For pages with 3D views, which the two renderers draw each their own way (meshes the GPU lights per pixel and
+/// the CPU per vertex, edges each smooths with its own samples): the share of pixels allowed to differ by more than
+/// rounding, and the mean difference allowed over the whole page.
+pub const MAX_OFF_3D: f64 = 0.03;
+pub const MAX_MEAN_3D: f64 = 1.5;
 
 pub struct Gpu {
     pub device: wgpu::Device,
@@ -82,7 +87,24 @@ pub fn compare(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: Viewport
     check(name, &cpu, &gpu_image, scale);
 }
 
+/// [`compare`] for a page with 3D views: within [`MAX_OFF_3D`] and [`MAX_MEAN_3D`].
+pub fn compare3d(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: Viewport, scale: f32) {
+    let frame = doc.frame(viewport);
+    let cpu = doc.render(&frame, scale);
+    let list = frame.display_list.scaled(scale);
+    let gpu_image = gpu
+        .renderer
+        .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    check_within(name, &cpu, &gpu_image, scale, MAX_OFF_3D, Some(MAX_MEAN_3D));
+}
+
 pub fn check(name: &str, cpu: &Image, gpu_image: &Image, scale: f32) {
+    check_within(name, cpu, gpu_image, scale, MAX_OFF, None);
+}
+
+/// Fails when more than `max_off` of the pixels differ by more than rounding, or, given `max_mean`, when the
+/// mean difference is more than it.
+pub fn check_within(name: &str, cpu: &Image, gpu_image: &Image, scale: f32, max_off: f64, max_mean: Option<f64>) {
     assert_eq!(
         (cpu.width, cpu.height),
         (gpu_image.width, gpu_image.height),
@@ -90,10 +112,12 @@ pub fn check(name: &str, cpu: &Image, gpu_image: &Image, scale: f32) {
     );
     let mut off = 0usize;
     let mut worst = 0u8;
+    let mut sum = 0u64;
     let mut diff = vec![0u8; cpu.pixels.len()];
     for (i, (a, b)) in cpu.pixels.chunks(4).zip(gpu_image.pixels.chunks(4)).enumerate() {
         let d = composited_difference(a, b);
         worst = worst.max(d);
+        sum += u64::from(d);
         if d > ROUNDING {
             off += 1;
         }
@@ -102,14 +126,16 @@ pub fn check(name: &str, cpu: &Image, gpu_image: &Image, scale: f32) {
     }
     let total = (cpu.width * cpu.height) as usize;
     let share = off as f64 / total as f64;
+    let mean = sum as f64 / total as f64;
     eprintln!(
-        "{name} @{scale}x: {}x{}, {off} of {total} pixels off by more than {ROUNDING} ({:.4}%), worst {worst}",
+        "{name} @{scale}x: {}x{}, {off} of {total} pixels off by more than {ROUNDING} ({:.4}%), worst {worst}, mean {mean:.3}",
         cpu.width,
         cpu.height,
         share * 100.0
     );
+    let failed = share > max_off || max_mean.is_some_and(|m| mean > m);
     // RUIN_PARITY_IMAGES=1 keeps the images of passing pages too.
-    if share > MAX_OFF || std::env::var_os("RUIN_PARITY_IMAGES").is_some() {
+    if failed || std::env::var_os("RUIN_PARITY_IMAGES").is_some() {
         let dir = out_dir();
         save(&dir.join(format!("{name}-{scale}x-cpu.png")), cpu);
         save(&dir.join(format!("{name}-{scale}x-gpu.png")), gpu_image);
@@ -122,9 +148,9 @@ pub fn check(name: &str, cpu: &Image, gpu_image: &Image, scale: f32) {
             },
         );
     }
-    if share > MAX_OFF {
+    if failed {
         panic!(
-            "{name}: {:.3}% of pixels differ from the CPU reference (images in {})",
+            "{name}: {:.3}% of pixels differ from the CPU reference, by {mean:.3} on average (images in {})",
             share * 100.0,
             out_dir().display()
         );

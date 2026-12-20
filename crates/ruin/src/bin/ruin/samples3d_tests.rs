@@ -211,7 +211,7 @@ fn the_hidden_lines_modes_set_how_lines_behind_solids_are_drawn() {
     let mut page = Page::open("orbits.html");
     let shares = |page: &Page| -> Vec<f32> {
         let view = page.doc.view3d(page.id("stage")).unwrap();
-        let lines = view.shapes.iter().filter(|s| s.geometry.has_lines());
+        let lines = view.shapes().iter().filter(|s| s.geometry.has_lines());
         lines.filter_map(|s| s.stroke.map(|s| s.hidden)).collect()
     };
     assert!(shares(&page).iter().all(|s| (s - 0.28).abs() < 1e-3));

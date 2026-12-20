@@ -33,7 +33,8 @@ mod parsed;
 mod pipelines;
 mod release;
 mod retained;
-mod solids;
+mod view3d;
+pub use view3d::{samples3d_supported, wanted_features};
 mod timing;
 mod uploads;
 mod zones;
@@ -168,6 +169,8 @@ pub struct Renderer {
     images: Option<AtlasTexture>,
     textures: std::collections::BTreeMap<u64, wgpu::Texture>,
     external: std::collections::BTreeMap<u64, external::ExternalTexture>,
+    /// The 3D views drawn, and the geometry kept for them.
+    views3d: view3d::Views3d,
     pool: Vec<PoolTexture>,
     /// The id the next pool texture gets.
     pool_ids: u64,
@@ -232,6 +235,15 @@ impl Renderer {
         self.core.follow(&other.core);
     }
 
+    /// Lets 3D views be drawn with the sample counts in `supported` (a bit each, 1 << n for n samples; see
+    /// [`samples3d_supported`]), for this renderer and its siblings. Without it they're drawn with 1 or 4, which
+    /// every device supports; a view asking for another count gets the most supported below it.
+    pub fn set_samples3d_supported(&self, supported: u32) {
+        self.shared
+            .samples3d
+            .store(supported | 2, std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Whether this renderer and `other` draw with the same compiled pipelines: siblings do.
     #[doc(hidden)]
     pub fn shares_pipelines(&self, other: &Renderer) -> bool {
@@ -294,6 +306,7 @@ impl Renderer {
             images: None,
             textures: Default::default(),
             external: Default::default(),
+            views3d: view3d::Views3d::new(),
             core,
             format,
             buffers,

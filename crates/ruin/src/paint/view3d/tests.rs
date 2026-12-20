@@ -597,7 +597,7 @@ fn text_is_picked_anywhere_in_its_box_and_without_an_engine_draws_nothing() {
         d.fill(Color::WHITE);
         d.text([0.0; 3], "H", Px(20.0)).along([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     });
-    assert!(v.shapes.is_empty() && drawn(&v).is_empty());
+    assert!(v.shapes().is_empty() && drawn(&v).is_empty());
 }
 
 fn stroke_alpha(cmd: &Cmd) -> f32 {

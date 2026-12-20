@@ -61,6 +61,9 @@ pub struct Media {
     pub pictures: FastMap<String, Arc<Picture>>,
     /// The 3D views, by the element whose content box each draws in (see [`crate::paint::view3d`]).
     pub views: FastMap<NodeId, Arc<view3d::View3d>>,
+    /// How many samples a pixel 3D views are drawn with unless a view says otherwise
+    /// ([`view3d::View3d::set_samples`]); 0 for [`view3d::SAMPLES`].
+    pub samples3d: u8,
     /// Seconds since the animations started.
     pub time: f64,
     /// Each scrolled scroll container's offset, `(x, y)`: how far its content is moved left and up. Those
