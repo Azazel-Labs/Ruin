@@ -1016,6 +1016,7 @@ impl Raster {
         let spaced = tile.filter(Tile::has_gaps);
         let mut footprint = tile_footprint(xf.axes(0, 0));
         let mut gradient_width = gradient::footprint(paint, xf.axes(0, 0));
+        let prepared = gradient::Prepared::new(paint);
         // A solid box's pixels covered alike take its color in runs; the rest are worked out one by one.
         let spans = solid.is_some() && joins == [false; 4] && !self.per_pixel;
         // Rows covered as one worked out before are drawn as it is.
@@ -1062,7 +1063,7 @@ impl Raster {
                 let color = solid.unwrap_or_else(|| {
                     let p = local(&xf, x, y);
                     spaced.map_or_else(
-                        || paint_at(paint, p[0], p[1], gradient_width),
+                        || prepared.at(p[0], p[1], gradient_width),
                         |t| spaced_paint(paint, &t, r, p, footprint),
                     )
                 });

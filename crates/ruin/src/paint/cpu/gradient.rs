@@ -76,9 +76,260 @@ pub(super) fn repeated(stops: &[Stop], t: f32, width: f32) -> [f32; 4] {
     color.map(|v| (v / width).clamp(0.0, 1.0))
 }
 
+/// A gradient fill's paint made ready once for all its pixels ([`Prepared::at`]), as [`paint_at`] works each out:
+/// a linear gradient's `t` one dot product and a radial's a square root, and its stops premultiplied, each with how
+/// its color changes up to the next. Any other paint is [`paint_at`]'s.
+pub(crate) struct Prepared<'a> {
+    paint: &'a Paint,
+    /// The gradient made ready, when the paint is one.
+    gradient: Option<Gradient<'a>>,
+}
+
+struct Gradient<'a> {
+    shape: Shape,
+    tile: Option<Tile>,
+    ramp: smallvec::SmallVec<[Ramp; 8]>,
+    stops: &'a [Stop],
+    repeat: bool,
+}
+
+/// How a gradient's `t` is found from a point.
+#[derive(Clone, Copy)]
+pub(crate) enum Shape {
+    /// `t` is the point's offset from `start` dotted with `k`, the gradient line over its length squared: its
+    /// distance along the line over the line's length.
+    Linear {
+        start: [f32; 2],
+        k: [f32; 2],
+    },
+    /// `t` is the length of the point's offset from `center`, each axis times `inverse` (one over its radius).
+    Radial {
+        center: [f32; 2],
+        inverse: [f32; 2],
+    },
+    Conic {
+        center: [f32; 2],
+        from: f32,
+        aspect: f32,
+    },
+}
+
+/// A stop, premultiplied, and how much its color changes for each unit of `t` up to the next stop.
+#[derive(Clone, Copy)]
+pub(crate) struct Ramp {
+    offset: f32,
+    color: [f32; 4],
+    slope: [f32; 4],
+}
+
+impl<'a> Prepared<'a> {
+    pub(crate) fn new(paint: &'a Paint) -> Prepared<'a> {
+        let (shape, stops, repeat, tile) = match paint {
+            Paint::Solid(_) => {
+                return Prepared { paint, gradient: None };
+            }
+            Paint::Linear {
+                start,
+                end,
+                stops,
+                repeat,
+                tile,
+            } => {
+                let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+                let len2 = dx * dx + dy * dy;
+                let k = match len2 > 0.0 {
+                    true => [dx / len2, dy / len2],
+                    false => [0.0; 2],
+                };
+                (Shape::Linear { start: *start, k }, stops, repeat, tile)
+            }
+            Paint::Radial {
+                center,
+                radius,
+                stops,
+                repeat,
+                tile,
+            } => (
+                Shape::Radial {
+                    center: *center,
+                    inverse: radius.map(|r| 1.0 / r),
+                },
+                stops,
+                repeat,
+                tile,
+            ),
+            Paint::Conic {
+                center,
+                from,
+                aspect,
+                stops,
+                repeat,
+                tile,
+            } => (
+                Shape::Conic {
+                    center: *center,
+                    from: *from,
+                    aspect: *aspect,
+                },
+                stops,
+                repeat,
+                tile,
+            ),
+        };
+        let ramp = (0..stops.len())
+            .map(|i| {
+                let color = premul(stops[i].color);
+                let slope = match stops.get(i + 1) {
+                    Some(b) if b.offset > stops[i].offset => {
+                        let (next, span) = (premul(b.color), b.offset - stops[i].offset);
+                        [0, 1, 2, 3].map(|k| (next[k] - color[k]) / span)
+                    }
+                    _ => [0.0; 4],
+                };
+                Ramp {
+                    offset: stops[i].offset,
+                    color,
+                    slope,
+                }
+            })
+            .collect();
+        Prepared {
+            paint,
+            gradient: Some(Gradient {
+                shape,
+                tile: tile.as_deref().copied(),
+                ramp,
+                stops,
+                repeat: *repeat,
+            }),
+        }
+    }
+
+    /// The paint's premultiplied color at local point (`x`, `y`), a pixel `width` long along a repeating linear
+    /// gradient: [`paint_at`]'s.
+    pub(crate) fn at(&self, x: f32, y: f32, width: f32) -> [f32; 4] {
+        let Some(Gradient {
+            shape,
+            tile,
+            ramp,
+            stops,
+            repeat,
+        }) = &self.gradient
+        else {
+            return paint_at(self.paint, x, y, width);
+        };
+        let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
+        let t = match *shape {
+            Shape::Linear { start, k } => (x - start[0]) * k[0] + (y - start[1]) * k[1],
+            Shape::Radial { center, inverse } => {
+                // A square root rather than `hypot`, as paint.wgsl's `length`: no point is far enough out to overflow.
+                let (u, v) = ((x - center[0]) * inverse[0], (y - center[1]) * inverse[1]);
+                (u * u + v * v).sqrt()
+            }
+            Shape::Conic { center, from, aspect } => {
+                // Clockwise from up, in turns from `from`.
+                let a = ((x - center[0]) / aspect).atan2(center[1] - y);
+                let t = (a - from) / std::f32::consts::TAU;
+                t - t.floor()
+            }
+        };
+        match (*repeat, shape) {
+            (true, Shape::Linear { .. }) if width > 0.0 => repeated(stops, t, width),
+            _ => ramped(ramp, if *repeat { wrap(stops, t) } else { t }),
+        }
+    }
+}
+
+/// The color at `t` of a gradient whose stops are `ramp`: [`sample`]'s.
+fn ramped(ramp: &[Ramp], t: f32) -> [f32; 4] {
+    let Some(first) = ramp.first() else { return [0.0; 4] };
+    if t <= first.offset {
+        return first.color;
+    }
+    for w in ramp.windows(2) {
+        if t <= w[1].offset {
+            let (a, d) = (w[0], t - w[0].offset);
+            return [0, 1, 2, 3].map(|k| a.color[k] + a.slope[k] * d);
+        }
+    }
+    ramp[ramp.len() - 1].color
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A gradient made ready draws what working each pixel out from the paint does, to well under a level of 8 bits.
+    #[test]
+    fn prepared_gradients_match_their_paints() {
+        let stop = |offset, r, g, b, a| Stop {
+            offset,
+            color: Color::rgba(r, g, b, a),
+        };
+        let stops: Arc<[Stop]> = Arc::from(vec![
+            stop(-0.2, 1.0, 0.0, 0.0, 0.5),
+            stop(0.1, 0.0, 1.0, 0.0, 1.0),
+            stop(0.1, 0.0, 0.0, 1.0, 0.25),
+            stop(0.7, 1.0, 1.0, 0.0, 0.75),
+            stop(1.3, 0.2, 0.4, 0.6, 1.0),
+        ]);
+        let tile = Some(Arc::new(Tile {
+            origin: [3.0, -2.0],
+            size: [37.0, 23.0],
+            repeat: [true, false],
+            gap: [0.0; 2],
+        }));
+        let mut paints = Vec::new();
+        for repeat in [false, true] {
+            for tile in [None, tile.clone()] {
+                let stops = stops.clone();
+                paints.push(Paint::Linear {
+                    start: [5.0, 9.0],
+                    end: [61.0, 30.0],
+                    stops: stops.clone(),
+                    repeat,
+                    tile: tile.clone(),
+                });
+                paints.push(Paint::Linear {
+                    start: [5.0, 9.0],
+                    end: [5.0, 9.0],
+                    stops: stops.clone(),
+                    repeat,
+                    tile: tile.clone(),
+                });
+                paints.push(Paint::Radial {
+                    center: [20.0, 15.0],
+                    radius: [30.0, 12.0],
+                    stops: stops.clone(),
+                    repeat,
+                    tile: tile.clone(),
+                });
+                paints.push(Paint::Conic {
+                    center: [20.0, 15.0],
+                    from: 0.3,
+                    aspect: 1.5,
+                    stops,
+                    repeat,
+                    tile,
+                });
+            }
+        }
+        paints.push(Paint::Solid(Color::rgba(0.2, 0.4, 0.6, 0.8)));
+        for paint in &paints {
+            let prepared = Prepared::new(paint);
+            for y in -10..60 {
+                for x in -10..90 {
+                    let (x, y) = (x as f32 + 0.5, y as f32 * 1.25 + 0.5);
+                    for width in [0.0, 0.03, 0.4] {
+                        let (a, b) = (prepared.at(x, y, width), paint_at(paint, x, y, width));
+                        for k in 0..4 {
+                            assert!((a[k] - b[k]).abs() < 1e-4, "{paint:?} at {x},{y}: {a:?} != {b:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn periodic_integrals_match_independent_area_samples() {
