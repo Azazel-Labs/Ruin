@@ -700,7 +700,6 @@ fn walk(
 ) {
     let fill = layout.mode & 3 != MODE_STROKE;
     let eps = side * 1e-3;
-    let tile_x = |i: usize| grid[0] + i as f32 * side;
     let tile_y = |j: usize| grid[1] + j as f32 * side;
     let span = |lo: f32, hi: f32, start: f32, count: usize| {
         let a = (((lo - start) / side).floor().max(0.0) as usize).min(count);
@@ -720,45 +719,25 @@ fn walk(
         if !fill || p.dir == 0 {
             continue;
         }
-        // The tiles left of it, [0, before), and right of it, [after, cols): monotone in a tile's column.
-        let left_of = |i: usize| r[0] > tile_x(i + 1) + margin;
-        let right_of = |i: usize| r[2] < tile_x(i) - margin;
-        let guess = |x: f32| (((x - grid[0]) / side).floor().max(0.0) as usize).min(cols);
-        let mut before = guess(r[0] - margin);
-        while before < cols && left_of(before) {
-            before += 1;
-        }
-        while before > 0 && !left_of(before - 1) {
-            before -= 1;
-        }
-        let mut after = guess(r[2] + margin);
-        while after > 0 && right_of(after - 1) {
-            after -= 1;
-        }
-        while after < cols && !right_of(after) {
-            after += 1;
-        }
         // Rows whose pixels it may cross the level of, and the tiles there it's to one side of: toward +x those
-        // left of it, toward -x those right of it, of those it isn't near.
+        // left of the ones it's near, toward -x those right of them. Every other tile is one of those: a tile
+        // whose side is just a margin from it is to one side, not left out.
         for j in span(r[1] - eps, r[3] + eps, grid[1], rows) {
             let (y0, y1) = (tile_y(j), tile_y(j + 1));
             let spans = r[1] <= y0 - eps && r[3] > y1 + eps;
-            let near = if rs.contains(&j) { cs.clone() } else { 0..0 };
-            for (side_of, lo, hi) in [(0, 0, before), (1, after, cols)] {
-                for (a, b) in [(lo, hi.min(near.start)), (lo.max(near.end), hi)] {
-                    if a >= b {
-                        continue;
+            for (side_of, a, b) in [(0, 0, cs.start), (1, cs.end, cols)] {
+                if a >= b {
+                    continue;
+                }
+                if !spans {
+                    for k in j * cols + a..j * cols + b {
+                        put(1 + side_of, k, p.entry + ENTRY_WINDING);
                     }
-                    if !spans {
-                        for k in j * cols + a..j * cols + b {
-                            put(1 + side_of, k, p.entry + ENTRY_WINDING);
-                        }
-                    } else if !steps.is_empty() {
-                        // Across the whole row: the winding number ahead of each of them, counted in a run.
-                        let d = if side_of == 0 { p.dir } else { -p.dir };
-                        steps[j * (cols + 1) + a][side_of] += d;
-                        steps[j * (cols + 1) + b][side_of] -= d;
-                    }
+                } else if !steps.is_empty() {
+                    // Across the whole row: the winding number ahead of each of them, counted in a run.
+                    let d = if side_of == 0 { p.dir } else { -p.dir };
+                    steps[j * (cols + 1) + a][side_of] += d;
+                    steps[j * (cols + 1) + b][side_of] -= d;
                 }
             }
         }

@@ -368,3 +368,17 @@ fn a_wide_paths_tiles_stay_small() {
         assert_eq!(seen.map(|n| n > 0), want, "{name}: {seen:?}");
     }
 }
+
+/// An edge just a margin past a tile's side changes the winding number of the pixels there: squares half a tile,
+/// one and two tiles wide, whose right sides fall a margin past a tile's, are covered wholly inside and not at
+/// all outside.
+#[test]
+fn an_edge_a_margin_past_a_tile_still_winds_it() {
+    let fill = PathStyle::Fill(FillRule::NonZero);
+    let id = vector::IDENTITY;
+    // The grid starts a margin before the path, so the right side of a square as wide as a tile, or two, is a
+    // margin past a tile's.
+    check("square 16", "M4 4 H20 V20 H4 Z", fill.clone(), id, 32, 0.002, 0.02);
+    check("square 32", "M4 4 H36 V36 H4 Z", fill.clone(), id, 48, 0.002, 0.02);
+    check("square 8", "M4 4 H12 V12 H4 Z", fill, id, 16, 0.002, 0.02);
+}
