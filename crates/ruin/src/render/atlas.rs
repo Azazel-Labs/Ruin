@@ -125,6 +125,40 @@ fn mask_tiles(mask: &GlyphMask) -> Option<MaskTiles> {
     })
 }
 
+/// `mask` without the rows and columns along its sides whose texels are all clear, as a glyph's or a thin stroke's
+/// raster leaves them around its ink: a glyph's quad is its mask's, a texel to a pixel, and the pixels over them
+/// shade nothing. `None` when it has none, or nothing but. Through a transform, which filters it, a mask's quad
+/// reaches half a texel past it (paint.wgsl `ruin_vertex`), where the clear texels it reads are past its edge.
+fn trimmed(mask: &GlyphMask) -> Option<GlyphMask> {
+    let w = mask.w;
+    let ink = |c: &f32| texel(*c) != 0;
+    let rows = || mask.cov.chunks_exact(w.max(1));
+    let top = rows().position(|r| r.iter().any(ink))?;
+    let bottom = mask.h - rows().rev().position(|r| r.iter().any(ink))?;
+    let (mut left, mut right) = (w, 0);
+    for r in rows().take(bottom).skip(top) {
+        if let Some(i) = r.iter().position(ink) {
+            left = left.min(i);
+            right = right.max(w - r.iter().rev().position(ink).unwrap_or(0));
+        }
+    }
+    if (left, top, right, bottom) == (0, 0, w, mask.h) {
+        return None;
+    }
+    let cov = rows()
+        .take(bottom)
+        .skip(top)
+        .flat_map(|r| r[left..right].iter().copied())
+        .collect();
+    Some(GlyphMask {
+        x: mask.x + left as i32,
+        y: mask.y + top as i32,
+        w: right - left,
+        h: bottom - top,
+        cov,
+    })
+}
+
 /// A mask's coverage as an atlas texel.
 fn texel(c: f32) -> u8 {
     (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
@@ -908,7 +942,7 @@ impl Atlas {
                     },
                     blur,
                 );
-                let slot = self.upload(&mask, false)?;
+                let slot = self.upload(trimmed(&mask).as_ref().unwrap_or(&mask), false)?;
                 self.slots.insert(key, slot);
                 slot
             }
@@ -943,6 +977,8 @@ impl Atlas {
             None => {
                 let mut scratch = std::mem::take(&mut self.mask);
                 let mask = path_mask_with(path, t, style, sub, &mut scratch);
+                let trim = trimmed(mask);
+                let mask = trim.as_ref().unwrap_or(mask);
                 let slot = self.upload(mask, true);
                 if let Ok(Some(s)) = &slot {
                     match mask_tiles(mask) {

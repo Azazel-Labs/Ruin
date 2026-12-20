@@ -18,6 +18,9 @@ fn draw(gpu: &Gpu, html: &str, (w, h): (u32, u32), target: (u32, u32)) -> (Image
     let list = doc.current().unwrap().display_list.clone();
     let mut r = gpu.renderer.sibling();
     r.set_backdrop(Some(wgpu::Color::WHITE));
+    // A view the target's size, the page at its top left: drawn into a bigger target without one, the page would
+    // be stretched over it.
+    r.set_view(target, (0.0, 0.0));
     r.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
     let image = r.capture(&gpu.device, &gpu.queue, target);
     (image, r.core().root_clear(target).map(|(color, _)| color))

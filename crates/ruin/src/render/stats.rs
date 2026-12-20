@@ -809,6 +809,10 @@ impl RenderCore {
         }
         if hot.transform != 0 {
             let x = self.xform_record(hot.transform);
+            if matches!(hot.kind & KIND, GLYPH | BARE_GLYPH) && x.t[3] != 0.0 {
+                // Filtered, half a texel past its mask (paint.wgsl `ruin_vertex`).
+                b = [b[0] - 0.5, b[1] - 0.5, b[2] + 0.5, b[3] + 0.5];
+            }
             if x.t[3] == 0.0 {
                 b = [b[0] + x.t[0], b[1] + x.t[1], b[2] + x.t[0], b[3] + x.t[1]];
             } else {

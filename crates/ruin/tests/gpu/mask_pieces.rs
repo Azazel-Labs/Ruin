@@ -143,3 +143,41 @@ fn a_path_in_pieces_is_patched_as_a_fresh_frame_draws_it() {
         assert_within_rounding(&format!("mask-pieces-{name}"), &drawn, &patched);
     }
 }
+
+/// Masks are trimmed to their ink (atlas.rs `trimmed`): glyphs, blurred shadows, thin strokes and small shapes
+/// draw what the CPU draws as they are, moved by fractions of a pixel, and through transforms that shrink,
+/// magnify, turn and slant them, filtering their edges past the texels they keep.
+#[test]
+fn masks_trimmed_to_their_ink_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let view = Viewport {
+        width: 360.0,
+        height: 260.0,
+        auto_height: false,
+    };
+    for (name, transform) in [
+        ("trimmed", "none"),
+        ("trimmed-moved", "translate(3.37px, 1.6px)"),
+        ("trimmed-shrunk", "translate(1.3px, 0.4px) scale(0.83)"),
+        ("trimmed-magnified", "translate(2.3px, 1.1px) scale(2.7)"),
+        ("trimmed-turned", "translate(40px, -10px) rotate(17deg) scale(1.6)"),
+        ("trimmed-turned-small", "translate(20px, 2px) rotate(9deg) scale(0.9)"),
+        ("trimmed-slanted", "translate(30px, 6px) skewX(-21deg) scale(1.9, 1.3)"),
+    ] {
+        let html = format!(
+            r##"<html><head><style>body {{ margin: 0; background: #f6f2ea; font: 13px sans-serif; color: #222 }}
+  div {{ transform: {transform}; transform-origin: 0 0 }} p {{ margin: 2px 4px }}
+  .soft {{ text-shadow: 1px 2px 3px #0369 }}</style></head>
+<body><div><p>Trim the clear texels, keep the ink: AVWgjy</p><p class="soft">Soft shadows reach farther</p>
+<svg width="160" height="90"><path d="M4 80C40 4 90 96 156 12" fill="none" stroke="#c33" stroke-width="0.8"/>
+  <circle cx="30" cy="30" r="5.3" fill="#36c" fill-opacity="0.8"/>
+  <path d="M90 60l7 -9l7 9z" fill="#396"/></svg></div></body></html>"##
+        );
+        let mut doc = Document::from_html(&format!("{name}.html"), &html);
+        doc.update(view);
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        for scale in [1.0, 1.5] {
+            compare(name, &mut doc, &mut gpu, view, scale);
+        }
+    }
+}

@@ -248,12 +248,12 @@ impl AtlasReplay {
 
 #[test]
 fn a_core_over_its_atlas_budget_draws_what_a_fresh_core_does() {
-    // Text that changes size step by step, with a glyph bigger than a page, through a core whose atlas has 16
-    // pages: its masks fill it in a few steps, and it lets the old sizes' go, while the line that stays put keeps
-    // drawing from where it is (or from where it's rasterized again).
+    // Text that changes size step by step, lower and upper case, with a glyph bigger than a page, through a core
+    // whose atlas has 16 pages: its masks, trimmed to their ink, fill it in a few steps, and it lets the old sizes'
+    // go, while the line that stays put keeps drawing from where it is (or from where it's rasterized again).
     let html = r#"<html><body style="margin:0;font-family:sans-serif">
         <p style="font-size:14px">Static words that stay put the whole time.</p>
-        <p id="t">The quick brown fox jumps over the lazy dog 0123456789</p>
+        <p id="t">The quick brown fox jumps over the lazy dog 0123456789 PACK MY BOX WITH FIVE DOZEN LIQUOR JUGS</p>
         <div id="big" style="font-size:300px;line-height:1;color:transparent;text-shadow:0 0 2px #000">W</div>
         </body></html>"#;
     let viewport = Viewport {

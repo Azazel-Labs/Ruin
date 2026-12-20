@@ -975,6 +975,11 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     if kind == LINEAR || kind == RADIAL {
         b = gradient_reach(out, kind, b);
     }
+    if kind == GLYPH && inst.head.z != 0u && xform(inst.head.z).t.w != 0.0 {
+        // A mask through a transform that scales, turns or slants it is filtered: it reaches half a texel past
+        // its texels, which have no clear ones around them (atlas.rs `trimmed`).
+        b += vec4(-0.5, -0.5, 0.5, 0.5);
+    }
     let alpha = fade_of(inst.head.y);
     var quad = vi;
     if vi >= 4u {
