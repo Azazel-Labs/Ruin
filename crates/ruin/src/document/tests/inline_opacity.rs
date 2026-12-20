@@ -135,6 +135,66 @@ fn inline_opacity_changes_match_a_fresh_frame() {
     step(&mut doc, |d| _ = d.set_text(text, "nested and longer"));
 }
 
+/// A box around which an element gains or loses a box of its own, or goes from inline to `display: contents`
+/// and back, or from shown to `display: none`, is faded by what's around it now: the live frame is what a fresh
+/// one draws, and its opacity changing then is too.
+#[test]
+fn boxes_faded_by_ancestors_that_change_display_match_a_fresh_frame() {
+    let page = PAGE
+        .replace(
+            "</style>",
+            ".contents { display: contents } .none { display: none } .inl { display: inline } .blk { display: block }
+         .in { display: inline-block; width: 20px; height: 10px; background: #088 }
+         </style>",
+        )
+        .replace(
+            "</body>",
+            r#"<p>Wrap <span id="w" class="half">around <span class="in" id="wi"></span> it</span> end</p>
+        <div id="d" class="half"><span class="in"></span> <b id="db"><span class="in"></span></b></div>
+        </body>"#,
+        );
+    let mut doc = Document::from_html("inline-opacity-display.html", &page);
+    doc.update(viewport());
+    let (w, wi, d, db) = (
+        doc.element_by_id("w").unwrap(),
+        doc.element_by_id("wi").unwrap(),
+        doc.element_by_id("d").unwrap(),
+        doc.element_by_id("db").unwrap(),
+    );
+    // Inline to `display: contents`, which gives no opacity, and back, with the opacity changing in each.
+    step(&mut doc, |doc| _ = doc.set_class(w, "contents", true));
+    step(&mut doc, |doc| _ = doc.set_class(w, "half", false));
+    step(&mut doc, |doc| _ = doc.set_class(w, "half", true));
+    step(&mut doc, |doc| _ = doc.set_class(wi, "half", true));
+    step(&mut doc, |doc| _ = doc.set_class(w, "contents", false));
+    step(&mut doc, |doc| _ = doc.set_class(w, "on", true));
+    // Hidden and shown again, faded.
+    step(&mut doc, |doc| _ = doc.set_class(w, "none", true));
+    step(&mut doc, |doc| _ = doc.set_class(w, "half", false));
+    step(&mut doc, |doc| _ = doc.set_class(w, "none", false));
+    step(&mut doc, |doc| _ = doc.set_class(w, "half", true));
+    // A faded block that turns inline: its boxes' parent loses its box, and gains it back.
+    step(&mut doc, |doc| _ = doc.set_class(d, "inl", true));
+    step(&mut doc, |doc| _ = doc.set_class(db, "on", true));
+    step(&mut doc, |doc| _ = doc.set_class(d, "inl", false));
+    step(&mut doc, |doc| _ = doc.set_class(d, "contents", true));
+    step(&mut doc, |doc| _ = doc.set_class(d, "contents", false));
+    // An inline element that turns into a block in the same frame as a block turns inline, the count of boxes
+    // the same.
+    step(&mut doc, |doc| {
+        doc.set_class(d, "inl", true);
+        doc.set_class(w, "blk", true);
+    });
+    step(&mut doc, |doc| {
+        doc.set_class(d, "inl", false);
+        doc.set_class(w, "blk", false);
+    });
+    // Its inline ancestor hidden while it's faded, and its own opacity changing then.
+    step(&mut doc, |doc| _ = doc.set_class(db, "none", true));
+    step(&mut doc, |doc| _ = doc.set_class(db, "half", true));
+    step(&mut doc, |doc| _ = doc.set_class(db, "none", false));
+}
+
 /// What a plain inline element sets but doesn't use (a transform, a size, a filter, relative insets) is
 /// reported at its declaration; the same on an inline-block, a flex item or an image isn't.
 #[test]

@@ -101,10 +101,18 @@ impl Builder<'_> {
     /// Box `node`'s opacity (`style` is its style), and whether it animates: its own, times those of the inline
     /// elements it's in (an inline-block in a faded span), which its layer takes on.
     pub(crate) fn box_fade(&self, node: NodeId, style: &ComputedStyle) -> (f32, bool) {
-        let (mut opacity, mut fades) = (style.opacity, self.fades(node));
+        let (opacity, fades, _) = self.fade_around(node, style);
+        (opacity, fades)
+    }
+
+    /// [`Builder::box_fade`], and whether box `node`'s parent has a box (or it has no parent), which leaves
+    /// nothing around it to look at (see [`BoxCmds::BOXED_PARENT`]).
+    pub(crate) fn fade_around(&self, node: NodeId, style: &ComputedStyle) -> (f32, bool, bool) {
+        let (mut opacity, mut fades, mut boxed) = (style.opacity, self.fades(node), true);
         let parent = |n: NodeId| self.tree.get(n).and_then(|n| n.parent());
         let mut at = parent(node);
         while let Some(n) = at.filter(|&n| self.layout.box_index(n).is_none()) {
+            boxed = false;
             let Some(s) = self.styles.get(n) else { break };
             // An element with no box at all (`display: contents`) has no opacity to give.
             if s.display.is_inline() {
@@ -113,7 +121,23 @@ impl Builder<'_> {
             }
             at = parent(n);
         }
-        (opacity, fades)
+        (opacity, fades, boxed)
+    }
+
+    /// [`Builder::box_fade`] for a box drawn as `bc`, with `fades` its own [`Builder::fades`]: its own opacity
+    /// when its parent had a box as it was drawn, without walking up. Debug builds walk up anyway, to check that
+    /// whatever gives a parent a box or takes it away draws the box again.
+    #[inline]
+    pub(crate) fn drawn_fade(&self, bc: &BoxCmds, node: NodeId, style: &ComputedStyle, fades: bool) -> (f32, bool) {
+        if !bc.has(BoxCmds::BOXED_PARENT) {
+            return self.box_fade(node, style);
+        }
+        debug_assert_eq!(
+            self.fade_around(node, style),
+            (style.opacity, fades, true),
+            "box {node:?} was drawn with its parent boxed, and it no longer is"
+        );
+        (style.opacity, fades)
     }
 }
 

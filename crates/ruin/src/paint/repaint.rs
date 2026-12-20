@@ -403,7 +403,7 @@ pub(crate) fn patch_with(
         }
         let style = styles.get(node).ok_or(Fallback::Unstyled)?;
         let fades = b.fades(node);
-        let (opacity, faded) = b.box_fade(node, style);
+        let (opacity, faded) = b.drawn_fade(bc, node, style, fades);
         let blend = style.mix_blend_mode;
         let layered = opacity < 1.0 || faded || blend != BlendMode::Normal;
         let painted = (style.opacity > 0.0 || fades) && !b.media.hides(node);

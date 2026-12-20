@@ -65,7 +65,7 @@ impl<'a> Builder<'a> {
         // Below full opacity, it multiplies the alpha of what it draws, unless it's isolated in a layer of its own.
         // So does an inline element it's in.
         // A blend mode draws it into a layer too, mixed with what's under it as the layer's composited.
-        let (opacity, faded) = self.box_fade(layout.boxes[i].node, style);
+        let (opacity, faded, boxed_parent) = self.fade_around(layout.boxes[i].node, style);
         let blend = style.mix_blend_mode;
         let layer = opacity < 1.0 || faded || blend != BlendMode::Normal;
         let isolated = style.isolation == Isolation::Isolate || blend != BlendMode::Normal;
@@ -122,7 +122,8 @@ impl<'a> Builder<'a> {
                 | flag(masked, BoxCmds::MASK)
                 | flag(filtered, BoxCmds::FILTER)
                 | flag(group, BoxCmds::GROUP)
-                | flag(projected, BoxCmds::PROJECTED);
+                | flag(projected, BoxCmds::PROJECTED)
+                | flag(boxed_parent, BoxCmds::BOXED_PARENT);
             let mut bc = BoxCmds::painted(flags, mask.as_ref().map_or(0, |m| m.len()), start..end, space);
             bc.radius_len = cmd_index(radius_len);
             // Its places before its decor are found back from it.

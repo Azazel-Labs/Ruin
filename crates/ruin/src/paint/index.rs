@@ -658,6 +658,9 @@ impl BoxCmds {
     pub(crate) const SCROLL: u16 = 1 << 10;
     /// Its transform's command is a [`Cmd::PushProjection`] (a 3D transform seen in perspective).
     pub(crate) const PROJECTED: u16 = 1 << 11;
+    /// Its element's parent has a box of its own (or it has no parent): no inline element around it takes part
+    /// in its opacity, so [`Builder::box_fade`] needn't walk up to look. Unset, it's looked for.
+    pub(crate) const BOXED_PARENT: u16 = 1 << 12;
     /// Everything that makes it open something.
     const OPENS: u16 = Self::TRANSFORM
         | Self::LAYER
