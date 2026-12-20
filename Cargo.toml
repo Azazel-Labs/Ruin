@@ -1,29 +1,8 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/ruin-hash",
-    "crates/ruin-jobs",
-    "crates/ruin-dom",
-    "crates/ruin-style",
-    "crates/ruin-text",
-    "crates/ruin-flow",
-    "crates/ruin-layout",
-    "crates/ruin-image",
-    "crates/ruin-paint",
-    "crates/ruin-render",
-    "crates/ruin-wgpu",
-    "crates/ruin-screen",
-    "crates/ruin-host",
-    "crates/ruin-document",
-    "crates/ruin-im",
-    "crates/ruin-bind",
-    "crates/ruin-components",
-    "crates/ruin-widgets",
-    "crates/ruin-widgets-macros",
-    "crates/ruin-reflector",
-    "crates/ruin-fx",
-    "crates/ruin-ui",
-    "crates/ruin-cli",
+    "crates/ruin-macros",
+    "crates/ruin",
     "crates/ruin-web",
     "crates/ruin-capi",
     "crates/ruin-capi/gen",
@@ -41,30 +20,9 @@ rust-version = "1.93"
 repository = "https://github.com/Azazel-Labs/Ruin"
 
 [workspace.dependencies]
-ruin-hash = { path = "crates/ruin-hash", version = "0.184.0" }
-ruin-jobs = { path = "crates/ruin-jobs", version = "0.184.0" }
-ruin-dom = { path = "crates/ruin-dom", version = "0.184.0" }
-ruin-style = { path = "crates/ruin-style", version = "0.184.0" }
-ruin-text = { path = "crates/ruin-text", version = "0.184.0" }
-ruin-flow = { path = "crates/ruin-flow", version = "0.184.0" }
-ruin-layout = { path = "crates/ruin-layout", version = "0.184.0" }
-ruin-image = { path = "crates/ruin-image", version = "0.184.0" }
-ruin-paint = { path = "crates/ruin-paint", version = "0.184.0" }
-ruin-document = { path = "crates/ruin-document", version = "0.184.0" }
-ruin-im = { path = "crates/ruin-im", version = "0.184.0" }
-ruin-bind = { path = "crates/ruin-bind", version = "0.184.0" }
-ruin-components = { path = "crates/ruin-components", version = "0.184.0" }
-ruin-widgets = { path = "crates/ruin-widgets", version = "0.184.0" }
-ruin-widgets-macros = { path = "crates/ruin-widgets-macros", version = "0.184.0" }
-ruin-reflector = { path = "crates/ruin-reflector", version = "0.184.0" }
-ruin-fx = { path = "crates/ruin-fx", version = "0.184.0" }
+ruin-macros = { path = "crates/ruin-macros", version = "0.184.0" }
 # Without its default features, so the web build leaves threads out.
-ruin-ui = { path = "crates/ruin-ui", version = "0.184.0", default-features = false }
-ruin-render = { path = "crates/ruin-render", version = "0.184.0" }
-ruin-wgpu = { path = "crates/ruin-wgpu", version = "0.184.0" }
-ruin-screen = { path = "crates/ruin-screen", version = "0.184.0" }
-# Without its default features, so ruin-ui decides whether the system clipboard (arboard) comes along.
-ruin-host = { path = "crates/ruin-host", version = "0.184.0", default-features = false }
+ruin = { path = "crates/ruin", version = "0.184.0", default-features = false }
 smallvec = { version = "1.13", default-features = false }
 rayon = "1.11"
 glyphux-gpu = { version = "0.14.1", default-features = false, features = ["shaping"] }
@@ -72,9 +30,9 @@ png = "0.18"
 gif = { version = "0.14", default-features = false, features = ["std"] }
 image-webp = "0.2"
 zune-jpeg = "0.5.15"
-# WOFF2 fonts' compression (ruin-text).
+# WOFF2 fonts' compression (ruin::text).
 brotli-decompressor = "6.4"
-# The Browser component's web fetcher (ruin-components, feature `web`).
+# The Browser component's web fetcher (ruin::components, feature `web`).
 ureq = "3.6"
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 # The version Glyphux's GPU crates use.
@@ -84,7 +42,7 @@ winit = "0.30"
 arboard = { version = "3.7", default-features = false }
 # The HLSL ruin-capi-gen translates from the WGSL; the version wgpu uses.
 naga = { version = "30.0.2", features = ["wgsl-in", "hlsl-out"] }
-# The ui! macro (ruin-widgets-macros).
+# The ui! macro (ruin-macros).
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 syn = { version = "2.0.119", features = ["full"] }

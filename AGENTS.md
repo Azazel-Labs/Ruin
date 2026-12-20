@@ -6,7 +6,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 ## Keep the subset honest
 
 - **Only what runs fast.** Add a CSS feature when it can be computed, laid out and painted without a slow path. If
-  it can't, it goes in `UNSUPPORTED` (in `crates/ruin-style/src/props/table.rs`) with a reason.
+  it can't, it goes in `UNSUPPORTED` (in `crates/ruin/src/style/props/table.rs`) with a reason.
 - **Nothing is silently ignored.** Anything Ruin doesn't use is a diagnostic with a code, a span and, where there's
   one, a fix: unknown and invalid input is an error, planned features are warnings naming their milestone, and
   unsupported ones are warnings saying why. When support changes, update the property and element tables (which
@@ -17,37 +17,37 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **Layout matches the browser.** `conform/` lays out pages Chrome measured and compares every box (see the
   Conformance section of docs/guide.md). A change that makes a listed case fail breaks `cargo test`; when a change makes
   more pass, run `cargo run -p ruin-conform --release -- --bless` and commit `conform/passing.txt` with it.
-- **The examples check clean.** `ruin-document`'s tests open every `examples/*.html` and fail on any diagnostic, and CI
+- **The examples check clean.** `ruin::document`'s tests open every `examples/*.html` and fail on any diagnostic, and CI
   renders them.
 
 ## Code
 
-- The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`ruin-image`'s decoders, and `ruin record`'s built-in encoder), wgpu, bytemuck, winit (the host), smallvec (`ruin-flow`'s grids), brotli-decompressor (WOFF2 fonts), rayon
-  (`ruin-jobs`' default pool, feature `threads`) and ureq (the browser component's web fetcher, feature `web`). Ask before adding another. Work split across threads goes through
-  `ruin_jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
-  it on a pool of several threads against a fresh frame. `ruin-flow`, the box layout, is Ruin's own: it began as a copy of taffy and keeps
-  taffy's MIT license and notice (`crates/ruin-flow/LICENSE`).
-- `crates/ruin-render/src/paint.wgsl` ports the coverage math of `crates/ruin-paint/src/cpu.rs` and `cpu/`: change them
-  together. `ruin-wgpu`'s parity test renders every example and a page of every item kind both ways and fails
+- The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`ruin::image`'s decoders, and `ruin record`'s built-in encoder), wgpu, bytemuck, winit (the host), smallvec (`ruin::flow`'s grids), brotli-decompressor (WOFF2 fonts), rayon
+  (`ruin::jobs`' default pool, feature `threads`) and ureq (the browser component's web fetcher, feature `web`). Ask before adding another. Work split across threads goes through
+  `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
+  it on a pool of several threads against a fresh frame. `ruin::flow`, the box layout, is Ruin's own: it began as a copy of taffy and keeps
+  taffy's MIT license and notice (`crates/ruin/src/flow/LICENSE`).
+- `crates/ruin/src/render/paint.wgsl` ports the coverage math of `crates/ruin/src/paint/cpu.rs` and `cpu/`: change them
+  together. `ruin::gpu`'s parity test renders every example and a page of every item kind both ways and fails
   when they differ by more than rounding (`RUIN_PARITY_IMAGES=1` keeps the images).
 - **CI runs the smoke test; the whole suite runs nightly.** `cargo test -p ruin-wgpu --test smoke` opens
-  `crates/ruin-wgpu/tests/smoke/everything.html`, a tile for each feature that states its own size, place, colors
+  `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new
   feature gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace`
   on Linux and Windows and renders every example; run it by hand before a release that touches much.
 - The workspace lints forbid `unsafe`, except in `ruin-capi`, the C boundary, where each block says why it's sound.
   `crates/ruin-capi/include/ruin.h` is generated from that crate's sources: after changing its public items, run
   `cargo run -p ruin-capi-gen` and commit the header (a test and CI fail when it's stale).
-- **Ruin is one library from outside.** `ruin-ui` (used as `ruin`) re-exports every crate; what a user needs is
+- **Ruin is one library from outside.** `ruin` (used as `ruin`) re-exports every crate; what a user needs is
   reachable through it, and features (`wgpu`, `window`) add the GPU renderer and the window. The CLI, the web
-  renderer, conformance and the bench depend on `ruin-ui` alone, as a user would; only the core's own crates (the
-  host, the renderer's tests) use `ruin-document` directly. With no features, nothing GPU- or window-specific is
+  renderer, conformance and the bench depend on `ruin` alone, as a user would; only the core's own crates (the
+  host, the renderer's tests) use `ruin::document` directly. With no features, nothing GPU- or window-specific is
   compiled: engines with renderers of their own read the display list or frame deltas, or draw the render core.
-- **The GPU renderer is a core and backends.** `ruin-render` holds everything that doesn't call a GPU API: records,
-  builds and patches, atlas packing, passes, the shader. `ruin-wgpu` only grows buffers and textures, copies the
+- **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,
+  builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the
   core's writes and replays its passes. New GPU work goes in the core unless it is a GPU call, so every backend
-  gets it; nothing in `ruin-render` may name wgpu.
-- **Incremental paths match a fresh frame.** `ruin-document`'s tests apply changes to a live document and compare
+  gets it; nothing in `ruin::render` may name wgpu.
+- **Incremental paths match a fresh frame.** `ruin::document`'s tests apply changes to a live document and compare
   `Document::update`'s frame with `Document::frame`'s after each one; the GPU parity test does the same for
   patched instances. A new mutation, cache or in-place update gets the same kind of test.
 - **No Rust file over 1500 lines.** Split a long file into modules by what its parts do, and move a big test

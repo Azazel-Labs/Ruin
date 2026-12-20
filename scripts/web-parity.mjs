@@ -30,7 +30,7 @@ const time = Number(option("--time", "2"));
 const out = path.resolve(root, option("--out", "target/web-parity"));
 const build = !args.includes("--no-build");
 const wanted = args.filter((a) => !a.startsWith("--"));
-// The parity test's (ruin-wgpu tests/common): how far a channel may be off, and the share of pixels that may be.
+// The parity test's (`ruin::gpu` tests/common): how far a channel may be off, and the share of pixels that may be.
 const ROUNDING = 3;
 const MAX_OFF = 0.001;
 
@@ -46,7 +46,7 @@ fs.mkdirSync(native, { recursive: true });
 
 if (build) {
   run("cargo", ["build", "--release", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
-  run("cargo", ["build", "--release", "-p", "ruin-cli"]);
+  run("cargo", ["build", "--release", "-p", "ruin", "--features", "cli,inspector"]);
   run(ruin, ["playground", "--export", site]);
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
     path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);

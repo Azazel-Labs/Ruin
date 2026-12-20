@@ -67,7 +67,7 @@ Close closes the panel. It opens in a window of its own beside the page; **Into 
 window (`--inspector-in-page` starts it there) and **Window** sends it back out. Docked, drag its title bar (or press
 Float) to float it over the page, moved by its bar and sized from any edge; Dock puts it back on the right edge.
 The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
-Embedded Rust window apps opt in with `ruin-ui` features `window,inspector`; shipping builds can leave it out.
+Embedded Rust window apps opt in with `ruin` features `window,inspector`; shipping builds can leave it out.
 C hosts build `ruin-capi` with `--features inspector`, enable it per document, and draw its separate overlay
 through their usual render core. The Lumina development sample wires this up; see [engine integration](engines.md#development-inspector).
 The [Godot sample](../examples/godot/README.md#development-inspector) also supports the shortcut on GPU and CPU;
@@ -608,7 +608,7 @@ API once the answer comes.
 
 ## From Rust
 
-Ruin is one crate, `ruin-ui`, used as `ruin`:
+Ruin is one crate, `ruin`, used as `ruin`:
 
 ```toml
 [dependencies]
@@ -761,7 +761,7 @@ field a user is typing into) or `doc.input_hints_of(field)` gives them as a `Tex
 A value Ruin doesn't know is a warning in the page's problems, from markup or from `set_attr` (`inputmode="number"`
 says to use `type="number"`), and so is a hint on an element nothing reads it from; the field then takes its
 keyboard from its `type`. Without markup, `doc.set_input_hints(field, hints)` writes the attributes;
-`Ui::input_hints(hints)` before a `text_field` or `search` does it in `ruin-im` and `ruin-widgets`, and C has
+`Ui::input_hints(hints)` before a `text_field` or `search` does it in `ruin::im` and `ruin::widgets`, and C has
 `ruin_document_input_hints`, `ruin_document_input_hints_of`, `ruin_document_set_input_hints` and
 `ruin_ui_input_hints`.
 
@@ -1032,7 +1032,7 @@ picked by their `SceneEvent::Click`.
 
 ### Immediate mode
 
-<img alt="Two windows drawn by ruin-im: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
+<img alt="Two windows drawn by `ruin::im`: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
 
 With the `im` feature, `ruin::im` builds a page from Rust code every frame, as Dear ImGui does: no widget tree
 to keep in step, and the widgets are styled elements. A frame that builds the same UI changes nothing (the update
@@ -1303,7 +1303,7 @@ effects.prepare(&device, &queue, &fx, draw.target_size, Placement { offset: [-dr
 effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's capture_with / render_with callback
 ```
 
-`ruin_fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
+`ruin::fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
 -p ruin-fx --features wgpu --example lightning` writes a few frames of lightning around a button.
 
 On the GPU, with your own wgpu device and a non-sRGB target:
@@ -1335,7 +1335,7 @@ renderer.render_with(&mut encoder, &target_view, |draw, encoder| {
 
 A rectangular canvas is drawn straight into the target; a rounded one, or one inside a rounded clip or an
 element's `opacity`, is drawn into a texture that Ruin composites with antialiased corners. See
-[`engine_canvas.rs`](../crates/ruin-wgpu/examples/engine_canvas.rs), and the game HUD sample, whose world (sky,
+[`engine_canvas.rs`](../crates/ruin/examples/gpu/engine_canvas.rs), and the game HUD sample, whose world (sky,
 stars, floor, the boss, embers) is one full-screen pass of the game's own shader in a canvas under the HUD
 ([`hud_world.rs`](../examples/rust/hud_world.rs), with the same pixels drawn on the CPU where there's no GPU). A
 `ruin::window` draws the canvases given in `Options::canvases`.
@@ -1425,32 +1425,32 @@ ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
 
 The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
 
-Under `ruin-ui`, Ruin is a workspace of crates, one per stage. They're published so it can depend on them; depend
-on `ruin-ui`, which re-exports each as a module (`ruin::style`, `ruin::paint`, `ruin::gpu`, ...).
+Under `ruin`, Ruin is a workspace of crates, one per stage. They're published so it can depend on them; depend
+on `ruin`, which re-exports each as a module (`ruin::style`, `ruin::paint`, `ruin::gpu`, ...).
 
 | Crate | |
 |---|---|
-| `ruin-ui` | Ruin: the one crate to depend on, as `ruin` |
-| `ruin-dom` | The node arena, the markup parser, diagnostics |
-| `ruin-style` | CSS tokens, values, selectors, sheets and the cascade |
-| `ruin-jobs` | Work split across threads: rayon by default, or your engine's job system |
-| `ruin-text` | Fonts, shaping and paragraph layout through Glyphux |
-| `ruin-flow` | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
-| `ruin-layout` | Styles and text into boxes, laid out by `ruin-flow` |
-| `ruin-image` | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
-| `ruin-paint` | The display list and the CPU reference renderer |
-| `ruin-render` | The GPU renderer's core: draw data and one shader, for any GPU API |
-| `ruin-wgpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin-render` |
-| `ruin-document` | `Document` and `Frame`: the whole pipeline |
-| `ruin-im` | Immediate mode: the page built from Rust code every frame (`ruin::im`, feature `im`) |
-| `ruin-bind` | Data binding: text, classes and attributes that follow values in Rust (`ruin::bind`, feature `bind`) |
-| `ruin-components` | The markup and default theme of buttons, sliders, windows and the rest (`ruin::components`, feature `components`) |
-| `ruin-widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro (`ruin::widgets`, feature `widgets`) |
-| `ruin-widgets-macros` | The `ui!` and `css!` macros, used through `ruin-widgets` and `ruin` |
-| `ruin-reflector` | The inspector: a page's outline, element details and problems, as data and as a panel (`ruin::reflector`, feature `reflector`) |
-| `ruin-fx` | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS (`ruin::fx`) |
-| `ruin-host` | A window for a page: GPU or native CPU rendering, reloaded live |
-| `ruin-screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin-host` and the C API |
+| `ruin` | Ruin: the one crate to depend on, as `ruin` |
+| `ruin::dom` | The node arena, the markup parser, diagnostics |
+| `ruin::style` | CSS tokens, values, selectors, sheets and the cascade |
+| `ruin::jobs` | Work split across threads: rayon by default, or your engine's job system |
+| `ruin::text` | Fonts, shaping and paragraph layout through Glyphux |
+| `ruin::flow` | Box layout: CSS block, flexbox and grid, grown from taffy (MIT) |
+| `ruin::layout` | Styles and text into boxes, laid out by `ruin::flow` |
+| `ruin::image` | Images: PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS and KTX2 decoded, block-compressed textures included, with lazy mip levels |
+| `ruin::paint` | The display list and the CPU reference renderer |
+| `ruin::render` | The GPU renderer's core: draw data and one shader, for any GPU API |
+| `ruin::gpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin::render` |
+| `ruin::document` | `Document` and `Frame`: the whole pipeline |
+| `ruin::im` | Immediate mode: the page built from Rust code every frame (`ruin::im`, feature `im`) |
+| `ruin::bind` | Data binding: text, classes and attributes that follow values in Rust (`ruin::bind`, feature `bind`) |
+| `ruin::components` | The markup and default theme of buttons, sliders, windows and the rest (`ruin::components`, feature `components`) |
+| `ruin::widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro (`ruin::widgets`, feature `widgets`) |
+| `ruin-macros` | The `ui!` and `css!` macros, used through `ruin::widgets` and `ruin` |
+| `ruin::reflector` | The inspector: a page's outline, element details and problems, as data and as a panel (`ruin::reflector`, feature `reflector`) |
+| `ruin::fx` | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS (`ruin::fx`) |
+| `ruin::window` | A window for a page: GPU or native CPU rendering, reloaded live |
+| `ruin::screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
 | `ruin-cli` | The `ruin` command |
 | `ruin-web` | The playground's renderer for the browser, a WASI command (not published) |
 | `ruin-capi` | Ruin's C API: documents, input and the render core behind a C ABI, with the generated `include/ruin.h` |
@@ -1546,7 +1546,7 @@ The reference renderer is [`conform/lottie/thorvg`](../conform/lottie/thorvg/mai
 the same pinned ThorVG release as the benchmark's. CI builds it, draws every case again, checks its drawings still
 match `reference/` (`--references <dir>`) and runs the comparison, with the table in the run's summary and the
 report as an artifact. To add a case, put its file in `cases/` and a line in `cases.txt`, draw it with ThorVG
-(`ruin-thorvg-lottie conform/lottie <dir> --font Inter=crates/ruin-text/fonts/InterVariable.ttf`) and import the
+(`ruin-thorvg-lottie conform/lottie <dir> --font Inter=crates/ruin/fonts/InterVariable.ttf`) and import the
 drawings with `--bless-references <dir>`. [`lottie/passing.txt`](../conform/lottie/passing.txt) lists the cases
 Ruin draws like ThorVG, and `cargo test` fails when one stops; `--lottie --bless` lists the ones that pass now.
 Known differences, where Ruin draws differently on purpose, have `known` for their tolerance: they're drawn and

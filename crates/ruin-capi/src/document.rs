@@ -465,7 +465,7 @@ pub unsafe extern "C" fn ruin_document_set_image_rgba(
                 .and_then(|n| n.checked_mul(4))
                 .ok_or_else(|| Fail::new(RUIN_ERROR_FORMAT, format!("{width} by {height} is too big")))?;
             let pixels = byte_slice(pixels, len, "pixels")?.to_vec();
-            let image = ruin::ruin_image::Image::from_rgba8(width, height, pixels)
+            let image = ruin::image::Image::from_rgba8(width, height, pixels)
                 .map_err(|e| Fail::new(RUIN_ERROR_FORMAT, format!("{src}: {e}")))?;
             d.doc.set_image(src, std::sync::Arc::new(image));
             Ok(())

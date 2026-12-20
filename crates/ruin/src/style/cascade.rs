@@ -1,0 +1,874 @@
+//! The cascade: which declarations apply to each element, in which order, and the computed styles they make.
+mod cascader;
+mod has;
+mod inline_checks;
+mod siblings;
+pub use siblings::SiblingRestyle;
+#[cfg(feature = "inspect")]
+pub mod inspect;
+mod registered;
+pub(crate) mod resolve;
+mod rollback;
+
+use cascader::*;
+pub(crate) use resolve::*;
+
+use crate::hash::{FastHasher, FastMap, FastSet};
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+use crate::dom::{Atom, Atoms, Diagnostic, NodeId, NodeKind, SourceId, Tree};
+
+use crate::style::computed::{ComputedStyle, Content, DecorationLines, Display, Float, Generated, affects_layout};
+use crate::style::props::{self, Decl};
+use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
+use crate::style::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
+use crate::style::token::{Tok, tokenize};
+use crate::style::values::Root;
+
+/// A matched rule's index keeps the [`PseudoElement`] its selector styles above this bit.
+const KIND_SHIFT: u32 = 29;
+const RULE_BITS: u32 = (1 << KIND_SHIFT) - 1;
+
+/// Where a rule's selector is, plus what orders it.
+#[derive(Clone, Copy, Debug)]
+struct Entry {
+    sheet: u32,
+    rule: u32,
+    selector: u32,
+    /// (origin, specificity, source order), compared as a tuple.
+    key: (u8, u32, u32),
+}
+
+/// The rules of a document's sheets, bucketed by their subject's most selective part, so an element tests only the
+/// rules that could match it.
+#[derive(Clone, Debug)]
+pub struct RuleIndex {
+    media: crate::style::media::Matches,
+    layers: crate::style::layers::LayerOrder,
+    counter_styles: Arc<crate::style::counters::named::Registry>,
+    /// The registered custom properties in effect (`@property`, and the host's).
+    properties: Arc<crate::style::property::Registry>,
+    /// The host's registrations ([`RuleIndex::set_registered`]), kept through media rebuilds.
+    host_properties: Arc<[Arc<crate::style::property::Registration>]>,
+    by_id: FastMap<Atom, Vec<Entry>>,
+    by_class: FastMap<Atom, Vec<Entry>>,
+    by_tag: FastMap<Atom, Vec<Entry>>,
+    universal: Vec<Entry>,
+    /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
+    /// one of these on an element can change its descendants' styles.
+    ancestor_classes: FastSet<Atom>,
+    ancestor_ids: FastSet<Atom>,
+    ancestor_attrs: FastSet<Atom>,
+    ancestor_states: bool,
+    sibling_features: FastMap<Feature, SiblingRestyle>,
+    /// Whether any selector tests where an element is among its siblings (`:first-child` and the like), and
+    /// whether one tests it of an element's ancestor (`li:nth-child(odd) span`) rather than of the element.
+    positional: bool,
+    positional_ancestors: bool,
+    /// What `:has()` arguments test and the compounds they're written on.
+    has: has::HasIndex,
+    /// Whether a rule in effect is in an `@container` group.
+    container_queries: bool,
+    /// Whether an active sheet has a length in a container unit.
+    container_units: bool,
+    /// The query containers of the last layout, which `@container` groups are evaluated against.
+    containers: crate::style::container::Containers,
+    /// Tells this index, as it is, from any other and from itself as it was: what a restyle keeps for the next
+    /// (styles made to share) is of the rules and environment it was made with (see `Scratch::epoch`).
+    generation: u64,
+}
+
+/// The next [`RuleIndex::generation`]: never 0, and never one before, in any index.
+fn next_generation() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+impl Default for RuleIndex {
+    fn default() -> Self {
+        let media = crate::style::media::Matches::default();
+        let layers = crate::style::layers::LayerOrder::default();
+        Self {
+            counter_styles: crate::style::counters::named::Registry::for_sheets(&[], &media, &layers),
+            properties: Arc::default(),
+            host_properties: Arc::from([]),
+            media,
+            layers,
+            by_id: FastMap::default(),
+            by_class: FastMap::default(),
+            by_tag: FastMap::default(),
+            universal: Vec::new(),
+            ancestor_classes: FastSet::default(),
+            ancestor_ids: FastSet::default(),
+            ancestor_attrs: FastSet::default(),
+            ancestor_states: false,
+            sibling_features: FastMap::default(),
+            positional: false,
+            positional_ancestors: false,
+            has: has::HasIndex::default(),
+            container_queries: false,
+            container_units: false,
+            containers: crate::style::container::Containers::default(),
+            generation: next_generation(),
+        }
+    }
+}
+
+/// Something about an element that changed, for [`RuleIndex::affects_descendants`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Feature {
+    Class(Atom),
+    Id(Atom),
+    Attr(Atom),
+    /// Hover, active or focus.
+    State,
+}
+
+impl RuleIndex {
+    /// The winning named keyframes, using the sheets this index was built from.
+    pub fn keyframes<'a>(
+        &self,
+        sheets: &'a [StyleSheet],
+        name: &str,
+    ) -> Option<&'a crate::style::animation::Keyframes> {
+        self.layers.keyframes(sheets, name)
+    }
+
+    /// Build for the host environment (or a viewport tuple with default preferences).
+    /// Refresh after viewport or preference changes; its viewport must match the cascade.
+    pub fn new(sheets: &[StyleSheet], environment: impl Into<crate::style::media::Environment>) -> RuleIndex {
+        Self::with_media(sheets, crate::style::media::Matches::new(sheets, environment.into()))
+    }
+
+    /// Rebuild only when a sheet or media group's active state changes. Sheet contents/order must be unchanged;
+    /// after editing only sheet conditions, call `invalidate_media` first.
+    /// True requires restyling the document and refreshing named animation tracks.
+    pub fn update_media(
+        &mut self,
+        sheets: &[StyleSheet],
+        environment: impl Into<crate::style::media::Environment>,
+    ) -> bool {
+        if !self.media.update(sheets, environment.into()) {
+            return false;
+        }
+        let containers = std::mem::take(&mut self.containers);
+        let host = std::mem::replace(&mut self.host_properties, Arc::from([]));
+        *self = Self::with_media(sheets, std::mem::take(&mut self.media));
+        self.containers = containers;
+        self.set_registered(sheets, host);
+        true
+    }
+
+    /// The registered custom properties in effect: each name's winning `@property` rule, or the host's.
+    pub fn registry(&self) -> &Arc<crate::style::property::Registry> {
+        &self.properties
+    }
+
+    /// Registers the host's custom properties (as `CSS.registerProperty()` does), in place of those it registered
+    /// before. They win over `@property` rules of the same names. Styles must be computed again after.
+    pub fn set_registered(&mut self, sheets: &[StyleSheet], host: Arc<[Arc<crate::style::property::Registration>]>) {
+        if (host.is_empty() && self.host_properties.is_empty()) || Arc::ptr_eq(&host, &self.host_properties) {
+            return;
+        }
+        self.host_properties = host;
+        self.properties =
+            crate::style::property::Registry::for_sheets(sheets, &self.media, &self.layers, &self.host_properties);
+        self.generation = next_generation();
+    }
+
+    /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
+    /// styles with [`RuleIndex::set_containers`].
+    pub fn container_queries(&self) -> bool {
+        self.container_queries
+    }
+
+    /// Whether an active sheet has a length in a container unit (`cqw` and so on): see also
+    /// [`Styles::container_units`], which `style` attributes set too.
+    pub fn container_units(&self) -> bool {
+        self.container_units
+    }
+
+    /// Takes the query containers a layout left, which styles are matched against from now on, and lists in
+    /// `changed`, in order, the containers whose answers to `sheets`' `@container` groups changed since the last
+    /// ones (or that became or stopped being containers), and with `units`, those whose sizes container units
+    /// are of changed: their subtrees, and they themselves for their pseudo-elements, are to be styled again.
+    /// Returns whether there was one.
+    pub fn set_containers(
+        &mut self,
+        sheets: &[StyleSheet],
+        next: crate::style::container::Containers,
+        units: bool,
+        changed: &mut Vec<NodeId>,
+    ) -> bool {
+        let start = changed.len();
+        let mut scratch = Vec::new();
+        for (&node, new) in &next {
+            let old = self.containers.get(&node);
+            if crate::style::container::answers_differ(sheets, old, Some(new), &mut scratch)
+                || (units
+                    && old.map(crate::style::container::unit_sizes) != Some(crate::style::container::unit_sizes(new)))
+            {
+                changed.push(node);
+            }
+        }
+        changed.extend(self.containers.keys().filter(|n| !next.contains_key(n)));
+        changed[start..].sort_unstable();
+        self.containers = next;
+        // An element's generated boxes' container units are of its own size, which isn't in what styles are kept
+        // to share by.
+        if changed.len() > start {
+            self.generation = next_generation();
+        }
+        changed.len() > start
+    }
+
+    /// Reevaluate media after replacing a sheet-level condition without changing sheet contents or order.
+    /// The next `update_media` compares against the retained active state, even at the same viewport.
+    pub fn invalidate_media(&mut self) {
+        self.media.invalidate();
+    }
+
+    fn with_media(sheets: &[StyleSheet], media: crate::style::media::Matches) -> RuleIndex {
+        let mut index = RuleIndex {
+            layers: crate::style::layers::LayerOrder::new(sheets, &media),
+            media,
+            ..RuleIndex::default()
+        };
+        let mut order = 0u32;
+        index.counter_styles = crate::style::counters::named::Registry::for_sheets(sheets, &index.media, &index.layers);
+        index.properties = crate::style::property::Registry::for_sheets(sheets, &index.media, &index.layers, &[]);
+        let mut keys = Vec::new();
+        for (si, sheet) in sheets.iter().enumerate() {
+            let origin = match sheet.origin {
+                Origin::UserAgent => 0,
+                Origin::User => 1,
+                Origin::Author => 2,
+            };
+            for (ri, rule) in sheet.rules.iter().enumerate() {
+                order += 1;
+                if !index.media.active(si, rule.media) {
+                    continue;
+                }
+                index.container_queries |= rule.container.is_some();
+                index.container_units |= sheet.container_units;
+                for (xi, sel) in rule.selectors.iter().enumerate() {
+                    let e = Entry {
+                        sheet: si as u32,
+                        rule: ri as u32,
+                        selector: xi as u32,
+                        key: (origin, sel.specificity, order),
+                    };
+                    index.selector_dependencies(sel);
+                    let s = sel.subject();
+                    keys.clear();
+                    if !s.candidate_keys(&mut keys) {
+                        index.universal.push(e);
+                    } else {
+                        for key in &keys {
+                            match *key {
+                                SubjectKey::Id(id) => index.by_id.entry(id).or_default().push(e),
+                                SubjectKey::Class(c) => index.by_class.entry(c).or_default().push(e),
+                                SubjectKey::Tag(t) => index.by_tag.entry(t).or_default().push(e),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        index
+    }
+
+    /// Whether a change to `feature` on an element can change its descendants' styles through selectors (as
+    /// opposed to through inheritance, which [`restyle`] follows anyway).
+    pub fn affects_descendants(&self, feature: Feature) -> bool {
+        match feature {
+            Feature::Class(c) => self.ancestor_classes.contains(&c),
+            Feature::Id(i) => self.ancestor_ids.contains(&i),
+            Feature::Attr(a) => self.ancestor_attrs.contains(&a),
+            Feature::State => self.ancestor_states,
+        }
+    }
+
+    /// Whether any selector tests where an element is among its siblings, so that adding or removing a child
+    /// can change its siblings' styles.
+    pub fn positional(&self) -> bool {
+        self.positional
+    }
+
+    /// Whether a selector tests where an ancestor of the element it styles is among its siblings, so that adding
+    /// or removing a child can change styles all through its siblings' subtrees, not only theirs.
+    pub fn positional_ancestors(&self) -> bool {
+        self.positional_ancestors
+    }
+}
+
+/// The computed styles of a document's elements, indexed by node slot.
+#[derive(Clone, Debug, Default)]
+pub struct Styles {
+    /// Each node slot's style in `slab`, or [`NO_STYLE`].
+    by_slot: Vec<u32>,
+    /// The styles elements hold: elements that share one hold the same. An entry nothing holds (`refs` 0, in
+    /// `free`) keeps its old style until a new one is moved in.
+    slab: Vec<ComputedStyle>,
+    /// How many hold each style in `slab`: elements, and what a restyle keeps to share or compare. Counted
+    /// plainly: a restyle of thousands of elements takes and lets go of a style for each.
+    refs: Vec<u32>,
+    /// Whether each style in `slab` makes an element take part in counters or quotes (see [`counted`]), worked
+    /// out once as it's added rather than read from the style for every element that holds it.
+    counted: Vec<bool>,
+    free: Vec<u32>,
+    /// The style the outermost elements inherit from, made once.
+    document: Option<StyleId>,
+    /// The root element's font size and line height, which `rem` and `rlh` are of.
+    pub root: Root,
+    /// Whether any computed value depends on the viewport's size (a font size or line height in `vw` or `vh`),
+    /// so a resize must restyle.
+    pub viewport_dependent: bool,
+    /// Whether a sheet or a `style` attribute has a length in a container unit (`cqw` and so on), so that the
+    /// styles of what's in a container that resized must be made again. Once set, it stays.
+    pub container_units: bool,
+    /// What restyles changed of elements that have transitions (before or after): each element and its
+    /// animatable values before, for the caller to start transitions from. Restyles add to it; the caller takes
+    /// them.
+    pub transition_from: Vec<(NodeId, crate::style::transition::AnimatedValues)>,
+    /// The values of the elements' running layout transitions and animations at the document's time, which layout
+    /// reads in place of these styles' (see [`crate::style::transition::LayoutSamples`]). Restyles leave them; the
+    /// document samples them again before each layout.
+    pub layout_samples: crate::style::transition::LayoutSamples,
+    /// Replaced elements' natural sizes in CSS pixels (an `img`'s image), set by whoever loads what they show:
+    /// layout sizes them by these where CSS and their attributes leave it to them.
+    pub natural_sizes: FastMap<NodeId, (f32, f32)>,
+    /// The elements styled with `::before` or `::after` boxes ([`ComputedStyle::generated`]) since the caller
+    /// last took them: what makes the boxes takes them and gives each its style with [`Styles::set_own`].
+    pub generated: Vec<NodeId>,
+    contextual: FastSet<NodeId>,
+    /// Which node slots may have a node in `contextual` (bit `slot % 64` of word `slot / 64`): almost no element
+    /// is, and every restyle sets thousands, so most never touch the set.
+    contextual_slots: Vec<u64>,
+    /// Diagnostics already reported, so restyling doesn't report them again.
+    seen: FastSet<(SourceId, u32, &'static str)>,
+    /// The values of running transitions and animations of custom properties at the document's time, by
+    /// element (or generated box): restyles give them to the elements in place of their own (see
+    /// [`crate::style::property::Sample`]). The document sets them before each restyle.
+    pub custom_samples: crate::style::property::Samples,
+    /// What a restyle keeps for the next.
+    scratch: Scratch,
+}
+
+/// What restyling keeps from one restyle to the next, so a steady one allocates next to nothing: its lists, and
+/// the work of resolving `var()`s, which elements share across restyles as well as within one.
+#[derive(Clone, Debug, Default)]
+struct Scratch {
+    candidates: Vec<Entry>,
+    matched: Vec<(u32, u32)>,
+    /// What evaluating `@container` queries keeps its partial answers in.
+    truths: Vec<crate::style::media::Truth>,
+    /// Each element's matched rules as of its last match, by node slot: the element, and the set's index in
+    /// `matched_sets`. An element restyled only because its parent's style changed matches as it did, and
+    /// reuses them.
+    matched_of: Vec<Option<Matched>>,
+    /// The different sets of matched rules elements have had, each once, and the index of each.
+    matched_sets: Vec<Box<[(u32, u32)]>>,
+    matched_ids: FastMap<Box<[(u32, u32)]>, u32>,
+    resolved: Vec<rollback::ScopedDecl>,
+    /// An element's inline declarations, and the lists parsing them reuses.
+    inline: Vec<Declaration>,
+    inline_scratch: InlineScratch,
+    /// Elements to style: each with whether its subtree is styled whatever its style does, and whether it's
+    /// matched again (or reuses its matched rules).
+    stack: Vec<(NodeId, bool, bool)>,
+    roots: Vec<RestyleRoot>,
+    svg_tags: Vec<Atom>,
+    presentation: Vec<(Atom, &'static str)>,
+    /// The atoms of the names the cascade looks for, `svg_tags` and `presentation` with them, found when the
+    /// table had `len` names.
+    known: Option<KnownAtoms>,
+    /// See [`Work`].
+    vars: FastMap<VarKey, Resolved>,
+    /// Every set of custom properties an element has had, so an element that's back to a set it had (a theme
+    /// toggled back) shares it, and its `var()`s are already resolved for it.
+    customs: FastSet<CustomProperties>,
+    custom: Vec<(Arc<str>, Arc<str>)>,
+    /// The last inherited set of custom properties checked for registered properties' fixing up, and whether
+    /// it needs it (see [`crate::style::property::Registry`]). Cleared with each run: the registry may be another.
+    fixing: Option<(CustomProperties, bool)>,
+    /// Styles made, to share with the elements that would make the same one, in sets of [`SHARED_WAYS`] by hash:
+    /// kept from restyle to restyle while elements hold them and the rules and viewport are those they were made
+    /// with (`epoch`), so an element going back and forth between two styles, as a hovered button does, makes
+    /// neither again.
+    shared: Vec<Shared>,
+    /// What `shared` and `diffed` were kept with: the rule index's [`RuleIndex::generation`] and the viewport's
+    /// size, bit for bit.
+    epoch: (u64, [u32; 2]),
+    /// Counts lookups in `shared`, to tell which style in a set was used longest ago.
+    shared_clock: u64,
+    /// The last few changes from one held style to a shared one (see [`Cascader::diff`]), kept as `shared` is.
+    diffed: Vec<Diffed>,
+    /// The entry in `diffed` to replace next.
+    diffed_next: usize,
+    /// Makes every style anew, for the tests to compare sharing with.
+    no_share: bool,
+    /// The style [`Cascader::styled`] last made, until it's stored: kept here rather than returned, so the
+    /// many elements that share a style never move one around (see [`Styled`]).
+    fresh: Option<ComputedStyle>,
+    /// How many styles were made, not shared, for the tests.
+    #[cfg(test)]
+    made: usize,
+}
+
+/// A style an element made from its parent's and the rules it matched: another element with the same parent
+/// style matching the same rules makes the same style, so it takes this one instead. The parent's style is held,
+/// so its id, in the key, can't be another's while this lasts.
+#[derive(Clone, Debug, Default)]
+struct Shared {
+    hash: u64,
+    parent: Option<StyleId>,
+    root: (u32, u32),
+    /// The matched rules' set in `Scratch::matched_sets`, or [`NO_SET`] for rules kept in `matched` instead.
+    set: u32,
+    matched: Vec<(u32, u32)>,
+    /// The `style` attribute of the element the style was made for, empty without one: elements with the same
+    /// inline declarations share a style too.
+    inline: String,
+    style: Option<StyleId>,
+    viewport_dependent: bool,
+    /// The size container units are of for the element it was made for.
+    cq: (f32, f32),
+    /// When it was last made or shared (see `Scratch::shared_clock`).
+    used: u64,
+}
+
+/// The atoms of names the cascade looks for (see `Scratch::known`).
+#[derive(Clone, Copy, Debug)]
+struct KnownAtoms {
+    style: Atom,
+    disabled: Atom,
+    replaced: [Option<Atom>; 3],
+    list_hints: crate::style::lists::hints::Hints,
+    len: usize,
+}
+
+/// What an element matched as of its last match (see `Scratch::matched_of`).
+#[derive(Clone, Copy, Debug)]
+struct Matched {
+    node: NodeId,
+    /// Its set's index in `Scratch::matched_sets`.
+    set: u32,
+    /// Whether it has declarations of its own: a `style` attribute, or an svg element's presentation attributes.
+    /// Either changing restyles it as changed itself, so it's matched again.
+    own: bool,
+}
+
+/// How many different sets of matched rules a document's styles keep (see `Scratch::matched_of`).
+const MATCHED_SETS: usize = 4096;
+
+/// No set of matched rules: more than [`MATCHED_SETS`] were kept.
+const NO_SET: u32 = u32::MAX;
+
+/// How many styles restyles keep to share, by the hash of what made them.
+const SHARED_SLOTS: usize = 64;
+
+/// A change from an element's old style to a shared one: whether they're the same, and if not, whether the
+/// change affects layout. Both styles are held, so their ids can't be others' while this lasts.
+#[derive(Clone, Debug)]
+struct Diffed {
+    old: StyleId,
+    new: StyleId,
+    same: bool,
+    layout: bool,
+    recolor: bool,
+}
+
+/// How many such changes restyles remember.
+const DIFFED: usize = 8;
+
+/// How many of them a hash may be in: the styles elements alternate between (a card's label, then its button)
+/// can share a hash's set without pushing each other out.
+const SHARED_WAYS: usize = 4;
+
+/// What [`Cascader::style_of`] made: a new style, in `Scratch::fresh` (and the shared slot it fills, if any), or
+/// one an element made before to share. Small, so returning it costs nothing: with the style in it, returning it
+/// copied the whole style for every element, shared or not, wherever the compiler didn't inline the return away.
+#[derive(Clone, Copy)]
+enum Styled {
+    Fresh(Option<usize>),
+    Shared(StyleId),
+}
+
+/// A style in [`Styles`]' slab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StyleId(u32);
+
+/// A node slot without a style.
+const NO_STYLE: u32 = u32::MAX;
+
+/// How many resolved `var()`s, or sets of custom properties, [`Scratch`] keeps before starting over.
+const SCRATCH_VARS: usize = 4096;
+const SCRATCH_CUSTOMS: usize = 1024;
+
+impl Styles {
+    /// The style of an element; `None` for text, the document, stale ids and anything inside `display: none`.
+    #[inline]
+    pub fn get(&self, node: NodeId) -> Option<&ComputedStyle> {
+        self.id(node).map(|id| self.style(id))
+    }
+
+    #[inline]
+    fn id(&self, node: NodeId) -> Option<StyleId> {
+        let &i = self.by_slot.get(node.index())?;
+        (i != NO_STYLE).then_some(StyleId(i))
+    }
+
+    #[inline]
+    fn style(&self, id: StyleId) -> &ComputedStyle {
+        &self.slab[id.0 as usize]
+    }
+
+    /// Holds `id` once more.
+    fn retain(&mut self, id: StyleId) -> StyleId {
+        self.refs[id.0 as usize] += 1;
+        id
+    }
+
+    /// Lets go of `id` once: held no more, its entry is filled again.
+    fn release(&mut self, id: StyleId) {
+        let r = &mut self.refs[id.0 as usize];
+        *r -= 1;
+        if *r == 0 {
+            self.free.push(id.0);
+        }
+    }
+
+    /// Stores `style`, held once.
+    fn add(&mut self, style: ComputedStyle) -> StyleId {
+        match self.free.pop() {
+            Some(i) => {
+                self.counted[i as usize] = counted(&style);
+                self.slab[i as usize] = style;
+                self.refs[i as usize] = 1;
+                StyleId(i)
+            }
+            None => {
+                self.counted.push(counted(&style));
+                self.slab.push(style);
+                self.refs.push(1);
+                StyleId(self.slab.len() as u32 - 1)
+            }
+        }
+    }
+
+    /// Stores `style` as an element's new style: in `old`, its old one, when nothing else holds that, so a restyle
+    /// allocates nothing once there are styles to fill.
+    fn replace(&mut self, old: Option<StyleId>, style: ComputedStyle) -> StyleId {
+        match old {
+            Some(id) if self.refs[id.0 as usize] == 1 => {
+                self.counted[id.0 as usize] = counted(&style);
+                self.slab[id.0 as usize] = style;
+                id
+            }
+            Some(id) => {
+                self.release(id);
+                self.add(style)
+            }
+            None => self.add(style),
+        }
+    }
+
+    /// Lets go of the style of node slot `node`, whose node was removed, so the slot has none when it's used
+    /// again.
+    pub fn forget(&mut self, node: NodeId) {
+        self.not_contextual(node);
+        if let Some(old) = self.take(node) {
+            self.release(old);
+        }
+    }
+
+    /// Gives node `node` (a generated box, which the cascade doesn't style) `style`. Returns whether it's
+    /// different from the style it had, and if so whether the change [`affects_layout`] and whether it's only of
+    /// colors, as a [`StyleChange`] tells.
+    pub fn set_own(&mut self, node: NodeId, style: &ComputedStyle) -> (bool, bool, bool) {
+        let old = self.id(node);
+        if let Some(o) = old {
+            let o = self.style(o);
+            if o == style {
+                return (false, false, false);
+            }
+            let layout = affects_layout(o, style);
+            let recolor = !layout && crate::style::only_colors_differ(o, style);
+            let id = self.replace(old, style.clone());
+            self.set(node, Some(id));
+            self.not_contextual(node);
+            return (true, layout, recolor);
+        }
+        let id = self.add(style.clone());
+        self.set(node, Some(id));
+        self.not_contextual(node);
+        (true, true, false)
+    }
+
+    fn take(&mut self, node: NodeId) -> Option<StyleId> {
+        let slot = self.by_slot.get_mut(node.index())?;
+        let i = std::mem::replace(slot, NO_STYLE);
+        (i != NO_STYLE).then_some(StyleId(i))
+    }
+
+    /// Takes `node` out of the elements in counters and quotes, looking in the set only when its slot may be there.
+    fn not_contextual(&mut self, node: NodeId) {
+        let (word, bit) = (node.index() / 64, 1u64 << (node.index() % 64));
+        if let Some(w) = self.contextual_slots.get_mut(word)
+            && *w & bit != 0
+        {
+            *w &= !bit;
+            self.contextual.remove(&node);
+        }
+    }
+
+    /// Elements that participate in generated counter or quotation evaluation.
+    pub fn context_owners(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.contextual.iter().copied()
+    }
+
+    fn set(&mut self, node: NodeId, style: Option<StyleId>) {
+        if style.is_some_and(|s| self.counted[s.0 as usize]) {
+            let (word, bit) = (node.index() / 64, 1u64 << (node.index() % 64));
+            if word >= self.contextual_slots.len() {
+                self.contextual_slots.resize(word + 1, 0);
+            }
+            self.contextual_slots[word] |= bit;
+            self.contextual.insert(node);
+        } else {
+            self.not_contextual(node);
+        }
+        let i = node.index();
+        if i >= self.by_slot.len() {
+            self.by_slot.resize(i + 1, NO_STYLE);
+        }
+        self.by_slot[i] = style.map_or(NO_STYLE, |s| s.0);
+    }
+
+    /// The style the outermost elements inherit from.
+    fn document(&mut self) -> StyleId {
+        match self.document {
+            Some(d) => d,
+            None => {
+                let d = self.add(ComputedStyle::initial());
+                self.document = Some(d);
+                d
+            }
+        }
+    }
+}
+
+/// Whether an element with this style takes part in counters or quotes: it changes a counter, is a list item, or
+/// has generated boxes that do or that show one.
+fn counted(s: &ComputedStyle) -> bool {
+    if s.counters.is_some() || s.display.is_list_item() {
+        return true;
+    }
+    s.generated.as_deref().is_some_and(|g| {
+        g.before.iter().chain(g.after.iter()).chain(g.marker.iter()).any(|p| {
+            if p.counters.is_some() || p.display.is_list_item() {
+                return true;
+            }
+            let Content::Parts(parts) = &p.content else {
+                return false;
+            };
+            parts.iter().any(|p| {
+                matches!(
+                    p,
+                    crate::style::computed::ContentPart::Quote(_) | crate::style::computed::ContentPart::Counter(_)
+                )
+            })
+        })
+    })
+}
+
+/// Everything the cascade reads.
+pub struct CascadeInput<'a> {
+    pub tree: &'a Tree,
+    pub atoms: &'a mut Atoms,
+    /// User-agent sheet first, then author sheets in document order.
+    pub sheets: &'a [StyleSheet],
+    pub index: &'a RuleIndex,
+    /// The page the tree came from (for `style` attribute diagnostics).
+    pub source: SourceId,
+    pub viewport: (f32, f32),
+}
+
+/// An element whose style changed in [`restyle`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StyleChange {
+    pub node: NodeId,
+    /// Whether layout has to take it in: it [`affects_layout`], or the element started or stopped being rendered.
+    pub layout: bool,
+    /// Whether only its colors changed ([`only_colors_differ`](crate::style::only_colors_differ)), so paint can rewrite
+    /// them in place. Never with `layout`.
+    pub recolor: bool,
+}
+
+/// Where [`restyle`] starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RestyleRoot {
+    pub node: NodeId,
+    /// Restyle the whole subtree, matching it again, not only the descendants whose inherited values changed
+    /// (which match as they did): what a change needs when selectors could test it from an ancestor's position
+    /// ([`RuleIndex::affects_descendants`]).
+    pub deep: bool,
+}
+
+/// Computes every element's style. Diagnostics found only now (values that are invalid once `var()` is substituted,
+/// `style` attributes) are appended to `diags`, once each.
+pub fn compute(input: CascadeInput<'_>, diags: &mut Vec<Diagnostic>) -> Styles {
+    compute_with(
+        input,
+        diags,
+        Scratch::default(),
+        crate::style::property::Samples::default(),
+    )
+}
+
+/// [`compute`], giving the elements in `samples` those values of custom properties (see
+/// [`Styles::custom_samples`]).
+pub fn compute_sampled(
+    input: CascadeInput<'_>,
+    samples: crate::style::property::Samples,
+    diags: &mut Vec<Diagnostic>,
+) -> Styles {
+    compute_with(input, diags, Scratch::default(), samples)
+}
+
+fn compute_with(
+    input: CascadeInput<'_>,
+    diags: &mut Vec<Diagnostic>,
+    scratch: Scratch,
+    custom_samples: crate::style::property::Samples,
+) -> Styles {
+    let mut styles = Styles {
+        by_slot: vec![NO_STYLE; input.tree.capacity()],
+        custom_samples,
+        ..Styles::default()
+    };
+    let root = input.tree.root();
+    let mut scratch = scratch;
+    // The sheets may be new: everything is matched afresh.
+    scratch.matched_of.clear();
+    scratch.matched_sets.clear();
+    scratch.matched_ids.clear();
+    let mut c = Cascader::new(input, scratch);
+    let start: Vec<(NodeId, bool)> = c.tree.children(root).map(|n| (n, true)).collect();
+    c.run(&mut styles, &start, diags, None);
+    styles.scratch = c.scratch;
+    styles
+}
+
+/// Restyles the subtrees under `roots` after the tree, its states or attributes changed, and returns the elements
+/// whose style is different. The rest of `styles` is kept: a change costs work in proportion to the elements it
+/// can affect. A subtree is only entered past its root when that's `deep`, or when an element's style changed
+/// (its children inherit from it).
+pub fn restyle(
+    input: CascadeInput<'_>,
+    styles: &mut Styles,
+    roots: &[RestyleRoot],
+    diags: &mut Vec<Diagnostic>,
+) -> Vec<StyleChange> {
+    let mut changes = Vec::new();
+    restyle_into(input, styles, roots, diags, &mut changes);
+    changes
+}
+
+/// [`restyle`], adding the changes to `changes`, so a caller can keep one list from restyle to restyle.
+pub fn restyle_into(
+    input: CascadeInput<'_>,
+    styles: &mut Styles,
+    roots: &[RestyleRoot],
+    diags: &mut Vec<Diagnostic>,
+    changes: &mut Vec<StyleChange>,
+) {
+    let mut c = Cascader::new(input, std::mem::take(&mut styles.scratch));
+    // Outermost first, so a root inside another's subtree sees its ancestors' new styles.
+    let mut sorted = std::mem::take(&mut c.scratch.roots);
+    sorted.clear();
+    sorted.extend_from_slice(roots);
+    sorted.sort_by_key(|r| c.tree.ancestors(r.node).count());
+    for r in &sorted {
+        if c.tree.get(r.node).is_none() {
+            continue;
+        }
+        // A root under `display: none` (or under an element not rendered) stays unstyled.
+        let parent = c.tree.node(r.node).parent();
+        if parent.is_some_and(|p| p != c.tree.root() && styles.get(p).is_none()) {
+            continue;
+        }
+        c.run(styles, &[(r.node, r.deep)], diags, Some(&mut *changes));
+    }
+    c.scratch.roots = sorted;
+    styles.scratch = c.scratch;
+}
+
+/// Elements of an svg drawing.
+const SVG_ELEMENTS: &[&str] = &[
+    "svg",
+    "g",
+    "path",
+    "rect",
+    "circle",
+    "ellipse",
+    "line",
+    "polyline",
+    "polygon",
+    "defs",
+    "lineargradient",
+    "radialgradient",
+    "stop",
+    "clippath",
+    "mask",
+    "symbol",
+    "use",
+    "text",
+    "tspan",
+];
+
+/// SVG's presentation attributes Ruin reads: each sets the CSS property of the same name, below every author
+/// rule. One that doesn't parse is ignored, as in SVG.
+const PRESENTATION: &[&str] = &[
+    "fill",
+    "fill-rule",
+    "clip-rule",
+    "clip-path",
+    "mask",
+    "mask-type",
+    "fill-opacity",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+    "stroke-opacity",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "paint-order",
+    "marker-start",
+    "marker-mid",
+    "marker-end",
+    "vector-effect",
+    "cx",
+    "cy",
+    "r",
+    "rx",
+    "ry",
+    "x",
+    "y",
+    "stop-color",
+    "stop-opacity",
+    "opacity",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "text-anchor",
+    "dominant-baseline",
+];
+
+#[cfg(test)]
+mod tests;

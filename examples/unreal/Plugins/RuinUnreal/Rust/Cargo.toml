@@ -12,10 +12,10 @@ crate-type = ["staticlib", "rlib"]
 
 [features]
 default = ["inspector"]
-inspector = ["ruin-ui/reflector"]
+inspector = ["ruin/reflector"]
 
 [dependencies]
-ruin-ui = { path = "../../../../../crates/ruin-ui" }
+ruin = { path = "../../../../../crates/ruin" }
 # Ferreal, checked out beside Ruin (D:/azazel_labs/Ferreal next to D:/azazel_labs/Ruin).
 ferreal = { path = "../../../../../../Ferreal/ferreal" }
 

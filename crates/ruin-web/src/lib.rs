@@ -21,7 +21,7 @@ use ruin::{
     ListChange, Modifiers, Pointer, PointerKind, Response, ScaledList, ScreenDensity, User, Viewport,
 };
 
-#[path = "../../ruin-cli/src/samples.rs"]
+#[path = "../../ruin/src/bin/ruin/samples.rs"]
 #[allow(dead_code)]
 mod samples;
 

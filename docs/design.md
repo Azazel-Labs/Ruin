@@ -1,7 +1,7 @@
 # Ruin design
 
 Ruin is a retained UI core with markup, immediate-mode and retained-widget front ends, styled with an HTML/CSS
-subset. It runs in native apps, engine integrations and the browser. The public Rust entry point is `ruin-ui`;
+subset. It runs in native apps, engine integrations and the browser. The public Rust entry point is `ruin`;
 engines can use the C API and their own renderer.
 
 This document describes the local implementation as reviewed on **12 December 2026**: the 0.98.0 version line
@@ -304,7 +304,7 @@ delta to the renderer. Keep non-`Send` front-end state on a fixed owner thread; 
 does not extend to every object an application attaches to its UI.
 
 Separately, **any ownership arrangement can use a pool inside an update**. `Document::set_jobs` accepts a `Pool`
-of `Jobs` (`ruin-jobs`): rayon's global pool by default with feature `threads`, an engine's own job system via
+of `Jobs` (`ruin::jobs`): rayon's global pool by default with feature `threads`, an engine's own job system via
 `Jobs::threads` and `Jobs::run`, or `Pool::serial()` to keep that document's work on its caller. Building Rust
 without `threads` changes the default pool to serial; it does not prohibit moving documents to other threads.
 
@@ -346,9 +346,9 @@ Copy upload bytes before mutating the core. Native texture keys and canvas node 
 resources, whose lifetime must extend through actual GPU consumption. Effect callbacks may run on the render
 thread under their existing thread-safe contract.
 
-The implementation and existing checks are in [the window pipeline](../crates/ruin-host/src/pipeline.rs),
-[the cross-thread document test](../crates/ruin-document/tests/threads.rs),
-[the jobs contract](../crates/ruin-jobs/src/lib.rs), and [the C render boundary](../crates/ruin-capi/src/render.rs).
+The implementation and existing checks are in [the window pipeline](../crates/ruin/src/window/pipeline.rs),
+[the cross-thread document test](../crates/ruin/tests/document/threads.rs),
+[the jobs contract](../crates/ruin/src/jobs/mod.rs), and [the C render boundary](../crates/ruin-capi/src/render.rs).
 
 Spaced background tiles use the same image/gradient draw paths. Each layer carries its tile size and gaps;
 CPU and GPU coverage integrate the periodic gaps without expanding tiles into draw commands. With at least
@@ -391,7 +391,7 @@ ABI 10 uses reserved radius-binding words for independent corner-track reference
 index; not every reserved binding slot is reachable. Rebuild the library, header and shader together.
 
 Fill gradients (linear, radial and conic backgrounds, repeating or not, tiled or not) bake their colors once,
-when built, into a ramp that follows their stops in the stops buffer ([strip.rs](../crates/ruin-render/src/strip.rs)).
+when built, into a ramp that follows their stops in the stops buffer ([strip.rs](../crates/ruin/src/render/strip.rs)).
 The ramp starts with a three-record header. For five stops or more, a strip of evenly spaced points over the
 stops' range follows: 16 bits per premultiplied channel, 16 intervals for each stretch between stops (at most
 1024). A fragment computes `t` as before, then reads the two points around it and mixes them, where the stop loop
@@ -513,8 +513,8 @@ AA controls, texture ownership or frame handoff. This work complements G21's rem
 ## Inspector and standards completion
 
 The development host's optional `inspector` feature exposes the existing reflector with **Ctrl+Shift+W**.
-The CLI enables it by default; `cargo build -p ruin-cli --no-default-features` omits it. Applications opt in with
-`ruin-ui` features `window,inspector`; omitting `inspector` removes the host overlay and its shortcut, and omitting
+The CLI enables it by default; `cargo build -p ruin --features cli` omits it. Applications opt in with
+`ruin` features `window,inspector`; omitting `inspector` removes the host overlay and its shortcut, and omitting
 `reflector` as well leaves out that library. Features are additive across a Cargo dependency graph, so a shipping
 workspace must not enable them through another dependency.
 
@@ -562,8 +562,8 @@ observer. Clock-only updates share the baseline; observed restyles replay ancest
 count, not source bytes. Shipping builds omit the capture registry and hooks. Variable/unit dependencies,
 inherited motion consumers and runtime mutation call sites remain open.
 See [inspector contracts and limits](inspector.md).
-Event inspection now uses independent bounded observers in `ruin-document`'s optional `event-trace` feature,
-enabled by `ruin-reflector` and also exposed as `ruin-ui/event-trace` for hosts with their own debugger.
+Event inspection now uses independent bounded observers in `ruin::document`'s optional `event-trace` feature,
+enabled by `ruin::reflector` and also exposed as `ruin/event-trace` for hosts with their own debugger.
 The panel retains 128 input outcomes and animation/transition notifications, with frame,
 document-clock time, user and the target's selector at capture time. Text, animation/property names and selector labels
 are limited to 256 characters each; shortened entries and discarded older records are identified. Pause freezes
@@ -580,7 +580,7 @@ The C API now has an optional `inspector` Cargo feature. Hosts opt a document in
 library. Other users retain their input and focus. The owner updates an independent overlay even when its own
 damage is `NONE`. `ruin_document_inspector` borrows that overlay for a separate core/backend; fetching it again
 per frame avoids retaining a handle across closing or reopening. Overlay outcomes never masquerade as nodes
-of the inspected document. The Rust and C adapters share `InspectorPanel` in `ruin-reflector`.
+of the inspected document. The Rust and C adapters share `InspectorPanel` in `ruin::reflector`.
 
 Lumina now enables this in its development sample and renders the overlay with a separate instance of the same
 backend. It allocates nothing for the overlay while closed, retires its GPU resources on close, and its self-test
@@ -591,7 +591,7 @@ graph as well as the enabled tests. Godot also exposes Ctrl+Shift+W through its 
 enabled by default in the sample. Its overlay uses a separate RenderingDevice surface or CPU texture, follows
 the view's zoom, and releases resources on close. Build that extension with `--no-default-features` to omit it.
 Ruin's window, `ruin record`, Godot, Unreal and the C adapter share gesture ownership, shortcut handling and
-picking in `ruin-reflector::InspectorInput` (a host that scrolls the page itself says how far with
+picking in `ruin::reflector::InspectorInput` (a host that scrolls the page itself says how far with
 `set_page_offset`); the Godot runtime test checks both rendering paths and input conversion.
 Unreal draws the overlay through a separate render-target slot above the page in Slate, at the view's DPI scale.
 Ctrl+Shift+W works while the view has keyboard focus; Escape closes it, and closing or loading a new page
@@ -631,7 +631,7 @@ priority over advertising new syntax. This source review is not a complete seman
 | Piece | Source | How |
 |---|---|---|
 | Node tree, events, invalidation | slate-rs (ideas) | Re-implemented as a generational arena with dirty bits; slate-rs's `Reply` deferred effects and snapshot-then-route event handling carry over. Its `Rc<RefCell>` tree and compile-time `ui!` macro don't. |
-| Layout | [taffy](https://github.com/DioxusLabs/taffy) 0.16 (code) | Copied whole into `ruin-flow` (MIT, its notice kept): CSS block, flexbox and grid, tested against browsers, with its own layout cache. Ruin's own from there, cut to what Ruin lays out with, its lengths plain integers rather than tagged pointers, so it can be changed to pool its scratch and fit how Ruin caches. |
+| Layout | [taffy](https://github.com/DioxusLabs/taffy) 0.16 (code) | Copied whole into `ruin::flow` (MIT, its notice kept): CSS block, flexbox and grid, tested against browsers, with its own layout cache. Ruin's own from there, cut to what Ruin lays out with, its lengths plain integers rather than tagged pointers, so it can be changed to pool its scratch and fit how Ruin caches. |
 | Threads | [rayon](https://github.com/rayon-rs/rayon) (dependency, feature `threads`) | The default `Jobs`: a batch's runs on rayon's global pool. Everything else about splitting work (how big a run is, which worker it gets, applying results in order) is Ruin's, so a host's own job system runs the same batches. |
 | Shaping and glyphs | Glyphux | HarfRust shaping, bidi and line breaking through `glyphux-gpu`; MSDF glyphs from its atlas on the GPU. Ruin adds what UI text needs on top: caret, selection, ellipsis, a shaping cache, atlas pinning, and a small-size path for crisp body text. Fonts are the built-in Inter and what the host adds; with system fonts on, also the installed fonts, found by a scan of the platform's font directories that reads only each file's name, OS/2 and fvar tables, once per process, and loaded when a page first names them. A paragraph with a glyph its fonts lack is laid again with the fallback fonts: the host's (`Document::add_fallback_font`, at the text's weight where the font has a `wght` axis), then with system fonts on the platform's. The CLI and the playground give every page Noto Sans Arabic and Noto Sans Hebrew, which the web build fetches the first time a page has text in those scripts. |
 | Analytic antialiasing | Ruin's own | Trapezoid-CDF pixel coverage, a Jacobian clamp and rounded-rect, border and dash evaluators in a UI-specific paint layer with compact instances, y-down coordinates, retained per-node instance ranges and a clip stack that intersects. |
@@ -649,7 +649,7 @@ standard features, Ruin additions and differences. Keep these sources together w
 The parser accepts HTML-shaped elements, attributes, text and comments. Prefer explicit closing tags and
 quoted attributes. It reports malformed input, but also performs limited recovery, including optional end tags;
 it is neither a strict XML parser nor the full browser HTML parser. The
-[element registry](../crates/ruin-dom/src/markup.rs) is the complete list.
+[element registry](../crates/ruin/src/dom/markup.rs) is the complete list.
 
 | Elements | Current behavior |
 |---|---|
@@ -1056,10 +1056,10 @@ Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5e
 Container units are of the nearest query container's content box on their axis, from the last layout (see
 Container queries), and of the viewport on an axis with none, as in CSS. Logical viewport and container axes map
 to width/height: accepting their names does not implement multiple viewport sizes or writing-mode-aware axes. See
-[the length parser](../crates/ruin-style/src/values.rs).
+[the length parser](../crates/ruin/src/style/values.rs).
 
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
-that aren't percentages resolve when the style is converted for layout. One with a percentage goes to ruin-flow as a
+that aren't percentages resolve when the style is converted for layout. One with a percentage goes to `ruin::flow` as a
 handle: a linear one (pixels plus a fraction of the basis, which is most) carries both numbers in the handle, so
 resolving it is a multiply-add; any other names an entry in a per-element list that layout keeps beside the tree.
 Viewport units are pixels in layout's styles, so a resize converts again the styles of the elements that have
@@ -1078,8 +1078,8 @@ is deliberately unsupported. The milestones below distinguish planned features f
   property that most elements leave at its initial value goes in an `Option<Arc<..>>` group of rare ones (as
   `border_image` does), where it costs a pointer; a test holds the struct's size to a bound raised only on
   purpose, and the bench's restyle scenes time the cascade on CI.
-- **Layout is incremental.** The ruin-flow tree lives between frames: an element whose style changes its geometry gets
-  its new ruin-flow style, and only what it reaches is measured again. Text is shaped once and kept, keyed by its text,
+- **Layout is incremental.** The `ruin::flow` tree lives between frames: an element whose style changes its geometry gets
+  its new `ruin::flow` style, and only what it reaches is measured again. Text is shaped once and kept, keyed by its text,
   runs and line height but not its width: it's reused at any width it fits in unbroken, aligned any way.
 - **A block that only stretches resizes without layout.** When everything in a block stretches across it (auto
   width, fixed margins and padding, text that no longer wraps) or is a leaf as wide as its content with room to
@@ -1087,16 +1087,16 @@ is deliberately unsupported. The milestones below distinguish planned features f
   laid out from that: the boxes in it stay where they are and widen or narrow with it. A resize of a page of cards
   then lays out the grid, not every card.
 - **A box of only text is one layout node.** A block holding just inline content, and a flex row whose one item
-  would be its text (a button's label, a centered caption), are laid out as their text: ruin-flow measures it inside
+  would be its text (a button's label, a centered caption), are laid out as their text: `ruin::flow` measures it inside
   the box, and the text is placed where block or flex layout would put it. Labels are most of a UI's boxes.
-- **A grid of like columns skips ruin-flow's grid layout.** Most grids are a run of equal columns (`repeat(4, 1fr)`,
+- **A grid of like columns skips `ruin::flow`'s grid layout.** Most grids are a run of equal columns (`repeat(4, 1fr)`,
   `repeat(6, 40px)`) filled row by row with items that take their place and size from it. Ruin lays those out
-  itself: a column share, one height per row, each item at its cell. It works the numbers out in ruin-flow's order and
-  hands any other shape to ruin-flow (spans, margins, set row sizes, centering, an item too wide for its share, rows
+  itself: a column share, one height per row, each item at its cell. It works the numbers out in `ruin::flow`'s order and
+  hands any other shape to `ruin::flow` (spans, margins, set row sizes, centering, an item too wide for its share, rows
   that a min- and a max-content height would size apart). A test lays grids out both ways and expects the same
   boxes to the bit.
 - **Intrinsic sizes ask for no more than they need.** A width asked for alone (a grid's fr columns, a flex row's
-  minimums) is a text's widest word, not a paragraph wrapped there for a height nobody reads; ruin-flow's cache keys
+  minimums) is a text's widest word, not a paragraph wrapped there for a height nobody reads; `ruin::flow`'s cache keys
   don't tell such questions from whole ones, so they're answered outside it. Block layout reads no available
   height, so a block's questions that differ only there share one cache entry.
 - **Reuse memory within retained capacity.** Growth, first use and rebuilds can allocate. Shaping entries, leaf contents, layout results and computed styles that a
@@ -1130,23 +1130,23 @@ Ruin keeps a retained scene on both CPU and GPU. The render core builds and patc
 sample its records and supported animation tracks when drawing. This is a retained instanced renderer, not a
 GPU compute layout/culling pipeline.
 
-**Core and backends.** Everything but the GPU calls is in `ruin-render`, which knows no GPU API: it builds and
+**Core and backends.** Everything but the GPU calls is in `ruin::render`, which knows no GPU API: it builds and
 patches the records, packs the atlas (its coverage waits in memory, as rectangles), plans the passes and their
 textures, and lists every write as a byte range of its own copy of a buffer, with the room each buffer needs. A
 backend owns GPU buffers, textures and paint/effect pipelines: it grows what the core says to, copies the writes, and
-replays the passes. `ruin-wgpu` implements this contract; Lumina uses its own bindings and translated shader
+replays the passes. `ruin::gpu` implements this contract; Lumina uses its own bindings and translated shader
 math. Other engines must supply a backend. A write names a range in the core's retained CPU data; consume or
 copy it before a later mutation invalidates the borrowed data. See [engines.md](engines.md).
 
 **Drawing less of each item.** The paint shader is one big fragment shader, and its size costs every fragment:
 on an Intel Arc iGPU, a fill drawn by it takes about twice what a shader of only fills takes, though the work
-done is the same. So `ruin-wgpu` draws long runs of plain items (fills, one-color glyphs and gradients sampled once
+done is the same. So `ruin::gpu` draws long runs of plain items (fills, one-color glyphs and gradients sampled once
 a pixel, which is all but repeating linear ones and those with gaps between their tiles; untransformed, in no clip
 the shader tests: `RenderCore::runs`) with a second pipeline whose fragment shader is only that,
 `ruin_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
 small runs between other items stay with the page's shader (switching for every run cost more than it saved on a
 table page). A software rasterizer (llvmpipe, Direct3D's WARP) is the other way round: it runs every branch of the
-page's shader for every fragment and switches pipelines for next to nothing, so on a CPU adapter `ruin-wgpu` sets
+page's shader for every fragment and switches pipelines for next to nothing, so on a CPU adapter `ruin::gpu` sets
 the threshold to 0 (`RenderCore::set_plain_run`) and every plain run takes the small shader. A plain run draws each
 item's four corners, not the ring of ten vertices that goes round a border's or a shadow's hollow. The page's shader (`ruin_page_fragment`) has no code that covers paths from their edges either:
 those loops took registers that slowed every fragment of a page by about a third, paths or not. Paths covered
@@ -1192,7 +1192,7 @@ its record and composing those inside it again, as a changed 2D transform does.
 **3D scenes are sorted when the list is built.** A box with `transform-style: preserve-3d` that nothing flattens
 (`ComputedStyle::preserves_3d`: overflow other than visible, `contain: paint`, opacity below 1, `filter`,
 `backdrop-filter`, `clip-path`, `mask`, `isolation: isolate` or an effect draw it flat) starts a scene
-(`ruin_paint::scene`): its boxes are planes, each through its own matrix after those of the planes holding it,
+(`ruin::paint::scene`): its boxes are planes, each through its own matrix after those of the planes holding it,
 and a plane that preserves 3D itself carries the scene on. The builder sorts the planes back to front with a BSP
 tree in f64, in the projected space after each plane's perspective (the viewer looks down z from +∞): what of
 each plane is behind the eye (w at or below the near limit) is cut away first, planes seen edge on or turned away
@@ -1231,7 +1231,7 @@ scene (its children would go in among a plane's copies) still build the list aga
 testing takes the scene the index keeps and tries its pieces from the front.
 
 **3D views are paths on the page.** `Document::set_camera` makes an element's content box a 3D view
-(`Media::views`, a `ruin_paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
+(`Media::views`, a `ruin::paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
 what it draws, repainting the box only when the shapes changed. Painting the box projects each shape on the CPU
 into a page-space `Cmd::Path` (identity transform) inside a clip of the content box, so the renderers draw it with
 the path machinery they already share and need no 3D of their own. Those paths are marked live (`Path::live`): they
@@ -1246,7 +1246,7 @@ box by more than it reaches (twice its width, for miters), and a piece of a curv
 fitted at all. So a ring or floor that runs under the camera, tens of thousands of pixels across if drawn whole,
 makes a path the size of the box, under the 2048 px path-mask cap. `Px` lengths are taken as they are, `World`
 lengths at the shape's middle's depth. Picking projects the same paths and tests them in order from the last. A view
-can show a scene (`ruin_paint::view3d::scene::Scene`, kept per view in `Document::scenes`): nodes in an arena with
+can show a scene (`ruin::paint::view3d::scene::Scene`, kept per view in `Document::scenes`): nodes in an arena with
 generation-checked handles, each a group or a shape in its own space, its values resolved through overrides,
 tracks, its own, style rules and its material, then its parent. It's recorded into the view's shapes (each picked
 as its node, with a high bit set) before the first pass of an update when it changed, and again after the restyle
@@ -1275,7 +1275,7 @@ disagree the edge is found by bisection to 1/65536 of the span. The parts out of
 with the stroke's alpha times its `hidden` share, so splitting adds paths only where something hides. Outlines of
 spheres, capsules, blocks and text aren't split; a solid drawn later than a line simply covers it. Opaque filled spheres,
 capsules and blocks are drawn with depth (docs/depth3d.md): together they're one image at the first one's place, two by
-two samples a pixel, drawn by rays on the CPU and by a depth-tested pass in `ruin-wgpu`, so crossing solids meet
+two samples a pixel, drawn by rays on the CPU and by a depth-tested pass in `ruin::gpu`, so crossing solids meet
 correctly in any order; translucent ones stay gradients in recorded order. The image covers only the part of the
 view the solids can (the box round their corners as the eye sees them, grown to whole 32 pixel steps from the
 view's corner, so it keeps its size while they move a little): a molecule in a big view shades its atoms' box,
@@ -1285,15 +1285,15 @@ not the view's.
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
 The stroke follows the outline the glyph's contours make together: a variable font keeps strokes as
 contours that overlap (an R's leg over its bowl, an A's bar across its sides), and their edges inside the
-glyph aren't outlined (`ruin_text::merged_outline`). Small outlines use cached coverage masks. Large or
+glyph aren't outlined (`ruin::text::merged_outline`). Small outlines use cached coverage masks. Large or
 scaled outlines use a distance field of their own: the merged outline's multi-channel field, read as
 half the width less the distance from the outline, with a range that reaches past the stroke, so its
-corners stay mitered (`ruin_text::stroke_field`). Mask keys include width in pixels; field keys include width divided by font size, so equivalent
+corners stay mitered (`ruin::text::stroke_field`). Mask keys include width in pixels; field keys include width divided by font size, so equivalent
 scaled outlines reuse the field. CPU and GPU renderers share these shapes and retain the existing mask
 and MSDF sampling shader. CSS `-webkit-text-stroke*` uses this path for ordinary HTML text, generated text,
 controls and ellipses. SVG text continues to use its separate SVG `stroke` properties.
 
-**Current division of work.** [RenderCore](../crates/ruin-render/src/render_core.rs) retains CPU copies of
+**Current division of work.** [RenderCore](../crates/ruin/src/render/render_core.rs) retains CPU copies of
 instances, colors, cold records, clips, transforms, stops, globals and tracks. It builds/patches records, culls
 eligible offscreen content, plans layers and passes, prepares atlas uploads, and evaluates/composes transforms
 and animation parameters that the shaders do not handle. The backend uploads requested ranges and submits draws.
@@ -1404,7 +1404,7 @@ records after every build, patch and splice and when the view changes, so a patc
 does. The fill under everything is cleared rather than drawn: when the first instance the root pass draws, past
 what's hidden, is such a fill and covers every pixel of the target (an opaque canvas color, a page's background
 over the whole view, or a box over the whole view that hides the background, such as a map's ground),
-`RenderCore::root_clear` gives its color as the instance draws it, and `ruin-wgpu` clears the root target to that
+`RenderCore::root_clear` gives its color as the instance draws it, and `ruin::gpu` clears the root target to that
 and leaves the instance out, so a full frame shades the window once less.
 
 **Layers share textures.** Isolated opacity layers, masks and what they mask draw into textures before they're composited,
@@ -1448,7 +1448,7 @@ drawn again only inside them, each over the backdrop, with only the instances wh
 (`RenderCore::root_runs_in`): a hovered button draws its own ten instances, not the page's fourteen hundred. What the core can't place is the whole frame: a build, other items or uniforms in the root pass, a
 view that moved (a scroll), an atlas upload, another clear color, a host's image, canvas or effect, a backdrop, an
 instance seen in perspective, a shadow a transition sizes, or damage past half the frame. A counter, a hover or a
-caret then shades a few small rectangles and a copy instead of the whole window. `ruin-wgpu`'s `retained_frames`
+caret then shades a few small rectangles and a copy instead of the whole window. `ruin::gpu`'s `retained_frames`
 tests compare kept frames with fresh ones pixel for pixel, through patches, animations, scrolling and every example.
 
 **Filters are passes the size of the element.** `filter` draws the element into a layer of its own, covering what
@@ -1493,7 +1493,7 @@ changes. A clock-only blur backdrop also uploads just the four-byte clock. Start
 track can rebuild the pass graph; color functions and multiple blurs per run retain the shared render-core
 evaluation path. The CPU reference redraws animated filters fully to clear old extents. The C render core and
 engine backends consume the existing records and backdrop pass protocol; no shader or C ABI extension is needed.
-The [browser oracle](../crates/ruin-document/src/tests/data/backdrop-animation-browser.md) checks 55 values,
+The [browser oracle](../crates/ruin/src/document/tests/data/backdrop-animation-browser.md) checks 55 values,
 including all supported functions, identity padding, discrete changes, relative lengths and easing overshoot.
 This follows the [Filter Effects 2 draft](https://drafts.csswg.org/filter-effects-2/#BackdropFilterProperty),
 which delegates interpolation to Filter Effects 1. Backdrop-root semantics retain the limits described below.
@@ -1534,7 +1534,7 @@ for stops and attributes, `objectBoundingBox` coordinates taken from the shape's
 attributes), and the opacities multiplied into the stops.
 
 **Paths from their edges.** Both renderers cover a shape exactly, per pixel, from its edges, with nothing
-rasterized ahead (ruin-paint `edges`, paths.wgsl; the GPU runs the CPU's math in its order of operations). Its
+rasterized ahead (`ruin::paint` `edges`, paths.wgsl; the GPU runs the CPU's math in its order of operations). Its
 curves become quadratic Béziers (a cubic split until each piece is within 0.02 of a device pixel; a fill's split
 where they turn in y), and they go into a program in the stops buffer, binned into tiles 16 device pixels across
 at the scale the shape is drawn (at most 32 a side, halved down to 4 pixels while a tile lists too many). Each
@@ -2039,7 +2039,7 @@ page. The offscreen benchmark's idle case simulates host suppression and does no
 or actual window-event-loop CPU consumption. Test those separately on cloud hosts.
 
 **Native software windows.** Every native window has CPU rasterization and native pixel presentation through
-softbuffer; `ruin-ui` feature `window-software` is a window with only that, no wgpu dependency or
+softbuffer; `ruin` feature `window-software` is a window with only that, no wgpu dependency or
 initialization. `window` adds the GPU for `Options::renderer = Renderer::Auto`: try the GPU, then use software if
 adapter, device or surface initialization returns an error, or the only adapter is a CPU standing in for one. Explicit `Software` bypasses GPU initialization; explicit `Gpu` reports its
 failure. The CLI includes both and accepts `--renderer auto|gpu|software`. This is startup fallback; switching
@@ -2100,7 +2100,7 @@ reports diagnostics and, if there are no errors, calls `Document::keep_state_fro
 An error leaves the last error-free page visible. The new page restyles and lays out in full; the render mirror
 and font/glyph state reset. This is not an incremental DOM diff.
 
-[State transfer](../crates/ruin-document/src/keep.rs) matches by ID or by position under the nearest ID. It carries
+[State transfer](../crates/ruin/src/document/keep.rs) matches by ID or by position under the nearest ID. It carries
 scroll offsets, each user's focus and field selection, the focus domain, control values/checks/selections and
 compatible typed host effect inputs. New markup wins when it changes a control's declared starting state.
 Register effects on the new document before transferring their inputs. Arbitrary Rust objects, script state,
@@ -2110,7 +2110,7 @@ widget contexts and animation clocks are not preserved by this operation. Hosts 
 ## Scripting
 
 There is no embedded JavaScript, TypeScript, Luau or WASM scripting runtime. `<script>` is recognized as planned
-and diagnosed. Behavior currently comes from Rust callbacks and document mutations, `ruin-bind`, immediate
+and diagnosed. Behavior currently comes from Rust callbacks and document mutations, `ruin::bind`, immediate
 mode, retained widgets, or an engine using the C API. The host decides what activation and other events mean.
 
 Agent tooling currently consists of the CLI and the playground's local HTTP API. A general socket/MCP mutation
@@ -2136,9 +2136,9 @@ entry has a C wrapper.
 
 ## Immediate mode
 
-`ruin-im` (the `im` feature of `ruin`) builds UI the way Dear ImGui does: `ui.button("Save")` every frame, with
+`ruin::im` (the `im` feature of `ruin`) builds UI the way Dear ImGui does: `ui.button("Save")` every frame, with
 `clicked()` on the response, and no tree for the program to keep. The widgets live in a document anyway. Each is
-one of `ruin-components`' components, a plain element with an `ru-` class, copied in from a parsed template (`Document::template` and
+one of `ruin::components`' components, a plain element with an `ru-` class, copied in from a parsed template (`Document::template` and
 `insert_template`) the first frame it's built, and kept while the code keeps building it. Widgets are matched
 by an id made from their container, their kind and their label (or their count among their kind, or an id the
 code gives); a widget built ahead of where it was is moved, one built for the first time is inserted, and one
@@ -2155,11 +2155,11 @@ one container are reported with the line that built the second, and kept apart.
 ## Tool controls and flavors
 
 Ruin's controls are meant to carry a game editor or a desktop tool, as Dear ImGui and Unreal's Slate do. Each
-control is one component in `ruin-components` (markup, its named parts, and the theme's rules), and its behavior
+control is one component in `ruin::components` (markup, its named parts, and the theme's rules), and its behavior
 that isn't markup (a drag field's scrubbing and parsing, a tree's arrow keys) is plain functions there too
 (`DragSpec`, `tree_key`), so immediate mode and the retained widgets build the same elements and act the same.
 
-The table lists the Rust front ends, control by control. "im" is `ruin-im`, "widgets" is `ruin-widgets`; a dash
+The table lists the Rust front ends, control by control. "im" is `ruin::im`, "widgets" is `ruin::widgets`; a dash
 means no dedicated wrapper is built. Core markup may already provide the underlying control (for example,
 `textarea`). The final column records remaining work, not a release schedule.
 
@@ -2190,7 +2190,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Toasts | — | — | next |
 | Progress bar | `progress` | `progress` |  |
 | Breadcrumbs | — | — | next |
-| Property grid, inspector | `props`, `prop`, `prop_group`, `inspect` with the `Inspect` trait | `props`, `prop`, `prop_group` | widgets' `inspect`, reflection through `ruin-reflector` |
+| Property grid, inspector | `props`, `prop`, `prop_group`, `inspect` with the `Inspect` trait | `props`, `prop`, `prop_group` | widgets' `inspect`, reflection through `ruin::reflector` |
 | Log, console | `log`: only the lines in view built, keeps to the end | `log`, the same | filter by level |
 | Asset browser grid | — | — | later |
 | Curve, gradient editor | — | — | later |
@@ -2312,7 +2312,7 @@ and child-index paths; the typed-front-end work is incomplete.
 | Element kinds | Planned typed primitive kinds rather than repeated tag-name classification. |
 | Style handles | Planned public typed inline declaration blocks. Internal computed-style interning is not this API. |
 | Typed geometry/effect updates | `set_effect_input` and its C equivalent are implemented. General typed plot-point updates remain. |
-| Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `ruin-components`. |
+| Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `ruin::components`. |
 | C front ends | Markup/tree editing and immediate-mode building are implemented. Full Rust API/widget parity is not claimed. |
 | Compile-time CSS | `css!` validates at compile time but emits text parsed again at runtime. Compiled rule construction remains planned. |
 | Separate markup front end (L1) | Planned `ruin-markup` split, optional markup feature and front-end authoring guide. |

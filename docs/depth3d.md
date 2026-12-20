@@ -82,10 +82,10 @@ The first cut is simpler than the design above, and keeps the display list as it
   the view's recorded order, so lines and text recorded after the solids are drawn over them and the hidden-line
   modes work as before. No new command: every renderer draws it as it draws an image, and scaling the list
   scales the solids, not their pixels.
-- **The CPU draws the image when it's first needed** (`ruin_image::Image::drawn`): a ray per sample, the nearest
+- **The CPU draws the image when it's first needed** (`ruin::image::Image::drawn`): a ray per sample, the nearest
   hit kept. Nothing else ever reads its pixels unless a backend uploads them.
-- **The GPU draws it instead**: `ruin_render::solids_job` gives a view's uniforms and instances, and
-  `ruin-wgpu` draws them into the image's texture with a depth buffer (`solids.wgsl`, the same math), one quad an
+- **The GPU draws it instead**: `ruin::render::solids_job` gives a view's uniforms and instances, and
+  `ruin::gpu` draws them into the image's texture with a depth buffer (`solids.wgsl`, the same math), one quad an
   instance. Views don't share depth because each has its own texture. A backend without the pass uploads the
   CPU's pixels, which are the same to rounding.
 - **Translucent solids, dashed outlines and other shapes stay paths**; a translucent block is its faces in sight, in recorded order, as before.

@@ -521,7 +521,7 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	};
 	// A backdrop item (backdrop-filter) of a pass drawing into Source: copies what Source holds under the box
 	// into the copy pass's texture, then draws the late passes after it, each into its own texture, for the pass
-	// to composite the last one when it goes on. As ruin-wgpu's backdrop.rs does.
+	// to composite the last one when it goes on. As `ruin::gpu`'s backdrop.rs does.
 	auto DrawBackdrop = [&](uint32 Index, FRDGTextureRef Source)
 	{
 		if (Index >= (uint32)Backdrops.Num())

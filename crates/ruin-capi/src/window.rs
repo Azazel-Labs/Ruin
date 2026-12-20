@@ -224,7 +224,7 @@ pub extern "C" fn ruin_key_name_win32(vk: u32) -> RuinStr {
 /// `source` is null or writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ruin_screen_density_for_window(window: *mut c_void, source: *mut u32) -> f32 {
-    let screen = guard(None, || Ok(ruin_screen::of_native_window(window)));
+    let screen = guard(None, || Ok(ruin::screen::of_native_window(window)));
     let (density, from) = match screen {
         Some(s) => (s.css_px_per_inch, RUIN_DENSITY_MEASURED),
         None => (0.0, RUIN_DENSITY_UNKNOWN),

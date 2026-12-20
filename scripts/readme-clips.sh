@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-cargo build --release -p ruin-cli
+cargo build --release -p ruin --features cli,inspector
 ruin=target/release/ruin
 command -v ffmpeg >/dev/null || echo "warning: no ffmpeg on the path; the built-in encoder's clips are several times larger" >&2
 

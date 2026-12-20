@@ -89,7 +89,7 @@ outside their supported range. Markers add one U+0020 space, including after fal
 including the negative sign in that bound. Empty symbols do not allocate repeated empty copies. The standard
 permits this bound (its minimum is 60); browsers can choose a different limit.
 
-The [Chrome oracle](../crates/ruin-document/src/tests/data/symbols-browser.md) checks 200 generated strings.
+The [Chrome oracle](../crates/ruin/src/document/tests/data/symbols-browser.md) checks 200 generated strings.
 Live changes match independently rebuilt serial/worker documents; C markup and CPU/GPU rendering use the
 same formatter. Native list integration still needs a reproducible Glyphux dependency before release.
 
@@ -119,7 +119,7 @@ while retaining their name in the computed style. Authors may redefine the suppo
 except the protected decimal and bullet names. Aliases such as `lower-alpha` and `lower-latin` can be
 redefined separately. Predefined aliases and fallback references participate in the same definition
 graph; replacing a referenced style updates its dependents. Chrome keeps some built-in references pinned
-to their original definitions; the [override capture](../crates/ruin-document/src/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. Newer draft names and the broader ready-made
+to their original definitions; the [override capture](../crates/ruin/src/document/tests/data/predefined-override-browser.tsv) records that difference. Unregistered names use the standard decimal fallback. Newer draft names and the broader ready-made
 style collection remain separate work.
 
 Definitions follow origin, layer and source order, including active media/supports groups and style/link
@@ -131,7 +131,7 @@ cycles extend decimal independently. Fallback walks also avoid recursion and use
 cannot represent the value. Their bounds are computed per reachable component, so unrelated styles do not
 increase the cost of a failed lookup. Marker punctuation remains that of the originally requested style.
 
-[Browser captures](../crates/ruin-document/src/tests/data/named-counters-browser.md) cover 590 strings:
+[Browser captures](../crates/ruin/src/document/tests/data/named-counters-browser.md) cover 590 strings:
 586 match Chrome 158, and four record its different handling of extreme empty-symbol repetitions. Ruin
 emits empty output in constant work; Chrome uses decimal at those extreme values even though the output
 would fit Ruin's code-point bound. Live origin/layer/media and rule changes match fresh documents.
@@ -142,4 +142,4 @@ content animation also remain unimplemented. Native `list-item` counters,
 `::marker`, list-style properties and HTML numbering are implemented locally; see [lists](lists.md).
 Generated text does not provide platform screen-reader support, which also remains open.
 
-See [the example](../examples/counters.html) and [browser oracle notes](../crates/ruin-document/src/tests/data/counters-browser.md).
+See [the example](../examples/counters.html) and [browser oracle notes](../crates/ruin/src/document/tests/data/counters-browser.md).

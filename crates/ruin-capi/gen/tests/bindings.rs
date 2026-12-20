@@ -3,20 +3,20 @@
 #[test]
 fn shared_math_validates_with_portable_and_godot_bindings() {
     let paint = concat!(
-        include_str!("../../../ruin-render/src/paint.wgsl"),
-        include_str!("../../../ruin-render/src/paths.wgsl")
+        include_str!("../../../ruin/src/render/paint.wgsl"),
+        include_str!("../../../ruin/src/render/paths.wgsl")
     );
-    let effects = include_str!("../../../ruin-fx/src/fx.wgsl");
+    let effects = include_str!("../../../ruin/src/fx/fx.wgsl");
     for (name, math, bindings) in [
         (
             "wgpu paint",
             paint,
-            include_str!("../../../ruin-render/src/paint_wgpu.wgsl"),
+            include_str!("../../../ruin/src/render/paint_wgpu.wgsl"),
         ),
         (
             "wgpu effects",
             effects,
-            include_str!("../../../ruin-fx/src/fx_wgpu.wgsl"),
+            include_str!("../../../ruin/src/fx/fx_wgpu.wgsl"),
         ),
         (
             "Godot paint",

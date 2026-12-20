@@ -1754,19 +1754,33 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruin-bind"
+name = "ruin"
 version = "0.184.0"
 dependencies = [
- "ruin-document",
+ "arboard",
+ "brotli-decompressor",
+ "bytemuck",
+ "gif",
+ "glyphux-gpu",
+ "image-webp",
+ "png",
+ "rayon",
+ "ruin-macros",
+ "smallvec",
+ "softbuffer",
+ "ureq",
+ "wgpu",
+ "windows-sys 0.52.0",
+ "winit",
+ "zune-jpeg",
 ]
 
 [[package]]
 name = "ruin-capi"
 version = "0.184.0"
 dependencies = [
+ "ruin",
  "ruin-capi-gen",
- "ruin-screen",
- "ruin-ui",
 ]
 
 [[package]]
@@ -1780,260 +1794,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruin-cli"
-version = "0.184.0"
-dependencies = [
- "image-webp",
- "png",
- "ruin-ui",
-]
-
-[[package]]
-name = "ruin-components"
-version = "0.184.0"
-dependencies = [
- "ruin-document",
- "ureq",
-]
-
-[[package]]
 name = "ruin-conform"
 version = "0.184.0"
 dependencies = [
  "png",
- "ruin-ui",
+ "ruin",
 ]
 
 [[package]]
-name = "ruin-document"
+name = "ruin-macros"
 version = "0.184.0"
 dependencies = [
- "ruin-dom",
- "ruin-fx",
- "ruin-hash",
- "ruin-jobs",
- "ruin-layout",
- "ruin-paint",
- "ruin-style",
- "ruin-text",
-]
-
-[[package]]
-name = "ruin-dom"
-version = "0.184.0"
-dependencies = [
- "ruin-hash",
-]
-
-[[package]]
-name = "ruin-flow"
-version = "0.184.0"
-dependencies = [
- "smallvec",
-]
-
-[[package]]
-name = "ruin-fx"
-version = "0.184.0"
-dependencies = [
- "bytemuck",
- "png",
- "ruin-document",
- "ruin-layout",
- "ruin-style",
- "ruin-wgpu",
- "wgpu",
-]
-
-[[package]]
-name = "ruin-hash"
-version = "0.184.0"
-
-[[package]]
-name = "ruin-host"
-version = "0.184.0"
-dependencies = [
- "arboard",
- "ruin-document",
- "ruin-fx",
- "ruin-paint",
- "ruin-reflector",
- "ruin-render",
- "ruin-screen",
- "ruin-style",
- "ruin-wgpu",
- "softbuffer",
- "winit",
-]
-
-[[package]]
-name = "ruin-im"
-version = "0.184.0"
-dependencies = [
- "png",
- "ruin-components",
- "ruin-document",
- "ruin-hash",
-]
-
-[[package]]
-name = "ruin-image"
-version = "0.184.0"
-dependencies = [
- "gif",
- "image-webp",
- "png",
- "zune-jpeg",
-]
-
-[[package]]
-name = "ruin-jobs"
-version = "0.184.0"
-dependencies = [
- "rayon",
- "smallvec",
-]
-
-[[package]]
-name = "ruin-layout"
-version = "0.184.0"
-dependencies = [
- "ruin-dom",
- "ruin-flow",
- "ruin-jobs",
- "ruin-style",
- "ruin-text",
-]
-
-[[package]]
-name = "ruin-paint"
-version = "0.184.0"
-dependencies = [
- "ruin-dom",
- "ruin-fx",
- "ruin-hash",
- "ruin-image",
- "ruin-jobs",
- "ruin-layout",
- "ruin-style",
- "ruin-text",
-]
-
-[[package]]
-name = "ruin-reflector"
-version = "0.184.0"
-dependencies = [
- "ruin-document",
- "ruin-render",
- "ruin-style",
- "ruin-widgets",
-]
-
-[[package]]
-name = "ruin-render"
-version = "0.184.0"
-dependencies = [
- "bytemuck",
- "ruin-document",
- "ruin-fx",
- "ruin-hash",
- "ruin-paint",
- "ruin-style",
- "ruin-text",
-]
-
-[[package]]
-name = "ruin-screen"
-version = "0.184.0"
-dependencies = [
- "ruin-document",
- "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "ruin-style"
-version = "0.184.0"
-dependencies = [
- "ruin-dom",
- "ruin-hash",
-]
-
-[[package]]
-name = "ruin-text"
-version = "0.184.0"
-dependencies = [
- "brotli-decompressor",
- "glyphux-gpu",
- "ruin-hash",
-]
-
-[[package]]
-name = "ruin-ui"
-version = "0.184.0"
-dependencies = [
- "ruin-bind",
- "ruin-components",
- "ruin-document",
- "ruin-dom",
- "ruin-fx",
- "ruin-host",
- "ruin-im",
- "ruin-jobs",
- "ruin-layout",
- "ruin-paint",
- "ruin-reflector",
- "ruin-render",
- "ruin-style",
- "ruin-text",
- "ruin-wgpu",
- "ruin-widgets",
- "ruin-widgets-macros",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
 name = "ruin-web"
 version = "0.184.0"
 dependencies = [
- "ruin-ui",
+ "ruin",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
-]
-
-[[package]]
-name = "ruin-wgpu"
-version = "0.184.0"
-dependencies = [
- "bytemuck",
- "png",
- "ruin-document",
- "ruin-fx",
- "ruin-im",
- "ruin-paint",
- "ruin-render",
- "ruin-text",
- "wgpu",
-]
-
-[[package]]
-name = "ruin-widgets"
-version = "0.184.0"
-dependencies = [
- "ruin-bind",
- "ruin-components",
- "ruin-document",
- "ruin-widgets-macros",
-]
-
-[[package]]
-name = "ruin-widgets-macros"
-version = "0.184.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "ruin-dom",
- "ruin-style",
- "syn 2.0.119",
 ]
 
 [[package]]

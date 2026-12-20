@@ -1,4 +1,4 @@
-// Ruin's paint shader, its math: written by ruin-capi-gen from crates/ruin-render/src/paint.wgsl
+// Ruin's paint shader, its math: written by ruin-capi-gen from crates/ruin/src/render/paint.wgsl
 // with naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
 //
 // It's the math the wgpu renderer runs, so the two can't drift. It compiles as HLSL 2018 and 2021 (dxc) and as

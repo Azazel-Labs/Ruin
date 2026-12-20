@@ -11,7 +11,7 @@ comes from elsewhere, under its own terms.
 - **Source:** <https://lottie.github.io/lottie-spec/1.0.1/lottie.schema.json>, from
   <https://github.com/lottie/lottie-spec> at tag 1.0.1.
 - **License:** [Community Specification License 1.0](https://github.com/CommunitySpecification/1.0). Ruin
-  implements the specification in its Lottie parser (`crates/ruin-paint/src/lottie/spec.rs`) and accepts the
+  implements the specification in its Lottie parser (`crates/ruin/src/paint/lottie/spec.rs`) and accepts the
   license's terms, its patent terms included, for that implementation.
 - **Use:** a test walks the schema and checks every object type and property it defines against what the parser
   reads. Details are in [conform/lottie/spec/NOTICE](conform/lottie/spec/NOTICE).

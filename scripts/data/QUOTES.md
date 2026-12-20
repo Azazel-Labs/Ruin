@@ -11,7 +11,7 @@ For each `main/*/delimiters.json` in the archive, the lowercase locale key maps 
 `quotationStart`, `quotationEnd`, `alternateQuotationStart`, `alternateQuotationEnd`, in that order.
 The snapshot has 766 locales and 26 unique systems. It is UTF-8 JSON with sorted keys, two-space
 indentation, unescaped Unicode and a trailing newline. The package's original Unicode License V3 is
-preserved in [UNICODE-LICENSE.txt](../../crates/ruin-style/src/quotes/UNICODE-LICENSE.txt) and covers the snapshot and generated tables.
+preserved in [UNICODE-LICENSE.txt](../../crates/ruin/src/style/quotes/UNICODE-LICENSE.txt) and covers the snapshot and generated tables.
 
 Run `python scripts/update-quotes.py` to regenerate the compact Rust tables offline, or append `--check`
 to validate the pinned checksum and generated output. CI runs the check. To update CLDR, select a release,

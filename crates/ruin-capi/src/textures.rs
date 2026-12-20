@@ -30,7 +30,7 @@ pub unsafe extern "C" fn ruin_document_set_image_texture(
             let src = string(src)?;
             // Validate dimensions and key before reading a potentially large reference.
             let mut image =
-                ruin::ruin_image::Image::external(width, height, texture).map_err(|e| Fail::range(e.to_string()))?;
+                ruin::image::Image::external(width, height, texture).map_err(|e| Fail::range(e.to_string()))?;
             if reference_len != 0 {
                 let expected = (width as usize)
                     .checked_mul(height as usize)
@@ -38,7 +38,7 @@ pub unsafe extern "C" fn ruin_document_set_image_texture(
                 if Some(reference_len) != expected {
                     return Err(Fail::range("reference must contain width * height * 4 bytes"));
                 }
-                image = ruin::ruin_image::Image::from_rgba8(width, height, slice(reference, reference_len)?.to_vec())
+                image = ruin::image::Image::from_rgba8(width, height, slice(reference, reference_len)?.to_vec())
                     .and_then(|i| i.with_texture(texture))
                     .map_err(|e| Fail::range(e.to_string()))?;
             }

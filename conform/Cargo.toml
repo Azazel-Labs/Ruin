@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-ruin-ui = { workspace = true, features = ["threads"] }
+ruin = { workspace = true, features = ["threads"] }
 # Reads and writes the Lottie suite's reference images.
 png.workspace = true
 

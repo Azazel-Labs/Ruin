@@ -385,7 +385,7 @@ it (within a tenth of a second).
 
 ## Development event history
 
-The optional `event-trace` feature on `ruin-ui` enables `Document::trace_events()` without pulling in widgets
+The optional `event-trace` feature on `ruin` enables `Document::trace_events()` without pulling in widgets
 or a window. The `reflector` feature enables it automatically. Keep the returned `EventTrace` alive to observe input outcomes and CSS animation
 notifications independently of the application log. It does not call `set_event_log`, consume `events()` or
 change another reader's `EventCursor`. Its input history survives `update`; animation and transition events are captured during
@@ -478,12 +478,12 @@ assert_eq!(outliner.focused(User::FIRST), None); // taken at once
 
 ## Where to look
 
-- `crates/ruin-host/src/lib.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME, files dragged
+- `crates/ruin/src/window/mod.rs` maps winit's events (mouse, touch, touchpad gestures, keys, its IME, files dragged
   over the window) and keeps
   the system's input method at the caret.
-- `crates/ruin-cli/src/playground.html` maps a browser's: Pointer Events, the wheel and pinches, keys, a hidden
+- `crates/ruin/src/bin/ruin/playground.html` maps a browser's: Pointer Events, the wheel and pinches, keys, a hidden
   text box over the field being typed into (for the input method and a phone's keyboard), the clipboard's
   events, the drag and drop events, and `navigator.getGamepads()`.
-- `crates/ruin-document/src/input/adjust.rs` is touch adjustment.
-- `crates/ruin-document/src/drag.rs` is drag and drop, and `examples/drag.html` shows it.
-- `crates/ruin-document/src/input/tests.rs` drives every kind of input against a page.
+- `crates/ruin/src/document/input/adjust.rs` is touch adjustment.
+- `crates/ruin/src/document/drag.rs` is drag and drop, and `examples/drag.html` shows it.
+- `crates/ruin/src/document/input/tests.rs` drives every kind of input against a page.

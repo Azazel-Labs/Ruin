@@ -59,7 +59,7 @@
 //! - `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)` and `ruin_cold(i)`: record `i` of [`RUIN_BUFFER_CLIPS`],
 //!   [`RUIN_BUFFER_STOPS`], [`RUIN_BUFFER_XFORMS`] and [`RUIN_BUFFER_COLDS`] ([`RuinClip`], [`RuinStop`],
 //!   [`RuinXform`], [`RuinCold`]; the transition records that follow the colds are read as colds);
-//! - `ruin_atlas(p)`: texel `p`'s red in the atlas; `ruin_image(p, source)`: texel `p` of the image atlas (a 1 by 1
+//! - `ruin_atlas(p)`: texel `p`'s red in the atlas; `ruin::image(p, source)`: texel `p` of the image atlas (a 1 by 1
 //!   texture before there's one). Uniform backends ignore `source`. A backend using
 //!   `ruin_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`
 //!   after `ruin_vertex`; IMAGE instances select their external source or the atlas,

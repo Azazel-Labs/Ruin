@@ -187,7 +187,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 
 ## Put it in your engine
 
-- **Rust:** one crate, `ruin-ui`, with a window, the GPU renderer and each front end behind a feature. Without
+- **Rust:** one crate, `ruin`, with a window, the GPU renderer and each front end behind a feature. Without
   them it compiles no GPU or windowing code at all.
 - **Your own renderer:** read Ruin's display list or each frame's delta, and draw it your way.
 - **C and C++:** link one library, call it once a frame, and draw what it hands back with one shader, as you
@@ -244,6 +244,6 @@ it. It's rebuilt from `main` on every push, next to the layout conformance resul
 ## License
 
 [MIT-0](LICENSE): use it for anything, no attribution required. The built-in Inter font is under the SIL Open
-Font License ([`crates/ruin-text/fonts/Inter-OFL.txt`](crates/ruin-text/fonts/Inter-OFL.txt)). The
+Font License ([`crates/ruin/fonts/Inter-OFL.txt`](crates/ruin/fonts/Inter-OFL.txt)). The
 conformance pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
 their Ahem font is in the public domain ([`conform/fonts/COPYING`](conform/fonts/COPYING)).

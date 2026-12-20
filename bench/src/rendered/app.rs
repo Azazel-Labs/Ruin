@@ -364,7 +364,7 @@ impl EguiApp {
         let mut fonts = egui::FontDefinitions::empty();
         fonts.font_data.insert(
             "Inter".into(),
-            egui::FontData::from_static(include_bytes!("../../../crates/ruin-text/fonts/InterVariable.ttf")).into(),
+            egui::FontData::from_static(include_bytes!("../../../crates/ruin/fonts/InterVariable.ttf")).into(),
         );
         fonts
             .families

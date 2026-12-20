@@ -19,7 +19,7 @@ inspector = ["ruin/reflector"]
 
 [dependencies]
 # Ruin as one library, as a user takes it: the document, the CPU renderer and the render core, no GPU API.
-ruin = { package = "ruin-ui", path = "../../crates/ruin-ui" }
+ruin = { path = "../../crates/ruin" }
 # godot-rust, built against Godot 4.4's API: the first with RenderingDevice's draw flags, and it runs on any later 4.x.
 godot = { version = "0.5.6", features = ["api-4-4"] }
 # Ruin's paint shader, translated from WGSL to SPIR-V for RenderingDevice: the naga Ruin's own crates use.

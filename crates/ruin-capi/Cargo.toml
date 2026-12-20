@@ -14,16 +14,14 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [features]
 default = []
 # Development-only overlay and Ctrl+Shift+W routing; omit from shipping builds.
-inspector = ["ruin-ui/reflector"]
+inspector = ["ruin/reflector"]
 # Experimental: the browser (ruin_browser_*), which shows web pages written for browsers. Its functions may change
 # in any release; ruin.h declares them when RUIN_FEATURE_BROWSER is defined.
-browser = ["ruin-ui/browser"]
+browser = ["ruin/browser"]
 
 [dependencies]
 # Threads on, as a Rust user of Ruin gets them: big batches of work split across rayon's pool.
-ruin-ui = { workspace = true, features = ["threads", "im", "bind"] }
-# The density of the screen a native window is on.
-ruin-screen.workspace = true
+ruin = { workspace = true, features = ["threads", "im", "bind", "screen"] }
 
 [dev-dependencies]
 # The header generator, so a test fails when include/ruin.h is stale.

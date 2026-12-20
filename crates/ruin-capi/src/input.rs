@@ -244,7 +244,7 @@ pub unsafe extern "C" fn ruin_document_wheel(doc: *mut RuinDocument, dx: f32, dy
     unsafe { with(doc, FAILED, |d| Ok(d.send(Input::Wheel { dx, dy }))) }
 }
 
-/// CSS pixels a wheel's line scrolls, as [`ruin_document_wheel_lines`] takes them: what ruin-host's window and
+/// CSS pixels a wheel's line scrolls, as [`ruin_document_wheel_lines`] takes them: what `ruin::window`'s window and
 /// browsers scroll for a notch of a mouse wheel.
 pub const RUIN_WHEEL_LINE: f32 = 40.0;
 const _: () = assert!(RUIN_WHEEL_LINE == ruin::WHEEL_LINE);

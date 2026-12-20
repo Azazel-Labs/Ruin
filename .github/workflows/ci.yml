@@ -58,8 +58,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Build the viewer without its development inspector
         run: |
-          cargo check -p ruin-cli --no-default-features --locked
-          cargo tree -p ruin-cli --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-cli-shipping.txt"
+          cargo check -p ruin --features cli --locked
+          cargo tree -p ruin --features cli --edges normal,features --locked > "$RUNNER_TEMP/ruin-cli-shipping.txt"
           if grep -E 'ruin-reflector v|ruin-document feature "(event-trace|inspect)"|ruin-style feature "inspect"' "$RUNNER_TEMP/ruin-cli-shipping.txt"; then
             echo 'Shipping viewer unexpectedly includes the inspector or event tracing'
             exit 1
@@ -135,7 +135,7 @@ jobs:
       - name: Draw the cases with ThorVG
         run: |
           "$RUNNER_TEMP/thorvg-lottie/ruin-thorvg-lottie" conform/lottie "$RUNNER_TEMP/thorvg-drawn" \
-            --font Inter=crates/ruin-text/fonts/InterVariable.ttf
+            --font Inter=crates/ruin/fonts/InterVariable.ttf
       - run: >-
           cargo run --release --locked -p ruin-conform -- --lottie --references "$RUNNER_TEMP/thorvg-drawn"
           --report "$RUNNER_TEMP/lottie" --summary "$GITHUB_STEP_SUMMARY"
@@ -144,7 +144,7 @@ jobs:
         with:
           name: lottie-report
           path: ${{ runner.temp }}/lottie
-  # The smoke test (ruin-wgpu's tests/smoke.rs): one dense page with a tile for each feature, hovered, clicked,
+  # The smoke test (ruin::gpu's tests/smoke.rs): one dense page with a tile for each feature, hovered, clicked,
   # typed into and scrolled, checked tile by tile and drawn on the CPU and the GPU (lavapipe), which must match; an
   # immediate-mode UI built and clicked the same way; and every example page opened without a diagnostic. A few
   # minutes rather than the whole suite's twenty: that runs nightly (nightly.yml) on Linux and Windows.

@@ -1,0 +1,281 @@
+//! `ui!`'s components of the app's own, `on:` handlers and `style:` declarations.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use crate::document::{User, Viewport};
+
+use super::*;
+
+fn mounted() -> (Document, Ui) {
+    let mut doc = Document::from_html("macro.html", r#"<body><div id="ui"></div></body>"#);
+    let root = doc.element_by_id("ui").unwrap();
+    let ui = Ui::mount(&mut doc, root).unwrap();
+    (doc, ui)
+}
+
+fn text(doc: &Document, node: NodeId) -> String {
+    doc.tree()
+        .descendants(node)
+        .filter_map(|n| doc.tree().node(n).text())
+        .collect()
+}
+
+fn attr(doc: &Document, node: NodeId, name: &str) -> Option<String> {
+    let e = doc.tree().element(node)?;
+    Some(e.attr(doc.atoms().get(name)?)?.value.to_string())
+}
+
+/// A card of the app's own: a function given the UI, the page, the parent and its arguments, that returns what
+/// its children go into.
+fn card(ui: &mut Ui, doc: &mut Document, parent: NodeId, title: &str, gold: Var<u32>) -> NodeId {
+    let title = title.to_owned();
+    ui! { ui, doc, parent; [gold, title]
+        card @ div.card {
+            h2 { text("{}", title) }
+            span.gold { text("{} gold", gold.get()) }
+        }
+    }
+    card
+}
+
+mod parts {
+    use super::*;
+
+    /// A component called by its path.
+    pub fn badge(ui: &mut Ui, doc: &mut Document, parent: NodeId) -> NodeId {
+        ui.element(doc, parent, "<b class=\"badge\"></b>")
+    }
+}
+
+#[test]
+fn components_of_the_apps_own_take_arguments_children_and_handlers() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let gold = ui.var(5u32);
+    let opened = Rc::new(Cell::new(0));
+    ui! { &mut ui, &mut doc, root; [gold, opened] use [card]
+        c @ card("Quests", gold) {
+            parts::badge()
+            "inside"
+        } => opened.set(opened.get() + 1)
+        card("Again", gold)
+    }
+    ui.update(&mut doc);
+    let cards: Vec<NodeId> = doc.tree().children(root).collect();
+    assert_eq!(cards.len(), 2);
+    assert_eq!(cards[0], c);
+    let kids: Vec<String> = doc.tree().children(c).map(|n| doc.selector(n)).collect();
+    assert_eq!(kids, ["h2", "span.gold", "b.badge", "#text"]);
+    assert_eq!(text(&doc, c), "Quests5 goldinside");
+    gold.set(7);
+    ui.flush(&mut doc);
+    assert_eq!(text(&doc, cards[1]), "Again7 gold");
+    let activated = Event {
+        user: User::FIRST,
+        node: c,
+        kind: EventKind::Activated,
+    };
+    ui.dispatch(&mut doc, &activated);
+    assert_eq!(opened.get(), 1);
+}
+
+#[test]
+fn on_handlers_take_their_events_and_the_pointer_coming_and_going() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let presses = ui.var(0u32);
+    let keys = Rc::new(Cell::new(0));
+    let over = ui.var(false);
+    ui! { &mut ui, &mut doc, root; [presses, keys, over]
+        pad @ div.pad(
+            on:press = presses.update(|p| *p += 1),
+            on:key = |_doc, e| if matches!(e.kind, EventKind::Key { .. }) { keys.set(keys.get() + 1) },
+            on:hover = |_doc, on| over.set(on),
+        ) {
+            span { "in" }
+        }
+    }
+    ui.update(&mut doc);
+    let inner = doc.tree().children(pad).next().unwrap();
+    let at = |node, kind| Event {
+        user: User::FIRST,
+        node,
+        kind,
+    };
+    // Events from inside come up to the handler; others go by it.
+    assert!(ui.dispatch(&mut doc, &at(inner, EventKind::Press { x: 1.0, y: 1.0 })));
+    assert!(!ui.dispatch(&mut doc, &at(pad, EventKind::Release)));
+    assert_eq!(presses.get(), 1);
+    let key = EventKind::Key {
+        key: crate::document::Key::Down,
+        shift: false,
+    };
+    assert!(ui.dispatch(&mut doc, &at(pad, key)));
+    assert_eq!(keys.get(), 1);
+    // Hover follows `:hover`, at the update after it changed.
+    doc.set_hovered(User::FIRST, Some(inner));
+    ui.update(&mut doc);
+    assert!(over.get());
+    doc.set_hovered(User::FIRST, None);
+    ui.update(&mut doc);
+    assert!(!over.get());
+}
+
+#[test]
+fn style_declarations_are_written_or_follow_their_values() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let width = ui.var(40.0f32);
+    ui! { &mut ui, &mut doc, root; [width]
+        fixed @ div(style = "color: red", style:margin = "0 auto", style:--accent = "#3fcf8e")
+        bar @ div.bar(style:display = "block", style:width = percent(width.get()), style:rotate = deg(15.0))
+    }
+    ui.update(&mut doc);
+    assert_eq!(
+        attr(&doc, fixed, "style").as_deref(),
+        Some("color: red; margin: 0 auto; --accent: #3fcf8e;")
+    );
+    assert_eq!(
+        attr(&doc, bar, "style").as_deref(),
+        Some("display: block; width: 40%; rotate: 15deg; ")
+    );
+    width.set(62.5);
+    ui.flush(&mut doc);
+    assert_eq!(
+        attr(&doc, bar, "style").as_deref(),
+        Some("display: block; width: 62.5%; rotate: 15deg; ")
+    );
+    doc.update(Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    });
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    assert_eq!(px(3.0).to_string(), "3px");
+}
+
+#[test]
+fn scenes_are_written_as_trees_whose_properties_mean_what_set_property_makes_them() {
+    use crate::document::view3d::scene::{Paint, Scene, Shape, Style, Transform};
+    use crate::document::view3d::{Color, Px, World};
+
+    let mut built = Scene::new();
+    let names = ["a", "b"];
+    let gold = Color::from_hex(0xf3c969);
+    scene! { &mut built;
+        root @ group.top(stroke = "none", pointer-events = "none", transform = Transform::translate([1.0, 0.0, 0.0])) {
+            for (i, name) in names.iter().enumerate() {
+                let x = i as f32;
+                sphere.moon([x, 0.0, 0.0], World(0.5), name = name, fill = gold, class:far = i > 0)
+            }
+            if names.is_empty() {
+                group
+            } else {
+                text([0.0; 3], "hi", Px(12.0), facing-camera = true, opacity = 0.5)
+            }
+        }
+        ring([0.0; 3], World(2.0), normal = [0.0, 1.0, 0.0], style = Style::new().stroke(gold), stroke-width = "2px", material = "orbit")
+    }
+    scene! { &mut built, root; disc([0.0; 3], Px(3.0), fill = "var(--accent, red)") }
+
+    let mut want = Scene::new();
+    let top = want.add(Shape::group());
+    want.set_class(top, "top", true);
+    want.set_transform(top, Transform::translate([1.0, 0.0, 0.0]));
+    want.set_property(top, "stroke", "none").unwrap();
+    want.set_property(top, "pointer-events", "none").unwrap();
+    for (i, name) in names.iter().enumerate() {
+        let moon = want
+            .add_to(top, Shape::sphere([i as f32, 0.0, 0.0], World(0.5)))
+            .unwrap();
+        want.set_name(moon, Some(name));
+        want.set_class(moon, "far", i > 0);
+        want.set_class(moon, "moon", true);
+        want.set_style(moon, Style::new().fill(gold));
+    }
+    let text = want
+        .add_to(top, Shape::text([0.0; 3], "hi", Px(12.0)).facing_camera())
+        .unwrap();
+    want.set_style(text, Style::new().opacity(0.5));
+    let ring = want.add(Shape::ring([0.0; 3], World(2.0)).normal([0.0, 1.0, 0.0]));
+    want.set_style(ring, Style::new().stroke(gold).stroke_width(Px(2.0)));
+    want.use_material(ring, Some("orbit"));
+    let disc = want.add_to(top, Shape::disc([0.0; 3], Px(3.0))).unwrap();
+    want.set_property(disc, "fill", "var(--accent, red)").unwrap();
+
+    assert_eq!(root, top);
+    let (a, b): (Vec<_>, Vec<_>) = (built.walk().collect(), want.walk().collect());
+    assert_eq!(a, b);
+    for n in a {
+        assert_eq!(built.shape(n), want.shape(n));
+        assert_eq!(built.transform(n), want.transform(n));
+        assert_eq!(built.name(n), want.name(n));
+        assert_eq!(built.classes(n), want.classes(n), "{n:?}");
+        assert_eq!(built.style(n), want.style(n));
+        assert_eq!(built.material_of(n), want.material_of(n));
+    }
+    assert!(matches!(built.style(disc).unwrap().fill, Some(Paint::Var { .. })));
+}
+
+#[test]
+fn scene_nodes_take_handlers_their_clicks_and_presses_bubble_up_their_groups() {
+    use crate::document::view3d::scene::NodeState;
+    use crate::document::view3d::{Camera, Color, World};
+    use crate::document::{Button, Input, Pointer, SceneEvent};
+
+    let mut doc = Document::from_html(
+        "scene.html",
+        r#"<body style="margin:0"><div id="v" style="width:200px;height:100px"></div><div id="ui"></div></body>"#,
+    );
+    let root = doc.element_by_id("ui").unwrap();
+    let view = doc.element_by_id("v").unwrap();
+    let mut ui = Ui::mount(&mut doc, root).unwrap();
+    doc.set_camera(view, Camera::look_at([0.0, 0.0, 10.0], [0.0; 3]));
+    let seen: Rc<RefCell<Vec<&str>>> = Rc::default();
+    let over = Rc::new(Cell::new(false));
+    let (s, s2, s3, o) = (seen.clone(), seen.clone(), seen.clone(), over.clone());
+    scene! { &mut ui, &mut doc, view;
+        arm @ group(hover:fill = "gold", on:hover = move |_, on| o.set(on)) {
+            ball @ sphere([0.0; 3], World(0.6), fill = "white", active:fill = Color::from_hex(0xff0000),
+                on:press = move |_, e| {
+                    assert!(matches!(e.kind, EventKind::Scene { event: SceneEvent::Press { .. }, .. }));
+                    s.borrow_mut().push("press");
+                })
+        } => s2.borrow_mut().push("arm clicked")
+        sphere([3.0, 0.0, 0.0], World(0.6), fill = "white") => |_doc| s3.borrow_mut().push("other clicked")
+    }
+    let vp = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    let frame = |doc: &mut Document, ui: &mut Ui| {
+        ui.update(doc);
+        doc.update(vp);
+    };
+    frame(&mut doc, &mut ui);
+    let at = Pointer::mouse(100.0, 50.0);
+    doc.input(User::FIRST, Input::PointerMove(at));
+    frame(&mut doc, &mut ui);
+    assert!(doc.scene3d(view).unwrap().is(arm, NodeState::Hover));
+    frame(&mut doc, &mut ui);
+    assert!(over.get(), "on:hover runs at the update after the pointer came");
+    let button = Button::Primary;
+    doc.input(User::FIRST, Input::PointerDown { pointer: at, button });
+    frame(&mut doc, &mut ui);
+    assert!(doc.scene3d(view).unwrap().is(ball, NodeState::Active));
+    doc.input(User::FIRST, Input::PointerUp { pointer: at, button });
+    frame(&mut doc, &mut ui);
+    assert_eq!(*seen.borrow(), ["press", "arm clicked"]);
+    doc.input(User::FIRST, Input::PointerMove(Pointer::mouse(190.0, 95.0)));
+    frame(&mut doc, &mut ui);
+    frame(&mut doc, &mut ui);
+    assert!(!over.get());
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    // A node taken out of the scene takes its handlers with it.
+    let before = ui.counts().1;
+    doc.scene3d_mut(view).unwrap().remove(arm);
+    frame(&mut doc, &mut ui);
+    assert_eq!(ui.counts().1, before - 2);
+}

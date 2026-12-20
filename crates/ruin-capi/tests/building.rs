@@ -246,11 +246,7 @@ fn fonts_typing_and_the_cursor() {
 <a href="x" id="link" style="position: absolute; left: 10px; top: 100px">link</a>
 </body>"#;
     let doc = page(html, 2.0);
-    let font = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../ruin-text/fonts/InterVariable.ttf"
-    ))
-    .expect("font");
+    let font = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../ruin/fonts/InterVariable.ttf")).expect("font");
     // SAFETY: `doc` is live until freed; strings are NUL-terminated or as long as their lengths say; `out` records
     // are writable.
     unsafe {

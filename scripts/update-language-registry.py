@@ -12,7 +12,7 @@ URL = "https://www.iana.org/assignments/language-subtag-registry/language-subtag
 DATE = "2026-11-30"
 SHA256 = "8e63b8727190f7cf5749eab38213958292d08d81da84efadf252ad2186aad113"
 SOURCE = Path(__file__).resolve().parent / "data/language-subtag-registry.txt"
-OUTPUT = Path(__file__).resolve().parents[1] / "crates/ruin-style/src/selector/language/registry.rs"
+OUTPUT = Path(__file__).resolve().parents[1] / "crates/ruin/src/style/selector/language/registry.rs"
 
 def generate(data):
     assert hashlib.sha256(data).hexdigest() == SHA256, "Registry checksum changed; review before updating the pin"

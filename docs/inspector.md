@@ -195,7 +195,7 @@ C hosts call `ruin_document_capture_next_frame` before an update and `ruin_docum
 
 ## Report API and shipping builds
 
-Enable `ruin-ui`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,
+Enable `ruin`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,
 GPU, widgets or event tracing. `reflector` enables it automatically. Use the live frame's viewport to compare
 its styles, or supply a viewport to inspect a page before its first update.
 

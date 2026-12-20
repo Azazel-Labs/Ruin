@@ -21,7 +21,7 @@ pub const MAX_OFF: f64 = 0.001;
 /// The render-target slots the selftest draws in; slot 0 is the page on screen.
 const FIRST_SLOT: i32 = 100;
 
-/// Text, gradients, borders, shadows, opacity, clips (from Ruin's crates/ruin-wgpu/tests/parity.rs).
+/// Text, gradients, borders, shadows, opacity, clips (from Ruin's crates/ruin/tests/gpu/parity.rs).
 const FEATURES: &str = r#"<html><head><style>
 body { margin: 0; padding: 16px; background: #f4f1ea; font-family: inter; display: grid;
        grid-template-columns: repeat(4, 1fr); gap: 14px; }
@@ -71,7 +71,7 @@ body { margin: 0; padding: 16px; background: #f4f1ea; font-family: inter; displa
 </body></html>"#;
 
 /// Filters: blurs, drop shadows and color matrices, under clips, transforms and opacity, nested (from Ruin's
-/// crates/ruin-wgpu/tests/filters.rs).
+/// crates/ruin/tests/gpu/filters.rs).
 const FILTERS: &str = r##"<html><head><style>
 body { margin: 0; padding: 12px; background: white; font-family: inter; font-size: 14px }
 .row { display: flex; gap: 16px; margin-bottom: 16px; flex-wrap: wrap }
@@ -107,7 +107,7 @@ body { margin: 0; padding: 12px; background: white; font-family: inter; font-siz
 </body></html>"##;
 
 /// Backdrop filters: blurs, a saturate, an invert and a drop-shadow over what's under them, turned, faded and
-/// clipped (from Ruin's crates/ruin-wgpu/tests/filters.rs).
+/// clipped (from Ruin's crates/ruin/tests/gpu/filters.rs).
 const BACKDROPS: &str = r##"<html><head><style>
 body { margin: 0; padding: 12px; font-family: inter; font-size: 14px;
        background: repeating-linear-gradient(45deg, #e33 0 10px, #fff 10px 20px, #39e 20px 30px) }

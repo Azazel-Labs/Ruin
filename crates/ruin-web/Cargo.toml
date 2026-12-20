@@ -13,7 +13,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ruin-ui = { workspace = true, features = ["wgpu", "im", "widgets", "reflector"] }
+ruin = { workspace = true, features = ["wgpu", "im", "widgets", "reflector"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

@@ -868,7 +868,7 @@ fn images_load_draw_and_reach_the_image_atlas() {
     let doc = page(html);
     let qoi = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../ruin-image/tests/fixtures/rgb.png"
+        "/../ruin/tests/image/fixtures/rgb.png"
     ))
     .unwrap();
     // A 2 by 1 image of the host's own: red, then blue.

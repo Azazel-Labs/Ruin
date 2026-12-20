@@ -32,7 +32,7 @@ impl ImguiApp {
         // SAFETY: the repository's complete, immutable Inter font is valid stb_truetype input.
         let font = unsafe {
             FontSource::ttf_data_with_size(
-                include_bytes!("../../../crates/ruin-text/fonts/InterVariable.ttf"),
+                include_bytes!("../../../crates/ruin/fonts/InterVariable.ttf"),
                 14.0,
             )
         };

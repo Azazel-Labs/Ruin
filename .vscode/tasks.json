@@ -9,7 +9,7 @@
       "detail": "Pick a sample and whether vsync caps it",
       "type": "process",
       "command": "cargo",
-      "args": ["run", "--release", "-q", "-p", "ruin-cli", "--", "view", "${input:sample}", "--fps", "${input:vsync}"],
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "${input:sample}", "--fps", "${input:vsync}"],
       "options": { "cwd": "${workspaceFolder:Ruin}" },
       "problemMatcher": ["$rustc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
@@ -19,7 +19,7 @@
       "detail": "The whole UI built from Rust every frame, like Dear ImGui; drag the windows by their titles",
       "type": "process",
       "command": "cargo",
-      "args": ["run", "--release", "-q", "-p", "ruin-cli", "--", "view", "im.rs", "--fps"],
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "im.rs", "--fps"],
       "options": { "cwd": "${workspaceFolder:Ruin}" },
       "problemMatcher": ["$rustc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
@@ -29,7 +29,7 @@
       "detail": "A quest board built once with the ui! macro, following Rust values from then on",
       "type": "process",
       "command": "cargo",
-      "args": ["run", "--release", "-q", "-p", "ruin-cli", "--", "view", "widgets.rs", "--fps"],
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "widgets.rs", "--fps"],
       "options": { "cwd": "${workspaceFolder:Ruin}" },
       "problemMatcher": ["$rustc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
@@ -39,7 +39,7 @@
       "detail": "A game menu in retained widgets and an immediate-mode debug overlay, side by side",
       "type": "process",
       "command": "cargo",
-      "args": ["run", "--release", "-q", "-p", "ruin-cli", "--", "view", "both.rs", "--fps"],
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "both.rs", "--fps"],
       "options": { "cwd": "${workspaceFolder:Ruin}" },
       "problemMatcher": ["$rustc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
@@ -49,7 +49,7 @@
       "detail": "Drag tasks between columns; drop files from Explorer on the image target",
       "type": "process",
       "command": "cargo",
-      "args": ["run", "--release", "-q", "-p", "ruin-cli", "--", "view", "examples/drag.html", "--fps"],
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "examples/drag.html", "--fps"],
       "options": { "cwd": "${workspaceFolder:Ruin}" },
       "problemMatcher": ["$rustc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
@@ -59,7 +59,7 @@
       "detail": "Thousands of animated tiles with vsync off: the frame rate Ruin can reach",
       "type": "process",
       "command": "cargo",
-      "args": ["run", "--release", "-q", "-p", "ruin-cli", "--", "view", "examples/stress.html", "--fps", "--no-vsync"],
+      "args": ["run", "--release", "-q", "-p", "ruin", "--features", "cli,inspector", "--", "view", "examples/stress.html", "--fps", "--no-vsync"],
       "options": { "cwd": "${workspaceFolder:Ruin}" },
       "problemMatcher": ["$rustc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }

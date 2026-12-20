@@ -3,7 +3,7 @@
 // WebGPU textures and buffers the page made and hasn't destroyed after each one. A browser frees a texture or
 // buffer that's only dropped when its garbage collector runs, which may be never while the page is busy, so
 // what Ruin lets go of without destroying stays on the GPU. The playground draws in a worker: it's watched there. Back on the first sample, the page should hold what
-// it held the first time; it fails when it holds more. A local check, not run on CI (ruin-wgpu's `released`
+// it held the first time; it fails when it holds more. A local check, not run on CI (`ruin::gpu`'s `released`
 // test checks the same sequence natively).
 //
 //   node scripts/web-gpu-memory.mjs                                  the HUD, radar, map, molecule, then the HUD
@@ -41,7 +41,7 @@ const site = path.join(out, "site");
 if (build) {
   const exe = process.platform === "win32" ? ".exe" : "";
   run("cargo", ["build", "--release", "-p", "ruin-web", "--target", "wasm32-unknown-unknown"]);
-  run("cargo", ["build", "--release", "-p", "ruin-cli"]);
+  run("cargo", ["build", "--release", "-p", "ruin", "--features", "cli,inspector"]);
   run(path.join(root, "target", "release", "ruin" + exe), ["playground", "--export", site]);
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", site,
     path.join(root, "target", "wasm32-unknown-unknown", "release", "ruin_web.wasm")]);
