@@ -327,6 +327,7 @@ impl Renderer {
             && self.bounds.len() == list.cmds.len();
         let r = &mut self.raster;
         r.time = list.time;
+        r.jobs = Some(self.jobs.clone());
         match self.kinds.any(kinds::PROJECTS) {
             true => r.plan(list),
             false => r.projection_plan.clear(),

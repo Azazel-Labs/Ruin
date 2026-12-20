@@ -292,6 +292,9 @@ pub(crate) struct Raster {
     pub(crate) page: Region,
     /// What the next clip opened covers whole, when it's known already ([`Clip::whole`]).
     pub(crate) whole: Option<Whole>,
+    /// The threads a renderer's whole-page work (a filter's blur) is shared across; the calling thread alone
+    /// when none (a band's raster, already on one of them).
+    pub(crate) jobs: Option<crate::jobs::Pool>,
 }
 
 /// Writes premultiplied pixels `src` into `dst`, straight RGBA8.

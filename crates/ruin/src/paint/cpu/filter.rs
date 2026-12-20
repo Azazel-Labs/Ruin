@@ -238,40 +238,72 @@ impl Raster {
             let k = (first - (at as i32 - r)) as usize;
             (first.max(0) as usize..end.max(first) as usize, k)
         };
-        for y in area.y0..area.y1 {
-            let row = &px[y * w..(y + 1) * w];
-            for x in area.x0..area.x1 {
-                let (from, k) = taps(x, l.x0, l.x1);
-                let mut acc = [0.0f32; 4];
-                for (wt, s) in weights.get(k..).unwrap_or_default().iter().zip(&row[from]) {
-                    for c in FIRST..4 {
-                        acc[c] += wt * s[c];
-                    }
-                }
-                across[y * w + x] = acc.map(|v| v / total);
-            }
+        if area.x0 >= area.x1 || area.y0 >= area.y1 {
+            self.spare.push(across);
+            return px;
         }
+        // Rows are blurred apart from one another, on the renderer's threads when there's enough to share: each
+        // row's sums are the same however they're split. A small blur (a badge's shadow) stays on this thread, as
+        // handing it out costs more than it saves.
+        let row = (area.x1 - area.x0) * weights.len();
+        let pool = self.jobs.clone().filter(|_| row * (area.y1 - area.y0) >= BLUR_SPLIT);
+        let jobs: &dyn crate::jobs::Jobs = match &pool {
+            Some(p) => &**p,
+            None => &crate::jobs::Serial,
+        };
+        let least = (BLUR_RUN / row).max(1);
+        let mut workers = vec![(); jobs.threads().max(1)];
+        let mut rows: Vec<&mut [[f32; 4]]> = across[area.y0 * w..area.y1 * w].chunks_mut(w).collect();
+        crate::jobs::split(jobs, &mut rows, &mut workers, least, |_, start, run| {
+            for (j, out) in run.iter_mut().enumerate() {
+                let y = area.y0 + start + j;
+                let row = &px[y * w..(y + 1) * w];
+                for x in area.x0..area.x1 {
+                    let (from, k) = taps(x, l.x0, l.x1);
+                    let mut acc = [0.0f32; 4];
+                    for (wt, s) in weights.get(k..).unwrap_or_default().iter().zip(&row[from]) {
+                        for c in FIRST..4 {
+                            acc[c] += wt * s[c];
+                        }
+                    }
+                    out[x] = acc.map(|v| v / total);
+                }
+            }
+        });
+        drop(rows);
         let mut down = px;
-        for y in area.y0..area.y1 {
-            let (from, k) = taps(y, l.y0, l.y1);
-            let out = &mut down[y * w + area.x0..y * w + area.x1];
-            out.fill([0.0; 4]);
-            for (wt, sy) in weights.get(k..).unwrap_or_default().iter().zip(from) {
-                let src = &across[sy * w + area.x0..sy * w + area.x1];
-                for (d, s) in out.iter_mut().zip(src) {
-                    for c in FIRST..4 {
-                        d[c] += wt * s[c];
+        let mut rows: Vec<&mut [[f32; 4]]> = down[area.y0 * w..area.y1 * w].chunks_mut(w).collect();
+        crate::jobs::split(jobs, &mut rows, &mut workers, least, |_, start, run| {
+            for (j, row) in run.iter_mut().enumerate() {
+                let (from, k) = taps(area.y0 + start + j, l.y0, l.y1);
+                let out = &mut row[area.x0..area.x1];
+                out.fill([0.0; 4]);
+                for (wt, sy) in weights.get(k..).unwrap_or_default().iter().zip(from) {
+                    let src = &across[sy * w + area.x0..sy * w + area.x1];
+                    for (d, s) in out.iter_mut().zip(src) {
+                        for c in FIRST..4 {
+                            d[c] += wt * s[c];
+                        }
                     }
                 }
+                for d in out {
+                    *d = d.map(|v| v / total);
+                }
             }
-            for d in out {
-                *d = d.map(|v| v / total);
-            }
-        }
+        });
+        drop(rows);
         self.spare.push(across);
         down
     }
 }
+
+/// How many taps' sums a blur's pass takes, at the least, to be shared across threads: a card's shadow (heroes'
+/// at 1x, from 11 million) or a page's backdrop, not a small badge's (decoration's, all under 7 million), which
+/// waking the threads costs more than it saves.
+const BLUR_SPLIT: usize = 1 << 23;
+
+/// About how many taps' sums a thread is given of a shared blur's pass, at the least.
+const BLUR_RUN: usize = 1 << 20;
 
 /// `src`'s pixels inside `l` copied into `dst`.
 fn copy_region(mut dst: Vec<[f32; 4]>, src: &[[f32; 4]], w: usize, l: Region) -> Vec<[f32; 4]> {

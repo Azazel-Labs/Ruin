@@ -114,6 +114,36 @@ fn redrawing_inside_a_filter_matches_a_fresh_drawing() {
     }
 }
 
+/// Blurs of filters, drop shadows and a backdrop draw the same on four threads as on one: kept on one at 1x, big
+/// enough to share across them at 2x and 3x.
+#[test]
+fn big_blurs_on_several_threads_draw_as_on_one() {
+    let css = format!(
+        "{BASE} html {{ background: #fff }} div {{ margin: 12px; width: 300px; height: 90px; background: #c42 }}
+        #b {{ filter: blur(9px) }} #s {{ filter: drop-shadow(5px 9px 7px #00f8) }}
+        #m {{ filter: grayscale(1) drop-shadow(0 0 11px #0a0) }}
+        #k {{ position: absolute; left: 40px; top: 30px; width: 260px; height: 200px; background: none;
+            backdrop-filter: blur(6px) }}"
+    );
+    let (list, _, mut engine) = draw_with_engine(
+        "<div id=\"b\"></div><div id=\"s\"></div><div id=\"m\"></div><div id=\"k\"></div>",
+        &css,
+        360.0,
+        420.0,
+    );
+    for scale in [1.0, 2.0, 3.0] {
+        let list = list.scaled(scale);
+        let mut threaded = cpu::Renderer::new();
+        threaded.set_jobs(crate::jobs::Pool::new(crate::jobs::Scoped(4)));
+        let mut serial = cpu::Renderer::new();
+        serial.set_jobs(crate::jobs::Pool::serial());
+        let a = threaded.render(&list, &mut engine, None).clone();
+        let b = serial.render(&list, &mut engine, None).clone();
+        assert!(a.pixels == b.pixels, "@{scale}x: four threads differ from one");
+        assert!(a.pixels == cpu::render(&list, &mut engine).pixels, "@{scale}x");
+    }
+}
+
 /// Half black, half white, under a box at 10..50 by 10..50 that filters what's under it.
 fn backdrop(filter: &str, extra: &str) -> (DisplayList, cpu::Image) {
     let css = format!(
