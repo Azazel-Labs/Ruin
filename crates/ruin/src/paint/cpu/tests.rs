@@ -625,8 +625,9 @@ fn bare_pixels_are_where_a_box_shows_that_nothing_draws_over() {
     assert!(boxes > 300, "{boxes} runs of boxes but the first");
 }
 
-/// A shadow's samples along its box's straight sides share one crossing, and that comes to what crossing each
-/// of them would: around boxes square and long, sharp and round, blurred little and much.
+/// A shadow's samples along its box's straight sides share one crossing, and those whose blur reaches less than
+/// its box's height take fixed weights; that comes to what crossing and weighing each sample would: around boxes
+/// square and long, sharp and round, blurred little and much.
 #[test]
 fn shadow_samples_along_straight_sides_share_their_crossing() {
     use super::coverage::{gaussian, rounded_box_shadow, rounded_box_shadow_x};
@@ -645,7 +646,7 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
         }
         value
     };
-    let mut shared = 0;
+    let (mut shared, mut fixed) = (0, 0);
     for (w, h) in [(40.0f32, 40.0f32), (300.0, 60.0), (24.0, 180.0), (3.0, 3.0)] {
         for corner in [0.0f32, 4.0, 12.0, 90.0] {
             let corner = corner.min(w.min(h) / 2.0);
@@ -662,6 +663,7 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
                             "{w}x{h} r{corner} s{sigma} at ({x}, {y}): {got} != {want}"
                         );
                         shared += usize::from(y.min(h - y) > corner + 3.0 * sigma);
+                        fixed += usize::from(y.min(h - y) > 3.0 * sigma);
                         x += 1.37;
                     }
                     y += 1.13;
@@ -670,4 +672,5 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
         }
     }
     assert!(shared > 1000, "{shared} points beside a box");
+    assert!(fixed > shared, "{fixed} points with fixed weights");
 }

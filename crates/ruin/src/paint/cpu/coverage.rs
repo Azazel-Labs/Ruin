@@ -391,6 +391,11 @@ pub(crate) fn erf(x: f32) -> f32 {
     s - s / (t * t)
 }
 
+/// A Gaussian's weight over a step of 1.5 blurs around 0.75 and 2.25 blurs from its center ([`gaussian`] times
+/// the step): the inner and outer samples of a shadow whose blur reaches less than its box's height.
+pub(crate) const SHADOW_INNER_WEIGHT: f32 = 0.451_706_14;
+pub(crate) const SHADOW_OUTER_WEIGHT: f32 = 0.047_609_48;
+
 pub(crate) fn gaussian(x: f32, sigma: f32) -> f32 {
     const SQRT_2PI: f32 = 2.506_628_3;
     (-(x * x) / (2.0 * sigma * sigma)).exp() / (SQRT_2PI * sigma)
@@ -432,11 +437,22 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
     // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
     // for all of those, weighed together (paint.wgsl `shadow_value`). Beside the box it's all four.
     let flat = half[1] - corner;
+    // With the blur's whole reach inside the box's height, the samples sit at -2.25, -0.75, 0.75 and 2.25 blurs
+    // and weigh the same at any blur: no exp.
+    let whole = start == -3.0 * sigma && end == 3.0 * sigma;
     let mut y = start + step * 0.5;
     let mut value = 0.0;
     let mut straight = 0.0;
-    for _ in 0..4 {
-        let weight = gaussian(y, sigma) * step;
+    for i in 0..4 {
+        let weight = if whole {
+            if i == 0 || i == 3 {
+                SHADOW_OUTER_WEIGHT
+            } else {
+                SHADOW_INNER_WEIGHT
+            }
+        } else {
+            gaussian(y, sigma) * step
+        };
         if (p[1] - y).abs() <= flat {
             straight += weight;
         } else {

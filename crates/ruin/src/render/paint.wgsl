@@ -1448,6 +1448,11 @@ fn erf(x: f32) -> f32 {
     return s - s / (t * t);
 }
 
+// A Gaussian's weight over a step of 1.5 blurs around 0.75 and 2.25 blurs from its center: `gaussian` times the
+// step (cpu coverage.rs `SHADOW_INNER_WEIGHT`).
+const SHADOW_INNER_WEIGHT: f32 = 0.45170614;
+const SHADOW_OUTER_WEIGHT: f32 = 0.04760948;
+
 fn gaussian(x: f32, sigma: f32) -> f32 {
     return exp(-(x * x) / (2.0 * sigma * sigma)) / (2.5066283 * sigma);
 }
@@ -1476,11 +1481,17 @@ fn shadow_value(rect: vec4<f32>, radii: vec4<f32>, sigma: f32, x: u32, p: vec2<f
     // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
     // for all of those, weighed together (cpu coverage.rs `rounded_box_shadow`). Beside the box it's all four.
     let flat = half.y - corner;
+    // With the blur's whole reach inside the box's height, the samples sit at -2.25, -0.75, 0.75 and 2.25 blurs
+    // and weigh the same at any blur: no exp.
+    let whole = start == -3.0 * sigma && end == 3.0 * sigma;
     var y = start + step * 0.5;
     var value = 0.0;
     var straight = 0.0;
     for (var i = 0; i < 4; i++) {
-        let weight = gaussian(y, sigma) * step;
+        var weight = select(SHADOW_INNER_WEIGHT, SHADOW_OUTER_WEIGHT, i == 0 || i == 3);
+        if !whole {
+            weight = gaussian(y, sigma) * step;
+        }
         if abs(q.y - y) <= flat {
             straight += weight;
         } else {
