@@ -528,18 +528,37 @@ impl RenderCore {
         ranges: &[Range<usize>],
         engine: &mut dyn GlyphSource,
     ) -> Result<(), RenderFallback> {
-        // A changed image can change its texture binding even when its instance bytes stay identical.
-        // Other commands, including transforms around external images, retain their incremental path.
+        // The commands to visit, in one pass over those that changed: a mask clip that changed is rewritten in
+        // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
+        let mut visit = std::mem::take(&mut self.patch_visit);
+        visit.clear();
         for r in ranges {
+            let mut end = r.end;
             for i in r.clone() {
-                if matches!(list.cmds.get(i), Some(Cmd::Image { image, .. }) if image.texture_key().is_some()) {
-                    return Err(RenderFallback::ExternalImage);
+                match list.cmds.get(i) {
+                    // A changed image can change its texture binding even when its instance bytes stay
+                    // identical. Other commands, including transforms around external images, retain their
+                    // incremental path.
+                    Some(Cmd::Image { image, .. }) if image.texture_key().is_some() => {
+                        self.patch_visit = visit;
+                        return Err(RenderFallback::ExternalImage);
+                    }
+                    Some(Cmd::PushClipPath(_)) => {
+                        end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1));
+                    }
+                    _ => {}
                 }
                 if self.records.get(i).is_some_and(|r| r.external) {
+                    self.patch_visit = visit;
                     return Err(RenderFallback::ExternalImage);
                 }
             }
+            match visit.last_mut() {
+                Some(last) if last.end >= r.start => last.end = last.end.max(end),
+                _ => visit.push(r.start..end),
+            }
         }
+        self.patch_visit = visit;
         // A canvas color that comes or goes adds or takes away the first instance.
         if !self.same_projection_plan(list) {
             return Err(RenderFallback::ProjectionPlanChanged);
@@ -627,26 +646,12 @@ impl RenderCore {
         writes.clear();
         let mut recolors = std::mem::take(&mut self.patch_colors);
         recolors.clear();
-        // A mask clip that changed is rewritten in place, and everything inside it is built again, so what its
-        // new bounds show or hide is culled again.
-        let mut visit = std::mem::take(&mut self.patch_visit);
-        visit.clear();
+        // Found with the external images, above.
+        let visit = std::mem::take(&mut self.patch_visit);
         let mut clip_writes = std::mem::take(&mut self.patch_clips);
         clip_writes.clear();
         // The stops of clip programs written over their old ones.
         let mut stop_writes: Vec<Range<usize>> = Vec::new();
-        for r in ranges {
-            let mut end = r.end;
-            for i in r.clone() {
-                if let Some(Cmd::PushClipPath(_)) = list.cmds.get(i) {
-                    end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1));
-                }
-            }
-            match visit.last_mut() {
-                Some(last) if last.end >= r.start => last.end = last.end.max(end),
-                _ => visit.push(r.start..end),
-            }
-        }
         // The `PopClip` that closes the mask clip being patched.
         let mut closes = None;
         // The first transform record a changed transform altered, and the first that isn't relative: it and every
