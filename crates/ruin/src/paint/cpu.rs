@@ -31,7 +31,6 @@ pub use raster::*;
 #[cfg(test)]
 pub(crate) use scroll::shift;
 pub(crate) use span::Whole;
-#[cfg(test)]
 pub(crate) use span::interior;
 
 use crate::hash::FastMap;

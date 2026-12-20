@@ -1045,12 +1045,21 @@ impl Raster {
                 self.put_gaps((y, reg), &runs, (shape, None), &xf, c);
                 continue;
             }
+            // The pixels the shape covers whole (`inner`) and the clips do (`whole`) take 1 from each, as worked out.
+            let (inner, whole) = match (joins == [false; 4], self.reach.get()) {
+                (_, Some(_)) => ((0, 0), (0, 0)),
+                (true, None) => (interior(shape, &xf, y, reg), self.clip_interior(y, reg)),
+                (false, None) => ((0, 0), self.clip_interior(y, reg)),
+            };
             for x in runs.gaps(reg.x0, reg.x1) {
                 if xf.persp.is_some() {
                     let axes = xf.axes(x, y);
                     (footprint, gradient_width) = (tile_footprint(axes), gradient::footprint(paint, axes));
                 }
-                let mut cov = joined_coverage(shape, joins, &xf, x, y);
+                let mut cov = match inner.0 <= x && x < inner.1 {
+                    true => 1.0,
+                    false => joined_coverage(shape, joins, &xf, x, y),
+                };
                 if let Some(t) = spaced {
                     cov *= t.gap_coverage(r, local(&xf, x, y), footprint);
                 }
@@ -1067,7 +1076,10 @@ impl Raster {
                         |t| spaced_paint(paint, &t, r, p, footprint),
                     )
                 });
-                self.put(x, y, color, cov);
+                match whole.0 <= x && x < whole.1 {
+                    true => self.put_inside(x, y, color, cov),
+                    false => self.put(x, y, color, cov),
+                }
             }
         }
         self.row = row.into_memory();

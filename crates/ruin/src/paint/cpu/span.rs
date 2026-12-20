@@ -251,6 +251,16 @@ impl Raster {
         runs.clipped(self.clip_interior(y, reg))
     }
 
+    /// Blends `c` over pixel (`x`, `y`), covered `cov`, as [`Raster::put`] would where the clips cover it whole
+    /// ([`Raster::clip_interior`]) and nothing seen in perspective limits what's drawn.
+    pub(crate) fn put_inside(&mut self, x: usize, y: usize, c: [f32; 4], cov: f32) {
+        let cov = cov * self.alpha;
+        if cov > 0.0 {
+            let i = self.at(x, y);
+            blend(&mut self.layers.last_mut().expect("layer").px[i], c, cov);
+        }
+    }
+
     /// Blends `c` over pixels `a..b` of row `y`, each covered `cov`: as [`Raster::put`] would where the clips
     /// cover them whole.
     pub(crate) fn put_run(&mut self, y: usize, a: usize, b: usize, c: [f32; 4], cov: f32) {
