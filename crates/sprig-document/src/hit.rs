@@ -42,20 +42,27 @@ impl Document {
         /// The innermost inline element of text `t` whose glyph is at the point.
         fn inline_at(frame: &Frame, t: usize, x: f32, y: f32, painted: bool) -> Option<NodeId> {
             let t = &frame.layout.texts[t];
+            let p = &t.paragraph;
+            let inside = t.rect.contains(x, y);
+            let (x, y) = t.from_page(x - t.rect.x, y - t.rect.y);
+            let line = p.lines.iter().find(|l| y >= l.top && y < l.top + l.height);
+            // Beside every line and outside its box nothing of it is hit, which is so of most texts a pointer
+            // passes over: they're passed over without reading their spans.
+            if line.is_none() && !inside {
+                return None;
+            }
             let spans = &t.content.spans;
             if spans.is_empty() {
                 // An outside marker is a detached text leaf, without an inline span or a principal box.
                 // Its generated owner maps to the originating list item after the normal ancestor clips.
-                return (t.rect.contains(x, y)
+                return (inside
                     && frame
                         .styles
                         .get(t.owner)
                         .is_some_and(|s| s.marker.is_some() && takes(s, painted)))
                 .then_some(t.owner);
             }
-            let p = &t.paragraph;
-            let (x, y) = t.from_page(x - t.rect.x, y - t.rect.y);
-            let line = p.lines.iter().find(|l| y >= l.top && y < l.top + l.height)?;
+            let line = line?;
             let shift = t.shift(line);
             let g = p.glyphs[line.glyphs.clone()]
                 .iter()
@@ -92,8 +99,9 @@ impl Document {
                 if Some(b.node) == seek.skip || media.hides(b.node) {
                     continue;
                 }
+                let style = frame.styles.get(b.node);
                 // A box starting a 3D scene is hit as the scene is drawn: its planes' pieces, the nearest first.
-                if frame.styles.get(b.node).is_some_and(ComputedStyle::preserves_3d) {
+                if style.is_some_and(ComputedStyle::preserves_3d) {
                     match scene_at(tree, frame, media, i, x, y, seek) {
                         Some(n) => return Some(n),
                         None => continue,
@@ -101,7 +109,10 @@ impl Document {
                 }
                 // The point in the box's own coordinates.
                 let (mut x, mut y) = (x, y);
-                if let Some(p) = sprig_paint::placement_now(tree, &frame.styles, &frame.layout, viewport, media, b.node)
+                let moves = style.is_some_and(|s| sprig_paint::may_move(s, media, b.node));
+                if let Some(p) = moves
+                    .then(|| sprig_paint::placement_now(tree, &frame.styles, &frame.layout, viewport, media, b.node))
+                    .flatten()
                 {
                     // A transform that flattens it or turns it away, or a point past its horizon, leaves nothing
                     // to hit.
@@ -110,27 +121,27 @@ impl Document {
                     };
                     [x, y] = q;
                 }
-                if let Some(n) = within(tree, frame, media, i, x, y, seek, false) {
+                if let Some(n) = within(tree, frame, media, i, style, x, y, seek, false) {
                     return Some(n);
                 }
             }
             None
         }
-        /// What of box `i` is hit at (`x`, `y`), in its own coordinates: what it holds, then itself. A plane that
-        /// carries a 3D scene on (`planes`) holds planes the scene hits, and only its text here.
+        /// What of box `i`, styled `style`, is hit at (`x`, `y`), in its own coordinates: what it holds, then
+        /// itself. A plane that carries a 3D scene on (`planes`) holds planes the scene hits, and only its text here.
         #[allow(clippy::too_many_arguments)]
         fn within(
             tree: &Tree,
             frame: &Frame,
             media: &Media,
             i: usize,
+            style: Option<&ComputedStyle>,
             x: f32,
             y: f32,
             seek: Seek<'_>,
             planes: bool,
         ) -> Option<NodeId> {
             let b = &frame.layout.boxes[i];
-            let style = frame.styles.get(b.node);
             // What its overflow clips is hit only inside its padding box, and a scroll container's content
             // where it's scrolled to.
             let clips = style.is_some_and(ComputedStyle::clips);
@@ -196,7 +207,8 @@ impl Document {
                 let Some([x, y]) = scene.at(k, [x, y]) else {
                     continue;
                 };
-                if let Some(n) = within(tree, frame, media, plane.i as usize, x, y, seek, plane.extends) {
+                let style = frame.styles.get(node);
+                if let Some(n) = within(tree, frame, media, plane.i as usize, style, x, y, seek, plane.extends) {
                     return Some(n);
                 }
             }

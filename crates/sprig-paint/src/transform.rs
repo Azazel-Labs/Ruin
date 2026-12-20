@@ -272,6 +272,14 @@ impl Builder<'_> {
     }
 }
 
+/// Whether anything may move element `node`'s box, styled `style`, from where layout put it: a transform, a
+/// transition of one or the host's translate. Nothing moves most boxes, and [`placement_now`] has none for them;
+/// hit testing, which asks of every box it passes, asks this first, without looking the box up.
+#[inline]
+pub fn may_move(style: &ComputedStyle, media: &Media, node: NodeId) -> bool {
+    media.track(node, Animatable::Transform).is_some() || media.translated(node) || !style.transforms().is_empty()
+}
+
 /// How element `node`'s box is drawn at the media's time, in page coordinates ([`Placement`]), as hit testing and
 /// geometry take points through it: its transform as [`transform_now`] has it, or, off the plane, as the painter
 /// draws it. `None` for a box drawn untransformed (or no box).
@@ -284,11 +292,10 @@ pub fn placement_now(
     node: NodeId,
 ) -> Option<Placement> {
     let (style, b) = (styles.get(node)?, layout.box_of(node)?);
-    let track = media.track(node, Animatable::Transform);
-    // Nothing moves most boxes: no transform, transition of one or host's translate. Hit testing asks of each.
-    if track.is_none() && !media.translated(node) && style.transforms().is_empty() {
+    if !may_move(style, media, node) {
         return None;
     }
+    let track = media.track(node, Animatable::Transform);
     let ctx = style.length_ctx(styles.root, viewport);
     let off_plane = match track {
         Some(k) => track_is_3d(&media.tracks[k], media.time),

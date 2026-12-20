@@ -359,6 +359,24 @@ fn hit_testing_follows_transforms() {
 }
 
 #[test]
+fn text_is_hit_at_its_glyphs_past_its_box_and_not_beside_its_lines() {
+    let mut doc = Document::from_html(
+        "o.html",
+        r#"<body style="margin: 0"><div id="box" style="width: 20px; height: 10px; white-space: nowrap;
+            font-size: 16px; line-height: 30px"><span id="s">words that run on past the box</span></div></body>"#,
+    );
+    doc.update(viewport());
+    let (b, s) = (doc.element_by_id("box").unwrap(), doc.element_by_id("s").unwrap());
+    let r = doc.current().unwrap().layout.box_of(b).unwrap().rect;
+    // Its one line is 30 pixels tall in a box 10 tall, and runs on far past its 20 pixels' width.
+    assert_eq!(doc.hit_test(r.x + 100.0, r.y + 20.0), Some(s));
+    assert_eq!(doc.hit_test(r.x + 5.0, r.y + 5.0), Some(s));
+    // Past the line's end, and below it, there's no glyph.
+    assert_ne!(doc.hit_test(r.x + 600.0, r.y + 20.0), Some(s));
+    assert_ne!(doc.hit_test(r.x + 100.0, r.y + 40.0), Some(s));
+}
+
+#[test]
 fn dump_lists_boxes_and_text() {
     let mut doc = Document::from_html("p.html", r#"<body style="margin: 0"><p class="x">Hi</p></body>"#);
     let frame = doc.frame(viewport());
