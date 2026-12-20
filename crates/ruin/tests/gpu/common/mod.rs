@@ -166,14 +166,33 @@ pub fn assert_within_rounding(name: &str, expected: &Image, actual: &Image) {
         (actual.width, actual.height),
         "{name}: size"
     );
-    let worst = expected
+    let diffs: Vec<u8> = expected
         .pixels
         .chunks(4)
         .zip(actual.pixels.chunks(4))
         .map(|(a, b)| composited_difference(a, b))
-        .max()
-        .unwrap_or(0);
-    assert!(worst <= ROUNDING, "{name}: a pixel differs by {worst}");
+        .collect();
+    let worst = diffs.iter().copied().max().unwrap_or(0);
+    if worst <= ROUNDING {
+        return;
+    }
+    // Keep both images, and say where and how many, so a failure seen once can be looked into.
+    let off = diffs.iter().filter(|&&d| d > ROUNDING).count();
+    let at = diffs.iter().position(|&d| d == worst).unwrap_or(0);
+    let (x, y) = (at as u32 % expected.width, at as u32 / expected.width);
+    let (e, a) = (&expected.pixels[at * 4..at * 4 + 4], &actual.pixels[at * 4..at * 4 + 4]);
+    let file: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let dir = out_dir();
+    save(&dir.join(format!("{file}-expected.png")), expected);
+    save(&dir.join(format!("{file}-actual.png")), actual);
+    panic!(
+        "{name}: a pixel differs by {worst}: {off} pixels off, the worst at ({x}, {y}), {e:?} expected, {a:?} drawn \
+         (images in {})",
+        dir.display()
+    );
 }
 
 pub fn save(path: &Path, image: &Image) {
