@@ -1492,12 +1492,25 @@ fn shadow_value(rect: vec4<f32>, radii: vec4<f32>, sigma: f32, x: u32, p: vec2<f
     // and weigh the same at any blur: no exp.
     let whole = start == -3.0 * sigma && end == 3.0 * sigma;
     var y = start + step * 0.5;
+    // Otherwise each sample's Gaussian is the last one's times a ratio that itself changes by a fixed factor: three
+    // exp for the four (cpu coverage.rs `rounded_box_shadow`).
+    var next = 0.0;
+    var ratio = 0.0;
+    var turn = 0.0;
+    if !whole {
+        let k = 0.5 / (sigma * sigma);
+        next = gaussian(y, sigma) * step;
+        ratio = exp(-(2.0 * y + step) * step * k);
+        turn = exp(-2.0 * step * step * k);
+    }
     var value = 0.0;
     var straight = 0.0;
     for (var i = 0; i < 4; i++) {
         var weight = select(SHADOW_INNER_WEIGHT, SHADOW_OUTER_WEIGHT, i == 0 || i == 3);
         if !whole {
-            weight = gaussian(y, sigma) * step;
+            weight = next;
+            next *= ratio;
+            ratio *= turn;
         }
         if abs(q.y - y) <= flat {
             straight += weight;

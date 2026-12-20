@@ -625,9 +625,10 @@ fn bare_pixels_are_where_a_box_shows_that_nothing_draws_over() {
     assert!(boxes > 300, "{boxes} runs of boxes but the first");
 }
 
-/// A shadow's samples, taken along its box's longer side, share one crossing along its straight sides, and those
-/// whose blur reaches less than that side take fixed weights; that comes to what crossing and weighing each sample
-/// would: around boxes square and long, wide and tall, sharp and round, blurred little and much.
+/// A shadow's samples, taken along its box's longer side, share one crossing along its straight sides, those whose
+/// blur reaches less than that side take fixed weights, and the rest's weights go by a recurrence; that comes to
+/// what crossing and weighing each sample would: around boxes square and long, wide and tall, sharp and round,
+/// blurred little and much.
 #[test]
 fn shadow_samples_along_straight_sides_share_their_crossing() {
     use super::coverage::{gaussian, rounded_box_shadow, rounded_box_shadow_x};

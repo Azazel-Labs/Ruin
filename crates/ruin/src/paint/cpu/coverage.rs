@@ -448,6 +448,15 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
     // and weigh the same at any blur: no exp.
     let whole = start == -3.0 * sigma && end == 3.0 * sigma;
     let mut y = start + step * 0.5;
+    // Otherwise each sample's Gaussian is the last one's times a ratio that itself changes by a fixed factor: three
+    // exp for the four (paint.wgsl `shadow_value`).
+    let (mut next, mut ratio, mut turn) = (0.0, 0.0, 0.0);
+    if !whole {
+        let k = 0.5 / (sigma * sigma);
+        next = gaussian(y, sigma) * step;
+        ratio = (-(2.0 * y + step) * step * k).exp();
+        turn = (-2.0 * step * step * k).exp();
+    }
     let mut value = 0.0;
     let mut straight = 0.0;
     for i in 0..4 {
@@ -458,7 +467,10 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
                 SHADOW_INNER_WEIGHT
             }
         } else {
-            gaussian(y, sigma) * step
+            let weight = next;
+            next *= ratio;
+            ratio *= turn;
+            weight
         };
         if (p[1] - y).abs() <= flat {
             straight += weight;
