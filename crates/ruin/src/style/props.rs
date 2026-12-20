@@ -12,6 +12,7 @@ mod image;
 mod individual;
 mod lists;
 mod logical;
+mod mask;
 mod motion;
 mod multicol;
 mod parse;

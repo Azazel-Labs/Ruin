@@ -241,6 +241,13 @@ impl Decl {
             Self::ClipPath(..) => "clip-path",
             Self::Mask(..) => "mask-image",
             Self::MaskType(..) => "mask-type",
+            Self::MaskPosition(..) => "mask-position",
+            Self::MaskSize(..) => "mask-size",
+            Self::MaskRepeat(..) => "mask-repeat",
+            Self::MaskOrigin(..) => "mask-origin",
+            Self::MaskClip(..) => "mask-clip",
+            Self::MaskMode(..) => "mask-mode",
+            Self::MaskComposite(..) => "mask-composite",
             Self::StrokeDasharray(..) => "stroke-dasharray",
             Self::StrokeDashoffset(..) => "stroke-dashoffset",
             Self::PaintOrder(..) => "paint-order",
@@ -272,7 +279,6 @@ pub(super) fn canonical(name: &str) -> &str {
     match name {
         "word-wrap" => "overflow-wrap",
         "-webkit-line-clamp" => "line-clamp",
-        "mask" => "mask-image",
         other => other,
     }
 }

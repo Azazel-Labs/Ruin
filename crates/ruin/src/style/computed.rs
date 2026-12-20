@@ -7,6 +7,7 @@ mod color_adjust;
 mod decor;
 mod font_features;
 mod image;
+mod mask;
 mod multicol;
 mod ruby;
 mod snap;
@@ -23,6 +24,7 @@ pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdj
 pub use decor::*;
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
+pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
@@ -701,6 +703,8 @@ pub struct ComputedStyle {
     pub clip_path: ClipPathValue,
     pub mask: MaskValue,
     pub mask_type: MaskType,
+    /// `mask-position` and the rest: `None` when all are initial (see [`ComputedStyle::mask_layer`]).
+    pub mask_layer: Option<Arc<MaskLayer>>,
     /// `border-image-*`; `None` while they're all initial (none is drawn).
     pub border_image: Option<Arc<crate::style::border_image::BorderImage>>,
     /// `transition-*`; `None` while they're all initial (nothing transitions).
@@ -1039,6 +1043,7 @@ impl ComputedStyle {
             clip_path: ClipPathValue::None,
             mask: MaskValue::None,
             mask_type: MaskType::Luminance,
+            mask_layer: None,
             border_image: None,
             transitions: None,
             animations: None,

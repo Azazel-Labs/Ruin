@@ -109,6 +109,11 @@ fn every_supported_property_parses_something() {
         ("background-clip", "text"),
         ("background-origin", "content-box"),
         ("background-attachment", "fixed"),
+        ("mask-repeat", "no-repeat"),
+        ("mask-origin", "content-box"),
+        ("mask-clip", "no-clip"),
+        ("mask-mode", "luminance"),
+        ("mask-composite", "add"),
         ("position-visibility", "no-overflow anchors-visible"),
         ("writing-mode", "vertical-rl"),
         ("text-orientation", "upright"),
@@ -459,9 +464,29 @@ fn svg_paints_name_gradients() {
 #[test]
 fn masks_take_urls_and_gradients() {
     assert_eq!(
-        parse_str("mask", "url(#fade)").unwrap(),
-        [Decl::Mask(MaskValue::Url("fade".into()))]
+        parse_str("mask", "url(#fade)").unwrap()[0],
+        Decl::Mask(MaskValue::Url("fade".into()))
     );
+    // The shorthand resets the layer's longhands it doesn't set.
+    let all = parse_str(
+        "mask",
+        "url(#fade) 10px 20px / cover round padding-box no-clip exclude alpha",
+    )
+    .unwrap();
+    assert_eq!(
+        all[1..],
+        [
+            Decl::MaskPosition((Length::Px(10.0), Length::Px(20.0))),
+            Decl::MaskSize(BgSize::Cover),
+            Decl::MaskRepeat([BgRepeat::Round; 2]),
+            Decl::MaskOrigin(MaskBox::Padding),
+            Decl::MaskClip(MaskBox::NoClip),
+            Decl::MaskMode(MaskMode::Alpha),
+            Decl::MaskComposite(MaskComposite::Exclude),
+        ]
+    );
+    assert_eq!(parse_str("mask", "none").unwrap().len(), 8);
+    assert!(parse_str("mask-position", "left, right").is_err());
     assert_eq!(parse_str("mask-image", "none").unwrap(), [Decl::Mask(MaskValue::None)]);
     assert!(matches!(
         &parse_str("mask-image", "linear-gradient(black, transparent)").unwrap()[..],

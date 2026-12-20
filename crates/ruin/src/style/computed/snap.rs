@@ -1,7 +1,9 @@
 //! CSS Scroll Snap's properties: a scroll container's `scroll-snap-type` and `scroll-padding`, and its snap
 //! areas' `scroll-snap-align`, `scroll-snap-stop` and `scroll-margin`.
 
+use super::ComputedStyle;
 use crate::style::values::Length;
+use std::sync::{Arc, LazyLock};
 
 /// Which axes a scroll container snaps in (`scroll-snap-type`'s first keyword), in Ruin's horizontal writing
 /// mode: `block` is `y`, `inline` is `x`.
@@ -61,16 +63,16 @@ impl Default for ScrollSnap {
     }
 }
 
-impl super::ComputedStyle {
+impl ComputedStyle {
     /// The scroll snap properties' values.
     pub fn snap(&self) -> &ScrollSnap {
-        static INITIAL: std::sync::LazyLock<ScrollSnap> = std::sync::LazyLock::new(ScrollSnap::default);
+        static INITIAL: LazyLock<ScrollSnap> = LazyLock::new(ScrollSnap::default);
         self.scroll_snap.as_deref().unwrap_or(&INITIAL)
     }
 
     pub(crate) fn set_snap(&mut self, change: impl FnOnce(&mut ScrollSnap)) {
         let mut s = self.scroll_snap.as_deref().cloned().unwrap_or_default();
         change(&mut s);
-        self.scroll_snap = (s != ScrollSnap::default()).then(|| std::sync::Arc::new(s));
+        self.scroll_snap = (s != ScrollSnap::default()).then(|| Arc::new(s));
     }
 }

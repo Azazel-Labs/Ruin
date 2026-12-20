@@ -530,5 +530,16 @@ i { display: block; }
 <div class="t" id="ec-accent"><input type="checkbox" checked data-color="4 20 #00aa00; 36 20 #00aa00"></div>
 <!-- css-env-color: end -->
 
+<!-- css-masks: start -->
+<style>
+#masklayer i { position: absolute; inset: 0; }
+#masklayer .placed { mask: linear-gradient(#000, #000) right / 50% 100% no-repeat; }
+#masklayer .dark { background: #f00; mask: linear-gradient(#000, #000) luminance; }
+#masklayer .away { background: #f00; mask: linear-gradient(#000, #000) -200px 0 / 10px 10px no-repeat; }
+#masklayer .boxed { background: #f00; padding: 20px; mask: linear-gradient(#000, #000) 0 0 / 10px 10px content-box; }
+#masklayer .boxed i { background: #00aa00; inset: 20px; }
+</style>
+<div class="t" id="masklayer"><i class="placed g" data-color="8 48 #ffffff; 104 48 #00aa00"></i><i class="dark"></i><i class="away"></i><i class="boxed"><i></i></i></div>
+<!-- css-masks: end -->
 </body>
 </html>

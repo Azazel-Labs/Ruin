@@ -188,7 +188,20 @@ pub(crate) fn layer_tile(
     }
     let size = nth(&style.background_size, k, BgSize::AUTO);
     let repeat = nth(&style.background_repeat, k, [BgRepeat::Repeat; 2]);
-    let (x, y) = nth(&style.background_position, k, BG_ORIGIN);
+    let at = nth(&style.background_position, k, BG_ORIGIN);
+    place_tile(size, repeat, at, area, ctx, natural)
+}
+
+/// Where an image `size`d, `repeat`ed and placed `at` in positioning area `area` is drawn, as a background
+/// layer or a mask is: the rect of its first tile, and on which axes it repeats; `None` when it's empty.
+pub(crate) fn place_tile(
+    size: BgSize,
+    repeat: [BgRepeat; 2],
+    (x, y): (Length, Length),
+    area: Rect,
+    ctx: &LengthCtx,
+    natural: Option<(f32, f32)>,
+) -> Option<(Rect, Tile)> {
     // A gradient has no size of its own: auto, cover and contain are the area's. An image's auto is its natural
     // size, or its shape when the other side is set, and cover and contain scale it to the area.
     let (w0, h0) = match (size, natural.filter(|&(w, h)| w > 0.0 && h > 0.0)) {

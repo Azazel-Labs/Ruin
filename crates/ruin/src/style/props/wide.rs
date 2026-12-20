@@ -37,8 +37,9 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "offset-position"
             | "object-position"
             | "clip-path"
-            | "mask"
             | "mask-image"
+            | "mask-position"
+            | "mask-size"
             | "stroke-width"
             | "stroke-dasharray"
             | "stroke-dashoffset"
@@ -120,6 +121,16 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "container" => &["container-name", "container-type"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
         "padding" => &["padding-top", "padding-right", "padding-bottom", "padding-left"],
+        "mask" => &[
+            "mask-image",
+            "mask-position",
+            "mask-size",
+            "mask-repeat",
+            "mask-origin",
+            "mask-clip",
+            "mask-mode",
+            "mask-composite",
+        ],
         "marker" => &MARKERS,
         "scroll-padding" => &[
             "scroll-padding-top",
@@ -579,7 +590,25 @@ pub(super) fn apply(
         "print-color-adjust" => s.set_color_adjust(|c| c.print_exact = p.color_adjust().print_exact),
         "forced-color-adjust" => s.set_color_adjust(|c| c.forced_color_adjust = p.color_adjust().forced_color_adjust),
         "clip-path" => resolved!(clip_path),
-        "mask" | "mask-image" => resolved!(mask),
+        "mask-image" => resolved!(mask),
+        "mask-position" => {
+            let v = value!(p.mask_layer().position);
+            s.set_mask_layer(|m| m.position = v);
+        }
+        "mask-size" => {
+            let v = value!(p.mask_layer().size);
+            s.set_mask_layer(|m| m.size = v);
+        }
+        "mask-repeat" | "mask-origin" | "mask-clip" | "mask-mode" | "mask-composite" => {
+            let from = *p.mask_layer();
+            s.set_mask_layer(|m| match name {
+                "mask-repeat" => m.repeat = from.repeat,
+                "mask-origin" => m.origin = from.origin,
+                "mask-clip" => m.clip = from.clip,
+                "mask-mode" => m.mode = from.mode,
+                _ => m.composite = from.composite,
+            });
+        }
         "mask-type" => copy!(mask_type),
         "fill" => Arc::make_mut(&mut s.svg).fill = value!(p.svg.fill),
         "stroke" => Arc::make_mut(&mut s.svg).stroke = value!(p.svg.stroke),

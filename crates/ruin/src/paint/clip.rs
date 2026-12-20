@@ -7,11 +7,26 @@
 use std::sync::Arc;
 
 use crate::layout::{BoxLayout, Rect};
-use crate::style::computed::{self, BasicShape, ClipPathValue, ComputedStyle, MaskValue, ShapeRadius};
+use crate::style::computed::{
+    self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue, ShapeRadius,
+};
 use crate::style::values::{Length, LengthCtx};
 
 use crate::paint::vector::{self, FillRule, IDENTITY, Point};
 use crate::paint::{Builder, ClipPart, ClipPath, Cmd, ExactShape, RRect};
+
+/// How far past its box a `mask-clip: no-clip` mask reaches.
+const NO_CLIP: f32 = 1.0e5;
+
+/// The box of `b` that `mask-origin` or `mask-clip` names. An element with a CSS box has no svg boxes: its
+/// `fill-box` is its content box, and the others its border box.
+fn mask_box(b: &BoxLayout, which: MaskBox) -> Rect {
+    match which {
+        MaskBox::Padding => b.padding_box(),
+        MaskBox::Content | MaskBox::Fill => b.content_box(),
+        MaskBox::Border | MaskBox::Stroke | MaskBox::View | MaskBox::NoClip => b.rect,
+    }
+}
 
 pub(crate) fn fill_rule(r: computed::FillRule) -> FillRule {
     match r {
@@ -117,25 +132,46 @@ impl Builder<'_> {
     /// The clip a box's `clip-path` makes, around everything it draws: `None` without one, or when its `url()`
     /// names no `clipPath` (which, as in CSS, clips nothing).
     /// Opens a box's `mask`, if it has one: a clip to where it masks, [`Cmd::PushMask`], what masks and
-    /// [`Cmd::MaskContent`]. A gradient's alpha masks the border box; an svg `mask`'s user space is the border box's,
-    /// in pixels from its corner, as a clip path's is.
+    /// [`Cmd::MaskContent`]. A gradient is placed in its `mask-origin` box by `mask-position`, `mask-size` and
+    /// `mask-repeat`, cut to its `mask-clip` box, and masks by its alpha, or its luminance by `mask-mode`. An svg
+    /// `mask`'s user space is the border box's, in pixels from its corner, as a clip path's is.
     pub(crate) fn box_mask(&mut self, b: &BoxLayout, style: &ComputedStyle) -> bool {
         let r = b.rect;
+        let layer = style.mask_layer();
+        let luminance = match layer.mode {
+            MaskMode::MatchSource => None,
+            MaskMode::Alpha => Some(false),
+            MaskMode::Luminance => Some(true),
+        };
         match &style.mask {
             MaskValue::None => false,
             MaskValue::Image(g) => {
-                let shape = RRect::new(r, [0.0; 4]);
+                let ctx = self.ctx(style);
+                let area = mask_box(b, layer.origin);
+                // Not cut, it reaches as far as it can draw, which is past anything on the page.
+                let cut = match layer.clip {
+                    MaskBox::NoClip => {
+                        Rect::new(r.x - NO_CLIP, r.y - NO_CLIP, r.w + 2.0 * NO_CLIP, r.h + 2.0 * NO_CLIP)
+                    }
+                    clip => mask_box(b, clip),
+                };
+                let shape = RRect::new(cut, [0.0; 4]);
                 self.cmds.push(Cmd::PushClip(shape));
                 self.cmds.push(Cmd::PushMask {
-                    luminance: false,
+                    luminance: luminance.unwrap_or(false),
                     inverted: false,
                 });
-                let ctx = self.ctx(style);
-                self.cmds.push(Cmd::Fill {
-                    joins: [false; 4],
-                    shape,
-                    paint: crate::paint::gradient(g, r, style.color, &ctx, None),
-                });
+                if let Some((rect, tile)) =
+                    crate::paint::decor::place_tile(layer.size, layer.repeat, layer.position, area, &ctx, None)
+                {
+                    // A gradient that fills its area is drawn without a tile.
+                    let tile = (rect != area || area != cut).then_some(tile);
+                    self.cmds.push(Cmd::Fill {
+                        joins: [false; 4],
+                        shape,
+                        paint: crate::paint::gradient(g, rect, style.color, &ctx, tile),
+                    });
+                }
                 self.cmds.push(Cmd::MaskContent);
                 true
             }
@@ -143,7 +179,7 @@ impl Builder<'_> {
                 let user = [1.0, 0.0, 0.0, 1.0, r.x, r.y];
                 let root = self.tree.root();
                 self.note_reader(b.node);
-                self.svg_mask(root, id, user, Some([0.0, 0.0, r.w, r.h]), [r.w, r.h], 0)
+                self.svg_mask(root, id, user, Some([0.0, 0.0, r.w, r.h]), [r.w, r.h], luminance, 0)
             }
         }
     }

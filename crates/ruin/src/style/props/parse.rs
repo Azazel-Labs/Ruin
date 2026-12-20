@@ -852,11 +852,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             Decl::ClipRule(kw!("nonzero" => FillRule::NonZero, "evenodd" => FillRule::EvenOdd)),
         ),
         "clip-path" => push(out, Decl::ClipPath(clip_path(i).ok_or(None)?)),
-        "mask" | "mask-image" => push(out, Decl::Mask(mask(i)?)),
-        "mask-type" => push(
-            out,
-            Decl::MaskType(kw!("luminance" => MaskType::Luminance, "alpha" => MaskType::Alpha)),
-        ),
+        "mask" | "mask-image" | "mask-type" | "mask-position" | "mask-size" | "mask-repeat" | "mask-origin"
+        | "mask-clip" | "mask-mode" | "mask-composite" => mask::parse(name, i, out)?,
         // A bare number is user units, as SVG allows.
         "stroke-width" => match i.peek() {
             Some(Tok::Number(v)) if v >= 0.0 => {

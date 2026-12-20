@@ -495,8 +495,12 @@ API once the answer comes.
   pixel, sharp at any zoom, with no atlas memory (a clip of more than 8 parts is drawn as a mask, and so is a
   `path()` or svg `clipPath` that isn't zoomed in, which is as sharp). See
   `examples/achievements.html`, whose badges morph between shapes.
-- **Masks:** `mask` or `mask-image` on boxes, with a gradient (its alpha) or `url(#id)` of an svg `mask`, and
-  `mask="url(#id)"` on svg elements: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
+- **Masks:** `mask` or `mask-image` on boxes, with a gradient or `url(#id)` of an svg `mask`, one layer of it:
+  a gradient is placed and tiled by `mask-position`, `mask-size` and `mask-repeat` in its `mask-origin` box,
+  cut to its `mask-clip` box (or not, with `no-clip`), and masks by its alpha or, with `mask-mode: luminance`,
+  its luminance; `mask-mode` also overrides an svg mask's `mask-type`. `mask-composite` is accepted and, with
+  nothing under the one layer, changes nothing. The `mask` shorthand sets them all. Svg elements take
+  `mask="url(#id)"`: by luminance or alpha (`mask-type`), in a region (`maskUnits`, `x`, `y`,
   `width`, `height`), with `maskContentUnits`. What a mask draws, and what it masks, repaint in place. Where a
   mask or a clip path hides an element, it isn't hit either, as in Chrome.
 - **Svg text:** `text` and `tspan` at `x`, `y`, `dx` and `dy`, in the page's fonts (`font-family`, `font-size` in

@@ -763,7 +763,12 @@ impl Builder<'_> {
         let masked = match &style.mask {
             MaskValue::Url(id) if !is_root => {
                 let bbox = self.svg_bbox(root, node, &p, basis, depth);
-                self.svg_mask(root, id, t, bbox, basis, depth)
+                let luminance = match style.mask_layer().mode {
+                    computed::MaskMode::MatchSource => None,
+                    computed::MaskMode::Alpha => Some(false),
+                    computed::MaskMode::Luminance => Some(true),
+                };
+                self.svg_mask(root, id, t, bbox, basis, luminance, depth)
             }
             _ => false,
         };
@@ -1102,6 +1107,7 @@ impl Builder<'_> {
     /// and whose bounds in it are `bbox`: a clip to the mask's region, then [`Cmd::PushMask`], what the mask draws
     /// and [`Cmd::MaskContent`]. False when there's no such mask, which masks nothing; one whose region is empty
     /// shows nothing.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn svg_mask(
         &mut self,
         root: NodeId,
@@ -1109,6 +1115,7 @@ impl Builder<'_> {
         user: Transform,
         bbox: Option<[f32; 4]>,
         basis: [f32; 2],
+        luminance: Option<bool>,
         depth: u32,
     ) -> bool {
         if depth >= MAX_USES {
@@ -1156,7 +1163,9 @@ impl Builder<'_> {
             )]),
             transform: user,
         }));
-        let luminance = self.styles.get(node).is_none_or(|s| s.mask_type == MaskType::Luminance);
+        // `mask-mode` on what it masks, or else its own `mask-type`.
+        let luminance =
+            luminance.unwrap_or_else(|| self.styles.get(node).is_none_or(|s| s.mask_type == MaskType::Luminance));
         self.cmds.push(Cmd::PushMask {
             luminance,
             inverted: false,

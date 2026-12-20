@@ -332,7 +332,8 @@ mod tests {
     // 1464: the multi-column layout and break properties, all in one group.
     // 1472: `color-scheme`, `accent-color`, `print-color-adjust` and `forced-color-adjust`, all in one group.
     // 1480: the text spacing, justification, wrapping style and hyphenation properties, all in one group.
-    const SIZE_BOUND: usize = 1480;
+    // 1488: the mask longhands, all in one group.
+    const SIZE_BOUND: usize = 1488;
 
     #[test]
     fn user_agent_sheet_is_clean() {

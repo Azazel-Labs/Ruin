@@ -134,7 +134,7 @@ fn mask_shows(cmds: &[Cmd], p: Point) -> bool {
                 points.pop();
             }
             Cmd::Fill { shape, paint, .. } => {
-                if shown && rrect_contains(shape, q) {
+                if shown && rrect_contains(shape, q) && tile_covers(paint, shape.rect, q) {
                     put(crate::paint::cpu::paint_color(paint, q));
                 }
             }
@@ -174,6 +174,17 @@ fn mask_shows(cmds: &[Cmd], p: Point) -> bool {
     };
     let v = if inverted { 1.0 - v } else { v };
     v > 0.5 / 255.0
+}
+
+/// Whether a fill of `shape` with `paint` reaches `q`: inside its tile on an axis it doesn't repeat on, and not
+/// in a gap between copies on one it does.
+fn tile_covers(paint: &crate::paint::Paint, shape: crate::paint::Rect, q: Point) -> bool {
+    use crate::paint::Paint;
+    let tile = match paint {
+        Paint::Solid(_) => None,
+        Paint::Linear { tile, .. } | Paint::Radial { tile, .. } | Paint::Conic { tile, .. } => tile.as_deref(),
+    };
+    tile.is_none_or(|t| t.bounds(shape).contains(q[0], q[1]) && t.gap_coverage(shape, q, [1.0, 1.0]) > 0.5)
 }
 
 fn premultiplied(c: crate::paint::Color) -> [f32; 4] {
