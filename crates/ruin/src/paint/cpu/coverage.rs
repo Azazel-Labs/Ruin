@@ -427,8 +427,15 @@ pub(crate) fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: f32, half
 
 pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 2], sigma: f32, corner: f32) -> f32 {
     let center = [(lower[0] + upper[0]) / 2.0, (lower[1] + upper[1]) / 2.0];
-    let half = [(upper[0] - lower[0]) / 2.0, (upper[1] - lower[1]) / 2.0];
-    let p = [point[0] - center[0], point[1] - center[1]];
+    let mut half = [(upper[0] - lower[0]) / 2.0, (upper[1] - lower[1]) / 2.0];
+    let mut p = [point[0] - center[0], point[1] - center[1]];
+    // Sampled along its longer side, crossed exactly along its shorter: more of the samples then lie along a
+    // straight side, sharing a crossing, and more reach no farther than the box, taking fixed weights (paint.wgsl
+    // `shadow_value`).
+    if half[0] > half[1] {
+        half.swap(0, 1);
+        p.swap(0, 1);
+    }
     let low = p[1] - half[1];
     let high = p[1] + half[1];
     let start = (-3.0 * sigma).clamp(low, high);

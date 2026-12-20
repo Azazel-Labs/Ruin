@@ -625,16 +625,20 @@ fn bare_pixels_are_where_a_box_shows_that_nothing_draws_over() {
     assert!(boxes > 300, "{boxes} runs of boxes but the first");
 }
 
-/// A shadow's samples along its box's straight sides share one crossing, and those whose blur reaches less than
-/// its box's height take fixed weights; that comes to what crossing and weighing each sample would: around boxes
-/// square and long, sharp and round, blurred little and much.
+/// A shadow's samples, taken along its box's longer side, share one crossing along its straight sides, and those
+/// whose blur reaches less than that side take fixed weights; that comes to what crossing and weighing each sample
+/// would: around boxes square and long, wide and tall, sharp and round, blurred little and much.
 #[test]
 fn shadow_samples_along_straight_sides_share_their_crossing() {
     use super::coverage::{gaussian, rounded_box_shadow, rounded_box_shadow_x};
     let each = |lower: [f32; 2], upper: [f32; 2], point: [f32; 2], sigma: f32, corner: f32| {
         let center = [(lower[0] + upper[0]) / 2.0, (lower[1] + upper[1]) / 2.0];
-        let half = [(upper[0] - lower[0]) / 2.0, (upper[1] - lower[1]) / 2.0];
-        let p = [point[0] - center[0], point[1] - center[1]];
+        let mut half = [(upper[0] - lower[0]) / 2.0, (upper[1] - lower[1]) / 2.0];
+        let mut p = [point[0] - center[0], point[1] - center[1]];
+        if half[0] > half[1] {
+            half.swap(0, 1);
+            p.swap(0, 1);
+        }
         let start = (-3.0 * sigma).clamp(p[1] - half[1], p[1] + half[1]);
         let end = (3.0 * sigma).clamp(p[1] - half[1], p[1] + half[1]);
         let step = (end - start) / 4.0;
@@ -647,7 +651,13 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
         value
     };
     let (mut shared, mut fixed) = (0, 0);
-    for (w, h) in [(40.0f32, 40.0f32), (300.0, 60.0), (24.0, 180.0), (3.0, 3.0)] {
+    for (w, h) in [
+        (40.0f32, 40.0f32),
+        (300.0, 60.0),
+        (24.0, 180.0),
+        (180.0, 24.0),
+        (3.0, 3.0),
+    ] {
         for corner in [0.0f32, 4.0, 12.0, 90.0] {
             let corner = corner.min(w.min(h) / 2.0);
             for sigma in [0.5f32, 2.0, 6.0, 20.0] {
@@ -662,8 +672,9 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
                             (got - want).abs() < 1e-5,
                             "{w}x{h} r{corner} s{sigma} at ({x}, {y}): {got} != {want}"
                         );
-                        shared += usize::from(y.min(h - y) > corner + 3.0 * sigma);
-                        fixed += usize::from(y.min(h - y) > 3.0 * sigma);
+                        let along = if w > h { x.min(w - x) } else { y.min(h - y) };
+                        shared += usize::from(along > corner + 3.0 * sigma);
+                        fixed += usize::from(along > 3.0 * sigma);
                         x += 1.37;
                     }
                     y += 1.13;
@@ -673,4 +684,54 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
     }
     assert!(shared > 1000, "{shared} points beside a box");
     assert!(fixed > shared, "{fixed} points with fixed weights");
+}
+
+/// A wide box's shadow is its tall twin's turned on its side, and sampling it along its longer side comes closer to
+/// the blur worked out finely than sampling it down its shorter one did.
+#[test]
+fn shadows_sample_along_their_longer_side() {
+    use super::coverage::{gaussian, rounded_box_shadow, rounded_box_shadow_x};
+    // Down y in n samples over five blurs either way.
+    let down = |half: [f32; 2], p: [f32; 2], sigma: f32, corner: f32, n: usize, reach: f32| {
+        let start = (-reach * sigma).clamp(p[1] - half[1], p[1] + half[1]);
+        let end = (reach * sigma).clamp(p[1] - half[1], p[1] + half[1]);
+        let step = (end - start) / n as f32;
+        let mut y = start + step * 0.5;
+        let mut value = 0.0;
+        for _ in 0..n {
+            value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * gaussian(y, sigma) * step;
+            y += step;
+        }
+        value
+    };
+    let (w, h) = (300.0f32, 60.0f32);
+    let half = [w / 2.0, h / 2.0];
+    let (mut along, mut across) = (0.0f32, 0.0f32);
+    for corner in [0.0f32, 8.0, 24.0] {
+        for sigma in [2.0f32, 6.0, 12.0] {
+            let reach = 3.0 * sigma + 2.0;
+            let mut y = -reach;
+            while y < h + reach {
+                let mut x = -reach;
+                while x < w + reach {
+                    let wide = rounded_box_shadow([0.0, 0.0], [w, h], [x, y], sigma, corner);
+                    let tall = rounded_box_shadow([0.0, 0.0], [h, w], [y, x], sigma, corner);
+                    assert!(
+                        (wide - tall).abs() < 1e-6,
+                        "r{corner} s{sigma} at ({x}, {y}): {wide} != {tall}"
+                    );
+                    let p = [x - half[0], y - half[1]];
+                    let fine = down(half, p, sigma, corner, 400, 5.0);
+                    along += (wide - fine).abs();
+                    across += (down(half, p, sigma, corner, 4, 3.0) - fine).abs();
+                    x += 2.3;
+                }
+                y += 1.7;
+            }
+        }
+    }
+    assert!(
+        along < across * 0.8,
+        "off by {along} along its longer side, {across} down its shorter"
+    );
 }

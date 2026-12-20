@@ -1471,8 +1471,15 @@ fn shadow_value(rect: vec4<f32>, radii: vec4<f32>, sigma: f32, x: u32, p: vec2<f
         return coverage_x(rect, radii, x, p);
     }
     let corner = min(max(max(radii.x, radii.y), max(radii.z, radii.w)), min(rect.z, rect.w) * 0.5);
-    let half = rect.zw * 0.5;
-    let q = local(x, p + 0.5) - (rect.xy + half);
+    var half = rect.zw * 0.5;
+    var q = local(x, p + 0.5) - (rect.xy + half);
+    // Sampled along its longer side, crossed exactly along its shorter: more of the samples then lie along a
+    // straight side, sharing a crossing, and more reach no farther than the box, taking fixed weights (cpu
+    // coverage.rs `rounded_box_shadow`).
+    if half.x > half.y {
+        half = half.yx;
+        q = q.yx;
+    }
     let low = q.y - half.y;
     let high = q.y + half.y;
     let start = clamp(-3.0 * sigma, low, high);
