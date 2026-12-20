@@ -259,3 +259,53 @@ fn what_panels_leave_showing_is_all_that_is_drawn() {
         }
     }
 }
+
+/// Opaque gradients with many stops, tiled without gaps, tiled down only, and turned, each over a box: what they
+/// cover is left out, and a tiled one with gaps, or one tiled down only where its tile doesn't reach, hides
+/// nothing.
+const GRADIENTS: &str = r##"<html><head><style>
+    body { margin: 0; background: #888 }
+    div { position: absolute; width: 100px; height: 80px }
+    .box { width: 40px; height: 30px; background: #c33 }
+    #ramp { left: 10px; top: 10px; background: linear-gradient(#124, #48c, #c84, #4c8, #84c, #124) }
+    #tiles { left: 130px; top: 10px; background: repeating-linear-gradient(90deg, #124, #48c 10px);
+        background-size: 20px 20px }
+    #gaps { left: 250px; top: 10px; background: linear-gradient(#124, #48c); background-size: 30px 30px;
+        background-repeat: space }
+    #down { left: 10px; top: 120px; background: linear-gradient(#124, #48c); background-size: 100px 30px;
+        background-repeat: repeat-y }
+    #across { left: 130px; top: 120px; background: linear-gradient(#124, #48c); background-size: 100px 30px;
+        background-repeat: repeat-x }
+    #turned { left: 250px; top: 120px; width: 120px; height: 120px; background: radial-gradient(#124, #48c);
+        transform: rotate(20deg) }
+</style></head><body>
+    <div class="box" style="left: 40px; top: 30px"></div><div id="ramp"></div>
+    <div class="box" style="left: 160px; top: 30px"></div><div id="tiles"></div>
+    <div class="box" style="left: 280px; top: 30px"></div><div id="gaps"></div>
+    <div class="box" style="left: 40px; top: 150px"></div><div id="down"></div>
+    <div class="box" style="left: 160px; top: 160px"></div><div id="across"></div>
+    <div class="box" style="left: 290px; top: 165px"></div><div id="turned"></div>
+</body></html>"##;
+
+#[test]
+fn opaque_gradients_tiled_and_turned_hide_what_they_cover() {
+    let mut doc = Document::from_html("gradients.html", GRADIENTS);
+    doc.update(VIEW);
+    for scale in [1.0, 1.5] {
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        let mut core = RenderCore::new(4096);
+        core.prepare(&list, doc.engine_mut());
+        let hidden: Vec<u32> = (0..core.passes.len())
+            .flat_map(|p| core.hidden(p))
+            .flat_map(|r| r.clone())
+            .collect();
+        let boxes: Vec<u32> = (0..core.instance_count())
+            .filter(|&i| core.cpu_hot[i as usize].kind & KIND == FILL && core.cpu_colors[i as usize] == 0xff33_33cc)
+            .collect();
+        assert_eq!(boxes.len(), 6, "@{scale}x");
+        // Under the many stops, the gapless tiles, the tiles down (which reach its whole height) and the turned
+        // one; not under the tiles with gaps, nor the tiles across, 30px high, over a box 40px down.
+        let under: Vec<bool> = boxes.iter().map(|b| hidden.contains(b)).collect();
+        assert_eq!(under, [true, true, false, true, false, true], "@{scale}x: {hidden:?}");
+    }
+}

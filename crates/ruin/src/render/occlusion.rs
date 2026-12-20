@@ -2,10 +2,11 @@
 //! which a backend then leaves out, and those big ones partly under them, which it draws scissored to the rest
 //! (see [`RenderCore::draw_items`]).
 //!
-//! An occluder is a fill (joined sides and all), or a gradient whose stops are all opaque, untiled, with no transform but one that moves
-//! it (and no transition does), no transition of its own, no fades and only plain clips ([`PLAIN`]) or
-//! rectangles moved the same way around it: it covers each whole pixel inside its rectangle and its clip's bounds
-//! with full alpha, so what was there before it doesn't show. With rounded corners, it covers that inside its
+//! An occluder is a fill (joined sides and all), or a gradient whose stops are all opaque, tiled with no gaps if
+//! at all, with no transition of its own or on its transform, no fades and only plain clips ([`PLAIN`]) or
+//! rectangles moved the same way around it: it covers each whole pixel inside its rectangle (and a gradient's
+//! tile, on an axis it doesn't repeat on) and its clip's bounds with full alpha, so what was there before it
+//! doesn't show. Turned, scaled or slanted, it covers the largest level box inside that, a pixel in. With rounded corners, it covers that inside its
 //! rectangle less [`CORNER_INSET`] of its biggest radius (and a pixel) on each side: a rounded panel hides the
 //! page's background under it. Only ones of a 32 by 32 box or more count, and a grid of cells over each
 //! pass gives each instance only the few near it, so finding them costs little: candidates are found when
@@ -61,7 +62,14 @@ fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> b
     match hot.kind & KIND {
         FILL => color >> 24 == 255 && cold.is_none_or(|c| plain(c) || joined(c)),
         LINEAR | RADIAL | CONIC => {
-            let Some(c) = cold.filter(|c| hot.more != 0 && plain(c)) else {
+            // Its stops may repeat, a ramp may follow them, and it may be tiled, but with no gaps between tiles:
+            // every pixel inside its rectangle (and its tile, on an axis that doesn't repeat) takes a color
+            // between two of its stops.
+            let shaped = |c: &Cold| {
+                let flags = REPEATING | TILED | TILE_X | TILE_Y | GRADIENT_RAMP;
+                c.radii.iter().all(|r| r.is_finite() && *r >= 0.0) && c.aux1[0] & !flags == 0
+            };
+            let Some(c) = cold.filter(|c| hot.more != 0 && shaped(c)) else {
                 return false;
             };
             let (at, count) = (c.stops as usize, c.flags as usize);
@@ -445,23 +453,51 @@ impl RenderCore {
         } else {
             0.0
         };
-        let (mut x, mut y, mut w, mut h) = (x + inset, y + inset, w - 2.0 * inset, h - 2.0 * inset);
-        let k = hot.transform as usize;
-        if k != 0 {
-            if !moves_only_at(&self.xf_info, k) || self.moved_by_clock(k, moving) {
+        let mut r = [x + inset, y + inset, x + w - inset, y + h - inset];
+        // A gradient's tile, on an axis it doesn't repeat on, ends where it does (paint.wgsl `tile_cut`).
+        if matches!(hot.kind & KIND, LINEAR | RADIAL | CONIC)
+            && let Some(c) = self.cpu_colds.get(hot.more as usize)
+            && c.aux1[0] & TILED != 0
+        {
+            let o = [f32::from_bits(c.aux1[1]), f32::from_bits(c.aux1[2])];
+            let e = [o[0] + f32::from_bits(c.aux1[3]), o[1] + c.param];
+            if c.aux1[0] & TILE_X == 0 {
+                (r[0], r[2]) = (r[0].max(o[0]), r[2].min(e[0]));
+            }
+            if c.aux1[0] & TILE_Y == 0 {
+                (r[1], r[3]) = (r[1].max(o[1]), r[3].min(e[1]));
+            }
+            if r[2] <= r[0] || r[3] <= r[1] {
                 return None;
             }
-            // Moved, it covers what it covers there: the shader takes the move away from a pixel's place, a
-            // hundredth of a pixel from exact at worst, and whole pixels inside stay covered.
-            let r = device_bounds_at(&self.xf_info, k, [x, y, x + w, y + h]);
-            (x, y, w, h) = (r[0], r[1], r[2] - r[0], r[3] - r[1]);
         }
+        let k = hot.transform as usize;
+        if k != 0 {
+            if self.moved_by_clock(k, moving) {
+                return None;
+            }
+            if moves_only_at(&self.xf_info, k) {
+                // Moved, it covers what it covers there: the shader takes the move away from a pixel's place, a
+                // hundredth of a pixel from exact at worst, and whole pixels inside stay covered.
+                r = device_bounds_at(&self.xf_info, k, r);
+            } else {
+                // Turned, scaled or slanted, the largest level box inside it, a pixel in for how far the
+                // shader's antialiasing reaches in from its turned sides; seen in perspective, nothing.
+                let xf = xf_at(&self.xf_info, k);
+                if xf.persp.is_some() {
+                    return None;
+                }
+                let b = inscribed(&XformRecord::of(&xf), r);
+                r = [b[0] + 1.0, b[1] + 1.0, b[2] - 1.0, b[3] - 1.0];
+            }
+        }
+        let [x, y, x1, y1] = r;
         let b = self.cpu_clips[hot.clip as usize].bounds;
         let covers = [
             x.max(b[0]).ceil(),
             y.max(b[1]).ceil(),
-            (x + w).min(b[2]).floor(),
-            (y + h).min(b[3]).floor(),
+            x1.min(b[2]).floor(),
+            y1.min(b[3]).floor(),
         ];
         // Past what an i32 holds (the canvas color reaches far), as far as one does.
         let covers = covers.map(|v| v.clamp(-1e9, 1e9) as i32);

@@ -936,7 +936,7 @@ const INSCRIBED_AREA: f32 = 8192.0;
 
 /// The largest device box, level and centered where local box `h`'s (x0 y0 x1 y1) center lands through `x`, whose
 /// corners taken back through `x` stay inside `h` (paint.wgsl `inscribed`).
-fn inscribed(x: &XformRecord, h: [f32; 4]) -> [f32; 4] {
+pub(crate) fn inscribed(x: &XformRecord, h: [f32; 4]) -> [f32; 4] {
     let half = [(h[2] - h[0]) * 0.5, (h[3] - h[1]) * 0.5];
     let (cx, cy) = ((h[0] + h[2]) * 0.5, (h[1] + h[3]) * 0.5);
     let m = x.m;

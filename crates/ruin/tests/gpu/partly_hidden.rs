@@ -96,3 +96,49 @@ fn partly_hidden_backgrounds_draw_what_the_cpu_draws() {
         }
     }
 }
+
+/// Opaque gradients over boxes that peek out past them: one with many stops, gapless tiles, tiles down only and
+/// turned ones, slightly and steeply, a box under each corner of the turned ones.
+const GRADIENTS: &str = r##"<html><head><style>
+    body { margin: 0; background: #456 }
+    div { position: absolute; width: 100px; height: 80px }
+    .box { width: 50px; height: 40px; background: #e44 }
+    #ramp { left: 10px; top: 10px; background: linear-gradient(#124, #48c, #c84, #4c8, #84c, #124) }
+    #tiles { left: 130px; top: 10px; background: repeating-linear-gradient(90deg, #124, #48c 10px);
+        background-size: 20px 20px }
+    #down { left: 250px; top: 10px; background: linear-gradient(#124, #48c); background-size: 100px 30px;
+        background-repeat: repeat-y }
+    #turned { left: 30px; top: 130px; width: 120px; height: 120px; background: radial-gradient(#fd4, #148);
+        transform: rotate(20deg) }
+    #steep { left: 220px; top: 130px; width: 120px; height: 120px; border-radius: 16px;
+        background: conic-gradient(#fd4, #148, #fd4); transform: rotate(45deg) scale(0.9) }
+</style></head><body>
+    <div class="box" style="left: 0; top: 0"></div><div class="box" style="left: 80px; top: 60px"></div>
+    <div id="ramp"></div>
+    <div class="box" style="left: 150px; top: 20px"></div><div class="box" style="left: 200px; top: 70px"></div>
+    <div id="tiles"></div>
+    <div class="box" style="left: 270px; top: 30px"></div><div id="down"></div>
+    <div class="box" style="left: 20px; top: 120px"></div><div class="box" style="left: 110px; top: 220px"></div>
+    <div class="box" style="left: 60px; top: 165px"></div><div id="turned"></div>
+    <div class="box" style="left: 210px; top: 120px"></div><div class="box" style="left: 300px; top: 220px"></div>
+    <div class="box" style="left: 255px; top: 170px"></div><div id="steep"></div>
+</body></html>"##;
+
+#[test]
+fn opaque_gradients_tiled_and_turned_hide_only_what_they_cover() {
+    let Some(mut gpu) = gpu() else { return };
+    let view = Viewport {
+        width: 380.0,
+        height: 280.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 1.25, 2.0] {
+        let mut doc = Document::from_html("gradient-occluders.html", GRADIENTS);
+        compare(&format!("gradient-occluders@{scale}"), &mut doc, &mut gpu, view, scale);
+        // The boxes wholly under them are left out, those partly under them trimmed.
+        let core = gpu.renderer.core();
+        let hidden: usize = core.hidden(0).iter().map(|r| r.len()).sum();
+        assert!(hidden >= 3, "@{scale}x: {:?}", core.hidden(0));
+        assert!(!core.trimmed(0).is_empty(), "@{scale}x");
+    }
+}
