@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.185.0
+
+**Sprig is now Ruin.** Every crate, type, function, C symbol, environment variable, element and file is renamed to
+match: `sprig.h` is `ruin.h`, `SPRIG_OK` is `RUIN_OK`, the command is `ruin`, the plugin is RuinUnreal, and the
+components' class and custom property prefix `sp-` is `ru-` (`ru-button`, `--ru-accent`). The library is one crate,
+`ruin`, with each stage a module (`ruin::paint`, `ruin::gpu`, `ruin::window`, ...) and its optional parts features;
+`ruin-macros` is published beside it, and the CLI is `ruin`'s binary behind the `cli` feature.
+
+Faster GPU drawing, measured as interleaved before/after frame-time ratios on an Intel Arc laptop GPU:
+
+- Opaque boxes from 32 by 32 pixels up hide what's under them, not just those from 128 by 128, and opaque
+  gradients and turned or scaled boxes hide what's under them too: loadout and ruby draw 21% faster, heroes 15%,
+  players 12%, hero 5%, store and dashboard 5%.
+- Shadows and borders skip their clear inside when they're scaled, flipped, turned or slanted, as untransformed
+  ones already did: hero draws 9% faster, library 3%.
+- Glyph and path masks are trimmed to their ink before they go into the atlas: text-styles and lists draw 7%
+  faster, journal and input 6%, map 3%.
+- Path programs use 8 pixel tiles, and keep them on paths up to 96 tiles across: map draws 8% faster, molecule
+  and orbits 5%, city 4%, library 3.5%, radar 3%.
+- Radial gradients that fade out draw only the octagon around their ellipse, and vignettes skip their clear
+  middle: achievements draws 2% faster, library and map 1.5%.
+- Box shadows sample their blur along the box's longer side, cross it once per sample, and take their weights
+  from fixed numbers or a recurrence: a quarter fewer crossings and a third fewer exp on the HUD, closer to the
+  true blur, and 2% faster on HUD and journal.
+- Gradient-painted path masks under a transform are drawn in pieces too.
+
+Fixes and CPU work:
+
+- A path edge exactly a tile margin past a tile's side counts toward that tile's winding again. Both renderers
+  had drawn the few pixels there wrong.
+- Renderers after the first in a process reuse the paint and effects shaders it parsed: `Renderer::new` drops
+  from about 26 ms to 15 ms.
+- Restyling a box no longer walks up past its parent to find the inline elements that fade it.
+
 ## 0.184.0
 
 Faster drawing and faster frames, measured on an Intel Arc laptop GPU and by counting the work done:
