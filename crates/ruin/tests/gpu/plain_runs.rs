@@ -60,11 +60,17 @@ fn plain_gradients_draw_what_the_whole_shader_does() {
         doc.update(vp);
         assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
         compare("plain-gradients", &mut doc, &mut gpu, vp, scale);
-        // Every item of the page, the gradients with the canvas, in one plain run.
+        // Every item of the page, the gradients with the canvas, plain: in one run, but for the radial one clear
+        // past its last stop, which from 1.5x cuts off enough of its quad's corners to draw its octagon instead.
         let core = gpu.renderer.core();
         let n = core.instance_count();
         let mut runs = Vec::new();
         core.runs(0..n, &mut runs);
-        assert_eq!(runs, [(0..n, ruin::render::Shading::Plain)], "@{scale}x");
+        use ruin::render::Shading::{Plain, Shaped};
+        let plain = match scale > 1.0 {
+            true => vec![(0..2, Plain), (2..3, Shaped), (3..n, Plain)],
+            false => vec![(0..n, Plain)],
+        };
+        assert_eq!(runs, plain, "@{scale}x");
     }
 }

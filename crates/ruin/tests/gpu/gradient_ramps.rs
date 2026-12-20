@@ -191,3 +191,50 @@ fn fading_gradients_draw_only_where_they_color() {
         compare("fades", &mut doc, &mut gpu, viewport, scale);
     }
 }
+
+/// Soft glows fading out by their last stops, drawn as the octagons around their ellipses, and vignettes clear in
+/// the middle, drawn around it: plain, moved, scaled, turned a quarter, in a rounded clip, partly under an opaque
+/// panel, near and past the page's edges.
+const GLOWS: &str = r##"<html><head><style>
+    body { margin: 0; height: 100vh; background:
+        radial-gradient(ellipse at 78% 40%, rgba(120, 60, 200, 0.8), transparent 60%),
+        radial-gradient(ellipse at 10% 100%, rgba(40, 120, 200, 0.7), transparent 55%), #102 }
+    div { position: absolute }
+    #moved { left: 20px; top: 30px; width: 260px; height: 180px; transform: translate(13px, 7px);
+        background: radial-gradient(circle at 40% 60%, #fd4, rgba(255, 120, 40, 0.5) 30%, transparent 65%) }
+    #scaled { left: 300px; top: 200px; width: 200px; height: 150px; transform: scale(1.4, 0.8);
+        background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(80, 255, 200, 0.7), transparent) }
+    #quarter { left: 40px; top: 260px; width: 220px; height: 120px; transform: rotate(90deg);
+        background: radial-gradient(ellipse at 30% 50%, #f4a, transparent 70%) }
+    #rounded { left: 330px; top: 20px; width: 220px; height: 160px; border-radius: 40px; overflow: hidden }
+    #rounded i { position: absolute; inset: -30px; background: radial-gradient(#4af, transparent 70%) }
+    #vignette { left: 0; top: 0; width: 100%; height: 100%;
+        background: radial-gradient(ellipse at 45% 50%, transparent 55%, rgba(0, 0, 20, 0.75)) }
+    #panel { left: 380px; top: 90px; width: 150px; height: 140px; background: #335 }
+</style></head><body>
+    <div id="moved"></div><div id="scaled"></div><div id="quarter"></div><div id="rounded"><i></i></div>
+    <div id="vignette"></div><div id="panel"></div>
+</body></html>"##;
+
+#[test]
+fn glows_cut_to_their_ellipses_match_the_cpu() {
+    let Some(mut gpu) = gpu() else {
+        assert!(std::env::var_os("RUIN_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    };
+    for (width, height) in [(600.0, 420.0), (517.0, 391.0)] {
+        for scale in [1.0, 1.25, 2.0] {
+            let mut doc = Document::from_html("glows.html", GLOWS);
+            let viewport = Viewport {
+                width,
+                height,
+                auto_height: false,
+            };
+            compare(&format!("glows-{width}@{scale}"), &mut doc, &mut gpu, viewport, scale);
+            // The page's glows draw plain, cut to their octagons.
+            let core = gpu.renderer.core();
+            let shaped = (0..core.instance_count()).filter(|&k| core.shaped(k as usize)).count();
+            assert!(shaped >= 3, "{width}@{scale}x: {shaped} shaped");
+        }
+    }
+}

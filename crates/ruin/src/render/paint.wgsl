@@ -102,6 +102,12 @@ const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
 // A gradient's clear end this far out or more is taken as none: it's infinite (stats.rs `REACH_FAR`).
 const REACH_FAR: f32 = 1e30;
+// The fewest device pixels the corners cut off a radial gradient's quad, or the clear middle left out of it, take
+// for it to be drawn around them (stats.rs `CUT_AREA`): fewer save too little to pay for the ring's vertices.
+const CUT_AREA: f32 = 4096.0;
+// The part of its radius a radial gradient's clear middle reaches for its box to be left out, rather than its
+// corners (stats.rs `RADIAL_HOLE`).
+const RADIAL_HOLE: f32 = 0.25;
 
 struct Globals {
     // The target's size in pixels, and the page pixel at its top-left corner.
@@ -651,6 +657,8 @@ fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
     } else if kind == SHADOW {
         inner = v.aux0;
         r = bitcast<vec4<f32>>(v.aux1);
+    } else if kind == RADIAL {
+        return radial_hole(v);
     } else if kind == INSET {
         // The hole five blurs in from its sides and clear of its largest corner, where less than INSET_CLEAR of
         // the shadow is left (stats.rs `hollow`).
@@ -675,6 +683,90 @@ fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
     return hollow_round(inner, r, h);
 }
 
+// Whether a radial fill gradient's clear ends can cut its quad: it has a ramp header saying where it's clear, and
+// isn't repeating, tiled across or down, or tiled with gaps, and its ellipse has a size.
+fn radial_cuts(v: Varyings) -> bool {
+    return (v.aux1.x & GRADIENT_RAMP) != 0u && (v.aux1.x & (REPEATING | TILE_X | TILE_Y | TILE_GAPS)) == 0u
+        && v.aux0.z > 0.0 && v.aux0.w > 0.0;
+}
+
+// The box inside the clear middle of a radial fill gradient whose first stops are transparent, out to
+// RADIAL_HOLE of its radius or more: the box inside the ellipse there, where every pixel shades to nothing (stats.rs
+// `radial_hole`). Empty for any other.
+fn radial_hole(v: Varyings) -> vec4<f32> {
+    if !radial_cuts(v) {
+        return vec4(0.0);
+    }
+    let lo = ruin_stop(v.tail.y + v.tail.w).offset;
+    if !(lo >= RADIAL_HOLE && lo < REACH_FAR) {
+        return vec4(0.0);
+    }
+    let k = v.aux0.zw * (lo * 0.70710678);
+    return vec4(v.aux0.xy - k, v.aux0.xy + k);
+}
+
+// The ellipse a radial fill gradient fading out by its last stops colors, in device pixels through transform x:
+// its center and half-size (cx, cy, hx, hy), the half-size grown a pixel; a zero size when it has none, when its
+// clear middle is left out instead (`radial_hole`), or when x turns or slants it (stats.rs `radial_box`).
+fn radial_box(v: Varyings, x: u32) -> vec4<f32> {
+    if !radial_cuts(v) {
+        return vec4(0.0);
+    }
+    let clear = ruin_stop(v.tail.y + v.tail.w);
+    let hi = bitcast<f32>(clear.color);
+    if !(hi > 0.0 && hi < REACH_FAR) || clear.offset >= RADIAL_HOLE {
+        return vec4(0.0);
+    }
+    var c = v.aux0.xy;
+    var e = v.aux0.zw * hi;
+    if x != 0u {
+        let f = xform(x);
+        if f.t.w == 0.0 {
+            c += f.t.xy;
+        } else if f.t.w == 1.0 && level(f.m) {
+            let d = to_device(f, c);
+            e = abs(to_device(f, c + e) - d);
+            c = d;
+        } else {
+            return vec4(0.0);
+        }
+    }
+    return vec4(c, e + 1.0);
+}
+
+// Point j (0 to 7, clockwise from the top side's left end) of box b (x0 y0 x1 y1) cut to the octagon around ellipse
+// e (center, half-size): |x - cx| / hx + |y - cy| / hy <= sqrt(2) wherever the ellipse's t is 1 or less, and each
+// slanted side of it can only cut the corner of b on its side. Where that side crosses b's sides by the corner,
+// clamped to them: the corner itself where it doesn't cut it (stats.rs `cut_point`). Points 7 and 0 are by the top
+// left corner, 1 and 2 the top right, 3 and 4 the bottom right, 5 and 6 the bottom left.
+fn cut_point(b: vec4<f32>, e: vec4<f32>, j: u32) -> vec2<f32> {
+    let corner = ((j + 1u) >> 1u) & 3u;
+    let right = corner == 1u || corner == 2u;
+    let down = corner >= 2u;
+    let c = vec2(select(b.x, b.z, right), select(b.y, b.w, down));
+    let s = vec2(select(-1.0, 1.0, right), select(-1.0, 1.0, down));
+    let uv = (c - e.xy) / e.zw;
+    if j == 0u || j == 1u || j == 4u || j == 5u {
+        let u = s.x * (SQRT_2 - s.y * uv.y);
+        return vec2(clamp(e.x + e.z * u, b.x, b.z), c.y);
+    }
+    let w = s.y * (SQRT_2 - s.x * uv.x);
+    return vec2(c.x, clamp(e.y + e.w * w, b.y, b.w));
+}
+
+// The device pixels `cut_point`'s octagon leaves out of box b: a right triangle at each corner it cuts (stats.rs
+// `cut_area`).
+fn cut_area(b: vec4<f32>, e: vec4<f32>) -> f32 {
+    var out = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        let c = vec2(select(b.x, b.z, k == 1u || k == 2u), select(b.y, b.w, k >= 2u));
+        let across = cut_point(b, e, select(select(4u, 5u, k == 3u), select(0u, 1u, k == 1u), k < 2u));
+        let down = cut_point(b, e, select(select(3u, 6u, k == 3u), select(7u, 2u, k == 1u), k < 2u));
+        out += 0.5 * abs(across.x - c.x) * abs(down.y - c.y);
+    }
+    return out;
+}
+
 // The rectangle inside `inner`, whose corners are rounded by r, in from each side by its corners' curves at 45
 // degrees (1 - 1/sqrt(2) of the larger radius), or h when that leaves more: a round dial's shadow then skips the
 // square inside its circle, rather than only the band between its corners (stats.rs `hollow`).
@@ -696,8 +788,9 @@ fn hollow_round(inner: vec4<f32>, r: vec4<f32>, h: vec4<f32>) -> vec4<f32> {
 
 // Item `inst`'s corner `vi`: where it is in clip space, +y up as in wgpu, Direct3D and Metal, and what the fragment
 // math needs. Vertices 0 to 3 are its quad, a triangle strip. Vertices 4 to 13, a strip of ten, are a ring around
-// its hollow (`hollow`), so a border's or a shadow's inside, or an inset shadow's clear middle, isn't shaded at
-// all; an item with none draws its quad with them, and the rest of the strip comes to nothing.
+// its hollow (`hollow`), so a border's or a shadow's inside, or an inset shadow's or a radial gradient's clear middle,
+// isn't shaded at all, or the octagon around a radial gradient's ellipse, so the clear corners of its box aren't
+// (`cut_point`); an item with neither draws its quad with them, and the rest of the strip comes to nothing.
 // How much a blur of sigma runs shrunk (filter.rs `shrink_factor`): 1 for not at all.
 fn blur_level(sigma: f32) -> u32 {
     if sigma < 4.0 || sigma > f32(MAX_BLUR_REACH) / 3.0 {
@@ -925,7 +1018,25 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     }
     if alpha <= 0.0 || shut { b = vec4(b.xy, b.xy); }
     var p = mix(b.xy, b.zw, corner);
-    if vi >= 4u {
+    var e = vec4(0.0);
+    if vi >= 4u && kind == RADIAL {
+        e = radial_box(out, inst.head.z);
+        if e.z > 0.0 && cut_area(b, e) < CUT_AREA {
+            e = vec4(0.0);
+        }
+    }
+    if e.z > 0.0 {
+        // Around the octagon a radial gradient's ellipse is inside, its points zigzagging from the first: 0, 1,
+        // 7, 2, 6, 3, 5 and 4, then 4 again to the strip's end.
+        let j = vi - 4u;
+        var i = 4u;
+        if j == 0u {
+            i = 0u;
+        } else if j < 8u {
+            i = select(8u - j / 2u, (j + 1u) / 2u, (j & 1u) != 0u);
+        }
+        p = cut_point(b, e, i);
+    } else if vi >= 4u {
         // In whole device pixels a pixel in from where the shader's coverage first reaches 1, so every pixel in it
         // shades to exactly 0: the hollow itself when its sides stay level, moved, scaled, flipped or turned by
         // quarter turns, or the largest level box inside it when it's turned or slanted and that box is big enough
@@ -950,6 +1061,10 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
             }
         }
         h = vec4(max(ceil(h.xy) + 1.0, b.xy), min(floor(h.zw) - 1.0, b.zw));
+        let size = max(h.zw - h.xy, vec2(0.0));
+        if kind == RADIAL && size.x * size.y < CUT_AREA {
+            flat = false;
+        }
         if flat && h.z > h.x && h.w > h.y {
             // Around the ring: the quad's corner, then the hollow's, top left, top right, bottom right, bottom left
             // and top left again.

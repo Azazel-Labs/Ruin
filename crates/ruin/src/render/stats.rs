@@ -200,6 +200,9 @@ pub const PLAIN_RUN: u64 = 32 * 1024;
 pub enum Shading {
     /// `ruin_plain_fragment`: plain items alone ([`RenderCore::plain`]).
     Plain,
+    /// `ruin_plain_fragment` with the ring's vertices: plain radial gradients cut to the octagon around their
+    /// ellipse or around their clear middle ([`RenderCore::shaped`]).
+    Shaped,
     /// `ruin_page_fragment`: anything but a filter's passes ([`RenderCore::filter_shaded`]), paths, and what's in
     /// clip paths covered from their edges.
     Page,
@@ -528,6 +531,7 @@ impl RenderCore {
                 (inner, inset.map(|v| v.max(0.0)))
             }
             SHADOW => (cold.aux0, cold.aux1.map(f32::from_bits)),
+            RADIAL => return self.device_hollow(k, radial_hole(&cold, &self.cpu_stops)?),
             INSET => {
                 // The hole five blurs in, clear of its largest corner: less than `INSET_CLEAR` is left there.
                 let (h, reach) = (cold.aux0, 5.0 * cold.param);
@@ -567,6 +571,13 @@ impl RenderCore {
         if size(round) > size(h) {
             h = round;
         }
+        self.device_hollow(k, h)
+    }
+
+    /// Local hollow `h` of instance `k` in device pixels, a pixel in and inside its quad, as `ruin_vertex` places
+    /// it, or `None` when its ring isn't drawn.
+    fn device_hollow(&self, k: usize, mut h: [f32; 4]) -> Option<[f32; 4]> {
+        let hot = self.cpu_hot.get(k)?;
         if hot.transform != 0 {
             let x = self.xform_record(hot.transform);
             let m = x.m;
@@ -599,7 +610,56 @@ impl RenderCore {
             (h[2].floor() - 1.0).min(q[2]),
             (h[3].floor() - 1.0).min(q[3]),
         ];
-        (h[2] > h[0] && h[3] > h[1]).then_some(h)
+        // A radial gradient's clear middle is left out only when there's enough of it (paint.wgsl `CUT_AREA`).
+        let worth = hot.kind & KIND != RADIAL || (h[2] - h[0]).max(0.0) * (h[3] - h[1]).max(0.0) >= CUT_AREA;
+        (h[2] > h[0] && h[3] > h[1] && worth).then_some(h)
+    }
+
+    /// The device ellipse instance `k`, a radial fill gradient fading out by its last stops, colors: its center and
+    /// half-size, grown a pixel (paint.wgsl `radial_box`).
+    fn radial_box(&self, k: usize) -> Option<[f32; 4]> {
+        let hot = self.cpu_hot.get(k)?;
+        let cold = self.cold_of(hot);
+        if hot.kind & KIND != RADIAL || !radial_cuts(&cold) {
+            return None;
+        }
+        let clear = self.cpu_stops.get((cold.stops + cold.flags) as usize)?;
+        let hi = f32::from_bits(clear.color);
+        if !(hi > 0.0 && hi < REACH_FAR) || clear.offset >= RADIAL_HOLE {
+            return None;
+        }
+        let a0 = cold.aux0;
+        let (mut c, mut e) = ([a0[0], a0[1]], [a0[2] * hi, a0[3] * hi]);
+        if hot.transform != 0 {
+            let x = self.xform_record(hot.transform);
+            let m = x.m;
+            if x.t[3] == 0.0 {
+                c = [c[0] + x.t[0], c[1] + x.t[1]];
+            } else if x.t[3] == 1.0 && level(m) {
+                let at = |p: [f32; 2]| [m[0] * p[0] + m[2] * p[1] + x.t[0], m[1] * p[0] + m[3] * p[1] + x.t[1]];
+                let (d, f) = (at(c), at([c[0] + e[0], c[1] + e[1]]));
+                e = [(f[0] - d[0]).abs(), (f[1] - d[1]).abs()];
+                c = d;
+            } else {
+                return None;
+            }
+        }
+        Some([c[0], c[1], e[0] + 1.0, e[1] + 1.0])
+    }
+
+    /// The octagon instance `k`'s ring vertices draw instead of its quad, a radial gradient's clear corners cut off
+    /// (paint.wgsl `cut_point`), when they're worth it ([`CUT_AREA`]).
+    pub(crate) fn cut(&self, k: usize) -> Option<[[f32; 2]; 8]> {
+        let e = self.radial_box(k)?;
+        let b = self.quad(k)?;
+        (cut_area(b, e) >= CUT_AREA).then(|| std::array::from_fn(|j| cut_point(b, e, j)))
+    }
+
+    /// Whether instance `k` draws with the ring's vertices when plain ([`Shading::Shaped`]): a radial gradient cut
+    /// to the octagon around its ellipse, or around its clear middle.
+    pub fn shaped(&self, k: usize) -> bool {
+        self.cpu_hot.get(k).is_some_and(|h| h.kind & KIND == RADIAL)
+            && (self.cut(k).is_some() || self.hollow(k).is_some())
     }
 
     /// Whether instance `k` is plain: a fill, a glyph of one color, or a gradient sampled once a pixel (no gaps
@@ -706,7 +766,13 @@ impl RenderCore {
                 if start < k {
                     push_run(out, start..k, Shading::Page);
                 }
-                push_run(out, k..end, Shading::Plain);
+                for i in k..end {
+                    let shading = match self.shaped(i as usize) {
+                        true => Shading::Shaped,
+                        false => Shading::Plain,
+                    };
+                    push_run(out, i..i + 1, shading);
+                }
                 start = end;
             }
             k = end;
@@ -721,6 +787,9 @@ impl RenderCore {
         let Some(q) = self.quad(k).and_then(|q| overlap(q, rect)) else {
             return 0;
         };
+        if let Some(points) = self.cut(k) {
+            return clipped_area(&points, q).round() as u64;
+        }
         area(q) - self.hollow(k).and_then(|h| overlap(h, q)).map_or(0, area)
     }
 
@@ -919,6 +988,102 @@ pub(crate) fn gradient_reach(kind: u32, cold: &Cold, stops: &[StopRecord], b: [f
         (r[3] + 1.0).min(b[3]),
     ];
     [r[0], r[1], r[2].max(r[0]), r[3].max(r[1])]
+}
+
+/// The fewest device pixels the corners cut off a radial gradient's quad, or the clear middle left out of it, take
+/// for it to be drawn around them (paint.wgsl `CUT_AREA`).
+const CUT_AREA: f32 = 4096.0;
+/// The part of its radius a radial gradient's clear middle reaches for its box to be left out, rather than its
+/// corners (paint.wgsl `RADIAL_HOLE`).
+const RADIAL_HOLE: f32 = 0.25;
+
+/// Whether a radial fill gradient's clear ends can cut its quad (paint.wgsl `radial_cuts`).
+fn radial_cuts(cold: &Cold) -> bool {
+    let flags = cold.aux1[0];
+    flags & GRADIENT_RAMP != 0
+        && flags & (REPEATING | TILE_X | TILE_Y | TILE_GAPS) == 0
+        && cold.aux0[2] > 0.0
+        && cold.aux0[3] > 0.0
+}
+
+/// The local box inside a radial fill gradient's clear middle, when its first stops are transparent out to
+/// [`RADIAL_HOLE`] of its radius or more (paint.wgsl `radial_hole`).
+fn radial_hole(cold: &Cold, stops: &[StopRecord]) -> Option<[f32; 4]> {
+    if !radial_cuts(cold) {
+        return None;
+    }
+    let lo = stops.get((cold.stops + cold.flags) as usize)?.offset;
+    if !(RADIAL_HOLE..REACH_FAR).contains(&lo) {
+        return None;
+    }
+    let a0 = cold.aux0;
+    let k = [
+        a0[2] * lo * std::f32::consts::FRAC_1_SQRT_2,
+        a0[3] * lo * std::f32::consts::FRAC_1_SQRT_2,
+    ];
+    Some([a0[0] - k[0], a0[1] - k[1], a0[0] + k[0], a0[1] + k[1]])
+}
+
+/// Point `j` (0 to 7, clockwise from the top side's left end) of box `b` (x0 y0 x1 y1) cut to the octagon around
+/// ellipse `e` (center, half-size), where its slanted side by each corner crosses `b`'s sides, clamped to them
+/// (paint.wgsl `cut_point`).
+fn cut_point(b: [f32; 4], e: [f32; 4], j: usize) -> [f32; 2] {
+    let corner = ((j + 1) >> 1) & 3;
+    let (right, down) = (corner == 1 || corner == 2, corner >= 2);
+    let c = [if right { b[2] } else { b[0] }, if down { b[3] } else { b[1] }];
+    let s = [if right { 1.0 } else { -1.0 }, if down { 1.0 } else { -1.0 }];
+    let uv = [(c[0] - e[0]) / e[2], (c[1] - e[1]) / e[3]];
+    if matches!(j, 0 | 1 | 4 | 5) {
+        let u = s[0] * (std::f32::consts::SQRT_2 - s[1] * uv[1]);
+        return [(e[0] + e[2] * u).clamp(b[0], b[2]), c[1]];
+    }
+    let w = s[1] * (std::f32::consts::SQRT_2 - s[0] * uv[0]);
+    [c[0], (e[1] + e[3] * w).clamp(b[1], b[3])]
+}
+
+/// The device pixels [`cut_point`]'s octagon leaves out of box `b` (paint.wgsl `cut_area`).
+fn cut_area(b: [f32; 4], e: [f32; 4]) -> f32 {
+    [
+        (0, 7, b[0], b[1]),
+        (1, 2, b[2], b[1]),
+        (4, 3, b[2], b[3]),
+        (5, 6, b[0], b[3]),
+    ]
+    .iter()
+    .map(|&(across, down, x, y)| 0.5 * (cut_point(b, e, across)[0] - x).abs() * (cut_point(b, e, down)[1] - y).abs())
+    .sum()
+}
+
+/// The area convex polygon `points` covers inside rectangle `r` (x0 y0 x1 y1).
+fn clipped_area(points: &[[f32; 2]], r: [f32; 4]) -> f64 {
+    let mut poly: Vec<[f64; 2]> = points.iter().map(|p| [f64::from(p[0]), f64::from(p[1])]).collect();
+    // Each side of r: which coordinate, its value, and whether what's inside is above it.
+    for (axis, at, above) in [(0, r[0], true), (0, r[2], false), (1, r[1], true), (1, r[3], false)] {
+        let at = f64::from(at);
+        let inside = |p: &[f64; 2]| if above { p[axis] >= at } else { p[axis] <= at };
+        let mut out = Vec::with_capacity(poly.len() + 1);
+        for i in 0..poly.len() {
+            let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+            if inside(&a) {
+                out.push(a);
+            }
+            if inside(&a) != inside(&b) {
+                let f = (at - a[axis]) / (b[axis] - a[axis]);
+                out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+            }
+        }
+        poly = out;
+        if poly.is_empty() {
+            return 0.0;
+        }
+    }
+    let twice: f64 = (0..poly.len())
+        .map(|i| {
+            let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    twice.abs() / 2.0
 }
 
 /// Whether matrix `m` keeps sides level: it scales or flips, or turns by quarter turns, give or take a part in 10^5

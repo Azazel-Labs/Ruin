@@ -189,7 +189,7 @@ impl Pipelines {
     /// The pipeline that draws with `shading`.
     pub fn of(&self, shading: Shading) -> &wgpu::RenderPipeline {
         match shading {
-            Shading::Plain => &self.plain,
+            Shading::Plain | Shading::Shaped => &self.plain,
             Shading::Page => &self.page,
             Shading::Path => &self.path,
             Shading::Filter => &self.filter,
@@ -199,6 +199,11 @@ impl Pipelines {
 
     /// Binds the pipeline that draws with `shading` in `rp`, unless it's the one bound there (`bound`).
     pub fn bind(&self, rp: &mut wgpu::RenderPass<'_>, bound: &mut Shading, shading: Shading) {
+        // Plain and shaped runs draw with the same pipeline.
+        let shading = match shading {
+            Shading::Shaped => Shading::Plain,
+            s => s,
+        };
         if *bound != shading {
             rp.set_pipeline(self.of(shading));
             *bound = shading;
@@ -215,7 +220,7 @@ impl Pipelines {
         for (run, shading) in runs {
             self.bind(rp, bound, shading);
             // A plain run (fills, glyphs, gradients) has no hollow to go around: its quad's four vertices, not
-            // the ring's ten, which a software rasterizer shades every one of.
+            // the ring's ten, which a software rasterizer shades every one of. A shaped one has.
             let vertices = if shading == Shading::Plain {
                 0..4
             } else {
