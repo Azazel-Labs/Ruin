@@ -148,12 +148,22 @@ impl Pipelines {
                 cache: None,
             })
         };
-        let pipeline = paint("fs");
-        let path = paint("fs_path");
-        let page = paint("fs_page");
-        let plain = paint("fs_plain");
-        let filter = paint("fs_filter");
-        let (fx_pipeline, fx_layout) = fx_pipeline(device, format);
+        // Each pipeline's shader translation and driver compile take a while and share nothing, so they're made
+        // at once, one thread each, where there are threads.
+        #[cfg(not(target_arch = "wasm32"))]
+        let ([pipeline, path, page, plain, filter], (fx_pipeline, fx_layout)) = std::thread::scope(|s| {
+            let paint = &paint;
+            let fx = s.spawn(|| fx_pipeline(device, format));
+            let rest = ["fs_path", "fs_page", "fs_plain", "fs_filter"].map(|f| s.spawn(move || paint(f)));
+            let whole = paint("fs");
+            let [path, page, plain, filter] = rest.map(join);
+            ([whole, path, page, plain, filter], join(fx))
+        });
+        #[cfg(target_arch = "wasm32")]
+        let ([pipeline, path, page, plain, filter], (fx_pipeline, fx_layout)) = (
+            ["fs", "fs_path", "fs_page", "fs_plain", "fs_filter"].map(paint),
+            fx_pipeline(device, format),
+        );
         Pipelines {
             pipeline,
             page,
@@ -167,6 +177,12 @@ impl Pipelines {
             solids: std::sync::OnceLock::new(),
         }
     }
+}
+
+/// What thread `h` made, or its panic, carried on.
+#[cfg(not(target_arch = "wasm32"))]
+fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
 
 impl Pipelines {
