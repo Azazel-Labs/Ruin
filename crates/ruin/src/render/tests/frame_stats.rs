@@ -104,6 +104,32 @@ fn borders_and_shadows_count_only_their_ring() {
 }
 
 #[test]
+fn scaled_flipped_and_turned_shadows_count_only_their_ring() {
+    // The same 20 by 20 box with a 4px shadow (2px sigma: its quad reaches 7px past it), doubled from its corner,
+    // flipped and turned a quarter about its middle: each still leaves its inside out, its hollow scaled with it;
+    // a slight turn has no hollow.
+    let shadow = |transform: &str| {
+        let core = prepared(&format!(
+            r#"<html><head><style>
+            body {{ margin: 0 }}
+            #s {{ position: absolute; left: 30px; top: 30px; width: 20px; height: 20px;
+                 box-shadow: 0 0 4px black; transform: {transform} }}
+            </style></head><body><div id="s"></div></body></html>"#
+        ));
+        core.frame_stats().kinds[SHADOW as usize].fragments
+    };
+    // Untransformed: a 34px quad less the box a pixel in, 18px.
+    assert_eq!(shadow("none"), 34 * 34 - 18 * 18);
+    // Doubled: a 68px quad and a pixel more each way, less the 40px box a pixel in.
+    assert_eq!(shadow("scale(2)"), 70 * 70 - 38 * 38);
+    assert_eq!(shadow("scale(-1, 1)"), 36 * 36 - 18 * 18);
+    let quarter = shadow("rotate(90deg)");
+    assert!(quarter <= 37 * 37 - 17 * 17, "{quarter}");
+    let turned = shadow("rotate(10deg)");
+    assert!(turned > 40 * 40, "{turned}");
+}
+
+#[test]
 fn long_runs_of_plain_items_draw_plain() {
     // The canvas and a big fill are plain; a repeating linear gradient isn't; a clipped fill isn't; small plain
     // fills stay with the whole shader.

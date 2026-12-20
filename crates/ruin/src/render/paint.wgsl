@@ -926,14 +926,24 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     if alpha <= 0.0 || shut { b = vec4(b.xy, b.xy); }
     var p = mix(b.xy, b.zw, corner);
     if vi >= 4u {
-        // Untransformed or only moved, in whole device pixels a pixel in from where the shader's coverage first
-        // reaches 1, so every pixel in it shades to exactly 0.
+        // Untransformed, moved, scaled, flipped or turned by quarter turns, so its sides stay level, in whole
+        // device pixels a pixel in from where the shader's coverage first reaches 1, so every pixel in it shades to
+        // exactly 0 (stats.rs `hollow`).
         var h = hollow(kind, out);
         var flat = inst.head.z == 0u;
         if !flat {
             let f = xform(inst.head.z);
-            flat = f.t.w == 0.0;
-            h += vec4(f.t.xy, f.t.xy);
+            if f.t.w == 0.0 {
+                flat = true;
+                h += vec4(f.t.xy, f.t.xy);
+            } else if f.t.w == 1.0 && level(f.m) {
+                flat = true;
+                if h.z > h.x && h.w > h.y {
+                    let a = to_device(f, h.xy);
+                    let c = to_device(f, h.zw);
+                    h = vec4(min(a, c), max(a, c));
+                }
+            }
         }
         h = vec4(max(ceil(h.xy) + 1.0, b.xy), min(floor(h.zw) - 1.0, b.zw));
         if flat && h.z > h.x && h.w > h.y {
@@ -952,6 +962,15 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     let ndc = (p - g.origin) / g.size * 2.0 - 1.0;
     out.position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
     return out;
+}
+
+// Whether a matrix keeps sides level: it scales or flips, or turns by quarter turns, give or take a part in 10^5
+// (the cosine of a quarter turn in f32 isn't 0), which moves no corner of a box under 10^5 pixels a pixel
+// (stats.rs `level`).
+fn level(m: vec4<f32>) -> bool {
+    let along = abs(m.x) + abs(m.w);
+    let across = abs(m.y) + abs(m.z);
+    return across <= 1e-5 * along || along <= 1e-5 * across;
 }
 
 fn premul(c: u32) -> vec4<f32> {

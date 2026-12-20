@@ -214,6 +214,8 @@ svg { width: 40px; color: #283 }
   <svg viewBox="0 0 24 24"><path d="M4 4L20 12L4 20Z" fill="currentColor"/></svg></div>
 <div class="card" style="transform: matrix(1, 0.2, -0.1, 1, 10, 0)">matrix()</div>
 <div class="card" style="transform: scale(0)">gone</div>
+<div class="card inset" style="transform: scale(-1.25, 0.9)">Flipped and scaled</div>
+<div class="card" style="transform: rotate(90deg) scale(0.7); height: 60px">A quarter turn</div>
 </body></html>"##;
 
 #[test]

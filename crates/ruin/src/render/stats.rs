@@ -503,7 +503,7 @@ impl RenderCore {
 
     /// The pixels inside instance `k`'s quad that its ring draw leaves out (paint.wgsl `hollow`, drawn by
     /// `ruin_vertex` from vertex 4): a border's inside, the box an outer shadow is cut out around, or the middle of
-    /// an inset shadow's hole, when it's untransformed or only moved. `None` when there are none. From its records as prepared: a transition of
+    /// an inset shadow's hole, when it's untransformed, moved, scaled, flipped or turned by quarter turns. `None` when there are none. From its records as prepared: a transition of
     /// its corners isn't followed.
     pub(crate) fn hollow(&self, k: usize) -> Option<[f32; 4]> {
         let hot = self.cpu_hot.get(k)?;
@@ -568,10 +568,19 @@ impl RenderCore {
         }
         if hot.transform != 0 {
             let x = self.xform_record(hot.transform);
-            if x.t[3] != 0.0 {
+            let m = x.m;
+            if x.t[3] == 0.0 {
+                h = [h[0] + x.t[0], h[1] + x.t[1], h[2] + x.t[0], h[3] + x.t[1]];
+            } else if x.t[3] == 1.0 && level(m) {
+                // Scaled, flipped or turned by quarter turns: its corners land on the device box's.
+                if h[2] > h[0] && h[3] > h[1] {
+                    let at = |p: [f32; 2]| [m[0] * p[0] + m[2] * p[1] + x.t[0], m[1] * p[0] + m[3] * p[1] + x.t[1]];
+                    let (a, c) = (at([h[0], h[1]]), at([h[2], h[3]]));
+                    h = [a[0].min(c[0]), a[1].min(c[1]), a[0].max(c[0]), a[1].max(c[1])];
+                }
+            } else {
                 return None;
             }
-            h = [h[0] + x.t[0], h[1] + x.t[1], h[2] + x.t[0], h[3] + x.t[1]];
         }
         let q = self.quad(k)?;
         let h = [
@@ -900,4 +909,13 @@ pub(crate) fn gradient_reach(kind: u32, cold: &Cold, stops: &[StopRecord], b: [f
         (r[3] + 1.0).min(b[3]),
     ];
     [r[0], r[1], r[2].max(r[0]), r[3].max(r[1])]
+}
+
+/// Whether matrix `m` keeps sides level: it scales or flips, or turns by quarter turns, give or take a part in 10^5
+/// (the cosine of a quarter turn in f32 isn't 0), which moves no corner of a box under 10^5 pixels a pixel
+/// (paint.wgsl `level`).
+fn level(m: [f32; 4]) -> bool {
+    let along = m[0].abs() + m[3].abs();
+    let across = m[1].abs() + m[2].abs();
+    across <= 1e-5 * along || along <= 1e-5 * across
 }
