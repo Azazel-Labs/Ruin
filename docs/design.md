@@ -2631,6 +2631,12 @@ differences, not a claim of complete browser compatibility. The
   rather than failing as `CSS.registerProperty()` does. `<image>`, `<url>`, `<string>` and transform syntaxes
   aren't supported.
 
+- **Planned native GPU features:** two optional speedups where the adapter has them, behind capability checks with
+  today's path kept for WebGPU, WebGL2 and adapters without them. Texture binding arrays (bindless textures) so
+  draws over different images, external textures and 3D views stop splitting draw calls: a page with a few images is
+  several calls today. Multi-draw-indirect with a count buffer and GPU culling for 3D views with many distinct
+  meshes (glTF models, varied blocks), where instancing unit meshes stops covering it. Buffer device addresses are
+  not planned: frames are already a few draw calls and the cost is shading, which they don't change.
 - **HDR and emission:** the default renderer follows premultiplied sRGB conventions and contains 8-bit
   assumptions. End-to-end linear HDR composition, explicit emission above one, bloom and HDR display output
   are planned in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom); accepting a target format
