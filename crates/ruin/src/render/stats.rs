@@ -580,9 +580,13 @@ impl RenderCore {
                     h = [a[0].min(c[0]), a[1].min(c[1]), a[0].max(c[0]), a[1].max(c[1])];
                 }
             } else if x.t[3] == 1.0 {
-                // Turned or slanted: the largest level box inside it.
+                // Turned or slanted: the largest level box inside it, when that's big enough to be worth the ring
+                // (paint.wgsl `INSCRIBED_AREA`).
                 if h[2] > h[0] && h[3] > h[1] {
                     h = inscribed(&x, h);
+                    if (h[2] - h[0]) * (h[3] - h[1]) < INSCRIBED_AREA {
+                        return None;
+                    }
                 }
             } else {
                 return None;
@@ -925,6 +929,10 @@ fn level(m: [f32; 4]) -> bool {
     let across = m[1].abs() + m[2].abs();
     across <= 1e-5 * along || along <= 1e-5 * across
 }
+
+/// The fewest device pixels the level box inside a turned or slanted hollow covers for its ring to be drawn: a
+/// smaller one saves too little to pay for the ring (paint.wgsl `INSCRIBED_AREA`).
+const INSCRIBED_AREA: f32 = 8192.0;
 
 /// The largest device box, level and centered where local box `h`'s (x0 y0 x1 y1) center lands through `x`, whose
 /// corners taken back through `x` stay inside `h` (paint.wgsl `inscribed`).

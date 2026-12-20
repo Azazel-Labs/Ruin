@@ -928,7 +928,8 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     if vi >= 4u {
         // In whole device pixels a pixel in from where the shader's coverage first reaches 1, so every pixel in it
         // shades to exactly 0: the hollow itself when its sides stay level, moved, scaled, flipped or turned by
-        // quarter turns, or the largest level box inside it when it's turned or slanted (stats.rs `hollow`).
+        // quarter turns, or the largest level box inside it when it's turned or slanted and that box is big enough
+        // (stats.rs `hollow`).
         var h = hollow(kind, out);
         var flat = inst.head.z == 0u;
         if !flat {
@@ -943,11 +944,9 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                     let c = to_device(f, h.zw);
                     h = vec4(min(a, c), max(a, c));
                 }
-            } else if f.t.w == 1.0 {
-                flat = true;
-                if h.z > h.x && h.w > h.y {
-                    h = inscribed(f, h);
-                }
+            } else if f.t.w == 1.0 && h.z > h.x && h.w > h.y {
+                h = inscribed(f, h);
+                flat = (h.z - h.x) * (h.w - h.y) >= INSCRIBED_AREA;
             }
         }
         h = vec4(max(ceil(h.xy) + 1.0, b.xy), min(floor(h.zw) - 1.0, b.zw));
@@ -977,6 +976,10 @@ fn level(m: vec4<f32>) -> bool {
     let across = abs(m.y) + abs(m.z);
     return across <= 1e-5 * along || along <= 1e-5 * across;
 }
+
+// The fewest device pixels the level box inside a turned or slanted hollow covers for its ring to be drawn: a
+// smaller one saves too little to pay for the ring (stats.rs `INSCRIBED_AREA`).
+const INSCRIBED_AREA: f32 = 8192.0;
 
 // The largest device box, level and centered where local box h's (x0 y0 x1 y1) center lands through f, whose corners
 // taken back through f stay inside h: its half-size (x, y) keeps |im.x| x + |im.z| y within h's half-width and

@@ -106,8 +106,8 @@ fn borders_and_shadows_count_only_their_ring() {
 #[test]
 fn scaled_flipped_and_turned_shadows_count_only_their_ring() {
     // The same 20 by 20 box with a 4px shadow (2px sigma: its quad reaches 7px past it), doubled from its corner,
-    // flipped, turned a quarter about its middle and turned slightly: each still leaves its inside out, its hollow
-    // scaled with it, or for the slight turn the largest level box inside it.
+    // flipped and turned a quarter about its middle: each still leaves its inside out, its hollow scaled with it;
+    // turned slightly, only when the largest level box inside it is big enough.
     let shadow = |transform: &str| {
         let core = prepared(&format!(
             r#"<html><head><style>
@@ -125,11 +125,15 @@ fn scaled_flipped_and_turned_shadows_count_only_their_ring() {
     assert_eq!(shadow("scale(-1, 1)"), 36 * 36 - 18 * 18);
     let quarter = shadow("rotate(90deg)");
     assert!(quarter <= 37 * 37 - 17 * 17, "{quarter}");
-    // Turned 10 degrees, its quad is about 40px across; the level box inside its 20px box is about 16px, less a
-    // pixel each side in whole pixels.
+    // Turned 10 degrees, the level box inside it is too small to be worth a ring.
     let turned = shadow("rotate(10deg)");
-    assert!(turned <= 42 * 42 - 12 * 12, "{turned}");
-    assert!(turned >= 42 * 42 - 18 * 18, "{turned}");
+    assert!(turned > 40 * 40, "{turned}");
+    // Turned 10 degrees and six times the size about its middle, its quad (34px, six times, turned) is about 236px
+    // across, about 158 by 100 of it in the 200 by 100 view; it leaves out the level box inside its hollow, about
+    // 93px across, a pixel in.
+    let big = shadow("rotate(10deg) scale(6)");
+    assert!(big < 158 * 100 - 80 * 80, "{big}");
+    assert!(big > 158 * 100 - 100 * 100, "{big}");
 }
 
 #[test]
