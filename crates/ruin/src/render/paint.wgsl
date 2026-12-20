@@ -1473,11 +1473,23 @@ fn shadow_value(rect: vec4<f32>, radii: vec4<f32>, sigma: f32, x: u32, p: vec2<f
     let start = clamp(-3.0 * sigma, low, high);
     let end = clamp(3.0 * sigma, low, high);
     let step = (end - start) / 4.0;
+    // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
+    // for all of those, weighed together (cpu coverage.rs `rounded_box_shadow`). Beside the box it's all four.
+    let flat = half.y - corner;
     var y = start + step * 0.5;
     var value = 0.0;
+    var straight = 0.0;
     for (var i = 0; i < 4; i++) {
-        value += rounded_box_shadow_x(q.x, q.y - y, sigma, corner, half) * gaussian(y, sigma) * step;
+        let weight = gaussian(y, sigma) * step;
+        if abs(q.y - y) <= flat {
+            straight += weight;
+        } else {
+            value += rounded_box_shadow_x(q.x, q.y - y, sigma, corner, half) * weight;
+        }
         y += step;
+    }
+    if straight > 0.0 {
+        value += rounded_box_shadow_x(q.x, 0.0, sigma, corner, half) * straight;
     }
     return value;
 }

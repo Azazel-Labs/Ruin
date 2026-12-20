@@ -624,3 +624,50 @@ fn bare_pixels_are_where_a_box_shows_that_nothing_draws_over() {
     assert!(found > 1000, "{found} bare rectangles found");
     assert!(boxes > 300, "{boxes} runs of boxes but the first");
 }
+
+/// A shadow's samples along its box's straight sides share one crossing, and that comes to what crossing each
+/// of them would: around boxes square and long, sharp and round, blurred little and much.
+#[test]
+fn shadow_samples_along_straight_sides_share_their_crossing() {
+    use super::coverage::{gaussian, rounded_box_shadow, rounded_box_shadow_x};
+    let each = |lower: [f32; 2], upper: [f32; 2], point: [f32; 2], sigma: f32, corner: f32| {
+        let center = [(lower[0] + upper[0]) / 2.0, (lower[1] + upper[1]) / 2.0];
+        let half = [(upper[0] - lower[0]) / 2.0, (upper[1] - lower[1]) / 2.0];
+        let p = [point[0] - center[0], point[1] - center[1]];
+        let start = (-3.0 * sigma).clamp(p[1] - half[1], p[1] + half[1]);
+        let end = (3.0 * sigma).clamp(p[1] - half[1], p[1] + half[1]);
+        let step = (end - start) / 4.0;
+        let mut y = start + step * 0.5;
+        let mut value = 0.0;
+        for _ in 0..4 {
+            value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * gaussian(y, sigma) * step;
+            y += step;
+        }
+        value
+    };
+    let mut shared = 0;
+    for (w, h) in [(40.0f32, 40.0f32), (300.0, 60.0), (24.0, 180.0), (3.0, 3.0)] {
+        for corner in [0.0f32, 4.0, 12.0, 90.0] {
+            let corner = corner.min(w.min(h) / 2.0);
+            for sigma in [0.5f32, 2.0, 6.0, 20.0] {
+                let reach = 3.0 * sigma + 2.0;
+                let mut y = -reach;
+                while y < h + reach {
+                    let mut x = -reach;
+                    while x < w + reach {
+                        let want = each([0.0, 0.0], [w, h], [x, y], sigma, corner);
+                        let got = rounded_box_shadow([0.0, 0.0], [w, h], [x, y], sigma, corner);
+                        assert!(
+                            (got - want).abs() < 1e-5,
+                            "{w}x{h} r{corner} s{sigma} at ({x}, {y}): {got} != {want}"
+                        );
+                        shared += usize::from(y.min(h - y) > corner + 3.0 * sigma);
+                        x += 1.37;
+                    }
+                    y += 1.13;
+                }
+            }
+        }
+    }
+    assert!(shared > 1000, "{shared} points beside a box");
+}

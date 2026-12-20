@@ -4207,6 +4207,7 @@ float shadow_value(float4 rect_6, float4 radii_7, float sigma_3, uint x_17, floa
 {
     float y_2 = (float)0;
     float value = 0.0;
+    float straight = 0.0;
     int i_19 = int(0);
 
     if (sigma_3 < 0.05) {
@@ -4222,6 +4223,7 @@ float shadow_value(float4 rect_6, float4 radii_7, float sigma_3, uint x_17, floa
     float start_10 = clamp((-3.0 * sigma_3), low, high);
     float end_2 = clamp((3.0 * sigma_3), low, high);
     float step_1 = ((end_2 - start_10) / 4.0);
+    float flat_2 = (half_1.y - corner_4);
     y_2 = (start_10 + (step_1 * 0.5));
     uint2 loop_bound_18 = uint2(4294967295u, 4294967295u);
     bool loop_init_12 = true;
@@ -4229,28 +4231,42 @@ float shadow_value(float4 rect_6, float4 radii_7, float sigma_3, uint x_17, floa
         if (all(loop_bound_18 == uint2(0u, 0u))) { break; }
         loop_bound_18 -= uint2(loop_bound_18.y == 0u, 1u);
         if (!loop_init_12) {
-            int _e71 = i_19;
-            i_19 = asint(asuint(_e71) + asuint(int(1)));
+            int _e82 = i_19;
+            i_19 = asint(asuint(_e82) + asuint(int(1)));
         }
         loop_init_12 = false;
-        int _e54 = i_19;
-        if (_e54 < int(4)) {
+        int _e58 = i_19;
+        if (_e58 < int(4)) {
         } else {
             break;
         }
         {
-            float _e57 = value;
-            float _e60 = y_2;
-            const float _e62 = rounded_box_shadow_x(q_13.x, (q_13.y - _e60), sigma_3, corner_4, half_1);
-            float _e63 = y_2;
-            const float _e64 = gaussian(_e63, sigma_3);
-            value = (_e57 + ((_e62 * _e64) * step_1));
-            float _e68 = y_2;
-            y_2 = (_e68 + step_1);
+            float _e61 = y_2;
+            const float _e62 = gaussian(_e61, sigma_3);
+            float weight = (_e62 * step_1);
+            float _e65 = y_2;
+            if (abs((q_13.y - _e65)) <= flat_2) {
+                float _e69 = straight;
+                straight = (_e69 + weight);
+            } else {
+                float _e71 = value;
+                float _e74 = y_2;
+                const float _e76 = rounded_box_shadow_x(q_13.x, (q_13.y - _e74), sigma_3, corner_4, half_1);
+                value = (_e71 + (_e76 * weight));
+            }
+            float _e79 = y_2;
+            y_2 = (_e79 + step_1);
         }
     }
-    float _e73 = value;
-    return _e73;
+    float _e84 = straight;
+    if (_e84 > 0.0) {
+        float _e87 = value;
+        const float _e90 = rounded_box_shadow_x(q_13.x, 0.0, sigma_3, corner_4, half_1);
+        float _e91 = straight;
+        value = (_e87 + (_e90 * _e91));
+    }
+    float _e94 = value;
+    return _e94;
 }
 
 float piece_texel(float2 base_9, float2 lo_3, float2 hi_3, float2 i_20)
@@ -5312,8 +5328,8 @@ float4 gradient_filtered(Varyings v_19, uint kind_7, float param_2, uint x_21, f
             uint j_7 = (_e202 - (i_36 * 3u));
             const float _e207 = pick3_(_e80.weights, i_36);
             const float _e209 = pick3_(_e95.weights, j_7);
-            float weight = (_e207 * _e209);
-            if (weight > 0.0) {
+            float weight_1 = (_e207 * _e209);
+            if (weight_1 > 0.0) {
                 float3 _e213 = t0_2;
                 float3 _e214 = t1_;
                 float3 _e218 = t2_;
@@ -5324,7 +5340,7 @@ float4 gradient_filtered(Varyings v_19, uint kind_7, float param_2, uint x_21, f
                 const float _e232 = pick3_(((i_36 == 2u) ? _e228 : ((i_36 == 1u) ? _e224 : _e223)), j_7);
                 float4 _e233 = color_1;
                 const float4 _e239 = sample_at(v_19.tail.y, v_19.tail.w, _e222, naga_f2u32(_e232));
-                color_1 = (_e233 + (_e239 * weight));
+                color_1 = (_e233 + (_e239 * weight_1));
             }
         }
     }

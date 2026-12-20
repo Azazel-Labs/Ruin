@@ -429,11 +429,23 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
     let start = (-3.0 * sigma).clamp(low, high);
     let end = (3.0 * sigma).clamp(low, high);
     let step = (end - start) / 4.0;
+    // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
+    // for all of those, weighed together (paint.wgsl `shadow_value`). Beside the box it's all four.
+    let flat = half[1] - corner;
     let mut y = start + step * 0.5;
     let mut value = 0.0;
+    let mut straight = 0.0;
     for _ in 0..4 {
-        value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * gaussian(y, sigma) * step;
+        let weight = gaussian(y, sigma) * step;
+        if (p[1] - y).abs() <= flat {
+            straight += weight;
+        } else {
+            value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * weight;
+        }
         y += step;
+    }
+    if straight > 0.0 {
+        value += rounded_box_shadow_x(p[0], 0.0, sigma, corner, half) * straight;
     }
     value
 }
