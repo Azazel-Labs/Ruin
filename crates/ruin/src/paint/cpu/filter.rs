@@ -150,7 +150,7 @@ impl Raster {
             match *step {
                 FilterStep::Blur(sigma) => {
                     area = within(area.grown(blur_reach(sigma * scale) as f32, w, h));
-                    cur = self.blurred(cur, sigma * scale, area);
+                    cur = self.blurred::<0>(cur, sigma * scale, area);
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
                 FilterStep::Tritone {
@@ -174,7 +174,13 @@ impl Raster {
                     let source = self.new_layer();
                     let mut source = copy_region(source, &cur, w, area);
                     let reach = blur_reach(sigma * scale) as f32;
-                    source = self.blurred(source, sigma * scale, within(area.grown(reach, w, h)));
+                    let blur_area = within(area.grown(reach, w, h));
+                    // The shadow's color is the source's alpha times its own unless a matrix before it mixes the
+                    // source's color in: then only alpha is blurred, the rest left transparent.
+                    source = match m {
+                        None => self.blurred::<3>(source, sigma * scale, blur_area),
+                        Some(_) => self.blurred::<0>(source, sigma * scale, blur_area),
+                    };
                     let shadow = mul_matrix(
                         &shadow_matrix(color),
                         &m.unwrap_or(crate::paint::filter::IDENTITY_MATRIX),
@@ -213,8 +219,9 @@ impl Raster {
 
     /// `px` blurred by `sigma` inside the limit, along x then y, reading transparent outside it (as the GPU's two
     /// passes do), in a layer of its own; `px`'s memory is kept for the next. Only `area` is worked out: it holds
-    /// every pixel the blur makes that isn't transparent.
-    fn blurred(&mut self, px: Vec<[f32; 4]>, sigma: f32, area: Region) -> Vec<[f32; 4]> {
+    /// every pixel the blur makes that isn't transparent. Only channels from `FIRST` on are blurred; the rest
+    /// come out transparent.
+    fn blurred<const FIRST: usize>(&mut self, px: Vec<[f32; 4]>, sigma: f32, area: Region) -> Vec<[f32; 4]> {
         let r = blur_reach(sigma) as i32;
         if r == 0 {
             return px;
@@ -237,7 +244,7 @@ impl Raster {
                 let (from, k) = taps(x, l.x0, l.x1);
                 let mut acc = [0.0f32; 4];
                 for (wt, s) in weights.get(k..).unwrap_or_default().iter().zip(&row[from]) {
-                    for c in 0..4 {
+                    for c in FIRST..4 {
                         acc[c] += wt * s[c];
                     }
                 }
@@ -252,7 +259,7 @@ impl Raster {
             for (wt, sy) in weights.get(k..).unwrap_or_default().iter().zip(from) {
                 let src = &across[sy * w + area.x0..sy * w + area.x1];
                 for (d, s) in out.iter_mut().zip(src) {
-                    for c in 0..4 {
+                    for c in FIRST..4 {
                         d[c] += wt * s[c];
                     }
                 }
