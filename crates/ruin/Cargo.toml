@@ -78,6 +78,11 @@ winit = { workspace = true, optional = true }
 arboard = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 
+# Native GPU renderers hand their devices shaders parsed once in the process (`ShaderSource::Naga`); the web hands
+# the browser the text.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { workspace = true, optional = true, features = ["naga-ir"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", optional = true, features = [
     "Win32_Foundation",

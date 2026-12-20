@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use std::ops::Range;
 
-use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, SHADER, Shading};
+use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
 use crate::gpu::fx::fx_pipeline;
 
@@ -53,7 +53,8 @@ impl Pipelines {
         }
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ruin paint"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            // Parsed by the first renderer in the process; translated and compiled for each device.
+            source: crate::gpu::parsed::PAINT.source(),
         });
         let storage = |binding| wgpu::BindGroupLayoutEntry {
             binding,

@@ -28,6 +28,7 @@ mod external;
 mod fx;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
+mod parsed;
 mod pipelines;
 mod release;
 mod retained;

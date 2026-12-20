@@ -11,7 +11,7 @@ pub(crate) fn fx_pipeline(
 ) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("ruin fx"),
-        source: wgpu::ShaderSource::Wgsl(crate::fx::SHADER.into()),
+        source: crate::gpu::parsed::FX.source(),
     });
     let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("ruin fx"),
