@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "com.azazel-labs.ruin": "file:com.azazel-labs.ruin",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.unitywebrequest": "1.0.0"
+  }
+}

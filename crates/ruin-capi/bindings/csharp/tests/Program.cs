@@ -33,6 +33,7 @@ static unsafe class Program
         Run("the CPU renderer draws the page", RenderCpu);
         Run("a C# effect paints through callbacks", Effect);
         Run("the render core prepares passes", Core);
+        Run("the Unity sample's page checks clean", UnityPage);
 
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed == 0 ? 0 : 1;
@@ -328,5 +329,14 @@ input { width: 200px; }
         {
             ruin_core_free(core);
         }
+    }
+
+    static void UnityPage()
+    {
+        string page = Path.Combine(RepoRoot(), "examples", "unity", "Assets", "StreamingAssets", "Ruin", "hud.html");
+        using var doc = Document.Open(page);
+        doc.Update(1280, 720, 1.0f);
+        Check(doc.Diagnostics == "", "diagnostics: " + doc.Diagnostics);
+        Check(doc.Element("play") != RUIN_NO_NODE, "no #play");
     }
 }

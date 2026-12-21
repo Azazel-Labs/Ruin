@@ -1,0 +1,14 @@
+# What Unity makes when it opens the project.
+/Library/
+/Temp/
+/Logs/
+/obj/
+/UserSettings/
+/Build/
+*.csproj
+*.sln
+# What sync.py copies in: the native library and the C# bindings, made from the Rust sources.
+/Packages/com.azazel-labs.ruin/Runtime/Plugins/
+/Packages/com.azazel-labs.ruin/Runtime/Bindings/
+/Packages/com.azazel-labs.ruin/Runtime/Plugins.meta
+/Packages/com.azazel-labs.ruin/Runtime/Bindings.meta
