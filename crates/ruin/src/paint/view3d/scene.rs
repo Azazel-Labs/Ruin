@@ -36,7 +36,7 @@ use std::sync::Arc;
 
 pub use style::{PROPERTIES, Paint, Style, StyleError, parse_color};
 
-use super::{Added, Draw3d, Geometry, LIGHT, Length, Shape3d, Vec3, project};
+use super::{Added, Draw3d, Geometry, LIGHT, Length, Shape3d, Vec3};
 
 /// A node of a [`Scene`]: a handle that stays the same while the node is there, and never names another node
 /// after it's removed.
@@ -309,7 +309,7 @@ impl Transform {
     /// The transform turned a further `deg` degrees round `axis` (counterclockwise looking down it toward the
     /// origin, as the right hand turns). An axis that isn't a direction leaves it as it was.
     pub fn rotate(self, axis: Vec3, deg: f32) -> Transform {
-        let l = project::len(axis);
+        let l = super::len(axis);
         if !(l > 0.0 && l.is_finite() && deg.is_finite()) {
             return self;
         }
@@ -828,7 +828,7 @@ impl Scene {
     /// Lights the scene's spheres, capsules and blocks from direction `toward` (see [`Draw3d::light`]). A zero
     /// direction leaves the light as it was.
     pub fn set_light(&mut self, toward: Vec3) -> bool {
-        if !(project::len(toward) > 0.0 && toward.iter().all(|v| v.is_finite())) || self.light() == toward {
+        if !(super::len(toward) > 0.0 && toward.iter().all(|v| v.is_finite())) || self.light() == toward {
             return false;
         }
         self.light = Some(toward);

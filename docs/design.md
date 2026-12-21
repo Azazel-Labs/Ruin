@@ -1313,56 +1313,39 @@ redrawn alone (it's copied), a box in a scene whose children change, and a windo
 scene (its children would go in among a plane's copies) still build the list again (`Fallback::Space3d`). Hit
 testing takes the scene the index keeps and tries its pieces from the front.
 
-**3D views are paths on the page.** `Document::set_camera` makes an element's content box a 3D view
+**3D views are one image on the page.** `Document::set_camera` makes an element's content box a 3D view
 (`Media::views`, a `ruin::paint::view3d::View3d`: a camera and recorded shapes), and `Document::draw3d` records
-what it draws, repainting the box only when the shapes changed. Painting the box projects each shape on the CPU
-into a page-space `Cmd::Path` (identity transform) inside a clip of the content box, so the renderers draw it with
-the path machinery they already share and need no 3D of their own. Those paths are marked live (`Path::live`): they
-change every frame a view turns, so both renderers cover them from their edges, dashed strokes included, instead of
-rasterizing an atlas mask for each one each frame, and a fresh frame takes the same route, so an update matches one. Lines project exactly. Circles and arcs are
-conics in camera space: the stretches in front of the near plane are solved for in closed form, then fitted with
-quadratics at the tangents' crossings, halved until each one's middle is within 0.05 px of the projected
-curve's. A stroke breaks where a shape crosses the near plane; a fill closes along it (Sutherland–Hodgman on the
-curve). What a path keeps is only what can show: a fill is clamped into the box grown by 2 px (each point moved to
-its nearest edge, which leaves the winding of every point inside unchanged), a stroke is cut where it leaves the
-box by more than it reaches (twice its width, for miters), and a piece of a curve wholly past one edge isn't
-fitted at all. So a ring or floor that runs under the camera, tens of thousands of pixels across if drawn whole,
-makes a path the size of the box, under the 2048 px path-mask cap. `Px` lengths are taken as they are, `World`
-lengths at the shape's middle's depth. Picking projects the same paths and tests them in order from the last. A view
-can show a scene (`ruin::paint::view3d::scene::Scene`, kept per view in `Document::scenes`): nodes in an arena with
+what it draws, repainting the box only when the shapes or the camera changed. Each shape becomes geometry in the
+scene's own units, made once and kept by a hash of the shape (`view3d::piece`): an opaque filled sphere or capsule
+is an instance of a shared unit capsule mesh, an opaque block an instance of a unit cube whose top narrows by its
+taper, and everything else a chunk of vertices and triangles (`view3d::flat`): fills cut into triangles by the
+nonzero rule, lines as a quad a segment, text as its glyphs' triangles, arrow heads, translucent solids, and
+solids' outlines and edges. What depends on the camera is left to each vertex: where it lands, a facing shape's
+plane, pixel lengths at the shape's middle's depth, line joins and caps, a sphere's outline, a block edge's facing
+test. Painting the box makes one `Cmd::Image` (`Render3d`, a drawn image keyed by the view) over the part of the
+box its shapes can reach (the box round their corners as the eye sees them, grown to a 128 pixel grid from the
+box's corner, so it keeps its size while they move), inside a clip of the content box. `ruin::gpu` draws it into
+a multisampled target with reversed-Z depth (1, 2, 4 or 8 samples, `View3d::set_samples`, a document default of
+4, held to what the device supports), projected in the vertex shader (`render/view3d.wgsl`): blocks and spheres
+and capsules first, instanced, depth written, lit per pixel; then lines where solids hide them, at their stroke's
+`hidden` share (the depth test reversed); then every chunk in recorded order, depth tested a hair nearer than it
+is, not written, blended. Its buffers keep instances in stable slots and chunks in a pooled arena by hash, so a
+camera move writes the uniforms and a changed shape writes its own slot or chunk. The CPU draws the same
+triangles (`view3d::raster`): the same vertex math, spheres and capsules tessellated as finely as their size on
+screen needs and lit at their vertices, a z-buffer, and 2x2 samples a pixel at 4 and up (2x1 at 2, one at 1). It
+matches the GPU within a tolerance, not exactly. A shape that reaches behind the near plane is cut there (a solid
+isn't drawn). Picking (`View3d::pick`) takes the last shape recorded with a pick id that the point hits: a solid
+where a ray from the eye meets it, the rest by its triangles as the CPU places them, lines within the slop. A
+view can show a scene (`ruin::paint::view3d::scene::Scene`, kept per view in `Document::scenes`): nodes in an arena with
 generation-checked handles, each a group or a shape in its own space, its values resolved through overrides,
 tracks, its own, style rules and its material, then its parent. It's recorded into the view's shapes (each picked
 as its node, with a high bit set) before the first pass of an update when it changed, and again after the restyle
 when a custom property its `var()`s read changed, so an update matches a fresh frame; what `draw3d` draws goes after it. A label pinned to a scene point
 (`Document::pin3d`) is moved with a translate at the end of each update, as carets are, by a second pass with
-nothing to restyle or lay out; one whose place didn't change moves nothing. A sphere's outline is the circle
-where the cone from the eye touches it (center `c(1 − r²/d²)`, radius `r·sqrt(1 − r²/d²)`, facing the eye), so it
-projects as a ring does; its fill is a radial `PathGradient` over the ellipse that circle projects to (found from
-the outline's conic `d'Qd = 0`, `Q = ccᵀ − (|c|² − r²)I`, through the page-to-ray map) focused on the highlight,
-with 16 stops lit (ambient, Lambert and a Blinn highlight) exactly along the line from the highlight to the rim
-across from it. A capsule fills both ends' outlines and the quad along its sides, wound alike, with a linear
-gradient across it lit as a cylinder. A block is eight corners: a box from its center along three half axes, its
-top's x narrowed by its taper (1 is a ridge, a gable roof). It fills each face it turns toward the eye as a path
-lit flat by its normal, and its outline is those faces' outer edges. So shading is drawn by the gradients both renderers already have. Text in
-a view is set by the document's text engine in the view element's font when it's recorded, into one path of glyph
-outlines in ems; drawing flattens that path finely enough for twice its size at its point's depth, places each
-point on the plane it faces (the view plane, or the one `along` gives) and projects it, so text is a path like any
-other shape, cut at the near plane, and a click anywhere in its projected box picks it. Filled spheres and
-capsules hide what's behind them: before a frame is drawn they're gathered as solids, and each line or arc of a
-stroke drawn after them is split where it goes out of sight. A point is hidden when the ray from the eye to it
-meets a solid's surface first (a ball's exactly; a capsule's by its cylinder, then its end balls; a block's by
-its six planes, clipped as slabs in its own axes). Along a line the
-test is sampled 32 times, plus where the line passes closest to the rays through each solid's center and a rod's
-ends, so a small solid isn't missed between samples; an arc is sampled by its sweep. Where two neighboring samples
-disagree the edge is found by bisection to 1/65536 of the span. The parts out of sight are drawn as a second path
-with the stroke's alpha times its `hidden` share, so splitting adds paths only where something hides. Outlines of
-spheres, capsules, blocks and text aren't split; a solid drawn later than a line simply covers it. Opaque filled spheres,
-capsules and blocks are drawn with depth (docs/depth3d.md): together they're one image at the first one's place, two by
-two samples a pixel, drawn by rays on the CPU and by a depth-tested pass in `ruin::gpu`, so crossing solids meet
-correctly in any order; translucent ones stay gradients in recorded order. The image covers only the part of the
-view the solids can (the box round their corners as the eye sees them, grown to whole 32 pixel steps from the
-view's corner, so it keeps its size while they move a little): a molecule in a big view shades its atoms' box,
-not the view's.
+nothing to restyle or lay out; one whose place didn't change moves nothing. Text in a view is set by the
+document's text engine in the view element's font when it's recorded, into glyph outlines in ems, cut into
+triangles and placed on the plane it faces (the view plane, or the one `along` gives); a click anywhere in its box
+picks it. See docs/render3d.md for the design and its numbers.
 
 **Glyph stroke coverage.** A `Cmd::Glyphs` with positive `stroke` draws a centered, miter-joined
 outline in its own color; zero draws the normal fill. A fill followed by a stroke uses two commands.
@@ -2489,7 +2472,7 @@ incremental path must match a fresh frame.
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 | G22 | Planned | Touch game controls: virtual sticks, buttons, d-pads and gesture areas, each a modular piece an app places, resizes and themes, for phone and tablet games. |
 | G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. Once those exist, HDR sources (float engine textures, `rec2100-*` and `hdr-color()` colors, HDR images) and CSS `dynamic-range-limit` on top, staged in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom). |
-| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are projected exactly onto the page on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), from Rust and C. |
+| G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are drawn through its camera with depth on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), from Rust and C. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, C API, Godot, Unreal and Lumina samples;

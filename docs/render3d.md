@@ -1,8 +1,8 @@
 # Drawing 3D views the way GPUs do
 
-Status: being built (December 2026). It replaces how a 3D view is drawn: the 2D projection of its shapes into
-page paths, and the ray-cast solids image described in [depth3d.md](depth3d.md). The API (`Draw3d`, scenes,
-`ruin_view3d_*`) stays as it is.
+Status: built (December 2026). It replaced how a 3D view was drawn: the 2D projection of its shapes into page
+paths, and the ray-cast solids image described in [depth3d.md](depth3d.md). The API (`Draw3d`, scenes,
+`ruin_view3d_*`) stays as it was, but for the modules that drew the old way (below).
 
 ## Why
 
@@ -39,35 +39,39 @@ held to what the device supports) with a depth buffer the size of the part of th
 (so most camera moves keep its targets and textures), resolved into the view's texture and composited as any image:
 
 1. Opaque solids, depth written (reversed-Z, `Depth32Float`, an infinite far plane), instanced from the shared
-   meshes, lit per pixel (ambient, Lambert, Blinn, as before). Fixed-function depth, so early-z works.
-2. Flat shapes in recorded order, depth tested against the solids, not written, alpha blended.
-3. Lines again with the depth test reversed, at their stroke's hidden share: the faded parts behind solids.
-4. Translucent solids, depth tested, not written, back faces culled.
+   meshes, lit per pixel (ambient, Lambert, Blinn, as before): blocks, then spheres and capsules. Fixed-function
+   depth, so early-z works.
+2. Lines with the depth test reversed, at their stroke's hidden share: the faded parts behind solids.
+3. Every chunk in recorded order (fills, lines, heads, text, translucent solids with their back faces left out),
+   depth tested a hair nearer than it is so lines on a surface show, not written, alpha blended. Round caps and
+   joins and dashes are cut per fragment.
 
 **The CPU draws the same geometry with a z-buffer.** A triangle rasterizer with the same vertex math ported to
 Rust, spheres and capsules tessellated by their projected size, lit per vertex; no supersampling at 1 sample,
 2x2 at 4 and up (2 samples: 2x1). It matches the GPU within a tolerance, not exactly: 3D parity tests compare
 per channel and by how many pixels differ, and 2D parity stays exact.
 
-**Picking** tests the pointer's ray against the same shapes on the CPU (spheres, capsules and blocks exactly,
-lines by their projected distance, fills and text by their triangles), picking the nearest solid unless a picked
-flat shape is drawn over it, as it is on screen.
+**Picking** tests the pointer against the same shapes on the CPU: spheres, capsules and blocks by a ray from the
+eye, exactly; lines, fills and heads by their triangles as the CPU places them, lines within the slop; text by the
+box round its letters. As before, the last shape recorded with a pick id that the point hits is picked.
 
 ## What changes for apps
 
 - Shapes hide each other by depth: a flat shape (a polygon, a ring, text) behind a solid is hidden by it even when
   recorded after it, as lines already were.
-- World line widths and dashes follow perspective along a line (thinner where it's farther), rather than being
-  measured once at its middle; pixel dashes are measured at the shape's middle depth along the line in the scene.
+- Pixel dashes are measured in the scene at the shape's middle depth, so they shorten where the line runs away
+  from the eye, as the line does, rather than staying the same on the screen. Line widths are still measured at
+  the shape's middle.
+- The modules that drew the old way are gone: `view3d::solids` (`Solids`, the ray tests) and the projection.
+  `View3d::paint` draws one `Render3d` for the whole view.
 - Spheres and capsules are tessellated: their silhouettes are polygons fine enough not to show at the sizes views
   draw them.
 
-## Steps (each a commit with before and after numbers)
+## Steps (each a commit with before and after numbers, all done)
 
 1. `ruin capture --orbit`: turns every view's camera each frame and times update, prepare and draw. Before numbers.
 2. Per-shape geometry and the GPU path for solids: instanced spheres, capsules and blocks in stable slots, MSAA
    and depth; and the CPU rasterizer for them. The ray-cast solids go.
-3. Lines, polygons, discs, sectors, grids, arrows and translucent shapes as chunks in the arena, hidden lines.
-4. Text as glyph trapezoids in the mesh, on both.
-5. Deletion of the 2D projection (`project.rs` and its parts), `Solids`, `solids.wgsl` and exact-parity code;
-   3D tests become tolerance tests; depth3d.md updated.
+3. Lines, polygons, discs, sectors, grids, arrows, text and translucent shapes as chunks in the arena, hidden
+   lines, on both; picking by rays and triangles. The 2D projection (`project.rs` and its parts) and `Solids` are
+   deleted, and the 3D tests check pixels within a tolerance.

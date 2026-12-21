@@ -5,11 +5,16 @@
 //! spheres and capsules are tessellated as finely as their size on screen needs, and lit at their vertices. It
 //! matches the GPU within a tolerance, not exactly.
 //!
-//! Triangles are projected once, then drawn band by band of rows, so the buffers stay small however big the view.
+//! Triangles are projected once, then drawn band by band of rows, so the buffers stay small however big the view:
+//! the solids first, writing depth, then flat shapes ([`flats`]) over them in recorded order, the lines solids
+//! hide first, faded.
+
+mod flats;
 
 use std::collections::HashMap;
 
 use super::Vec3;
+use super::flat::Chunk;
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
 use super::render3d::{Frame3d, Render3d, lit};
 
@@ -33,6 +38,8 @@ struct Target {
     /// The image's size in samples.
     size: (usize, usize),
     tris: Vec<Tri>,
+    /// Flat shapes' triangles, in the order drawn.
+    flats: Vec<flats::FlatTri>,
     /// Capsule meshes made, by points round.
     meshes: HashMap<u32, (Vec<[f32; 4]>, Vec<u32>)>,
 }
@@ -54,6 +61,7 @@ pub(super) fn draw(r: &Render3d) -> Vec<u8> {
         ss,
         size: (w as usize * ss.0, h as usize * ss.1),
         tris: Vec::new(),
+        flats: Vec::new(),
         meshes: HashMap::new(),
     };
     for s in &r.pieces.list {
@@ -63,8 +71,25 @@ pub(super) fn draw(r: &Render3d) -> Vec<u8> {
             Piece::None => {}
         }
     }
+    for hidden in [true, false] {
+        for s in &r.pieces.list {
+            if let (Some(c), true) = (&s.chunk, s.hides || !hidden) {
+                flats::triangles(&t.frame, &c.verts, &c.index, hidden, t.ss, t.size, &mut t.flats);
+            }
+        }
+    }
     t.draw(&mut out, (w as usize, h as usize));
     out
+}
+
+/// Whether point `at` (in `frame`'s image pixels) is on what `chunk` draws through `frame`, or within `slop` pixels
+/// of a line of it; with `boxed`, in the box round its points on their plane (text's). Depth isn't tested.
+pub(super) fn hits_chunk(frame: &Frame3d, chunk: &Chunk, at: [f32; 2], slop: f32, boxed: bool) -> bool {
+    if boxed {
+        flats::hits_box(frame, &chunk.verts, at)
+    } else {
+        flats::hits(frame, &chunk.verts, &chunk.index, at, slop)
+    }
 }
 
 fn v3(i: &[f32], at: usize) -> Vec3 {
@@ -205,17 +230,21 @@ impl Target {
     /// Draws the triangles band by band into `out`, `size` pixels.
     fn draw(&self, out: &mut [u8], size: (usize, usize)) {
         let (sw, sh) = self.size;
-        // Each band's triangles, and the columns of samples they reach.
+        // Each band's triangles (solids' by their place in `tris`, then flat ones' after them), and the columns of
+        // samples they reach.
         let mut bands: Vec<(Vec<u32>, [usize; 2])> = vec![(Vec::new(), [sw, 0]); sh.div_ceil(BAND)];
-        for (k, t) in self.tris.iter().enumerate() {
-            let xs = t.p.map(|p| p[0]);
+        let solids = self.tris.iter().map(|t| (t.p, t.rows));
+        let flats = self.flats.iter().map(|t| (t.p, t.rows));
+        for (k, (p, rows)) in solids.chain(flats).enumerate() {
+            let xs = p.map(|p| p[0]);
             let x0 = (xs.iter().copied().fold(f32::INFINITY, f32::min) - 0.5).max(0.0) as usize;
             let x1 = ((xs.iter().copied().fold(f32::NEG_INFINITY, f32::max) + 1.5).max(0.0) as usize).min(sw);
-            for (band, span) in &mut bands[t.rows[0] / BAND..t.rows[1].div_ceil(BAND)] {
+            for (band, span) in &mut bands[rows[0] / BAND..rows[1].div_ceil(BAND)] {
                 band.push(k as u32);
                 *span = [span[0].min(x0), span[1].max(x1)];
             }
         }
+        let n = self.tris.len();
         let mut depth = vec![0f32; sw * BAND];
         let mut color = vec![[0f32; 4]; sw * BAND];
         for (b, (tris, span)) in bands.iter().enumerate() {
@@ -231,7 +260,10 @@ impl Target {
                 color[y * sw + span[0]..y * sw + span[1]].fill([0.0; 4]);
             }
             for &k in tris {
-                raster(&self.tris[k as usize], rows, sw, &mut depth, &mut color);
+                match self.tris.get(k as usize) {
+                    Some(t) => raster(t, rows, sw, &mut depth, &mut color),
+                    None => flats::raster(&self.flats[k as usize - n], rows, sw, &depth, &mut color),
+                }
             }
             self.resolve(&color, rows, [span[0] / self.ss.0, span[1] / self.ss.0], out, size);
         }

@@ -93,6 +93,29 @@ impl Frame3d {
         Some([right, cross(right, forward), forward])
     }
 
+    /// `camera` seen in content box `rect` on an image over `cover` (both in the list's coordinates), `k` of
+    /// its pixels a list pixel and `px` a CSS pixel; `None` for a camera that can't draw.
+    pub fn over(camera: &Camera, rect: Rect, cover: [f32; 4], px: f32, k: f32) -> Option<Frame3d> {
+        let [right, up, forward] = Frame3d::axes(camera)?;
+        let r = rect;
+        let focal = r.h / 2.0 / (camera.fov_deg.to_radians() / 2.0).tan() * k;
+        Some(Frame3d {
+            eye: camera.eye,
+            right,
+            up,
+            forward,
+            focal,
+            near: camera.near,
+            height: r.h * k,
+            px,
+            center: [(r.x + r.w / 2.0 - cover[0]) * k, (r.y + r.h / 2.0 - cover[1]) * k],
+            size: (
+                ((cover[2] - cover[0]) * k).round().max(1.0) as u32,
+                ((cover[3] - cover[1]) * k).round().max(1.0) as u32,
+            ),
+        })
+    }
+
     /// Scene point `p` in the camera's coordinates: x right, y up, z its depth ahead.
     pub fn view(&self, p: Vec3) -> Vec3 {
         let d = sub(p, self.eye);
@@ -254,24 +277,7 @@ impl Render3d {
     /// The camera as it falls on an image over `cover` (in the list's coordinates), `k` of its pixels a list
     /// pixel.
     fn frame_over(&self, cover: [f32; 4], k: f32) -> Option<Frame3d> {
-        let [right, up, forward] = Frame3d::axes(&self.camera)?;
-        let r = self.rect;
-        let focal = r.h / 2.0 / (self.camera.fov_deg.to_radians() / 2.0).tan() * k;
-        Some(Frame3d {
-            eye: self.camera.eye,
-            right,
-            up,
-            forward,
-            focal,
-            near: self.camera.near,
-            height: r.h * k,
-            px: self.scale * k,
-            center: [(r.x + r.w / 2.0 - cover[0]) * k, (r.y + r.h / 2.0 - cover[1]) * k],
-            size: (
-                ((cover[2] - cover[0]) * k).round().max(1.0) as u32,
-                ((cover[3] - cover[1]) * k).round().max(1.0) as u32,
-            ),
-        })
+        Frame3d::over(&self.camera, self.rect, cover, self.scale * k, k)
     }
 
     /// Its texture's key: [`KEY_BASE`] and the view's id.

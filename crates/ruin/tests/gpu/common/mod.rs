@@ -13,9 +13,10 @@ pub const ROUNDING: u8 = 3;
 /// other side of a coverage threshold).
 pub const MAX_OFF: f64 = 0.001;
 /// For pages with 3D views, which the two renderers draw each their own way (meshes the GPU lights per pixel and
-/// the CPU per vertex, edges each smooths with its own samples): the share of pixels allowed to differ by more than
-/// rounding, and the mean difference allowed over the whole page.
-pub const MAX_OFF_3D: f64 = 0.03;
+/// the CPU per vertex, edges each smooths with its own samples: the GPU's rotated pattern, the CPU's grid, so a page
+/// of thin lines differs along most of their edges): the share of pixels allowed to differ by more than rounding, and
+/// the mean difference allowed over the whole page.
+pub const MAX_OFF_3D: f64 = 0.06;
 pub const MAX_MEAN_3D: f64 = 1.5;
 
 pub struct Gpu {

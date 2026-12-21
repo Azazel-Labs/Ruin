@@ -59,7 +59,7 @@ pub(crate) fn radar(d: &mut Draw3d<'_>) {
         .fill(orange())
         .sphere([5.0, 1.2, 3.0], World(1.2));
     d.fill(teal()).capsule([-6.0, 0.6, 4.0], [-1.0, 1.8, 6.0], World(0.6));
-    // Blocks: a turned crate, a house with a gable roof crossing a capsule, and a translucent one, as paths.
+    // Blocks: a turned crate, a house with a gable roof crossing a capsule, and a translucent one.
     d.light([0.4, 1.0, 0.3]).fill(Color::from_hex(0xd8c8a8));
     d.block([6.0, 1.0, -5.0], [2.0, 2.0, 2.0])
         .along([1.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
@@ -121,11 +121,10 @@ fn views_draw_what_the_cpu_draws() {
     }
 }
 
-/// A camera gliding over ground bigger than the view, as a map's does: its big shapes are drawn in pieces (the
-/// tiles their edges reach, plain fills where they cover all, nothing where they cover nothing), and each move is
-/// patched over the pieces before, drawing what a fresh build and the CPU draw.
+/// A camera gliding over ground bigger than the view, as a map's does: each move, patched over the frame before,
+/// draws what a fresh build and the CPU draw.
 #[test]
-fn a_gliding_camera_patches_big_shapes_in_pieces() {
+fn a_gliding_camera_draws_what_a_fresh_build_draws() {
     let Some(mut gpu) = gpu() else { return };
     let mut doc = Document::from_html("views3d-glide.html", PAGE);
     doc.update(VIEW);
@@ -150,7 +149,6 @@ fn a_gliding_camera_patches_big_shapes_in_pieces() {
     };
     let scale = 2.0;
     let mut list: Option<ruin::paint::DisplayList> = None;
-    let mut patched = 0;
     for (i, x) in [0.0, 0.37, 1.9, 4.25, 4.5].into_iter().enumerate() {
         doc.set_camera(c, Camera::orbit([x, 0.0, x * 0.4], -16.0, 56.0, 40.0).fov_deg(36.0));
         doc.draw3d(c, ground);
@@ -159,10 +157,8 @@ fn a_gliding_camera_patches_big_shapes_in_pieces() {
         match (&mut list, damage) {
             (Some(list), ruin::document::Damage::Paint(ranges)) => {
                 list.patch_scaled(&frame.display_list, &ranges, scale);
-                patched += usize::from(
-                    gpu.renderer
-                        .patch(&gpu.device, &gpu.queue, list, &ranges, doc.engine_mut()),
-                );
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, list, &ranges, doc.engine_mut());
             }
             (list, _) => {
                 let l = list.insert(frame.display_list.scaled(scale));
@@ -177,9 +173,13 @@ fn a_gliding_camera_patches_big_shapes_in_pieces() {
         let built = fresh.capture(&gpu.device, &gpu.queue, size);
         assert_within_rounding(&format!("glide {i}"), &built, &glided);
         let cpu = doc.render(&frame, scale);
-        check(&format!("views3d-glide{i}"), &cpu, &glided, scale);
-        let stats = gpu.renderer.core().frame_stats();
-        assert!(stats.kinds[14].instances > 2, "glide {i}: the ground in pieces");
+        check_within(
+            &format!("views3d-glide{i}"),
+            &cpu,
+            &glided,
+            scale,
+            MAX_OFF_3D,
+            Some(MAX_MEAN_3D),
+        );
     }
-    assert!(patched >= 3, "{patched} moves patched");
 }

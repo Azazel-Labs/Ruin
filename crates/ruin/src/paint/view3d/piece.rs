@@ -6,11 +6,14 @@
 //!
 //! - **Rounds**: an opaque sphere or capsule, an instance ([`ROUND_FLOATS`] floats) of a shared unit capsule.
 //! - **Blocks**: an opaque block, an instance ([`BLOCK_FLOATS`] floats) of a shared unit cube.
+//! - **Chunks**: everything else (fills, lines, arrow heads, text, translucent solids, and solids' outlines and
+//!   edges) as vertices and triangles of their own ([`super::flat`]).
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
+use super::flat::Chunk;
 use super::{Color, Geometry, Length, Shape3d, Stroke, Vec3};
 
 /// The floats of a round's instance: `a.xyz, radius, b.xyz, unit, color.rgba, light.xyz, 0`. Its radius's unit is
@@ -36,6 +39,10 @@ pub struct Shaped {
     /// A hash of the shape: equal shapes have equal hashes.
     pub hash: u64,
     pub piece: Piece,
+    /// What else it draws, over the solids: `None` for nothing.
+    pub chunk: Option<Arc<Chunk>>,
+    /// Whether any of its chunk is drawn faded where solids hide it.
+    pub hides: bool,
     /// The box round it in the scene, least and greatest corners, and how many pixels its lengths in pixels may
     /// reach past it. Empty (least above greatest) for none.
     pub bounds: [Vec3; 2],
@@ -225,9 +232,20 @@ impl Shaped {
         let mut s = Shaped {
             hash: shape_hash(shape),
             piece: Piece::None,
+            chunk: None,
+            hides: false,
             bounds: [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]],
             px: 0.0,
         };
+        let chunk = super::flat::chunk(shape);
+        if !chunk.is_empty() {
+            let ([lo, hi], px) = chunk.bounds();
+            s.bound(lo, 0.0);
+            s.bound(hi, 0.0);
+            s.px = s.px.max(px);
+            s.hides = chunk.hides();
+            s.chunk = Some(Arc::new(chunk));
+        }
         if !is_solid(shape) {
             return s;
         }
@@ -271,7 +289,7 @@ impl Shaped {
             1.0 => (0.0, r),
             _ => (0.0, f32::INFINITY),
         };
-        self.px = px;
+        self.px = self.px.max(px);
         self.bound(a, r);
         self.bound(b, r);
     }
@@ -422,7 +440,7 @@ impl Pieces {
 
     /// Whether nothing is drawn.
     pub fn is_empty(&self) -> bool {
-        self.list.iter().all(|s| s.piece == Piece::None)
+        self.list.iter().all(|s| s.piece == Piece::None && s.chunk.is_none())
     }
 }
 

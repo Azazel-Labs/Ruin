@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::render::{
-    BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, Frame3dJob, ROUND_STRIDE, Scene3d, Slots, VIEW3D_SHADER,
-    VIEW3D_UNIFORMS_SIZE, unit_meshes,
+    BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, FLAT_STRIDE, Frame3dJob, ROUND_STRIDE, Scene3d, Slots,
+    VIEW3D_SHADER, VIEW3D_UNIFORMS_SIZE, unit_meshes,
 };
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -22,8 +22,8 @@ pub(crate) struct Shared3d {
     /// The capsules at each level of detail: vertices, indices and how many.
     capsules: Vec<(wgpu::Buffer, wgpu::Buffer, u32)>,
     cube: (wgpu::Buffer, wgpu::Buffer, u32),
-    /// Round and block pipelines by sample count.
-    pipelines: Mutex<HashMap<u32, std::sync::Arc<[wgpu::RenderPipeline; 2]>>>,
+    /// Round, block, flat and hidden-line pipelines by sample count.
+    pipelines: Mutex<HashMap<u32, std::sync::Arc<[wgpu::RenderPipeline; 4]>>>,
 }
 
 fn buffer(
@@ -98,8 +98,8 @@ impl Shared3d {
         }
     }
 
-    /// The round and block pipelines drawing `samples` samples a pixel.
-    fn pipelines(&self, device: &wgpu::Device, samples: u32) -> std::sync::Arc<[wgpu::RenderPipeline; 2]> {
+    /// The round, block, flat and hidden-line pipelines drawing `samples` samples a pixel.
+    fn pipelines(&self, device: &wgpu::Device, samples: u32) -> std::sync::Arc<[wgpu::RenderPipeline; 4]> {
         let mut map = self.pipelines.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         map.entry(samples)
             .or_insert_with(|| {
@@ -110,10 +110,23 @@ impl Shared3d {
                 let block_instance = wgpu::vertex_attr_array![
                     2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
                 ];
+                let flat_attrs = wgpu::vertex_attr_array![
+                    0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
+                    5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Uint32x4
+                ];
+                // Solids write depth and replace; flat shapes test it, Greater or (hidden lines) Less, and blend.
+                let solid = (true, wgpu::CompareFunction::Greater, None, "fs_lit");
+                let over = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
                 let make = |entry: &str,
                             vertex: (u64, &[wgpu::VertexAttribute]),
-                            instance: (u64, &[wgpu::VertexAttribute]),
-                            cull: Option<wgpu::Face>| {
+                            instance: Option<(u64, &[wgpu::VertexAttribute])>,
+                            cull: Option<wgpu::Face>,
+                            (write, compare, blend, fragment): (
+                    bool,
+                    wgpu::CompareFunction,
+                    Option<wgpu::BlendState>,
+                    &str,
+                )| {
                     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                         label: Some("ruin 3D"),
                         layout: Some(&self.pipeline_layout),
@@ -127,10 +140,10 @@ impl Shared3d {
                                     step_mode: wgpu::VertexStepMode::Vertex,
                                     attributes: vertex.1,
                                 }),
-                                Some(wgpu::VertexBufferLayout {
-                                    array_stride: instance.0,
+                                instance.map(|(stride, attributes)| wgpu::VertexBufferLayout {
+                                    array_stride: stride,
                                     step_mode: wgpu::VertexStepMode::Instance,
-                                    attributes: instance.1,
+                                    attributes,
                                 }),
                             ],
                         },
@@ -143,8 +156,8 @@ impl Shared3d {
                         },
                         depth_stencil: Some(wgpu::DepthStencilState {
                             format: DEPTH,
-                            depth_write_enabled: Some(true),
-                            depth_compare: Some(wgpu::CompareFunction::Greater),
+                            depth_write_enabled: Some(write),
+                            depth_compare: Some(compare),
                             stencil: wgpu::StencilState::default(),
                             bias: wgpu::DepthBiasState::default(),
                         }),
@@ -154,11 +167,11 @@ impl Shared3d {
                         },
                         fragment: Some(wgpu::FragmentState {
                             module: &self.module,
-                            entry_point: Some("fs_lit"),
+                            entry_point: Some(fragment),
                             compilation_options: Default::default(),
                             targets: &[Some(wgpu::ColorTargetState {
                                 format: FORMAT,
-                                blend: None,
+                                blend,
                                 write_mask: wgpu::ColorWrites::ALL,
                             })],
                         }),
@@ -170,14 +183,30 @@ impl Shared3d {
                     make(
                         "vs_round",
                         (CAPSULE_VERTEX_STRIDE, &round_attrs),
-                        (ROUND_STRIDE, &round_instance),
+                        Some((ROUND_STRIDE, &round_instance)),
                         Some(wgpu::Face::Back),
+                        solid,
                     ),
                     make(
                         "vs_block",
                         (CUBE_VERTEX_STRIDE, &block_attrs),
-                        (BLOCK_STRIDE, &block_instance),
+                        Some((BLOCK_STRIDE, &block_instance)),
                         None,
+                        solid,
+                    ),
+                    make(
+                        "vs_flat",
+                        (FLAT_STRIDE, &flat_attrs),
+                        None,
+                        None,
+                        (false, wgpu::CompareFunction::Greater, over, "fs_flat"),
+                    ),
+                    make(
+                        "vs_hidden",
+                        (FLAT_STRIDE, &flat_attrs),
+                        None,
+                        None,
+                        (false, wgpu::CompareFunction::Less, over, "fs_flat"),
                     ),
                 ])
             })
@@ -236,11 +265,67 @@ impl Instances {
     }
 }
 
+/// A buffer kept in step with one of a view's flat arenas.
+#[derive(Default)]
+struct Arena {
+    buffer: Option<wgpu::Buffer>,
+    /// Bytes it has room for.
+    room: u64,
+}
+
+impl Arena {
+    /// Copies runs `writes` of `data` (`None`: all of it), or all of it into a bigger buffer when it's outgrown
+    /// this one (the old one to `retired`).
+    fn sync<T: bytemuck::Pod>(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        data: &[T],
+        writes: Option<&[std::ops::Range<u32>]>,
+        usage: wgpu::BufferUsages,
+        retired: &mut crate::gpu::release::Retired,
+    ) {
+        let stride = size_of::<T>() as u64;
+        let need = data.len() as u64 * stride;
+        if need > self.room || self.buffer.is_none() {
+            if let Some(old) = self.buffer.take() {
+                retired.buffer(old);
+            }
+            let size = need.max(4096).next_power_of_two();
+            let usage = usage | wgpu::BufferUsages::COPY_DST;
+            let b = retired.reuse_buffer(size, usage).unwrap_or_else(|| {
+                device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("ruin 3D flat shapes"),
+                    size,
+                    usage,
+                    mapped_at_creation: false,
+                })
+            });
+            self.room = b.size();
+            queue.write_buffer(&b, 0, bytemuck::cast_slice(data));
+            self.buffer = Some(b);
+            return;
+        }
+        let b = self.buffer.as_ref().expect("a buffer");
+        match writes {
+            None => queue.write_buffer(b, 0, bytemuck::cast_slice(data)),
+            Some(runs) => {
+                for run in runs {
+                    let part = &data[run.start as usize..run.end as usize];
+                    queue.write_buffer(b, u64::from(run.start) * stride, bytemuck::cast_slice(part));
+                }
+            }
+        }
+    }
+}
+
 /// A 3D view's geometry on the GPU.
 pub(crate) struct View3dGpu {
     scene: Scene3d,
     rounds: Instances,
     blocks: Instances,
+    flat_verts: Arena,
+    flat_index: Arena,
     uniforms: wgpu::Buffer,
     bind: wgpu::BindGroup,
     /// Whether a frame drew it, since the views were last looked over.
@@ -316,6 +401,8 @@ impl Views3d {
                 scene: Scene3d::default(),
                 rounds: Instances::default(),
                 blocks: Instances::default(),
+                flat_verts: Arena::default(),
+                flat_index: Arena::default(),
                 uniforms,
                 bind,
                 seen: true,
@@ -325,6 +412,18 @@ impl Views3d {
         view.scene.sync(&r.pieces);
         view.rounds.sync(device, queue, &mut view.scene.rounds, retired);
         view.blocks.sync(device, queue, &mut view.scene.blocks, retired);
+        if !view.scene.flats.verts.is_empty() {
+            let writes = view.scene.flats.writes();
+            let (v, i) = match &writes {
+                Some((v, i)) => (Some(v.as_slice()), Some(i.as_slice())),
+                None => (None, None),
+            };
+            let flats = &view.scene.flats;
+            view.flat_verts
+                .sync(device, queue, &flats.verts, v, wgpu::BufferUsages::VERTEX, retired);
+            view.flat_index
+                .sync(device, queue, &flats.index, i, wgpu::BufferUsages::INDEX, retired);
+        }
         queue.write_buffer(&view.uniforms, 0, bytemuck::cast_slice(&job.uniforms));
 
         let samples = crate::render::supported_samples(job.samples, supported);
@@ -398,6 +497,22 @@ impl Views3d {
             rp.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
             rp.draw_indexed(0..*count, 0, 0..view.scene.rounds.len());
         }
+        if let (Some(v), Some(i)) = (&view.flat_verts.buffer, &view.flat_index.buffer) {
+            rp.set_vertex_buffer(0, v.slice(..));
+            rp.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
+            for (pipeline, draws) in [
+                (&pipelines[3], &view.scene.hidden_draws),
+                (&pipelines[2], &view.scene.flat_draws),
+            ] {
+                if draws.is_empty() {
+                    continue;
+                }
+                rp.set_pipeline(pipeline);
+                for r in draws {
+                    rp.draw_indexed(r.clone(), 0, 0..1);
+                }
+            }
+        }
         drop(rp);
         encoder.pop_debug_group();
         texture
@@ -416,7 +531,13 @@ impl Views3d {
         self.views.retain(|_, v| {
             let kept = std::mem::take(&mut v.seen);
             if !kept {
-                for b in [v.rounds.buffer.take(), v.blocks.buffer.take()].into_iter().flatten() {
+                let buffers = [
+                    v.rounds.buffer.take(),
+                    v.blocks.buffer.take(),
+                    v.flat_verts.buffer.take(),
+                    v.flat_index.buffer.take(),
+                ];
+                for b in buffers.into_iter().flatten() {
                     retired.buffer(b);
                 }
             }

@@ -1,23 +1,24 @@
 //! 3D views: a box with a camera of its own, and the lines, rings, discs, sectors and grids a game or tool
 //! draws in it from code (a transform gizmo, a radar, an orbit, a chart's floor).
 //!
-//! What's drawn is recorded each frame ([`Draw3d`]), as shapes in the scene's own units ([`Shape3d`]). Painting
-//! a view projects each shape through its [`Camera`] into its content box, cutting away what's at or behind
-//! the camera's near plane, and draws it as a vector path ([`crate::paint::Cmd::Path`]) in the page's pixels: straight
-//! edges as lines, circles and arcs as quadratic curves fitted to their projection to within a twentieth of a
-//! pixel. So the GPU and the CPU renderer cover a 3D shape's pixels exactly as they cover an SVG path's, sharp at
-//! any depth, and a click on a shape is tested against the same paths ([`View3d::pick`]).
+//! What's drawn is recorded each frame ([`Draw3d`]), as shapes in the scene's own units ([`Shape3d`]). Each shape
+//! is kept as triangles in the scene (or an instance of a shared sphere, capsule or cube mesh: [`piece`]) that
+//! change only when it does, and painting a view draws them all through its [`Camera`] as one image
+//! ([`Render3d`]) with depth and a few samples a pixel: on the GPU projected in its vertex shader, so turning the
+//! camera writes a few floats, and on the CPU by a triangle rasterizer that matches it within a tolerance. A
+//! click is tested by rays from the eye against the solids and against the rest's triangles
+//! ([`View3d::pick`]).
 //!
 //! Lengths come in three kinds ([`Length`]): pixels on screen at any depth, the scene's own units (which
 //! shrink with distance), or a fraction of the view's height. Shapes are drawn in the order they were recorded,
 //! each over those before it.
 
+pub mod flat;
+mod pick;
 pub mod piece;
-mod project;
 mod raster;
 pub mod render3d;
 pub mod scene;
-pub mod solids;
 mod text;
 
 #[cfg(test)]
@@ -30,7 +31,7 @@ pub use crate::paint::vector::{LineCap, LineJoin};
 use crate::paint::{Cmd, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
-use project::Projection;
+use render3d::Frame3d;
 pub use render3d::Render3d;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
 use crate::style as css;
@@ -54,23 +55,6 @@ pub enum Length {
 pub use Length::{Px, View, World};
 
 impl Length {
-    /// The length in pixels, at a depth where one scene unit is `px_per_unit` pixels, in a view `height` high.
-    pub(crate) fn px(self, px_per_unit: f32, height: f32) -> f32 {
-        match self {
-            Px(v) => v,
-            World(v) => v * px_per_unit,
-            View(v) => v * height,
-        }
-    }
-
-    /// The length in scene units, at such a depth.
-    pub(crate) fn units(self, px_per_unit: f32, height: f32) -> f32 {
-        match self {
-            World(v) => v,
-            other => other.px(px_per_unit, height) / px_per_unit.max(f32::MIN_POSITIVE),
-        }
-    }
-
     fn finite(self) -> bool {
         let (Px(v) | World(v) | View(v)) = self;
         v.is_finite()
@@ -93,13 +77,13 @@ impl Camera {
     /// A camera at `eye` looking at `target`, y up, 45 degrees from top to bottom, with a near plane a hundredth
     /// of the way to the target.
     pub fn look_at(eye: Vec3, target: Vec3) -> Camera {
-        let d = project::sub(target, eye);
+        let d = piece::sub(target, eye);
         Camera {
             eye,
             target,
             up: [0.0, 1.0, 0.0],
             fov_deg: 45.0,
-            near: (project::len(d) * 0.01).max(1e-4),
+            near: (len(d) * 0.01).max(1e-4),
         }
     }
 
@@ -138,7 +122,7 @@ impl Camera {
         finite(self.eye)
             && finite(self.target)
             && finite(self.up)
-            && project::len(project::sub(self.target, self.eye)) > 0.0
+            && len(piece::sub(self.target, self.eye)) > 0.0
             && self.fov_deg > 0.0
             && self.fov_deg < 180.0
             && self.near > 0.0
@@ -421,8 +405,8 @@ impl View3d {
         f(&mut d);
     }
 
-    /// Draws the view's shapes into content box `content` (in the list's coordinates) as path commands, after
-    /// what `cmds` holds.
+    /// Draws the view's shapes into content box `content` (in the list's coordinates) as one image command
+    /// ([`Render3d`]), after what `cmds` holds.
     pub fn draw(&self, content: Rect, cmds: &mut Vec<Cmd>) {
         self.draw_as(0, content, cmds);
     }
@@ -433,60 +417,63 @@ impl View3d {
         self.paint(id, content, SAMPLES, cmds);
     }
 
-    /// Draws the view's shapes as [`View3d::draw_as`] does, with `samples` a pixel unless it says otherwise. Its
-    /// opaque filled spheres, capsules and blocks are drawn with depth, as one image ([`Render3d`]), so each
-    /// sample shows the nearest whatever order they were recorded in, and crossing ones meet where they cross;
-    /// the image is drawn where the first of them was recorded, so shapes recorded before it are under them all
-    /// and those after it over them all.
+    /// Draws the view's shapes as [`View3d::draw_as`] does, with `samples` a pixel unless it says otherwise, as
+    /// one image ([`Render3d`]) drawn through the camera with depth: its opaque filled spheres, capsules and
+    /// blocks first, so each sample shows the nearest whatever order they were recorded in, then everything else
+    /// over them in recorded order, where the solids don't hide it (and, for a stroke with a `hidden` share,
+    /// faded where they do).
     pub fn paint(&self, id: u64, content: Rect, samples: u8, cmds: &mut Vec<Cmd>) {
-        let Some(mut p) = Projection::new(&self.camera, content) else {
-            return;
-        };
-        p.find_solids(&self.shapes);
-        let mut at = None;
-        for shape in &self.shapes {
-            if !piece::is_solid(shape) {
-                p.shape(shape, cmds);
-                continue;
-            }
-            at.get_or_insert(cmds.len());
-            // A sphere's outline, and a block's edges, are drawn as paths over the solids.
-            let over = matches!(
-                (&shape.geometry, shape.stroke),
-                (Geometry::Sphere { .. } | Geometry::Block { .. }, Some(_))
-            );
-            if over {
-                let outline = Shape3d {
-                    fill: None,
-                    ..shape.clone()
-                };
-                p.shape(&outline, cmds);
-            }
-        }
         let pieces = self.pieces.get(&self.shapes);
         let samples = self.samples.unwrap_or(samples);
-        let cmd = Render3d::new(id, pieces, self.camera, content, 1.0, samples).and_then(Render3d::cmd);
-        if let (Some(at), Some(cmd)) = (at, cmd) {
-            cmds.insert(at, cmd);
+        if let Some(cmd) = Render3d::new(id, pieces, self.camera, content, 1.0, samples).and_then(Render3d::cmd) {
+            cmds.push(cmd);
         }
     }
 
     /// The pick id of the shape at point `at` (in the coordinates `content` is in) drawn last, of those with one:
-    /// a point inside its fill, or on its stroke or within `slop` pixels of it.
+    /// a point on a solid (where a ray from the eye meets it), inside its fill, or on its stroke or within `slop`
+    /// pixels of it; for text, in the box round its letters.
     pub fn pick(&self, content: Rect, at: Point, slop: f32) -> Option<u64> {
-        let p = Projection::new(&self.camera, content)?;
+        let frame = self.frame(content)?;
+        let at = [at[0] - content.x, at[1] - content.y];
+        let pieces = self.pieces.get(&self.shapes);
         self.shapes
             .iter()
+            .zip(&pieces.list)
             .rev()
-            .filter(|s| s.pick.is_some())
-            .find(|s| p.hits(s, at, slop))
-            .and_then(|s| s.pick)
+            .filter(|(s, _)| s.pick.is_some())
+            .find(|(s, p)| pick::hits(&frame, p, &s.geometry, at, slop))
+            .and_then(|(s, _)| s.pick)
     }
 
     /// Where scene point `point` is drawn in content box `content`, if it's in front of the near plane.
     pub fn project(&self, content: Rect, point: Vec3) -> Option<Point> {
-        Projection::new(&self.camera, content)?.point(point)
+        let frame = self.frame(content)?;
+        let q = frame.view(point);
+        // Not a number fails this too.
+        if q[2]
+            .partial_cmp(&frame.near)
+            .is_none_or(|o| o == std::cmp::Ordering::Less)
+        {
+            return None;
+        }
+        let [x, y] = frame.screen(q);
+        Some([content.x + x, content.y + y]).filter(|p| p.iter().all(|v| v.is_finite()))
     }
+
+    /// The camera over content box `content`, in its pixels from its corner.
+    fn frame(&self, content: Rect) -> Option<Frame3d> {
+        if !(content.w > 0.0 && content.h > 0.0) {
+            return None;
+        }
+        let cover = [content.x, content.y, content.x + content.w, content.y + content.h];
+        Frame3d::over(&self.camera, content, cover, 1.0, 1.0)
+    }
+}
+
+/// How long vector `a` is.
+fn len(a: Vec3) -> f32 {
+    piece::dot(a, a).sqrt()
 }
 
 /// Records what a 3D view draws ([`View3d::record`]). Like a 2D canvas's context, it keeps a fill, a stroke
@@ -522,7 +509,7 @@ impl Added<'_> {
     /// in the ground plane, normal +y, unless told otherwise).
     pub fn normal(mut self, normal: Vec3) -> Self {
         if let Some(r) = self.round()
-            && project::len(normal) > 0.0
+            && len(normal) > 0.0
         {
             r.normal = Some(normal);
         }
@@ -551,7 +538,7 @@ impl Added<'_> {
         let geometry = self.shape.as_mut().map(|s| &mut s.geometry);
         if let Some(Geometry::Block { axes, .. }) = geometry {
             if let Some([a, b]) = Self::plane(across, up) {
-                let [u, v, w] = axes.map(project::len);
+                let [u, v, w] = axes.map(len);
                 let c = [
                     a[1] * b[2] - a[2] * b[1],
                     a[2] * b[0] - a[0] * b[2],
@@ -572,15 +559,15 @@ impl Added<'_> {
 
     /// Unit `across`, and `up` made square to it and unit: `None` when they don't span a plane.
     fn plane(across: Vec3, up: Vec3) -> Option<[Vec3; 2]> {
-        let l = project::len(across);
+        let l = len(across);
         if !(l > 0.0 && l.is_finite()) {
             return None;
         }
         let a = across.map(|c| c / l);
         let d = a[0] * up[0] + a[1] * up[1] + a[2] * up[2];
         let b = [up[0] - a[0] * d, up[1] - a[1] * d, up[2] - a[2] * d];
-        let lb = project::len(b);
-        (lb > 1e-6 * project::len(up) && lb.is_finite()).then(|| [a, b.map(|c| c / lb)])
+        let lb = len(b);
+        (lb > 1e-6 * len(up) && lb.is_finite()).then(|| [a, b.map(|c| c / lb)])
     }
 
     /// Narrows a block's top across it by `share` of its width, held to 0 to 1: 0 leaves it a box, 1 draws its
@@ -597,7 +584,7 @@ impl Added<'_> {
     /// Starts an arc or a sector at direction `from` (in its plane; +x unless told otherwise).
     pub fn from(mut self, from: Vec3) -> Self {
         if let Some(r) = self.round()
-            && project::len(from) > 0.0
+            && len(from) > 0.0
         {
             r.from = from;
         }
@@ -646,7 +633,7 @@ impl<'a> Draw3d<'a> {
     /// scene's axes): one light, far away, shading each as it turns from it, with a highlight where it faces
     /// both the light and the camera. A zero direction leaves the light as it was.
     pub fn light(&mut self, toward: Vec3) -> &mut Self {
-        if project::len(toward) > 0.0 && toward.iter().all(|v| v.is_finite()) {
+        if len(toward) > 0.0 && toward.iter().all(|v| v.is_finite()) {
             self.light = toward;
         }
         self

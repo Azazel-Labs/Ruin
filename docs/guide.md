@@ -1134,8 +1134,9 @@ about the right size until Ruin lays them out or plays them.
 
 An element's content box can be a 3D view: a camera of its own, and lines, rings, discs and arrows a game or tool
 draws in it each frame, for a radar, a minimap, a gizmo or a level editor's overlay. CSS sizes, clips, rounds,
-transforms and fades the box as any other; the shapes are projected onto it exactly, curves as curves, on the
-CPU and the GPU alike. `examples/radar.html` with `examples/rust/radar_demo.rs` is one (the playground's Radar).
+transforms and fades the box as any other; the shapes are drawn through the camera with depth, on the GPU as a
+GPU draws a scene (turning the camera changes a few numbers, not the geometry) and on the CPU by a triangle
+rasterizer that matches it closely. `examples/radar.html` with `examples/rust/radar_demo.rs` is one (the playground's Radar).
 
 ```rust
 use ruin::view3d::{Camera, Color, Px, Stroke, World};
@@ -1161,13 +1162,14 @@ canvas does. Its shapes are segments, polylines and polygons, rings and arcs, di
 arrows; round ones lie on the ground (y up, angles counterclockwise from +x seen from above) unless `.normal(n)`
 turns them, or `.facing_camera()` keeps them square to it, as a dot is. Each length says what it's measured in:
 `Px` stays the same on the screen at any depth (line widths, dots, dashes, arrowheads), `World` is in the
-scene's units and shrinks with distance, and `View` is a fraction of the view's height. A shape is drawn in the
-order it was recorded, with its lengths taken at its middle's depth; what's behind the camera's near plane is cut
-away, a fill closing along the plane, so a floor under the camera still covers what's in front of it. A dashed
-loop's dashes are fitted to come out whole.
+scene's units and shrinks with distance, and `View` is a fraction of the view's height. Lengths are taken at the
+shape's middle's depth, so a dashed line's dashes shorten where it runs away from the eye, as the line does. What's
+behind the camera's near plane is cut away, so a floor under the camera still covers what's in front of it. A
+dashed loop's dashes are fitted to come out whole. Shapes are drawn in the order they were recorded, each over
+those before it, except where a solid (below) is nearer.
 
 `pick3d` takes a page point, as `Event`s give them, through whatever transforms the view is drawn under, and
-tests fills by their inside and strokes within a few pixels of their line. `view3d(node)` has the view's camera
+tests solids by a ray from the eye, fills by their inside and strokes within a few pixels of their line. `view3d(node)` has the view's camera
 and shapes, and `project3d(node, point)` says where a scene point falls in the box. To keep a label on a point, pin it:
 `doc.pin3d(label, view, point, (0.5, 1.0))` moves element `label` (an absolutely positioned child of the view)
 at each update so the middle of its bottom edge is where the point is seen, whichever way the camera turns,
@@ -1176,13 +1178,13 @@ this way. A point behind the camera puts its label just off the view's top left 
 hides; `unpin3d` puts it back. `remove_view3d` makes
 the box plain again.
 
-Spheres and capsules are solid: `d.sphere(center, World(1.5))` and `d.capsule(a, b, World(0.3))` fill their
-outline as the camera sees it with a gradient that shades them as lit by one far light, from the direction
+Spheres and capsules are solid: `d.sphere(center, World(1.5))` and `d.capsule(a, b, World(0.3))` are shaded as
+lit by one far light, from the direction
 `d.light(toward)` gives (from them toward the light; it starts above, a little left of and in front of a camera
 looking toward -z), with a highlight where they face both the light and the eye. A sphere's stroke is its outline;
 a capsule has none. One that reaches behind the near plane isn't drawn. Opaque ones are drawn with depth, each
-pixel showing the nearest, so where two cross they meet along the right line whatever order they came in (on the
-GPU when there is one). Translucent ones are drawn in the order they come, so sort those back to front.
+pixel showing the nearest, so where two cross they meet along the right line whatever order they came in.
+Translucent ones show their front, drawn in the order they come, so sort those back to front.
 `examples/molecule.html` with `examples/rust/molecule_demo.rs` draws caffeine (the playground's Molecule), its
 light riding with the camera.
 
@@ -1190,7 +1192,7 @@ Blocks are solid too: `d.block(center, [w, h, d])` is a box that size, its width
 its depth along z, each face lit flat by the same light. `.along(across, up)` turns it, its width along `across`
 and its height toward `up`. `.taper(share)` narrows its top across its width, by that share of it: 1 draws a
 ridge, so a block with taper 1 on top of another is a gable roof. A block's stroke is its outline, drawn over the
-solids; a translucent block is its faces in sight, drawn in order. `examples/city.html` with
+solids; a translucent block is its faces toward the eye, drawn in order. `examples/city.html` with
 `examples/rust/city_demo.rs` (the playground's City) builds a port city of them, towers, warehouses and houses
 with their roofs, and shows it as a game's map screen does: the whole window a dark map a drag pans and the wheel
 zooms toward the pointer, its places' icons markup pinned to it, and a click on one or on a street setting a
@@ -1203,11 +1205,11 @@ so in `Px` it's a label the same size at any distance and in `World` a sign that
 letters standing toward the second), as the radar's range labels are. A click anywhere in its box picks it. For
 a label that's markup (styled, focusable, with a background), pin an element instead.
 
-Filled spheres, capsules and blocks hide the lines behind them. Where a line, ring, arc or grid passes behind one, that
-part is drawn with 0.3 of its stroke's alpha, so a planet's far side and the orbits going round behind it still
-show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts out and `.hidden(1.0)` draws them as if in sight.
-Only solids count, so draw a line after the solids it passes behind (or it's simply under them), and the outlines
-of spheres, capsules, blocks and text aren't split. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
+Opaque filled spheres, capsules and blocks hide what's behind them, whatever order it was recorded in. Where a
+line, ring, arc or grid passes behind one, that part is drawn with 0.3 of its stroke's alpha, so a planet's far
+side and the orbits going round behind it still show, faintly; `Stroke::px(1.0).hidden(0.0)` leaves those parts
+out and `.hidden(1.0)` draws them as if in sight. Fills, text and the outlines of spheres, capsules and blocks
+behind a solid are hidden, not faded. `examples/orbits.html` with `examples/rust/orbits_demo.rs` (the
 playground's Orbits) has buttons for the three.
 
 #### Scenes

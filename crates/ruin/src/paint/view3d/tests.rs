@@ -1,6 +1,8 @@
+//! 3D views drawn on the CPU and checked by their pixels, within a tolerance: where shapes land, how wide and
+//! how faded they are, and what a click picks.
+
 use super::*;
-use crate::paint::vector::{PathStyle, Seg};
-use crate::paint::{Brush, Cmd};
+use crate::paint::Cmd;
 
 const BOX: Rect = Rect {
     x: 0.0,
@@ -27,140 +29,221 @@ fn record(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
     v
 }
 
-fn points(cmd: &Cmd) -> Vec<Point> {
-    let Cmd::Path { path, .. } = cmd else {
-        panic!("not a path: {cmd:?}")
-    };
-    path.segs()
-        .iter()
-        .filter_map(|s| match *s {
-            Seg::Move(p) | Seg::Line(p) | Seg::Quad(_, p) => Some(p),
-            Seg::Cubic(_, _, p) => Some(p),
-            Seg::Close => None,
-        })
-        .collect()
+/// A view's image as the CPU draws it at four samples a pixel: premultiplied colors, by pixel of the list.
+struct Shot {
+    px: Vec<u8>,
+    cover: [f32; 4],
+    w: usize,
+    h: usize,
 }
 
-fn near(a: Point, b: Point, tol: f32) -> bool {
-    (a[0] - b[0]).abs() <= tol && (a[1] - b[1]).abs() <= tol
+fn shot_in(view: &View3d, content: Rect) -> Shot {
+    let pieces = view.pieces.get(&view.shapes);
+    match Render3d::new(0, pieces, view.camera, content, 1.0, 4) {
+        Some(r) => {
+            let (w, h) = r.size();
+            Shot {
+                px: raster::draw(&r),
+                cover: r.cover,
+                w: w as usize,
+                h: h as usize,
+            }
+        }
+        None => Shot {
+            px: Vec::new(),
+            cover: [0.0; 4],
+            w: 0,
+            h: 0,
+        },
+    }
+}
+
+fn shot(view: &View3d) -> Shot {
+    shot_in(view, BOX)
+}
+
+impl Shot {
+    /// The pixel holding point `x, y`: premultiplied RGBA, 0 to 1.
+    fn at(&self, x: f32, y: f32) -> [f32; 4] {
+        let (i, j) = ((x - self.cover[0]).floor(), (y - self.cover[1]).floor());
+        if i < 0.0 || j < 0.0 || i as usize >= self.w || j as usize >= self.h {
+            return [0.0; 4];
+        }
+        let k = (j as usize * self.w + i as usize) * 4;
+        std::array::from_fn(|c| f32::from(self.px[k + c]) / 255.0)
+    }
+
+    fn alpha(&self, x: f32, y: f32) -> f32 {
+        self.at(x, y)[3]
+    }
+
+    /// The most opaque pixel of the 3 by 3 round point `x, y`.
+    fn most(&self, x: f32, y: f32) -> f32 {
+        (-1..=1)
+            .flat_map(|i| (-1..=1).map(move |j| (i as f32, j as f32)))
+            .map(|(i, j)| self.alpha(x + i, y + j))
+            .fold(0.0, f32::max)
+    }
+
+    /// Each pixel's middle, in the list's coordinates, and its color.
+    fn pixels(&self) -> impl Iterator<Item = ([f32; 2], [f32; 4])> + '_ {
+        (0..self.w * self.h).map(move |k| {
+            let (i, j) = (k % self.w, k / self.w);
+            (
+                [self.cover[0] + i as f32 + 0.5, self.cover[1] + j as f32 + 0.5],
+                std::array::from_fn(|c| f32::from(self.px[k * 4 + c]) / 255.0),
+            )
+        })
+    }
+
+    /// The box round the pixels at least half opaque: left, top, right, bottom.
+    fn ink(&self) -> [f32; 4] {
+        self.pixels().filter(|(_, c)| c[3] >= 0.5).fold(
+            [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY],
+            |b, (p, _)| {
+                [
+                    b[0].min(p[0] - 0.5),
+                    b[1].min(p[1] - 0.5),
+                    b[2].max(p[0] + 0.5),
+                    b[3].max(p[1] + 0.5),
+                ]
+            },
+        )
+    }
+
+    /// The pixels' alpha all told: the area covered.
+    fn area(&self) -> f32 {
+        self.pixels().map(|(_, c)| c[3]).sum()
+    }
+
+    /// Channel `c` summed down column `x` from row `y0` to `y1`: across a level line, its width (or with a
+    /// color, how much of it there is).
+    fn down(&self, x: f32, y0: i32, y1: i32, c: usize) -> f32 {
+        (y0..y1).map(|y| self.at(x, y as f32 + 0.5)[c]).sum()
+    }
+
+    fn blank(&self) -> bool {
+        self.px.iter().all(|&b| b == 0)
+    }
+}
+
+const GREEN: Color = Color::rgba(0.0, 1.0, 0.0, 1.0);
+const RED: Color = Color::rgba(1.0, 0.0, 0.0, 1.0);
+
+/// A black ball lit from behind (so it's black where it's seen) and whatever `f` adds after it.
+fn black_ball(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
+    record(camera, |d| {
+        d.light([0.0, 0.0, -1.0]);
+        d.no_stroke().fill(Color::rgba(0.0, 0.0, 0.0, 1.0));
+        d.sphere([0.0; 3], World(2.0));
+        f(d);
+    })
+}
+
+#[test]
+fn a_view_draws_as_one_image() {
+    let v = record(front(), |d| {
+        d.segment([0.0, 0.0, 0.0], [5.0, 5.0, 0.0]);
+        d.fill(Color::WHITE).sphere([0.0; 3], World(1.0));
+    });
+    let cmds = drawn(&v);
+    assert_eq!(cmds.len(), 1);
+    let Cmd::Image { image, .. } = &cmds[0] else {
+        panic!("{:?}", cmds[0])
+    };
+    assert!(Render3d::of(image).is_some());
 }
 
 #[test]
 fn a_segment_projects_through_the_camera() {
-    let v = record(front(), |d| {
+    let s = shot(&record(front(), |d| {
         d.segment([0.0, 0.0, 0.0], [5.0, 5.0, 0.0]);
-    });
-    let cmds = drawn(&v);
-    assert_eq!(cmds.len(), 1);
-    let p = points(&cmds[0]);
-    // y up in the scene is up the page.
-    assert!(near(p[0], [100.0, 100.0], 1e-3), "{p:?}");
-    assert!(near(p[1], [150.0, 50.0], 1e-3), "{p:?}");
-    let Cmd::Path {
-        style: PathStyle::Stroke(s),
-        brush,
-        ..
-    } = &cmds[0]
-    else {
-        panic!()
-    };
-    assert_eq!(s.width, 1.0);
-    assert_eq!(*brush, Brush::Solid(Color::WHITE));
+    }));
+    // y up in the scene is up the page: from the middle to 50 pixels right and up.
+    for t in [0.1, 0.5, 0.9] {
+        assert!(s.most(100.0 + 50.0 * t, 100.0 - 50.0 * t) > 0.5, "{t}");
+    }
+    assert_eq!(s.most(125.0, 100.0), 0.0);
+    assert_eq!(s.most(156.0, 44.0), 0.0, "it stops at its end");
+    // White, a pixel wide: across a column, a pixel's worth of white (√2 for 45 degrees).
+    let across = s.down(125.5, 60, 90, 3);
+    assert!((across - 2f32.sqrt()).abs() < 0.15, "{across}");
+    assert!(s.pixels().all(|(_, c)| c[0] == c[3] && c[1] == c[3] && c[2] == c[3]));
 }
 
 #[test]
 fn a_line_through_the_near_plane_ends_there() {
     // From the origin to well behind the camera: what's drawn stops where it reaches the near plane.
     let cam = front().near(1.0);
-    let v = record(cam, |d| {
+    let s = shot(&record(cam, |d| {
         d.segment([0.0, -0.5, 0.0], [0.0, -0.5, 20.0]);
-    });
-    let p = points(&drawn(&v)[0]);
-    assert_eq!(p.len(), 2);
+    }));
     // At the near plane (depth 1, z = 9), y = -0.5 is 0.5 * 100 pixels below the middle.
-    assert!(near(p[1], [100.0, 150.0], 1e-2), "{p:?}");
+    let row = |y: f32| (95..105).map(|x| s.alpha(x as f32 + 0.5, y)).sum::<f32>();
+    assert!((row(120.5) - 1.0).abs() < 0.1, "{}", row(120.5));
+    assert!((row(147.5) - 1.0).abs() < 0.1, "{}", row(147.5));
+    assert_eq!(row(152.5), 0.0);
     // Wholly behind the camera, nothing.
-    let v = record(cam, |d| {
+    let s = shot(&record(cam, |d| {
         d.segment([0.0, 0.0, 12.0], [1.0, 0.0, 15.0]);
-    });
-    assert!(drawn(&v).is_empty());
+    }));
+    assert!(s.blank());
 }
 
 #[test]
-fn a_ring_seen_head_on_is_a_circle_within_a_twentieth_of_a_pixel() {
-    let v = record(front(), |d| {
+fn a_ring_seen_head_on_is_a_circle() {
+    let s = shot(&record(front(), |d| {
         d.ring([0.0, 0.0, 0.0], World(5.0)).normal([0.0, 0.0, 1.0]);
-    });
-    let cmds = drawn(&v);
-    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
-    let mut lines = crate::paint::vector::Polylines::default();
-    crate::paint::vector::flatten(
-        path,
-        &crate::paint::vector::IDENTITY,
-        &crate::paint::vector::IDENTITY,
-        &mut lines,
-    );
-    let (pts, closed) = lines.get(0);
-    assert!(closed);
-    for p in pts {
+    }));
+    let (mut sum, mut weight) = (0.0, 0.0);
+    for (p, c) in s.pixels().filter(|(_, c)| c[3] > 0.0) {
         let r = (p[0] - 100.0).hypot(p[1] - 100.0);
-        assert!((r - 50.0).abs() < 0.12, "radius {r}");
+        assert!((r - 50.0).abs() < 1.6, "ink at radius {r}");
+        sum += r * c[3];
+        weight += c[3];
     }
+    assert!((sum / weight - 50.0).abs() < 0.1, "radius {}", sum / weight);
+    // A pixel wide all round.
+    assert!((weight / (TURN * 50.0) - 1.0).abs() < 0.03, "{weight}");
 }
 
 #[test]
-fn a_tilted_ring_fits_its_projection() {
-    // A ring on the ground seen from above at an angle, in perspective: an ellipse-like curve the quadratics
-    // follow closely. Check the fitted curves' points against the projected circle's.
+fn a_tilted_ring_follows_its_projection() {
+    // A ring on the ground seen from above at an angle, in perspective.
     let cam = Camera::orbit([0.0, 0.0, 0.0], 30.0, 35.0, 12.0).fov_deg(60.0);
     let v = record(cam, |d| {
         d.ring([0.0, 0.0, 0.0], World(4.0));
     });
-    let cmds = drawn(&v);
-    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
-    let p = Projection::new(&cam, BOX).unwrap();
-    let truth: Vec<Point> = (0..20_000)
+    let s = shot(&v);
+    let truth: Vec<Point> = (0..4000)
         .map(|i| {
-            let t = i as f32 / 20_000.0 * TURN;
-            p.point([4.0 * t.cos(), 0.0, -4.0 * t.sin()]).unwrap()
+            let t = i as f32 / 4000.0 * TURN;
+            v.project(BOX, [4.0 * t.cos(), 0.0, -4.0 * t.sin()]).unwrap()
         })
         .collect();
-    let mut lines = crate::paint::vector::Polylines::default();
-    crate::paint::vector::flatten(
-        path,
-        &crate::paint::vector::IDENTITY,
-        &crate::paint::vector::IDENTITY,
-        &mut lines,
-    );
-    for q in lines.get(0).0 {
+    for (p, c) in s.pixels().filter(|(_, c)| c[3] >= 0.3) {
         let d = truth
             .iter()
-            .map(|t| (t[0] - q[0]).hypot(t[1] - q[1]))
+            .map(|t| (t[0] - p[0]).hypot(t[1] - p[1]))
             .fold(f32::INFINITY, f32::min);
-        assert!(d < 0.12, "{q:?} strays {d}");
+        assert!(d < 1.2, "{p:?} ({}) strays {d}", c[3]);
+    }
+    for t in truth.iter().step_by(40) {
+        assert!(s.most(t[0], t[1]) >= 0.3, "nothing drawn at {t:?}");
     }
 }
 
 #[test]
-fn a_disc_through_the_near_plane_is_closed_along_it() {
+fn a_disc_through_the_near_plane_is_cut_along_it() {
     // A big floor disc the camera stands inside: the part in front is filled up to the near plane.
     let cam = Camera::orbit([0.0, 0.0, 0.0], 0.0, 20.0, 5.0).near(0.5);
     let v = record(cam, |d| {
         d.fill(Color::WHITE).no_stroke().disc([0.0, 0.0, 0.0], World(50.0));
     });
-    let cmds = drawn(&v);
-    assert_eq!(cmds.len(), 1);
-    let Cmd::Path { path, style, .. } = &cmds[0] else {
-        panic!()
-    };
-    assert!(matches!(style, PathStyle::Fill(_)));
-    assert!(
-        path.segs()
-            .iter()
-            .all(|s| s.iter_points().all(|p| p.iter().all(|c| c.is_finite())))
-    );
-    assert!(matches!(path.segs().last(), Some(Seg::Close)));
     // The middle of the box, looking down at the ground, is covered.
+    let s = shot(&v);
+    assert_eq!(s.alpha(100.0, 150.0), 1.0);
+    assert_eq!(s.alpha(100.0, 199.5), 1.0);
     assert_eq!(v.pick(BOX, [100.0, 150.0], 0.0), None, "no pick id: nothing picked");
     let v = record(cam, |d| {
         d.pick(7).fill(Color::WHITE).disc([0.0, 0.0, 0.0], World(50.0));
@@ -168,41 +251,23 @@ fn a_disc_through_the_near_plane_is_closed_along_it() {
     assert_eq!(v.pick(BOX, [100.0, 150.0], 0.0), Some(7));
 }
 
-trait SegPoints {
-    fn iter_points(&self) -> impl Iterator<Item = Point>;
-}
-
-impl SegPoints for Seg {
-    fn iter_points(&self) -> impl Iterator<Item = Point> {
-        let v: Vec<Point> = match *self {
-            Seg::Move(p) | Seg::Line(p) => vec![p],
-            Seg::Quad(c, p) => vec![c, p],
-            Seg::Cubic(a, b, p) => vec![a, b, p],
-            Seg::Close => vec![],
-        };
-        v.into_iter()
-    }
-}
-
 #[test]
 fn lengths_in_pixels_stay_and_in_units_shrink_with_distance() {
     let width = |z: f32, w: Length| {
-        let v = record(front(), |d| {
+        let s = shot(&record(front(), |d| {
             d.stroke(Stroke::new(w)).segment([-1.0, 0.0, z], [1.0, 0.0, z]);
-        });
-        match &drawn(&v)[0] {
-            Cmd::Path {
-                style: PathStyle::Stroke(s),
-                ..
-            } => s.width,
-            _ => panic!(),
-        }
+        }));
+        s.down(100.5, 80, 120, 3)
     };
-    assert_eq!(width(0.0, Px(3.0)), 3.0);
-    assert_eq!(width(-10.0, Px(3.0)), 3.0);
-    assert!((width(0.0, World(0.5)) - 5.0).abs() < 1e-4);
-    assert!((width(-10.0, World(0.5)) - 2.5).abs() < 1e-4);
-    assert!((width(-10.0, View(0.01)) - 2.0).abs() < 1e-4);
+    for (got, want) in [
+        (width(0.0, Px(3.0)), 3.0),
+        (width(-10.0, Px(3.0)), 3.0),
+        (width(0.0, World(0.5)), 5.0),
+        (width(-10.0, World(0.5)), 2.5),
+        (width(-10.0, View(0.01)), 2.0),
+    ] {
+        assert!((got - want).abs() < 0.15, "{got} vs {want}");
+    }
 }
 
 #[test]
@@ -214,33 +279,39 @@ fn a_dot_facing_the_camera_keeps_its_pixel_radius() {
                 .disc([2.0, 1.0, z], Px(6.0))
                 .facing_camera();
         });
-        let cmds = drawn(&v);
+        let s = shot(&v);
+        let area = s.area();
+        assert!(
+            (area / (36.0 * std::f32::consts::PI) - 1.0).abs() < 0.02,
+            "z {z}: {area}"
+        );
         let c = v.project(BOX, [2.0, 1.0, z]).unwrap();
-        for p in points(&cmds[0]) {
-            let r = (p[0] - c[0]).hypot(p[1] - c[1]);
-            assert!((r - 6.0).abs() < 1e-2, "z {z}: radius {r}");
-        }
+        let mid = s
+            .pixels()
+            .fold([0.0; 2], |m, (p, k)| [m[0] + p[0] * k[3], m[1] + p[1] * k[3]])
+            .map(|m| m / area);
+        assert!((mid[0] - c[0]).hypot(mid[1] - c[1]) < 0.1, "z {z}: {mid:?} vs {c:?}");
     }
 }
 
 #[test]
 fn a_dashed_ring_comes_out_in_whole_dashes() {
-    let v = record(front(), |d| {
+    let s = shot(&record(front(), |d| {
         d.stroke(Stroke::px(1.0).dash(Px(7.0), Px(7.0)))
             .ring([0.0, 0.0, 0.0], World(5.0))
             .normal([0.0, 0.0, 1.0]);
-    });
-    let Cmd::Path {
-        style: PathStyle::Stroke(s),
-        ..
-    } = &drawn(&v)[0]
-    else {
-        panic!()
-    };
-    let period: f32 = s.dash.as_ref().unwrap().lengths().iter().sum();
-    let around = TURN * 50.0;
-    let n = around / period;
-    assert!((n - n.round()).abs() < 0.01, "{n} periods");
+    }));
+    // 314 pixels round in 14 pixel periods: 22 dashes, each the same.
+    let on: Vec<bool> = (0..3600)
+        .map(|i| {
+            let t = i as f32 / 3600.0 * TURN;
+            s.most(100.0 + 50.0 * t.cos(), 100.0 - 50.0 * t.sin()) >= 0.3
+        })
+        .collect();
+    let starts = (0..on.len())
+        .filter(|&i| on[i] && !on[(i + on.len() - 1) % on.len()])
+        .count();
+    assert_eq!(starts, 22);
 }
 
 #[test]
@@ -268,17 +339,17 @@ fn picking_finds_the_last_shape_drawn_with_an_id() {
 
 #[test]
 fn an_arrow_has_a_head_at_its_tip() {
-    let v = record(front(), |d| {
+    let s = shot(&record(front(), |d| {
         d.arrow([0.0, 0.0, 0.0], [5.0, 0.0, 0.0], Px(10.0));
-    });
-    let cmds = drawn(&v);
-    assert_eq!(cmds.len(), 2);
-    let head = points(&cmds[1]);
-    assert!(near(head[0], [150.0, 100.0], 1e-3));
-    assert!(
-        near(head[1], [140.0, 104.5], 1e-3) || near(head[1], [140.0, 95.5], 1e-3),
-        "{head:?}"
-    );
+    }));
+    // Its head: from the tip, 50 pixels right of the middle, back 10 pixels and about 4.5 either side.
+    assert_eq!(s.alpha(143.0, 102.5), 1.0);
+    assert_eq!(s.alpha(143.0, 97.5), 1.0);
+    assert_eq!(s.alpha(143.0, 106.0), 0.0);
+    assert_eq!(s.alpha(147.5, 100.0), 1.0);
+    assert_eq!(s.most(153.0, 100.0), 0.0);
+    // The line, a pixel wide, up to it.
+    assert!((s.down(120.5, 90, 110, 3) - 1.0).abs() < 0.1);
 }
 
 #[test]
@@ -286,20 +357,18 @@ fn a_sector_runs_from_its_center_round_its_arc_and_back() {
     let cam = Camera::look_at([0.0, 10.0, 0.0], [0.0, 0.0, 0.0])
         .up([0.0, 0.0, -1.0])
         .fov_deg(90.0);
-    let v = record(cam, |d| {
+    let s = shot(&record(cam, |d| {
         d.fill(Color::WHITE)
             .no_stroke()
             .sector([0.0, 0.0, 0.0], World(5.0), 0.0, 90.0);
-    });
-    let p = points(&drawn(&v)[0]);
+    }));
     // Seen from above with -z up the page: from the center, out along +x, round to -z (up the page).
-    assert!(near(p[0], [100.0, 100.0], 1e-3), "{p:?}");
-    assert!(near(p[1], [150.0, 100.0], 1e-3), "{p:?}");
-    assert!(
-        near(*p.last().unwrap(), [100.0, 100.0], 1e-3) || near(p[p.len() - 2], [100.0, 50.0], 1e-2),
-        "{p:?}"
-    );
-    assert!(p.iter().any(|q| near(*q, [100.0, 50.0], 1e-2)), "{p:?}");
+    assert_eq!(s.alpha(120.0, 80.0), 1.0);
+    assert_eq!(s.alpha(80.0, 80.0), 0.0);
+    assert_eq!(s.alpha(120.0, 120.0), 0.0);
+    assert_eq!(s.alpha(140.0, 60.0), 0.0, "past its arc");
+    let quarter = 2500.0 * std::f32::consts::PI / 4.0;
+    assert!((s.area() / quarter - 1.0).abs() < 0.01, "{}", s.area());
 }
 
 #[test]
@@ -316,21 +385,10 @@ fn nothing_is_drawn_through_a_camera_that_cant_see() {
     assert!(drawn(&v).is_empty());
 }
 
-/// The corners of what `cmd`'s path reaches.
-fn bounds(cmd: &Cmd) -> [f32; 4] {
-    let Cmd::Path { path, .. } = cmd else { panic!() };
-    path.segs()
-        .iter()
-        .flat_map(|s| s.iter_points())
-        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, p| {
-            [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])]
-        })
-}
-
 #[test]
 fn a_floor_under_the_camera_is_cut_to_the_view() {
     // A disc 80 units across with the camera a unit above it: past the box's edges it would run tens of thousands
-    // of pixels. It's kept to the box, and covers what it did there.
+    // of pixels. Its image is kept to the box, and covers what it did there.
     let cam = Camera::orbit([0.0, 0.0, 6.0], 0.0, 12.0, 6.0).fov_deg(70.0).near(0.5);
     let wide = Rect {
         x: 0.0,
@@ -347,127 +405,113 @@ fn a_floor_under_the_camera_is_cut_to_the_view() {
             [20, 20],
         );
     });
-    let mut cmds = Vec::new();
-    v.draw(wide, &mut cmds);
-    assert_eq!(cmds.len(), 2);
-    let [x0, y0, x1, y1] = bounds(&cmds[0]);
-    assert!(
-        x0 >= -3.0 && y0 >= -3.0 && x1 <= 443.0 && y1 <= 153.0,
-        "{:?}",
-        bounds(&cmds[0])
-    );
-    let [x0, y0, x1, y1] = bounds(&cmds[1]);
-    assert!(
-        x0 >= -6.0 && y0 >= -6.0 && x1 <= 446.0 && y1 <= 156.0,
-        "{:?}",
-        bounds(&cmds[1])
-    );
-    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
-    assert!(path.segs().len() < 100, "{} pieces", path.segs().len());
+    let s = shot_in(&v, wide);
+    let [x0, y0, x1, y1] = s.cover;
+    assert!(x0 >= 0.0 && y0 >= 0.0 && x1 <= 440.0 && y1 <= 150.0, "{:?}", s.cover);
     // Below the horizon is floor; above it isn't.
+    assert_eq!(s.alpha(220.0, 140.0), 1.0);
+    assert_eq!(s.alpha(220.0, 10.0), 0.0);
     assert!(v.pick(wide, [220.0, 140.0], 0.0).is_some());
     assert!(v.pick(wide, [20.0, 145.0], 0.0).is_some());
     assert_eq!(v.pick(wide, [220.0, 10.0], 0.0), None);
 }
 
 #[test]
-fn clamping_a_fill_keeps_what_it_covers_in_the_box() {
-    // A triangle with corners far off two sides: the clamped path winds round the same points of the box.
+fn a_fill_reaching_far_past_the_box_covers_what_it_should_in_it() {
+    // A triangle with corners far off two sides.
     let cam = front();
+    let corners = [[-300.0, -30.0, 0.0], [40.0, 300.0, 0.0], [9.0, -9.0, 0.0]];
     let v = record(cam, |d| {
-        d.fill(Color::WHITE)
-            .no_stroke()
-            .polygon(&[[-300.0, -30.0, 0.0], [40.0, 300.0, 0.0], [9.0, -9.0, 0.0]]);
+        d.fill(Color::WHITE).no_stroke().polygon(&corners);
     });
-    let full = Projection::new(&cam, BOX).unwrap();
-    let mut cmds = Vec::new();
-    v.draw(BOX, &mut cmds);
-    let Cmd::Path { path, .. } = &cmds[0] else { panic!() };
-    let mut clamped = crate::paint::vector::Polylines::default();
-    crate::paint::vector::flatten(
-        path,
-        &crate::paint::vector::IDENTITY,
-        &crate::paint::vector::IDENTITY,
-        &mut clamped,
-    );
-    let corners = [[-300.0, -30.0, 0.0], [40.0, 300.0, 0.0], [9.0, -9.0, 0.0]].map(|p| full.point(p).unwrap());
-    let mut whole = crate::paint::vector::Polylines::default();
-    whole.push_run(corners, true);
+    let s = shot(&v);
+    let p = corners.map(|c| v.project(BOX, c).unwrap());
+    // How far point `q` is inside the triangle (negative outside), in pixels, the triangle wound `sign`.
+    let inside = |q: Point, sign: f32| {
+        (0..3)
+            .map(|i| {
+                let (a, b) = (p[i], p[(i + 1) % 3]);
+                let d = [b[0] - a[0], b[1] - a[1]];
+                sign * ((q[0] - a[0]) * d[1] - (q[1] - a[1]) * d[0]) / d[0].hypot(d[1])
+            })
+            .fold(f32::INFINITY, f32::min)
+    };
+    let a = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+    let sign = -a.signum();
+    let mut checked = 0;
     for y in (0..200).step_by(7) {
         for x in (0..200).step_by(7) {
-            let p = [x as f32 + 0.5, y as f32 + 0.5];
-            assert_eq!(project::winding(&clamped, p), project::winding(&whole, p), "at {p:?}");
+            let q = [x as f32 + 0.5, y as f32 + 0.5];
+            let k = inside(q, sign);
+            if k.abs() > 1.5 {
+                assert_eq!(s.alpha(q[0], q[1]), if k > 0.0 { 1.0 } else { 0.0 }, "at {q:?}");
+                checked += 1;
+            }
         }
     }
+    assert!(checked > 700);
 }
 
-fn gradient(cmd: &Cmd) -> &crate::paint::PathGradient {
-    match cmd {
-        Cmd::Path {
-            brush: Brush::Gradient(g),
-            ..
-        } => g,
-        _ => panic!("not shaded: {cmd:?}"),
-    }
+/// A pixel's color with its alpha taken out.
+fn straight(c: [f32; 4]) -> [f32; 3] {
+    [c[0] / c[3], c[1] / c[3], c[2] / c[3]]
 }
 
-fn brightness(c: Color) -> f32 {
-    c.r + c.g + c.b
+fn brightness(c: [f32; 4]) -> f32 {
+    straight(c).iter().sum()
 }
 
 #[test]
-fn a_translucent_sphere_is_its_outline_shaded_round_its_highlight() {
-    let v = record(front(), |d| {
+fn a_translucent_sphere_is_shaded_round_its_highlight() {
+    let s = shot(&record(front(), |d| {
         d.fill(Color::rgba(0.2, 0.5, 0.9, 0.5)).no_stroke();
         d.sphere([0.0, 0.0, 0.0], World(2.0));
-    });
-    let cmds = drawn(&v);
-    assert_eq!(cmds.len(), 1);
+    }));
     // Its outline is where the cone from the eye touches it: f·r / sqrt(d² − r²) pixels round.
-    let want = 100.0 * 2.0 / 96f32.sqrt();
-    for p in points(&cmds[0]) {
-        let r = (p[0] - 100.0).hypot(p[1] - 100.0);
-        assert!((r - want).abs() < 0.06, "{r} vs {want}");
+    let r = 100.0 * 2.0 / 96f32.sqrt();
+    for (p, c) in s.pixels().filter(|(_, c)| c[3] > 0.0) {
+        assert!((p[0] - 100.0).hypot(p[1] - 100.0) < r + 1.0, "{p:?}");
+        // Its front alone: never more than its alpha.
+        assert!(c[3] <= 0.51, "{p:?} {c:?}");
     }
-    let g = gradient(&cmds[0]);
-    // Lit from above, left and in front: the highlight is up and left of its middle.
-    let [fx, fy] = g.focal.expect("radial");
-    assert!(fx < 0.0 && fy < 0.0, "{fx} {fy}");
-    // Brightest at the highlight, darkest at the rim away from the light.
-    let (first, last) = (g.stops[0].color, g.stops[g.stops.len() - 1].color);
-    assert!(brightness(first) > brightness(last) + 0.5, "{first:?} {last:?}");
-    assert!(g.stops.iter().all(|s| s.color.a == 0.5));
+    assert!((s.alpha(100.5, 100.5) - 0.5).abs() < 0.01);
+    assert!(
+        (s.area() / (std::f32::consts::PI * r * r) - 0.5).abs() < 0.02,
+        "{}",
+        s.area()
+    );
+    // Lit from above, left and in front: brighter up and left of its middle than down and right.
+    assert!(brightness(s.at(93.0, 93.0)) > brightness(s.at(107.0, 107.0)) + 0.3);
 }
 
 #[test]
-fn a_translucent_sphere_off_to_the_side_is_shaded_over_the_ellipse_it_projects_to() {
+fn a_translucent_sphere_off_to_the_side_covers_the_ellipse_it_projects_to() {
     let v = record(front(), |d| {
         d.fill(Color::rgba(1.0, 1.0, 1.0, 0.5)).no_stroke();
         d.sphere([6.0, -3.0, 2.0], World(1.5));
     });
-    let cmds = drawn(&v);
-    let g = gradient(&cmds[0]);
-    // Every point of its outline is on the gradient's unit circle.
-    for p in points(&cmds[0]) {
-        let [x, y] = crate::paint::vector::apply(&g.to_unit, p);
-        assert!((x.hypot(y) - 1.0).abs() < 0.01, "{p:?} -> {x} {y}");
-    }
+    let s = shot(&v);
+    let c = v.project(BOX, [6.0, -3.0, 2.0]).unwrap();
+    assert!((s.alpha(c[0], c[1]) - 0.5).abs() < 0.01);
+    // A sphere seen off the axis is an ellipse longer toward the middle than across.
+    let [l, t, r, b] = s.ink();
+    assert!(r - l > b - t, "{:?}", s.ink());
 }
 
 #[test]
-fn a_light_from_behind_leaves_a_translucent_sphere_dark_and_one_through_the_near_plane_is_not_drawn() {
-    let v = record(front(), |d| {
+fn a_light_from_behind_leaves_a_translucent_sphere_dark_and_one_round_the_eye_is_not_drawn() {
+    let s = shot(&record(front(), |d| {
         d.fill(Color::rgba(1.0, 1.0, 1.0, 0.5))
             .no_stroke()
             .light([0.0, 0.0, -1.0]);
         d.sphere([0.0, 0.0, 0.0], World(2.0));
         d.sphere([0.0, 0.0, 9.5], World(1.0));
-    });
-    let cmds = drawn(&v);
-    assert_eq!(cmds.len(), 1);
-    let g = gradient(&cmds[0]);
+    }));
     // Only the ambient light reaches what the camera sees.
-    assert!(g.stops.iter().all(|s| brightness(s.color) < 1.0), "{:?}", g.stops);
+    for (p, c) in s.pixels().filter(|(_, c)| c[3] > 0.2) {
+        assert!(straight(c).iter().all(|&v| v < 0.36), "{p:?} {c:?}");
+    }
+    assert_eq!(s.alpha(190.0, 10.0), 0.0);
 }
 
 #[test]
@@ -477,7 +521,8 @@ fn a_sphere_is_picked_inside_its_outline() {
         d.sphere([0.0, 0.0, 0.0], World(2.0));
     });
     assert_eq!(v.pick(BOX, [110.0, 95.0], 0.0), Some(7));
-    assert_eq!(v.pick(BOX, [125.0, 100.0], 0.0), None);
+    assert_eq!(v.pick(BOX, [119.5, 100.0], 0.0), Some(7));
+    assert_eq!(v.pick(BOX, [121.5, 100.0], 0.0), None);
 }
 
 #[test]
@@ -486,25 +531,16 @@ fn a_translucent_capsule_covers_both_ends_and_its_sides_and_is_shaded_across() {
         d.fill(Color::rgba(0.9, 0.4, 0.2, 0.5)).pick(3);
         d.capsule([-3.0, 0.0, 0.0], [3.0, 0.0, 0.0], World(1.0));
     });
-    let cmds = drawn(&v);
-    assert_eq!(cmds.len(), 1, "a capsule has no stroke");
-    let Cmd::Path {
-        brush: Brush::Gradient(g),
-        ..
-    } = &cmds[0]
-    else {
-        panic!("{:?}", cmds[0])
-    };
-    assert!(g.focal.is_none(), "shaded across, not round");
     // Its middle, its ends' caps and just past them.
     assert_eq!(v.pick(BOX, [100.0, 105.0], 0.0), Some(3));
     assert_eq!(v.pick(BOX, [138.0, 100.0], 0.0), Some(3));
     assert_eq!(v.pick(BOX, [100.0, 115.0], 0.0), None);
     assert_eq!(v.pick(BOX, [145.0, 100.0], 0.0), None);
+    let s = shot(&v);
+    assert!((s.alpha(138.0, 100.0) - 0.5).abs() < 0.01);
+    assert_eq!(s.alpha(100.0, 115.0), 0.0);
     // Lit from above: brighter along its top than its bottom.
-    let (top, bottom) = (g.t([100.0, 91.0]), g.t([100.0, 109.0]));
-    let at = |t: f32| g.stops[((t.clamp(0.0, 1.0) * (g.stops.len() - 1) as f32).round()) as usize].color;
-    assert!(brightness(at(top)) > brightness(at(bottom)), "{top} {bottom}");
+    assert!(brightness(s.at(100.0, 92.0)) > brightness(s.at(100.0, 108.0)) + 0.2);
 }
 
 /// A view through `camera` recording with a text engine of the built-in font.
@@ -516,50 +552,37 @@ fn with_text(camera: Camera, f: impl FnOnce(&mut Draw3d<'_>)) -> View3d {
     v
 }
 
-/// Where the points of `cmd`'s path reach: left, top, right, bottom.
-fn reach(cmd: &Cmd) -> [f32; 4] {
-    points(cmd).iter().fold(
-        [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY],
-        |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])],
-    )
-}
-
 #[test]
 fn text_faces_the_camera_centered_on_its_point_and_sitting_on_its_baseline() {
-    let v = with_text(front(), |d| {
+    let s = shot(&with_text(front(), |d| {
         d.fill(Color::WHITE).no_stroke();
         d.text([0.0; 3], "HI", Px(20.0));
-    });
-    let cmds = drawn(&v);
-    assert_eq!(cmds.len(), 1);
-    let [l, t, r, b] = reach(&cmds[0]);
+    }));
+    let [l, t, r, b] = s.ink();
     // Centered across the box's middle, its baseline through it, capitals about 0.73 em tall.
     assert!(((l + r) / 2.0 - 100.0).abs() < 1.5, "{l} {r}");
-    assert!((b - 100.0).abs() < 0.05, "{b}");
-    assert!((100.0 - t - 14.5).abs() < 0.6, "{t}");
-    let Cmd::Path {
-        style: PathStyle::Fill(_),
-        ..
-    } = &cmds[0]
-    else {
-        panic!("not filled: {:?}", cmds[0])
-    };
+    assert!((b - 100.0).abs() < 0.6, "{b}");
+    assert!((100.0 - t - 14.5).abs() < 1.1, "{t}");
 }
 
 #[test]
 fn text_in_world_units_shrinks_with_distance_and_in_pixels_does_not() {
-    let at = |z: f32, size: Length| {
+    // How tall "H" is drawn, big enough that a pixel either way doesn't count for much.
+    let tall = |z: f32, size: Length| {
         let v = with_text(front(), |d| {
             d.fill(Color::WHITE).no_stroke();
             d.text([0.0, 0.0, z], "H", size);
         });
-        let [_, t, _, b] = reach(&drawn(&v)[0]);
+        let [_, t, _, b] = shot(&v).ink();
         b - t
     };
-    // A unit at the origin's depth is 10 pixels, so 2 units of em is the same as 20 pixels there.
-    assert!((at(0.0, World(2.0)) - at(0.0, Px(20.0))).abs() < 0.05);
-    assert!((at(-10.0, World(2.0)) * 2.0 - at(0.0, World(2.0))).abs() < 0.1);
-    assert!((at(-10.0, Px(20.0)) - at(0.0, Px(20.0))).abs() < 0.05);
+    // A unit at the origin's depth is 10 pixels, so 8 units of em is the same as 80 pixels there: capitals
+    // about 58 pixels tall.
+    let px = tall(0.0, Px(80.0));
+    assert!((px - 58.0).abs() <= 1.0, "{px}");
+    assert!((tall(0.0, World(8.0)) - px).abs() <= 1.0);
+    assert!((tall(-10.0, World(8.0)) * 2.0 - px).abs() <= 2.0);
+    assert!((tall(-10.0, Px(80.0)) - px).abs() <= 1.0);
 }
 
 #[test]
@@ -569,19 +592,17 @@ fn text_laid_along_a_plane_turns_with_it() {
             d.fill(Color::WHITE).no_stroke();
             d.text([0.0; 3], "HHH", Px(20.0)).along(across, up);
         });
-        drawn(&v).first().map(|c| {
-            let [l, _, r, _] = reach(c);
-            r - l
-        })
+        let [l, _, r, _] = shot(&v).ink();
+        r - l
     };
-    let flat = width([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap();
-    let facing = width([1.0, 0.0, 0.0], [0.0, 2.0, 0.0]).unwrap();
-    assert!((flat - facing).abs() < 0.01, "{flat} {facing}");
+    let flat = width([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let facing = width([1.0, 0.0, 0.0], [0.0, 2.0, 0.0]);
+    assert!((flat - facing).abs() < 1.01, "{flat} {facing}");
     // Turned 60 degrees about y, it's half as wide.
-    let turned = width([0.5, 0.0, -0.75f32.sqrt()], [0.0, 1.0, 0.0]).unwrap();
+    let turned = width([0.5, 0.0, -0.75f32.sqrt()], [0.0, 1.0, 0.0]);
     assert!((turned / flat - 0.5).abs() < 0.05, "{turned} {flat}");
     // Directions that don't span a plane leave it facing the camera.
-    assert!((width([1.0, 0.0, 0.0], [3.0, 0.0, 0.0]).unwrap() - flat).abs() < 0.01);
+    assert!((width([1.0, 0.0, 0.0], [3.0, 0.0, 0.0]) - flat).abs() < 1.01);
 }
 
 #[test]
@@ -600,84 +621,77 @@ fn text_is_picked_anywhere_in_its_box_and_without_an_engine_draws_nothing() {
     assert!(v.shapes().is_empty() && drawn(&v).is_empty());
 }
 
-fn stroke_alpha(cmd: &Cmd) -> f32 {
-    match cmd {
-        Cmd::Path {
-            style: PathStyle::Stroke(_),
-            brush: Brush::Solid(c),
-            ..
-        } => c.a,
-        _ => panic!("not a stroke: {cmd:?}"),
-    }
-}
-
 #[test]
 fn a_line_behind_a_ball_is_faded_where_the_ball_hides_it() {
+    // How much green crosses column `x`: a pixel wide line's share.
     let line = |z: f32, stroke: Stroke| {
-        drawn(&record(front(), |d| {
-            d.no_stroke().fill(Color::WHITE).sphere([0.0; 3], World(2.0));
-            d.no_fill().stroke(stroke).segment([-5.0, 0.0, z], [5.0, 0.0, z]);
+        shot(&black_ball(front(), |d| {
+            d.no_fill()
+                .stroke(stroke.color(GREEN))
+                .segment([-5.0, 0.0, z], [5.0, 0.0, z]);
         }))
     };
-    let cmds = line(-5.0, Stroke::px(1.0));
-    // The ball, the line in sight in two pieces, and the hidden piece faded.
-    assert_eq!(cmds.len(), 3, "{cmds:?}");
-    assert_eq!(stroke_alpha(&cmds[1]), 1.0);
-    assert!((stroke_alpha(&cmds[2]) - HIDDEN).abs() < 1e-6);
-    // The ball's outline is 100·2/√96 pixels round the middle; what's hidden ends where it meets the line.
+    let green = |s: &Shot, x: f32| s.down(x, 90, 110, 1);
+    // The ball's outline is 100·2/√96 pixels round the middle.
     let r = 200.0 / 96f32.sqrt();
-    let hid = points(&cmds[2]);
-    let xs = hid.iter().map(|p| p[0]);
-    let (lo, hi) = (
-        xs.clone().fold(f32::INFINITY, f32::min),
-        xs.fold(f32::NEG_INFINITY, f32::max),
-    );
-    assert!(
-        (lo - (100.0 - r)).abs() < 0.05 && (hi - (100.0 + r)).abs() < 0.05,
-        "{lo} {hi} {r}"
-    );
-    assert!(points(&cmds[1]).iter().all(|p| (p[0] - 100.0).abs() >= r - 0.05));
+    let s = line(-5.0, Stroke::px(1.0));
+    for x in [100.5, 100.0 - r + 2.0, 100.0 + r - 2.0] {
+        assert!((green(&s, x) - HIDDEN).abs() < 0.05, "{x}: {}", green(&s, x));
+    }
+    for x in [72.5, 100.0 - r - 2.0, 100.0 + r + 2.0] {
+        assert!((green(&s, x) - 1.0).abs() < 0.05, "{x}: {}", green(&s, x));
+    }
     // In front of the ball, it's whole; told to, it's left out or drawn as in sight.
-    assert_eq!(line(5.0, Stroke::px(1.0)).len(), 2);
-    assert_eq!(line(-5.0, Stroke::px(1.0).hidden(0.0)).len(), 2);
-    let shown = line(-5.0, Stroke::px(1.0).hidden(1.0));
-    assert_eq!(shown.len(), 2);
-    assert_eq!(points(&shown[1]).len(), 2);
+    assert!((green(&line(5.0, Stroke::px(1.0)), 100.5) - 1.0).abs() < 0.05);
+    assert!(green(&line(-5.0, Stroke::px(1.0).hidden(0.0)), 100.5) < 0.01);
+    assert!((green(&line(-5.0, Stroke::px(1.0).hidden(1.0)), 100.5) - 1.0).abs() < 0.05);
 }
 
 #[test]
 fn a_ring_round_a_ball_fades_its_far_side_and_an_outline_hides_nothing() {
     let camera = Camera::look_at([0.0, 6.0, 10.0], [0.0; 3]).fov_deg(60.0);
-    let cmds = drawn(&record(camera, |d| {
-        d.no_stroke().fill(Color::WHITE).sphere([0.0; 3], World(2.0));
-        d.no_fill().stroke(Stroke::px(1.0)).ring([0.0; 3], World(2.0));
-    }));
-    assert_eq!(cmds.len(), 3, "{cmds:?}");
-    // The far side is hidden, the near side in sight: the hidden part is higher on the page, nearer the
-    // middle's top.
-    let mean_y = |c: &Cmd| {
-        let p = points(c);
-        p.iter().map(|p| p[1]).sum::<f32>() / p.len() as f32
+    let ring = |d: &mut Draw3d<'_>| {
+        d.no_fill()
+            .stroke(Stroke::px(1.0).color(GREEN))
+            .ring([0.0; 3], World(2.0));
     };
-    assert!(mean_y(&cmds[2]) < mean_y(&cmds[1]) - 5.0);
-    // An outline alone (no fill) hides nothing, and nor does a capsule's outline itself.
-    let cmds = drawn(&record(camera, |d| {
-        d.no_fill().stroke(Stroke::px(1.0)).sphere([0.0; 3], World(2.0));
-        d.ring([0.0; 3], World(2.0));
+    let v = black_ball(camera, ring);
+    let s = shot(&v);
+    // How much green round where scene point `p` is drawn.
+    let green = |s: &Shot, p: Vec3| {
+        let c = v.project(BOX, p).unwrap();
+        (-3..=3)
+            .flat_map(|i| (-3..=3).map(move |j| (i, j)))
+            .map(|(i, j)| s.at(c[0] + i as f32, c[1] + j as f32)[1])
+            .sum::<f32>()
+    };
+    // The near side is in sight, the far side behind the ball.
+    let (near, far) = (green(&s, [0.0, 0.0, 2.0]), green(&s, [0.0, 0.0, -2.0]));
+    assert!(near > 4.0, "{near}");
+    assert!((far / near - HIDDEN).abs() < 0.1, "{far} {near}");
+    // An outline alone (no fill) hides nothing.
+    let s = shot(&record(camera, |d| {
+        d.no_fill()
+            .stroke(Stroke::px(1.0).color(RED))
+            .sphere([0.0; 3], World(2.0));
+        ring(d);
     }));
-    assert_eq!(cmds.len(), 2);
+    let far = green(&s, [0.0, 0.0, -2.0]);
+    assert!((far / near - 1.0).abs() < 0.15, "{far} {near}");
 }
 
 #[test]
 fn a_capsule_hides_a_line_behind_it() {
-    let cmds = drawn(&record(front(), |d| {
+    let s = shot(&record(front(), |d| {
+        d.light([0.0, 0.0, -1.0]);
         d.no_stroke()
-            .fill(Color::WHITE)
+            .fill(Color::rgba(0.0, 0.0, 0.0, 1.0))
             .capsule([-1.0, -3.0, 0.0], [1.0, 3.0, 0.0], World(1.0));
         d.no_fill()
-            .stroke(Stroke::px(1.0))
+            .stroke(Stroke::px(1.0).color(GREEN))
             .segment([-5.0, 0.0, -5.0], [5.0, 0.0, -5.0]);
     }));
-    assert_eq!(cmds.len(), 3, "{cmds:?}");
-    assert!((stroke_alpha(&cmds[2]) - HIDDEN).abs() < 1e-6);
+    let green = |x: f32| s.down(x, 90, 110, 1);
+    assert!((green(100.5) - HIDDEN).abs() < 0.05, "{}", green(100.5));
+    assert!((green(75.5) - 1.0).abs() < 0.05, "{}", green(75.5));
 }

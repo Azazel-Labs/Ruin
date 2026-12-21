@@ -5,14 +5,18 @@ use crate::style::values::Color;
 
 const PAGE: &str = "<body style='margin:0;background:black'><div id='a' style='margin:20px;padding:10px;border:5px solid red;width:200px;height:100px'></div><p>after</p></body>";
 
-fn paths_in(doc: &Document) -> usize {
+/// The shapes the page's 3D views draw, all told.
+fn shapes_in(doc: &Document) -> usize {
     doc.current()
         .unwrap()
         .display_list
         .cmds
         .iter()
-        .filter(|c| matches!(c, Cmd::Path { .. }))
-        .count()
+        .filter_map(|c| match c {
+            Cmd::Image { image, .. } => view3d::Render3d::of(image).map(|r| r.pieces.list.len()),
+            _ => None,
+        })
+        .sum()
 }
 
 fn radar(d: &mut Draw3d<'_>, rings: u32) {
@@ -36,11 +40,11 @@ fn a_view_draws_and_redraws_as_a_fresh_frame_does() {
     step(&mut doc, |d| {
         assert!(d.set_camera(a, Camera::orbit([0.0; 3], 20.0, 35.0, 20.0)));
     });
-    assert_eq!(paths_in(&doc), 0);
+    assert_eq!(shapes_in(&doc), 0);
     step(&mut doc, |d| {
         assert!(d.draw3d(a, |d| radar(d, 3)));
     });
-    assert_eq!(paths_in(&doc), 4);
+    assert_eq!(shapes_in(&doc), 4);
     // The same frame again changes nothing.
     let before = doc.current().unwrap().display_list.clone();
     step(&mut doc, |d| {
@@ -50,15 +54,15 @@ fn a_view_draws_and_redraws_as_a_fresh_frame_does() {
     step(&mut doc, |d| {
         assert!(d.draw3d(a, |d| radar(d, 2)));
     });
-    assert_eq!(paths_in(&doc), 3);
+    assert_eq!(shapes_in(&doc), 3);
     step(&mut doc, |d| {
         assert!(d.set_camera(a, Camera::orbit([0.0; 3], 80.0, 60.0, 25.0)));
     });
-    assert_eq!(paths_in(&doc), 3);
+    assert_eq!(shapes_in(&doc), 3);
     step(&mut doc, |d| {
         assert!(d.remove_view3d(a));
     });
-    assert_eq!(paths_in(&doc), 0);
+    assert_eq!(shapes_in(&doc), 0);
 }
 
 #[test]
@@ -73,7 +77,7 @@ fn a_view_is_clipped_to_its_content_box() {
         });
     });
     let cmds = &doc.current().unwrap().display_list.cmds;
-    let at = cmds.iter().position(|c| matches!(c, Cmd::Path { .. })).unwrap();
+    let at = cmds.iter().position(|c| matches!(c, Cmd::Image { .. })).unwrap();
     // Inside the border (5) and the padding (10), in the coordinates the box's border is drawn in.
     let Some(Cmd::Border { outer, .. }) = cmds[..at].iter().rev().find(|c| matches!(c, Cmd::Border { .. })) else {
         panic!("no border")
@@ -129,7 +133,7 @@ fn a_removed_view_is_forgotten() {
         d.remove(a).unwrap();
     });
     assert!(doc.view3d(a).is_none());
-    assert_eq!(paths_in(&doc), 0);
+    assert_eq!(shapes_in(&doc), 0);
 }
 
 #[test]
