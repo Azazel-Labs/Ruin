@@ -65,8 +65,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 ## Releases
 
 The `[workspace.package]` version in Cargo.toml is the one source of truth; see [RELEASING.md](RELEASING.md). Raise
-it with `scripts/bump.sh`, add the version's section to CHANGELOG.md in the same commit, and push. Each release
-publishes `ruin` and `ruin-macros` to crates.io (`scripts/publish.py`).
+it with `scripts/bump.sh`, add the version's section to CHANGELOG.md in the same commit, and push. main's releases are
+GitHub's; crates.io gets the stable line, a minor each month with upgrade notes and fix-only patches from its
+`stable/X.Y` branch (RELEASING.md). Mark a breaking change `- Breaking: ...` in its version's section.
 
 ## Commits
 

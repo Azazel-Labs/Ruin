@@ -11,12 +11,20 @@ on:
         description: Existing vX.Y.Z tag to release
         type: string
         required: true
+      crates:
+        description: Publish to crates.io too, as a stable/X.Y branch's release (a monthly release, whose CHANGELOG section has "### Upgrading", always is)
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       tag:
         description: The vX.Y.Z tag to release (Auto release passes the one it made)
         type: string
         required: true
+      crates:
+        description: Publish to crates.io too (Auto release says so for a stable/X.Y branch's release)
+        type: boolean
+        default: false
     secrets:
       CARGO_REGISTRY_TOKEN:
         description: crates.io's token for publishing ruin and ruin-macros
@@ -37,14 +45,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      crates: ${{ steps.check.outputs.crates }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
       - name: The tag matches Cargo.toml and has a CHANGELOG.md section
+        id: check
         env:
           TAG: ${{ inputs.tag }}
+          CRATES: ${{ inputs.crates }}
         run: |
           version="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
           if [ "v$version" != "$TAG" ]; then
@@ -53,6 +65,19 @@ jobs:
           if ! grep -q "^## ${version//./\\.}\b" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '## $version' section."; exit 1
           fi
+          # crates.io gets the stable line (RELEASING.md): the monthly minor, whose section has upgrade notes, and
+          # the fix-only patches of its stable/X.Y branch. main's other releases are GitHub's only.
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > section.md
+          crates="$CRATES"
+          if grep -q '^### Upgrading' section.md; then crates=true; fi
+          if [ "$crates" = true ] && [[ "$version" == *.0 ]] && ! grep -q '^### Upgrading' section.md; then
+            echo "::error::$version goes to crates.io, so its CHANGELOG section needs a '### Upgrading from X.Y' part."
+            exit 1
+          fi
+          echo "crates=$crates" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: check
@@ -93,6 +118,7 @@ jobs:
   # Apart from the GitHub release, so a rerun for crates.io isn't stopped by the release being there already.
   crates:
     needs: check
+    if: needs.check.outputs.crates == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

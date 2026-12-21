@@ -8,13 +8,16 @@ name: Auto release
 # Cargo.toml is the one source of truth, and raising it (scripts/bump.sh patch|minor|major|X.Y.Z) and pushing is
 # what releases. Nothing is committed back to main.
 #
+# The same runs on a stable/X.Y branch, the stable line's fix-only patches (RELEASING.md): its versions are tagged
+# from the newest tag on the branch, and released to crates.io too.
+#
 # The tags are pushed with GITHUB_TOKEN, which deliberately doesn't start workflows, so release.yml is called from
 # here rather than started by the tags.
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
-    branches: [main]
+    branches: [main, 'stable/**']
 
 # One at a time, never cancelled mid-push. A newer push's run waits, then sees the newer main.
 concurrency:
@@ -39,15 +42,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.event.workflow_run.head_branch }}
           fetch-depth: 0
       - id: plan
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          # Only act on main's tip: if main has moved on, the newer push's CI run gets here too.
+          # Only act on the branch's tip: if it has moved on, the newer push's CI run gets here too.
           if [ "$(git rev-parse HEAD)" != "$SHA" ]; then
-            echo "main has moved past $SHA; skipping"
+            echo "the branch has moved past $SHA; skipping"
             echo "versions=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -56,7 +59,8 @@ jobs:
           }
           # From the newest release (by version) up: each version the commits since raised Cargo.toml to, and the
           # last commit that has it.
-          newest="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1)"
+          # The newest tag on this branch: main's are never on a stable branch past where it was cut, nor its on main.
+          newest="$(git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname | head -1)"
           if [ -n "$newest" ]; then
             last="${newest#v}"
             commits="$(git rev-list --reverse --first-parent "$newest..HEAD")"
@@ -126,5 +130,6 @@ jobs:
       contents: write
     with:
       tag: v${{ matrix.version }}
+      crates: ${{ startsWith(github.event.workflow_run.head_branch, 'stable/') }}
     secrets:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
