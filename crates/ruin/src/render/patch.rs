@@ -20,6 +20,7 @@ impl RenderCore {
         if patched.is_ok() {
             self.xf_seen.clear();
             self.occlude_after(hot_was);
+            self.swap_views3d();
         } else {
             self.build(list, engine, false);
         }
@@ -533,6 +534,37 @@ impl RenderCore {
         self.projection_plan.is_empty() || crate::paint::projection_layers(&list.cmds) == self.projection_plan
     }
 
+    /// Whether `image` is a 3D view's ([`crate::render::render3d_of`]) that the last build drew, at the same
+    /// size: one a patch draws again into its texture.
+    fn same_view3d(&self, image: &Image) -> bool {
+        let key = image.texture_key();
+        key.is_some()
+            && render3d_of(image).is_some()
+            && self.passes.iter().flat_map(|p| &p.items).any(|item| {
+                matches!(item, PassItem::Image(old, _) if old.texture_key() == key && old.size() == image.size())
+            })
+    }
+
+    /// Puts the 3D views' images a patch changed in their pass items, in place of those they replace.
+    fn swap_views3d(&mut self) {
+        if self.patch_views3d.is_empty() {
+            return;
+        }
+        for item in self.passes.iter_mut().flat_map(|p| &mut p.items) {
+            if let PassItem::Image(old, _) = item
+                && let Some(new) = self.patch_views3d.iter().find(|n| n.texture_key() == old.texture_key())
+            {
+                *old = Arc::clone(new);
+            }
+        }
+    }
+
+    /// Whether the last patch changed a 3D view's image: its backend draws it again ([`RenderCore::passes`]
+    /// hold the new one).
+    pub fn patched_views3d(&self) -> bool {
+        !self.patch_views3d.is_empty()
+    }
+
     pub(crate) fn try_patch(
         &mut self,
         list: &DisplayList,
@@ -544,11 +576,19 @@ impl RenderCore {
         // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
         let mut visit = std::mem::take(&mut self.patch_visit);
         visit.clear();
+        self.patch_views3d.clear();
         for r in ranges {
             let mut end = r.end;
             for i in r.clone() {
+                let mut view3d = false;
                 match list.cmds.get(i) {
-                    // A changed image can change its texture binding even when its instance bytes stay
+                    // A 3D view's image keeps its texture while its camera or shapes change: the backend draws
+                    // it again into one of the same size.
+                    Some(Cmd::Image { image, .. }) if self.same_view3d(image) => {
+                        self.patch_views3d.push(Arc::clone(image));
+                        view3d = true;
+                    }
+                    // Another changed image can change its texture binding even when its instance bytes stay
                     // identical. Other commands, including transforms around external images, retain their
                     // incremental path.
                     Some(Cmd::Image { image, .. }) if image.texture_key().is_some() => {
@@ -560,7 +600,7 @@ impl RenderCore {
                     }
                     _ => {}
                 }
-                if self.records.get(i).is_some_and(|r| r.external) {
+                if !view3d && self.records.get(i).is_some_and(|r| r.external) {
                     self.patch_visit = visit;
                     return Err(RenderFallback::ExternalImage);
                 }

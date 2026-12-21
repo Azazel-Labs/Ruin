@@ -418,6 +418,9 @@ impl Renderer {
     ) -> bool {
         let patched = self.core.patch(list, ranges, engine);
         self.sync(device, queue, !patched);
+        if patched && self.core.patched_views3d() {
+            self.sync_external(device, queue);
+        }
         patched
     }
 

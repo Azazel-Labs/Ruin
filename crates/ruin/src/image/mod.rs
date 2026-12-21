@@ -185,7 +185,7 @@ impl Image {
 
     /// An image `width` by `height` whose pixels `by` draws the first time they're asked for, behind host
     /// texture `key` (nonzero), so a GPU renderer that knows what `by` is ([`Image::drawer`]) can draw the texture
-    /// itself, and one that doesn't uploads the pixels: a 3D view's solids.
+    /// itself, and one that doesn't uploads the pixels: a 3D view.
     pub fn drawn(width: u32, height: u32, key: u64, by: Arc<dyn Drawn>) -> Result<Image, Error> {
         check(width, height)?;
         Image::new(width, height, Source::Drawn(by)).with_texture(key)

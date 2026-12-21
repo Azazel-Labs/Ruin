@@ -121,10 +121,10 @@ fn views_draw_what_the_cpu_draws() {
     }
 }
 
-/// A camera gliding over ground bigger than the view, as a map's does: each move, patched over the frame before,
-/// draws what a fresh build and the CPU draw.
+/// A camera gliding over ground bigger than the view, as a map's does: each move is patched over the frame before
+/// (the view's image drawn again into its texture), drawing what a fresh build and the CPU draw.
 #[test]
-fn a_gliding_camera_draws_what_a_fresh_build_draws() {
+fn a_gliding_camera_patches_its_view() {
     let Some(mut gpu) = gpu() else { return };
     let mut doc = Document::from_html("views3d-glide.html", PAGE);
     doc.update(VIEW);
@@ -149,6 +149,7 @@ fn a_gliding_camera_draws_what_a_fresh_build_draws() {
     };
     let scale = 2.0;
     let mut list: Option<ruin::paint::DisplayList> = None;
+    let mut patched = 0;
     for (i, x) in [0.0, 0.37, 1.9, 4.25, 4.5].into_iter().enumerate() {
         doc.set_camera(c, Camera::orbit([x, 0.0, x * 0.4], -16.0, 56.0, 40.0).fov_deg(36.0));
         doc.draw3d(c, ground);
@@ -157,8 +158,10 @@ fn a_gliding_camera_draws_what_a_fresh_build_draws() {
         match (&mut list, damage) {
             (Some(list), ruin::document::Damage::Paint(ranges)) => {
                 list.patch_scaled(&frame.display_list, &ranges, scale);
-                gpu.renderer
-                    .patch(&gpu.device, &gpu.queue, list, &ranges, doc.engine_mut());
+                patched += usize::from(
+                    gpu.renderer
+                        .patch(&gpu.device, &gpu.queue, list, &ranges, doc.engine_mut()),
+                );
             }
             (list, _) => {
                 let l = list.insert(frame.display_list.scaled(scale));
@@ -182,4 +185,5 @@ fn a_gliding_camera_draws_what_a_fresh_build_draws() {
             Some(MAX_MEAN_3D),
         );
     }
+    assert!(patched >= 3, "{patched} moves patched");
 }

@@ -94,6 +94,9 @@ pub struct RenderCore {
     /// rewrites, kept for the next.
     pub(crate) patch_visit: Vec<Range<usize>>,
     pub(crate) patch_clips: Vec<usize>,
+    /// The 3D views' images a patch changed (a view's image keeps its texture key and size while its camera or
+    /// shapes change, so it's patched in place), put in their pass items once it's patched.
+    pub(crate) patch_views3d: Vec<Arc<Image>>,
     /// The transforms transitions move ([`XfInfo::moving`]), in order, and their transitions; and those
     /// [`RenderCore::set_time`] last moved.
     pub(crate) motions: Vec<(u32, u32)>,
@@ -218,6 +221,7 @@ impl RenderCore {
             patch_colds: Vec::new(),
             patch_restopped: Vec::new(),
             patch_visit: Vec::new(),
+            patch_views3d: Vec::new(),
             motions: Vec::new(),
             clip_motions: Vec::new(),
             clip_bindings: Vec::new(),
