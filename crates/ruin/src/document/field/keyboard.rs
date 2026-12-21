@@ -5,58 +5,16 @@
 //! only the rows that differ afresh.
 
 use crate::dom::{NodeId, NodeKind, Span};
+use crate::layout::Rect;
+use crate::style::computed::Overflow;
 
-use super::{Action, Capitalize, EnterKey, InputMode, KeyRow, Keyboard, KeyboardMode, OsKey, Shift, TextInputHints};
+use super::layouts::{layout, upper};
+use super::{
+    Action, Capitalize, EnterKey, InputMode, KeyRow, Keyboard, KeyboardLayout, KeyboardMode, OsKey, Shift,
+    TextInputHints,
+};
 use crate::document::Document;
 use crate::document::focus::{FocusFrom, KeyOutcome, User};
-
-/// The letters page's rows of characters, and the symbols page's, key for key.
-const LETTERS: [&str; 4] = ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"];
-const SYMBOLS: [&str; 4] = ["1234567890", "!@#$%^&*()", "-_=+;:'\"/", "<>\\|~`?"];
-
-/// The decimal point a decimal pad types. Ruin has no locale to take another from.
-const DECIMAL_POINT: char = '.';
-
-/// The rows of keys for a field of `mode`.
-fn layout(mode: InputMode) -> Vec<Vec<Action>> {
-    let key = |c: char| Action::Char(c, c);
-    let digits = |s: &str| s.chars().map(key).collect::<Vec<_>>();
-    let pad = |mut last: Vec<Vec<Action>>| {
-        let mut rows = vec![digits("123"), digits("456"), digits("789")];
-        rows.append(&mut last);
-        rows
-    };
-    match mode {
-        InputMode::Numeric => pad(vec![vec![Action::Enter, key('0'), Action::Backspace]]),
-        InputMode::Decimal => pad(vec![
-            vec![key(DECIMAL_POINT), key('0'), Action::Backspace],
-            vec![Action::Enter],
-        ]),
-        InputMode::Number => pad(vec![
-            vec![key(DECIMAL_POINT), key('0'), Action::Backspace],
-            vec![key('-'), Action::Enter],
-        ]),
-        InputMode::Tel => pad(vec![
-            vec![key('*'), key('0'), key('#')],
-            vec![key('+'), Action::Backspace, Action::Enter],
-        ]),
-        _ => {
-            let mut rows: Vec<Vec<Action>> = LETTERS
-                .iter()
-                .zip(SYMBOLS)
-                .map(|(l, s)| l.chars().zip(s.chars()).map(|(l, s)| Action::Char(l, s)).collect())
-                .collect();
-            rows[3].insert(0, Action::Shift);
-            rows[3].push(Action::Backspace);
-            rows.push(match mode {
-                InputMode::Email => vec![Action::Symbols, key('@'), Action::Space, key('.'), Action::Enter],
-                InputMode::Url => vec![Action::Symbols, key('/'), Action::Text(".com"), key('.'), Action::Enter],
-                _ => vec![Action::Symbols, key(','), Action::Space, key('.'), Action::Enter],
-            });
-            rows
-        }
-    }
-}
 
 /// What the Enter key of a field with `hints` does: as its `enterkeyhint` says, else Search in a search field,
 /// else Done.
@@ -114,7 +72,7 @@ fn auto_shift(capitalize: Capitalize, before: &str) -> Option<Shift> {
 
 impl Document {
     /// Places user `u`'s open keyboard below the field they're editing, or above it when it doesn't fit below,
-    /// within the page.
+    /// within the page, or within the field's nearest ancestor that clips its overflow and has room for it.
     pub(super) fn place_keyboard(&mut self, u: usize) -> bool {
         let Some(k) = self.fields.keyboards[u].as_ref().filter(|k| k.open) else {
             return false;
@@ -133,14 +91,37 @@ impl Document {
         let Some(r) = frame.layout.box_of(root).map(|b| b.rect) else {
             return false;
         };
-        let (page_w, page_h) = (
-            frame.layout.size.0.max(frame.viewport.width),
-            frame.layout.size.1.max(frame.viewport.height),
-        );
+        let page = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: frame.layout.size.0.max(frame.viewport.width),
+            h: frame.layout.size.1.max(frame.viewport.height),
+        };
+        // Within the field's nearest ancestor that clips its overflow and has room for the keyboard: a player's
+        // view, in split screen, so one player's keys don't cover another's game.
+        let clips = |n: NodeId| {
+            frame
+                .styles
+                .get(n)
+                .is_some_and(|s| s.overflow_x != Overflow::Visible || s.overflow_y != Overflow::Visible)
+        };
+        let mut bounds = page;
+        let mut up = self.tree.node(field).parent();
+        while let Some(n) = up {
+            if clips(n)
+                && let Some(b) = self.drawn_rect(n)
+                && b.w >= r.w
+                && b.h >= r.h
+            {
+                bounds = b;
+                break;
+            }
+            up = self.tree.node(n).parent();
+        }
         const GAP: f32 = 4.0;
-        let x = at.x.min(page_w - r.w).max(0.0);
+        let x = at.x.min(bounds.right() - r.w).max(bounds.x);
         let below = at.bottom() + GAP;
-        let y = if below + r.h > page_h && at.y - GAP - r.h >= 0.0 {
+        let y = if below + r.h > bounds.bottom() && at.y - GAP - r.h >= bounds.y {
             at.y - GAP - r.h
         } else {
             below
@@ -181,6 +162,23 @@ impl Document {
         self.fields.modes[user.index()]
     }
 
+    /// Chooses how `user`'s on-screen keyboard lays out its letters: a region's layout, or a grid for a d-pad
+    /// (see [`KeyboardLayout`]). An open keyboard changes at once, remaking only the rows that differ; the
+    /// keyboard's `data-layout` names it, for the page's CSS. Pads of digits are the same in every layout.
+    pub fn set_keyboard_layout(&mut self, user: User, layout: KeyboardLayout) {
+        self.fields.layouts[user.index()] = layout;
+        if self.keyboard_open(user)
+            && let Some(hints) = self.input_hints(user)
+        {
+            self.fit_keyboard(user, hints);
+        }
+    }
+
+    /// How `user`'s on-screen keyboard lays out its letters.
+    pub fn keyboard_layout(&self, user: User) -> KeyboardLayout {
+        self.fields.layouts[user.index()]
+    }
+
     /// Whether `user`'s on-screen keyboard is open.
     pub fn keyboard_open(&self, user: User) -> bool {
         self.fields.keyboards[user.index()].as_ref().is_some_and(|k| k.open)
@@ -210,6 +208,11 @@ impl Document {
     /// The key of `user`'s keyboard their focus starts on: its first letter, else its first digit.
     fn first_key(&self, user: User) -> Option<NodeId> {
         let k = self.fields.keyboards[user.index()].as_ref()?;
+        if let Some(start) = k.layout.start().filter(|_| !k.mode.is_pad())
+            && let Some(key) = k.keys().find(|k| matches!(k.action, Action::Char(c, _) if c == start))
+        {
+            return Some(key.node);
+        }
         let char_key = |letter: bool| {
             k.keys()
                 .find(|k| matches!(k.action, Action::Char(c, _) if !letter || c.is_alphabetic()))
@@ -252,11 +255,16 @@ impl Document {
             .children(self.tree.root())
             .find(|&n| self.tree.element(n).is_some())?;
         let n = user.number().to_string();
-        let root = self.new_element(html, "ruin-keyboard", &[("data-user", &n)]);
+        let root = self.new_element(
+            html,
+            "ruin-keyboard",
+            &[("data-user", &n), ("data-layout", KeyboardLayout::Qwerty.name())],
+        );
         self.fields.keyboards[user.index()] = Some(Keyboard {
             root,
             rows: Vec::new(),
             mode: InputMode::None,
+            layout: KeyboardLayout::Qwerty,
             enter: EnterKey::Default,
             open: false,
             shift: Shift::Off,
@@ -274,7 +282,8 @@ impl Document {
         let Some(mut k) = self.fields.keyboards[u].take() else {
             return;
         };
-        let rows = layout(hints.mode);
+        let layout_now = self.fields.layouts[u];
+        let rows = layout(hints.mode, layout_now);
         let same = |r: &KeyRow, actions: &[Action]| r.keys.iter().map(|k| k.action).eq(actions.iter().copied());
         let stale: Vec<usize> = (0..k.rows.len().max(rows.len()))
             .filter(|&i| match (k.rows.get(i), rows.get(i)) {
@@ -294,7 +303,9 @@ impl Document {
             self.move_focus(user, field, FocusFrom::Keyboard);
         }
         let mode_changed = k.mode != hints.mode;
+        let layout_changed = k.layout != layout_now;
         k.mode = hints.mode;
+        k.layout = layout_now;
         k.enter = enter_kind(hints);
         if hints.mode.is_pad() {
             k.symbols = false;
@@ -321,6 +332,9 @@ impl Document {
         self.fields.keyboards[u] = Some(k);
         if mode_changed {
             self.set_attr(root, "data-mode", Some(hints.mode.name()));
+        }
+        if layout_changed {
+            self.set_attr(root, "data-layout", Some(layout_now.name()));
         }
         self.shift_for_caret(user);
         self.relabel(user);
@@ -458,7 +472,7 @@ impl Document {
                 let c = if k.symbols {
                     s
                 } else if k.shift != Shift::Off {
-                    l.to_ascii_uppercase()
+                    upper(l)
                 } else {
                     l
                 };

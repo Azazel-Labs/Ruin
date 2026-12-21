@@ -1,0 +1,309 @@
+<!doctype html>
+<html>
+<head>
+<title>Split-screen stash search</title>
+<style>
+  /* Four players on one screen, each searching their own stash with their own on-screen keyboard: their pads
+     move their own focus over their own keys, so nobody's game stops for a system keyboard. Each view clips
+     what overflows it, and so keeps its player's keyboard inside it. The app (splitscreen_demo.rs) filters
+     each list as its player types and gives each a different layout. */
+  body {
+    margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+    gap: 4px; background: #05060a; font-family: sans-serif; color: #f3f1ff; user-select: none;
+  }
+  .view { position: relative; overflow: hidden }
+  .dunes { background: linear-gradient(180deg, #2b1840 0%, #8c3b5a 45%, #f08a55 75%, #f6c27a 100%) }
+  .coast { background: linear-gradient(180deg, #7ec8ea 0%, #c9ecf7 60%, #e8f6fb 100%) }
+  .snow { background: linear-gradient(180deg, #141f3a 0%, #34497a 55%, #6d86ba 100%) }
+  .forest { background: radial-gradient(circle at 70% 30%, #1d4a3c 0%, #0c2620 55%, #061512 100%) }
+  .scene { position: absolute; left: 0; top: 0; width: 100%; height: 100% }
+
+  .tag {
+    position: absolute; left: 16px; top: 12px; display: flex; align-items: center; gap: 8px; height: 26px;
+    padding: 0 12px 0 10px; border-radius: 13px; background: rgba(8, 8, 16, 0.6); font-size: 13px;
+    font-weight: 600;
+  }
+  .tag .dot { width: 10px; height: 10px; border-radius: 5px; background: var(--p) }
+  .tag .place { font-weight: 400; color: #b9b4d6 }
+  .tag:hover { background: rgba(10, 10, 20, 0.9) }
+  .p1 { --p: #ff6b6b } .p2 { --p: #5cb3ff } .p3 { --p: #ffd35c } .p4 { --p: #6be38f }
+
+  .stash {
+    position: absolute; left: 16px; top: 48px; bottom: 16px; width: 212px; display: flex; flex-direction: column;
+    border-radius: 12px; background: rgba(10, 10, 20, 0.72); border: 1px solid rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+  .head {
+    display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px 8px;
+    border-bottom: 2px solid var(--p); font-size: 14px; font-weight: 700; letter-spacing: 1px;
+  }
+  .count { font-size: 12px; font-weight: 400; letter-spacing: 0; color: #b9b4d6 }
+  .items { margin: 0; padding: 4px 0; list-style: none; flex: 1; overflow: hidden }
+  .item { display: flex; align-items: center; gap: 9px; height: 23px; padding: 0 12px; font-size: 13px }
+  .item[hidden] { display: none }
+  .item:hover { background: rgba(255, 255, 255, 0.1) }
+  .item:nth-child(even of :not([hidden])) { background: rgba(255, 255, 255, 0.04) }
+  .name { flex: 1 }
+  .qty { color: #9c97bc; font-size: 12px }
+  .none { padding: 10px 12px; font-size: 13px; color: #9c97bc }
+
+  .ico { width: 13px; height: 13px; background: var(--c); flex: none }
+  .ore { border-radius: 40% 60% 55% 45% }
+  .bar { height: 8px; width: 15px; border-radius: 2px }
+  .ring { background: none; border: 3px solid var(--c); border-radius: 50%; width: 7px; height: 7px }
+  .key { width: 14px; height: 6px; border-radius: 3px }
+  .lamp { border-radius: 6px 6px 3px 3px }
+  .flask { border-radius: 50% 50% 45% 45%; width: 12px }
+  .gem { width: 10px; height: 10px; transform: rotate(45deg); border-radius: 2px }
+  .orb { border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--c) 55%) }
+  .leaf { border-radius: 0 100% 0 100% }
+  .cap { height: 7px; border-radius: 7px 7px 0 0 }
+  .drop { border-radius: 50% 50% 50% 0; transform: rotate(-45deg); width: 11px; height: 11px }
+
+  .search { position: absolute; right: 16px; top: 12px; width: 250px; display: flex; flex-direction: column; gap: 4px }
+  .search input {
+    width: auto; height: 28px; padding: 0 10px; font-size: 14px; color: #f3f1ff; border-radius: 8px;
+    background: rgba(10, 10, 20, 0.78); border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .search input:placeholder-shown ruin-text { color: #8d88ad }
+  .search input:focus { border-color: var(--p); outline: 2px solid var(--p); outline-offset: 1px }
+  .keys {
+    align-self: flex-end; padding: 1px 8px; border-radius: 8px; background: rgba(10, 10, 20, 0.6);
+    font-size: 11px; color: #c9c5e6;
+  }
+
+  ruin-keyboard {
+    gap: 3px; padding: 6px; border-radius: 10px; background-color: rgba(12, 12, 22, 0.92); font-size: 13px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  ruin-keyrow { gap: 3px }
+  ruin-key { height: 30px; min-width: 26px; padding: 0 5px; border-radius: 6px; background-color: rgba(255, 255, 255, 0.09) }
+  ruin-key[data-key="space"] { width: 120px }
+  ruin-keyboard[data-layout="abc"] ruin-key, ruin-keyboard[data-layout="dpad"] ruin-key { width: 30px }
+  ruin-keyboard[data-layout="abc"] ruin-key[data-key="space"],
+  ruin-keyboard[data-layout="abc"] ruin-key[data-key="backspace"] { width: 94px }
+  ruin-keyboard[data-layout="dpad"] ruin-key[data-key="space"] { width: 30px }
+  ruin-keyboard:is([data-layout="abc"], [data-layout="dpad"]) ruin-key:is([data-key="shift"], [data-key="symbols"], [data-key="enter"]) { width: auto }
+  ruin-key.on { background-color: rgba(255, 255, 255, 0.22) }
+  ruin-keyboard[data-user="1"] ruin-key:focus { background-color: #ff6b6b; color: #1b0b0b }
+  ruin-keyboard[data-user="2"] ruin-key:focus { background-color: #5cb3ff; color: #08131f }
+  ruin-keyboard[data-user="3"] ruin-key:focus { background-color: #ffd35c; color: #1f1806 }
+  ruin-keyboard[data-user="4"] ruin-key:focus { background-color: #6be38f; color: #07170c }
+  ruin-caret[data-user="1"] { background: #ff6b6b } ruin-caret[data-user="2"] { background: #5cb3ff }
+  ruin-caret[data-user="3"] { background: #ffd35c } ruin-caret[data-user="4"] { background: #6be38f }
+  ruin-keyboard[data-user="1"] { border-color: #ff6b6b }
+  ruin-keyboard[data-user="2"] { border-color: #5cb3ff }
+  ruin-keyboard[data-user="3"] { border-color: #ffd35c }
+  ruin-keyboard[data-user="4"] { border-color: #6be38f }
+</style>
+</head>
+<body>
+  <section class="view p1 dunes">
+    <svg class="scene" viewBox="0 0 640 360">
+  <circle cx="470" cy="214" r="92" fill="#ffb36b" opacity="0.25"/>
+  <circle cx="470" cy="214" r="58" fill="#ffd98a"/>
+  <path d="M0 236 C 90 206, 170 214, 250 232 S 420 262, 640 224 L 640 360 L 0 360 Z" fill="#a2475a"/>
+  <path d="M320 196 L 336 150 L 350 150 L 366 196 Z" fill="#7d3550"/>
+  <path d="M300 200 Q 343 120 386 200 Z" fill="#7d3550"/>
+  <path d="M318 200 Q 343 150 368 200 Z" fill="#e8925e"/>
+  <path d="M0 278 C 120 248, 240 262, 330 286 S 520 300, 640 268 L 640 360 L 0 360 Z" fill="#6b2d4f"/>
+  <path d="M0 322 C 150 296, 300 304, 420 326 S 560 336, 640 318 L 640 360 L 0 360 Z" fill="#40193b"/>
+</svg>
+    <div class="tag"><span class="dot"></span>P1 &middot; Rook<span class="place">Ember Dunes</span></div>
+    <div class="stash">
+      <div class="head"><span>Stash</span><span class="count" id="count1">24 items</span></div>
+      <ul class="items" id="items1">
+        <li class="item"><span class="ico ore" style="--c: #b8c2cc"></span><span class="name">Iron Bolt</span><span class="qty">&times;40</span></li>
+        <li class="item"><span class="ico bar" style="--c: #9aa6b2"></span><span class="name">Iron Ingot</span><span class="qty">&times;12</span></li>
+        <li class="item"><span class="ico ring" style="--c: #e08a4f"></span><span class="name">Copper Coil</span><span class="qty">&times;6</span></li>
+        <li class="item"><span class="ico ore" style="--c: #c7713d"></span><span class="name">Copper Ore</span><span class="qty">&times;23</span></li>
+        <li class="item"><span class="ico key" style="--c: #dfe6ee"></span><span class="name">Silver Key</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico ring" style="--c: #c9a46a"></span><span class="name">Rope</span><span class="qty">&times;8</span></li>
+        <li class="item"><span class="ico lamp" style="--c: #ffcf6b"></span><span class="name">Lantern</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico flask" style="--c: #e9c75a"></span><span class="name">Lamp Oil</span><span class="qty">&times;5</span></li>
+        <li class="item"><span class="ico gem" style="--c: #ff7a4d"></span><span class="name">Ember Shard</span><span class="qty">&times;9</span></li>
+        <li class="item"><span class="ico gem" style="--c: #8fd3ff"></span><span class="name">Frost Shard</span><span class="qty">&times;4</span></li>
+        <li class="item"><span class="ico orb" style="--c: #bfeff0"></span><span class="name">Tide Pearl</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #6fbf6a"></span><span class="name">Moss Bundle</span><span class="qty">&times;17</span></li>
+        <li class="item"><span class="ico cap" style="--c: #7dffc4"></span><span class="name">Glow Cap</span><span class="qty">&times;11</span></li>
+        <li class="item"><span class="ico drop" style="--c: #d9a441"></span><span class="name">Pine Resin</span><span class="qty">&times;7</span></li>
+        <li class="item"><span class="ico bar" style="--c: #f2deb0"></span><span class="name">Sand Glass</span><span class="qty">&times;14</span></li>
+        <li class="item"><span class="ico gem" style="--c: #f4f1ea"></span><span class="name">Salt Crystal</span><span class="qty">&times;21</span></li>
+        <li class="item"><span class="ico flask" style="--c: #ff6f8e"></span><span class="name">Healing Tonic</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico flask" style="--c: #6fd6ff"></span><span class="name">Swift Tonic</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico ring" style="--c: #cfd8dc"></span><span class="name">Fishing Line</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico drop" style="--c: #c48b6a"></span><span class="name">Fish Bait</span><span class="qty">&times;30</span></li>
+        <li class="item"><span class="ico bar" style="--c: #c4674a"></span><span class="name">Clay Brick</span><span class="qty">&times;48</span></li>
+        <li class="item"><span class="ico bar" style="--c: #6d7a88"></span><span class="name">Slate Tile</span><span class="qty">&times;36</span></li>
+        <li class="item"><span class="ico orb" style="--c: #ffe066"></span><span class="name">Spark Powder</span><span class="qty">&times;15</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #e8d9b0"></span><span class="name">Map Fragment</span><span class="qty">&times;2</span></li>
+        <li class="none" id="none1" hidden>Nothing matches</li>
+      </ul>
+    </div>
+    <div class="search">
+      <input id="find1" placeholder="Search stash" autocapitalize="none" enterkeyhint="search" spellcheck="false">
+      <span class="keys" id="keys1">Keys: QWERTY</span>
+    </div>
+  </section>
+  <section class="view p2 coast">
+    <svg class="scene" viewBox="0 0 640 360">
+  <circle cx="120" cy="70" r="30" fill="#fff6d8"/>
+  <path d="M0 214 L 640 214 L 640 360 L 0 360 Z" fill="#2f8fb0"/>
+  <path d="M0 250 L 640 250 L 640 360 L 0 360 Z" fill="#23739a"/>
+  <path d="M0 300 L 640 300 L 640 360 L 0 360 Z" fill="#1b5a80"/>
+  <ellipse cx="200" cy="232" rx="40" ry="2" fill="#ffffff" opacity="0.6"/>
+  <ellipse cx="360" cy="270" rx="56" ry="2.5" fill="#ffffff" opacity="0.5"/>
+  <ellipse cx="120" cy="318" rx="70" ry="3" fill="#ffffff" opacity="0.4"/>
+  <path d="M430 214 Q 470 176 520 186 Q 560 192 600 214 Z" fill="#40505c"/>
+  <path d="M498 192 L 504 104 L 526 104 L 532 192 Z" fill="#f4f1ea"/>
+  <path d="M501 160 L 529 160 L 530 174 L 500 174 Z" fill="#e0525a"/>
+  <path d="M503 124 L 527 124 L 528 138 L 502 138 Z" fill="#e0525a"/>
+  <path d="M500 104 L 530 104 L 515 86 Z" fill="#3e4a56"/>
+  <circle cx="515" cy="98" r="6" fill="#ffe28a"/>
+  <path d="M270 90 q 8 -8 16 0 q 8 -8 16 0" fill="none" stroke="#33515f" stroke-width="2.5"/>
+  <path d="M330 120 q 6 -6 12 0 q 6 -6 12 0" fill="none" stroke="#33515f" stroke-width="2"/>
+</svg>
+    <div class="tag"><span class="dot"></span>P2 &middot; Wren<span class="place">Tidewater</span></div>
+    <div class="stash">
+      <div class="head"><span>Stash</span><span class="count" id="count2">24 items</span></div>
+      <ul class="items" id="items2">
+        <li class="item"><span class="ico ore" style="--c: #b8c2cc"></span><span class="name">Iron Bolt</span><span class="qty">&times;40</span></li>
+        <li class="item"><span class="ico bar" style="--c: #9aa6b2"></span><span class="name">Iron Ingot</span><span class="qty">&times;12</span></li>
+        <li class="item"><span class="ico ring" style="--c: #e08a4f"></span><span class="name">Copper Coil</span><span class="qty">&times;6</span></li>
+        <li class="item"><span class="ico ore" style="--c: #c7713d"></span><span class="name">Copper Ore</span><span class="qty">&times;23</span></li>
+        <li class="item"><span class="ico key" style="--c: #dfe6ee"></span><span class="name">Silver Key</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico ring" style="--c: #c9a46a"></span><span class="name">Rope</span><span class="qty">&times;8</span></li>
+        <li class="item"><span class="ico lamp" style="--c: #ffcf6b"></span><span class="name">Lantern</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico flask" style="--c: #e9c75a"></span><span class="name">Lamp Oil</span><span class="qty">&times;5</span></li>
+        <li class="item"><span class="ico gem" style="--c: #ff7a4d"></span><span class="name">Ember Shard</span><span class="qty">&times;9</span></li>
+        <li class="item"><span class="ico gem" style="--c: #8fd3ff"></span><span class="name">Frost Shard</span><span class="qty">&times;4</span></li>
+        <li class="item"><span class="ico orb" style="--c: #bfeff0"></span><span class="name">Tide Pearl</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #6fbf6a"></span><span class="name">Moss Bundle</span><span class="qty">&times;17</span></li>
+        <li class="item"><span class="ico cap" style="--c: #7dffc4"></span><span class="name">Glow Cap</span><span class="qty">&times;11</span></li>
+        <li class="item"><span class="ico drop" style="--c: #d9a441"></span><span class="name">Pine Resin</span><span class="qty">&times;7</span></li>
+        <li class="item"><span class="ico bar" style="--c: #f2deb0"></span><span class="name">Sand Glass</span><span class="qty">&times;14</span></li>
+        <li class="item"><span class="ico gem" style="--c: #f4f1ea"></span><span class="name">Salt Crystal</span><span class="qty">&times;21</span></li>
+        <li class="item"><span class="ico flask" style="--c: #ff6f8e"></span><span class="name">Healing Tonic</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico flask" style="--c: #6fd6ff"></span><span class="name">Swift Tonic</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico ring" style="--c: #cfd8dc"></span><span class="name">Fishing Line</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico drop" style="--c: #c48b6a"></span><span class="name">Fish Bait</span><span class="qty">&times;30</span></li>
+        <li class="item"><span class="ico bar" style="--c: #c4674a"></span><span class="name">Clay Brick</span><span class="qty">&times;48</span></li>
+        <li class="item"><span class="ico bar" style="--c: #6d7a88"></span><span class="name">Slate Tile</span><span class="qty">&times;36</span></li>
+        <li class="item"><span class="ico orb" style="--c: #ffe066"></span><span class="name">Spark Powder</span><span class="qty">&times;15</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #e8d9b0"></span><span class="name">Map Fragment</span><span class="qty">&times;2</span></li>
+        <li class="none" id="none2" hidden>Nothing matches</li>
+      </ul>
+    </div>
+    <div class="search">
+      <input id="find2" placeholder="Search stash" autocapitalize="none" enterkeyhint="search" spellcheck="false">
+      <span class="keys" id="keys2">Keys: QWERTY</span>
+    </div>
+  </section>
+  <section class="view p3 snow">
+    <svg class="scene" viewBox="0 0 640 360">
+  <circle cx="420" cy="40" r="1.6" fill="#fff"/><circle cx="520" cy="72" r="1.2" fill="#fff"/>
+  <circle cx="610" cy="30" r="1.8" fill="#fff"/><circle cx="350" cy="86" r="1.1" fill="#fff"/>
+  <circle cx="560" cy="120" r="1.3" fill="#fff"/><circle cx="300" cy="30" r="1.4" fill="#fff"/>
+  <path d="M0 210 Q 160 150 320 200 T 640 180 L 640 360 L 0 360 Z" fill="#8fa6cc"/>
+  <path d="M0 258 Q 200 210 380 252 T 640 236 L 640 360 L 0 360 Z" fill="#c9d7ee"/>
+  <path d="M0 300 Q 240 270 420 300 T 640 292 L 640 360 L 0 360 Z" fill="#eef4fb"/>
+  <path d="M300 268 L 326 200 L 352 268 Z" fill="#1f3d52"/><path d="M308 232 L 326 186 L 344 232 Z" fill="#24485f"/>
+  <path d="M316 202 L 326 176 L 336 202 Z" fill="#eef4fb"/>
+  <path d="M400 262 L 432 176 L 464 262 Z" fill="#1f3d52"/><path d="M410 220 L 432 160 L 454 220 Z" fill="#24485f"/>
+  <path d="M421 186 L 432 154 L 443 186 Z" fill="#eef4fb"/>
+  <path d="M500 270 L 524 208 L 548 270 Z" fill="#1f3d52"/><path d="M507 236 L 524 194 L 541 236 Z" fill="#24485f"/>
+  <path d="M516 210 L 524 188 L 532 210 Z" fill="#eef4fb"/>
+  <path d="M570 280 L 600 196 L 630 280 Z" fill="#1a3446"/><path d="M579 238 L 600 180 L 621 238 Z" fill="#20425a"/>
+</svg>
+    <div class="tag"><span class="dot"></span>P3 &middot; Moth<span class="place">Frostpine</span></div>
+    <div class="stash">
+      <div class="head"><span>Stash</span><span class="count" id="count3">24 items</span></div>
+      <ul class="items" id="items3">
+        <li class="item"><span class="ico ore" style="--c: #b8c2cc"></span><span class="name">Iron Bolt</span><span class="qty">&times;40</span></li>
+        <li class="item"><span class="ico bar" style="--c: #9aa6b2"></span><span class="name">Iron Ingot</span><span class="qty">&times;12</span></li>
+        <li class="item"><span class="ico ring" style="--c: #e08a4f"></span><span class="name">Copper Coil</span><span class="qty">&times;6</span></li>
+        <li class="item"><span class="ico ore" style="--c: #c7713d"></span><span class="name">Copper Ore</span><span class="qty">&times;23</span></li>
+        <li class="item"><span class="ico key" style="--c: #dfe6ee"></span><span class="name">Silver Key</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico ring" style="--c: #c9a46a"></span><span class="name">Rope</span><span class="qty">&times;8</span></li>
+        <li class="item"><span class="ico lamp" style="--c: #ffcf6b"></span><span class="name">Lantern</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico flask" style="--c: #e9c75a"></span><span class="name">Lamp Oil</span><span class="qty">&times;5</span></li>
+        <li class="item"><span class="ico gem" style="--c: #ff7a4d"></span><span class="name">Ember Shard</span><span class="qty">&times;9</span></li>
+        <li class="item"><span class="ico gem" style="--c: #8fd3ff"></span><span class="name">Frost Shard</span><span class="qty">&times;4</span></li>
+        <li class="item"><span class="ico orb" style="--c: #bfeff0"></span><span class="name">Tide Pearl</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #6fbf6a"></span><span class="name">Moss Bundle</span><span class="qty">&times;17</span></li>
+        <li class="item"><span class="ico cap" style="--c: #7dffc4"></span><span class="name">Glow Cap</span><span class="qty">&times;11</span></li>
+        <li class="item"><span class="ico drop" style="--c: #d9a441"></span><span class="name">Pine Resin</span><span class="qty">&times;7</span></li>
+        <li class="item"><span class="ico bar" style="--c: #f2deb0"></span><span class="name">Sand Glass</span><span class="qty">&times;14</span></li>
+        <li class="item"><span class="ico gem" style="--c: #f4f1ea"></span><span class="name">Salt Crystal</span><span class="qty">&times;21</span></li>
+        <li class="item"><span class="ico flask" style="--c: #ff6f8e"></span><span class="name">Healing Tonic</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico flask" style="--c: #6fd6ff"></span><span class="name">Swift Tonic</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico ring" style="--c: #cfd8dc"></span><span class="name">Fishing Line</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico drop" style="--c: #c48b6a"></span><span class="name">Fish Bait</span><span class="qty">&times;30</span></li>
+        <li class="item"><span class="ico bar" style="--c: #c4674a"></span><span class="name">Clay Brick</span><span class="qty">&times;48</span></li>
+        <li class="item"><span class="ico bar" style="--c: #6d7a88"></span><span class="name">Slate Tile</span><span class="qty">&times;36</span></li>
+        <li class="item"><span class="ico orb" style="--c: #ffe066"></span><span class="name">Spark Powder</span><span class="qty">&times;15</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #e8d9b0"></span><span class="name">Map Fragment</span><span class="qty">&times;2</span></li>
+        <li class="none" id="none3" hidden>Nothing matches</li>
+      </ul>
+    </div>
+    <div class="search">
+      <input id="find3" placeholder="Search stash" autocapitalize="none" enterkeyhint="search" spellcheck="false">
+      <span class="keys" id="keys3">Keys: QWERTY</span>
+    </div>
+  </section>
+  <section class="view p4 forest">
+    <svg class="scene" viewBox="0 0 640 360">
+  <path d="M290 0 L 310 0 L 318 360 L 282 360 Z" fill="#0b2a22"/>
+  <path d="M420 0 L 446 0 L 452 360 L 410 360 Z" fill="#0d3027"/>
+  <path d="M560 0 L 580 0 L 590 360 L 552 360 Z" fill="#0b2a22"/>
+  <path d="M0 300 Q 200 270 400 296 T 640 286 L 640 360 L 0 360 Z" fill="#0f3a2c"/>
+  <circle cx="352" cy="282" r="34" fill="#6effc1" opacity="0.12"/>
+  <path d="M348 300 L 356 300 L 355 280 L 349 280 Z" fill="#d8f5e6"/>
+  <path d="M334 282 Q 352 256 370 282 Z" fill="#6effc1"/>
+  <circle cx="500" cy="296" r="26" fill="#6effc1" opacity="0.12"/>
+  <path d="M497 308 L 503 308 L 502 292 L 498 292 Z" fill="#d8f5e6"/>
+  <path d="M487 294 Q 500 274 513 294 Z" fill="#9dffd8"/>
+  <path d="M520 310 L 525 310 L 524 298 L 521 298 Z" fill="#d8f5e6"/>
+  <path d="M512 300 Q 522 286 532 300 Z" fill="#6effc1"/>
+  <circle cx="380" cy="150" r="2.5" fill="#f6ff9a"/><circle cx="470" cy="110" r="2" fill="#f6ff9a"/>
+  <circle cx="520" cy="190" r="2.2" fill="#f6ff9a"/><circle cx="610" cy="140" r="1.8" fill="#f6ff9a"/>
+  <circle cx="330" cy="210" r="1.8" fill="#f6ff9a"/>
+</svg>
+    <div class="tag"><span class="dot"></span>P4 &middot; Juno<span class="place">Glowmoss</span></div>
+    <div class="stash">
+      <div class="head"><span>Stash</span><span class="count" id="count4">24 items</span></div>
+      <ul class="items" id="items4">
+        <li class="item"><span class="ico ore" style="--c: #b8c2cc"></span><span class="name">Iron Bolt</span><span class="qty">&times;40</span></li>
+        <li class="item"><span class="ico bar" style="--c: #9aa6b2"></span><span class="name">Iron Ingot</span><span class="qty">&times;12</span></li>
+        <li class="item"><span class="ico ring" style="--c: #e08a4f"></span><span class="name">Copper Coil</span><span class="qty">&times;6</span></li>
+        <li class="item"><span class="ico ore" style="--c: #c7713d"></span><span class="name">Copper Ore</span><span class="qty">&times;23</span></li>
+        <li class="item"><span class="ico key" style="--c: #dfe6ee"></span><span class="name">Silver Key</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico ring" style="--c: #c9a46a"></span><span class="name">Rope</span><span class="qty">&times;8</span></li>
+        <li class="item"><span class="ico lamp" style="--c: #ffcf6b"></span><span class="name">Lantern</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico flask" style="--c: #e9c75a"></span><span class="name">Lamp Oil</span><span class="qty">&times;5</span></li>
+        <li class="item"><span class="ico gem" style="--c: #ff7a4d"></span><span class="name">Ember Shard</span><span class="qty">&times;9</span></li>
+        <li class="item"><span class="ico gem" style="--c: #8fd3ff"></span><span class="name">Frost Shard</span><span class="qty">&times;4</span></li>
+        <li class="item"><span class="ico orb" style="--c: #bfeff0"></span><span class="name">Tide Pearl</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #6fbf6a"></span><span class="name">Moss Bundle</span><span class="qty">&times;17</span></li>
+        <li class="item"><span class="ico cap" style="--c: #7dffc4"></span><span class="name">Glow Cap</span><span class="qty">&times;11</span></li>
+        <li class="item"><span class="ico drop" style="--c: #d9a441"></span><span class="name">Pine Resin</span><span class="qty">&times;7</span></li>
+        <li class="item"><span class="ico bar" style="--c: #f2deb0"></span><span class="name">Sand Glass</span><span class="qty">&times;14</span></li>
+        <li class="item"><span class="ico gem" style="--c: #f4f1ea"></span><span class="name">Salt Crystal</span><span class="qty">&times;21</span></li>
+        <li class="item"><span class="ico flask" style="--c: #ff6f8e"></span><span class="name">Healing Tonic</span><span class="qty">&times;3</span></li>
+        <li class="item"><span class="ico flask" style="--c: #6fd6ff"></span><span class="name">Swift Tonic</span><span class="qty">&times;2</span></li>
+        <li class="item"><span class="ico ring" style="--c: #cfd8dc"></span><span class="name">Fishing Line</span><span class="qty">&times;1</span></li>
+        <li class="item"><span class="ico drop" style="--c: #c48b6a"></span><span class="name">Fish Bait</span><span class="qty">&times;30</span></li>
+        <li class="item"><span class="ico bar" style="--c: #c4674a"></span><span class="name">Clay Brick</span><span class="qty">&times;48</span></li>
+        <li class="item"><span class="ico bar" style="--c: #6d7a88"></span><span class="name">Slate Tile</span><span class="qty">&times;36</span></li>
+        <li class="item"><span class="ico orb" style="--c: #ffe066"></span><span class="name">Spark Powder</span><span class="qty">&times;15</span></li>
+        <li class="item"><span class="ico leaf" style="--c: #e8d9b0"></span><span class="name">Map Fragment</span><span class="qty">&times;2</span></li>
+        <li class="none" id="none4" hidden>Nothing matches</li>
+      </ul>
+    </div>
+    <div class="search">
+      <input id="find4" placeholder="Search stash" autocapitalize="none" enterkeyhint="search" spellcheck="false">
+      <span class="keys" id="keys4">Keys: QWERTY</span>
+    </div>
+  </section>
+</body>
+</html>

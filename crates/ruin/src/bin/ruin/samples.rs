@@ -35,6 +35,8 @@ mod radar_demo;
 mod servers_demo;
 #[path = "../../../../../examples/rust/sparkle.rs"]
 mod sparkle;
+#[path = "../../../../../examples/rust/splitscreen_demo.rs"]
+mod splitscreen_demo;
 #[path = "../../../../../examples/rust/table_demo.rs"]
 mod table_demo;
 #[path = "../../../../../examples/rust/widgets_demo.rs"]
@@ -81,6 +83,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("loadout.html", include_str!("../../../../../examples/loadout.html")),
     ("settings.html", include_str!("../../../../../examples/settings.html")),
     ("players.html", include_str!("../../../../../examples/players.html")),
+    (
+        "splitscreen.html",
+        include_str!("../../../../../examples/splitscreen.html"),
+    ),
     ("menu.html", include_str!("../../../../../examples/menu.html")),
     ("anchors.html", include_str!("../../../../../examples/anchors.html")),
     ("music.html", include_str!("../../../../../examples/music.html")),
@@ -324,6 +330,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "orbits.html" => Some(Box::new(orbits_demo::OrbitsDemo::new(doc))),
         "city.html" => Some(Box::new(city_demo::CityDemo::new(doc))),
         "map.html" => Some(Box::new(map_demo::MapDemo::new(doc))),
+        "splitscreen.html" => Some(Box::new(splitscreen_demo::SplitscreenDemo::new(doc))),
         _ => None,
     }
 }
@@ -346,6 +353,7 @@ pub fn has_app(name: &str) -> bool {
             | "orbits.html"
             | "city.html"
             | "map.html"
+            | "splitscreen.html"
     )
 }
 

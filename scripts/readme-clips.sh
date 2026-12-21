@@ -34,6 +34,7 @@ clips=(
   "dashboard|examples/grid-dashboard.html|960x600|--no-cursor --quality 90"
   "drag|examples/drag.html|760x420|"
   "input|examples/input.html|860x560|"
+  "splitscreen|examples/splitscreen.html|1280x720|--no-cursor --quality 90"
   "directions|examples/directions.html|760x420|--system-fonts"
   "text-fit|examples/text-fit.html|560x500|--scale 1.5"
   "menu|examples/menu.html|760x440|"

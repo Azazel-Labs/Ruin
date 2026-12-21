@@ -43,8 +43,8 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, Damage, Document, DragData, DragItem, Gesture, Input as PageInput, KeyEvent, KeyOutcome, KeyboardMode,
-    MediaInput, MediaPreferences, MediaResolution, Modifiers, Pointer, PointerKind, Response, ScaledList,
+    Button, Damage, Document, DragData, DragItem, Gesture, Input as PageInput, KeyEvent, KeyOutcome, KeyboardLayout,
+    KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, Pointer, PointerKind, Response, ScaledList,
     ScreenDensity, Severity, User, Viewport,
 };
 use crate::fx::effect::Effects;
@@ -88,6 +88,8 @@ pub struct Options {
     pub system_fonts: bool,
     /// Type into text fields on Ruin's on-screen keyboard (see [`KeyboardMode::OnScreen`]).
     pub on_screen_keyboard: bool,
+    /// How that keyboard lays out its letters (see [`Document::set_keyboard_layout`]).
+    pub keyboard_layout: KeyboardLayout,
     /// Run the page on a thread of its own and draw on another, leaving the window's thread only its events
     /// (the default); without it all three run on the window's thread, one after another.
     pub threads: bool,
@@ -159,6 +161,7 @@ impl Default for Options {
             size: (1000.0, 750.0),
             system_fonts: false,
             on_screen_keyboard: false,
+            keyboard_layout: KeyboardLayout::Qwerty,
             threads: true,
             event_driven: false,
             repaint: None,
@@ -196,6 +199,7 @@ fn configure(doc: &mut Document, options: &Options) {
     if options.on_screen_keyboard {
         doc.set_keyboard_mode(User::FIRST, KeyboardMode::OnScreen);
     }
+    doc.set_keyboard_layout(User::FIRST, options.keyboard_layout);
 }
 
 /// Opens `page` in a window and runs until it's closed.

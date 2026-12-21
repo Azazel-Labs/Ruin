@@ -16,7 +16,8 @@ mod common;
 use std::path::Path;
 
 use ruin::document::{
-    Button, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, NodeId, Pointer, Rect, User, Viewport,
+    Button, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, KeyboardLayout, KeyboardMode, NodeId,
+    PadButton, Pointer, Rect, User, Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -310,6 +311,29 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
             }
         }
     }
+
+    // A second player's on-screen keyboard, laid out for a d-pad: South opens it, South types `e`, where it
+    // starts, and East closes it. The tile turns green from the layout's name on the keyboard.
+    let player = User::new(2).unwrap();
+    let pad_field = id(doc, "pad-field");
+    doc.set_keyboard_mode(player, KeyboardMode::OnScreen);
+    doc.set_keyboard_layout(player, KeyboardLayout::Dpad);
+    doc.focus(player, Some(pad_field), FocusFrom::Script);
+    tick(doc, t);
+    for button in [PadButton::South, PadButton::South, PadButton::East] {
+        doc.input(player, Input::Pad { button, down: true });
+        doc.input(player, Input::Pad { button, down: false });
+        tick(doc, t);
+    }
+    if doc.value(pad_field) != Some("e") {
+        fail(format!(
+            "#pad-field: South twice on the d-pad keyboard typed {:?}, not `e`",
+            doc.value(pad_field)
+        ));
+    }
+    // Player 2's caret is red: leave the field so the drawing has none.
+    doc.focus(player, None, FocusFrom::Script);
+    tick(doc, t);
 
     // Keyboard focus moves on, and :focus-visible shows it (checked on the drawing).
     let (first, second) = (id(doc, "first"), id(doc, "second"));

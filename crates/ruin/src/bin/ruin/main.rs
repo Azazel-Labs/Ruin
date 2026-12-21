@@ -29,10 +29,10 @@ ruin: render, check and inspect Ruin pages
 usage:
   ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
-               [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--no-vsync] [--inspector-in-page]
+               [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--no-vsync] [--inspector-in-page]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
-               [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard]
+               [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
   ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
                [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
   ruin check  <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
@@ -83,6 +83,9 @@ spec     prints the supported HTML and CSS subset as JSON
          with what it links to, its scripts not run, and the page scrolling in the viewport
 --on-screen-keyboard  type into text fields on Ruin's own on-screen keyboard, opened by Enter or a click
          on a field, instead of this machine's keyboard
+--keyboard-layout  how that keyboard lays out its letters: qwerty, azerty, qwertz, spanish, nordic, danish,
+         norwegian, dvorak, colemak, russian, greek, or a grid for a d-pad: abc (A to Z) or dpad (the
+         letters that follow one another in English beside one another, for the fewest presses)
 --one-thread  run the page and draw it on the window's thread, rather than each on a thread of its own
 --event-driven  sleep when idle; wake for input, repaint, live reload and document animations
 --renderer  native window backend: auto (the GPU, else the CPU, also when the only GPU is the CPU standing
@@ -123,6 +126,7 @@ struct Args {
     export: Option<PathBuf>,
     system_fonts: bool,
     on_screen_keyboard: bool,
+    keyboard_layout: Option<ruin::KeyboardLayout>,
     one_thread: bool,
     inspector_in_page: bool,
     event_driven: bool,
@@ -178,6 +182,7 @@ fn parse_args() -> Result<Args, String> {
         export: None,
         system_fonts: false,
         on_screen_keyboard: false,
+        keyboard_layout: None,
         one_thread: false,
         inspector_in_page: false,
         event_driven: false,
@@ -304,6 +309,14 @@ fn parse_args() -> Result<Args, String> {
             "--browser" => args.browser = true,
             "--system-fonts" => args.system_fonts = true,
             "--on-screen-keyboard" => args.on_screen_keyboard = true,
+            "--keyboard-layout" => {
+                let name = it.next().ok_or("--keyboard-layout needs a layout's name")?;
+                let names: Vec<&str> = ruin::KeyboardLayout::ALL.iter().map(|l| l.name()).collect();
+                args.keyboard_layout = Some(
+                    ruin::KeyboardLayout::from_name(&name)
+                        .ok_or_else(|| format!("no keyboard layout `{name}`; there are {}", names.join(", ")))?,
+                );
+            }
             "--one-thread" => args.one_thread = true,
             "--inspector-in-page" => args.inspector_in_page = true,
             "--event-driven" => args.event_driven = true,
@@ -384,6 +397,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             }
             options.system_fonts = args.system_fonts;
             options.on_screen_keyboard = args.on_screen_keyboard;
+            options.keyboard_layout = args.keyboard_layout.unwrap_or_default();
             options.threads = !args.one_thread;
             options.inspector_window = !args.inspector_in_page;
             options.event_driven = args.event_driven;
@@ -445,6 +459,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 cursor: args.cursor,
                 system_fonts: args.system_fonts,
                 on_screen_keyboard: args.on_screen_keyboard,
+                keyboard_layout: args.keyboard_layout,
                 gpu: args.gpu,
                 encoder: args.encoder,
             })?;

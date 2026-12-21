@@ -68,7 +68,7 @@ pub use effect_inputs::EffectInputError;
 pub use events::{
     AnimationEvent, AnimationEventKind, Event, EventCursor, EventKind, TransitionEvent, TransitionEventKind,
 };
-pub use field::{Capitalize, EnterKey, InputMode, KeyboardMode, Selection, TextInputHints};
+pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response,

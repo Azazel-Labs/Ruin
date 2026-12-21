@@ -1,14 +1,21 @@
 use super::*;
 
+/// The first player's steps: the whole script when it has no `player` lines.
+fn steps(script: &str) -> Result<Vec<Step>, String> {
+    let mut players = parse(script)?;
+    assert_eq!(players.len(), 1, "one player");
+    Ok(players.remove(0).1)
+}
+
 #[test]
 fn a_script_reads_one_step_a_line_or_steps_between_semicolons() {
-    let steps = parse(
+    let first = steps(
         "# a comment; not a step\nwait 0.5\nmove #play 0.4; move 10 20\nclick\nclick #save\ndrag 5 6 1\n\
          type \"Hi; there\" 0.05\nkey Ctrl+A\nscroll -120\nleave\nclick \"Post  quest\":2 0.5\nresize 200 100\nresize 50.5 60 2",
     )
     .unwrap();
     assert_eq!(
-        steps,
+        first,
         [
             Step::Wait(0.5),
             Step::Move(Target::Element("play".into()), 0.4),
@@ -89,6 +96,7 @@ input{position:absolute;left:20px;top:100px;width:200px}</style>
         cursor: true,
         system_fonts: false,
         on_screen_keyboard: false,
+        keyboard_layout: None,
         gpu: false,
         encoder,
     };
@@ -132,7 +140,7 @@ fn a_click_presses_where_its_glide_ends() {
     doc.set_event_log(true);
     let vp = crate::parse_size("300x200").unwrap();
     doc.update(vp);
-    let mut player = Player::new(parse("wait 0.2; click #b 0.3; wait 0.3").unwrap(), vp);
+    let mut player = Player::new(User::FIRST, steps("wait 0.2; click #b 0.3; wait 0.3").unwrap(), vp);
     let mut presses = Vec::new();
     for i in 0..30 {
         let t = f64::from(i) / 30.0;
@@ -156,7 +164,7 @@ fn text_on_the_page_is_a_target() {
     );
     let vp = crate::parse_size("300x200").unwrap();
     doc.update(vp);
-    let player = Player::new(Vec::new(), vp);
+    let player = Player::new(User::FIRST, Vec::new(), vp);
     let at = |t: Target| player.resolve(&doc, &t);
     assert_eq!(at(Target::Text("Go".into(), 1)), Ok((50.0, 10.0)));
     // What isn't drawn doesn't count, and spaces are collapsed.
@@ -190,6 +198,7 @@ fn a_resized_page_lays_out_again_inside_the_clip() {
         cursor: false,
         system_fonts: false,
         on_screen_keyboard: false,
+        keyboard_layout: None,
         gpu: false,
         encoder: Encoder::Builtin,
     };
@@ -225,8 +234,8 @@ fn the_inspector_opens_over_the_page_and_steps_aim_into_it() {
     );
     let vp = crate::parse_size("900x600").unwrap();
     doc.update(vp);
-    let steps = parse("key Ctrl+Shift+W; wait 0.1; click #go; wait 0.1; key Escape").unwrap();
-    let mut player = Player::new(steps, vp);
+    let script = steps("key Ctrl+Shift+W; wait 0.1; click #go; wait 0.1; key Escape").unwrap();
+    let mut player = Player::new(User::FIRST, script, vp);
     let mut t = 0.0;
     let mut opened = false;
     let mut picked = false;
@@ -250,4 +259,65 @@ fn the_inspector_opens_over_the_page_and_steps_aim_into_it() {
         "the inspector opens picking, and a click on the paragraph picked it"
     );
     assert!(player.inspect.document().is_none(), "Escape closed it");
+}
+
+#[test]
+fn players_get_their_own_steps_and_pads() {
+    let players = parse("wait 1\nplayer 3\npad south; spell \"Iron ore\" 0.1\nplayer 2\npad up\nspell \"ab\"").unwrap();
+    assert_eq!(
+        players,
+        [
+            (User::FIRST, vec![Step::Wait(1.0)]),
+            (
+                User::new(3).unwrap(),
+                vec![Step::Pad(PadButton::South), Step::Spell("Iron ore".into(), 0.1)]
+            ),
+            (
+                User::new(2).unwrap(),
+                vec![Step::Pad(PadButton::Up), Step::Spell("ab".into(), PRESS)]
+            ),
+        ]
+    );
+    for bad in [
+        "pad",
+        "pad jump",
+        "spell",
+        "spell \"a\" -1",
+        "player",
+        "player 0",
+        "player 9",
+    ] {
+        assert!(parse(bad).is_err(), "`{bad}` should be refused");
+    }
+}
+
+/// `spell` walks the focus over a player's on-screen keyboard with the d-pad and presses South on each key.
+#[test]
+fn a_pad_spells_on_its_players_keyboard() {
+    let mut doc = Document::from_html("page.html", "<input id=\"a\"><input id=\"b\">");
+    let vp = crate::parse_size("640x400").unwrap();
+    let second = User::new(2).unwrap();
+    for user in [User::FIRST, second] {
+        doc.set_keyboard_mode(user, ruin::KeyboardMode::OnScreen);
+    }
+    doc.set_keyboard_layout(second, ruin::KeyboardLayout::Alphabetical);
+    doc.update(vp);
+    let field = doc.element_by_id("b").unwrap();
+    doc.focus(second, Some(field), ruin::FocusFrom::Script);
+    doc.update(vp);
+    let mut player = Player::new(second, steps("pad south; wait 0.3; spell \"Cab 1\"").unwrap(), vp);
+    let mut t = 0.0;
+    while t < 20.0 && !player.done(t) {
+        doc.set_time(t);
+        player.advance(&mut doc, t).unwrap();
+        doc.update(vp);
+        t += 1.0 / 30.0;
+    }
+    assert!(player.done(t), "spelled in time");
+    assert_eq!(doc.value(field), Some("Cab 1"));
+    assert_eq!(
+        doc.value(doc.element_by_id("a").unwrap()),
+        Some(""),
+        "the first player's field is untouched"
+    );
 }

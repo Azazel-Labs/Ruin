@@ -303,6 +303,23 @@ autocorrection, and whether it's multiline or secret), from `inputmode`, `type`,
   moves over the keys, South presses one and East closes the keyboard; a real keyboard still types into the field while it's open
   (its arrows move the caret, not the keyboard's focus), so pass its `Input::Text` as always.
 
+  Each user's keyboard has a layout of its own, `doc.set_keyboard_layout(user, KeyboardLayout::Azerty)`, which an
+  open keyboard takes at once (only the rows that differ are remade). The regional layouts are the rows of
+  each region's phone keyboard: `Qwerty`, `Azerty`, `Qwertz`, `Spanish`, `Nordic` (Swedish and Finnish),
+  `Danish`, `Norwegian`, `Dvorak`, `Colemak`, `Russian` and `Greek`. A pad picks one key at a time, so a
+  layout made for ten fingers gains it nothing, and two grids are made for it instead: `Alphabetical`, A to Z
+  six keys wide under a space bar and backspace, then the digits, as TV apps' search lays it out, and `Dpad`,
+  whose focus starts on `e` with the letters that follow one another in English beside one another and the
+  space key among them. Over English text the d-pad grid takes about 3.2 presses a character, the alphabetical
+  one 4.3 and QWERTY 4.9. The keyboard's `data-layout` names its layout (`KeyboardLayout::name`: `qwerty`,
+  `abc`, `dpad`...) for the page's CSS, and `KeyboardLayout::ALL` and `title` list them for a settings menu.
+  Letters a phone keeps behind a long press (French accents) have no key yet; scripts that need an input
+  method (Chinese, Japanese, Korean) go through the system's.
+- **Split screen.** Each player's keyboard opens within the field's nearest ancestor that clips its overflow
+  and has room for it, so a player's view with `overflow: hidden` keeps their keys over their own game.
+  [examples/splitscreen.html](../examples/splitscreen.html) has four players each searching a stash at once,
+  on four layouts.
+
 **Clipboard.** The easy way: plug yours in once, and Ctrl+C, Ctrl+X and Ctrl+V (and Shift+Delete, Shift+Insert)
 just work, in fields and for text selected on the page:
 

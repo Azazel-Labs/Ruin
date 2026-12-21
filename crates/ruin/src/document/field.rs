@@ -26,6 +26,7 @@ use crate::document::{Damage, Document};
 
 pub use hints::{Capitalize, EnterKey, InputMode, TextInputHints};
 pub(crate) use hints::{hint_problems, is_hint_attr};
+pub use layouts::KeyboardLayout;
 
 const USER_COUNT: usize = USERS as usize;
 
@@ -197,8 +198,9 @@ struct KeyRow {
 struct Keyboard {
     root: NodeId,
     rows: Vec<KeyRow>,
-    /// The layout its keys are of, and what its Enter key does.
+    /// The keys its field wants, the layout of its letters, and what its Enter key does.
     mode: InputMode,
+    layout: KeyboardLayout,
     enter: EnterKey,
     open: bool,
     shift: Shift,
@@ -217,7 +219,7 @@ impl Keyboard {
     fn label(&self, action: Action) -> String {
         match action {
             Action::Char(_, s) if self.symbols => s.to_string(),
-            Action::Char(l, _) if self.shift != Shift::Off => l.to_ascii_uppercase().to_string(),
+            Action::Char(l, _) if self.shift != Shift::Off => layouts::upper(l).to_string(),
             Action::Char(l, _) => l.to_string(),
             Action::Text(t) => t.into(),
             Action::Shift => "Shift".into(),
@@ -235,6 +237,7 @@ pub(crate) struct Fields {
     list: Vec<Field>,
     edits: [Option<Selection>; USER_COUNT],
     modes: [KeyboardMode; USER_COUNT],
+    layouts: [KeyboardLayout; USER_COUNT],
     keyboards: [Option<Keyboard>; USER_COUNT],
     /// What a field shows, spelled out here to keep its memory.
     shown: String,
@@ -1095,6 +1098,9 @@ mod keyboard;
 #[cfg(test)]
 mod keyboard_tests;
 mod keys;
+mod layouts;
+#[cfg(test)]
+mod layouts_tests;
 mod lines;
 #[cfg(test)]
 mod tests;

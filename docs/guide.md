@@ -890,6 +890,15 @@ sentence's (`sentences`) or always (`characters`); without it Shift is the user'
 wants another mode, or changing a hint while the keyboard is open, rebuilds only the rows that differ; the gamepad's
 focus moves to the new first key when its key went.
 
+`Document::set_keyboard_layout(user, KeyboardLayout::Azerty)` picks how a player's letters are laid out, and
+`ruin-keyboard` carries the layout's name as `data-layout`: `qwerty` (the default), `azerty`, `qwertz`,
+`spanish`, `nordic`, `danish`, `norwegian`, `dvorak`, `colemak`, `russian` and `greek` follow the region's
+keyboard, and two grids are made for a pad, which presses one key at a time: `abc`, a to z then 0 to 9 in rows
+of six as TV apps lay them out, and `dpad`, which puts the letters that follow one another in English beside one
+another and starts on `e`. Over English text the `dpad` grid takes about 3.2 presses a character, `abc` 4.3 and
+QWERTY 4.9. The digit pads don't change with the layout. Each player keeps their own, so split-screen players can
+type on different ones at once (`examples/splitscreen.html`).
+
 **System keyboards.** Hosts pass the hints on to the platform's own keyboard. The bundled window gives winit's
 `ImePurpose` (`Password` for a secret field, `Terminal` without autocorrect, else `Normal`; only Wayland reads it
 today); the web playground sets them on its hidden text box. On other platforms:

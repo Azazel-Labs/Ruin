@@ -19,16 +19,23 @@
 //! resize 520 600 1.5       # the page narrows to 520 by 600 over 1.5 s, at the clip's top left
 //! leave                    # the pointer leaves the page
 //! key Ctrl+Shift+W         # open the widget inspector, as `ruin view` does; steps aim into it first
+//! pad south                # a gamepad's button pressed and let go: up, down, left, right, south (a), east (b)...
+//! spell "iron" 0.12        # type on the player's open on-screen keyboard with the d-pad, 0.12 s a press
+//! player 2                 # the steps below are player 2's, from the clip's start, beside the others'
 //! ```
+//!
+//! Each player's steps run at once with the others': a script for split screen gives each its own `player`
+//! section. Only player 1 has a pointer drawn.
 
 mod cursor;
 mod ffmpeg;
 mod inspect;
+mod pads;
 pub mod webp;
 
 use std::path::{Path, PathBuf};
 
-use ruin::{Button, Damage, Document, Input, KeyEvent, Modifiers, Pointer, Viewport};
+use ruin::{Button, Damage, Document, Input, KeyEvent, Modifiers, PadButton, Pointer, User, Viewport};
 
 use crate::samples;
 
@@ -46,6 +53,8 @@ pub struct Options {
     pub system_fonts: bool,
     /// Type into text fields on Ruin's own on-screen keyboard, opened by Enter or a click.
     pub on_screen_keyboard: bool,
+    /// The layout of every player's on-screen keyboard, when given.
+    pub keyboard_layout: Option<ruin::KeyboardLayout>,
     /// Draw with the GPU renderer instead of the CPU's.
     pub gpu: bool,
     pub encoder: Encoder,
@@ -81,6 +90,8 @@ enum Step {
     Scroll(f32, f64),
     Resize(f32, f32, f64),
     Leave,
+    Pad(PadButton),
+    Spell(String, f64),
 }
 
 /// Where the pointer goes: a point of the page, or the middle of an element.
@@ -107,8 +118,12 @@ const PER_CHARACTER: f64 = 0.07;
 const KEY: f64 = 0.15;
 const SCROLL: f64 = 0.6;
 const RESIZE: f64 = 1.0;
+/// A press of a spelling on the d-pad.
+const PRESS: f64 = 0.14;
 /// How long the clip runs past its script's last step, for what that started to finish.
 const TAIL: f64 = 0.8;
+/// The longest a clip runs on past its estimate, waiting for its players to finish.
+const LONGEST: f64 = 300.0;
 
 /// Splits a line into words, a quoted string being one.
 fn words(line: &str) -> Result<Vec<Word>, String> {
@@ -180,8 +195,9 @@ fn split_steps(line: &str) -> Vec<&str> {
     parts
 }
 
-fn parse(script: &str) -> Result<Vec<Step>, String> {
-    let mut steps = Vec::new();
+fn parse(script: &str) -> Result<Vec<(User, Vec<Step>)>, String> {
+    let mut players: Vec<(User, Vec<Step>)> = vec![(User::FIRST, Vec::new())];
+    let mut at = 0;
     // A comment is a whole line; steps on a line are split at semicolons outside quotes.
     let lines = script
         .lines()
@@ -228,6 +244,27 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
             }
         };
         let step = match (w[0].text.as_str(), &w[1..]) {
+            ("player", [n]) => {
+                let user = n
+                    .text
+                    .parse::<u8>()
+                    .ok()
+                    .and_then(User::new)
+                    .ok_or_else(|| bad("expected a player from 1 to 8"))?;
+                at = match players.iter().position(|(u, _)| *u == user) {
+                    Some(i) => i,
+                    None => {
+                        players.push((user, Vec::new()));
+                        players.len() - 1
+                    }
+                };
+                continue;
+            }
+            ("pad", [b]) => Step::Pad(pads::button(&b.text).ok_or_else(|| {
+                bad("expected a pad button: up, down, left, right, south, east, west, north, lb, rb, lt, rt, select, start")
+            })?),
+            ("spell", [text]) => Step::Spell(text.text.clone(), PRESS),
+            ("spell", [text, s]) => Step::Spell(text.text.clone(), num(s)?),
             ("wait", [s]) => Step::Wait(num(s)?),
             ("move", rest) => {
                 let (t, s) = target(rest, GLIDE)?;
@@ -254,18 +291,23 @@ fn parse(script: &str) -> Result<Vec<Step>, String> {
             ("leave", []) => Step::Leave,
             _ => {
                 return Err(bad(
-                    "expected wait, move, click, down, up, drag, type, key, scroll or leave",
+                    "expected wait, move, click, down, up, drag, type, key, scroll, resize, leave, pad, spell or player",
                 ));
             }
         };
-        if let Step::Wait(s) | Step::Move(_, s) | Step::Drag(_, s) | Step::Scroll(_, s) | Step::Type(_, s) = &step
+        if let Step::Wait(s)
+        | Step::Move(_, s)
+        | Step::Drag(_, s)
+        | Step::Scroll(_, s)
+        | Step::Type(_, s)
+        | Step::Spell(_, s) = &step
             && *s < 0.0
         {
             return Err(bad("seconds can't be negative"));
         }
-        steps.push(step);
+        players[at].1.push(step);
     }
-    Ok(steps)
+    Ok(players)
 }
 
 /// A key as `Ctrl+Shift+A`: its DOM key value and code, and modifiers.
@@ -325,6 +367,8 @@ struct Glide {
 
 /// The pointer, and what's under way.
 struct Player {
+    /// Whose steps they are.
+    user: User,
     steps: Vec<Step>,
     next: usize,
     /// When the step under way started, and when it ends.
@@ -351,11 +395,14 @@ struct Player {
     resize: Option<((f32, f32), (f32, f32))>,
     /// The widget inspector, when a step opens it.
     inspect: inspect::Inspect,
+    /// Typing under way on the player's on-screen keyboard.
+    spell: Option<pads::Spell>,
 }
 
 impl Player {
-    fn new(steps: Vec<Step>, viewport: Viewport) -> Player {
+    fn new(user: User, steps: Vec<Step>, viewport: Viewport) -> Player {
         Player {
+            user,
             steps,
             next: 0,
             started: 0.0,
@@ -373,7 +420,38 @@ impl Player {
             size: (viewport.width, viewport.height),
             resize: None,
             inspect: inspect::Inspect::default(),
+            spell: None,
         }
+    }
+
+    /// Sends the page what the player did: through the inspector for player 1, who has it.
+    fn send(&mut self, doc: &mut Document, input: Input<'_>) {
+        if self.user == User::FIRST {
+            self.inspect.send(doc, input);
+        } else {
+            doc.input(self.user, input);
+        }
+    }
+
+    /// Presses and lets go a pad button.
+    fn pad(&mut self, doc: &mut Document, button: PadButton) {
+        self.send(doc, Input::Pad { button, down: true });
+        self.send(doc, Input::Pad { button, down: false });
+    }
+
+    /// Whether the player's steps are all done at `t`.
+    fn done(&self, t: f64) -> bool {
+        self.next >= self.steps.len() && !self.busy() && t >= self.ends
+    }
+
+    fn busy(&self) -> bool {
+        self.glide.is_some()
+            || self.scroll.is_some()
+            || self.resize.is_some()
+            || self.typing.is_some()
+            || self.click_at.is_some()
+            || self.release_at.is_some()
+            || self.spell.is_some()
     }
 
     fn pointer(&self) -> Pointer {
@@ -391,7 +469,7 @@ impl Player {
     fn press(&mut self, doc: &mut Document, t: f64) {
         self.pressed = true;
         self.clicks.push((self.x, self.y, t));
-        self.inspect.send(
+        self.send(
             doc,
             Input::PointerDown {
                 pointer: self.pointer(),
@@ -402,7 +480,7 @@ impl Player {
 
     fn release(&mut self, doc: &mut Document) {
         self.pressed = false;
-        self.inspect.send(
+        self.send(
             doc,
             Input::PointerUp {
                 pointer: self.pointer(),
@@ -423,7 +501,7 @@ impl Player {
                 };
                 self.x = from.0 + (to.0 - from.0) * k as f32;
                 self.y = from.1 + (to.1 - from.1) * k as f32;
-                self.inspect.send(doc, Input::PointerMove(self.pointer()));
+                self.send(doc, Input::PointerMove(self.pointer()));
                 if t >= ends {
                     self.glide = None;
                 }
@@ -438,7 +516,7 @@ impl Player {
                 let dy = now - *gone;
                 *gone = now;
                 if dy != 0.0 {
-                    self.inspect.send(doc, Input::Wheel { dx: 0.0, dy });
+                    self.send(doc, Input::Wheel { dx: 0.0, dy });
                 }
                 if t >= self.ends {
                     self.scroll = None;
@@ -458,24 +536,40 @@ impl Player {
                     self.resize = None;
                 }
             }
-            if let Some((chars, done, per)) = &mut self.typing {
+            if let Some((chars, mut done, per)) = self.typing.take() {
                 // The first character as the step starts, then one every `per` seconds.
                 let due = (((t - self.started) / per.max(1e-6)).floor() as usize + 1).min(chars.len());
-                while *done < due {
-                    let c = chars[*done];
-                    *done += 1;
+                while done < due {
+                    let c = chars[done];
+                    done += 1;
                     let typed = c.to_string();
                     let (_, code, _) = key(&typed);
                     let mut mods = Modifiers::NONE;
                     mods.shift = c.is_uppercase();
-                    self.inspect
-                        .send(doc, Input::Key(KeyEvent::down(&typed, &code).with_mods(mods)));
-                    self.inspect.send(doc, Input::Text(&typed));
-                    self.inspect
-                        .send(doc, Input::Key(KeyEvent::up(&typed, &code).with_mods(mods)));
+                    self.send(doc, Input::Key(KeyEvent::down(&typed, &code).with_mods(mods)));
+                    self.send(doc, Input::Text(&typed));
+                    self.send(doc, Input::Key(KeyEvent::up(&typed, &code).with_mods(mods)));
                 }
-                if *done == chars.len() {
-                    self.typing = None;
+                if done < chars.len() {
+                    self.typing = Some((chars, done, per));
+                }
+            }
+            if let Some(mut spell) = self.spell.take() {
+                let mut done = false;
+                while t >= spell.next_at {
+                    match spell.next(doc, self.user)? {
+                        Some(button) => {
+                            self.pad(doc, button);
+                            spell.next_at += spell.per;
+                        }
+                        None => {
+                            done = true;
+                            break;
+                        }
+                    }
+                }
+                if !done {
+                    self.spell = Some(spell);
                 }
             }
             if let Some(at) = self.click_at
@@ -492,13 +586,7 @@ impl Player {
                 self.release(doc);
             }
             // The next step, once this one's done.
-            let busy = self.glide.is_some()
-                || self.scroll.is_some()
-                || self.resize.is_some()
-                || self.typing.is_some()
-                || self.click_at.is_some()
-                || self.release_at.is_some();
-            if busy || t < self.ends || self.next >= self.steps.len() {
+            if self.busy() || t < self.ends || self.next >= self.steps.len() {
                 return Ok(());
             }
             let start = self.ends;
@@ -551,13 +639,11 @@ impl Player {
                 }
                 Step::Key(name) => {
                     let (k, code, mods) = key(&name);
-                    self.inspect
-                        .send(doc, Input::Key(KeyEvent::down(&k, &code).with_mods(mods)));
+                    self.send(doc, Input::Key(KeyEvent::down(&k, &code).with_mods(mods)));
                     if k.chars().count() == 1 && !mods.ctrl && !mods.alt && !mods.meta {
-                        self.inspect.send(doc, Input::Text(&k));
+                        self.send(doc, Input::Text(&k));
                     }
-                    self.inspect
-                        .send(doc, Input::Key(KeyEvent::up(&k, &code).with_mods(mods)));
+                    self.send(doc, Input::Key(KeyEvent::up(&k, &code).with_mods(mods)));
                     self.ends = start + KEY;
                 }
                 Step::Scroll(dy, s) => {
@@ -568,9 +654,16 @@ impl Player {
                     self.resize = Some((self.size, (w, h)));
                     self.ends = start + s;
                 }
+                Step::Pad(button) => {
+                    self.pad(doc, button);
+                    self.ends = start + KEY;
+                }
+                Step::Spell(text, per) => {
+                    self.spell = Some(pads::Spell::new(doc, self.user, &text, per, start)?);
+                }
                 Step::Leave => {
                     self.shown = false;
-                    self.inspect.send(doc, Input::PointerLeave(self.pointer()));
+                    self.send(doc, Input::PointerLeave(self.pointer()));
                 }
             }
         }
@@ -584,7 +677,8 @@ impl Player {
                 Step::Wait(s) | Step::Move(_, s) | Step::Drag(_, s) | Step::Scroll(_, s) | Step::Resize(_, _, s) => *s,
                 Step::Click(_, s) => s + HOLD,
                 Step::Type(text, per) => per * text.chars().count() as f64,
-                Step::Key(_) => KEY,
+                Step::Key(_) | Step::Pad(_) => KEY,
+                Step::Spell(text, per) => pads::Spell::estimate(text, *per),
                 Step::Down | Step::Up | Step::Leave => 0.0,
             })
             .sum()
@@ -629,7 +723,7 @@ fn find(doc: &Document, target: &Target) -> Result<(f32, f32), String> {
 
 /// Runs `ruin record`.
 pub fn run(o: &Options) -> Result<(), String> {
-    let steps = parse(&o.script)?;
+    let scripts = parse(&o.script)?;
     if o.viewport.auto_height {
         return Err("record draws a fixed size: give --size WxH".into());
     }
@@ -643,13 +737,18 @@ pub fn run(o: &Options) -> Result<(), String> {
     doc.set_system_fonts(o.system_fonts);
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
-    if o.on_screen_keyboard {
-        doc.set_keyboard_mode(ruin::User::FIRST, ruin::KeyboardMode::OnScreen);
+    for (user, _) in &scripts {
+        if o.on_screen_keyboard {
+            doc.set_keyboard_mode(*user, ruin::KeyboardMode::OnScreen);
+        }
+        if let Some(layout) = o.keyboard_layout {
+            doc.set_keyboard_layout(*user, layout);
+        }
     }
     let mut app = samples::app_name(&o.page, built).and_then(|n| samples::app(&n, &mut doc));
     let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
     let full = (o.viewport.width, o.viewport.height);
-    for step in &steps {
+    for step in scripts.iter().flat_map(|(_, steps)| steps) {
         if let Step::Resize(w, h, _) = step
             && (*w > full.0 || *h > full.1)
         {
@@ -659,9 +758,15 @@ pub fn run(o: &Options) -> Result<(), String> {
             ));
         }
     }
-    let mut player = Player::new(steps, o.viewport);
-    let seconds = o.seconds.unwrap_or(player.length() + TAIL).max(1.0 / f64::from(o.fps));
-    let frames = (seconds * f64::from(o.fps)).round().max(1.0) as usize;
+    let mut players: Vec<Player> = scripts
+        .into_iter()
+        .map(|(user, steps)| Player::new(user, steps, o.viewport))
+        .collect();
+    let longest = players.iter().map(Player::length).fold(0.0, f64::max);
+    let fps = f64::from(o.fps);
+    let mut frames = (o.seconds.unwrap_or(longest + TAIL) * fps).round().max(1.0) as usize;
+    // Player 1, whose pointer is drawn and who has the inspector and resizes the page.
+    let first = 0;
 
     let out = o.out.clone().unwrap_or_else(|| o.page.with_extension("webp"));
     let (width, height) = (
@@ -700,25 +805,30 @@ pub fn run(o: &Options) -> Result<(), String> {
     // The page's renderer, and the inspector panel's: each document has its own glyphs.
     let (mut page_renderer, mut panel_renderer) = (None, None);
     let mut reported = false;
-    for i in 0..frames {
-        let t = i as f64 / f64::from(o.fps);
+    let mut i = 0;
+    while i < frames {
+        let t = i as f64 / fps;
         doc.set_time(t);
         // Input goes to the page as it was laid out last.
         if i > 0 {
-            player.advance(&mut doc, t)?;
+            for player in &mut players {
+                player.advance(&mut doc, t)?;
+            }
         }
         if let Some(app) = &mut app {
             app.frame(&mut doc, t);
         }
         let viewport = Viewport {
-            width: player.size.0,
-            height: player.size.1,
+            width: players[first].size.0,
+            height: players[first].size.1,
             auto_height: false,
         };
         let mut changed = doc.update(viewport) != Damage::None;
         if i == 0 {
             // The first frame lays out what the first steps aim at.
-            player.advance(&mut doc, t)?;
+            for player in &mut players {
+                player.advance(&mut doc, t)?;
+            }
             changed |= doc.update(viewport) != Damage::None;
         }
         if !reported {
@@ -730,6 +840,7 @@ pub fn run(o: &Options) -> Result<(), String> {
         }
         let mut image = paint(&mut doc, &mut gpu, &mut page_renderer, canvases.as_deref(), o.scale)?;
         image.over(ruin::style::values::Color::WHITE);
+        let player = &mut players[first];
         if let Some(panel) = player.inspect.update(&doc, changed, viewport) {
             let panel = paint(panel, &mut gpu, &mut panel_renderer, None, o.scale)?;
             layer(&mut image, &panel);
@@ -738,7 +849,7 @@ pub fn run(o: &Options) -> Result<(), String> {
             image = framed(&image, width, height, o.scale);
         }
         if o.cursor {
-            cursor::draw(&mut image, &player, t, o.scale);
+            cursor::draw(&mut image, player, t, o.scale);
         }
         if (image.width, image.height) != (width, height) {
             return Err(format!(
@@ -754,7 +865,16 @@ pub fn run(o: &Options) -> Result<(), String> {
             Sink::Builtin(clip) => clip.frame(&image.pixels, ms(t))?,
             Sink::Ffmpeg(ffmpeg) => ffmpeg.frame(&image.pixels)?,
         }
+        // How long a spelling takes is only known as it goes: with no --seconds, the clip runs on until every
+        // player is done, and a little past.
+        if o.seconds.is_none() && !players.iter().all(|p| p.done(t)) {
+            frames = frames
+                .max(((t + TAIL) * fps).round() as usize + 1)
+                .min((LONGEST * fps) as usize);
+        }
+        i += 1;
     }
+    let seconds = frames as f64 / fps;
     let size = |path: &Path| std::fs::metadata(path).map_or(0, |m| m.len()).div_ceil(1024);
     match sink {
         Sink::Pngs(dir) => eprintln!(

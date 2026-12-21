@@ -224,6 +224,12 @@ ruin-key[data-key="space"] { width: 150px }
 ruin-keyboard[data-mode="email"] ruin-key[data-key="space"] { width: 80px }
 ruin-keyboard[data-mode="numeric"] ruin-key, ruin-keyboard[data-mode="decimal"] ruin-key,
 ruin-keyboard[data-mode="number"] ruin-key, ruin-keyboard[data-mode="tel"] ruin-key { width: 44px }
+ruin-keyboard[data-layout="abc"] ruin-key, ruin-keyboard[data-layout="dpad"] ruin-key { width: 34px }
+ruin-keyboard[data-layout="abc"] ruin-key[data-key="space"],
+ruin-keyboard[data-layout="abc"] ruin-key[data-key="backspace"] { width: 110px }
+ruin-keyboard[data-layout="dpad"] ruin-key[data-key="space"] { width: 34px }
+ruin-keyboard[data-layout="abc"] ruin-key:is([data-key="shift"], [data-key="symbols"], [data-key="enter"], [data-key=".com"]),
+ruin-keyboard[data-layout="dpad"] ruin-key:is([data-key="shift"], [data-key="symbols"], [data-key="enter"], [data-key=".com"]) { width: auto }
 ruin-key.on { background-color: #5b6270 }
 ruin-key.locked { background-color: #7a8396 }
 ruin-key:focus { background-color: #2f6fdf }

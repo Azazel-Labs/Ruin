@@ -151,6 +151,8 @@ i { display: block; }
 #hover:hover { background: #00aa00; }
 #click i { width: 40px; height: 40px; background: #888; }
 #click input:checked + i { background: #00aa00; }
+#osk i { width: 40px; height: 40px; margin: 4px; background: #f00; }
+html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background: #00aa00; }
 #focus button { display: block; margin: 8px; }
 #focus button:focus-visible { outline: 3px solid #00aa00; outline-offset: 2px; }
 #scroller { overflow-y: auto; scroll-snap-type: y mandatory; }
@@ -311,6 +313,7 @@ i { display: block; }
 <div class="t" id="scroller">
   <i class="g"></i><i class="u"></i><i class="y"></i><i class="g"></i><i class="u"></i><i class="y"></i>
 </div>
+<div class="t" id="osk"><input id="pad-field" style="width: 100px"><i data-color="c #00aa00"></i></div>
 <div class="t" id="passthrough"><button id="under" data-hit>Under</button><i class="over"></i></div>
 
 <!-- css-text-spacing: start -->

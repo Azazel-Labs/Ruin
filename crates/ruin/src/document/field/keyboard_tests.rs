@@ -29,7 +29,7 @@ fn hints(doc: &Document, name: &str) -> TextInputHints {
 }
 
 /// The keys of `user`'s keyboard, row by row, as their `data-key`s.
-fn rows(doc: &Document, user: User) -> Vec<Vec<String>> {
+pub(super) fn rows(doc: &Document, user: User) -> Vec<Vec<String>> {
     let k = doc.fields.keyboards[user.index()].as_ref().unwrap();
     k.rows
         .iter()
@@ -43,7 +43,7 @@ fn rows(doc: &Document, user: User) -> Vec<Vec<String>> {
 }
 
 /// `user`'s on-screen key `name` (its `data-key`).
-fn key(doc: &Document, user: User, name: &str) -> NodeId {
+pub(super) fn key(doc: &Document, user: User, name: &str) -> NodeId {
     let k = doc.fields.keyboards[user.index()].as_ref().unwrap();
     k.keys()
         .find(|k| doc.attr(k.node, "data-key") == Some(name))
@@ -52,7 +52,7 @@ fn key(doc: &Document, user: User, name: &str) -> NodeId {
 }
 
 /// What on-screen key `node` says.
-fn label(doc: &Document, node: NodeId) -> String {
+pub(super) fn label(doc: &Document, node: NodeId) -> String {
     let k = doc
         .fields
         .keyboards
@@ -64,7 +64,7 @@ fn label(doc: &Document, node: NodeId) -> String {
     doc.tree().node(k.label).text().unwrap().to_owned()
 }
 
-fn keyboard_attr<'a>(doc: &'a Document, user: User, name: &str) -> Option<&'a str> {
+pub(super) fn keyboard_attr<'a>(doc: &'a Document, user: User, name: &str) -> Option<&'a str> {
     doc.attr(doc.fields.keyboards[user.index()].as_ref()?.root, name)
 }
 
