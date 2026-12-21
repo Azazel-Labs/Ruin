@@ -3,9 +3,10 @@ use crate::document::Viewport;
 use super::*;
 use crate::reflector::Reflector;
 
+// `#over` is under the renderer's least occluder (32 by 32), so it still draws `#under` and the capture finds it.
 const PAGE: &str = r#"<style>body { margin: 0 } div { position: absolute; top: 0; left: 0 }
-    #under { width: 100px; height: 100px; background: red }
-    #over { width: 120px; height: 120px; background: blue }</style><div id="under"></div><div id="over"></div>"#;
+    #under { width: 24px; height: 24px; background: red }
+    #over { width: 31px; height: 31px; background: blue }</style><div id="under"></div><div id="over"></div>"#;
 
 fn shown(panel: &Document, what: &str) -> bool {
     let tree = panel.tree();
@@ -42,9 +43,9 @@ fn the_frame_section_shows_a_capture_its_findings_a_draw_and_a_pixel() {
     let quad = r.frame.highlight().unwrap();
     assert_eq!(r.highlight(&page), Some(quad));
     // A pixel picked: what shaded it.
-    r.pick(&page, 50.0, 50.0);
+    r.pick(&page, 20.0, 20.0);
     r.update(&mut panel);
-    assert!(shown(&panel, "Pixel 50, 50"));
+    assert!(shown(&panel, "Pixel 20, 20"));
     // Its element selected in the outline.
     r.frame.draw.set(Some(r.capture().unwrap().table.draws.len() - 1));
     r.update(&mut panel);
