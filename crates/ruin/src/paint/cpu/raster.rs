@@ -563,6 +563,15 @@ impl Raster {
         }
     }
 
+    /// A layer's memory as it was left, not cleared: for what writes each pixel before reading it.
+    pub(crate) fn scratch(&mut self) -> Vec<[f32; 4]> {
+        let len = self.w * self.h;
+        match self.spare.pop() {
+            Some(px) if px.len() == len => px,
+            _ => vec![[0.0; 4]; len],
+        }
+    }
+
     /// Keeps a closed layer's memory for the next.
     pub(crate) fn keep(&mut self, layer: Layer) {
         self.spare.push(layer.px);

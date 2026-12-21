@@ -229,19 +229,20 @@ impl Raster {
         let weights: Vec<f32> = (-r..=r).map(|i| blur_weight(i, sigma)).collect();
         let total: f32 = weights.iter().sum();
         let (w, l) = (self.w, self.limit);
-        let mut across = self.new_layer();
+        if area.x0 >= area.x1 || area.y0 >= area.y1 {
+            return px;
+        }
+        // Each pass writes every pixel of `area` it reads after, so `across` needn't be cleared first.
+        let mut across = self.scratch();
         // Each pixel takes the taps inside the limit, in order; a column's are rows of `across` added a row at
-        // a time, which reads it in order.
+        // a time, which reads it in order. Rows outside `area` are transparent and add nothing, so a column takes
+        // only those inside it.
         let taps = |at: usize, lo: usize, hi: usize| {
             let first = (at as i32 - r).max(lo as i32);
             let end = (at as i32 + r + 1).min(hi as i32);
             let k = (first - (at as i32 - r)) as usize;
             (first.max(0) as usize..end.max(first) as usize, k)
         };
-        if area.x0 >= area.x1 || area.y0 >= area.y1 {
-            self.spare.push(across);
-            return px;
-        }
         // Rows are blurred apart from one another, on the renderer's threads when there's enough to share: each
         // row's sums are the same however they're split. A small blur (a badge's shadow) stays on this thread, as
         // handing it out costs more than it saves.
@@ -275,7 +276,7 @@ impl Raster {
         let mut rows: Vec<&mut [[f32; 4]]> = down[area.y0 * w..area.y1 * w].chunks_mut(w).collect();
         crate::jobs::split(jobs, &mut rows, &mut workers, least, |_, start, run| {
             for (j, row) in run.iter_mut().enumerate() {
-                let (from, k) = taps(area.y0 + start + j, l.y0, l.y1);
+                let (from, k) = taps(area.y0 + start + j, area.y0, area.y1);
                 let out = &mut row[area.x0..area.x1];
                 out.fill([0.0; 4]);
                 for (wt, sy) in weights.get(k..).unwrap_or_default().iter().zip(from) {
