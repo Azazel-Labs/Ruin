@@ -285,14 +285,28 @@ impl Target {
                 let cols = [span[0] / ssx, span[1].div_ceil(ssx).min(pw)];
                 let span = [cols[0] * ssx, cols[1] * ssx];
                 let rows = [b * BAND, ((b + 1) * BAND).min(sh)];
+                // Solids come first. Where a band has none, flat shapes test no depth and the hidden pass is empty.
+                let solids = tris.partition_point(|&k| (k as usize) < n);
+                let mut depth = (solids > 0).then_some(&mut depth[..]);
                 for y in 0..rows[1] - rows[0] {
-                    depth[y * sw + span[0]..y * sw + span[1]].fill(0.0);
+                    if let Some(depth) = &mut depth {
+                        depth[y * sw + span[0]..y * sw + span[1]].fill(0.0);
+                    }
                     color[y * sw + span[0]..y * sw + span[1]].fill([0.0; 4]);
                 }
-                for &k in tris.iter() {
-                    match self.tris.get(k as usize) {
-                        Some(t) => raster(t, rows, self.ss, sw, depth, color),
-                        None => flats::raster(&self.flats[k as usize - n], rows, self.ss, sw, depth, color),
+                match depth {
+                    Some(depth) => {
+                        for &k in &tris[..solids] {
+                            raster(&self.tris[k as usize], rows, self.ss, sw, depth, color);
+                        }
+                        for &k in &tris[solids..] {
+                            flats::raster(&self.flats[k as usize - n], rows, self.ss, sw, Some(&*depth), color);
+                        }
+                    }
+                    None => {
+                        for &k in tris.iter() {
+                            flats::raster(&self.flats[k as usize - n], rows, self.ss, sw, None, color);
+                        }
                     }
                 }
                 self.resolve(color, rows, cols, out, pw);
@@ -413,6 +427,7 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
         return;
     }
     let iz = [a[2], b[2], c[2]];
+    let per_area = 1.0 / area;
     for py in y0 / ss.1..y1.div_ceil(ss.1) {
         let [p0, p1] = pixel_span(&edges, py, ss, x0, x1);
         for px in p0..p1 {
@@ -432,7 +447,7 @@ fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut 
                             inside = false;
                             break;
                         }
-                        w[k] = e / area;
+                        w[k] = e * per_area;
                     }
                     if !inside {
                         continue;

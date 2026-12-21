@@ -402,7 +402,8 @@ fn push(fr: &Frame3d, t: [Placed; 3], hidden: bool, ss: (usize, usize), size: (u
 }
 
 /// Draws flat triangle `t` over sample rows `rows` (whole pixels, `ss` samples each) of buffers `sw` samples wide:
-/// blended over each sample it covers where it's nearer than the solids in `depth` (or, hidden, farther). Its
+/// blended over each sample it covers where it's nearer than the solids in `depth` (or, hidden, farther; with no
+/// `depth`, there are no solids there: it's drawn wherever it covers, or, hidden, nowhere). Its
 /// color is worked out once a pixel, at the first sample it covers, as a GPU's multisampling does; a line's round
 /// ends and a dash's ends are tested at every sample.
 pub(super) fn raster(
@@ -410,9 +411,12 @@ pub(super) fn raster(
     rows: [usize; 2],
     ss: (usize, usize),
     sw: usize,
-    depth: &[f32],
+    depth: Option<&[f32]>,
     color: &mut [[f32; 4]],
 ) {
+    if t.hidden && depth.is_none() {
+        return;
+    }
     let [a, b, c] = t.p;
     let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if area == 0.0 || !area.is_finite() {
@@ -448,6 +452,7 @@ pub(super) fn raster(
     let line = mode == LINE || mode == OUTLINE;
     let round = line && (t.flags >> CAP_SHIFT) & 3 == 1;
     let dashed = line && t.flags & DASHED != 0 && t.dash[1] > 0.0;
+    let per_area = 1.0 / area;
     for py in y0 / ss.1..y1.div_ceil(ss.1) {
         let [p0, p1] = super::pixel_span(&edges, py, ss, x0, x1);
         for px in p0..p1 {
@@ -467,16 +472,18 @@ pub(super) fn raster(
                             inside = false;
                             break;
                         }
-                        w[j] = e / area;
+                        w[j] = e * per_area;
                     }
                     if !inside {
                         continue;
                     }
-                    let d = w[0] * z[0] + w[1] * z[1] + w[2] * z[2];
                     let at = row + x;
-                    let behind = depth[at];
-                    if (t.hidden && d >= behind) || (!t.hidden && d <= behind) {
-                        continue;
+                    if let Some(depth) = depth {
+                        let d = w[0] * z[0] + w[1] * z[1] + w[2] * z[2];
+                        let behind = depth[at];
+                        if (t.hidden && d >= behind) || (!t.hidden && d <= behind) {
+                            continue;
+                        }
                     }
                     if round {
                         let s: [f32; 4] =
