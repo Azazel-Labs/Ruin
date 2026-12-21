@@ -64,7 +64,7 @@ pub enum GpuPass {
     KeptCopy,
     /// A 3D view drawn into its image. It's drawn when the page is prepared or patched, in work submitted apart
     /// from the frame's, so it's not part of the frame's [`GpuFrameTime::ms`].
-    Solids,
+    View3d,
 }
 
 /// A frame's time on the GPU, span by span: see [`Renderer::gpu_frame_time`].
@@ -72,7 +72,7 @@ pub enum GpuPass {
 pub struct GpuFrameTime {
     /// Which frame it was, counted over the frames timed.
     pub frame: u64,
-    /// From the first span's start to the last one's end, in milliseconds ([`GpuPass::Solids`] aside).
+    /// From the first span's start to the last one's end, in milliseconds ([`GpuPass::View3d`] aside).
     pub ms: f64,
     /// Each span in the order they were recorded, and its time from start to end.
     pub passes: Vec<(GpuPass, f64)>,
@@ -270,7 +270,7 @@ impl GpuTimer {
                         let in_frame = pairs
                             .iter()
                             .zip(&slot.passes)
-                            .filter(|(_, what)| **what != GpuPass::Solids)
+                            .filter(|(_, what)| **what != GpuPass::View3d)
                             .map(|(pair, _)| *pair);
                         self.last = Some(GpuFrameTime {
                             frame: slot.frame,

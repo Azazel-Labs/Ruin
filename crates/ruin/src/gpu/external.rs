@@ -106,11 +106,11 @@ impl Renderer {
             } else if let Some((r, job)) = view3d.filter(|(_, job)| job.size == (width, height)) {
                 // A 3D view: drawn here from the geometry kept for it, not uploaded from the CPU.
                 let name = format!("3D view {key:#x} ({width}x{height})");
-                // Timed with the next frame drawn, apart from its time (see GpuPass::Solids).
+                // Timed with the next frame drawn, apart from its time (see GpuPass::View3d).
                 if let Some(timer) = &mut self.timer {
                     timer.begin_frame(device);
                 }
-                let writes = (self.timer.as_ref()).and_then(|tm| tm.pass_writes(GpuPass::Solids, &name));
+                let writes = (self.timer.as_ref()).and_then(|tm| tm.pass_writes(GpuPass::View3d, &name));
                 let shared = self.shared.view3d.get_or_init(|| view3d::Shared3d::new(device, queue));
                 let encoder = encoder3d.get_or_insert_with(|| {
                     device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("ruin 3D") })

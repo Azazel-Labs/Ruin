@@ -105,9 +105,9 @@ mod on {
                 GpuPass::BackdropCopy(_) => "backdrop copy",
                 GpuPass::Canvas(_) => "canvas",
                 GpuPass::KeptCopy => "kept copy",
-                GpuPass::Solids => "3D solids",
+                GpuPass::View3d => "3D view",
             };
-            if what != GpuPass::Solids && frame.whole.is_none() {
+            if what != GpuPass::View3d && frame.whole.is_none() {
                 frame.whole = zone("ruin frame", "frame").map(|z| (frame.spans.len(), z));
             }
             // Tracy out of queries (tens of thousands waiting): the frame's zones and spans no longer match, and

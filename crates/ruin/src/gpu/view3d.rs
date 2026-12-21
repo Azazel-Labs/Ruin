@@ -562,7 +562,8 @@ impl Views3d {
 /// The features Ruin asks of an adapter when it makes the device itself: timestamp queries, to time frames, and
 /// the adapter's own texture format features, so 3D views can be drawn with every sample count it supports.
 pub fn wanted_features(adapter: &wgpu::Adapter) -> wgpu::Features {
-    crate::gpu::timing_features(adapter) | (adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
+    crate::gpu::timing_features(adapter)
+        | (adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
 }
 
 /// The sample counts 3D views can be drawn with on `device`, made from `adapter`: a bit each (1 << n for n
