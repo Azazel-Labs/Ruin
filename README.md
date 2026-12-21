@@ -195,6 +195,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **Your own renderer:** read Ruin's display list or each frame's delta, and draw it your way.
 - **C and C++:** link one library, call it once a frame, and draw what it hands back with one shader, as you
   would Dear ImGui. [`ruin.h`](crates/ruin-capi/include/ruin.h) is generated and checked in CI.
+- **C# and Unity:** P/Invoke bindings of the whole C API, generated with the header and tested in CI
+  ([docs](docs/csharp.md)), and a Unity component that shows a page ([example](examples/unity/README.md)).
 - **Godot 4:** a `RuinView` node drawn by Godot's own `RenderingDevice`, over your 3D scene
   ([example](examples/godot/README.md)).
 - **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by

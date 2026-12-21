@@ -20,6 +20,12 @@ Its backend uploads Ruin's buffers, manages targets and replays paint, effect an
 Its shader is Ruin's own paint math, from the C API, with 80 lines of Slang that bind it. Until 0.71 it was
 a 900-line hand port of the WGSL.
 
+### From C# and Unity
+
+The same API is there for C#: `cargo run -p ruin-capi-gen` writes P/Invoke bindings of everything in `ruin.h`,
+`crates/ruin-capi/bindings/csharp/Ruin.g.cs`, beside the header, and CI tests them against the library. See
+[csharp.md](csharp.md), and [examples/unity](../examples/unity/README.md) for a Unity component that shows a page.
+
 ## The four steps, in an engine's terms
 
 1. **Size.** Make each buffer at least `ruin_core_capacity` bytes. A grown buffer is written again whole, so the

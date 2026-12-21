@@ -1650,7 +1650,7 @@ passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `r
 `RUIN_ABI_VERSION` at startup.
 
 The header is generated from the crate's Rust sources by `cargo run -p ruin-capi-gen`, and CI fails when the
-committed copy is stale.
+committed copy is stale. The same run writes C# bindings of it ([csharp.md](csharp.md)).
 
 ## Conformance
 
