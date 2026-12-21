@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.191.0
+
+**Script blocks in any language.** A page can carry `<script type="...">` blocks in whatever language the host
+registers a runtime for; Ruin runs none itself. `ruin::script` (feature `script`, no dependencies) finds a page's
+blocks, reads their code inline or from `src`, gives the frame's events to the listeners they add, bubbling up
+from each event's element, and runs a tick each frame. Blocks reload live, keeping their state: from a `src` file
+that changed (`Scripts::poll_files`), from code a host's own watcher pushes (`Scripts::reload`), or when the page
+itself reopens (`Scripts::reopen`). New code the runtime refuses changes nothing: the old code keeps running and
+the error is a problem with its line.
+
+- **Rhai.** Feature `rhai` adds `ruin::script::Rhai`, a runtime for `text/rhai`. Blocks find elements, set text,
+  attributes and classes, handle events with closures, run code each frame and print, and keep a `state` map across
+  reloads. `Rhai::set_max_operations` gives code that isn't trusted a budget. It adds Rhai 1.27 and its
+  dependencies, all MIT or Apache-2.0 but smartstring, which is MPL-2.0.
+- **State in a game's own saves.** `Scripts::save_all` and `Scripts::restore_all` hand every block's state to the
+  host and back, by block. Ruin keeps script state only in memory and never writes it anywhere.
+- With feature `rhai` on, Rhai's string type adds an `Add` for `String`, so `string + &other_string` may need
+  `other_string.as_str()` in code built with it.
+
 ## 0.190.0
 
 Flex layout matches Chrome on every flex case of the conformance suite, 2800 of 2800, and grid on 2392 of 2400.

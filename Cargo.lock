@@ -1830,7 +1830,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.190.0"
+version = "0.191.0"
 dependencies = [
  "arboard",
  "brotli-decompressor",
@@ -1853,7 +1853,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi"
-version = "0.190.0"
+version = "0.191.0"
 dependencies = [
  "ruin",
  "ruin-capi-gen",
@@ -1861,7 +1861,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi-gen"
-version = "0.190.0"
+version = "0.191.0"
 dependencies = [
  "naga",
  "proc-macro2",
@@ -1871,7 +1871,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-conform"
-version = "0.190.0"
+version = "0.191.0"
 dependencies = [
  "png",
  "ruin",
@@ -1879,7 +1879,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-macros"
-version = "0.190.0"
+version = "0.191.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1888,7 +1888,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-web"
-version = "0.190.0"
+version = "0.191.0"
 dependencies = [
  "ruin",
  "wasm-bindgen",
