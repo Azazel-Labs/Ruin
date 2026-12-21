@@ -401,9 +401,18 @@ fn push(fr: &Frame3d, t: [Placed; 3], hidden: bool, ss: (usize, usize), size: (u
     });
 }
 
-/// Draws flat triangle `t` over sample rows `rows` of buffers `sw` samples wide: where it's nearer than the
-/// solids (or, hidden, farther), blended over what's there.
-pub(super) fn raster(t: &FlatTri, rows: [usize; 2], sw: usize, depth: &[f32], color: &mut [[f32; 4]]) {
+/// Draws flat triangle `t` over sample rows `rows` (whole pixels, `ss` samples each) of buffers `sw` samples wide:
+/// blended over each sample it covers where it's nearer than the solids in `depth` (or, hidden, farther). Its
+/// color is worked out once a pixel, at the first sample it covers, as a GPU's multisampling does; a line's round
+/// ends and a dash's ends are tested at every sample.
+pub(super) fn raster(
+    t: &FlatTri,
+    rows: [usize; 2],
+    ss: (usize, usize),
+    sw: usize,
+    depth: &[f32],
+    color: &mut [[f32; 4]],
+) {
     let [a, b, c] = t.p;
     let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if area == 0.0 || !area.is_finite() {
@@ -427,6 +436,9 @@ pub(super) fn raster(t: &FlatTri, rows: [usize; 2], sw: usize, depth: &[f32], co
     let x1 =
         ((xs.iter().copied().fold(f32::NEG_INFINITY, f32::max) - 0.5).floor() + 1.0).clamp(0.0, sw as f32) as usize;
     let (y0, y1) = (t.rows[0].max(rows[0]), t.rows[1].min(rows[1]));
+    if y0 >= y1 {
+        return;
+    }
     let z = k.map(|i| t.p[i][2]);
     let iw = k.map(|i| t.iw[i]);
     let cs = k.map(|i| t.c[i]);
@@ -436,54 +448,66 @@ pub(super) fn raster(t: &FlatTri, rows: [usize; 2], sw: usize, depth: &[f32], co
     let line = mode == LINE || mode == OUTLINE;
     let round = line && (t.flags >> CAP_SHIFT) & 3 == 1;
     let dashed = line && t.flags & DASHED != 0 && t.dash[1] > 0.0;
-    for y in y0..y1 {
-        let sy = y as f32 + 0.5;
-        let row = (y - rows[0]) * sw;
-        for x in x0..x1 {
-            let sx = x as f32 + 0.5;
-            let mut w = [0f32; 3];
-            let mut inside = true;
-            for (j, (p, dx, dy, bias)) in edges.iter().enumerate() {
-                let e = dx * (sy - p[1]) - dy * (sx - p[0]);
-                if e < *bias {
-                    inside = false;
-                    break;
+    for py in y0 / ss.1..y1.div_ceil(ss.1) {
+        let [p0, p1] = super::pixel_span(&edges, py, ss, x0, x1);
+        for px in p0..p1 {
+            let mut shade: Option<[f32; 4]> = None;
+            for j in 0..ss.1 {
+                let y = py * ss.1 + j;
+                let sy = y as f32 + 0.5;
+                let row = (y - rows[0]) * sw;
+                for i in 0..ss.0 {
+                    let x = px * ss.0 + i;
+                    let sx = x as f32 + 0.5;
+                    let mut w = [0f32; 3];
+                    let mut inside = true;
+                    for (j, (p, dx, dy, bias)) in edges.iter().enumerate() {
+                        let e = dx * (sy - p[1]) - dy * (sx - p[0]);
+                        if e < *bias {
+                            inside = false;
+                            break;
+                        }
+                        w[j] = e / area;
+                    }
+                    if !inside {
+                        continue;
+                    }
+                    let d = w[0] * z[0] + w[1] * z[1] + w[2] * z[2];
+                    let at = row + x;
+                    let behind = depth[at];
+                    if (t.hidden && d >= behind) || (!t.hidden && d <= behind) {
+                        continue;
+                    }
+                    if round {
+                        let s: [f32; 4] =
+                            std::array::from_fn(|i| w[0] * seg[0][i] + w[1] * seg[1][i] + w[2] * seg[2][i]);
+                        let across = s[3] * s[2];
+                        let hw2 = s[2] * s[2];
+                        if t.flags & JOIN_FIRST == 0 && s[0] < 0.0 && s[0] * s[0] + across * across > hw2 {
+                            continue;
+                        }
+                        let past = s[0] - s[1];
+                        if t.flags & JOIN_SECOND == 0 && past > 0.0 && past * past + across * across > hw2 {
+                            continue;
+                        }
+                    }
+                    if dashed {
+                        let i = w[0] * iw[0] + w[1] * iw[1] + w[2] * iw[2];
+                        let s = (w[0] * along[0] + w[1] * along[1] + w[2] * along[2]) / i;
+                        let [on, period] = t.dash;
+                        if s - (s / period).floor() * period > on {
+                            continue;
+                        }
+                    }
+                    let src = *shade.get_or_insert_with(|| {
+                        let k = 1.0 / (w[0] * iw[0] + w[1] * iw[1] + w[2] * iw[2]);
+                        std::array::from_fn(|j| (w[0] * cs[0][j] + w[1] * cs[1][j] + w[2] * cs[2][j]) * k)
+                    });
+                    let dst = &mut color[at];
+                    let keep = 1.0 - src[3];
+                    *dst = std::array::from_fn(|j| src[j] + dst[j] * keep);
                 }
-                w[j] = e / area;
             }
-            if !inside {
-                continue;
-            }
-            let at = row + x;
-            let d = w[0] * z[0] + w[1] * z[1] + w[2] * z[2];
-            if (t.hidden && d >= depth[at]) || (!t.hidden && d <= depth[at]) {
-                continue;
-            }
-            if round {
-                let s: [f32; 4] = std::array::from_fn(|i| w[0] * seg[0][i] + w[1] * seg[1][i] + w[2] * seg[2][i]);
-                let across = s[3] * s[2];
-                let hw2 = s[2] * s[2];
-                if t.flags & JOIN_FIRST == 0 && s[0] < 0.0 && s[0] * s[0] + across * across > hw2 {
-                    continue;
-                }
-                let past = s[0] - s[1];
-                if t.flags & JOIN_SECOND == 0 && past > 0.0 && past * past + across * across > hw2 {
-                    continue;
-                }
-            }
-            let i = w[0] * iw[0] + w[1] * iw[1] + w[2] * iw[2];
-            let k = 1.0 / i;
-            if dashed {
-                let s = (w[0] * along[0] + w[1] * along[1] + w[2] * along[2]) * k;
-                let [on, period] = t.dash;
-                if s - (s / period).floor() * period > on {
-                    continue;
-                }
-            }
-            let src: [f32; 4] = std::array::from_fn(|j| (w[0] * cs[0][j] + w[1] * cs[1][j] + w[2] * cs[2][j]) * k);
-            let dst = &mut color[at];
-            let keep = 1.0 - src[3];
-            *dst = std::array::from_fn(|j| src[j] + dst[j] * keep);
         }
     }
 }

@@ -386,6 +386,46 @@ fn nothing_is_drawn_through_a_camera_that_cant_see() {
 }
 
 #[test]
+fn a_view_drawn_on_many_threads_is_the_one_drawn_on_one() {
+    // Solids, lines, a fill and dashes across many bands, some bands with nothing in them.
+    let cam = Camera::orbit([0.0, 0.0, 0.0], 35.0, 25.0, 9.0).fov_deg(60.0);
+    let v = record(cam, |d| {
+        d.no_stroke()
+            .fill(Color::BLACK.with_alpha(0.3))
+            .disc([0.0, -2.0, 0.0], World(4.0))
+            .normal([0.0, 1.0, 0.0]);
+        d.fill(Color::from_hex(0x3a7bd5)).sphere([0.0; 3], World(1.5));
+        d.fill(Color::WHITE)
+            .capsule([-2.0, 0.0, 0.0], [2.0, 1.0, 0.0], World(0.3));
+        d.no_fill()
+            .stroke(Stroke::px(2.0).dash(Px(6.0), Px(4.0)))
+            .ring([0.0; 3], World(3.0));
+        d.stroke(Stroke::px(1.5)).segment([-3.0, -3.0, 0.0], [3.0, 3.0, 0.0]);
+    });
+    let tall = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 300.0,
+        h: 420.0,
+    };
+    let pieces = v.pieces.get(&v.shapes);
+    let r = Render3d::new(0, pieces, v.camera, tall, 1.0, 4).unwrap();
+    let one = raster::draw_on(&r, &crate::jobs::Serial);
+    assert!(one.chunks(4).filter(|p| p[3] > 0).count() > 1000);
+    for jobs in [
+        &crate::jobs::Scoped(4) as &dyn crate::jobs::Jobs,
+        &crate::jobs::Scoped(3),
+        &crate::jobs::Scoped(16),
+    ] {
+        assert!(
+            raster::draw_on(&r, jobs) == one,
+            "{} threads drew other pixels",
+            jobs.threads()
+        );
+    }
+}
+
+#[test]
 fn a_floor_under_the_camera_is_cut_to_the_view() {
     // A disc 80 units across with the camera a unit above it: past the box's edges it would run tens of thousands
     // of pixels. Its image is kept to the box, and covers what it did there.

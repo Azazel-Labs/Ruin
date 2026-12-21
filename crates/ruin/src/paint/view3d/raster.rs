@@ -20,6 +20,8 @@ use super::render3d::{Frame3d, Render3d, lit};
 
 /// Sample rows a band has.
 const BAND: usize = 64;
+/// The most threads a view's bands are drawn on: each holds a band's samples.
+const MAX_WORKERS: usize = 8;
 
 /// A triangle on the image, its corners in sample coordinates (`x, y`, then 1 / depth), and its corners' colors,
 /// premultiplied, each by its corner's 1 / depth so they're interpolated with perspective.
@@ -44,11 +46,28 @@ struct Target {
     meshes: HashMap<u32, (Vec<[f32; 4]>, Vec<u32>)>,
 }
 
-/// `r`'s pixels: premultiplied sRGB, four bytes a pixel, rows top down.
+/// `r`'s pixels: premultiplied sRGB, four bytes a pixel, rows top down. With the `threads` feature its bands are
+/// drawn on threads of their own, started for the view: it's drawn the first time its image's pixels are asked
+/// for, which may be in a task of the renderer's pool, and a task that waited there for others could be handed
+/// the very task waiting on these pixels.
 pub(super) fn draw(r: &Render3d) -> Vec<u8> {
+    #[cfg(feature = "threads")]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        draw_on(r, &crate::jobs::Scoped(threads.min(MAX_WORKERS)))
+    }
+    #[cfg(not(feature = "threads"))]
+    {
+        draw_on(r, &crate::jobs::Serial)
+    }
+}
+
+/// [`draw`] with its bands shared out on `jobs`: each band is drawn apart from the others into its own rows, so
+/// the pixels are the same however many threads there are.
+pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs) -> Vec<u8> {
     let (w, h) = r.size();
     let mut out = vec![0; w as usize * h as usize * 4];
-    let Some(frame) = r.frame() else {
+    let Some(frame) = r.frame().filter(|_| !out.is_empty()) else {
         return out;
     };
     let ss = match r.samples {
@@ -78,7 +97,7 @@ pub(super) fn draw(r: &Render3d) -> Vec<u8> {
             }
         }
     }
-    t.draw(&mut out, (w as usize, h as usize));
+    t.draw(&mut out, (w as usize, h as usize), jobs);
     out
 }
 
@@ -228,7 +247,7 @@ impl Target {
     }
 
     /// Draws the triangles band by band into `out`, `size` pixels.
-    fn draw(&self, out: &mut [u8], size: (usize, usize)) {
+    fn draw(&self, out: &mut [u8], size: (usize, usize), jobs: &dyn crate::jobs::Jobs) {
         let (sw, sh) = self.size;
         // Each band's triangles (solids' by their place in `tris`, then flat ones' after them), and the columns of
         // samples they reach.
@@ -245,46 +264,59 @@ impl Target {
             }
         }
         let n = self.tris.len();
-        let mut depth = vec![0f32; sw * BAND];
-        let mut color = vec![[0f32; 4]; sw * BAND];
-        for (b, (tris, span)) in bands.iter().enumerate() {
-            if tris.is_empty() || span[0] >= span[1] {
-                continue;
+        let (ssx, ssy) = self.ss;
+        let pw = size.0;
+        // Each band is drawn apart from the others, into its own rows of `out`: the same pixels however they're
+        // split. A worker's buffers are a band's samples, their depth and color.
+        let mut workers: Vec<(Vec<f32>, Vec<[f32; 4]>)> =
+            vec![(Vec::new(), Vec::new()); jobs.threads().clamp(1, MAX_WORKERS)];
+        let mut items: Vec<_> = bands.iter().zip(out.chunks_mut(BAND / ssy * pw * 4)).collect();
+        crate::jobs::split(jobs, &mut items, &mut workers, 1, |(depth, color), start, run| {
+            if depth.is_empty() {
+                *depth = vec![0f32; sw * BAND];
+                *color = vec![[0f32; 4]; sw * BAND];
             }
-            // Whole pixels round the span.
-            let span = [span[0] / self.ss.0 * self.ss.0, span[1].div_ceil(self.ss.0) * self.ss.0];
-            let span = [span[0], span[1].min(sw)];
-            let rows = [b * BAND, ((b + 1) * BAND).min(sh)];
-            for y in 0..rows[1] - rows[0] {
-                depth[y * sw + span[0]..y * sw + span[1]].fill(0.0);
-                color[y * sw + span[0]..y * sw + span[1]].fill([0.0; 4]);
-            }
-            for &k in tris {
-                match self.tris.get(k as usize) {
-                    Some(t) => raster(t, rows, sw, &mut depth, &mut color),
-                    None => flats::raster(&self.flats[k as usize - n], rows, sw, &depth, &mut color),
+            for (j, ((tris, span), out)) in run.iter_mut().enumerate() {
+                if tris.is_empty() || span[0] >= span[1] {
+                    continue;
                 }
+                let b = start + j;
+                // Whole pixels round the span.
+                let cols = [span[0] / ssx, span[1].div_ceil(ssx).min(pw)];
+                let span = [cols[0] * ssx, cols[1] * ssx];
+                let rows = [b * BAND, ((b + 1) * BAND).min(sh)];
+                for y in 0..rows[1] - rows[0] {
+                    depth[y * sw + span[0]..y * sw + span[1]].fill(0.0);
+                    color[y * sw + span[0]..y * sw + span[1]].fill([0.0; 4]);
+                }
+                for &k in tris.iter() {
+                    match self.tris.get(k as usize) {
+                        Some(t) => raster(t, rows, self.ss, sw, depth, color),
+                        None => flats::raster(&self.flats[k as usize - n], rows, self.ss, sw, depth, color),
+                    }
+                }
+                self.resolve(color, rows, cols, out, pw);
             }
-            self.resolve(&color, rows, [span[0] / self.ss.0, span[1] / self.ss.0], out, size);
-        }
+        });
     }
 
-    /// Averages band `rows` of samples into `out`'s pixels, those in columns `cols`.
-    fn resolve(&self, color: &[[f32; 4]], rows: [usize; 2], cols: [usize; 2], out: &mut [u8], size: (usize, usize)) {
+    /// Averages band `rows` of samples into `out`'s pixels (the band's rows of the image, `width` pixels wide),
+    /// those in columns `cols`.
+    fn resolve(&self, color: &[[f32; 4]], rows: [usize; 2], cols: [usize; 2], out: &mut [u8], width: usize) {
         let (sx, sy) = self.ss;
         let sw = self.size.0;
         let k = 255.0 / (sx * sy) as f32;
-        for py in rows[0] / sy..rows[1].div_ceil(sy) {
-            for px in cols[0]..cols[1].min(size.0) {
+        for py in 0..(rows[1] - rows[0]) / sy {
+            for px in cols[0]..cols[1] {
                 let mut sum = [0f32; 4];
                 for y in 0..sy {
-                    let row = (py * sy + y - rows[0]) * sw;
+                    let row = (py * sy + y) * sw;
                     for x in 0..sx {
                         let c = color[row + px * sx + x];
                         sum = [sum[0] + c[0], sum[1] + c[1], sum[2] + c[2], sum[3] + c[3]];
                     }
                 }
-                let o = (py * size.0 + px) * 4;
+                let o = (py * width + px) * 4;
                 for (d, v) in out[o..o + 4].iter_mut().zip(sum) {
                     *d = (v * k + 0.5).clamp(0.0, 255.0) as u8;
                 }
@@ -293,9 +325,63 @@ impl Target {
     }
 }
 
-/// Draws opaque triangle `t` over sample rows `rows` of buffers `sw` samples wide, where it's nearer than what's
-/// there: samples at their centers, edges shared by two triangles drawn by one (the top-left rule).
-fn raster(t: &Tri, rows: [usize; 2], sw: usize, depth: &mut [f32], color: &mut [[f32; 4]]) {
+/// A triangle's edge: a corner, the step to the next, and the least value of its edge function a sample on it
+/// may have to be inside (the top-left rule).
+pub(super) type Edge = ([f32; 3], f32, f32, f32);
+
+/// The columns in `x0..x1` whose samples on the row through `sy` may be inside the triangle with `edges`: where
+/// every edge function is at least its bias there, a column wider each side so rounding never loses one. Thin
+/// triangles (a line's, a fan's) cover a sliver of their box; this keeps a row to what it covers.
+pub(super) fn row_span(edges: &[Edge; 3], sy: f32, x0: usize, x1: usize) -> std::ops::Range<usize> {
+    let (mut lo, mut hi) = (x0 as f32, x1 as f32);
+    for (p, dx, dy, bias) in edges {
+        // dx (sy - p.y) - dy (sx - p.x) >= bias, for the sample's sx = x + 0.5.
+        let c = dx * (sy - p[1]) + dy * p[0] - bias;
+        if *dy > 0.0 {
+            hi = hi.min(c / dy - 0.5 + 1.0);
+        } else if *dy < 0.0 {
+            lo = lo.max(c / dy - 0.5 - 1.0);
+        } else if c < 0.0 {
+            return x0..x0;
+        }
+    }
+    // Not a number keeps the whole box.
+    let lo = if lo.is_nan() {
+        x0
+    } else {
+        lo.max(x0 as f32).ceil() as usize
+    };
+    let hi = if hi.is_nan() {
+        x1
+    } else {
+        (hi.floor() as usize + 1).min(x1)
+    };
+    lo..hi.max(lo)
+}
+
+/// The pixels a triangle may cover on the band's pixel row `py`, `ss` samples a pixel: those holding a sample
+/// [`row_span`] keeps on any of the pixel's sample rows, of sample columns `x0..x1`.
+pub(super) fn pixel_span(edges: &[Edge; 3], py: usize, ss: (usize, usize), x0: usize, x1: usize) -> [usize; 2] {
+    let (mut lo, mut hi) = (usize::MAX, 0);
+    for j in 0..ss.1 {
+        let r = row_span(edges, (py * ss.1 + j) as f32 + 0.5, x0, x1);
+        if !r.is_empty() {
+            lo = lo.min(r.start);
+            hi = hi.max(r.end);
+        }
+    }
+    if lo >= hi {
+        [0, 0]
+    } else {
+        [lo / ss.0, hi.div_ceil(ss.0)]
+    }
+}
+
+/// Draws opaque triangle `t` over sample rows `rows` (whole pixels) of buffers `sw` samples wide, `ss` a pixel,
+/// where it's nearer than what's there: samples at their centers, edges shared by two triangles drawn by one
+/// (the top-left rule). Its color is worked out once a pixel, at the first sample it takes, as a GPU's
+/// multisampling does.
+fn raster(t: &Tri, rows: [usize; 2], ss: (usize, usize), sw: usize, depth: &mut [f32], color: &mut [[f32; 4]]) {
     let [a, b, c] = t.p;
     let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
     if area == 0.0 || !area.is_finite() {
@@ -322,35 +408,47 @@ fn raster(t: &Tri, rows: [usize; 2], sw: usize, depth: &mut [f32], color: &mut [
     let x0 = (xs.iter().copied().fold(f32::INFINITY, f32::min) - 0.5).max(0.0).ceil() as usize;
     let x1 =
         ((xs.iter().copied().fold(f32::NEG_INFINITY, f32::max) - 0.5).floor() + 1.0).clamp(0.0, sw as f32) as usize;
-    let y0 = t.rows[0].max(rows[0]);
-    let y1 = t.rows[1].min(rows[1]);
+    let (y0, y1) = (t.rows[0].max(rows[0]), t.rows[1].min(rows[1]));
+    if y0 >= y1 {
+        return;
+    }
     let iz = [a[2], b[2], c[2]];
-    for y in y0..y1 {
-        let sy = y as f32 + 0.5;
-        let row = (y - rows[0]) * sw;
-        for x in x0..x1 {
-            let sx = x as f32 + 0.5;
-            let mut w = [0f32; 3];
-            let mut inside = true;
-            for (k, (p, dx, dy, bias)) in edges.iter().enumerate() {
-                let e = dx * (sy - p[1]) - dy * (sx - p[0]);
-                if e < *bias {
-                    inside = false;
-                    break;
+    for py in y0 / ss.1..y1.div_ceil(ss.1) {
+        let [p0, p1] = pixel_span(&edges, py, ss, x0, x1);
+        for px in p0..p1 {
+            let mut shade: Option<[f32; 4]> = None;
+            for j in 0..ss.1 {
+                let y = py * ss.1 + j;
+                let sy = y as f32 + 0.5;
+                let row = (y - rows[0]) * sw;
+                for i in 0..ss.0 {
+                    let x = px * ss.0 + i;
+                    let sx = x as f32 + 0.5;
+                    let mut w = [0f32; 3];
+                    let mut inside = true;
+                    for (k, (p, dx, dy, bias)) in edges.iter().enumerate() {
+                        let e = dx * (sy - p[1]) - dy * (sx - p[0]);
+                        if e < *bias {
+                            inside = false;
+                            break;
+                        }
+                        w[k] = e / area;
+                    }
+                    if !inside {
+                        continue;
+                    }
+                    let z = w[0] * iz[0] + w[1] * iz[1] + w[2] * iz[2];
+                    let at = row + x;
+                    if z <= depth[at] {
+                        continue;
+                    }
+                    depth[at] = z;
+                    color[at] = *shade.get_or_insert_with(|| {
+                        let k = 1.0 / z;
+                        std::array::from_fn(|i| (w[0] * ca[i] + w[1] * cb[i] + w[2] * cc[i]) * k)
+                    });
                 }
-                w[k] = e / area;
             }
-            if !inside {
-                continue;
-            }
-            let z = w[0] * iz[0] + w[1] * iz[1] + w[2] * iz[2];
-            let at = row + x;
-            if z <= depth[at] {
-                continue;
-            }
-            depth[at] = z;
-            let k = 1.0 / z;
-            color[at] = std::array::from_fn(|i| (w[0] * ca[i] + w[1] * cb[i] + w[2] * cc[i]) * k);
         }
     }
 }
