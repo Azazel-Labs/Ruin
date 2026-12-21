@@ -666,6 +666,17 @@ impl Document {
             Input::PointerCancel(p) => self.pointer_gone(user, p, true),
             Input::Wheel { dx, dy } => {
                 let at = self.users[user.index()].pointer;
+                // An element the app defined takes the wheel before what it's in scrolls.
+                if let Some((x, y)) = at
+                    && let Some((node, b)) = self.hit_test(x, y).and_then(|n| self.behavior_at(n))
+                {
+                    let pointed = self.pointed(user, node, x, y);
+                    match b.wheel(self, &pointed, dx, dy) {
+                        crate::document::Handled::No => {}
+                        crate::document::Handled::Taken => return Response::taken(KeyOutcome::Pressed),
+                        crate::document::Handled::Edited => return Response::taken(KeyOutcome::Edited(node)),
+                    }
+                }
                 let r = self.scroll_at(at, (dx, dy));
                 // What nothing scrolled is the app's: a map zooms, a 3D view moves its camera.
                 if r.unscrolled != (0.0, 0.0)

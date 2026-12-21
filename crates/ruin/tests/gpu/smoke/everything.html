@@ -548,5 +548,18 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 </style>
 <div class="t" id="masklayer"><i class="placed g" data-color="8 48 #ffffff; 104 48 #00aa00"></i><i class="dark"></i><i class="away"></i><i class="boxed"><i></i></i></div>
 <!-- css-masks: end -->
+<!-- extensibility: start -->
+<style>
+my-dial { display: block; width: 56px; height: 40px; background: #00aa00; }
+my-dial i { width: 20px; height: 20px; background: #f00; }
+my-dial:state(open) i { background: #0000ff; }
+</style>
+<div class="t" id="custom-el"><my-dial id="dial" steps="5" data-size="56 40" data-color="40 30 #00aa00"><i data-color="c #0000ff"></i></my-dial></div>
+<style>
+my-tag:not(:defined) { display: none; }
+my-tag u { display: inline-block; width: 16px; height: 20px; background: #00aa00; }
+</style>
+<div class="t" id="defined-el"><my-tag id="tag" data-size="40 20" data-color="4 10 #0000ff; 24 10 #00aa00"><u></u></my-tag></div>
+<!-- extensibility: end -->
 </body>
 </html>

@@ -56,6 +56,9 @@ pub const RUIN_EVENT_SCENE: u32 = 17;
 /// An arrow, the d-pad or the stick found nowhere to go from the focused element, which now matches
 /// `:nav-blocked`: `key` is the way, [`RUIN_NAV_UP`] and the rest. Once for each hit, not for a held key's repeats.
 pub const RUIN_EVENT_NAV_BLOCKED: u32 = 18;
+/// An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):
+/// `name` says which, and `text` carries its detail.
+pub const RUIN_EVENT_CUSTOM: u32 = 19;
 /// For [`RUIN_EVENT_SCENE`]: the primary button (or a touch) went down on the node, at `x`, `y`.
 pub const RUIN_SCENE_PRESS: u32 = 0;
 /// For [`RUIN_EVENT_SCENE`]: the pointer moved to `x`, `y` with the button still down on the node it pressed.
@@ -146,7 +149,8 @@ pub struct RuinEvent {
     /// For [`RUIN_EVENT_CONTEXT_MENU`], 1 for keyboard invocation; 0 for a pointer.
     /// Keyboard `x`, `y` anchor the focused control, not the pointer.
     pub keyboard: u32,
-    /// For [`RUIN_EVENT_TEXT`], UTF-8 bytes owned by the document, not NUL-terminated.
+    /// For [`RUIN_EVENT_TEXT`], and for [`RUIN_EVENT_CUSTOM`]'s detail, UTF-8 bytes owned by the document, not
+    /// NUL-terminated.
     /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
     pub text: *const c_char,
     pub text_len: usize,
@@ -160,6 +164,10 @@ pub struct RuinEvent {
     /// `RUIN_SCENE_*` event.
     pub scene_node: u64,
     pub scene_event: u32,
+    /// For [`RUIN_EVENT_CUSTOM`], its name, as `text` is held: UTF-8 bytes owned by the document, not
+    /// NUL-terminated.
+    pub name: *const c_char,
+    pub name_len: usize,
 }
 
 /// A navigation key's `RUIN_NAV_*` number.
@@ -320,7 +328,7 @@ pub struct RuinAnimationEvent {
     pub pseudo: u32,
 }
 
-const _: () = assert!(size_of::<RuinEvent>() == 88);
+const _: () = assert!(size_of::<RuinEvent>() == 104);
 const _: () = assert!(size_of::<RuinAnimationEvent>() == 40);
 
 /// Turns the event log on or off. Turning it off drops what's logged.
@@ -450,6 +458,13 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                     ev.text_len = text.len();
                     ev.time = *time;
                     RUIN_EVENT_TEXT
+                }
+                EventKind::Custom { name, detail } => {
+                    ev.name = name.as_ptr().cast();
+                    ev.name_len = name.len();
+                    ev.text = detail.as_ptr().cast();
+                    ev.text_len = detail.len();
+                    RUIN_EVENT_CUSTOM
                 }
                 _ => RUIN_EVENT_OTHER,
             };

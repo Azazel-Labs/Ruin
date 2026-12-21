@@ -765,6 +765,10 @@ impl Document {
 
     /// What [`Document::key_down`] does, before `:nav-blocked` and the cues are worked out.
     pub(crate) fn key_down_outcome(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
+        // An element the app defined takes the keys its behavior takes.
+        if let Some(out) = self.behavior_key(user, key, shift) {
+            return out;
+        }
         // Inside `navkeys="dpad"`, Up and Down leave a one-line field, a slider, a closed drop-down or a radio
         // button for the focus to move on; they keep Left and Right.
         if matches!(key, Key::Up | Key::Down)

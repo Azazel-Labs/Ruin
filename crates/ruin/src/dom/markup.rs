@@ -63,6 +63,10 @@ pub const ELEMENTS: &[ElementSpec] = &[
     el("blockquote", "Block container, indented 40px each side"),
     el("figure", "Block container, indented 40px each side"),
     el("figcaption", "Block container"),
+    el(
+        "slot",
+        "In a defined element's template (`Document::define_element`), where the element's own children go, in its place",
+    ),
     el("dl", "Block container: a list of terms (`dt`) and descriptions (`dd`)"),
     el("dt", "Block container: a term"),
     el("dd", "Block container: a description, indented 40px"),
@@ -649,6 +653,7 @@ impl<'a> Parser<'a> {
 
         let tag = self.atoms.intern(&name);
         match self.spec(tag, &name) {
+            None if is_custom_element_name(&name) => {}
             None => {
                 let help = suggest(&name, ELEMENTS.iter().map(|e| e.name)).map_or_else(
                     || "it renders as an inline text run; `ruin spec` lists the elements Ruin knows".to_string(),
@@ -866,7 +871,7 @@ impl<'a> Parser<'a> {
         };
 
         let atom = self.atoms.intern(&name);
-        if !self.known_attribute(atom, &name) {
+        if !is_custom_element_name(tag) && !self.known_attribute(atom, &name) {
             let help = suggest(&name, ATTRIBUTES.iter().map(|(n, _)| *n)).map_or_else(
                 || "use a `data-` attribute for your own data".to_string(),
                 |s| format!("did you mean `{s}`?"),
@@ -1022,6 +1027,27 @@ const WINDOWS_1252: [char; 32] = [
     '\u{17e}', '\u{178}',
 ];
 
+/// Whether `name` is a valid custom element name (HTML's): a lowercase letter first, a hyphen in it, and not one
+/// of the names SVG and MathML had first. Ruin's own `ruin-` boxes aren't. The markup takes such an element, and
+/// any attribute on it, without a diagnostic: what it means is the page's, or a definition's.
+pub fn is_custom_element_name(name: &str) -> bool {
+    const RESERVED: &[&str] = &[
+        "annotation-xml",
+        "color-profile",
+        "font-face",
+        "font-face-src",
+        "font-face-uri",
+        "font-face-format",
+        "font-face-name",
+        "missing-glyph",
+    ];
+    name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.contains('-')
+        && !name.starts_with("ruin-")
+        && !name.bytes().any(|b| b.is_ascii_uppercase())
+        && !RESERVED.contains(&name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1149,6 +1175,16 @@ mod tests {
         assert_eq!(codes(&m), ["unknown-element", "unknown-attribute"]);
         assert_eq!(help[0], "did you mean `<div>`?");
         assert_eq!(help[1], "did you mean `class`?");
+    }
+
+    /// A custom element's name (a hyphen in it) is the page's to give, with whatever attributes it reads.
+    #[test]
+    fn takes_custom_elements_and_their_attributes() {
+        let (m, atoms) = parse_str(r#"<my-knob steps="5" value="2"><span>x</span></my-knob>"#);
+        assert_eq!(shape(&m, &atoms), r#"(my-knob(span("x")))"#);
+        assert!(m.diagnostics.is_empty(), "{:?}", m.diagnostics);
+        let (m, _) = parse_str(r#"<myknob steps="5"></myknob><ruin-knob></ruin-knob>"#);
+        assert_eq!(codes(&m), ["unknown-element", "unknown-attribute", "unknown-element"]);
     }
 
     /// Names are looked up once each, but every use of one is told about: an unknown or planned name each time it

@@ -101,6 +101,8 @@ pub mod site;
 
 pub mod markup;
 
+pub mod custom;
+
 #[cfg(feature = "browser")]
 pub mod browser;
 

@@ -9,8 +9,9 @@
 //! - `by_id(id)`: the element with that `id`, or `()` if there's none.
 //! - `text(node)` and `set_text(node, text)`: the text inside an element.
 //! - `attr(node, name)`, `set_attr(node, name, value)` (`()` removes it) and `set_class(node, class, on)`.
-//! - `on(node, event, |e| ...)`: calls the closure when the event (one of [`EVENTS`]) reaches the element or
-//!   something inside it. `e` is a map with the event's `kind`, `node`, and where it has them, `x` and `y`.
+//! - `on(node, event, |e| ...)`: calls the closure when the event (one of [`EVENTS`](ruin::script::EVENTS), or an event of the app's own
+//!   by its name, such as `knob-change`) reaches the element or something inside it. `e` is a map with the event's
+//!   `kind`, `node`, and where it has them, `x` and `y`, or an app's event's `detail`.
 //! - `each_frame(|dt| ...)`: calls the closure each frame with the seconds since the last.
 //! - `print(...)` and `debug(...)`: lines for [`Rhai::output`].
 //!
@@ -47,7 +48,7 @@ use rhai::{AST, Dynamic, Engine, EvalAltResult, FLOAT, FnPtr, INT, Map, Position
 use ruin::document::{Document, Event, EventKind, NodeId};
 #[cfg(doc)]
 use ruin::script::Scripts;
-use ruin::script::{Block, BlockKey, Cx, EVENTS, ListenerId, Runtime, ScriptError, Value};
+use ruin::script::{Block, BlockKey, Cx, ListenerId, Runtime, ScriptError, Value};
 
 /// Runs `text/rhai` blocks. Register it with [`Scripts::register`].
 pub struct Rhai {
@@ -62,7 +63,7 @@ pub struct Rhai {
 struct Shared {
     /// The page, moved in from [`Cx::doc`] for the length of a script call, and moved back after.
     doc: RefCell<Document>,
-    listens: RefCell<Vec<(NodeId, &'static str, FnPtr)>>,
+    listens: RefCell<Vec<(NodeId, String, FnPtr)>>,
     frames: RefCell<Vec<FnPtr>>,
     output: Rc<RefCell<Vec<String>>>,
 }
@@ -125,7 +126,7 @@ impl Rhai {
         std::mem::swap(cx.doc, &mut *self.shared.doc.borrow_mut());
         let mut added = Vec::new();
         for (node, event, f) in self.shared.listens.take() {
-            if let Some(id) = cx.on(node, event) {
+            if let Some(id) = cx.on(node, &event) {
                 self.handlers.insert(id, f);
                 added.push(id);
             }
@@ -298,10 +299,10 @@ fn register(engine: &mut Engine, shared: &Rc<Shared>) {
     let s = shared.clone();
     engine.register_fn("on", move |node: INT, event: &str, f: FnPtr| -> Fallible<()> {
         let n = node_in(&s.doc.borrow(), node)?;
-        let Some(&event) = EVENTS.iter().find(|&&e| e == event) else {
+        if !ruin::script::is_event_name(event) {
             return Err(format!("no event is called '{event}'").into());
-        };
-        s.listens.borrow_mut().push((n, event, f));
+        }
+        s.listens.borrow_mut().push((n, event.to_owned(), f));
         Ok(())
     });
     let s = shared.clone();
@@ -342,6 +343,9 @@ fn event_map(event: &Event) -> Dynamic {
     if let Some((x, y)) = at {
         map.insert("x".into(), Dynamic::from_float(x as FLOAT));
         map.insert("y".into(), Dynamic::from_float(y as FLOAT));
+    }
+    if let EventKind::Custom { detail, .. } = &event.kind {
+        map.insert("detail".into(), detail.to_string().into());
     }
     Dynamic::from_map(map)
 }

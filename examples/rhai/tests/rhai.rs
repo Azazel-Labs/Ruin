@@ -198,3 +198,16 @@ fn the_sample_page_runs_with_no_problems() {
     assert_eq!(text(&doc, "count"), "1");
     assert_eq!(text(&doc, "clock"), "0.7 s");
 }
+
+#[test]
+fn a_block_hears_the_apps_own_events_by_name() {
+    let html = "<my-knob id=k></my-knob><p id=out>-</p><script type=text/rhai>
+on(by_id(\"k\"), \"knob-change\", |e| set_text(by_id(\"out\"), `${e.kind} ${e.detail}`));
+</script>";
+    let (mut doc, mut s) = start(html);
+    assert_eq!(s.take_problems(), []);
+    let knob = doc.element_by_id("k").unwrap();
+    assert!(doc.emit(User::FIRST, knob, "knob-change", "0.5"));
+    s.dispatch(&mut doc);
+    assert_eq!(text(&doc, "out"), "knob-change 0.5");
+}

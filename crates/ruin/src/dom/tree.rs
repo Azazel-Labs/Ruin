@@ -383,6 +383,12 @@ pub struct Tree {
     generated: FastMap<NodeId, [Option<NodeId>; 3]>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
+    /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
+    pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
+    /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
+    defined: Vec<Atom>,
+    /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
+    upgraded: FastMap<NodeId, ()>,
 }
 
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
@@ -415,6 +421,9 @@ impl Tree {
             len: 0,
             elements: 0,
             generated: FastMap::default(),
+            states: FastMap::default(),
+            defined: Vec::new(),
+            upgraded: FastMap::default(),
             sites: Sites::default(),
         };
         t.root = t.create(NodeKind::Document, Span::default());
@@ -624,6 +633,12 @@ impl Tree {
             // Past the last generation, the first again (an id that old is long gone).
             slot.generation = slot.generation.checked_add(1).unwrap_or(NonZeroU32::MIN);
             self.sites.set(n.index as usize, None);
+            if !self.states.is_empty() {
+                self.states.remove(&n);
+            }
+            if !self.upgraded.is_empty() {
+                self.upgraded.remove(&n);
+            }
             self.free.push(n.index);
             self.len -= 1;
         }
@@ -635,6 +650,9 @@ impl Tree {
         let copy = self.create(self.node(id).kind.clone(), self.node(id).span);
         self.node_mut(copy).source = self.node(id).source;
         self.sites.set(copy.index(), self.sites.of(id.index()));
+        if self.is_upgraded(id) {
+            self.upgraded.insert(copy, ());
+        }
         let mut child = self.node(id).first_child;
         while let Some(c) = child {
             let c_copy = self.clone_subtree(c);
@@ -654,11 +672,66 @@ impl Tree {
         if let Some(site) = from.site(id) {
             self.set_site(copy, site.clone());
         }
+        if from.is_upgraded(id) {
+            self.upgraded.insert(copy, ());
+        }
         for c in from.children(id) {
             let c_copy = self.graft(from, c);
             self.append(copy, c_copy);
         }
         copy
+    }
+
+    /// Element `id`'s custom states, as the app set them ([`Tree::set_custom_state`]), for `:state()`: what a
+    /// custom control is (open, busy, dragging its handle), apart from its classes and attributes. Copies don't
+    /// keep them, as they don't keep interaction states.
+    #[inline]
+    pub fn custom_states(&self, id: NodeId) -> &[Atom] {
+        if self.states.is_empty() {
+            return &[];
+        }
+        self.states.get(&id).map_or(&[], |s| &s[..])
+    }
+
+    /// Turns custom state `state` of element `id` on or off. Returns whether that changed it: not for a node
+    /// that isn't an element in the tree, or a state already so. Restyling what reads it is the caller's.
+    pub fn set_custom_state(&mut self, id: NodeId, state: Atom, on: bool) -> bool {
+        if self.element(id).is_none() || self.custom_states(id).contains(&state) == on {
+            return false;
+        }
+        if on {
+            self.states.entry(id).or_insert(Packed::Empty).push(state);
+        } else if let Some(s) = self.states.get_mut(&id) {
+            s.retain(|&a| a != state);
+            if s.is_empty() {
+                self.states.remove(&id);
+            }
+        }
+        true
+    }
+
+    /// Whether the app defined elements named `tag` (`Document::define_element`): `:defined` matches them.
+    #[inline]
+    pub fn is_defined(&self, tag: Atom) -> bool {
+        !self.defined.is_empty() && self.defined.contains(&tag)
+    }
+
+    /// Records that the app defined elements named `tag`.
+    pub(crate) fn define(&mut self, tag: Atom) {
+        if !self.defined.contains(&tag) {
+            self.defined.push(tag);
+        }
+    }
+
+    /// Whether element `id` was filled in from its definition (its template and default attributes): once
+    /// each, which copies keep, as they copy what was filled in.
+    #[inline]
+    pub fn is_upgraded(&self, id: NodeId) -> bool {
+        !self.upgraded.is_empty() && self.upgraded.contains_key(&id)
+    }
+
+    pub(crate) fn set_upgraded(&mut self, id: NodeId) {
+        self.upgraded.insert(id, ());
     }
 
     /// Where code built node `id`, when code said ([`Tree::set_site`]). Copies keep their original's.

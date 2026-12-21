@@ -590,7 +590,8 @@ fn same_kind(a: &AttrValue, b: &AttrValue) -> bool {
 /// `on:event = handler`, after `on:`.
 fn parse_on(input: ParseStream<'_>) -> syn::Result<Attr> {
     let (event, span) = parse_name(input)?;
-    if event != "hover" && !EVENTS.iter().any(|(e, _)| *e == event) {
+    // A name with a hyphen in it is an event of the app's own, raised with `Document::emit`.
+    if event != "hover" && !event.contains('-') && !EVENTS.iter().any(|(e, _)| *e == event) {
         let msg = match event.as_str() {
             "click" | "activate" => "activation is handled with `=> handler` after the element".to_owned(),
             _ => {
@@ -943,6 +944,11 @@ impl Cx {
                         AttrValue::On(h) if a.name == "hover" => {
                             let h = self.event_handler(h);
                             bound.extend(quote! { #ui.on_hover(#doc, #node, #h); });
+                        }
+                        AttrValue::On(h) if a.name.contains('-') => {
+                            let name = LitStr::new(&a.name, a.span);
+                            let h = self.event_handler(h);
+                            bound.extend(quote! { #ui.on_event(#node, #k::On::Custom(#name), #h); });
                         }
                         AttrValue::On(h) => {
                             let variant = EVENTS.iter().find(|(e, _)| *e == a.name).map_or("Press", |(_, v)| v);

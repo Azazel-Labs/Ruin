@@ -47,6 +47,8 @@ enum Drag {
     Thumb(NodeId, bool),
     /// A pointer moving this slider.
     Range(NodeId),
+    /// A pointer pressing this element the app defined, whose [`crate::document::Behavior`] took the press.
+    Behavior(NodeId),
     /// One of two touches making a gesture.
     Gesture,
     /// A touch left from a gesture: nothing more until it's lifted.
@@ -247,6 +249,12 @@ impl Document {
             }
             r.taken = true;
         }
+        if let Drag::Behavior(node) = t.drag {
+            if self.behavior_drag(user, node, p) {
+                r.outcome = KeyOutcome::Edited(node);
+            }
+            r.taken = true;
+        }
         if let Drag::Lift(node) = t.drag
             && (p.x - t.start.0).hypot(p.y - t.start.1) > self.density.drag_px
         {
@@ -421,6 +429,18 @@ impl Document {
                     ..Response::IGNORED
                 }
             }
+            Drag::Behavior(node) => {
+                let edited = self.behavior_drag(user, node, p);
+                Response {
+                    taken: true,
+                    outcome: if edited {
+                        KeyOutcome::Edited(node)
+                    } else {
+                        KeyOutcome::Ignored
+                    },
+                    ..Response::IGNORED
+                }
+            }
             Drag::Select(_)
             | Drag::SelectText
             | Drag::Thumb(..)
@@ -496,6 +516,31 @@ impl Document {
     }
 
     /// Lets go of `user`'s press without clicking it.
+    /// The behavior of the element the app defined at `target` (or above it) taking a press at `at`: the element,
+    /// and what the press did.
+    fn behavior_press(&mut self, user: User, target: Option<NodeId>, at: (f32, f32)) -> Option<(NodeId, KeyOutcome)> {
+        let (node, b) = self.behavior_at(target?)?;
+        let pointed = self.pointed(user, node, at.0, at.1);
+        match b.press(self, &pointed) {
+            crate::document::Handled::No => None,
+            crate::document::Handled::Taken => Some((node, KeyOutcome::Pressed)),
+            crate::document::Handled::Edited => Some((node, KeyOutcome::Edited(node))),
+        }
+    }
+
+    /// The behavior that took a press following the pointer to `p`: whether it edited the element.
+    fn behavior_drag(&mut self, user: User, node: NodeId, p: Pointer) -> bool {
+        let Some(b) = self.behavior_of(node) else { return false };
+        let pointed = self.pointed(user, node, p.x, p.y);
+        b.drag(self, &pointed) == crate::document::Handled::Edited
+    }
+
+    fn behavior_release(&mut self, user: User, node: NodeId) {
+        if let Some(b) = self.behavior_of(node) {
+            b.release(self, user, node);
+        }
+    }
+
     fn cancel_press(&mut self, user: User) {
         self.cancel_scene_press(user);
         let u = &mut self.users[user.index()];
@@ -571,6 +616,12 @@ impl Document {
                 ui.button_down = true;
                 ui.press_target = hovered;
                 self.set_pressed(user, hovered);
+                // An element the app defined takes the touch, rather than the page scrolling by it.
+                if let Some(pressed) = self.behavior_press(user, target, pressed_at) {
+                    self.input.pointers.tracks[i].drag = Drag::Behavior(pressed.0);
+                    let outcome = pressed.1;
+                    return Response::taken(outcome);
+                }
             }
             return Response::over(r.taken || stopped);
         }
@@ -591,7 +642,15 @@ impl Document {
         let field = self
             .focused(user)
             .filter(|&n| self.is_text_field(n) && origin.is_some_and(|o| self.tree.is_inside(o, n)));
-        if let Some(range) = origin.and_then(|o| self.range_at(o)) {
+        if let Some((node, outcome)) = self.behavior_press(user, origin, at) {
+            // An element the app defined takes the press, and the drag that follows.
+            self.clear_page_selection(user);
+            self.input.pointers.tracks[i].drag = Drag::Behavior(node);
+            if outcome != KeyOutcome::Pressed {
+                r.outcome = outcome;
+            }
+            r.taken = true;
+        } else if let Some(range) = origin.and_then(|o| self.range_at(o)) {
             // A slider jumps to the pointer, and follows it while it's held.
             self.clear_page_selection(user);
             self.input.pointers.tracks[i].drag = Drag::Range(range);
@@ -639,6 +698,9 @@ impl Document {
         self.input.pointers.tracks[i].down = false;
         self.sample(i);
         let t = self.input.pointers.tracks[i].clone();
+        if let Drag::Behavior(node) = t.drag {
+            self.behavior_release(user, node);
+        }
         if let Drag::Thumb(node, _) = t.drag {
             // A dropped thumb snaps where it's let go.
             let at = self.media.scroll_offset(node);
@@ -689,7 +751,7 @@ impl Document {
                     ..Response::IGNORED
                 }
             }
-            Drag::Free => self.press(user, false),
+            Drag::Free | Drag::Behavior(_) => self.press(user, false),
             Drag::Scroll(scroller) => {
                 let (vx, vy) = speed(&t);
                 let mut v = along((-vx, -vy), t.allowed);
@@ -752,6 +814,9 @@ impl Document {
         if t.down {
             self.cancel_press(user);
         }
+        if let Drag::Behavior(node) = t.drag {
+            self.behavior_release(user, node);
+        }
         if let Drag::Item(_) = t.drag {
             self.cancel_drag(user);
         }
@@ -767,6 +832,19 @@ impl Document {
     /// Lets go of every press and drag of `user`'s pointers, unclicked, and stops their flings.
     pub(super) fn release_pointers(&mut self, user: User) {
         self.cancel_press(user);
+        let held: Vec<NodeId> = self
+            .input
+            .pointers
+            .tracks
+            .iter()
+            .filter_map(|t| match t.drag {
+                Drag::Behavior(n) if t.user == user && t.down => Some(n),
+                _ => None,
+            })
+            .collect();
+        for n in held {
+            self.behavior_release(user, n);
+        }
         let p = &mut self.input.pointers;
         p.tracks
             .retain(|t| t.user != user || t.pointer.kind != PointerKind::Touch);

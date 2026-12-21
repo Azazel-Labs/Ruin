@@ -20,6 +20,29 @@ Feedback for a game's UI sounds and shakes:
 - Script blocks can listen for `nav-blocked`.
 - The C ABI version is 20.
 
+**Controls of the app's own.** A page can hold elements an app defines, raise events of its own on them and style
+them by custom states, from Rust and from C.
+
+- An element whose name has a hyphen in it, as a custom element's does (`<my-knob steps="5">`), is taken with
+  any attribute and no diagnostic, and styled by its tag. `ruin-` names stay Ruin's.
+- `Document::emit(user, node, "knob-change", detail)` logs `EventKind::Custom { name, detail }`, and `ui!` takes
+  it by name: `on:knob-change = |doc, e| ..`. `On::Custom` is the same for `Ui::on_event`.
+- `:state(name)` matches while the app has turned that state on with `Document::set_custom_state`
+  (`has_custom_state` reads it), as a custom element's `states` set does on the web. It restyles what reads it, as a
+  fresh frame has it.
+- **From C,** `ruin_document_emit` raises `RUIN_EVENT_CUSTOM`, whose name is in `name` and `name_len`, added to the end
+  of `RuinEvent` (now 104 bytes), and whose detail is in `text`. `ruin_document_set_custom_state` and
+  `ruin_document_has_custom_state` drive `:state()`, `ruin_document_register_property` registers a custom property
+  as `@property` does, and `ruin_document_custom_property` reads an element's computed custom property back after an
+  update.
+- `Document::define_element(name, ElementDef)` defines an element as `customElements.define` does: each one in the
+  page, there now or inserted later, is filled in once from its template (a `<slot>` takes its own children), gets
+  its default attributes and its style sheet, and matches `:defined`. Its `Behavior` takes presses, drags, keys and
+  the wheel before Ruin does. From C, `ruin_document_define_element` with `RUIN_DEFINE_FOCUSABLE` and
+  `RUIN_DEFINE_CAPTURE`, and `ruin_document_is_defined`.
+- Script blocks hear the app's own events by name too: `on(knob, "knob-change", |e| ..)` in Rhai, with the detail in
+  `e.detail`. `ruin::script::event_name` gives a custom event's own name, and `is_event_name` says what `on` takes.
+
 ## 0.192.0
 
 **Screen readers.** Every page has an accessibility tree, `Document::access_tree(user)`: each element's role

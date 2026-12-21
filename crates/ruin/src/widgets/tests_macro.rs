@@ -123,6 +123,35 @@ fn on_handlers_take_their_events_and_the_pointer_coming_and_going() {
 }
 
 #[test]
+fn on_takes_events_of_the_apps_own_by_their_names() {
+    let (mut doc, mut ui) = mounted();
+    let root = ui.root();
+    let turned = Rc::new(RefCell::new(String::new()));
+    let presses = ui.var(0u32);
+    ui! { &mut ui, &mut doc, root; [turned, presses]
+        dial @ div.dial(
+            on:dial-turn = |_doc, e| if let EventKind::Custom { detail, .. } = &e.kind {
+                turned.borrow_mut().push_str(detail)
+            },
+            on:press = presses.update(|p| *p += 1),
+        ) {
+            span { "knob" }
+        }
+    }
+    ui.update(&mut doc);
+    let knob = doc.tree().children(dial).next().unwrap();
+    doc.set_event_log(true);
+    assert!(doc.emit(User::FIRST, knob, "dial-turn", "0.5"));
+    assert!(doc.emit(User::FIRST, knob, "dial-spin", "9"));
+    let events = doc.events().to_vec();
+    // The named one comes up to its handler; another name goes by it.
+    assert!(ui.dispatch(&mut doc, &events[0]));
+    assert!(!ui.dispatch(&mut doc, &events[1]));
+    assert_eq!(*turned.borrow(), "0.5");
+    assert_eq!(presses.get(), 0);
+}
+
+#[test]
 fn style_declarations_are_written_or_follow_their_values() {
     let (mut doc, mut ui) = mounted();
     let root = ui.root();

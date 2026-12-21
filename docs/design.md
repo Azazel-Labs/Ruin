@@ -696,7 +696,7 @@ features should be reported; known implementation differences remain listed unde
 
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
 child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`, `:scope`,
-`:empty`, `:any-link`, `:link`, `:visited`, `:defined`, `:target`, `:dir()`, the form states `:required`, `:optional`,
+`:empty`, `:any-link`, `:link`, `:visited`, `:defined`, `:state()`, `:target`, `:dir()`, the form states `:required`, `:optional`,
 `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:valid`, `:invalid`, `:user-valid`, `:user-invalid`,
 `:in-range` and `:out-of-range`,
 `:first-child`, `:last-child`, `:only-child`, `:nth-child(an+b)`, `:nth-last-child()`, `:nth-of-type()`,
@@ -786,7 +786,14 @@ and invalid values leave it to the parent. They share `:lang()`'s inherited-attr
 
 Links (`:any-link`, `:link`) are HTML `a` and `area` elements with an `href`; with no history, `:visited` never
 matches. `:scope` is the root element: there's no `@scope` or query API to give another scoping root. `:defined`
-fails for an HTML element whose tag is a valid custom element name, as there's no custom element registry. `:empty`
+fails for an HTML element whose tag is a valid custom element name until the app defines it
+(`Document::define_element`, `ruin_document_define_element`), as `customElements.define` does. A definition fills
+each such element in once, from its template (a `<slot>` in it takes the element's own children, as a shadow root's
+does, but in the light tree: page rules reach the template's nodes), adds its default attributes, sheds its style
+sheet at user-agent origin and gives it a `Behavior` that takes presses, drags, keys and the wheel before Ruin's own
+handling.
+`:state(name)` matches while the host has turned custom state `name` on for the element (`Document::set_custom_state`,
+`ruin_document_set_custom_state`), as `CustomStateSet` does; changing one restyles what reads it. `:empty`
 counts element children and non-empty text, not comments; an `input` is always empty and a `textarea` is by its
 starting text, but other controls' anonymous boxes count. Adding or removing a child, or emptying or filling a text,
 restyles its parent (and what its selectors reach) while a rule tests `:empty`. `:target` is the element the host
@@ -2809,8 +2816,8 @@ differences, not a claim of complete browser compatibility. The
   invalid, where browsers keep such text out of the field. With no form submission or reset, `:user-valid` and
   `:user-invalid` start only from a user's change, and nothing clears them.
 - **Directions and links:** `:dir()` doesn't resolve `dir="auto"` from the text (it's left to the parent), and
-  `:visited` never matches, as there's no history. `:scope` is always the root element, and `:defined` never matches
-  a custom element name, as there's no custom element registry.
+  `:visited` never matches, as there's no history. `:scope` is always the root element, and `:defined` matches
+  a custom element name only once the app has defined it (`Document::define_element`).
 
 ### Rendering, vectors and animation
 

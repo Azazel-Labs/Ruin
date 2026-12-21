@@ -264,13 +264,17 @@ API once the answer comes.
   HTML so that a mistake is reported where it is. End tags HTML lets a page leave out (`li`, `option`, `p`, `dt`,
   `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, …),
   text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, …), lists, `button`, `input`, `canvas` (where your engine
-  draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes.
+  draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes. An element of the app's own is
+  named as a custom element is, with a hyphen in it (`<my-knob steps="5">`): it's taken, with any attribute,
+  without a diagnostic, and styled by its tag. `ruin-` names are Ruin's, so `<ruin-knob>` is unknown.
 - **Selectors:** type, class, id, universal and attribute selectors, compounds, descendant, child and sibling (`+`, `~`) combinators,
   and `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, `:disabled`, `:enabled`, `:placeholder-shown`, `:first-child`,
   `:last-child`, `:only-child`, `:nth-child(2n+1)`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()`,
   `:first-of-type`, `:last-of-type`, `:only-of-type`, `:root`, and inherited `:lang()` language ranges; and for one of up to eight users (players at one screen), `:hover-by(n)`,
   `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`; `:nav-blocked` and
-  `:nav-blocked(up|right|down|left)` for an arrow that found nowhere to go. `:not()`, `:is()` and
+  `:nav-blocked(up|right|down|left)` for an arrow that found nowhere to go. `:state(name)` matches an
+  element while the app has turned that custom state on (`Document::set_custom_state`), as a custom element's
+  `states` set does on the web. `:not()`, `:is()` and
   `:where()` take complex-selector lists, including nested functions and combinators; `:where()` adds no specificity.
   `:nth-child()` and `:nth-last-child()` accept `of S` complex-selector filters, for example
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
@@ -872,6 +876,47 @@ let new = cursor.read(&doc); // what's come in since this cursor last read
 doc.update(viewport);
 ```
 
+An app's own control raises events of its own on the page with `Document::emit`: a name with a hyphen in it,
+so it's never one of Ruin's, and a detail string. They go in the same log, as `EventKind::Custom`, and `ui!`
+takes them by name (`on:knob-change`). Its look follows custom states that `:state()` matches:
+
+```rust
+doc.emit(user, knob, "knob-change", "0.75");      // EventKind::Custom { name, detail }, false with the log off
+doc.set_custom_state(knob, "dragging", true);     // my-knob:state(dragging) { .. } matches from the next update
+```
+
+An app defines an element once, and every one in the page, there now or inserted later, is filled in from it:
+its template (a `<slot>` in it is where the element's own children go, in its place), its default attributes and the style
+sheet it brings, which page rules win over. `:defined` matches it from then on, so
+`my-knob:not(:defined) { display: none }` hides one until it's ready. Its `Behavior` takes the presses, drags,
+keys and wheel turns that land on it or inside it before Ruin's own handling does; a method that returns
+`Handled::No` leaves them to it.
+
+```rust
+struct Knob;
+impl Behavior for Knob {
+    fn press(&self, doc: &mut Document, at: &Pointed) -> Handled {
+        doc.set_custom_state(at.node, "dragging", true);
+        self.drag(doc, at)
+    }
+    fn drag(&self, doc: &mut Document, at: &Pointed) -> Handled {
+        let v = format!("{:.2}", at.across);            // 0 to 1 across the element
+        doc.set_attr(at.node, "value", Some(&v));
+        doc.emit(at.user, at.node, "knob-change", &v);
+        Handled::Edited                                    // logged as an edit of the knob
+    }
+    fn release(&self, doc: &mut Document, _: User, node: NodeId) {
+        doc.set_custom_state(node, "dragging", false);
+    }
+}
+doc.define_element("my-knob", ElementDef::new()
+    .template("<i class=face></i><slot></slot>")
+    .css("my-knob { display: inline-block; width: 48px; height: 48px }")
+    .attr("role", "slider")
+    .focusable()
+    .behavior(Knob))?;
+```
+
 The same log reports the page's keyframe animations as each update reaches them: their start, iterations, end and
 cancel, as `animationstart`, `animationiteration`, `animationend` and `animationcancel` do.
 
@@ -1309,7 +1354,8 @@ binds.flush(&mut doc); // once a frame, before update: only the score's text cha
 
 Script blocks (feature `script`) run `<script type="...">` in any language the host registers a runtime for;
 Ruin runs none itself, so a game keeps the language it has. `ruin::script::Scripts` finds a page's blocks, reads
-their code (inline or from `src`), gives the frame's events to the listeners they add, and reloads a block live
+their code (inline or from `src`), gives the frame's events to the listeners they add (an app's own events too, by their names, such as
+`on(knob, "knob-change", |e| ..)` with the detail in `e.detail`), and reloads a block live
 when its file changes, keeping its state. A runtime is one trait, `ruin::script::Runtime`: load a block, run its
 handlers and ticks, and save and restore its state across a reload.
 
@@ -1412,6 +1458,7 @@ ui! { &mut ui, &mut doc, app; [hp, over] use [card]
             style:width = percent(hp.get() as f32),      // follows hp; `style:width = "wide"` is a compile error
             on:press = |doc, e| aim(doc, e),             // or on:key, on:wheel, on:drop and the rest
             on:hover = |_, on| over.set(on),             // the pointer coming and going
+            on:knob-change = |doc, e| turn(doc, e),      // an event of the app's own, from Document::emit
         )
     }
 }
@@ -1675,6 +1722,15 @@ click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is buil
 `RuinShape3d`, in a parent or at the top), changed with `ruin_scene_set_transform`, `_set_property` (as CSS
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
 `_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`.
+
+A host's own controls work from C as they do from Rust: `ruin_document_emit` raises an event of its own
+(`RUIN_EVENT_CUSTOM`, its `name` and its detail in `text`), `ruin_document_set_custom_state` turns on what
+`:state()` matches, `ruin_document_register_property` registers a custom property as `@property` does, and
+`ruin_document_custom_property` reads an element's computed one back after an update, which is how a host's
+own drawing takes its colors and sizes from the page's CSS. `ruin_document_define_element` defines an element from a
+template and a style sheet; with `RUIN_DEFINE_CAPTURE` a press on it is its own, so the host works it from
+`RUIN_EVENT_PRESS`, `_DRAG` and `_RELEASE` with `ruin_document_fraction_in`, and `RUIN_DEFINE_FOCUSABLE` puts it in
+the Tab order.
 
 No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Strings are UTF-8,
 passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `ruin_abi_version()` against

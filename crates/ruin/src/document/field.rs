@@ -382,6 +382,7 @@ impl Document {
     /// before it joins the page, where its spans still point into it), and a text field until that type is
     /// built.
     pub(crate) fn find_fields(&mut self, root: NodeId, report: bool) {
+        self.upgrade_defined(root);
         self.find_selects(root);
         self.find_areas(root);
         let Some(tag) = self.atoms.get("input") else { return };

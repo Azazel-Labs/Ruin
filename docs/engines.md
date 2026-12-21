@@ -99,6 +99,11 @@ the field's keyboard mode, Enter key, capitalizing and correcting. The render co
 ABI 19 adds `RUIN_EVENT_SCENE`, a pointer event on a node of a 3D view's scene, with `scene_node` and
 `scene_event` at the end of `RuinEvent` (now 88 bytes), and gives `ruin_scene_set_property` a `layer` in place of
 its `overrides` flag. The render contract is unchanged.
+ABI 20 adds `RUIN_OUTCOME_BLOCKED` and `RUIN_EVENT_NAV_BLOCKED` for an arrow with nowhere to go, the UI cues
+(`ruin_document_set_cues`, `ruin_document_take_cue`) and `ruin_document_restart_animations`; and
+`RUIN_EVENT_CUSTOM`, an event a host or page raises with `ruin_document_emit`, with `name` and `name_len` at the end
+of `RuinEvent` (now 104 bytes) and its detail in `text`, and `ruin_document_define_element`, which defines an
+element from a template and a style sheet. The render contract is unchanged.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.

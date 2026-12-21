@@ -29,7 +29,7 @@ pub struct FormAtoms {
     max: Atom,
     /// The box a text area keeps its starting text in, which is its content.
     ruin_default: Atom,
-    /// The tags interned so far that are custom element names, which nothing defines in Ruin (`:defined`).
+    /// The tags interned so far that are custom element names: `:defined` matches them once the app defines them.
     custom: Vec<Atom>,
 }
 
@@ -59,31 +59,11 @@ impl FormAtoms {
         };
         f.custom = atoms
             .names()
-            .filter(|n| custom_element_name(n))
+            .filter(|n| crate::dom::markup::is_custom_element_name(n))
             .filter_map(|n| atoms.get(n))
             .collect();
         f
     }
-}
-
-/// Whether `name` is a valid custom element name (HTML's): a lowercase letter first, a hyphen in it, and not one
-/// of the names SVG and MathML had first. Ruin's own `ruin-` boxes aren't.
-fn custom_element_name(name: &str) -> bool {
-    const RESERVED: &[&str] = &[
-        "annotation-xml",
-        "color-profile",
-        "font-face",
-        "font-face-src",
-        "font-face-uri",
-        "font-face-format",
-        "font-face-name",
-        "missing-glyph",
-    ];
-    name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name.contains('-')
-        && !name.starts_with("ruin-")
-        && !name.bytes().any(|b| b.is_ascii_uppercase())
-        && !RESERVED.contains(&name)
 }
 
 /// What an `input` is, by its `type`, as far as these tests tell kinds apart.
@@ -291,7 +271,7 @@ pub(super) fn matches(p: Pseudo, tree: &Tree, node: NodeId, e: &Element, fa: &Fo
         Pseudo::AnyLink => html && (e.tag == fa.a || e.tag == fa.area) && e.attr(fa.href).is_some(),
         Pseudo::Visited => false,
         Pseudo::Empty => empty(tree, node, e, fa),
-        Pseudo::Defined => !html || !fa.custom.contains(&e.tag),
+        Pseudo::Defined => !html || !fa.custom.contains(&e.tag) || tree.is_defined(e.tag),
         Pseudo::Target => state.contains(ElementState::TARGET),
         Pseudo::Required | Pseudo::Optional => {
             let applies = control(e, fa).filter(|&c| takes_required(c));

@@ -34,6 +34,11 @@ fn viewport() -> Viewport {
 fn everything() {
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/gpu/smoke/everything.html");
     let mut doc = Document::open(&page).unwrap();
+    // An element the app defines: filled in from its template, its own child where the slot is, styled by its sheet.
+    let tag = ruin::document::ElementDef::new()
+        .template("<b></b><slot></slot>")
+        .css("my-tag { display: flex; width: 40px; height: 20px } my-tag b { width: 20px; height: 20px; background: #0000ff }");
+    doc.define_element("my-tag", tag).unwrap();
     let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
     for file in ["NotoSansArabic.ttf", "NotoSansHebrew.ttf"] {
         let bytes = std::fs::read(fonts.join(file)).unwrap();
@@ -224,6 +229,19 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     if !doc.events().iter().any(activated) {
         fail("#go: a click logged no Activated event".into());
     }
+    tick(doc, t);
+
+    // An element of the app's own raises its own event, and a custom state restyles it (`:state(open)`).
+    let dial = id(doc, "dial");
+    if !doc.emit(USER, dial, "dial-turn", "1")
+        || !doc
+            .events()
+            .iter()
+            .any(|e| e.node == dial && matches!(&e.kind, EventKind::Custom { name, .. } if &**name == "dial-turn"))
+    {
+        fail("#dial: Document::emit logged no Custom event".into());
+    }
+    doc.set_custom_state(dial, "open", true);
     tick(doc, t);
 
     // Hit testing: through `pointer-events: none`, and onto an SVG shape rather than its box.

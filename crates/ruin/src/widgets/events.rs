@@ -41,6 +41,8 @@ pub enum On {
     Drop,
     /// [`EventKind::DragEnd`]: `on:dragend`.
     DragEnd,
+    /// [`EventKind::Custom`] with this name, raised by [`Document::emit`]: `on:knob-change`.
+    Custom(&'static str),
 }
 
 impl On {
@@ -63,7 +65,7 @@ impl On {
                 | (On::DragLeave, EventKind::DragLeave)
                 | (On::Drop, EventKind::Drop { .. })
                 | (On::DragEnd, EventKind::DragEnd { .. })
-        )
+        ) || matches!((self, kind), (On::Custom(want), EventKind::Custom { name, .. }) if **name == *want)
     }
 }
 

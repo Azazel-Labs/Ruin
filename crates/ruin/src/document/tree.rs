@@ -72,6 +72,40 @@ impl Document {
         true
     }
 
+    /// Turns custom state `state` of element `node` on or off: what a custom control is (`open`, `busy`,
+    /// `dragging`), which its CSS reads with `:state(open)`, as an HTML custom element's states are. Unlike a
+    /// class, it isn't in the markup or the `class` attribute, so the page can't set it by mistake. Returns
+    /// whether that changed it: not for a node that isn't an element, a state already so, or a `state` that
+    /// isn't a CSS name (empty, or with a space).
+    ///
+    /// ```
+    /// use ruin::{Document, Viewport};
+    ///
+    /// let css = "<style>my-dial:state(open) { color: red }</style><body><my-dial id=d>x</my-dial></body>";
+    /// let mut doc = Document::from_html("dial.html", css);
+    /// let dial = doc.element_by_id("d").unwrap();
+    /// assert!(doc.set_custom_state(dial, "open", true));
+    /// assert!(doc.has_custom_state(dial, "open"));
+    /// ```
+    pub fn set_custom_state(&mut self, node: NodeId, state: &str, on: bool) -> bool {
+        if state.is_empty() || state.contains(|c: char| c.is_whitespace() || c == ')' || c == '(') {
+            return false;
+        }
+        let state = self.atoms.intern(state);
+        if !self.tree.set_custom_state(node, state, on) {
+            return false;
+        }
+        self.restyle_from(node, &[Feature::State]);
+        true
+    }
+
+    /// Whether element `node` has custom state `state` on ([`Document::set_custom_state`]).
+    pub fn has_custom_state(&self, node: NodeId, state: &str) -> bool {
+        self.atoms
+            .get(state)
+            .is_some_and(|a| self.tree.custom_states(node).contains(&a))
+    }
+
     /// Records that the code at `site` built node `node`, for the inspector to show as where it was built:
     /// `doc.set_site(node, CodeSite::caller())` in a `#[track_caller]` function names its caller. Copies keep
     /// their original's site. It changes nothing drawn, and returns false when `node` isn't in the page.

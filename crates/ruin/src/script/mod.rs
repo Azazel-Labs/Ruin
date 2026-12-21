@@ -224,9 +224,13 @@ pub struct Cx<'a> {
 
 impl Cx<'_> {
     /// Listens for `event` on `node` and on everything inside it, for the block that's running. The names are
-    /// [`EVENTS`]'; `None` for another name or a node not in the page.
+    /// [`EVENTS`]', and the app's own events' (see [`is_event_name`]); `None` for another name or a node not in
+    /// the page.
     pub fn on(&mut self, node: NodeId, event: &str) -> Option<ListenerId> {
-        let event = *EVENTS.iter().find(|&&e| e == event)?;
+        if !is_event_name(event) {
+            return None;
+        }
+        let event: Box<str> = event.into();
         self.doc.tree().get(node)?;
         *self.next += 1;
         let id = ListenerId(*self.next);
@@ -272,9 +276,16 @@ pub const EVENTS: &[&str] = &[
     "nav-blocked",
 ];
 
-/// An event's name in [`EVENTS`].
-pub fn event_name(kind: &EventKind) -> &'static str {
+/// Whether a listener can listen for `name`: one of [`EVENTS`], or the name of an event of the app's own
+/// ([`Document::emit`]): one with a hyphen in it and no whitespace.
+pub fn is_event_name(name: &str) -> bool {
+    EVENTS.contains(&name) || (name.contains('-') && !name.chars().any(char::is_whitespace))
+}
+
+/// An event's name: one of [`EVENTS`], or the name an event of the app's own was raised with.
+pub fn event_name(kind: &EventKind) -> &str {
     match kind {
+        EventKind::Custom { name, .. } => name,
         EventKind::Activated => "activated",
         EventKind::Edited => "edited",
         EventKind::Submitted => "submitted",
@@ -302,7 +313,7 @@ struct Listener {
     slot: usize,
     generation: u32,
     node: NodeId,
-    event: &'static str,
+    event: Box<str>,
 }
 
 struct Registered {
@@ -653,7 +664,7 @@ impl Scripts {
                 hit.extend(
                     self.listeners
                         .iter()
-                        .filter(|l| l.node == n && l.event == name)
+                        .filter(|l| l.node == n && &*l.event == name)
                         .map(|l| l.id),
                 );
                 at = doc.tree().get(n).and_then(|node| node.parent());

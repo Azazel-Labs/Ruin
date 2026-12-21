@@ -242,7 +242,7 @@ impl Document {
 
     /// Parses `html` into nodes of the tree that are in no parent yet, and returns its top-level ones in order.
     /// What's wrong in it is reported under `name`.
-    fn parse_fragment(&mut self, html: &str, name: &str, context: crate::dom::Namespace) -> Vec<NodeId> {
+    pub(super) fn parse_fragment(&mut self, html: &str, name: &str, context: crate::dom::Namespace) -> Vec<NodeId> {
         // Parse with the document's source ID before grafting, so nodes and deferred diagnostics refer to
         // the fragment rather than to unrelated bytes in the original page.
         let source = self.sources.add(name, html);

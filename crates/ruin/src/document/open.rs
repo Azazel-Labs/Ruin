@@ -130,6 +130,7 @@ impl Document {
             domain: None,
             fields: Default::default(),
             controls: Default::default(),
+            definitions: Default::default(),
             selects: Default::default(),
             target: None,
             input: Default::default(),

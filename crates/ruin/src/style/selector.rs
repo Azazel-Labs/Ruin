@@ -107,6 +107,9 @@ pub enum Pseudo {
     OutOfRange,
     /// The document's target element (`:target`).
     Target,
+    /// An element with this custom state on, which the app sets (`:state(open)`): see
+    /// [`crate::document::Document::set_custom_state`].
+    State(Atom),
 }
 
 const PSEUDOS: &[(&str, Pseudo)] = &[
@@ -201,6 +204,7 @@ pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
         "focus-by()",
         "focus-visible-by()",
         "focus-within-by()",
+        "state()",
         "not()",
         "is()",
         "where()",
@@ -244,6 +248,7 @@ impl Pseudo {
                 | Pseudo::OutOfRange
                 | Pseudo::Target
                 | Pseudo::NavBlocked(_)
+                | Pseudo::State(_)
         )
     }
 
@@ -633,6 +638,26 @@ fn parse_one(
                             cur_empty = false;
                             continue;
                         }
+                        if n == "state" {
+                            // `:state(open)`: a custom state the app turns on.
+                            let close = logical::close(toks, i + 1)?;
+                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let state = match (args.next().map(|t| t.tok), args.next()) {
+                                (Some(Tok::Ident(w)), None) => atoms.intern(w),
+                                _ => {
+                                    return Err(err(
+                                        *span,
+                                        "`:state()` takes one name",
+                                        Some("`:state(open)` matches an element whose custom state `open` is on"),
+                                    ));
+                                }
+                            };
+                            cur.pseudos.push(Pseudo::State(state));
+                            classes += 1;
+                            i = close + 1;
+                            cur_empty = false;
+                            continue;
+                        }
                         if n == "drop" {
                             // `:drop(active)`, the target a drag would land on; `:drop(valid)`, any that takes it.
                             let close = toks[i..]
@@ -981,6 +1006,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
                 .parent()
                 .is_some_and(|p| matches!(tree.node(p).kind, NodeKind::Document)),
             Pseudo::Scope => ma.scope.get() == Some(node),
+            &Pseudo::State(state) => tree.custom_states(node).contains(&state),
             &p => forms::matches(p, tree, node, e, &ma.forms).expect("a form pseudo-class"),
         };
         if !ok {

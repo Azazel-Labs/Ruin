@@ -91,6 +91,10 @@ pub enum EventKind {
     /// matches `:nav-blocked` ([`KeyOutcome::Blocked`]). Logged once for each hit: a held key's or d-pad's
     /// repeats against the same wall log none.
     NavBlocked { toward: crate::document::Key },
+    /// An event the app's own code raised on the element with [`Document::emit`]: what a custom control did
+    /// (`knob-change`), named with a hyphen as custom elements are, so it never takes the name of one of the
+    /// events above. `detail` is whatever it carries, as text (a number, some JSON), or empty.
+    Custom { name: Arc<str>, detail: Arc<str> },
 }
 
 /// Where a keyframe animation got to: see [`Document::animation_events`]. As CSS's `animationstart`,
@@ -279,6 +283,38 @@ impl Document {
     pub(crate) fn forget_events(&mut self) {
         let tree = &self.tree;
         self.animating.events.retain(|e| tree.get(e.node).is_some());
+    }
+
+    /// Raises event `name` on element `node` for `user`, carrying `detail`: a custom control's own event
+    /// (`knob-change`), logged with input's as an [`EventKind::Custom`], so every reader sees it, and the
+    /// widgets' handlers take it as it bubbles up from `node` (`ui!` writes `on:knob-change`). Returns whether
+    /// it was logged: not when the event log is off, `node` isn't an element in the page, or `name` has no
+    /// hyphen in it (or a space).
+    ///
+    /// ```
+    /// use ruin::{Document, EventKind, User};
+    ///
+    /// let mut doc = Document::from_html("knob.html", "<body><my-knob id=k></my-knob></body>");
+    /// doc.set_event_log(true);
+    /// let knob = doc.element_by_id("k").unwrap();
+    /// assert!(doc.emit(User::FIRST, knob, "knob-change", "0.75"));
+    /// let EventKind::Custom { name, detail } = &doc.events()[0].kind else { unreachable!() };
+    /// assert_eq!((&**name, &**detail), ("knob-change", "0.75"));
+    /// ```
+    pub fn emit(&mut self, user: User, node: NodeId, name: &str, detail: &str) -> bool {
+        let element = self.tree.element(node).is_some();
+        if !self.events.enabled() || !element || !name.contains('-') || name.contains(char::is_whitespace) {
+            return false;
+        }
+        self.emit_event(Event {
+            user,
+            node,
+            kind: EventKind::Custom {
+                name: name.into(),
+                detail: detail.into(),
+            },
+        });
+        true
     }
 
     /// Fan out without turning a development observer into an application log reader.

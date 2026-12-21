@@ -98,6 +98,8 @@ mod clock;
 mod containers;
 mod controls;
 mod cues;
+mod define;
+pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};
 mod density;
 mod discrete;
 mod domain;
@@ -276,6 +278,8 @@ pub struct Document {
     fields: field::Fields,
     /// The checkboxes, radio buttons and sliders.
     controls: controls::Controls,
+    /// The elements the app defined ([`Document::define_element`]).
+    definitions: define::Definitions,
     selects: dropdown::Selects,
     /// The target element (`:target`): see [`Document::set_target`].
     target: Option<NodeId>,
