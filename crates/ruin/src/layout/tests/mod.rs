@@ -6,6 +6,7 @@ mod anchors;
 mod bidi;
 mod boxes;
 mod fast;
+mod grids;
 mod inline_boxes;
 mod inline_edges;
 mod lanes;

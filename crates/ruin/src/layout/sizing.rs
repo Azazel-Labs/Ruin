@@ -19,19 +19,38 @@ pub(crate) fn measure_box(
         }
         _ => crate::flow::Size::ZERO,
     };
-    if let Kind::Text(_) = kind {
+    let mut output = if let Kind::Text(_) = kind {
         debug_assert!(
             *style == crate::flow::Style::DEFAULT,
             "a text leaf's style is the default"
         );
-        return plain_leaf_layout(inputs, false, measure);
+        plain_leaf_layout(inputs, false, measure)
+    } else {
+        // A text box as plain as a text leaf (a number in a table, a label) is laid out as one, without resolving
+        // what it doesn't have.
+        match plain_style(style) {
+            Some(collapsible) => plain_leaf_layout(inputs, collapsible, measure),
+            None => crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure),
+        }
+    };
+    // Laid out, its first and last baselines are its text's, which a flex or grid container lines it up by.
+    if inputs.run_mode == crate::flow::RunMode::PerformLayout
+        && bands.is_empty()
+        && let Kind::Text(leaf) | Kind::TextBox(_, leaf) = kind
+    {
+        let within = inputs.parent_size.width;
+        let padding = crate::flow::util::ResolveOrZero::resolve_or_zero(style.padding, within, |_, _| 0.0);
+        let border = crate::flow::util::ResolveOrZero::resolve_or_zero(style.border, within, |_, _| 0.0);
+        let width = output.size.width - padding.left - padding.right - border.left - border.right;
+        if let Some((first, last)) = leaves[leaf as usize].baselines(engine, width.max(0.0)) {
+            let top = padding.top + border.top;
+            output.baselines = crate::flow::Baselines {
+                first: Some(top + first),
+                last: Some(top + last),
+            };
+        }
     }
-    // A text box as plain as a text leaf (a number in a table, a label) is laid out as one, without resolving
-    // what it doesn't have.
-    match plain_style(style) {
-        Some(collapsible) => plain_leaf_layout(inputs, collapsible, measure),
-        None => crate::flow::compute_leaf_layout(inputs, style, |_, _| 0.0, measure),
-    }
+    output
 }
 
 /// The narrowest a leaf laid out at the width it was given (`inputs`) may be given and lay out alike but for its

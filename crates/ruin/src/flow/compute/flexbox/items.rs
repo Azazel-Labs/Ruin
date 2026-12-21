@@ -150,9 +150,15 @@ pub(crate) fn compute_constants(
     let has_definite_main_size = known_main_size_is_definite && known_dimensions.main(dir).is_some();
     let known_cross_size_is_definite = known_dimensions_are_definite.cross(dir);
     let has_definite_cross_size = known_cross_size_is_definite && known_dimensions.cross(dir).is_some();
+    // Percentage gaps resolve against a definite size only: against one the container takes from its content, they're
+    // zero, as they were while it was being sized.
+    let gap_basis = Size {
+        width: node_inner_size.width.filter(|_| known_dimensions_are_definite.width),
+        height: node_inner_size.height.filter(|_| known_dimensions_are_definite.height),
+    };
     let gap = style
         .gap()
-        .resolve_or_zero(node_inner_size.or(Size::zero()), |val, basis| tree.calc(val, basis));
+        .resolve_or_zero(gap_basis.or(Size::zero()), |val, basis| tree.calc(val, basis));
 
     let container_size = Size::zero();
     let inner_container_size = Size::zero();

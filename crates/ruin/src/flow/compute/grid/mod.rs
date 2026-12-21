@@ -480,10 +480,24 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
     let initial_column_sum = columns.iter().map(|track| track.base_size).sum::<f32>();
     inner_node_size.width = inner_node_size.width.or_else(|| initial_column_sum.into());
 
+    // An item in an intrinsic column whose height is a percentage of its row may be wider once the rows are sized
+    // (by its aspect ratio, or content laid out to that height). Chrome then sizes the columns again, and the
+    // container's intrinsic width follows them, so its size can't be had without sizing the rows.
+    let widths_follow_rows = items.iter().any(|item| {
+        item.crosses_intrinsic_column
+            && [
+                item.size.height.into_raw(),
+                item.min_size.height.into_raw(),
+                item.max_size.height.into_raw(),
+            ]
+            .into_iter()
+            .any(|h| h.uses_percentage())
+    });
+
     // If only the container's width has been requested then we can skip sizing the rows entirely (which avoids
     // measuring the height of every item), as column sizing is not re-run when only computing the container's size.
     // Note: the short-circuit above has already handled the case where the container's width is known.
-    if run_mode == RunMode::ComputeSize && inputs.axis == RequestedAxis::Horizontal {
+    if run_mode == RunMode::ComputeSize && inputs.axis == RequestedAxis::Horizontal && !widths_follow_rows {
         let width = (initial_column_sum + content_box_inset.horizontal_axis_sum())
             .maybe_clamp(min_size.width, max_size.width)
             .max(padding_border_size.width);
@@ -537,8 +551,8 @@ pub fn compute_grid_layout<Tree: LayoutGridContainer>(
         height: f32_max(0.0, container_border_box.height - content_box_inset.vertical_axis_sum()),
     };
 
-    // If only the container's size has been requested
-    if run_mode == RunMode::ComputeSize {
+    // If only the container's size has been requested (and sizing the columns again can't change it)
+    if run_mode == RunMode::ComputeSize && !widths_follow_rows {
         return LayoutOutput::from_outer_size(container_border_box);
     }
 
