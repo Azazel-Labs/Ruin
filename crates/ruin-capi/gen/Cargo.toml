@@ -1,6 +1,6 @@
 [package]
 name = "ruin-capi-gen"
-description = "Writes ruin-capi's C header, include/ruin.h, from its Rust sources and its HLSL shaders from the WGSL ones, and checks the committed ones are current"
+description = "Writes ruin-capi's C header, include/ruin.h, and its C# bindings, bindings/csharp/Ruin.g.cs, from its Rust sources and its HLSL shaders from the WGSL ones, and checks the committed ones are current"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -180,8 +180,9 @@ jobs:
             target/tmp/parity
           if-no-files-found: ignore
 
-  # The C API: the committed ruin.h must be what ruin-capi-gen writes, it must compile as C99 and C++, and the C
-  # example, linked against the static library, must draw every frame as Ruin's CPU renderer does.
+  # The C API: the committed ruin.h (and Ruin.g.cs) must be what ruin-capi-gen writes, it must compile as C99 and
+  # C++, the C example, linked against the static library, must draw every frame as Ruin's CPU renderer does, and
+  # the C# bindings must compile and pass their tests against the shared library (the runner has .NET).
   c-api:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -194,6 +195,14 @@ jobs:
       - name: Check that include/ruin.h is current
         run: cargo run --locked -p ruin-capi-gen -- --check
       - run: cargo build --release --locked -p ruin-capi
+      - name: Build the C# bindings and run their tests
+        env:
+          DOTNET_NOLOGO: 1
+          DOTNET_CLI_TELEMETRY_OPTOUT: 1
+          RUIN_CAPI_LIB: target/release/libruin_capi.so
+        run: |
+          dotnet build crates/ruin-capi/bindings/csharp
+          dotnet run --project crates/ruin-capi/bindings/csharp/tests -p:SkipCargo=true
       - name: Compile the header as C++
         run: |
           echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -

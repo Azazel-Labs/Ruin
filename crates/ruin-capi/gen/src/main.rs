@@ -1,6 +1,7 @@
 //! `cargo run -p ruin-capi-gen` writes `crates/ruin-capi/include/ruin.h` from ruin-capi's sources, and the
 //! HLSL math of the paint and effect shaders, `crates/ruin-capi/shaders/ruin_paint.hlsl` and `ruin_fx.hlsl`,
-//! from their WGSL; `-- --check` writes nothing and fails when a committed file isn't what it would write.
+//! from their WGSL, and the C# bindings, `crates/ruin-capi/bindings/csharp/Ruin.g.cs`, from the same sources as the
+//! header; `-- --check` writes nothing and fails when a committed file isn't what it would write.
 //! `-- --list` prints the header's functions.
 
 use std::path::Path;

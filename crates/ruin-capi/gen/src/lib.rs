@@ -17,7 +17,10 @@
 //!
 //! Anything else (private items, impls, statics, other assertions) is Rust's alone. A type it doesn't know how to
 //! write in C is an error, not a guess.
+//!
+//! [`csharp`] reads the same items into C# P/Invoke bindings, `bindings/csharp/Ruin.g.cs`.
 
+pub mod csharp;
 pub mod shaders;
 
 use std::collections::HashSet;
@@ -70,21 +73,40 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         FX,
         "RUIN_FX_HLSL",
     )?;
+    let csharp = csharp::bindings(&crate_dir.join("src"))?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
         (shaders.join("ruin_paint.hlsl"), paint),
         (shaders.join("ruin_fx.hlsl"), fx),
+        (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),
     ])
 }
 
-/// The header for the crate whose sources are in `src`: its `lib.rs` and the modules it declares in files beside
-/// it.
-pub fn header(src: &Path) -> Result<String, String> {
+/// A source file of the crate, as the generators read it: `lib.rs` first, then each module it declares.
+struct Module {
+    /// `lib`, or the module's name.
+    name: String,
+    /// Its `//!` docs.
+    docs: Vec<String>,
+    /// The feature it's declared under, if any.
+    feature: Option<String>,
+    items: Vec<Item>,
+}
+
+impl Module {
+    /// The preprocessor symbol a library built with the module's feature is declared under, in C and C#.
+    fn symbol(&self) -> Option<String> {
+        self.feature
+            .as_ref()
+            .map(|f| format!("RUIN_FEATURE_{}", f.to_uppercase().replace('-', "_")))
+    }
+}
+
+/// The crate's `lib.rs` (named `lib`) and the modules it declares in files beside it, in order.
+fn modules(src: &Path) -> Result<Vec<Module>, String> {
     let lib = parse(&src.join("lib.rs"))?;
-    let mut h = Header::default();
-    h.preamble(&docs(&lib.attrs));
-    h.items("lib", &lib.items)?;
+    let mut modules = Vec::new();
     for item in &lib.items {
         if let Item::Mod(m) = item
             && m.content.is_none()
@@ -92,15 +114,44 @@ pub fn header(src: &Path) -> Result<String, String> {
         {
             let name = m.ident.to_string();
             let file = parse(&src.join(format!("{name}.rs")))?;
-            let feature = feature(&m.attrs)?;
-            h.section(&name, &docs(&file.attrs));
-            if let Some(f) = &feature {
-                let _ = writeln!(h.out, "\n#ifdef RUIN_FEATURE_{}", f.to_uppercase().replace('-', "_"));
-            }
-            h.items(&name, &file.items)?;
-            if let Some(f) = &feature {
-                let _ = writeln!(h.out, "\n#endif // RUIN_FEATURE_{}", f.to_uppercase().replace('-', "_"));
-            }
+            modules.push(Module {
+                name,
+                docs: docs(&file.attrs),
+                feature: feature(&m.attrs)?,
+                items: file.items,
+            });
+        }
+    }
+    modules.insert(
+        0,
+        Module {
+            name: "lib".to_string(),
+            docs: docs(&lib.attrs),
+            feature: None,
+            items: lib.items,
+        },
+    );
+    Ok(modules)
+}
+
+/// The header for the crate whose sources are in `src`: its `lib.rs` and the modules it declares in files beside
+/// it.
+pub fn header(src: &Path) -> Result<String, String> {
+    let modules = modules(src)?;
+    let mut h = Header::default();
+    for (i, m) in modules.iter().enumerate() {
+        if i == 0 {
+            h.preamble(&m.docs);
+        } else {
+            h.section(&m.name, &m.docs);
+        }
+        let symbol = m.symbol();
+        if let Some(s) = &symbol {
+            let _ = writeln!(h.out, "\n#ifdef {s}");
+        }
+        h.items(&m.name, &m.items)?;
+        if let Some(s) = &symbol {
+            let _ = writeln!(h.out, "\n#endif // {s}");
         }
     }
     Ok(h.finish())
@@ -383,32 +434,7 @@ impl Header {
 
     /// `assert!(size_of::<T>() == N)` as a static assertion; any other assertion is Rust's alone.
     fn assertion(&mut self, expr: &Expr) -> Result<(), String> {
-        let Expr::Macro(m) = expr else { return Ok(()) };
-        if !m.mac.path.is_ident("assert") {
-            return Ok(());
-        }
-        let Ok(Expr::Binary(b)) = syn::parse2::<Expr>(m.mac.tokens.clone()) else {
-            return Ok(());
-        };
-        let (BinOp::Eq(_), Expr::Call(call), Expr::Lit(ExprLit { lit: Lit::Int(n), .. })) =
-            (&b.op, &*b.left, &*b.right)
-        else {
-            return Ok(());
-        };
-        let Expr::Path(f) = &*call.func else { return Ok(()) };
-        let Some(last) = f.path.segments.last() else {
-            return Ok(());
-        };
-        if last.ident != "size_of" || !call.args.is_empty() {
-            return Ok(());
-        }
-        let PathArguments::AngleBracketed(args) = &last.arguments else {
-            return Ok(());
-        };
-        let Some(GenericArgument::Type(Type::Path(t))) = args.args.first() else {
-            return Ok(());
-        };
-        let Some(ty) = t.path.get_ident().map(ToString::to_string) else {
+        let Some((ty, n)) = size_assertion(expr) else {
             return Ok(());
         };
         if !self.types.contains(&ty) {
@@ -417,12 +443,7 @@ impl Header {
         if !self.out.ends_with("_bytes);\n") {
             self.out.push('\n');
         }
-        let _ = writeln!(
-            self.out,
-            "RUIN_STATIC_ASSERT(sizeof({ty}) == {}, {ty}_is_{}_bytes);",
-            n.base10_digits(),
-            n.base10_digits()
-        );
+        let _ = writeln!(self.out, "RUIN_STATIC_ASSERT(sizeof({ty}) == {n}, {ty}_is_{n}_bytes);");
         Ok(())
     }
 
@@ -613,6 +634,34 @@ impl Header {
             other => Err(format!("can't write {} in C", tokens(other))),
         }
     }
+}
+
+/// The type and size `assert!(size_of::<T>() == N)` asserts, if `expr` is that.
+fn size_assertion(expr: &Expr) -> Option<(String, String)> {
+    let Expr::Macro(m) = expr else { return None };
+    if !m.mac.path.is_ident("assert") {
+        return None;
+    }
+    let Ok(Expr::Binary(b)) = syn::parse2::<Expr>(m.mac.tokens.clone()) else {
+        return None;
+    };
+    let (BinOp::Eq(_), Expr::Call(call), Expr::Lit(ExprLit { lit: Lit::Int(n), .. })) = (&b.op, &*b.left, &*b.right)
+    else {
+        return None;
+    };
+    let Expr::Path(f) = &*call.func else { return None };
+    let last = f.path.segments.last()?;
+    if last.ident != "size_of" || !call.args.is_empty() {
+        return None;
+    }
+    let PathArguments::AngleBracketed(args) = &last.arguments else {
+        return None;
+    };
+    let Some(GenericArgument::Type(Type::Path(t))) = args.args.first() else {
+        return None;
+    };
+    let ty = t.path.get_ident()?.to_string();
+    Some((ty, n.base10_digits().to_string()))
 }
 
 /// A type in C: its base, and its array dimensions, written after the name.
