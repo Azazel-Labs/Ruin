@@ -33,9 +33,11 @@ browser-compat-data key names its Baseline (**widely available**: in every major
 **newly available**: in every one; **limited**: not yet in all of them) and the first version of Chrome, Edge,
 Firefox and Safari with it. Media features, which Webref lists as `@media` descriptors, take their key's status.
 Entries no key names have no browser data; that says nothing about them either way. A feature ships in **most**
-browsers when at least three of the four have it (Chromium and one other engine), or it's Baseline. The report's
-“Gaps browsers all ship” and “Gaps most browsers ship” buttons list the missing, planned, excluded and differing
-entries every major browser, or most of them, has: what to support next.
+browsers when at least three of the four have it (Chromium and one other engine), or it's Baseline, and in at least
+**half** of them when two do (almost always Chrome and Edge, which alone are most of the browsers in use). The
+report's “Gaps browsers all ship”, “Gaps most browsers ship” and “Gaps half the browsers ship” buttons list the
+missing, planned, excluded and differing entries every major browser, most of them, or half of them has: what to
+support next, in that order.
 
 Vendor-prefixed spellings (`-webkit-`, `-moz-`, `-ms-` and the like) stay in the inventory, but coverage, the gap
 buttons and the backlog leave them out: Ruin isn't any of those engines, and the standard spelling of almost
@@ -74,7 +76,7 @@ the exact catalog, audit, property statuses and library version used for that re
 When support changes, update the property registry and any affected audit entries,
 then regenerate the [CSS backlog](../../docs/css-backlog.md) from a fresh report
 (`node conform/compatibility/backlog.js`): every feature not yet supported, by module, what
-every browser ships first, then what most of them ship. `report.test.cjs` fails when it's out of date.
+every browser ships first, then what most of them ship, then half. `report.test.cjs` fails when it's out of date.
 Unknown standard properties must stay in the inventory. Document new nonstandard
 properties in `audit.json`; a Rust test rejects unexplained additions. Keep test
 coverage for real value behavior in the style/document crates.

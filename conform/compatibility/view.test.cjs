@@ -105,6 +105,12 @@ test('all categories render, including descriptor contexts stored as strings', (
   assert.equal($('compat-unprefixed').checked, true);
   assert(!/<code>-webkit-/.test($('compat-body').innerHTML));
   assert.match($('compat-body').innerHTML, /In 3 of 4 browsers|In every browser/);
+  $('cov-ships').value = 'half';
+  $('cov-ships').input();
+  assert.match($('cov-summary').textContent, /that at least half the major browsers ship/);
+  $('compat-half').click();
+  assert.equal($('compat-ships').value, 'half');
+  assert.match($('compat-body').innerHTML, /In 2 of 4 browsers/);
   $('compat-reset').click();
   assert.equal($('compat-unprefixed').checked, false);
   assert.match($('compat-body').innerHTML, /<code>-webkit-/);
@@ -138,6 +144,18 @@ test('rows say whether every browser ships them, and the gaps can be narrowed to
   assert.equal(lacking(safari), 'Safari');
   assert.equal(shipsText(safari).label, 'In 3 of 4 browsers');
   assert(!filterCompatibility(rows, {ships: 'most'}).some(r => r.browsers === 2 && r.ships === 'limited'));
+  // Half: at least two of the four, which is almost always Chromium (Chrome and Edge).
+  const {shipping} = require('./view.js');
+  const halves = filterCompatibility(rows, {status: 'gaps', ships: 'half'});
+  assert(many.every(r => halves.includes(r)));
+  assert(halves.length > many.length);
+  assert(halves.every(r => ['high', 'low'].includes(r.ships) || r.browsers >= 2));
+  const chromium = find('property', 'corner-shape');
+  assert.equal(chromium.browsers, 2);
+  assert.equal(shipping(chromium), 'Chrome and Edge');
+  assert.equal(shipsText(chromium).label, 'In 2 of 4 browsers');
+  assert(halves.includes(chromium) && !many.includes(chromium));
+  assert(!filterCompatibility(rows, {ships: 'half'}).some(r => r.browsers === 1 && r.ships === 'limited'));
   // Media features are rated as the audit has them, not as @media descriptors nobody implements.
   const media = rows.find(r => r.kind === 'descriptor' && r.context === '@media' && r.name === 'prefers-color-scheme');
   assert.equal(media.status, find('media-feature', 'prefers-color-scheme').status);
@@ -215,7 +233,8 @@ test('coverage bars count each module once per feature, without its level', () =
   assert(!modules.some(m => /-\d+$/.test(m.module)));
   const everywhere = moduleCoverage(rows, {kind: 'property'}).total.n;
   const most = moduleCoverage(rows, {kind: 'property', ships: 'most'}).total.n;
-  assert(everywhere > 0 && everywhere < most && most < total.n);
+  const half = moduleCoverage(rows, {kind: 'property', ships: 'half'}).total.n;
+  assert(everywhere > 0 && everywhere < most && most < half && half < total.n);
 });
 
 test('vendor-prefixed spellings stay in the inventory but out of coverage and the gap lists', () => {

@@ -11,6 +11,8 @@ const GAPS = ["missing", "planned", "excluded", "difference"];
 /* The major browsers web-features tracks. "Most" is at least three of them: Chromium and one other engine. */
 const BROWSERS = ["chrome", "edge", "firefox", "safari"];
 const MOST = 3;
+/* "Half" is at least two of them: in practice Chromium (Chrome and Edge), which alone is most of the browsers in use. */
+const HALF = 2;
 /* Vendor-prefixed spellings (-webkit-, -moz-, -ms-, ...): Ruin isn't any of those engines, and almost all of them
    have a standard spelling, so they're left out of coverage and the gap lists. The inventory still has them. */
 const PREFIXED = /^[:@]*-[a-z]+-/;
@@ -101,22 +103,29 @@ function compatibilityRows(spec, data) {
   return rows.sort((a,b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
 }
 
-/* Whether every major browser ships a row (Baseline), or at least most of them do. */
+/* Whether every major browser ships a row (Baseline), or at least most of them do, or at least half of them. */
 const everywhere = row => ["high", "low"].includes(row.ships);
 const most = row => everywhere(row) || row.browsers >= MOST;
+const half = row => most(row) || row.browsers >= HALF;
+const REACH = {everywhere, most, half};
 
 /* Which browsers don't ship a row, for one that most ship: "Safari", "Firefox and Safari". */
 function lacking(row) {
-  const names = BROWSERS.filter(b => row.baseline && !row.baseline.support[b]).map(b => b[0].toUpperCase() + b.slice(1));
-  return names.join(" and ");
+  return browserNames(BROWSERS.filter(b => row.baseline && !row.baseline.support[b]));
 }
+
+/* Which browsers ship a row, for one that half of them ship: "Chrome and Edge". */
+function shipping(row) {
+  return browserNames(BROWSERS.filter(b => row.baseline && row.baseline.support[b]));
+}
+
+const browserNames = list => list.map(b => b[0].toUpperCase() + b.slice(1)).join(" and ");
 
 function filterCompatibility(rows, {query = "", kind = "", status = "", ships = "", unprefixed = false} = {}) {
   const q = query.trim().toLowerCase();
   return rows.filter(row => (!kind || row.kind === kind) && (!status || row.status === status ||
     (status === "gaps" && GAPS.includes(row.status))) &&
-    (!ships || row.ships === ships || (ships === "everywhere" && everywhere(row)) ||
-      (ships === "most" && most(row)) || (ships === "unknown" && !row.ships)) &&
+    (!ships || row.ships === ships || (REACH[ships] && REACH[ships](row)) || (ships === "unknown" && !row.ships)) &&
     (!unprefixed || !row.prefixed) &&
     (!q || JSON.stringify(row).toLowerCase().includes(q)));
 }
@@ -156,11 +165,11 @@ function moduleName(module) {
 }
 
 /* Each module's counts of rows of `kind` by coverage, most rows first. `ships` keeps only what every major browser
-   ships ("everywhere", the default) or what most do ("most"); "" counts everything. Vendor-prefixed spellings are
+   ships ("everywhere", the default), what most do ("most") or what at least half do ("half"); "" counts everything. Vendor-prefixed spellings are
    never counted. Returns the modules and the total. */
 function moduleCoverage(rows, {kind = "property", ships = "everywhere"} = {}) {
   const counted = rows.filter(r => r.kind === kind && COVERAGE.some(c => c[3].includes(r.status)) && !r.prefixed &&
-    (!ships || (ships === "most" ? most(r) : everywhere(r))));
+    (!ships || REACH[ships](r)));
   const tally = list => {
     const t = {n: list.length};
     for (const [key, , , statuses] of COVERAGE) t[key] = list.filter(r => statuses.includes(r.status)).length;
@@ -190,7 +199,8 @@ function renderCoverage(rows, filterTo) {
   const draw = () => {
     const kind = $("cov-kind").value, ships = $("cov-ships").value;
     const {total, modules} = moduleCoverage(rows, {kind, ships});
-    const reach = {everywhere: " that every major browser ships", most: " that most major browsers ship"}[ships] || "";
+    const reach = {everywhere: " that every major browser ships", most: " that most major browsers ship",
+      half: " that at least half the major browsers ship"}[ships] || "";
     const share = t => t.n ? Math.round(100 * (t.supported + t.differs) / t.n) : 0;
     $("cov-pct").textContent = `${share(total)}%`;
     $("cov-summary").textContent = `${total.supported + total.differs} of ${total.n} ` +
@@ -217,8 +227,9 @@ function renderCompatibility(spec, data) {
   const counts = Object.entries(COMPAT_LABELS).map(([key,label]) => `${rows.filter(r => r.status === key).length} ${label.toLowerCase()}`);
   const gaps = rows.filter(r => GAPS.includes(r.status) && !r.prefixed);
   $("compat-summary").textContent = `${rows.length.toLocaleString()} entries: ` + counts.join(" · ") +
-    `. Of the gaps, ${gaps.filter(everywhere).length} ship in every major browser and ${gaps.filter(most).length} ` +
-    `in most of them (${MOST} of ${BROWSERS.length}), not counting vendor-prefixed spellings.`;
+    `. Of the gaps, ${gaps.filter(everywhere).length} ship in every major browser, ${gaps.filter(most).length} ` +
+    `in most of them (${MOST} of ${BROWSERS.length}) and ${gaps.filter(half).length} in at least half (${HALF} of ` +
+    `${BROWSERS.length}), not counting vendor-prefixed spellings.`;
   $("compat-source").innerHTML = `${link("https://github.com/w3c/webref", data.catalog.source)} ${esc(data.catalog.version)}: ` +
     `${data.catalog.upstreamCounts.properties} properties, ${data.catalog.upstreamCounts.selectors} selectors, ` +
     `${data.catalog.upstreamCounts.atrules} at-rules, ${data.catalog.upstreamCounts.functions} functions, ` +
@@ -259,6 +270,7 @@ function renderCompatibility(spec, data) {
   $("compat-reset").addEventListener("click", () => show("", "", false));
   $("compat-modern").addEventListener("click", () => show("gaps", "everywhere", true));
   $("compat-most").addEventListener("click", () => show("gaps", "most", true));
+  $("compat-half").addEventListener("click", () => show("gaps", "half", true));
   for (const [id, entries] of [["compat-additions", data.audit.additions], ["compat-differences", data.audit.differences]]) {
     $(id).innerHTML = entries.map(entry => `<article class="panel"><h3>${esc(entry.name)}</h3><p>${esc(entry.note)}</p>` +
       `<p class="muted">${link(source(entry.evidence), "Implementation / documentation")}</p></article>`).join("");
@@ -271,4 +283,4 @@ function renderCompatibility(spec, data) {
   });
 }
 
-if (typeof module !== "undefined") module.exports = {MOST, compatibilityRows, everywhere, filterCompatibility, lacking, moduleCoverage, moduleName, moduleOf, most, renderCompatibility, shipsText};
+if (typeof module !== "undefined") module.exports = {HALF, MOST, compatibilityRows, everywhere, filterCompatibility, half, lacking, moduleCoverage, moduleName, moduleOf, most, renderCompatibility, shipping, shipsText};

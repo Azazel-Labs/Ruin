@@ -5,11 +5,12 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 88% of the 432 every major browser ships are supported, 87% of the 460 most of them ship, and 53% of all 774.
+Properties: 88% of the 432 every major browser ships are supported, 87% of the 460 most of them ship, 72% of the 552 at least half of them ship, and 53% of all 774.
 
-Each entry says whether every major browser ships it (**everywhere**) or most of them do (**most**: at least
-3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't), and whether it's planned or
-supported with a difference. Deliberately unsupported features are listed last, with why.
+Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
+3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
+the four, naming the two that do; almost always Chrome and Edge), and whether it's planned or supported with a
+difference. Deliberately unsupported features are listed last, with why.
 
 Vendor-prefixed spellings (`-webkit-`, `-moz-` and so on, 75 of them) are left out: Ruin isn't
 those engines, and the standard spelling of each is listed instead. The report still has them.
@@ -39,10 +40,10 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **UI:** `appearance`, `resize`
 - **Images:** `image-set()`, `image()`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
-- **Text:** `text-autospace`
 - **Media queries:** `scripting` (@media)
-- **Grid:** `grid`
+- **Text:** `text-autospace`
 - **Position:** `::backdrop`
+- **Grid:** `grid`
 - **Writing modes:** `unicode-bidi`
 - **Cascade:** `@scope`
 - **Contain:** `content-visibility`
@@ -53,17 +54,50 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Viewport:** `zoom`
 - **Will change:** `will-change`
 - **Masking:** `clip`, `rect()`
-- **Content:** `string()`
 - **Color hdr:** `dynamic-range-limit`
+- **Content:** `string()`
 - **Text decor:** `text-decoration-inset`
 - **Box:** `margin-trim`
 - **Ruby:** `ruby-overhang`
 
+## What half the browsers ship
+
+The gaps only 2 of the four major browsers ship, almost all of them Chromium's (Chrome and Edge): next after
+the ones above, as Chromium alone is most of the browsers in use.
+
+- **Fonts:** `font-width` (Firefox and Safari)
+- **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
+- **View transitions:** `view-transition-scope`
+- **Pseudo:** `::interest-button`
+- **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
+- **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
+- **Shadow:** `:host-context()`
+- **Values:** `if()`, `integrity()`, `type()`
+- **Inline:** `initial-letter`
+- **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
+- **Images:** `object-view-box`, `type()`
+- **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
+- **Text:** `text-spacing-trim`
+- **Position:** `overlay`
+- **Color hdr:** `dynamic-range-limit-mix()`
+- **Gaps:** `column-rule-break`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-visibility-items`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`
+- **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
+- **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
+- **Mixins:** `type()`, `@function`, `result` (@function)
+- **Display:** `reading-flow`, `reading-order`
+- **Multicol:** `column-height`, `column-wrap`
+- **Scroll snap:** `scroll-initial-target`
+- **Navigation:** `:navigation-source`
+- **Color adjust:** `color-adjust` (Firefox and Safari)
+- **Paint api:** `paint()`
+- **Size adjust:** `text-size-adjust`
+- **Dom overlays:** `:xr-overlay`
+
 ## By module
 
-Modules with the most gaps every browser ships come first, then most browsers.
+Modules with the most gaps every browser ships come first, then most browsers, then half.
 
-### Fonts (47, 17 everywhere, 7 most)
+### Fonts (47, 17 everywhere, 7 most, 1 half)
 
 - `font-optical-sizing`: property, **everywhere**
 - `font-palette`: property, **everywhere**
@@ -89,8 +123,8 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `font-variation-settings`: descriptor in @font-face, **most** (not Safari), planned
 - `font-width`: descriptor in @font-face, **most** (not Firefox), planned
 - `line-gap-override`: descriptor in @font-face, **most** (not Safari), planned
+- `font-width`: property, **half** (Firefox and Safari)
 - `font-synthesis-position`: property
-- `font-width`: property
 - `annotation()`: function, planned
 - `character-variant()`: function, planned
 - `ornaments()`: function, planned
@@ -113,7 +147,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `superscript-position-override`: descriptor in @font-face
 - `superscript-size-override`: descriptor in @font-face
 
-### Selectors (27, 10 everywhere, 5 most)
+### Selectors (27, 10 everywhere, 5 most, 4 half)
 
 - `:buffering`: selector, **everywhere**
 - `:modal`: selector, **everywhere**
@@ -130,10 +164,10 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `:future`: selector, **most** (not Firefox)
 - `:past`: selector, **most** (not Firefox)
 - `:picture-in-picture`: selector, **most** (in all four, not yet Baseline)
-- `:heading`: selector
-- `:heading()`: selector
-- `:interest-source`: selector
-- `:interest-target`: selector
+- `:heading`: selector, **half** (Firefox and Safari)
+- `:heading()`: selector, **half** (Firefox and Safari)
+- `:interest-source`: selector, **half** (Chrome and Edge)
+- `:interest-target`: selector, **half** (Chrome and Edge)
 - `:blank`: selector
 - `:current`: selector
 - `:current()`: selector
@@ -143,7 +177,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
 
-### View transitions (15, 10 everywhere, 0 most)
+### View transitions (15, 10 everywhere, 0 most, 1 half)
 
 - `view-transition-class`: property, **everywhere**
 - `view-transition-name`: property, **everywhere**
@@ -155,13 +189,13 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `:active-view-transition`: selector, **everywhere**
 - `:active-view-transition-type()`: selector, **everywhere**
 - `@view-transition`: at-rule, **everywhere**
-- `view-transition-scope`: property
+- `view-transition-scope`: property, **half** (Chrome and Edge)
 - `view-transition-group`: property
 - `::view-transition-group-children()`: selector
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
 
-### Pseudo (10, 5 everywhere, 3 most)
+### Pseudo (10, 5 everywhere, 3 most, 1 half)
 
 - `::details-content`: selector, **everywhere**
 - `::first-letter`: selector, **everywhere**
@@ -171,25 +205,25 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `::grammar-error`: selector, **most** (not Firefox)
 - `::selection`: selector, **most** (in all four, not yet Baseline)
 - `::spelling-error`: selector, **most** (not Firefox)
-- `::interest-button`: selector
+- `::interest-button`: selector, **half** (Chrome and Edge)
 - `::search-text`: selector
 
-### Sizing (12, 5 everywhere, 0 most)
+### Sizing (12, 5 everywhere, 0 most, 3 half)
 
 - `contain-intrinsic-block-size`: property, **everywhere**
 - `contain-intrinsic-height`: property, **everywhere**
 - `contain-intrinsic-inline-size`: property, **everywhere**
 - `contain-intrinsic-size`: property, **everywhere**
 - `contain-intrinsic-width`: property, **everywhere**
-- `frame-sizing`: property
-- `interpolate-size`: property
-- `calc-size()`: function
+- `frame-sizing`: property, **half** (Chrome and Edge)
+- `interpolate-size`: property, **half** (Chrome and Edge)
+- `calc-size()`: function, **half** (Chrome and Edge)
 - `max-size`: property
 - `min-intrinsic-sizing`: property
 - `min-size`: property
 - `size`: property
 
-### Shapes (8, 4 everywhere, 2 most)
+### Shapes (8, 4 everywhere, 2 most, 0 half)
 
 - `shape-image-threshold`: property, **everywhere**
 - `shape-margin`: property, **everywhere**
@@ -200,22 +234,22 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `shape-inside`: property
 - `shape-padding`: property
 
-### Overflow (29, 4 everywhere, 0 most)
+### Overflow (29, 4 everywhere, 0 most, 9 half)
 
 - `overflow-block`: property, **everywhere**
 - `overflow-inline`: property, **everywhere**
 - `scroll-behavior`: property, **everywhere**
 - `scrollbar-gutter`: property, **everywhere**
+- `scroll-axis-lock`: property, **half** (Chrome and Edge)
+- `scroll-marker-group`: property, **half** (Chrome and Edge)
+- `scroll-target-group`: property, **half** (Chrome and Edge)
+- `::scroll-button()`: selector, **half** (Chrome and Edge)
+- `::scroll-marker`: selector, **half** (Chrome and Edge)
+- `::scroll-marker-group`: selector, **half** (Chrome and Edge)
+- `:target-after`: selector, **half** (Chrome and Edge)
+- `:target-before`: selector, **half** (Chrome and Edge)
+- `:target-current`: selector, **half** (Chrome and Edge)
 - `overflow-clip-margin`: property
-- `scroll-axis-lock`: property
-- `scroll-marker-group`: property
-- `scroll-target-group`: property
-- `::scroll-button()`: selector
-- `::scroll-marker`: selector
-- `::scroll-marker-group`: selector
-- `:target-after`: selector
-- `:target-before`: selector
-- `:target-current`: selector
 - `block-ellipsis`: property
 - `continue`: property
 - `max-lines`: property
@@ -232,16 +266,16 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `fade()`: function
 - `::nth-fragment()`: selector
 
-### Shadow (6, 4 everywhere, 0 most)
+### Shadow (6, 4 everywhere, 0 most, 1 half)
 
 - `::part()`: selector, **everywhere**
 - `::slotted()`: selector, **everywhere**
 - `:host`: selector, **everywhere**
 - `:host()`: selector, **everywhere**
+- `:host-context()`: selector, **half** (Chrome and Edge)
 - `:has-slotted`: selector
-- `:host-context()`: selector
 
-### Filter effects (5, 4 everywhere, 0 most)
+### Filter effects (5, 4 everywhere, 0 most, 0 half)
 
 - `color-interpolation-filters`: property, **everywhere**
 - `flood-color`: property, **everywhere**
@@ -249,14 +283,14 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
 
-### Tables (4, 4 everywhere, 0 most)
+### Tables (4, 4 everywhere, 0 most, 0 half)
 
 - `border-collapse`: property, **everywhere**
 - `border-spacing`: property, **everywhere**
 - `caption-side`: property, **everywhere**
 - `empty-cells`: property, **everywhere**
 
-### Forms (24, 3 everywhere, 3 most)
+### Forms (24, 3 everywhere, 3 most, 0 half)
 
 - `field-sizing`: property, **everywhere**
 - `::file-selector-button`: selector, **everywhere**
@@ -283,7 +317,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `:low-value`: selector
 - `:optimal-value`: selector
 
-### CSS 2 (5, 3 everywhere, 2 most)
+### CSS 2 (5, 3 everywhere, 2 most, 0 half)
 
 - `:first`: selector, **everywhere**
 - `:first-letter`: selector, **everywhere**
@@ -291,7 +325,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `:left`: selector, **most** (not Firefox)
 - `:right`: selector, **most** (not Firefox)
 
-### Page (23, 3 everywhere, 1 most)
+### Page (23, 3 everywhere, 1 most, 0 half)
 
 - `page`: property, **everywhere**
 - `@page`: at-rule, **everywhere**
@@ -317,7 +351,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `marks`: descriptor in @page
 - `page-margin-safety`: descriptor in @page
 
-### SVG (5, 3 everywhere, 1 most)
+### SVG (5, 3 everywhere, 1 most, 0 half)
 
 - `color-interpolation`: property, **everywhere**
 - `shape-rendering`: property, **everywhere**
@@ -325,23 +359,23 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `d`: property, **most** (not Safari)
 - `path-length`: property
 
-### MathML (3, 3 everywhere, 0 most)
+### MathML (3, 3 everywhere, 0 most, 0 half)
 
 - `math-depth`: property, **everywhere**
 - `math-shift`: property, **everywhere**
 - `math-style`: property, **everywhere**
 
-### Values (18, 2 everywhere, 3 most)
+### Values (18, 2 everywhere, 3 most, 3 half)
 
 - `inherit()`: function, **everywhere**
 - `random()`: function, **everywhere**, planned
 - `cross-origin()`: function, **most** (not Firefox)
 - `ident()`: function, **most** (not Safari)
 - `referrer-policy()`: function, **most** (not Firefox)
-- `if()`: function
-- `integrity()`: function
+- `if()`: function, **half** (Chrome and Edge)
+- `integrity()`: function, **half** (Chrome and Edge)
+- `type()`: function, **half** (Chrome and Edge)
 - `random-item()`: function
-- `type()`: function
 - `calc-interpolate()`: function
 - `calc-mix()`: function
 - `color-interpolate()`: function
@@ -352,59 +386,76 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `transform-interpolate()`: function
 - `transform-mix()`: function
 
-### Inline (8, 2 everywhere, 1 most)
+### Inline (8, 2 everywhere, 1 most, 1 half)
 
 - `alignment-baseline`: property, **everywhere**
 - `baseline-shift`: property, **everywhere**
 - `baseline-source`: property, **most** (not Safari)
-- `initial-letter`: property
+- `initial-letter`: property, **half** (Chrome and Edge)
 - `initial-letter-align`: property
 - `initial-letter-wrap`: property
 - `inline-sizing`: property
 - `line-fit-edge`: property
 
-### Webvtt (4, 2 everywhere, 0 most)
+### Webvtt (4, 2 everywhere, 0 most, 0 half)
 
 - `::cue`: selector, **everywhere**
 - `::cue()`: selector, **everywhere**
 - `::cue-region`: selector
 - `::cue-region()`: selector
 
-### UI (10, 1 everywhere, 1 most)
+### UI (10, 1 everywhere, 1 most, 6 half)
 
 - `appearance`: property, **everywhere**
 - `resize`: property, **most** (in all four, not yet Baseline)
-- `caret-shape`: property
-- `interactivity`: property
-- `interest-delay`: property
-- `interest-delay-end`: property
-- `interest-delay-start`: property
-- `window-drag`: property
+- `caret-shape`: property, **half** (Chrome and Edge)
+- `interactivity`: property, **half** (Chrome and Edge)
+- `interest-delay`: property, **half** (Chrome and Edge)
+- `interest-delay-end`: property, **half** (Chrome and Edge)
+- `interest-delay-start`: property, **half** (Chrome and Edge)
+- `window-drag`: property, **half** (Chrome and Edge)
 - `caret`: property
 - `caret-animation`: property
 
-### Images (8, 1 everywhere, 1 most)
+### Images (8, 1 everywhere, 1 most, 2 half)
 
 - `image-set()`: function, **everywhere**
 - `image()`: function, **most** (not Safari)
-- `object-view-box`: property
+- `object-view-box`: property, **half** (Chrome and Edge)
+- `type()`: function, **half** (Chrome and Edge)
 - `cross-fade()`: function
 - `element()`: function
-- `type()`: function
 - `image-resolution`: property
 - `stripes()`: function
 
-### Counter styles (2, 1 everywhere, 1 most)
+### Counter styles (2, 1 everywhere, 1 most, 0 half)
 
 - `pad`: descriptor in @counter-style, **everywhere**, planned
 - `speak-as`: descriptor in @counter-style, **most** (not Safari)
 
-### Text (16, 1 everywhere, 0 most)
+### Media queries (14, 1 everywhere, 0 most, 3 half)
+
+- `scripting`: descriptor in @media, **everywhere**, differs
+- `horizontal-viewport-segments`: descriptor in @media, **half** (Chrome and Edge)
+- `prefers-reduced-transparency`: descriptor in @media, **half** (Chrome and Edge)
+- `vertical-viewport-segments`: descriptor in @media, **half** (Chrome and Edge)
+- `@custom-media`: at-rule
+- `inverted-colors`: descriptor in @media
+- `prefers-reduced-data`: descriptor in @media
+- `video-dynamic-range`: descriptor in @media
+- `environment-blending`: descriptor in @media
+- `nav-controls`: descriptor in @media
+- `prefers-bold-text`: descriptor in @media
+- `scan`: descriptor in @media
+- `ua-color-scheme`: descriptor in @media
+- `video-color-gamut`: descriptor in @media
+
+### Text (16, 1 everywhere, 0 most, 1 half)
 
 - `text-autospace`: property, **everywhere**
+- `text-spacing-trim`: property, **half** (Chrome and Edge)
 - `hanging-punctuation`: property
 - `hyphenate-limit-lines`: property
-- `text-spacing-trim`: property
 - `white-space-trim`: property
 - `wrap-inside`: property
 - `hyphenate-limit-last`: property
@@ -418,71 +469,54 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `wrap-after`: property
 - `wrap-before`: property
 
-### Media queries (14, 1 everywhere, 0 most)
+### Position (2, 1 everywhere, 0 most, 1 half)
 
-- `scripting`: descriptor in @media, **everywhere**, differs
-- `@custom-media`: at-rule
-- `horizontal-viewport-segments`: descriptor in @media
-- `inverted-colors`: descriptor in @media
-- `prefers-reduced-data`: descriptor in @media
-- `prefers-reduced-transparency`: descriptor in @media
-- `vertical-viewport-segments`: descriptor in @media
-- `video-dynamic-range`: descriptor in @media
-- `environment-blending`: descriptor in @media
-- `nav-controls`: descriptor in @media
-- `prefers-bold-text`: descriptor in @media
-- `scan`: descriptor in @media
-- `ua-color-scheme`: descriptor in @media
-- `video-color-gamut`: descriptor in @media
+- `::backdrop`: selector, **everywhere**
+- `overlay`: property, **half** (Chrome and Edge)
 
-### Grid (2, 1 everywhere, 0 most)
+### Grid (2, 1 everywhere, 0 most, 0 half)
 
 - `grid`: property, **everywhere**
 - `fit-tolerance`: property
 
-### Position (2, 1 everywhere, 0 most)
-
-- `::backdrop`: selector, **everywhere**
-- `overlay`: property
-
-### Writing modes (2, 1 everywhere, 0 most)
+### Writing modes (2, 1 everywhere, 0 most, 0 half)
 
 - `unicode-bidi`: property, **everywhere**
 - `glyph-orientation-vertical`: property
 
-### Cascade (1, 1 everywhere, 0 most)
+### Cascade (1, 1 everywhere, 0 most, 0 half)
 
 - `@scope`: at-rule, **everywhere**
 
-### Contain (1, 1 everywhere, 0 most)
+### Contain (1, 1 everywhere, 0 most, 0 half)
 
 - `content-visibility`: property, **everywhere**
 
-### Namespaces (1, 1 everywhere, 0 most)
+### Namespaces (1, 1 everywhere, 0 most, 0 half)
 
 - `@namespace`: at-rule, **everywhere**
 
-### Scroll anchoring (1, 1 everywhere, 0 most)
+### Scroll anchoring (1, 1 everywhere, 0 most, 0 half)
 
 - `overflow-anchor`: property, **everywhere**
 
-### Syntax (1, 1 everywhere, 0 most)
+### Syntax (1, 1 everywhere, 0 most, 0 half)
 
 - `@charset`: at-rule, **everywhere**
 
-### Transitions (1, 1 everywhere, 0 most)
+### Transitions (1, 1 everywhere, 0 most, 0 half)
 
 - `@starting-style`: at-rule, **everywhere**
 
-### Viewport (1, 1 everywhere, 0 most)
+### Viewport (1, 1 everywhere, 0 most, 0 half)
 
 - `zoom`: property, **everywhere**
 
-### Will change (1, 1 everywhere, 0 most)
+### Will change (1, 1 everywhere, 0 most, 0 half)
 
 - `will-change`: property, **everywhere**
 
-### Masking (9, 0 everywhere, 2 most)
+### Masking (9, 0 everywhere, 2 most, 0 half)
 
 - `clip`: property, **most** (in all four, not yet Baseline)
 - `rect()`: function, **most** (in all four, not yet Baseline)
@@ -494,7 +528,16 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `mask-border-width`: property
 - `mask-border-mode`: property
 
-### Content (10, 0 everywhere, 1 most)
+### Color hdr (6, 0 everywhere, 1 most, 1 half)
+
+- `dynamic-range-limit`: property, **most** (not Firefox)
+- `dynamic-range-limit-mix()`: function, **half** (Chrome and Edge)
+- `hdr-color()`: function
+- `ictcp()`: function
+- `jzazbz()`: function
+- `jzczhz()`: function
+
+### Content (10, 0 everywhere, 1 most, 0 half)
 
 - `string()`: function, **most** (not Safari)
 - `bookmark-label`: property
@@ -507,16 +550,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `target-counters()`: function
 - `target-text()`: function
 
-### Color hdr (6, 0 everywhere, 1 most)
-
-- `dynamic-range-limit`: property, **most** (not Firefox)
-- `dynamic-range-limit-mix()`: function
-- `hdr-color()`: function
-- `ictcp()`: function
-- `jzazbz()`: function
-- `jzczhz()`: function
-
-### Text decor (6, 0 everywhere, 1 most)
+### Text decor (6, 0 everywhere, 1 most, 0 half)
 
 - `text-decoration-inset`: property, **most** (not Safari)
 - `text-decoration-skip-spaces`: property
@@ -525,52 +559,97 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `text-decoration-skip-self`: property
 - `text-emphasis-skip`: property
 
-### Box (1, 0 everywhere, 1 most)
+### Box (1, 0 everywhere, 1 most, 0 half)
 
 - `margin-trim`: property, **most** (not Firefox)
 
-### Ruby (1, 0 everywhere, 1 most)
+### Ruby (1, 0 everywhere, 1 most, 0 half)
 
 - `ruby-overhang`: property, **most** (not Firefox)
 
-### Borders (61, 0 everywhere, 0 most)
+### Gaps (42, 0 everywhere, 0 most, 38 half)
 
-- `border-shape`: property
+- `column-rule-break`: property, **half** (Chrome and Edge)
+- `column-rule-inset`: property, **half** (Chrome and Edge)
+- `column-rule-inset-cap`: property, **half** (Chrome and Edge)
+- `column-rule-inset-cap-end`: property, **half** (Chrome and Edge)
+- `column-rule-inset-cap-start`: property, **half** (Chrome and Edge)
+- `column-rule-inset-end`: property, **half** (Chrome and Edge)
+- `column-rule-inset-junction`: property, **half** (Chrome and Edge)
+- `column-rule-inset-junction-end`: property, **half** (Chrome and Edge)
+- `column-rule-inset-junction-start`: property, **half** (Chrome and Edge)
+- `column-rule-inset-start`: property, **half** (Chrome and Edge)
+- `column-rule-visibility-items`: property, **half** (Chrome and Edge)
+- `row-rule`: property, **half** (Chrome and Edge)
+- `row-rule-break`: property, **half** (Chrome and Edge)
+- `row-rule-color`: property, **half** (Chrome and Edge)
+- `row-rule-inset`: property, **half** (Chrome and Edge)
+- `row-rule-inset-cap`: property, **half** (Chrome and Edge)
+- `row-rule-inset-cap-end`: property, **half** (Chrome and Edge)
+- `row-rule-inset-cap-start`: property, **half** (Chrome and Edge)
+- `row-rule-inset-end`: property, **half** (Chrome and Edge)
+- `row-rule-inset-junction`: property, **half** (Chrome and Edge)
+- `row-rule-inset-junction-end`: property, **half** (Chrome and Edge)
+- `row-rule-inset-junction-start`: property, **half** (Chrome and Edge)
+- `row-rule-inset-start`: property, **half** (Chrome and Edge)
+- `row-rule-style`: property, **half** (Chrome and Edge)
+- `row-rule-visibility-items`: property, **half** (Chrome and Edge)
+- `row-rule-width`: property, **half** (Chrome and Edge)
+- `rule`: property, **half** (Chrome and Edge)
+- `rule-break`: property, **half** (Chrome and Edge)
+- `rule-color`: property, **half** (Chrome and Edge)
+- `rule-inset`: property, **half** (Chrome and Edge)
+- `rule-inset-cap`: property, **half** (Chrome and Edge)
+- `rule-inset-end`: property, **half** (Chrome and Edge)
+- `rule-inset-junction`: property, **half** (Chrome and Edge)
+- `rule-inset-start`: property, **half** (Chrome and Edge)
+- `rule-overlap`: property, **half** (Chrome and Edge)
+- `rule-style`: property, **half** (Chrome and Edge)
+- `rule-visibility-items`: property, **half** (Chrome and Edge)
+- `rule-width`: property, **half** (Chrome and Edge)
+- `grid-column-gap`: property
+- `grid-gap`: property
+- `grid-row-gap`: property
+- `repeat()`: function
+
+### Borders (61, 0 everywhere, 0 most, 19 half)
+
+- `border-shape`: property, **half** (Chrome and Edge)
+- `corner-block-end-shape`: property, **half** (Chrome and Edge)
+- `corner-block-start-shape`: property, **half** (Chrome and Edge)
+- `corner-bottom-left-shape`: property, **half** (Chrome and Edge)
+- `corner-bottom-right-shape`: property, **half** (Chrome and Edge)
+- `corner-bottom-shape`: property, **half** (Chrome and Edge)
+- `corner-end-end-shape`: property, **half** (Chrome and Edge)
+- `corner-end-start-shape`: property, **half** (Chrome and Edge)
+- `corner-inline-end-shape`: property, **half** (Chrome and Edge)
+- `corner-inline-start-shape`: property, **half** (Chrome and Edge)
+- `corner-left-shape`: property, **half** (Chrome and Edge)
+- `corner-right-shape`: property, **half** (Chrome and Edge)
+- `corner-shape`: property, **half** (Chrome and Edge)
+- `corner-start-end-shape`: property, **half** (Chrome and Edge)
+- `corner-start-start-shape`: property, **half** (Chrome and Edge)
+- `corner-top-left-shape`: property, **half** (Chrome and Edge)
+- `corner-top-right-shape`: property, **half** (Chrome and Edge)
+- `corner-top-shape`: property, **half** (Chrome and Edge)
+- `superellipse()`: function, **half** (Chrome and Edge)
 - `corner`: property
 - `corner-block-end`: property
-- `corner-block-end-shape`: property
 - `corner-block-start`: property
-- `corner-block-start-shape`: property
 - `corner-bottom`: property
 - `corner-bottom-left`: property
-- `corner-bottom-left-shape`: property
 - `corner-bottom-right`: property
-- `corner-bottom-right-shape`: property
-- `corner-bottom-shape`: property
 - `corner-end-end`: property
-- `corner-end-end-shape`: property
 - `corner-end-start`: property
-- `corner-end-start-shape`: property
 - `corner-inline-end`: property
-- `corner-inline-end-shape`: property
 - `corner-inline-start`: property
-- `corner-inline-start-shape`: property
 - `corner-left`: property
-- `corner-left-shape`: property
 - `corner-right`: property
-- `corner-right-shape`: property
-- `corner-shape`: property
 - `corner-start-end`: property
-- `corner-start-end-shape`: property
 - `corner-start-start`: property
-- `corner-start-start-shape`: property
 - `corner-top`: property
 - `corner-top-left`: property
-- `corner-top-left-shape`: property
 - `corner-top-right`: property
-- `corner-top-right-shape`: property
-- `corner-top-shape`: property
-- `superellipse()`: function
 - `border-block-clip`: property
 - `border-block-end-clip`: property
 - `border-block-end-radius`: property
@@ -597,64 +676,19 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `box-shadow-position`: property
 - `box-shadow-spread`: property
 
-### Gaps (42, 0 everywhere, 0 most)
+### Animation triggers (26, 0 everywhere, 0 most, 11 half)
 
-- `column-rule-break`: property
-- `column-rule-inset`: property
-- `column-rule-inset-cap`: property
-- `column-rule-inset-cap-end`: property
-- `column-rule-inset-cap-start`: property
-- `column-rule-inset-end`: property
-- `column-rule-inset-junction`: property
-- `column-rule-inset-junction-end`: property
-- `column-rule-inset-junction-start`: property
-- `column-rule-inset-start`: property
-- `column-rule-visibility-items`: property
-- `row-rule`: property
-- `row-rule-break`: property
-- `row-rule-color`: property
-- `row-rule-inset`: property
-- `row-rule-inset-cap`: property
-- `row-rule-inset-cap-end`: property
-- `row-rule-inset-cap-start`: property
-- `row-rule-inset-end`: property
-- `row-rule-inset-junction`: property
-- `row-rule-inset-junction-end`: property
-- `row-rule-inset-junction-start`: property
-- `row-rule-inset-start`: property
-- `row-rule-style`: property
-- `row-rule-visibility-items`: property
-- `row-rule-width`: property
-- `rule`: property
-- `rule-break`: property
-- `rule-color`: property
-- `rule-inset`: property
-- `rule-inset-cap`: property
-- `rule-inset-end`: property
-- `rule-inset-junction`: property
-- `rule-inset-start`: property
-- `rule-overlap`: property
-- `rule-style`: property
-- `rule-visibility-items`: property
-- `rule-width`: property
-- `grid-column-gap`: property
-- `grid-gap`: property
-- `grid-row-gap`: property
-- `repeat()`: function
-
-### Animation triggers (26, 0 everywhere, 0 most)
-
-- `animation-trigger`: property, planned
-- `timeline-trigger`: property
-- `timeline-trigger-activation-range`: property
-- `timeline-trigger-activation-range-end`: property
-- `timeline-trigger-activation-range-start`: property
-- `timeline-trigger-active-range`: property
-- `timeline-trigger-active-range-end`: property
-- `timeline-trigger-active-range-start`: property
-- `timeline-trigger-name`: property
-- `timeline-trigger-source`: property
-- `trigger-scope`: property
+- `animation-trigger`: property, **half** (Chrome and Edge), planned
+- `timeline-trigger`: property, **half** (Chrome and Edge)
+- `timeline-trigger-activation-range`: property, **half** (Chrome and Edge)
+- `timeline-trigger-activation-range-end`: property, **half** (Chrome and Edge)
+- `timeline-trigger-activation-range-start`: property, **half** (Chrome and Edge)
+- `timeline-trigger-active-range`: property, **half** (Chrome and Edge)
+- `timeline-trigger-active-range-end`: property, **half** (Chrome and Edge)
+- `timeline-trigger-active-range-start`: property, **half** (Chrome and Edge)
+- `timeline-trigger-name`: property, **half** (Chrome and Edge)
+- `timeline-trigger-source`: property, **half** (Chrome and Edge)
+- `trigger-scope`: property, **half** (Chrome and Edge)
 - `event-trigger`: property
 - `event-trigger-name`: property
 - `event-trigger-source`: property
@@ -671,7 +705,62 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `pointerleave()`: function
 - `pointerup()`: function
 
-### Spatial (22, 0 everywhere, 0 most)
+### Mixins (7, 0 everywhere, 0 most, 3 half)
+
+- `type()`: function, **half** (Chrome and Edge)
+- `@function`: at-rule, **half** (Chrome and Edge)
+- `result`: descriptor in @function, **half** (Chrome and Edge)
+- `@apply`: at-rule
+- `@contents`: at-rule
+- `@mixin`: at-rule
+- `@private`: at-rule
+
+### Display (3, 0 everywhere, 0 most, 2 half)
+
+- `reading-flow`: property, **half** (Chrome and Edge)
+- `reading-order`: property, **half** (Chrome and Edge)
+- `display-visibility`: property
+
+### Multicol (3, 0 everywhere, 0 most, 2 half)
+
+- `column-height`: property, **half** (Chrome and Edge)
+- `column-wrap`: property, **half** (Chrome and Edge)
+- `::column`: selector
+
+### Scroll snap (6, 0 everywhere, 0 most, 1 half)
+
+- `scroll-initial-target`: property, **half** (Chrome and Edge)
+- `:snapped`: selector
+- `:snapped-block`: selector
+- `:snapped-inline`: selector
+- `:snapped-x`: selector
+- `:snapped-y`: selector
+
+### Navigation (5, 0 everywhere, 0 most, 1 half)
+
+- `:navigation-source`: selector, **half** (Chrome and Edge)
+- `url-pattern()`: function
+- `:link-to()`: selector
+- `@location`: at-rule
+- `@navigation`: at-rule
+
+### Color adjust (1, 0 everywhere, 0 most, 1 half)
+
+- `color-adjust`: property, **half** (Firefox and Safari)
+
+### Paint api (1, 0 everywhere, 0 most, 1 half)
+
+- `paint()`: function, **half** (Chrome and Edge)
+
+### Size adjust (1, 0 everywhere, 0 most, 1 half)
+
+- `text-size-adjust`: property, **half** (Chrome and Edge)
+
+### Dom overlays (1, 0 everywhere, 0 most, 1 half)
+
+- `:xr-overlay`: selector, **half** (Chrome and Edge)
+
+### Spatial (22, 0 everywhere, 0 most, 0 half)
 
 - `environment`: property
 - `environment-intensity`: property
@@ -696,7 +785,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `front-limit`: descriptor in @media
 - `src`: descriptor in @environment-map
 
-### Speech (19, 0 everywhere, 0 most)
+### Speech (19, 0 everywhere, 0 most, 0 half)
 
 - `speak`: property
 - `speak-as`: property
@@ -718,7 +807,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `voice-stress`: property
 - `voice-volume`: property
 
-### Fill and stroke (17, 0 everywhere, 0 most)
+### Fill and stroke (17, 0 everywhere, 0 most, 0 half)
 
 - `stroke-color`: property
 - `fill-break`: property
@@ -738,7 +827,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `stroke-repeat`: property
 - `stroke-size`: property
 
-### Conditional (15, 0 everywhere, 0 most)
+### Conditional (15, 0 everywhere, 0 most, 0 half)
 
 - `media()`: function
 - `supports()`: function
@@ -756,7 +845,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `stuck`: descriptor in @container
 - `width`: descriptor in @container
 
-### Gcpm (9, 0 everywhere, 0 most)
+### Gcpm (9, 0 everywhere, 0 most, 0 half)
 
 - `copy-into`: property
 - `footnote-display`: property
@@ -768,7 +857,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `:nth()`: selector
 - `:start-of-page`: selector
 
-### Backgrounds (7, 0 everywhere, 0 most)
+### Backgrounds (7, 0 everywhere, 0 most, 0 half)
 
 - `background-position-block`: property, planned
 - `background-position-inline`: property, planned
@@ -778,7 +867,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `background-repeat-y`: property, planned
 - `background-tbd`: property, planned
 
-### Color (7, 0 everywhere, 0 most)
+### Color (7, 0 everywhere, 0 most, 0 half)
 
 - `color-layers()`: function
 - `device-cmyk()`: function
@@ -788,17 +877,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `rendering-intent`: descriptor in @color-profile
 - `src`: descriptor in @color-profile
 
-### Mixins (7, 0 everywhere, 0 most)
-
-- `type()`: function
-- `@apply`: at-rule
-- `@contents`: at-rule
-- `@function`: at-rule
-- `@mixin`: at-rule
-- `@private`: at-rule
-- `result`: descriptor in @function
-
-### Rhythm (6, 0 everywhere, 0 most)
+### Rhythm (6, 0 everywhere, 0 most, 0 half)
 
 - `block-step`: property
 - `block-step-align`: property
@@ -807,24 +886,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `block-step-size`: property
 - `line-height-step`: property
 
-### Scroll snap (6, 0 everywhere, 0 most)
-
-- `scroll-initial-target`: property
-- `:snapped`: selector
-- `:snapped-block`: selector
-- `:snapped-inline`: selector
-- `:snapped-x`: selector
-- `:snapped-y`: selector
-
-### Navigation (5, 0 everywhere, 0 most)
-
-- `:navigation-source`: selector
-- `url-pattern()`: function
-- `:link-to()`: selector
-- `@location`: at-rule
-- `@navigation`: at-rule
-
-### Page floats (5, 0 everywhere, 0 most)
+### Page floats (5, 0 everywhere, 0 most, 0 half)
 
 - `float-defer`: property
 - `float-offset`: property
@@ -832,7 +894,7 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `snap-block()`: function
 - `snap-inline()`: function
 
-### Pointer animations (5, 0 everywhere, 0 most)
+### Pointer animations (5, 0 everywhere, 0 most, 0 half)
 
 - `animation-range-center`: property, planned
 - `pointer-timeline`: property
@@ -840,109 +902,81 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `pointer-timeline-name`: property
 - `pointer()`: function
 
-### Display (3, 0 everywhere, 0 most)
-
-- `reading-flow`: property
-- `reading-order`: property
-- `display-visibility`: property
-
-### Line grid (3, 0 everywhere, 0 most)
+### Line grid (3, 0 everywhere, 0 most, 0 half)
 
 - `box-snap`: property
 - `line-grid`: property
 - `line-snap`: property
 
-### Multicol (3, 0 everywhere, 0 most)
-
-- `column-height`: property
-- `column-wrap`: property
-- `::column`: selector
-
-### Overscroll (3, 0 everywhere, 0 most)
+### Overscroll (3, 0 everywhere, 0 most, 0 half)
 
 - `overscroll-container-type`: property
 - `:overscroll-closed`: selector
 - `:overscroll-open`: selector
 
-### Regions (3, 0 everywhere, 0 most)
+### Regions (3, 0 everywhere, 0 most, 0 half)
 
 - `flow-from`: property
 - `flow-into`: property
 - `region-fragment`: property
 
-### Spatial nav (3, 0 everywhere, 0 most)
+### Spatial nav (3, 0 everywhere, 0 most, 0 half)
 
 - `spatial-navigation-action`: property
 - `spatial-navigation-contain`: property
 - `spatial-navigation-function`: property
 
-### Other (3, 0 everywhere, 0 most)
+### Other (3, 0 everywhere, 0 most, 0 half)
 
 - `stroke-alignment`: property
 - `stroke-dashadjust`: property
 - `stroke-dashcorner`: property
 
-### Animations (2, 0 everywhere, 0 most)
+### Animations (2, 0 everywhere, 0 most, 0 half)
 
 - `animation-delay-end`: property, planned
 - `animation-delay-start`: property, planned
 
-### Exclusions (2, 0 everywhere, 0 most)
+### Exclusions (2, 0 everywhere, 0 most, 0 half)
 
 - `wrap-flow`: property
 - `wrap-through`: property
 
-### Image animation (2, 0 everywhere, 0 most)
+### Image animation (2, 0 everywhere, 0 most, 0 half)
 
 - `image-animation`: property
 - `:animated-image`: selector
 
-### Link params (2, 0 everywhere, 0 most)
+### Link params (2, 0 everywhere, 0 most, 0 half)
 
 - `link-parameters`: property
 - `param()`: function
 
-### Round display (2, 0 everywhere, 0 most)
+### Round display (2, 0 everywhere, 0 most, 0 half)
 
 - `border-boundary`: property
 - `shape`: descriptor in @media
 
-### Window management (2, 0 everywhere, 0 most)
+### Window management (2, 0 everywhere, 0 most, 0 half)
 
 - `display-state`: descriptor in @media
 - `resizable`: descriptor in @media
 
-### Anchor position (1, 0 everywhere, 0 most)
+### Anchor position (1, 0 everywhere, 0 most, 0 half)
 
 - `fallback`: descriptor in @container
 
-### Break (1, 0 everywhere, 0 most)
+### Break (1, 0 everywhere, 0 most, 0 half)
 
 - `margin-break`: property
 
-### Color adjust (1, 0 everywhere, 0 most)
-
-- `color-adjust`: property
-
-### Extensions (1, 0 everywhere, 0 most)
+### Extensions (1, 0 everywhere, 0 most, 0 half)
 
 - `@custom-selector`: at-rule
 
-### Lists (1, 0 everywhere, 0 most)
+### Lists (1, 0 everywhere, 0 most, 0 half)
 
 - `marker-side`: property
-
-### Paint api (1, 0 everywhere, 0 most)
-
-- `paint()`: function
-
-### Size adjust (1, 0 everywhere, 0 most)
-
-- `text-size-adjust`: property
-
-### Dom overlays (1, 0 everywhere, 0 most)
-
-- `:xr-overlay`: selector
 
 ## Known differences to close
 

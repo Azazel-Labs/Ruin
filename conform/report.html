@@ -122,7 +122,7 @@ a { color: var(--cyan); }
     <p class="muted" style="max-width:72ch">How much of CSS Ruin supports, by the status of every feature in the specifications, module by module. Pick a module to list its features. Vendor-prefixed spellings (<code>-webkit-</code>, <code>-moz-</code>) aren't counted.</p>
     <div class="filters">
       <select id="cov-kind" aria-label="Feature category for coverage"><option value="property" selected>Properties</option><option value="function">Functions</option><option value="selector">Selectors</option><option value="at-rule">At-rules</option><option value="descriptor">Descriptors</option></select>
-      <select id="cov-ships" aria-label="Which features to count"><option value="everywhere" selected>What every major browser ships</option><option value="most">What most major browsers ship (3 of 4)</option><option value="">Everything</option></select>
+      <select id="cov-ships" aria-label="Which features to count"><option value="everywhere" selected>What every major browser ships</option><option value="most">What most major browsers ship (3 of 4)</option><option value="half">What at least half ship (2 of 4)</option><option value="">Everything</option></select>
     </div>
     <div class="panel" style="display:grid;gap:12px">
       <div class="headline"><div class="big" id="cov-pct">–</div><div><div id="cov-summary" class="num"></div><div class="legend" id="cov-legend"></div></div></div>
@@ -156,10 +156,11 @@ a { color: var(--cyan); }
       <input id="compat-query" type="search" placeholder="Search names, values, modules or gaps" aria-label="Search CSS compatibility">
       <select id="compat-kind" aria-label="Feature category"><option value="">All categories</option></select>
       <select id="compat-status" aria-label="Compatibility status"><option value="">Every status</option><option value="gaps">Missing, planned, excluded or different</option></select>
-      <select id="compat-ships" aria-label="Browser availability"><option value="">Any browser availability</option><option value="everywhere">In every major browser</option><option value="most">In most major browsers (3 of 4)</option><option value="high">Widely available (30+ months)</option><option value="low">Newly available</option><option value="limited">Not in every major browser</option><option value="unknown">No browser data</option></select>
+      <select id="compat-ships" aria-label="Browser availability"><option value="">Any browser availability</option><option value="everywhere">In every major browser</option><option value="most">In most major browsers (3 of 4)</option><option value="half">In at least half of them (2 of 4)</option><option value="high">Widely available (30+ months)</option><option value="low">Newly available</option><option value="limited">Not in every major browser</option><option value="unknown">No browser data</option></select>
       <label><input type="checkbox" id="compat-unprefixed"> Leave out vendor prefixes</label>
       <button class="more" id="compat-modern">Gaps browsers all ship</button>
       <button class="more" id="compat-most">Gaps most browsers ship</button>
+      <button class="more" id="compat-half">Gaps half the browsers ship</button>
       <button class="more" id="compat-reset">Show everything</button>
     </div>
     <p id="compat-count" class="muted" role="status"></p>
