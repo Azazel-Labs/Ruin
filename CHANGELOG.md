@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.189.0
+
+**On-screen keyboard layouts.** `Document::set_keyboard_layout(user, layout)` picks how each player's on-screen
+keyboard lays out its letters, and `ruin-keyboard` carries the layout's name as `data-layout`. The regional
+layouts are QWERTY (the default), AZERTY, QWERTZ, Spanish, Nordic, Danish, Norwegian, Dvorak, Colemak, Russian and
+Greek. Two grids are made for a pad, which types one key at a time: `abc`, a to z then 0 to 9 in rows of six as TV
+apps lay them out, and `dpad`, which keeps the letters that follow one another in English beside one another and
+starts on `e`, at about 3.2 presses a character against 4.3 for `abc` and 4.9 for QWERTY. Shift capitalizes every
+alphabet. `ruin view` and `ruin record` take `--keyboard-layout NAME`.
+
+- Each keyboard stays inside the view that clips its field, so split-screen players' keyboards open in their own
+  quarter of the screen, above the field when there's no room below.
+- `ruin record` scripts drive several players at once: `player N` starts a player's own steps, `pad south` presses
+  a pad button, and `spell "iron"` walks the player's keyboard with the d-pad and presses each key.
+- New example and README clip: four split-screen players search their stashes at once, each with their own pad
+  and keyboard (`examples/splitscreen.html`).
+
 ## 0.188.0
 
 Block layout matches Chrome on every block case of the conformance suite: 1156 of 1156, up from 1120. 58 more
