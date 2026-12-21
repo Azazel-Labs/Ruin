@@ -173,6 +173,77 @@ fn interior_pixels_are_covered_whole() {
     assert!(found > 1_000_000, "only {found} interior pixels");
 }
 
+/// Random polygons and circles cut exactly ([`cpu::exact_coverage`]), alone and combined, moved by whole pixels,
+/// quarters and anything and scaled: what [`cpu::exact_interior`] finds they cover whole they cover whole.
+#[test]
+fn exact_clip_interiors_are_covered_whole() {
+    use crate::paint::ClipOp;
+    use crate::paint::vector::FillRule;
+    let mut rng = Rng(0x0bad_cafe);
+    let reg = Region {
+        x0: 0,
+        y0: 0,
+        x1: 100,
+        y1: 100,
+    };
+    let mut found = 0;
+    for _ in 0..1500 {
+        let xf = match rng.below(4) {
+            0 => cpu::Xf::IDENTITY,
+            1 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0), rng.coord(20.0)]),
+            2 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0, rng.coord(20.0) - 10.0]),
+            _ => cpu::Xf::new([1.5, 0.0, 0.0, 1.5, rng.coord(20.0), 0.0]),
+        };
+        let mut parts = Vec::new();
+        for k in 0..1 + rng.below(3) {
+            let geom = match rng.below(3) {
+                0 => cpu::ExactGeom::Ellipse {
+                    center: [rng.coord(100.0), rng.coord(100.0)],
+                    radii: [rng.coord(60.0); 2],
+                    to_shape: None,
+                },
+                _ => {
+                    let mut points = [[0.0; 2]; cpu::MAX_EXACT_EDGES];
+                    let len = 3 + rng.below(10) as usize;
+                    let (cx, cy, r) = (rng.coord(100.0), rng.coord(100.0), 10.0 + rng.coord(60.0));
+                    for (i, p) in points[..len].iter_mut().enumerate() {
+                        let (t, d) = (
+                            i as f32 / len as f32 * std::f32::consts::TAU,
+                            r * (0.5 + rng.coord(0.5)),
+                        );
+                        *p = [cx + d * t.cos(), cy + d * t.sin()];
+                    }
+                    cpu::ExactGeom::Polygon { points, len }
+                }
+            };
+            let part = cpu::ExactPart {
+                geom,
+                rule: [FillRule::NonZero, FillRule::EvenOdd][rng.below(2) as usize],
+                op: match k {
+                    0 => ClipOp::Union,
+                    _ => {
+                        [ClipOp::Union, ClipOp::Subtract, ClipOp::Intersect, ClipOp::Difference][rng.below(4) as usize]
+                    }
+                },
+                inverted: rng.below(5) == 0,
+                alpha: [1.0, 1.0, 1.0, 0.5][rng.below(4) as usize],
+                whole: false,
+                edges: 0,
+            };
+            parts.push(part.placed(&xf));
+        }
+        for y in reg.y0..reg.y1 {
+            let (a, b) = cpu::exact_interior(&parts, &xf, y, reg);
+            for x in a..b {
+                found += 1;
+                let cov = cpu::exact_coverage(&parts, &xf, x, y);
+                assert_eq!(cov, 1.0, "{parts:?} through {xf:?}, at ({x}, {y})");
+            }
+        }
+    }
+    assert!(found > 1_000_000, "only {found} interior pixels");
+}
+
 /// A row's coverage worked out at once ([`cpu::coverage_row`]) is each pixel's ([`cpu::coverage`]), bit for bit:
 /// plain and rounded boxes, of any corners, big and small, flat and empty, moved by any amount, far out and past
 /// the page, and with NaN and infinite sizes and corners.

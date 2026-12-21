@@ -227,6 +227,7 @@ impl Raster {
             let (ca, cb) = match (clip.whole, &clip.shape) {
                 (Whole::Rect(w), _) if w.y0 <= y && y < w.y1 => (w.x0, w.x1),
                 (Whole::Rows, ClipShape::Rect(shape)) => interior(shape, &clip.xf, y, reg),
+                (_, ClipShape::Exact(parts)) => exact_interior(parts, &clip.xf, y, reg),
                 _ => return (0, 0),
             };
             (a, b) = (a.max(ca), b.min(cb));

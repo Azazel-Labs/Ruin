@@ -529,3 +529,119 @@ pub fn mean_clamped(u0: f32, u1: f32) -> f32 {
     let t1 = ((1.0 - lo) / span).clamp(0.0, 1.0);
     (t1 - t0) * 0.5 * (lo.max(0.0) + hi.min(1.0)) + (1.0 - t1)
 }
+
+/// The widest run of pixels `a..b` of row `y`, within `reg`, that `parts` cover exactly whole, as
+/// [`exact_coverage`] finds each: of polygons (and parts with no area) by where no edge crosses the row's pixels,
+/// or of a lone circle through a transform that only moves. None (`a >= b`) of any other clip, or where it finds
+/// none.
+pub(crate) fn exact_interior(parts: &[ExactPart], xf: &Xf, y: usize, reg: Region) -> (usize, usize) {
+    const NONE: (usize, usize) = (0, 0);
+    // Pixel corners as `f32`s exactly, and far from where `edge_area`'s arithmetic loses whole pixels.
+    if reg.x0 >= reg.x1 || reg.x1 as f32 > span::EXACT_LIMIT || y as f32 >= span::EXACT_LIMIT {
+        return NONE;
+    }
+    match parts {
+        [
+            ExactPart {
+                geom:
+                    ExactGeom::Ellipse {
+                        center,
+                        radii,
+                        to_shape: None,
+                    },
+                ..
+            },
+        ] if radii[0] == radii[1] && xf.moves_only() => circle_interior(parts, xf, (*center, radii[0]), y, reg),
+        _ => polygons_interior(parts, xf, y, reg).unwrap_or(NONE),
+    }
+}
+
+/// [`exact_interior`] of polygons: the columns no edge reaches into in row `y`, where each edge adds the same to
+/// every pixel's sum ([`edge_area`]: all of it, the edge being left of the pixel, or none), so every pixel of a
+/// run of them is covered alike; the widest run that's covered whole.
+fn polygons_interior(parts: &[ExactPart], xf: &Xf, y: usize, reg: Region) -> Option<(usize, usize)> {
+    let (py, py1) = (y as f32, y as f32 + 1.0);
+    let mut reached: smallvec::SmallVec<[(usize, usize); 32]> = smallvec::SmallVec::new();
+    for p in parts {
+        let points = match &p.geom {
+            ExactGeom::Empty => continue,
+            ExactGeom::Polygon { points, len } if !p.whole => &points[..*len],
+            _ => return None,
+        };
+        let Some(&last) = points.last() else { continue };
+        let mut prev = last;
+        for &q in points {
+            let (a, b) = if prev[1] < q[1] { (prev, q) } else { (q, prev) };
+            prev = q;
+            // As `edge_area` finds where the edge crosses the row.
+            let (y0, y1) = (a[1].max(py), b[1].min(py1));
+            if a[1] == b[1] || y1 <= y0 {
+                continue;
+            }
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let x0 = a[0] + (y0 - a[1]) / dy * dx;
+            let x1 = a[0] + (y1 - a[1]) / dy * dx;
+            let (lo, hi) = (x0.min(x1), x0.max(x1));
+            if !(lo.is_finite() && hi.is_finite()) {
+                return None;
+            }
+            // A pixel at least two left of it and one right of it takes none of it or all, with room to spare
+            // for `px + 1 - x`'s rounding.
+            let from = (lo.floor() - 2.0).max(0.0) as usize;
+            let to = (hi.ceil() + 2.0).clamp(0.0, span::EXACT_LIMIT) as usize;
+            reached.push((from.max(reg.x0), to.min(reg.x1)));
+        }
+    }
+    reached.sort_unstable();
+    let mut best = (0, 0);
+    let mut at = reg.x0;
+    let gap = |a: usize, b: usize, best: &mut (usize, usize)| {
+        if b > a && b - a > best.1 - best.0 && exact_coverage(parts, xf, a, y) == 1.0 {
+            *best = (a, b);
+        }
+    };
+    for &(a, b) in &reached {
+        gap(at, a.min(reg.x1), &mut best);
+        at = at.max(b);
+    }
+    gap(at, reg.x1, &mut best);
+    Some(best)
+}
+
+/// [`exact_interior`] of a lone circle at `center` of `radius`, moved only: the pixels whose centers are more
+/// than a pixel and a half inside it, which [`shape_coverage`] finds over a pixel inside its edge (from its
+/// center, the distance to its edge), so covered whole; the run's ends found so as well.
+fn circle_interior(
+    parts: &[ExactPart],
+    xf: &Xf,
+    (center, radius): (vector::Point, f32),
+    y: usize,
+    reg: Region,
+) -> (usize, usize) {
+    let [_, _, _, _, ex, ey] = xf.fwd;
+    let dy = y as f32 - ey + 0.5 - center[1];
+    let room = radius - 1.5;
+    let span = room * room - dy * dy;
+    if !(room > 0.0 && span > 0.0) {
+        return (0, 0);
+    }
+    let half = span.sqrt();
+    // Pixel x's center is at x - ex + 0.5 locally.
+    let first = (center[0] - half + ex - 0.5).ceil();
+    let last = (center[0] + half + ex - 0.5).floor();
+    if !(first.is_finite() && last.is_finite()) || last < first {
+        return (0, 0);
+    }
+    let a = (first.max(0.0) as usize).max(reg.x0);
+    let b = ((last + 1.0).clamp(0.0, span::EXACT_LIMIT) as usize).min(reg.x1);
+    // Along a row the distance to a circle's edge is greatest at the ends: whole there, whole between.
+    let whole = |x: usize| {
+        let l = [x as f32 - ex + 0.5, y as f32 - ey + 0.5];
+        ellipse_edge(center, [radius; 2], l).0 <= -1.0 && exact_coverage(parts, xf, x, y) == 1.0
+    };
+    if a < b && whole(a) && whole(b - 1) {
+        (a, b)
+    } else {
+        (0, 0)
+    }
+}
