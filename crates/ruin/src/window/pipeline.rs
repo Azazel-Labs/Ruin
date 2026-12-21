@@ -27,6 +27,12 @@ pub(crate) enum HostEvent {
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
     #[cfg(feature = "inspector")]
     InspectorWindow(Option<u64>),
+    /// What a screen reader told the window, for the page's thread.
+    #[cfg(feature = "access")]
+    Access(crate::window::access::AccessEvent),
+    /// An accessibility tree update the page's thread made, for the window's adapter.
+    #[cfg(feature = "access")]
+    AccessUpdate(Box<accesskit::TreeUpdate>),
 }
 
 /// What the page's thread hears: the window's input, a frame delta the render thread is done with, that the
@@ -37,6 +43,8 @@ pub(crate) enum ToPage {
     Close,
     #[cfg(feature = "inspector")]
     Inspector(crate::window::inspector::InspectorEvent),
+    #[cfg(feature = "access")]
+    Access(crate::window::access::AccessEvent),
 }
 
 /// A frame for the render thread: the change to its mirror, where to draw it, and whether the page was read
@@ -78,6 +86,9 @@ pub(crate) struct Piped {
     pub(crate) surfaces: Option<crate::window::inspector::window::SurfaceMaker>,
     #[cfg(feature = "inspector")]
     pub(crate) name: String,
+    /// The window's AccessKit adapter, which stays on the window's thread.
+    #[cfg(feature = "access")]
+    pub(crate) access: Option<crate::window::access::Adapter>,
 }
 
 impl Piped {
@@ -96,6 +107,8 @@ impl Piped {
             surfaces: None,
             #[cfg(feature = "inspector")]
             name: String::new(),
+            #[cfg(feature = "access")]
+            access: None,
         }
     }
 
@@ -148,6 +161,8 @@ impl Piped {
         self.threads.push(render);
         let close = CloseOnDrop(self.proxy.clone());
         let wishes = self.proxy.clone();
+        #[cfg(feature = "access")]
+        let access = self.proxy.clone();
         let page = std::thread::Builder::new()
             .name("ruin page".into())
             .spawn(move || {
@@ -156,6 +171,8 @@ impl Piped {
                 page.watched = watched;
                 page.make = make;
                 page.window = Some(window);
+                #[cfg(feature = "access")]
+                page.access.send_to(access);
                 page.input(opened);
                 // The inspector's own window opens and closes on the window's thread.
                 let wish = move |_wish: Option<u64>| {
@@ -196,7 +213,17 @@ impl ApplicationHandler<HostEvent> for Piped {
     }
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let Some(page) = self.page.take() else { return };
-        let started = Gfx::open(event_loop, &page.path, &page.options).and_then(|gfx| self.start(page, gfx));
+        let started = Gfx::open(event_loop, &page.path, &page.options).and_then(|gfx| {
+            #[cfg(feature = "access")]
+            {
+                self.access = Some(crate::window::access::Adapter::open(
+                    event_loop,
+                    &gfx.window,
+                    &self.proxy,
+                ));
+            }
+            self.start(page, gfx)
+        });
         if let Err(e) = started {
             self.error = Some(e);
             event_loop.exit();
@@ -231,6 +258,18 @@ impl ApplicationHandler<HostEvent> for Piped {
                     _ = inbox.send(ToPage::Inspector(told));
                 }
             }
+            #[cfg(feature = "access")]
+            HostEvent::Access(event) => {
+                if let Some(inbox) = &self.inbox {
+                    _ = inbox.send(ToPage::Access(event));
+                }
+            }
+            #[cfg(feature = "access")]
+            HostEvent::AccessUpdate(update) => {
+                if let Some(access) = &mut self.access {
+                    access.update(*update);
+                }
+            }
         }
     }
 
@@ -248,6 +287,10 @@ impl ApplicationHandler<HostEvent> for Piped {
             return;
         }
         let _ = id;
+        #[cfg(feature = "access")]
+        if let Some(access) = &mut self.access {
+            access.event(window, &event);
+        }
         if matches!(event, WindowEvent::CloseRequested) {
             event_loop.exit();
         } else if let Some(input) = Input::of(&event, window)
@@ -304,6 +347,8 @@ pub(crate) fn page_thread(
                 ToPage::Close => return,
                 #[cfg(feature = "inspector")]
                 ToPage::Inspector(event) => page.inspector_event(event),
+                #[cfg(feature = "access")]
+                ToPage::Access(event) => page.access_event(event),
             }
             message = inbox.try_recv().ok();
         }

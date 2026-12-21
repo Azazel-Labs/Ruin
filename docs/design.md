@@ -2349,6 +2349,25 @@ with differences inside the pairs' spread reported as within noise. Every kind i
 instance, and the commands that draw without instances of the paint pipeline (registered effects' shapes,
 canvases, backdrops), so the kinds account for the frame.
 
+## Accessibility
+
+The accessibility tree is built from the document and its last frame, not kept beside them: `access_tree` walks
+the elements once, and an element with no role of its own (a `div`, a `span`) gives its children to its parent, so
+the tree holds what a screen reader reads. Roles come from the tag, or a `role` attribute naming one of ARIA's;
+names follow ARIA's name computation. Bounds are the boxes' border boxes in page pixels, and a host scales and
+scrolls the whole tree with one transform on the root, so scrolling doesn't change a node. `AccessTree::changes`
+compares two trees by node, which is what an adapter sends.
+
+The `access` feature adds AccessKit, which speaks to each platform's screen reader. The window opens its adapter
+before it shows itself, as AccessKit asks, and sends a new tree only when a frame changed something or the
+screen reader acted; in the pipelined mode the page thread builds the update and the window thread hands it over.
+A screen reader's requests come back as `AccessAction`s and run as the user's own input at the next frame. Ids
+are the documents' node ids, so a node keeps its id while it lives.
+
+What it leaves out: live regions are in the tree (`aria-live`) but not announced on their own, `aria-owns` doesn't
+re-parent, and text runs are whole nodes, with no character bounds for a screen reader's caret. The web renderer
+and the C API don't expose the tree yet.
+
 ## Agent tooling
 
 - `ruin render page.html --size 800x600 -o page.png`: a deterministic PNG from the CPU reference renderer, and
@@ -2457,8 +2476,9 @@ Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, counter-style padding and image symbols, grapheme-aware editing, accessibility
-screen-reader integration, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
+splices, counter-style padding and image symbols, grapheme-aware editing, live-region announcements and
+`aria-owns` in the accessibility tree, screen readers on the web renderer and in the C API, and mobile/console
+hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
 ### Native list work under validation

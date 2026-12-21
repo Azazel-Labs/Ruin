@@ -245,6 +245,10 @@ fn run_page(page: Page) -> Result<(), String> {
         app.error.map_or(Ok(()), Err)
     } else {
         let mut app = App {
+            #[cfg(feature = "access")]
+            proxy: event_loop.create_proxy(),
+            #[cfg(feature = "access")]
+            access: None,
             page,
             app: None,
             gfx: None,
@@ -354,6 +358,12 @@ struct Page {
     /// for an earlier time isn't taken for a later one.
     #[cfg(feature = "inspector")]
     inspector_windows: u64,
+    /// Screen readers: whether one's listening, and what it was sent.
+    #[cfg(feature = "access")]
+    access: access::PageAccess,
+    /// The accessibility tree update the last frame made, for the window's thread.
+    #[cfg(feature = "access")]
+    access_update: Option<accesskit::TreeUpdate>,
 }
 
 impl Page {
@@ -399,6 +409,10 @@ impl Page {
             exit: false,
             reloaded: false,
             make: None,
+            #[cfg(feature = "access")]
+            access: access::PageAccess::default(),
+            #[cfg(feature = "access")]
+            access_update: None,
             #[cfg(feature = "inspector")]
             inspector: None,
             #[cfg(feature = "inspector")]
@@ -505,6 +519,8 @@ impl Page {
         // with nothing changed it returns at once.
         let now = self.now();
         self.doc.set_time(now);
+        #[cfg(feature = "access")]
+        self.access.act(&mut self.doc);
         if let Some(make) = self.make.take() {
             *app = Some(make(&mut self.doc));
         }
@@ -535,7 +551,18 @@ impl Page {
         self.page_height = frame.layout.size.1;
         self.clamp_scroll();
         self.sync_window();
+        #[cfg(feature = "access")]
+        {
+            self.access_update = self.access.update(&self.doc, &damage, self.scale, self.scroll);
+        }
         damage
+    }
+
+    /// A screen reader started listening, asked for an action, or stopped.
+    #[cfg(feature = "access")]
+    fn access_event(&mut self, event: access::AccessEvent) {
+        self.access.hear(event);
+        self.redraw = true;
     }
 
     /// The renderer's view: the target's size, and the page pixel at its top-left corner.
@@ -897,6 +924,11 @@ struct App {
     own_window: Option<inspector::window::Opened>,
     #[cfg(feature = "inspector")]
     surfaces: Option<inspector::window::SurfaceMaker>,
+    /// Screen readers: the window's AccessKit adapter, and how its handlers reach the event loop.
+    #[cfg(feature = "access")]
+    access: Option<access::Adapter>,
+    #[cfg(feature = "access")]
+    proxy: winit::event_loop::EventLoopProxy<HostEvent>,
 }
 
 impl App {
@@ -909,6 +941,10 @@ impl App {
             g.forget_glyphs();
         }
         let damage = page.update(&mut self.app);
+        #[cfg(feature = "access")]
+        if let (Some(update), Some(access)) = (page.access_update.take(), &mut self.access) {
+            access.update(update);
+        }
         let frame = page.doc.current().expect("a frame after an update");
         let change = self.list.update(&frame.display_list, &damage, page.scale);
         g.prepare(change, page.doc.engine_mut())?;
@@ -999,6 +1035,14 @@ impl ApplicationHandler<HostEvent> for App {
             // One thread asks itself in settle.
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(_) => {}
+            #[cfg(feature = "access")]
+            HostEvent::Access(event) => {
+                self.page.access_event(event);
+                self.settle(event_loop);
+            }
+            // One thread hands its updates over in prepare.
+            #[cfg(feature = "access")]
+            HostEvent::AccessUpdate(_) => {}
         }
     }
 
@@ -1008,6 +1052,10 @@ impl ApplicationHandler<HostEvent> for App {
         }
         match Gfx::open(event_loop, &self.page.path, &self.page.options) {
             Ok(g) => {
+                #[cfg(feature = "access")]
+                {
+                    self.access = Some(access::Adapter::open(event_loop, &g.window, &self.proxy));
+                }
                 self.page.window = Some(g.window.clone());
                 self.page.input(g.opened());
                 #[cfg(feature = "inspector")]
@@ -1035,6 +1083,10 @@ impl ApplicationHandler<HostEvent> for App {
         }
         let _ = id;
         let Some(g) = &self.gfx else { return };
+        #[cfg(feature = "access")]
+        if let Some(access) = &mut self.access {
+            access.event(&g.window, &event);
+        }
         match Input::of(&event, &g.window) {
             Some(Input::Redraw) => {
                 if let Err(error) = self.draw() {
@@ -1065,6 +1117,8 @@ fn ime_purpose(hints: crate::document::TextInputHints) -> ImePurpose {
     }
 }
 
+#[cfg(feature = "access")]
+mod access;
 mod canvas;
 mod clipboard;
 mod density;

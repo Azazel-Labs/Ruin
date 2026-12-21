@@ -81,6 +81,13 @@ pub use timing::UpdateTimings;
 pub use typeahead::TypeAhead;
 pub use virtual_list::{Row, VirtualList, VirtualListError};
 
+mod access;
+pub use access::{
+    AccessAction, AccessChanges, AccessNode, AccessRange, AccessStates, AccessTree, Actions, Live, MIN_TARGET, Role,
+    Toggled, role_names,
+};
+#[cfg(feature = "access")]
+pub use access::{accesskit_id, from_accesskit_id, kit_role};
 mod anchored;
 mod animate;
 mod capture;

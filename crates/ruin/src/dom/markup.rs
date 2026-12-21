@@ -279,7 +279,7 @@ fn start_closes(open: &str, start: &str) -> bool {
 
 #[path = "markup/attributes.rs"]
 mod attributes;
-pub use attributes::ATTRIBUTES;
+pub use attributes::{ARIA_ROLES, ATTRIBUTES, PLANNED_ARIA};
 
 /// SVG's mixed-case names, accepted as written and kept lowercase.
 const SVG_CASE: &[&str] = &[
@@ -442,8 +442,10 @@ impl<'a> Parser<'a> {
             self.attributes.resize(self.atoms.len(), Known::NotAsked);
         }
         if self.attributes[atom.index()] == Known::NotAsked {
-            let known =
-                ATTRIBUTES.iter().any(|(n, _)| *n == name) || name.starts_with("data-") || name.starts_with("on");
+            let known = ATTRIBUTES.iter().any(|(n, _)| *n == name)
+                || PLANNED_ARIA.contains(&name)
+                || name.starts_with("data-")
+                || name.starts_with("on");
             self.attributes[atom.index()] = if known { Known::Yes(0) } else { Known::No };
         }
         self.attributes[atom.index()] != Known::No
@@ -877,6 +879,26 @@ impl<'a> Parser<'a> {
             )
             .help = Some(help);
         }
+        if PLANNED_ARIA.contains(&&*name) {
+            self.warn(
+                "planned-attribute",
+                name_span,
+                format!("`{name}` isn't in Ruin's accessibility tree yet (milestone: accessibility)"),
+            )
+            .help = Some("assistive technology reads the element without it for now".into());
+        }
+        if &*name == "role" {
+            for token in value.split_ascii_whitespace() {
+                if !ARIA_ROLES.iter().any(|r| r.eq_ignore_ascii_case(token)) {
+                    let help = suggest(token, ARIA_ROLES.iter().copied()).map_or_else(
+                        || "use one of ARIA's roles".to_string(),
+                        |s| format!("did you mean `{s}`?"),
+                    );
+                    self.warn("unknown-role", value_span, format!("`{token}` isn't a role Ruin knows"))
+                        .help = Some(help);
+                }
+            }
+        }
         if element.attr(atom).is_some() {
             self.warn("duplicate-attribute", name_span, format!("`{name}` is given twice"))
                 .help = Some("the first one counts".into());
@@ -1209,6 +1231,17 @@ mod tests {
         // Names are matched exactly, case and all.
         let (m, _) = parse_str("<p>&zerowidthspace; &#; &#x;</p>");
         assert_eq!(codes(&m), ["bad-character-reference"; 3]);
+    }
+
+    #[test]
+    fn aria_is_read_and_what_isnt_is_said() {
+        let (m, _) = parse_str(
+            r#"<div role="dialog" aria-label="Settings" aria-modal="true"><p role="status" aria-live="polite">ok</p></div>"#,
+        );
+        assert!(codes(&m).is_empty(), "{:?}", m.diagnostics);
+        let (m, _) = parse_str(r#"<div role="dialgo" aria-owns="x"><span role="button presentation">a</span></div>"#);
+        assert_eq!(codes(&m), ["unknown-role", "planned-attribute"]);
+        assert!(m.diagnostics[0].message.contains("dialgo"));
     }
 
     #[test]

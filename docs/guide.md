@@ -699,6 +699,23 @@ API once the answer comes.
   input to an element ID, including ordinary elements outside the Tab order. Self-routes hold focus; invalid
   targets fall back to geometric navigation. Routes stay within one document. See [input](input.md#directional-focus-routes-draft-css-ui)
   for control precedence, live reload, discrete animation and the remaining syntax limits.
+- **Accessibility:** every document has an accessibility tree, `Document::access_tree(user)`: each element's
+  role (from its tag and `type`, or a `role` attribute naming one of ARIA's), its name (by ARIA's rules:
+  `aria-labelledby`, `aria-label`, a `<label>`, `alt`, `title`, then its text), description, value, states
+  (focused, checked, pressed, expanded, selected, disabled, required, invalid...), range, bounds and the actions it
+  takes. `role` and 33 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
+  `-checked`, `-expanded`, `-live`, `-valuenow`...); `aria-owns`, `aria-relevant` and the rest are warned as planned,
+  and a role Ruin doesn't know is a warning. `AccessTree::changes` says what differs between two trees and
+  `Document::access_action` does what a screen reader asks (click, focus, set a value, step a slider, open a list).
+  With the `access` feature, the window speaks it to the platform's screen reader through AccessKit (Narrator and
+  NVDA on Windows, VoiceOver on macOS, Orca on Linux), in both window modes, and `AccessTree::to_accesskit` gives
+  the updates to a host of your own. `ruin check --access` adds what a screen reader or a finger can't use: a
+  control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
+  (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
+- **Testing a page:** `ruin::test::Page` opens a page and drives it as a user would: `click`, `type_text`,
+  `press`, `tab`, `advance` time, then finds controls by role and name (`get_by_role`), by label
+  (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text
+  (`snapshot`). It runs without a window or a GPU, so it fits `cargo test`.
 
 `ruin spec` lists all of it, with each planned feature's milestone.
 

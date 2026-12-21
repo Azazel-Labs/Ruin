@@ -35,7 +35,7 @@ usage:
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
   ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
                [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
-  ruin check  <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
+  ruin check  <page.html> [--json] [--access] [--size WxH|Wxauto] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
@@ -64,7 +64,8 @@ capture  runs the page (a sample with its app) for --frames updates (default 30)
          again without each kind of draw (effects, canvases and backdrops too) and each top finding's draws
          (within noise says so). A sample's
          canvases (an app's own drawing) are left empty
-check    reports every problem in the markup and styles; exits 1 if any is an error
+check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
+         screen reader or a finger can't use: controls with no name, faint text, small targets
 dump     prints the laid-out boxes and text with their positions
 playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
 spec     prints the supported HTML and CSS subset as JSON
@@ -116,6 +117,8 @@ struct Args {
     viewport: Viewport,
     scale: f32,
     json: bool,
+    /// `ruin check --access`: the accessibility lints too.
+    access: bool,
     gpu: bool,
     overdraw: bool,
     browser: bool,
@@ -172,6 +175,7 @@ fn parse_args() -> Result<Args, String> {
         viewport: parse_size("800xauto").expect("default size"),
         scale: 1.0,
         json: false,
+        access: false,
         gpu: false,
         overdraw: false,
         browser: false,
@@ -304,6 +308,7 @@ fn parse_args() -> Result<Args, String> {
             "--no-open" => args.open = false,
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
             "--json" => args.json = true,
+            "--access" => args.access = true,
             "--gpu" => args.gpu = true,
             "--overdraw" => args.overdraw = true,
             "--browser" => args.browser = true,
@@ -524,6 +529,10 @@ fn run(args: Args) -> Result<ExitCode, String> {
             let frame = doc.frame(args.viewport);
             let mut diagnostics = doc.diagnostics();
             diagnostics.extend(frame.diagnostics.iter().cloned());
+            if args.access {
+                doc.update(args.viewport);
+                diagnostics.extend(doc.access_lints(ruin::User::FIRST));
+            }
             let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
             match args.command.as_str() {
                 "check" => {

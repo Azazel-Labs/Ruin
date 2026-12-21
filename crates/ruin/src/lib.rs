@@ -58,6 +58,14 @@ pub mod image;
 #[doc(hidden)]
 pub mod screen;
 
+/// AccessKit, at the version the `access` feature builds against: for hosts of their own that hand
+/// [`AccessTree::to_accesskit`]'s updates to its adapters.
+#[cfg(feature = "access")]
+pub use accesskit;
+// The window speaks to screen readers through accesskit_winit; without the `window` feature the dependency
+// is there for it all the same, as one feature turns both on.
+#[cfg(all(feature = "access", not(feature = "window")))]
+use accesskit_winit as _;
 pub use document::*;
 
 pub mod dom;
@@ -66,6 +74,7 @@ pub mod layout;
 pub mod paint;
 pub mod render;
 pub mod style;
+pub mod test;
 pub mod text;
 
 #[cfg(feature = "wgpu")]

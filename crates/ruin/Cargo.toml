@@ -32,6 +32,10 @@ window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard"]
 system-clipboard = []
 # The density of the screen a native window is on (`ruin::screen`), for hosts that make their own windows.
 screen = ["dep:windows-sys"]
+# Screen readers: the page's accessibility tree (`Document::access_tree`) given to the platform's accessibility API
+# (UI Automation, NSAccessibility, AT-SPI) through AccessKit, in Ruin's window, and as AccessKit's tree updates for
+# hosts of your own (`ruin::AccessTree::to_accesskit`).
+access = ["dep:accesskit", "dep:accesskit_winit", "dep:winit"]
 # Immediate mode: the UI built from Rust code every frame, as with Dear ImGui (`ruin::im`).
 im = ["components"]
 # Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
@@ -83,6 +87,8 @@ winit = { workspace = true, optional = true }
 arboard = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 rhai = { workspace = true, optional = true }
+accesskit = { workspace = true, optional = true }
+accesskit_winit = { workspace = true, optional = true }
 
 # Native GPU renderers hand their devices shaders parsed once in the process (`ShaderSource::Naga`); the web hands
 # the browser the text.

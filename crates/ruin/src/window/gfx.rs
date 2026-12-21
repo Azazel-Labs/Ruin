@@ -49,7 +49,9 @@ impl Gfx {
             .then(|| Fps::new(title.clone(), options.show_fps, options.gpu_passes));
         let attrs = Window::default_attributes()
             .with_title(title)
-            .with_inner_size(LogicalSize::new(options.size.0, options.size.1));
+            .with_inner_size(LogicalSize::new(options.size.0, options.size.1))
+            // AccessKit's adapter is made before the window's first shown; it shows the window.
+            .with_visible(!cfg!(feature = "access"));
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
         let backend = Self::backend(window.clone(), options)?;
         Ok(Self {

@@ -644,6 +644,12 @@ impl Document {
             .is_some_and(|i| !self.selects.list[i].list && self.selects.list[i].picker.is_none())
     }
 
+    /// Whether select `node` is a list box, and whether it's `multiple`; `None` when it isn't a select.
+    pub(crate) fn select_shape(&self, node: NodeId) -> Option<(bool, bool)> {
+        let s = &self.selects.list[self.select_index(node)?];
+        Some((s.list, s.multiple))
+    }
+
     /// Whether select `node` is open; `None` when it isn't a select.
     pub fn is_open(&self, node: NodeId) -> Option<bool> {
         Some(self.selects.list.iter().find(|s| s.node == node)?.picker.is_some())
