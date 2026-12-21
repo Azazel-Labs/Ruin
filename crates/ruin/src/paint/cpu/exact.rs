@@ -281,26 +281,80 @@ impl ExactClip<'_> {
 pub fn exact_coverage(parts: &[ExactPart], xf: &Xf, x: usize, y: usize) -> f32 {
     let mut c = 0.0;
     for p in parts {
-        let v = match &p.geom {
-            ExactGeom::Empty => 0.0,
-            ExactGeom::Polygon { points, len } if p.whole => cut_coverage(&points[..*len], p.edges, x as f32, y as f32),
-            ExactGeom::Polygon { points, len } => polygon_coverage(&points[..*len], p.rule, x as f32, y as f32),
-            ExactGeom::Ellipse {
-                center,
-                radii,
-                to_shape,
-            } => shape_coverage(xf, to_shape.as_ref(), x, y, |q| ellipse_edge(*center, *radii, q)),
-            ExactGeom::Rounded { shape, to_shape: None } => coverage(shape, xf, x, y),
-            ExactGeom::Rounded {
-                shape,
-                to_shape: Some(s),
-            } => shape_coverage(xf, Some(s), x, y, |q| edge(shape, q[0], q[1])),
-            ExactGeom::Program(prog) => edges::coverage(&prog.stops, local(xf, x, y), xf.axes(x, y)),
-        };
+        let v = part_coverage(p, xf, x, y);
         let v = if p.inverted { 1.0 - v } else { v };
         c = p.op.apply(c, v * p.alpha);
     }
     c
+}
+
+/// How much of device pixel (x, y) part `p` covers, before it's inverted or weighed.
+#[inline]
+fn part_coverage(p: &ExactPart, xf: &Xf, x: usize, y: usize) -> f32 {
+    match &p.geom {
+        ExactGeom::Empty => 0.0,
+        ExactGeom::Polygon { points, len } if p.whole => cut_coverage(&points[..*len], p.edges, x as f32, y as f32),
+        ExactGeom::Polygon { points, len } => polygon_coverage(&points[..*len], p.rule, x as f32, y as f32),
+        ExactGeom::Ellipse {
+            center,
+            radii,
+            to_shape,
+        } => shape_coverage(xf, to_shape.as_ref(), x, y, |q| ellipse_edge(*center, *radii, q)),
+        ExactGeom::Rounded { shape, to_shape: None } => coverage(shape, xf, x, y),
+        ExactGeom::Rounded {
+            shape,
+            to_shape: Some(s),
+        } => shape_coverage(xf, Some(s), x, y, |q| edge(shape, q[0], q[1])),
+        ExactGeom::Program(prog) => edges::coverage(&prog.stops, local(xf, x, y), xf.axes(x, y)),
+    }
+}
+
+/// How many of a row's pixels [`exact_coverage_run`] works out together.
+pub(crate) const RUN: usize = 8;
+
+/// [`exact_coverage`] at pixels `xs` (at most [`RUN`]) of row `y`, into `out`: part by part, each over all the
+/// pixels in a loop of its own, so a part's math is laid out a pixel to a lane, or not packed at all, rather than
+/// packed within one pixel, which leaves lanes over and is slower than not packing whenever the compiler does it.
+pub(crate) fn exact_coverage_run(parts: &[ExactPart], xf: &Xf, y: usize, xs: &[usize], out: &mut [f32]) {
+    out.fill(0.0);
+    let mut v = [0.0; RUN];
+    let v = &mut v[..xs.len()];
+    for p in parts {
+        match &p.geom {
+            ExactGeom::Ellipse {
+                center,
+                radii,
+                to_shape,
+            } => shape_coverage_run(xf, to_shape.as_ref(), y, xs, v, |q| ellipse_edge(*center, *radii, q)),
+            ExactGeom::Rounded {
+                shape,
+                to_shape: Some(s),
+            } => shape_coverage_run(xf, Some(s), y, xs, v, |q| edge(shape, q[0], q[1])),
+            _ => {
+                for (v, &x) in v.iter_mut().zip(xs) {
+                    *v = part_coverage(p, xf, x, y);
+                }
+            }
+        }
+        for (c, &v) in out.iter_mut().zip(v.iter()) {
+            let v = if p.inverted { 1.0 - v } else { v };
+            *c = p.op.apply(*c, v * p.alpha);
+        }
+    }
+}
+
+/// [`shape_coverage`] at pixels `xs` of row `y`, into `out`.
+fn shape_coverage_run(
+    xf: &Xf,
+    to_shape: Option<&Transform>,
+    y: usize,
+    xs: &[usize],
+    out: &mut [f32],
+    edge: impl Fn(vector::Point) -> (f32, [f32; 2]),
+) {
+    for (o, &x) in out.iter_mut().zip(xs) {
+        *o = shape_coverage(xf, to_shape, x, y, &edge);
+    }
 }
 
 /// How much of device pixel (x, y) a shape covers whose edge nearest a point (in its coordinates) `edge` gives,

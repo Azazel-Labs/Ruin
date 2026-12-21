@@ -56,6 +56,82 @@ impl Rng {
     }
 }
 
+/// A clip's exact parts covered a run of pixels at a time ([`cpu::exact_coverage_run`]) cover each as it's
+/// covered alone ([`cpu::exact_coverage`]), bit for bit: polygons, circles and ellipses, rounded boxes turned and
+/// not, alone and combined, moved, scaled and turned, the pixels in runs with gaps.
+#[test]
+fn exact_clip_runs_are_covered_as_pixels() {
+    use crate::paint::ClipOp;
+    use crate::paint::vector::FillRule;
+    let mut rng = Rng(0x5eed_c11b);
+    let turn = |a: f32| [a.cos(), a.sin(), -a.sin(), a.cos(), 3.0, -2.0];
+    for _ in 0..600 {
+        let xf = match rng.below(4) {
+            0 => cpu::Xf::IDENTITY,
+            1 => cpu::Xf::new([1.0, 0.0, 0.0, 1.0, rng.coord(20.0) - 10.0, rng.coord(20.0)]),
+            2 => cpu::Xf::new([1.5, 0.0, 0.0, 1.5, rng.coord(20.0), 0.0]),
+            _ => cpu::Xf::new([1.2, 0.3, -0.3, 1.2, rng.coord(20.0), 4.0]),
+        };
+        let mut parts = Vec::new();
+        for k in 0..1 + rng.below(3) {
+            let to_shape = (rng.below(2) == 0).then(|| turn(rng.coord(3.0)));
+            let geom = match rng.below(3) {
+                0 => cpu::ExactGeom::Ellipse {
+                    center: [rng.coord(80.0), rng.coord(40.0)],
+                    radii: [1.0 + rng.coord(40.0), 1.0 + rng.coord(30.0)],
+                    to_shape,
+                },
+                1 => cpu::ExactGeom::Rounded {
+                    shape: RRect::new(
+                        Rect::new(rng.coord(60.0), rng.coord(30.0), rng.coord(60.0), rng.coord(30.0)),
+                        [rng.coord(12.0); 4],
+                    ),
+                    to_shape,
+                },
+                _ => {
+                    let mut points = [[0.0; 2]; cpu::MAX_EXACT_EDGES];
+                    let len = 3 + rng.below(8) as usize;
+                    for p in &mut points[..len] {
+                        *p = [rng.coord(100.0), rng.coord(50.0)];
+                    }
+                    cpu::ExactGeom::Polygon { points, len }
+                }
+            };
+            let part = cpu::ExactPart {
+                geom,
+                rule: [FillRule::NonZero, FillRule::EvenOdd][rng.below(2) as usize],
+                op: match k {
+                    0 => ClipOp::Union,
+                    _ => {
+                        [ClipOp::Union, ClipOp::Subtract, ClipOp::Intersect, ClipOp::Difference][rng.below(4) as usize]
+                    }
+                },
+                inverted: rng.below(5) == 0,
+                alpha: [1.0, 1.0, 0.5][rng.below(3) as usize],
+                whole: false,
+                edges: 0,
+            };
+            parts.push(part.placed(&xf));
+        }
+        for y in 0..50 {
+            let mut x = rng.below(4) as usize;
+            while x < 100 {
+                let mut xs = Vec::new();
+                while xs.len() < 1 + rng.below(cpu::RUN as u32) as usize && x < 100 {
+                    xs.push(x);
+                    x += 1 + rng.below(3) as usize;
+                }
+                let mut out = vec![0.0; xs.len()];
+                cpu::exact_coverage_run(&parts, &xf, y, &xs, &mut out);
+                for (&x, &c) in xs.iter().zip(&out) {
+                    let alone = cpu::exact_coverage(&parts, &xf, x, y);
+                    assert_eq!(c.to_bits(), alone.to_bits(), "{parts:?} through {xf:?}, at ({x}, {y})");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn interior_pixels_are_covered_whole() {
     let mut rng = Rng(0x1234_5678);

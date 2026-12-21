@@ -973,14 +973,7 @@ impl Raster {
     pub(crate) fn clip_coverage(&self, x: usize, y: usize) -> f32 {
         let mut c = 1.0;
         for clip in &self.clips {
-            c *= match &clip.shape {
-                ClipShape::Rect(r) => coverage(r, &clip.xf, x, y),
-                ClipShape::Exact(parts) => exact_coverage(parts, &clip.xf, x, y),
-                ClipShape::Mask { mask, at, .. } => {
-                    let [lx, ly] = local(&clip.xf, x, y);
-                    bilinear(mask, lx - at[0] - 0.5, ly - at[1] - 0.5)
-                }
-            };
+            c *= clip.coverage(x, y);
             if c <= 0.0 {
                 break;
             }
