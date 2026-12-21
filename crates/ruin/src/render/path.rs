@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use super::stats::{clip_holds, moved_by};
 use super::*;
 use crate::paint::edges;
-use crate::paint::vector::{Path, PathStyle, Transform};
+use crate::paint::vector::{self, Path, PathStyle, Transform};
 
 /// The room a program is given past its length, as a share of it, for a patched path to be rewritten in place.
 const PROGRAM_SLACK: usize = 4;
@@ -61,7 +61,13 @@ impl Build {
             // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't
             // carry the gradient, and the gradient is the same at a pixel in any piece.
             _ if xf.persp.is_some() => None,
-            b => program_pieces(&prog, unit, matches!(b, Brush::Solid(_))),
+            b => {
+                // A straight line's fill is antialiased by the pixel along each axis: only through a transform that
+                // keeps its sides level and upright.
+                let [_, tb, tc, ..] = vector::concat(&xf.fwd, transform);
+                let solid = matches!(b, Brush::Solid(_));
+                program_pieces(&prog, unit, solid, solid && tb == 0.0 && tc == 0.0)
+            }
         };
         let Some(pieces) = pieces else {
             self.push(inst, prog.bounds);
@@ -71,7 +77,17 @@ impl Build {
         for piece in &pieces {
             let [x0, y0, x1, y1] = piece.rect;
             let rect = [x0, y0, x1 - x0, y1 - y0];
-            if piece.fill {
+            if let Some((r, joins)) = piece.line {
+                // A straight line alone in the piece, as a plain fill of its body: joined where the piece cuts it.
+                let mut fill = Instance {
+                    kind: FILL,
+                    rect: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
+                    color: inst.color,
+                    ..Instance::default()
+                };
+                fill.aux1[0] = joins * FILL_JOIN_TOP;
+                self.push(fill, r);
+            } else if piece.fill {
                 // Joined on every side, it covers whole the pixels whose centers are in it, as a path's piece does.
                 let mut fill = Instance {
                     kind: FILL,
@@ -352,12 +368,17 @@ const PIECE_COST: f32 = 64.0;
 pub(crate) struct Piece {
     pub(crate) rect: [f32; 4],
     pub(crate) fill: bool,
+    /// Where a stroke's straight line is the one piece of it that reaches the piece
+    /// ([`edges::PathProgram::lone_line`]): the part of its body in the piece, drawn as a plain fill, and the sides
+    /// of it the piece cuts, which it joins (top, right, bottom and left bits).
+    pub(crate) line: Option<([f32; 4], u32)>,
 }
 
 /// The pieces a big path's program `prog`, made for pixels `unit` of its units across, is drawn in, with plain
 /// fills where it covers tiles whole when `fills` ([`pieces`]); a stroke's are cut to where it may cover anything
-/// ([`inked`], [`slivers`]). `None` when it's drawn whole.
-pub(crate) fn program_pieces(prog: &edges::PathProgram, unit: f32, fills: bool) -> Option<Vec<Piece>> {
+/// ([`inked`], [`slivers`]), and where one holds a straight line alone it's a plain fill of it when `lines`
+/// ([`Piece::line`]). `None` when it's drawn whole.
+pub(crate) fn program_pieces(prog: &edges::PathProgram, unit: f32, fills: bool, lines: bool) -> Option<Vec<Piece>> {
     let g = prog.tiles()?;
     let mut out = pieces(&g, prog.bounds, fills)?;
     if let Some(ink) = prog.stroke_ink(&g, unit) {
@@ -376,8 +397,37 @@ pub(crate) fn program_pieces(prog: &edges::PathProgram, unit: f32, fills: bool) 
         {
             out = slivers;
         }
+        if lines {
+            for p in &mut out {
+                p.line = lone_line(prog, &g, p.rect, unit);
+            }
+        }
     }
     Some(out)
+}
+
+/// What of a stroke's piece `rect` a plain fill draws ([`Piece::line`]): where one straight line alone reaches
+/// it, the part of the line's body in it. Each side of that is the line's own, antialiased, a pixel or more in
+/// from the piece's, so the pixels it touches are the piece's; or the piece's own, joined, a pixel or more in from
+/// the line's, so the pixels by it are covered whole along it. `None` for any other.
+fn lone_line(prog: &edges::PathProgram, g: &edges::TileGrid, rect: [f32; 4], unit: f32) -> Option<([f32; 4], u32)> {
+    let (body, px) = prog.lone_line(g, rect, unit)?;
+    let mut out = body;
+    let mut joins = 0;
+    // Top, right, bottom and left, as the fill's join bits go; each side's distance into the piece from it.
+    for (bit, k, inward) in [(1, 1, 1.0), (2, 2, -1.0), (4, 3, -1.0), (8, 0, 1.0)] {
+        let px = px[k % 2];
+        let past = (body[k] - rect[k]) * inward;
+        if past >= px {
+            continue;
+        }
+        if past > -px {
+            return None;
+        }
+        out[k] = rect[k];
+        joins |= bit;
+    }
+    (out[0] < out[2] && out[1] < out[3]).then_some((out, joins))
 }
 
 /// The pixels a stroke's pieces shade, counted as the area they cover and as many again for each, for the work
@@ -447,7 +497,11 @@ fn slivers(g: &edges::TileGrid, ink: &edges::StrokeInk, bounds: [f32; 4]) -> Opt
                     r[2].min(bounds[2]),
                     r[3].min(bounds[3]),
                 ];
-                (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill: false })
+                (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece {
+                    rect,
+                    fill: false,
+                    line: None,
+                })
             })
             .collect(),
     )
@@ -540,7 +594,7 @@ pub(crate) fn pieces(g: &edges::TileGrid, bounds: [f32; 4], fills: bool) -> Opti
                         r[2].min(bounds[2]),
                         r[3].min(bounds[3]),
                     ];
-                    (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill })
+                    (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill, line: None })
                 })
                 .collect(),
         )
@@ -583,7 +637,11 @@ fn rows(g: &edges::TileGrid, bounds: [f32; 4]) -> Option<Vec<Piece>> {
                     r[2].min(bounds[2]),
                     r[3].min(bounds[3]),
                 ];
-                (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill: false })
+                (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece {
+                    rect,
+                    fill: false,
+                    line: None,
+                })
             })
             .collect(),
     )

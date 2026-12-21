@@ -296,6 +296,107 @@ impl PathProgram {
     }
 }
 
+impl PathProgram {
+    /// For a stroke made for pixels `unit` of its units across ([`program`]), what it covers in `rect` (in the
+    /// command's coordinates, over `g`'s tiles, its [`PathProgram::tiles`]) when there its tiles list one piece
+    /// that reaches it, the same straight line level or upright, and none of the others reaches it (as
+    /// [`PathProgram::stroke_ink`] grows them): the rectangle of the line's body in the command's coordinates, from
+    /// end to end and its half width either side, a square cap's half width past an end it caps; and a device
+    /// pixel's width and height there. In `rect` the stroke covers just that, as a plain fill of it would
+    /// (paths.wgsl `stroke_segment`): an end it joins another piece at is where that piece reaches too. `None` for
+    /// any other, or a round cap.
+    pub fn lone_line(&self, g: &TileGrid, rect: [f32; 4], unit: f32) -> Option<([f32; 4], [f32; 2])> {
+        let prog = &self.stops;
+        if prog.len() < HEADER || prog[H_MODE][0] as u32 & 3 != MODE_STROKE {
+            return None;
+        }
+        let mode = prog[H_MODE][0] as u32;
+        let (a, d) = (prog[H_MATRIX][0], prog[H_MATRIX + 1][1]);
+        let [ex, fy] = prog[H_MATRIX + 2];
+        let [hw, limit] = prog[H_STROKE];
+        let margin = MARGIN_PX * unit;
+        let body = hw * std::f32::consts::SQRT_2 + margin;
+        let miter = hw * limit.max(1.0) + margin;
+        let (tiles_at, entries_at) = (prog[H_AT][0] as usize, prog[H_AT][1] as usize);
+        // The tiles it overlaps: from the one its top left corner is in to the last that starts before its far sides.
+        let cols = g.xs.partition_point(|&x| x <= rect[0]).saturating_sub(1)
+            ..g.xs.partition_point(|&x| x < rect[2]).min(g.cols);
+        let rows = g.ys.partition_point(|&y| y <= rect[1]).saturating_sub(1)
+            ..g.ys.partition_point(|&y| y < rect[3]).min(g.rows);
+        let mut lone = None;
+        for row in rows {
+            for col in cols.clone() {
+                let tile = prog.get(tiles_at + row * g.cols + col)?;
+                let start = tile[0] as usize;
+                let cell = [
+                    g.xs[col].max(rect[0]),
+                    g.ys[row].max(rect[1]),
+                    g.xs[col + 1].min(rect[2]),
+                    g.ys[row + 1].min(rect[3]),
+                ];
+                for j in start..start + (tile[1] as u32 % TILE_LEFT) as usize {
+                    let e = prog.get(entries_at + j / 2)?[j % 2] as u32;
+                    let at = (e / ENTRY) as usize;
+                    let (points, grow) = match e % ENTRY {
+                        ENTRY_DOT => (at..at + 1, body),
+                        ENTRY_MITER => (at..at + 1, miter),
+                        flags => (at..at + 2 + (flags & ENTRY_QUAD) as usize, body),
+                    };
+                    let mut r = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                    for p in prog.get(points)? {
+                        r = [r[0].min(p[0]), r[1].min(p[1]), r[2].max(p[0]), r[3].max(p[1])];
+                    }
+                    let reaches = (r[0] - grow - ex) / a < cell[2]
+                        && (r[2] + grow - ex) / a > cell[0]
+                        && (r[1] - grow - fy) / d < cell[3]
+                        && (r[3] + grow - fy) / d > cell[1];
+                    if !reaches {
+                        continue;
+                    }
+                    if lone.is_some_and(|l| l != e) {
+                        return None;
+                    }
+                    lone = Some(e);
+                }
+            }
+        }
+        let e = lone?;
+        let flags = e % ENTRY;
+        if flags & (ENTRY_QUAD | ENTRY_MITER) != 0 {
+            return None;
+        }
+        let at = (e / ENTRY) as usize;
+        let (p, q) = (*prog.get(at)?, *prog.get(at + 1)?);
+        let level = p[1] == q[1];
+        if (!level && p[0] != q[0]) || p == q {
+            return None;
+        }
+        let capped = |end: u32| flags & end != 0;
+        let round = (mode >> CAP_SHIFT) & 3 == 1;
+        if round && (capped(ENTRY_START_CAP) || capped(ENTRY_END_CAP)) {
+            return None;
+        }
+        let reach = if (mode >> CAP_SHIFT) & 3 == 2 { hw } else { 0.0 };
+        let ext = |end: u32| if capped(end) { reach } else { 0.0 };
+        // Along the line, from its start to its end, each grown by its cap.
+        let (along, at_) = if level { (0, 1) } else { (1, 0) };
+        let (s, t) = (p[along], q[along]);
+        let (lo, hi) = if s < t {
+            (s - ext(ENTRY_START_CAP), t + ext(ENTRY_END_CAP))
+        } else {
+            (t - ext(ENTRY_END_CAP), s + ext(ENTRY_START_CAP))
+        };
+        let mut r = [0.0; 4];
+        r[along] = lo;
+        r[along + 2] = hi;
+        r[at_] = p[at_] - hw;
+        r[at_ + 2] = p[at_] + hw;
+        // From the program's coordinates to the command's.
+        let rect = [(r[0] - ex) / a, (r[1] - fy) / d, (r[2] - ex) / a, (r[3] - fy) / d];
+        Some((rect, [unit / a, unit / d]))
+    }
+}
+
 /// Where a stroke may cover anything in each of its program's tiles ([`PathProgram::stroke_ink`]): rectangles in
 /// the command's coordinates that don't overlap, tile `k`'s `rects[starts[k]..starts[k + 1]]`.
 pub struct StrokeInk {

@@ -12,7 +12,8 @@ use ruin::document::{Damage, Document, Viewport};
 
 use crate::common::*;
 
-/// [`ruin::render::KIND_NAMES`]'s indices of a mask's glyph and a path covered from its edges.
+/// [`ruin::render::KIND_NAMES`]'s indices of a plain fill, a mask's glyph and a path covered from its edges.
+const FILL: usize = 0;
 const GLYPH: usize = 6;
 const PATH: usize = 14;
 
@@ -166,6 +167,81 @@ fn thin_strokes_shade_slivers_of_their_tiles() {
     // tiles for each line would be some 260,000.
     let shaded = gpu.renderer.core().frame_stats().kinds[PATH].fragments;
     assert!(shaded < 120_000, "the lines shade slivers of their tiles: {shaded}");
+}
+
+/// A grid's translucent lines, level and upright, zoomed: between their crossings each line is alone in its tiles,
+/// and drawn there as a plain fill of its body, joined to the pieces at the crossings, as the CPU draws it. The
+/// crossings, and the square caps at the lines' ends, stay pieces of the path.
+#[test]
+fn lines_alone_in_their_tiles_draw_as_fills() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r##"<html><body style="margin: 0; background: #234"><svg width="240" height="180" style="transform: scale(1.37); transform-origin: 0 0">
+        <path d="M10 -900V1000M70.3 -900V1000M130 5V170M190 -900V1000M-900 30H1000M-900 90.6H1000M5 150H230"
+        fill="none" stroke="#fff" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="square"/></svg></body></html>"##;
+    draw("edge-paths-lines", html, &mut gpu, &[1.0, 1.25, 2.0]);
+    let stats = gpu.renderer.core().frame_stats();
+    let (fills, shaded) = (stats.kinds[FILL].instances, stats.kinds[PATH].fragments);
+    assert!(fills >= 12, "the lines between their crossings as fills: {fills}");
+    // At 2x, some 22,000 fragments from the path: the crossings and caps, the rest of the lines as fills. Every
+    // line's slivers from the path, crossings and all, are some 43,000.
+    assert!(shaded < 30_000, "only the crossings and caps from the path: {shaded}");
+}
+
+/// A grid's lines drawn as fills where they're alone in their tiles, its view zoomed and moved by its style each
+/// tick as a map's is, with patches: each tick draws what a fresh build and the CPU draw.
+#[test]
+fn lines_alone_patch_to_a_fresh_build() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r##"<html><body style="margin: 0; background: #234"><div id="w" style="transform: scale(1.4); transform-origin: 0 0">
+        <svg width="240" height="180"><path d="M10 -900V1000M70.3 -900V1000M130 5V170M-900 30H1000M-900 90.6H1000M5 150H230"
+        fill="none" stroke="#fff" stroke-opacity="0.3" stroke-width="1.6"/></svg></div></body></html>"##;
+    let mut doc = Document::from_html("edge-paths-lines-ticks.html", html);
+    let w = doc.element_by_id("w").unwrap();
+    let viewport = Viewport {
+        width: 480.0,
+        height: 360.0,
+        auto_height: false,
+    };
+    let scale = 1.25;
+    doc.update(viewport);
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let mut patched = 0;
+    for (i, view) in [
+        "scale(1.43) translate(-0.3px, 0.2px)",
+        "scale(1.9) translate(-7.7px, -3.1px)",
+        "scale(1.1)",
+        "scale(2.6) translate(-21.4px, -9.9px)",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        doc.set_attr(w, "style", Some(&format!("transform: {view}; transform-origin: 0 0")));
+        let ranges = match doc.update(viewport) {
+            Damage::Paint(ranges) => ranges,
+            other => panic!("tick {i}: expected a paint-only update, not {other:?}"),
+        };
+        let frame = doc.current().unwrap();
+        list.patch_scaled(&frame.display_list, &ranges, scale);
+        patched += usize::from(
+            gpu.renderer
+                .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut()),
+        );
+        assert!(
+            gpu.renderer.core().frame_stats().kinds[FILL].instances >= 8,
+            "tick {i}: the lines as fills"
+        );
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let ticked = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let mut fresh = gpu.renderer.sibling();
+        fresh.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        let built = fresh.capture(&gpu.device, &gpu.queue, size);
+        assert_within_rounding(&format!("lines tick {i}"), &built, &ticked);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, scale);
+        check(&format!("edge-paths-lines-tick{i}"), &cpu, &ticked, scale);
+    }
+    assert!(patched >= 3, "{patched} ticks patched");
 }
 
 /// A Lottie animation's shapes, zoomed and ticked with patches, rewrite their programs where they were: no mask

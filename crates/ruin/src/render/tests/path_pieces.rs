@@ -60,7 +60,7 @@ fn a_strokes_pieces_hold_what_it_covers() {
         let b = edges::bounds_through(&path, &t).expect("bounds");
         let unit = edges::unit_of(&Xf::IDENTITY, &t, b).expect("a unit");
         let prog = edges::program(&path, &t, &s, unit).expect("a program");
-        let pieces = path::program_pieces(&prog, unit, true).expect("pieces");
+        let pieces = path::program_pieces(&prog, unit, true, false).expect("pieces");
         assert!(pieces.iter().all(|p| !p.fill), "{name}: a stroke covers no tile whole");
         let (mut shaded, mut covered) = (0usize, 0usize);
         for y in 0..400 {
