@@ -206,3 +206,107 @@ fn a_mask_cut_around_its_clips_is_patched_as_a_fresh_frame_draws_it() {
         assert_within_rounding(&format!("held-masks-{name}"), &drawn, &patched);
     }
 }
+
+/// Polygon clip paths with a box found inside them (records.rs `INSCRIBED`): a star, a hexagon nested in a diamond,
+/// one moved off whole pixels, one scaled, and an svg star by each fill rule. A tile inside a polygon's box tests no
+/// clip, a pixel there needn't be covered edge by edge, and they draw what the CPU does.
+const POLYGONS: &str = r##"<style>
+body { margin: 0; background: #f4f0e8 }
+.shape { position: absolute; display: flex; flex-wrap: wrap; align-content: flex-start }
+.shape div { width: 9px; height: 9px; margin: 0 1px 1px 0; background: #3a6ea5 }
+.shape div:nth-child(3n) { background: #e64 }
+.shape div:nth-child(7n) { background: #2a6c }
+#star { left: 6px; top: 6px; width: 120px; height: 120px;
+    clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%) }
+#diamond { left: 136px; top: 6px; width: 130px; height: 130px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%) }
+#diamond .shape { position: relative; left: 15px; top: 15px; width: 100px; height: 100px;
+    clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%) }
+#moved { left: 276px; top: 8px; width: 110px; height: 100px; transform: translate(0.5px, 0.25px);
+    clip-path: polygon(10% 0, 100% 12%, 88% 100%, 0 86%) }
+#scaled { left: 10px; top: 150px; width: 100px; height: 80px; transform: scale(1.3, 1.1); transform-origin: 0 0;
+    clip-path: polygon(50% 0, 100% 40%, 80% 100%, 20% 100%, 0 40%) }
+svg { position: absolute; left: 180px; top: 150px }
+</style>"##;
+
+const POLYGON_SVG: &str = r##"<svg width="210" height="110">
+  <defs><clipPath id="nz"><polygon id="nzp" points="50,2 79,98 2,38 98,38 21,98" clip-rule="nonzero"/></clipPath>
+    <clipPath id="eo"><polygon points="160,2 189,98 112,38 208,38 131,98" clip-rule="evenodd"/></clipPath></defs>
+  <rect width="100" height="100" fill="#396" clip-path="url(#nz)"/>
+  <rect x="110" width="100" height="100" fill="#c63" clip-path="url(#eo)"/>
+</svg>"##;
+
+fn polygon_page() -> String {
+    let t = tiles(200);
+    format!(
+        r#"{POLYGONS}<div class="shape" id="star">{t}</div><div class="shape" id="diamond"><div class="shape">{t}</div></div>
+        <div class="shape" id="moved">{t}</div><div class="shape" id="scaled">{t}</div>{POLYGON_SVG}"#
+    )
+}
+
+#[test]
+fn polygon_clips_pass_over_their_boxes() {
+    let Some(mut gpu) = gpu() else { return };
+    let vp = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("held-polygons.html", &polygon_page());
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for scale in [1.0, 1.5, 2.0] {
+        compare("held-polygons", &mut doc, &mut gpu, vp, scale);
+        // The tiles inside the boxes test none of the clips: measured at 1x, 77192 clip tests over 53450 fill
+        // fragments with the boxes, and 90282 without (1.69 a fragment).
+        let stats = gpu.renderer.core().frame_stats();
+        let fills = stats.kinds[FILL];
+        assert!(
+            stats.clip_tests * 100 < fills.fragments * 157,
+            "@{scale}x: {} clip tests over {} fragments",
+            stats.clip_tests,
+            fills.fragments
+        );
+    }
+}
+
+/// An svg polygon clip path changed by a patch, keeping its points' count, writes its box again with its program:
+/// the patched frame draws what a fresh one does.
+#[test]
+fn a_patched_polygon_clip_moves_its_box() {
+    let Some(mut gpu) = gpu() else { return };
+    let vp = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("held-polygons-patch.html", &polygon_page());
+    assert_eq!(doc.update(vp), Damage::Full);
+    let mut list = doc.current().unwrap().display_list.clone();
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let star = doc.element_by_id("nzp").unwrap();
+    for (name, points) in [
+        ("wide", "4,10 96,4 90,96 10,90 2,50"),
+        ("narrow", "50,2 60,50 50,98 40,50 49,20"),
+    ] {
+        _ = doc.set_attr(star, "points", Some(points));
+        let damage = doc.update(vp);
+        let Damage::Paint(ranges) = damage else {
+            panic!("{name}: expected a paint-only update, got {damage:?}")
+        };
+        let frame = doc.current().unwrap().clone();
+        list.patch_scaled(&frame.display_list, &ranges, 1.0);
+        assert!(
+            gpu.renderer
+                .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut()),
+            "{name}: patched in place"
+        );
+        let size = (vp.width as u32, vp.height as u32);
+        let patched = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let cpu = doc.render(&frame, 1.0);
+        check(&format!("held-polygons-{name}"), &cpu, &patched, 1.0);
+        let mut fresh = gpu.renderer.sibling();
+        fresh.prepare(&gpu.device, &gpu.queue, &frame.display_list, doc.engine_mut());
+        let drawn = fresh.capture(&gpu.device, &gpu.queue, size);
+        assert_within_rounding(&format!("held-polygons-{name}"), &drawn, &patched);
+    }
+}

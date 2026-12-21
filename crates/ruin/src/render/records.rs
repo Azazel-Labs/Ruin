@@ -382,6 +382,10 @@ pub(crate) const RADIUS_CLIP: u32 = 2;
 /// [`ClipRecord::flags`]' mark of a clip path with a part covered from its edges (exact.rs `PART_PROGRAM`), which
 /// only the whole shader covers ([`RenderCore::shading`]). The shader doesn't read this bit.
 pub(crate) const PATH_CLIP: u32 = 8;
+/// [`ClipRecord::flags`]' mark of a clip path that's one polygon with a rectangle inside it ([`inscribed_box`]),
+/// x0, y0, x1, y1 in its transform's coordinates in the last two stops of its program: the shader covers a pixel
+/// there whole without its edges, and a quad there holds it (paint.wgsl `INSCRIBED`, stats.rs `clip_holds`).
+pub(crate) const INSCRIBED: u32 = 16;
 
 impl ClipRecord {
     /// A record that multiplies the alpha of what's drawn in it by `opacity` (or that transition, which isn't 0),

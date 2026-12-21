@@ -4,7 +4,9 @@
 
 use super::*;
 use crate::paint::ClipOp;
-use crate::paint::cpu::{ExactClip, ExactGeom, ExactPart, MAX_PART_STOPS, exact_clip_snapped};
+use crate::paint::cpu::{
+    ExactClip, ExactGeom, ExactPart, MAX_PART_STOPS, exact_clip_snapped, inscribed_box, lone_polygon,
+};
 use crate::paint::vector::FillRule;
 
 /// `radii[3]` of a clip path's record drawn from its mask in the atlas (`clip_mask` in paint.wgsl).
@@ -163,12 +165,18 @@ impl Build {
         let mut parts = 0;
         let mut flags = 0;
         if !is_empty(b) {
-            for p in e.parts() {
+            let all: Vec<ExactPart> = e.parts().collect();
+            for p in &all {
                 if matches!(p.geom, ExactGeom::Program(_)) {
                     flags = PATH_CLIP;
                 }
-                encode_part(&p, &mut self.stops);
+                encode_part(p, &mut self.stops);
                 parts += 1;
+            }
+            // A lone polygon's box inside it, after its program, where its pixels needn't be covered edge by edge.
+            if let Some(r) = lone_polygon(&all).and_then(|(points, rule, _)| inscribed_box(points, rule)) {
+                self.stops.extend([pair(r[0], r[1]), pair(r[2], r[3])]);
+                flags |= INSCRIBED;
             }
         }
         // Bounded from its rect, as a patch that moves its transform bounds it again (`move_clips`).

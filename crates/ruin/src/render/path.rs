@@ -270,7 +270,7 @@ impl Build {
                 (p[2] + d[0]).min(cb[2]).ceil(),
                 (p[3] + d[1]).min(cb[3]).ceil(),
             ];
-            chain.iter().all(|c| clip_holds(c, &self.xforms, q))
+            chain.iter().all(|c| clip_holds(c, &self.xforms, &self.stops, q))
         };
         // Each band down cut across where its cells change from passing to not; a band cut as the one above it
         // joins it.

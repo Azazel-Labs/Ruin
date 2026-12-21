@@ -137,6 +137,9 @@ struct Clip {
 
 // A clip record's mark of one that fades instead of clipping (lib.rs `FADES`).
 const FADES: u32 = 1u;
+// A clip record's mark of a clip path that's one polygon with a box inside it, in the last two stops of its
+// program (records.rs `INSCRIBED`).
+const INSCRIBED: u32 = 16u;
 
 // A transform (cpu.rs `Xf`): x' = m.x x + m.z y + t.x, y' = m.y x + m.w y + t.y; `im` and `it` undo it. t.z is how
 // much it scales distances, t.w is 0 when it only moves things (coverage is then exact) and 1 otherwise. Record 0
@@ -1338,13 +1341,18 @@ fn host_masked(radii: vec4<f32>, alpha: f32, clip: u32) -> bool {
 // each of those pixels (`coverage`: wholly inside the rectangle, or along an axis half a pixel or more inside it,
 // away from the corners), so testing it changes nothing (stats.rs `clip_holds`).
 fn clip_holds(k: Clip, b: vec4<f32>) -> bool {
-    if k.radii.w < 0.0 {
-        return false;
-    }
     var lo = b.xy;
     var hi = b.zw;
     var r = vec4(k.rect.xy, k.rect.xy + k.rect.zw);
     var s = k.radii;
+    if k.radii.w < 0.0 {
+        // A polygon holds what's inside the box inside it.
+        if k.radii.w > -1.5 || (k.flags & INSCRIBED) == 0u {
+            return false;
+        }
+        r = polygon_box(k);
+        s = vec4(0.0);
+    }
     if k.xform != 0u {
         let f = xform(k.xform);
         if f.t.w == 0.0 {
@@ -1442,10 +1450,42 @@ fn stop_pair(i: u32) -> vec2<f32> {
     return vec2(s.offset, bitcast<f32>(s.color));
 }
 
+// The box inside clip path k's lone polygon (INSCRIBED), x0, y0, x1, y1 in its transform's coordinates, from the
+// last two stops of its program (stats.rs `polygon_box`).
+fn polygon_box(k: Clip) -> vec4<f32> {
+    let end = u32(k.radii.x + k.radii.z);
+    return vec4(stop_pair(end - 2u), stop_pair(end - 1u));
+}
+
+// That box in device pixels, when its transform only moves or scales it along the axes: none (x0 past x1)
+// otherwise (cpu.rs `ClipShape::Exact`, which places it in device pixels).
+fn polygon_box_on_device(k: Clip) -> vec4<f32> {
+    var r = polygon_box(k);
+    if k.xform != 0u {
+        let f = xform(k.xform);
+        if f.t.w == 0.0 {
+            r += f.t.xyxy;
+        } else if f.t.w == 1.0 && f.m.y == 0.0 && f.m.z == 0.0 {
+            let a = vec4(f.m.x * r.x, f.m.w * r.y, f.m.x * r.z, f.m.w * r.w) + f.t.xyxy;
+            r = vec4(min(a.xy, a.zw), max(a.xy, a.zw));
+        } else {
+            r = vec4(1.0, 1.0, 0.0, 0.0);
+        }
+    }
+    return r;
+}
+
 // A clip path covered exactly (cpu.rs `ClipShape::Exact`, exact.rs `exact_coverage`): the radii.y parts of its
 // program, from stop radii.x, each covering the pixel exactly and combined with those before it in order, from 0.
 fn exact_clip(k: Clip, p: vec2<f32>, paths: bool) -> f32 {
     var at = u32(k.radii.x);
+    // A pixel wholly inside a lone polygon's box is covered as strongly as the polygon covers, its edges passed over.
+    if (k.flags & INSCRIBED) != 0u {
+        let r = polygon_box_on_device(k);
+        if all(p >= r.xy) && all(p + 1.0 <= r.zw) {
+            return ruin_stop(at).offset;
+        }
+    }
     let parts = u32(k.radii.y);
     var c = 0.0;
     for (var i = 0u; i < parts; i++) {

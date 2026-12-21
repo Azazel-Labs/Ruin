@@ -139,3 +139,48 @@ fn changed_basic_shape_clips_patch_their_programs_in_place() {
     }
     assert_eq!(patched, 6, "every change patched");
 }
+
+/// The box found inside a polygon covers only pixels the polygon covers whole: a star, a pentagram by the nonzero
+/// rule, and a concave L, each with a box of some size. By even-odd the pentagram's middle is a hole, where no box
+/// is looked for.
+#[test]
+fn polygon_boxes_hold_only_covered_pixels() {
+    use crate::paint::cpu::{inscribed_box, polygon_coverage};
+    use crate::paint::vector::FillRule;
+    let star: Vec<[f32; 2]> = (0..10)
+        .map(|i| {
+            let (a, r) = (
+                i as f32 * std::f32::consts::PI / 5.0,
+                if i % 2 == 0 { 60.0 } else { 26.0 },
+            );
+            [64.0 + r * a.sin(), 64.0 - r * a.cos()]
+        })
+        .collect();
+    let pentagram = vec![[50.0, 2.0], [79.0, 98.0], [2.0, 38.0], [98.0, 38.0], [21.0, 98.0]];
+    let ell = vec![
+        [0.0, 0.0],
+        [40.0, 0.0],
+        [40.0, 80.0],
+        [100.0, 80.0],
+        [100.0, 120.0],
+        [0.0, 120.0],
+    ];
+    for (name, points, rule) in [
+        ("star", &star, FillRule::NonZero),
+        ("pentagram", &pentagram, FillRule::NonZero),
+        ("pentagram even-odd", &pentagram, FillRule::EvenOdd),
+        ("ell", &ell, FillRule::NonZero),
+    ] {
+        let Some(b) = inscribed_box(points, rule) else {
+            assert_eq!(rule, FillRule::EvenOdd, "{name}: no box");
+            continue;
+        };
+        assert!((b[2] - b[0]) * (b[3] - b[1]) > 100.0, "{name}: a small box {b:?}");
+        for y in b[1].ceil() as i32..b[3].floor() as i32 {
+            for x in b[0].ceil() as i32..b[2].floor() as i32 {
+                let c = polygon_coverage(points, rule, x as f32, y as f32);
+                assert!(c > 0.999, "{name}: pixel ({x}, {y}) in {b:?} covered {c}");
+            }
+        }
+    }
+}

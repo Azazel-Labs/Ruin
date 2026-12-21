@@ -645,3 +645,136 @@ fn circle_interior(
         (0, 0)
     }
 }
+
+/// The polygon of a clip path that is one plainly (added, not inverted, nor a cut): its points and fill rule, and
+/// how strongly it covers.
+pub fn lone_polygon(parts: &[ExactPart]) -> Option<(&[vector::Point], FillRule, f32)> {
+    let [p] = parts else {
+        return None;
+    };
+    match &p.geom {
+        ExactGeom::Polygon { points, len } if p.op == ClipOp::Union && !p.inverted && !p.whole => {
+            Some((&points[..*len], p.rule, p.alpha))
+        }
+        _ => None,
+    }
+}
+
+/// A rectangle (x0, y0, x1, y1) inside a polygon, which covers every pixel wholly inside it: one around a point
+/// inside it (the middle of its points, or one of a grid of three by three across its bounds) that no edge reaches
+/// into, as big as a few tries at its shape find. `None` for a polygon with none found. Renderers pass over the polygon's edges there (paint.wgsl
+/// `inside_box`).
+pub fn inscribed_box(points: &[vector::Point], rule: FillRule) -> Option<[f32; 4]> {
+    if points.len() < 3 {
+        return None;
+    }
+    let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    let mut mean = [0.0f32; 2];
+    for q in points {
+        b = [b[0].min(q[0]), b[1].min(q[1]), b[2].max(q[0]), b[3].max(q[1])];
+        mean = [mean[0] + q[0], mean[1] + q[1]];
+    }
+    let (w, h) = (b[2] - b[0], b[3] - b[1]);
+    if !(w > 0.0 && h > 0.0) || !w.is_finite() || !h.is_finite() {
+        return None;
+    }
+    let n = points.len() as f32;
+    let grid = (0..9).map(|k| {
+        [
+            b[0] + w * (1 + k % 3) as f32 * 0.25,
+            b[1] + h * (1 + k / 3) as f32 * 0.25,
+        ]
+    });
+    let centers = std::iter::once([mean[0] / n, mean[1] / n]).chain(grid);
+    let shapes = [[1.0, 1.0], [1.0, 0.5], [0.5, 1.0], [1.0, 0.75], [0.75, 1.0]];
+    let area = |r: [f32; 4]| (r[2] - r[0]) * (r[3] - r[1]);
+    let mut best: Option<[f32; 4]> = None;
+    for c in centers {
+        if !winds(points, rule, c) {
+            continue;
+        }
+        for [fx, fy] in shapes {
+            let at = |s: f32| {
+                [
+                    c[0] - s * fx * w * 0.5,
+                    c[1] - s * fy * h * 0.5,
+                    c[0] + s * fx * w * 0.5,
+                    c[1] + s * fy * h * 0.5,
+                ]
+            };
+            // The largest scale that keeps it clear of the edges.
+            let (mut lo, mut hi) = (0.0f32, 1.0f32);
+            for _ in 0..16 {
+                let mid = 0.5 * (lo + hi);
+                if clear(points, at(mid)) { lo = mid } else { hi = mid }
+            }
+            if lo <= 0.0 {
+                continue;
+            }
+            // Then each side out as far as it stays clear.
+            let mut r = at(lo);
+            for side in 0..4 {
+                let (mut a, mut z) = (0.0f32, if side % 2 == 0 { w } else { h });
+                for _ in 0..12 {
+                    let mid = 0.5 * (a + z);
+                    let mut t = r;
+                    t[side] += if side < 2 { -mid } else { mid };
+                    if clear(points, t) { a = mid } else { z = mid }
+                }
+                r[side] += if side < 2 { -a } else { a };
+            }
+            if best.is_none_or(|b| area(r) > area(b)) {
+                best = Some(r);
+            }
+        }
+    }
+    best
+}
+
+/// Whether point `c` is inside a polygon by `rule`: its winding number there.
+fn winds(points: &[vector::Point], rule: FillRule, c: vector::Point) -> bool {
+    let mut n = 0i32;
+    let mut prev = points[points.len() - 1];
+    for &q in points {
+        if (prev[1] <= c[1]) != (q[1] <= c[1]) {
+            let x = prev[0] + (c[1] - prev[1]) / (q[1] - prev[1]) * (q[0] - prev[0]);
+            if x > c[0] {
+                n += if q[1] > prev[1] { 1 } else { -1 };
+            }
+        }
+        prev = q;
+    }
+    match rule {
+        FillRule::NonZero => n != 0,
+        FillRule::EvenOdd => n % 2 != 0,
+    }
+}
+
+/// Whether no edge of a polygon reaches rectangle `r` (its sides included), so the winding number is the same all
+/// over it.
+fn clear(points: &[vector::Point], r: [f32; 4]) -> bool {
+    let mut prev = points[points.len() - 1];
+    for &q in points {
+        // The segment clipped to the rectangle's slab on each axis in turn: what's left is inside it.
+        let (mut t0, mut t1) = (0.0f32, 1.0f32);
+        let d = [q[0] - prev[0], q[1] - prev[1]];
+        let mut meets = true;
+        for k in 0..2 {
+            if d[k] == 0.0 {
+                if prev[k] < r[k] || prev[k] > r[k + 2] {
+                    meets = false;
+                    break;
+                }
+            } else {
+                let (a, b) = ((r[k] - prev[k]) / d[k], (r[k + 2] - prev[k]) / d[k]);
+                t0 = t0.max(a.min(b));
+                t1 = t1.min(a.max(b));
+            }
+        }
+        if meets && t0 <= t1 {
+            return false;
+        }
+        prev = q;
+    }
+    true
+}

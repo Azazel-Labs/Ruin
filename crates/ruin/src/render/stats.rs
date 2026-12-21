@@ -957,7 +957,7 @@ impl RenderCore {
 
     /// paint.wgsl `clip_holds`: whether clip `c` passes every pixel of `b` whole.
     fn clip_holds(&self, c: &ClipRecord, b: [f32; 4]) -> bool {
-        clip_holds(c, &self.cpu_xforms, b)
+        clip_holds(c, &self.cpu_xforms, &self.cpu_stops, b)
     }
 }
 
@@ -990,15 +990,19 @@ pub(crate) fn moved_by(xforms: &[XformRecord], x: u32) -> Option<[f32; 2]> {
     (r.t[3] == 0.0).then_some([r.t[0], r.t[1]])
 }
 
-/// paint.wgsl `clip_holds`: whether clip `c`, its transform among `xforms`, passes every pixel of `b` (whole
-/// device pixels) whole.
-pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], b: [f32; 4]) -> bool {
-    if c.radii[3] < 0.0 {
-        return false;
-    }
+/// paint.wgsl `clip_holds`: whether clip `c`, its transform among `xforms` and its program among `stops`, passes
+/// every pixel of `b` (whole device pixels) whole.
+pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], stops: &[StopRecord], b: [f32; 4]) -> bool {
     let (mut lo, mut hi) = ([b[0], b[1]], [b[2], b[3]]);
     let mut r = [c.rect[0], c.rect[1], c.rect[0] + c.rect[2], c.rect[1] + c.rect[3]];
     let mut radii = c.radii;
+    if c.radii[3] < 0.0 {
+        // A polygon holds what's inside the box inside it.
+        let Some(inside) = polygon_box(c, stops) else {
+            return false;
+        };
+        (r, radii) = (inside, [0.0; 4]);
+    }
     if c.xform != 0 {
         let f = xform_record_in(xforms, c.xform);
         if f.t[3] == 0.0 {
@@ -1030,6 +1034,19 @@ pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], b: [f32; 4]) ->
         && (tr <= 0.0 || hi[0] <= r[2] - tr || lo[1] >= r[1] + tr)
         && (br <= 0.0 || hi[0] <= r[2] - br || hi[1] <= r[3] - br)
         && (bl <= 0.0 || lo[0] >= r[0] + bl || hi[1] <= r[3] - bl)
+}
+
+/// The box inside clip path `c`'s lone polygon, in its transform's coordinates, from the end of its program among
+/// `stops` ([`INSCRIBED`]; paint.wgsl `polygon_box`).
+pub(crate) fn polygon_box(c: &ClipRecord, stops: &[StopRecord]) -> Option<[f32; 4]> {
+    if c.radii[3] != EXACT_CLIP || c.flags & INSCRIBED == 0 {
+        return None;
+    }
+    let end = (c.radii[0] + c.radii[2]) as usize;
+    let [a, b] = stops.get(end.checked_sub(2)?..end)? else {
+        return None;
+    };
+    Some([a.offset, f32::from_bits(a.color), b.offset, f32::from_bits(b.color)])
 }
 
 /// A gradient's clear end this far out or more is taken as none: it's infinite (paint.wgsl `REACH_FAR`).
