@@ -271,7 +271,7 @@ impl Builder<'_> {
             // A float is never part of a text run: floating makes a box block-level. A replaced element made
             // inline is, as an inline box.
             let is_inline = child_style.is_some_and(joins_runs);
-            if is_text || (is_inline && inline_runs) {
+            if is_text || (is_inline && inline_runs && !self.holds_blocks(child)) {
                 run = Some((run.map_or(child, |r| r.0), child));
                 continue;
             }
@@ -500,10 +500,32 @@ impl Builder<'_> {
             NodeKind::Text(_) => true,
             NodeKind::Element(_) => {
                 let inline_runs = self.styles.get(owner).is_some_and(|s| s.display.lays_out_text());
-                inline_runs && self.styles.get(node).is_some_and(joins_runs)
+                inline_runs && self.styles.get(node).is_some_and(joins_runs) && !self.holds_blocks(node)
             }
             NodeKind::Document => false,
         }
+    }
+
+    /// Whether inline element `node` holds a block-level box among the inline content in it: a block, a float or
+    /// an absolutely positioned box, in it or in an inline element in it. Such an element is laid out as a block
+    /// of its own, the text before and after the box on lines of their own around it, as browsers split an inline
+    /// box around a block in it. Read as text, the box would get no box at all.
+    pub(crate) fn holds_blocks(&self, node: NodeId) -> bool {
+        let Some(style) = self.styles.get(node) else {
+            return false;
+        };
+        if !style.display.is_inline() || self.replaced.is(self.tree, node) {
+            return false;
+        }
+        self.tree.rendered(node).any(|child| match &self.tree.node(child).kind {
+            NodeKind::Element(e) => match self.styles.get(child) {
+                Some(s) if s.display == Display::None || Some(e.tag) == self.br => false,
+                Some(s) if !joins_runs(s) => true,
+                Some(_) => self.holds_blocks(child),
+                None => false,
+            },
+            _ => false,
+        })
     }
 
     /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.

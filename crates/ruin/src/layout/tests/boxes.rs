@@ -330,3 +330,35 @@ fn relative_units_resolve() {
     assert_eq!(p.by_id("a").rect.h, 40.0);
     assert_eq!(p.by_id("a").rect.w, 220.0);
 }
+
+/// A block in an inline element gets its box, on a line of its own between the text before and after it, as a
+/// browser splits the inline box around it. Read as text it had none: an input in a label wasn't there.
+#[test]
+fn blocks_in_inline_elements_are_laid_out_between_their_lines() {
+    let p = page(
+        r#"<label id="l">Name <input id="n"></label>"#,
+        "body { margin: 0 }",
+        fixed(400.0, 300.0),
+    );
+    let (l, n) = (p.by_id("l").rect, p.by_id("n").rect);
+    assert_eq!((n.x, n.w), (0.0, 158.0));
+    assert!(n.y > 0.0, "below the line of text: {n:?}");
+    assert_eq!(l.y + l.h, n.y + n.h);
+
+    let p = page(
+        r#"<span id="s">before <b><div id="d"></div></b> after</span>"#,
+        "body { margin: 0 } #d { height: 10px }",
+        fixed(400.0, 300.0),
+    );
+    let (s, d) = (p.by_id("s").rect, p.by_id("d").rect);
+    assert_eq!((d.x, d.w, d.h), (0.0, 400.0, 10.0));
+    assert!(d.y > 0.0 && s.y + s.h > d.y + d.h, "between two lines: {d:?} in {s:?}");
+
+    // An absolutely positioned box in an inline element gets one too.
+    let p = page(
+        r#"<span>text <i id="a"></i></span>"#,
+        "body { margin: 0 } #a { position: absolute; width: 7px; height: 7px }",
+        fixed(400.0, 300.0),
+    );
+    assert_eq!(p.by_id("a").rect.w, 7.0);
+}
