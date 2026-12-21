@@ -209,9 +209,11 @@ pub(crate) fn determine_content_based_container_width(
     for item in items.iter().filter(|item| !item.position.is_out_of_flow()) {
         let known_dimensions = item.size.maybe_clamp(item.min_size, item.max_size);
 
+        // Percentage margins resolve against the width being found, so they count as zero toward it (the
+        // percentages in a `calc()` do, its lengths still count): https://drafts.csswg.org/css-sizing-3/#min-percentage-contribution
         let item_x_margin_sum = item
             .margin
-            .resolve_or_zero(available_space.width.into_option(), |val, basis| tree.calc(val, basis))
+            .resolve_or_zero(Some(0.0), |val, basis| tree.calc(val, basis))
             .horizontal_axis_sum();
         let width = known_dimensions.width.unwrap_or_else(|| {
             let item_available_width =

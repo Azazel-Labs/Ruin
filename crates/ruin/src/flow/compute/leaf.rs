@@ -153,11 +153,16 @@ where
     // Measure node. What's known of its size is of its border box; the measure function sizes its content, so it's
     // given what that leaves for the content box, as the room it has is.
     let inset = content_box_inset.sum_axes();
+    // A box that might be collapsed through is measured for its own height even when it's known, as whether it has
+    // line boxes to stop that (`height: 0` with text in it) is up to its content.
     let measured_size = measure_function(
         match run_mode {
             RunMode::ComputeSize => Size {
                 width: known_dimensions.width.map(|w| w - inset.width),
-                height: known_dimensions.height.map(|h| h - inset.height),
+                height: known_dimensions
+                    .height
+                    .filter(|_| has_styles_preventing_being_collapsed_through)
+                    .map(|h| h - inset.height),
             },
             RunMode::PerformLayout => Size::NONE,
             RunMode::PerformHiddenLayout => unreachable!(),

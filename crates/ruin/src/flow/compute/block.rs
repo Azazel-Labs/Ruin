@@ -475,6 +475,18 @@ pub fn compute_block_layout(
         Size::NONE
     };
 
+    // The parent may need margins that only laying out the children tells: those that collapse through the box's
+    // top or bottom edge, as they do when it's in the parent's formatting context with no border or padding there
+    // (and, at the bottom, no height of its own), or the box's own when it's no height and they collapse through it.
+    let collapsible = !establishes_new_bfc && !style.position().is_out_of_flow() && style.is_block();
+    let margins_adjoin_children = collapsible
+        && ((inputs.vertical_margins_are_collapsible.start && padding.top == 0.0 && border.top == 0.0)
+            || (inputs.vertical_margins_are_collapsible.end
+                && padding.bottom == 0.0
+                && border.bottom == 0.0
+                && style.size().height.is_auto()));
+    let may_collapse_through = collapsible && padding_border_size.height == 0.0;
+
     drop(style);
 
     // If both min and max in a given axis are set and max <= min then this determines the size in that axis
@@ -498,6 +510,8 @@ pub fn compute_block_layout(
             height: Some(height),
         } = styled_based_known_dimensions
             && !places_floats
+            && !margins_adjoin_children
+            && !(may_collapse_through && height == 0.0)
         {
             return LayoutOutput::from_outer_size(Size { width, height });
         }
@@ -700,9 +714,13 @@ fn compute_inner(
     });
 
     // Short-circuit if computing size and both dimensions known, unless the block places floats in its parent's
-    // formatting context
+    // formatting context, or its parent needs margins that only laying out its children tells: the ones that collapse
+    // through its top or bottom edge, or whether its own collapse through it (when it's no height at all).
     if let (RunMode::ComputeSize, Some(container_outer_height)) = (run_mode, known_dimensions.height)
         && (block_ctx.is_bfc_root() || !tree.may_have_floats())
+        && !own_margins_collapse_with_children.start
+        && !own_margins_collapse_with_children.end
+        && (container_outer_height > 0.0 || has_styles_preventing_being_collapsed_through)
     {
         return LayoutOutput::from_outer_size(Size {
             width: container_outer_width,

@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use ruin::style::computed::Position;
 use ruin::{Document, FaceInfo, Frame, NodeId, Rect, Severity, Viewport};
 
 /// The variants of every page, in the order cases are named with: `<test>__<variant>`.
@@ -344,9 +345,11 @@ fn round(v: f32) -> f32 {
     (v + 0.5).floor()
 }
 
-/// The boxes of `node` and the elements in it, measured as the fixtures were: from the containing block's border
-/// box (the parent's, as every element in the pages is positioned), with the edges rounded when `rounded`. An
-/// element without a box measures as an empty one at the page's origin, as a browser's does.
+/// The boxes of `node` and the elements in it, measured as the fixtures were: from the border box of the nearest
+/// positioned ancestor (`parent`), the element's offset parent. The pages position every element, so that's
+/// almost always the parent; a page that sets `position: static` on one measures what's in it from further up.
+/// The edges are rounded when `rounded`. An element without a box measures as an empty one at the page's origin,
+/// as a browser's does.
 fn measure(doc: &Document, frame: &Frame, node: NodeId, parent: Rect, rounded: bool) -> Boxes {
     let own = frame.layout.box_of(node).map(|b| b.rect);
     let rect = match own {
@@ -360,11 +363,15 @@ fn measure(doc: &Document, frame: &Frame, node: NodeId, parent: Rect, rounded: b
         None if rounded => [-round(parent.x), -round(parent.y), 0.0, 0.0],
         None => [-parent.x, -parent.y, 0.0, 0.0],
     };
+    let positioned = doc
+        .inspect_cascade(node, VIEWPORT)
+        .is_none_or(|r| r.style.position != Position::Static);
+    let offset_parent = if positioned { own.unwrap_or(ZERO) } else { parent };
     let tree = doc.tree();
     let kids = tree
         .children(node)
         .filter(|&c| tree.element(c).is_some())
-        .map(|c| measure(doc, frame, c, own.unwrap_or(ZERO), rounded))
+        .map(|c| measure(doc, frame, c, offset_parent, rounded))
         .collect();
     Boxes { rect, kids }
 }

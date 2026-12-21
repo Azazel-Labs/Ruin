@@ -116,7 +116,19 @@ pub(crate) fn plain_leaf_layout(
                     .height
                     .map_or(inputs.available_space.height, AvailableSpace::Definite),
             };
-            let m = measure(if compute { known } else { crate::flow::Size::NONE }, avail);
+            // One that may be collapsed through is measured for its height even when it's known, as
+            // `compute_leaf_layout` does: text in it keeps it open.
+            let m = measure(
+                if compute {
+                    crate::flow::Size {
+                        width: known.width,
+                        height: known.height.filter(|_| kept_open),
+                    }
+                } else {
+                    crate::flow::Size::NONE
+                },
+                avail,
+            );
             measured_height = Some(m.height);
             (
                 known.width.unwrap_or(m.width + 0.0),

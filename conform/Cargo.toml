@@ -9,7 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-ruin = { workspace = true, features = ["threads"] }
+# `inspect` tells which elements are positioned, for measuring each box from its offset parent.
+ruin = { workspace = true, features = ["threads", "inspect"] }
 # Reads and writes the Lottie suite's reference images.
 png.workspace = true
 
