@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.187.0
+
+Faster drawing on the GPU and the CPU. Pixels match 0.186.0's within rounding.
+
+GPU:
+
+- Svg `clipPath` rects, circles and ellipses clip exactly instead of through masks, and a clip path that is one
+  rect clips the way rounded corners do. Big path masks are cut around the corners of the rounded clips they sit
+  in, so the pieces between the corners test no clip: goat-garden draws 36% faster, loader 7%, clips 4%.
+- Clips that are scaled or flipped along the axes, and not turned, hold the draws inside their sides and clear of
+  their corners, so those draws test no clip: title-screen draws 17% faster, map and vector-images 14%.
+- Fills and gradients in boxes rounded to circles draw the octagon around the circle, and their corners aren't
+  shaded: music draws 8% faster, hud 1.5%.
+
+CPU renderer:
+
+- Gradient fills set up their line, center and stops once per fill, and pixels inside the box and every clip skip
+  coverage and clip tests.
+- Blurs take only the taps inside the page, run on all threads when they're big, and don't clear a page-sized
+  layer each time. A drop shadow blurs only its source's alpha when nothing mixes its color in, so a page of drop
+  shadows renders in about a third of the time.
+- A box-shadow skips the pixels its box covers whole.
+
 ## 0.186.0
 
 More of CSS, across ten areas, each with smoke-test tiles:
