@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.188.0
+
+Block layout matches Chrome on every block case of the conformance suite: 1156 of 1156, up from 1120. 58 more
+cases pass across the suite, flex and grid among them, and none fewer.
+
+- Margins that collapse through a box with a fixed height, or through an empty one, count toward its parent's
+  height when the parent is sized to its content (an absolutely positioned box, a float, a shrink-to-fit box).
+  The parent came out short by those margins before.
+- A `height: 0` box with text in it is not collapsed through: its line keeps the margins above and below it apart.
+- Percentage side margins count as zero toward a shrink-to-fit width, as browsers have them, instead of resolving
+  against the viewport. They resolve against the width found.
+- The conformance runner measures each box from its offset parent, as the pages were measured in Chrome, so pages
+  with a `position: static` box between an element and its containing block compare the right boxes.
+
 ## 0.187.0
 
 Faster drawing on the GPU and the CPU. Pixels match 0.186.0's within rounding.
