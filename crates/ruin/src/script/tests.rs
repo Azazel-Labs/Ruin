@@ -68,7 +68,7 @@ impl Runtime for Steps {
             .borrow_mut()
             .push(format!("load {:?} {}", block.key, block.generation));
         // Everything but the saved state starts over.
-        self.count.insert(block.key.clone(), 0);
+        self.count.entry(block.key.clone()).or_insert(0);
         let mut first_error = None;
         for (i, line) in block.text.lines().enumerate() {
             match parse(line) {
@@ -93,7 +93,7 @@ impl Runtime for Steps {
         first_error.map_or(Ok(()), Err)
     }
 
-    fn event(&mut self, cx: &mut Cx<'_>, block: &Block, listener: ListenerId, _: &Event) {
+    fn event(&mut self, cx: &mut Cx<'_>, block: &Block, listener: ListenerId, _: &Event) -> Result<(), ScriptError> {
         match self.handlers.get(&listener).cloned() {
             Some(Action::Bump(target)) => {
                 let n = self.count.entry(block.key.clone()).or_default();
@@ -104,19 +104,21 @@ impl Runtime for Steps {
             Some(Action::Say(target, words)) => set(cx.doc, &target, &words),
             None => panic!("an event reached a listener the runtime doesn't know"),
         }
+        Ok(())
     }
 
     fn save(&mut self, block: &Block) -> Option<Value> {
         Some(Value::Num(*self.count.get(&block.key)? as f64))
     }
 
-    fn restore(&mut self, _: &mut Cx<'_>, block: &Block, state: Value) {
+    fn restore(&mut self, block: &Block, state: Value) {
         if let Value::Num(n) = state {
             self.count.insert(block.key.clone(), n as i64);
         }
     }
 
     fn unload(&mut self, _: &mut Cx<'_>, block: &Block) {
+        self.count.remove(&block.key);
         self.log.borrow_mut().push(format!("unload {:?}", block.key));
     }
 }
@@ -129,7 +131,7 @@ fn scripts() -> (Scripts, Rc<RefCell<Vec<String>>>) {
     (s, log)
 }
 
-fn page(html: &str) -> Document {
+pub(super) fn page(html: &str) -> Document {
     let mut doc = Document::from_html("page.html", html);
     doc.update(Viewport {
         width: 400.0,
@@ -139,7 +141,7 @@ fn page(html: &str) -> Document {
     doc
 }
 
-fn text(doc: &Document, id: &str) -> String {
+pub(super) fn text(doc: &Document, id: &str) -> String {
     let n = doc.element_by_id(id).unwrap();
     doc.tree()
         .descendants(n)
@@ -148,7 +150,7 @@ fn text(doc: &Document, id: &str) -> String {
 }
 
 /// Presses `id` with Enter, gives the frame's events to the scripts, and updates.
-fn press(doc: &mut Document, scripts: &mut Scripts, id: &str) {
+pub(super) fn press(doc: &mut Document, scripts: &mut Scripts, id: &str) {
     let b = doc.element_by_id(id).unwrap();
     doc.focus(User::FIRST, Some(b), FocusFrom::Keyboard);
     doc.input(
@@ -383,4 +385,25 @@ fn a_reopened_page_gets_its_blocks_state_by_key() {
         log.contains(&format!("unload {:?}", BlockKey::Id("gone".into()))),
         "{log:?}"
     );
+}
+
+#[test]
+fn a_game_keeps_script_state_in_its_own_saves() {
+    let html =
+        "<button id=go>Go</button><p id=out>0</p><script type=text/x-steps id=hud>on go activated bump out</script>";
+    let mut doc = page(html);
+    let (mut s, _) = scripts();
+    s.start(&mut doc, Path::new("."));
+    press(&mut doc, &mut s, "go");
+    press(&mut doc, &mut s, "go");
+    let saved = s.save_all();
+    assert_eq!(saved, [(BlockKey::Id("hud".into()), Value::Num(2.0))]);
+
+    // The game quits and starts again, then loads its save.
+    let mut doc = page(html);
+    let (mut s, _) = scripts();
+    s.start(&mut doc, Path::new("."));
+    s.restore_all(&mut doc, saved);
+    press(&mut doc, &mut s, "go");
+    assert_eq!(text(&doc, "out"), "3");
 }

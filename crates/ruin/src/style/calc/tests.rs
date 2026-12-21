@@ -103,7 +103,10 @@ fn wrong_types_and_syntax_fail() {
 fn deep_nesting_fails_without_overflowing() {
     let deep = format!("{}1px{}", "calc(".repeat(200), ")".repeat(200));
     assert_eq!(parse_str(&deep), None);
-    let wide = format!("calc({})", vec!["(1px + "; 40].concat() + "1px" + &")".repeat(40));
+    let wide = format!(
+        "calc({})",
+        vec!["(1px + "; 40].concat() + "1px" + ")".repeat(40).as_str()
+    );
     assert_eq!(parse_str(&wide), None);
 }
 

@@ -34,6 +34,8 @@ zune-jpeg = "0.5.15"
 brotli-decompressor = "6.4"
 # The Browser component's web fetcher (ruin::components, feature `web`).
 ureq = "3.6"
+# Script blocks in Rhai (ruin::script, feature `rhai`).
+rhai = "1.27"
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 # The version Glyphux's GPU crates use.
 wgpu = "30.0.1"

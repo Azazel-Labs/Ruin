@@ -43,7 +43,7 @@ p {{ position: absolute; left: 6px; top: 92px; margin: 0; font-size: 15px }}
 .inner {{ width: 50px; height: 50px; margin: -8px; background: conic-gradient(#f00, #0f0, #00f, #f00) }}
 {extra}
 </style></head><body>"#
-    ) + &cards
+    ) + cards.as_str()
         + "</body></html>"
 }
 

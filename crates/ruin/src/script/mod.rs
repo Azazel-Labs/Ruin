@@ -45,10 +45,14 @@
 //! **Hot reload.** [`Scripts::poll_files`] reloads a block whose `src` file changed, and [`Scripts::reload`]
 //! takes new code from a host's own watcher; neither touches the page. [`Scripts::reopen`] moves the scripts to a
 //! new document when the page itself was reloaded. Each asks the runtime to [`Runtime::save`] the block's state,
-//! drops every listener the block added, loads the new code and [`Runtime::restore`]s the state into it. New code
+//! drops every listener the block added, [`Runtime::restore`]s the state and loads the new code, whose top level
+//! sees it. State lives only in memory: Ruin never writes it anywhere. A game that wants it across restarts takes it
+//! with [`Scripts::save_all`] and gives it back with [`Scripts::restore_all`], through its own save system. New code
 //! that [`Runtime::check`] refuses changes nothing: the old code keeps running and the error is a [`Problem`].
 
 mod blocks;
+#[cfg(feature = "rhai")]
+mod rhai;
 #[cfg(test)]
 mod tests;
 
@@ -58,6 +62,8 @@ use std::time::SystemTime;
 use crate::document::{Document, Event, EventKind, NodeId};
 
 pub use blocks::{is_data, normalize};
+#[cfg(feature = "rhai")]
+pub use rhai::Rhai;
 
 /// One `script` element's code, as a runtime is given it.
 #[derive(Clone, Debug, PartialEq)]
@@ -153,14 +159,24 @@ pub trait Runtime {
     /// with a block whose [`Block::generation`] is one more.
     fn load(&mut self, cx: &mut Cx<'_>, block: &Block) -> Result<(), ScriptError>;
 
-    /// An event reached a listener the block added.
-    fn event(&mut self, cx: &mut Cx<'_>, block: &Block, listener: ListenerId, event: &Event) {
+    /// An event reached a listener the block added. An error is a `script-error` [`Problem`]; the block keeps
+    /// running.
+    fn event(
+        &mut self,
+        cx: &mut Cx<'_>,
+        block: &Block,
+        listener: ListenerId,
+        event: &Event,
+    ) -> Result<(), ScriptError> {
         let _ = (cx, block, listener, event);
+        Ok(())
     }
 
-    /// Once a frame, with the seconds since the last: timers, per-frame callbacks.
-    fn tick(&mut self, cx: &mut Cx<'_>, block: &Block, dt: f64) {
+    /// Once a frame, with the seconds since the last: timers, per-frame callbacks. An error is reported as
+    /// [`Runtime::event`]'s is.
+    fn tick(&mut self, cx: &mut Cx<'_>, block: &Block, dt: f64) -> Result<(), ScriptError> {
         let _ = (cx, block, dt);
+        Ok(())
     }
 
     /// The state the block keeps across a reload, taken before its old code goes.
@@ -169,9 +185,10 @@ pub trait Runtime {
         None
     }
 
-    /// Gives state [`Runtime::save`] took to the block's new code, after it loaded.
-    fn restore(&mut self, cx: &mut Cx<'_>, block: &Block, state: Value) {
-        let _ = (cx, block, state);
+    /// Gives state [`Runtime::save`] took to the block's new code, just before [`Runtime::load`] runs it, so its
+    /// top level sees the state.
+    fn restore(&mut self, block: &Block, state: Value) {
+        let _ = (block, state);
     }
 
     /// The block is going: its page closed, or its code is being replaced. Its listeners are dropped after.
@@ -443,13 +460,15 @@ impl Scripts {
             generation: slot.block.generation,
         };
         let runtime = &mut self.runtimes[r].runtime;
+        // The state goes in first, so the new code's top level sees it; it stays pending until a load works.
+        if let Some(state) = slot.pending.clone() {
+            runtime.restore(&slot.block, state);
+        }
         let result = runtime.load(&mut cx, &slot.block);
         match result {
             Ok(()) => {
                 slot.loaded = true;
-                if let Some(state) = slot.pending.take() {
-                    runtime.restore(&mut cx, &slot.block, state);
-                }
+                slot.pending = None;
             }
             Err(e) => {
                 slot.loaded = false;
@@ -565,6 +584,33 @@ impl Scripts {
         self.start_with(new, dir, saved);
     }
 
+    /// Every block's state, by key, as [`Runtime::save`] gives it: for a game's own save system to keep across
+    /// restarts. Ruin writes it nowhere itself.
+    pub fn save_all(&mut self) -> Vec<(BlockKey, Value)> {
+        (0..self.slots.len())
+            .filter_map(|i| {
+                let state = match (self.slots[i].runtime, self.slots[i].loaded) {
+                    (Some(r), true) => self.runtimes[r].runtime.save(&self.slots[i].block),
+                    _ => self.slots[i].pending.clone(),
+                };
+                Some((self.slots[i].block.key.clone(), state?))
+            })
+            .collect()
+    }
+
+    /// Gives blocks back state [`Scripts::save_all`] took, perhaps in an earlier run of the game: each block with
+    /// a key in `saved` reloads with its state. Keys no block has are ignored.
+    pub fn restore_all(&mut self, doc: &mut Document, saved: Vec<(BlockKey, Value)>) {
+        for (key, state) in saved {
+            let Some(i) = self.slots.iter().position(|s| s.block.key == key) else {
+                continue;
+            };
+            self.unload_slot(doc, i);
+            self.slots[i].pending = Some(state);
+            self.load_slot(doc, i);
+        }
+    }
+
     /// Unloads every block: the page is closing.
     pub fn stop(&mut self, doc: &mut Document) {
         for i in 0..self.slots.len() {
@@ -580,6 +626,7 @@ impl Scripts {
             return;
         }
         let events: Vec<Event> = doc.events().to_vec();
+        let mut failed = Vec::new();
         for event in &events {
             let name = event_name(&event.kind);
             let mut hit = Vec::new();
@@ -610,13 +657,24 @@ impl Scripts {
                     slot: i,
                     generation,
                 };
-                self.runtimes[r].runtime.event(&mut cx, &slot.block, id, event);
+                if let Err(e) = self.runtimes[r].runtime.event(&mut cx, &slot.block, id, event) {
+                    failed.push((i, e));
+                }
             }
+        }
+        self.failed(failed);
+    }
+
+    fn failed(&mut self, failed: Vec<(usize, ScriptError)>) {
+        for (i, e) in failed {
+            let block = self.slots[i].block.clone();
+            self.problem("script-error", &block, e.message.clone(), Some(&e));
         }
     }
 
     /// Runs each loaded block's [`Runtime::tick`], with the seconds since the last frame.
     pub fn tick(&mut self, doc: &mut Document, dt: f64) {
+        let mut failed = Vec::new();
         for (i, slot) in self.slots.iter().enumerate() {
             let (Some(r), true) = (slot.runtime, slot.loaded) else {
                 continue;
@@ -628,8 +686,11 @@ impl Scripts {
                 slot: i,
                 generation: slot.block.generation,
             };
-            self.runtimes[r].runtime.tick(&mut cx, &slot.block, dt);
+            if let Err(e) = self.runtimes[r].runtime.tick(&mut cx, &slot.block, dt) {
+                failed.push((i, e));
+            }
         }
+        self.failed(failed);
     }
 }
 

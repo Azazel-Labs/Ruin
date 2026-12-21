@@ -289,7 +289,7 @@ fn a_region_shaded_many_times_is_found() {
     let html = r#"<style>body { margin: 0 } div { position: absolute; left: 0; top: 0; width: 128px;
         height: 128px; background: rgba(255, 0, 0, 0.1) }</style>"#
         .to_string()
-        + &"<div></div>".repeat(8);
+        + "<div></div>".repeat(8).as_str();
     let capture = capture_after(&html, 1, |_, _| {});
     let f = found(&capture, FindingKind::Overdraw);
     assert!(f.title.contains("128x128 px at (0, 0)"), "{f:?}");
