@@ -150,6 +150,24 @@ fn a_fill_along_lines_shades_nothing() {
     assert_eq!(shaded[0], shaded[1], "the fill along the lines shades nothing");
 }
 
+/// Thin lines across a big path's tiles, a map's grid, are drawn in pieces each a sliver around its line, not the
+/// rows and columns of tiles they cross, and draw what the CPU draws: zoomed, so covered from their edges.
+#[test]
+fn thin_strokes_shade_slivers_of_their_tiles() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = r##"<html><body style="margin: 0; background: #234"><svg width="240" height="180" style="transform: scale(1.5); transform-origin: 0 0">
+        <path d="M10 -900V1000M70 -900V1000M130 -900V1000M190 -900V1000M-900 30H1000M-900 90H1000M-900 150H1000"
+        fill="none" stroke="#fff" stroke-opacity="0.2"/><path d="M-900 -900L1000 1000" fill="none" stroke="#fc0"
+        stroke-width="3" stroke-dasharray="40 10" stroke-linecap="square"/></svg></body></html>"##;
+    let (paths, _) = draw("edge-paths-thin", html, &mut gpu, &[1.0, 2.0]);
+    assert!(paths >= 8, "the lines from their edges, in pieces: {paths}");
+    // At 2x, with tiles some 60 pixels across: seven lines over the view, 3 pixels wide and shaded a few pixels
+    // either side, about 40,000 fragments, and the dashed line's pieces along the diagonal. A row or column of
+    // tiles for each line would be some 260,000.
+    let shaded = gpu.renderer.core().frame_stats().kinds[PATH].fragments;
+    assert!(shaded < 120_000, "the lines shade slivers of their tiles: {shaded}");
+}
+
 /// A Lottie animation's shapes, zoomed and ticked with patches, rewrite their programs where they were: no mask
 /// goes in the atlas, and each tick draws what the CPU, and a fresh build, draw.
 #[test]

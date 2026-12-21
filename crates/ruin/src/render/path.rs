@@ -2,6 +2,8 @@
 //! program covers, the program in the stops. Nothing goes in the atlas, so a path stays sharp at any zoom and
 //! through perspective, and one that changes (a morph) rewrites its program where it was when it fits.
 
+use std::collections::HashMap;
+
 use super::stats::{clip_holds, moved_by};
 use super::*;
 use crate::paint::edges;
@@ -31,9 +33,10 @@ impl Build {
         if !edges::covers(path, &xf, bounds) {
             return false;
         }
-        let Some(prog) =
-            edges::unit_of(&xf, transform, bounds).and_then(|unit| edges::program(path, transform, style, unit))
-        else {
+        let Some(unit) = edges::unit_of(&xf, transform, bounds) else {
+            return false;
+        };
+        let Some(prog) = edges::program(path, transform, style, unit) else {
             return false;
         };
         if prog.is_empty() {
@@ -58,9 +61,7 @@ impl Build {
             // A gradient's pieces read the program everywhere: where it covers tiles whole, a plain fill can't
             // carry the gradient, and the gradient is the same at a pixel in any piece.
             _ if xf.persp.is_some() => None,
-            b => prog
-                .tiles()
-                .and_then(|g| pieces(&g, prog.bounds, matches!(b, Brush::Solid(_)))),
+            b => program_pieces(&prog, unit, matches!(b, Brush::Solid(_))),
         };
         let Some(pieces) = pieces else {
             self.push(inst, prog.bounds);
@@ -341,6 +342,9 @@ impl Build {
 const PIECE_TILES: usize = 16;
 const MAX_PIECES: usize = 1024;
 const PIECES_ROOM: usize = 8;
+/// What a piece's draw costs over the pixels it shades, as a count of them, when a stroke's pieces are picked by
+/// what they shade ([`slivers`]).
+const PIECE_COST: f32 = 64.0;
 
 /// A rectangle of a path drawn in pieces, in the command's coordinates (x0, y0, x1, y1): a plain fill where the
 /// path covers it all, otherwise the path's program read over it.
@@ -348,6 +352,130 @@ const PIECES_ROOM: usize = 8;
 pub(crate) struct Piece {
     pub(crate) rect: [f32; 4],
     pub(crate) fill: bool,
+}
+
+/// The pieces a big path's program `prog`, made for pixels `unit` of its units across, is drawn in, with plain
+/// fills where it covers tiles whole when `fills` ([`pieces`]); a stroke's are cut to where it may cover anything
+/// ([`inked`], [`slivers`]). `None` when it's drawn whole.
+pub(crate) fn program_pieces(prog: &edges::PathProgram, unit: f32, fills: bool) -> Option<Vec<Piece>> {
+    let g = prog.tiles()?;
+    let mut out = pieces(&g, prog.bounds, fills)?;
+    if let Some(ink) = prog.stroke_ink(&g, unit) {
+        // A stroke's piece only where it may cover anything: a thin line across a row of tiles shades a sliver
+        // of it, not the whole row.
+        out.retain_mut(|p| match inked(&g, &ink, p.rect) {
+            Some(r) => {
+                p.rect = r;
+                true
+            }
+            None => false,
+        });
+        // Lines that cross, as a grid's do, in a piece of their own each between the crossings.
+        if let Some(slivers) = slivers(&g, &ink, prog.bounds)
+            && shaded(&slivers) < shaded(&out)
+        {
+            out = slivers;
+        }
+    }
+    Some(out)
+}
+
+/// The pixels a stroke's pieces shade, counted as the area they cover and as many again for each, for the work
+/// a draw takes whatever its size.
+fn shaded(pieces: &[Piece]) -> f32 {
+    pieces
+        .iter()
+        .map(|p| (p.rect[2] - p.rect[0]) * (p.rect[3] - p.rect[1]) + PIECE_COST)
+        .sum()
+}
+
+/// A stroke's pieces cut to where it may cover anything in each tile (`PathProgram::stroke_ink`): in each row of
+/// tiles, rectangles next to each other that span the same rows and meet join, as those of a line across them do,
+/// and then those that span the same columns join those they meet above. A grid's lines are each a sliver between
+/// their crossings. `None` for too many.
+fn slivers(g: &edges::TileGrid, ink: &edges::StrokeInk, bounds: [f32; 4]) -> Option<Vec<Piece>> {
+    if g.cols * g.rows < PIECE_TILES {
+        return None;
+    }
+    let key = |a: f32, b: f32, c: f32| (a.to_bits(), b.to_bits(), c.to_bits());
+    let mut done: Vec<[f32; 4]> = Vec::new();
+    // By their columns and bottom: the pieces a rectangle below them joins.
+    let mut above: HashMap<(u32, u32, u32), usize> = HashMap::new();
+    // By their rows and right side: the rectangles of the row a rectangle right of them joins.
+    let mut row_runs: Vec<[f32; 4]> = Vec::new();
+    let mut left: HashMap<(u32, u32, u32), usize> = HashMap::new();
+    for row in 0..g.rows {
+        row_runs.clear();
+        left.clear();
+        for col in 0..g.cols {
+            for &r in ink.of(row * g.cols + col) {
+                match left.remove(&key(r[1], r[3], r[0])) {
+                    Some(i) => {
+                        row_runs[i][2] = r[2];
+                        left.insert(key(r[1], r[3], r[2]), i);
+                    }
+                    None => {
+                        left.insert(key(r[1], r[3], r[2]), row_runs.len());
+                        row_runs.push(r);
+                    }
+                }
+            }
+        }
+        row_runs.sort_by(|p, q| p[1].total_cmp(&q[1]).then(p[0].total_cmp(&q[0])));
+        for &r in &row_runs {
+            match above.remove(&key(r[0], r[2], r[1])) {
+                Some(i) => {
+                    done[i][3] = r[3];
+                    above.insert(key(r[0], r[2], r[3]), i);
+                }
+                None => {
+                    above.insert(key(r[0], r[2], r[3]), done.len());
+                    done.push(r);
+                }
+            }
+        }
+        if done.len() > MAX_PIECES {
+            return None;
+        }
+    }
+    Some(
+        done.into_iter()
+            .filter_map(|r| {
+                let rect = [
+                    r[0].max(bounds[0]),
+                    r[1].max(bounds[1]),
+                    r[2].min(bounds[2]),
+                    r[3].min(bounds[3]),
+                ];
+                (rect[0] < rect[2] && rect[1] < rect[3]).then_some(Piece { rect, fill: false })
+            })
+            .collect(),
+    )
+}
+
+/// What of `rect`, a piece of a stroke over `g`'s tiles, they may cover anything in (`PathProgram::stroke_ink`):
+/// `None` for none of it.
+fn inked(g: &edges::TileGrid, ink: &edges::StrokeInk, rect: [f32; 4]) -> Option<[f32; 4]> {
+    // The tiles it's over: those whose span crosses its own.
+    let c0 = g.xs.partition_point(|&x| x <= rect[0]).saturating_sub(1);
+    let c1 = g.xs.partition_point(|&x| x < rect[2]).min(g.cols);
+    let r0 = g.ys.partition_point(|&y| y <= rect[1]).saturating_sub(1);
+    let r1 = g.ys.partition_point(|&y| y < rect[3]).min(g.rows);
+    let mut u = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    for row in r0..r1 {
+        for col in c0..c1 {
+            for b in ink.of(row * g.cols + col) {
+                u = [u[0].min(b[0]), u[1].min(b[1]), u[2].max(b[2]), u[3].max(b[3])];
+            }
+        }
+    }
+    let r = [
+        u[0].max(rect[0]),
+        u[1].max(rect[1]),
+        u[2].min(rect[2]),
+        u[3].min(rect[3]),
+    ];
+    (r[0] < r[2] && r[1] < r[3]).then_some(r)
 }
 
 /// A big path's pieces, when it has fewer than [`MAX_PIECES`] and leaves something out: the tiles its edges

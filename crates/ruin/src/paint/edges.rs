@@ -196,6 +196,118 @@ impl PathProgram {
             entries,
         })
     }
+
+    /// For a stroke made for pixels `unit` of its units across ([`program`]), where in each of `g`'s tiles (its
+    /// [`PathProgram::tiles`]) it may cover anything, in the command's coordinates: the boxes of the pieces the
+    /// tile lists, grown by as far as each reaches past its points and the margin the tiles list them within,
+    /// within the tile, as rectangles that don't overlap ([`StrokeInk`]). A thin line across a row of tiles covers
+    /// a sliver of each; where two cross, the tile holds a band across it and slivers above and below. `None` for a
+    /// fill, whose tiles' insides it covers whole.
+    pub fn stroke_ink(&self, g: &TileGrid, unit: f32) -> Option<StrokeInk> {
+        let prog = &self.stops;
+        if prog.len() < HEADER || prog[H_MODE][0] as u32 & 3 != MODE_STROKE {
+            return None;
+        }
+        let (a, d) = (prog[H_MATRIX][0], prog[H_MATRIX + 1][1]);
+        let [e, f] = prog[H_MATRIX + 2];
+        let [hw, limit] = prog[H_STROKE];
+        // As the tiles list the pieces within it of the pixels they hold (`walk`), and no other piece covers them.
+        let margin = MARGIN_PX * unit;
+        // A square cap reaches past an end by its half width across its diagonal; a miter, its limit.
+        let body = hw * std::f32::consts::SQRT_2 + margin;
+        let miter = hw * limit.max(1.0) + margin;
+        let (tiles_at, entries_at) = (prog[H_AT][0] as usize, prog[H_AT][1] as usize);
+        let entry = |j: usize| prog.get(entries_at + j / 2).map(|s| s[j % 2] as u32);
+        let mut ink = StrokeInk {
+            rects: Vec::new(),
+            starts: Vec::with_capacity(g.cols * g.rows + 1),
+        };
+        let mut boxes: Vec<[f32; 4]> = Vec::new();
+        let mut levels: Vec<f32> = Vec::new();
+        let mut spans: Vec<[f32; 2]> = Vec::new();
+        for k in 0..g.cols * g.rows {
+            ink.starts.push(ink.rects.len());
+            let tile = prog.get(tiles_at + k)?;
+            let start = tile[0] as usize;
+            let count = (tile[1] as u32 % TILE_LEFT) as usize;
+            let (col, row) = (k % g.cols, k / g.cols);
+            let cell = [g.xs[col], g.ys[row], g.xs[col + 1], g.ys[row + 1]];
+            boxes.clear();
+            for j in start..start + count {
+                let e_ = entry(j)?;
+                let at = (e_ / ENTRY) as usize;
+                let (points, grow) = match e_ % ENTRY {
+                    ENTRY_DOT => (at..at + 1, body),
+                    ENTRY_MITER => (at..at + 1, miter),
+                    flags => (at..at + 2 + (flags & ENTRY_QUAD) as usize, body),
+                };
+                let mut r = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                for p in prog.get(points)? {
+                    r = [
+                        r[0].min(p[0] - grow),
+                        r[1].min(p[1] - grow),
+                        r[2].max(p[0] + grow),
+                        r[3].max(p[1] + grow),
+                    ];
+                }
+                // From the program's coordinates to the command's, within the tile.
+                let b = [
+                    ((r[0] - e) / a).max(cell[0]),
+                    ((r[1] - f) / d).max(cell[1]),
+                    ((r[2] - e) / a).min(cell[2]),
+                    ((r[3] - f) / d).min(cell[3]),
+                ];
+                if b[0] < b[2] && b[1] < b[3] {
+                    boxes.push(b);
+                }
+            }
+            if let [b] = boxes[..] {
+                ink.rects.push(b);
+                continue;
+            }
+            // Bands between the levels the boxes start and end at, each across the spans the boxes there cover.
+            levels.clear();
+            levels.extend(boxes.iter().flat_map(|b| [b[1], b[3]]));
+            levels.sort_by(f32::total_cmp);
+            levels.dedup();
+            for w in levels.windows(2) {
+                let (y0, y1) = (w[0], w[1]);
+                spans.clear();
+                spans.extend(boxes.iter().filter(|b| b[1] <= y0 && b[3] >= y1).map(|b| [b[0], b[2]]));
+                spans.sort_by(|p, q| p[0].total_cmp(&q[0]));
+                let mut run: Option<[f32; 2]> = None;
+                for &s in &spans {
+                    run = match run {
+                        Some(r) if s[0] <= r[1] => Some([r[0], r[1].max(s[1])]),
+                        Some(r) => {
+                            ink.rects.push([r[0], y0, r[1], y1]);
+                            Some(s)
+                        }
+                        None => Some(s),
+                    };
+                }
+                if let Some(r) = run {
+                    ink.rects.push([r[0], y0, r[1], y1]);
+                }
+            }
+        }
+        ink.starts.push(ink.rects.len());
+        Some(ink)
+    }
+}
+
+/// Where a stroke may cover anything in each of its program's tiles ([`PathProgram::stroke_ink`]): rectangles in
+/// the command's coordinates that don't overlap, tile `k`'s `rects[starts[k]..starts[k + 1]]`.
+pub struct StrokeInk {
+    pub rects: Vec<[f32; 4]>,
+    pub starts: Vec<usize>,
+}
+
+impl StrokeInk {
+    /// Tile `k`'s rectangles.
+    pub fn of(&self, k: usize) -> &[[f32; 4]] {
+        &self.rects[self.starts[k]..self.starts[k + 1]]
+    }
 }
 
 /// A device pixel's size in the path's units, at most, drawn through `t` inside `xf` (`cmd_bounds` is where it

@@ -15,6 +15,76 @@ fn program(d: &str, t: vector::Transform, rule: FillRule) -> edges::PathProgram 
     edges::program(&path, &t, &style, unit).expect("a program")
 }
 
+/// A stroke's pieces ([`path::program_pieces`]) hold every pixel it covers, each in one piece, and shade a
+/// sliver around each of a grid's lines, not the rows and columns of tiles they cross; so do a dashed diagonal
+/// with square caps and a curve with miters, moved and zoomed.
+#[test]
+fn a_strokes_pieces_hold_what_it_covers() {
+    let grid = "M10 -400V700M90 -400V700M170 -400V700M250 -400V700M-400 20H700M-400 110H700M-400 200H700";
+    let style = |w: f32, dash: Option<Vec<f32>>, cap: vector::LineCap| {
+        PathStyle::Stroke(vector::Stroke {
+            width: w,
+            dash: dash.and_then(|d| vector::Dash::new(&d, 3.0)).map(Arc::new),
+            cap,
+            ..vector::Stroke::default()
+        })
+    };
+    for (name, d, s, t) in [
+        ("grid", grid, style(1.0, None, vector::LineCap::Butt), vector::IDENTITY),
+        (
+            "grid moved",
+            grid,
+            style(1.5, None, vector::LineCap::Butt),
+            [1.0, 0.0, 0.0, 1.0, 7.3, 4.6],
+        ),
+        (
+            "grid zoomed",
+            grid,
+            style(1.0, None, vector::LineCap::Butt),
+            [2.5, 0.0, 0.0, 2.5, -30.0, -20.0],
+        ),
+        (
+            "dashes",
+            "M-300 -300L600 600M600 -300L-300 600",
+            style(4.0, Some(vec![30.0, 9.0]), vector::LineCap::Square),
+            vector::IDENTITY,
+        ),
+        (
+            "curve",
+            "M20 300C120 -100 220 500 320 100S500 300 280 290L40 120",
+            style(7.0, None, vector::LineCap::Round),
+            [1.3, 0.0, 0.0, 0.8, 5.0, 9.0],
+        ),
+    ] {
+        let (path, _) = parse_path_data(d);
+        let b = edges::bounds_through(&path, &t).expect("bounds");
+        let unit = edges::unit_of(&Xf::IDENTITY, &t, b).expect("a unit");
+        let prog = edges::program(&path, &t, &s, unit).expect("a program");
+        let pieces = path::program_pieces(&prog, unit, true).expect("pieces");
+        assert!(pieces.iter().all(|p| !p.fill), "{name}: a stroke covers no tile whole");
+        let (mut shaded, mut covered) = (0usize, 0usize);
+        for y in 0..400 {
+            for x in 0..400 {
+                let c = [x as f32 + 0.5, y as f32 + 0.5];
+                let inside = |r: &[f32; 4]| c[0] >= r[0] && c[0] < r[2] && c[1] >= r[1] && c[1] < r[3];
+                let n = pieces.iter().filter(|p| inside(&p.rect)).count();
+                assert!(n <= 1, "{name}: pixel ({x}, {y}) in {n} pieces");
+                shaded += n;
+                if edges::coverage(&prog.stops, c, [1.0, 0.0, 0.0, 1.0]) > 0.0 {
+                    assert_eq!(n, 1, "{name}: pixel ({x}, {y}) is covered");
+                    covered += 1;
+                }
+            }
+        }
+        if name.starts_with("grid") {
+            assert!(
+                shaded < covered * 3,
+                "{name}: slivers: {shaded} pixels shaded for {covered} covered"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_big_path_is_drawn_in_pieces_that_meet_at_its_tiles() {
     let ring = "M20 20 H930 V700 H20 Z M300 200 C500 100 700 300 640 480 S300 600 260 420 Z";
