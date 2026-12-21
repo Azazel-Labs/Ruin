@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.190.0
+
+Flex layout matches Chrome on every flex case of the conformance suite, 2800 of 2800, and grid on 2392 of 2400.
+Before, 2736 flex and 2364 grid cases matched. 92 more cases pass and none fewer. The 8 grid cases left come from
+two pages that build their track lists in JavaScript, which Ruin doesn't run. Unit tests cover the same layouts
+with the CSS written out.
+
+- A flex container sized to its content (absolutely positioned, floated, or shrink-to-fit) is as wide or tall as
+  its items' content, not their flex bases. A `flex-basis: 0` item that grows no longer shrinks the container to
+  nothing. Negative margins are counted as they are, not clamped. When the content is wider than the space it has,
+  the container shrinks no further than its items' min-content size.
+- A wrapping column flex container with an auto height and a `max-height` wraps its items at that max height.
+- A percentage `row-gap` or `column-gap` is zero when the container's size on that axis isn't definite.
+- Text in a flex or grid item aligned with `align-items: baseline` lines up by its first line's baseline. Before,
+  it lined up by the bottom of its box.
+- Columns are sized a second time for grid items whose height is a percentage of their row, for example a square
+  item with `height: 100%; aspect-ratio: 1`. A grid sized to its content gets as wide as those items. Before, such
+  columns came out as narrow as if the items had no height.
+
 ## 0.189.0
 
 **On-screen keyboard layouts.** `Document::set_keyboard_layout(user, layout)` picks how each player's on-screen
