@@ -22,6 +22,8 @@
 }
 * { box-sizing: border-box }
 html, body { height: 100% }
+/* The visible height on a phone, whose browser bars come and go: 100% is the tallest it can be. */
+body { height: 100dvh }
 body {
   margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -53,6 +55,9 @@ input[type=number] { width: 70px }
 }
 #status.busy:empty::before { content: "drawing…"; color: var(--accent) }
 #status.failed { color: var(--error) }
+/* The controls past the sample menu: in the header's row on a wide window, behind More on a narrow one. */
+#more { display: contents }
+#more-toggle { display: none }
 main { flex: 1; display: flex; min-height: 0 }
 main.swapped { flex-direction: row-reverse }
 .pane { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column }
@@ -150,7 +155,24 @@ textarea {
 #inspector-layer { position: sticky; top: 0; left: 0; z-index: 2; height: 0; pointer-events: none }
 #view #inspector-layer canvas { position: absolute; top: 0; left: 0; background: none }
 #browser { display: block; width: 100%; border: 0; background: #fff }
+/* A phone: one row on top (the name, the sample menu, More), the rest of the controls under More, and the
+   drawing in the rest of the screen. The menu shrinks to the row, however long its samples' names. */
 @media (max-width: 760px) {
+  header { flex-wrap: nowrap; gap: 8px; padding: 6px 8px }
+  header h1 { margin: 0; white-space: nowrap }
+  header h1 .version { font-size: 12px }
+  #sample-label { flex: 1 1 0; min-width: 0 }
+  #sample-label > span { display: none }
+  #sample { flex: 1; min-width: 0; width: 100%; text-overflow: ellipsis }
+  #more-toggle { display: block; flex: none }
+  #more {
+    display: none; position: absolute; z-index: 3; top: 100%; left: 0; right: 0; flex-wrap: wrap; align-items: center;
+    gap: 8px 10px; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--line);
+    box-shadow: 0 6px 16px rgb(0 0 0 / 0.25);
+  }
+  header.open #more { display: flex }
+  header { position: relative }
+  #status { flex: 1 0 100%; text-align: left }
   main, main.swapped { flex-direction: column }
   .pane, main.compare .pane { flex-basis: auto; flex: 1 1 0; min-height: 0 }
   .pane + .pane, main.swapped .pane + .pane { border: 0; border-top: 1px solid var(--line) }
@@ -160,7 +182,9 @@ textarea {
 <body>
 <header>
   <h1><a href="https://github.com/Azazel-Labs/Ruin" title="Ruin on GitHub">Ruin</a> <a class="version" href="https://github.com/Azazel-Labs/Ruin/blob/main/CHANGELOG.md" title="What's new">/*VERSION*/</a></h1>
-  <label>Sample <select id="sample"></select></label>
+  <label id="sample-label"><span>Sample</span> <select id="sample"></select></label>
+  <button id="more-toggle" type="button" aria-expanded="false" aria-controls="more" title="More controls">More</button>
+  <div id="more">
   <button id="reset" title="Put back the sample as it was, dropping your edits">Reset</button>
   <button id="swap" title="Swap the editor and the drawing">Swap sides</button>
   <button id="hide-code" aria-pressed="false" title="Hide the editor, so the drawing takes the whole width (a link to this page with ?hide-code opens it so)">Hide code</button>
@@ -172,6 +196,7 @@ textarea {
   <label id="osk-label" hidden title="Type into fields on Ruin's own keyboard, drawn in the page, instead of this browser's"><input id="osk" type="checkbox"> Ruin keyboard</label>
   <a id="conform-link" href="conform/" hidden title="Complete CSS inventory, missing features, Ruin additions and layout comparisons">CSS compatibility</a>
   <span id="status"></span>
+  </div>
 </header>
 <main id="main">
   <section class="pane" id="edit">
@@ -354,9 +379,23 @@ function setCodeless(on) {
 hideCode.addEventListener("click", () => {
   const on = !main.classList.contains("codeless");
   setCodeless(on);
-  store.set("codeless", on ? "1" : "");
+  store.set("codeless", on ? "1" : "0");
 });
-setCodeless(new URLSearchParams(location.search).has("hide-code") || !!store.get("codeless"));
+// A narrow screen (a phone) starts with the drawing alone, until code is shown there once; a wide one starts with
+// both. "0" is code chosen shown; older pages stored "" for it, which reads as not chosen.
+const narrow = matchMedia("(max-width: 760px)");
+const chosen = store.get("codeless");
+setCodeless(new URLSearchParams(location.search).has("hide-code") || chosen === "1" || (chosen !== "0" && narrow.matches));
+// More, on a narrow screen: the controls that don't fit the header's one row, over the top of the drawing until
+// one is used or the page is touched elsewhere.
+const header = document.querySelector("header"), moreToggle = $("more-toggle");
+function setMore(open) {
+  header.classList.toggle("open", open);
+  moreToggle.setAttribute("aria-expanded", String(open));
+}
+moreToggle.addEventListener("click", () => setMore(!header.classList.contains("open")));
+$("more").addEventListener("click", (e) => { if (e.target.closest("button, a")) setMore(false); });
+addEventListener("pointerdown", (e) => { if (!header.contains(e.target)) setMore(false); });
 // Full screen shows the drawing alone on the whole screen; the browser's Esc leaves it.
 const fullscreen = $("fullscreen");
 fullscreen.hidden = !document.fullscreenEnabled;

@@ -126,6 +126,12 @@
     .sketch { width: 150px; height: 112px }
     .rewards .xp { display: none }
   }
+  /* A phone: the quest list over the open page, and the page scrolls. */
+  @media (max-width: 600px) {
+    body { flex-direction: column; height: auto; min-height: 100vh; overflow: visible; padding: 12px }
+    .quests { width: auto }
+    .sketch { width: 120px; height: 90px }
+  }
 </style>
 </head>
 <body>

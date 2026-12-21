@@ -1,13 +1,14 @@
 <style>
 body { margin:0; padding:28px; background:#17202b; color:#e4eaf2; font-family:inter; font-size:18px }
 h1 { font-size:28px; margin:0 0 12px }
-p { margin:0 0 18px; width:520px }
-.row { padding:16px 20px; margin-bottom:10px; width:480px; background:#26384c; border-radius:8px }
+p { margin:0 0 18px; max-width:520px }
+.row { padding:16px 20px; margin-bottom:10px; max-width:480px; background:#26384c; border-radius:8px }
 .row:hover { background:#3d5875 }
 .label { display:block; font-size:12px; color:#91cfbd; margin-bottom:8px }
 .custom { quotes:'[' ']' '{' '}' }
 .scope { contain:style }
 .scope::before { content:no-open-quote }
+@media (max-width:480px) { body { padding:18px } h1 { font-size:24px } }
 </style>
 <body lang="en">
 <h1>Quotation marks follow the language</h1>

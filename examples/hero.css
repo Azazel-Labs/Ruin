@@ -233,3 +233,16 @@ h1 span { color: #ff4f2b; }
 
 .tip { position: absolute; left: 700px; top: 448px; padding: 7px 12px; border-radius: 8px; background: #141414;
   color: #f3ede2; font-size: 12px; font-weight: 700; transform: rotate(4deg); }
+
+/* A phone: the words take the screen's width and flow down it, and the pile of UI spills out under them, moved as
+   one by `translate` (each piece keeps its own `transform`), cut off at the screen's edges. The README's renders
+   are 1280 wide, so they never see this. */
+@media (max-width: 700px) {
+  body { width: auto; height: auto; min-height: 100vh; padding-bottom: 600px; box-sizing: border-box; }
+  .copy { position: relative; left: auto; top: auto; width: auto; padding: 28px 20px 0; z-index: 1; }
+  h1 { font-size: 104px; margin-left: -5px; }
+  .lede { font-size: 19px; }
+  .ways { flex-direction: column; gap: 8px; }
+  .made { left: 20px; bottom: 16px; z-index: 1; }
+  body > :not(.copy):not(.made) { translate: -650px 560px; }
+}

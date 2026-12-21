@@ -108,3 +108,16 @@ button:disabled { opacity: 0.45; }
 }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
 .spark { width: 100%; margin-top: 10px; color: #8d72ff; overflow: visible; }
+
+/* Narrower panes: the stats two across, then one, and the header's tabs under the title. */
+@media (max-width: 720px) {
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  .stat.accent { grid-column: span 2; }
+  .wide, .list { grid-column: span 2; }
+}
+@media (max-width: 480px) {
+  .bar { flex-wrap: wrap; gap: 10px 12px; padding: 12px 16px; }
+  nav { margin-left: 0; width: 100%; }
+  .grid { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
+  .stat.accent, .wide, .list { grid-column: auto; }
+}

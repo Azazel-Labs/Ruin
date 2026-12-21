@@ -1,8 +1,8 @@
 <style>
 body { margin:0; padding:28px; background:#17202b; color:#e4eaf2; font-family:inter; font-size:15px }
 h1 { font-size:28px; margin:0 0 10px }
-p { margin:0 0 20px; color:#b8c6d8; width:480px }
-.list { width:440px; border:1px solid #45607c; border-radius:8px; overflow:hidden }
+p { margin:0 0 20px; color:#b8c6d8; max-width:480px }
+.list { max-width:440px; border:1px solid #45607c; border-radius:8px; overflow:hidden }
 .row { padding:14px 18px; background:#243246 }
 [hidden] { display:none }
 .row:nth-child(even of :not([hidden])) { background:#32465f }
@@ -12,6 +12,7 @@ p { margin:0 0 20px; color:#b8c6d8; width:480px }
 .row:nth-child(2 of .ready:not([hidden]))::after { content:'Second available item'; display:block; font-size:12px; color:#aecbbd; margin-top:5px }
 .row:hover { background:#456887 }
 .note { margin-top:22px }
+@media (max-width:480px) { body { padding:18px } h1 { font-size:24px } }
 </style>
 <body>
 <h1>Count the rows that matter</h1>

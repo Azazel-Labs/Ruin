@@ -2,8 +2,9 @@
 <html><head><title>CSS edge positions</title><style>
 body {margin:20px;background:#eef0f4;font:14px sans-serif;color:#223}
 h1 {font-size:24px;margin:0 0 16px}
-.grid {display:grid;grid-template-columns:repeat(3,180px);gap:16px}
-.tile {width:180px;height:120px;border:1px solid #556;background-color:white}
+/* Three across where they fit, fewer on a narrow pane. */
+.grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:16px;max-width:572px}
+.tile {box-sizing:border-box;width:100%;height:120px;border:1px solid #556;background-color:white}
 .tile:hover {border-color:#e64}
 .bg:hover {background-position:left 12px top 10px}
 .pic:hover {object-position:left 12px top 10px}

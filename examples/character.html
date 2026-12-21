@@ -190,6 +190,22 @@
     .radar svg { height: 250px }
     h1 { font-size: 30px }
   }
+  /* A phone: one column, the doll, then the chart, then the numbers. */
+  @media (max-width: 600px) {
+    body {
+      padding: 16px 14px; gap: 16px;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+      grid-template-areas: "head" "doll" "radar" "attrs";
+    }
+    header { flex-wrap: wrap; gap: 10px 14px }
+    .who { min-width: 0 }
+    .level { flex: 1 1 100%; text-align: left }
+    .level b { display: inline; margin-left: 6px }
+    .xp { width: 100% }
+    h1 { font-size: 24px; letter-spacing: 2px }
+    .epithet { font-size: 13px; letter-spacing: 5px }
+  }
   @media (prefers-reduced-motion: reduce) { .shine, .rune, .shape, .points b { animation: none } }
 </style>
 </head>

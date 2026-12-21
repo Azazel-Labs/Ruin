@@ -255,6 +255,16 @@
     100% { translate: 0 -120px }
   }
   @keyframes open { to { --iris: 75% } }
+  /* A phone: the picked badge on top, smaller, then the badges three across, and the page scrolls. */
+  @media (max-width: 640px) {
+    body { height: auto; padding: 14px 12px }
+    header { gap: 10px; h1 { font-size: 18px; letter-spacing: 4px } }
+    .bar { width: 90px }
+    main { flex-direction: column; gap: 14px }
+    .detail { order: -1; width: auto; padding: 14px }
+    .stage { width: 150px; height: 150px }
+    .grid { grid-template-columns: repeat(3, 1fr); gap: 4px 6px }
+  }
   @media (prefers-reduced-motion: reduce) {
     .sheen, .toast { animation: none }
   }

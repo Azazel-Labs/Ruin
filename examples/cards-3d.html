@@ -6,8 +6,9 @@
 body { user-select: none; margin: 0; padding: 24px; background: #101423; font-family: inter; color: #e9ecf5 }
 h1 { font-size: 22px; margin: 0 0 6px }
 p { margin: 0 0 22px; color: #8f98b8; font-size: 14px }
-.scene { display: flex; gap: 28px; align-items: center }
-.hand { display: flex; gap: 18px }
+/* The hand wraps to rows and the panel goes under it when the pane is too narrow for one row. */
+.scene { display: flex; flex-wrap: wrap; gap: 28px; align-items: center }
+.hand { display: flex; flex-wrap: wrap; gap: 18px }
 /* Each card's faces turn on their own: the front away, the back toward the viewer, each hidden while it faces
    away. The parent's perspective is the eye they're seen from. */
 .card { position: relative; width: 120px; height: 168px; perspective: 700px }
@@ -44,6 +45,7 @@ p { margin: 0 0 22px; color: #8f98b8; font-size: 14px }
   from { transform: rotateY(-28deg) }
   to { transform: rotateY(-8deg) }
 }
+@media (max-width: 480px) { body { padding: 18px } .hand { display: grid; grid-template-columns: repeat(2, 120px); gap: 14px } }
 @media (prefers-reduced-motion: reduce) { .face, .panel { animation: none } .back { transform: rotateY(-180deg) } }
 </style>
 </head>

@@ -25,6 +25,13 @@ body { margin: 0; padding: 18px; font: 15px/1.4 inter, sans-serif; color: #e6e9f
 .log { writing-mode: vertical-lr; padding: 14px; border-radius: 14px; background: #161b27;
   border: 1px solid #262e40; font-family: monospace; font-size: 13px; color: #8b94a8 }
 .log div { margin-inline-start: 4px; padding-block-start: 4px; border-block-start: 2px solid #3b6cf6 }
+/* A phone: the log goes under the rest and turns to horizontal lines; its flow-relative margins and borders turn
+   with it. */
+@media (max-width: 560px) {
+  body { flex-wrap: wrap; height: auto; padding: 14px; gap: 10px }
+  .story { inline-size: 240px }
+  .log { writing-mode: horizontal-tb; flex: 1 1 100% }
+}
 </style></head><body>
   <div class="tabs">
     <div class="tab on">Story</div>

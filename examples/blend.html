@@ -84,6 +84,12 @@
   .saturation { mix-blend-mode: saturation }
   .color { mix-blend-mode: color }
   .luminosity { mix-blend-mode: luminosity }
+  /* A phone: two tiles across, each a fixed height, and the page scrolls. */
+  @media (max-width: 600px) {
+    body { height: auto; overflow: visible }
+    header { flex-wrap: wrap; gap: 4px 12px; padding: 14px 14px 8px; .note { margin-left: 0; width: 100% } }
+    .grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: none; grid-auto-rows: 140px; padding: 4px 14px 18px }
+  }
 </style>
 </head>
 <body>

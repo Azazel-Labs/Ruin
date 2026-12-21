@@ -4,7 +4,9 @@ body { margin: 0; padding: 32px; background: #eef2f6; color: #203047; font-famil
 h1 { font-size: 32px; line-height: 40px; margin: 0 0 8px; }
 h2 { font-size: 19px; line-height: 26px; margin: 0 0 12px; }
 p { margin: 0 0 24px; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+/* As many columns as fit at 260px or more: two on a wide pane, one on a phone. */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+@media (max-width: 480px) { body { padding: 18px; } h1 { font-size: 26px; line-height: 32px; } section { padding: 18px; } }
 section:hover { background: #f5f9ff; }
 .images { list-style: outside linear-gradient(135deg, #416fa0, #42baa1); }
 section { padding: 24px; border-radius: 12px; background: white; }

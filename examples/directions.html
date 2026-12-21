@@ -47,6 +47,19 @@ button { padding-block: 7px; padding-inline: 16px; border-radius: 8px; border: 1
   font: inherit; color: inherit }
 button.go { background: #2f6fdf; border-color: #2f6fdf; color: #fff }
 button:hover { border-color: #2f6fdf }
+/* A phone: the folders become a row of pills over the messages. */
+@media (max-width: 560px) {
+  body { padding: 14px }
+  #rtl { left: 156px; top: 21px }
+  .app { flex-direction: column; height: auto }
+  nav { width: auto; display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-inline-end: 0;
+    border-block-end: 1px solid #e2e7ef }
+  nav a { margin-inline-end: 0; padding-inline: 10px; border-radius: 999px }
+  nav a.on { border-inline-start: 0; padding-inline-start: 10px }
+  nav .dot { display: none }
+  main { min-block-size: 280px }
+  .bubble { max-inline-size: 70% }
+}
 </style></head><body>
 <input type="checkbox" id="rtl">
 <div class="top"><h1><span class="en">Messages</span><span class="ar">الرسائل</span></h1>

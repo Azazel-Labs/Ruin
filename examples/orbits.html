@@ -61,6 +61,14 @@
   .modes button:hover { color: var(--ink); background: oklch(100% 0 0 / 0.1) }
   .modes button.on { color: oklch(18% 0.02 260); background: var(--accent); border-color: transparent }
   .modes small { font-size: 11px; opacity: 0.75 }
+  /* A phone: the view the width of the screen and square-ish, the panel under it, and the page scrolls. */
+  @media (max-width: 640px) {
+    body { height: auto; overflow: visible }
+    header { flex-wrap: wrap; gap: 4px 12px; padding: 14px 14px 8px }
+    main { flex-direction: column; padding: 0 12px 14px }
+    .stage { flex: none; height: 340px }
+    aside { width: auto }
+  }
 </style>
 </head>
 <body>

@@ -68,6 +68,14 @@
   .legend i { width: 14px; height: 14px; border-radius: 50%; flex: none }
   .legend b { font-weight: normal; flex: 1 }
   .legend small { color: var(--dim); font-variant-numeric: tabular-nums }
+  /* A phone: the view the width of the screen and square-ish, the panel under it, and the page scrolls. */
+  @media (max-width: 640px) {
+    body { height: auto; overflow: visible }
+    header { flex-wrap: wrap; gap: 4px 12px; padding: 14px 14px 8px }
+    main { flex-direction: column; padding: 0 12px 14px }
+    .stage { flex: none; height: 340px }
+    aside { width: auto }
+  }
 </style>
 </head>
 <body>

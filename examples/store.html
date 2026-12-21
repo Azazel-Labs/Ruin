@@ -173,6 +173,14 @@
     header nav { display: none }
     .wallet { margin-left: auto }
   }
+  /* A phone: the offers in one column, the items two across, and the page scrolls. Each offer is still a container,
+     so it picks its layout from the width it gets here. */
+  @media (max-width: 600px) {
+    body { height: auto; overflow: visible }
+    .featured { grid-template-columns: 1fr; grid-template-rows: 180px 88px 88px; grid-template-areas: "bundle" "daily" "weekly" }
+    .items { grid-template-columns: repeat(2, 1fr) }
+    main { padding: 12px }
+  }
   @media (prefers-reduced-motion: reduce) { .ring, .shine, .off { animation: none } }
 </style>
 </head>

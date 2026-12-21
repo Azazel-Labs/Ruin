@@ -167,6 +167,17 @@
     .bar { margin: 0 20px 18px; gap: 14px }
     .meta, .volume { display: none }
   }
+  /* A phone: the record, then the queue under it, then the player, and the page scrolls. */
+  @media (max-width: 600px) {
+    body { height: auto; overflow: visible }
+    main { flex-direction: column; padding: 16px 12px 12px }
+    aside { width: auto }
+    .deck { width: 220px; height: 220px }
+    .title h1 { font-size: 30px }
+    .bar { flex-wrap: wrap; gap: 10px; margin: 0 12px 14px; padding: 12px 14px; justify-content: center }
+    .now-art { display: none }
+    .scrubber { flex: 1 1 100% }
+  }
   @media (prefers-reduced-motion: reduce) { .record, .bars i, .glow { animation: none } }
 </style>
 </head>

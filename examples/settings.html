@@ -149,6 +149,21 @@
       color: oklch(15% 0.02 260); background: oklch(88% 0.02 260);
     }
   }
+  /* A phone: the tabs in a row under the title, the scene that answers the settings next, then the settings, and the
+     page scrolls. */
+  @media (max-width: 760px) {
+    body { height: auto; min-height: 100vh }
+    .screen { flex-direction: column; gap: 12px; padding: 14px 12px 10px }
+    .side {
+      width: auto; flex-direction: row; flex-wrap: wrap; align-items: center;
+      h1 { width: 100%; margin: 0 0 6px; font-size: 20px }
+      .on { border-left: 0; box-shadow: inset 0 -3px var(--gold) }
+    }
+    .preview { order: 1; flex: none }
+    .scene { flex: none; height: 180px }
+    .list { order: 2; width: auto }
+    footer { flex-wrap: wrap; justify-content: center; gap: 8px 14px; padding: 6px 12px 14px }
+  }
 </style>
 </head>
 <body>

@@ -33,6 +33,12 @@
   .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px }
   .row button { justify-content: center; padding: 0 }
   .hint { grid-column: span 2; font-size: 13px; color: #7b86b0 }
+  /* A phone: the settings go under the menu. */
+  @media (max-width: 600px) {
+    body { height: auto; min-height: 100vh; padding: 14px; box-sizing: border-box }
+    .panel { grid-template-columns: 1fr; gap: 16px; padding: 18px; width: 100%; box-sizing: border-box }
+    h1, .hint { grid-column: auto }
+  }
 </style>
 </head>
 <body>
