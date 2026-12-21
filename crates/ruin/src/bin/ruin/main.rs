@@ -38,7 +38,7 @@ usage:
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
   ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
                [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
-               [--orbit DEG] [--orbit-frames N] [--orbit-cpu]
+               [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
   ruin check  <page.html> [--json] [--access] [--size WxH|Wxauto] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
   ruin playground [--port N] [--no-open] [--export DIR]
@@ -69,7 +69,9 @@ capture  runs the page (a sample with its app) for --frames updates (default 30)
          (within noise says so). A sample's
          canvases (an app's own drawing) are left empty. --orbit DEG then stops the app and turns every 3D
          view's camera DEG degrees round its target each frame for --orbit-frames frames (default 120), timing
-         the update and the GPU renderer's prepare and draw (and with --orbit-cpu the CPU renderer's)
+         the update and the GPU renderer's prepare and draw (and with --orbit-cpu the CPU renderer's).
+         --orbit-change keeps the cameras still and instead changes the first view's shapes each frame: records
+         them again unchanged, moves or recolors one, or adds one
 check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
          screen reader or a finger can't use: controls with no name, faint text, small targets
 dump     prints the laid-out boxes and text with their positions
@@ -310,12 +312,7 @@ fn parse_args() -> Result<Args, String> {
                     .ok()
                     .filter(|d: &f32| d.is_finite())
                     .ok_or_else(|| format!("bad --orbit `{v}`: expected degrees a frame"))?;
-                let frames = args.capture.orbit.map_or(120, |o| o.frames);
-                args.capture.orbit = Some(orbit3d::Orbit {
-                    degrees,
-                    frames,
-                    cpu: args.capture.orbit.is_some_and(|o| o.cpu),
-                });
+                args.capture.orbit.get_or_insert_with(orbit3d::Orbit::default).degrees = degrees;
             }
             "--orbit-frames" => {
                 let v = it.next().ok_or("--orbit-frames needs a number")?;
@@ -324,20 +321,16 @@ fn parse_args() -> Result<Args, String> {
                     .ok()
                     .filter(|n: &u32| (1..=10_000).contains(n))
                     .ok_or_else(|| format!("bad --orbit-frames `{v}`: expected 1 to 10000"))?;
-                let o = args.capture.orbit.get_or_insert(orbit3d::Orbit {
-                    degrees: 1.0,
-                    frames,
-                    cpu: false,
-                });
-                o.frames = frames;
+                args.capture.orbit.get_or_insert_with(orbit3d::Orbit::default).frames = frames;
             }
             "--orbit-cpu" => {
-                let o = args.capture.orbit.get_or_insert(orbit3d::Orbit {
-                    degrees: 1.0,
-                    frames: 120,
-                    cpu: true,
-                });
-                o.cpu = true;
+                args.capture.orbit.get_or_insert_with(orbit3d::Orbit::default).cpu = true;
+            }
+            "--orbit-change" => {
+                let v = it.next().ok_or("--orbit-change needs what changes")?;
+                let change = orbit3d::Change::parse(&v)
+                    .ok_or_else(|| format!("bad --orbit-change `{v}`: expected same, moved, recolored or added"))?;
+                args.capture.orbit.get_or_insert_with(orbit3d::Orbit::default).change = Some(change);
             }
             "--encoder" => {
                 args.encoder = match it.next().as_deref() {
