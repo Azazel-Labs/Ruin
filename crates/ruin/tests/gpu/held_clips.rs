@@ -2,7 +2,8 @@
 //! rounded clips with a different radius at each corner, in clips off whole pixels, and in moved ones, draws what
 //! the CPU does, so a tile at a corner or an edge is still cut there and one inside isn't. A big mask in an svg's
 //! rounded clipPath rect and a box's round corners is cut around them (`Build::clip_cuts`), its pieces between
-//! the corners testing no clip, and draws and patches as the CPU and a fresh frame do.
+//! the corners testing no clip, and draws and patches as the CPU and a fresh frame do. Clips scaled along the axes
+//! hold draws whole as well.
 
 use ruin::document::{Damage, Document, Viewport};
 
@@ -46,6 +47,62 @@ fn held_clips_draw_what_the_cpu_does() {
         compare("held-clips", &mut doc, &mut gpu, vp, scale);
     }
 }
+
+/// Clips scaled along the axes hold what's inside their sides and clear of their corners too: rounded boxes of
+/// tiles scaled unevenly, flipped, and shrunk by fractions, and an svg's viewport scaled with its parent, draw what
+/// the CPU does.
+const SCALED: &str = r##"<style>
+body { margin: 0; background: #f4f0e8 }
+.box { position: absolute; overflow: hidden; display: flex; flex-wrap: wrap; align-content: flex-start;
+    transform-origin: 0 0 }
+.box div { width: 9px; height: 9px; margin: 0 1px 1px 0; background: #3a6ea5 }
+.box div:nth-child(3n) { background: #e64 }
+.box div:nth-child(7n) { background: #2a6c }
+#wide { left: 6px; top: 6px; width: 120px; height: 90px; border-radius: 22px 6px 30px 12px; transform: scale(1.5, 1.2) }
+#flip { left: 380px; top: 8.5px; width: 140px; height: 100px; border-radius: 16px; transform: scale(-1.3, 0.85) }
+#small { left: 12.25px; top: 130.5px; width: 170px; height: 120px; border-radius: 40px; transform: scale(0.73) }
+#zoom { position: absolute; left: 150px; top: 125px; transform: scale(1.37, 1.37); transform-origin: 0 0 }
+</style>"##;
+
+fn scaled_page() -> String {
+    let t = tiles(300);
+    format!(
+        r##"{SCALED}<div class="box" id="wide">{t}</div><div class="box" id="flip">{t}</div>
+        <div class="box" id="small">{t}</div><div id="zoom"><svg width="160" height="110" viewBox="0 0 80 55">
+        <rect x="-5" y="-5" width="60" height="40" fill="#396"/><circle cx="60" cy="40" r="22" fill="#c63"
+        fill-opacity="0.7"/><rect x="3.3" y="20.6" width="40" height="20" rx="6" fill="#36c"/></svg></div>"##
+    )
+}
+
+#[test]
+fn scaled_clips_draw_what_the_cpu_does() {
+    let Some(mut gpu) = gpu() else { return };
+    let vp = Viewport {
+        width: 400.0,
+        height: 300.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html("held-scaled-clips.html", &scaled_page());
+    doc.update(vp);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for scale in [1.0, 1.5, 2.0] {
+        compare("held-scaled-clips", &mut doc, &mut gpu, vp, scale);
+        // Every fill is in a scaled clip, and tested at each fragment if none held. The tiles inside their boxes'
+        // sides and clear of the corners aren't (a transformed quad is a pixel bigger round, which still reaches
+        // past the sides from the tiles along them).
+        let stats = gpu.renderer.core().frame_stats();
+        let fills = stats.kinds[FILL];
+        assert!(
+            stats.clip_tests * 5 < fills.fragments * 4,
+            "@{scale}x: {} clip tests over {} fragments",
+            stats.clip_tests,
+            fills.fragments
+        );
+    }
+}
+
+/// [`ruin::render::KIND_NAMES`]'s index of a fill.
+const FILL: usize = 0;
 
 /// [`ruin::render::KIND_NAMES`]'s index of a mask's glyph.
 const GLYPH: usize = 6;

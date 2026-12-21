@@ -942,16 +942,36 @@ pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], b: [f32; 4]) ->
     if c.radii[3] < 0.0 {
         return false;
     }
-    let Some(t) = moved_by(xforms, c.xform) else {
-        return false;
-    };
-    let (lo, hi) = ([b[0] - t[0], b[1] - t[1]], [b[2] - t[0], b[3] - t[1]]);
-    let r = [c.rect[0], c.rect[1], c.rect[0] + c.rect[2], c.rect[1] + c.rect[3]];
+    let (mut lo, mut hi) = ([b[0], b[1]], [b[2], b[3]]);
+    let mut r = [c.rect[0], c.rect[1], c.rect[0] + c.rect[2], c.rect[1] + c.rect[3]];
+    let mut radii = c.radii;
+    if c.xform != 0 {
+        let f = xform_record_in(xforms, c.xform);
+        if f.t[3] == 0.0 {
+            // In the clip's coordinates, as `coverage_x` takes the pixel there.
+            lo = [lo[0] - f.t[0], lo[1] - f.t[1]];
+            hi = [hi[0] - f.t[0], hi[1] - f.t[1]];
+        } else if f.t[3] == 1.0 && f.m[1] == 0.0 && f.m[2] == 0.0 {
+            // Scaled along the axes: its rect in device pixels, and each corner's square as big as the largest
+            // radius through the larger scale.
+            let a = [
+                f.m[0] * r[0] + f.t[0],
+                f.m[3] * r[1] + f.t[1],
+                f.m[0] * r[2] + f.t[0],
+                f.m[3] * r[3] + f.t[1],
+            ];
+            r = [a[0].min(a[2]), a[1].min(a[3]), a[0].max(a[2]), a[1].max(a[3])];
+            let most = radii[0].max(radii[1]).max(radii[2].max(radii[3]));
+            radii = [most * f.m[0].abs().max(f.m[3].abs()); 4];
+        } else {
+            return false;
+        }
+    }
     if lo[0] < r[0] || lo[1] < r[1] || hi[0] > r[2] || hi[1] > r[3] {
         return false;
     }
     // Clear of each corner's square: top left, top right, bottom right, bottom left.
-    let [tl, tr, br, bl] = c.radii;
+    let [tl, tr, br, bl] = radii;
     (tl <= 0.0 || lo[0] >= r[0] + tl || lo[1] >= r[1] + tl)
         && (tr <= 0.0 || hi[0] <= r[2] - tr || lo[1] >= r[1] + tr)
         && (br <= 0.0 || hi[0] <= r[2] - br || hi[1] <= r[3] - br)

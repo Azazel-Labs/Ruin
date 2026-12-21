@@ -1286,23 +1286,30 @@ fn clip_holds(k: Clip, b: vec4<f32>) -> bool {
     if k.radii.w < 0.0 {
         return false;
     }
-    var t = vec2(0.0);
+    var lo = b.xy;
+    var hi = b.zw;
+    var r = vec4(k.rect.xy, k.rect.xy + k.rect.zw);
+    var s = k.radii;
     if k.xform != 0u {
         let f = xform(k.xform);
-        if f.t.w != 0.0 {
+        if f.t.w == 0.0 {
+            // In the clip's coordinates, as `coverage_x` takes the pixel there.
+            lo -= f.t.xy;
+            hi -= f.t.xy;
+        } else if f.t.w == 1.0 && f.m.y == 0.0 && f.m.z == 0.0 {
+            // Scaled along the axes: its rect in device pixels, where `coverage_x` finds a pixel inside its sides
+            // whole, and each corner's square as big as the largest radius through the larger scale.
+            let a = vec4(f.m.x * r.x, f.m.w * r.y, f.m.x * r.z, f.m.w * r.w) + f.t.xyxy;
+            r = vec4(min(a.xy, a.zw), max(a.xy, a.zw));
+            s = vec4(max(max(s.x, s.y), max(s.z, s.w)) * max(abs(f.m.x), abs(f.m.w)));
+        } else {
             return false;
         }
-        t = f.t.xy;
     }
-    // In the clip's coordinates, as `coverage_x` takes the pixel there.
-    let lo = b.xy - t;
-    let hi = b.zw - t;
-    let r = vec4(k.rect.xy, k.rect.xy + k.rect.zw);
     if any(lo < r.xy) || any(hi > r.zw) {
         return false;
     }
     // Clear of each corner's square: top left, top right, bottom right, bottom left.
-    let s = k.radii;
     return (s.x <= 0.0 || lo.x >= r.x + s.x || lo.y >= r.y + s.x)
         && (s.y <= 0.0 || hi.x <= r.z - s.y || lo.y >= r.y + s.y)
         && (s.z <= 0.0 || hi.x <= r.z - s.z || hi.y <= r.w - s.z)
