@@ -43,6 +43,7 @@ mod released;
 mod retained_frames;
 mod rings;
 mod root_clear;
+mod round_boxes;
 mod seams;
 mod skipped_work;
 mod text_fill;

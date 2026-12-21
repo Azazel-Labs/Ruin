@@ -652,18 +652,72 @@ impl RenderCore {
         Some([c[0], c[1], e[0] + 1.0, e[1] + 1.0])
     }
 
-    /// The octagon instance `k`'s ring vertices draw instead of its quad, a radial gradient's clear corners cut off
-    /// (paint.wgsl `cut_point`), when they're worth it ([`CUT_AREA`]).
+    /// The device circle instance `k` colors, a fill or a gradient whose box is a square rounded to a circle: its
+    /// center and half-size, grown a pixel, an ellipse when its transform scales it unevenly (paint.wgsl
+    /// `round_box`).
+    fn round_box(&self, k: usize) -> Option<[f32; 4]> {
+        let hot = self.cpu_hot.get(k)?;
+        if !matches!(hot.kind & KIND, FILL | LINEAR | RADIAL | CONIC) {
+            return None;
+        }
+        let cold = self.cold_of(hot);
+        let h = [hot.rect[2] * 0.5, hot.rect[3] * 0.5];
+        let r = cold.radii.into_iter().fold(f32::INFINITY, f32::min);
+        if h[0] != h[1] || h[0] <= 0.0 || r < h[0] || (cold.aux1[0] / FILL_JOIN_TOP) & 15 != 0 {
+            return None;
+        }
+        let (mut c, mut e) = ([hot.rect[0] + h[0], hot.rect[1] + h[1]], h);
+        if hot.transform != 0 {
+            let x = self.xform_record(hot.transform);
+            let m = x.m;
+            let at = |p: [f32; 2]| [m[0] * p[0] + m[2] * p[1] + x.t[0], m[1] * p[0] + m[3] * p[1] + x.t[1]];
+            if x.t[3] == 0.0 {
+                c = [c[0] + x.t[0], c[1] + x.t[1]];
+            } else if x.t[3] == 1.0 && level(m) {
+                let (d, f) = (at(c), at([c[0] + e[0], c[1] + e[1]]));
+                e = [(f[0] - d[0]).abs(), (f[1] - d[1]).abs()];
+                c = d;
+            } else if x.t[3] == 1.0 && even(m) {
+                c = at(c);
+                let s = m[0].hypot(m[1]);
+                e = [h[0] * s, h[1] * s];
+            } else {
+                return None;
+            }
+        }
+        Some([c[0], c[1], e[0] + 1.0, e[1] + 1.0])
+    }
+
+    /// The octagon instance `k`'s ring vertices draw instead of its quad, the clear corners of a radial gradient's
+    /// box or a round one's cut off, and its quad no bigger than their ellipse's box (paint.wgsl `cut_point`), when
+    /// that leaves out enough ([`CUT_AREA`]).
     pub(crate) fn cut(&self, k: usize) -> Option<[[f32; 2]; 8]> {
-        let e = self.radial_box(k)?;
+        let mut e = self.radial_box(k);
+        if let Some(o) = self.round_box(k)
+            && e.is_none_or(|e| o[2] * o[3] < e[2] * e[3])
+        {
+            e = Some(o);
+        }
+        let e = e?;
         let b = self.quad(k)?;
-        (cut_area(b, e) >= CUT_AREA).then(|| std::array::from_fn(|j| cut_point(b, e, j)))
+        let t = [
+            b[0].max((e[0] - e[2]).floor()),
+            b[1].max((e[1] - e[3]).floor()),
+            b[2].min((e[0] + e[2]).ceil()),
+            b[3].min((e[1] + e[3]).ceil()),
+        ];
+        let size = |r: [f32; 4]| (r[2] - r[0]).max(0.0) * (r[3] - r[1]).max(0.0);
+        (t[2] > t[0] && t[3] > t[1] && size(b) - size(t) + cut_area(t, e) >= CUT_AREA)
+            .then(|| std::array::from_fn(|j| cut_point(t, e, j)))
     }
 
     /// Whether instance `k` draws with the ring's vertices when plain ([`Shading::Shaped`]): a radial gradient cut
-    /// to the octagon around its ellipse, or around its clear middle.
+    /// to the octagon around its ellipse, or around its clear middle, or a round fill or gradient cut to the one
+    /// around its circle.
     pub fn shaped(&self, k: usize) -> bool {
-        self.cpu_hot.get(k).is_some_and(|h| h.kind & KIND == RADIAL)
+        self.cpu_hot
+            .get(k)
+            .is_some_and(|h| matches!(h.kind & KIND, FILL | LINEAR | RADIAL | CONIC))
             && (self.cut(k).is_some() || self.hollow(k).is_some())
     }
 
@@ -1137,6 +1191,13 @@ fn level(m: [f32; 4]) -> bool {
     let along = m[0].abs() + m[3].abs();
     let across = m[1].abs() + m[2].abs();
     across <= 1e-5 * along || along <= 1e-5 * across
+}
+
+/// Whether matrix `m` scales the same both ways, turning or flipping or not: its columns as long as each other and
+/// square to each other, give or take a part in 10^5 (paint.wgsl `even`).
+fn even(m: [f32; 4]) -> bool {
+    let (a, b) = (m[0] * m[0] + m[1] * m[1], m[2] * m[2] + m[3] * m[3]);
+    (a - b).abs() <= 1e-5 * (a + b) && (m[0] * m[2] + m[1] * m[3]).abs() <= 1e-5 * (a + b)
 }
 
 /// The fewest device pixels the level box inside a turned or slanted hollow covers for its ring to be drawn: a

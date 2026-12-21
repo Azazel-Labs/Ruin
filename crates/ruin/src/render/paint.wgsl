@@ -736,6 +736,45 @@ fn radial_box(v: Varyings, x: u32) -> vec4<f32> {
     return vec4(c, e + 1.0);
 }
 
+// The circle a fill or a gradient colors when its box is a square rounded to a circle, in device pixels through
+// transform x: its center and half-size (cx, cy, hx, hy), the half-size grown a pixel, an ellipse when x scales it
+// unevenly; a zero size for any other box, for joined sides, or when x slants it or sees it in perspective
+// (stats.rs `round_box`).
+fn round_box(v: Varyings, x: u32) -> vec4<f32> {
+    let h = v.rect.zw * 0.5;
+    let r = min(min(v.radii.x, v.radii.y), min(v.radii.z, v.radii.w));
+    if h.x != h.y || !(h.x > 0.0) || r < h.x || ((v.aux1.x / FILL_JOIN_TOP) & 15u) != 0u {
+        return vec4(0.0);
+    }
+    var c = v.rect.xy + h;
+    var e = h;
+    if x != 0u {
+        let f = xform(x);
+        if f.t.w == 0.0 {
+            c += f.t.xy;
+        } else if f.t.w == 1.0 && level(f.m) {
+            let d = to_device(f, c);
+            e = abs(to_device(f, c + e) - d);
+            c = d;
+        } else if f.t.w == 1.0 && even(f.m) {
+            // Turned and scaled the same both ways: still a circle.
+            c = to_device(f, c);
+            e = h * length(f.m.xy);
+        } else {
+            return vec4(0.0);
+        }
+    }
+    return vec4(c, e + 1.0);
+}
+
+// Whether a matrix scales the same both ways, turning or flipping or not: its columns as long as each other and
+// square to each other, give or take a part in 10^5 (stats.rs `even`).
+fn even(m: vec4<f32>) -> bool {
+    let a = dot(m.xy, m.xy);
+    let b = dot(m.zw, m.zw);
+    return abs(a - b) <= 1e-5 * (a + b) && abs(dot(m.xy, m.zw)) <= 1e-5 * (a + b);
+}
+
 // Point j (0 to 7, clockwise from the top side's left end) of box b (x0 y0 x1 y1) cut to the octagon around ellipse
 // e (center, half-size): |x - cx| / hx + |y - cy| / hy <= sqrt(2) wherever the ellipse's t is 1 or less, and each
 // slanted side of it can only cut the corner of b on its side. Where that side crosses b's sides by the corner,
@@ -791,8 +830,9 @@ fn hollow_round(inner: vec4<f32>, r: vec4<f32>, h: vec4<f32>) -> vec4<f32> {
 // Item `inst`'s corner `vi`: where it is in clip space, +y up as in wgpu, Direct3D and Metal, and what the fragment
 // math needs. Vertices 0 to 3 are its quad, a triangle strip. Vertices 4 to 13, a strip of ten, are a ring around
 // its hollow (`hollow`), so a border's or a shadow's inside, or an inset shadow's or a radial gradient's clear middle,
-// isn't shaded at all, or the octagon around a radial gradient's ellipse, so the clear corners of its box aren't
-// (`cut_point`); an item with neither draws its quad with them, and the rest of the strip comes to nothing.
+// isn't shaded at all, or the octagon around a radial gradient's ellipse or a round box's circle, so the clear corners
+// of its box aren't (`cut_point`); an item with neither draws its quad with them, and the rest of the strip comes to
+// nothing.
 // How much a blur of sigma runs shrunk (filter.rs `shrink_factor`): 1 for not at all.
 fn blur_level(sigma: f32) -> u32 {
     if sigma < 4.0 || sigma > f32(MAX_BLUR_REACH) / 3.0 {
@@ -1026,10 +1066,25 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
     if alpha <= 0.0 || shut { b = vec4(b.xy, b.xy); }
     var p = mix(b.xy, b.zw, corner);
     var e = vec4(0.0);
-    if vi >= 4u && kind == RADIAL {
-        e = radial_box(out, inst.head.z);
-        if e.z > 0.0 && cut_area(b, e) < CUT_AREA {
-            e = vec4(0.0);
+    if vi >= 4u && (kind == FILL || kind == LINEAR || kind == RADIAL || kind == CONIC) {
+        if kind == RADIAL {
+            e = radial_box(out, inst.head.z);
+        }
+        let o = round_box(out, inst.head.z);
+        if o.z > 0.0 && (e.z <= 0.0 || o.z * o.w < e.z * e.w) {
+            e = o;
+        }
+        if e.z > 0.0 {
+            // The quad no bigger than the ellipse's box, in whole pixels, then its corners cut, when that leaves
+            // out enough.
+            let t = vec4(max(b.xy, floor(e.xy - e.zw)), min(b.zw, ceil(e.xy + e.zw)));
+            let size = max(b.zw - b.xy, vec2(0.0));
+            let kept = max(t.zw - t.xy, vec2(0.0));
+            if t.z > t.x && t.w > t.y && size.x * size.y - kept.x * kept.y + cut_area(t, e) >= CUT_AREA {
+                b = t;
+            } else {
+                e = vec4(0.0);
+            }
         }
     }
     if e.z > 0.0 {
