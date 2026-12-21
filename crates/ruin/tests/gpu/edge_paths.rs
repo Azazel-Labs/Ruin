@@ -128,6 +128,28 @@ fn a_path_too_busy_for_its_tiles_draws_from_a_mask() {
     );
 }
 
+/// A path of lines with no fill given, as a map's grid is, fills black along them, which covers nothing: zoomed,
+/// so covered from its edges, it shades no more than the same lines with no fill, and draws what the CPU draws.
+#[test]
+fn a_fill_along_lines_shades_nothing() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut shaded = Vec::new();
+    for fill in ["", r#" fill="none""#] {
+        let html = format!(
+            r##"<html><body style="margin: 0; background: #234"><svg width="200" height="150" style="transform: scale(2); transform-origin: 0 0">
+            <path d="M10 -100V250M60 -100V250M110 -100V250M-100 20H300M-100 70H300M-100 120H300M0 0L200 150"{fill}
+            stroke="#fff" stroke-opacity="0.2"/><circle cx="80" cy="60" r="30" fill="#c63"/></svg></body></html>"##
+        );
+        let (paths, _) = draw("edge-paths-lines", &html, &mut gpu, &[1.0]);
+        assert!(
+            paths >= 2,
+            "{fill}: the lines' stroke and the circle from their edges: {paths}"
+        );
+        shaded.push(gpu.renderer.core().frame_stats().kinds[PATH].fragments);
+    }
+    assert_eq!(shaded[0], shaded[1], "the fill along the lines shades nothing");
+}
+
 /// A Lottie animation's shapes, zoomed and ticked with patches, rewrite their programs where they were: no mask
 /// goes in the atlas, and each tick draws what the CPU, and a fresh build, draw.
 #[test]

@@ -256,6 +256,19 @@ fn a_tile_over_its_budget_makes_no_program() {
     assert_eq!(program(&path, &vector::IDENTITY, &style, 1.0), None);
 }
 
+/// The fill of lines meant to be stroked (a map's grid: no fill given, so black) covers nothing, and its
+/// program is empty, where its edges would have every tile they cross shaded; beside a shape, it adds nothing to
+/// the shape's program. A sliver a little wider still covers what it does.
+#[test]
+fn a_fill_along_lines_makes_no_program() {
+    let style = PathStyle::Fill(FillRule::NonZero);
+    let prog = |d: &str| program(&parse_path_data(d).0, &vector::IDENTITY, &style, 1.0).expect("a program");
+    let lines = "M10 0V200M120 0V200M0 30H300M0 150H300M5 5L95 185Q140 275 185 365";
+    assert_eq!(prog(lines), PathProgram::EMPTY);
+    assert_eq!(prog(&format!("M40 40H80V80H40Z{lines}")), prog("M40 40H80V80H40Z"));
+    assert_ne!(prog("M10 0L10.01 200L10 200Z"), PathProgram::EMPTY);
+}
+
 /// A program's tiles say where it covers nothing and where everything: every pixel center in a tile it calls
 /// outside is covered by nothing, and in one it calls inside, wholly, for a fill with a hole by either rule and
 /// for a stroke (which is inside nowhere); and they're where the program reads them, moved and zoomed.

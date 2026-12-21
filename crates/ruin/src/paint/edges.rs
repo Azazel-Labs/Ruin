@@ -54,6 +54,10 @@ const MAX_STOPS: usize = 1 << 20;
 /// How far a cubic curve's quadratic pieces may stray from it, in device pixels.
 const CUBIC_TOLERANCE_PX: f32 = 0.02;
 
+/// How far, in pixels, the points of a fill's subpath may stray from one line for it to be taken as covering
+/// nothing ([`flat`]): no pixel's coverage reaches it, well under a level of 8-bit color.
+const FLAT_PX: f32 = 1.0 / 1024.0;
+
 // The header's stops (paths.wgsl reads them by these indices).
 /// Mode word and the program's length.
 const H_MODE: usize = 0;
@@ -481,7 +485,9 @@ fn fill_layout(path: &Path, rule: FillRule, unit: f32) -> Layout {
     let mut points = Vec::new();
     let mut pieces = Vec::new();
     for c in contours(path, CUBIC_TOLERANCE_PX * unit, true) {
-        if c.quads.is_empty() {
+        // A subpath along one line, as a path of lines meant only to be stroked gives its fill, covers nothing:
+        // its edges would have every tile they cross shaded for none.
+        if c.quads.is_empty() || flat(&c.points, FLAT_PX * unit) {
             continue;
         }
         let mut at = HEADER + points.len();
@@ -525,6 +531,29 @@ fn fill_layout(path: &Path, rule: FillRule, unit: f32) -> Layout {
         points,
         pieces,
     }
+}
+
+/// Whether `points` (a subpath's ends and controls) all lie within `within` of one line: a curve stays inside its
+/// controls' hull, so the subpath, closed, encloses no more than a sliver that thin.
+fn flat(points: &[Point], within: f32) -> bool {
+    let Some(&a) = points.first() else {
+        return true;
+    };
+    let far = points.iter().copied().max_by(|p, q| {
+        let d = |r: Point| (r[0] - a[0]).hypot(r[1] - a[1]);
+        d(*p).total_cmp(&d(*q))
+    });
+    let Some(b) = far else {
+        return true;
+    };
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = dx.hypot(dy);
+    if len <= within {
+        return true;
+    }
+    points
+        .iter()
+        .all(|p| ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx).abs() <= within * len)
 }
 
 fn edge_piece(at: usize, a: Point, c: Point, b: Point, quad: bool) -> Piece {
