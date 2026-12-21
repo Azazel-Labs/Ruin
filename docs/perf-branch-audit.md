@@ -1,5 +1,9 @@
 # Performance branch audit
 
+## Experiments not adopted: 2026-12-21
+
+- Drawing an element's background gradient layers as one instance, each layer blended over the one below in the shader: in the page shader it slowed character 1.46x, music 1.26x and hud 1.13x (hud merged nothing, so the page shader's extra code alone cost that); in the whole shader only, character 1.85x and achievements 1.19x (local interleaved A/B, a loaded machine). The upper bound (dropping the body's glow layers outright) was 0.78x on character. Merging only has a chance with a small pipeline of its own; the prototype is kept outside the repository.
+
 ## Release integration: 2026-12-12
 
 The remaining native-list worktree was clean and its tip `59bb7c65` is an ancestor of main. The validated
