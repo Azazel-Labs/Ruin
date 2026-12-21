@@ -4,7 +4,7 @@
 //! (see [`crate::inspector`]).
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use ruin::gpu::wgpu;
 use wasm_bindgen::prelude::*;
@@ -80,6 +80,19 @@ impl Playground {
     /// Why it draws on the CPU, if it does.
     pub fn cpu_reason(&self) -> Option<String> {
         self.gpu.as_ref().err().cloned()
+    }
+
+    /// Whether the browser took the GPU device away: a phone's browser does when the tab is put away for a while, a
+    /// desktop's when its GPU process restarts. Nothing drawn after that shows, so the page loads Ruin afresh.
+    pub fn gpu_lost(&self) -> bool {
+        self.gpu.as_ref().is_ok_and(|gpu| gpu.lost.load(Ordering::Relaxed))
+    }
+
+    /// Takes the GPU device away as the browser does, to try what the page does then.
+    pub fn lose_gpu(&self) {
+        if let Ok(gpu) = &self.gpu {
+            gpu.device.destroy();
+        }
     }
 
     /// Adds `data`, a font file, for characters no font a page chose nor the built-in Inter has, to this page and
@@ -296,6 +309,8 @@ struct Gpu {
     overlay_screen: Option<Screen>,
     /// The largest canvas side the device draws.
     max_side: u32,
+    /// The browser took the device away (see [`Playground::gpu_lost`]).
+    lost: Arc<AtomicBool>,
     /// Frames are timed on the GPU with timestamp queries ([`ruin::gpu::Renderer::set_gpu_timing`]).
     timestamps: bool,
     /// Without them, the milliseconds from submitting the last frame finished to the GPU saying it's done, as
@@ -333,6 +348,12 @@ impl Gpu {
             })
             .await
             .map_err(|e| format!("no GPU device: {e}"))?;
+        let lost = Arc::new(AtomicBool::new(false));
+        let flag = lost.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            web_sys::console::warn_1(&format!("Ruin's GPU device was lost ({reason:?}): {message}").into());
+            flag.store(true, Ordering::Relaxed);
+        });
         let caps = surface.get_capabilities(&adapter);
         let format = caps
             .formats
@@ -412,6 +433,7 @@ impl Gpu {
             overlay,
             overlay_screen: None,
             max_side,
+            lost,
             timestamps,
             latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
         })

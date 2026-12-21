@@ -162,7 +162,8 @@ textarea {
   header h1 { margin: 0; white-space: nowrap }
   header h1 .version { font-size: 12px }
   #sample-label { flex: 1 1 0; min-width: 0 }
-  #sample-label > span { display: none }
+  #sample-label > span, #player-label > span { display: none }
+  #player-label { flex: none }
   #sample { flex: 1; min-width: 0; width: 100%; text-overflow: ellipsis }
   #more-toggle { display: block; flex: none }
   #more {
@@ -183,6 +184,7 @@ textarea {
 <header>
   <h1><a href="https://github.com/Azazel-Labs/Ruin" title="Ruin on GitHub">Ruin</a> <a class="version" href="https://github.com/Azazel-Labs/Ruin/blob/main/CHANGELOG.md" title="What's new">/*VERSION*/</a></h1>
   <label id="sample-label"><span>Sample</span> <select id="sample"></select></label>
+  <label id="player-label" hidden title="Who this browser's mouse, touch and keyboard play as: each player has a focus, a hover and a keyboard of their own, and gamepads play as the players in their order"><span>Play as</span> <select id="player"></select></label>
   <button id="more-toggle" type="button" aria-expanded="false" aria-controls="more" title="More controls">More</button>
   <div id="more">
   <button id="reset" title="Put back the sample as it was, dropping your edits">Reset</button>
@@ -232,6 +234,11 @@ const code = $("code"), view = $("view"), problems = $("problems"), status = $("
 const sample = $("sample"), main = $("main"), cpu = $("cpu");
 const compare = $("compare"), browser = $("browser"), browserPane = $("browser-pane"), system = $("system");
 const osk = $("osk");
+// Who this browser's mouse, touch and keyboard play as: player 1, or on a page made for several players, the one
+// picked (each has a focus, a hover and a keyboard of their own). Gamepads play as the players in their order.
+const PLAYERS = new Map([["splitscreen.html", 4], ["players.html", 4]]);
+const player = $("player"), playerLabel = $("player-label");
+let USER = 1;
 const KEY = "ruin-playground:";
 const original = new Map(SAMPLES);
 const store = {
@@ -270,8 +277,37 @@ function load(name, file) {
   store.set("sample", name);
   editor.set(store.get("edit:" + name) ?? original.get(name));
   showTabs(name, file);
+  showPlayers(name);
   schedule(0);
 }
+
+// The player picker, on a page made for several players; a page made for one is played as player 1.
+function showPlayers(name) {
+  const n = BACKEND === "wasm" ? PLAYERS.get(name) || 1 : 1;
+  playerLabel.hidden = n < 2;
+  if (player.options.length !== n) {
+    player.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(`Player ${i + 1}`, String(i + 1))));
+  }
+  setPlayer(Math.min(USER, n));
+}
+
+// Plays as player `n`: the one before lets go of their keys and presses and their pointer leaves the page, and the
+// text box goes over the field `n` is typing into, if they are.
+function setPlayer(n) {
+  player.value = String(n);
+  if (n === USER) return;
+  if (ready) {
+    send(enc("blur", USER));
+    send(enc("pointer", USER, "leave", "mouse", 1, 0, 0, -1, 0, 0, 0, 0, 1, 1, performance.now() / 1000));
+  }
+  USER = n;
+  setTyping(null);
+  if (ready) send(enc("focus", USER));
+}
+player.addEventListener("change", () => {
+  setPlayer(Number(player.value));
+  drawn()?.focus({ preventScroll: true });
+});
 
 // The tabs for sample `name`: its markup, which you edit, and the Rust behind it, which you read. A sample built
 // all from Rust has no markup, so no markup tab.
@@ -643,7 +679,11 @@ function startWorker() {
   const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
   const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
   worker.postMessage({ gpu, cpu, overlay, overlayPixels }, [gpu, cpu, overlay, overlayPixels]);
-  ruin = { mode: "worker", send: (message) => { worker.postMessage(message); } };
+  ruin = {
+    mode: "worker",
+    send: (message) => { worker.postMessage(message); },
+    shown: () => { worker.postMessage({ type: "shown" }); },
+  };
   greet();
 }
 
@@ -658,6 +698,7 @@ async function startInPage() {
       const json = host.receive(message);
       return json ? fromReply(json) : null;
     },
+    shown: () => host?.reshow(),
   };
   greet();
   try {
@@ -734,6 +775,10 @@ function fromRuin(m) {
       break;
     case "reply":
       fromReply(m.json);
+      break;
+    case "lost":
+      inputStatus = "the browser took the GPU device away: Ruin starts afresh on a new one";
+      console.warn("Ruin: " + inputStatus);
       break;
     case "panic":
       panicNote = "Ruin panicked: " + m.message;
@@ -856,8 +901,8 @@ function showSite(site) {
 // an app hands Ruin its own. A field being typed into on this browser's keyboard has a hidden text box over it,
 // at its caret: the browser's input method composes there and its candidates show by the caret, a phone's
 // keyboard comes up with the keys the field's hints ask for, and the clipboard's events go through it. What the page
-// scrolls past its end scrolls the pane. All of it stays on this page's thread, which sends it on as messages.
-const USER = 1;
+// scrolls past its end scrolls the pane. All of it stays on this page's thread, which sends it on as messages, as
+// the player `USER` (see the player picker).
 const ime = document.createElement("input");
 ime.id = "ime";
 ime.hidden = true;
@@ -1163,8 +1208,8 @@ function startInput() {
   });
 }
 
-// Gamepads, as the browser's standard mapping numbers their buttons and axes: the first plays as the keyboard
-// and mouse's user, the next as users 2 and on, each with a focus of their own. A worker can't read gamepads, so
+// Gamepads, as the browser's standard mapping numbers their buttons and axes: the first plays as player 1, the
+// next as players 2 and on, each with a focus of their own, whoever the keyboard and mouse play as. A worker can't read gamepads, so
 // this page polls them and sends what changed.
 const pads = new Map();
 let polling = false;
@@ -1193,6 +1238,36 @@ function pollPads() {
   if (any) requestAnimationFrame(pollPads);
   else polling = false;
 }
+
+// A tab put away lets go of what's held: keys and presses whose release went elsewhere, fingers the browser stopped
+// telling of, pads it no longer reads. Back, Ruin draws its frame again (a browser may clear a canvas it put away)
+// at the pane's size, which may have changed meanwhile (a phone turned, say). A GPU device the browser took away
+// meanwhile Ruin finds as it draws, and loads afresh on a new one.
+function letGo() {
+  touches.clear();
+  touchScroll = null;
+  if (!ready) return;
+  send(enc("blur", USER));
+  for (const [index, was] of pads) {
+    const user = Math.min(8, index + 1);
+    was.buttons.forEach((down, i) => { if (down) send(enc("pad", user, i, false)); });
+    was.axes.forEach((v, i) => { if (v) send(enc("axis", user, i, 0)); });
+  }
+  pads.clear();
+}
+function comeBack() {
+  if (!ruin) return;
+  ruin.shown();
+  sentSize = "";
+  sendSize();
+  if (ready && !polling && [...(navigator.getGamepads?.() ?? [])].some(Boolean)) {
+    polling = true;
+    requestAnimationFrame(pollPads);
+  }
+}
+document.addEventListener("visibilitychange", () => (document.hidden ? letGo() : comeBack()));
+addEventListener("pagehide", letGo);
+addEventListener("pageshow", (e) => { if (e.persisted) comeBack(); });
 
 // Gameplay on this page's thread: a sample's JavaScript (its `.js` tab), run as the sample loads, changes the page
 // Ruin runs with edits, messages like input's. `ui` is what it's given:

@@ -98,6 +98,21 @@ that changes nothing is an update with nothing to do. Hide code gives the drawin
 sample's UI rather than read it (a link with `?hide-code`, such as `…/Ruin/?hide-code#hud.rs`, opens it so), and
 Full screen shows the drawing alone on the whole screen.
 
+On a phone (a screen up to 760 CSS pixels wide) the header is one row, the sample menu and More, which holds the
+rest of the controls; the drawing starts alone, until Show code is pressed there once. The samples lay out for
+the width they're given, with media and container queries, so they show the same screen rearranged for a phone:
+columns that stack, grids with fewer tracks, side panels that move above or below.
+
+The page's mouse, touch and keyboard play as player 1. On a sample made for several players (the split-screen
+stash search and the players lobby), **Play as** picks the player they drive instead: each player has a focus, a
+hover and a keyboard of their own, and only a player's own pointer presses the keys of their on-screen keyboard.
+Gamepads play as the players in their order. **Ruin keyboard** types on Ruin's own on-screen keyboard instead of
+the browser's, for every player whose keyboard the sample didn't choose itself.
+
+A tab put away lets go of what was held (keys, buttons, fingers and pads), and when it's shown again Ruin draws
+its frame again, as a browser may clear a canvas it put away. A phone's browser can also take the GPU device away
+from a tab it put away; Ruin finds that as it draws next and loads afresh on a new device, with the page it had.
+
 The editor is [Monaco](https://microsoft.github.io/monaco-editor/), loaded from a CDN (the page keeps a plain
 text box without it): HTML and CSS are highlighted, and completions and hovers come from `ruin spec`, so they
 offer what Ruin supports: its elements and attributes, its properties in style sheets and `style` attributes,

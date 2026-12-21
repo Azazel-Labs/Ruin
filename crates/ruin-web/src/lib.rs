@@ -52,6 +52,9 @@ pub struct Page {
     /// What draws the page's canvases, if its app draws any (a game's world under its HUD), and the last CPU
     /// drawing of a page with them: drawn whole each frame, as they may change any frame.
     canvases: Option<std::sync::Arc<dyn samples::Canvases>>,
+    /// The users whose keyboard the page's app chose (each player of a split-screen game on their own on-screen
+    /// keyboard, say): the playground's keyboard setting leaves them as the app has them.
+    own_keyboards: [bool; 8],
     hosted: ruin::Image,
     /// The diagnostics last sent with a drawing, which later drawings leave out while they're the same.
     sent_diagnostics: Option<String>,
@@ -72,9 +75,13 @@ impl Page {
         doc.set_event_log(true);
         let mut app = samples::app(name, &mut doc);
         let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
+        let own_keyboards = std::array::from_fn(|i| {
+            User::new(i as u8 + 1).is_some_and(|user| doc.keyboard_mode(user) != KeyboardMode::Host)
+        });
         Page {
             app,
             canvases,
+            own_keyboards,
             hosted: ruin::Image::default(),
             sent_diagnostics: None,
             templates: Vec::new(),
@@ -193,11 +200,14 @@ impl Page {
         self.doc.is_animating()
     }
 
-    /// Types into fields on Ruin's on-screen keyboard (`true`) or the browser's own.
+    /// Types into fields on Ruin's on-screen keyboard (`true`) or the browser's own, for every user but those
+    /// whose keyboard the page's app chose.
     pub fn set_on_screen_keyboard(&mut self, on: bool) {
         let mode = if on { KeyboardMode::OnScreen } else { KeyboardMode::Host };
         for n in 1..=8 {
-            if let Some(user) = User::new(n) {
+            if let Some(user) = User::new(n)
+                && !self.own_keyboards[usize::from(n) - 1]
+            {
                 self.doc.set_keyboard_mode(user, mode);
             }
         }

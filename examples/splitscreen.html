@@ -95,6 +95,19 @@
   ruin-keyboard[data-user="2"] { border-color: #5cb3ff }
   ruin-keyboard[data-user="3"] { border-color: #ffd35c }
   ruin-keyboard[data-user="4"] { border-color: #6be38f }
+
+  /* A phone's screen stacks the four views, each as wide as the screen and tall enough for its keyboard, and
+     scrolls from player to player: the search goes under the player's tag and the stash takes the width. */
+  /* Views too narrow for the tag beside the search leave it the player's name alone. */
+  @media (max-width: 1000px) {
+    .tag .place { display: none }
+  }
+  @media (max-width: 600px) {
+    body { height: auto; grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: 360px }
+    .search { left: 16px; right: 16px; top: 46px; width: auto }
+    .stash { top: 110px; right: 16px; width: auto }
+    .tag .place { display: inline }
+  }
 </style>
 </head>
 <body>

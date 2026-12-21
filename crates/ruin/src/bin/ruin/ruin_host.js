@@ -3,7 +3,8 @@
 // frame. The playground runs it in a dedicated worker it hands its canvases to, so style, layout, paint and the
 // GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
 // in the page itself. Either way it says the same things back: `loading` (how its start is getting on), `ready`,
-// `frames` (what was drawn, for the status line), `reply` (what an input or an edit did), `panic` and `error`.
+// `frames` (what was drawn, for the status line), `reply` (what an input or an edit did), `lost` (the browser took
+// the GPU device away, and Ruin loads afresh on a new one), `panic` and `error`.
 
 // How often the page hears about frames that change nothing it acts on: as often as its status line changes.
 const STATUS_MS = 250;
@@ -41,6 +42,14 @@ export class Host {
     this.lastPost = 0;
     this.lastFrame = 0;
     this.shown = "";
+    // The CPU's drawing is copied into its canvas again, changed or not: the browser cleared the canvas.
+    this.repaint = false;
+    this.lostAt = -Infinity;
+  }
+
+  // The page is shown again after it was put away, when a browser may have cleared its canvases.
+  reshow() {
+    this.repaint = true;
   }
 
   // Seconds since the page was loaded: its animations start as it's shown.
@@ -53,6 +62,10 @@ export class Host {
   // worker.
   async start(gpu, cpu, overlay, overlayCpu) {
     this.canvases = [gpu, cpu, overlay, overlayCpu];
+    // A browser takes a 2D canvas's memory back from a tab put away, and gives it back cleared.
+    if (!this.generation) {
+      for (const canvas of [cpu, overlayCpu]) canvas.addEventListener?.("contextrestored", () => this.reshow());
+    }
     // The first start says how it's getting on, for the page to show until the first frame: the download, then
     // the renderer's start, which on WebGPU is mostly compiling Ruin's shaders. A start after a panic is quiet:
     // the last frame is still up.
@@ -101,6 +114,15 @@ export class Host {
 
   // Takes a message for Ruin, and gives back what it answered (JSON), or "" when it says nothing.
   receive(message) {
+    // The page shown again, or (to try what the page does then) `ruin.send({ type: "lose-gpu" })`.
+    if (message?.type === "shown") {
+      this.reshow();
+      return "";
+    }
+    if (message?.type === "lose-gpu") {
+      this.ruin?.lose_gpu();
+      return "";
+    }
     this.fallBackFor(message);
     if (!this.ruin) {
       this.queue.push(message);
@@ -150,6 +172,10 @@ export class Host {
   frame() {
     if (!this.page) return;
     const ruin = this.ruin;
+    if (ruin.gpu_lost()) {
+      this.lost();
+      return;
+    }
     const started = performance.now();
     let r;
     try {
@@ -165,7 +191,7 @@ export class Host {
       const resized = canvas.width !== r.width || canvas.height !== r.height;
       if (canvas.width !== r.width) canvas.width = r.width;
       if (canvas.height !== r.height) canvas.height = r.height;
-      const px = (r.changed || resized) && ruin.pixels();
+      const px = (r.changed || resized || this.repaint) && ruin.pixels();
       if (px && r.width && r.height) {
         const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), r.width, r.height);
         canvas.getContext("2d").putImageData(image, 0, 0);
@@ -177,13 +203,14 @@ export class Host {
         const resized = overlay.width !== i.width || overlay.height !== i.height;
         if (overlay.width !== i.width) overlay.width = i.width;
         if (overlay.height !== i.height) overlay.height = i.height;
-        const px = (i.changed || resized) && ruin.overlay_pixels();
+        const px = (i.changed || resized || this.repaint) && ruin.overlay_pixels();
         if (px && i.width && i.height) {
           const image = new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), i.width, i.height);
           overlay.getContext("2d").putImageData(image, 0, 0);
         }
       }
     }
+    this.repaint = false;
     // How long the frame took here, and since the last: how often frames are presented.
     const now = performance.now();
     this.frames.push({ r, took: now - started, interval: this.lastFrame ? now - this.lastFrame : 0 });
@@ -211,6 +238,14 @@ export class Host {
       panic = this.module?.last_panic?.();
     } catch {}
     const message = String((e && e.message) || e);
+    let lost = false;
+    try {
+      lost = !panic && this.ruin?.gpu_lost();
+    } catch {}
+    if (lost) {
+      this.lost();
+      return;
+    }
     if (!panic) {
       if (drawing) this.stopped = true;
       this.post({ type: "error", message, fatal: drawing });
@@ -223,6 +258,25 @@ export class Host {
       return;
     }
     this.restarted = performance.now();
+    this.restart();
+  }
+
+  // The browser took the GPU device away: a phone's does when a tab is put away a while, a desktop's when its GPU
+  // process restarts, and nothing drawn on it shows after. Ruin loads afresh, on a new device, with the page it
+  // had; unless the last device went only a moment ago.
+  lost() {
+    this.post({ type: "lost" });
+    if (performance.now() - this.lostAt < RESTART_MS) {
+      this.stopped = true;
+      this.post({ type: "error", message: "the browser keeps taking the GPU device away", fatal: true });
+      return;
+    }
+    this.lostAt = performance.now();
+    this.restart();
+  }
+
+  // Loads Ruin afresh into the same canvases, and tells it the page and the settings it had.
+  restart() {
     this.generation++;
     this.ruin = null;
     this.module = null;
@@ -263,6 +317,10 @@ if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlob
   let host = null, last = "";
   addEventListener("message", (e) => {
     const message = e.data;
+    if (message?.type) {
+      host?.receive(message);
+      return;
+    }
     if (typeof message !== "string") {
       host = new Host((m) => postMessage(m));
       host.start(message.gpu, message.cpu, message.overlay, message.overlayPixels).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));

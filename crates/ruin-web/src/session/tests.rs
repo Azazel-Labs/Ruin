@@ -388,3 +388,33 @@ fn declarations_set_one_property() {
     assert_eq!(set_declaration("--X: 1", "--x", "2"), "--X: 1; --x: 2");
     assert_eq!(set_declaration("a: 1; a: 2", "a", ""), "");
 }
+
+#[test]
+fn the_keyboard_setting_leaves_the_apps_players_their_own_keyboards() {
+    use ruin::{KeyboardMode, User};
+    let mut s = Session::new();
+    s.message(&Message::OnScreenKeyboard(false), 0.0);
+    let (_, html) = crate::samples::SAMPLES
+        .iter()
+        .find(|(name, _)| *name == "splitscreen.html")
+        .expect("the split-screen sample");
+    s.message(
+        &Message::Load {
+            name: "splitscreen.html".into(),
+            html: html.to_string(),
+        },
+        0.0,
+    );
+    let mode = |s: &mut Session, n| page(s).doc.keyboard_mode(User::new(n).unwrap());
+    // Its app gives players 1 to 4 Ruin's keyboard; the setting has the rest on the browser's.
+    for n in 1..=4 {
+        assert_eq!(mode(&mut s, n), KeyboardMode::OnScreen, "player {n}");
+    }
+    assert_eq!(mode(&mut s, 5), KeyboardMode::Host);
+    s.message(&Message::OnScreenKeyboard(true), 0.5);
+    s.message(&Message::OnScreenKeyboard(false), 0.5);
+    for n in 1..=4 {
+        assert_eq!(mode(&mut s, n), KeyboardMode::OnScreen, "player {n}");
+    }
+    assert_eq!(mode(&mut s, 5), KeyboardMode::Host);
+}
