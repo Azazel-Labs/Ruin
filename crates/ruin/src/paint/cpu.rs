@@ -17,6 +17,7 @@ mod kinds;
 mod masks;
 pub mod mix;
 mod occlusion;
+mod pixels;
 mod projection;
 mod raster;
 mod scroll;

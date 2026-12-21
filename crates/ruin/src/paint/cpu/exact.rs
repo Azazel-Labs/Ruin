@@ -277,6 +277,7 @@ impl ExactClip<'_> {
 /// How much of device pixel (x, y) a clip's exact parts cover, combined in order from 0, as [`clip_mask`] combines
 /// parts' masks: polygons [`ExactPart::placed`] in device pixels, the other shapes through `xf`. As paint.wgsl's
 /// `exact_clip`.
+#[inline]
 pub fn exact_coverage(parts: &[ExactPart], xf: &Xf, x: usize, y: usize) -> f32 {
     let mut c = 0.0;
     for p in parts {
@@ -340,6 +341,7 @@ pub fn shape_coverage(
 
 /// Distance from `p` to an ellipse's edge (negative inside), to first order (exact for a circle), and the edge's
 /// outward normal there. As paint.wgsl's `ellipse_edge`.
+#[inline]
 pub fn ellipse_edge(center: vector::Point, radii: [f32; 2], p: vector::Point) -> (f32, [f32; 2]) {
     let q = [p[0] - center[0], p[1] - center[1]];
     let u = [q[0] / radii[0], q[1] / radii[1]];

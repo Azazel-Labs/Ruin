@@ -85,8 +85,8 @@ pub(crate) struct Prepared<'a> {
     gradient: Option<Gradient<'a>>,
 }
 
-struct Gradient<'a> {
-    shape: Shape,
+pub(crate) struct Gradient<'a> {
+    pub(crate) shape: Shape,
     tile: Option<Tile>,
     ramp: smallvec::SmallVec<[Ramp; 8]>,
     stops: &'a [Stop],
@@ -220,24 +220,52 @@ impl<'a> Prepared<'a> {
         };
         let [x, y] = tile.map_or([x, y], |t| t.place([x, y]));
         let t = match *shape {
-            Shape::Linear { start, k } => (x - start[0]) * k[0] + (y - start[1]) * k[1],
-            Shape::Radial { center, inverse } => {
-                // A square root rather than `hypot`, as paint.wgsl's `length`: no point is far enough out to overflow.
-                let (u, v) = ((x - center[0]) * inverse[0], (y - center[1]) * inverse[1]);
-                (u * u + v * v).sqrt()
-            }
-            Shape::Conic { center, from, aspect } => {
-                // Clockwise from up, in turns from `from`.
-                let a = ((x - center[0]) / aspect).atan2(center[1] - y);
-                let t = (a - from) / std::f32::consts::TAU;
-                t - t.floor()
-            }
+            Shape::Linear { start, k } => linear_t(start, k, x, y),
+            Shape::Radial { center, inverse } => radial_t(center, inverse, x, y),
+            Shape::Conic { center, from, aspect } => conic_t(center, from, aspect, x, y),
         };
         match (*repeat, shape) {
             (true, Shape::Linear { .. }) if width > 0.0 => repeated(stops, t, width),
             _ => ramped(ramp, if *repeat { wrap(stops, t) } else { t }),
         }
     }
+
+    /// The gradient made ready, when the paint is one.
+    pub(crate) fn gradient(&self) -> Option<&Gradient<'a>> {
+        self.gradient.as_ref()
+    }
+}
+
+impl Gradient<'_> {
+    /// [`Prepared::at`] local point `p`, whose `t` `t_at` finds as the gradient's shape does: for a loop over
+    /// pixels made for one shape.
+    pub(crate) fn color(&self, p: [f32; 2], width: f32, t_at: impl Fn(f32, f32) -> f32) -> [f32; 4] {
+        let [x, y] = self.tile.map_or(p, |t| t.place(p));
+        let t = t_at(x, y);
+        match (self.repeat, self.shape) {
+            (true, Shape::Linear { .. }) if width > 0.0 => repeated(self.stops, t, width),
+            _ => ramped(&self.ramp, if self.repeat { wrap(self.stops, t) } else { t }),
+        }
+    }
+}
+
+/// A linear gradient's `t` at (`x`, `y`): its offset from `start` dotted with `k`.
+pub(crate) fn linear_t(start: [f32; 2], k: [f32; 2], x: f32, y: f32) -> f32 {
+    (x - start[0]) * k[0] + (y - start[1]) * k[1]
+}
+
+/// A radial gradient's `t` at (`x`, `y`): a square root rather than `hypot`, as paint.wgsl's `length`, as no point
+/// is far enough out to overflow.
+pub(crate) fn radial_t(center: [f32; 2], inverse: [f32; 2], x: f32, y: f32) -> f32 {
+    let (u, v) = ((x - center[0]) * inverse[0], (y - center[1]) * inverse[1]);
+    (u * u + v * v).sqrt()
+}
+
+/// A conic gradient's `t` at (`x`, `y`): clockwise from up, in turns from `from`.
+pub(crate) fn conic_t(center: [f32; 2], from: f32, aspect: f32, x: f32, y: f32) -> f32 {
+    let a = ((x - center[0]) / aspect).atan2(center[1] - y);
+    let t = (a - from) / std::f32::consts::TAU;
+    t - t.floor()
 }
 
 /// The color at `t` of a gradient whose stops are `ramp`: [`sample`]'s.
@@ -324,6 +352,19 @@ mod tests {
                         let (a, b) = (prepared.at(x, y, width), paint_at(paint, x, y, width));
                         for k in 0..4 {
                             assert!((a[k] - b[k]).abs() < 1e-4, "{paint:?} at {x},{y}: {a:?} != {b:?}");
+                        }
+                        // As a loop made for the gradient's shape works it out, it's the same to the bit.
+                        if let Some(g) = prepared.gradient() {
+                            let c = match g.shape {
+                                Shape::Linear { start, k } => g.color([x, y], width, |x, y| linear_t(start, k, x, y)),
+                                Shape::Radial { center, inverse } => {
+                                    g.color([x, y], width, |x, y| radial_t(center, inverse, x, y))
+                                }
+                                Shape::Conic { center, from, aspect } => {
+                                    g.color([x, y], width, |x, y| conic_t(center, from, aspect, x, y))
+                                }
+                            };
+                            assert_eq!(c, a, "{paint:?} at {x},{y}");
                         }
                     }
                 }

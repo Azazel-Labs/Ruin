@@ -969,6 +969,7 @@ impl Raster {
         Some(r)
     }
 
+    #[inline]
     pub(crate) fn clip_coverage(&self, x: usize, y: usize) -> f32 {
         let mut c = 1.0;
         for clip in &self.clips {
@@ -1063,6 +1064,26 @@ impl Raster {
                 (true, None) => (interior(shape, &xf, y, reg), self.clip_interior(y, reg)),
                 (false, None) => ((0, 0), self.clip_interior(y, reg)),
             };
+            // A gradient not seen in perspective has a loop over pixels of its own for its shape ([`pixels`]).
+            if xf.persp.is_none()
+                && let Some(g) = prepared.gradient()
+            {
+                let f = pixels::Fill {
+                    shape,
+                    joins,
+                    xf: &xf,
+                    spaced,
+                    cut: cut.as_ref(),
+                    footprint,
+                };
+                self.paint_pixels(
+                    (y, inner, whole),
+                    runs.gaps(reg.x0, reg.x1),
+                    &f,
+                    (paint, g, gradient_width),
+                );
+                continue;
+            }
             for x in runs.gaps(reg.x0, reg.x1) {
                 if xf.persp.is_some() {
                     let axes = xf.axes(x, y);

@@ -196,6 +196,7 @@ pub(crate) fn blend(dst: &mut [f32; 4], src: [f32; 4], cov: f32) {
 pub(crate) const BEHIND: [f32; 2] = [-1e9, -1e9];
 
 /// The center of device pixel (x, y) in `xf`'s local coordinates ([`BEHIND`] for one behind the eye).
+#[inline]
 pub(crate) fn local(xf: &Xf, x: usize, y: usize) -> [f32; 2] {
     let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
     if xf.moves_only() {
@@ -359,6 +360,7 @@ pub(crate) fn joined_coverage(s: &RRect, joins: [bool; 4], xf: &Xf, x: usize, y:
 /// inside) whose outward normal is `n` (of length 1): the square seen along `n` spreads its area as a trapezoid,
 /// so this is where that trapezoid's area is cut. An edge along an axis gives `0.5 - d`; one at an angle spreads
 /// further, as a pixel's diagonal is longer. As paint.wgsl's `edge_coverage`.
+#[inline]
 pub(crate) fn edge_coverage(d: f32, n: [f32; 2]) -> f32 {
     let (nx, ny) = (n[0].abs(), n[1].abs());
     let (a, b) = (nx.max(ny), nx.min(ny));
