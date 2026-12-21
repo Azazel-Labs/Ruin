@@ -83,6 +83,9 @@ pub mod im;
 #[cfg(feature = "bind")]
 pub mod bind;
 
+#[cfg(feature = "script")]
+pub mod script;
+
 #[cfg(feature = "components")]
 pub mod components;
 
