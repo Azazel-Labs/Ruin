@@ -30,8 +30,9 @@ impl Raster {
         f: &Fill<'_>,
         color: impl Fn(usize, usize) -> [f32; 4],
     ) {
-        // Pixels the clips don't cover whole take their coverage a run at a time ([`exact_coverage_run`]).
-        let by_run = !self.clips.is_empty() && self.reach.get().is_none();
+        // Pixels a clip path cut exactly doesn't cover whole take their coverage a run at a time
+        // ([`exact_coverage_run`]).
+        let by_run = self.reach.get().is_none() && self.clips.iter().any(|c| matches!(c.shape, ClipShape::Exact(_)));
         let mut run = Run::default();
         for x in gaps {
             let mut cov = match inner.0 <= x && x < inner.1 {
