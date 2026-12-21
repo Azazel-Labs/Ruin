@@ -212,10 +212,9 @@ pub const ELEMENTS: &[ElementSpec] = &[
         "Text entry over several lines, wrapped and scrolled: its text is the starting value (tags in it are text too), and it shows `placeholder` while empty",
     ),
     planned("scene", "A Speedline .pvs scene (`src`)", "M5"),
-    planned(
+    el(
         "script",
-        "Behavior; Ruin's script protocol replaces inline scripts",
-        "M2",
+        "Code in the language its `type` names, run by a runtime the host registers (`ruin::script`) and reloaded live; data types such as `application/json` are read by `id`, never run",
     ),
 ];
 

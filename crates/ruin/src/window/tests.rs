@@ -365,3 +365,63 @@ fn window_media_resolution_uses_scale_or_an_explicit_override() {
     );
     assert_eq!(page.doc.media_input(), input);
 }
+
+/// A runtime for `text/x-show`: each block's text becomes the text of `#out`, and `src` files reload it.
+#[cfg(feature = "script")]
+struct Show;
+
+#[cfg(feature = "script")]
+impl crate::script::Runtime for Show {
+    fn load(
+        &mut self,
+        cx: &mut crate::script::Cx<'_>,
+        block: &crate::script::Block,
+    ) -> Result<(), crate::script::ScriptError> {
+        let out = cx.doc.element_by_id("out").expect("#out");
+        cx.doc.set_text(out, block.text.trim());
+        Ok(())
+    }
+}
+
+#[cfg(feature = "script")]
+fn shown(page: &Page) -> String {
+    let out = page.doc.element_by_id("out").unwrap();
+    page.doc
+        .tree()
+        .descendants(out)
+        .filter_map(|n| page.doc.tree().get(n)?.text())
+        .collect()
+}
+
+#[cfg(feature = "script")]
+#[test]
+fn a_window_runs_its_pages_scripts_and_reloads_their_files() {
+    let dir = std::env::temp_dir().join(format!("ruin-window-scripts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let html = dir.join("hud.html");
+    let code = dir.join("hud.show");
+    std::fs::write(&html, "<p id=out>-</p><script type=text/x-show src=hud.show></script>").unwrap();
+    std::fs::write(&code, "first").unwrap();
+    let options = Options {
+        scripts: Some(ScriptSetup::new(|s| s.register(&["text/x-show"], Show))),
+        ..Options::default()
+    };
+    let mut page = Page::new(html.clone(), options, Document::open(&html).unwrap());
+    page.size = SIZE;
+    page.update(&mut None);
+    assert_eq!(shown(&page), "first");
+    assert!(page.needs_poll(), "the script's file is watched");
+
+    std::fs::write(&code, "second").unwrap();
+    let later = SystemTime::now() + Duration::from_secs(5);
+    std::fs::File::options()
+        .write(true)
+        .open(&code)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    page.poll_files();
+    page.update(&mut None);
+    assert_eq!(shown(&page), "second");
+    std::fs::remove_dir_all(&dir).ok();
+}

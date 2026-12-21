@@ -199,7 +199,9 @@ impl Document {
         self.lotties.iter().copied()
     }
 
-    pub(crate) fn attr(&self, node: NodeId, name: &str) -> Option<&str> {
+    /// An element's attribute, as [`Document::set_attr`] last set it or the markup has it: `None` when it has
+    /// none of that name, or isn't an element.
+    pub fn attr(&self, node: NodeId, name: &str) -> Option<&str> {
         let a = self.atoms.get(name)?;
         self.tree.element(node)?.attr(a).map(|a| a.value.as_str())
     }

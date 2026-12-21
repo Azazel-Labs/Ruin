@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased (mobile playground and map drawing, for the next release)
+## 0.192.0
+
+**Screen readers.** Every page has an accessibility tree, `Document::access_tree(user)`: each element's role
+(from its tag and `type`, or a `role` attribute naming one of ARIA's), its name by ARIA's rules (`aria-labelledby`,
+`aria-label`, a `<label>`, `alt`, `title`, then its text), description, value, states, range, bounds and the
+actions it takes. `role` and 33 `aria-*` attributes are read; `aria-owns`, `aria-relevant` and the rest are warned
+as planned, and an unknown role is a warning. `AccessTree::changes` says what differs between two trees and
+`Document::access_action` does what a screen reader asks. With the new `access` feature the window speaks the tree
+to Narrator, NVDA, VoiceOver and Orca through AccessKit, in both window modes, sending updates only when a frame
+changed something; `AccessTree::to_accesskit` gives the updates to a host of your own.
+
+**Accessibility lints.** `ruin check --access` adds what a screen reader or a finger can't use: a control, image
+or heading with no name (`access-unnamed`), text under WCAG's 4.5:1 contrast against what's behind it, 3:1 when
+large (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`). They're opt-in, so pages
+that check clean still do.
+
+**Testing pages.** `ruin::test::Page` opens a page and drives it as a user would (`click`, `type_text`, `press`,
+`tab`, `advance` time), finds controls by role and name, label or text, reads their state, and compares the
+accessibility tree to a text snapshot. It needs no window or GPU, so it runs in `cargo test`.
+
+**A field inside its label.** A block inside an inline element gets its box. An `<input>` in a `<label>`, as in `<label>Name <input></label>`, had none before: Ruin read it as part of the label's text, so it wasn't laid out, drawn or hit, and no diagnostic said so. The same went for any block-level box (a `div`, a `display: block` element, an absolutely positioned box) inside a `span`, `b`, `a` or other inline element.
+
+- An inline element that holds a block-level box is laid out as a block of its own. The text before the box and the text after it go on lines of their own around it, as a browser splits an inline box around a block inside it. Its inline borders, padding and background are drawn around the whole block, not around each line.
 
 **The playground on a phone.** The [web playground](https://azazel-labs.github.io/Ruin/) fits a phone's screen:
 its header is one row (the sample menu and More, which holds the other controls), the drawing starts alone until
@@ -21,7 +43,43 @@ journal, leaderboard and heroes: columns stack, grids lose tracks, side panels m
 cross, a big stroke's pieces are cut to where it covers, and a stroke's straight runs between crossings draw as
 plain fills (the map's path fragments go from 34K to 15K). Pages with `backdrop-filter` and looping masks, the
 map at rest and the clips page among them, redraw only what changed in a window instead of the whole frame every
-vsync. Zooming the map is still slow; that's next.
+vsync. Zooming the map is still slow.
+
+**Ruin runs no scripting language, so it favors none.** Script blocks go to the runtimes a host registers, in the
+language a game already has.
+
+- Breaking: the `rhai` feature is gone. The Rhai runtime that 0.191.0 built in is now a sample, `examples/rhai` (crate
+  `ruin-rhai`, a workspace of its own, not published): copy it, or depend on it by path, and register it with
+  `scripts.register(&["text/rhai"], ruin_rhai::Rhai::new())`. It works as before and has a counter page to run.
+  Rhai, smartstring and their dependencies are no longer in Ruin's dependency tree, and the `.as_str()` that
+  smartstring's `Add` for `String` called for is no longer needed.
+- **A window runs its page's scripts.** `window::Options::scripts` takes a `ScriptSetup` that registers runtimes;
+  the window then starts the page's blocks on its first frame, gives them each frame's events and ticks, reloads a
+  block when its `src` file changes and, when the page reopens, moves the blocks' state to it. Problems are printed.
+- `<script>` is a supported element (it was a planned one, and a warning).
+- `Document::attr` reads an element's attribute by name.
+
+**C# bindings.** Ruin's C API has C# bindings, `crates/ruin-capi/bindings/csharp`. `cargo run -p ruin-capi-gen`
+writes `Ruin.g.cs` beside `ruin.h`, and the check that fails on a stale header fails on stale bindings too. The
+generated file holds every function as a `DllImport`, the structs in their C layout, an enum for each typed group
+of constants (`RuinStatus`, `RuinDamage`, ...) and the struct sizes Rust asserts. `Ruin.cs` adds a `Document`
+class over a safe handle, with UTF-8 strings, errors as `RuinException`, input, the event log and the CPU
+renderer. The bindings build for .NET Standard 2.1 and .NET 8, and C# 9, so Unity can compile them.
+
+- A .NET test drives the library through the bindings: a click read back as an activation, Unicode text, typing,
+  the CPU renderer, an effect painted through C# callbacks, the render core's passes, and every export and struct
+  size checked against Rust. CI runs it.
+- New sample: `examples/unity`, a Unity package whose `RuinOverlay` component shows a Ruin page over any scene.
+  It passes on the mouse, touches, keys, text, copy and paste, and gamepads, says whether the page took the input,
+  raises the page's events, and draws with the CPU renderer into a texture only when the page changes. It hasn't
+  been run in Unity yet, and its README says so; the GPU path, IME composition and the on-screen keyboard on
+  phones are next.
+
+**A stable line on crates.io.** From this release, main's releases are GitHub's only, as often as ever, and
+crates.io gets a minor release once a month, whose notes say how to upgrade from the one before, with fix-only
+patches between from its `stable/X.Y` branch. 0.191.0 is the newest on crates.io until the first of them, early
+in January. RELEASING.md has the steps, and `scripts/upgrading.py` drafts a month's upgrade notes from the
+`- Breaking:` lines since the last.
 
 ## 0.191.0
 

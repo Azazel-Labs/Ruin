@@ -679,7 +679,8 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `select`, `option`, `optgroup` | Drop-down and single/multiple list selection |
 | `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |
 | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `marker`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
-| `scene`, `script` | Recognized as planned, with diagnostics; no Speedline scene playback or embedded script execution |
+| `script` | Script blocks in the language `type` names, run by a runtime the host registers (`ruin::script`); Ruin runs no language itself. With no runtime for the type, `ruin::script` reports `script-no-runtime` |
+| `scene` | Recognized as planned, with diagnostics; no Speedline scene playback |
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
 and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
@@ -2207,9 +2208,15 @@ widget contexts and animation clocks are not preserved by this operation. Hosts 
 
 ## Scripting
 
-There is no embedded JavaScript, TypeScript, Luau or WASM scripting runtime. `<script>` is recognized as planned
-and diagnosed. Behavior currently comes from Rust callbacks and document mutations, `ruin::bind`, immediate
-mode, retained widgets, or an engine using the C API. The host decides what activation and other events mean.
+`<script type="...">` blocks run in whatever language the host registers a runtime for (`ruin::script`, feature
+`script`); Ruin runs no language by itself, so it favors none: `examples/rhai` is a sample runtime. The window host
+runs a page's scripts each frame and reloads them live (`Options::scripts`), and C hosts register runtimes through
+`ruin_scripts_register`. A block's state survives reloads in memory only; Ruin never writes it to disk, and a game
+keeps it across restarts with `Scripts::save_all` and `restore_all`. Contexts (`context="name"` on an element)
+run the scripts inside under a policy the host defines in Rust or C: which elements they reach, which languages,
+API groups and host functions they get, and an operation budget. Shipping builds load blocks from a baked pack
+(`ruin bake`) instead of source. Other behavior comes from Rust callbacks and document mutations, `ruin::bind`,
+immediate mode, retained widgets, or an engine using the C API.
 
 Agent tooling currently consists of the CLI and the playground's local HTTP API. A general socket/MCP mutation
 protocol is not implemented. Adding one or an embedded language, with its state/lifetime contract, remains

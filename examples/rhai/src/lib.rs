@@ -1,4 +1,6 @@
-//! A [`Runtime`] for Rhai, a small scripting language written in Rust, for `<script type="text/rhai">` blocks.
+//! A [`Runtime`] for Rhai, a small scripting language written in Rust, for `<script type="text/rhai">` blocks: a
+//! sample of plugging a language into Ruin's script blocks. Ruin itself runs no language; a game registers the
+//! runtimes it wants, this one or its own, with [`Scripts::register`].
 //!
 //! Each block runs in its own scope, where `state` is a map that survives hot reloads: a block sets what it keeps
 //! there, and its new code finds it again. A block reads and changes the page through a few functions, with
@@ -18,7 +20,8 @@
 //! use std::path::Path;
 //!
 //! use ruin::document::Document;
-//! use ruin::script::{Rhai, Scripts};
+//! use ruin::script::Scripts;
+//! use ruin_rhai::Rhai;
 //!
 //! let mut doc = Document::from_html(
 //!     "hud.html",
@@ -41,10 +44,12 @@ use std::rc::Rc;
 
 use rhai::{AST, Dynamic, Engine, EvalAltResult, FLOAT, FnPtr, INT, Map, Position, Scope};
 
-use super::{Block, BlockKey, Cx, EVENTS, Event, ListenerId, Runtime, ScriptError, Value};
-use crate::document::{Document, EventKind, NodeId};
+use ruin::document::{Document, Event, EventKind, NodeId};
+#[cfg(doc)]
+use ruin::script::Scripts;
+use ruin::script::{Block, BlockKey, Cx, EVENTS, ListenerId, Runtime, ScriptError, Value};
 
-/// Runs `text/rhai` blocks. Register it with [`super::Scripts::register`].
+/// Runs `text/rhai` blocks. Register it with [`Scripts::register`].
 pub struct Rhai {
     engine: Engine,
     shared: Rc<Shared>,
@@ -254,7 +259,14 @@ fn register(engine: &mut Engine, shared: &Rc<Shared>) {
     engine.register_fn("set_text", move |node: INT, text: &str| -> Fallible<()> {
         let mut doc = s.doc.borrow_mut();
         let n = node_in(&doc, node)?;
-        if !doc.set_text(n, text) {
+        // Its first text child takes the text; an element with none gets one.
+        let has_text = doc
+            .tree()
+            .children(n)
+            .any(|c| doc.tree().get(c).is_some_and(|c| c.text().is_some()));
+        if has_text || doc.tree().get(n).is_some_and(|x| x.text().is_some()) {
+            doc.set_text(n, text);
+        } else {
             doc.create_text(n, None, text).map_err(|e| format!("{e:?}"))?;
         }
         Ok(())
@@ -317,7 +329,7 @@ fn takes_argument(ast: &AST, f: &FnPtr) -> bool {
 
 fn event_map(event: &Event) -> Dynamic {
     let mut map = Map::new();
-    map.insert("kind".into(), super::event_name(&event.kind).into());
+    map.insert("kind".into(), ruin::script::event_name(&event.kind).into());
     map.insert("node".into(), Dynamic::from_int(handle(event.node)));
     let at = match event.kind {
         EventKind::Press { x, y }
@@ -381,6 +393,3 @@ fn dynamic(v: Value) -> Dynamic {
         Value::Map(m) => Dynamic::from_map(m.into_iter().map(|(k, v)| (k.into(), dynamic(v))).collect()),
     }
 }
-
-#[cfg(test)]
-mod tests;

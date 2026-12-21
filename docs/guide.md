@@ -1302,32 +1302,25 @@ binds.flush(&mut doc); // once a frame, before update: only the score's text cha
 ```
 
 Script blocks (feature `script`) run `<script type="...">` in any language the host registers a runtime for;
-Ruin runs none itself. `ruin::script::Scripts` finds a page's blocks, reads their code (inline or from `src`),
-gives the frame's events to the listeners they add, and reloads a block live when its file changes, keeping its
-state. Feature `rhai` adds a runtime for `text/rhai`, where `state` is what survives a reload:
-
-```html
-<button id=go>Go</button> <p id=out>0</p>
-<script type=text/rhai>
-state.count = state.count ?? 0;
-on(by_id("go"), "activated", || {
-    state.count += 1;
-    set_text(by_id("out"), `${state.count}`);
-});
-</script>
-```
+Ruin runs none itself, so a game keeps the language it has. `ruin::script::Scripts` finds a page's blocks, reads
+their code (inline or from `src`), gives the frame's events to the listeners they add, and reloads a block live
+when its file changes, keeping its state. A runtime is one trait, `ruin::script::Runtime`: load a block, run its
+handlers and ticks, and save and restore its state across a reload.
 
 ```rust
-use ruin::script::{Rhai, Scripts};
+use ruin::script::Scripts;
 
 let mut scripts = Scripts::new();
-scripts.register(&["text/rhai"], Rhai::new());
+scripts.register(&["text/x-mylang"], MyLang::new()); // the game's own runtime
 scripts.start(&mut doc, page_dir);
 // Each frame, after input and before update:
 scripts.dispatch(&mut doc);
 scripts.tick(&mut doc, dt);
 scripts.poll_files(&mut doc); // hot reload
 ```
+
+The window host does all of that for a page when `Options::scripts` names the runtimes. `examples/rhai` is a
+sample runtime for Rhai, with a page that uses it, to copy or learn from.
 
 State lives only in memory: Ruin never writes it. A game keeps it across restarts with `scripts.save_all()` and
 `scripts.restore_all(&mut doc, saved)`, through its own save system. A block the runtime can't load, or a handler
@@ -1618,7 +1611,7 @@ given with ruin's own markup and CSS readers as it compiles. Depend on `ruin` al
 | `ruin::gpu` | `wgpu` | The GPU renderer on wgpu (native and WebGPU): a thin backend over `ruin::render` |
 | `ruin::im` | `im` | Immediate mode: the page built from Rust code every frame |
 | `ruin::bind` | `bind` | Data binding: text, classes and attributes that follow values in Rust |
-| `ruin::script` | `script` (`rhai` for Rhai) | Script blocks in any language, run by runtimes the host registers, reloaded live |
+| `ruin::script` | `script` | Script blocks in any language, run by runtimes the host registers, reloaded live |
 | `ruin::components` | `components` | The markup and default theme of buttons, sliders, windows and the rest |
 | `ruin::widgets` | `widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro |
 | `ruin::reflector` | `reflector` | The inspector: a page's outline, element details and problems, as data and as a panel |

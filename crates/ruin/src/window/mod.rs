@@ -54,6 +54,8 @@ pub use canvas::CanvasDraw;
 pub use canvas::{Canvases, SharedCanvases};
 pub use clipboard::SharedClipboard;
 pub use repaint::RepaintHandle;
+#[cfg(feature = "script")]
+pub use scripts::ScriptSetup;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{MouseScrollDelta, StartCause, TouchPhase, WindowEvent};
@@ -144,6 +146,11 @@ pub struct Options {
     /// what's picked (the default); false docks it in the page's window. Its Window and Into page buttons move it
     /// either way, and it opens where it last was.
     pub inspector_window: bool,
+    /// Runs the page's script blocks (feature `script`) with the runtimes this registers, each frame, and reloads
+    /// them live: a block whose `src` file changed swaps in alone, and a page read again gets its blocks' state.
+    /// Problems with them print as diagnostics do. None by default: blocks don't run.
+    #[cfg(feature = "script")]
+    pub scripts: Option<ScriptSetup>,
 }
 
 /// What builds an app's UI each frame, from Rust: called with the page and its clock in seconds before each
@@ -179,6 +186,8 @@ impl Default for Options {
             media_resolution: None,
             canvases: None,
             inspector_window: true,
+            #[cfg(feature = "script")]
+            scripts: None,
         }
     }
 }
@@ -345,6 +354,8 @@ struct Page {
     reloaded: bool,
     /// Makes the app that builds the page from Rust, until it's made on the page's thread.
     make: Option<MakeApp>,
+    #[cfg(feature = "script")]
+    scripts: scripts::PageScripts,
     #[cfg(feature = "inspector")]
     inspector: Option<inspector::Inspector>,
     /// Routes input between the page and the inspector, and remembers what it's doing (a press, the shortcut
@@ -376,7 +387,10 @@ impl Page {
     }
 
     fn needs_poll(&self) -> bool {
-        !self.watched.is_empty() || !self.files.dropped.is_empty()
+        let poll = !self.watched.is_empty() || !self.files.dropped.is_empty();
+        #[cfg(feature = "script")]
+        let poll = poll || self.scripts.watching();
+        poll
     }
 
     fn new(path: PathBuf, options: Options, mut doc: Document) -> Page {
@@ -413,6 +427,8 @@ impl Page {
             access: access::PageAccess::default(),
             #[cfg(feature = "access")]
             access_update: None,
+            #[cfg(feature = "script")]
+            scripts: Default::default(),
             #[cfg(feature = "inspector")]
             inspector: None,
             #[cfg(feature = "inspector")]
@@ -436,6 +452,8 @@ impl Page {
 
     /// Reads the page again if any of its files changed.
     fn poll_files(&mut self) {
+        #[cfg(feature = "script")]
+        self.poll_scripts();
         if self.watched.is_empty() {
             return;
         }
@@ -454,6 +472,8 @@ impl Page {
                     doc.keep_state_from(&self.doc);
                     doc.set_clipboard(Some(Box::new(self.clipboard.clone())));
                     doc.set_screen_density(self.doc.screen_density());
+                    #[cfg(feature = "script")]
+                    self.reopen_scripts(&mut doc);
                     self.doc = doc;
                     #[cfg(feature = "inspector")]
                     if let Some(inspector) = &mut self.inspector {
@@ -527,6 +547,8 @@ impl Page {
         if let Some(app) = app {
             app(&mut self.doc, now);
         }
+        #[cfg(feature = "script")]
+        self.run_scripts(now);
         // A fling or a gamepad's stick scrolling the page, past what's on it.
         let (_, dy) = self.doc.take_unscrolled();
         if dy != 0.0 {
@@ -1131,6 +1153,8 @@ mod input;
 mod inspector;
 mod pipeline;
 mod repaint;
+#[cfg(feature = "script")]
+mod scripts;
 mod software;
 
 #[cfg(test)]

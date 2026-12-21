@@ -51,8 +51,6 @@
 //! that [`Runtime::check`] refuses changes nothing: the old code keeps running and the error is a [`Problem`].
 
 mod blocks;
-#[cfg(feature = "rhai")]
-mod rhai;
 #[cfg(test)]
 mod tests;
 
@@ -62,8 +60,6 @@ use std::time::SystemTime;
 use crate::document::{Document, Event, EventKind, NodeId};
 
 pub use blocks::{is_data, normalize};
-#[cfg(feature = "rhai")]
-pub use rhai::Rhai;
 
 /// One `script` element's code, as a runtime is given it.
 #[derive(Clone, Debug, PartialEq)]
@@ -140,6 +136,26 @@ pub struct Problem {
     pub message: String,
     pub line: Option<u32>,
     pub column: Option<u32>,
+}
+
+impl std::fmt::Display for Problem {
+    /// `script-error: #hud, line 2, column 5: ...`, as a host prints it.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.code)?;
+        match &self.key {
+            Some(BlockKey::Id(id)) => write!(f, ": #{id}")?,
+            Some(BlockKey::Src(src)) => write!(f, ": {src}")?,
+            Some(BlockKey::Nth { kind, n }) => write!(f, ": {kind} script {}", n + 1)?,
+            None => {}
+        }
+        if let Some(line) = self.line {
+            write!(f, ", line {line}")?;
+        }
+        if let Some(column) = self.column {
+            write!(f, ", column {column}")?;
+        }
+        write!(f, ": {}", self.message)
+    }
 }
 
 /// A listener a script added with [`Cx::on`]: never reused.

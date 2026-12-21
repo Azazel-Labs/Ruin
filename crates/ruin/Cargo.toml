@@ -43,8 +43,6 @@ bind = []
 # Script blocks in any language: `<script type="...">` run by runtimes the host registers, reloaded live
 # (`ruin::script`).
 script = []
-# A runtime for `text/rhai` script blocks (ruin::script::Rhai).
-rhai = ["script", "dep:rhai"]
 # The markup and default theme of buttons, sliders, windows and the rest, for pages and builders of your own
 # (`ruin::components`), and `ruin::css!`, a style sheet written in Rust and checked as it compiles. Immediate mode
 # builds its widgets from them.
@@ -86,7 +84,6 @@ softbuffer = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
 arboard = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
-rhai = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
 accesskit_winit = { workspace = true, optional = true }
 

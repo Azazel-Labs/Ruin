@@ -1,9 +1,48 @@
+//! The Rhai runtime on pages, driven as a host drives them: input, then the scripts, then the update.
+
 use std::path::Path;
 
-use super::super::tests::{page, press, text};
-use super::super::{BlockKey, Scripts, Value};
-use super::Rhai;
-use crate::document::Document;
+use ruin::document::{Document, FocusFrom, Input, Key, User, Viewport};
+use ruin::script::{BlockKey, Scripts, Value};
+use ruin_rhai::Rhai;
+
+const VIEW: Viewport = Viewport {
+    width: 400.0,
+    height: 300.0,
+    auto_height: false,
+};
+
+fn page(html: &str) -> Document {
+    let mut doc = Document::from_html("page.html", html);
+    doc.update(VIEW);
+    doc
+}
+
+fn text(doc: &Document, id: &str) -> String {
+    let n = doc.element_by_id(id).unwrap();
+    doc.tree()
+        .descendants(n)
+        .filter_map(|c| doc.tree().get(c)?.text())
+        .collect()
+}
+
+/// Presses `id` with Enter, gives the frame's events to the scripts, and updates.
+fn press(doc: &mut Document, scripts: &mut Scripts, id: &str) {
+    let b = doc.element_by_id(id).unwrap();
+    doc.focus(User::FIRST, Some(b), FocusFrom::Keyboard);
+    for down in [true, false] {
+        doc.input(
+            User::FIRST,
+            Input::Nav {
+                key: Key::Enter,
+                down,
+                shift: false,
+            },
+        );
+    }
+    scripts.dispatch(doc);
+    doc.update(VIEW);
+}
 
 const COUNTER: &str = "<button id=go>Go</button><p id=out>-</p>
 <script type=text/rhai id=hud>
@@ -140,4 +179,22 @@ fn elements_that_are_gone_are_errors() {
     let problems = s.take_problems();
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].message.contains("no element"), "{problems:?}");
+}
+
+#[test]
+fn the_sample_page_runs_with_no_problems() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("page");
+    let mut doc = Document::open(dir.join("counter.html")).unwrap();
+    doc.update(VIEW);
+    assert_eq!(doc.diagnostics(), [], "the page checks clean");
+    let mut s = Scripts::new();
+    s.register(&["text/rhai"], Rhai::new());
+    s.start(&mut doc, &dir);
+    assert_eq!(s.take_problems(), []);
+    press(&mut doc, &mut s, "add");
+    s.tick(&mut doc, 0.5);
+    s.tick(&mut doc, 0.25);
+    assert_eq!(s.take_problems(), []);
+    assert_eq!(text(&doc, "count"), "1");
+    assert_eq!(text(&doc, "clock"), "0.7 s");
 }
