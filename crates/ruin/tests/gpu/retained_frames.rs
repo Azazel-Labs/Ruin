@@ -254,6 +254,81 @@ fn kept_frames_match_fresh_frames_along_animations_and_scrolling() {
     assert!(pieces >= 8, "only {pieces} frames were drawn again in pieces");
 }
 
+/// A page with a blurred panel (`backdrop-filter`) is drawn again only where it changed while what's under the panel
+/// holds, and whole when that changes: either way, what a fresh renderer draws.
+#[test]
+fn kept_frames_with_a_backdrop_match_fresh_frames() {
+    let Some(gpu) = gpu() else { return };
+    let html = r##"<html><head><style>
+        body { margin: 0; background: #e8e4dc; font-size: 14px }
+        .under { position: absolute; left: 180px; top: 20px; width: 90px; height: 90px; background: #c63 }
+        .under.on { background: #36c }
+        .panel { position: absolute; left: 160px; top: 10px; width: 120px; height: 160px;
+                 background: rgba(255, 255, 255, 0.3); backdrop-filter: blur(6px) }
+        .count { position: absolute; left: 10px; top: 200px; width: 60px; padding: 4px; background: #ffd }
+    </style></head><body>
+        <div class="under" id="u"></div><div class="panel"></div><div class="count" id="n">3</div>
+    </body></html>"##;
+    let mut doc = Document::from_html("kept-backdrop.html", html);
+    let viewport = Viewport {
+        width: 320.0,
+        height: 260.0,
+        auto_height: false,
+    };
+    doc.update(viewport);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let mut list = doc.current().unwrap().display_list.scaled(1.0);
+    let size = (320, 260);
+    let mut r = kept(&gpu);
+    r.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    same(
+        "kept-backdrop-first",
+        &r.capture(&gpu.device, &gpu.queue, size),
+        &fresh(&gpu, &mut doc, &list, size, None, 0.0),
+    );
+    let under = doc.element_by_id("u").unwrap();
+    let number = doc.tree().children(doc.element_by_id("n").unwrap()).next().unwrap();
+    type Step = (&'static str, bool, Box<dyn Fn(&mut Document)>);
+    let steps: Vec<Step> = vec![
+        ("still", true, Box::new(|_| {})),
+        ("count-4", true, Box::new(move |d| _ = d.set_text(number, "4"))),
+        ("under-on", false, Box::new(move |d| _ = d.set_class(under, "on", true))),
+        ("count-5", true, Box::new(move |d| _ = d.set_text(number, "5"))),
+        (
+            "under-off",
+            false,
+            Box::new(move |d| _ = d.set_class(under, "on", false)),
+        ),
+        ("count-6", true, Box::new(move |d| _ = d.set_text(number, "6"))),
+        ("still-again", true, Box::new(|_| {})),
+    ];
+    for (name, pieces, change) in steps {
+        change(&mut doc);
+        let damage = doc.update(viewport);
+        let frame = doc.current().unwrap();
+        match &damage {
+            Damage::Paint(ranges) => {
+                list.patch_scaled(&frame.display_list, ranges, 1.0);
+                if !r.patch(&gpu.device, &gpu.queue, &list, ranges, doc.engine_mut()) {
+                    r.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+                }
+            }
+            Damage::None => {}
+            _ => {
+                list = frame.display_list.scaled(1.0);
+                r.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+            }
+        }
+        let image = r.capture(&gpu.device, &gpu.queue, size);
+        assert_eq!(piecewise(&r, size), pieces, "{name}: drawn in pieces");
+        same(
+            &format!("kept-backdrop-{name}"),
+            &image,
+            &fresh(&gpu, &mut doc, &list, size, None, 0.0),
+        );
+    }
+}
+
 /// Every example, hovered here and there along its animations, kept and drawn again in pieces, is what a fresh
 /// renderer draws whole.
 #[test]

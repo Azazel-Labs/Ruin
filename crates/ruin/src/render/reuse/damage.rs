@@ -6,7 +6,7 @@
 //! one that follows the clock, where it is; the composite of a layer that changed, where it is. What the core
 //! can't place is the whole target: a build, other items or uniforms in the root pass, a view that moved, an atlas
 //! upload, the root target cleared to another color, what the host draws there (an image, a canvas, an effect), a
-//! backdrop, an instance seen in perspective, and a shadow whose size a transition sets.
+//! backdrop that's drawn again, an instance seen in perspective, and a shadow whose size a transition sets.
 
 use super::*;
 
@@ -118,14 +118,31 @@ impl RenderCore {
             && (b[3] - oy + PAD).ceil() > y
     }
 
-    /// Works out the root pass's damage at a look, with the passes' changes in `r`.
-    pub(super) fn look_at_root(&self, r: &mut Reuse) {
+    /// Drops the root pass's damage worked out at this look for all of the target when a backdrop the root pass
+    /// draws isn't kept ([`RenderCore::backdrops_kept`]): drawn again in pieces, its copy would read the frame drawn
+    /// before, what's over it included. One that's kept is only composited, which the pieces do.
+    pub(super) fn keep_root_damage(&self, r: &mut Reuse) {
+        if r.damage.rects.is_none() {
+            return;
+        }
+        let gone = self.passes[0]
+            .items
+            .iter()
+            .any(|item| matches!(*item, PassItem::Backdrop(b) if !r.kept.get(b).is_some_and(|&k| k)));
+        if gone {
+            r.damage.rects = None;
+        }
+    }
+
+    /// Works out the root pass's damage at a look, with the passes' changes in `r` (backdrops' too), and whether
+    /// the root target is `cleared` to another color than at the last look.
+    pub(super) fn look_at_root(&self, r: &mut Reuse, cleared: bool) {
         let mut d = std::mem::take(&mut r.damage);
         let frame = self.pass_frame(0);
         let globals = r.hit(GLOBALS, 0..std::mem::offset_of!(Globals, tracks) as u32);
         // Where instances draw is in page pixels: a view that moves, the atlas or the clear color leave it as it was.
         let again = !d.placed || r.all || d.items != self.passes[0].items;
-        let whole = again || r.atlas || globals || r.clear != r.seen_clear || d.frame != frame;
+        let whole = again || r.atlas || globals || cleared || d.frame != frame;
         d.rects = if again {
             self.place_root(&mut d, frame);
             None
@@ -146,13 +163,12 @@ impl RenderCore {
         d.root.clear();
         d.root.resize(self.cpu_hot.len(), false);
         d.live.clear();
-        // What the core can't follow there, it can't place at a later look either.
-        d.placed = !d.items.iter().any(|item| {
-            matches!(
-                item,
-                PassItem::Image(..) | PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_)
-            )
-        });
+        // What the core can't follow there, it can't place at a later look either. A backdrop it can, while its
+        // passes hold what they drew (see `RenderCore::keep_root_damage`).
+        d.placed = !d
+            .items
+            .iter()
+            .any(|item| matches!(item, PassItem::Image(..) | PassItem::Host(_) | PassItem::Effect(_)));
         for k in root_instances(&d.items) {
             let i = k as usize;
             if i >= self.cpu_hot.len() {

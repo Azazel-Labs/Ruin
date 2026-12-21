@@ -264,6 +264,9 @@ pub(crate) struct Packer {
     /// Scratch for [`Packer::evict`]: the pages let go of, by index.
     pub(crate) gone: Vec<bool>,
     pub(crate) evicted_pages: u64,
+    /// Whether texels were let go of (emptied, resized or evicted) since [`Packer::take_reused`]: until they are, every
+    /// write goes to texels nothing has read, so what was drawn from it before still draws the same.
+    pub(crate) reused: bool,
 }
 
 impl Packer {
@@ -277,6 +280,7 @@ impl Packer {
             wanted: (1, 1),
             gone: Vec::new(),
             evicted_pages: 0,
+            reused: true,
         }
     }
 
@@ -288,12 +292,19 @@ impl Packer {
         self.pages.resize(cols * cols, FREE_PAGE);
         self.shelves = [Shelf::default(); 2];
         self.wanted = (1, 1);
+        self.reused = true;
     }
 
     /// Empties it.
     pub(crate) fn clear(&mut self) {
         self.pages.fill(FREE_PAGE);
         self.shelves = [Shelf::default(); 2];
+        self.reused = true;
+    }
+
+    /// Whether texels were let go of since the last call (see [`Packer::reused`]).
+    pub(crate) fn take_reused(&mut self) -> bool {
+        std::mem::take(&mut self.reused)
     }
 
     /// Its pages to a row.
@@ -501,6 +512,7 @@ impl Packer {
     /// Lets page `head` go, with the rest of its block if it heads one, marking them in `gone`. Returns how many
     /// pages went.
     pub(crate) fn free_page(&mut self, head: usize) -> usize {
+        self.reused = true;
         match self.pages[head].used {
             PageUse::Free => 0,
             PageUse::Shelves(_) => {

@@ -845,9 +845,25 @@ impl Renderer {
         self.target_changed.extend_from_slice(self.core.targets_changed());
         let root_size = target.texture().size();
         // The kept frame is drawn again only where it changed, each piece over the backdrop; any other, whole.
+        // A backdrop of the root pass, kept, is only composited; one not drawn from this frame's texture yet would be
+        // copied again in each piece, from what was drawn before.
+        let backdrops_drawn = |r: &retained::Retained| {
+            let source = (
+                r.texture.size(),
+                r.texture.usage().contains(wgpu::TextureUsages::COPY_SRC),
+            );
+            self.core.passes().first().is_none_or(|root| {
+                root.items.iter().all(|item| match *item {
+                    PassItem::Backdrop(k) => {
+                        self.backdrop_source == Some(source) && self.backdrops_drawn.get(k).is_some_and(|&d| d)
+                    }
+                    _ => true,
+                })
+            })
+        };
         let damage = retained
             .as_ref()
-            .filter(|r| r.drawn)
+            .filter(|r| r.drawn && backdrops_drawn(r))
             .and_then(|_| self.core.root_damage());
         let pieces = match damage {
             Some(rects) => rects.to_vec(),

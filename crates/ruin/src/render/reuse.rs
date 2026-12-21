@@ -293,10 +293,13 @@ impl RenderCore {
                 break;
             }
         }
-        if r.damage.on {
-            self.look_at_root(&mut r);
-        }
+        // Backdrops first: the passes of one that's kept didn't change, so its composite isn't damage.
+        let cleared = r.clear != r.seen_clear;
         self.look_at_backdrops(&mut r, written);
+        if r.damage.on {
+            self.look_at_root(&mut r, cleared);
+            self.keep_root_damage(&mut r);
+        }
         r.all = false;
         r.atlas = false;
         self.reuse = r;
@@ -428,10 +431,13 @@ impl RenderCore {
         kept
     }
 
-    /// Notes the atlases' uploads waiting: a mask or image somewhere new may be where another was.
+    /// Notes the atlases' uploads waiting, when they go where a mask or image was before: one written to texels
+    /// nothing has read changes no draw but those written with it (noted with their records), which alone draw
+    /// from them.
     pub(crate) fn note_atlas_writes(&mut self) {
         if !self.atlas.pending.is_empty() || !self.atlas.images.pending.is_empty() {
-            self.reuse.atlas = true;
+            let reused = self.atlas.packer.take_reused() | self.atlas.images.packer.take_reused();
+            self.reuse.atlas |= reused;
         }
     }
 
