@@ -1,5 +1,89 @@
 # Changelog
 
+## 0.186.0
+
+More of CSS, across ten areas, each with smoke-test tiles:
+
+- **Multi-column layout.** `columns`, `column-count` and `column-width` lay a block's content out in columns,
+  balanced or filled in order with `column-fill: auto`. `column-rule` draws a line down each gap, `column-span:
+  all` sets a child across every column, and text and blocks break between columns as `break-before`,
+  `break-after`, `break-inside`, `orphans` and `widows` say. Content that doesn't fit a box of a set height goes
+  on in more columns past its side. Text in columns is hit-tested and selected where it's drawn.
+- **Text spacing and wrapping.** `text-wrap-style: balance` and `pretty`, `text-wrap` and `text-wrap-mode`,
+  `white-space-collapse` (with `white-space` as their shorthand), `tab-size` with real tab stops, `text-indent`
+  (with `each-line`), `word-spacing`, `text-align: justify` with `text-align-last` and `text-justify`, and
+  `hyphens` with `hyphenate-character`: a line broken at a soft hyphen ends in a hyphen. `line-break: anywhere`
+  breaks between any two characters. Intrinsic sizes count indents, spacing, tabs and hyphens.
+- **Text trimming.** `text-box`, `text-box-trim` and `text-box-edge` trim a block's first and last lines to
+  their text's edges instead of the line box, so a button's padding measures from its label's capitals to its
+  baseline. Ruin's own `ink` edge trims to the glyphs actually drawn on each line.
+- **Text decoration.** `text-underline-offset`, `text-underline-position` and `text-decoration-skip-ink` (gaps
+  where glyphs cross underlines and overlines, cut from the glyph outlines), `text-emphasis` and its longhands
+  (marks over or under each character, upright beside vertical text) and `caret-color`. At `auto`, an underline
+  thicker than the font's grows down from the font's underline position, as CSS has it.
+- **Backgrounds.** `background-clip` (border, padding or content box, or only through the element's `text`),
+  `background-origin`, `background-position-x` and `-y`, `background-attachment: fixed` and `local` (scrolling
+  patches only those boxes), and `background-blend-mode` in all sixteen modes on CPU and GPU alike.
+  `box-decoration-break` is reported as unsupported, with why.
+- **Motion paths.** `offset-path` (`path()`, `ray()`, `circle()`, `ellipse()`, `inset()`, `polygon()` and a
+  `<coord-box>`), `offset-distance`, `offset-rotate`, `offset-anchor`, `offset-position` and `offset` move and
+  turn a box along a path, after `translate`, `rotate` and `scale` and before `transform`. `offset-distance` and
+  `offset-rotate` transition and animate by repainting, without restyle or layout. `transform-box` picks the box
+  transforms are of, for boxes and svg shapes.
+- **Scroll-driven animations.** `animation-timeline` plays keyframes along scrolling with `scroll()`, `view()`
+  and named timelines from `scroll-timeline`, `view-timeline` and `timeline-scope`; `animation-range` plays over
+  part of a timeline, including view timelines' named ranges. Scrolling costs no restyle. `animation-composition:
+  add` and `accumulate` combine keyframes with the element's own value, and the `animation` shorthand resets the
+  timeline and range.
+- **Selectors.** `:empty`, `:scope`, `:any-link`, `:link`, `:visited`, `:defined`, `:dir()`, and form states:
+  `:required`, `:optional`, `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:valid`, `:invalid`,
+  `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range`, checked against required, email and URL
+  syntax, min, max, step and minlength. `Document::set_target` drives `:target` and
+  `Document::set_indeterminate` drives `:indeterminate`, with C `ruin_document_set_target` and
+  `ruin_document_set_indeterminate`.
+- **Math functions.** `round()` with its strategies, `mod()`, `rem()`, `abs()`, `sign()`, `sin()`, `cos()`,
+  `tan()`, `asin()`, `acos()`, `atan()`, `atan2()`, `pow()`, `sqrt()`, `hypot()`, `log()`, `exp()` and
+  `progress()`, with `e`, `pi`, `infinity` and `NaN`. Math works on angles and times, so `rotate: calc(1turn / 8)`
+  and `transition-duration: calc(1s / 4)` work, and `opacity` takes `calc()`. `sibling-index()` and
+  `sibling-count()` give an element's place among its siblings and follow as children are added, removed or
+  moved. `random()` is reported as planned.
+- **Media, color and environment.** The media features `color`, `color-index`, `monochrome`, `color-gamut`,
+  `dynamic-range`, `grid`, `overflow-block`, `overflow-inline`, `update`, `scripting`, `prefers-contrast`,
+  `forced-colors`, `display-mode` and `device-width`/`-height`/`-aspect-ratio` (hosts set the screen with
+  `Document::set_media_screen`; `RuinMediaPreferences` gains `contrast` and `forced_colors`). `color-scheme`
+  and `light-dark()`, `contrast-color()`, `alpha()`, and `env()` with the safe-area, keyboard and title bar
+  variables a host sets with `Document::set_env_variables`. `accent-color` tints checkboxes, radios and sliders.
+  `print-color-adjust` and `forced-color-adjust` are parsed and inherited.
+- **Image scaling.** `image-rendering: crisp-edges` never blends, at any size, and `pixelated` draws each
+  image pixel as a square of whole screen pixels, blended only where two squares meet. `object-fit` takes
+  `scale-down` with `contain` or `cover` in either order; `cover scale-down` draws at most at the image's own size.
+
+Each feature's differences from browsers are in design.md's Status and the compatibility report. Properties every
+major browser ships went from 73% supported to 87%.
+
+Masks:
+
+- `mask-size`, `mask-position`, `mask-repeat`, `mask-origin`, `mask-clip`, `mask-mode` and `mask-composite`, and
+  the full `mask` shorthand, place and size a mask's one layer.
+- Masked-out parts of an element or svg shape, and what a box's `clip-path` cuts away, no longer take hovers and
+  clicks.
+
+GPU debugging and timing:
+
+- GPU debuggers such as RenderDoc, PIX and Nsight show every frame's GPU work in named, nested blocks: the frame
+  (`ruin frame N (WxH)`), its uploads, each render pass by target and kind (layer, mask, filter, blur, canvas,
+  backdrop copy) with its size and place, each backdrop with its copy and filter passes, and each composited
+  layer, image, effect and canvas. Textures, pipelines, bind groups and encoders have labels. On Vulkan, start
+  with `WGPU_DEBUG=1` so wgpu passes the labels on; on DX12 they're always there. `Renderer::set_debug_name` names
+  a renderer's frames, as the inspector's do.
+- `Renderer::gpu_frame_time` times more of a frame where the GPU can write timestamps inside encoders: the
+  uploads, each backdrop's copy, what a canvas draws, the kept frame's copy, and a 3D view's solids. Each span is
+  named as the debugger shows it, and `GpuFrameTime` prints as a table. Hosts ask for the features with
+  `ruin::gpu::timing_features(&adapter)`.
+- `ruin view --gpu-passes` (`Options::gpu_passes`) prints that table twice a second, and `--fps` adds the GPU's
+  time for a frame to the window's title.
+
+
 ## 0.185.1
 
 - Ruin is published to crates.io. 0.185.0 published only ruin-macros: ruin's upload stopped on a ruin-macros
