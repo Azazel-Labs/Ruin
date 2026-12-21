@@ -1249,7 +1249,12 @@ impl Raster {
         let xf = self.xf();
         let c = premul(color);
         for y in reg.y0..reg.y1 {
-            for x in reg.x0..reg.x1 {
+            // What the box it's cut out by covers whole, the shadow leaves alone: those pixels aren't looked at.
+            let (a, b) = match interior(clip_out, &xf, y, reg) {
+                (a, b) if a < b => (a, b),
+                _ => (reg.x1, reg.x1),
+            };
+            for x in (reg.x0..a).chain(b..reg.x1) {
                 let outside = 1.0 - coverage(clip_out, &xf, x, y);
                 if outside <= 0.0 {
                     continue;
