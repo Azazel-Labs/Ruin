@@ -368,7 +368,7 @@ pub(crate) fn determine_container_main_size(
 }
 
 /// The flex container's min- or max-content main size, its main axis padding, border and scrollbar included: the
-/// largest sum of its items' contributions in a line (https://www.w3.org/TR/css-flexbox-1/#intrinsic-main-sizes).
+/// largest sum of its items' contributions in a line (<https://www.w3.org/TR/css-flexbox-1/#intrinsic-main-sizes>).
 /// Under a definite `available_space` the items are measured in it, which makes this the size the container fits its
 /// content to when nothing else sizes it.
 fn intrinsic_main_size(
