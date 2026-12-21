@@ -524,6 +524,16 @@ impl Document {
         }
     }
 
+    /// The selects whose lists are open.
+    pub(crate) fn open_selects(&self) -> Vec<NodeId> {
+        self.selects
+            .list
+            .iter()
+            .filter(|s| s.picker.is_some())
+            .map(|s| s.node)
+            .collect()
+    }
+
     /// Closes select `i`, dropping its picker.
     fn close_select(&mut self, i: usize) {
         let s = &mut self.selects.list[i];

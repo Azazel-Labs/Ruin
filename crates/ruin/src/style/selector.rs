@@ -56,6 +56,9 @@ pub enum Pseudo {
     Drop,
     /// The drop target the drag going on would land on now: `:drop(active)`.
     DropActive,
+    /// A user's focus is on the element and their last move found nowhere to go: `:nav-blocked` with the
+    /// four `NAV_BLOCKED_*` states, `:nav-blocked(left)` and the rest with one.
+    NavBlocked(ElementState),
     FirstChild,
     LastChild,
     OnlyChild,
@@ -119,6 +122,7 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("placeholder-shown", Pseudo::PlaceholderShown),
     ("dragging", Pseudo::Dragging),
     ("drop", Pseudo::Drop),
+    ("nav-blocked", Pseudo::NavBlocked(ElementState::NAV_BLOCKED)),
     ("first-child", Pseudo::FirstChild),
     ("last-child", Pseudo::LastChild),
     ("only-child", Pseudo::OnlyChild),
@@ -185,6 +189,7 @@ const PSEUDOS_BY: &[(&str, ElementState)] = &[
 pub fn pseudo_classes() -> impl Iterator<Item = &'static str> {
     PSEUDOS.iter().map(|(n, _)| *n).chain([
         "drop()",
+        "nav-blocked()",
         "lang()",
         "dir()",
         "nth-child()",
@@ -238,6 +243,7 @@ impl Pseudo {
                 | Pseudo::InRange
                 | Pseudo::OutOfRange
                 | Pseudo::Target
+                | Pseudo::NavBlocked(_)
         )
     }
 
@@ -594,6 +600,39 @@ fn parse_one(
                             cur_empty = false;
                             continue;
                         }
+                        if n == "nav-blocked" {
+                            // `:nav-blocked(left)`: blocked that way alone.
+                            let close = toks[i..]
+                                .iter()
+                                .position(|t| t.tok == Tok::RParen)
+                                .map(|p| i + p)
+                                .ok_or_else(|| err(*span, "`:nav-blocked(` is never closed", None))?;
+                            let mut args = toks[i + 2..close].iter().filter(|t| t.tok != Tok::Whitespace);
+                            let side = match (args.next().map(|t| t.tok), args.next()) {
+                                (Some(Tok::Ident(w)), None) => [
+                                    ("up", ElementState::NAV_BLOCKED_UP),
+                                    ("right", ElementState::NAV_BLOCKED_RIGHT),
+                                    ("down", ElementState::NAV_BLOCKED_DOWN),
+                                    ("left", ElementState::NAV_BLOCKED_LEFT),
+                                ]
+                                .into_iter()
+                                .find(|(name, _)| crate::style::token::name_eq(w, name))
+                                .map(|(_, s)| s),
+                                _ => None,
+                            };
+                            let Some(side) = side else {
+                                return Err(err(
+                                    *span,
+                                    "`:nav-blocked()` takes `up`, `right`, `down` or `left`",
+                                    Some("`:nav-blocked` alone matches a move blocked any way"),
+                                ));
+                            };
+                            cur.pseudos.push(Pseudo::NavBlocked(side));
+                            classes += 1;
+                            i = close + 1;
+                            cur_empty = false;
+                            continue;
+                        }
                         if n == "drop" {
                             // `:drop(active)`, the target a drag would land on; `:drop(valid)`, any that takes it.
                             let close = toks[i..]
@@ -928,6 +967,7 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Dragging => n.state.contains(ElementState::DRAGGING),
             Pseudo::Drop => n.state.contains(ElementState::DROP),
             Pseudo::DropActive => n.state.contains(ElementState::DROP_ACTIVE),
+            Pseudo::NavBlocked(sides) => n.state.intersects(*sides),
             Pseudo::FirstChild => !element_siblings(tree, node, false),
             Pseudo::LastChild => !element_siblings(tree, node, true),
             Pseudo::OnlyChild => !element_siblings(tree, node, false) && !element_siblings(tree, node, true),

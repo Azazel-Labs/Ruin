@@ -76,6 +76,8 @@ pub mod domain;
 
 pub mod events;
 
+pub mod cues;
+
 pub mod input_hints;
 
 pub mod text;
@@ -122,4 +124,4 @@ pub mod shaders;
 
 /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 /// contract changes incompatibly. Compare it with [`ruin_abi_version`](ffi::ruin_abi_version).
-pub const RUIN_ABI_VERSION: u32 = 19;
+pub const RUIN_ABI_VERSION: u32 = 20;

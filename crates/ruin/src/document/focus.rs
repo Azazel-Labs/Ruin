@@ -98,15 +98,14 @@ pub enum Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum KeyOutcome {
-    /// Nothing: the key is the host's (an arrow key with nothing focused, or nothing that way, can scroll the
-    /// page).
+    /// Nothing: the key is the host's (an arrow key with nothing focused can scroll the page).
     Ignored,
     /// The user's focus moved to this element, and its scroll containers scrolled to show it. A host that
     /// scrolls the page itself shows [`Document::element_rect`] too.
     Focused(NodeId),
     /// Taken, with nothing more to do: Space pressing a button, Ctrl+A selecting page text,
-    /// an application-owned key, a directional self-route holding focus, or a scroll key a scroll container at its
-    /// edge keeps from the page (`overscroll-behavior`).
+    /// an application-owned key, or a scroll key a scroll container at its edge keeps from the page
+    /// (`overscroll-behavior`).
     Pressed,
     /// This button or link was activated, as a click would: what that does is the host's to do.
     Activated(NodeId),
@@ -132,6 +131,21 @@ pub enum KeyOutcome {
     Scrolled(NodeId),
     /// A drag was dropped on this drop target: [`Document::dropped`] has what it carried.
     Dropped(NodeId),
+    /// An arrow key (or the d-pad, or the stick) found nowhere to go `toward`, and nothing scrolled: the focus
+    /// stays on `node`, which matches `:nav-blocked` until the user's next key or focus move. `wall` says what
+    /// stopped it: true for a `navscope` element around the focus, a `nav-*` route to itself, a control inside
+    /// `navkeys="dpad"` or a scroll container that keeps its scrolls (`overscroll-behavior`), and then the key
+    /// is taken; false when nothing on the whole page lies that way, and the key isn't, for a host that scrolls
+    /// the page to scroll it.
+    Blocked { node: NodeId, toward: Key, wall: bool },
+}
+
+impl KeyOutcome {
+    /// Whether the page took the key: anything but [`KeyOutcome::Ignored`], and a [`KeyOutcome::Blocked`] at
+    /// the page's own edge.
+    pub fn taken(self) -> bool {
+        !matches!(self, KeyOutcome::Ignored | KeyOutcome::Blocked { wall: false, .. })
+    }
 }
 
 /// One user's input state.
@@ -146,6 +160,8 @@ pub(crate) struct UserInput {
     /// Whether the user's last focus from the keyboard or the pointer was from the pointer, so a script's focus
     /// isn't shown (`:focus-visible`).
     pointer_focus: bool,
+    /// The focused element their last key found blocked, and which way (`:nav-blocked`).
+    pub(crate) blocked: Option<(NodeId, Key)>,
     /// The button Space pressed, to activate when it's let go.
     space_pressed: Option<NodeId>,
     /// Where the user's pointer is on the page, while it's on it (see [`Document::input`]).
@@ -438,6 +454,8 @@ impl Document {
         self.trails[user.index()].follow(node);
         if old != node {
             self.navigation_focus &= !(1 << user.index());
+            // Moved on: no longer blocked.
+            self.set_blocked(user, None);
         }
         self.claim_focus(user, node.is_some());
         self.focus_moved(user, node);
@@ -576,7 +594,8 @@ impl Document {
     /// came from, when it went the opposite way and that element still lies `toward` this one and can take the
     /// focus (as a console's menus do: down onto a wide button and up again returns to the key it left); or
     /// chooses the nearest element in the Tab order that lies `toward` it, counting distance across that
-    /// direction twice so what's in line comes first. Returns the focused element, or `None` when nothing is
+    /// direction twice so what's in line comes first. Inside a `navscope` element, only what's in it counts
+    /// (a `nav-*` route still goes where it says). Returns the focused element, or `None` when nothing is
     /// focused or nothing lies that way. The focus is shown and the target scrolled into view; a self-route
     /// leaves both focus and scroll unchanged.
     pub fn focus_toward(&mut self, user: User, toward: Key) -> Option<NodeId> {
@@ -603,11 +622,14 @@ impl Document {
                 _ => false,
             }
         };
+        // Inside a `navscope`, only what's in it.
+        let scope = self.nav_scope(from);
         let can = |doc: &Document, n: NodeId| {
             matches!(doc.tree.node(n).kind, NodeKind::Element(_))
                 && doc.tab_index(n, &t).is_some_and(|i| i >= 0)
                 && doc.shown(n, &t)
                 && doc.reachable(user, n)
+                && scope.is_none_or(|s| doc.tree.is_inside(n, s))
         };
         if let Some(back) = self.trail_back(user, from, toward, |doc, n| {
             can(doc, n) && doc.element_rect(n).is_some_and(|r| lies(&r))
@@ -732,21 +754,31 @@ impl Document {
     /// slider, a closed drop-down, a radio button or a one-line field to move the focus (into a radio group at
     /// its checked button), Left and Right turn a checkbox off and on, and Enter toggles a checkbox or radio
     /// button.
+    ///
+    /// An arrow with nowhere to go is [`KeyOutcome::Blocked`]: the focused element matches `:nav-blocked`
+    /// (`:nav-blocked(left)` and the rest say which way) until the user's next key or focus move, and each hit
+    /// starts its keyframe animations again, for a shake. Inside a `navscope` element, arrows never move the
+    /// focus out of it, nor scroll what's around it.
     pub fn key_down(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
-        let out = self.key_down_of(user, key, shift);
-        self.user_changed(out);
-        out
+        self.key_down_from(user, key, shift, false)
     }
 
-    /// What [`Document::key_down`] does, before what it changed is marked the user's.
-    fn key_down_of(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
+    /// What [`Document::key_down`] does, before `:nav-blocked` and the cues are worked out.
+    pub(crate) fn key_down_outcome(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
         // Inside `navkeys="dpad"`, Up and Down leave a one-line field, a slider, a closed drop-down or a radio
         // button for the focus to move on; they keep Left and Right.
         if matches!(key, Key::Up | Key::Down)
             && let Some(n) = self.focused(user)
             && self.dpad_passes(user, n)
         {
-            return self.dpad_toward(user, n, key).unwrap_or(KeyOutcome::Pressed);
+            return match self.dpad_toward(user, n, key) {
+                Some(KeyOutcome::Pressed) | None => KeyOutcome::Blocked {
+                    node: n,
+                    toward: key,
+                    wall: true,
+                },
+                Some(out) => out,
+            };
         }
         // Inside `navkeys="dpad"`, Left and Right turn a checkbox off and on, as a pad's settings switch does,
         // and never move the focus off it.
@@ -812,14 +844,16 @@ impl Document {
                 if focused.is_some_and(|n| self.nav_keys(n) == NavKeys::Dpad) =>
             {
                 match focused.and_then(|n| self.dpad_toward(user, n, key)) {
+                    Some(KeyOutcome::Pressed) => self.blocked_by(focused, key, true),
                     Some(out) => out,
-                    None => self.scroll_key(user, key, shift),
+                    None => self.stuck(user, key, shift),
                 }
             }
             Key::Up | Key::Down | Key::Left | Key::Right => match self.focus_toward(user, key) {
-                Some(n) if focused == Some(n) => KeyOutcome::Pressed,
+                // A route to itself holds the focus.
+                Some(n) if focused == Some(n) => self.blocked_by(focused, key, true),
                 Some(n) => KeyOutcome::Focused(n),
-                None => self.scroll_key(user, key, shift),
+                None => self.stuck(user, key, shift),
             },
             // Inside `navkeys="dpad"`, Enter (a pad's confirm button) toggles a checkbox or radio button.
             Key::Enter => match focused {
@@ -854,6 +888,29 @@ impl Document {
             | Key::Copy
             | Key::Cut
             | Key::Paste => KeyOutcome::Ignored,
+        }
+    }
+
+    /// An arrow of `user`'s that can't move the focus: it scrolls the scroll container the focus is in, if one can
+    /// move; otherwise the focus is [`KeyOutcome::Blocked`], at a wall when a `navscope` holds it or a scroll
+    /// container kept the scroll.
+    fn stuck(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
+        let focused = self.focused(user);
+        match self.scroll_key(user, key, shift) {
+            KeyOutcome::Ignored => {
+                let wall = focused.is_some_and(|n| self.nav_scope(n).is_some());
+                self.blocked_by(focused, key, wall)
+            }
+            KeyOutcome::Pressed => self.blocked_by(focused, key, true),
+            out => out,
+        }
+    }
+
+    /// The focus on `node` blocked `toward`; with nothing focused, the key is the host's.
+    fn blocked_by(&self, node: Option<NodeId>, toward: Key, wall: bool) -> KeyOutcome {
+        match node {
+            Some(node) => KeyOutcome::Blocked { node, toward, wall },
+            None => KeyOutcome::Ignored,
         }
     }
 
@@ -922,9 +979,11 @@ impl Document {
         let Some(from) = self.focused(user).or(self.hovered(user)) else {
             return KeyOutcome::Ignored;
         };
+        // A `navscope` keeps the keys: what's around it doesn't scroll.
+        let scope = self.nav_scope(from);
         let mut at = Some(from);
         while let Some(n) = at {
-            at = self.tree.node(n).parent();
+            at = self.tree.node(n).parent().filter(|_| Some(n) != scope);
             let Some((w, h)) = self.kept_scroll_range(n) else {
                 continue;
             };
@@ -1173,7 +1232,15 @@ mod tests {
             let f = b(&doc, from);
             step(&mut doc, |doc| doc.focus(U, Some(f), FocusFrom::Keyboard));
             let got = step(&mut doc, |doc| doc.key_down(U, key, false));
-            let want = to.map_or(KeyOutcome::Ignored, |t| KeyOutcome::Focused(b(&doc, t)));
+            // Nothing that way on the whole page: blocked at its edge, which the host may scroll.
+            let want = to.map_or(
+                KeyOutcome::Blocked {
+                    node: f,
+                    toward: key,
+                    wall: false,
+                },
+                |t| KeyOutcome::Focused(b(&doc, t)),
+            );
             assert_eq!(got, want, "{from} {key:?}");
         }
         // With the one beside it disabled, the nearest that way is diagonal.

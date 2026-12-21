@@ -269,6 +269,7 @@ pub const EVENTS: &[&str] = &[
     "context-menu",
     "wheel",
     "scene",
+    "nav-blocked",
 ];
 
 /// An event's name in [`EVENTS`].
@@ -292,6 +293,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::ContextMenu { .. } => "context-menu",
         EventKind::Wheel { .. } => "wheel",
         EventKind::Scene { .. } => "scene",
+        EventKind::NavBlocked { .. } => "nav-blocked",
     }
 }
 

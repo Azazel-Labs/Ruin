@@ -126,7 +126,7 @@ impl std::ops::BitOrAssign for Dirty {
 
 /// Interaction state that pseudo-classes read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct ElementState(u16);
+pub struct ElementState(u32);
 
 impl ElementState {
     pub const HOVER: ElementState = ElementState(1);
@@ -161,10 +161,24 @@ impl ElementState {
     pub const INDETERMINATE: ElementState = ElementState(16384);
     /// The document's target element, as a URL's fragment names one (`:target`).
     pub const TARGET: ElementState = ElementState(32768);
+    /// A user's focus is on the element, and their last move up (or right, down, left) found nowhere to go
+    /// (`:nav-blocked(up)` and the rest; `:nav-blocked` is any of them).
+    pub const NAV_BLOCKED_UP: ElementState = ElementState(65536);
+    pub const NAV_BLOCKED_RIGHT: ElementState = ElementState(131072);
+    pub const NAV_BLOCKED_DOWN: ElementState = ElementState(262144);
+    pub const NAV_BLOCKED_LEFT: ElementState = ElementState(524288);
+    /// Blocked any way: the four `NAV_BLOCKED_*` states together.
+    pub const NAV_BLOCKED: ElementState = ElementState(65536 | 131072 | 262144 | 524288);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {
         self.0 & other.0 == other.0
+    }
+
+    /// Whether any of `other`'s states are on.
+    #[inline]
+    pub fn intersects(self, other: ElementState) -> bool {
+        self.0 & other.0 != 0
     }
 
     pub fn set(&mut self, flag: ElementState, on: bool) {

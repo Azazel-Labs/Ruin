@@ -507,7 +507,7 @@ impl Response {
     /// A key's outcome (or [`Document::commit_text`]'s): taken unless it's [`KeyOutcome::Ignored`].
     pub fn key(outcome: KeyOutcome) -> Response {
         Response {
-            taken: outcome != KeyOutcome::Ignored,
+            taken: outcome.taken(),
             outcome,
             ..Response::IGNORED
         }
@@ -571,9 +571,11 @@ impl Document {
         if matches!(input, Input::PointerDown { .. } | Input::Blur) {
             self.reset_select_search(user);
         }
+        let selects = self.cue_selects();
         if !self.events.enabled() {
             let r = self.dispatch(user, input);
             self.user_changed(r.outcome);
+            self.cue_input(user, &input, r.outcome, selects);
             return r;
         }
         let pressed = self.users[user.index()].press_target;
@@ -607,6 +609,7 @@ impl Document {
         }
         self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
         self.user_changed(r.outcome);
+        self.cue_input(user, &input, r.outcome, selects);
         r
     }
 
@@ -683,7 +686,7 @@ impl Document {
             }
             Input::Gesture(g) => self.gesture(user, g),
             Input::Key(k) => self.key_event(user, k),
-            Input::Nav { key, down, shift } => self.nav(user, key, down, shift),
+            Input::Nav { key, down, shift } => self.nav(user, key, down, shift, false),
             Input::Text(text) => match self.committed_text(user, text) {
                 KeyOutcome::Ignored => Response::IGNORED,
                 out => Response::taken(out),
@@ -704,14 +707,17 @@ impl Document {
 
     /// A navigation key of `user`'s going down or up. Escape that nothing else takes leaves the field being
     /// edited.
-    fn nav(&mut self, user: User, key: Key, down: bool, shift: bool) -> Response {
+    /// A held key's or direction's `repeat` against a wall is still blocked, but cues and logs nothing new.
+    fn nav(&mut self, user: User, key: Key, down: bool, shift: bool, repeat: bool) -> Response {
         let outcome = if down {
-            self.key_down(user, key, shift)
+            self.key_down_from(user, key, shift, repeat)
         } else {
-            self.key_up(user, key)
+            let out = self.key_up(user, key);
+            self.cue_outcome(user, out);
+            out
         };
         if outcome != KeyOutcome::Ignored {
-            return Response::taken(outcome);
+            return Response::key(outcome);
         }
         if down && key == Key::Escape && self.editing(user).is_some() {
             self.focus(user, None, FocusFrom::Keyboard);

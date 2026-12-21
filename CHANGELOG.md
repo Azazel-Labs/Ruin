@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+Feedback for a game's UI sounds and shakes:
+
+- An arrow, the d-pad or the stick with nowhere to go returns `KeyOutcome::Blocked { node, toward, wall }` (C:
+  `RUIN_OUTCOME_BLOCKED`), logs one `EventKind::NavBlocked` (C: `RUIN_EVENT_NAV_BLOCKED`) for each hit rather
+  than each repeat, and leaves `:nav-blocked` and `:nav-blocked(up|right|down|left)` on the focused element. Each
+  hit restarts its keyframe animations, so a shake plays on every bump. A `nav-*` route to the element itself,
+  which returned `Pressed`, and the page's edge, which returned `Ignored`, now return `Blocked`; at the page's
+  edge it still isn't taken.
+- The `navscope` attribute keeps the arrows, d-pad and stick inside an element and stops them scrolling what's
+  around it. Tab still leaves.
+- UI cues: `Document::set_cues` and `take_cues` give the host one `Cue` for each thing a sound answers (the focus
+  moved, hit a wall, a button was confirmed, a control changed, a select opened or closed), kept across updates
+  until taken. `push_cue` adds the app's own. C: `ruin_document_set_cues` and `ruin_document_take_cue`.
+- `Document::restart_animations` (C: `ruin_document_restart_animations`) starts an element's keyframe animations
+  again from the top.
+- Script blocks can listen for `nav-blocked`.
+- The C ABI version is 20.
+
 ## 0.192.0
 
 **Screen readers.** Every page has an accessibility tree, `Document::access_tree(user)`: each element's role

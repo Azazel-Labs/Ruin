@@ -45,7 +45,8 @@ CPU-renderable image content for those views. There is no silent blank placehold
 - `taken`: the UI kept it. A pointer over an element (not just the page's background), a button down on one, a
   key that did something, text going into a field. What isn't taken is the game's.
 - `outcome`: what happened that's yours to act on: `Activated` (a button or link), `Edited` and `Submitted`
-  (a field), `Focused`, `Copied`, `Cut`, `Paste`, `Scrolled`, `Caret`, `Pressed`. The enum is
+  (a field), `Focused`, `Copied`, `Cut`, `Paste`, `Scrolled`, `Caret`, `Pressed`, and `Blocked` (an arrow
+  with nowhere to go; see [Hitting a wall](#hitting-a-wall-blocked-navigation-and-ui-cues)). The enum is
   `#[non_exhaustive]`: match what you use and let the rest go.
 - `unscrolled`: of a scroll (a wheel, a finger's drag, a pan), what no scroll container took. Scroll your view of
   the page by it, or pass it on to the game's camera.
@@ -262,7 +263,7 @@ optional `current`, `root` or a quoted frame name. IDs are case-sensitive; the f
 Ruin documents have no child-frame hierarchy: each is its own root, and nonexistent named frames fall back to
 `current`, as the draft specifies. Routes never search another document, even one sharing a `FocusDomain`.
 
-A self-route holds focus and consumes that direction without scrolling. A missing, disabled, hidden or
+A self-route holds focus and consumes that direction without scrolling: the outcome is `Blocked`, as at a wall. A missing, disabled, hidden or
 unreachable target falls back to geometric navigation. Hidden ancestors and fallback children of replaced
 content are excluded. A negative `tabindex` can be an explicit target. An ordinary enabled element can also
 receive focus through a route without acquiring a `tabindex`: it matches `:focus` for that user until blur,
@@ -343,6 +344,55 @@ Without one plugged in, the outcomes tell you instead: `Copied` and `Cut` mean `
 your clipboard (never a password's), from a field or the page, and `Paste` means the user asked to paste: send
 your clipboard's text with `doc.paste(user, text)` (or as `Input::Text`). That suits a browser, whose clipboard
 comes in its own `copy` and `paste` events.
+
+## Hitting a wall: blocked navigation and UI cues
+
+When an arrow, the d-pad or the stick finds nowhere to go, the focus stays where it is and the input's outcome
+is `KeyOutcome::Blocked { node, toward, wall }`. The focused element matches `:nav-blocked` until the focus moves
+or another direction goes somewhere, and `:nav-blocked(up)` (or `right`, `down`, `left`) for the way it was
+stopped. The event log gets one `EventKind::NavBlocked { toward }` for each hit: holding the direction against
+the wall makes one as it gets there, not one per repeat.
+
+A wall is a `navscope` element (arrows, the d-pad and the stick never move the focus out of it, nor scroll what's
+around it, though Tab still leaves), a `nav-*` route to the element itself, a d-pad-driven control at its end, or
+a scroller whose `overscroll-behavior` keeps the scroll. A wall's block is `taken`. At the page's own edge, with
+nothing that way at all, `wall` is false and the input isn't taken, so a host that scrolls the page still can.
+
+```css
+button:nav-blocked { animation: shake 0.25s }
+@keyframes shake { 25% { translate: -4px } 75% { translate: 4px } }
+```
+
+```html
+<div id="inventory" navscope> <button>Sword</button> <button>Shield</button> </div>
+```
+
+Each new hit restarts the focused element's keyframe animations (and its `::before`'s and `::after`'s), so the
+shake plays again on every bump. `Document::restart_animations(node)` does the same for any element, such as a
+container styled with `:has(:nav-blocked)`.
+
+Ruin plays no sound. For a game's or app's sounds, turn on cues with `Document::set_cues(true)` and take them each
+frame with `Document::take_cues()`. Each `Cue` names its user, its element and a `CueKind`: `Move` (the focus moved
+by a key or the gamepad), `Blocked { toward }` (once per hit, as above), `Confirm` (a button or link activated,
+or a field submitted), `Change` (a checkbox, radio, slider or select changed; typing doesn't count), `Open` and
+`Close` (a select's list). Cues are kept until taken, across updates, since a held direction's repeats arrive in
+`set_time`; past 256 untaken the oldest go. `Document::push_cue` adds the app's own, in order with the page's.
+
+```rust
+doc.set_cues(true);
+// each frame, after input and set_time:
+for cue in doc.take_cues() {
+    match cue.kind {
+        CueKind::Move => play("tick"),
+        CueKind::Blocked { .. } => play("wumump"),
+        CueKind::Confirm => play("select"),
+        _ => {}
+    }
+}
+```
+
+From C, `ruin_document_set_cues`, `ruin_document_take_cue` (one `RuinCue` at a time, `RUIN_CUE_*`),
+`RUIN_OUTCOME_BLOCKED`, `RUIN_EVENT_NAV_BLOCKED` and `ruin_document_restart_animations` do the same.
 
 ## Gamepads
 

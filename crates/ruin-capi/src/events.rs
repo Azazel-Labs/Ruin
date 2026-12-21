@@ -53,6 +53,9 @@ pub const RUIN_EVENT_WHEEL: u32 = 16;
 /// `scene_event` what happened to it, a `RUIN_SCENE_*` event, with `x`, `y`, `dx` and `dy` as for the
 /// element events of the same names.
 pub const RUIN_EVENT_SCENE: u32 = 17;
+/// An arrow, the d-pad or the stick found nowhere to go from the focused element, which now matches
+/// `:nav-blocked`: `key` is the way, [`RUIN_NAV_UP`] and the rest. Once for each hit, not for a held key's repeats.
+pub const RUIN_EVENT_NAV_BLOCKED: u32 = 18;
 /// For [`RUIN_EVENT_SCENE`]: the primary button (or a touch) went down on the node, at `x`, `y`.
 pub const RUIN_SCENE_PRESS: u32 = 0;
 /// For [`RUIN_EVENT_SCENE`]: the pointer moved to `x`, `y` with the button still down on the node it pressed.
@@ -135,7 +138,8 @@ pub struct RuinEvent {
     pub y: f32,
     /// For [`RUIN_EVENT_DRAG_END`], 1 when it was dropped on a target that took it.
     pub dropped: u32,
-    /// For [`RUIN_EVENT_KEY`], a `RUIN_NAV_*` operation; zero otherwise.
+    /// For [`RUIN_EVENT_KEY`], a `RUIN_NAV_*` operation; for [`RUIN_EVENT_NAV_BLOCKED`], the way it was blocked;
+    /// zero otherwise.
     pub key: u32,
     /// For [`RUIN_EVENT_KEY`], whether Shift was held.
     pub shift: u32,
@@ -156,6 +160,36 @@ pub struct RuinEvent {
     /// `RUIN_SCENE_*` event.
     pub scene_node: u64,
     pub scene_event: u32,
+}
+
+/// A navigation key's `RUIN_NAV_*` number.
+pub(crate) fn nav_code(key: ruin::Key) -> u32 {
+    match key {
+        ruin::Key::Tab => RUIN_NAV_TAB,
+        ruin::Key::Enter => RUIN_NAV_ENTER,
+        ruin::Key::Space => RUIN_NAV_SPACE,
+        ruin::Key::Up => RUIN_NAV_UP,
+        ruin::Key::Down => RUIN_NAV_DOWN,
+        ruin::Key::Left => RUIN_NAV_LEFT,
+        ruin::Key::Right => RUIN_NAV_RIGHT,
+        ruin::Key::Backspace => RUIN_NAV_BACKSPACE,
+        ruin::Key::Delete => RUIN_NAV_DELETE,
+        ruin::Key::Home => RUIN_NAV_HOME,
+        ruin::Key::End => RUIN_NAV_END,
+        ruin::Key::Escape => RUIN_NAV_ESCAPE,
+        ruin::Key::SelectAll => RUIN_NAV_SELECT_ALL,
+        ruin::Key::PageUp => RUIN_NAV_PAGE_UP,
+        ruin::Key::PageDown => RUIN_NAV_PAGE_DOWN,
+        ruin::Key::WordLeft => RUIN_NAV_WORD_LEFT,
+        ruin::Key::WordRight => RUIN_NAV_WORD_RIGHT,
+        ruin::Key::BackspaceWord => RUIN_NAV_BACKSPACE_WORD,
+        ruin::Key::DeleteWord => RUIN_NAV_DELETE_WORD,
+        ruin::Key::Copy => RUIN_NAV_COPY,
+        ruin::Key::Cut => RUIN_NAV_CUT,
+        ruin::Key::Paste => RUIN_NAV_PASTE,
+        ruin::Key::ContextMenu => RUIN_NAV_CONTEXT_MENU,
+        _ => RUIN_NAV_OTHER,
+    }
 }
 
 /// A keyframe animation started (its delay over).
@@ -367,34 +401,13 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                     RUIN_EVENT_DRAG_END
                 }
                 EventKind::Key { key, shift } => {
-                    ev.key = match key {
-                        ruin::Key::Tab => RUIN_NAV_TAB,
-                        ruin::Key::Enter => RUIN_NAV_ENTER,
-                        ruin::Key::Space => RUIN_NAV_SPACE,
-                        ruin::Key::Up => RUIN_NAV_UP,
-                        ruin::Key::Down => RUIN_NAV_DOWN,
-                        ruin::Key::Left => RUIN_NAV_LEFT,
-                        ruin::Key::Right => RUIN_NAV_RIGHT,
-                        ruin::Key::Backspace => RUIN_NAV_BACKSPACE,
-                        ruin::Key::Delete => RUIN_NAV_DELETE,
-                        ruin::Key::Home => RUIN_NAV_HOME,
-                        ruin::Key::End => RUIN_NAV_END,
-                        ruin::Key::Escape => RUIN_NAV_ESCAPE,
-                        ruin::Key::SelectAll => RUIN_NAV_SELECT_ALL,
-                        ruin::Key::PageUp => RUIN_NAV_PAGE_UP,
-                        ruin::Key::PageDown => RUIN_NAV_PAGE_DOWN,
-                        ruin::Key::WordLeft => RUIN_NAV_WORD_LEFT,
-                        ruin::Key::WordRight => RUIN_NAV_WORD_RIGHT,
-                        ruin::Key::BackspaceWord => RUIN_NAV_BACKSPACE_WORD,
-                        ruin::Key::DeleteWord => RUIN_NAV_DELETE_WORD,
-                        ruin::Key::Copy => RUIN_NAV_COPY,
-                        ruin::Key::Cut => RUIN_NAV_CUT,
-                        ruin::Key::Paste => RUIN_NAV_PASTE,
-                        ruin::Key::ContextMenu => RUIN_NAV_CONTEXT_MENU,
-                        _ => RUIN_NAV_OTHER,
-                    };
+                    ev.key = nav_code(*key);
                     ev.shift = (*shift).into();
                     RUIN_EVENT_KEY
+                }
+                EventKind::NavBlocked { toward } => {
+                    ev.key = nav_code(*toward);
+                    RUIN_EVENT_NAV_BLOCKED
                 }
                 EventKind::ContextMenu { x, y, keyboard } => {
                     ev.keyboard = (*keyboard).into();

@@ -62,7 +62,7 @@ impl Document {
             let pad = &mut self.input.pads[u];
             if down {
                 pad.held = Some((key, self.media.time + FIRST_REPEAT));
-                return self.nav(user, key, true, false);
+                return self.nav(user, key, true, false, false);
             }
             if pad.held.is_some_and(|(k, _)| k == key) {
                 pad.held = None;
@@ -73,15 +73,15 @@ impl Document {
             PadButton::South if down => {
                 if self.focused(user).is_some_and(|n| self.is_button(n)) {
                     self.input.pads[u].south = true;
-                    return self.nav(user, Key::Space, true, false);
+                    return self.nav(user, Key::Space, true, false, false);
                 }
-                self.nav(user, Key::Enter, true, false)
+                self.nav(user, Key::Enter, true, false, false)
             }
             PadButton::South if std::mem::take(&mut self.input.pads[u].south) => {
-                self.nav(user, Key::Space, false, false)
+                self.nav(user, Key::Space, false, false, false)
             }
-            PadButton::East if down => self.nav(user, Key::Escape, true, false),
-            PadButton::West if down && editing => self.nav(user, Key::Backspace, true, false),
+            PadButton::East if down => self.nav(user, Key::Escape, true, false, false),
+            PadButton::West if down && editing => self.nav(user, Key::Backspace, true, false, false),
             PadButton::North if down && editing => {
                 let field = self.editing(user);
                 let edited = self.insert_text(user, " ");
@@ -92,10 +92,10 @@ impl Document {
                 })
             }
             PadButton::LeftBumper | PadButton::RightBumper if down => {
-                self.nav(user, Key::Tab, true, button == PadButton::LeftBumper)
+                self.nav(user, Key::Tab, true, button == PadButton::LeftBumper, false)
             }
-            PadButton::LeftTrigger if down => self.nav(user, Key::PageUp, true, false),
-            PadButton::RightTrigger if down => self.nav(user, Key::PageDown, true, false),
+            PadButton::LeftTrigger if down => self.nav(user, Key::PageUp, true, false, false),
+            PadButton::RightTrigger if down => self.nav(user, Key::PageDown, true, false, false),
             _ => Response::IGNORED,
         }
     }
@@ -141,7 +141,7 @@ impl Document {
         match dir {
             Some(key) => {
                 pad.held = Some((key, self.media.time + FIRST_REPEAT));
-                self.nav(user, key, true, false)
+                self.nav(user, key, true, false, false)
             }
             None => {
                 if was.is_some() && pad.held.map(|(k, _)| k) == was {
@@ -161,7 +161,16 @@ impl Document {
                 && now >= next
             {
                 self.input.pads[u].held = Some((key, now + REPEAT));
-                self.nav(user, key, true, false);
+                // What a repeat does is the next frame's, as it comes in with the clock.
+                self.events.carry = true;
+                let r = self.nav(user, key, true, false, true);
+                if let KeyOutcome::Focused(node) = r.outcome
+                    && self.events.enabled()
+                {
+                    let kind = crate::document::EventKind::Focused;
+                    self.emit_event(crate::document::Event { user, node, kind });
+                }
+                self.events.carry = false;
             }
             if pad.scroll != (0.0, 0.0) {
                 let speed = |v: f32| v.signum() * v * v * SCROLL_SPEED * dt;

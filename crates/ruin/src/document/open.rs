@@ -134,6 +134,7 @@ impl Document {
             target: None,
             input: Default::default(),
             events: Default::default(),
+            cues: Default::default(),
             drags: Default::default(),
             density: Default::default(),
             animating: Default::default(),

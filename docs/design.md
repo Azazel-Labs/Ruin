@@ -628,7 +628,8 @@ name which may not exist.
 
 `nav-up/right/down/left` are in the [CSS UI 4 working draft](https://drafts.csswg.org/css-ui-4/#nav-dir), rather
 than an established browser-wide routing API. They now route arrows/d-pad input to the first matching ID in
-tree order, including ordinary elements without `tabindex`. Self-targets hold focus without scrolling; missing,
+tree order, including ordinary elements without `tabindex`. Self-targets hold focus without scrolling (a
+`Blocked` outcome, as at a `navscope` wall, matching `:nav-blocked`, a Ruin extension); missing,
 disabled or hidden targets fall back to geometric navigation. Focus remains per-user, survives live reload,
 and leaves a target when it is removed, disabled or hidden. Text editing, control keys and `navkeys="app"` keep
 precedence. Each document is its own root context: `current`, `root` and nonexistent named frames resolve
@@ -685,7 +686,8 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
 and SVG geometry/presentation. `data-*` supports selectors, bindings and host data. `navkeys="app"` gives a widget
 its own directional keys and committed text after native controls; `navkeys="dpad"` leaves controls Left and
-Right (a checkbox turns off and on) and moves the focus on Up and Down, for menus driven by a pad. See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
+Right (a checkbox turns off and on) and moves the focus on Up and Down, for menus driven by a pad. `navscope`
+keeps directional focus inside an element (Tab still leaves). See [input.md](input.md) for routing and [engines.md](engines.md) for host drawing and
 textures. An `on<event>` name does not install an embedded script runtime; the host implements behavior.
 SVG presentation attributes enter the author cascade below author stylesheet rules. Unknown or unsupported
 features should be reported; known implementation differences remain listed under [Status](#status).
@@ -2225,7 +2227,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/ruin-capi/include/ruin.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 19). Breaking API changes are allowed
+requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 20). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `RuinIm` callback builder. The latter

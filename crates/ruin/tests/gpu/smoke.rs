@@ -16,8 +16,8 @@ mod common;
 use std::path::Path;
 
 use ruin::document::{
-    Button, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, KeyboardLayout, KeyboardMode, NodeId,
-    PadButton, Pointer, Rect, User, Viewport,
+    Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyOutcome,
+    KeyboardLayout, KeyboardMode, NodeId, PadButton, Pointer, Rect, User, Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -334,6 +334,42 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     // Player 2's caret is red: leave the field so the drawing has none.
     doc.focus(player, None, FocusFrom::Script);
     tick(doc, t);
+
+    // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on
+    // the drawing), with one cue for the hit. A third user, whose focus nothing after moves.
+    let waller = User::new(3).unwrap();
+    let walled = id(doc, "walled-in");
+    doc.focus(waller, Some(walled), FocusFrom::Keyboard);
+    doc.set_cues(true);
+    let r = doc.input(
+        waller,
+        Input::Nav {
+            key: Key::Right,
+            down: true,
+            shift: false,
+        },
+    );
+    doc.input(
+        waller,
+        Input::Nav {
+            key: Key::Right,
+            down: false,
+            shift: false,
+        },
+    );
+    tick(doc, t);
+    if doc.focused(waller) != Some(walled) || !matches!(r.outcome, KeyOutcome::Blocked { wall: true, .. }) {
+        fail(format!(
+            "#walled-in: Right left {:?} focused, outcome {:?}",
+            doc.focused(waller),
+            r.outcome
+        ));
+    }
+    let cues: Vec<_> = doc.take_cues().map(|c| c.kind).collect();
+    if cues != [CueKind::Blocked { toward: Key::Right }] {
+        fail(format!("#walled-in: Right into the wall cued {cues:?}"));
+    }
+    doc.set_cues(false);
 
     // Keyboard focus moves on, and :focus-visible shows it (checked on the drawing).
     let (first, second) = (id(doc, "first"), id(doc, "second"));

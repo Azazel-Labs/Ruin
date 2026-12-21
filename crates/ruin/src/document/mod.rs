@@ -60,6 +60,7 @@ pub use crate::style::media::{
 pub use crate::style::{ComputedStyle, Origin, Styles, spec_json};
 pub use crate::text::{FaceInfo, FallbackFont, GlyphSource, Glyphs, TextEngine};
 pub use classes::{ClassError, ClassId};
+pub use cues::{Cue, CueKind};
 pub use density::{DensitySource, InputDistances, ScreenDensity, edid_size_mm};
 pub use domain::FocusDomain;
 pub use drag::{Drag, DragData, DragItem, DragKind, DragSource};
@@ -96,6 +97,7 @@ mod classes;
 mod clock;
 mod containers;
 mod controls;
+mod cues;
 mod density;
 mod discrete;
 mod domain;
@@ -281,6 +283,8 @@ pub struct Document {
     input: input::InputState,
     /// What input did, while it's logged.
     events: events::EventLog,
+    /// What input did that a sound answers, while cues are kept.
+    cues: cues::Cues,
     /// Drags going on, and what was dropped: see [`Document::drag`].
     drags: drag::Drags,
     density: density::Density,

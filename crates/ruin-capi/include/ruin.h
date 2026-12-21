@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `ruin_abi_version`.
-#define RUIN_ABI_VERSION 19u
+#define RUIN_ABI_VERSION 20u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -1009,6 +1009,11 @@ typedef uint32_t RuinDamage;
 // A drag was dropped on the node, a drop target:
 // `ruin_document_dropped_item` has what it carried.
 #define RUIN_OUTCOME_DROPPED 11u
+
+// An arrow found nowhere to go from the node, which keeps the focus and matches `:nav-blocked`. `taken` says
+// whether a wall stopped it (a `navscope`, a `nav-*` route to itself); when it's false, nothing on the whole
+// page lies that way, for a host that scrolls the page to scroll it.
+#define RUIN_OUTCOME_BLOCKED 12u
 
 // Something newer than this header knows.
 #define RUIN_OUTCOME_OTHER 255u
@@ -2446,6 +2451,10 @@ bool ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // element events of the same names.
 #define RUIN_EVENT_SCENE 17u
 
+// An arrow, the d-pad or the stick found nowhere to go from the focused element, which now matches
+// `:nav-blocked`: `key` is the way, `RUIN_NAV_UP` and the rest. Once for each hit, not for a held key's repeats.
+#define RUIN_EVENT_NAV_BLOCKED 18u
+
 // For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
 #define RUIN_SCENE_PRESS 0u
 
@@ -2557,7 +2566,8 @@ typedef struct RuinEvent {
     float y;
     // For `RUIN_EVENT_DRAG_END`, 1 when it was dropped on a target that took it.
     uint32_t dropped;
-    // For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; zero otherwise.
+    // For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the way it was blocked;
+    // zero otherwise.
     uint32_t key;
     // For `RUIN_EVENT_KEY`, whether Shift was held.
     uint32_t shift;
@@ -2716,6 +2726,69 @@ size_t ruin_document_animation_event_count(RuinDocument *doc);
 // Safety:
 // `doc` is null or a live document; `out` is null or writable.
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
+
+// cues ----------------------------------------------------------------------------------------------------------------
+//
+// UI cues, for the host's sounds: what a user's input did, once each, kept until taken. See `ruin::Cue`.
+
+// The focus moved by a key or the gamepad.
+#define RUIN_CUE_MOVE 0u
+
+// An arrow, the d-pad or the stick found nowhere to go: `toward` is the way, `crate::events::RUIN_NAV_UP`
+// and the rest. One for each hit, not for a held direction's repeats.
+#define RUIN_CUE_BLOCKED 1u
+
+// A button or link was activated, or Enter submitted a text field.
+#define RUIN_CUE_CONFIRM 2u
+
+// A control's value changed: a checkbox, a radio button, a slider, a select's choice.
+#define RUIN_CUE_CHANGE 3u
+
+// A select's list of options opened.
+#define RUIN_CUE_OPEN 4u
+
+// A select's list of options closed.
+#define RUIN_CUE_CLOSE 5u
+
+// A cue newer than this header knows.
+#define RUIN_CUE_OTHER 255u
+
+// One cue, from `ruin_document_take_cue`.
+typedef struct RuinCue {
+    // The element it's about: where the focus went or stayed, what was confirmed, changed, opened or closed.
+    RuinNode node;
+    // Whose input it was, from 1.
+    uint32_t user;
+    // What happened: `RUIN_CUE_*`.
+    uint32_t kind;
+    // For `RUIN_CUE_BLOCKED`, the way, a `RUIN_NAV_*` operation; zero otherwise.
+    uint32_t toward;
+    // Zero.
+    uint32_t reserved;
+} RuinCue;
+
+RUIN_STATIC_ASSERT(sizeof(RuinCue) == 24, RuinCue_is_24_bytes);
+
+// Turns cues on or off. While they're on, input (and a held direction's repeats, at
+// `ruin_document_set_time`) queues one for each thing a sound answers; off, nothing is queued and what was
+// is dropped. Past 256 untaken, the oldest go.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_cues(RuinDocument *doc, bool on);
+
+// Takes the oldest cue into `out`: false when none is left. Cues are kept across updates until taken.
+//
+// Safety:
+// `doc` is null or a live document, and `out` null or writable.
+bool ruin_document_take_cue(RuinDocument *doc, RuinCue *out);
+
+// Starts the element's keyframe animations (and its pseudo-elements') again from their first keyframe at the
+// next update, as a shake replays on each hit of a wall. False when `node` isn't an element.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_restart_animations(RuinDocument *doc, RuinNode node);
 
 // input_hints ---------------------------------------------------------------------------------------------------------
 //

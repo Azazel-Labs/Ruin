@@ -26,6 +26,10 @@ fn focus(doc: &mut Document, user: User, name: &str) {
     });
 }
 
+fn blocked(node: NodeId, toward: Key, wall: bool) -> KeyOutcome {
+    KeyOutcome::Blocked { node, toward, wall }
+}
+
 fn key(doc: &mut Document, user: User, key: Key) -> KeyOutcome {
     let mut out = KeyOutcome::Ignored;
     step(doc, |d| out = d.key_down(user, key, false));
@@ -94,7 +98,7 @@ fn explicit_routes_skip_unavailable_targets_and_self_routes_hold_focus() {
     route(&mut doc, "#a {nav-right:#a}");
     focus(&mut doc, U, "a");
     let a = id(&doc, "a");
-    assert_eq!(key(&mut doc, U, Key::Right), KeyOutcome::Pressed);
+    assert_eq!(key(&mut doc, U, Key::Right), blocked(a, Key::Right, true));
     assert_eq!(doc.focused(U), Some(a));
     doc.set_event_log(true);
     let response = doc.input(
@@ -211,7 +215,7 @@ fn routes_respect_application_keys_and_replaced_content() {
     assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Pressed);
     assert_eq!(doc.focused(U), Some(id(&doc, "app")));
     focus(&mut doc, U, "a");
-    assert_eq!(key(&mut doc, U, Key::Down), KeyOutcome::Ignored);
+    assert_eq!(key(&mut doc, U, Key::Down), blocked(id(&doc, "a"), Key::Down, false));
     assert_eq!(doc.focused(U), Some(id(&doc, "a")));
 }
 
@@ -273,7 +277,7 @@ fn a_dpad_menu_moves_up_and_down_past_its_controls() {
     assert_eq!(doc.focused(U), Some(notes));
     // Past the last row, Up and Down stay put without moving the control.
     focus(&mut doc, U, "volume");
-    assert_eq!(key(&mut doc, U, Key::Up), KeyOutcome::Pressed);
+    assert_eq!(key(&mut doc, U, Key::Up), blocked(volume, Key::Up, true));
     assert_eq!(doc.focused(U), Some(volume));
     assert_eq!(doc.range(volume).unwrap().3, 6.0);
     // Outside the menu, a slider takes every arrow, as in a browser.

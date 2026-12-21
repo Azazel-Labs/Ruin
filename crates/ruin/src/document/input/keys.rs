@@ -129,8 +129,8 @@ impl Document {
             {
                 return Response::taken(out);
             }
-            let r = self.nav(user, key, k.down, shift);
-            if r.taken {
+            let r = self.nav(user, key, k.down, shift, k.repeat);
+            if r.taken || r.outcome != crate::document::KeyOutcome::Ignored {
                 return r;
             }
         }

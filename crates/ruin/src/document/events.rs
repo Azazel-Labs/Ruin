@@ -87,6 +87,10 @@ pub enum EventKind {
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
     /// A pointer event on 3D view's scene node `node`: the event's element is the view ([`SceneEvent`]).
     Scene { node: SceneNode, event: SceneEvent },
+    /// An arrow key, the d-pad or the stick found nowhere to go `toward` from the focused element, which now
+    /// matches `:nav-blocked` ([`KeyOutcome::Blocked`]). Logged once for each hit: a held key's or d-pad's
+    /// repeats against the same wall log none.
+    NavBlocked { toward: crate::document::Key },
 }
 
 /// Where a keyframe animation got to: see [`Document::animation_events`]. As CSS's `animationstart`,
@@ -184,6 +188,10 @@ pub(crate) struct EventLog {
     pub events: Vec<Event>,
     /// Which frame's events these are: one more at each update.
     pub frame: u64,
+    /// While a held direction repeats (in [`Document::set_time`], not an input): what it logs is the next
+    /// frame's, kept in `carried` until the update starts it.
+    pub carry: bool,
+    pub carried: Vec<Event>,
     pub transitions: crate::document::transition_events::Reporter,
     pub transition_events: Vec<TransitionEvent>,
     #[cfg(feature = "event-trace")]
@@ -219,6 +227,7 @@ impl Document {
         self.events.on = on;
         if !on {
             self.events.events.clear();
+            self.events.carried.clear();
         }
         self.animating.report(on, &self.media, &self.tree);
     }
@@ -261,6 +270,7 @@ impl Document {
         }
         self.events.frame += 1;
         self.events.events.clear();
+        self.events.events.append(&mut self.events.carried);
         self.animating.events.clear();
         self.events.transition_events.clear();
     }
@@ -281,8 +291,13 @@ impl Document {
             self.scene_input(&event)
         };
         if self.events.on {
-            self.events.events.push(event);
-            self.events.events.extend(scene);
+            let list = if self.events.carry {
+                &mut self.events.carried
+            } else {
+                &mut self.events.events
+            };
+            list.push(event);
+            list.extend(scene);
         }
     }
 

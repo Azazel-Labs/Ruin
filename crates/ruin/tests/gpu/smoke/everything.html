@@ -155,6 +155,9 @@ i { display: block; }
 html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background: #00aa00; }
 #focus button { display: block; margin: 8px; }
 #focus button:focus-visible { outline: 3px solid #00aa00; outline-offset: 2px; }
+#walled { display: flex; align-items: flex-start; gap: 8px; padding: 8px; }
+#walled i { position: absolute; left: 8px; bottom: 8px; width: 40px; height: 30px; background: #f00; }
+#walled:has(#walled-in:nav-blocked(right)) i { background: #00aa00; }
 #scroller { overflow-y: auto; scroll-snap-type: y mandatory; }
 #scroller i { height: 48px; scroll-snap-align: start; }
 #passthrough .over { position: absolute; inset: 0; pointer-events: none; background: #0000ff40; }
@@ -310,6 +313,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="hover" data-color="c #00aa00"></div>
 <label class="t" id="click"><input type="checkbox"><i data-color="c #00aa00"></i></label>
 <div class="t" id="focus"><button id="first">First</button><button id="second" data-color="-3 5 #00aa00">Second</button></div>
+<div class="t" id="walled"><div navscope><button id="walled-in">In</button></div><button id="walled-out">Out</button><i data-color="c #00aa00"></i></div>
 <div class="t" id="scroller">
   <i class="g"></i><i class="u"></i><i class="y"></i><i class="g"></i><i class="u"></i><i class="y"></i>
 </div>

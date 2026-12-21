@@ -142,6 +142,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "navkeys",
         "`app` keeps arrows, Home/End and PageUp/PageDown inside the element for the app: they don't move focus or scroll, and come as key events; native fields and controls handle their own keys first; `dpad` leaves a slider, closed select, radio button or one-line field Left and Right, turns a checkbox off and on with Left and Right, moves the focus on Up and Down, and toggles checks on Enter",
     ),
+    (
+        "navscope",
+        "Arrow keys, the d-pad and the stick never move the focus out of the element, nor scroll what's around it: at its edge they're blocked (`:nav-blocked`). Tab still leaves",
+    ),
     ("title", "Tooltip text"),
     (
         "type",

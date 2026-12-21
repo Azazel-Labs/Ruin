@@ -224,6 +224,10 @@ pub const RUIN_OUTCOME_SCROLLED: u32 = 10;
 /// A drag was dropped on the node, a drop target:
 /// [`ruin_document_dropped_item`](crate::drag::ruin_document_dropped_item) has what it carried.
 pub const RUIN_OUTCOME_DROPPED: u32 = 11;
+/// An arrow found nowhere to go from the node, which keeps the focus and matches `:nav-blocked`. `taken` says
+/// whether a wall stopped it (a `navscope`, a `nav-*` route to itself); when it's false, nothing on the whole
+/// page lies that way, for a host that scrolls the page to scroll it.
+pub const RUIN_OUTCOME_BLOCKED: u32 = 12;
 /// Something newer than this header knows.
 pub const RUIN_OUTCOME_OTHER: u32 = 255;
 
@@ -242,6 +246,7 @@ fn outcome(o: KeyOutcome) -> (u32, Option<NodeId>) {
         KeyOutcome::Paste(n) => (RUIN_OUTCOME_PASTE, Some(n)),
         KeyOutcome::Scrolled(n) => (RUIN_OUTCOME_SCROLLED, Some(n)),
         KeyOutcome::Dropped(n) => (RUIN_OUTCOME_DROPPED, Some(n)),
+        KeyOutcome::Blocked { node, .. } => (RUIN_OUTCOME_BLOCKED, Some(node)),
         _ => (RUIN_OUTCOME_OTHER, None),
     }
 }

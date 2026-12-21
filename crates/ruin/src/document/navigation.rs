@@ -26,6 +26,19 @@ impl Document {
         self.tree.element(node).is_some() && self.attr(node, "disabled").is_none() && self.focus_shown(node)
     }
 
+    /// The nearest `navscope` element at or above `node`: arrows from inside it stay inside.
+    pub(crate) fn nav_scope(&self, node: NodeId) -> Option<NodeId> {
+        let name = self.atoms.get("navscope")?;
+        let mut at = Some(node);
+        while let Some(n) = at {
+            if self.tree.element(n).is_some_and(|e| e.attr(name).is_some()) {
+                return Some(n);
+            }
+            at = self.tree.node(n).parent();
+        }
+        None
+    }
+
     pub(crate) fn navigation_focus(&self, user: User) -> bool {
         self.navigation_focus & (1 << user.index()) != 0
     }

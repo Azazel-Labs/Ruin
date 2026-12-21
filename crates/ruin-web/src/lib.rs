@@ -340,6 +340,7 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
         KeyOutcome::Paste(n) => ("paste", Some(n)),
         KeyOutcome::Scrolled(n) => ("scrolled", Some(n)),
         KeyOutcome::Dropped(n) => ("dropped", Some(n)),
+        KeyOutcome::Blocked { node, .. } => ("blocked", Some(node)),
         _ => ("other", None),
     };
     let string = |s: Option<String>| s.map_or_else(|| "null".to_string(), |s| samples::json_string(&s));
