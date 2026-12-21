@@ -74,15 +74,7 @@ impl Change {
             Change::Same => {}
             Change::Moved => {
                 if let Some(s) = shapes.get_mut(at) {
-                    let d = if odd { 0.01 } else { 0.0 };
-                    match &mut s.geometry {
-                        Geometry::Sphere { center, .. } | Geometry::Block { center, .. } => center[0] += d,
-                        Geometry::Capsule { ends, .. } | Geometry::Segment(ends) => {
-                            ends[0][0] += d;
-                            ends[1][0] += d;
-                        }
-                        _ => {}
-                    }
+                    moved(&mut s.geometry, if odd { 0.01 } else { 0.0 });
                 }
             }
             Change::Recolored => {
@@ -103,6 +95,23 @@ impl Change {
             }
         }
         shapes
+    }
+}
+
+/// `geometry` moved `d` along x, whatever shape it is.
+fn moved(geometry: &mut Geometry, d: f32) {
+    match geometry {
+        Geometry::Sphere { center, .. } | Geometry::Block { center, .. } => center[0] += d,
+        Geometry::Capsule { ends, .. } | Geometry::Segment(ends) | Geometry::Arrow { ends, .. } => {
+            ends[0][0] += d;
+            ends[1][0] += d;
+        }
+        Geometry::Ring(r) | Geometry::Disc(r) => r.center[0] += d,
+        Geometry::Grid { origin, .. } => origin[0] += d,
+        Geometry::Flat { at, .. } => at[0] += d,
+        Geometry::Polyline { points, .. } => {
+            *points = points.iter().map(|p| [p[0] + d, p[1], p[2]]).collect();
+        }
     }
 }
 
