@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 87% of the 432 every major browser ships are supported, 85% of the 460 most of them ship, and 52% of all 774.
+Properties: 88% of the 432 every major browser ships are supported, 87% of the 460 most of them ship, and 53% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**) or most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't), and whether it's planned or
@@ -21,7 +21,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Fonts:** `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variation-settings`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `font-variation-settings` (@font-face), `font-width` (@font-face), `line-gap-override` (@font-face)
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:state()`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
-- **Masking:** `mask-clip`, `mask-composite`, `mask-origin`, `mask-position`, `mask-repeat`, `mask-size`, `clip`, `mask-mode`, `rect()`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
@@ -53,6 +52,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Transitions:** `@starting-style`
 - **Viewport:** `zoom`
 - **Will change:** `will-change`
+- **Masking:** `clip`, `rect()`
 - **Content:** `string()`
 - **Color hdr:** `dynamic-range-limit`
 - **Text decor:** `text-decoration-inset`
@@ -160,25 +160,6 @@ Modules with the most gaps every browser ships come first, then most browsers.
 - `::view-transition-group-children()`: selector
 - `navigation`: descriptor in @view-transition
 - `types`: descriptor in @view-transition
-
-### Masking (16, 6 everywhere, 3 most)
-
-- `mask-clip`: property, **everywhere**
-- `mask-composite`: property, **everywhere**
-- `mask-origin`: property, **everywhere**
-- `mask-position`: property, **everywhere**
-- `mask-repeat`: property, **everywhere**
-- `mask-size`: property, **everywhere**
-- `clip`: property, **most** (in all four, not yet Baseline)
-- `mask-mode`: property, **most** (not Safari)
-- `rect()`: function, **most** (in all four, not yet Baseline)
-- `mask-border`: property
-- `mask-border-outset`: property
-- `mask-border-repeat`: property
-- `mask-border-slice`: property
-- `mask-border-source`: property
-- `mask-border-width`: property
-- `mask-border-mode`: property
 
 ### Pseudo (10, 5 everywhere, 3 most)
 
@@ -500,6 +481,18 @@ Modules with the most gaps every browser ships come first, then most browsers.
 ### Will change (1, 1 everywhere, 0 most)
 
 - `will-change`: property, **everywhere**
+
+### Masking (9, 0 everywhere, 2 most)
+
+- `clip`: property, **most** (in all four, not yet Baseline)
+- `rect()`: function, **most** (in all four, not yet Baseline)
+- `mask-border`: property
+- `mask-border-outset`: property
+- `mask-border-repeat`: property
+- `mask-border-slice`: property
+- `mask-border-source`: property
+- `mask-border-width`: property
+- `mask-border-mode`: property
 
 ### Content (10, 0 everywhere, 1 most)
 

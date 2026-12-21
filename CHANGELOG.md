@@ -59,7 +59,7 @@ More of CSS, across ten areas, each with smoke-test tiles:
   `scale-down` with `contain` or `cover` in either order; `cover scale-down` draws at most at the image's own size.
 
 Each feature's differences from browsers are in design.md's Status and the compatibility report. Properties every
-major browser ships went from 73% supported to 87%.
+major browser ships went from 73% supported to 88%.
 
 Masks:
 
