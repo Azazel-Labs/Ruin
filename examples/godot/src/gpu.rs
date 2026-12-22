@@ -532,6 +532,8 @@ impl Gpu {
                             enter(&mut self.rd, list);
                         }
                         PassItem::Host(_) => self.skipped_hosts += 1,
+                        // Only `RenderCore::draw_items` trims draws; a pass's own items are whole.
+                        PassItem::Trimmed(..) => unreachable!("a pass's items have no trimmed draws"),
                         PassItem::Image(_, _) => panic!(
                             "Godot's adapter has no external image registration; use decoded images or the wgpu/Lumina texture hook"
                         ),
