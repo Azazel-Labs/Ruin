@@ -46,6 +46,14 @@ them by custom states, from Rust and from C.
   with the arrow keys, and an emote wheel that lights the slot you point at and says it when you let go: two
   elements the app defines (`controls_demo.rs`), with their own events and `:state()` styles.
 
+**Checkboxes in their line.**
+
+- Checkboxes and radio buttons are inline by default (`display: inline-flex`), as in browsers: `<label><input
+  type="checkbox"> Sound</label>` puts the box and its text on one line. Before, they were blocks, so the text
+  dropped to the line below.
+- A checkbox's tick or a radio button's dot stays centered when the control is given `display: inline-block` or
+  `display: block`. Before, it was drawn against the left edge.
+
 ## 0.192.0
 
 **Screen readers.** Every page has an accessibility tree, `Document::access_tree(user)`: each element's role

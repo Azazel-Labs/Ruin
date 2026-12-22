@@ -38,7 +38,7 @@ pub(crate) enum Styled {
 
 /// Elements whose children aren't laid out: a `canvas` or a `lottie`, whose children are fallback content, an `img`,
 /// and an `svg`, whose children are its drawing. And an `input`, whose text box is centered in it top to bottom, as in
-/// browsers, whatever its display.
+/// browsers, whatever its display (a checkbox's or radio button's mark as its style centers it).
 #[derive(Clone, Copy)]
 pub(crate) struct Replaced {
     pub(crate) canvas: Option<Atom>,
@@ -49,6 +49,7 @@ pub(crate) struct Replaced {
     pub(crate) width: Option<Atom>,
     pub(crate) height: Option<Atom>,
     pub(crate) viewbox: Option<Atom>,
+    pub(crate) type_attr: Option<Atom>,
     /// The width of a classic scrollbar, which `overflow: scroll` boxes keep room for (see
     /// [`Layouter::set_scrollbar_width`](crate::layout::Layouter::set_scrollbar_width)).
     pub(crate) scrollbar: f32,
@@ -65,6 +66,7 @@ impl Replaced {
             width: atoms.get("width"),
             height: atoms.get("height"),
             viewbox: atoms.get("viewbox"),
+            type_attr: atoms.get("type"),
             scrollbar,
         }
     }
@@ -93,6 +95,16 @@ impl Replaced {
     /// Whether `node` is an `input`.
     pub(crate) fn is_input(&self, tree: &Tree, node: NodeId) -> bool {
         self.input.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.input)
+    }
+
+    /// Whether `node` is a checkbox or a radio button: an `input` whose mark (`ruin-check`) is centered in it.
+    pub(crate) fn is_toggle(&self, tree: &Tree, node: NodeId) -> bool {
+        self.is_input(tree, node)
+            && tree.element(node).is_some_and(|e| {
+                self.type_attr
+                    .and_then(|a| e.attr(a))
+                    .is_some_and(|t| t.value.eq_ignore_ascii_case("checkbox") || t.value.eq_ignore_ascii_case("radio"))
+            })
     }
 
     /// Whether `node`'s box is styled apart from others with the same computed style (see [`Builder::like`]).
@@ -134,9 +146,13 @@ impl Replaced {
             && matches!(t.display, crate::flow::Display::Block | crate::flow::Display::FlowRoot)
         {
             t.display = crate::flow::Display::Flex;
-            t.flex_direction = crate::flow::FlexDirection::Column;
-            t.justify_content = crate::flow::AlignContent::CENTER;
-            t.align_items = crate::flow::AlignItems::STRETCH;
+            // A checkbox's or radio button's mark stays where its style puts it, centered unless restyled; a text
+            // field's text box fills its width, centered top to bottom.
+            if !self.is_toggle(tree, node) {
+                t.flex_direction = crate::flow::FlexDirection::Column;
+                t.justify_content = crate::flow::AlignContent::CENTER;
+                t.align_items = crate::flow::AlignItems::STRETCH;
+            }
         }
         let Some(e) = tree.element(node).filter(|_| self.sized_by_attributes(tree, node)) else {
             return t;

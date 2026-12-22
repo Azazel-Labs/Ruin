@@ -118,7 +118,7 @@ textarea ruin-caret, textarea ruin-selection { bottom: auto; height: 1.2em }
 ruin-default { display: none }
 input:placeholder-shown ruin-text { color: #757575 }
 input[type="checkbox"], input[type="radio"] {
-  display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px;
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px;
   margin: 3px 3px 3px 4px; padding: 0; cursor: default; overflow: visible;
 }
 input[type="radio"] { border-radius: 50% }

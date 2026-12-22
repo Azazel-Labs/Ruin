@@ -297,3 +297,45 @@ fn copies_of_inputs_hold_one_set_of_boxes() {
     let copy = doc.tree().children(p).last().unwrap();
     assert_eq!(doc.checked(copy), Some(true));
 }
+
+/// A checkbox or radio button sits in its line, as in browsers, beside its label's text; and its mark sits where its
+/// style puts it (centered) whatever the control's display.
+#[test]
+fn checkboxes_sit_in_their_line_with_their_mark_centered() {
+    let mut doc = Document::from_html(
+        "toggles.html",
+        r#"<html><head><style>
+            body { margin: 0 } .ib { display: inline-block } .b { display: block }
+        </style></head><body>
+            <div id="w"><label><input id="a" type="radio" checked> A</label></div>
+            <p><input id="b" class="ib" type="radio" checked><input id="c" type="radio" class="b" checked></p>
+            <p><input id="k" type="checkbox" checked><input id="ki" class="ib" type="checkbox" checked>
+                <input id="kb" class="b" type="checkbox" checked></p>
+        </body></html>"#,
+    );
+    step(&mut doc, |_| ());
+    // The label's text is on the radio button's line, not on one below it.
+    let (w, a) = (
+        doc.element_rect(id(&doc, "w")).unwrap(),
+        doc.element_rect(id(&doc, "a")).unwrap(),
+    );
+    assert!(w.h < 25.0, "the label takes one line: {w:?}, its radio button {a:?}");
+    // Where a control's mark sits in it, from the control's middle.
+    let offset = |doc: &Document, name: &str| {
+        let n = id(doc, name);
+        let mark = doc.tree().children(n).next().unwrap();
+        let ((x, y), (mx, my)) = (center(doc, n), center(doc, mark));
+        (mx - x, my - y)
+    };
+    let near = |(x, y): (f32, f32), (ex, ey): (f32, f32)| (x - ex).abs() < 0.5 && (y - ey).abs() < 0.5;
+    for name in ["a", "b", "c"] {
+        let o = offset(&doc, name);
+        assert!(near(o, (0.0, 0.0)), "{name}: radio dot off center by {o:?}");
+    }
+    let k = offset(&doc, "k");
+    assert!(k.0.abs() < 0.5, "checkbox tick off center by {k:?}");
+    for name in ["ki", "kb"] {
+        let o = offset(&doc, name);
+        assert!(near(o, k), "{name}: tick at {o:?}, as a plain checkbox's at {k:?}");
+    }
+}
