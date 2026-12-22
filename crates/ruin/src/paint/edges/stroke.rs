@@ -22,6 +22,7 @@ pub(super) fn layout(path: &Path, s: &vector::Stroke, unit: f32) -> Option<Layou
             stroke: [0.0; 2],
             points: Vec::new(),
             pieces: Vec::new(),
+            contours: Vec::new(),
         });
     }
     let mode = stroke_mode(s.cap, s.join);
@@ -113,6 +114,7 @@ pub(super) fn layout(path: &Path, s: &vector::Stroke, unit: f32) -> Option<Layou
         stroke: [hw, limit],
         points,
         pieces,
+        contours: Vec::new(),
     })
 }
 

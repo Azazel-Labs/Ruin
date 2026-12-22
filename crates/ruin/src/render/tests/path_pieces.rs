@@ -200,3 +200,47 @@ fn a_path_with_too_many_runs_is_drawn_in_bands_of_rows_from_its_first_reached_ti
     }
     assert!(left_out > 0);
 }
+
+/// A fill of trees scattered along two diagonals, as a zone's woods are: the tiles between them list none of their
+/// edges, so its pieces hold each tile it reaches once and leave out the gaps, shading far less than bands of rows
+/// from each row's first reached tile to its last.
+#[test]
+fn a_scattered_fills_pieces_leave_out_the_gaps_between_its_shapes() {
+    let mut d = String::new();
+    for i in 0..12u8 {
+        let k = 40.0 + 70.0 * f32::from(i);
+        for (cx, cy) in [(k, k), (900.0 - k, k)] {
+            d += &format!("M{} {cy}a22 22 0 1 0 44 0a22 22 0 1 0 -44 0Z", cx - 22.0);
+        }
+    }
+    let prog = program(&d, vector::IDENTITY, FillRule::NonZero);
+    let g = prog.tiles().expect("tiles");
+    let pieces = path::pieces(&g, prog.bounds, true).expect("pieces");
+    let mut bands = 0;
+    for row in 0..g.rows {
+        let tiles = &g.covers[row * g.cols..(row + 1) * g.cols];
+        let reached = |c: &TileCover| *c != TileCover::Outside;
+        if let (Some(a), Some(b)) = (tiles.iter().position(reached), tiles.iter().rposition(reached)) {
+            bands += b + 1 - a;
+        }
+        for col in 0..g.cols {
+            let c = [(g.xs[col] + g.xs[col + 1]) / 2.0, (g.ys[row] + g.ys[row + 1]) / 2.0];
+            let found = pieces
+                .iter()
+                .filter(|p| c[0] >= p.rect[0] && c[0] < p.rect[2] && c[1] >= p.rect[1] && c[1] < p.rect[3])
+                .count();
+            // A tile past the path's bounds (the grid's last row or column can reach past them) is in no piece.
+            let [bx0, by0, bx1, by1] = prog.bounds;
+            let kept = c[0] >= bx0 && c[0] < bx1 && c[1] >= by0 && c[1] < by1;
+            let want = usize::from(kept && tiles[col] != TileCover::Outside);
+            assert_eq!(found, want, "tile ({col}, {row})");
+        }
+    }
+    let area = |r: &[f32; 4]| (r[2] - r[0]) * (r[3] - r[1]);
+    let tile = area(&[g.xs[0], g.ys[0], g.xs[1], g.ys[1]]);
+    let shaded = pieces.iter().map(|p| area(&p.rect)).sum::<f32>() / tile;
+    assert!(
+        shaded * 2.0 < bands as f32,
+        "{shaded} tiles shaded, {bands} in bands of rows"
+    );
+}

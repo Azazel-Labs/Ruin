@@ -11,9 +11,11 @@
 //! A program is made for a path once, at a scale (a device pixel's size in the path's units, [`unit_of`]): its
 //! tiles are a few device pixels square there, each listing the edges near it, so a pixel reads only those. Edges
 //! to one side of a tile that cross all of its rows add to its winding number once, ahead; those that cross some
-//! are listed as winding only. A pixel counts along a ray toward whichever side of its tile lists fewer. A tile
-//! that would list more than [`MAX_TILE_ENTRIES`], at the finest tiles allowed, makes no program: the path is drawn
-//! from a mask instead.
+//! are listed as winding only. A pixel counts along a ray toward whichever side of its tile lists fewer. A closed
+//! contour wholly to one side of a tile winds none of its pixels, so its edges are left out there: the gaps between
+//! a fill's scattered shapes list nothing and cover nothing, as do the tiles around them. A tile that would list
+//! more than [`MAX_TILE_ENTRIES`], at the finest tiles allowed, makes no program: the path is drawn from a mask
+//! instead.
 
 pub mod curve;
 mod stroke;
@@ -629,12 +631,14 @@ pub(crate) struct Piece {
     pub(crate) dir: i32,
 }
 
-/// What a program is made from: its mode, stroke numbers, points and pieces.
+/// What a program is made from: its mode, stroke numbers, points and pieces, and a fill's closed contours, each
+/// the run of its pieces that are its edges (every piece in one, in order; a stroke has none).
 pub(crate) struct Layout {
     pub(crate) mode: u32,
     pub(crate) stroke: [f32; 2],
     pub(crate) points: Vec<Point>,
     pub(crate) pieces: Vec<Piece>,
+    pub(crate) contours: Vec<std::ops::Range<usize>>,
 }
 
 /// `path` drawn with `style` through `t` (from its coordinates to the command's) made into a program for pixels
@@ -713,12 +717,14 @@ pub fn program(path: &Path, t: &Transform, style: &PathStyle, unit: f32) -> Opti
 fn fill_layout(path: &Path, rule: FillRule, unit: f32) -> Layout {
     let mut points = Vec::new();
     let mut pieces = Vec::new();
+    let mut closed = Vec::new();
     for c in contours(path, CUBIC_TOLERANCE_PX * unit, true) {
         // A subpath along one line, as a path of lines meant only to be stroked gives its fill, covers nothing:
         // its edges would have every tile they cross shaded for none.
         if c.quads.is_empty() || flat(&c.points, FLAT_PX * unit) {
             continue;
         }
+        let first = pieces.len();
         let mut at = HEADER + points.len();
         points.push(c.points[0]);
         let mut i = 1;
@@ -749,6 +755,7 @@ fn fill_layout(path: &Path, rule: FillRule, unit: f32) -> Layout {
                 at += 2;
             }
         }
+        closed.push(first..pieces.len());
     }
     let mode = match rule {
         FillRule::NonZero => MODE_NONZERO,
@@ -759,6 +766,7 @@ fn fill_layout(path: &Path, rule: FillRule, unit: f32) -> Layout {
         stroke: [0.0; 2],
         points,
         pieces,
+        contours: closed,
     }
 }
 
@@ -944,7 +952,10 @@ impl Lists {
 
 /// Calls `put` with each entry a tile of `layout`'s lists, in the pieces' order: list 0 for the edges near it, 1
 /// and 2 for a fill's edges it's left and right of, which only change its winding number. Into `steps`, when it
-/// has a row's worth for each, the runs of tiles an edge across a row is to one side of.
+/// has a row's worth for each, the runs of tiles an edge across a row is to one side of. A tile past every tile a
+/// closed contour's edges are near, on either side, takes none of them: along a ray from a pixel there, away from
+/// the contour or through all of it, they cross as often one way as the other (its winding number around a point
+/// outside it), so they'd add nothing however they're counted.
 #[allow(clippy::too_many_arguments)]
 fn walk(
     layout: &Layout,
@@ -964,38 +975,61 @@ fn walk(
         let b = ((((hi - start) / side).floor() + 1.0).max(0.0) as usize).min(count);
         a..b
     };
-    for p in &layout.pieces {
-        let r = p.reach;
-        // Tiles whose pixels it may be near.
-        let cs = span(r[0] - margin, r[2] + margin, grid[0], cols);
-        let rs = span(r[1] - margin, r[3] + margin, grid[1], rows);
-        for j in rs.clone() {
-            for i in cs.clone() {
-                put(0, j * cols + i, p.entry);
-            }
-        }
-        if !fill || p.dir == 0 {
-            continue;
-        }
-        // Rows whose pixels it may cross the level of, and the tiles there it's to one side of: toward +x those
-        // left of the ones it's near, toward -x those right of them. Every other tile is one of those: a tile
-        // whose side is just a margin from it is to one side, not left out.
-        for j in span(r[1] - eps, r[3] + eps, grid[1], rows) {
-            let (y0, y1) = (tile_y(j), tile_y(j + 1));
-            let spans = r[1] <= y0 - eps && r[3] > y1 + eps;
-            for (side_of, a, b) in [(0, 0, cs.start), (1, cs.end, cols)] {
-                if a >= b {
-                    continue;
+    let all = 0..layout.pieces.len();
+    let groups = if fill {
+        &layout.contours[..]
+    } else {
+        std::slice::from_ref(&all)
+    };
+    debug_assert!(
+        !fill || groups.iter().map(|g| g.len()).sum::<usize>() == layout.pieces.len(),
+        "a fill's contours hold every piece"
+    );
+    for group in groups {
+        let pieces = &layout.pieces[group.clone()];
+        let near = |p: &Piece| span(p.reach[0] - margin, p.reach[2] + margin, grid[0], cols);
+        // The columns a contour's edges are near: the tiles past them on either side take none of its edges.
+        let (lo, hi) = match fill {
+            true => pieces.iter().fold((cols, 0), |(lo, hi), p| {
+                let cs = near(p);
+                (lo.min(cs.start), hi.max(cs.end))
+            }),
+            false => (0, cols),
+        };
+        for p in pieces {
+            let r = p.reach;
+            // Tiles whose pixels it may be near.
+            let cs = near(p);
+            let rs = span(r[1] - margin, r[3] + margin, grid[1], rows);
+            for j in rs.clone() {
+                for i in cs.clone() {
+                    put(0, j * cols + i, p.entry);
                 }
-                if !spans {
-                    for k in j * cols + a..j * cols + b {
-                        put(1 + side_of, k, p.entry + ENTRY_WINDING);
+            }
+            if !fill || p.dir == 0 {
+                continue;
+            }
+            // Rows whose pixels it may cross the level of, and the tiles there it's to one side of: toward +x those
+            // left of the ones it's near, toward -x those right of them, as far as its contour's reach. Every other
+            // tile up to there is one of those: a tile whose side is just a margin from it is to one side, not left
+            // out.
+            for j in span(r[1] - eps, r[3] + eps, grid[1], rows) {
+                let (y0, y1) = (tile_y(j), tile_y(j + 1));
+                let spans = r[1] <= y0 - eps && r[3] > y1 + eps;
+                for (side_of, a, b) in [(0, lo, cs.start), (1, cs.end, hi)] {
+                    if a >= b {
+                        continue;
                     }
-                } else if !steps.is_empty() {
-                    // Across the whole row: the winding number ahead of each of them, counted in a run.
-                    let d = if side_of == 0 { p.dir } else { -p.dir };
-                    steps[j * (cols + 1) + a][side_of] += d;
-                    steps[j * (cols + 1) + b][side_of] -= d;
+                    if !spans {
+                        for k in j * cols + a..j * cols + b {
+                            put(1 + side_of, k, p.entry + ENTRY_WINDING);
+                        }
+                    } else if !steps.is_empty() {
+                        // Across the whole row: the winding number ahead of each of them, counted in a run.
+                        let d = if side_of == 0 { p.dir } else { -p.dir };
+                        steps[j * (cols + 1) + a][side_of] += d;
+                        steps[j * (cols + 1) + b][side_of] -= d;
+                    }
                 }
             }
         }

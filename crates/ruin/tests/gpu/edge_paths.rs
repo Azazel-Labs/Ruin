@@ -108,6 +108,62 @@ fn edge_paths_draw_what_the_cpu_draws() {
     }
 }
 
+/// Trees scattered along two diagonals as one fill, as a map's woods are, zoomed: each tree's edges are left out of
+/// the tiles wholly to its side, so the gaps between them are outside and left out of its pieces, and it shades
+/// little more than the same trees as paths of their own. Turned, and by the even-odd rule with a field around a
+/// lake and an island, it draws what the CPU draws.
+#[test]
+fn a_fills_scattered_shapes_shade_only_around_themselves() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut trees = Vec::new();
+    for i in 0..6u8 {
+        let (k, y) = (20.0 + 36.0 * f32::from(i), 12.0 + 28.0 * f32::from(i));
+        for cx in [k, 240.0 - k] {
+            trees.push(format!("M{} {y}a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z", cx - 11.0));
+        }
+    }
+    let svg = |transform: &str, paths: &str| {
+        format!(
+            r##"<html><body style="margin: 0; background: #234"><svg width="240" height="180" style="transform: {transform}; transform-origin: 0 0">{paths}</svg></body></html>"##
+        )
+    };
+    let one = format!(r##"<path d="{}" fill="#264"/>"##, trees.concat());
+    let apart: String = trees
+        .iter()
+        .map(|d| format!(r##"<path d="{d}" fill="#264"/>"##))
+        .collect();
+    let mut shaded = Vec::new();
+    for (name, paths) in [("edge-paths-woods", &one), ("edge-paths-trees", &apart)] {
+        let (n, glyphs) = draw(name, &svg("scale(1.5)", paths), &mut gpu, &[1.0, 2.0]);
+        assert!(
+            n >= 12 && glyphs == 0,
+            "{name}: from their edges, in pieces: {n}, {glyphs}"
+        );
+        shaded.push(gpu.renderer.core().frame_stats().kinds[PATH].fragments);
+    }
+    // Rows of tiles from each tree to the next along would shade some three times what the trees apart do.
+    assert!(
+        shaded[0] * 4 <= shaded[1] * 5,
+        "the woods shade about what its trees apart do: {shaded:?}"
+    );
+    draw(
+        "edge-paths-woods-turned",
+        &svg("scale(1.6) rotate(17deg) skewX(-6deg)", &one),
+        &mut gpu,
+        &[1.0, 2.0],
+    );
+    let field = format!(
+        r##"<path d="{}M20 120H220V178H20ZM40 130V170H200V130ZM90 140H150V160H90Z" fill="#264" fill-rule="evenodd"/>"##,
+        trees.concat()
+    );
+    draw(
+        "edge-paths-woods-evenodd",
+        &svg("scale(1.5)", &field),
+        &mut gpu,
+        &[1.0, 2.0],
+    );
+}
+
 /// A path whose edges crowd a tile past its budget, even at the finest tiles, is drawn from a mask, as the CPU
 /// draws it, though it's zoomed; the paths beside it are still covered from their edges.
 #[test]

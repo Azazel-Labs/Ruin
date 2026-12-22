@@ -395,3 +395,69 @@ fn an_edge_a_margin_past_a_tile_still_winds_it() {
     check("square 32", "M4 4 H36 V36 H4 Z", fill.clone(), id, 48, 0.002, 0.02);
     check("square 8", "M4 4 H12 V12 H4 Z", fill, id, 16, 0.002, 0.02);
 }
+
+/// Shapes scattered over a fill, as a zone's woods and fields are, and one inside another's hole, as an island in a
+/// lake: each contour's edges are left out of the tiles wholly to its side, and they still cover as supersampling
+/// does, by either rule.
+#[test]
+fn scattered_fills_cover_as_supersampling_does() {
+    let mut d = String::new();
+    let trees = [
+        (6.0, 7.0, 4.0),
+        (31.0, 6.0, 3.5),
+        (57.0, 8.0, 5.0),
+        (15.0, 22.0, 4.5),
+        (50.0, 24.0, 3.0),
+    ];
+    for (cx, cy, r) in trees {
+        let w = 2.0 * r;
+        d += &format!("M{} {cy}a{r} {r} 0 1 0 {w} 0a{r} {r} 0 1 0 -{w} 0Z", cx - r);
+    }
+    // A lake in a field, an island in the lake, and a pond wound the other way over the field's top edge.
+    d += "M2 34 H62 V62 H2 Z M10 40 V56 H54 V40 Z M20 44 H30 V52 H20 Z M58 36 V30 H52 V36 Z";
+    // As in the overlap above, the most error is where the pond's sides cross the field's top.
+    let (fill, odd) = (PathStyle::Fill(FillRule::NonZero), PathStyle::Fill(FillRule::EvenOdd));
+    let id = vector::IDENTITY;
+    check("scattered nonzero", &d, fill.clone(), id, 64, 0.005, 0.3);
+    check("scattered even-odd", &d, odd, id, 64, 0.005, 0.3);
+    let zoom = [3.0, 0.0, 0.0, 2.5, -20.0, -11.0];
+    check("scattered zoomed", &d, fill, zoom, 128, 0.005, 0.3);
+}
+
+/// Trees along two diagonals of a fill: in the rows of tiles where a tree starts or ends, the tiles between it
+/// and the next one along list none of their edges (each tree winds nothing past it), so every tile a few
+/// pixels clear of every tree is outside.
+#[test]
+fn the_gaps_between_a_fills_shapes_are_outside() {
+    let mut d = String::new();
+    let mut trees = Vec::new();
+    for i in 0..12u8 {
+        let k = 40.0 + 70.0 * f32::from(i);
+        for (cx, cy) in [(k, k), (900.0 - k, k)] {
+            d += &format!("M{} {cy}a22 22 0 1 0 44 0a22 22 0 1 0 -44 0Z", cx - 22.0);
+            trees.push([cx - 22.0, cy - 22.0, cx + 22.0, cy + 22.0]);
+        }
+    }
+    let (path, _) = parse_path_data(&d);
+    for rule in [FillRule::NonZero, FillRule::EvenOdd] {
+        let style = PathStyle::Fill(rule);
+        let prog = program(&path, &vector::IDENTITY, &style, 1.0).expect("a program");
+        let g = prog.tiles().expect("tiles");
+        let mut clear = 0;
+        for row in 0..g.rows {
+            for col in 0..g.cols {
+                let t = [g.xs[col], g.ys[row], g.xs[col + 1], g.ys[row + 1]];
+                // Clear of a tree's box by more than the margin and how far its curves' pieces reach past it.
+                let m = 4.0 * MARGIN_PX;
+                let far = |b: &[f32; 4]| t[2] < b[0] - m || t[0] > b[2] + m || t[3] < b[1] - m || t[1] > b[3] + m;
+                let cover = g.covers[row * g.cols + col];
+                if trees.iter().all(far) {
+                    assert_eq!(cover, TileCover::Outside, "{rule:?}: tile ({col}, {row}) {t:?}");
+                    clear += 1;
+                }
+            }
+        }
+        let tiles = g.cols * g.rows;
+        assert!(clear * 2 > tiles, "{rule:?}: {clear} of {tiles} tiles clear");
+    }
+}

@@ -25,6 +25,11 @@ const PAGE: &str = r##"<html><head><style>
 <div id="map" style="transform: translate(0px, 0px) scale(1)"><svg width="400" height="300" viewBox="0 0 400 300">
     <defs><clipPath id="zone"><path d="M40 40 C 120 10, 200 80, 160 160 L 60 180 Z"/></clipPath></defs>
     <path d="M10 20 C 90 0, 180 40, 220 30 S 330 60, 380 40 L 370 260 C 300 290, 200 250, 120 280 Z" fill="#3a6"/>
+    <path d="M40 60 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0 Z M120 52 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 Z
+        M230 70 a11 11 0 1 0 22 0 a11 11 0 1 0 -22 0 Z M300 58 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 Z
+        M80 210 a10 10 0 1 0 20 0 a10 10 0 1 0 -20 0 Z M330 220 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 Z
+        M150 190 H230 V250 H150 Z M165 205 V235 H215 V205 Z M180 213 H200 V227 H180 Z" fill="#264"
+        fill-rule="evenodd"/>
     <path d="M30 150 C 120 120, 220 190, 360 140" fill="none" stroke="#222" stroke-width="2"
         stroke-dasharray="6 4"/>
     <g clip-path="url(#zone)"><rect x="0" y="0" width="400" height="300" fill="#c33"/></g>
