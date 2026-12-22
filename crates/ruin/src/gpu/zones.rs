@@ -1,14 +1,15 @@
-//! A timed frame's spans as GPU zones in Tracy, beside the CPU's (feature `tracy`): each by the name its debug group
-//! has, inside one for the frame. A zone is begun and ended as its work is recorded, and given its times when they're
-//! read back. Without the feature, [`Zones`] and [`FrameZones`] hold nothing and do nothing.
+//! A timed frame's spans as GPU zones in Tracy, beside the CPU's (feature `tracy-lan`, which `tracy` turns on): each
+//! by the name its debug group has, inside one for the frame. A zone is begun and ended as its work is recorded, and
+//! given its times when they're read back. Without the feature, [`Zones`] and [`FrameZones`] hold nothing and do
+//! nothing.
 
-#[cfg(feature = "tracy")]
+#[cfg(feature = "tracy-lan")]
 pub(crate) use on::{FrameZones, Zones};
 
-#[cfg(not(feature = "tracy"))]
+#[cfg(not(feature = "tracy-lan"))]
 pub(crate) use off::{FrameZones, Zones};
 
-#[cfg(not(feature = "tracy"))]
+#[cfg(not(feature = "tracy-lan"))]
 mod off {
     use crate::gpu::GpuPass;
 
@@ -38,7 +39,7 @@ mod off {
     }
 }
 
-#[cfg(feature = "tracy")]
+#[cfg(feature = "tracy-lan")]
 mod on {
     use std::cell::{Cell, RefCell};
     use std::time::Instant;

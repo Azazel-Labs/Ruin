@@ -100,7 +100,7 @@ impl Gpu {
         renderer.set_atlas_budget(options.atlas_budget);
         renderer.set_image_atlas_budget(options.image_atlas_budget);
         // A build for Tracy times the GPU for its timeline.
-        let traced = cfg!(feature = "tracy");
+        let traced = cfg!(feature = "tracy-lan");
         renderer.set_gpu_timing(&queue, options.show_fps || options.gpu_passes || traced);
         Ok(Gpu {
             window,

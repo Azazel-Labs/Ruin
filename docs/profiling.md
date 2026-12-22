@@ -37,6 +37,10 @@ It compiles Tracy's client, which is C++, so it needs a C++ compiler, and it's f
 listens for a viewer from its start and keeps what it records in memory until one connects: leave the feature out
 of what you ship. The viewer has to be the client's version.
 
+It listens on its own machine alone (127.0.0.1). To profile a program on another device, such as a handheld or a
+phone, turn on `ruin/tracy-lan` in place of `ruin/tracy`, and give the viewer the device's address. That listens on
+every network the device is on, so on Windows the firewall asks about each new build. `tracy` wins where both are on.
+
 - **Your own zones.** Ruin's CPU markers come from the [`profiling`](https://docs.rs/profiling) crate. Add it to
   your app and `profiling::scope!("ai")` is on the same timeline. wgpu's markers come from it too, so its work
   shows under Ruin's.

@@ -66,8 +66,12 @@ reflector = ["widgets", "event-trace", "inspect"]
 inspector = ["reflector"]
 # Tracy, the profiler, shows Ruin's work: its stages on the CPU, its passes on the GPU (where they're timed: see
 # `ruin::gpu::Renderer::set_gpu_timing`) and the window's frames. Compiles Tracy's client (C++), so leave it out of
-# what ships. Other profilers need no feature here: turn theirs on in the `profiling` crate.
-tracy = ["dep:tracy-client", "profiling/profile-with-tracy"]
+# what ships. The program listens for a viewer on this machine alone (127.0.0.1). Other profilers need no feature
+# here: turn theirs on in the `profiling` crate.
+tracy = ["tracy-lan", "tracy-client?/only-localhost"]
+# `tracy` for a program on another device than its viewer: it listens on every network the device is on, and Windows
+# asks to let each new build through the firewall. With `tracy` on too, it stays on this machine.
+tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
 # The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
 # layout, serve the playground. Add `inspector` for the window's inspector.
 cli = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets", "web"]

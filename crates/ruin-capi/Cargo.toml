@@ -23,6 +23,8 @@ browser = ["ruin/browser"]
 # Ruin's stages in Tracy, on the engine's timeline (docs/profiling.md). Compiles Tracy's client into the library: an
 # engine with a Tracy client of its own would have two.
 tracy = ["ruin/tracy"]
+# The same for an engine on another device than Tracy's viewer: it listens on the network, not on its machine alone.
+tracy-lan = ["ruin/tracy-lan"]
 
 [dependencies]
 # Threads on, as a Rust user of Ruin gets them: big batches of work split across rayon's pool.
