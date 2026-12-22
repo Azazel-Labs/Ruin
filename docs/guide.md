@@ -173,6 +173,8 @@ Every frame's GPU work is in named blocks for GPU debuggers such as RenderDoc, P
 frame N (WxH)`), its uploads, each target and render pass (by kind: layer, mask, filter, blur, canvas, backdrop
 copy, with its size and place), each layer composited, image, effect, backdrop and canvas, and every texture,
 buffer and pipeline has a label. `Renderer::set_debug_name` names a renderer's frames, as the inspector's do.
+In Tracy, the same blocks are GPU zones beside Ruin's CPU stages: `cargo xtask tracy examples/map.html` opens both,
+and [profiling.md](profiling.md) says how to do it in an app.
 On DX12 the blocks are always there; on Vulkan, start with `WGPU_DEBUG=1` so wgpu turns on debug labels. The **Gameplay in JavaScript**
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.

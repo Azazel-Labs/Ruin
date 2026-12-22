@@ -20,6 +20,9 @@ inspector = ["ruin/reflector"]
 # Experimental: the browser (ruin_browser_*), which shows web pages written for browsers. Its functions may change
 # in any release; ruin.h declares them when RUIN_FEATURE_BROWSER is defined.
 browser = ["ruin/browser"]
+# Ruin's stages in Tracy, on the engine's timeline (docs/profiling.md). Compiles Tracy's client into the library: an
+# engine with a Tracy client of its own would have two.
+tracy = ["ruin/tracy"]
 
 [dependencies]
 # Threads on, as a Rust user of Ruin gets them: big batches of work split across rayon's pool.

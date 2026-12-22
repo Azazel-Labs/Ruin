@@ -153,6 +153,7 @@ impl Piped {
             .name("ruin render".into())
             .spawn(move || {
                 let _close = close;
+                profiling::register_thread!("ruin render");
                 if let Err(error) = render_thread(gfx, &render_frames, &back) {
                     _ = failures.send_event(HostEvent::Failed(error));
                 }
@@ -167,6 +168,7 @@ impl Piped {
             .name("ruin page".into())
             .spawn(move || {
                 let _close = close;
+                profiling::register_thread!("ruin page");
                 let mut page = Page::new(path, options, doc);
                 page.watched = watched;
                 page.make = make;

@@ -452,6 +452,7 @@ impl Page {
 
     /// Reads the page again if any of its files changed.
     fn poll_files(&mut self) {
+        profiling::scope!("ruin check files");
         #[cfg(feature = "script")]
         self.poll_scripts();
         if self.watched.is_empty() {
@@ -534,6 +535,7 @@ impl Page {
 
     /// Brings the frame up to date for the window's size and the clock, and says what changed.
     fn update(&mut self, app: &mut Option<FrameFn>) -> Damage {
+        profiling::scope!("ruin page");
         self.tell_file_drag(false);
         // Changes made through the document (hover, active) are found by its update on each scheduled frame;
         // with nothing changed it returns at once.

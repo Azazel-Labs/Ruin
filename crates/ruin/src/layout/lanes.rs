@@ -74,6 +74,7 @@ impl Built {
         threads: usize,
         planned: bool,
     ) -> bool {
+        profiling::scope!("ruin lay out texts");
         let count = changed.len();
         let texts_in = &mut lane.texts[..count];
         let (fonts, workers) = engine.workers(threads);

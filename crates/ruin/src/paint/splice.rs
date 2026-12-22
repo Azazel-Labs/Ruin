@@ -150,6 +150,7 @@ pub fn splice(
     viewport: (f32, f32),
     media: &Media,
 ) -> bool {
+    profiling::scope!("ruin splice paint");
     let (_, propagated) = canvas_background(tree, atoms, styles);
     let (boxes, texts_now) = (old.boxes.len(), old.texts.len());
     // A window inside another's child would have to come and go with it: that's built again.
@@ -242,6 +243,7 @@ pub fn slide(
     viewport: (f32, f32),
     media: &Media,
 ) -> bool {
+    profiling::scope!("ruin slide paint");
     let (_, propagated) = canvas_background(tree, atoms, styles);
     let (boxes, texts) = (layout.boxes.len(), layout.texts.len());
     // Not scrolled into another chunk: [`scroll`](crate::paint::scroll) said why.

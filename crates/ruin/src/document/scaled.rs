@@ -49,6 +49,7 @@ impl ScaledList {
         scale: f32,
         size: (f32, f32),
     ) -> ListChange<'a> {
+        profiling::scope!("ruin scale list");
         let same = self
             .list
             .as_ref()

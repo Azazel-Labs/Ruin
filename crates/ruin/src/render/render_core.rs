@@ -467,6 +467,7 @@ impl RenderCore {
     /// `stable`: whether the paths' masks it makes for the first time are likely to stay (a page's), rather than be
     /// let go of soon (an animation's next frame, for a patch that couldn't be made).
     pub(crate) fn build(&mut self, list: &DisplayList, engine: &mut dyn GlyphSource, stable: bool) {
+        profiling::scope!("ruin build draws");
         self.atlas.stable_paths = stable;
         // Every buffer is written whole: what was waiting is superseded.
         self.writes.clear();

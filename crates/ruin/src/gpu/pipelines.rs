@@ -45,6 +45,7 @@ const MANY_COMPILES: usize = 8;
 impl Pipelines {
     /// Compiles the pipelines that draw into `format` targets on `device`.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+        profiling::scope!("ruin create pipelines");
         if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
             eprintln!(
                 "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \

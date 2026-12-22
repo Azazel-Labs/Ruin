@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU8, Ordering, fence};
 use crate::paint::NodeId;
 
 use crate::gpu::Renderer;
+use crate::gpu::zones::{FrameZones, Zones};
 
 /// The read-back buffers a renderer keeps: a frame is timed while one is free, so a GPU this many frames behind
 /// leaves frames untimed rather than stalling them.
@@ -36,6 +37,7 @@ struct Slot {
     passes: Vec<GpuPass>,
     names: Vec<String>,
     frame: u64,
+    zones: FrameZones,
 }
 
 /// What a span of GPU work a frame times is: see [`GpuFrameTime`]. Each is a debug group of the same name in a
@@ -111,6 +113,8 @@ pub(crate) struct GpuTimer {
     inside_encoders: bool,
     /// The newest frame read back.
     last: Option<GpuFrameTime>,
+    /// The spans as a profiler's zones (feature `tracy`).
+    zones: Zones,
 }
 
 impl GpuTimer {
@@ -130,6 +134,7 @@ impl GpuTimer {
                 .features()
                 .contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS),
             last: None,
+            zones: Zones::new(device, queue),
         }
     }
 
@@ -159,6 +164,7 @@ impl GpuTimer {
                     passes: Vec::new(),
                     names: Vec::new(),
                     frame: 0,
+                    zones: FrameZones::default(),
                 });
                 Some(self.slots.len() - 1)
             }
@@ -174,6 +180,7 @@ impl GpuTimer {
         let n = passes.0.len() as u32;
         passes.0.push(what);
         passes.1.push(name.to_owned());
+        self.zones.begin(what, name);
         (n < self.capacity).then_some(n)
     }
 
@@ -203,6 +210,7 @@ impl GpuTimer {
     pub(crate) fn end_span(&self, encoder: &mut wgpu::CommandEncoder, span: Option<u32>) {
         if let Some(n) = span {
             encoder.write_timestamp(&self.queries, 2 * n + 1);
+            self.zones.end();
         }
     }
 
@@ -211,6 +219,7 @@ impl GpuTimer {
     pub(crate) fn end_frame(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder) {
         self.open = false;
         let Some(i) = self.current.take() else { return };
+        let zones = self.zones.finish();
         let passes = self.passes.borrow();
         let n = passes.0.len() as u32;
         if n == 0 {
@@ -218,6 +227,7 @@ impl GpuTimer {
         }
         if n > self.capacity {
             drop(passes);
+            self.zones.upload(zones, &[]);
             if self.capacity < MAX_PASSES {
                 self.capacity = n.next_power_of_two().min(MAX_PASSES);
                 (self.queries, self.resolve) = queries(device, self.capacity);
@@ -232,6 +242,7 @@ impl GpuTimer {
         slot.passes.clone_from(&passes.0);
         slot.names.clone_from(&passes.1);
         slot.frame = self.frames;
+        slot.zones = zones;
         self.frames += 1;
         let state = slot.state.clone();
         encoder.map_buffer_on_submit(&slot.buffer, wgpu::MapMode::Read, ..bytes, move |r| {
@@ -241,15 +252,21 @@ impl GpuTimer {
 
     /// Reads the buffers whose frames are done, and frees them.
     pub(crate) fn collect(&mut self) {
-        for slot in &mut self.slots {
+        // Oldest first: a profiler takes times in order.
+        let mut order: [usize; SLOTS] = std::array::from_fn(|i| i);
+        order.sort_unstable_by_key(|&i| self.slots.get(i).map_or(u64::MAX, |s| s.frame));
+        for i in order {
+            let Some(slot) = self.slots.get_mut(i) else { continue };
             match slot.state.load(Ordering::Acquire) {
                 MAPPED => {
                     let bytes = slot.passes.len() as u64 * PAIR;
-                    if let Ok(view) = slot.buffer.slice(..bytes).get_mapped_range()
-                        && self.last.as_ref().is_none_or(|l| l.frame < slot.frame)
-                    {
+                    let pairs = match slot.buffer.slice(..bytes).get_mapped_range() {
+                        Ok(view) => stamps(&view),
+                        Err(_) => Vec::new(),
+                    };
+                    self.zones.upload(std::mem::take(&mut slot.zones), &pairs);
+                    if !pairs.is_empty() && self.last.as_ref().is_none_or(|l| l.frame < slot.frame) {
                         let ms = |ticks: u64| ticks as f64 * self.period / 1e6;
-                        let pairs = stamps(&view);
                         let in_frame = pairs
                             .iter()
                             .zip(&slot.passes)
@@ -267,11 +284,15 @@ impl GpuTimer {
                     slot.buffer.unmap();
                     slot.state.store(IDLE, Ordering::Release);
                 }
-                FAILED => slot.state.store(IDLE, Ordering::Release),
+                FAILED => {
+                    self.zones.upload(std::mem::take(&mut slot.zones), &[]);
+                    slot.state.store(IDLE, Ordering::Release);
+                }
                 // The encoder it was recorded into was dropped unsubmitted, and the mapping with it.
                 WAITING if Arc::strong_count(&slot.state) == 1 => {
                     fence(Ordering::Acquire);
                     if slot.state.load(Ordering::Acquire) == WAITING {
+                        self.zones.upload(std::mem::take(&mut slot.zones), &[]);
                         slot.state.store(IDLE, Ordering::Release);
                     }
                 }
@@ -347,6 +368,9 @@ impl Renderer {
     /// waiting: see [`Renderer::gpu_time`]. Off, nothing is timed and no query is written. Without the feature,
     /// frames are drawn as before and there's no time; a host can time from submitting to
     /// [`wgpu::Queue::on_submitted_work_done`] instead, which takes in the work queued before it.
+    ///
+    /// Built with feature `tracy`, a frame's spans are GPU zones in Tracy too, named as they are here, so turn this
+    /// on to see them. Turning it on then waits for the GPU a few times, to line its clock up with the CPU's.
     pub fn set_gpu_timing(&mut self, queue: &wgpu::Queue, on: bool) -> bool {
         let on = on && self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
         match (on, &self.timer) {

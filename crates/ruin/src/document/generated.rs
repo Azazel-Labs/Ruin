@@ -38,6 +38,7 @@ pub(crate) fn sync(
     structural: bool,
     media: &Media,
 ) {
+    profiling::scope!("ruin generated content");
     if styles.generated.is_empty() && !tree.has_generated() && context.owners().is_empty() {
         context.clear();
         return;

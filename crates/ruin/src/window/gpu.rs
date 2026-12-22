@@ -100,7 +100,9 @@ impl Gpu {
         renderer.set_retained(true);
         renderer.set_atlas_budget(options.atlas_budget);
         renderer.set_image_atlas_budget(options.image_atlas_budget);
-        renderer.set_gpu_timing(&queue, options.show_fps || options.gpu_passes);
+        // A build for Tracy times the GPU for its timeline.
+        let traced = cfg!(feature = "tracy");
+        renderer.set_gpu_timing(&queue, options.show_fps || options.gpu_passes || traced);
         Ok(Gpu {
             window,
             instance,
@@ -127,7 +129,11 @@ impl Gpu {
             self.surface.configure(&self.device, &self.config);
         }
         self.renderer.set_view(view.0, view.1);
-        let texture = match self.surface.get_current_texture() {
+        let acquired = {
+            profiling::scope!("ruin wait for surface");
+            self.surface.get_current_texture()
+        };
+        let texture = match acquired {
             wgpu::CurrentSurfaceTexture::Success(t) => t,
             wgpu::CurrentSurfaceTexture::Suboptimal(t) => {
                 self.suboptimal = true;
@@ -165,8 +171,12 @@ impl Gpu {
         }
         #[cfg(feature = "inspector")]
         self.render_inspector(view.0, &mut encoder, &target);
-        self.queue.submit([encoder.finish()]);
+        {
+            profiling::scope!("ruin submit");
+            self.queue.submit([encoder.finish()]);
+        }
         self.window.pre_present_notify();
+        profiling::scope!("ruin present surface");
         self.queue.present(texture);
         true
     }

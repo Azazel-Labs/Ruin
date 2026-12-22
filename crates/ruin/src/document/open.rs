@@ -11,6 +11,7 @@ impl Document {
 
     /// Parses a page. `name` is what diagnostics call it.
     pub fn from_html(name: &str, html: &str) -> Document {
+        profiling::scope!("ruin read page");
         let mut sources = Sources::default();
         let mut atoms = Atoms::default();
         let ua_source = sources.add("<user-agent>", USER_AGENT_CSS);

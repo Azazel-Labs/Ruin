@@ -1271,6 +1271,7 @@ dependencies = [
  "glyphux-gpu",
  "image-webp",
  "png",
+ "profiling",
  "rayon",
  "ruin-macros",
  "smallvec",

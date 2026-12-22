@@ -129,6 +129,7 @@ impl PageAccess {
                 return None;
             }
         }
+        profiling::scope!("ruin access tree");
         self.acted = false;
         let tree = doc.access_tree(User::FIRST);
         let update = match &self.sent {

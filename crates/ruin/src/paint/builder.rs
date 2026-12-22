@@ -102,6 +102,7 @@ pub fn build_indexed(
     viewport: (f32, f32),
     media: &Media,
 ) -> (DisplayList, PaintIndex) {
+    profiling::scope!("ruin paint");
     let mut list = DisplayList {
         size: (0.0, 0.0),
         canvas: Color::TRANSPARENT,
@@ -132,6 +133,7 @@ pub fn rebuild(
     viewport: (f32, f32),
     media: &Media,
 ) {
+    profiling::scope!("ruin repaint all");
     let (canvas, propagated) = canvas_background(tree, atoms, styles);
     let lottie = std::mem::take(&mut index.lottie);
     index.builds += 1;

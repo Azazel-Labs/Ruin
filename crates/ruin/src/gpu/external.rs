@@ -62,6 +62,7 @@ impl Renderer {
     }
 
     pub(crate) fn sync_external(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        profiling::scope!("ruin host images");
         let images: std::collections::BTreeMap<_, _> = self
             .core
             .passes()

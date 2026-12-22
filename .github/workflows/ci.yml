@@ -62,7 +62,7 @@ jobs:
         run: |
           cargo check -p ruin --no-default-features --locked
           for feature in threads wgpu window window-software system-clipboard screen im bind components browser web \
-            widgets event-trace inspect reflector inspector script access cli; do
+            widgets event-trace inspect reflector inspector script access tracy cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
           done

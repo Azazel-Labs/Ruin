@@ -332,6 +332,7 @@ impl Uploads {
     }
 
     pub(crate) fn record(&mut self, encoder: &mut wgpu::CommandEncoder, buffers: &[GpuBuffer; 9]) {
+        profiling::scope!("ruin encode uploads");
         if self.copies.is_empty() && self.texels.is_empty() {
             return;
         }

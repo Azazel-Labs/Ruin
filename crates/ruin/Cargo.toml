@@ -64,12 +64,18 @@ inspect = []
 reflector = ["widgets", "event-trace", "inspect"]
 # The window host's Ctrl+Shift+W overlay, compiled out when this feature is omitted.
 inspector = ["reflector"]
+# Tracy, the profiler, shows Ruin's work: its stages on the CPU, its passes on the GPU (where they're timed: see
+# `ruin::gpu::Renderer::set_gpu_timing`) and the window's frames. Compiles Tracy's client (C++), so leave it out of
+# what ships. Other profilers need no feature here: turn theirs on in the `profiling` crate.
+tracy = ["dep:tracy-client", "profiling/profile-with-tracy"]
 # The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
 # layout, serve the playground. Add `inspector` for the window's inspector.
 cli = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets", "web"]
 
 [dependencies]
 ruin-macros = { workspace = true, optional = true }
+profiling.workspace = true
+tracy-client = { workspace = true, optional = true }
 smallvec.workspace = true
 rayon = { workspace = true, optional = true }
 glyphux-gpu.workspace = true

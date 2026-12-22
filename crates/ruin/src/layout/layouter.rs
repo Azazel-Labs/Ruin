@@ -235,6 +235,7 @@ pub fn layout(
     engine: &mut TextEngine,
     viewport: Viewport,
 ) -> LayoutResult {
+    profiling::scope!("ruin layout");
     Layouter::default().layout(tree, atoms, styles, engine, viewport, None)
 }
 
@@ -339,6 +340,7 @@ impl Layouter {
         moved: &mut Vec<NodeId>,
         texts: &mut Vec<usize>,
     ) -> Option<LayoutResult> {
+        profiling::scope!("ruin update layout");
         let spliced = std::mem::take(&mut self.spliced);
         // Texts laid out again where they are don't place the boxes anchored to theirs (see docs/anchor.md).
         let anchored = self.built.as_ref().is_some_and(|b| b.boxes.has_anchors());
@@ -392,6 +394,7 @@ impl Layouter {
         splice: Splice<'_>,
         last: &mut LayoutResult,
     ) -> bool {
+        profiling::scope!("ruin splice layout");
         self.spliced = true;
         let ok = self.settle(Some(last))
             && last.pass == self.pass

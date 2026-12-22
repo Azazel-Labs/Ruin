@@ -76,6 +76,7 @@ impl RenderCore {
         engine: &mut dyn GlyphSource,
         roomy: bool,
     ) -> Result<u64, RenderFallback> {
+        profiling::scope!("ruin splice draws");
         // The commands after what it cuts or adds move: the filters' logs name them where they were.
         self.filter_logs.clear();
         let (cut, added) = (edit.cut(), edit.added());
@@ -529,6 +530,7 @@ impl RenderCore {
         ranges: &[Range<usize>],
         engine: &mut dyn GlyphSource,
     ) -> Result<(), RenderFallback> {
+        profiling::scope!("ruin patch draws");
         // The commands to visit, in one pass over those that changed: a mask clip that changed is rewritten in
         // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
         let mut visit = std::mem::take(&mut self.patch_visit);

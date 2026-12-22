@@ -7,6 +7,7 @@ members = [
     "crates/ruin-capi",
     "crates/ruin-capi/gen",
     "conform",
+    "xtask",
 ]
 
 [workspace.package]
@@ -23,6 +24,11 @@ repository = "https://github.com/Azazel-Labs/Ruin"
 ruin-macros = { path = "crates/ruin-macros", version = "0.192.0" }
 # Without its default features, so the web build leaves threads out.
 ruin = { path = "crates/ruin", version = "0.192.0", default-features = false }
+# The CPU markers in Ruin's stages, for the profiler an app picks; nothing without one. wgpu uses it too.
+profiling = { version = "1.0.18", default-features = false }
+# The GPU's zones in Tracy (feature `tracy`), at the version profiling uses. `cargo xtask tracy` fetches its viewer:
+# change xtask's version with this one.
+tracy-client = "0.18.5"
 smallvec = { version = "1.13", default-features = false }
 rayon = "1.11"
 glyphux-gpu = { version = "0.14.1", default-features = false, features = ["shaping"] }

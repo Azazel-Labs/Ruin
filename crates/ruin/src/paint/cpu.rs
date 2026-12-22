@@ -106,6 +106,7 @@ pub fn render_with(
     engine: &mut dyn GlyphSource,
     host: &mut dyn FnMut(&HostSlot) -> Option<Image>,
 ) -> Image {
+    profiling::scope!("ruin draw on CPU");
     let (w, h) = list_size(list);
     let mut r = Raster {
         time: list.time,
@@ -303,6 +304,7 @@ impl Renderer {
         engine: &mut dyn GlyphSource,
         changed: Option<&[Range<usize>]>,
     ) -> &Image {
+        profiling::scope!("ruin draw on CPU");
         let ((w, h), origin) = match self.view {
             Some(view) => ((view.size.0.max(1) as usize, view.size.1.max(1) as usize), view.origin),
             None => (list_size(list), (0.0, 0.0)),

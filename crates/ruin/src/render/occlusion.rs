@@ -322,6 +322,7 @@ impl RenderCore {
 
     /// Works out what's hidden again, as the records and passes are now.
     pub(crate) fn occlude(&mut self) {
+        profiling::scope!("ruin occlusion");
         for h in &mut self.hidden {
             h.clear();
         }

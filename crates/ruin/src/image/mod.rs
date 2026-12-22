@@ -317,6 +317,7 @@ impl Image {
     /// image) or KTX2 (its first image, uncompressed or in BC blocks, not supercompressed), by its first bytes;
     /// TGA, which has none to tell it by, when nothing else matches.
     pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
+        profiling::scope!("ruin decode image");
         match bytes {
             [0x89, b'P', b'N', b'G', ..] => decode_png(bytes),
             [b'q', b'o', b'i', b'f', ..] => qoi::decode(bytes),

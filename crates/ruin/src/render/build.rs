@@ -222,6 +222,7 @@ impl Build {
         changing: &[bool],
         spare: Spare,
     ) -> Build {
+        profiling::scope!("ruin build records");
         let page = [0, 0, list.size.0.ceil() as i32, list.size.1.ceil() as i32];
         let Spare {
             layer_budget,

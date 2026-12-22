@@ -128,6 +128,7 @@ impl RenderCore {
         if !forced && seconds == self.effects_time {
             return;
         }
+        profiling::scope!("ruin effects");
         self.effects_time = seconds;
         let had = self.fx.len();
         self.fx.clear();

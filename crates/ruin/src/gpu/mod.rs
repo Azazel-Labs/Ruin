@@ -36,6 +36,7 @@ mod retained;
 mod solids;
 mod timing;
 mod uploads;
+mod zones;
 
 use crate::paint::{DisplayList, NodeId, Splice};
 use crate::render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
@@ -208,6 +209,7 @@ impl Renderer {
     /// This compiles the paint shader, which takes seconds on some drivers: make further renderers on the same
     /// device and format with [`Renderer::sibling`], which shares the compile.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Renderer {
+        profiling::scope!("ruin create renderer");
         assert!(
             !format.is_srgb(),
             "Ruin blends in sRGB: use a non-sRGB target format or view"
@@ -417,6 +419,7 @@ impl Renderer {
     /// Brings the GPU objects up to the core: buffers and the atlas big enough, its writes staged, and (after a
     /// full build, `passes` true) a texture for each pass.
     fn sync(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, passes: bool) {
+        profiling::scope!("ruin stage uploads");
         #[cfg(target_arch = "wasm32")]
         if self.uploads.web.queue.is_none() {
             self.uploads.web.queue = Some(queue.clone());
@@ -514,6 +517,7 @@ impl Renderer {
 
     /// Gives each layer target a texture from the pool, and each pass the one it draws into.
     fn pass_textures(&mut self, device: &wgpu::Device) {
+        profiling::scope!("ruin layer textures");
         // Only here, before any is given out, are textures let go of: the indices given out stay put.
         for t in &mut self.pool {
             t.idle = if t.in_use { 0 } else { t.idle + 1 };
@@ -793,6 +797,7 @@ impl Renderer {
 
     /// Records a frame into `encoder`, in a debug group of its own (see [`marks`]).
     fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, host: Option<&mut HostFn<'_>>) {
+        profiling::scope!("ruin encode frame");
         self.frames += 1;
         let mut names = std::mem::take(&mut self.names);
         let size = target.texture().size();

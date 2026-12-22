@@ -108,6 +108,7 @@ impl Document {
             let Some(mut slot) = self.scenes.remove(&node) else {
                 continue;
             };
+            profiling::scope!("ruin record 3D scene");
             let mut next = View3d::new(camera);
             let lookup = |name: &str| vars.iter().find(|(n, _)| &**n == name).and_then(|(_, c)| *c);
             next.add_with(Some(self.letters3d(node)), |d| slot.scene.record(d, &lookup));

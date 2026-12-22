@@ -98,6 +98,7 @@ impl Restyle<'_> {
         changes: &mut Vec<StyleChange>,
         update: Option<(&mut edit::Splices, &mut Vec<NodeId>, bool)>,
     ) {
+        profiling::scope!("ruin restyle custom properties");
         if roots.is_empty() {
             return;
         }

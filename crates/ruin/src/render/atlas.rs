@@ -453,6 +453,7 @@ impl Packer {
     /// pages are free and there's a block for the rectangle that wanted one. Unless `at_limit`, only
     /// [`Class::Churn`] pages go. Marks those that went in `gone`, and returns how many did.
     pub(crate) fn evict(&mut self, at_limit: bool) -> usize {
+        profiling::scope!("ruin evict atlas");
         let build = self.build;
         // What letting a page go costs: 0 for a free one, more the more recently it was stamped, and `None` for one
         // that can't go.
@@ -597,6 +598,7 @@ impl ImageAtlas {
 
     /// Empties it at twice the size (or its limit, if that's less), when that's bigger. Returns whether it did.
     pub(crate) fn grow(&mut self) -> bool {
+        profiling::scope!("ruin grow atlas");
         let size = (self.size() * 2).min(self.limit);
         if size <= self.size() {
             return false;
@@ -750,6 +752,7 @@ impl Atlas {
 
     /// Empties it at twice the size (or its limit, if that's less), when that's bigger. Returns whether it did.
     pub(crate) fn grow(&mut self) -> bool {
+        profiling::scope!("ruin grow atlas");
         let size = (self.size() * 2).min(self.limit);
         if size <= self.size() {
             return false;
@@ -946,6 +949,7 @@ impl Atlas {
         let slot = match self.slots.get(&key) {
             Some(slot) => *slot,
             None => {
+                profiling::scope!("ruin rasterize glyph");
                 let mask: GlyphMask = blur_mask(
                     if stroke > 0.0 {
                         crate::paint::cpu::glyph_stroke_mask(engine, font, glyph, size, skew, stroke, sub)
@@ -987,6 +991,7 @@ impl Atlas {
         let slot = match self.paths.get(&key) {
             Some(&slot) => slot,
             None => {
+                profiling::scope!("ruin rasterize path");
                 let mut scratch = std::mem::take(&mut self.mask);
                 let mask = path_mask_with(path, t, style, sub, &mut scratch);
                 let trim = trimmed(mask);
@@ -1019,6 +1024,7 @@ impl Atlas {
             let k = self.shrunk.get(&key).copied().unwrap_or(1);
             return Ok(slot.map(|s| (s, k)));
         }
+        profiling::scope!("ruin rasterize clip");
         let mut scratch = std::mem::take(&mut self.mask);
         let mask = clip_mask_with(clip, sub, &mut scratch);
         let side = self.limit.saturating_sub(1).max(1) as usize;
@@ -1050,6 +1056,7 @@ impl Atlas {
             .fields
             .entry((font, glyph, skew.to_bits(), stroke_em.to_bits()))
             .or_insert_with(|| {
+                profiling::scope!("ruin glyph distance field");
                 let f = if stroke_em > 0.0 {
                     crate::paint::cpu::glyph_stroke_field(engine, font, glyph, skew, stroke_em)
                 } else {

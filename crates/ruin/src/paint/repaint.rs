@@ -29,6 +29,7 @@ pub fn patch(
     viewport: (f32, f32),
     media: &Media,
 ) -> Option<Vec<Range<usize>>> {
+    profiling::scope!("ruin patch paint");
     let (canvas, propagated) = canvas_background(tree, atoms, styles);
     // A splice is this patch's, if it makes one.
     (index.edit_ok, index.edit_whole) = (false, false);
@@ -197,6 +198,7 @@ pub fn scroll(
     media: &Media,
     nodes: &[NodeId],
 ) -> Option<Vec<Range<usize>>> {
+    profiling::scope!("ruin scroll paint");
     let result = scroll_in_place(list, index, layout, styles, media, nodes);
     index.fallback = result.as_ref().err().copied();
     result.ok()

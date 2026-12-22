@@ -5,6 +5,7 @@ use super::*;
 impl Document {
     /// Computes styles, lays out and paints, from scratch.
     pub fn frame(&mut self, viewport: Viewport) -> Frame {
+        profiling::scope!("ruin frame");
         self.sync_selects();
         self.sync_areas();
         self.sync_scenes();
@@ -18,6 +19,7 @@ impl Document {
     /// It also starts the next frame's [`Document::events`], and lists where animations got to in
     /// [`Document::animation_events`].
     pub fn update(&mut self, viewport: Viewport) -> Damage {
+        profiling::scope!("ruin update");
         let total = Total::start(self.timing.on || self.history.on);
         if self.timing.on {
             self.timing.last = UpdateTimings::default();
@@ -67,6 +69,7 @@ impl Document {
     }
 
     pub(crate) fn update_pass(&mut self, viewport: Viewport) -> Damage {
+        profiling::scope!("ruin update pass");
         #[cfg(feature = "inspect")]
         {
             self.motion_captures.restyled = false;
@@ -252,6 +255,7 @@ impl Document {
             {
                 self.motion_captures.restyled = true;
             }
+            profiling::scope!("ruin restyle", &format!("{} roots", roots.len()));
             crate::style::restyle_into(
                 CascadeInput {
                     tree: &self.tree,
@@ -894,6 +898,7 @@ impl Document {
     ///
     /// Before the first [`Document::update`].
     pub fn record_delta(&mut self, damage: &Damage, scale: f32, delta: &mut FrameDelta) {
+        profiling::scope!("ruin record delta");
         let frame = &self.current.as_ref().expect("a frame: record after an update").0;
         let changed = match damage {
             Damage::None => Some(&[][..]),
@@ -990,6 +995,7 @@ impl Document {
     /// Computes styles, lays out and paints, from scratch.
     /// Runs the whole pipeline. `live` keeps its layout tree for updates; otherwise it's built aside.
     pub(crate) fn run(&mut self, viewport: Viewport, live: bool, watch: &mut Stopwatch) -> (Frame, PaintIndex) {
+        profiling::scope!("ruin full update");
         if live {
             self.restructured = false;
             self.splices.clear();
@@ -1021,19 +1027,21 @@ impl Document {
         let (mut styles, mut layout, mut diagnostics) = loop {
             passes += 1;
             let mut diagnostics = Vec::new();
-            let styles = crate::style::compute_sampled(
-                CascadeInput {
-                    tree: &self.tree,
-                    atoms: &mut self.atoms,
-                    sheets,
-                    index,
-                    source: self.page,
-                    viewport: (viewport.width, viewport.height),
-                },
-                samples.clone(),
-                &mut diagnostics,
-            );
-            let mut styles = styles;
+            let mut styles = {
+                profiling::scope!("ruin style");
+                crate::style::compute_sampled(
+                    CascadeInput {
+                        tree: &self.tree,
+                        atoms: &mut self.atoms,
+                        sheets,
+                        index,
+                        source: self.page,
+                        viewport: (viewport.width, viewport.height),
+                    },
+                    samples.clone(),
+                    &mut diagnostics,
+                )
+            };
             let owners: Vec<NodeId> = self.tree.generated_owners().collect();
             let mut quotes = generated::ContextState::default();
             generated::sync(

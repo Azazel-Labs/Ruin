@@ -682,6 +682,7 @@ impl Built {
         (flow, positioned, lifted): (&mut Vec<Item>, &mut Vec<(u32, Item)>, &mut Vec<Lift>),
         last: &mut [TextLayout],
     ) -> LayoutResult {
+        profiling::scope!("ruin compute boxes");
         self.lay_out_boxes(engine);
         out.boxes.clear();
         // Nearly a box laid out per box, so a first readout doesn't grow the list over and over.

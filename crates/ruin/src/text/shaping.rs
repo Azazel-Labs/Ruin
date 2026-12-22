@@ -441,6 +441,7 @@ impl TextEngine {
         params: &ParagraphParams,
         out: &mut Paragraph,
     ) -> bool {
+        profiling::scope!("ruin shape text");
         let rtl = self.lay_out_into(text, runs, params, out);
         self.trim_paragraph(out, params.metrics.trim);
         rtl

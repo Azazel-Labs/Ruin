@@ -208,6 +208,7 @@ impl Mirror {
     /// If `delta` doesn't follow the last one applied (one was skipped, or the first isn't a whole list): the
     /// copy would be wrong.
     pub fn apply(&mut self, delta: &FrameDelta) {
+        profiling::scope!("ruin apply delta");
         let list = &mut self.list;
         if delta.full {
             list.cmds.clone_from(&delta.cmds);

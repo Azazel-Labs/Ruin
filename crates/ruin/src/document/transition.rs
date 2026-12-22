@@ -104,6 +104,7 @@ pub(crate) fn transition(
     restyled: bool,
     repaint: &mut Vec<NodeId>,
 ) -> bool {
+    profiling::scope!("ruin transitions");
     let TransitionCtx {
         tree,
         styles,

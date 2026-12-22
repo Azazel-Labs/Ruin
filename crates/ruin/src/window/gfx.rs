@@ -111,6 +111,7 @@ impl Gfx {
     }
 
     pub(crate) fn prepare(&mut self, change: ListChange<'_>, glyphs: &mut dyn GlyphSource) -> Result<(), String> {
+        profiling::scope!("ruin prepare draws");
         match &mut self.backend {
             #[cfg(feature = "window")]
             Backend::Gpu(g) => {
@@ -164,6 +165,7 @@ impl Gfx {
         glyphs: &mut dyn GlyphSource,
         view: View,
     ) -> Result<bool, String> {
+        profiling::scope!("ruin present");
         let shown = match &mut self.backend {
             #[cfg(feature = "window")]
             Backend::Gpu(gpu) => {
@@ -175,6 +177,9 @@ impl Gfx {
                 true
             }
         };
+        if shown {
+            profiling::finish_frame!();
+        }
         if shown && let Some(fps) = &mut self.fps {
             let gpu = match &mut self.backend {
                 #[cfg(feature = "window")]

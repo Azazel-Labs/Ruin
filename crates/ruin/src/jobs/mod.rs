@@ -180,6 +180,7 @@ pub fn split<T: Send, W: Send>(
         .map(|(i, (run, w))| Mutex::new((w, i * size, run)))
         .collect();
     jobs.run(slots.len(), &|i| {
+        profiling::scope!("ruin job");
         let mut slot = slots[i].lock().unwrap_or_else(PoisonError::into_inner);
         let (w, start, run) = &mut *slot;
         task(w, *start, run);

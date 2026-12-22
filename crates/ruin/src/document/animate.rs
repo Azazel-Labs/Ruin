@@ -147,6 +147,7 @@ impl Animating {
         scrolled: Option<&[NodeId]>,
         repaint: &mut Vec<NodeId>,
     ) -> bool {
+        profiling::scope!("ruin scroll animations");
         let before = repaint.len();
         let mut resync = Vec::new();
         for t in &mut self.timelines {
@@ -263,6 +264,7 @@ impl Animating {
         nodes: impl Iterator<Item = NodeId>,
         repaint: &mut Vec<NodeId>,
     ) -> bool {
+        profiling::scope!("ruin start animations");
         let time = media.time;
         #[cfg(feature = "event-trace")]
         self.trace_sample(time);
@@ -312,6 +314,7 @@ impl Animating {
     /// Works out again the transform animations whose keyframes are of their element's size (percentages), for
     /// the boxes laid out since, pushing to `repaint` each element whose drawing that changes.
     pub fn resize(&mut self, media: &mut Media, cx: &Ctx<'_>, repaint: &mut Vec<NodeId>) {
+        profiling::scope!("ruin resize animations");
         let mut stale = Vec::new();
         for t in &media.tracks {
             if let Some(size) = t.animation.as_ref().and_then(|a| a.size)
