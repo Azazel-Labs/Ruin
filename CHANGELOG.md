@@ -11,6 +11,20 @@
   with the aimed emote named in the middle, on two pages of original icons. Hold A, aim with either stick and
   let go; or tap A, aim and let the stick go back. The bumpers turn the pages, and the mouse, touch and the keys
   work it too. The knobs turn by the right stick.
+- **Touch scrolling carries on after the finger lifts.** A box that scrolls one way dropped a fling on its first
+  frame when the finger had drifted the other way at all, as fingers do; an axis with nowhere to go now stops
+  alone. A swipe goes to the box that scrolls the way it moves, keeps to one axis unless it's slanted, and carries
+  on about as far as a phone's. A second quick flick adds to the first, and a drag past a list's end flings the
+  page.
+- **Snapping lists settle as a phone's do.** A touch holds a list gliding to a snap position, which goes on to the
+  nearest when it's let go. A thrown list settles from the speed it had; a flick goes on to the next item, and a
+  slow drag to the nearest. The library sample's shelf swipes and settles on a game.
+- **`scroll-behavior: smooth`.** Keys, a scrollbar's page, the focus, `scroll_to` and `scroll_by` glide.
+  `Document::scroll_to` before the first update opens a list there.
+- The playground's pane keeps the parts of a pixel its browser won't scroll by, and in the web playground what a
+  click or a wheel starts on a page at rest runs from then, not from its last frame.
+- A conic gradient's stop takes a math function of percentages, such as `calc(var(--turn) * 75%)`. It was refused,
+  so the Custom controls sample's knobs drew no arc.
 - **The web playground comes back after a GPU crash.** When the browser's GPU process ends, Ruin starts afresh in
   new canvases and draws again. Before, it restarted but its canvas stayed blank until the page was reloaded.
 
