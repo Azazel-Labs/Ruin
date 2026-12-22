@@ -1182,7 +1182,8 @@ namespace Ruin
         public uint dropped;
 
         /// <summary>
-        /// For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; zero otherwise.
+        /// For `RUIN_EVENT_KEY`, a `RUIN_NAV_*` operation; for `RUIN_EVENT_NAV_BLOCKED`, the way it was blocked;
+        /// zero otherwise.
         /// </summary>
         public uint key;
 
@@ -1198,7 +1199,8 @@ namespace Ruin
         public uint keyboard;
 
         /// <summary>
-        /// For `RUIN_EVENT_TEXT`, UTF-8 bytes owned by the document, not NUL-terminated.
+        /// For `RUIN_EVENT_TEXT`, and for `RUIN_EVENT_CUSTOM`'s detail, UTF-8 bytes owned by the document, not
+        /// NUL-terminated.
         /// Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
         /// </summary>
         public byte* text;
@@ -1222,6 +1224,13 @@ namespace Ruin
         /// </summary>
         public ulong scene_node;
         public uint scene_event;
+
+        /// <summary>
+        /// For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
+        /// NUL-terminated.
+        /// </summary>
+        public byte* name;
+        public nuint name_len;
     }
 
     /// <summary>
@@ -1293,8 +1302,47 @@ namespace Ruin
 
     public static partial class RuinSizes
     {
-        public const int RuinEvent = 88;
+        public const int RuinEvent = 104;
         public const int RuinAnimationEvent = 40;
+    }
+
+    // cues --------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One cue, from `ruin_document_take_cue`.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinCue
+    {
+        /// <summary>
+        /// The element it's about: where the focus went or stayed, what was confirmed, changed, opened or closed.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// Whose input it was, from 1.
+        /// </summary>
+        public uint user;
+
+        /// <summary>
+        /// What happened: `RUIN_CUE_*`.
+        /// </summary>
+        public uint kind;
+
+        /// <summary>
+        /// For `RUIN_CUE_BLOCKED`, the way, a `RUIN_NAV_*` operation; zero otherwise.
+        /// </summary>
+        public uint toward;
+
+        /// <summary>
+        /// Zero.
+        /// </summary>
+        public uint reserved;
+    }
+
+    public static partial class RuinSizes
+    {
+        public const int RuinCue = 24;
     }
 
     // input_hints -------------------------------------------------------------------------------------------------
@@ -2328,7 +2376,7 @@ namespace Ruin
         /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
         /// contract changes incompatibly. Compare it with `ruin_abi_version`.
         /// </summary>
-        public const uint RUIN_ABI_VERSION = 19;
+        public const uint RUIN_ABI_VERSION = 20;
 
         // ffi -----------------------------------------------------------------------------------------------------
         //
@@ -3260,6 +3308,13 @@ namespace Ruin
         /// `ruin_document_dropped_item` has what it carried.
         /// </summary>
         public const uint RUIN_OUTCOME_DROPPED = 11;
+
+        /// <summary>
+        /// An arrow found nowhere to go from the node, which keeps the focus and matches `:nav-blocked`. `taken` says
+        /// whether a wall stopped it (a `navscope`, a `nav-*` route to itself); when it's false, nothing on the whole
+        /// page lies that way, for a host that scrolls the page to scroll it.
+        /// </summary>
+        public const uint RUIN_OUTCOME_BLOCKED = 12;
 
         /// <summary>
         /// Something newer than this header knows.
@@ -4927,6 +4982,18 @@ namespace Ruin
         public const uint RUIN_EVENT_SCENE = 17;
 
         /// <summary>
+        /// An arrow, the d-pad or the stick found nowhere to go from the focused element, which now matches
+        /// `:nav-blocked`: `key` is the way, `RUIN_NAV_UP` and the rest. Once for each hit, not for a held key's repeats.
+        /// </summary>
+        public const uint RUIN_EVENT_NAV_BLOCKED = 18;
+
+        /// <summary>
+        /// An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):
+        /// `name` says which, and `text` carries its detail.
+        /// </summary>
+        public const uint RUIN_EVENT_CUSTOM = 19;
+
+        /// <summary>
         /// For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
         /// </summary>
         public const uint RUIN_SCENE_PRESS = 0;
@@ -5245,6 +5312,78 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_document_animation_event(RuinDocument* doc, nuint index, RuinAnimationEvent* @out);
+
+        // cues ----------------------------------------------------------------------------------------------------
+        //
+        // UI cues, for the host's sounds: what a user's input did, once each, kept until taken. See `ruin::Cue`.
+
+        /// <summary>
+        /// The focus moved by a key or the gamepad.
+        /// </summary>
+        public const uint RUIN_CUE_MOVE = 0;
+
+        /// <summary>
+        /// An arrow, the d-pad or the stick found nowhere to go: `toward` is the way, `crate::events::RUIN_NAV_UP`
+        /// and the rest. One for each hit, not for a held direction's repeats.
+        /// </summary>
+        public const uint RUIN_CUE_BLOCKED = 1;
+
+        /// <summary>
+        /// A button or link was activated, or Enter submitted a text field.
+        /// </summary>
+        public const uint RUIN_CUE_CONFIRM = 2;
+
+        /// <summary>
+        /// A control's value changed: a checkbox, a radio button, a slider, a select's choice.
+        /// </summary>
+        public const uint RUIN_CUE_CHANGE = 3;
+
+        /// <summary>
+        /// A select's list of options opened.
+        /// </summary>
+        public const uint RUIN_CUE_OPEN = 4;
+
+        /// <summary>
+        /// A select's list of options closed.
+        /// </summary>
+        public const uint RUIN_CUE_CLOSE = 5;
+
+        /// <summary>
+        /// A cue newer than this header knows.
+        /// </summary>
+        public const uint RUIN_CUE_OTHER = 255;
+
+        /// <summary>
+        /// Turns cues on or off. While they're on, input (and a held direction's repeats, at
+        /// `ruin_document_set_time`) queues one for each thing a sound answers; off, nothing is queued and what was
+        /// is dropped. Past 256 untaken, the oldest go.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_cues(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool on);
+
+        /// <summary>
+        /// Takes the oldest cue into `out`: false when none is left. Cues are kept across updates until taken.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document, and `out` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_take_cue(RuinDocument* doc, RuinCue* @out);
+
+        /// <summary>
+        /// Starts the element's keyframe animations (and its pseudo-elements') again from their first keyframe at the
+        /// next update, as a shake replays on each hit of a wall. False when `node` isn't an element.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_restart_animations(RuinDocument* doc, ulong node);
 
         // input_hints ---------------------------------------------------------------------------------------------
         //
@@ -6527,6 +6666,114 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern ulong ruin_document_hit_test(RuinDocument* doc, float x, float y);
+
+        // custom --------------------------------------------------------------------------------------------------
+        //
+        // Extending a document from a C host: events of its own on elements, custom states for `:state()`, custom
+        // properties it registers, and reading an element's computed custom property back.
+
+        /// <summary>
+        /// Raises an event of the host's own on `node` for the current input user (as
+        /// `ruin_document_set_input_user` set it), logged as `RUIN_EVENT_CUSTOM` with `name` and `detail`: a control of
+        /// the host's own tells the page what it did, as `on:knob-change` reads it from Rust. Returns false when the event
+        /// log is off, so nothing was logged. Fails with `RUIN_ERROR_RANGE` when `node`
+        /// isn't an element, or `name` has no hyphen in it (which keeps it apart from Ruin's own events) or has
+        /// whitespace.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` and `detail` are each readable for their lengths (or `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_emit(RuinDocument* doc, ulong node, byte* name, nuint name_len, byte* detail, nuint detail_len);
+
+        /// <summary>
+        /// Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:
+        /// `my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Returns whether
+        /// it changed. Fails with `RUIN_ERROR_RANGE` when `node` isn't an element, or
+        /// `state` is empty or has whitespace or parentheses.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_set_custom_state(RuinDocument* doc, ulong node, byte* state, nuint len, [MarshalAs(UnmanagedType.U1)] bool on);
+
+        /// <summary>
+        /// Whether custom state `state` is on for `node`, as `ruin_document_set_custom_state` set it.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_has_custom_state(RuinDocument* doc, ulong node, byte* state, nuint len);
+
+        /// <summary>
+        /// Reads custom property `name` (`--` and all) of an element as the last update computed it: what `var()`
+        /// would put in its place, after `@property` initial values and inheritance. A null result pointer means the
+        /// element has no such property, or wasn't styled. The result lasts until the next call on the document. Fails
+        /// with `RUIN_ERROR_STATE` before the first update.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_custom_property(RuinDocument* doc, ulong node, byte* name, nuint len);
+
+        /// <summary>
+        /// Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`
+        /// descriptor writes it (`"&lt;length&gt;"`, `"&lt;color&gt;"`, `"*"`), whether it inherits, and its initial value (null for
+        /// none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
+        /// styles the page anew. Fails with `RUIN_ERROR_RANGE`, and the reason in
+        /// `ruin_last_error`, when the name, the syntax or the initial value is wrong.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` and `syntax` are NUL-terminated; `initial` is null or
+        /// NUL-terminated.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_register_property(RuinDocument* doc, byte* name, byte* syntax, [MarshalAs(UnmanagedType.U1)] bool inherits, byte* initial);
+
+        /// <summary>
+        /// For `ruin_document_define_element`: the element takes focus in the Tab order (`tabindex="0"` unless it has a
+        /// `tabindex`), so the keys pressed on it are logged on it as `RUIN_EVENT_KEY`.
+        /// </summary>
+        public const uint RUIN_DEFINE_FOCUSABLE = 1;
+
+        /// <summary>
+        /// For `ruin_document_define_element`: a press on the element or inside it is the element's, and so is the drag
+        /// that follows: nothing selects text or starts a drag, and the host reads `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`
+        /// and `RUIN_EVENT_RELEASE` (with `ruin_document_fraction_in`) to work the control.
+        /// </summary>
+        public const uint RUIN_DEFINE_CAPTURE = 2;
+
+        /// <summary>
+        /// Defines elements named `name` (a custom element name, such as `my-knob`), as `Document::define_element` does
+        /// from Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or null;
+        /// a `&lt;slot&gt;` in it is where the element's own children go), the definition's style sheet `css` (or null) gives
+        /// it its default look, under the page's own rules, and `:defined` matches it. `flags` are
+        /// `RUIN_DEFINE_FOCUSABLE` and `RUIN_DEFINE_CAPTURE`. Fails with
+        /// `RUIN_ERROR_RANGE` when the name isn't a custom element name or is defined
+        /// already, or `flags` has a bit this header doesn't name.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is NUL-terminated; `markup` and `css` are each null or
+        /// NUL-terminated.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_define_element(RuinDocument* doc, byte* name, byte* markup, byte* css, uint flags);
+
+        /// <summary>
+        /// Whether elements named `name` have a definition (`ruin_document_define_element`).
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_defined(RuinDocument* doc, byte* name, nuint len);
 
         // browser -------------------------------------------------------------------------------------------------
         //

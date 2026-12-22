@@ -2455,6 +2455,10 @@ bool ruin_document_focus(RuinDocument *doc, uint32_t user, RuinNode node);
 // `:nav-blocked`: `key` is the way, `RUIN_NAV_UP` and the rest. Once for each hit, not for a held key's repeats.
 #define RUIN_EVENT_NAV_BLOCKED 18u
 
+// An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):
+// `name` says which, and `text` carries its detail.
+#define RUIN_EVENT_CUSTOM 19u
+
 // For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
 #define RUIN_SCENE_PRESS 0u
 
@@ -2574,7 +2578,8 @@ typedef struct RuinEvent {
     // For `RUIN_EVENT_CONTEXT_MENU`, 1 for keyboard invocation; 0 for a pointer.
     // Keyboard `x`, `y` anchor the focused control, not the pointer.
     uint32_t keyboard;
-    // For `RUIN_EVENT_TEXT`, UTF-8 bytes owned by the document, not NUL-terminated.
+    // For `RUIN_EVENT_TEXT`, and for `RUIN_EVENT_CUSTOM`'s detail, UTF-8 bytes owned by the document, not
+    // NUL-terminated.
     // Valid until the next document update, disabling its log, or freeing it. Copy to retain it.
     const char *text;
     size_t text_len;
@@ -2588,6 +2593,10 @@ typedef struct RuinEvent {
     // `RUIN_SCENE_*` event.
     uint64_t scene_node;
     uint32_t scene_event;
+    // For `RUIN_EVENT_CUSTOM`, its name, as `text` is held: UTF-8 bytes owned by the document, not
+    // NUL-terminated.
+    const char *name;
+    size_t name_len;
 } RuinEvent;
 
 // A keyframe animation started (its delay over).
@@ -2682,7 +2691,7 @@ typedef struct RuinAnimationEvent {
     uint32_t pseudo;
 } RuinAnimationEvent;
 
-RUIN_STATIC_ASSERT(sizeof(RuinEvent) == 88, RuinEvent_is_88_bytes);
+RUIN_STATIC_ASSERT(sizeof(RuinEvent) == 104, RuinEvent_is_104_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinAnimationEvent) == 40, RuinAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.
@@ -3867,6 +3876,101 @@ RuinStatus ruin_document_scroll_offset(RuinDocument *doc, RuinNode node, float *
 // Safety:
 // `doc` is null or a live document exclusively used during this call.
 RuinNode ruin_document_hit_test(RuinDocument *doc, float x, float y);
+
+// custom --------------------------------------------------------------------------------------------------------------
+//
+// Extending a document from a C host: events of its own on elements, custom states for `:state()`, custom
+// properties it registers, and reading an element's computed custom property back.
+
+// Raises an event of the host's own on `node` for the current input user (as
+// `ruin_document_set_input_user` set it), logged as `RUIN_EVENT_CUSTOM` with `name` and `detail`: a control of
+// the host's own tells the page what it did, as `on:knob-change` reads it from Rust. Returns false when the event
+// log is off, so nothing was logged. Fails with `RUIN_ERROR_RANGE` when `node`
+// isn't an element, or `name` has no hyphen in it (which keeps it apart from Ruin's own events) or has
+// whitespace.
+//
+// Safety:
+// `doc` is null or a live document; `name` and `detail` are each readable for their lengths (or `RUIN_NUL`).
+bool ruin_document_emit(
+    RuinDocument *doc,
+    RuinNode node,
+    const char *name,
+    size_t name_len,
+    const char *detail,
+    size_t detail_len);
+
+// Turns custom state `state` on or off for an element, as a custom element's `states` set does on the web:
+// `my-dial:state(open)` matches while it's on, and the next update restyles what it changes. Returns whether
+// it changed. Fails with `RUIN_ERROR_RANGE` when `node` isn't an element, or
+// `state` is empty or has whitespace or parentheses.
+//
+// Safety:
+// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+bool ruin_document_set_custom_state(RuinDocument *doc, RuinNode node, const char *state, size_t len, bool on);
+
+// Whether custom state `state` is on for `node`, as `ruin_document_set_custom_state` set it.
+//
+// Safety:
+// `doc` is null or a live document; `state` is readable for `len` bytes (or `RUIN_NUL`).
+bool ruin_document_has_custom_state(RuinDocument *doc, RuinNode node, const char *state, size_t len);
+
+// Reads custom property `name` (`--` and all) of an element as the last update computed it: what `var()`
+// would put in its place, after `@property` initial values and inheritance. A null result pointer means the
+// element has no such property, or wasn't styled. The result lasts until the next call on the document. Fails
+// with `RUIN_ERROR_STATE` before the first update.
+//
+// Safety:
+// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+RuinStr ruin_document_custom_property(RuinDocument *doc, RuinNode node, const char *name, size_t len);
+
+// Registers custom property `name` (`--` and all) as an `@property` rule does: with `syntax` as its `syntax`
+// descriptor writes it (`"<length>"`, `"<color>"`, `"*"`), whether it inherits, and its initial value (null for
+// none, which only `"*"` allows). It wins over the page's `@property` rules of the same name; the next update
+// styles the page anew. Fails with `RUIN_ERROR_RANGE`, and the reason in
+// `ruin_last_error`, when the name, the syntax or the initial value is wrong.
+//
+// Safety:
+// `doc` is null or a live document; `name` and `syntax` are NUL-terminated; `initial` is null or
+// NUL-terminated.
+RuinStatus ruin_document_register_property(
+    RuinDocument *doc,
+    const char *name,
+    const char *syntax,
+    bool inherits,
+    const char *initial);
+
+// For `ruin_document_define_element`: the element takes focus in the Tab order (`tabindex="0"` unless it has a
+// `tabindex`), so the keys pressed on it are logged on it as `RUIN_EVENT_KEY`.
+#define RUIN_DEFINE_FOCUSABLE 1u
+
+// For `ruin_document_define_element`: a press on the element or inside it is the element's, and so is the drag
+// that follows: nothing selects text or starts a drag, and the host reads `RUIN_EVENT_PRESS`, `RUIN_EVENT_DRAG`
+// and `RUIN_EVENT_RELEASE` (with `ruin_document_fraction_in`) to work the control.
+#define RUIN_DEFINE_CAPTURE 2u
+
+// Defines elements named `name` (a custom element name, such as `my-knob`), as `Document::define_element` does
+// from Rust: each in the page, there now or inserted later, is filled in once from `markup` (its template, or null;
+// a `<slot>` in it is where the element's own children go), the definition's style sheet `css` (or null) gives
+// it its default look, under the page's own rules, and `:defined` matches it. `flags` are
+// `RUIN_DEFINE_FOCUSABLE` and `RUIN_DEFINE_CAPTURE`. Fails with
+// `RUIN_ERROR_RANGE` when the name isn't a custom element name or is defined
+// already, or `flags` has a bit this header doesn't name.
+//
+// Safety:
+// `doc` is null or a live document; `name` is NUL-terminated; `markup` and `css` are each null or
+// NUL-terminated.
+RuinStatus ruin_document_define_element(
+    RuinDocument *doc,
+    const char *name,
+    const char *markup,
+    const char *css,
+    uint32_t flags);
+
+// Whether elements named `name` have a definition (`ruin_document_define_element`).
+//
+// Safety:
+// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+bool ruin_document_is_defined(RuinDocument *doc, const char *name, size_t len);
 
 // browser -------------------------------------------------------------------------------------------------------------
 //
