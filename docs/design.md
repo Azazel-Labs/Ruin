@@ -287,6 +287,12 @@ few times a second, or at once when the page must act on one; the GPU's time amo
 queries on the worker's own device. The keyboard leaving the canvas for the rest of the page is `Blur`, which
 hides the text box over a field, and its return is `Focus`, which puts it back.
 
+When the browser takes the GPU device away, the worker loads `ruin-web` afresh on a new one, with the page and
+settings it had. It draws into new canvases, which it asks the page for: a canvas handed to a worker shows its
+frames through a connection to the browser's GPU process, and once that process has ended Chrome makes another for
+WebGL only, so what WebGPU draws into the old canvas never shows. The page swaps the new canvas in, with the
+keyboard's focus, at the first frame drawn into it.
+
 Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, `transferControlToOffscreen` or module
 workers), the same host script runs in the page, and `?main-thread` forces that for comparison. Both modes give
 the same messages to the same `ruin_web::Session`, so only the transport differs. Answers from a worker arrive

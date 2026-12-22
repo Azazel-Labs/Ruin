@@ -658,7 +658,6 @@ function startRuin() {
 }
 
 function startWorker() {
-  newCanvases();
   const worker = new Worker("ruin_host.js", { type: "module" });
   // A worker that can't start (the browser has no WebGPU or 2D canvas off the page, say) hands over to this page.
   const fallBack = (why) => {
@@ -676,11 +675,18 @@ function startWorker() {
     if (e.data.type === "failed" && !ready) fallBack(e.data.message);
     else fromRuin(e.data);
   });
-  const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
-  const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
-  worker.postMessage({ gpu, cpu, overlay, overlayPixels }, [gpu, cpu, overlay, overlayPixels]);
+  // Hands the worker canvases of its own: to start with, and new ones (`type` is `canvases`) when it asks, as what's
+  // drawn into the ones it had no longer shows once the browser's GPU process ended.
+  const handCanvases = (type) => {
+    newCanvases();
+    const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
+    const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
+    worker.postMessage({ type, gpu, cpu, overlay, overlayPixels }, [gpu, cpu, overlay, overlayPixels]);
+  };
+  handCanvases();
   ruin = {
     mode: "worker",
+    renewCanvases: () => handCanvases("canvases"),
     send: (message) => { worker.postMessage(message); },
     shown: () => { worker.postMessage({ type: "shown" }); },
   };
@@ -779,6 +785,7 @@ function fromRuin(m) {
     case "lost":
       inputStatus = "the browser took the GPU device away: Ruin starts afresh on a new one";
       console.warn("Ruin: " + inputStatus);
+      if (m.canvases) ruin.renewCanvases();
       break;
     case "panic":
       panicNote = "Ruin panicked: " + m.message;
@@ -812,8 +819,21 @@ function drew(frames) {
   const r = frames.at(-1).r;
   const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
   fit(canvas, r, request());
-  if (canvas.parentNode !== view) view.replaceChildren(inspectorLayer, canvas, ime);
+  if (canvas.parentNode !== view) showCanvas(canvas);
   drewInspector(frames, r);
+}
+
+// Shows `canvas` in the pane: in place of the one there, if there's one, whose keyboard focus it takes. A field being
+// typed into keeps it.
+function showCanvas(canvas) {
+  const before = drawn();
+  if (!before) {
+    view.replaceChildren(inspectorLayer, canvas, ime);
+    return;
+  }
+  before.after(canvas);
+  if (document.activeElement === before) canvas.focus({ preventScroll: true });
+  before.remove();
 }
 
 const draw = drawOnServer;

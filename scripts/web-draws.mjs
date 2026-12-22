@@ -8,7 +8,9 @@
 //   node scripts/web-draws.mjs --site site hud.rs      checks a site already exported, on this sample
 //
 // It looks at a screenshot. Without a GPU Chrome shows no WebGPU canvas in one, so with --software it copies the
-// frame's texture out in Ruin's worker instead.
+// frame's texture out in Ruin's worker instead. That says what Ruin drew, not that the browser shows it: a canvas
+// whose GPU process ended shows nothing more, however well Ruin draws into it, so --crash also fails when the page
+// still has the canvas it had. Run it on a machine with a GPU, without --software, after changing how Ruin restarts.
 //
 // Options: --site DIR, --software (WebGPU on SwiftShader, for a machine with no GPU), --crash (then ends the
 // browser's GPU process under the first sample, which must draw again by itself), --out target/web-draws (where the
@@ -86,11 +88,15 @@ const browser = spawn(chrome, ["--headless=new", "--no-first-run", "--enable-uns
   "--window-size=1280,800", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"],
 { stdio: "ignore" });
 
-// In a worker: notes the canvases it draws into with WebGPU, the page's first and then the inspector's: the device
-// each is configured for, and the texture taken for the frame being drawn. A frame waits until the GPU is done with the
-// last, which software takes seconds over: Ruin's would queue up faster than they're drawn.
+// In a worker: notes the canvases it draws into with WebGPU, the page's first and then the inspector's, and again when
+// Ruin starts afresh: the device each is configured for, and the texture taken for the frame being drawn. A frame
+// waits until the GPU is done with the last, which software takes seconds over: Ruin's would queue up faster than
+// they're drawn.
 const noteCanvases = () => {
   self.drawnInto = [];
+  // The page's canvas: the first configured for the newest device.
+  let newest = null;
+  self.pageCanvas = () => self.drawnInto.find((c) => newest && c.device === newest);
   const noted = new WeakSet();
   const getContext = OffscreenCanvas.prototype.getContext;
   OffscreenCanvas.prototype.getContext = function (kind, ...rest) {
@@ -101,7 +107,7 @@ const noteCanvases = () => {
     self.drawnInto.push(canvas);
     const configure = context.configure, getCurrentTexture = context.getCurrentTexture;
     context.configure = function (settings) {
-      canvas.device = settings.device;
+      canvas.device = newest = settings.device;
       return configure.call(this, settings);
     };
     context.getCurrentTexture = function () {
@@ -117,7 +123,7 @@ const noteCanvases = () => {
       callback(time);
       self.afterFrame?.();
     });
-    const device = self.drawnInto[0]?.device;
+    const device = self.pageCanvas()?.device;
     if (device) device.queue.onSubmittedWorkDone().then(go, go);
     else go();
     return 0;
@@ -130,7 +136,7 @@ const readCanvas = async (behind) => {
   // In the task that drew it: the texture can't be copied from later.
   const drawn = new Promise((resolve) => {
     self.afterFrame = () => {
-      const { device, texture } = self.drawnInto[0] ?? {};
+      const { device, texture } = self.pageCanvas() ?? {};
       if (!texture) return;
       self.afterFrame = null;
       const { width, height, format } = texture;
@@ -227,13 +233,16 @@ const measure = async (png, behind) => {
   return { behind: shown / (data.length / 4), colors: colors.size };
 };
 
-// In a page: what its status line says, and where its canvas is, once it has one, with `color` behind it.
-const look = (color) => {
+// In a page: what its status line says, and where its canvas is, once it has one, with `color` behind it. `old` when
+// it's a canvas seen before the GPU process was ended, which `crashed` says it was.
+const look = (color, crashed) => {
   const status = document.getElementById("status");
   const now = { status: status.innerText.replace(/\s+/g, " "), failed: status.classList.contains("failed") };
   const canvas = [...document.querySelectorAll('canvas[aria-label="The page as Ruin draws it"]')]
     .find((c) => c.getClientRects().length);
   if (!canvas) return now;
+  if (!crashed) canvas.seenBefore = true;
+  now.old = crashed && !!canvas.seenBefore;
   // The canvas's own background is the playground's checks.
   canvas.style.setProperty("background", "none", "important");
   for (let e = canvas.parentElement; e; e = e.parentElement) e.style.setProperty("background", color, "important");
@@ -250,10 +259,14 @@ async function drawn(page, name, renderers, after = "") {
   let why = "it didn't start";
   while (Date.now() < until) {
     await sleep(500);
-    const now = await page.evaluate(`(${look})("rgb(${BEHIND.join()})")`);
+    const now = await page.evaluate(`(${look})("rgb(${BEHIND.join()})", ${after !== ""})`);
     if (now.failed) return `it failed: ${now.status}`;
     if (!now.clip) {
       why = `it has no canvas yet (${now.status})`;
+      continue;
+    }
+    if (now.old) {
+      why = `it still has the canvas from before the crash, which shows nothing more (${now.status})`;
       continue;
     }
     if (!renderers.some((r) => now.status.includes(r))) {

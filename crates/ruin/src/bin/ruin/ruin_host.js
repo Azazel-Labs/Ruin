@@ -4,7 +4,8 @@
 // GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
 // in the page itself. Either way it says the same things back: `loading` (how its start is getting on), `ready`,
 // `frames` (what was drawn, for the status line), `reply` (what an input or an edit did), `lost` (the browser took
-// the GPU device away, and Ruin loads afresh on a new one), `panic` and `error`.
+// the GPU device away, and Ruin loads afresh on a new one, once it's handed new canvases if `canvases` says so),
+// `panic` and `error`.
 
 // How often the page hears about frames that change nothing it acts on: as often as its status line changes.
 const STATUS_MS = 250;
@@ -61,9 +62,9 @@ export class Host {
   // into `overlay` or `overlayCpu` the same way. All are canvases in the page or offscreen canvases handed to the
   // worker.
   async start(gpu, cpu, overlay, overlayCpu) {
-    this.canvases = [gpu, cpu, overlay, overlayCpu];
     // A browser takes a 2D canvas's memory back from a tab put away, and gives it back cleared.
-    if (!this.generation) {
+    if (gpu !== this.canvases?.[0]) {
+      this.canvases = [gpu, cpu, overlay, overlayCpu];
       for (const canvas of [cpu, overlayCpu]) canvas.addEventListener?.("contextrestored", () => this.reshow());
     }
     // The first start says how it's getting on, for the page to show until the first frame: the download, then
@@ -121,6 +122,11 @@ export class Host {
     }
     if (message?.type === "lose-gpu") {
       this.ruin?.lose_gpu();
+      return "";
+    }
+    // The new canvases asked for when the GPU device was lost.
+    if (message?.type === "canvases") {
+      this.restart([message.gpu, message.cpu, message.overlay, message.overlayPixels]);
       return "";
     }
     this.fallBackFor(message);
@@ -264,24 +270,33 @@ export class Host {
   // The browser took the GPU device away: a phone's does when a tab is put away a while, a desktop's when its GPU
   // process restarts, and nothing drawn on it shows after. Ruin loads afresh, on a new device, with the page it
   // had; unless the last device went only a moment ago.
+  //
+  // A canvas handed to a worker shows what's drawn through a connection to the GPU process, which the browser makes
+  // once: Chrome makes another only for WebGL. After that process ended, WebGPU's frames would be drawn and never
+  // shown, so the page is asked for new canvases, and Ruin waits for them. A canvas in the page needs none.
   lost() {
-    this.post({ type: "lost" });
-    if (performance.now() - this.lostAt < RESTART_MS) {
+    const again = performance.now() - this.lostAt < RESTART_MS;
+    const canvases = !again && typeof OffscreenCanvas !== "undefined" && this.canvases[0] instanceof OffscreenCanvas;
+    this.post({ type: "lost", canvases });
+    if (again) {
       this.stopped = true;
       this.post({ type: "error", message: "the browser keeps taking the GPU device away", fatal: true });
       return;
     }
     this.lostAt = performance.now();
-    this.restart();
+    // Nothing is drawn meanwhile, and what comes is kept for the new Ruin.
+    if (canvases) this.ruin = this.module = null;
+    else this.restart();
   }
 
-  // Loads Ruin afresh into the same canvases, and tells it the page and the settings it had.
-  restart() {
+  // Loads Ruin afresh into `canvases`, the ones it had if none are given, and tells it the page and the settings it
+  // had.
+  restart(canvases = this.canvases) {
     this.generation++;
     this.ruin = null;
     this.module = null;
     this.running = false;
-    this.start(...this.canvases).catch((err) => this.post({ type: "error", message: String(err), fatal: true }));
+    this.start(...canvases).catch((err) => this.post({ type: "error", message: String(err), fatal: true }));
   }
 }
 
