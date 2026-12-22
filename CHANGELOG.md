@@ -23,6 +23,7 @@ accessibility tree to a text snapshot. It needs no window or GPU, so it runs in 
 **A field inside its label.** A block inside an inline element gets its box. An `<input>` in a `<label>`, as in `<label>Name <input></label>`, had none before: Ruin read it as part of the label's text, so it wasn't laid out, drawn or hit, and no diagnostic said so. The same went for any block-level box (a `div`, a `display: block` element, an absolutely positioned box) inside a `span`, `b`, `a` or other inline element.
 
 - An inline element that holds a block-level box is laid out as a block of its own. The text before the box and the text after it go on lines of their own around it, as a browser splits an inline box around a block inside it. Its inline borders, padding and background are drawn around the whole block, not around each line.
+- Fields, checkboxes and radio buttons are blocks in Ruin unless styled otherwise, so one in a label goes on a line of its own. `display: inline-flex` on it puts it on the text's line, where browsers have it.
 
 **The playground on a phone.** The [web playground](https://azazel-labs.github.io/Ruin/) fits a phone's screen:
 its header is one row (the sample menu and More, which holds the other controls), the drawing starts alone until
