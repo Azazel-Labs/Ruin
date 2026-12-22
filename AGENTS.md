@@ -36,6 +36,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
   gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
   and Windows and renders every example; run it by hand before a release that touches much.
+- **The web build draws.** CI's `web` job opens the playground in headless Chrome (`scripts/web-draws.mjs`) and fails
+  when a sample's canvas shows nothing.
 - The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,
   through Windows) allows it, item by item; `ruin-capi` is the C boundary. Each block says why it's sound.
   `crates/ruin-capi/include/ruin.h` is generated from that crate's sources: after changing its public items, run

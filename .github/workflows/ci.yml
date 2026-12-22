@@ -1,8 +1,9 @@
 name: CI
 
-# Formatting, clippy, the API docs, conformance (layout, and Lottie against ThorVG), the smoke test, the C API and its
-# example, the HLSL shaders and the minimum Rust version Cargo.toml declares: a few minutes. Auto release runs after
-# this passes on main. The whole test suite, on Linux and Windows, runs nightly (nightly.yml).
+# Formatting, clippy, the API docs, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
+# drawing in Chrome, the C API and its example, the HLSL shaders and the minimum Rust version Cargo.toml declares: a
+# few minutes. Auto release runs after this passes on main. The whole test suite, on Linux and Windows, runs nightly
+# (nightly.yml).
 
 on:
   push:
@@ -178,6 +179,30 @@ jobs:
           path: |
             target/tmp/smoke
             target/tmp/parity
+          if-no-files-found: ignore
+
+  # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
+  # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
+  # browser's GPU process ends.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      # The version Cargo.lock has: the tool and the crate must match.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: node scripts/web-draws.mjs --software --crash --out "$RUNNER_TEMP/web-draws"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: web-drawings
+          path: ${{ runner.temp }}/web-draws/*.png
           if-no-files-found: ignore
 
   # The C API: the committed ruin.h (and Ruin.g.cs) must be what ruin-capi-gen writes, it must compile as C99 and
