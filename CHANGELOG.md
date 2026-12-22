@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.197.0
+
+**Apps can define their own layouts.** `display: layout(<name>)` places an element's children with a layout the
+app defines in Rust or C, and Ruin brings a radial one for ability wheels, fans and clock faces.
 
 - **Custom layouts.** An app can lay an element's children out itself: `Document::define_layout` defines a
   layout under a name (`impl CustomLayout`: it measures the items it's given and places each), and a page names
