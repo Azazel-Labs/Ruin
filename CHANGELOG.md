@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.193.0
 
 Feedback for a game's UI sounds and shakes:
 
