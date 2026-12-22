@@ -12,7 +12,7 @@
   body { margin: 0; padding: 32px; background: #0d1020; color: #e4e8ff; font: 15px sans-serif }
   h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600 }
   p.lead { margin: 0 0 24px; color: #8d95bb; max-width: 640px }
-  .row { display: flex; flex-wrap: wrap; gap: 48px; align-items: center }
+  .row { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start }
   h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #b9c3ff }
 
   .wheel { display: layout(radial); --radial-radius: 120px; width: 320px; height: 320px; position: relative;
@@ -25,11 +25,12 @@
          background: #0d1020; border: 1px solid #343e7a; display: flex; align-items: center;
          justify-content: center; text-align: center; color: #8d95bb; font-size: 13px }
 
-  .fan { display: layout(radial); --radial-radius: 110px; --radial-start: -60; --radial-spread: 30;
-         width: 280px; height: 170px }
+  /* The circle's middle is the box's, so a fan along its top reaches above the box: the margin makes room. */
+  .fan { display: layout(radial); --radial-radius: 140px; --radial-start: -60; --radial-spread: 30;
+         width: 310px; height: 60px; margin-top: 150px }
   .fan > div { width: 52px; height: 52px; border-radius: 12px; background: #2b1f45; border: 2px solid #5a3e8f;
                display: flex; align-items: center; justify-content: center; font-size: 12px }
-  .fan > .lifted { --radial-turn: -6; background: #5a3e8f }
+  .fan > .picked { background: #5a3e8f; border-color: #b49cff }
 
   .clock { display: layout(radial); --radial-radius: 92px; width: 220px; height: 220px; border-radius: 50%;
            background: #f3efe6; color: #2a2620 }
@@ -53,7 +54,7 @@
     <div>
       <h2>A fan, 30 degrees apart</h2>
       <div class="fan">
-        <div>Q</div><div>W</div><div class="lifted">E</div><div>R</div><div>T</div>
+        <div>Q</div><div>W</div><div class="picked">E</div><div>R</div><div>T</div>
       </div>
     </div>
     <div>
