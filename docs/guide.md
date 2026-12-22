@@ -155,7 +155,8 @@ runs Ruin as a game or an app would: one page kept between frames and brought up
 drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
 canvas (see below). Until its first frame the pane says how Ruin's start is going: the WebAssembly's
 download, with its size, then compiling the shaders (or starting the CPU renderer, where there's no WebGPU
-adapter). The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
+adapter). The shaders compile in the background, so the browser keeps going meanwhile, and nothing is drawn until
+they're all there. The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
 is how often frames are presented. Add `?main-thread` to the address to run Ruin in the page instead, to
 compare. The status line shows layout and draw, Ruin's time on the CPU (draw records and submits the GPU's
 work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass to

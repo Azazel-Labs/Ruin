@@ -25,6 +25,8 @@ use ruin::{
 #[allow(dead_code)]
 mod samples;
 
+#[cfg(target_arch = "wasm32")]
+mod ahead;
 pub mod inspector;
 pub mod protocol;
 mod session;

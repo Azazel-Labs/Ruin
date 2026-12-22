@@ -10,6 +10,7 @@ use ruin::gpu::wgpu;
 use wasm_bindgen::prelude::*;
 use web_sys::{HtmlCanvasElement, OffscreenCanvas};
 
+use crate::ahead::compiled_ahead;
 use crate::protocol::Message;
 use crate::{CPU_MAX_SIDE, Canvas, GpuTime, Screen, Session, draw_on_cpu, drawn_json, inspector_json};
 
@@ -414,7 +415,8 @@ impl Gpu {
             ),
             Err(e) => Err(format!("no WebGPU canvas for the inspector: {e}")),
         };
-        let mut screen = Screen::new(&device, view_format);
+        // Nothing draws until every pipeline is compiled: the page shows what it's waiting for meanwhile.
+        let mut screen = compiled_ahead(&device, || Screen::new(&device, view_format)).await;
         // The page's frame is kept, and drawn again only where it changes.
         screen.renderer.set_retained(true);
         let timestamps = screen.renderer.set_gpu_timing(&queue, true);
