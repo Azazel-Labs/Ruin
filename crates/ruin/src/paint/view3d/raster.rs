@@ -22,6 +22,9 @@ use super::render3d::{Frame3d, Render3d, lit};
 const BAND: usize = 64;
 /// The most threads a view's bands are drawn on: each holds a band's samples.
 const MAX_WORKERS: usize = 8;
+/// Samples of triangles' boxes worth a thread of their own: a view with less is drawn on fewer threads, a small
+/// one on the calling thread alone, as starting a thread can cost more than drawing it.
+pub(super) const WORK_A_THREAD: usize = 1 << 17;
 
 /// A triangle on the image, its corners in sample coordinates (`x, y`, then 1 / depth), and its corners' colors,
 /// premultiplied, each by its corner's 1 / depth so they're interpolated with perspective.
@@ -49,22 +52,24 @@ struct Target {
 /// `r`'s pixels: premultiplied sRGB, four bytes a pixel, rows top down. With the `threads` feature its bands are
 /// drawn on threads of their own, started for the view: it's drawn the first time its image's pixels are asked
 /// for, which may be in a task of the renderer's pool, and a task that waited there for others could be handed
-/// the very task waiting on these pixels.
+/// the very task waiting on these pixels. A view with little in it is drawn on the calling thread
+/// ([`WORK_A_THREAD`]).
 pub(super) fn draw(r: &Render3d) -> Vec<u8> {
     #[cfg(feature = "threads")]
     {
         let threads = std::thread::available_parallelism().map_or(1, usize::from);
-        draw_on(r, &crate::jobs::Scoped(threads.min(MAX_WORKERS)))
+        draw_on(r, &crate::jobs::Scoped(threads.min(MAX_WORKERS)), WORK_A_THREAD)
     }
     #[cfg(not(feature = "threads"))]
     {
-        draw_on(r, &crate::jobs::Serial)
+        draw_on(r, &crate::jobs::Serial, WORK_A_THREAD)
     }
 }
 
-/// [`draw`] with its bands shared out on `jobs`: each band is drawn apart from the others into its own rows, so
-/// the pixels are the same however many threads there are.
-pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs) -> Vec<u8> {
+/// [`draw`] with its bands shared out on `jobs`, a thread for each `least` samples of work (see
+/// [`threads_for`]): each band is drawn apart from the others into its own rows, so the pixels are the same however
+/// many threads there are.
+pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) -> Vec<u8> {
     let (w, h) = r.size();
     let mut out = vec![0; w as usize * h as usize * 4];
     let Some(frame) = r.frame().filter(|_| !out.is_empty()) else {
@@ -97,7 +102,7 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs) -> Vec<u8> {
             }
         }
     }
-    t.draw(&mut out, (w as usize, h as usize), jobs);
+    t.draw(&mut out, (w as usize, h as usize), jobs, least);
     out
 }
 
@@ -246,18 +251,24 @@ impl Target {
         }
     }
 
-    /// Draws the triangles band by band into `out`, `size` pixels.
-    fn draw(&self, out: &mut [u8], size: (usize, usize), jobs: &dyn crate::jobs::Jobs) {
+    /// Draws the triangles band by band into `out`, `size` pixels, on as many of `jobs`' threads as there's work
+    /// for, `least` samples a thread.
+    fn draw(&self, out: &mut [u8], size: (usize, usize), jobs: &dyn crate::jobs::Jobs, least: usize) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Mutex, PoisonError};
         let (sw, sh) = self.size;
         // Each band's triangles (solids' by their place in `tris`, then flat ones' after them), and the columns of
         // samples they reach.
         let mut bands: Vec<(Vec<u32>, [usize; 2])> = vec![(Vec::new(), [sw, 0]); sh.div_ceil(BAND)];
         let solids = self.tris.iter().map(|t| (t.p, t.rows));
         let flats = self.flats.iter().map(|t| (t.p, t.rows));
+        // The samples in the triangles' boxes: a rough measure of the work.
+        let mut work = 0usize;
         for (k, (p, rows)) in solids.chain(flats).enumerate() {
             let xs = p.map(|p| p[0]);
             let x0 = (xs.iter().copied().fold(f32::INFINITY, f32::min) - 0.5).max(0.0) as usize;
             let x1 = ((xs.iter().copied().fold(f32::NEG_INFINITY, f32::max) + 1.5).max(0.0) as usize).min(sw);
+            work = work.saturating_add(x1.saturating_sub(x0) * (rows[1] - rows[0]));
             for (band, span) in &mut bands[rows[0] / BAND..rows[1].div_ceil(BAND)] {
                 band.push(k as u32);
                 *span = [span[0].min(x0), span[1].max(x1)];
@@ -266,25 +277,31 @@ impl Target {
         let n = self.tris.len();
         let (ssx, ssy) = self.ss;
         let pw = size.0;
-        // Each band is drawn apart from the others, into its own rows of `out`: the same pixels however they're
-        // split. A worker's buffers are a band's samples, their depth and color.
-        let mut workers: Vec<(Vec<f32>, Vec<[f32; 4]>)> =
-            vec![(Vec::new(), Vec::new()); jobs.threads().clamp(1, MAX_WORKERS)];
-        let mut items: Vec<_> = bands.iter().zip(out.chunks_mut(BAND / ssy * pw * 4)).collect();
-        crate::jobs::split(jobs, &mut items, &mut workers, 1, |(depth, color), start, run| {
-            if depth.is_empty() {
-                *depth = vec![0f32; sw * BAND];
-                *color = vec![[0f32; 4]; sw * BAND];
-            }
-            for (j, ((tris, span), out)) in run.iter_mut().enumerate() {
-                if tris.is_empty() || span[0] >= span[1] {
-                    continue;
-                }
-                let b = start + j;
+        // Each band is drawn apart from the others, into its own rows of `out`, so the pixels are the same however
+        // they're shared out. Bands with nothing in them stay clear.
+        // A band to draw: where it is, its triangles and their span, and its rows of `out`.
+        type Item<'a> = Mutex<(usize, &'a (Vec<u32>, [usize; 2]), &'a mut [u8])>;
+        let items: Vec<Item<'_>> = bands
+            .iter()
+            .zip(out.chunks_mut(BAND / ssy * pw * 4))
+            .enumerate()
+            .filter(|(_, ((tris, span), _))| !tris.is_empty() && span[0] < span[1])
+            .map(|(b, (band, out))| Mutex::new((b, band, out)))
+            .collect();
+        let threads = threads_for(jobs.threads(), work, items.len(), least);
+        // Each thread takes the next band left once it's done with one, so one with much in it holds up none.
+        let next = AtomicUsize::new(0);
+        let task = |_: usize| {
+            // A band's samples, their depth (where there are solids) and color.
+            let mut depth = vec![0f32; if n > 0 { sw * BAND } else { 0 }];
+            let mut color = vec![[0f32; 4]; sw * BAND];
+            while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
+                let mut item = item.lock().unwrap_or_else(PoisonError::into_inner);
+                let (b, (tris, span), out) = &mut *item;
                 // Whole pixels round the span.
                 let cols = [span[0] / ssx, span[1].div_ceil(ssx).min(pw)];
                 let span = [cols[0] * ssx, cols[1] * ssx];
-                let rows = [b * BAND, ((b + 1) * BAND).min(sh)];
+                let rows = [*b * BAND, ((*b + 1) * BAND).min(sh)];
                 // Solids come first. Where a band has none, flat shapes test no depth and the hidden pass is empty.
                 let solids = tris.partition_point(|&k| (k as usize) < n);
                 let mut depth = (solids > 0).then_some(&mut depth[..]);
@@ -297,21 +314,33 @@ impl Target {
                 match depth {
                     Some(depth) => {
                         for &k in &tris[..solids] {
-                            raster(&self.tris[k as usize], rows, self.ss, sw, depth, color);
+                            raster(&self.tris[k as usize], rows, self.ss, sw, depth, &mut color);
                         }
                         for &k in &tris[solids..] {
-                            flats::raster(&self.flats[k as usize - n], rows, self.ss, sw, Some(&*depth), color);
+                            flats::raster(
+                                &self.flats[k as usize - n],
+                                rows,
+                                self.ss,
+                                sw,
+                                Some(&*depth),
+                                &mut color,
+                            );
                         }
                     }
                     None => {
                         for &k in tris.iter() {
-                            flats::raster(&self.flats[k as usize - n], rows, self.ss, sw, None, color);
+                            flats::raster(&self.flats[k as usize - n], rows, self.ss, sw, None, &mut color);
                         }
                     }
                 }
-                self.resolve(color, rows, cols, out, pw);
+                self.resolve(&color, rows, cols, out, pw);
             }
-        });
+        };
+        if threads > 1 {
+            jobs.run(threads, &task);
+        } else {
+            task(0);
+        }
     }
 
     /// Averages band `rows` of samples into `out`'s pixels (the band's rows of the image, `width` pixels wide),
@@ -337,6 +366,16 @@ impl Target {
             }
         }
     }
+}
+
+/// How many of `threads` threads to draw `bands` bands holding `work` samples of triangles' boxes on: one for each
+/// `least` samples, at most [`MAX_WORKERS`], and at least one.
+pub(super) fn threads_for(threads: usize, work: usize, bands: usize, least: usize) -> usize {
+    threads
+        .min(MAX_WORKERS)
+        .min(work.div_ceil(least.max(1)))
+        .min(bands)
+        .max(1)
 }
 
 /// A triangle's edge: a corner, the step to the next, and the least value of its edge function a sample on it

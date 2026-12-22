@@ -410,7 +410,7 @@ fn a_view_drawn_on_many_threads_is_the_one_drawn_on_one() {
     };
     let pieces = v.pieces.get(&v.shapes);
     let r = Render3d::new(0, pieces, v.camera, tall, 1.0, 4).unwrap();
-    let one = raster::draw_on(&r, &crate::jobs::Serial);
+    let one = raster::draw_on(&r, &crate::jobs::Serial, 1);
     assert!(one.chunks(4).filter(|p| p[3] > 0).count() > 1000);
     for jobs in [
         &crate::jobs::Scoped(4) as &dyn crate::jobs::Jobs,
@@ -418,11 +418,97 @@ fn a_view_drawn_on_many_threads_is_the_one_drawn_on_one() {
         &crate::jobs::Scoped(16),
     ] {
         assert!(
-            raster::draw_on(&r, jobs) == one,
+            raster::draw_on(&r, jobs, 1) == one,
             "{} threads drew other pixels",
             jobs.threads()
         );
     }
+}
+
+#[test]
+fn a_small_view_is_drawn_on_one_thread_and_the_same_on_many() {
+    // A gizmo's worth: a few lines and discs in a 96 pixel box.
+    let v = record(front(), |d| {
+        for (to, hex) in [
+            ([4.0, 0.0, 0.0], 0xe5484d),
+            ([0.0, 4.0, 0.0], 0x46a758),
+            ([0.0, 0.0, 4.0], 0x3e63dd),
+        ] {
+            let color = Color::from_hex(hex);
+            d.no_fill()
+                .stroke(Stroke::px(2.5).color(color))
+                .arrow([0.0; 3], to, Px(8.0));
+            d.no_stroke().fill(color).disc(to, Px(7.0)).facing_camera();
+        }
+    });
+    let small = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 96.0,
+        h: 96.0,
+    };
+    let pieces = v.pieces.get(&v.shapes);
+    let r = Render3d::new(0, pieces, v.camera, small, 1.0, 4).unwrap();
+    let one = raster::draw_on(&r, &crate::jobs::Serial, 1);
+    assert!(one.chunks(4).filter(|p| p[3] > 0).count() > 100);
+    // Split as finely as it goes, then as it's drawn: on one thread, too little for more.
+    for least in [1, raster::WORK_A_THREAD] {
+        assert!(
+            raster::draw_on(&r, &crate::jobs::Scoped(8), least) == one,
+            "split for {least} drew other pixels"
+        );
+    }
+    let (w, h) = r.size();
+    let work = (w * h * 4) as usize;
+    assert_eq!(raster::threads_for(8, work, 3, raster::WORK_A_THREAD), 1);
+    assert_eq!(raster::threads_for(8, 0, 0, raster::WORK_A_THREAD), 1);
+    assert_eq!(
+        raster::threads_for(8, 40 * raster::WORK_A_THREAD, 43, raster::WORK_A_THREAD),
+        8
+    );
+    assert_eq!(
+        raster::threads_for(4, 40 * raster::WORK_A_THREAD, 43, raster::WORK_A_THREAD),
+        4
+    );
+    assert_eq!(
+        raster::threads_for(16, 40 * raster::WORK_A_THREAD, 3, raster::WORK_A_THREAD),
+        3
+    );
+}
+
+#[test]
+fn flat_shapes_with_no_solids_round_draw_as_those_tested_against_them() {
+    // Where a band holds no solid, flat shapes skip the depth test: the pixels away from a solid are those drawn
+    // with one in the band, testing its depth.
+    let flats = |d: &mut Draw3d<'_>| {
+        d.no_stroke()
+            .fill(Color::from_hex(0x3a7bd5).with_alpha(0.4))
+            .disc([0.0; 3], World(6.0))
+            .normal([0.0, 0.0, 1.0]);
+        d.no_fill()
+            .stroke(Stroke::px(2.0).color(Color::WHITE.with_alpha(0.7)))
+            .ring([0.0; 3], World(8.0))
+            .normal([0.0, 0.0, 1.0]);
+        d.stroke(Stroke::px(3.0)).segment([-9.0, -4.0, 0.0], [9.0, 6.0, 0.0]);
+    };
+    let ball = |d: &mut Draw3d<'_>| {
+        d.no_stroke().fill(Color::WHITE).sphere([-8.5, 8.5, -1.0], World(0.6));
+    };
+    let alone = shot(&record(front(), flats));
+    let with = shot(&record(front(), |d| {
+        flats(d);
+        ball(d);
+    }));
+    let solid = shot(&record(front(), ball));
+    let mut compared = 0;
+    for (at, color) in alone.pixels() {
+        if solid.most(at[0], at[1]) > 0.0 {
+            continue;
+        }
+        assert_eq!(color, with.at(at[0], at[1]), "at {at:?}");
+        compared += 1;
+    }
+    assert!(compared > 10_000 && alone.pixels().filter(|(_, c)| c[3] > 0.0).count() > 2_000);
 }
 
 #[test]

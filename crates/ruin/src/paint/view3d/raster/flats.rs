@@ -45,6 +45,8 @@ pub(super) struct FlatTri {
     /// A dashed line's: how far along (times `iw`), then the dash and the period.
     along: [f32; 3],
     dash: [f32; 2],
+    /// Its color premultiplied, where its corners have one (most shapes'): none to work out at each pixel.
+    one: Option<[f32; 4]>,
     flags: u32,
     /// Drawn where solids hide it rather than where they don't.
     hidden: bool,
@@ -395,6 +397,10 @@ fn push(fr: &Frame3d, t: [Placed; 3], hidden: bool, ss: (usize, usize), size: (u
         seg: t.map(|v| v.seg),
         along: std::array::from_fn(|k| t[k].dash[0] * iw[k]),
         dash: [t[0].dash[1], t[0].dash[2]],
+        one: (t[0].color == t[1].color && t[0].color == t[2].color).then(|| {
+            let [r, g, b, a] = t[0].color;
+            [r * a, g * a, b * a, a]
+        }),
         flags: t[0].flags,
         hidden,
         rows,
@@ -453,10 +459,46 @@ pub(super) fn raster(
     let round = line && (t.flags >> CAP_SHIFT) & 3 == 1;
     let dashed = line && t.flags & DASHED != 0 && t.dash[1] > 0.0;
     let per_area = 1.0 / area;
+    let interpolate = |w: [f32; 3]| -> [f32; 4] {
+        let k = 1.0 / (w[0] * iw[0] + w[1] * iw[1] + w[2] * iw[2]);
+        std::array::from_fn(|j| (w[0] * cs[0][j] + w[1] * cs[1][j] + w[2] * cs[2][j]) * k)
+    };
+    if depth.is_none() && !round && !dashed {
+        // Nothing to test but what it covers (no solids here, no round end, no dash), most of a view with only flat
+        // shapes: each edge's function worked out once a sample row, then a step a sample.
+        for py in y0 / ss.1..y1.div_ceil(ss.1) {
+            let [p0, p1] = super::pixel_span(&edges, py, ss, x0, x1);
+            for px in p0..p1 {
+                let mut shade = t.one;
+                for j in 0..ss.1 {
+                    let y = py * ss.1 + j;
+                    let sy = y as f32 + 0.5;
+                    let row = (y - rows[0]) * sw;
+                    let down = edges.map(|(p, dx, _, _)| dx * (sy - p[1]));
+                    for i in 0..ss.0 {
+                        let x = px * ss.0 + i;
+                        let sx = x as f32 + 0.5;
+                        let e: [f32; 3] = std::array::from_fn(|k| {
+                            let (p, _, dy, _) = edges[k];
+                            down[k] - dy * (sx - p[0])
+                        });
+                        if e[0] < edges[0].3 || e[1] < edges[1].3 || e[2] < edges[2].3 {
+                            continue;
+                        }
+                        let src = *shade.get_or_insert_with(|| interpolate(e.map(|e| e * per_area)));
+                        let dst = &mut color[row + x];
+                        let keep = 1.0 - src[3];
+                        *dst = std::array::from_fn(|j| src[j] + dst[j] * keep);
+                    }
+                }
+            }
+        }
+        return;
+    }
     for py in y0 / ss.1..y1.div_ceil(ss.1) {
         let [p0, p1] = super::pixel_span(&edges, py, ss, x0, x1);
         for px in p0..p1 {
-            let mut shade: Option<[f32; 4]> = None;
+            let mut shade = t.one;
             for j in 0..ss.1 {
                 let y = py * ss.1 + j;
                 let sy = y as f32 + 0.5;
@@ -506,10 +548,7 @@ pub(super) fn raster(
                             continue;
                         }
                     }
-                    let src = *shade.get_or_insert_with(|| {
-                        let k = 1.0 / (w[0] * iw[0] + w[1] * iw[1] + w[2] * iw[2]);
-                        std::array::from_fn(|j| (w[0] * cs[0][j] + w[1] * cs[1][j] + w[2] * cs[2][j]) * k)
-                    });
+                    let src = *shade.get_or_insert_with(|| interpolate(w));
                     let dst = &mut color[at];
                     let keep = 1.0 - src[3];
                     *dst = std::array::from_fn(|j| src[j] + dst[j] * keep);
