@@ -20,8 +20,8 @@ those engines, and the standard spelling of each is listed instead. The report s
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
 - **Fonts:** `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variation-settings`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `font-variation-settings` (@font-face), `font-width` (@font-face), `line-gap-override` (@font-face)
-- **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:state()`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
+- **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
@@ -66,8 +66,8 @@ The gaps only 2 of the four major browsers ship, almost all of them Chromium's (
 the ones above, as Chromium alone is most of the browsers in use.
 
 - **Fonts:** `font-width` (Firefox and Safari)
-- **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **View transitions:** `view-transition-scope`
+- **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
@@ -147,7 +147,25 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `superscript-position-override`: descriptor in @font-face
 - `superscript-size-override`: descriptor in @font-face
 
-### Selectors (27, 10 everywhere, 5 most, 4 half)
+### View transitions (15, 10 everywhere, 0 most, 1 half)
+
+- `view-transition-class`: property, **everywhere**
+- `view-transition-name`: property, **everywhere**
+- `::view-transition`: selector, **everywhere**
+- `::view-transition-group()`: selector, **everywhere**
+- `::view-transition-image-pair()`: selector, **everywhere**
+- `::view-transition-new()`: selector, **everywhere**
+- `::view-transition-old()`: selector, **everywhere**
+- `:active-view-transition`: selector, **everywhere**
+- `:active-view-transition-type()`: selector, **everywhere**
+- `@view-transition`: at-rule, **everywhere**
+- `view-transition-scope`: property, **half** (Chrome and Edge)
+- `view-transition-group`: property
+- `::view-transition-group-children()`: selector
+- `navigation`: descriptor in @view-transition
+- `types`: descriptor in @view-transition
+
+### Selectors (26, 9 everywhere, 5 most, 4 half)
 
 - `:buffering`: selector, **everywhere**
 - `:modal`: selector, **everywhere**
@@ -157,7 +175,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:popover-open`: selector, **everywhere**
 - `:seeking`: selector, **everywhere**
 - `:stalled`: selector, **everywhere**
-- `:state()`: selector, **everywhere**
 - `:volume-locked`: selector, **everywhere**
 - `:autofill`: selector, **most** (not Firefox)
 - `:fullscreen`: selector, **most** (in all four, not yet Baseline)
@@ -176,24 +193,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `:nth-col()`: selector
 - `:nth-last-col()`: selector
 - `:unchecked`: selector
-
-### View transitions (15, 10 everywhere, 0 most, 1 half)
-
-- `view-transition-class`: property, **everywhere**
-- `view-transition-name`: property, **everywhere**
-- `::view-transition`: selector, **everywhere**
-- `::view-transition-group()`: selector, **everywhere**
-- `::view-transition-image-pair()`: selector, **everywhere**
-- `::view-transition-new()`: selector, **everywhere**
-- `::view-transition-old()`: selector, **everywhere**
-- `:active-view-transition`: selector, **everywhere**
-- `:active-view-transition-type()`: selector, **everywhere**
-- `@view-transition`: at-rule, **everywhere**
-- `view-transition-scope`: property, **half** (Chrome and Edge)
-- `view-transition-group`: property
-- `::view-transition-group-children()`: selector
-- `navigation`: descriptor in @view-transition
-- `types`: descriptor in @view-transition
 
 ### Pseudo (10, 5 everywhere, 3 most, 1 half)
 

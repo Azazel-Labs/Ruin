@@ -1207,9 +1207,18 @@
       "names": [
         ":defined"
       ],
-      "status": "subset",
-      "note": "Ruin has no custom element registry, so an HTML element whose tag is a valid custom element name (a lowercase letter first, a hyphen in it) is never defined; every other element is.",
-      "evidence": "crates/ruin/src/style/selector/forms.rs"
+      "status": "supported",
+      "note": "Document::define_element (C: ruin_document_define_element) is the custom element registry: an element whose tag is a valid custom element name matches once that name is defined, and every other element always does.",
+      "evidence": "crates/ruin/src/document/tests/defined.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":state()"
+      ],
+      "status": "supported",
+      "note": "Matches while the app has turned the element's custom state on with Document::set_custom_state (C: ruin_document_set_custom_state), as a custom element's CustomStateSet does on the web; any element can hold one.",
+      "evidence": "crates/ruin/src/document/tests/custom_elements.rs"
     },
     {
       "kind": "selector",
@@ -1604,6 +1613,12 @@
       "name": ":dragging :drop :drop()",
       "note": "Host drag/drop states, including :drop(valid) and :drop(active).",
       "evidence": "crates/ruin/src/style/selector.rs"
+    },
+    {
+      "kind": "selector",
+      "name": ":nav-blocked :nav-blocked()",
+      "note": "The focused element after an arrow, the d-pad or the stick found nowhere to go; :nav-blocked(up|right|down|left) names the way. Each hit restarts its keyframe animations, for a shake.",
+      "evidence": "crates/ruin/src/document/tests/nav_cues.rs"
     },
     {
       "kind": "value",
