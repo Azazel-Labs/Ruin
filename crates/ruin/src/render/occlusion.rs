@@ -649,7 +649,8 @@ impl RenderCore {
         ])
     }
 
-    /// Whether a transition moves transform `k`, or one around it.
+    /// Whether a transition moves transform `k`, or one around it, or one is [`XfInfo::loose`]: the clips inside
+    /// are bounded by those around them, not by where they are, so what's inside covers nothing for sure.
     fn moved_by_clock(&self, k: usize, memo: &mut Vec<u8>) -> bool {
         if memo.len() < self.xf_info.len() {
             memo.resize(self.xf_info.len(), 0);
@@ -666,7 +667,7 @@ impl RenderCore {
                 2 => break true,
                 _ => {}
             }
-            if self.xf_info[x].moving {
+            if self.xf_info[x].moving || self.xf_info[x].loose {
                 break true;
             }
             chain += 1;

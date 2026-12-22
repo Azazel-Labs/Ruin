@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::paint::ClipOp;
-use crate::paint::cpu::{ExactClip, ExactGeom, ExactPart, MAX_PART_STOPS, exact_clip};
+use crate::paint::cpu::{ExactClip, ExactGeom, ExactPart, MAX_PART_STOPS, exact_clip_snapped};
 use crate::paint::vector::FillRule;
 
 /// `radii[3]` of a clip path's record drawn from its mask in the atlas (`clip_mask` in paint.wgsl).
@@ -113,12 +113,26 @@ impl Build {
     /// The record of a clip path inside the current clip and transform: covered exactly when it can be
     /// ([`Build::exact_clip`]), from its mask otherwise ([`Build::mask_clip`]).
     pub(crate) fn clip_path(&mut self, c: &ClipPath, atlas: &mut Atlas) -> ClipRecord {
-        match exact_clip(c, &self.xf()) {
-            Some(e) => match rounded_part(&e) {
-                Some(shape) => self.rounded_clip(&shape),
-                None => self.exact_clip(&e),
-            },
-            None => self.mask_clip(c, atlas),
+        let xf = self.xf();
+        let snap = self.snaps_units();
+        match exact_clip_snapped(c, &xf, snap) {
+            Some(e) => {
+                // Its programs are made for some scales (see `Build::keep_edge_scales`).
+                if e.has_programs() {
+                    let [least, most] = e.coarser();
+                    self.keep_edge_scales(most);
+                    self.keep_edge_scales(least.min(most));
+                }
+                match rounded_part(&e) {
+                    Some(shape) => self.rounded_clip(&shape),
+                    None => self.exact_clip(&e),
+                }
+            }
+            None => {
+                // From its mask, made for the scale it's drawn at.
+                self.keep_same_scale();
+                self.mask_clip(c, atlas)
+            }
         }
     }
 
@@ -133,7 +147,7 @@ impl Build {
         ClipRecord {
             rect,
             radii: shape.radii,
-            bounds: intersect(self.clip_bounds(), device),
+            bounds: self.path_clip_bounds(device),
             parent: self.clip,
             xform: self.xform,
             alpha: self.clips[self.clip as usize].alpha,
@@ -170,7 +184,7 @@ impl Build {
                 (self.stops.len() - start) as f32,
                 EXACT_CLIP,
             ],
-            bounds: intersect(self.clip_bounds(), device),
+            bounds: self.path_clip_bounds(device),
             parent: self.clip,
             xform: self.xform,
             alpha: self.clips[self.clip as usize].alpha,

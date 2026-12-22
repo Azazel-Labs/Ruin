@@ -26,7 +26,23 @@ fn fresh(
     view: Option<(f32, f32)>,
     time: f64,
 ) -> Image {
+    fresh_after(gpu, doc, list, size, view, time, None)
+}
+
+/// [`fresh`], building as `kept` would if given: a transform its patches zoomed is drawn from vectors.
+fn fresh_after(
+    gpu: &Gpu,
+    doc: &mut Document,
+    list: &ruin::document::DisplayList,
+    size: (u32, u32),
+    view: Option<(f32, f32)>,
+    time: f64,
+    kept: Option<&ruin::gpu::Renderer>,
+) -> Image {
     let mut r = gpu.renderer.sibling();
+    if let Some(kept) = kept {
+        r.follow(kept);
+    }
     r.set_backdrop(Some(wgpu::Color::WHITE));
     if let Some(origin) = view {
         r.set_view(size, origin);
@@ -382,7 +398,7 @@ fn kept_examples_match_fresh_frames() {
             same(
                 &format!("kept-{name}-{step}"),
                 &image,
-                &fresh(&gpu, &mut doc, &list, size, None, time),
+                &fresh_after(&gpu, &mut doc, &list, size, None, time, Some(&r)),
             );
         }
     }

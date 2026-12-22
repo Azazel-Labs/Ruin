@@ -232,6 +232,26 @@ pub fn render_name(name: &str) -> Option<&'static str> {
 }
 
 impl RenderCore {
+    /// Builds as `other` would: told which commands changed before (which it gives room to grow) and which
+    /// transforms patches moved or zoomed (drawn loose, see [`RenderCore::patch`]). For tests that compare a core
+    /// that patched with a fresh one.
+    #[doc(hidden)]
+    pub fn follow(&mut self, other: &RenderCore) {
+        self.changing.clone_from(&other.changing);
+        // As its last build made them.
+        self.xf_moved = other
+            .xf_info
+            .iter()
+            .map(|info| {
+                if info.zoomed {
+                    MOVED | ZOOMED
+                } else {
+                    u8::from(info.loose) * MOVED
+                }
+            })
+            .collect();
+    }
+
     /// What the last [`RenderCore::prepare`], [`RenderCore::patch`], [`RenderCore::splice`] or
     /// [`RenderCore::set_time`] did: whether it patched, spliced or built whole, and why it built whole when it was
     /// asked to patch or splice.

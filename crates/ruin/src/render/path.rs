@@ -25,17 +25,36 @@ impl Build {
     /// Draws `path` covered from its edges; `false`, having drawn nothing, when it isn't (a mask is as sharp and
     /// not too big and the path isn't live, [`edges::covers`], a tile would read too many edges, or it's too big a program): it's
     /// drawn from a mask then.
+    /// Past the masks a build may draw ([`Build::path_texels`]), it's covered from its edges where a mask would do
+    /// too.
     pub(crate) fn edge_path(&mut self, path: &Path, transform: &Transform, style: &PathStyle, brush: &Brush) -> bool {
         let xf = self.xf();
         let Some(bounds) = edges::bounds_through(path, transform) else {
             return false;
         };
-        if !edges::covers(path, &xf, bounds) {
+        let snap = self.snaps_units();
+        if !snap && self.index < self.edges_from && !edges::covers(path, &xf, bounds) {
+            self.path_texels += (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
+            if self.path_texels > self.path_budget {
+                self.edges_from = self.index + 1;
+            }
             return false;
         }
-        let Some(unit) = edges::unit_of(&xf, transform, bounds) else {
+        let Some(mut unit) = edges::unit_of(&xf, transform, bounds) else {
             return false;
         };
+        let mut coarser = 1.0;
+        if snap {
+            (unit, coarser) = edges::snap_unit(unit);
+        }
+        // Its program, or that it has none, holds for some scales: made for a power of two, those a build makes the
+        // same one for; otherwise those it covers as one made again would, within rounding.
+        if snap {
+            self.keep_edge_scales(coarser);
+        } else {
+            let [lo, hi] = edges::PROGRAM_SCALES;
+            self.keep_scales(lo, hi);
+        }
         let Some(prog) = edges::program(path, transform, style, unit) else {
             return false;
         };

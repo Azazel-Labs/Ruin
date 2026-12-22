@@ -225,6 +225,13 @@ impl Renderer {
         Renderer::with_pipelines(&self.device, self.format, self.shared.clone())
     }
 
+    /// Builds as `other` would ([`RenderCore::follow`]): for tests that compare a renderer that patched with a
+    /// fresh one.
+    #[doc(hidden)]
+    pub fn follow(&mut self, other: &Renderer) {
+        self.core.follow(&other.core);
+    }
+
     /// Whether this renderer and `other` draw with the same compiled pipelines: siblings do.
     #[doc(hidden)]
     pub fn shares_pipelines(&self, other: &Renderer) -> bool {

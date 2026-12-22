@@ -226,7 +226,9 @@ impl Build {
         m.content = true;
         let bounds = m.drawn;
         self.open.pop();
-        self.bounds_through_transforms();
+        if !self.loose() {
+            self.bounds_through_transforms();
+        }
         let pass = self.open_pass(bounds, PassKind::Masked);
         self.passes[pass].composited = bounds.is_some();
     }

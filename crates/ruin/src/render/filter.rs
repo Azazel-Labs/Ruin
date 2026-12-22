@@ -522,9 +522,15 @@ impl Build {
         if self.patch.is_some() {
             return;
         }
-        // Its passes are where it is now.
+        // Its passes are where it is now. Inside a loose transform, its clips are bounded by those around it, and so
+        // are its passes, which hold wherever a patch moves it (a card that follows the pointer); its blur is as
+        // wide on the screen as when it was built.
         self.pin_motions();
-        self.bounds_through_transforms();
+        if self.loose() {
+            self.keep_same_scale();
+        } else {
+            self.bounds_through_transforms();
+        }
         let Some(view) = self.clip_pass_bounds() else { return };
         let scale = self.xf().scale;
         let (parent, ..) = *self.open.last().expect("the root pass is open");

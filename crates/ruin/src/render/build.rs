@@ -2,6 +2,12 @@
 
 use super::*;
 
+/// How many texels of path masks a full build draws before it covers the rest of its paths from their edges, the
+/// same whatever the atlas, so a frame is drawn the same way on any: over a third of a 4096 atlas, more than any
+/// example draws at twice its size (5.1 million for heroes.html), less than a world map's countries (7.7
+/// million), which would crowd out everything else and be rasterized again each build.
+pub(crate) const PATH_TEXELS: f32 = 6.0e6;
+
 /// Turns a display list into instances, clips, stops and passes.
 pub(crate) struct Build {
     /// The instances, in parts (see [`Instance`]); cold record 0 is all zeros.
@@ -60,6 +66,13 @@ pub(crate) struct Build {
     /// `PushLayer` was built as a fade for want of them (see [`RenderCore::set_layer_budget`]).
     pub(crate) layer_budget: u64,
     pub(crate) layer_texels: u64,
+    /// The texels of the path masks drawn so far, and how many a full build may draw ([`PATH_TEXELS`]; a patch or
+    /// a splice goes on as the last full build did): past that (a world map's countries at a high pixel ratio,
+    /// which would fill the atlas and be rasterized again each build), the paths of the
+    /// commands from `edges_from` on are covered from their edges, which need no room (see [`Build::edge_path`]).
+    pub(crate) path_texels: f32,
+    pub(crate) path_budget: f32,
+    pub(crate) edges_from: usize,
     pub(crate) faded: Vec<bool>,
     /// The blend mode of each open `PushLayer` built as a layer, innermost last.
     pub(crate) blends: Vec<BlendMode>,
@@ -88,6 +101,9 @@ pub(crate) struct Prev {
     pub(crate) hot: Vec<Hot>,
     pub(crate) records: Vec<CmdRecord>,
     pub(crate) epoch: Option<u32>,
+    /// By transform, in the order they're opened, how a patch changed it ([`MOVED`], [`ZOOMED`];
+    /// `RenderCore::xf_moved`).
+    pub(crate) moved: Vec<u8>,
 }
 
 /// Empties `v` with room for `want` items. When it has to grow, it grows by an eighth more than that, which
@@ -288,13 +304,8 @@ impl Build {
         xforms.push(XformRecord::of(&Xf::IDENTITY));
         xf_info.clear();
         xf_info.push(XfInfo {
-            parent: 0,
-            local: vector::IDENTITY,
-            h: None,
-            xf: Xf::IDENTITY,
-            relative: false,
             simple: false,
-            moving: false,
+            ..XfInfo::new(0, vector::IDENTITY, None, Xf::IDENTITY)
         });
         passes.push(Pass {
             bounds: page,
@@ -341,6 +352,9 @@ impl Build {
             any_moving: false,
             layer_budget,
             layer_texels: 0,
+            path_texels: 0.0,
+            path_budget: PATH_TEXELS,
+            edges_from: usize::MAX,
             faded,
             blends: Vec::new(),
             filters: Vec::new(),
@@ -540,7 +554,7 @@ impl Build {
         ClipRecord {
             rect,
             radii,
-            bounds: intersect(self.clip_bounds(), device),
+            bounds: self.path_clip_bounds(device),
             parent: self.clip,
             xform: self.xform,
             alpha: self.clips[self.clip as usize].alpha,
@@ -593,14 +607,11 @@ impl Build {
         xf_at(&self.xf_info, self.xform as usize)
     }
 
-    /// Whether a transition moves an open transform.
+    /// Whether a transition moves an open transform, or one is [`XfInfo::loose`].
     pub(crate) fn in_motion(&self) -> bool {
-        if !self.any_moving {
-            return false;
-        }
         let mut x = self.xform as usize;
         while x != 0 {
-            if self.xf_info[x].moving {
+            if (self.any_moving && self.xf_info[x].moving) || self.xf_info[x].loose {
                 return true;
             }
             x = self.xf_info[x].parent as usize;
@@ -619,6 +630,83 @@ impl Build {
             self.xf_info[x].moving = false;
             x = self.xf_info[x].parent as usize;
         }
+    }
+
+    /// A clip path's bounds, where it is in device pixels (`device`) inside the current clip: inside a
+    /// [`XfInfo::loose`] transform, those around it, as a plain clip's are when its transform moves, so they hold
+    /// wherever a patch puts it (the shader covers its shape).
+    pub(crate) fn path_clip_bounds(&self, device: [f32; 4]) -> [f32; 4] {
+        if self.loose() {
+            self.clip_bounds()
+        } else {
+            intersect(self.clip_bounds(), device)
+        }
+    }
+
+    /// Whether an open transform is [`XfInfo::loose`].
+    pub(crate) fn loose(&self) -> bool {
+        let mut x = self.xform as usize;
+        while x != 0 {
+            if self.xf_info[x].loose {
+                return true;
+            }
+            x = self.xf_info[x].parent as usize;
+        }
+        false
+    }
+
+    /// Limits how much a patch may scale the open transforms, `lo` to `hi` times what they scale by now, for what's
+    /// being drawn to stay as a build would draw it: each scales what's inside it by as much. Inside one a
+    /// transition moves, a patch scales what's drawn as it was built until the transition ends, which builds it
+    /// again.
+    pub(crate) fn keep_scales(&mut self, lo: f32, hi: f32) {
+        if self.patch.is_some() || self.xform == 0 {
+            return;
+        }
+        let mut x = self.xform as usize;
+        while x != 0 {
+            if self.xf_info[x].moving {
+                return;
+            }
+            x = self.xf_info[x].parent as usize;
+        }
+        let mut x = self.xform as usize;
+        while x != 0 {
+            let s = &mut self.xf_info[x].scales;
+            *s = [s[0].max(lo), s[1].min(hi)];
+            x = self.xf_info[x].parent as usize;
+        }
+    }
+
+    /// Whether the paths and clip paths inside the open transform are covered from their edges at any scale, by
+    /// programs made for a power of two of their scale, at or below it ([`crate::paint::edges::snap_unit`]): inside
+    /// a [`XfInfo::zoomed`] one, so zooming a map makes them again only at each doubling, and rasterizes no masks
+    /// of them that it can cover so.
+    pub(crate) fn snaps_units(&self) -> bool {
+        let mut x = self.xform as usize;
+        while x != 0 {
+            if self.xf_info[x].zoomed {
+                return self.xf().persp.is_none();
+            }
+            x = self.xf_info[x].parent as usize;
+        }
+        false
+    }
+
+    /// The scales a patch may give the open transforms for a program made `coarser` ([`Build::snaps_units`]) to
+    /// cover what's inside: inside a [`XfInfo::zoomed`] one, those a build makes the same program for, from the
+    /// power of two it was made for up to twice that; elsewhere the scale it was made for alone.
+    pub(crate) fn keep_edge_scales(&mut self, coarser: f32) {
+        if self.snaps_units() {
+            self.keep_scales(1.0 / coarser, 2.0 / coarser * (1.0 - 1e-6));
+        } else {
+            self.keep_same_scale();
+        }
+    }
+
+    /// Keeps a patch from scaling the open transforms: what's inside was made for the scale it's at.
+    pub(crate) fn keep_same_scale(&mut self) {
+        self.keep_scales(1.0 - 1e-6, 1.0 + 1e-6);
     }
 
     /// Marks the open transforms as ones a patch can't change alone: something inside them has bounds that were

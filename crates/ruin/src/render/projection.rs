@@ -46,15 +46,8 @@ impl Build {
         if !layered {
             let xf = self.xf().project(h);
             self.xforms.push(XformRecord::of(&xf));
-            self.xf_info.push(XfInfo {
-                parent: self.xform,
-                local: vector::IDENTITY,
-                h: Some(*h),
-                xf,
-                relative: false,
-                simple: true,
-                moving: false,
-            });
+            self.xf_info
+                .push(XfInfo::new(self.xform, vector::IDENTITY, Some(*h), xf));
             self.xform = self.xf_info.len() as u32 - 1;
             self.projections.push(ProjectionOpen {
                 from_page: None,

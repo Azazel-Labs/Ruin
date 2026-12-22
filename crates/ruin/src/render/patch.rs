@@ -9,6 +9,10 @@ impl RenderCore {
     /// Only their instances are rewritten, in the room each command was given (glyph runs get some to spare, and
     /// unused instances draw nothing). A change that can't be patched (one that needs more instances than that,
     /// or draws outside its layer's texture) falls back to [`RenderCore::prepare`]; returns whether it patched.
+    /// A transform it couldn't move or zoom in place (a map's, set each frame) is built loose by the builds after:
+    /// what's inside is bounded by what's around it, and, once zoomed, its paths are covered from their edges at
+    /// any scale (no masks), by programs made for a power of two of it, so the frames after patch it until it
+    /// scales by twice as much. A fresh core draws it so after [`RenderCore::follow`].
     pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool {
         let hot_was = self.cpu_hot.len();
         let patched = self.try_patch(list, ranges, engine);
@@ -271,6 +275,9 @@ impl RenderCore {
             any_moving: !self.motions.is_empty(),
             layer_budget: self.layer_budget,
             layer_texels: 0,
+            path_texels: 0.0,
+            path_budget: f32::INFINITY,
+            edges_from: self.edges_from,
             faded: Vec::new(),
             blends: Vec::new(),
             filters: Vec::new(),
@@ -634,6 +641,9 @@ impl RenderCore {
             any_moving: false,
             layer_budget: self.layer_budget,
             layer_texels: 0,
+            path_texels: 0.0,
+            path_budget: f32::INFINITY,
+            edges_from: self.edges_from,
             faded: Vec::new(),
             blends: Vec::new(),
             filters: Vec::new(),
@@ -666,6 +676,8 @@ impl RenderCore {
         let mut why = RenderFallback::Outgrown;
         // The commands that outgrew their room, drawn anew once the rest is patched.
         let mut grown: Vec<Range<usize>> = Vec::new();
+        // The transforms that changed, with their records and how (see `RenderCore::mark_moved`).
+        let mut moves: Vec<(usize, usize, u8)> = Vec::new();
         for i in visit.iter().flat_map(|r| r.clone()) {
             let (Some(cmd), Some(&rec)) = (list.cmds.get(i), self.records.get(i)) else {
                 (ok, why) = (false, RenderFallback::CommandCountChanged);
@@ -770,6 +782,11 @@ impl RenderCore {
                         Some(m) => list.tracks[m].transform_at(list.time).unwrap_or(*t),
                         None => *t,
                     };
+                    // One a patch changes where it can't patch it is built loose next time (see
+                    // [`XfInfo::loose`]); one a transition moves is built moving while it does.
+                    if let Some(info) = b.xf_info.get(k).filter(|info| motion.is_none() && info.local != *t) {
+                        moves.push((i, k, moved_how(&info.local, t)));
+                    }
                     match b.xf_info.get_mut(k) {
                         Some(info) if info.moving != motion.is_some() => {
                             (ok, why) = (false, RenderFallback::TransformChanged);
@@ -1003,6 +1020,7 @@ impl RenderCore {
                 self.changing.resize(list.cmds.len(), false);
             }
             self.changing[i] = true;
+            b.index = i;
             b.cmd(cmd, &list.glyphs, &mut self.atlas, engine);
             let patch = b.patch.expect("patching");
             // Fewer instances than it has room for is fine (the rest draw nothing); more isn't.
@@ -1088,6 +1106,11 @@ impl RenderCore {
                 let k = k as usize;
                 let info = self.xf_info[k];
                 self.xf_info[k].xf = compose_info(&self.xf_info[info.parent as usize].xf, &info);
+                // What's inside was made for some scales of it.
+                if !info.scales_within(&self.xf_info[k].xf) {
+                    (ok, why) = (false, RenderFallback::TransformChanged);
+                    break;
+                }
                 let record = XformRecord::at(&self.xf_info, k);
                 if record != self.cpu_xforms[k] {
                     self.cpu_xforms[k] = record;
@@ -1130,6 +1153,12 @@ impl RenderCore {
         }
         // Each patched gradient appends its stops; past a bound, a full upload compacts them.
         if !ok || self.cpu_stops.len() > 2 * self.prepared_stops + 256 {
+            if !ok && why == RenderFallback::TransformChanged {
+                for (i, k, how) in moves {
+                    self.mark_moved(i, k, list.cmds.len(), self.xf_info.len(), how);
+                }
+                self.mark_unvisited_moves(list);
+            }
             self.patch_writes = writes;
             self.patch_colors = recolors;
             self.patch_colds = colds_written;
@@ -1221,6 +1250,41 @@ impl RenderCore {
         Ok(())
     }
 
+    /// Notes that transform command `i` (its record `k`) changed, so builds make it loose (see
+    /// [`XfInfo::loose`]).
+    fn mark_moved(&mut self, i: usize, k: usize, cmds: usize, xforms: usize, how: u8) {
+        if self.changing.len() < cmds {
+            self.changing.resize(cmds, false);
+        }
+        self.changing[i] = true;
+        if self.xf_moved.len() < xforms {
+            self.xf_moved.resize(xforms, 0);
+        }
+        self.xf_moved[k] |= how;
+    }
+
+    /// A patch that couldn't patch a changed transform, and may have given up before it reached every one (a map's,
+    /// then its pin's): those after it changed too, so the build that follows makes them loose as well, and the
+    /// next frame patches.
+    fn mark_unvisited_moves(&mut self, list: &DisplayList) {
+        let visit = std::mem::take(&mut self.patch_visit);
+        for i in visit.iter().flat_map(|r| r.clone()) {
+            let (Some(Cmd::PushTransform(t)), Some(rec)) = (list.cmds.get(i), self.records.get(i)) else {
+                continue;
+            };
+            let k = rec.first as usize;
+            if let Some(info) = self
+                .xf_info
+                .get(k)
+                .filter(|info| motion_of(list, i).is_none() && info.local != *t)
+            {
+                let how = moved_how(&info.local, t);
+                self.mark_moved(i, k, list.cmds.len(), self.xf_info.len(), how);
+            }
+        }
+        self.patch_visit = visit;
+    }
+
     /// Works out again where the clips opened inside transforms are on the page, after a patch moved transforms,
     /// as a build does: the shader bounds what's drawn in a clip by these. Writes those that moved, and returns
     /// the bytes written. A clip inside one is opened after it, so the clips around one are moved first.
@@ -1251,4 +1315,10 @@ impl RenderCore {
         self.clips_through = clips;
         written
     }
+}
+
+/// How transform `now` changed from `was`: [`MOVED`] alone when it only moved, with [`ZOOMED`] when it scaled, turned
+/// or slanted too.
+fn moved_how(was: &vector::Transform, now: &vector::Transform) -> u8 {
+    if was[..4] == now[..4] { MOVED } else { MOVED | ZOOMED }
 }

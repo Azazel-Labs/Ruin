@@ -204,6 +204,8 @@ pub struct MapDemo {
     lit: Option<usize>,
     view: Option<View>,
     shown: Option<View>,
+    /// The window's size and where the quest log starts, as the view was last fitted to.
+    fitted: Option<(f32, f32, f32)>,
     press: Option<Press>,
     wheel: f32,
     last: f64,
@@ -289,6 +291,7 @@ impl MapDemo {
             lit: None,
             view: None,
             shown: None,
+            fitted: None,
             press: None,
             wheel: 0.0,
             last: 0.0,
@@ -578,16 +581,24 @@ impl crate::samples::App for MapDemo {
         let dt = (time - self.last).clamp(0.0, 0.1) as f32;
         self.last = time;
         self.input(doc);
-        let (w, h) = self
-            .screen
-            .and_then(|n| doc.element_rect(n))
-            .map_or((1280.0, 720.0), |r| (r.w, r.h));
-        let log = self.log.and_then(|n| doc.element_rect(n)).map_or(w - 340.0, |r| r.x);
+        // Placed once the page is laid out: fitted to a guess first, it would ease from there to where it fits.
+        let Some(screen) = self.screen.and_then(|n| doc.element_rect(n)) else {
+            return;
+        };
+        let (w, h) = (screen.w, screen.h);
+        let log = match self.log {
+            Some(n) => match doc.element_rect(n) {
+                Some(r) => r.x,
+                None => return,
+            },
+            None => w - 340.0,
+        };
         let goal = self.fit(w, h, log);
         // The map eases toward its view; a new window size snaps it there.
+        let resized = self.fitted.replace((w, h, log)).is_some_and(|was| was != (w, h, log));
         let k = 1.0 - (-dt * 7.0).exp();
         let now = match self.view {
-            Some(v) if dt > 0.0 => {
+            Some(v) if dt > 0.0 && !resized => {
                 let ease = |a: f32, b: f32| a + (b - a) * k;
                 let v = View {
                     x: ease(v.x, goal.x),

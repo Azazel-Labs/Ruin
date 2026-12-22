@@ -70,6 +70,8 @@ pub struct ExactClip<'a> {
     parts: &'a [ClipPart],
     /// Each part's edge program, for those not covered from their shape.
     programs: Vec<Option<Arc<PathProgram>>>,
+    /// How much coarser its programs were made than for their scale, at least and at most (`exact_clip_snapped`).
+    coarser: [f32; 2],
     t: Transform,
     inv: Transform,
 }
@@ -79,11 +81,18 @@ pub struct ExactClip<'a> {
 /// whose edges make a program ([`edges::program`], at most [`MAX_PART_STOPS`] long). `None` for any other, which
 /// is drawn from its mask ([`clip_mask`]).
 pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
+    exact_clip_snapped(c, xf, false)
+}
+
+/// [`exact_clip`], with its programs made for the power of two at or below their scale when `snap`
+/// (`edges::snap_unit`): the GPU renderer's, made for a range of a transform's scales.
+pub(crate) fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, snap: bool) -> Option<ExactClip<'a>> {
     if c.parts.len() > MAX_EXACT_PARTS {
         return None;
     }
     let inv = vector::invert(&c.transform)?;
     let mut programs = Vec::new();
+    let mut coarser = [f32::INFINITY, 1.0];
     for p in c.parts.iter() {
         let program = match &p.exact {
             Some(ExactShape::Polygon(points)) if points.len() > MAX_EXACT_EDGES => true,
@@ -96,13 +105,22 @@ pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
             programs.push(None);
             continue;
         }
-        // Not magnified nor in perspective, a mask is as sharp and cheaper (`edges::from_edges`).
-        if !edges::from_edges(xf) {
+        // Not magnified nor in perspective, a mask is as sharp and cheaper (`edges::from_edges`), unless its
+        // programs are made for a range of scales.
+        if !snap && !edges::from_edges(xf) {
             return None;
         }
         let t = &c.transform;
         let prog = match edges::bounds_through(&p.path, t) {
-            Some(b) => edges::program(&p.path, t, &PathStyle::Fill(p.rule), edges::unit_of(xf, t, b)?)?,
+            Some(b) => {
+                let mut unit = edges::unit_of(xf, t, b)?;
+                if snap {
+                    let (snapped, k) = edges::snap_unit(unit);
+                    unit = snapped;
+                    coarser = [coarser[0].min(k), coarser[1].max(k)];
+                }
+                edges::program(&p.path, t, &PathStyle::Fill(p.rule), unit)?
+            }
             // No points: nothing.
             None => edges::program(&p.path, t, &PathStyle::Fill(p.rule), 1.0)?,
         };
@@ -114,12 +132,23 @@ pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
     Some(ExactClip {
         parts: &c.parts,
         programs,
+        coarser,
         t: c.transform,
         inv,
     })
 }
 
 impl ExactClip<'_> {
+    /// Whether a part is covered from its edges, by a program made for the scale it's drawn at.
+    pub(crate) fn has_programs(&self) -> bool {
+        self.programs.iter().any(Option::is_some)
+    }
+
+    /// How much coarser its programs were made than for their scale, at least and at most.
+    pub(crate) fn coarser(&self) -> [f32; 2] {
+        self.coarser
+    }
+
     /// Its parts, in order, in the page's coordinates.
     pub fn parts(&self) -> impl Iterator<Item = ExactPart> + '_ {
         self.parts.iter().zip(&self.programs).map(|(p, prog)| ExactPart {

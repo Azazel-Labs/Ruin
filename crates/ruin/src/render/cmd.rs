@@ -176,6 +176,15 @@ impl Build {
                 let glyphs = &all_glyphs[run.range()];
                 let color = pack(*color);
                 let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
+                // Drawn from fields from a size on the screen, from bitmaps below it.
+                if !mask && *blur == 0.0 && xf.persp.is_none() && self.xform != 0 {
+                    let flip = crate::text::FIELD_FROM / (*size * xf.scale);
+                    if xf.draws_from_fields(*size, *blur) {
+                        self.keep_scales(flip, f32::INFINITY);
+                    } else {
+                        self.keep_scales(0.0, flip * (1.0 - 1e-6));
+                    }
+                }
                 if !mask && xf.draws_from_fields(*size, *blur) {
                     self.field_run(
                         atlas,
@@ -275,6 +284,12 @@ impl Build {
                 if self.edge_path(path, transform, style, brush) {
                     return;
                 }
+                // From its mask, made in the command's coordinates whatever the scale: where its program was made
+                // for a range of scales (`Build::edge_path` keeps them), a build draws it from a mask at all of
+                // them; elsewhere, at another scale a build may cover it from its edges.
+                if !self.snaps_units() {
+                    self.keep_same_scale();
+                }
                 let (ox, oy, sub) = snap_path(transform);
                 let key = vector::mask_key(path, transform, sub, style);
                 let known = atlas.known_path(&key).ok_or(());
@@ -347,9 +362,11 @@ impl Build {
                 let record = self.clip_path(c, atlas);
                 self.clips.push(record);
                 self.clip = self.clips.len() as u32 - 1;
-                // It's in its transform's coordinates: a patch that moves that moves its bounds alone.
+                // It's in its transform's coordinates: a patch that moves that moves its bounds alone. Inside a loose
+                // one, they're those around it.
                 if self.xform != 0 {
-                    self.clips_through.push((self.clip, true));
+                    let loose = self.loose();
+                    self.clips_through.push((self.clip, !loose));
                 }
             }
             Cmd::PushTransform(t) => {
@@ -358,14 +375,16 @@ impl Build {
                 }
                 let xf = compose(&self.xf(), t);
                 self.xforms.push(XformRecord::of(&xf));
+                // One a patch moved before is likely to move again, each frame.
+                let moved = match xf.persp {
+                    None => self.prev.moved.get(self.xf_info.len()).copied().unwrap_or(0),
+                    Some(_) => 0,
+                };
                 self.xf_info.push(XfInfo {
-                    parent: self.xform,
-                    local: *t,
-                    h: None,
-                    xf,
-                    relative: false,
-                    simple: true,
                     moving: self.moving,
+                    loose: moved != 0,
+                    zoomed: moved & ZOOMED != 0,
+                    ..XfInfo::new(self.xform, *t, None, xf)
                 });
                 self.xform = self.xf_info.len() as u32 - 1;
             }
@@ -430,7 +449,10 @@ impl Build {
             }
             Cmd::PushMask { luminance, inverted } => {
                 self.pin_motions();
-                self.bounds_through_transforms();
+                // Inside a loose transform its clips are bounded by those around it, and so are its passes.
+                if !self.loose() {
+                    self.bounds_through_transforms();
+                }
                 // A mask's passes cover its clip, not just what they drew, so what's in them can move when a
                 // tick patches it.
                 let bounds = self.clip_pass_bounds();

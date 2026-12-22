@@ -48,6 +48,11 @@ const MARGIN_PX: f32 = 1.0;
 /// diagonal, an edge covers a pixel wholly or not at all (paths.wgsl `CULL`).
 pub const CULL: f32 = 0.75;
 
+/// How much the transform around a path's program may scale it from the scale it was made for, at least and at
+/// most, for it to cover the path as one made for the new scale does, within rounding: zoomed out, its margin
+/// still reaches [`CULL`]; zoomed in, its tolerance stays under a twentieth of a pixel.
+pub(crate) const PROGRAM_SCALES: [f32; 2] = [CULL / MARGIN_PX, 2.0];
+
 /// The largest a program may be, in stops: offsets in entries stay whole floats.
 const MAX_STOPS: usize = 1 << 20;
 
@@ -421,6 +426,17 @@ pub fn unit_of(xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<f32> {
     (u.is_finite() && u > 0.0).then_some(u)
 }
 
+/// `unit` ([`unit_of`]) made coarser to the power of two at or above it, and how many times coarser: a program
+/// made for it is made the same at any scale from that power of two's to twice it.
+pub(crate) fn snap_unit(unit: f32) -> (f32, f32) {
+    let snapped = unit.log2().ceil().exp2();
+    if snapped.is_finite() && snapped > 0.0 {
+        (snapped, snapped / unit)
+    } else {
+        (unit, 1.0)
+    }
+}
+
 /// `path`'s dashes, open lines (and closed ones where the first and last meet), in its own coordinates: flattened
 /// through `t` as a mask's stroke is, so it's dashed where the mask's is.
 fn dashed(path: &Path, t: &Transform, d: &vector::Dash) -> Path {
@@ -469,7 +485,7 @@ pub fn path_from_edges(xf: &Xf, bounds: [f32; 4]) -> bool {
 }
 
 /// How much `t` scales lengths at most (its largest singular value).
-fn max_scale(t: &Transform) -> f32 {
+pub(crate) fn max_scale(t: &Transform) -> f32 {
     let [a, b, c, d, ..] = *t;
     let s = a * a + b * b + c * c + d * d;
     let det = a * d - b * c;
@@ -478,7 +494,7 @@ fn max_scale(t: &Transform) -> f32 {
 }
 
 /// How much `t` scales lengths at least (its smallest singular value).
-fn min_scale(t: &Transform) -> f32 {
+pub(crate) fn min_scale(t: &Transform) -> f32 {
     let [a, b, c, d, ..] = *t;
     let s = a * a + b * b + c * c + d * d;
     let det = a * d - b * c;

@@ -535,6 +535,67 @@ pub(crate) struct XfInfo {
     /// clips and layers inside it are bounded by those around it, not through it, and it's never
     /// [`XfInfo::relative`]. A mask, clip path or canvas inside one pins it where it is (paint repaints those).
     pub(crate) moving: bool,
+    /// Whether a patch had changed it before it was built (a map panned by setting its transform each frame): the
+    /// clips and layers inside it are bounded by those around it, as a moving one's are, so a patch that moves it
+    /// rewrites its record alone. What's inside is drawn as a fresh frame draws it.
+    pub(crate) loose: bool,
+    /// Whether a patch had scaled, turned or slanted it before it was built (a map zoomed): loose, and the paths
+    /// inside are covered from their edges by programs made for a range of its scales ([`XfInfo::scales`], see
+    /// `Build::snaps_units`), so a patch that zooms it rewrites its record alone too.
+    pub(crate) zoomed: bool,
+    /// How much a patch may scale it from `built` with what's inside it drawn as a build would draw it, at least
+    /// and at most: a path covered from its edges is made for some scales, one drawn from its mask for scales
+    /// that don't magnify it, text from bitmaps or from fields as its size on the screen says.
+    pub(crate) scales: [f32; 2],
+    /// How much it scaled lengths at most and at least when it was built.
+    pub(crate) built: [f32; 2],
+}
+
+/// In `RenderCore::xf_moved`: a patch moved the transform ([`XfInfo::loose`]).
+pub(crate) const MOVED: u8 = 1;
+/// In `RenderCore::xf_moved`: a patch scaled, turned or slanted it ([`XfInfo::zoomed`]).
+pub(crate) const ZOOMED: u8 = 2;
+
+impl XfInfo {
+    /// A transform's info as a build opens it, with no limit yet on how a patch may scale it.
+    pub(crate) fn new(parent: u32, local: vector::Transform, h: Option<vector::Projective>, xf: Xf) -> XfInfo {
+        XfInfo {
+            parent,
+            local,
+            h,
+            built: [
+                crate::paint::edges::max_scale(&xf.fwd),
+                crate::paint::edges::min_scale(&xf.fwd),
+            ],
+            xf,
+            relative: false,
+            simple: true,
+            moving: false,
+            loose: false,
+            zoomed: false,
+            scales: [0.0, f32::INFINITY],
+        }
+    }
+
+    /// Whether `xf`, what a patch makes of it, scales it within [`XfInfo::scales`] from how it was built.
+    pub(crate) fn scales_within(&self, xf: &Xf) -> bool {
+        let [lo, hi] = self.scales;
+        if lo <= 0.0 && hi == f32::INFINITY {
+            return true;
+        }
+        let now = [
+            crate::paint::edges::max_scale(&xf.fwd),
+            crate::paint::edges::min_scale(&xf.fwd),
+        ];
+        (0..2).all(|i| {
+            let c = if self.built[i] > 0.0 {
+                now[i] / self.built[i]
+            } else {
+                f32::NAN
+            };
+            c >= lo && c <= hi
+        })
+    }
 }
 
 #[repr(C)]

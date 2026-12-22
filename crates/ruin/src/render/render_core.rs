@@ -63,6 +63,13 @@ pub struct RenderCore {
     /// By command, whether it's been patched since the display list last changed length: text that changed
     /// once (a counter, a clock) likely changes again, so the next full build gives its glyph runs more room.
     pub(crate) changing: Vec<bool>,
+    /// By transform, whether a patch has changed it since the list last had another number of transforms: one
+    /// that changed (a map zoomed by setting its transform) likely changes again, so builds make it loose (see
+    /// `XfInfo::loose`), when its command is new too (a zone opened, its map's list painted again).
+    pub(crate) xf_moved: Vec<u8>,
+    /// The first command whose paths the last full build covered from their edges at any scale (see
+    /// [`Build::path_texels`]): its patches and splices draw them so too.
+    pub(crate) edges_from: usize,
     /// How many gradient stops the last full upload had: patches append, so they're bounded by it.
     pub(crate) prepared_stops: usize,
     /// Bytes written to buffers by the last prepare or patch.
@@ -194,6 +201,8 @@ impl RenderCore {
             build_scratch: Scratch::default(),
             cpu_globals: Vec::new(),
             changing: Vec::new(),
+            xf_moved: Vec::new(),
+            edges_from: usize::MAX,
             prepared_stops: 0,
             uploaded: 0,
             path: RenderPath::None,
@@ -482,6 +491,7 @@ impl RenderCore {
                 hot: std::mem::take(&mut self.cpu_hot),
                 records: std::mem::take(&mut self.records),
                 epoch: self.hot_epoch.take(),
+                moved: std::mem::take(&mut self.xf_moved),
             },
             hot: std::mem::take(&mut self.back_hot),
             colors: std::mem::take(&mut self.cpu_colors),
@@ -560,14 +570,21 @@ impl RenderCore {
             filter_logs,
             clips_through,
             projection_plan,
+            edges_from,
             ..
         } = built;
+        self.edges_from = edges_from;
         self.clips_through = clips_through;
         self.projection_plan = projection_plan;
         self.backdrops = backdrops;
         self.animated_filters = animated_filters;
         self.filter_logs = filter_logs;
         (self.back_hot, self.back_records) = (prev.hot, prev.records);
+        // A list with as many transforms likely has the same ones: those that changed are built loose again.
+        self.xf_moved = prev.moved;
+        if self.xf_moved.len() != xf_info.len() {
+            self.xf_moved.clear();
+        }
         self.build_scratch = Scratch {
             colds_written,
             open,
