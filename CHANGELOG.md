@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Custom controls take the gamepad.** A focused element the app defined has the gamepad first:
+  `Behavior::pad` gets each button going down and coming up, and `Behavior::stick` where each stick is, from -1
+  to 1. Before, a stick reached it only as four arrow keys, too coarse to aim with, and a button's release never
+  did. While it takes them, the left stick doesn't move the focus and the right one doesn't scroll. A C host
+  owns its pad input already: while its control has the focus, it keeps the sticks to itself.
+- **The emote wheel works as a game's does.** The Custom controls sample's wheel is now a ring of eight wedges
+  with the aimed emote named in the middle, on two pages of original icons. Hold A, aim with either stick and
+  let go; or tap A, aim and let the stick go back. The bumpers turn the pages, and the mouse, touch and the keys
+  work it too. The knobs turn by the right stick.
+
 ## 0.194.0
 
 **An app can own its window, as a game's UI does.** `ruin::window::run_app` gives the app an `AppFrame` each

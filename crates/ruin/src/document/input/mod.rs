@@ -322,6 +322,14 @@ impl PadButton {
     }
 }
 
+/// A gamepad's stick, as [`Behavior::stick`](crate::document::Behavior::stick) has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Stick {
+    Left,
+    Right,
+}
+
 /// A gamepad's stick axis. Each goes from -1 to 1: right is positive `x`, down is positive `y`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

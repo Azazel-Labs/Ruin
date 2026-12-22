@@ -893,7 +893,10 @@ its template (a `<slot>` in it is where the element's own children go, in its pl
 sheet it brings, which page rules win over. `:defined` matches it from then on, so
 `my-knob:not(:defined) { display: none }` hides one until it's ready. Its `Behavior` takes the presses, drags,
 keys and wheel turns that land on it or inside it before Ruin's own handling does; a method that returns
-`Handled::No` leaves them to it.
+`Handled::No` leaves them to it. Focused, it has the gamepad first too: `pad` gets each button going down and
+coming up, and `stick` where each stick is (from -1 to 1, with no dead zone), so a radial menu aims by the
+stick's angle and plays on a button's release, rather than seeing four arrow keys. Taken, the left stick doesn't
+move the focus and the right one doesn't scroll.
 
 ```rust
 struct Knob;
@@ -1790,7 +1793,8 @@ A host's own controls work from C as they do from Rust: `ruin_document_emit` rai
 own drawing takes its colors and sizes from the page's CSS. `ruin_document_define_element` defines an element from a
 template and a style sheet; with `RUIN_DEFINE_CAPTURE` a press on it is its own, so the host works it from
 `RUIN_EVENT_PRESS`, `_DRAG` and `_RELEASE` with `ruin_document_fraction_in`, and `RUIN_DEFINE_FOCUSABLE` puts it in
-the Tab order.
+the Tab order. The host reads the gamepad itself, so while such a control has the focus and aims by a stick, it
+keeps that stick's axes (and the buttons it uses) to itself rather than passing them on.
 
 No call unwinds into C: a panic returns `RUIN_ERROR_PANIC`, and `ruin_last_error` says why. Strings are UTF-8,
 passed as a pointer and a length (`RUIN_NUL` for a NUL-terminated one). Check `ruin_abi_version()` against

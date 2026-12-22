@@ -2,9 +2,10 @@
 //! 0.4 seconds, then every 0.1), South activates (pressing a button while it's held, as Space does), East goes
 //! back (closing an on-screen keyboard, leaving a field), the bumpers step through the Tab order, the triggers
 //! page, and the right stick scrolls. While a field is edited, West deletes and North types a space, as on a
-//! console's keyboard. The rest (Start, Select, Home, the sticks pressed in) are the host's.
+//! console's keyboard. The rest (Start, Select, Home, the sticks pressed in) are the host's. An element the app
+//! defined, focused, has the buttons and sticks first (`Behavior::pad`, `Behavior::stick`).
 
-use super::{PadAxis, PadButton, Response};
+use super::{PadAxis, PadButton, Response, Stick};
 use crate::document::focus::{Key, KeyOutcome, User};
 use crate::document::{Document, NodeId};
 
@@ -26,7 +27,8 @@ pub(super) struct Pad {
     left: (f32, f32),
     /// The direction the left stick is held in.
     stick: Option<Key>,
-    /// The right stick, past its dead zone.
+    right: (f32, f32),
+    /// The right stick, past its dead zone, while it scrolls.
     scroll: (f32, f32),
     /// Whether South pressed a button, to activate as it comes up.
     south: bool,
@@ -58,14 +60,22 @@ impl Document {
             PadButton::Right => Some(Key::Right),
             _ => None,
         };
+        // A direction let go stops repeating, whoever takes it; an up the page took the down of is the page's.
+        if !down && let Some(key) = dir {
+            let pad = &mut self.input.pads[u];
+            if pad.held.is_some_and(|(k, _)| k == key) {
+                pad.held = None;
+            }
+        }
+        let pages_own = !down && button == PadButton::South && self.input.pads[u].south;
+        if !pages_own && let Some(r) = self.behavior_pad(user, button, down) {
+            return r;
+        }
         if let Some(key) = dir {
             let pad = &mut self.input.pads[u];
             if down {
                 pad.held = Some((key, self.media.time + FIRST_REPEAT));
                 return self.nav(user, key, true, false, false);
-            }
-            if pad.held.is_some_and(|(k, _)| k == key) {
-                pad.held = None;
             }
             return Response::IGNORED;
         }
@@ -112,10 +122,26 @@ impl Document {
         match axis {
             PadAxis::LeftX => pad.left.0 = value,
             PadAxis::LeftY => pad.left.1 = value,
-            PadAxis::RightX => pad.scroll.0 = live(value),
-            PadAxis::RightY => pad.scroll.1 = live(value),
+            PadAxis::RightX => pad.right.0 = value,
+            PadAxis::RightY => pad.right.1 = value,
         }
-        if matches!(axis, PadAxis::RightX | PadAxis::RightY) {
+        let right = matches!(axis, PadAxis::RightX | PadAxis::RightY);
+        let (stick, (x, y)) = if right { (Stick::Right, pad.right) } else { (Stick::Left, pad.left) };
+        // A focused element the app defined aims with it: it neither moves the focus nor scrolls meanwhile.
+        if let Some(r) = self.behavior_stick(user, stick, x, y) {
+            let pad = &mut self.input.pads[user.index()];
+            if right {
+                pad.scroll = (0.0, 0.0);
+            } else if let Some(was) = pad.stick.take()
+                && pad.held.is_some_and(|(k, _)| k == was)
+            {
+                pad.held = None;
+            }
+            return r;
+        }
+        let pad = &mut self.input.pads[user.index()];
+        if right {
+            pad.scroll = (live(pad.right.0), live(pad.right.1));
             return Response::IGNORED;
         }
         let (x, y) = pad.left;

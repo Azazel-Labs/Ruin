@@ -790,8 +790,8 @@ fails for an HTML element whose tag is a valid custom element name until the app
 (`Document::define_element`, `ruin_document_define_element`), as `customElements.define` does. A definition fills
 each such element in once, from its template (a `<slot>` in it takes the element's own children, as a shadow root's
 does, but in the light tree: page rules reach the template's nodes), adds its default attributes, sheds its style
-sheet at user-agent origin and gives it a `Behavior` that takes presses, drags, keys and the wheel before Ruin's own
-handling.
+sheet at user-agent origin and gives it a `Behavior` that takes presses, drags, keys, the wheel and (while it's
+focused) gamepad buttons and sticks before Ruin's own handling.
 `:state(name)` matches while the host has turned custom state `name` on for the element (`Document::set_custom_state`,
 `ruin_document_set_custom_state`), as `CustomStateSet` does; changing one restyles what reads it. `:empty`
 counts element children and non-empty text, not comments; an `input` is always empty and a `textarea` is by its

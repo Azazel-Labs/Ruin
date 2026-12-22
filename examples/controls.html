@@ -4,7 +4,8 @@
 <title>Custom controls</title>
 <style>
   /* Two controls the app defines itself (controls_demo.rs): <game-knob>, turned by dragging round it, the wheel or
-     the arrow keys, and <emote-wheel>, whose slots light under the pointer and are picked when it's let go. Each
+     the arrow keys, and <emote-wheel>, a game's emote wheel: held open (a gamepad's A, a press, Enter), aimed by
+     either stick, the pointer or the arrows, and played as it's let go, with pages on the bumpers. Each
      is a custom element filled in from its template, styled by :state() while it's held, and raises events of its
      own (knob-change, emote-pick) that the app reads from the event log. Until the app defines them,
      :not(:defined) hides them. */
@@ -59,30 +60,68 @@
   game-knob:state(turning) .dial { transform: scale(1.06) }
   game-knob:state(turning) .value { color: var(--hot) }
 
-  /* The wheel: eight slots round a hub, each turned to its place by --i. */
+  /* The wheel, as a game's emote wheel is: a ring of eight wedges round a hub that names the one aimed at, on
+     pages the bumpers turn. The app keeps --turn (the lit wedge's angle) and the :state()s; each wedge's emote is
+     put in its place by --i. Sized in cqi, it scales with the wheel. */
   emote-wheel {
-    display: block; position: relative; width: 260px; height: 260px; max-width: 80vw; max-height: 80vw;
-    border-radius: 50%; outline: none;
-    background: radial-gradient(circle, oklch(26% 0.03 270) 0 30%, oklch(19% 0.03 270) 31% 69%, transparent 70%);
+    display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(320px, 82vw);
+    container-type: inline-size; outline: none; --turn: 0deg;
   }
+  emote-wheel .pages { display: flex; align-items: center; gap: 6px; font-size: 12px }
+  emote-wheel .page {
+    padding: 4px 12px; border-radius: 999px; color: var(--dim); letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  emote-wheel .page.shown { background: var(--hot); color: oklch(18% 0.02 270) }
+  emote-wheel b {
+    padding: 1px 6px; border-radius: 5px; font-size: 11px; color: var(--ink);
+    background: oklch(32% 0.03 270); border: 1px solid oklch(45% 0.04 270);
+  }
+  emote-wheel .ring { position: relative; width: 100cqi; height: 100cqi }
+  emote-wheel .base, emote-wheel .glow { position: absolute; inset: 0; border-radius: 50% }
+  emote-wheel .base {
+    background:
+      repeating-conic-gradient(from 22.5deg, oklch(100% 0 0 / 0.16) 0 0.7deg, transparent 0.7deg 45deg),
+      radial-gradient(circle closest-side, oklch(26% 0.04 270 / 0.95) 40%, oklch(15% 0.03 270 / 0.95) 97%,
+        oklch(48% 0.05 270) 97.5% 99.5%, transparent 100%);
+    mask: radial-gradient(circle closest-side, transparent 41%, black 41.5%);
+  }
+  emote-wheel .glow {
+    opacity: 0; transform: rotate(var(--turn)); transition: transform 110ms ease-out, opacity 120ms;
+    background: radial-gradient(circle closest-side, transparent 41.5%, oklch(78% 0.16 75 / 0.18) 42%,
+      oklch(78% 0.16 75 / 0.55) 93%, oklch(88% 0.14 85) 93.5% 99.5%, transparent 100%);
+    mask: conic-gradient(from -22.5deg, black 0 45deg, transparent 45deg);
+  }
+  emote-wheel:state(lit) .glow { opacity: 1 }
   emote-wheel .hub {
-    position: absolute; inset: 37%; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: oklch(30% 0.04 270); font-size: 12px; color: var(--dim); text-align: center;
+    position: absolute; inset: 31%; border-radius: 50%; display: flex; flex-direction: column; gap: 1cqi;
+    align-items: center; justify-content: center; text-align: center;
+    background: radial-gradient(circle at 50% 30%, oklch(33% 0.04 270), oklch(19% 0.03 270));
+    border: 2px solid oklch(42% 0.04 270); transition: border-color 120ms;
   }
-  emote-wheel:state(open) .hub { color: var(--hot) }
+  emote-wheel:state(open) .hub { border-color: var(--hot) }
+  emote-wheel .title { font-size: 3.4cqi; color: var(--dim); letter-spacing: 0.1em; text-transform: uppercase }
+  emote-wheel .pick { font-size: 7cqi; font-weight: bold }
+  emote-wheel:state(lit) .pick { color: var(--hot) }
+  emote-wheel .hint { font-size: 3.4cqi; color: var(--dim); padding: 0 3cqi }
+  emote-page { position: absolute; inset: 0; display: none }
+  emote-page.shown { display: block }
   emote-slot {
-    position: absolute; left: calc(50% - 28px); top: calc(50% - 28px); width: 56px; height: 56px;
-    border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    font-size: 12px; background: oklch(28% 0.03 270);
-    transform: rotate(calc(var(--i) * 45deg)) translateY(-94px) rotate(calc(var(--i) * -45deg));
-    transition: background-color 120ms, transform 120ms;
+    position: absolute; left: 41cqi; top: 41cqi; width: 18cqi; height: 18cqi;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqi;
+    font-size: 3.2cqi; color: var(--dim);
+    transform: rotate(calc(var(--i) * 45deg)) translateY(-35cqi) rotate(calc(var(--i) * -45deg));
+    transition: transform 110ms ease-out, color 110ms;
   }
+  emote-slot svg { width: 9cqi; height: 9cqi }
   emote-slot.lit {
-    background: var(--hot); color: oklch(18% 0.02 270);
-    transform: rotate(calc(var(--i) * 45deg)) translateY(-98px) rotate(calc(var(--i) * -45deg)) scale(1.12);
+    color: oklch(98% 0.03 85);
+    transform: rotate(calc(var(--i) * 45deg)) translateY(-36cqi) rotate(calc(var(--i) * -45deg)) scale(1.2);
   }
-  emote-wheel:focus-visible { outline: 2px solid var(--hot); outline-offset: 4px }
-  .said { font-size: 13px; text-align: center; color: var(--dim) }
+  emote-wheel .keys {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 12px; color: var(--dim);
+  }
+  emote-wheel:focus-visible .hub { outline: 2px solid var(--hot); outline-offset: 3px }
+  .said { font-size: 13px; text-align: center; color: var(--dim); margin: 0 }
   .said.picked { font-size: 22px; color: var(--hot) }
 </style>
 </head>
@@ -99,16 +138,28 @@
   <section>
     <h2>Emotes</h2>
     <emote-wheel id="wheel">
-      <emote-slot name="Wave" style="--i: 0">Wave</emote-slot>
-      <emote-slot name="Cheer" style="--i: 1">Cheer</emote-slot>
-      <emote-slot name="Thanks" style="--i: 2">Thanks</emote-slot>
-      <emote-slot name="Laugh" style="--i: 3">Laugh</emote-slot>
-      <emote-slot name="GG" style="--i: 4">GG</emote-slot>
-      <emote-slot name="Oops" style="--i: 5">Oops</emote-slot>
-      <emote-slot name="Help" style="--i: 6">Help</emote-slot>
-      <emote-slot name="Follow" style="--i: 7">Follow</emote-slot>
+      <emote-page name="Emotes">
+        <emote-slot name="Wave" style="--i: 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V5.5a1.5 1.5 0 0 1 3 0V13M17 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L4 14a1.6 1.6 0 0 1 2.6-1.8L8 14"/></svg>Wave</emote-slot>
+        <emote-slot name="Cheer" style="--i: 1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.6l-5.3 2.8 1.2-6-4.5-4.1 6-.7z"/></svg>Cheer</emote-slot>
+        <emote-slot name="Thanks" style="--i: 2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>Thanks</emote-slot>
+        <emote-slot name="Laugh" style="--i: 3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 10q1-1.5 2 0M14 10q1-1.5 2 0M7.5 13.5h9a4.5 4.5 0 0 1-9 0z"/></svg>Laugh</emote-slot>
+        <emote-slot name="GG" style="--i: 4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M10 17h4v3h-4z"/></svg>GG</emote-slot>
+        <emote-slot name="Oops" style="--i: 5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="8"/><path d="M8 11h1.5M12.5 11H14M8 16.5q3-2 6 0M20 2c1 1.6 1.6 2.5 1.6 3.3a1.6 1.6 0 0 1-3.2 0c0-.8.6-1.7 1.6-3.3z"/></svg>Oops</emote-slot>
+        <emote-slot name="Dance" style="--i: 6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0zM19 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z"/></svg>Dance</emote-slot>
+        <emote-slot name="Snooze" style="--i: 7"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h5l-5 6h5M13 4h4l-4 5h4M14 14h6l-6 6h6"/></svg>Snooze</emote-slot>
+      </emote-page>
+      <emote-page name="Callouts">
+        <emote-slot name="Help" style="--i: 0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v9M7.5 12h9"/></svg>Help</emote-slot>
+        <emote-slot name="Follow" style="--i: 1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>Follow</emote-slot>
+        <emote-slot name="Enemy" style="--i: 2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>Enemy</emote-slot>
+        <emote-slot name="Loot" style="--i: 3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h16v9H4zM4 10a8 5 0 0 1 16 0M10.5 12h3v3h-3z"/></svg>Loot</emote-slot>
+        <emote-slot name="Defend" style="--i: 4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></svg>Defend</emote-slot>
+        <emote-slot name="Attack" style="--i: 5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5L9 15M14 5h5v5M6.5 12.5l5 5M4 20l3.5-3.5"/></svg>Attack</emote-slot>
+        <emote-slot name="Wait" style="--i: 6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10M7 21h10M8 3C8 8 16 8 16 12C16 16 8 16 8 21M16 3C16 8 8 8 8 12C8 16 16 16 16 21"/></svg>Wait</emote-slot>
+        <emote-slot name="Regroup" style="--i: 7"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>Regroup</emote-slot>
+      </emote-page>
     </emote-wheel>
-    <p class="said" id="said">Hold the wheel, slide to an emote and let go.</p>
+    <p class="said" id="said">Nothing played yet.</p>
   </section>
 </body>
 </html>

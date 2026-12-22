@@ -1,6 +1,6 @@
 //! Elements the app defines: [`Document::define_element`] gives a custom element name a template its children
-//! go into, a style sheet, default attributes, focus, and a [`Behavior`] that takes the pointer, keys and the
-//! wheel on it. Each element of that name in the page, there already or inserted later, is filled in from it
+//! go into, a style sheet, default attributes, focus, and a [`Behavior`] that takes the pointer, keys, the
+//! wheel and gamepads on it. Each element of that name in the page, there already or inserted later, is filled in from it
 //! once, and `:defined` matches it.
 
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use crate::style::Origin;
 
 use crate::document::Document;
 use crate::document::focus::{Key, KeyOutcome, User};
+use crate::document::input::{PadButton, Response, Stick};
 
 /// How deep definitions may fill in elements their own templates hold, before one that holds itself stops.
 const MAX_DEPTH: usize = 16;
@@ -142,6 +143,25 @@ pub trait Behavior: Send + Sync + 'static {
     /// The wheel turned over the element, by `dx` and `dy` in page pixels, before anything scrolls by it.
     fn wheel(&self, doc: &mut Document, at: &Pointed, dx: f32, dy: f32) -> Handled {
         let _ = (doc, at, dx, dy);
+        Handled::No
+    }
+
+    /// A gamepad button went down or came up while the element has the user's focus, before the page does
+    /// what it does with it (South presses, the d-pad moves the focus, the bumpers step through the Tab order).
+    /// Taken, the page does nothing with it; not taken, a d-pad direction then comes to [`Behavior::key`] as
+    /// the arrow key it moves the focus by.
+    fn pad(&self, doc: &mut Document, user: User, node: NodeId, button: PadButton, down: bool) -> Handled {
+        let _ = (doc, user, node, button, down);
+        Handled::No
+    }
+
+    /// A stick moved while the element has the user's focus: where it is now, each axis from -1 to 1 (right
+    /// and down positive), as the gamepad gives it, with no dead zone taken off. Taken, the left stick doesn't
+    /// move the focus and the right one doesn't scroll; not taken, they do, and the left one's directions
+    /// come to [`Behavior::key`] as arrow keys. An aiming control (a radial menu, a stick-turned dial) takes
+    /// both while it's open, works out the angle itself and lets go of them as it closes.
+    fn stick(&self, doc: &mut Document, user: User, node: NodeId, stick: Stick, x: f32, y: f32) -> Handled {
+        let _ = (doc, user, node, stick, x, y);
         Handled::No
     }
 }
@@ -382,6 +402,20 @@ impl Document {
         }
     }
 
+    /// The focused element's behavior taking a gamepad button, when it has one and takes it.
+    pub(crate) fn behavior_pad(&mut self, user: User, button: PadButton, down: bool) -> Option<Response> {
+        let node = self.focused(user)?;
+        let b = self.behavior_of(node)?;
+        handled(b.pad(self, user, node, button, down), node)
+    }
+
+    /// The focused element's behavior taking a stick at (`x`, `y`), when it has one and takes it.
+    pub(crate) fn behavior_stick(&mut self, user: User, stick: Stick, x: f32, y: f32) -> Option<Response> {
+        let node = self.focused(user)?;
+        let b = self.behavior_of(node)?;
+        handled(b.stick(self, user, node, stick, x, y), node)
+    }
+
     /// The focused element's behavior taking a navigation key, when it has one and takes it.
     pub(crate) fn behavior_key(&mut self, user: User, key: Key, shift: bool) -> Option<KeyOutcome> {
         let node = self.focused(user)?;
@@ -391,5 +425,14 @@ impl Document {
             Handled::Taken => Some(KeyOutcome::Pressed),
             Handled::Edited => Some(KeyOutcome::Edited(node)),
         }
+    }
+}
+
+/// What the host is told of a gamepad input a behavior did `h` with, on `node`.
+fn handled(h: Handled, node: NodeId) -> Option<Response> {
+    match h {
+        Handled::No => None,
+        Handled::Taken => Some(Response::taken(KeyOutcome::Pressed)),
+        Handled::Edited => Some(Response::taken(KeyOutcome::Edited(node))),
     }
 }
