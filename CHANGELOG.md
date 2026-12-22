@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Custom layouts.** An app can lay an element's children out itself: `Document::define_layout` defines a
+  layout under a name (`impl CustomLayout`: it measures the items it's given and places each), and a page names
+  it with `display: layout(<name>)`. Its inputs are custom properties, `--<name>-<input>` on the element and on
+  each child, so a class, `:hover` or an inline style changes them. Padding, border, sizes and their limits, and
+  positioned children work as they do for a flow root. A page naming a layout that isn't defined gets an
+  `undefined-layout` warning and lays it out as `flow-root`.
+- **A radial layout.** `ruin::layout::custom::Radial` sets items evenly around a circle, the first at the top:
+  `--radial-radius`, `--radial-start` and `--radial-spread` say where, and an item's `--radial-turn` moves it on.
+  The playground defines it as `radial`; its new Radial layout sample has an ability wheel, a fan and a clock
+  face.
+- **Custom layouts from C.** `ruin_document_define_layout` takes a callback that measures and places items with
+  `ruin_layout_items_*`, and `ruin_document_define_radial_layout` defines the radial one. `examples/c/layouts.c`
+  defines both. Windows (`Options::layouts`), the browser component and `ruin_document_keep_state_from` carry a
+  page's layouts on to the next.
+
 ## 0.196.0
 
 **Zooming and panning a vector map is fast.** The world map sample zooms and pans at a fraction of a millisecond

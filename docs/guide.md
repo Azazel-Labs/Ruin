@@ -306,7 +306,7 @@ API once the answer comes.
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
-- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | none` (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
@@ -1597,6 +1597,31 @@ effects.draw_into(encoder, draw.target, Some(draw.scissor)); // in the canvas's 
 
 `ruin::fx::cpu::render` draws the same shapes on the CPU, the reference the GPU's are tested against; `cargo run
 -p ruin --features wgpu --example fx_lightning` writes a few frames of lightning around a button.
+
+### Custom layouts
+
+An app can lay an element's children out itself: it defines a layout under a name, and a page names it in CSS,
+`display: layout(<name>)`. The layout reads custom properties as effects do, `--<name>-<input>` on the element
+and `--<name>-<input>` on each child for its item inputs, so they cascade and a class, `:hover` or an inline
+style changes them; they change at once rather than transition. It's handed the items (the children, but for
+those positioned out of flow or not drawn) and the room the box has, measures them, places each relative to the
+content box, and answers the content's size where the box's own `width` or `height` don't set it. Ruin lays the
+items out where they're placed, and the element's padding, border, limits and positioned children work as
+they do for a flow root. Ruin's own `Radial` sets items evenly around a circle:
+
+```rust
+doc.define_layout("radial", ruin::layout::custom::Radial); // or your own `impl CustomLayout`
+```
+
+```css
+.wheel { display: layout(radial); --radial-radius: 120px; width: 320px; height: 320px }
+.wheel > .picked { --radial-turn: -6 }
+```
+
+A page that names a layout the app hasn't defined gets an `undefined-layout` warning, and the element is laid
+out as `flow-root` until it is. `examples/radial.html` (in the playground, with the layout's Rust in a tab) shows
+an ability wheel, a fan and a clock face. From C, `ruin_document_define_layout` takes a callback (see
+[engines.md](engines.md#custom-layouts)).
 
 On the GPU, with your own wgpu device and a non-sRGB target:
 

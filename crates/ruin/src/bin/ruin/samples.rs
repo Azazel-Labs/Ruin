@@ -100,6 +100,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
         include_str!("../../../../../examples/grid-dashboard.html"),
     ),
     ("effects.html", include_str!("../../../../../examples/effects.html")),
+    ("radial.html", include_str!("../../../../../examples/radial.html")),
     (
         "goat-garden.html",
         include_str!("../../../../../examples/goat-garden.html"),
@@ -194,6 +195,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             ("sparkle.rs", include_str!("../../../../../examples/rust/sparkle.rs")),
             ("register.rs", REGISTER),
         ],
+        "radial.html" => &[
+            ("custom.rs", include_str!("../../layout/custom.rs")),
+            ("define.rs", DEFINE),
+        ],
         "carousel-3d.html" => &[(
             "carousel_demo.rs",
             include_str!("../../../../../examples/rust/carousel_demo.rs"),
@@ -249,6 +254,16 @@ effects.register("sparkle", Sparkle);
 doc.set_effects(effects);
 "#;
 
+/// How the playground defines its layouts, shown with them.
+const DEFINE: &str = r#"// An app defines each layout once, under the name pages use in CSS (`display: layout(radial)`), and gives
+// the set to its documents. The playground does this for every page:
+let mut layouts = Layouts::new();
+layouts.define("radial", Radial);
+doc.set_layouts(layouts);
+// A layout of your own implements `CustomLayout` (in custom.rs): it says which custom properties it reads,
+// then measures and places the items it's given.
+"#;
+
 /// Which heading of the sample menu a page is under.
 pub fn group(name: &str) -> &'static str {
     match name {
@@ -261,6 +276,7 @@ pub fn group(name: &str) -> &'static str {
         | "city.html" | "controls.html" => "Game screens",
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" => "App screens",
         "effects.html" | "goat-garden.html" | "blend.html" => "Effects",
+        "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
         _ => "Pages",
     }
