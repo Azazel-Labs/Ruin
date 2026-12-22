@@ -72,8 +72,7 @@ pub use events::{
 pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
 pub use input::{
-    Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response,
-    Stick,
+    Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
     TextInput, WHEEL_LINE,
 };
 pub use property::PropertyError;

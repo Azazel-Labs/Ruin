@@ -284,9 +284,9 @@ fn a_behavior_aims_with_the_sticks_and_takes_the_buttons_while_focused() {
     let mut picked = false;
     step(&mut d, |d| {
         d.input(U, pad(PadButton::South, false));
-        picked = d.events().iter().any(|e| {
-            matches!(&e.kind, EventKind::Custom { name, detail } if &**name == "aim-pick" && &**detail == "2")
-        });
+        picked = d.events().iter().any(
+            |e| matches!(&e.kind, EventKind::Custom { name, detail } if &**name == "aim-pick" && &**detail == "2"),
+        );
     });
     assert!(picked);
     assert!(!d.has_custom_state(aim, "open"));

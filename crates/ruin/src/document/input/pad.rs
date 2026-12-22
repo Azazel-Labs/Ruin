@@ -126,7 +126,11 @@ impl Document {
             PadAxis::RightY => pad.right.1 = value,
         }
         let right = matches!(axis, PadAxis::RightX | PadAxis::RightY);
-        let (stick, (x, y)) = if right { (Stick::Right, pad.right) } else { (Stick::Left, pad.left) };
+        let (stick, (x, y)) = if right {
+            (Stick::Right, pad.right)
+        } else {
+            (Stick::Left, pad.left)
+        };
         // A focused element the app defined aims with it: it neither moves the focus nor scrolls meanwhile.
         if let Some(r) = self.behavior_stick(user, stick, x, y) {
             let pad = &mut self.input.pads[user.index()];

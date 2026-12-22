@@ -153,14 +153,27 @@ struct Parts {
 
 impl Wheel {
     fn parts(doc: &Document, node: NodeId) -> Option<Parts> {
-        let [tabs, ring, ..] = children(doc, node)[..] else { return None };
+        let [tabs, ring, ..] = children(doc, node)[..] else {
+            return None;
+        };
         let in_ring = children(doc, ring);
-        let [_base, _glow, ref pages @ .., hub] = in_ring[..] else { return None };
-        let [title, pick, hint] = children(doc, hub)[..] else { return None };
+        let [_base, _glow, ref pages @ .., hub] = in_ring[..] else {
+            return None;
+        };
+        let [title, pick, hint] = children(doc, hub)[..] else {
+            return None;
+        };
         // Between the bumpers' key caps.
         let tabs = children(doc, tabs);
         let tabs = tabs.get(1..tabs.len().saturating_sub(1)).unwrap_or_default().to_vec();
-        Some(Parts { tabs, ring, pages: pages.to_vec(), title, pick, hint })
+        Some(Parts {
+            tabs,
+            ring,
+            pages: pages.to_vec(),
+            title,
+            pick,
+            hint,
+        })
     }
 
     fn num(doc: &Document, node: NodeId, name: &str) -> Option<usize> {
@@ -205,7 +218,9 @@ impl Wheel {
         let title = doc.attr(parts.pages[page.min(parts.pages.len().saturating_sub(1))], "name");
         let title = title.unwrap_or("").to_owned();
         doc.set_text(parts.title, &title);
-        let name = lit.and_then(|i| Wheel::slot(doc, node, i)).and_then(|s| doc.attr(s, "name"));
+        let name = lit
+            .and_then(|i| Wheel::slot(doc, node, i))
+            .and_then(|s| doc.attr(s, "name"));
         let (pick, hint) = match (open, name) {
             (_, Some(name)) => (name.to_owned(), "Let go to play"),
             (true, None) => ("Aim".to_owned(), "at an emote"),
@@ -244,7 +259,9 @@ impl Wheel {
 
     /// Lights the wedge the pointer is toward, or none on the hub; off the ring, nothing.
     fn aim_pointer(doc: &mut Document, at: &Pointed) {
-        let Some(r) = Wheel::parts(doc, at.node).and_then(|p| doc.element_rect(p.ring)) else { return };
+        let Some(r) = Wheel::parts(doc, at.node).and_then(|p| doc.element_rect(p.ring)) else {
+            return;
+        };
         let (dx, dy) = (at.x - (r.x + r.w / 2.0), at.y - (r.y + r.h / 2.0));
         let out = dx.hypot(dy) / (r.w / 2.0);
         let lit = (out >= HUB).then(|| Wheel::wedge(doc, at.node, bearing(dx, dy)));
@@ -263,7 +280,9 @@ impl Wheel {
 
     /// Plays the lit emote, if one is, as an `emote-pick` event with its name, and shuts the wheel.
     fn pick(doc: &mut Document, user: User, node: NodeId) -> Handled {
-        let name = Wheel::lit(doc, node).and_then(|i| Wheel::slot(doc, node, i)).and_then(|s| doc.attr(s, "name"));
+        let name = Wheel::lit(doc, node)
+            .and_then(|i| Wheel::slot(doc, node, i))
+            .and_then(|s| doc.attr(s, "name"));
         let name = name.map(str::to_owned);
         Wheel::set_open(doc, node, false);
         match name {
@@ -340,7 +359,13 @@ impl Behavior for Wheel {
         }
         let lit = Wheel::lit(doc, at.node);
         let next = match (lit, dy > 0.0) {
-            (None, down) => if down { 0 } else { SLOTS - 1 },
+            (None, down) => {
+                if down {
+                    0
+                } else {
+                    SLOTS - 1
+                }
+            }
             (Some(i), true) => (i + 1) % SLOTS,
             (Some(i), false) => (i + SLOTS - 1) % SLOTS,
         };
