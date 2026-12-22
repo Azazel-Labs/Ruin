@@ -54,6 +54,18 @@ them by custom states, from Rust and from C.
 - A checkbox's tick or a radio button's dot stays centered when the control is given `display: inline-block` or
   `display: block`. Before, it was drawn against the left edge.
 
+**Profiling in Tracy.** Ruin marks its work for profilers, on the game's own timeline (see docs/profiling.md):
+
+- Each CPU stage (reading a page, styles, layout, text, paint, building and patching draws, uploads, recording and
+  presenting a frame) is a zone named "ruin ...", through the `profiling` crate, so Superluminal, puffin, optick and
+  `tracing` see them too, and an app's own `profiling::scope!` zones sit beside them. With no profiler on, the
+  markers compile to nothing.
+- The `tracy` feature adds Tracy's client, a GPU timeline called "ruin" with each pass the renderer times
+  (`Renderer::set_gpu_timing`), named as RenderDoc shows them, and a frame mark each time `ruin::window` presents.
+  It compiles C++ and listens for a viewer from the start, so leave it out of what ships.
+- `cargo xtask tracy examples/map.html` opens Tracy beside a page, fetching the matching viewer (0.14.0, its
+  checksum checked) the first time; `--capture file --seconds n` records without a screen.
+
 ## 0.192.0
 
 **Screen readers.** Every page has an accessibility tree, `Document::access_tree(user)`: each element's role
