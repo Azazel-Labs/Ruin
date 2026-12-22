@@ -325,8 +325,9 @@ pub unsafe extern "C" fn ruin_document_open(path: *const c_char, len: usize) -> 
 /// one not updated yet. Scrolled places, focus, the text selection, and what's been typed, checked and picked
 /// come along; elements are matched by `id`, or by their place under the nearest element with one. A control
 /// whose markup changed keeps the new markup's value. Registered effects are shared with the new page,
-/// replacing its registrations; their host data is released after the last referencing page/frame. The worker
-/// pool is shared too, replacing the new page's pool. Free `old` after.
+/// replacing its registrations; their host data is released after the last referencing page/frame. Defined
+/// layouts are shared the same way. The worker pool is shared too, replacing the new page's pool. Free `old`
+/// after.
 ///
 /// # Safety
 ///
@@ -343,6 +344,7 @@ pub unsafe extern "C" fn ruin_document_keep_state_from(doc: *mut RuinDocument, o
             d.doc.keep_state_from(&old.doc);
             d.media_resolution_override = old.media_resolution_override;
             d.doc.set_effects(old.doc.effects().clone());
+            d.doc.set_layouts(old.doc.layouts().clone());
             Ok(())
         })
     }

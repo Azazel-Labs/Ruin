@@ -155,17 +155,7 @@ impl Drop for ForeignEffect {
 }
 
 fn values(inputs: &Inputs<'_>) -> Vec<RuinEffectValue> {
-    inputs
-        .values()
-        .iter()
-        .map(|v| match v {
-            Value::Number(n) => RuinEffectValue { number: *n, color: 0 },
-            Value::Color(c) => RuinEffectValue {
-                number: 0.0,
-                color: pack(*c),
-            },
-        })
-        .collect()
+    inputs.values().iter().map(value).collect()
 }
 
 impl Effect for ForeignEffect {
@@ -212,7 +202,51 @@ impl Effect for ForeignEffect {
     }
 }
 
-fn identifier(name: &str) -> bool {
+/// `count` parameters at `params`, copied, checked as distinct identifiers that aren't any of `taken`.
+/// # Safety
+/// `params` is readable for `count` entries, and their names for their lengths.
+pub(crate) unsafe fn owned_params(
+    params: *const RuinEffectParam,
+    count: usize,
+    taken: &[Param],
+) -> Result<Vec<Param>, Fail> {
+    let mut owned: Vec<Param> = Vec::with_capacity(count.min(1024));
+    // SAFETY: the caller promises `params` is readable for `count` entries, and their names for their lengths.
+    for p in unsafe { slice(params, count)? } {
+        // SAFETY: as above.
+        let name = unsafe { string(p.name)? };
+        if !identifier(name) || owned.iter().chain(taken).any(|p| p.name.as_ref() == name) {
+            return Err(Fail::range("invalid or duplicate parameter name"));
+        }
+        let param = match p.kind {
+            RUIN_EFFECT_NUMBER | RUIN_EFFECT_LENGTH => {
+                finite(p.default_value.number)?;
+                if p.kind == RUIN_EFFECT_LENGTH {
+                    Param::length(name, p.default_value.number)
+                } else {
+                    Param::number(name, p.default_value.number)
+                }
+            }
+            RUIN_EFFECT_COLOR => Param::color(name, color(p.default_value.color)),
+            _ => return Err(Fail::range("unknown parameter kind")),
+        };
+        owned.push(param);
+    }
+    Ok(owned)
+}
+
+/// Value `v` as C reads it.
+pub(crate) fn value(v: &Value) -> RuinEffectValue {
+    match v {
+        Value::Number(n) => RuinEffectValue { number: *n, color: 0 },
+        Value::Color(c) => RuinEffectValue {
+            number: 0.0,
+            color: pack(*c),
+        },
+    }
+}
+
+pub(crate) fn identifier(name: &str) -> bool {
     let mut chars = name.bytes();
     chars
         .next()
@@ -252,26 +286,7 @@ pub unsafe extern "C" fn ruin_document_register_effect(
             }
             let reach = reach.ok_or_else(|| Fail::null("effect reach callback"))?;
             let paint = paint.ok_or_else(|| Fail::null("effect paint callback"))?;
-            let mut owned: Vec<Param> = Vec::with_capacity(count.min(1024));
-            for p in slice(params, count)? {
-                let name = string(p.name)?;
-                if !identifier(name) || owned.iter().any(|p| p.name.as_ref() == name) {
-                    return Err(Fail::range("invalid or duplicate effect parameter name"));
-                }
-                let param = match p.kind {
-                    RUIN_EFFECT_NUMBER | RUIN_EFFECT_LENGTH => {
-                        finite(p.default_value.number)?;
-                        if p.kind == RUIN_EFFECT_LENGTH {
-                            Param::length(name, p.default_value.number)
-                        } else {
-                            Param::number(name, p.default_value.number)
-                        }
-                    }
-                    RUIN_EFFECT_COLOR => Param::color(name, color(p.default_value.color)),
-                    _ => return Err(Fail::range("unknown effect parameter kind")),
-                };
-                owned.push(param);
-            }
+            let owned = owned_params(params, count, &[])?;
             d.doc.register_effect(
                 name,
                 ForeignEffect {

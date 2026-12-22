@@ -114,6 +114,8 @@ pub mod effect_shapes;
 
 pub mod effects;
 
+pub mod layouts;
+
 pub mod views3d;
 
 pub mod scenes3d;
