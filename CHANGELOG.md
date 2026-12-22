@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.198.0
+
+**Ruin's on-screen keyboard is opaque.** The keyboard Ruin draws for a player is solid in every state and sits
+above everything else on the page, so nothing shows through it.
+
+- A page box with its own `z-index` no longer draws over an open keyboard.
+- A page's rules for `ruin-keyboard` and `ruin-key` (`.on`, `.locked`, `:focus`) still replace the defaults, so an
+  app can make its keyboard see-through.
+- The split-screen sample's keyboards are solid, and its README clip is recorded again.
+
 ## 0.197.0
 
 **Apps can define their own layouts.** `display: layout(<name>)` places an element's children with a layout the
