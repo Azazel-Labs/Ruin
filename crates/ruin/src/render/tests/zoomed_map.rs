@@ -1,5 +1,5 @@
 //! A map zoomed and panned by setting its transform each frame, as a game's world map eases toward a place: once
-//! it has changed, it's built loose (see `XfInfo::loose`), and a step that zooms it within a doubling of the
+//! it has changed two frames in a row, it's built loose (see `XfInfo::loose`), and a step that zooms it within a doubling of the
 //! scale its paths were made for rewrites its transform alone. Each step draws what a fresh core that knows the
 //! transform changes draws.
 
@@ -29,12 +29,13 @@ const PAGE: &str = r##"<html><head><style>
         stroke-dasharray="6 4"/>
     <g clip-path="url(#zone)"><rect x="0" y="0" width="400" height="300" fill="#c33"/></g>
     <g class="hot"><path d="M250 180 C 280 150, 330 170, 340 210 C 320 240, 270 240, 250 180 Z" fill="#fc6"/></g>
-</svg><p class="label">Ember Vale</p><p class="big">Aldermere</p></div>
+</svg><p class="label">Ember Vale</p><p class="big" id="big">Aldermere</p></div>
 <div id="pin" style="transform: translate(0px, 0px)"><div class="cone"></div></div>
 </body></html>"##;
 
 /// Zoomed in and out and panned by its transform, the map's pin moved over a place: the first change and each
 /// doubling of the zoom build again, every other step patches, and each draws as a fresh core does.
+/// (The first two changes build again: one changed once isn't built loose.)
 #[test]
 fn a_map_zoomed_by_its_transform_patches_within_a_doubling_and_draws_as_a_fresh_core_does() {
     let mut doc = Document::from_html("zoomed-map.html", PAGE);
@@ -102,6 +103,45 @@ fn a_map_zoomed_by_its_transform_patches_within_a_doubling_and_draws_as_a_fresh_
         }
     }
     let patched = paths.iter().filter(|p| **p == RenderPath::Patch).count();
-    // Built again: the first change, crossing 2 (and 4) on the way in, and 2, 1 and 0.5 on the way out.
-    assert!(patched >= steps.len() - 7, "most steps patch: {paths:?}");
+    // Built again: the first two changes (a transform is built loose once two patches in a row couldn't change it),
+    // crossing 2 (and 4) on the way in, and 2, 1 and 0.5 on the way out.
+    assert!(patched >= steps.len() - 8, "most steps patch: {paths:?}");
+}
+
+/// A map scaled once (a page restyled, a HUD scaled to fit its window), then left still while a color in it
+/// changes, is built as a fresh core builds it, told nothing: one change doesn't make it loose.
+#[test]
+fn a_map_scaled_once_draws_as_a_fresh_core_does() {
+    let mut doc = Document::from_html("zoomed-map.html", PAGE);
+    let map = doc.element_by_id("map").unwrap();
+    let big = doc.element_by_id("big").unwrap();
+    doc.update(VIEW);
+    let mut list = doc.current().unwrap().display_list.clone();
+    let mut core = RenderCore::new(8192);
+    let mut atlas = AtlasReplay::default();
+    core.prepare(&list, doc.engine_mut());
+    atlas.apply(&core);
+    doc.set_attr(map, "style", Some("transform: translate(0px, 0px) scale(1.5)"));
+    for k in 0..3 {
+        if k > 0 {
+            doc.set_attr(big, "style", Some(&format!("color: #{k}{k}f")));
+        }
+        let damage = doc.update(VIEW);
+        let Damage::Paint(ranges) = damage else {
+            panic!("step {k} repaints: {damage:?}");
+        };
+        list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
+        core.patch(&list, &ranges, doc.engine_mut());
+        doc.give_back(ranges);
+        atlas.apply(&core);
+        let mut fresh = RenderCore::new(8192);
+        let mut fresh_atlas = AtlasReplay::default();
+        fresh.prepare(&list, doc.engine_mut());
+        fresh_atlas.apply(&fresh);
+        assert!(
+            drawn_with(&core, Some(&atlas)) == drawn_with(&fresh, Some(&fresh_atlas)),
+            "step {k}: {:?}",
+            core.last_update().path
+        );
+    }
 }

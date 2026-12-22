@@ -67,6 +67,9 @@ pub struct RenderCore {
     /// that changed (a map zoomed by setting its transform) likely changes again, so builds make it loose (see
     /// `XfInfo::loose`), when its command is new too (a zone opened, its map's list painted again).
     pub(crate) xf_moved: Vec<u8>,
+    /// By transform, how the last patch changed those it couldn't change in place, when it gave up for that: one
+    /// changed by the patch after too goes in [`RenderCore::xf_moved`].
+    pub(crate) xf_seen: Vec<u8>,
     /// The first command whose paths the last full build covered from their edges at any scale (see
     /// [`Build::path_texels`]): its patches and splices draw them so too.
     pub(crate) edges_from: usize,
@@ -202,6 +205,7 @@ impl RenderCore {
             cpu_globals: Vec::new(),
             changing: Vec::new(),
             xf_moved: Vec::new(),
+            xf_seen: Vec::new(),
             edges_from: usize::MAX,
             prepared_stops: 0,
             uploaded: 0,
@@ -584,6 +588,9 @@ impl RenderCore {
         self.xf_moved = prev.moved;
         if self.xf_moved.len() != xf_info.len() {
             self.xf_moved.clear();
+        }
+        if self.xf_seen.len() > xf_info.len() {
+            self.xf_seen.clear();
         }
         self.build_scratch = Scratch {
             colds_written,

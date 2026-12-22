@@ -9,7 +9,8 @@ impl RenderCore {
     /// Only their instances are rewritten, in the room each command was given (glyph runs get some to spare, and
     /// unused instances draw nothing). A change that can't be patched (one that needs more instances than that,
     /// or draws outside its layer's texture) falls back to [`RenderCore::prepare`]; returns whether it patched.
-    /// A transform it couldn't move or zoom in place (a map's, set each frame) is built loose by the builds after:
+    /// A transform it couldn't move or zoom in place two patches in a row (a map's, set each frame) is built loose by
+    /// the builds after:
     /// what's inside is bounded by what's around it, and, once zoomed, its paths are covered from their edges at
     /// any scale (no masks), by programs made for a power of two of it, so the frames after patch it until it
     /// scales by twice as much. A fresh core draws it so after [`RenderCore::follow`].
@@ -17,6 +18,7 @@ impl RenderCore {
         let hot_was = self.cpu_hot.len();
         let patched = self.try_patch(list, ranges, engine);
         if patched.is_ok() {
+            self.xf_seen.clear();
             self.occlude_after(hot_was);
         } else {
             self.build(list, engine, false);
@@ -1154,10 +1156,14 @@ impl RenderCore {
         // Each patched gradient appends its stops; past a bound, a full upload compacts them.
         if !ok || self.cpu_stops.len() > 2 * self.prepared_stops + 256 {
             if !ok && why == RenderFallback::TransformChanged {
+                let mut marks = Vec::new();
                 for (i, k, how) in moves {
-                    self.mark_moved(i, k, list.cmds.len(), self.xf_info.len(), how);
+                    self.mark_moved(&mut marks, i, k, list.cmds.len(), how);
                 }
-                self.mark_unvisited_moves(list);
+                self.mark_unvisited_moves(&mut marks, list);
+                self.promote_moves(marks);
+            } else {
+                self.xf_seen.clear();
             }
             self.patch_writes = writes;
             self.patch_colors = recolors;
@@ -1250,23 +1256,38 @@ impl RenderCore {
         Ok(())
     }
 
-    /// Notes that transform command `i` (its record `k`) changed, so builds make it loose (see
-    /// [`XfInfo::loose`]).
-    fn mark_moved(&mut self, i: usize, k: usize, cmds: usize, xforms: usize, how: u8) {
+    /// Notes in `marks` that transform command `i` (its record `k`) changed where a patch couldn't change it.
+    fn mark_moved(&mut self, marks: &mut Vec<u8>, i: usize, k: usize, cmds: usize, how: u8) {
         if self.changing.len() < cmds {
             self.changing.resize(cmds, false);
         }
         self.changing[i] = true;
+        if marks.len() <= k {
+            marks.resize(k + 1, 0);
+        }
+        marks[k] |= how;
+    }
+
+    /// Builds loose (see [`XfInfo::loose`]) the transforms in `marks` that the patch before couldn't change in place
+    /// either: one set each frame (a map panned or zoomed) likely changes again, one changed once (a page restyled,
+    /// a HUD scaled to fit its window) likely doesn't, and is built as a fresh frame builds it.
+    fn promote_moves(&mut self, marks: Vec<u8>) {
+        let xforms = self.xf_info.len().max(marks.len());
         if self.xf_moved.len() < xforms {
             self.xf_moved.resize(xforms, 0);
         }
-        self.xf_moved[k] |= how;
+        for (k, &how) in marks.iter().enumerate() {
+            if how != 0 && self.xf_seen.get(k).is_some_and(|&seen| seen != 0) {
+                self.xf_moved[k] |= how;
+            }
+        }
+        self.xf_seen = marks;
     }
 
     /// A patch that couldn't patch a changed transform, and may have given up before it reached every one (a map's,
     /// then its pin's): those after it changed too, so the build that follows makes them loose as well, and the
     /// next frame patches.
-    fn mark_unvisited_moves(&mut self, list: &DisplayList) {
+    fn mark_unvisited_moves(&mut self, marks: &mut Vec<u8>, list: &DisplayList) {
         let visit = std::mem::take(&mut self.patch_visit);
         for i in visit.iter().flat_map(|r| r.clone()) {
             let (Some(Cmd::PushTransform(t)), Some(rec)) = (list.cmds.get(i), self.records.get(i)) else {
@@ -1279,7 +1300,7 @@ impl RenderCore {
                 .filter(|info| motion_of(list, i).is_none() && info.local != *t)
             {
                 let how = moved_how(&info.local, t);
-                self.mark_moved(i, k, list.cmds.len(), self.xf_info.len(), how);
+                self.mark_moved(marks, i, k, list.cmds.len(), how);
             }
         }
         self.patch_visit = visit;
