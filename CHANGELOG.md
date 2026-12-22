@@ -11,6 +11,8 @@
   with the aimed emote named in the middle, on two pages of original icons. Hold A, aim with either stick and
   let go; or tap A, aim and let the stick go back. The bumpers turn the pages, and the mouse, touch and the keys
   work it too. The knobs turn by the right stick.
+- **The web playground comes back after a GPU crash.** When the browser's GPU process ends, Ruin starts afresh in
+  new canvases and draws again. Before, it restarted but its canvas stayed blank until the page was reloaded.
 
 ## 0.194.0
 
