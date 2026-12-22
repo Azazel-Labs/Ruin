@@ -7,9 +7,9 @@ Feedback for a game's UI sounds and shakes:
 - An arrow, the d-pad or the stick with nowhere to go returns `KeyOutcome::Blocked { node, toward, wall }` (C:
   `RUIN_OUTCOME_BLOCKED`), logs one `EventKind::NavBlocked` (C: `RUIN_EVENT_NAV_BLOCKED`) for each hit rather
   than each repeat, and leaves `:nav-blocked` and `:nav-blocked(up|right|down|left)` on the focused element. Each
-  hit restarts its keyframe animations, so a shake plays on every bump. A `nav-*` route to the element itself,
-  which returned `Pressed`, and the page's edge, which returned `Ignored`, now return `Blocked`; at the page's
-  edge it still isn't taken.
+  hit restarts its keyframe animations, so a shake plays on every bump.
+- Breaking: a `nav-*` route to the element itself, which returned `Pressed`, and the page's edge, which returned
+  `Ignored`, now return `KeyOutcome::Blocked`; at the page's edge it still isn't taken.
 - The `navscope` attribute keeps the arrows, d-pad and stick inside an element and stops them scrolling what's
   around it. Tab still leaves.
 - UI cues: `Document::set_cues` and `take_cues` give the host one `Cue` for each thing a sound answers (the focus
@@ -18,7 +18,7 @@ Feedback for a game's UI sounds and shakes:
 - `Document::restart_animations` (C: `ruin_document_restart_animations`) starts an element's keyframe animations
   again from the top.
 - Script blocks can listen for `nav-blocked`.
-- The C ABI version is 20.
+- Breaking: the C ABI version is 20, and `RuinEvent` is 104 bytes (see below).
 
 **Controls of the app's own.** A page can hold elements an app defines, raise events of its own on them and style
 them by custom states, from Rust and from C.
@@ -48,9 +48,9 @@ them by custom states, from Rust and from C.
 
 **Checkboxes in their line.**
 
-- Checkboxes and radio buttons are inline by default (`display: inline-flex`), as in browsers: `<label><input
-  type="checkbox"> Sound</label>` puts the box and its text on one line. Before, they were blocks, so the text
-  dropped to the line below.
+- Breaking: checkboxes and radio buttons are inline by default (`display: inline-flex`), as in browsers:
+  `<label><input type="checkbox"> Sound</label>` puts the box and its text on one line. Before, they were blocks, so
+  the text dropped to the line below.
 - A checkbox's tick or a radio button's dot stays centered when the control is given `display: inline-block` or
   `display: block`. Before, it was drawn against the left edge.
 
