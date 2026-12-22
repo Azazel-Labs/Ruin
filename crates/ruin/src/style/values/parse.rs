@@ -178,6 +178,11 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                 part.next();
                 Some(Length::Percent(v))
             }
+            // A math function of percentages, such as `calc(var(--turn) * 75%)`; a length isn't a stop here.
+            Tok::Function(_) => match part.length()? {
+                Length::Percent(v) => Some(Length::Percent(v)),
+                _ => None,
+            },
             _ => None,
         }
     };

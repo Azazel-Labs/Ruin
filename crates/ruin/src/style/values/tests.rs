@@ -66,6 +66,12 @@ fn gradients() {
     );
     assert!(g("repeating-conic-gradient(red, blue)").unwrap().repeating);
     assert!(g("conic-gradient(red)").is_none());
+    // A conic stop may be a math function of percentages or angles (a dial filled to `--turn`), never a length.
+    let dial = g("conic-gradient(from 225deg, red calc(0.700 * 75%), blue 0)").unwrap();
+    assert_eq!(dial.stops[0].position, Some(Length::Percent(52.5)));
+    let turned = g("conic-gradient(red calc(45deg * 2), blue)").unwrap();
+    assert_eq!(turned.stops[0].position, Some(Length::Percent(25.0)));
+    assert!(g("conic-gradient(red calc(10px + 5%), blue)").is_none());
     assert!(g("linear-gradient(red)").is_none());
     // Explicit sizes: a circle's one length, an ellipse's two lengths or percentages, in either order with the
     // shape, the shape implied by how many.
