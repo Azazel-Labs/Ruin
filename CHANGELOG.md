@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.200.0
+
+**Polygon clip paths cost the GPU less.** A clip path that is one polygon keeps a box found inside it: pixels in
+the box skip walking its edges, and draws wholly inside it skip the clip test. The achievements page draws about
+12% faster on the GPU, with the same pixels as the CPU renderer.
+
 ## 0.199.0
 
 **The CPU renderer draws gradients and clip paths faster.** Pixels are the same as 0.198.0's, bit for bit, on
