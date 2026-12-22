@@ -196,6 +196,8 @@ pub fn encode_passes(core: &RenderCore) -> Vec<u32> {
         for item in &p.items {
             out.extend(match *item {
                 PassItem::Instances(ref r) => [ITEM_INSTANCES, r.start, r.end, 0],
+                // Only `RenderCore::draw_items` trims draws; a pass's own items are whole.
+                PassItem::Trimmed(..) => unreachable!("a pass's items have no trimmed draws"),
                 PassItem::Image(_, _) => panic!("Unreal's adapter has no external image registration; use decoded images or the wgpu/Lumina texture hook"),
                 PassItem::Layer(pass, first) => [ITEM_LAYER, pass as u32, first, 0],
                 PassItem::Masked(pass, mask, first) => {
