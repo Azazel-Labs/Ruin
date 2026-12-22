@@ -92,6 +92,7 @@ fn capture_page(args: &Args, page: &std::path::Path) -> Result<FrameCapture, Str
     doc.set_system_fonts(args.system_fonts);
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
+    doc.set_layouts(samples::layouts());
     let mut app = samples::app_name(page, built).and_then(|n| samples::app(&n, &mut doc));
     // An app that draws canvases changes the page for them (a game's world drops the still backdrop it covers),
     // as it does in a window: the capture is of the page it draws over. The canvases themselves are the app's

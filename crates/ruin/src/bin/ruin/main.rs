@@ -410,6 +410,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.event_driven = args.event_driven;
             options.renderer = args.renderer;
             options.effects = samples::effects();
+            options.layouts = samples::layouts();
             options.fallback_fonts = samples::fallback_fonts().to_vec();
             options.show_fps = args.fps;
             options.gpu_passes = args.gpu_passes;
@@ -516,6 +517,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             doc.set_system_fonts(args.system_fonts);
             samples::add_fallback_fonts(doc);
             doc.set_effects(samples::effects());
+            doc.set_layouts(samples::layouts());
             // A sample built from Rust runs a few frames first, as in a window: what it lays out one frame (a
             // popup's place, a log's lines in view) it reads back the next.
             let mut canvases = None;

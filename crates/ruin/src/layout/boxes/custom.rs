@@ -4,7 +4,8 @@
 //! The box sizes itself as a leaf does (its own `width`, `height`, their minimums and maximums, padding and
 //! border), asking the layout for its content's size where its own isn't known. Laid out for real, it asks again
 //! with the size it ended up with, and each item is laid out at the width the layout placed it at, where it put
-//! it.
+//! it. Its children positioned out of flow aren't items: their static position is its content box's top left
+//! corner, and they're placed as a block container's are.
 
 use std::sync::Arc;
 
@@ -96,6 +97,8 @@ impl Boxes {
 /// box and at what width (`None` for its content's).
 struct Item {
     k: NodeId,
+    /// Its place among the box's children.
+    order: u32,
     margin: crate::flow::Rect<f32>,
     values: Arc<[Value]>,
     placed: Option<(f32, f32, Option<f32>)>,
@@ -199,12 +202,14 @@ impl<M: Measure> View<'_, M> {
         if let (false, Some(width), Some(height)) = (perform, known.width, known.height) {
             return LayoutOutput::from_outer_size(outer(Size { width, height }));
         }
-        let kids: Vec<NodeId> = self
+        let kids: Vec<(u32, NodeId)> = self
             .boxes
             .kids_of(n)
             .iter()
             .copied()
-            .filter(|&k| !self.boxes.out_of_flow(k) && self.boxes.style_at(k).display != crate::flow::Display::None)
+            .enumerate()
+            .filter(|&(_, k)| !self.boxes.out_of_flow(k) && self.boxes.style_at(k).display != crate::flow::Display::None)
+            .map(|(i, k)| (i as u32, k))
             .collect();
         let content_of = |size: Option<f32>, pb: f32| size.map(|s| (s - pb).max(0.0));
         let mut within = Size {
@@ -266,6 +271,7 @@ impl<M: Measure> View<'_, M> {
             }
         }
         let size = size.unwrap_or(Size::ZERO);
+        let mut candidates = crate::flow::OofCandidates::new();
         if perform {
             let mut run = Run {
                 view: &mut *self,
@@ -279,7 +285,7 @@ impl<M: Measure> View<'_, M> {
                 let ks = run.view.boxes.style_at(item.k);
                 let calc = |v, basis| run.view.boxes.resolve_calc(v, basis);
                 let layout = Layout {
-                    order: i as u32,
+                    order: item.order,
                     location: Point {
                         x: left + x + item.margin.left,
                         y: top + y + item.margin.top,
@@ -292,16 +298,65 @@ impl<M: Measure> View<'_, M> {
                 };
                 let k = item.k;
                 run.view.set_unrounded_layout(k, &layout);
+                // What's positioned inside an item, and held by a box further up, goes up through this one.
+                let mut inner = out.oof_candidates;
+                if !inner.is_empty() {
+                    inner.translate(layout.location);
+                    candidates.append(&mut inner);
+                }
+            }
+            self.positioned_kids(n, (left, top), &mut candidates);
+            // Children that aren't drawn are laid out as nothing, where they are.
+            for (order, k) in self.boxes.kids_of(n).to_vec().into_iter().enumerate() {
+                if self.boxes.style_at(k).display == crate::flow::Display::None {
+                    self.set_unrounded_layout(k, &Layout::with_order(order as u32));
+                    self.compute_child_layout(k, LayoutInput::HIDDEN);
+                }
             }
         }
-        LayoutOutput::from_sizes_and_baselines(size, crate::flow::ScrollableOverflow::ZERO, Baselines::NONE)
+        let mut output =
+            LayoutOutput::from_sizes_and_baselines(size, crate::flow::ScrollableOverflow::ZERO, Baselines::NONE);
+        if perform {
+            output.oof_candidates = candidates;
+            output.oof_positioning_area = Some(crate::flow::OofPositioningArea {
+                size: Size {
+                    width: size.width - border.horizontal_axis_sum(),
+                    height: size.height - border.vertical_axis_sum(),
+                },
+                offset: Point {
+                    x: border.left,
+                    y: border.top,
+                },
+            });
+        }
+        output
     }
 
-    /// Box `n`'s in-flow children `kids` as `container`'s items, their margins resolved in `within`.
-    fn custom_items(&self, kids: &[NodeId], within: Size<Option<f32>>, container: &Container) -> Vec<Item> {
+    /// Box `n`'s children positioned out of flow, as candidates for the box that holds them: each statically
+    /// at the content box's top left corner, `content` from the border box's.
+    fn positioned_kids(&self, n: NodeId, content: (f32, f32), candidates: &mut crate::flow::OofCandidates) {
+        use crate::flow::{AxisStaticEdge, AxisStaticPosition, OofCandidate};
+        for (order, &k) in self.boxes.kids_of(n).iter().enumerate() {
+            if !self.boxes.out_of_flow(k) || self.boxes.style_at(k).display == crate::flow::Display::None {
+                continue;
+            }
+            candidates.push(OofCandidate {
+                node: k,
+                order: order as u32,
+                position: self.boxes.style_at(k).position,
+                static_position: Point {
+                    x: AxisStaticPosition::from_edge(content.0, AxisStaticEdge::Start),
+                    y: AxisStaticPosition::from_edge(content.1, AxisStaticEdge::Start),
+                },
+            });
+        }
+    }
+
+    /// Box `n`'s in-flow children `kids` (each with its place among them all) as `container`'s items, their margins resolved in `within`.
+    fn custom_items(&self, kids: &[(u32, NodeId)], within: Size<Option<f32>>, container: &Container) -> Vec<Item> {
         let mut defaults = None;
         kids.iter()
-            .map(|&k| {
+            .map(|&(order, k)| {
                 let margin = self
                     .boxes
                     .style_at(k)
@@ -313,6 +368,7 @@ impl<M: Measure> View<'_, M> {
                     .unwrap_or_else(|| defaults.get_or_insert_with(|| container.defined.item_defaults()).clone());
                 Item {
                     k,
+                    order,
                     margin,
                     values,
                     placed: None,

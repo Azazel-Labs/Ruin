@@ -70,6 +70,7 @@ impl Page {
     pub fn new(name: &str, html: &str) -> Page {
         let mut doc = samples::document(name, html);
         doc.set_effects(samples::effects());
+        doc.set_layouts(samples::layouts());
         doc.load_links_with(|href| samples::file(href).map(|css| (href.to_string(), css.to_string())));
         doc.load_animations_with(|src| samples::file(src).map(str::to_string));
         samples::load_images(&mut doc);

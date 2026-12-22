@@ -276,6 +276,20 @@ inputs. Draw records and placements are copied into the render-thread frame; the
 painter order with paint, layer composition and backdrop capture. Host canvas callbacks and engine image
 registration are still separate unfinished paths.
 
+### Custom layouts
+
+An element styled `display: layout(name)` has its children placed by a layout the host defines:
+`ruin_document_define_layout` takes the layout's parameters (read from the element's `--name-<param>`), its
+item parameters (read from each child's), and a callback. The callback gets the items and the room the box has
+(its content size where that's known, NaN where the callback's answer sets it), measures items with
+`ruin_layout_items_measure`, places each with `ruin_layout_items_place` relative to the content box, and writes
+the content's size. It can run more than once a frame, on any thread, so it follows the effect callbacks' rules:
+deterministic, thread-safe, no re-entering the document. A failed call on the items, or a failed callback,
+poisons the document with `RUIN_ERROR_PANIC`. `ruin_document_define_radial_layout` defines Ruin's own radial
+layout, items evenly around a circle, under any name. A page naming a layout that isn't defined gets an
+`undefined-layout` warning and lays the element out as `flow-root`.
+[`examples/c/layouts.c`](../examples/c/layouts.c) defines both, and is tested in CI.
+
 ### Engine textures as images
 
 `ruin_document_set_image_texture` associates an image address with a nonzero 64-bit host key and dimensions.

@@ -7,6 +7,8 @@ fn examples_check_clean() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "html") {
             let mut doc = Document::open(&path).unwrap();
+            // As the playground shows them, with its layouts.
+            doc.define_layout("radial", crate::layout::custom::Radial);
             let frame = doc.frame(viewport());
             let mut all = doc.diagnostics();
             all.extend(frame.diagnostics);

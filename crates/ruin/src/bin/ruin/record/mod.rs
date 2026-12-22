@@ -767,6 +767,7 @@ pub fn run(o: &Options) -> Result<(), String> {
     doc.set_system_fonts(o.system_fonts);
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
+    doc.set_layouts(samples::layouts());
     for (user, _) in &scripts {
         if o.on_screen_keyboard {
             doc.set_keyboard_mode(*user, ruin::KeyboardMode::OnScreen);

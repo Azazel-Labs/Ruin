@@ -529,6 +529,13 @@ pub fn effects() -> ruin::fx::effect::Effects {
     effects
 }
 
+/// The layouts the playground's pages can name in CSS: `display: layout(radial)`.
+pub fn layouts() -> ruin::layout::custom::Layouts {
+    let mut layouts = ruin::layout::custom::Layouts::new();
+    layouts.define("radial", ruin::layout::custom::Radial);
+    layouts
+}
+
 /// A file built into the playground that pages can link to.
 pub fn file(name: &str) -> Result<&'static str, String> {
     FILES

@@ -537,6 +537,7 @@ fn render(html: &str, params: &Params, gpu: Option<&mut Gpu>) -> Result<Rendered
     doc.set_system_fonts(params.system_fonts);
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(effects());
+    doc.set_layouts(samples::layouts());
     doc.load_links_with(|href| file(href).map(|css| (href.to_string(), css.to_string())));
     doc.load_animations_with(|src| file(src).map(str::to_string));
     samples::load_images(&mut doc);
