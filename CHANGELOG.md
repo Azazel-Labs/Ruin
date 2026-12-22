@@ -20,6 +20,9 @@
   may do in UI with a `player` attribute (`RUIN_PLAYER_INPUT_SHARED`, `RUIN_PLAYER_INPUT_FOLLOW` or
   `RUIN_PLAYER_INPUT_OWNER`), as `Document::set_player_input` does; `ruin_document_acting_as`,
   `ruin_document_set_acting_as` and `ruin_document_player_of` match their Rust namesakes.
+- **Tracy stays on this machine.** A program built with the `tracy` feature listens for Tracy's viewer on 127.0.0.1
+  alone, so Windows no longer asks to let each new build through the firewall. For a program on another device than
+  the viewer (a console, a phone), the new `tracy-lan` feature listens on the network as `tracy` did.
 
 ## 0.196.0
 
