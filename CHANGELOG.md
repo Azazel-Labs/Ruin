@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.202.0
+
+**3D views draw the way GPUs do, and the CPU draws them in about half the time.** Each shape's triangles stay on
+the GPU, and turning the camera only updates a uniform. On the bench pages a camera turn updates 7–25x faster and
+the GPU prepares it 4–10x faster. The CPU renderer draws city, molecule and orbits in about half the time it took
+before and radar in the same time.
+
+- Solids are instanced meshes with hardware depth, lines are screen-space quads, and lines hidden behind solids
+  draw with a reversed depth test. Each view draws into its own MSAA target, 4 samples by default.
+- `View3d::set_samples`, `Document::set_view_samples3d` and `Document::set_samples3d` set a view's MSAA samples
+  (1, 2, 4 or 8). `Renderer::set_samples3d_supported`, `gpu::samples3d_supported` and
+  `gpu::view3d::wanted_features` tell the renderer what the adapter supports.
+- Turning a 3D view's camera patches its image instead of preparing the page again.
+- The CPU draws 3D views with a depth buffer, at up to 4 samples a pixel with each pixel shaded once, in bands on
+  threads. A small view is drawn on the calling thread.
+- The CPU draws an image shown texel for pixel at a whole-pixel offset, such as a 3D view's image, by reading
+  its texels directly. The pixels are the same as before.
+- `pick3d` tests rays against the same triangles that are drawn.
+- New: `Frame3d::over`, `render::view3d::Writes` and `RenderCore::patched_views3d`.
+- `ruin capture` gains `--orbit`, `--orbit-frames`, `--orbit-cpu` and `--orbit-change same|moved|recolored|added`,
+  which time a 3D view's update, the GPU's prepare and draw, and the CPU's render.
+- Breaking: the `view3d::solids` module is removed.
+- Breaking: `View3d`'s shapes field is private. Use `shapes()`, `shapes_mut()`, `set_shapes()` and
+  `into_shapes()`.
+- Breaking: `GpuPass::Solids` is now `GpuPass::View3d`.
+- Breaking: `FrameStats` reports `views3d`, `views3d_samples` and `views3d_triangles` in place of `solids`,
+  `solids_texels` and `solids_fragments`.
+- Breaking: in 3D views, fills and text behind solids are hidden by depth, pixel dashes are foreshortened, and
+  spheres and capsules are tessellated.
+- Breaking: the CPU and GPU draw 3D views alike within a tolerance, not pixel for pixel. 2D pages still match.
+
 ## 0.201.0
 
 **A HUD scaled to fit its window draws as crisply as before.** Since 0.196.0, a transform changed once (a page
