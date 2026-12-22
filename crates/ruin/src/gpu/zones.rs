@@ -15,7 +15,7 @@ mod off {
     pub(crate) struct Zones;
 
     #[derive(Default)]
-    pub(crate) struct FrameZones;
+    pub(crate) struct FrameZones {}
 
     impl Zones {
         pub(crate) fn new(_: &wgpu::Device, _: &wgpu::Queue) -> Zones {
@@ -30,7 +30,7 @@ mod off {
 
         #[inline(always)]
         pub(crate) fn finish(&self) -> FrameZones {
-            FrameZones
+            FrameZones {}
         }
 
         #[inline(always)]
