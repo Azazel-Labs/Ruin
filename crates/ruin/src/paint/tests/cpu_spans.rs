@@ -605,6 +605,75 @@ fn changes_apart_draw_as_fresh() {
     }
 }
 
+/// Layers, masks, filters and backdrops opened again in memory earlier ones drew in, by the same renderer, and
+/// drawn again where boxes inside them move, draw as a fresh drawing has them: a layer opened in kept memory is
+/// cleared only where what was drawn in it before reached.
+#[test]
+fn layers_in_kept_memory_draw_as_fresh() {
+    use crate::paint::filter::FilterStep;
+    let mut rng = Rng(0x6c07_8965);
+    let mut engine = TextEngine::new();
+    let mut renderer = cpu::Renderer::new();
+    for round in 0..24 {
+        let mut cmds = Vec::new();
+        for _ in 0..3 {
+            let inner = random_list(&mut rng).cmds;
+            let (x, y) = (rng.coord(70.0), rng.coord(70.0));
+            let rect = Rect::new(x, y, rng.coord(40.0) + 1.0, rng.coord(40.0) + 1.0);
+            let blur: Arc<[FilterStep]> = Arc::from([FilterStep::Blur(rng.coord(4.0) + 0.5)]);
+            let shadow: Arc<[FilterStep]> = Arc::from([FilterStep::Shadow {
+                offset: [rng.coord(6.0) - 3.0, rng.coord(6.0)],
+                sigma: rng.coord(3.0),
+                color: Color::rgba(0.1, 0.2, 0.4, 0.7),
+            }]);
+            let layer = Cmd::PushLayer {
+                opacity: rng.below(256) as f32 / 255.0,
+                blend: [BlendMode::Normal, BlendMode::Multiply][rng.below(2) as usize],
+            };
+            let (open, close) = match rng.below(6) {
+                0 => (vec![layer], vec![Cmd::PopLayer]),
+                1 => (vec![Cmd::PushFilter(blur)], vec![Cmd::PopFilter]),
+                2 => (vec![Cmd::PushFilter(shadow)], vec![Cmd::PopFilter]),
+                3 => {
+                    let mask = random_list(&mut rng).cmds;
+                    let push = Cmd::PushMask {
+                        luminance: rng.below(2) == 0,
+                        inverted: rng.below(2) == 0,
+                    };
+                    let open = [vec![push], mask, vec![Cmd::MaskContent]].concat();
+                    (open, vec![Cmd::PopMask])
+                }
+                4 => (Vec::new(), vec![Cmd::Backdrop { rect, steps: blur }]),
+                _ => (Vec::new(), Vec::new()),
+            };
+            cmds.extend(open.into_iter().chain(inner).chain(close));
+        }
+        let mut list = DisplayList {
+            size: (100.0, 100.0),
+            canvas: Color::WHITE,
+            cmds,
+            ..DisplayList::default()
+        };
+        let actual = renderer.render(&list, &mut engine, None).clone();
+        assert_same(&cpu::render(&list, &mut engine), &actual, &format!("round {round}"));
+        for step in 0..3 {
+            let mut changed = Vec::new();
+            for (i, cmd) in list.cmds.iter_mut().enumerate() {
+                if let Cmd::Fill { shape, .. } = cmd
+                    && rng.below(6) == 0
+                {
+                    shape.rect.x += rng.coord(8.0) - 4.0;
+                    shape.rect.y += rng.coord(8.0) - 4.0;
+                    changed.push(i..i + 1);
+                }
+            }
+            let actual = renderer.render(&list, &mut engine, Some(&changed)).clone();
+            let expected = cpu::render(&list, &mut engine);
+            assert_same(&expected, &actual, &format!("round {round}, step {step}"));
+        }
+    }
+}
+
 /// Pages whose first box covers them, or nearly, drawn in bands and changed in places, serially and in bands, as
 /// fresh drawings have them: the pixels under a box that covers them whole needn't be cleared, but all others do.
 #[test]

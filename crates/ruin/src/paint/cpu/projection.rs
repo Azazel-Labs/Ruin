@@ -109,9 +109,10 @@ impl Raster {
         let alpha = std::mem::replace(&mut self.alpha, 1.0);
         let drawn = self.drawn.replace(None);
         let limit = std::mem::replace(&mut self.limit, Region::all(self.w, self.h));
-        let px = self.new_layer();
+        let (px, written) = self.new_layer();
         self.layers.push(Layer {
             px,
+            written: std::cell::Cell::new(written),
             opacity: 1.0,
             blend: BlendMode::Normal,
             mask: LayerMask::None,

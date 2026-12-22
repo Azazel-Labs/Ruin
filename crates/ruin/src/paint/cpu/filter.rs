@@ -38,9 +38,10 @@ impl Raster {
         }
         let alpha = std::mem::replace(&mut self.alpha, 1.0);
         let drawn = self.drawn.replace(None);
-        let px = self.new_layer();
+        let (px, written) = self.new_layer();
         self.layers.push(Layer {
             px,
+            written: std::cell::Cell::new(written),
             opacity: 1.0,
             blend: BlendMode::Normal,
             mask: LayerMask::None,
@@ -70,10 +71,12 @@ impl Raster {
             self.keep(top);
             return;
         };
-        let (cur, area, m) = self.run_steps(std::mem::take(&mut top.px), area, &f.steps, f.scale);
+        let memory = (std::mem::take(&mut top.px), top.written.get());
+        let ((cur, written), area, m) = self.run_steps(memory, area, &f.steps, f.scale);
         self.drawn.set(Region::union(self.drawn.get(), Some(area)));
         self.composite(&cur, area, m);
         top.px = cur;
+        top.written.set(written);
         self.keep(top);
     }
 
@@ -104,17 +107,18 @@ impl Raster {
         } else {
             Region::NONE
         };
-        let src = self.new_layer();
+        let (src, written) = self.new_layer();
         let src = copy_region(src, &self.layers.last().expect("base layer").px, w, read);
-        let (cur, _, m) = self.run_steps(src, read, steps, scale);
-        self.composite(&cur, out, m);
-        self.spare.push(cur);
+        let (cur, _, m) = self.run_steps((src, spare::add(written, read)), read, steps, scale);
+        self.composite(&cur.0, out, m);
+        self.give(cur);
     }
 
     /// `px`, run through `color` steps first and `m` last, over the layer below in `area`, through the clips
     /// and fade.
     fn composite(&mut self, px: &[[f32; 4]], area: Region, m: Option<[f32; 16]>) {
         let (w, alpha) = (self.w, self.alpha);
+        self.wrote(area);
         for y in area.y0..area.y1 {
             // Where the clips cover the row whole, their coverage is 1 and isn't worked out.
             let (a, b) = self.inside(y, area);
@@ -138,11 +142,11 @@ impl Raster {
     /// it isn't transparent, and the matrix still to apply to it (as the GPU's composite does).
     fn run_steps(
         &mut self,
-        mut cur: Vec<[f32; 4]>,
+        (mut cur, mut written): spare::Memory,
         mut area: Region,
         steps: &[FilterStep],
         scale: f32,
-    ) -> (Vec<[f32; 4]>, Region, Option<[f32; 16]>) {
+    ) -> (spare::Memory, Region, Option<[f32; 16]>) {
         let (w, h, l) = (self.w, self.h, self.limit);
         let within = |r: Region| Region {
             x0: r.x0.max(l.x0),
@@ -155,7 +159,7 @@ impl Raster {
             match *step {
                 FilterStep::Blur(sigma) => {
                     area = within(area.grown(blur_reach(sigma * scale) as f32, w, h));
-                    cur = self.blurred::<0>(cur, sigma * scale, area);
+                    (cur, written) = self.blurred::<0>((cur, written), sigma * scale, area);
                 }
                 FilterStep::Matrix(n) => m = Some(m.map_or(n, |m| mul_matrix(&n, &m))),
                 FilterStep::Tritone {
@@ -172,12 +176,12 @@ impl Raster {
                             cur[y * w + x] = apply_tritone(dark, midtone, bright, blend, c);
                         }
                     }
-                    m = None;
+                    (m, written) = (None, spare::add(written, area));
                 }
                 FilterStep::Shadow { offset, sigma, color } | FilterStep::ShadowOnly { offset, sigma, color } => {
                     let only = matches!(step, FilterStep::ShadowOnly { .. });
-                    let source = self.new_layer();
-                    let mut source = copy_region(source, &cur, w, area);
+                    let (source, rest) = self.new_layer();
+                    let mut source = (copy_region(source, &cur, w, area), spare::add(rest, area));
                     let reach = blur_reach(sigma * scale) as f32;
                     let blur_area = within(area.grown(reach, w, h));
                     // The shadow's color is the source's alpha times its own unless a matrix before it mixes the
@@ -193,14 +197,14 @@ impl Raster {
                     // Moved by whole pixels, as the GPU moves it.
                     let [dx, dy] = offset.map(|v| (v * scale).round());
                     area = within(area.grown(dx.abs().max(dy.abs()) + reach, w, h));
-                    let mut out = self.new_layer();
+                    let (mut out, rest) = self.new_layer();
                     for y in area.y0..area.y1 {
                         let sy = y as f32 - dy;
                         for x in area.x0..area.x1 {
                             let sx = x as f32 - dx;
                             let mut d = [0.0; 4];
                             if sx >= l.x0 as f32 && sy >= l.y0 as f32 && sx < l.x1 as f32 && sy < l.y1 as f32 {
-                                let s = source[sy as usize * w + sx as usize];
+                                let s = source.0[sy as usize * w + sx as usize];
                                 if s[3] > 0.0 {
                                     blend(&mut d, apply_matrix(&shadow, s), 1.0);
                                 }
@@ -213,32 +217,36 @@ impl Raster {
                             out[y * w + x] = d;
                         }
                     }
-                    self.spare.push(source);
-                    self.spare.push(std::mem::replace(&mut cur, out));
+                    self.give(source);
+                    let out_written = spare::add(rest, area);
+                    self.give((
+                        std::mem::replace(&mut cur, out),
+                        std::mem::replace(&mut written, out_written),
+                    ));
                     m = None;
                 }
             }
         }
-        (cur, area, m)
+        ((cur, written), area, m)
     }
 
     /// `px` blurred by `sigma` inside the limit, along x then y, reading transparent outside it (as the GPU's two
     /// passes do), in a layer of its own; `px`'s memory is kept for the next. Only `area` is worked out: it holds
     /// every pixel the blur makes that isn't transparent. Only channels from `FIRST` on are blurred; the rest
     /// come out transparent.
-    fn blurred<const FIRST: usize>(&mut self, px: Vec<[f32; 4]>, sigma: f32, area: Region) -> Vec<[f32; 4]> {
+    fn blurred<const FIRST: usize>(&mut self, (px, written): spare::Memory, sigma: f32, area: Region) -> spare::Memory {
         let r = blur_reach(sigma) as i32;
         if r == 0 {
-            return px;
+            return (px, written);
         }
         let weights: Vec<f32> = (-r..=r).map(|i| blur_weight(i, sigma)).collect();
         let total: f32 = weights.iter().sum();
         let (w, l) = (self.w, self.limit);
         if area.x0 >= area.x1 || area.y0 >= area.y1 {
-            return px;
+            return (px, written);
         }
         // Each pass writes every pixel of `area` it reads after, so `across` needn't be cleared first.
-        let mut across = self.scratch();
+        let (mut across, across_written) = self.scratch();
         // Each pixel takes the taps inside the limit, in order; a column's are rows of `across` added a row at
         // a time, which reads it in order. Rows outside `area` are transparent and add nothing, so a column takes
         // only those inside it.
@@ -298,8 +306,8 @@ impl Raster {
             }
         });
         drop(rows);
-        self.spare.push(across);
-        down
+        self.give((across, spare::add(across_written, area)));
+        (down, spare::add(written, area))
     }
 }
 

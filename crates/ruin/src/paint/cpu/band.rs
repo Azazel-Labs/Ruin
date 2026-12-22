@@ -313,6 +313,7 @@ pub(super) fn draw(
         if r.layers.is_empty() {
             r.layers.push(Layer {
                 px: Vec::new(),
+                written: Default::default(),
                 opacity: 1.0,
                 blend: BlendMode::Normal,
                 mask: LayerMask::None,

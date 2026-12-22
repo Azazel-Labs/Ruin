@@ -22,6 +22,7 @@ mod projection;
 mod raster;
 mod scroll;
 mod span;
+mod spare;
 mod viewport;
 
 pub use coverage::*;
@@ -828,6 +829,8 @@ fn premul(c: Color) -> [f32; 4] {
 
 pub(crate) struct Layer {
     pub(crate) px: Vec<[f32; 4]>,
+    /// Where its pixels may not be transparent ([`spare::Memory`]): what's drawn in it is marked as it's drawn.
+    pub(crate) written: std::cell::Cell<Option<Region>>,
     opacity: f32,
     /// How it mixes with what's under it ([`Cmd::PushLayer`]'s `blend`).
     blend: BlendMode,
@@ -849,6 +852,8 @@ pub(crate) enum LayerMask {
     /// What the mask, drawn earlier, masks.
     Masked {
         px: Vec<[f32; 4]>,
+        /// Where the mask's pixels may not be transparent ([`spare::Memory`]).
+        written: Option<Region>,
         luminance: bool,
         inverted: bool,
     },

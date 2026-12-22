@@ -259,8 +259,8 @@ pub(crate) struct Raster {
     pub(crate) touched: std::cell::Cell<Option<Region>>,
     /// The pixels drawn inside the limit since the innermost filter opened, which its steps run over.
     pub(crate) drawn: std::cell::Cell<Option<Region>>,
-    /// Layers' memory, to open more in.
-    pub(crate) spare: Vec<Vec<[f32; 4]>>,
+    /// Layers' memory, to open more in ([`spare`]).
+    pub(crate) spare: Vec<spare::Memory>,
     /// What the alpha of what's drawn is multiplied by: the `PushOpacity`s open (a mask's source starts again
     /// from 1).
     pub(crate) alpha: f32,
@@ -440,6 +440,7 @@ impl Raster {
         if self.layers.is_empty() {
             self.layers.push(Layer {
                 px: Vec::new(),
+                written: Default::default(),
                 opacity: 1.0,
                 blend: BlendMode::Normal,
                 mask: LayerMask::None,
@@ -472,6 +473,7 @@ impl Raster {
         if self.layers.is_empty() {
             self.layers.push(Layer {
                 px: Vec::new(),
+                written: Default::default(),
                 opacity: 1.0,
                 blend: BlendMode::Normal,
                 mask: LayerMask::None,
@@ -546,37 +548,6 @@ impl Raster {
                 src,
                 &mut image.pixels[(y * iw + region.x0) * 4..(y * iw + region.x1) * 4],
             );
-        }
-    }
-
-    /// A clear layer's pixels, clear within the limit (nothing draws outside it).
-    pub(crate) fn new_layer(&mut self) -> Vec<[f32; 4]> {
-        let (w, l) = (self.w, self.limit);
-        match self.spare.pop() {
-            Some(mut px) if px.len() == w * self.h => {
-                for y in l.y0..l.y1 {
-                    px[y * w + l.x0..y * w + l.x1].fill([0.0; 4]);
-                }
-                px
-            }
-            _ => vec![[0.0; 4]; w * self.h],
-        }
-    }
-
-    /// A layer's memory as it was left, not cleared: for what writes each pixel before reading it.
-    pub(crate) fn scratch(&mut self) -> Vec<[f32; 4]> {
-        let len = self.w * self.h;
-        match self.spare.pop() {
-            Some(px) if px.len() == len => px,
-            _ => vec![[0.0; 4]; len],
-        }
-    }
-
-    /// Keeps a closed layer's memory for the next.
-    pub(crate) fn keep(&mut self, layer: Layer) {
-        self.spare.push(layer.px);
-        if let LayerMask::Masked { px, .. } = layer.mask {
-            self.spare.push(px);
         }
     }
 
@@ -692,9 +663,10 @@ impl Raster {
                 }
             }
             Cmd::PushLayer { opacity, blend } => {
-                let px = self.new_layer();
+                let (px, written) = self.new_layer();
                 self.layers.push(Layer {
                     px,
+                    written: std::cell::Cell::new(written),
                     opacity: *opacity,
                     blend: *blend,
                     mask: LayerMask::None,
@@ -713,9 +685,10 @@ impl Raster {
                 // A mask's own drawing isn't faded by the opacity around it: what it masks is.
                 self.alphas.push(self.alpha);
                 self.alpha = 1.0;
-                let px = self.new_layer();
+                let (px, written) = self.new_layer();
                 self.layers.push(Layer {
                     px,
+                    written: std::cell::Cell::new(written),
                     opacity: 1.0,
                     blend: BlendMode::Normal,
                     mask: LayerMask::Source {
@@ -735,12 +708,14 @@ impl Raster {
                     self.alpha = self.alphas.pop().unwrap_or(1.0);
                     let (luminance, inverted) = (*luminance, *inverted);
                     let source = self.layers.pop().expect("the mask's layer");
-                    let px = self.new_layer();
+                    let (px, written) = self.new_layer();
                     self.layers.push(Layer {
                         px,
+                        written: std::cell::Cell::new(written),
                         opacity: 1.0,
                         blend: BlendMode::Normal,
                         mask: LayerMask::Masked {
+                            written: source.written.get(),
                             px: source.px,
                             luminance,
                             inverted,
@@ -889,6 +864,10 @@ impl Raster {
     pub(crate) fn pop_layer(&mut self) {
         let top = self.layers.pop().expect("layer");
         let (w, l) = (self.w, self.limit);
+        // It shows only where it isn't transparent.
+        if let Some(r) = top.written.get().and_then(|r| r.meet(l)) {
+            self.wrote(r);
+        }
         let dst = &mut self.layers.last_mut().expect("base layer").px;
         for y in l.y0..l.y1 {
             let row = y * w + l.x0..y * w + l.x1;
@@ -914,6 +893,7 @@ impl Raster {
                     px,
                     luminance,
                     inverted,
+                    ..
                 } => {
                     for ((d, s), m) in dst[row.clone()].iter_mut().zip(&top.px[row.clone()]).zip(&px[row]) {
                         if s[3] > 0.0 {
@@ -966,6 +946,7 @@ impl Raster {
             return None;
         }
         self.drawn.set(Region::union(self.drawn.get(), Some(r)));
+        self.wrote(r);
         Some(r)
     }
 
