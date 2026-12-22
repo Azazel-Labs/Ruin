@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.195.0
+
+**Games' controls: custom controls take the gamepad, UI can belong to a player, and touch scrolling glides as a
+phone's does.** The Custom controls sample's emote wheel shows the first, aimed with a stick.
 
 - **Custom controls take the gamepad.** A focused element the app defined has the gamepad first:
   `Behavior::pad` gets each button going down and coming up, and `Behavior::stick` where each stick is, from -1
