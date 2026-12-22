@@ -27,6 +27,8 @@ this way.
   unless the new `escape_closes` and `log_events` options are on, as `ruin view` has them. `Options` gained fields,
   so build it with `..Options::default()`.
 
+The web playground compiles its shaders in the background, so the browser keeps going while they compile.
+
 ## 0.193.0
 
 Feedback for a game's UI sounds and shakes:
