@@ -20,6 +20,8 @@
 //! leave                    # the pointer leaves the page
 //! key Ctrl+Shift+W         # open the widget inspector, as `ruin view` does; steps aim into it first
 //! pad south                # a gamepad's button pressed and let go: up, down, left, right, south (a), east (b)...
+//! pad south hold           # the button held down, until `pad south let`
+//! stick right 0.9 -0.2     # a stick (left or right) pushed to x, y, each from -1 to 1; `stick right 0 0` lets go
 //! spell "iron" 0.12        # type on the player's open on-screen keyboard with the d-pad, 0.12 s a press
 //! player 2                 # the steps below are player 2's, from the clip's start, beside the others'
 //! ```
@@ -35,7 +37,7 @@ pub mod webp;
 
 use std::path::{Path, PathBuf};
 
-use ruin::{Button, Damage, Document, Input, KeyEvent, Modifiers, PadButton, Pointer, User, Viewport};
+use ruin::{Button, Damage, Document, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, User, Viewport};
 
 use crate::samples;
 
@@ -91,6 +93,9 @@ enum Step {
     Resize(f32, f32, f64),
     Leave,
     Pad(PadButton),
+    /// A button held (`true`) or let go.
+    PadHold(PadButton, bool),
+    Stick(PadAxis, PadAxis, f32, f32),
     Spell(String, f64),
 }
 
@@ -263,6 +268,22 @@ fn parse(script: &str) -> Result<Vec<(User, Vec<Step>)>, String> {
             ("pad", [b]) => Step::Pad(pads::button(&b.text).ok_or_else(|| {
                 bad("expected a pad button: up, down, left, right, south, east, west, north, lb, rb, lt, rt, select, start")
             })?),
+            ("pad", [b, how]) => {
+                let button = pads::button(&b.text).ok_or_else(|| bad("expected a pad button"))?;
+                match &*how.text {
+                    "hold" => Step::PadHold(button, true),
+                    "let" => Step::PadHold(button, false),
+                    _ => return Err(bad("expected hold or let")),
+                }
+            }
+            ("stick", [which, x, y]) => {
+                let (ax, ay) = match &*which.text {
+                    "left" => (PadAxis::LeftX, PadAxis::LeftY),
+                    "right" => (PadAxis::RightX, PadAxis::RightY),
+                    _ => return Err(bad("expected left or right")),
+                };
+                Step::Stick(ax, ay, num(x)? as f32, num(y)? as f32)
+            }
             ("spell", [text]) => Step::Spell(text.text.clone(), PRESS),
             ("spell", [text, s]) => Step::Spell(text.text.clone(), num(s)?),
             ("wait", [s]) => Step::Wait(num(s)?),
@@ -658,6 +679,15 @@ impl Player {
                     self.pad(doc, button);
                     self.ends = start + KEY;
                 }
+                Step::PadHold(button, down) => {
+                    self.send(doc, Input::Pad { button, down });
+                    self.ends = start + KEY;
+                }
+                Step::Stick(ax, ay, x, y) => {
+                    self.send(doc, Input::Axis { axis: ax, value: x });
+                    self.send(doc, Input::Axis { axis: ay, value: y });
+                    self.ends = start + KEY;
+                }
                 Step::Spell(text, per) => {
                     self.spell = Some(pads::Spell::new(doc, self.user, &text, per, start)?);
                 }
@@ -677,7 +707,7 @@ impl Player {
                 Step::Wait(s) | Step::Move(_, s) | Step::Drag(_, s) | Step::Scroll(_, s) | Step::Resize(_, _, s) => *s,
                 Step::Click(_, s) => s + HOLD,
                 Step::Type(text, per) => per * text.chars().count() as f64,
-                Step::Key(_) | Step::Pad(_) => KEY,
+                Step::Key(_) | Step::Pad(_) | Step::PadHold(..) | Step::Stick(..) => KEY,
                 Step::Spell(text, per) => pads::Spell::estimate(text, *per),
                 Step::Down | Step::Up | Step::Leave => 0.0,
             })
