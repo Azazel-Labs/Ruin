@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.196.0
+
+**Zooming and panning a vector map is fast.** The world map sample zooms and pans at a fraction of a millisecond
+of renderer time a frame, where it took tens to hundreds.
+
+- **A transform set each frame moves and zooms what's inside in place.** Setting an element's transform to pan or
+  zoom it (a map, a canvas, a zoomable diagram) rewrote its whole frame each time when it held clips, masks or
+  vector shapes. Once the renderer sees one change, it keeps the bounds of what's inside loose enough to move,
+  and after a zoom it draws the shapes inside from their outlines, made for a range of sizes: the frames after
+  only rewrite the transform. The outlines are made again once each time the zoom doubles or halves. In the map
+  sample's scripted zoom and pan, the renderer's time fell from 18.2 s to 1.0 s, its full rebuilds from 465 to
+  29, and the frames over 16 ms from 272 to 27.
+- **A page with thousands of vector shapes no longer floods the atlas.** Past about six million texels of shape
+  masks in one frame, the rest are drawn from their outlines, which need no room: the world map's 1,231
+  countries no longer filled the atlas and were rasterized again on every rebuild.
+- The world map sample opens where it's meant to, instead of easing into place over its first frames.
+
 ## 0.195.0
 
 **Games' controls: custom controls take the gamepad, UI can belong to a player, and touch scrolling glides as a
