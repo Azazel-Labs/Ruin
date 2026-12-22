@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased (mobile playground and map drawing, for the next release)
+
+**The playground on a phone.** The [web playground](https://azazel-labs.github.io/Ruin/) fits a phone's screen:
+its header is one row (the sample menu and More, which holds the other controls), the drawing starts alone until
+code is shown, and the page no longer lays out wider than the screen. 30 samples reflow to the width they're given
+with media and container queries, among them the dashboard, store, character sheet, settings, music player,
+journal, leaderboard and heroes: columns stack, grids lose tracks, side panels move above or below.
+
+- **Play as** picks which player the page's mouse, touch and keyboard drive on a sample made for several players
+  (the split-screen stash search and the players lobby); each player keeps their own focus, hover and keyboard.
+  **Ruin keyboard** no longer switches the keyboards a sample gives its players itself, so split-screen players
+  keep their own on-screen keyboards whatever it's set to.
+- The split-screen sample stacks its four views on a phone, each as wide as the screen.
+- A tab put away lets go of held keys, buttons, fingers and pads; shown again, Ruin draws its frame again, as a
+  browser may clear a canvas it put away. When the browser takes the GPU device away (a phone's may, with a tab
+  put away a while), Ruin finds it as it draws and loads afresh on a new device.
+
+**Drawing the map.** The map sample's grid costs less to draw: its fill no longer shades every tile its lines
+cross, a big stroke's pieces are cut to where it covers, and a stroke's straight runs between crossings draw as
+plain fills (the map's path fragments go from 34K to 15K). Pages with `backdrop-filter` and looping masks, the
+map at rest and the clips page among them, redraw only what changed in a window instead of the whole frame every
+vsync. Zooming the map is still slow; that's next.
+
 ## 0.191.0
 
 **Script blocks in any language.** A page can carry `<script type="...">` blocks in whatever language the host
