@@ -18,8 +18,11 @@ use super::flat::Chunk;
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
 use super::render3d::{Frame3d, Render3d, lit};
 
-/// Sample rows a band has.
-const BAND: usize = 64;
+/// Corners of flat shapes worth as much work as a sample: they're placed on threads as bands are drawn.
+const CORNER_WORK: usize = 128;
+/// Sample rows a band has: few enough that a band's samples stay in a core's cache as triangle after triangle is
+/// drawn over them.
+const BAND: usize = 16;
 /// The most threads a view's bands are drawn on: each holds a band's samples.
 const MAX_WORKERS: usize = 8;
 /// Samples of triangles' boxes worth a thread of their own: a view with less is drawn on fewer threads, a small
@@ -95,13 +98,7 @@ pub(super) fn draw_on(r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) 
             Piece::None => {}
         }
     }
-    for hidden in [true, false] {
-        for s in &r.pieces.list {
-            if let (Some(c), true) = (&s.chunk, s.hides || !hidden) {
-                flats::triangles(&t.frame, &c.verts, &c.index, hidden, t.ss, t.size, &mut t.flats);
-            }
-        }
-    }
+    t.flats = t.flat_triangles(r, jobs, least);
     t.draw(&mut out, (w as usize, h as usize), jobs, least);
     out
 }
@@ -251,6 +248,51 @@ impl Target {
         }
     }
 
+    /// The view's flat shapes' triangles in the order drawn: the lines solids hide (their hidden pass) first, then
+    /// all of them. The shapes are shared out on `jobs` as bands are, by their corners ([`CORNER_WORK`]), each one's
+    /// triangles made apart and joined in order, so they're the same however many threads there are.
+    fn flat_triangles(&self, r: &Render3d, jobs: &dyn crate::jobs::Jobs, least: usize) -> Vec<flats::FlatTri> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Mutex, PoisonError};
+        let chunks: Vec<(&Chunk, bool)> = [true, false]
+            .into_iter()
+            .flat_map(|hidden| {
+                let shapes = r.pieces.list.iter();
+                shapes.filter_map(move |s| s.chunk.as_ref().filter(|_| s.hides || !hidden).map(|c| (&**c, hidden)))
+            })
+            .collect();
+        let corners: usize = chunks.iter().map(|(c, _)| c.verts.len()).sum();
+        let threads = threads_for(jobs.threads(), corners.saturating_mul(CORNER_WORK), chunks.len(), least);
+        let make = |(c, hidden): &(&Chunk, bool), out: &mut Vec<flats::FlatTri>| {
+            flats::triangles(&self.frame, &c.verts, &c.index, *hidden, self.ss, self.size, out);
+        };
+        let mut out = Vec::new();
+        if threads <= 1 {
+            for chunk in &chunks {
+                make(chunk, &mut out);
+            }
+            return out;
+        }
+        let made: Vec<Mutex<Vec<flats::FlatTri>>> = chunks.iter().map(|_| Mutex::default()).collect();
+        let next = AtomicUsize::new(0);
+        jobs.run(threads, &|_| {
+            loop {
+                let k = next.fetch_add(1, Ordering::Relaxed);
+                let Some(chunk) = chunks.get(k) else {
+                    break;
+                };
+                let mut tris = Vec::new();
+                make(chunk, &mut tris);
+                *made[k].lock().unwrap_or_else(PoisonError::into_inner) = tris;
+            }
+        });
+        out.reserve(made.iter().map(|m| m.lock().map_or(0, |m| m.len())).sum());
+        for m in made {
+            out.append(&mut m.into_inner().unwrap_or_else(PoisonError::into_inner));
+        }
+        out
+    }
+
     /// Draws the triangles band by band into `out`, `size` pixels, on as many of `jobs`' threads as there's work
     /// for, `least` samples a thread.
     fn draw(&self, out: &mut [u8], size: (usize, usize), jobs: &dyn crate::jobs::Jobs, least: usize) {
@@ -292,7 +334,8 @@ impl Target {
         // Each thread takes the next band left once it's done with one, so one with much in it holds up none.
         let next = AtomicUsize::new(0);
         let task = |_: usize| {
-            // A band's samples, their depth (where there are solids) and color.
+            // A band's samples, their depth (where there are solids) and color: clear, and cleared again as each
+            // band's are averaged down, so only what a band drew is ever cleared.
             let mut depth = vec![0f32; if n > 0 { sw * BAND } else { 0 }];
             let mut color = vec![[0f32; 4]; sw * BAND];
             while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
@@ -305,11 +348,10 @@ impl Target {
                 // Solids come first. Where a band has none, flat shapes test no depth and the hidden pass is empty.
                 let solids = tris.partition_point(|&k| (k as usize) < n);
                 let mut depth = (solids > 0).then_some(&mut depth[..]);
-                for y in 0..rows[1] - rows[0] {
-                    if let Some(depth) = &mut depth {
+                if let Some(depth) = &mut depth {
+                    for y in 0..rows[1] - rows[0] {
                         depth[y * sw + span[0]..y * sw + span[1]].fill(0.0);
                     }
-                    color[y * sw + span[0]..y * sw + span[1]].fill([0.0; 4]);
                 }
                 match depth {
                     Some(depth) => {
@@ -333,7 +375,8 @@ impl Target {
                         }
                     }
                 }
-                self.resolve(&color, rows, cols, out, pw);
+                self.resolve(&mut color, rows, cols, out, pw);
+                debug_assert!(color.iter().all(|c| *c == [0.0; 4]), "a band drew outside its span");
             }
         };
         if threads > 1 {
@@ -344,8 +387,9 @@ impl Target {
     }
 
     /// Averages band `rows` of samples into `out`'s pixels (the band's rows of the image, `width` pixels wide),
-    /// those in columns `cols`.
-    fn resolve(&self, color: &[[f32; 4]], rows: [usize; 2], cols: [usize; 2], out: &mut [u8], width: usize) {
+    /// those in columns `cols`, and clears the samples for the next band. Pixels nothing covers stay as they are:
+    /// clear.
+    fn resolve(&self, color: &mut [[f32; 4]], rows: [usize; 2], cols: [usize; 2], out: &mut [u8], width: usize) {
         let (sx, sy) = self.ss;
         let sw = self.size.0;
         let k = 255.0 / (sx * sy) as f32;
@@ -355,9 +399,12 @@ impl Target {
                 for y in 0..sy {
                     let row = (py * sy + y) * sw;
                     for x in 0..sx {
-                        let c = color[row + px * sx + x];
+                        let c = std::mem::take(&mut color[row + px * sx + x]);
                         sum = [sum[0] + c[0], sum[1] + c[1], sum[2] + c[2], sum[3] + c[3]];
                     }
+                }
+                if sum == [0.0; 4] {
+                    continue;
                 }
                 let o = (py * width + px) * 4;
                 for (d, v) in out[o..o + 4].iter_mut().zip(sum) {
