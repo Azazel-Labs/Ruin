@@ -1,10 +1,12 @@
 //! Window ownership and backend selection shared by both threading models.
 
 use crate::document::{DisplayList, GlyphSource, ListChange};
-use crate::window::{Options, density, fps::Fps, input::Input};
+use crate::window::{Options, app::Textures, density, fps::Fps, input::Input};
 use std::path::Path;
 use std::sync::Arc;
-use winit::{dpi::LogicalSize, event_loop::ActiveEventLoop, window::Window};
+use winit::dpi::LogicalSize;
+use winit::event_loop::ActiveEventLoop;
+use winit::window::{Fullscreen, Icon, Window, WindowLevel};
 
 pub(crate) type View = ((u32, u32), (f32, f32));
 
@@ -44,14 +46,35 @@ impl Gfx {
         let name = page
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let title = format!("{name} - Ruin");
+        let title = options.title.clone().unwrap_or_else(|| format!("{name} - Ruin"));
         let fps = (options.show_fps || options.gpu_passes)
             .then(|| Fps::new(title.clone(), options.show_fps, options.gpu_passes));
-        let attrs = Window::default_attributes()
+        let icon = options
+            .icon
+            .as_ref()
+            .map(|i| Icon::from_rgba(i.rgba.clone(), i.width, i.height))
+            .transpose()
+            .map_err(|e| format!("the window's icon: {e}"))?;
+        let mut attrs = Window::default_attributes()
             .with_title(title)
             .with_inner_size(LogicalSize::new(options.size.0, options.size.1))
+            .with_window_icon(icon)
+            .with_decorations(options.decorations)
+            .with_resizable(options.resizable)
+            .with_maximized(options.maximized)
+            .with_transparent(options.transparent)
+            .with_fullscreen(options.fullscreen.then_some(Fullscreen::Borderless(None)))
             // AccessKit's adapter is made before the window's first shown; it shows the window.
             .with_visible(!cfg!(feature = "access"));
+        if let Some((w, h)) = options.min_size {
+            attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
+        }
+        if let Some((w, h)) = options.max_size {
+            attrs = attrs.with_max_inner_size(LogicalSize::new(w, h));
+        }
+        if options.always_on_top {
+            attrs = attrs.with_window_level(WindowLevel::AlwaysOnTop);
+        }
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
         let backend = Self::backend(window.clone(), options)?;
         Ok(Self {
@@ -102,6 +125,21 @@ impl Gfx {
         }
     }
 
+    /// The GPU the window draws with, for the app, when it's drawn on one.
+    #[cfg(feature = "window")]
+    pub(crate) fn gpu_context(&self) -> Option<crate::window::GpuContext> {
+        match &self.backend {
+            Backend::Gpu(g) => Some(crate::window::GpuContext {
+                instance: g.instance.clone(),
+                adapter: g.adapter.clone(),
+                device: g.device.clone(),
+                queue: g.queue.clone(),
+                format: g.view_format,
+            }),
+            Backend::Software(_) => None,
+        }
+    }
+
     pub(crate) fn forget_glyphs(&mut self) {
         match &mut self.backend {
             #[cfg(feature = "window")]
@@ -110,7 +148,31 @@ impl Gfx {
         }
     }
 
-    pub(crate) fn prepare(&mut self, change: ListChange<'_>, glyphs: &mut dyn GlyphSource) -> Result<(), String> {
+    /// Prepares a frame's change, then binds the app's textures that came with it.
+    pub(crate) fn prepare(
+        &mut self,
+        change: ListChange<'_>,
+        glyphs: &mut dyn GlyphSource,
+        textures: &mut Textures,
+    ) -> Result<(), String> {
+        self.prepare_list(change, glyphs)?;
+        #[cfg(feature = "window")]
+        match &mut self.backend {
+            Backend::Gpu(g) => {
+                for (key, texture) in textures.set.drain(..) {
+                    if let Err(e) = g.renderer.set_texture(&g.queue, key, texture) {
+                        eprintln!("the app's texture {key}: {e}");
+                    }
+                }
+            }
+            Backend::Software(_) => textures.set.clear(),
+        }
+        #[cfg(not(feature = "window"))]
+        let _ = textures;
+        Ok(())
+    }
+
+    fn prepare_list(&mut self, change: ListChange<'_>, glyphs: &mut dyn GlyphSource) -> Result<(), String> {
         profiling::scope!("ruin prepare draws");
         match &mut self.backend {
             #[cfg(feature = "window")]

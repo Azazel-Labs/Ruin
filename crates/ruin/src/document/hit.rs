@@ -3,6 +3,18 @@
 use super::*;
 
 impl Document {
+    /// Whether `n` is an app's own view: a `canvas`, or an `img` showing an engine texture
+    /// ([`Image::external`](crate::image::Image::external)). A window host passes the pointer over one to its app.
+    pub fn is_app_view(&self, n: NodeId) -> bool {
+        let canvas = self.tree.element(n).is_some_and(|e| self.atoms.name(e.tag) == "canvas");
+        canvas
+            || self
+                .media
+                .images
+                .get(&n)
+                .is_some_and(|s| s.image.texture_key().is_some())
+    }
+
     /// The topmost element at a point of the live frame, in page pixels; `None` outside every box, or when
     /// there's no frame yet. Over text, it's the innermost inline element the glyph there is in (a link, a
     /// `span`). Elements with `pointer-events: none` or that aren't visible are passed over. A transformed

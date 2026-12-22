@@ -9,10 +9,11 @@ use std::time::Instant;
 
 use crate::document::{Damage, FrameDelta, ListChange, Mirror};
 use winit::application::ApplicationHandler;
-use winit::event::{StartCause, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
+use crate::window::app::Textures;
 use crate::window::gfx::{Gfx, View};
 use crate::window::input::Input;
 use crate::window::{DELTAS, POLL, Page, RepaintHandle};
@@ -54,6 +55,8 @@ pub(crate) struct Frame {
     pub(crate) delta: FrameDelta,
     pub(crate) view: View,
     pub(crate) fresh: bool,
+    /// The app's textures given with this frame.
+    pub(crate) textures: Textures,
     #[cfg(feature = "inspector")]
     pub(crate) inspector: crate::window::inspector::InspectorFrame,
 }
@@ -79,6 +82,8 @@ pub(crate) struct Piped {
     pub(crate) inbox: Option<Sender<ToPage>>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) error: Option<String>,
+    /// An app runs, which hears how the mouse itself moves.
+    pub(crate) motion: bool,
     /// The inspector's own window while it's open, what makes surfaces for it, and the page's name for its title.
     #[cfg(feature = "inspector")]
     pub(crate) own_window: Option<crate::window::inspector::window::Opened>,
@@ -96,6 +101,7 @@ impl Piped {
         Piped {
             proxy,
             repaint,
+            motion: page.as_ref().is_some_and(|p| p.app.on),
             page,
             window: None,
             inbox: None,
@@ -128,6 +134,8 @@ impl Piped {
         let (frames, render_frames) = mpsc::channel();
         let window = gfx.window.clone();
         let opened = gfx.opened();
+        #[cfg(feature = "window")]
+        let gpu = gfx.gpu_context();
         #[cfg(feature = "inspector")]
         {
             self.surfaces = Some(gfx.surface_maker());
@@ -171,7 +179,11 @@ impl Piped {
                 profiling::register_thread!("ruin page");
                 let mut page = Page::new(path, options, doc);
                 page.watched = watched;
-                page.make = make;
+                page.set_make(make);
+                #[cfg(feature = "window")]
+                {
+                    page.app.gpu = gpu;
+                }
                 page.window = Some(window);
                 #[cfg(feature = "access")]
                 page.access.send_to(access);
@@ -293,9 +305,19 @@ impl ApplicationHandler<HostEvent> for Piped {
         if let Some(access) = &mut self.access {
             access.event(window, &event);
         }
-        if matches!(event, WindowEvent::CloseRequested) {
+        // A close request goes to the page's thread too: it ends the pipeline, unless the app's asked first.
+        if let Some(input) = Input::of(&event, window)
+            && inbox.send(ToPage::Input(input)).is_err()
+        {
             event_loop.exit();
-        } else if let Some(input) = Input::of(&event, window)
+        }
+    }
+
+    fn device_event(&mut self, event_loop: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if !self.motion {
+            return;
+        }
+        if let (Some(input), Some(inbox)) = (Input::of_device(&event), &self.inbox)
             && inbox.send(ToPage::Input(input)).is_err()
         {
             event_loop.exit();
@@ -378,6 +400,7 @@ pub(crate) fn page_thread(
         let mut damage = page.update(&mut app);
         frame.view = page.view();
         frame.fresh = std::mem::take(&mut page.reloaded);
+        frame.textures.take_from(&mut page.app.textures);
         if sent != Some(page.scale) {
             page.doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
         }
@@ -424,7 +447,7 @@ fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPa
             } else {
                 ListChange::Patch(list, delta.ranges())
             };
-            gfx.prepare(change, glyphs)?;
+            gfx.prepare(change, glyphs, &mut frame.textures)?;
             #[cfg(feature = "inspector")]
             gfx.prepare_inspector(&mut frame.inspector)?;
             let view = frame.view;

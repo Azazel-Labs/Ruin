@@ -49,6 +49,7 @@ use uploads::{GpuBuffer, Uploads};
 
 pub use crate::render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_ATLAS_BUDGET};
 #[cfg(not(target_arch = "wasm32"))]
+pub use external::check_texture;
 pub use headless::{block_on, headless_device, headless_renderer};
 pub use release::GpuMemory;
 pub use timing::{GpuFrameTime, GpuPass, timing_features};

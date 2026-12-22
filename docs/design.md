@@ -3018,6 +3018,11 @@ differences, not a claim of complete browser compatibility. The
   retained viewport drawing and startup GPU fallback. Runtime device-loss switching and broader platform
   integration validation remain open; [the completion gates](#benchmarks) distinguish these from offscreen
   and native presentation correctness. No native presentation performance result is claimed.
+- **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
+  window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
+  window's device with textures bound to `Image::external` images. Gamepads in the native window, several OS
+  windows, an accessibility tree and a public winit adapter for hosts with event loops of their own remain open;
+  device loss isn't recovered. Locking the cursor confines it where the system can't lock it (Windows, X11).
 - **Reload** transfers selected state to a new document; it does not patch an existing DOM or preserve arbitrary
   host/script objects. The host re-registers effects and restores any extra application state.
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.

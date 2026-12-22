@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.194.0
+
+**An app can own its window, as a game's UI does.** `ruin::window::run_app` gives the app an `AppFrame` each
+frame, in place of the clock alone:
+
+- The input the window had (`AppInput`: keys, pointer moves and buttons, the wheel, touches, the mouse's own
+  motion, focus, resizes and close requests), each marked with whether the page took it. The pointer over a
+  `canvas`, an `img` showing an app's texture, the page's background or an element with `pointer-events: none` is
+  the app's, and a press's release goes to whoever took the press. `is_down("KeyW")` says what's held that the page
+  didn't take.
+- On the GPU, the window's device and queue (`frame.gpu()`), and `frame.set_texture` to bind a texture the app
+  draws to an `Image::external` image on the page, a new size and its texture together.
+- The window to command: the cursor locked, confined or hidden, fullscreen, the title, decorations, dragging the
+  window by a title bar the page draws, minimizing, maximizing and closing, and `frame.window()` for the rest.
+
+The window's options cover what an app's window needs: `title`, `icon`, `fullscreen`, `decorations`, `resizable`,
+`min_size`, `max_size`, `maximized`, `transparent`, `always_on_top` and `confirm_close`, where the close button asks
+the app first. `Canvases::frame` lets a renderer draw before Ruin each GPU frame, and an external texture whose size
+no longer matches its image shows nothing rather than stopping the renderer. `examples/window/game.rs` is a game run
+this way.
+
+- Breaking: `run_app`'s `MakeApp` and `FrameFn` closures take `&mut AppFrame` where they took the time; the time is
+  `frame.time()`.
+- Breaking: Escape no longer closes a window, and nothing is printed of what the page's controls and drops do,
+  unless the new `escape_closes` and `log_events` options are on, as `ruin view` has them. `Options` gained fields,
+  so build it with `..Options::default()`.
+
 ## 0.193.0
 
 Feedback for a game's UI sounds and shakes:

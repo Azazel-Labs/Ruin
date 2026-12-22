@@ -15,6 +15,14 @@ pub trait Canvases: Send + Sync {
     #[cfg(feature = "window")]
     fn draw(&self, canvas: &CanvasDraw<'_>, encoder: &mut wgpu::CommandEncoder);
 
+    /// Called once each GPU frame before Ruin draws anything, on the thread that draws: a game's view drawn
+    /// into a texture the page shows as an image ([`AppFrame::set_texture`](crate::window::AppFrame::set_texture)),
+    /// recorded on `encoder`, which is submitted with Ruin's passes. Nothing by default.
+    #[cfg(feature = "window")]
+    fn frame(&self, frame: &CanvasFrame<'_>, encoder: &mut wgpu::CommandEncoder) {
+        let _ = (frame, encoder);
+    }
+
     /// The canvas in `slot` drawn on the CPU, at the page's `time` and `scale` device pixels to a CSS pixel: an
     /// image the size of the slot's region, or `None` (the default) to leave what's under it.
     fn paint(&self, slot: &HostSlot, time: f64, scale: f32) -> Option<Image> {
@@ -33,6 +41,19 @@ pub struct CanvasDraw<'a> {
     pub time: f64,
     /// Device pixels to a CSS pixel.
     pub scale: f32,
+}
+
+/// A GPU frame about to be drawn: see [`Canvases::frame`].
+#[cfg(feature = "window")]
+pub struct CanvasFrame<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    /// The page's time, in seconds.
+    pub time: f64,
+    /// Device pixels to a CSS pixel.
+    pub scale: f32,
+    /// The window's inner size, in device pixels.
+    pub size: (u32, u32),
 }
 
 /// A [`Canvases`] the window's options can hold. Clones share it.

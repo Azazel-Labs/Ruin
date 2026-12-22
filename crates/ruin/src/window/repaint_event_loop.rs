@@ -56,14 +56,14 @@ fn repaint_deadlines_wake_the_real_event_loop_and_update_an_idle_page() {
             Document::from_html("repaint-test", "<div id='value'>0</div>"),
         );
         page.watched.clear();
-        page.make = Some(Box::new(move |doc| {
+        page.set_make(Some(Box::new(move |doc, _| {
             let node = doc.element_by_id("value").unwrap();
             Box::new(move |doc, _| {
                 let value = app_value.load(Ordering::Acquire);
                 doc.set_text(node, &value.to_string());
                 updated.send((value, Instant::now())).unwrap();
             })
-        }));
+        })));
         page.input(Input::Resized {
             size: (320, 100),
             scale: 1.0,

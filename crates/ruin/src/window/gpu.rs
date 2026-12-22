@@ -11,9 +11,7 @@ use crate::window::gfx::View;
 pub(crate) struct Gpu {
     pub(crate) window: Arc<Window>,
     /// The instance and adapter the page's surface came from: another window's surface is made with them.
-    #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
     pub(crate) instance: wgpu::Instance,
-    #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
     pub(crate) adapter: wgpu::Adapter,
     surface: wgpu::Surface<'static>,
     pub(crate) device: wgpu::Device,
@@ -80,11 +78,7 @@ impl Gpu {
                 wgpu::PresentMode::AutoNoVsync
             },
             desired_maximum_frame_latency: 2,
-            alpha_mode: caps
-                .alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
+            alpha_mode: alpha_mode(&caps.alpha_modes, options.transparent),
             view_formats: if view_format == format {
                 Vec::new()
             } else {
@@ -94,8 +88,13 @@ impl Gpu {
         };
         surface.configure(&device, &config);
         let mut renderer = Renderer::new(&device, view_format);
-        // Nothing's under the page in a window of its own: it's on white, as in a browser.
-        renderer.set_backdrop(Some(wgpu::Color::WHITE));
+        // Nothing's under the page in a window of its own: it's on white, as in a browser, or on nothing for the
+        // desktop to show through.
+        renderer.set_backdrop(Some(if options.transparent {
+            wgpu::Color::TRANSPARENT
+        } else {
+            wgpu::Color::WHITE
+        }));
         // Its frame is kept, and drawn again only where the page changes.
         renderer.set_retained(true);
         renderer.set_atlas_budget(options.atlas_budget);
@@ -156,6 +155,16 @@ impl Gpu {
             Some(canvases) => {
                 let (device, queue) = (&self.device, &self.queue);
                 let scale = self.window.scale_factor() as f32;
+                canvases.0.frame(
+                    &crate::window::CanvasFrame {
+                        device,
+                        queue,
+                        time,
+                        scale,
+                        size: view.0,
+                    },
+                    &mut encoder,
+                );
                 self.renderer.render_with(&mut encoder, &target, |draw, encoder| {
                     let canvas = crate::window::CanvasDraw {
                         device,
@@ -180,4 +189,21 @@ impl Gpu {
         self.queue.present(texture);
         true
     }
+}
+
+/// How the window's surface is composited: opaque, or for a see-through window premultiplied (Ruin's colors
+/// are), else whatever lets the desktop show through.
+fn alpha_mode(modes: &[wgpu::CompositeAlphaMode], transparent: bool) -> wgpu::CompositeAlphaMode {
+    use wgpu::CompositeAlphaMode as Mode;
+    let wanted: &[Mode] = if transparent {
+        &[Mode::PreMultiplied, Mode::PostMultiplied, Mode::Inherit]
+    } else {
+        &[Mode::Opaque]
+    };
+    wanted
+        .iter()
+        .copied()
+        .find(|m| modes.contains(m))
+        .or_else(|| modes.first().copied())
+        .unwrap_or(Mode::Auto)
 }

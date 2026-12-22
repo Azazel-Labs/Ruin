@@ -412,6 +412,13 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.show_fps = args.fps;
             options.gpu_passes = args.gpu_passes;
             options.vsync = args.vsync;
+            // A viewer's window: Escape closes it, and what the page's controls do is printed.
+            options.escape_closes = true;
+            options.log_events = true;
+            let file = page
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            options.title = Some(format!("{file} - Ruin"));
             let name = page.to_string_lossy().into_owned();
             // A sample built from Rust, unless there's a file by that name, or one of Ruin's own examples a small
             // app drives (which isn't reloaded when its file changes).
@@ -428,13 +435,13 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 // The app's canvases, once the page's thread has made it.
                 let canvases = Arc::new(OnceLock::new());
                 options.canvases = Some(ruin::window::SharedCanvases::new(canvases::Window(canvases.clone())));
-                let make = move |doc: &mut Document| -> ruin::window::FrameFn {
+                let make = move |doc: &mut Document, _: &mut ruin::window::AppFrame<'_>| -> ruin::window::FrameFn {
                     doc.set_event_log(true);
                     let mut app = samples::app(&name, doc).expect("a sample with an app");
                     if let Some(drawn) = app.canvases(doc) {
                         _ = canvases.set(drawn);
                     }
-                    Box::new(move |doc, time| app.frame(doc, time))
+                    Box::new(move |doc, frame| app.frame(doc, frame.time()))
                 };
                 ruin::window::run_app(page.to_string_lossy().as_ref(), doc, options, Box::new(make))?;
             } else {

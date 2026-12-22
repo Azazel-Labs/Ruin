@@ -14,6 +14,23 @@ pub(crate) fn bind_label(key: u64) -> String {
     format!("ruin image texture {key:#x}")
 }
 
+/// Whether `texture` is one [`Renderer::set_texture`] binds: 2D, single-layer, single-sampled RGBA8 or BGRA8
+/// unorm with `TEXTURE_BINDING` usage. Its size is checked against the images using it when it's bound.
+pub fn check_texture(t: &wgpu::Texture) -> Result<(), &'static str> {
+    if t.dimension() != wgpu::TextureDimension::D2
+        || t.depth_or_array_layers() != 1
+        || t.sample_count() != 1
+        || !matches!(
+            t.format(),
+            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
+        )
+        || !t.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING)
+    {
+        return Err("texture needs single-sample 2D RGBA8/BGRA8 unorm and TEXTURE_BINDING usage");
+    }
+    Ok(())
+}
+
 impl Renderer {
     /// Binds a host texture to an [`ruin::paint::image::Image::external`] key. `None` restores its CPU
     /// reference (transparent if absent). The renderer holds a texture handle until replaced or removed.
@@ -33,17 +50,7 @@ impl Renderer {
             return Err("a texture key must be nonzero");
         }
         if let Some(t) = &texture {
-            if t.dimension() != wgpu::TextureDimension::D2
-                || t.depth_or_array_layers() != 1
-                || t.sample_count() != 1
-                || !matches!(
-                    t.format(),
-                    wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
-                )
-                || !t.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING)
-            {
-                return Err("texture needs single-sample 2D RGBA8/BGRA8 unorm and TEXTURE_BINDING usage");
-            }
+            check_texture(t)?;
             if self.core.passes().iter().flat_map(|p| &p.items).any(|item| {
                 matches!(item, PassItem::Image(image, _) if image.texture_key() == Some(key) && image.size() != (t.width(), t.height()))
             }) { return Err("texture dimensions do not match the image"); }
@@ -81,12 +88,13 @@ impl Renderer {
             let key = image.texture_key().expect("external image");
             let (width, height) = image.size();
             let solids = crate::render::solids_job(&image);
-            let (texture, owned) = if let Some(texture) = self.textures.get(&key) {
-                assert_eq!(
-                    (texture.width(), texture.height()),
-                    (width, height),
-                    "host texture dimensions must match the image"
-                );
+            // A host texture of another size (the image was resized before its new texture came) isn't bound:
+            // the image shows its reference until a texture of its size is.
+            let host = self
+                .textures
+                .get(&key)
+                .filter(|t| (t.width(), t.height()) == (width, height));
+            let (texture, owned) = if let Some(texture) = host {
                 (texture.clone(), false)
             } else if let Some(job) = solids {
                 // A 3D view's solids: drawn here, not uploaded from the CPU.

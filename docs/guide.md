@@ -930,6 +930,63 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](transition-events.md).
 
+### A window an app owns
+
+`ruin::window::run_app` opens a window and runs an app in it, as an engine's UI owns its window and platform
+layer: the page is the app's UI, and the app's own view (a game's world, a viewport, a preview) is a `canvas` or an
+image of a texture the app draws. Each frame the app gets the page and an `AppFrame`: the input the window had,
+each marked with whether the page took it, the keys held that it didn't, the mouse's own motion, the window to
+command, and on the GPU the device and queue to draw its view with.
+
+```rust
+use ruin::window::{AppFrame, AppInput, CursorGrab, FrameFn, Options, run_app};
+
+let options = Options {
+    title: Some("My game".into()),      // `None`: the name run_app is given
+    icon: Some(icon),                   // ruin::window::Icon { rgba, width, height }
+    min_size: Some((640.0, 360.0)),
+    confirm_close: true,                // the close button asks the app first
+    ..Options::default()                // Escape and the close button are the app's; nothing's printed
+};
+run_app("game", doc, options, Box::new(|doc, frame| -> FrameFn {
+    // The first frame: make the view's texture on the window's device and give it to the page.
+    let gpu = frame.gpu().expect("drawn on the GPU");
+    let texture = gpu.device.create_texture(&view_descriptor); // RGBA8 unorm, TEXTURE_BINDING
+    doc.set_image("game://view", Arc::new(Image::external(width, height, KEY)?)); // <img src="game://view">
+    frame.set_texture(KEY, Some(texture.clone()))?;
+    Box::new(move |doc, frame| {
+        for input in frame.input() {
+            match input {
+                AppInput::Button { down: true, taken: false, .. } => _ = frame.set_cursor_grab(CursorGrab::Locked),
+                AppInput::MouseMotion { dx, dy } => camera.turn(*dx, *dy),
+                AppInput::CloseRequested => doc.set_class(ask, "open", true), // frame.close() when they say so
+                _ => {}
+            }
+        }
+        if frame.is_down("KeyW") { player.forward(); } // held, and not typed into a field
+        // Draw the world into `texture` and submit on gpu.queue; Ruin samples it after.
+    })
+}))?;
+```
+
+The page takes a key it acts on (focus moves, a field types it, a button activates, the page scrolls) and the
+pointer over its elements, except the page's `html` and `body` and the app's own views, a `canvas` or an `img`
+showing an `Image::external` texture (`Document::is_app_view`). An element with `pointer-events: none`, a HUD's
+container say, lets the pointer through to the game, as in a browser. A press's release, and moves while it's held,
+belong to whoever took the press. `AppInput::MouseMotion` keeps coming with the cursor locked or at the screen's
+edge. `frame.set_cursor_grab` locks or confines the cursor where the system can (Windows and X11 confine it
+when asked to lock it), `set_cursor_visible`, `set_fullscreen`, `set_title`, `set_decorations` with `drag_window`
+for a title bar the page draws, `set_maximized`, `set_minimized` and `close` command the window, and
+`frame.window()` is winit's window for the rest (`ruin::window::winit` is the version Ruin uses).
+
+To resize a view, give the page an image of the new size and its texture in the same frame; a texture whose size
+doesn't match its image isn't bound. A renderer of the app's own on the thread that draws can instead implement
+`Canvases::frame`, called once each GPU frame before Ruin draws, with the encoder Ruin's passes are submitted on.
+The window's other options: `fullscreen`, `decorations`, `resizable`, `min_size` and `max_size`, `maximized`,
+`transparent` (the desktop shows through where the page is see-through, on the GPU), `always_on_top`, and for a
+viewer `escape_closes` and `log_events`, which `ruin view` turns on. [`game.rs`](../crates/ruin/examples/window/game.rs)
+is a whole one: `cargo run -p ruin --features window --example window_game`.
+
 ### Keyboards a field asks for
 
 A text field says which keyboard it wants with the attributes browsers read, and `doc.input_hints(user)` (the

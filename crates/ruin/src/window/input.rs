@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use crate::document::{Button, ScreenDensity};
 use winit::dpi::PhysicalSize;
-use winit::event::{ElementState as Press, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
+use winit::event::{DeviceEvent, ElementState as Press, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
 use winit::window::Window;
 
@@ -70,6 +70,12 @@ pub(crate) enum Input {
     Commit(String),
     /// The window lost the keyboard: presses let go unclicked.
     Blur,
+    /// The window got the keyboard.
+    Focused,
+    /// The window's close button, or the system, asked it to close.
+    CloseRequested,
+    /// How far the mouse itself moved, in the system's units, whatever the cursor did.
+    Motion(f64, f64),
     /// One of the files being dragged over the window (the system tells them one by one).
     HoveredFile(PathBuf),
     /// One of the files dropped on the window.
@@ -131,12 +137,24 @@ impl Input {
             WindowEvent::RotationGesture { delta, .. } => gesture((0.0, 0.0), 1.0, -*delta),
             WindowEvent::PanGesture { delta, .. } => gesture((delta.x, delta.y), 1.0, 0.0),
             WindowEvent::Focused(false) => Input::Blur,
+            WindowEvent::Focused(true) => Input::Focused,
+            WindowEvent::CloseRequested => Input::CloseRequested,
             WindowEvent::HoveredFile(path) => Input::HoveredFile(path.clone()),
             WindowEvent::DroppedFile(path) => Input::DroppedFile(path.clone()),
             WindowEvent::HoveredFileCancelled => Input::FileDragLeft,
             WindowEvent::RedrawRequested => Input::Redraw,
             _ => return None,
         })
+    }
+}
+
+impl Input {
+    /// What a device's own event tells the app, if anything: how far the mouse moved.
+    pub(crate) fn of_device(event: &DeviceEvent) -> Option<Input> {
+        match event {
+            DeviceEvent::MouseMotion { delta } => Some(Input::Motion(delta.0, delta.1)),
+            _ => None,
+        }
     }
 }
 

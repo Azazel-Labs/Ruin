@@ -269,14 +269,8 @@ fn the_page_thread_sends_what_changed_in_each_frame() {
     let (_, view) = pipe.changed(view);
     assert_eq!(view.0, bigger);
 
-    // Escape with no field to leave closes the window: the page's thread ends.
-    pipe.send(Input::Key {
-        key: "Escape".to_owned(),
-        code: "Escape".to_owned(),
-        text: None,
-        down: true,
-        repeat: false,
-    });
+    // The window's close button: the page's thread ends.
+    pipe.send(Input::CloseRequested);
     pipe.thread.join().unwrap();
 }
 
@@ -424,4 +418,251 @@ fn a_window_runs_its_pages_scripts_and_reloads_their_files() {
     page.update(&mut None);
     assert_eq!(shown(&page), "second");
     std::fs::remove_dir_all(&dir).ok();
+}
+
+const APP_PAGE: &str = r#"<html><head><style>
+    body { margin: 0 }
+    canvas { display: block; width: 200px; height: 100px }
+    button { display: block; width: 100px; height: 40px; margin: 0; padding: 0; border: 0 }
+    input { display: block; width: 100px; height: 20px }
+    .hud { position: absolute; top: 0; left: 0; width: 400px; height: 200px; pointer-events: none }
+</style></head><body>
+    <canvas id="view"></canvas>
+    <button id="go">Go</button>
+    <input id="field">
+    <div class="hud">Score</div>
+</body></html>"#;
+
+/// What an app saw in its frames: every input, and what was held after the last.
+#[derive(Default)]
+struct Seen {
+    input: Vec<AppInput>,
+    held: Vec<String>,
+    frames: usize,
+}
+
+/// A page running an app that records what it's given, laid out once; the app closes the window when it hears
+/// a close request if `close_on_request`.
+fn app_page(options: Options, close_on_request: bool) -> (Page, Option<FrameFn>, Arc<std::sync::Mutex<Seen>>) {
+    let seen = Arc::new(std::sync::Mutex::new(Seen::default()));
+    let mut page = Page::new(PathBuf::from("app"), options, Document::from_html("app.html", APP_PAGE));
+    page.watched.clear();
+    let kept = seen.clone();
+    page.set_make(Some(Box::new(move |_, _| {
+        Box::new(move |_, frame| {
+            let mut seen = kept.lock().unwrap();
+            seen.input.extend(frame.input().iter().cloned());
+            seen.held = frame.held().map(str::to_owned).collect();
+            seen.frames += 1;
+            if close_on_request && frame.input().contains(&AppInput::CloseRequested) {
+                frame.close();
+            }
+        })
+    })));
+    page.size = SIZE;
+    let mut app = None;
+    page.update(&mut app);
+    (page, app, seen)
+}
+
+fn key(page: &mut Page, key: &str, code: &str, down: bool) {
+    page.input(Input::Key {
+        key: key.into(),
+        code: code.into(),
+        text: (down && key.chars().count() == 1).then(|| key.into()),
+        down,
+        repeat: false,
+    });
+}
+
+/// The last input of a kind the app saw.
+fn last(seen: &Seen, pick: impl Fn(&AppInput) -> bool) -> AppInput {
+    seen.input.iter().rev().find(|i| pick(i)).cloned().expect("the input")
+}
+
+#[test]
+fn an_app_hears_the_keys_the_page_did_not_take_and_what_is_held() {
+    let (mut page, mut app, seen) = app_page(Options::default(), false);
+    key(&mut page, "w", "KeyW", true);
+    page.update(&mut app);
+    {
+        let seen = seen.lock().unwrap();
+        assert!(
+            matches!(last(&seen, |i| matches!(i, AppInput::Key { .. })), AppInput::Key { ref code, down: true, taken: false, .. } if code == "KeyW")
+        );
+        assert_eq!(seen.held, ["KeyW"]);
+    }
+    // Typed into a field, a key is the page's, and isn't held for the app.
+    let field = page.doc.element_by_id("field").unwrap();
+    page.doc
+        .focus(User::FIRST, Some(field), crate::document::FocusFrom::Keyboard);
+    key(&mut page, "a", "KeyA", true);
+    page.update(&mut app);
+    {
+        let seen = seen.lock().unwrap();
+        assert!(
+            matches!(last(&seen, |i| matches!(i, AppInput::Key { .. })), AppInput::Key { ref code, taken: true, .. } if code == "KeyA")
+        );
+        assert_eq!(seen.held, ["KeyW"]);
+    }
+    assert_eq!(page.doc.value(field), Some("a"));
+    // A release lets go whoever took the press; losing the keyboard lets go of everything.
+    key(&mut page, "a", "KeyA", false);
+    key(&mut page, "s", "KeyS", false);
+    page.doc.focus(User::FIRST, None, crate::document::FocusFrom::Keyboard);
+    key(&mut page, "d", "KeyD", true);
+    page.update(&mut app);
+    assert_eq!(seen.lock().unwrap().held, ["KeyW", "KeyD"]);
+    page.input(Input::Blur);
+    page.update(&mut app);
+    let seen = seen.lock().unwrap();
+    assert!(seen.held.is_empty());
+    assert!(seen.input.contains(&AppInput::Focused(false)));
+}
+
+#[test]
+fn the_pointer_over_a_canvas_or_through_a_hud_is_the_apps() {
+    let (mut page, mut app, seen) = app_page(Options::default(), false);
+    let view = page.doc.element_by_id("view");
+    let go = page.doc.element_by_id("go");
+    // Over the canvas, through the HUD with `pointer-events: none` over it.
+    page.input(Input::Cursor(Some((50.0, 50.0))));
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: true,
+    });
+    // Dragged over the button and let go there: the release is the app's, as its press was.
+    page.input(Input::Cursor(Some((50.0, 120.0))));
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: false,
+    });
+    // A click on the button is the page's.
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: true,
+    });
+    page.input(Input::Cursor(Some((50.0, 50.0))));
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: false,
+    });
+    page.input(Input::Cursor(None));
+    page.update(&mut app);
+    let seen = seen.lock().unwrap();
+    let pointer: Vec<_> = seen
+        .input
+        .iter()
+        .filter_map(|i| match i {
+            AppInput::PointerMove { taken, .. } => Some(("move", *taken, None)),
+            AppInput::Button {
+                down, taken, target, ..
+            } => Some((if *down { "down" } else { "up" }, *taken, Some(*target))),
+            AppInput::PointerLeft => Some(("left", false, None)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        pointer,
+        [
+            ("move", false, None),
+            ("down", false, Some(view)),
+            ("move", false, None),
+            ("up", false, Some(go)),
+            ("down", true, Some(go)),
+            // Dragged off the button while pressed on it: still the page's.
+            ("move", true, None),
+            ("up", true, Some(view)),
+            ("left", false, None),
+        ]
+    );
+}
+
+#[test]
+fn escape_and_the_close_button_close_the_window_as_the_options_say() {
+    let (mut page, mut app, seen) = app_page(Options::default(), false);
+    key(&mut page, "Escape", "Escape", true);
+    page.update(&mut app);
+    assert!(!page.exit, "an app has Escape");
+    assert!(matches!(
+        last(&seen.lock().unwrap(), |i| matches!(i, AppInput::Key { .. })),
+        AppInput::Key { taken: false, .. }
+    ));
+    let options = Options {
+        escape_closes: true,
+        ..Options::default()
+    };
+    let (mut page, _, _) = app_page(options, false);
+    key(&mut page, "Escape", "Escape", true);
+    assert!(page.exit);
+
+    // The close button closes the window, unless the app's asked first; then the app closes it.
+    let (mut page, _, _) = app_page(Options::default(), false);
+    page.input(Input::CloseRequested);
+    assert!(page.exit);
+    let asks = Options {
+        confirm_close: true,
+        ..Options::default()
+    };
+    let (mut page, mut app, seen) = app_page(asks.clone(), false);
+    page.input(Input::CloseRequested);
+    page.update(&mut app);
+    assert!(!page.exit);
+    assert!(seen.lock().unwrap().input.contains(&AppInput::CloseRequested));
+    let (mut page, mut app, _) = app_page(asks, true);
+    page.input(Input::CloseRequested);
+    assert!(!page.exit);
+    page.update(&mut app);
+    assert!(page.exit);
+}
+
+#[test]
+fn an_app_hears_the_mouse_move_resizes_and_wheels() {
+    let (mut page, mut app, seen) = app_page(Options::default(), false);
+    page.input(Input::Motion(3.0, -2.0));
+    // Still taller than the page, so nothing scrolls.
+    page.input(Input::Resized {
+        size: (960, 720),
+        scale: 2.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    // (50, 50) on the page: over the canvas.
+    page.input(Input::Cursor(Some((100.0, 100.0))));
+    page.input(Input::Wheel(MouseScrollDelta::LineDelta(0.0, -1.0)));
+    page.update(&mut app);
+    let seen = seen.lock().unwrap();
+    assert!(seen.input.contains(&AppInput::MouseMotion { dx: 3.0, dy: -2.0 }));
+    assert!(seen.input.contains(&AppInput::Resized {
+        width: 960,
+        height: 720,
+        scale: 2.0
+    }));
+    // Over the canvas, on a page with nothing to scroll.
+    assert!(matches!(
+        last(&seen, |i| matches!(i, AppInput::Wheel { .. })),
+        AppInput::Wheel { taken: false, .. }
+    ));
+    // Without an app nothing's kept.
+    let mut page = Page::new(
+        PathBuf::from("page"),
+        Options::default(),
+        Document::from_html("page.html", PAGE),
+    );
+    page.input(Input::Motion(1.0, 1.0));
+    assert!(page.app.input.is_empty());
+}
+
+#[test]
+fn a_close_request_ends_the_page_thread() {
+    let mut pipeline = Pipeline::start();
+    pipeline.frame();
+    pipeline.send(Input::CloseRequested);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !pipeline.thread.is_finished() {
+        assert!(Instant::now() < deadline, "the page's thread kept running");
+        // Frames handed back keep it going until it reads the request.
+        if let Ok(frame) = pipeline.frames.recv_timeout(Duration::from_millis(50)) {
+            _ = pipeline.inbox.send(ToPage::Spare(frame));
+        }
+    }
 }

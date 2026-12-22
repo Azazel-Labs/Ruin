@@ -142,6 +142,11 @@ name = "document_threads"
 path = "tests/document/threads.rs"
 
 [[example]]
+name = "window_game"
+path = "examples/window/game.rs"
+required-features = ["window"]
+
+[[example]]
 name = "gpu_engine_canvas"
 path = "examples/gpu/engine_canvas.rs"
 required-features = ["wgpu"]

@@ -27,10 +27,16 @@
 //! whatever layout is on, and the system's input method, which is turned on while a field's being typed into
 //! (off for a password) with its candidates by the caret. Tab and Shift+Tab move the focus, the arrow keys move
 //! it by direction once something's focused, and a click focuses what it lands on. Enter, Space let go or a
-//! click activates the focused button or link; the window prints which. What the page doesn't take scrolls the
+//! click activates the focused button or link (the window prints which with [`Options::log_events`]). What the page doesn't take scrolls the
 //! page: the wheel past a scroll container's end, the arrow and page keys, a fling. Copy, cut and paste use the
 //! system's clipboard, so text moves between the page and other programs, or the one in [`Options::clipboard`]. With [`Options::on_screen_keyboard`], Enter or a click on a field opens
-//! Ruin's on-screen keyboard instead. Escape leaves a field, or else closes the window.
+//! Ruin's on-screen keyboard instead. Escape leaves a field, or else, with [`Options::escape_closes`], closes the window.
+//!
+//! An app [`run_app`] runs owns the window as a game's UI does: each frame it gets an [`AppFrame`] with the input
+//! the page didn't take ([`AppInput`], [`AppFrame::is_down`]), the mouse's own motion, the window to command
+//! (fullscreen, the cursor locked or hidden, its title) and, on the GPU, the device to draw its view into a
+//! texture the page shows ([`AppFrame::set_texture`]). The window's look is the options' ([`Options::title`],
+//! [`Options::icon`], [`Options::decorations`], [`Options::transparent`] and the rest).
 //!
 //! With feature `inspector`, Ctrl+Shift+W opens the widget reflector over the page; Escape closes it first.
 //! Omit the feature to compile out the overlay, shortcut and its dependency. The inspected document and the
@@ -44,21 +50,26 @@ use std::time::{Duration, Instant, SystemTime};
 pub use crate::document::Clipboard;
 use crate::document::{
     Button, Damage, Document, DragData, DragItem, Gesture, Input as PageInput, KeyEvent, KeyOutcome, KeyboardLayout,
-    KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, Pointer, PointerKind, Response, ScaledList,
-    ScreenDensity, Severity, User, Viewport,
+    KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Pointer, PointerKind, Response,
+    ScaledList, ScreenDensity, Severity, User, Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
 #[cfg(feature = "window")]
-pub use canvas::CanvasDraw;
+pub use app::GpuContext;
+pub use app::{AppFrame, AppInput, CursorGrab, TouchPhase as AppTouchPhase};
+#[cfg(feature = "window")]
+pub use canvas::{CanvasDraw, CanvasFrame};
 pub use canvas::{Canvases, SharedCanvases};
 pub use clipboard::SharedClipboard;
 pub use repaint::RepaintHandle;
 #[cfg(feature = "script")]
 pub use scripts::ScriptSetup;
+/// The windowing library the host is built on, for what [`AppFrame::window`] offers.
+pub use winit;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::event::{MouseScrollDelta, StartCause, TouchPhase, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, MouseScrollDelta, StartCause, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, ImePurpose, Window, WindowId};
@@ -151,15 +162,61 @@ pub struct Options {
     /// Problems with them print as diagnostics do. None by default: blocks don't run.
     #[cfg(feature = "script")]
     pub scripts: Option<ScriptSetup>,
+    /// The window's title. `None` (the default) is the page's file name and Ruin's for [`run`], and the name
+    /// [`run_app`] is given.
+    pub title: Option<String>,
+    /// The window's icon, where the system shows one (Windows and X11).
+    pub icon: Option<Icon>,
+    /// Open filling the screen, without a border.
+    pub fullscreen: bool,
+    /// The system's border and title bar (the default); without them the page can draw its own (see
+    /// [`AppFrame::drag_window`]).
+    pub decorations: bool,
+    /// Let the window be resized (the default).
+    pub resizable: bool,
+    /// The smallest and largest the window's inner size may be, in CSS pixels.
+    pub min_size: Option<(f32, f32)>,
+    pub max_size: Option<(f32, f32)>,
+    /// Open maximized.
+    pub maximized: bool,
+    /// Let the desktop show through where the page is see-through, on the GPU where the system allows it: the
+    /// page is drawn on nothing rather than white.
+    pub transparent: bool,
+    /// Keep the window over others.
+    pub always_on_top: bool,
+    /// Close the window on an Escape nothing took, as a viewer does. Off by default: an app has Escape (see
+    /// [`AppInput::Key`]).
+    pub escape_closes: bool,
+    /// Print what the page's buttons, fields and drops did, as a viewer does. Off by default.
+    pub log_events: bool,
+    /// Leave the window open when its close button's pressed, for the app to ask first: it hears
+    /// [`AppInput::CloseRequested`] and closes with [`AppFrame::close`]. Only with [`run_app`].
+    pub confirm_close: bool,
 }
 
-/// What builds an app's UI each frame, from Rust: called with the page and its clock in seconds before each
-/// update, it handles what input did since the last frame (the document's events) and builds or changes the UI.
-pub type FrameFn = Box<dyn FnMut(&mut Document, f64)>;
+/// A window's icon: `width` by `height` pixels, RGBA, 8 bits each, row by row from the top.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Icon {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
 
-/// Makes the app on the page's thread, given the page to mount on: see [`run_app`]. It's sent to that thread, so
-/// it's `Send`; the app it makes stays there and needn't be.
-pub type MakeApp = Box<dyn FnOnce(&mut Document) -> FrameFn + Send>;
+impl std::fmt::Debug for Icon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Icon({}x{})", self.width, self.height)
+    }
+}
+
+/// What builds an app's UI each frame, from Rust: called with the page and the frame before each update, it
+/// handles what input did since the last frame (the document's events, and [`AppFrame::input`] for what the page
+/// didn't take) and builds or changes the UI.
+pub type FrameFn = Box<dyn FnMut(&mut Document, &mut AppFrame<'_>)>;
+
+/// Makes the app on the page's thread, given the page to mount on and the first frame (with the GPU, to make
+/// textures): see [`run_app`]. It's sent to that thread, so it's `Send`; the app it makes stays there and needn't
+/// be.
+pub type MakeApp = Box<dyn FnOnce(&mut Document, &mut AppFrame<'_>) -> FrameFn + Send>;
 
 impl Default for Options {
     fn default() -> Options {
@@ -188,6 +245,19 @@ impl Default for Options {
             inspector_window: true,
             #[cfg(feature = "script")]
             scripts: None,
+            title: None,
+            icon: None,
+            fullscreen: false,
+            decorations: true,
+            resizable: true,
+            min_size: None,
+            max_size: None,
+            maximized: false,
+            transparent: false,
+            always_on_top: false,
+            escape_closes: false,
+            log_events: false,
+            confirm_close: false,
         }
     }
 }
@@ -223,12 +293,13 @@ pub fn run(page: &Path, options: Options) -> Result<(), String> {
 /// app `make` mounts on it until the window's closed, as an app would run: the page and the app on a thread of
 /// their own, drawn on another (unless [`Options::threads`] is off). Each frame the app builds before the page's
 /// update; nothing is reloaded from files.
-pub fn run_app(name: &str, doc: Document, options: Options, make: MakeApp) -> Result<(), String> {
+pub fn run_app(name: &str, doc: Document, mut options: Options, make: MakeApp) -> Result<(), String> {
     let mut doc = doc;
     configure(&mut doc, &options);
+    options.title.get_or_insert_with(|| name.to_owned());
     let mut page = Page::new(PathBuf::from(name), options, doc);
     page.watched.clear();
-    page.make = Some(make);
+    page.set_make(Some(make));
     run_page(page)
 }
 
@@ -356,6 +427,8 @@ struct Page {
     make: Option<MakeApp>,
     #[cfg(feature = "script")]
     scripts: scripts::PageScripts,
+    /// What the app's frames are given: the input the page didn't take, what's held, the GPU.
+    app: app::AppState,
     #[cfg(feature = "inspector")]
     inspector: Option<inspector::Inspector>,
     /// Routes input between the page and the inspector, and remembers what it's doing (a press, the shortcut
@@ -429,6 +502,10 @@ impl Page {
             access_update: None,
             #[cfg(feature = "script")]
             scripts: Default::default(),
+            app: app::AppState {
+                focused: true,
+                ..Default::default()
+            },
             #[cfg(feature = "inspector")]
             inspector: None,
             #[cfg(feature = "inspector")]
@@ -443,6 +520,12 @@ impl Page {
             inspector_windows: 0,
             options,
         }
+    }
+
+    /// Gives the page the app to make on its thread, and keeps the app's input from then on.
+    fn set_make(&mut self, make: Option<MakeApp>) {
+        self.app.on = make.is_some();
+        self.make = make;
     }
 
     /// The window's height in CSS pixels.
@@ -525,7 +608,9 @@ impl Page {
                     y,
                 },
             );
-            if let KeyOutcome::Dropped(n) = r.outcome {
+            if let KeyOutcome::Dropped(n) = r.outcome
+                && self.options.log_events
+            {
                 println!("dropped {} file(s) on {}", data.items.len(), self.doc.selector(n));
             }
             self.respond(r);
@@ -543,11 +628,25 @@ impl Page {
         self.doc.set_time(now);
         #[cfg(feature = "access")]
         self.access.act(&mut self.doc);
-        if let Some(make) = self.make.take() {
-            *app = Some(make(&mut self.doc));
-        }
-        if let Some(app) = app {
-            app(&mut self.doc, now);
+        if self.make.is_some() || app.is_some() {
+            let mut frame = AppFrame {
+                time: now,
+                pointer: self.cursor.map(|c| self.on_page(c)),
+                state: &mut self.app,
+                window: self.window.as_ref(),
+                size: self.size,
+                scale: self.scale,
+            };
+            if let Some(make) = self.make.take() {
+                *app = Some(make(&mut self.doc, &mut frame));
+            }
+            if let Some(app) = app {
+                app(&mut self.doc, &mut frame);
+            }
+            self.app.input.clear();
+            if std::mem::take(&mut self.app.close) {
+                self.exit = true;
+            }
         }
         #[cfg(feature = "script")]
         self.run_scripts(now);
@@ -598,11 +697,13 @@ impl Page {
     fn set_density(&mut self, found: ScreenDensity) {
         let density = self.options.screen_density.unwrap_or(found);
         if density != self.doc.screen_density() {
-            eprintln!(
-                "screen: {:.0} CSS pixels an inch ({})",
-                density.css_px_per_inch,
-                density.source.name()
-            );
+            if self.options.log_events {
+                eprintln!(
+                    "screen: {:.0} CSS pixels an inch ({})",
+                    density.css_px_per_inch,
+                    density.source.name()
+                );
+            }
             self.doc.set_screen_density(density);
         }
     }
@@ -613,6 +714,24 @@ impl Page {
         // Input can arrive after an idle window has stopped drawing. Timed interactions use
         // the event's current clock, not the last rendered frame's time.
         self.doc.set_time(self.now());
+        match input {
+            Input::CloseRequested => {
+                // The app hears it either way; it's asked first if the options say so.
+                self.app.push(AppInput::CloseRequested);
+                self.exit |= !(self.options.confirm_close && self.app.on);
+                return;
+            }
+            Input::Motion(dx, dy) => {
+                self.app.push(AppInput::MouseMotion { dx, dy });
+                return;
+            }
+            Input::Focused => {
+                self.app.focused = true;
+                self.app.push(AppInput::Focused(true));
+                return;
+            }
+            _ => {}
+        }
         #[cfg(feature = "inspector")]
         if self.inspector_input(&input) {
             self.redraw = true;
@@ -621,6 +740,13 @@ impl Page {
         }
         match input {
             Input::Resized { size, scale, density } => {
+                if (size, scale) != (self.size, self.scale) {
+                    self.app.push(AppInput::Resized {
+                        width: size.0,
+                        height: size.1,
+                        scale,
+                    });
+                }
                 self.size = size;
                 self.scale = scale;
                 self.redraw = true;
@@ -638,6 +764,13 @@ impl Page {
             Input::Wheel(delta) => self.wheel(delta),
             Input::Cursor(at) => {
                 self.cursor = at;
+                match at.map(|at| self.on_page(at)) {
+                    Some((x, y)) => {
+                        let taken = self.app.press_taken().unwrap_or_else(|| self.ui_at(x, y).1);
+                        self.app.push(AppInput::PointerMove { x, y, taken });
+                    }
+                    None => self.app.push(AppInput::PointerLeft),
+                }
                 if let Some(at) = at {
                     self.last_cursor = at;
                     // The first move after a drop says where it was.
@@ -674,6 +807,8 @@ impl Page {
             }
             Input::Button { button, down } => {
                 let Some(pointer) = self.mouse() else { return };
+                let (target, ui) = self.ui_at(pointer.x, pointer.y);
+                self.app.button(button, down, (pointer.x, pointer.y), target, ui);
                 let r = if down {
                     self.doc.input(User::FIRST, PageInput::PointerDown { pointer, button })
                 } else {
@@ -703,13 +838,32 @@ impl Page {
                 self.respond(r);
             }
             Input::Blur => {
+                self.app.blur();
                 self.composing = false;
                 let r = self.doc.input(User::FIRST, PageInput::Blur);
                 self.respond(r);
             }
             Input::Redraw => self.redraw = true,
+            Input::CloseRequested | Input::Motion(..) | Input::Focused => {}
         }
         self.sync_window();
+    }
+
+    /// The element at a point on the page, and whether it's the page's own (taking the pointer from the app):
+    /// not the page's `html` or `body`, nor the app's own view ([`Document::is_app_view`]).
+    fn ui_at(&self, x: f32, y: f32) -> (Option<NodeId>, bool) {
+        if !self.app.on {
+            return (None, false);
+        }
+        let hit = self.doc.hit_test(x, y);
+        let ui = hit.is_some_and(|n| {
+            let root = self.doc.tree().element(n).is_some_and(|e| {
+                let tag = self.doc.atoms().name(e.tag);
+                tag == "html" || tag == "body"
+            });
+            !root && !self.doc.is_app_view(n)
+        });
+        (hit, ui)
     }
 
     /// Seconds since the page's clock started: when each event happened, for double clicks and flings.
@@ -752,6 +906,14 @@ impl Page {
             pointer = pointer.with_pressure(f);
         }
         let button = Button::Primary;
+        let app_phase = match phase {
+            TouchPhase::Started => app::TouchPhase::Started,
+            TouchPhase::Moved => app::TouchPhase::Moved,
+            TouchPhase::Ended => app::TouchPhase::Ended,
+            TouchPhase::Cancelled => app::TouchPhase::Cancelled,
+        };
+        let ui = self.ui_at(x, y).1;
+        self.app.touch(id, app_phase, (x, y), ui);
         let r = match phase {
             TouchPhase::Started => self.doc.input(User::FIRST, PageInput::PointerDown { pointer, button }),
             TouchPhase::Moved => self.doc.input(User::FIRST, PageInput::PointerMove(pointer)),
@@ -769,8 +931,17 @@ impl Page {
     }
 
     /// A key going down or up: the page takes what moves the focus, acts on it or edits a field, and then what
-    /// it types goes in; the window scrolls the page with what's left, and Escape closes it.
+    /// it types goes in; the window scrolls the page with what's left, and Escape closes it if the options say
+    /// so. The app hears whether any of that happened.
     fn key(&mut self, key: &str, code: &str, text: Option<&str>, down: bool, repeat: bool) {
+        let scroll = self.scroll;
+        let taken = self.key_on_page(key, code, text, down, repeat);
+        let taken = taken || self.scroll != scroll || self.exit;
+        self.app.key(key, code, down, repeat, taken);
+    }
+
+    /// [`Page::key`] on the page, saying whether the page took it.
+    fn key_on_page(&mut self, key: &str, code: &str, text: Option<&str>, down: bool, repeat: bool) -> bool {
         let m = self.modifiers;
         let mods = Modifiers::new(m.shift_key(), m.control_key(), m.alt_key(), m.super_key());
         let event = if down {
@@ -786,8 +957,10 @@ impl Page {
         let typed = text.filter(|t| {
             down && !mods.shortcut() && !self.composing && key != "Process" && !t.chars().any(char::is_control)
         });
+        let mut taken = r.taken || r.outcome != KeyOutcome::Ignored;
         if let Some(text) = typed {
             let typed = self.doc.input(User::FIRST, PageInput::Text(text));
+            taken |= typed.taken || typed.outcome != KeyOutcome::Ignored;
             self.respond(typed);
         }
         if down && !r.taken && typed.is_none() {
@@ -795,9 +968,9 @@ impl Page {
             let page = (self.page_height - h).max(0.0);
             let shift = mods.shift;
             self.scroll = match key {
-                "Escape" => {
+                "Escape" if self.options.escape_closes => {
                     self.exit = true;
-                    return;
+                    return true;
                 }
                 "ArrowUp" => self.scroll - LINE,
                 "ArrowDown" => self.scroll + LINE,
@@ -812,16 +985,20 @@ impl Page {
             self.scrolled();
         }
         self.respond(r);
+        taken
     }
 
     /// Takes in what an input did: prints what's the window's to act on, scrolls to
     /// what was focused and scrolls the page by what nothing on it took.
     fn respond(&mut self, r: Response) {
         let doc = &self.doc;
+        let log = self.options.log_events;
         match r.outcome {
-            KeyOutcome::Activated(n) => println!("activated {}", doc.selector(n)),
-            KeyOutcome::Edited(n) => println!("edited {}: {:?}", doc.selector(n), doc.value(n).unwrap_or("")),
-            KeyOutcome::Submitted(n) => println!("submitted {}: {:?}", doc.selector(n), doc.value(n).unwrap_or("")),
+            KeyOutcome::Activated(n) if log => println!("activated {}", doc.selector(n)),
+            KeyOutcome::Edited(n) if log => println!("edited {}: {:?}", doc.selector(n), doc.value(n).unwrap_or("")),
+            KeyOutcome::Submitted(n) if log => {
+                println!("submitted {}: {:?}", doc.selector(n), doc.value(n).unwrap_or(""))
+            }
             KeyOutcome::Focused(n) => {
                 // The page scrolls as little as shows it.
                 let h = self.height();
@@ -865,7 +1042,13 @@ impl Page {
         };
         // The innermost scroll container under the pointer that can move takes the wheel, or else the page does.
         let r = self.doc.input(User::FIRST, PageInput::Wheel { dx, dy });
+        let (scroll, unscrolled) = (self.scroll, r.unscrolled);
         self.respond(r);
+        if self.app.on {
+            let over = self.mouse().is_some_and(|p| self.ui_at(p.x, p.y).1);
+            let taken = over || unscrolled != (dx, dy) || self.scroll != scroll;
+            self.app.push(AppInput::Wheel { dx, dy, taken });
+        }
     }
 
     /// Tells the window what the page wants of it: the system's input method on (and where its caret is, for
@@ -891,7 +1074,11 @@ impl Page {
             );
             (ime_purpose(t.hints), area)
         });
-        let cursor = self.doc.cursor(User::FIRST);
+        let cursor = if self.app.cursor_hidden {
+            "none"
+        } else {
+            self.doc.cursor(User::FIRST)
+        };
         #[cfg(feature = "inspector")]
         let cursor = self
             .inspector
@@ -971,7 +1158,7 @@ impl App {
         }
         let frame = page.doc.current().expect("a frame after an update");
         let change = self.list.update(&frame.display_list, &damage, page.scale);
-        g.prepare(change, page.doc.engine_mut())?;
+        g.prepare(change, page.doc.engine_mut(), &mut page.app.textures)?;
         #[cfg(feature = "inspector")]
         {
             page.record_inspector(&damage, &mut self.inspector_frame);
@@ -1081,6 +1268,10 @@ impl ApplicationHandler<HostEvent> for App {
                     self.access = Some(access::Adapter::open(event_loop, &g.window, &self.proxy));
                 }
                 self.page.window = Some(g.window.clone());
+                #[cfg(feature = "window")]
+                {
+                    self.page.app.gpu = g.gpu_context();
+                }
                 self.page.input(g.opened());
                 #[cfg(feature = "inspector")]
                 {
@@ -1119,10 +1310,16 @@ impl ApplicationHandler<HostEvent> for App {
                 }
             }
             Some(input) => self.page.input(input),
-            None if matches!(event, WindowEvent::CloseRequested) => event_loop.exit(),
             None => {}
         }
         self.settle(event_loop);
+    }
+
+    fn device_event(&mut self, event_loop: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
+        if let (true, Some(input)) = (self.page.app.on, Input::of_device(&event)) {
+            self.page.input(input);
+            self.settle(event_loop);
+        }
     }
 }
 
@@ -1143,6 +1340,7 @@ fn ime_purpose(hints: crate::document::TextInputHints) -> ImePurpose {
 
 #[cfg(feature = "access")]
 mod access;
+mod app;
 mod canvas;
 mod clipboard;
 mod density;
