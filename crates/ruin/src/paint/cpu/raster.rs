@@ -1476,22 +1476,23 @@ impl Raster {
         if xf.whole_pixels() {
             let (mx, my) = (mx + xf.fwd[4] as i32, my + xf.fwd[5] as i32);
             for y in reg.y0..reg.y1 {
-                let row = (y as i32 - my) as usize;
+                let (row, inside) = ((y as i32 - my) as usize, self.inside(y, reg));
                 for x in reg.x0..reg.x1 {
                     let a = mask.cov[row * mask.w + (x as i32 - mx) as usize];
                     if a > 0.0 {
-                        self.put(x, y, color(&xf, x, y), a);
+                        self.put_within(x, y, color(&xf, x, y), a, inside);
                     }
                 }
             }
             return;
         }
         for y in reg.y0..reg.y1 {
+            let inside = self.inside(y, reg);
             for x in reg.x0..reg.x1 {
                 let [lx, ly] = local(&xf, x, y);
                 let a = bilinear(mask, lx - mx as f32 - 0.5, ly - my as f32 - 0.5);
                 if a > 0.0 {
-                    self.put(x, y, color(&xf, x, y), a);
+                    self.put_within(x, y, color(&xf, x, y), a, inside);
                 }
             }
         }

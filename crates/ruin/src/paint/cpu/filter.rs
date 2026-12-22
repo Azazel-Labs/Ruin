@@ -116,11 +116,16 @@ impl Raster {
     fn composite(&mut self, px: &[[f32; 4]], area: Region, m: Option<[f32; 16]>) {
         let (w, alpha) = (self.w, self.alpha);
         for y in area.y0..area.y1 {
+            // Where the clips cover the row whole, their coverage is 1 and isn't worked out.
+            let (a, b) = self.inside(y, area);
             for x in area.x0..area.x1 {
                 let c = px[y * w + x];
                 let c = m.map_or(c, |m| apply_matrix(&m, c));
                 if c[3] > 0.0 {
-                    let cov = alpha * self.clip_coverage(x, y);
+                    let cov = match a <= x && x < b {
+                        true => alpha,
+                        false => alpha * self.clip_coverage(x, y),
+                    };
                     if cov > 0.0 {
                         blend(&mut self.layers.last_mut().expect("base layer").px[y * w + x], c, cov);
                     }

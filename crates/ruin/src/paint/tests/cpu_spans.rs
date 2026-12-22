@@ -536,6 +536,30 @@ fn runs_draw_what_pixels_do() {
     }
 }
 
+/// Filters, backdrops, text and shapes turned inside rounded clips, which skip working out the clips' coverage
+/// where they cover a row whole, draw as pixel by pixel.
+#[test]
+fn filters_and_masks_in_rounded_clips_draw_as_pixels_do() {
+    let css = "body{margin:0;background:#f4f5f7;font-family:Inter;font-size:15px}
+        .o{overflow:hidden;border-radius:14px 3px 22px 9px;width:170px;height:84px;margin:3.25px;background:#dde}
+        .t{transform:rotate(4deg) translate(0.3px,1.6px)}
+        .b{filter:blur(2.5px);background:#2a6;width:90px;height:40px}
+        .s{filter:drop-shadow(3px 5px 4px rgba(20,30,60,0.6));width:110px;height:30px;background:#fc3;border-radius:6px}
+        .f{backdrop-filter:blur(3px) grayscale(1);width:120px;height:50px;margin-top:-30px}
+        .g{opacity:0.7}
+        svg{display:block}";
+    let body = r##"<div class="o"><div class="b">Blurred</div><div class="f">Frosted</div></div>
+        <div class="o g"><div class="s t">Shadow, turned</div><p class="t">Text turned in a clip</p></div>
+        <div class="o t"><svg width="160" height="80"><path d="M5 70 C40 -20 90 120 155 10 L150 75 Z" fill="#a3c"
+            style="transform:rotate(9deg)"/></svg></div>"##;
+    let (list, _, mut engine) = draw_with_engine(body, css, 220.0, 290.0);
+    for scale in [1.0, 1.5, 2.0] {
+        let list = list.scaled(scale);
+        let (expected, actual) = both(&list, &mut engine);
+        assert_same(&expected, &actual, &format!("at {scale}x"));
+    }
+}
+
 /// Random fills, borders and clips, moved by whole pixels, quarters, 256ths and anything, drawn in runs as pixel
 /// by pixel.
 #[test]

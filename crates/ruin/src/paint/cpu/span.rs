@@ -252,6 +252,26 @@ impl Raster {
         runs.clipped(self.clip_interior(y, reg))
     }
 
+    /// The pixels of row `y`, within `reg`, that [`Raster::put_within`] blends without working out the clips'
+    /// coverage: [`Raster::clip_interior`], or none where something seen in perspective limits what's drawn or
+    /// every pixel is drawn one by one.
+    pub(crate) fn inside(&self, y: usize, reg: Region) -> (usize, usize) {
+        match self.per_pixel || self.reach.get().is_some() {
+            true => (0, 0),
+            false => self.clip_interior(y, reg),
+        }
+    }
+
+    /// Blends `c` over pixel (`x`, `y`), covered `cov`, as [`Raster::put`] does: without working out the clips'
+    /// coverage where `x` is in `inside`, a row's [`Raster::inside`], as they cover it whole.
+    #[inline]
+    pub(crate) fn put_within(&mut self, x: usize, y: usize, c: [f32; 4], cov: f32, inside: (usize, usize)) {
+        match inside.0 <= x && x < inside.1 {
+            true => self.put_inside(x, y, c, cov),
+            false => self.put(x, y, c, cov),
+        }
+    }
+
     /// Blends `c` over pixel (`x`, `y`), covered `cov`, as [`Raster::put`] would where the clips cover it whole
     /// ([`Raster::clip_interior`]) and nothing seen in perspective limits what's drawn.
     pub(crate) fn put_inside(&mut self, x: usize, y: usize, c: [f32; 4], cov: f32) {
