@@ -125,6 +125,7 @@ fn every_message() -> Vec<Message> {
         },
         Message::Blur { user: 1 },
         Message::Focus { user: 2 },
+        Message::ActAs { user: 1, player: 3 },
         Message::OnScreenKeyboard(true),
         Message::Inspector(true),
         Message::Inspector(false),

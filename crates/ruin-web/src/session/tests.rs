@@ -418,3 +418,30 @@ fn the_keyboard_setting_leaves_the_apps_players_their_own_keyboards() {
     }
     assert_eq!(mode(&mut s, 5), KeyboardMode::Host);
 }
+
+#[test]
+fn the_player_menu_moves_the_browsers_input_to_a_player() {
+    use ruin::{PlayerInput, User};
+    let mut s = Session::new();
+    let (_, html) = crate::samples::SAMPLES
+        .iter()
+        .find(|(name, _)| *name == "splitscreen.html")
+        .expect("the split-screen sample");
+    s.message(
+        &Message::Load {
+            name: "splitscreen.html".into(),
+            html: html.to_string(),
+        },
+        0.0,
+    );
+    let user = |n| User::new(n).unwrap();
+    // The playground tries every player from one browser: pressing into a player's view plays as them.
+    assert_eq!(page(&mut s).doc.player_input(), PlayerInput::Follow);
+    assert_eq!(s.message(&Message::ActAs { user: 1, player: 3 }, 0.1), None);
+    assert_eq!(page(&mut s).doc.acting_as(user(1)), user(3));
+    // Replies say whom the input acted as, for the menu to follow.
+    let reply = s.message(&Message::Blur { user: 1 }, 0.2).unwrap();
+    assert!(reply.contains("\"user\":1,\"player\":3"), "{reply}");
+    s.message(&Message::ActAs { user: 1, player: 1 }, 0.3);
+    assert_eq!(page(&mut s).doc.acting_as(user(1)), user(1));
+}

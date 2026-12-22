@@ -561,6 +561,8 @@ pub(crate) struct InputState {
     touch_adjustment_off: bool,
     /// The scroll containers on their way to a snap position.
     pub(crate) snapping: crate::document::snap::Snapping,
+    /// The players' UI, and who each user's input acts as: see [`Document::set_player_input`].
+    pub(crate) players: crate::document::players::Players,
 }
 
 impl InputState {
@@ -575,6 +577,11 @@ impl Document {
     /// [`Document::update`]) is what's hit; update again to see what changed.
     pub fn input(&mut self, user: User, input: Input<'_>) -> Response {
         self.sync_focus_domain();
+        // Input that reaches into another player's UI may act as them, or not reach it at all.
+        let user = match self.route_player(user, &input) {
+            crate::document::players::Routed::As(user) => user,
+            crate::document::players::Routed::Refused(r) => return r,
+        };
         self.track_modifiers(user, &input);
         if matches!(input, Input::PointerDown { .. } | Input::Blur) {
             self.reset_select_search(user);
@@ -648,7 +655,7 @@ impl Document {
         }
     }
 
-    fn dispatch(&mut self, user: User, input: Input<'_>) -> Response {
+    pub(crate) fn dispatch(&mut self, user: User, input: Input<'_>) -> Response {
         // Escape calls off a drag on the page.
         let escape = match input {
             Input::Key(k) => k.down && k.key == "Escape",

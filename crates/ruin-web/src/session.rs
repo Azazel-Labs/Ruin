@@ -96,6 +96,14 @@ impl Session {
                 };
                 return None;
             }
+            &Message::ActAs { user, player } => {
+                if let Some(page) = &mut self.page
+                    && let (Some(user), Some(player)) = (User::new(user), User::new(player))
+                {
+                    page.doc.set_acting_as(user, player);
+                }
+                return None;
+            }
             &Message::OnScreenKeyboard(on) => {
                 self.on_screen_keyboard = on;
                 if let Some(page) = &mut self.page {
@@ -256,7 +264,7 @@ impl Page {
                 format!(
                     "{{\"taken\":false,\"outcome\":\"ignored\",\"target\":null,\"value\":null,\"unscrolled\":[0,0],\
                      \"gesture\":null,\"cursor\":\"{}\",\"typing\":{},\"user\":{}}}",
-                    doc.cursor(user),
+                    doc.cursor(doc.acting_as(user)),
                     crate::typing_json(doc, user),
                     user.number()
                 )
@@ -397,12 +405,16 @@ fn reply_json_typing(page: &Page, user: User, r: &ruin::Response, typing: &str) 
     let doc = &page.doc;
     let mut json = crate::response_json_typing(doc, user, r, typing);
     json.pop();
-    json.push_str(&format!(",\"user\":{}", user.number()));
+    json.push_str(&format!(
+        ",\"user\":{},\"player\":{}",
+        user.number(),
+        doc.acting_as(user).number()
+    ));
     if matches!(r.outcome, ruin::KeyOutcome::Copied(_) | ruin::KeyOutcome::Cut(_)) {
         json.push_str(&format!(",\"copied\":{}", crate::samples::json_string(doc.copied())));
     }
     if matches!(r.outcome, ruin::KeyOutcome::Dropped(_))
-        && let Some((_, data)) = doc.dropped(user)
+        && let Some((_, data)) = doc.dropped(doc.acting_as(user))
     {
         json.push_str(&format!(",\"dropped\":{}", drag_json(data)));
     }

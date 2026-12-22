@@ -75,6 +75,9 @@ pub enum Message {
     /// The canvas has the keyboard again (or its window does). The answer says where the field being typed into
     /// is, for the page's text box to go back over it.
     Focus { user: u8 },
+    /// User `user`'s mouse, touch and keyboard act as player `player` from now on (see
+    /// [`ruin::Document::set_acting_as`]); replies to input name whom they acted as (`player`).
+    ActAs { user: u8, player: u8 },
     /// Types into fields on Ruin's on-screen keyboard (`true`) or the browser's.
     OnScreenKeyboard(bool),
     /// How many CSS pixels make an inch, and how sure that is (see [`crate::screen_density`]).
@@ -251,6 +254,7 @@ impl Message {
             } => w.tag("drag").num(user).word(phase.name()).num(x).num(y).text(items),
             Message::Blur { user } => w.tag("blur").num(user),
             Message::Focus { user } => w.tag("focus").num(user),
+            Message::ActAs { user, player } => w.tag("act").num(user).num(player),
             Message::OnScreenKeyboard(on) => w.tag("osk").flag(*on),
             Message::Inspector(on) => w.tag("inspector").flag(*on),
             Message::Scroll { x, y } => w.tag("scroll").num(x).num(y),
@@ -377,6 +381,10 @@ impl Message {
             },
             "blur" => Message::Blur { user: r.num()? },
             "focus" => Message::Focus { user: r.num()? },
+            "act" => Message::ActAs {
+                user: r.num()?,
+                player: r.num()?,
+            },
             "osk" => Message::OnScreenKeyboard(r.flag()?),
             "inspector" => Message::Inspector(r.flag()?),
             "scroll" => Message::Scroll {

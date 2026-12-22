@@ -75,6 +75,7 @@ pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
     TextInput, WHEEL_LINE,
 };
+pub use players::PlayerInput;
 pub use property::PropertyError;
 pub use scaled::{ListChange, ScaledList};
 pub use scene_input::SceneEvent;
@@ -134,6 +135,7 @@ mod keep;
 mod navigation;
 mod open;
 mod playback;
+mod players;
 mod preferences;
 mod property;
 mod scaled;

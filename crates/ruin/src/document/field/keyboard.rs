@@ -132,20 +132,25 @@ impl Document {
     /// Whether `user`'s keys can move their focus to `node`: while their on-screen keyboard is open, only to its
     /// keys; otherwise not to any keyboard's.
     pub(crate) fn reachable(&self, user: User, node: NodeId) -> bool {
+        if !self.player_may_reach(user, node) {
+            return false;
+        }
         match &self.fields.keyboards[user.index()] {
             Some(k) if k.open => k.has(node),
             _ => !self.fields.keyboards.iter().flatten().any(|k| k.has(node)),
         }
     }
 
-    /// Whether `user` may focus `node` at all: not another user's on-screen key.
+    /// Whether `user` may focus `node` at all: not another user's on-screen key, nor (unless players share their
+    /// UI) another player's UI.
     pub(crate) fn may_focus(&self, user: User, node: NodeId) -> bool {
-        !self
-            .fields
-            .keyboards
-            .iter()
-            .enumerate()
-            .any(|(u, k)| u != user.index() && k.as_ref().is_some_and(|k| k.has(node)))
+        self.player_may_reach(user, node)
+            && !self
+                .fields
+                .keyboards
+                .iter()
+                .enumerate()
+                .any(|(u, k)| u != user.index() && k.as_ref().is_some_and(|k| k.has(node)))
     }
 
     /// Chooses how `user` types into text fields: on the host's keyboard, or on Ruin's on-screen one. Leaving

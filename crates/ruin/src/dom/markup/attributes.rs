@@ -146,6 +146,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "navscope",
         "Arrow keys, the d-pad and the stick never move the focus out of the element, nor scroll what's around it: at its edge they're blocked (`:nav-blocked`). Tab still leaves",
     ),
+    (
+        "player",
+        "The player (1 to 8) the element and everything in it belongs to, as a split-screen game's view does: the host chooses what other players' input may do there (`Document::set_player_input`)",
+    ),
     ("title", "Tooltip text"),
     (
         "type",

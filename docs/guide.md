@@ -104,7 +104,8 @@ the width they're given, with media and container queries, so they show the same
 columns that stack, grids with fewer tracks, side panels that move above or below.
 
 The page's mouse, touch and keyboard play as player 1. On a sample made for several players (the split-screen
-stash search and the players lobby), **Play as** picks the player they drive instead: each player has a focus, a
+stash search and the players lobby), **Play as** picks the player they drive instead, and pressing into a player's
+own view (their `player` attribute) plays as that player, the menu following along: each player has a focus, a
 hover and a keyboard of their own, and only a player's own pointer presses the keys of their on-screen keyboard.
 Gamepads play as the players in their order. **Ruin keyboard** types on Ruin's own on-screen keyboard instead of
 the browser's, for every player whose keyboard the sample didn't choose itself.
@@ -747,6 +748,11 @@ API once the answer comes.
   go leaves `:nav-blocked` and `:nav-blocked(up|right|down|left)` on the focused element, restarts its keyframe
   animations on each hit, and logs one `NavBlocked` event and one UI cue per hit (see
   [input](input.md#hitting-a-wall-blocked-navigation-and-ui-cues)).
+- **Players' own UI:** the `player` attribute says which player an element and all it holds belong to, as a
+  split-screen view does. `Document::set_player_input` chooses what other players' mouse, touch and keyboard may
+  do there: anything (`Shared`, the default), act as that player once they press into it (`Follow`, for testing
+  every player from one window), or nothing (`Owner`, for a game as shipped). See
+  [input](input.md#players-own-ui).
 
 `ruin spec` lists all of it, with each planned feature's milestone.
 

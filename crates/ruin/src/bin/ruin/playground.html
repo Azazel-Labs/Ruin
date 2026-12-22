@@ -234,11 +234,13 @@ const code = $("code"), view = $("view"), problems = $("problems"), status = $("
 const sample = $("sample"), main = $("main"), cpu = $("cpu");
 const compare = $("compare"), browser = $("browser"), browserPane = $("browser-pane"), system = $("system");
 const osk = $("osk");
-// Who this browser's mouse, touch and keyboard play as: player 1, or on a page made for several players, the one
-// picked (each has a focus, a hover and a keyboard of their own). Gamepads play as the players in their order.
+// This browser's mouse, touch and keyboard are user 1's, and act as player 1 or, on a page made for several
+// players, the one picked or whose UI they last pressed into (each has a focus, a hover and a keyboard of their
+// own). Gamepads play as the players in their order.
 const PLAYERS = new Map([["splitscreen.html", 4], ["players.html", 4]]);
 const player = $("player"), playerLabel = $("player-label");
-let USER = 1;
+const USER = 1;
+let acting = 1;
 const KEY = "ruin-playground:";
 const original = new Map(SAMPLES);
 const store = {
@@ -288,21 +290,23 @@ function showPlayers(name) {
   if (player.options.length !== n) {
     player.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(`Player ${i + 1}`, String(i + 1))));
   }
-  setPlayer(Math.min(USER, n));
+  // A page loaded afresh has everyone acting as themselves: the one picked before is picked again.
+  const keep = Math.min(Number(player.value) || 1, n);
+  acting = 1;
+  setPlayer(keep);
 }
 
-// Plays as player `n`: the one before lets go of their keys and presses and their pointer leaves the page, and the
-// text box goes over the field `n` is typing into, if they are.
+// Acts as player `n`: the one before lets go of what the pointer hovered and pressed, and the text box goes over
+// the field `n` is typing into, if they are.
 function setPlayer(n) {
   player.value = String(n);
-  if (n === USER) return;
+  if (n === acting) return;
+  acting = n;
   if (ready) {
-    send(enc("blur", USER));
-    send(enc("pointer", USER, "leave", "mouse", 1, 0, 0, -1, 0, 0, 0, 0, 1, 1, performance.now() / 1000));
+    send(enc("act", USER, n));
+    setTyping(null);
+    send(enc("focus", USER));
   }
-  USER = n;
-  setTyping(null);
-  if (ready) send(enc("focus", USER));
 }
 player.addEventListener("change", () => {
   setPlayer(Number(player.value));
@@ -983,6 +987,11 @@ function answer(r) {
     if (ruin?.mode === "worker") navigator.clipboard?.writeText(r.copied).catch(() => {});
   }
   if (r.outcome === "activated" && r.target) gameplay?.activated(r.target);
+  // Pressing into another player's UI acts as them: the picker follows.
+  if (r.player && r.player !== acting) {
+    acting = r.player;
+    if (player.querySelector(`option[value="${r.player}"]`)) player.value = String(r.player);
+  }
   if (r.user === USER) {
     const canvas = drawn();
     if (canvas) canvas.style.cursor = r.cursor;

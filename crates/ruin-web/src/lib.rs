@@ -75,6 +75,9 @@ impl Page {
         samples::load_images(&mut doc);
         samples::load_fonts(&mut doc);
         doc.set_event_log(true);
+        // One browser tries every player of a sample: pressing into a player's UI plays as them. An app may choose
+        // otherwise.
+        doc.set_player_input(ruin::PlayerInput::Follow);
         let mut app = samples::app(name, &mut doc);
         let canvases = app.as_mut().and_then(|app| app.canvases(&mut doc));
         let own_keyboards = std::array::from_fn(|i| {
@@ -358,7 +361,7 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
         string(target.and_then(|n| doc.value(n)).map(str::to_string)),
         r.unscrolled.0,
         r.unscrolled.1,
-        doc.cursor(user),
+        doc.cursor(doc.acting_as(user)),
     )
 }
 
@@ -367,6 +370,7 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
 /// [`ruin::TextInputHints`]) and its value, for a browser's text box to go over it and a phone to show the
 /// right keyboard.
 pub(crate) fn typing_json(doc: &Document, user: User) -> String {
+    let user = doc.acting_as(user);
     doc.text_input(user).map_or_else(
         || "null".to_string(),
         |t| {

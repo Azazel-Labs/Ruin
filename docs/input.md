@@ -512,6 +512,34 @@ and turn inches into CSS pixels with `doc.inches(0.15)` for a gesture of your ow
 Send `Input::Blur`. Presses let go without clicking, held directions stop, a composition is taken back, and a drag
 is called off.
 
+## Players' own UI
+
+In split screen each player has a view of their own, and a page says whose it is with the `player` attribute:
+`<section player="3">` and everything in it belong to player 3. What belongs to no one (a shared roster, a menu
+over every view) takes anyone's input. `Document::player_of(node)` says whose an element is. The host chooses
+what one player's mouse, touch and keyboard may do in another player's UI:
+
+```rust
+use ruin::{PlayerInput, User};
+
+doc.set_player_input(PlayerInput::Owner);  // a split-screen game as shipped
+doc.set_player_input(PlayerInput::Follow); // trying every player from one mouse and keyboard, in an editor
+let p = doc.acting_as(User::FIRST);        // whom user 1's input acts as now
+doc.set_acting_as(User::FIRST, User::new(3).unwrap()); // a menu of players
+```
+
+- `Shared`, the default, lets anyone's input work anywhere, as the user the host sends it as.
+- `Follow` makes a press into another player's UI (a click or a touch) act as that player from then on: their
+  hover, press, focus, typing and on-screen keyboard, until a press into a third player's UI. The player it acted
+  as before keeps their focus. It's how an editor's play mode tests a split-screen game from one window: click in
+  player 4's view and you're player 4 there, not player 1 reaching into player 4's screen. Responses are taken as
+  the player acted as, so ask `acting_as(user)` for whose cursor and text field to show.
+- `Owner` keeps each player's UI to that player's input: another player's pointer doesn't hover or press it.
+- With either, a player's Tab, arrows and d-pad move their focus only through their own UI and what's no one's.
+- A gamepad always plays as the user it's sent as.
+- `set_acting_as(user, player)` moves a user's mouse, touch and keyboard to another player in any mode, for a
+  host's own menu of players; what they acted as before lets go of what the pointer hovered and pressed.
+
 ## Many documents: focus domains
 
 Each document keeps its own focus for each user until you put documents in a `FocusDomain`. Documents in one domain
