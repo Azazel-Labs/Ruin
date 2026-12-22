@@ -23,6 +23,13 @@
   `Document::scroll_to` before the first update opens a list there.
 - The playground's pane keeps the parts of a pixel its browser won't scroll by, and in the web playground what a
   click or a wheel starts on a page at rest runs from then, not from its last frame.
+- **UI can belong to a player.** The `player` attribute says which player an element and all it holds belong to,
+  as a split-screen view does, and `Document::player_of` reads it back. `Document::set_player_input` chooses what
+  other players' mouse, touch and keyboard may do there: anything (`PlayerInput::Shared`, the default), act as
+  that player once they press into it (`Follow`, for testing every player from one window), or nothing (`Owner`,
+  for a split-screen game as shipped). With either of the last two, Tab, the arrows and the d-pad move a player's
+  focus only through their own UI and what's no one's. `acting_as` and `set_acting_as` read and move whom a
+  user's input acts as. The playground's Play as menu follows the player you press into.
 - A conic gradient's stop takes a math function of percentages, such as `calc(var(--turn) * 75%)`. It was refused,
   so the Custom controls sample's knobs drew no arc.
 - **The web playground comes back after a GPU crash.** When the browser's GPU process ends, Ruin starts afresh in
