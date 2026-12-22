@@ -211,8 +211,9 @@ ruin-caret[data-user="6"] { background-color: #e06a1b } ruin-selection[data-user
 ruin-caret[data-user="7"] { background-color: #1aa3b3 } ruin-selection[data-user="7"] { background-color: rgba(26, 163, 179, 0.35) }
 ruin-caret[data-user="8"] { background-color: #d6458f } ruin-selection[data-user="8"] { background-color: rgba(214, 69, 143, 0.35) }
 ruin-keyboard {
-  display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; padding: 6px;
-  border-radius: 6px; background-color: #26282c; color: #fff; font-size: 14px; line-height: 1.2; visibility: hidden;
+  display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; z-index: 2147483647;
+  padding: 6px; border-radius: 6px; background-color: #26282c; color: #fff; font-size: 14px; line-height: 1.2;
+  visibility: hidden;
 }
 ruin-keyboard.open { visibility: visible }
 ruin-keyrow { display: flex; gap: 4px; justify-content: center }

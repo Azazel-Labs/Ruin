@@ -445,3 +445,53 @@ fn up_from_the_space_bar_goes_back_to_the_key_it_came_from() {
         assert_eq!(doc.focused(P1), Some(from), "up again to {k}");
     }
 }
+
+/// Ruin's own keyboard is opaque, its keys in every state too, and it sits over everything, so the page never
+/// shows through it; a page's own styles can still make it see-through.
+#[test]
+fn the_built_in_keyboard_is_opaque_unless_the_page_says_otherwise() {
+    use crate::style::values::ColorValue;
+    let page = |css: &str| {
+        format!(
+            r#"<html><head><style>body {{ margin: 0 }} input {{ display: block; width: 200px }}
+            .over {{ position: absolute; inset: 0; z-index: 50 }} {css}
+            </style></head><body><input id="find"><div class="over"></div></body></html>"#
+        )
+    };
+    let alpha = |doc: &Document, node: NodeId| match doc.current().unwrap().styles.get(node).unwrap().background_color {
+        ColorValue::Color(c) => c.a,
+        other => panic!("{other:?}"),
+    };
+    for (css, want) in [
+        ("", 1.0),
+        (
+            "ruin-keyboard, ruin-key, ruin-key.on, ruin-key:focus { background-color: rgba(0, 0, 0, 0.5) }",
+            0.5,
+        ),
+    ] {
+        let mut doc = Document::from_html("keyboard.html", &page(css));
+        step(&mut doc, |_| ());
+        doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
+        let f = id(&doc, "find");
+        step(&mut doc, |d| d.focus(P1, Some(f), FocusFrom::Keyboard));
+        step(&mut doc, |d| d.key_down(P1, Key::Enter, false));
+        let root = doc.fields.keyboards[P1.index()].as_ref().unwrap().root;
+        assert_eq!(alpha(&doc, root), want, "the keyboard, with `{css}`");
+        // A key, the focused one, and Shift on and locked.
+        let (q, shift) = (key(&doc, P1, "q"), key(&doc, P1, "shift"));
+        assert_eq!(alpha(&doc, q), want, "a key");
+        let focused = doc.focused(P1).unwrap();
+        assert_eq!(alpha(&doc, focused), want, "the focused key");
+        for class in ["on", "on locked"] {
+            step(&mut doc, |d| d.set_attr(shift, "class", Some(class)));
+            assert_eq!(alpha(&doc, shift), want, "Shift, {class}");
+        }
+        // Over a page box that sets its own z-index.
+        let k = doc.drawn_rect(root).unwrap();
+        assert_eq!(
+            doc.hit_test(k.x + k.w / 2.0, k.y + 2.0),
+            Some(root),
+            "the keyboard is on top"
+        );
+    }
+}

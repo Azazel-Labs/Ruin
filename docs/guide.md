@@ -1054,6 +1054,10 @@ another and starts on `e`. Over English text the `dpad` grid takes about 3.2 pre
 QWERTY 4.9. The digit pads don't change with the layout. Each player keeps their own, so split-screen players can
 type on different ones at once (`examples/splitscreen.html`).
 
+The keyboard Ruin draws by default is opaque, its keys in every state too, and sits above everything else on the
+page (`z-index: 2147483647`), so nothing shows through it. It's styled like any element: a page's rules for
+`ruin-keyboard` and `ruin-key` (`.on`, `.locked`, `:focus`) replace the defaults, and can make it see-through.
+
 **System keyboards.** Hosts pass the hints on to the platform's own keyboard. The bundled window gives winit's
 `ImePurpose` (`Password` for a secret field, `Terminal` without autocorrect, else `Normal`; only Wayland reads it
 today); the web playground sets them on its hidden text box. On other platforms:
