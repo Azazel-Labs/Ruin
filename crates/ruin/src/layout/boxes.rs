@@ -5,6 +5,7 @@
 //! cards has a few, not one per box), so the ones `ruin::flow` reads stay in cache.
 mod anchored;
 mod anchors;
+mod custom;
 
 pub use anchored::Anchored;
 pub(crate) use anchors::Area;
@@ -16,6 +17,7 @@ mod multicol;
 mod ruby;
 pub(crate) use multicol::{Col, Frag, Plan};
 pub(crate) use ruby::RubyRole;
+pub(crate) use custom::CustomBox;
 mod stretch;
 mod view;
 
@@ -390,6 +392,8 @@ pub(crate) struct Boxes {
     anchors: anchors::Anchors,
     /// By DOM node index: what the element's box is in a ruby's layout (see [`ruby::RubyRole`]).
     rubies: Vec<RubyRole>,
+    /// By DOM node index: what the element's box is to custom layouts (see [`CustomBox`]).
+    customs: Vec<CustomBox>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
     frags: Vec<Frag>,
     /// Where each multi-column box laid out put its content (see [`Plan`]).
@@ -467,6 +471,7 @@ impl Default for Boxes {
             calcs: Vec::new(),
             anchors: anchors::Anchors::default(),
             rubies: Vec::new(),
+            customs: Vec::new(),
             frags: Vec::new(),
             plans: Vec::new(),
             relayout: Vec::new(),
@@ -598,6 +603,7 @@ impl Boxes {
         self.turns = 0;
         self.inside.clear();
         self.rubies.clear();
+        self.customs.clear();
         self.frags.clear();
         self.plans.clear();
     }

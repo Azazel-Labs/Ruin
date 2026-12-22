@@ -95,7 +95,16 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             Some(sides) => apply(s, &logical::mapped(d, sides), parent, root, viewport),
             None => apply(s, d, parent, root, viewport),
         },
-        Decl::Display(v) => s.display = *v,
+        Decl::Display(v) => {
+            s.display = *v;
+            if s.layout_name().is_some() {
+                s.set_layout_name(None);
+            }
+        }
+        Decl::DisplayLayout(name) => {
+            s.display = Display::Layout;
+            s.set_layout_name(Some(name.clone()));
+        }
         Decl::Position(v) => s.position = *v,
         Decl::ZIndex(v) => s.z_index = *v,
         Decl::Inset(i, v) => s.inset[*i] = *v,

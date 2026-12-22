@@ -38,6 +38,7 @@ mod builder;
 mod built;
 mod columns;
 mod convert;
+pub mod custom;
 mod font_features;
 mod frame;
 mod lanes;
@@ -62,7 +63,7 @@ pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-use boxes::{Area, Boxes, Col, Frag, RubyRole, tries_of};
+use boxes::{Area, Boxes, Col, CustomBox, Frag, RubyRole, tries_of};
 use columns::Cols;
 
 /// A rectangle in page pixels.

@@ -53,7 +53,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? [flow | flow-root]? list-item",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),

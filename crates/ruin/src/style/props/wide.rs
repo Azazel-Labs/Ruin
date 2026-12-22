@@ -340,7 +340,12 @@ pub(super) fn apply(
         return;
     }
     match name {
-        "display" => copy!(display),
+        "display" => {
+            copy!(display);
+            if s.layout_name() != p.layout_name() {
+                s.set_layout_name(p.layout_name().cloned());
+            }
+        }
         "position" => copy!(position),
         "z-index" => copy!(z_index),
         "top" | "right" | "bottom" | "left" => {

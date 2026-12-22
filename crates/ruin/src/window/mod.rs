@@ -120,6 +120,9 @@ pub struct Options {
     /// The effects pages can name in CSS (`effect: <name>`), given to the page each time it's read (see
     /// [`Document::set_effects`]). None by default.
     pub effects: Effects,
+    /// The layouts pages can name in CSS (`display: layout(<name>)`), given to the page each time it's read (see
+    /// [`Document::set_layouts`]). None by default.
+    pub layouts: crate::layout::custom::Layouts,
     /// Fonts for characters no font a page chose nor the built-in has, given to the page each time it's read
     /// (see [`Document::add_fallback_font`]). None by default.
     pub fallback_fonts: Vec<crate::document::FallbackFont>,
@@ -231,6 +234,7 @@ impl Default for Options {
             repaint: None,
             clipboard: None,
             effects: Effects::new(),
+            layouts: crate::layout::custom::Layouts::new(),
             fallback_fonts: Vec::new(),
             atlas_budget: ATLAS_BUDGET,
             image_atlas_budget: IMAGE_ATLAS_BUDGET,
@@ -275,6 +279,7 @@ fn configure(doc: &mut Document, options: &Options) {
         doc.add_fallback_font(font);
     }
     doc.set_effects(options.effects.clone());
+    doc.set_layouts(options.layouts.clone());
     if options.on_screen_keyboard {
         doc.set_keyboard_mode(User::FIRST, KeyboardMode::OnScreen);
     }

@@ -132,6 +132,7 @@ mod geometry;
 mod hit;
 mod input;
 mod keep;
+mod layouts;
 mod navigation;
 mod open;
 mod playback;

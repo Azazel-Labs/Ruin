@@ -68,6 +68,8 @@ pub enum Decl {
     Rotate(Arc<[TransformFn]>),
     Scale(Arc<[TransformFn]>),
     Display(Display),
+    /// `display: layout(<name>)`: [`Display::Layout`], with the layout's name.
+    DisplayLayout(Arc<str>),
     Position(Position),
     /// `z-index`: `None` is `auto`.
     ZIndex(Option<i32>),

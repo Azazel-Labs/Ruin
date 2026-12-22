@@ -311,10 +311,13 @@ where
         let own_context = block_ctx.is_none();
         self.boxes.nodes[index(n)].widths.see(inputs.known_dimensions.width);
         let ruby = self.boxes.ruby(n);
-        let mut output = match (self.boxes.style_at(n).display, self.node(n).len > 0, ruby) {
-            (crate::flow::Display::None, _, _) => crate::flow::compute_hidden_layout(self, n),
-            (_, true, Some(ruby)) => self.ruby_layout(n, inputs, ruby),
-            (crate::flow::Display::Block, true, _) => {
+        let custom = self.boxes.custom(n);
+        let mut output = match (self.boxes.style_at(n).display, self.node(n).len > 0, ruby, custom) {
+            (crate::flow::Display::None, ..) => crate::flow::compute_hidden_layout(self, n),
+            // A custom layout's box, even with no items: its size is its layout's.
+            (_, _, _, Some(custom)) => self.custom_layout(n, inputs, custom),
+            (_, true, Some(ruby), _) => self.ruby_layout(n, inputs, ruby),
+            (crate::flow::Display::Block, true, ..) => {
                 match own_context.then(|| self.boxes.stretched(n, &inputs)).flatten() {
                     Some(output) => output,
                     None => {
@@ -326,16 +329,16 @@ where
                     }
                 }
             }
-            (crate::flow::Display::FlowRoot, true, _) => match self.boxes.multicol(n) {
+            (crate::flow::Display::FlowRoot, true, ..) => match self.boxes.multicol(n) {
                 Some(spec) => self.multicol_layout(n, inputs, spec),
                 None => crate::flow::compute_block_layout(self, n, inputs, None),
             },
-            (crate::flow::Display::Flex, true, _) => crate::flow::compute_flexbox_layout(self, n, inputs),
-            (crate::flow::Display::Grid, true, _) => match self.uniform_grid(n, inputs) {
+            (crate::flow::Display::Flex, true, ..) => crate::flow::compute_flexbox_layout(self, n, inputs),
+            (crate::flow::Display::Grid, true, ..) => match self.uniform_grid(n, inputs) {
                 Some(output) => output,
                 None => crate::flow::compute_grid_layout(self, n, inputs),
             },
-            (_, false, _) => {
+            (_, false, ..) => {
                 let kind = self.boxes.nodes[index(n)].kind;
                 let mut bands = std::mem::take(&mut self.boxes.bands);
                 bands.clear();

@@ -11,6 +11,7 @@ impl Built {
         viewport: Viewport,
         // Whether flex is laid out the plain way, and a classic scrollbar's width (0 for overlay ones).
         (plain_flex, scrollbar): (bool, f32),
+        layouts: &crate::layout::custom::Layouts,
         old: Option<Built>,
     ) -> Built {
         // A tree built before is cleared and filled again, its leaves' contents kept to fill.
@@ -84,6 +85,8 @@ impl Built {
             multicol: false,
             plain_flex,
             scrollbar,
+            layouts: layouts.clone(),
+            undefined_layouts: Vec::new(),
             dirty,
             replay,
             moved: true,
@@ -374,6 +377,7 @@ impl Built {
                 self.boxes.set_tries(n.index(), tries);
                 self.boxes.set_anchor_area(n.index(), Area::of(style));
                 self.boxes.set_ruby(n.index(), RubyRole::of(style));
+                self.set_custom(n, style, &ctx);
                 self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
                 self.boxes.set_default_anchor(n, t, style);
                 self.boxes.set_style(t, ts);
@@ -438,6 +442,7 @@ impl Built {
                         self.boxes.set_tries(n.index(), tries);
                         self.boxes.set_anchor_area(n.index(), Area::of(style));
                         self.boxes.set_ruby(n.index(), RubyRole::of(style));
+                        self.set_custom(n, style, &ctx);
                         self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
                         self.boxes.set_default_anchor(n, t, style);
                         self.boxes.set_style(t, ts);

@@ -221,7 +221,13 @@ pub fn details(page: &Document, node: NodeId) -> Details {
     let style = computed
         .map(|s| {
             vec![
-                ("display", css::keyword(&s.display)),
+                (
+                    "display",
+                    match s.layout_name() {
+                        Some(name) => format!("layout({name})"),
+                        None => css::keyword(&s.display),
+                    },
+                ),
                 ("position", css::keyword(&s.position)),
                 ("width", css::size(&s.width)),
                 ("height", css::size(&s.height)),

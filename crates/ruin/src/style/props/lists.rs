@@ -77,6 +77,30 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
     })
 }
 
+/// `layout(<name>)`, a layout the app defines (see [`ComputedStyle::layout_name`]): `None` when the value is another
+/// display, which [`display`] reads.
+pub(super) fn layout(i: &mut Input<'_, '_>) -> Result<Option<Arc<str>>, Option<DeclError>> {
+    if !matches!(i.peek(), Some(Tok::Function(f)) if crate::style::token::name_eq(f, "layout")) {
+        return Ok(None);
+    }
+    i.pos += 1;
+    let mut args = i.args().ok_or(None)?;
+    let name = match args.ident() {
+        Some(s) if !is_wide_keyword(s) && !crate::style::token::name_eq(s, "none") => {
+            Arc::from(crate::style::token::name_value(s))
+        }
+        _ => {
+            return Err(Some(DeclError::UnsupportedValue {
+                reason: "`layout()` takes the name a layout is defined with, such as `layout(radial)`",
+            }));
+        }
+    };
+    if !args.at_end() || !i.at_end() {
+        return Err(None);
+    }
+    Ok(Some(name))
+}
+
 /// All three longhands reset; `none` fills whichever type/image slots are absent.
 pub(super) fn shorthand(i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
     let (mut ty, mut position, mut image) = (None, None, None);

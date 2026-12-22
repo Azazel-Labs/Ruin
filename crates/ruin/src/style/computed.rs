@@ -4,6 +4,7 @@ mod background;
 mod blend;
 mod changes;
 mod color_adjust;
+mod custom_layout;
 mod decor;
 mod font_features;
 mod image;
@@ -20,6 +21,7 @@ mod writing;
 pub use background::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub use blend::BlendMode;
 pub use changes::{affects_layout, stacks};
+pub use custom_layout::CustomLayoutUse;
 pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdjust};
 pub use decor::*;
 pub use font_features::*;
@@ -79,6 +81,10 @@ pub enum Display {
     /// `ruby-text`: a ruby annotation, laid out as a block of its text over or under the base before it. Outside a
     /// ruby it's a block of its own.
     RubyText,
+    /// `layout(<name>)`: a block that lays its children out with the layout an app defined as `name` (see
+    /// `ruin::layout::custom`), named by [`ComputedStyle::layout_name`]. Each child is an item, as a flex
+    /// container's are. Until a layout of that name is defined it lays them out as `flow-root` does.
+    Layout,
 }
 
 impl Display {
@@ -678,6 +684,9 @@ pub struct ComputedStyle {
     pub backdrop_filter: Arc<[FilterFn]>,
     /// `effect`: the registered effects drawn over the element, in order; `None` for none.
     pub effect: Option<Arc<[Arc<str>]>>,
+    /// The custom layout of `display: layout(<name>)`, and the one the element is an item of; `None` for
+    /// neither (not inherited). See [`ComputedStyle::layout_name`].
+    pub custom_layout: Option<Arc<CustomLayoutUse>>,
     /// Empty for `none`.
     pub transform: Arc<[TransformFn]>,
     /// `translate`, `rotate` and `scale`; `None` when all three are `none`. See [`ComputedStyle::transforms`].
@@ -1028,6 +1037,7 @@ impl ComputedStyle {
             filter: Arc::from([]),
             backdrop_filter: Arc::from([]),
             effect: None,
+            custom_layout: None,
             transform: Arc::from([]),
             individual_transforms: None,
             motion: None,

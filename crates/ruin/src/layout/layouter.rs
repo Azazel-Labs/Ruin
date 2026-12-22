@@ -42,6 +42,8 @@ pub struct Layouter {
     pub(crate) plain_grid: bool,
     /// See [`Layouter::set_scrollbar_width`].
     pub(crate) scrollbar: f32,
+    /// See [`Layouter::set_layouts`].
+    pub(crate) layouts: crate::layout::custom::Layouts,
     /// A result done with, whose buffers the next pass fills (see [`Layouter::recycle`]).
     pub(crate) spare: Option<LayoutResult>,
     /// Item stacks for reading a pass out: in-flow and positioned children of the boxes being read.
@@ -180,6 +182,11 @@ pub(crate) struct Built {
     pub(crate) plain_flex: bool,
     /// What [`Layouter::set_scrollbar_width`] set when it was built.
     pub(crate) scrollbar: f32,
+    /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
+    pub(crate) layouts: crate::layout::custom::Layouts,
+    /// Elements built as `display: layout(<name>)` of a layout that isn't defined, once each, some of which may
+    /// not be any more (see [`Layouter::undefined_layouts`]).
+    pub(crate) undefined_layouts: Vec<NodeId>,
     /// The leaves an update takes in, kept for the next.
     pub(crate) dirty: Vec<u32>,
     /// Kept for [`Built::neutral`].
@@ -285,6 +292,26 @@ impl Layouter {
 
     pub fn scrollbar_width(&self) -> f32 {
         self.scrollbar
+    }
+
+    /// Lays `display: layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
+    /// The next pass lays everything out again, unless they're the same set.
+    pub fn set_layouts(&mut self, layouts: crate::layout::custom::Layouts) {
+        if !crate::layout::custom::Layouts::same(&self.layouts, &layouts) {
+            self.layouts = layouts;
+            self.built = None;
+        }
+    }
+
+    /// The custom layouts it lays out with.
+    pub fn layouts(&self) -> &crate::layout::custom::Layouts {
+        &self.layouts
+    }
+
+    /// The elements of the last pass whose `display: layout(<name>)` named a layout that isn't defined, some
+    /// more than once, and some that may have been restyled since: they're laid out as `flow-root`.
+    pub(crate) fn undefined_layouts(&self) -> &[NodeId] {
+        self.built.as_ref().map_or(&[], |b| &b.undefined_layouts)
     }
 
     /// The shared scheduler used for eligible text batches.
@@ -585,6 +612,7 @@ impl Layouter {
                 engine,
                 viewport,
                 (self.plain_flex, self.scrollbar),
+                &self.layouts,
                 old,
             ));
         }

@@ -494,6 +494,9 @@ pub(crate) fn style_to_flow(
             // A ruby is laid out by `View::ruby_layout`, which `ruin::flow` doesn't see: to it, it holds a
             // formatting context of its own.
             Display::Ruby => crate::flow::Display::FlowRoot,
+            // So is a custom layout's box, which `View::custom_layout` lays out (or, while its layout isn't defined,
+            // `ruin::flow` does, as a flow root).
+            Display::Layout => crate::flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => crate::flow::Display::Flex,
             Display::Grid | Display::InlineGrid => crate::flow::Display::Grid,
             Display::ListItem

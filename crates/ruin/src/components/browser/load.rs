@@ -317,6 +317,7 @@ impl Browser {
         let old = &mut self.doc;
         doc.set_jobs(old.jobs().clone());
         doc.set_effects(old.effects().clone());
+        doc.set_layouts(old.layouts().clone());
         doc.set_media_preferences(old.media_preferences());
         doc.set_media_input(old.media_input());
         doc.set_media_resolution(old.media_resolution());

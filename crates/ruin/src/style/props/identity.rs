@@ -19,7 +19,7 @@ impl Decl {
             Self::Rotate(..) => "rotate",
             Self::Scale(..) => "scale",
             Self::Custom(name, _) | Self::CustomWide(name, _) => name,
-            Self::Display(..) => "display",
+            Self::Display(..) | Self::DisplayLayout(..) => "display",
             Self::Position(..) => "position",
             Self::ZIndex(..) => "z-index",
             Self::Inset(side, ..) => ["top", "right", "bottom", "left"][*side],

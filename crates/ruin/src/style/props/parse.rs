@@ -88,7 +88,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 Decl::Navigation(side, crate::style::navigation::parse(i).ok_or(None)?),
             );
         }
-        "display" => push(out, Decl::Display(lists::display(i)?)),
+        "display" => match lists::layout(i)? {
+            Some(name) => push(out, Decl::DisplayLayout(name)),
+            None => push(out, Decl::Display(lists::display(i)?)),
+        },
         "list-style" => lists::shorthand(i, out)?,
         "list-style-image" => push(out, Decl::ListStyleImage(take_image(i)?.ok_or(None)?)),
         "list-style-type" => push(out, Decl::ListStyleType(lists::kind(i)?)),

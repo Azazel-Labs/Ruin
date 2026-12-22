@@ -743,6 +743,8 @@ impl<'a> Cascader<'a> {
         self.index.counter_styles.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
+        // A custom layout's item: its custom properties are its inputs (see `ComputedStyle::custom_layout`).
+        style.set_layout_item_of(parent_style);
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
         // and are displayed.
         if style.display.is_list_item() || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
@@ -791,6 +793,7 @@ impl<'a> Cascader<'a> {
                 self.index.counter_styles.compute(&mut pseudo);
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
+                pseudo.set_layout_item_of(parent);
                 ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
                     && pseudo.display != Display::None)
                     .then_some(pseudo)

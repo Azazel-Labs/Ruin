@@ -1341,6 +1341,7 @@ impl Document {
         if let Some((follow, hidden)) = kept_follow {
             (self.media.follow, self.media.hidden) = (follow, hidden);
         }
+        self.layout_diagnostics(&styles, &mut diagnostics);
         let frame = Frame {
             viewport,
             styles,

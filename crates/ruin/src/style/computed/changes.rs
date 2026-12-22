@@ -26,6 +26,8 @@ pub fn stacks(s: &ComputedStyle) -> bool {
 pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
     let borders = |s: &ComputedStyle| s.border_style.map(|b| b != BorderStyle::None);
     a.display != b.display
+        || a.custom_layout != b.custom_layout
+        || a.custom_layout_inputs_differ(b)
         || a.marker != b.marker
         || a.list_style_type != b.list_style_type
         || a.list_style_position != b.list_style_position
