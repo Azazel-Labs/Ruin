@@ -1,0 +1,111 @@
+<!doctype html>
+<html>
+<head>
+<title>Custom controls</title>
+<style>
+  /* Two controls the app defines itself (controls_demo.rs): <game-knob>, turned by dragging round it, the wheel or
+     the arrow keys, and <emote-wheel>, whose slots light under the pointer and are picked when it's let go. Each
+     is a custom element filled in from its template, styled by :state() while it's held, and raises events of its
+     own (knob-change, emote-pick) that the app reads from the event log. Until the app defines them,
+     :not(:defined) hides them. */
+  :root {
+    --ink: oklch(95% 0.01 260);
+    --dim: oklch(70% 0.03 265);
+    --hot: oklch(78% 0.16 75);
+    --panel: oklch(22% 0.03 270 / 0.85);
+  }
+  body {
+    user-select: none;
+    margin: 0; min-height: 100vh; padding: 20px; box-sizing: border-box;
+    display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; justify-content: center;
+    color: var(--ink); font-family: sans-serif;
+    background:
+      radial-gradient(ellipse at 20% 0%, oklch(30% 0.07 250 / 0.8), transparent 60%),
+      oklch(13% 0.02 270);
+  }
+  game-knob:not(:defined), emote-wheel:not(:defined) { display: none }
+  section {
+    background: var(--panel); border: 1px solid oklch(40% 0.04 270); border-radius: 14px;
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; max-width: 100%; box-sizing: border-box;
+  }
+  h2 { margin: 0; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim) }
+  .knobs { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center }
+  .readout { font-size: 13px; color: var(--dim); min-height: 1.2em }
+
+  /* The knob: a dial whose pointer turns with --turn (0 to 1), set by the app. */
+  game-knob {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; width: 84px;
+    outline: none; --turn: 0.5;
+  }
+  game-knob .dial {
+    width: 72px; height: 72px; border-radius: 50%; position: relative;
+    background: conic-gradient(from 225deg, var(--hot) calc(var(--turn) * 75%), oklch(30% 0.03 270) 0);
+    box-shadow: 0 4px 10px oklch(0% 0 0 / 0.5);
+  }
+  game-knob .cap {
+    position: absolute; inset: 8px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, oklch(42% 0.03 270), oklch(24% 0.02 270));
+    transform: rotate(calc(var(--turn) * 270deg - 135deg));
+  }
+  game-knob .tick {
+    position: absolute; left: calc(50% - 2px); top: 5px; width: 4px; height: 14px; border-radius: 2px;
+    background: var(--ink);
+  }
+  game-knob .name { font-size: 13px }
+  game-knob .value { font-size: 12px; color: var(--dim) }
+  game-knob:focus-visible .dial { outline: 2px solid var(--hot); outline-offset: 3px }
+  game-knob:state(turning) .dial { transform: scale(1.06) }
+  game-knob:state(turning) .value { color: var(--hot) }
+
+  /* The wheel: eight slots round a hub, each turned to its place by --i. */
+  emote-wheel {
+    display: block; position: relative; width: 260px; height: 260px; max-width: 80vw; max-height: 80vw;
+    border-radius: 50%; outline: none;
+    background: radial-gradient(circle, oklch(26% 0.03 270) 0 30%, oklch(19% 0.03 270) 31% 69%, transparent 70%);
+  }
+  emote-wheel .hub {
+    position: absolute; inset: 37%; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: oklch(30% 0.04 270); font-size: 12px; color: var(--dim); text-align: center;
+  }
+  emote-wheel:state(open) .hub { color: var(--hot) }
+  emote-slot {
+    position: absolute; left: calc(50% - 28px); top: calc(50% - 28px); width: 56px; height: 56px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; background: oklch(28% 0.03 270);
+    transform: rotate(calc(var(--i) * 45deg)) translateY(-94px) rotate(calc(var(--i) * -45deg));
+    transition: background-color 120ms, transform 120ms;
+  }
+  emote-slot.lit {
+    background: var(--hot); color: oklch(18% 0.02 270);
+    transform: rotate(calc(var(--i) * 45deg)) translateY(-98px) rotate(calc(var(--i) * -45deg)) scale(1.12);
+  }
+  emote-wheel:focus-visible { outline: 2px solid var(--hot); outline-offset: 4px }
+  .said { font-size: 22px; text-align: center; min-height: 1.4em; color: var(--hot) }
+</style>
+</head>
+<body>
+  <section>
+    <h2>Mixer</h2>
+    <div class="knobs">
+      <game-knob id="music" label="Music" value="70"></game-knob>
+      <game-knob id="effects" label="Effects" value="85"></game-knob>
+      <game-knob id="voice" label="Voice" value="40"></game-knob>
+    </div>
+    <p class="readout" id="mix">Drag round a knob, scroll it, or focus it and use the arrow keys.</p>
+  </section>
+  <section>
+    <h2>Emotes</h2>
+    <emote-wheel id="wheel">
+      <emote-slot name="Wave" style="--i: 0">Wave</emote-slot>
+      <emote-slot name="Cheer" style="--i: 1">Cheer</emote-slot>
+      <emote-slot name="Thanks" style="--i: 2">Thanks</emote-slot>
+      <emote-slot name="Laugh" style="--i: 3">Laugh</emote-slot>
+      <emote-slot name="GG" style="--i: 4">GG</emote-slot>
+      <emote-slot name="Oops" style="--i: 5">Oops</emote-slot>
+      <emote-slot name="Help" style="--i: 6">Help</emote-slot>
+      <emote-slot name="Follow" style="--i: 7">Follow</emote-slot>
+    </emote-wheel>
+    <p class="said" id="said"></p>
+  </section>
+</body>
+</html>

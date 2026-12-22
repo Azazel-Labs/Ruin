@@ -42,6 +42,9 @@ them by custom states, from Rust and from C.
   `RUIN_DEFINE_CAPTURE`, and `ruin_document_is_defined`.
 - Script blocks hear the app's own events by name too: `on(knob, "knob-change", |e| ..)` in Rhai, with the detail in
   `e.detail`. `ruin::script::event_name` gives a custom event's own name, and `is_event_name` says what `on` takes.
+- **Custom controls sample.** `controls.html` in the playground is a mixer of knobs you drag round, scroll or turn
+  with the arrow keys, and an emote wheel that lights the slot you point at and says it when you let go: two
+  elements the app defines (`controls_demo.rs`), with their own events and `:state()` styles.
 
 ## 0.192.0
 
