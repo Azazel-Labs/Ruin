@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.203.0
+
+**A zoomed-in map costs the GPU about 14% less.** A fill made of many separate shapes, such as a wood of trees
+drawn as one path, no longer lists its shapes' edges in the tiles between them, so the GPU skips those gaps
+instead of working out their winding. On a zoomed map capture the frame drops from 12.4 to 9.7 ms on the GPU;
+other pages are unchanged, and pixels match the CPU renderer as before.
+
 ## 0.202.0
 
 **3D views draw the way GPUs do, and the CPU draws them in about half the time.** Each shape's triangles stay on
