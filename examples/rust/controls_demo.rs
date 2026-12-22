@@ -196,7 +196,11 @@ impl Behavior for Wheel {
 
     fn wheel(&self, doc: &mut Document, at: &Pointed, _: f32, dy: f32) -> Handled {
         let lit = Wheel::lit(doc, at.node).unwrap_or(0);
-        let next = if dy > 0.0 { (lit + 1) % SLOTS } else { (lit + SLOTS - 1) % SLOTS };
+        let next = if dy > 0.0 {
+            (lit + 1) % SLOTS
+        } else {
+            (lit + SLOTS - 1) % SLOTS
+        };
         Wheel::light(doc, at.node, Some(next));
         Handled::Taken
     }
