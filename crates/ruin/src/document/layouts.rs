@@ -54,11 +54,11 @@ impl Document {
         self.layouter.layouts()
     }
 
-    /// The elements laid out as `display: layout(<name>)` of a layout that isn't defined, styled `styles`, as
-    /// warnings: each lays its children out as `flow-root` does until it is.
-    pub(crate) fn layout_diagnostics(&self, styles: &Styles, out: &mut Vec<Diagnostic>) {
-        let layouts = self.layouter.layouts();
-        for &n in self.layouter.undefined_layouts() {
+    /// The elements `layouter` laid out as `display: layout(<name>)` of a layout that isn't defined, styled
+    /// `styles`, as warnings: each lays its children out as `flow-root` does until it is.
+    pub(crate) fn layout_diagnostics(&self, layouter: &Layouter, styles: &Styles, out: &mut Vec<Diagnostic>) {
+        let layouts = layouter.layouts();
+        for &n in layouter.undefined_layouts() {
             if self.tree.get(n).is_none() {
                 continue;
             }

@@ -57,7 +57,11 @@ unsafe extern "C" fn row(
         }
         let room = &*room;
         *out = RuinExtent {
-            width: if room.width.is_nan() { (x - gap.number).max(0.0) } else { room.width },
+            width: if room.width.is_nan() {
+                (x - gap.number).max(0.0)
+            } else {
+                room.width
+            },
             height,
         };
         RUIN_OK
@@ -161,11 +165,31 @@ fn definitions_are_checked() {
         );
         assert_eq!(status, RUIN_ERROR_RANGE);
         assert_eq!(
-            ruin_document_define_layout(doc, s(c"none"), ptr::null(), 0, ptr::null(), 0, Some(row), None, ptr::null_mut()),
+            ruin_document_define_layout(
+                doc,
+                s(c"none"),
+                ptr::null(),
+                0,
+                ptr::null(),
+                0,
+                Some(row),
+                None,
+                ptr::null_mut()
+            ),
             RUIN_ERROR_RANGE
         );
         assert_eq!(
-            ruin_document_define_layout(doc, s(c"step"), ptr::null(), 0, ptr::null(), 0, None, None, ptr::null_mut()),
+            ruin_document_define_layout(
+                doc,
+                s(c"step"),
+                ptr::null(),
+                0,
+                ptr::null(),
+                0,
+                None,
+                None,
+                ptr::null_mut()
+            ),
             RUIN_ERROR_NULL
         );
         ruin_document_free(doc);
@@ -193,7 +217,10 @@ fn the_radial_layout_sets_items_around_a_circle() {
             c"<body style='margin:0'><div id='w' style='display:layout(wheel);--wheel-radius:50px;width:200px;height:200px'><p id='a' style='margin:0;width:20px;height:20px'></p><p id='b' style='margin:0;width:20px;height:20px'></p></div></body>".as_ptr(),
             RUIN_NUL,
         );
-        assert_eq!(ruin_document_define_radial_layout(doc, c"wheel".as_ptr(), RUIN_NUL), RUIN_OK);
+        assert_eq!(
+            ruin_document_define_radial_layout(doc, c"wheel".as_ptr(), RUIN_NUL),
+            RUIN_OK
+        );
         assert_ne!(ruin_document_update(doc, 300, 300, 1.0), RUIN_DAMAGE_ERROR);
         // Two items: one at the top, one at the bottom.
         let (a, b) = (rect(doc, c"a"), rect(doc, c"b"));

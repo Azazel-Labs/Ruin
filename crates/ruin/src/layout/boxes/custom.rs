@@ -208,7 +208,9 @@ impl<M: Measure> View<'_, M> {
             .iter()
             .copied()
             .enumerate()
-            .filter(|&(_, k)| !self.boxes.out_of_flow(k) && self.boxes.style_at(k).display != crate::flow::Display::None)
+            .filter(|&(_, k)| {
+                !self.boxes.out_of_flow(k) && self.boxes.style_at(k).display != crate::flow::Display::None
+            })
             .map(|(i, k)| (i as u32, k))
             .collect();
         let content_of = |size: Option<f32>, pb: f32| size.map(|s| (s - pb).max(0.0));
@@ -362,10 +364,11 @@ impl<M: Measure> View<'_, M> {
                     .style_at(k)
                     .margin
                     .resolve_or_zero(within, |v, b| self.boxes.resolve_calc(v, b));
-                let values = self
-                    .boxes
-                    .custom_item(k)
-                    .unwrap_or_else(|| defaults.get_or_insert_with(|| container.defined.item_defaults()).clone());
+                let values = self.boxes.custom_item(k).unwrap_or_else(|| {
+                    defaults
+                        .get_or_insert_with(|| container.defined.item_defaults())
+                        .clone()
+                });
                 Item {
                     k,
                     order,

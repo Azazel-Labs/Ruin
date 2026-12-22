@@ -169,7 +169,8 @@ impl Items<'_> {
     ///
     /// When there's no item `i`.
     pub fn measure(&mut self, i: usize, width: Option<f32>) -> Extent {
-        self.probe.measure(i, width.filter(|w| w.is_finite()).map(|w| w.max(0.0)))
+        self.probe
+            .measure(i, width.filter(|w| w.is_finite()).map(|w| w.max(0.0)))
     }
 
     /// Places item `i`'s margin box at `x`, `y` from the content box's top left, laid out `width` wide as
@@ -180,8 +181,12 @@ impl Items<'_> {
     /// When there's no item `i`.
     pub fn place(&mut self, i: usize, x: f32, y: f32, width: Option<f32>) {
         let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
-        self.probe
-            .place(i, finite(x), finite(y), width.filter(|w| w.is_finite()).map(|w| w.max(0.0)));
+        self.probe.place(
+            i,
+            finite(x),
+            finite(y),
+            width.filter(|w| w.is_finite()).map(|w| w.max(0.0)),
+        );
     }
 }
 
@@ -334,16 +339,28 @@ impl crate::layout::Built {
     /// Sets what element `node`'s box (styled `style`, its lengths resolved with `ctx`) is to custom layouts, and
     /// notes it if it names a layout that isn't defined.
     pub(crate) fn set_custom(&mut self, node: crate::dom::NodeId, style: &ComputedStyle, ctx: &LengthCtx) {
-        let c = crate::layout::CustomBox::of(&self.layouts, style, ctx);
-        if style.display == crate::style::computed::Display::Layout
-            && let Some(name) = style.layout_name()
-            && self.layouts.get(name).is_none()
-            && !self.undefined_layouts.contains(&node)
-        {
-            self.undefined_layouts.push(node);
-        }
+        let c = custom_box(&self.layouts, &mut self.undefined_layouts, node, style, ctx);
         self.boxes.set_custom(node.index(), c);
     }
+}
+
+/// What element `node`'s box (styled `style`, its lengths resolved with `ctx`) is to `layouts`, noted in
+/// `undefined` if it names a layout that isn't defined.
+pub(crate) fn custom_box(
+    layouts: &Layouts,
+    undefined: &mut Vec<crate::dom::NodeId>,
+    node: crate::dom::NodeId,
+    style: &ComputedStyle,
+    ctx: &LengthCtx,
+) -> crate::layout::CustomBox {
+    if style.display == crate::style::computed::Display::Layout
+        && let Some(name) = style.layout_name()
+        && layouts.get(name).is_none()
+        && !undefined.contains(&node)
+    {
+        undefined.push(node);
+    }
+    crate::layout::CustomBox::of(layouts, style, ctx)
 }
 
 /// Lays items out evenly around a circle: the first at `--radial-start` degrees (0 is up, and angles go

@@ -11,8 +11,8 @@ use crate::document::RuinDocument;
 use crate::effects::{RuinEffectParam, RuinEffectValue, identifier, owned_params, value};
 use crate::ffi::{Fail, RUIN_OK, RuinStatus, RuinStr, run, utf8, with, with_status};
 use crate::immediate_widgets::string;
-use ruin::layout::custom::{CustomLayout, Extent, Items, Room, Space};
 use ruin::fx::effect::Param;
+use ruin::layout::custom::{CustomLayout, Extent, Items, Room, Space};
 
 /// The space a box offers is this many CSS pixels.
 pub const RUIN_LAYOUT_DEFINITE: u32 = 0;
@@ -70,7 +70,8 @@ pub type RuinLayoutRelease = Option<unsafe extern "C" fn(data: *mut c_void)>;
 struct ForeignLayout {
     params: Vec<Param>,
     item_params: Vec<Param>,
-    layout: unsafe extern "C" fn(*mut RuinLayoutItems, *const RuinLayoutRoom, *mut RuinExtent, *mut c_void) -> RuinStatus,
+    layout:
+        unsafe extern "C" fn(*mut RuinLayoutItems, *const RuinLayoutRoom, *mut RuinExtent, *mut c_void) -> RuinStatus,
     release: RuinLayoutRelease,
     data: *mut c_void,
 }

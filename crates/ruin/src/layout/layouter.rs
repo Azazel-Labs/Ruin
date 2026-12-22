@@ -43,7 +43,7 @@ pub struct Layouter {
     /// See [`Layouter::set_scrollbar_width`].
     pub(crate) scrollbar: f32,
     /// See [`Layouter::set_layouts`].
-    pub(crate) layouts: crate::layout::custom::Layouts,
+    pub(crate) layouts: custom::Layouts,
     /// A result done with, whose buffers the next pass fills (see [`Layouter::recycle`]).
     pub(crate) spare: Option<LayoutResult>,
     /// Item stacks for reading a pass out: in-flow and positioned children of the boxes being read.
@@ -183,7 +183,7 @@ pub(crate) struct Built {
     /// What [`Layouter::set_scrollbar_width`] set when it was built.
     pub(crate) scrollbar: f32,
     /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
-    pub(crate) layouts: crate::layout::custom::Layouts,
+    pub(crate) layouts: custom::Layouts,
     /// Elements built as `display: layout(<name>)` of a layout that isn't defined, once each, some of which may
     /// not be any more (see [`Layouter::undefined_layouts`]).
     pub(crate) undefined_layouts: Vec<NodeId>,
@@ -296,15 +296,15 @@ impl Layouter {
 
     /// Lays `display: layout(<name>)` out with `layouts` (see [`crate::layout::custom`]) in place of those it had.
     /// The next pass lays everything out again, unless they're the same set.
-    pub fn set_layouts(&mut self, layouts: crate::layout::custom::Layouts) {
-        if !crate::layout::custom::Layouts::same(&self.layouts, &layouts) {
+    pub fn set_layouts(&mut self, layouts: custom::Layouts) {
+        if !custom::Layouts::same(&self.layouts, &layouts) {
             self.layouts = layouts;
             self.built = None;
         }
     }
 
     /// The custom layouts it lays out with.
-    pub fn layouts(&self) -> &crate::layout::custom::Layouts {
+    pub fn layouts(&self) -> &custom::Layouts {
         &self.layouts
     }
 
@@ -611,8 +611,7 @@ impl Layouter {
                 styles,
                 engine,
                 viewport,
-                (self.plain_flex, self.scrollbar),
-                &self.layouts,
+                (self.plain_flex, self.scrollbar, &self.layouts),
                 old,
             ));
         }

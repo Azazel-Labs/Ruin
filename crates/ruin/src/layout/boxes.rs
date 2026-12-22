@@ -15,9 +15,9 @@ mod frames;
 mod inline;
 mod multicol;
 mod ruby;
+pub(crate) use custom::CustomBox;
 pub(crate) use multicol::{Col, Frag, Plan};
 pub(crate) use ruby::RubyRole;
-pub(crate) use custom::CustomBox;
 mod stretch;
 mod view;
 

@@ -41,12 +41,22 @@ fn near(a: (f32, f32), b: (f32, f32)) -> bool {
 fn radial_sets_items_around_a_circle_from_the_top_clockwise() {
     let mut doc = radial(PAGE);
     doc.update(viewport());
-    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let d = &doc.current().unwrap().diagnostics;
+    assert!(d.is_empty(), "{d:?}");
     // Centered in the 300px box, 100px out: up, right, down, left, each item centered on its spot.
-    for (id, spot) in [("a", (150.0, 50.0)), ("b", (250.0, 150.0)), ("c", (150.0, 250.0)), ("d", (50.0, 150.0))] {
+    for (id, spot) in [
+        ("a", (150.0, 50.0)),
+        ("b", (250.0, 150.0)),
+        ("c", (150.0, 250.0)),
+        ("d", (50.0, 150.0)),
+    ] {
         let (x, y, w, h) = place(&doc, id);
         assert_eq!((w, h), (20.0, 20.0), "{id}");
-        assert!(near((x + 10.0, y + 10.0), spot), "{id} at {:?}, not {spot:?}", (x + 10.0, y + 10.0));
+        assert!(
+            near((x + 10.0, y + 10.0), spot),
+            "{id} at {:?}, not {spot:?}",
+            (x + 10.0, y + 10.0)
+        );
     }
     // An item's own turn moves only it on, by degrees.
     let body = doc.tree().node(doc.element_by_id("w").unwrap()).parent().unwrap();
@@ -54,7 +64,10 @@ fn radial_sets_items_around_a_circle_from_the_top_clockwise() {
     doc.update(viewport());
     let (x, y, ..) = place(&doc, "b");
     let a = 100f32.to_radians();
-    assert!(near((x + 10.0, y + 10.0), (150.0 + 100.0 * a.sin(), 150.0 - 100.0 * a.cos())));
+    assert!(near(
+        (x + 10.0, y + 10.0),
+        (150.0 + 100.0 * a.sin(), 150.0 - 100.0 * a.cos())
+    ));
     let (x, y, ..) = place(&doc, "a");
     assert!(near((x, y), (140.0, 40.0)), "{:?}", (x, y));
 }
@@ -64,7 +77,13 @@ fn radial_with_no_size_of_its_own_is_as_big_as_its_circle() {
     let page = PAGE.replace("width: 300px; height: 300px", "width: fit-content");
     let mut doc = radial(&page);
     doc.update(viewport());
-    let w = doc.current().unwrap().layout.box_of(doc.element_by_id("w").unwrap()).unwrap().rect;
+    let w = doc
+        .current()
+        .unwrap()
+        .layout
+        .box_of(doc.element_by_id("w").unwrap())
+        .unwrap()
+        .rect;
     // 100px out, and half an item past that, both ways.
     assert_eq!((w.w, w.h), (220.0, 220.0));
     let (x, y, ..) = place(&doc, "a");
@@ -95,7 +114,7 @@ fn custom_layout_changes_draw_as_a_fresh_frame_does() {
 fn a_layout_that_isnt_defined_is_a_warning_and_lays_out_as_flow_root() {
     let mut doc = Document::from_html("radial.html", PAGE);
     doc.update(viewport());
-    let d = doc.diagnostics();
+    let d = doc.current().unwrap().diagnostics.clone();
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].code, "undefined-layout");
     assert!(d[0].message.contains("layout(radial)"), "{}", d[0].message);
@@ -104,7 +123,8 @@ fn a_layout_that_isnt_defined_is_a_warning_and_lays_out_as_flow_root() {
     // Defined, it goes away.
     doc.define_layout("radial", Radial);
     doc.update(viewport());
-    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let d = &doc.current().unwrap().diagnostics;
+    assert!(d.is_empty(), "{d:?}");
 }
 
 /// A layout of the test's own: items in a row, each `--row-gap` after the last, each `--row-drop` lower.
@@ -145,7 +165,8 @@ fn an_apps_layout_reads_its_inputs_and_its_items_text_is_laid_out() {
     let mut doc = Document::from_html("row.html", page);
     doc.define_layout("row", Row);
     doc.update(viewport());
-    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let d = &doc.current().unwrap().diagnostics;
+    assert!(d.is_empty(), "{d:?}");
     let layout = &doc.current().unwrap().layout;
     let r = layout.box_of(doc.element_by_id("r").unwrap()).unwrap().rect;
     let s = layout.box_of(doc.element_by_id("s").unwrap()).unwrap().rect;
@@ -167,7 +188,8 @@ fn a_positioned_child_isnt_an_item_and_is_placed_as_in_a_block() {
     .replace("width: 300px; height: 300px", "width: 300px; height: 300px; position: relative");
     let mut doc = radial(&page);
     doc.update(viewport());
-    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let d = &doc.current().unwrap().diagnostics;
+    assert!(d.is_empty(), "{d:?}");
     // Still four items around the circle, and the label in the middle.
     let (x, y, ..) = place(&doc, "b");
     assert!(near((x, y), (240.0, 140.0)), "{:?}", (x, y));

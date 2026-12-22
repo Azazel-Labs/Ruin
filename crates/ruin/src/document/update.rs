@@ -1019,6 +1019,7 @@ impl Document {
         index.set_registered(sheets, self.registered.clone());
         let mut aside = Layouter::default();
         aside.set_scrollbar_width(self.layouter.scrollbar_width());
+        aside.set_layouts(self.layouter.layouts().clone());
         // Custom properties' transitions and animations at the clock's time, live or fresh.
         let samples = property::samples(&self.media, &self.animating);
         // `@container` queries answer from the last layout: until a layout leaves every container answering as the
@@ -1341,7 +1342,7 @@ impl Document {
         if let Some((follow, hidden)) = kept_follow {
             (self.media.follow, self.media.hidden) = (follow, hidden);
         }
-        self.layout_diagnostics(&styles, &mut diagnostics);
+        self.layout_diagnostics(if live { &self.layouter } else { &aside }, &styles, &mut diagnostics);
         let frame = Frame {
             viewport,
             styles,

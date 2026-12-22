@@ -1,6 +1,7 @@
 //! What a layout keeps between frames, and how a change is laid out again in place.
 
 use super::*;
+use custom::custom_box;
 
 impl Built {
     pub(crate) fn new(
@@ -9,9 +10,9 @@ impl Built {
         styles: &Styles,
         engine: &mut TextEngine,
         viewport: Viewport,
-        // Whether flex is laid out the plain way, and a classic scrollbar's width (0 for overlay ones).
-        (plain_flex, scrollbar): (bool, f32),
-        layouts: &crate::layout::custom::Layouts,
+        // Whether flex is laid out the plain way, a classic scrollbar's width (0 for overlay ones), and the
+        // custom layouts it lays out with.
+        (plain_flex, scrollbar, layouts): (bool, f32, &custom::Layouts),
         old: Option<Built>,
     ) -> Built {
         // A tree built before is cleared and filled again, its leaves' contents kept to fill.
@@ -377,7 +378,8 @@ impl Built {
                 self.boxes.set_tries(n.index(), tries);
                 self.boxes.set_anchor_area(n.index(), Area::of(style));
                 self.boxes.set_ruby(n.index(), RubyRole::of(style));
-                self.set_custom(n, style, &ctx);
+                let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
+                self.boxes.set_custom(n.index(), c);
                 self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
                 self.boxes.set_default_anchor(n, t, style);
                 self.boxes.set_style(t, ts);
@@ -442,7 +444,8 @@ impl Built {
                         self.boxes.set_tries(n.index(), tries);
                         self.boxes.set_anchor_area(n.index(), Area::of(style));
                         self.boxes.set_ruby(n.index(), RubyRole::of(style));
-                        self.set_custom(n, style, &ctx);
+                        let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
+                        self.boxes.set_custom(n.index(), c);
                         self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
                         self.boxes.set_default_anchor(n, t, style);
                         self.boxes.set_style(t, ts);

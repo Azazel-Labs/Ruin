@@ -75,6 +75,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         filter,
         backdrop_filter,
         effect,
+        custom_layout,
         transform,
         individual_transforms,
         motion,
@@ -235,6 +236,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *filter == b.filter
         && *backdrop_filter == b.backdrop_filter
         && *effect == b.effect
+        && *custom_layout == b.custom_layout
         && *transform == b.transform
         && *individual_transforms == b.individual_transforms
         && *motion == b.motion
