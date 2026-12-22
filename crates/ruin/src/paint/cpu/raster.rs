@@ -1136,6 +1136,7 @@ impl Raster {
         let cut = tile.cut(r).map(|r| RRect::new(r, [0.0; 4]));
         let spaced = tile.has_gaps();
         let mut footprint = tile_footprint(xf.axes(0, 0));
+        let direct = texel_for_pixel(&xf, &s, tile, [reg.x1, reg.y1]);
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 if xf.persp.is_some() {
@@ -1151,7 +1152,10 @@ impl Raster {
                 if cov <= 0.0 {
                     continue;
                 }
-                let c = image_color(rgba, &s, tile, local(&xf, x, y));
+                let c = match direct {
+                    Some(d) => image_texel(rgba, &s, tile, x as i64 - d[0], y as i64 - d[1]),
+                    None => image_color(rgba, &s, tile, local(&xf, x, y)),
+                };
                 self.put(x, y, std::array::from_fn(|k| c[k] * tint[k]), cov);
             }
         }

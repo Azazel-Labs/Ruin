@@ -53,6 +53,105 @@ fn a_partial_image_antialiases_a_shared_edge_only_once() {
     }
 }
 
+/// An image drawn texel for pixel, moved by whole pixels, reads its texels directly: the same pixels as the general
+/// path's blend, plain, tinted, repeated, cut to a region, in a rounded box, under a rounded clip, a translation and
+/// opacity, and a hair off whole pixels (where it takes the general path).
+#[test]
+fn an_image_drawn_texel_for_pixel_matches_the_general_path() {
+    use std::sync::atomic::Ordering;
+    let mut engine = TextEngine::new();
+    // Premultiplied texels of every kind: opaque, translucent and clear.
+    let (w, h) = (13u32, 11u32);
+    let rgba: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let a = [255, 128, 0, 200, 37][(i % 5) as usize] as u32;
+            [
+                (i * 37) % 256 * a / 255,
+                (i * 91) % 256 * a / 255,
+                (i * 53) % 256 * a / 255,
+                a,
+            ]
+            .map(|v| v as u8)
+        })
+        .collect();
+    let img = Arc::new(image::Image::from_rgba8(w, h, rgba).unwrap());
+    // What's drawn: how far off whole pixels, its corners' radii, tint, whether it repeats, its region, and whether
+    // it's clipped and faded.
+    type Case = (f32, [f32; 4], [u8; 4], bool, [u32; 4], bool, bool);
+    let cases: Vec<(&str, Case)> = vec![
+        ("plain", (0.0, [0.0; 4], [255; 4], false, [0, 0, w, h], false, false)),
+        (
+            "tinted",
+            (0.0, [0.0; 4], [200, 120, 255, 180], false, [0, 0, w, h], false, false),
+        ),
+        (
+            "rounded",
+            (0.0, [4.0, 2.0, 5.0, 3.0], [255; 4], false, [0, 0, w, h], false, false),
+        ),
+        ("repeated", (0.0, [0.0; 4], [255; 4], true, [0, 0, w, h], false, false)),
+        ("region", (0.0, [0.0; 4], [255; 4], false, [3, 2, 7, 6], false, false)),
+        ("clipped", (0.0, [0.0; 4], [255; 4], false, [0, 0, w, h], true, false)),
+        (
+            "faded and moved",
+            (0.0, [3.0; 4], [255; 4], false, [0, 0, w, h], true, true),
+        ),
+        (
+            "off whole pixels",
+            (0.25, [0.0; 4], [255; 4], false, [0, 0, w, h], false, false),
+        ),
+    ];
+    for (what, (off, radii, tint, repeat, region, clip, faded)) in cases {
+        let size = [region[2] as f32, region[3] as f32];
+        let shape = Rect::new(
+            5.0 + off,
+            4.0,
+            if repeat { 31.0 } else { size[0] },
+            if repeat { 25.0 } else { size[1] },
+        );
+        let tile = Tile {
+            origin: [shape.x, shape.y],
+            size,
+            repeat: [repeat; 2],
+            gap: [0.0; 2],
+        };
+        let mut cmds = Vec::new();
+        if clip {
+            cmds.push(Cmd::PushClip(RRect::new(Rect::new(7.0, 6.0, 20.0, 16.0), [6.0; 4])));
+        }
+        if faded {
+            cmds.push(Cmd::PushOpacity { opacity: 0.6 });
+            cmds.push(Cmd::PushTransform([1.0, 0.0, 0.0, 1.0, 3.0, -2.0]));
+        }
+        cmds.push(Cmd::Image {
+            image: img.clone(),
+            region,
+            tint,
+            tile,
+            shape: RRect::new(shape, radii),
+            filter: ImageFilter::Smooth,
+            joins: [false; 4],
+        });
+        if faded {
+            cmds.push(Cmd::PopTransform);
+            cmds.push(Cmd::PopOpacity);
+        }
+        if clip {
+            cmds.push(Cmd::PopClip);
+        }
+        let list = DisplayList {
+            size: (48.0, 40.0),
+            cmds,
+            ..DisplayList::default()
+        };
+        let direct = cpu::render(&list, &mut engine);
+        cpu::GENERAL_IMAGES.store(true, Ordering::Relaxed);
+        let general = cpu::render(&list, &mut engine);
+        cpu::GENERAL_IMAGES.store(false, Ordering::Relaxed);
+        assert!(direct == general, "{what}");
+        assert!(direct.pixels.iter().any(|&v| v != 0), "{what}: drew nothing");
+    }
+}
+
 #[test]
 fn fragments_name_regions_of_an_image() {
     let sheet = image(64, 32);

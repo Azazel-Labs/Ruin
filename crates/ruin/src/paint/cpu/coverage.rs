@@ -120,25 +120,10 @@ pub fn tint_factors(tint: [u8; 4]) -> [f32; 4] {
 /// (texel (i, j)'s center at i + 0.5, j + 0.5 in texels): on a repeating axis texels wrap around, on another
 /// they stop at the edge, so the level's edge pixels carry on past it. As paint.wgsl's `image_color`.
 pub fn image_color(rgba: &[u8], s: &ImageSampling, tile: &Tile, p: [f32; 2]) -> [f32; 4] {
-    let (w, h) = (s.size.0 as i64, s.size.1 as i64);
-    let (ox, oy, pitch) = (s.offset.0 as i64, s.offset.1 as i64, s.pitch as i64);
     let p = if tile.has_gaps() { tile.place(p) } else { p };
     let u = (p[0] - tile.origin[0]) * s.texels[0];
     let v = (p[1] - tile.origin[1]) * s.texels[1];
-    let fetch = |x: i64, y: i64| -> [f32; 4] {
-        let x = if tile.repeat[0] && tile.gap[0] <= 0.0 {
-            x.rem_euclid(w)
-        } else {
-            x.clamp(0, w - 1)
-        };
-        let y = if tile.repeat[1] && tile.gap[1] <= 0.0 {
-            y.rem_euclid(h)
-        } else {
-            y.clamp(0, h - 1)
-        };
-        let i = (((y + oy) * pitch + x + ox) * 4) as usize;
-        std::array::from_fn(|k| f32::from(rgba[i + k]) / 255.0)
-    };
+    let fetch = |x: i64, y: i64| image_texel(rgba, s, tile, x, y);
     if s.nearest {
         return fetch(u.floor() as i64, v.floor() as i64);
     }
@@ -152,6 +137,54 @@ pub fn image_color(rgba: &[u8], s: &ImageSampling, tile: &Tile, p: [f32; 2]) -> 
         let bottom = c[k] * (1.0 - fx) + d[k] * fx;
         top * (1.0 - fy) + bottom * fy
     })
+}
+
+/// Texel (`x`, `y`) of the level `s` samples, from `rgba`, premultiplied: on a repeating axis texels wrap around,
+/// on another they stop at the edge. What [`image_color`] blends.
+#[inline]
+pub fn image_texel(rgba: &[u8], s: &ImageSampling, tile: &Tile, x: i64, y: i64) -> [f32; 4] {
+    let (w, h) = (s.size.0 as i64, s.size.1 as i64);
+    let (ox, oy, pitch) = (s.offset.0 as i64, s.offset.1 as i64, s.pitch as i64);
+    let x = if tile.repeat[0] && tile.gap[0] <= 0.0 {
+        x.rem_euclid(w)
+    } else {
+        x.clamp(0, w - 1)
+    };
+    let y = if tile.repeat[1] && tile.gap[1] <= 0.0 {
+        y.rem_euclid(h)
+    } else {
+        y.clamp(0, h - 1)
+    };
+    let i = (((y + oy) * pitch + x + ox) * 4) as usize;
+    std::array::from_fn(|k| f32::from(rgba[i + k]) / 255.0)
+}
+
+/// Where an image is drawn texel for pixel, moved by whole pixels, without gaps (pixels up to `ends`): the
+/// offset from a pixel to its texel. Each pixel's center is then a texel's, where [`image_color`]'s blend takes that
+/// texel alone (its fractions are exactly 0), so [`image_texel`] reads it directly, the same.
+pub(crate) fn texel_for_pixel(xf: &Xf, s: &ImageSampling, tile: &Tile, ends: [usize; 2]) -> Option<[i64; 2]> {
+    let whole = |v: f32| v.abs() < 1_048_576.0 && v as i32 as f32 == v;
+    let direct = xf.whole_pixels()
+        && !tile.has_gaps()
+        && s.texels == [1.0; 2]
+        && s.pixelated == [1; 2]
+        && [xf.fwd[4], xf.fwd[5], tile.origin[0], tile.origin[1]]
+            .into_iter()
+            .all(whole)
+        && ends[0].max(ends[1]) < 1 << 20
+        && !general_images();
+    direct.then(|| [xf.fwd[4] + tile.origin[0], xf.fwd[5] + tile.origin[1]].map(|v| v as i64))
+}
+
+/// Tests turn on the general path for every image, to compare images drawn texel for pixel both ways.
+#[cfg(test)]
+pub(crate) static GENERAL_IMAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn general_images() -> bool {
+    #[cfg(test)]
+    return GENERAL_IMAGES.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(test))]
+    false
 }
 
 /// Where to blend from on an axis, at `u` texels along it, for an image whose texels are squares `k` drawn pixels
