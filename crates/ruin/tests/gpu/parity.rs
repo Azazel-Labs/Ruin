@@ -23,6 +23,8 @@ fn examples_match_the_cpu_reference() {
     for page in pages {
         let name = page.file_stem().unwrap().to_string_lossy().into_owned();
         let mut doc = Document::open(&page).unwrap();
+        // The radial sample's layout, as the playground defines it.
+        doc.define_layout("radial", ruin::layout::custom::Radial);
         let viewport = Viewport {
             width: 1000.0,
             height: 750.0,
