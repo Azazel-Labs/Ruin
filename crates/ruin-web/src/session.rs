@@ -134,10 +134,9 @@ impl Session {
             let result = page.apply_edit(edit);
             return (*seq != 0 || result.is_err()).then(|| edit_json(*seq, &result));
         }
-        // Keys and text expire type-ahead and the like by the clock: it's brought up to now first.
-        if matches!(m, Message::Key { .. } | Message::Text { .. } | Message::Paste { .. }) {
-            page.doc.set_time(time);
-        }
+        // What input starts (a glide, a type-ahead) runs from now, not from the last frame, which a page at rest
+        // drew a while ago: the clock is brought up to now first.
+        page.doc.set_time(time);
         Some(page.take(m, &mut self.inspector))
     }
 }

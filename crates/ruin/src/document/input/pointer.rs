@@ -2,8 +2,9 @@
 //! (activating what it comes up on); in a text field it places the caret, drags a selection, and selects a
 //! word or everything with a double or triple click. A touch has no hover: it presses where it lands, and a tap
 //! focuses and clicks; once it moves further than a slop it scrolls instead (the scroll container under where
-//! it started, or the page through [`super::Response::unscrolled`]), and flings when let go moving. A second
-//! touch makes the two a gesture: they pan what's under them and pinch or turn, for the host. `touch-action`
+//! it started that scrolls the way it moves most, or the page through [`super::Response::unscrolled`]). A drag
+//! along one axis keeps to it, and one let go moving flings on, slowing, until a touch catches it. A second touch
+//! makes the two a gesture: they pan what's under them and pinch or turn, for the host. `touch-action`
 //! on what a touch lands on keeps the drags it doesn't allow for the page: the touch then hovers and presses
 //! as it moves, as a mouse dragging does. A mouse or pen drags a scrollbar's thumb, and pressing its lane
 //! pages toward where it's pressed. Over text whose `user-select` is `text`, a mouse or pen selects it as in
@@ -14,21 +15,31 @@ use crate::style::computed::TouchAction;
 
 use super::{Button, Gesture, Pointer, PointerKind, Response};
 use crate::document::focus::{KeyOutcome, User};
-use crate::document::snap::SnapIntent;
+use crate::document::snap::{SNAP_FLICK, SNAP_THROW, SnapIntent};
 use crate::document::{Document, NodeId};
 
 /// How soon and how near a click follows the last to count with it (a double or triple click).
 /// (How near is [`crate::document::InputDistances::multi_click`].)
 const MULTI_CLICK_TIME: f64 = 0.5;
-/// A fling's time constant in seconds (its speed falls by e in it), the speed in pixels a second it needs to
-/// start, and the speed it stops at.
-const FLING_TAU: f32 = 0.325;
+/// A fling's time constant in seconds (its speed falls by e in it, as a phone's does), the speed in pixels a
+/// second it needs to start, the speed it stops at, and the fastest it goes.
+const FLING_TAU: f32 = 0.5;
 const FLING_START: f32 = 50.0;
-const FLING_STOP: f32 = 10.0;
+const FLING_STOP: f32 = 15.0;
+const FLING_MAX: f32 = 8000.0;
+/// How fast what a touch catches must be going for the touch to be only the catch, not a tap.
+const CATCH: f32 = 100.0;
+/// A flick on, let go this soon after catching a fling, adds to the fling's speed.
+const BOOST_TIME: f64 = 0.25;
 /// How much of a scroll container's view pressing its scrollbar's lane pages by.
 const PAGE: f32 = 0.875;
-/// How far back a drag's speed is measured, in seconds.
-const SPEED_WINDOW: f64 = 0.1;
+/// How far back a drag's speed is measured, in seconds; and how far for one whose moves come further apart.
+const SPEED_WINDOW: f64 = 0.05;
+const SLOW_WINDOW: f64 = 0.1;
+/// A touch that lay still this long before it was let go flings nothing.
+const STILL_TIME: f64 = 0.05;
+/// A drag this many times further along one axis than the other keeps to it.
+const RAIL: f32 = 1.5;
 
 /// What a pressed pointer is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,10 +90,19 @@ struct Track {
     grab: f32,
     /// Whether its touch only stopped a fling: it's no tap.
     stopped_fling: bool,
-    /// Its last few places while down, with their times, for its speed.
-    samples: [(f64, f32, f32); 4],
+    /// How fast the fling its touch stopped was going, and when it did.
+    caught: ((f32, f32), f64),
+    /// The scroll container its touch stopped on the way to a snap position, to go on there when it's let go.
+    held: Option<NodeId>,
+    /// The axis (0 for x, 1 for y) its scroll keeps to.
+    rail: Option<usize>,
+    /// Its last places while down, with their times, for its speed.
+    samples: [(f64, f32, f32); SAMPLES],
     sampled: usize,
 }
+
+/// How many places a track keeps: [`SPEED_WINDOW`] of a fast touch screen's.
+const SAMPLES: usize = 16;
 
 /// A let-go drag still scrolling.
 #[derive(Clone, Copy, Debug)]
@@ -129,18 +149,32 @@ fn along(delta: (f32, f32), allowed: TouchAction) -> (f32, f32) {
     )
 }
 
-/// A track's speed, from its samples within the window before its last.
-fn speed(t: &Track) -> (f32, f32) {
+/// `delta` along the axis a drag keeps to, if it does.
+fn railed(delta: (f32, f32), rail: Option<usize>) -> (f32, f32) {
+    match rail {
+        Some(0) => (delta.0, 0.0),
+        Some(_) => (0.0, delta.1),
+        None => delta,
+    }
+}
+
+/// How fast a track let go at `now` was moving, from its samples within [`SPEED_WINDOW`] of its last move (or
+/// the one before it, when they come further apart).
+fn speed(t: &Track, now: f64) -> (f32, f32) {
     let n = t.sampled.min(t.samples.len());
     if n < 2 {
         return (0.0, 0.0);
     }
     let at = |k: usize| t.samples[(t.sampled - k) % t.samples.len()];
     let newest = at(1);
+    if now - newest.0 > STILL_TIME {
+        return (0.0, 0.0);
+    }
     let mut oldest = newest;
     for k in 2..=n {
         let s = at(k);
-        if newest.0 - s.0 > SPEED_WINDOW {
+        let age = newest.0 - s.0;
+        if age > SPEED_WINDOW && (newest.0 - oldest.0 > 1e-4 || age > SLOW_WINDOW) {
             break;
         }
         oldest = s;
@@ -180,7 +214,10 @@ impl Document {
             list_scroll: 0.0,
             grab: 0.0,
             stopped_fling: false,
-            samples: [(0.0, 0.0, 0.0); 4],
+            caught: ((0.0, 0.0), 0.0),
+            held: None,
+            rail: None,
+            samples: [(0.0, 0.0, 0.0); SAMPLES],
             sampled: 0,
         });
         tracks.len() - 1
@@ -191,12 +228,18 @@ impl Document {
         tracks.iter().position(|t| t.user == user && t.pointer.same(p))
     }
 
-    /// Records track `i`'s place now, for its speed.
+    /// Records track `i`'s place now, if it moved, for its speed.
     fn sample(&mut self, i: usize) {
         let p = self.input.pointers.tracks[i].pointer;
         let time = self.event_time(&p);
         let t = &mut self.input.pointers.tracks[i];
         let len = t.samples.len();
+        if t.sampled > 0 {
+            let (_, x, y) = t.samples[(t.sampled - 1) % len];
+            if (x, y) == (p.x, p.y) {
+                return;
+            }
+        }
         t.samples[t.sampled % len] = (time, p.x, p.y);
         t.sampled += 1;
     }
@@ -409,7 +452,16 @@ impl Document {
                 if pans {
                     // A scroll, not a tap.
                     self.cancel_press(user);
-                    self.input.pointers.tracks[i].drag = Drag::Scroll(None);
+                    let t = &mut self.input.pointers.tracks[i];
+                    t.drag = Drag::Scroll(None);
+                    // A finger swiping along one axis drifts along the other.
+                    t.rail = if dx.abs() > RAIL * dy.abs() {
+                        Some(0)
+                    } else if dy.abs() > RAIL * dx.abs() {
+                        Some(1)
+                    } else {
+                        None
+                    };
                     return self.drag_scroll(i, (-dx, -dy));
                 }
                 self.input.pointers.tracks[i].drag = Drag::Free;
@@ -491,14 +543,40 @@ impl Document {
         Response::over(true)
     }
 
-    /// Track `i`'s touch scrolling by `delta`: the scroll container it's moving, or the first that can move that
-    /// way from where it went down.
+    /// The scroll container a touch that went down on `origin` starts to scroll by `delta`: the first that can
+    /// move the way it moves most, so a swipe down a page that starts on a sideways list scrolls the page. One that
+    /// scrolls only that way keeps the drag to it (the axis is the third value).
+    fn drag_target(
+        &mut self,
+        origin: Option<NodeId>,
+        delta: (f32, f32),
+    ) -> (Option<NodeId>, (f32, f32), Option<usize>) {
+        let axis = usize::from(delta.0.abs() <= delta.1.abs());
+        if let (Some(n), _) = self.scroller_from(origin, railed(delta, Some(axis))) {
+            let (w, h) = self.kept_scroll_range(n).unwrap_or_default();
+            let both = if axis == 0 { h > 0.0 } else { w > 0.0 };
+            let rail = (!both).then_some(axis);
+            let reach = self.reaching(origin, n, railed(delta, rail));
+            return (Some(n), reach, rail);
+        }
+        let (n, reach) = self.scroller_from(origin, delta);
+        (n, reach, None)
+    }
+
+    /// Track `i`'s touch scrolling by `delta`: the scroll container it's moving, or the one it starts to
+    /// ([`Document::drag_target`]).
     fn drag_scroll(&mut self, i: usize, delta: (f32, f32)) -> Response {
         let t = self.input.pointers.tracks[i].clone();
-        let delta = along(delta, t.allowed);
+        let delta = railed(along(delta, t.allowed), t.rail);
         let (n, reach) = match t.drag {
             Drag::Scroll(Some(n)) => (Some(n), self.reaching(t.origin, n, delta)),
-            _ => self.scroller_from(t.origin, delta),
+            _ => {
+                let (n, reach, rail) = self.drag_target(t.origin, delta);
+                if n.is_some() && rail.is_some() {
+                    self.input.pointers.tracks[i].rail = rail;
+                }
+                (n, reach)
+            }
         };
         let rest = match n {
             Some(n) => {
@@ -590,24 +668,48 @@ impl Document {
         t.list_started = false;
         t.list_scroll = 0.0;
         t.stopped_fling = false;
+        t.caught = ((0.0, 0.0), 0.0);
+        t.held = None;
+        t.rail = None;
         t.sampled = 0;
         self.sample(i);
         if touch {
             if self.other_touch(user, i).is_some() {
                 // A second finger: what the first was doing becomes a gesture.
                 self.cancel_press(user);
+                let mut left = Vec::new();
                 for t in self.input.pointers.tracks.iter_mut() {
                     if t.user == user && t.down && t.pointer.kind == PointerKind::Touch {
+                        left.extend(t.held.take());
+                        if let Drag::Scroll(Some(n)) = t.drag {
+                            left.push(n);
+                        }
                         t.drag = Drag::Gesture;
                     }
                 }
+                for n in left {
+                    self.settle_later(n, self.media.scroll_offset(n));
+                }
                 return Response::over(true);
             }
-            let flings = &mut self.input.pointers.flings;
-            let before = flings.len();
-            flings.retain(|f| f.user != user);
-            let stopped = flings.len() != before;
-            self.input.pointers.tracks[i].stopped_fling = stopped;
+            // A touch catches what's still scrolling: the user's flings, and a box under it on its way to a snap
+            // position, which goes on there when the touch lifts. One nearly at rest can still be tapped.
+            let mut caught = (0.0, 0.0);
+            self.input.pointers.flings.retain(|f| {
+                if f.user == user {
+                    caught = f.v;
+                }
+                f.user != user
+            });
+            let mut stopped = caught.0.hypot(caught.1) >= CATCH;
+            if let Some((n, v)) = self.catch_glide(origin) {
+                self.input.pointers.tracks[i].held = Some(n);
+                stopped |= v.0.hypot(v.1) >= CATCH;
+            }
+            let time = self.event_time(&p);
+            let t = &mut self.input.pointers.tracks[i];
+            t.caught = (caught, time);
+            t.stopped_fling = stopped;
             self.users[u].pointer = Some(pressed_at);
             let r = self.hover_pointer(user);
             if !stopped {
@@ -736,6 +838,11 @@ impl Document {
             }
             return self.press(user, false);
         }
+        if let Some(n) = t.held
+            && t.drag != Drag::Scroll(Some(n))
+        {
+            self.come_to_rest(n);
+        }
         let r = match t.drag {
             Drag::None if !t.stopped_fling => {
                 // A tap: focus where it landed, then click.
@@ -753,32 +860,7 @@ impl Document {
             }
             Drag::Free | Drag::Behavior(_) => self.press(user, false),
             Drag::Scroll(scroller) => {
-                let (vx, vy) = speed(&t);
-                let mut v = along((-vx, -vy), t.allowed);
-                // A fling of the page's goes only the ways a scroll from where it started reaches the page.
-                if scroller.is_none()
-                    && let Some(o) = t.origin
-                {
-                    v = self.past_scrollers(o, v);
-                }
-                let fast = v.0.hypot(v.1) >= FLING_START;
-                // A scroll container that snaps glides to where the fling would have taken it snaps.
-                let snapped = scroller.is_some_and(|n| {
-                    let at = self.media.scroll_offset(n);
-                    let (end, intent, tau) = if fast {
-                        (
-                            (at.0 + v.0 * FLING_TAU, at.1 + v.1 * FLING_TAU),
-                            SnapIntent::Onward,
-                            FLING_TAU,
-                        )
-                    } else {
-                        (at, SnapIntent::Nearest, crate::document::snap::GLIDE_TAU)
-                    };
-                    self.glide_to_snap(n, at, end, intent, tau)
-                });
-                if fast && !snapped {
-                    self.input.pointers.flings.push(Fling { user, scroller, v });
-                }
+                self.let_go_scrolling(user, &t, scroller);
                 Response::over(true)
             }
             _ => Response::over(true),
@@ -799,6 +881,57 @@ impl Document {
         r
     }
 
+    /// `user`'s touch `t` let go while it scrolled `scroller` (or the page): it flings on if it was moving, and one
+    /// that snaps glides to a snap position.
+    fn let_go_scrolling(&mut self, user: User, t: &Track, scroller: Option<NodeId>) {
+        let now = self.event_time(&t.pointer);
+        let (vx, vy) = speed(t, now);
+        let mut v = railed(along((-vx, -vy), t.allowed), t.rail);
+        let mut scroller = scroller;
+        match (scroller, t.origin) {
+            // One that took the box to its end went on to what's around it: so does its fling.
+            (Some(n), _) if !self.snaps(n) => {
+                if v != (0.0, 0.0) {
+                    (scroller, v) = self.scroller_from(Some(n), v);
+                }
+            }
+            // A fling of the page's goes only the ways a scroll from where it started reaches the page.
+            (None, Some(o)) => v = self.past_scrollers(o, v),
+            _ => {}
+        }
+        let fast = v.0.hypot(v.1) >= FLING_START;
+        // A scroll container that snaps glides to where the fling would have taken it snaps.
+        if let Some(n) = scroller.filter(|&n| self.snaps(n)) {
+            let at = self.media.scroll_offset(n);
+            if fast {
+                let end = (at.0 + v.0 * SNAP_THROW, at.1 + v.1 * SNAP_THROW);
+                let flicked = v.0.hypot(v.1) >= SNAP_FLICK;
+                let intent = if flicked {
+                    SnapIntent::Onward
+                } else {
+                    SnapIntent::Nearest
+                };
+                self.glide_to_snap(n, at, end, intent, v);
+            } else {
+                self.come_to_rest(n);
+            }
+            return;
+        }
+        if !fast {
+            return;
+        }
+        // Flicked on while it was still going, it goes faster.
+        let (caught, at) = t.caught;
+        if now - at <= BOOST_TIME && caught.0 * v.0 + caught.1 * v.1 > 0.0 {
+            v = (v.0 + caught.0, v.1 + caught.1);
+        }
+        let over = v.0.hypot(v.1) / FLING_MAX;
+        if over > 1.0 {
+            v = (v.0 / over, v.1 / over);
+        }
+        self.input.pointers.flings.push(Fling { user, scroller, v });
+    }
+
     /// `user`'s pointer `p` left the page (or, `cancel`led, was taken away mid-press).
     pub(super) fn pointer_gone(&mut self, user: User, p: Pointer, cancel: bool) -> Response {
         let u = user.index();
@@ -813,6 +946,7 @@ impl Document {
         self.input.pointers.tracks.remove(i);
         if t.down {
             self.cancel_press(user);
+            self.leave_scrolling(&t);
         }
         if let Drag::Behavior(node) = t.drag {
             self.behavior_release(user, node);
@@ -827,6 +961,17 @@ impl Document {
             self.set_hovered(user, None);
         }
         Response::IGNORED
+    }
+
+    /// What touch `t`, taken away rather than lifted, was scrolling or held comes to rest on a snap position.
+    fn leave_scrolling(&mut self, t: &Track) {
+        let scrolling = match t.drag {
+            Drag::Scroll(n) => n,
+            _ => None,
+        };
+        for n in [t.held, scrolling].into_iter().flatten() {
+            self.come_to_rest(n);
+        }
     }
 
     /// Lets go of every press and drag of `user`'s pointers, unclicked, and stops their flings.
@@ -844,6 +989,11 @@ impl Document {
             .collect();
         for n in held {
             self.behavior_release(user, n);
+        }
+        let touches = self.input.pointers.tracks.iter();
+        let touches: Vec<Track> = touches.filter(|t| t.user == user && t.down).cloned().collect();
+        for t in &touches {
+            self.leave_scrolling(t);
         }
         let p = &mut self.input.pointers;
         p.tracks
@@ -1009,8 +1159,10 @@ impl Document {
                     (0.0, 0.0)
                 }
             };
-            let v = (f.v.0 * decay, f.v.1 * decay);
-            if rest != (0.0, 0.0) || v.0.hypot(v.1) < FLING_STOP {
+            // An axis it can go no further along stops; the other goes on (a finger never swipes quite straight).
+            let slowed = |v: f32, rest: f32| if rest == 0.0 { v * decay } else { 0.0 };
+            let v = (slowed(f.v.0, rest.0), slowed(f.v.1, rest.1));
+            if v.0.hypot(v.1) < FLING_STOP {
                 self.input.pointers.flings.remove(k);
             } else {
                 self.input.pointers.flings[k].v = v;

@@ -1,4 +1,4 @@
-//! Parsing CSS Scroll Snap's properties.
+//! Parsing CSS Scroll Snap's properties, and `scroll-behavior`.
 
 use super::*;
 
@@ -46,6 +46,16 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
                 return Err(None);
             };
             out.push(Decl::ScrollSnapStop(always));
+        }
+        "scroll-behavior" => {
+            let smooth = if i.eat_ident("smooth") {
+                true
+            } else if i.eat_ident("auto") {
+                false
+            } else {
+                return Err(None);
+            };
+            out.push(Decl::ScrollBehavior(smooth));
         }
         "scroll-padding" => four(i, scroll_padding)?
             .into_iter()

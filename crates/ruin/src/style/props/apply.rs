@@ -415,6 +415,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ScrollSnapType(axis, mandatory) => s.set_snap(|n| (n.axis, n.mandatory) = (*axis, *mandatory)),
         Decl::ScrollSnapAlign(v) => s.set_snap(|n| n.align = *v),
         Decl::ScrollSnapStop(v) => s.set_snap(|n| n.always = *v),
+        Decl::ScrollBehavior(v) => s.set_snap(|n| n.smooth = *v),
         Decl::ScrollPadding(i, v) => s.set_snap(|n| n.padding[*i] = *v),
         Decl::ScrollMargin(i, v) => s.set_snap(|n| n.margin[*i] = *v),
         Decl::PaintOrder(v) => Arc::make_mut(&mut s.svg).paint_order = *v,

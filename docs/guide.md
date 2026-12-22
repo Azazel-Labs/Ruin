@@ -342,8 +342,11 @@ API once the answer comes.
   `scroll-snap-stop`, `scroll-padding` and `scroll-margin`, with their longhands and logical forms) makes a scroll
   container come to rest where its items line up: a key, a scrollbar's page, `scroll_by` and `scroll_to` land on
   one at once, a wheel or a touchpad snaps once it's been still a moment, a fling glides to the one it would
-  have reached, and a dropped thumb snaps where it's let go. A scroll the innermost container can't take, being at its edge, goes on to the next
-  one out and past the page to the host, unless `overscroll-behavior` (or `-x`, `-y`, `-inline`, `-block`:
+  have reached, and a dropped thumb snaps where it's let go. With `scroll-behavior: smooth`, keys, a scrollbar's
+  page, the focus, `scroll_by` and `scroll_to` glide there instead, one after another adding up. A touch scrolls
+  the box under it that scrolls the way it moves, keeps to one axis unless it's slanted, flings on when it's let
+  go moving (a second flick adds to the first) and holds what it lands on while that's still going. A scroll the
+  innermost container can't take, being at its edge, goes on to the next one out and past the page to the host, unless `overscroll-behavior` (or `-x`, `-y`, `-inline`, `-block`:
   `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
   all stop at it. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).

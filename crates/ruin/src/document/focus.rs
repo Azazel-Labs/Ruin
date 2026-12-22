@@ -690,8 +690,8 @@ impl Document {
 
     /// Scrolls the scroll containers element `node` is in, innermost first, as little as shows it in each (its
     /// start, if it doesn't fit). Those outside a `position: fixed` box it's in (a popup's) are left alone: they
-    /// don't move it. Returns where it is then, as [`Document::element_rect`] has it, for a host that scrolls the
-    /// page to show it too.
+    /// don't move it. Returns where it is then (once any `scroll-behavior: smooth` glide is over), as
+    /// [`Document::element_rect`] has it, for a host that scrolls the page to show it too.
     pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
         let mut rect = self.element_rect(node)?;
         let fixed = |doc: &Document, n: NodeId| {
@@ -700,6 +700,12 @@ impl Document {
                 .and_then(|(f, _)| f.styles.get(n))
                 .is_some_and(|s| s.position == Position::Fixed)
         };
+        // How much further a scroll container still gliding will go.
+        let left = |doc: &Document, n: NodeId| {
+            let (to, at) = (doc.scroll_aim(n), doc.media.scroll_offset(n));
+            (to.0 - at.0, to.1 - at.1)
+        };
+        let mut owed = (0.0, 0.0);
         let mut next = (!fixed(self, node)).then(|| self.tree.node(node).parent()).flatten();
         while let Some(a) = next {
             next = (!fixed(self, a)).then(|| self.tree.node(a).parent()).flatten();
@@ -714,6 +720,10 @@ impl Document {
             else {
                 continue;
             };
+            // Where it'll be once `a` is where it's going.
+            let (mut lx, mut ly) = left(self, a);
+            rect.x -= lx;
+            rect.y -= ly;
             for o in self.tree.ancestors(a) {
                 let (sx, sy) = self.media.scroll_offset(o);
                 view.x -= sx;
@@ -732,8 +742,12 @@ impl Document {
             let dx = by(rect.x, rect.right(), view.x, view.right());
             let dy = by(rect.y, rect.bottom(), view.y, view.bottom());
             if (dx != 0.0 || dy != 0.0) && self.scroll_by(a, (dx, dy)) {
+                (lx, ly) = left(self, a);
                 rect = self.element_rect(node)?;
+                rect.x -= owed.0 + lx;
+                rect.y -= owed.1 + ly;
             }
+            owed = (owed.0 + lx, owed.1 + ly);
         }
         Some(rect)
     }

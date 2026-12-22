@@ -1,5 +1,5 @@
 //! CSS Scroll Snap's properties: a scroll container's `scroll-snap-type` and `scroll-padding`, and its snap
-//! areas' `scroll-snap-align`, `scroll-snap-stop` and `scroll-margin`.
+//! areas' `scroll-snap-align`, `scroll-snap-stop` and `scroll-margin`; and its `scroll-behavior`.
 
 use super::ComputedStyle;
 use crate::style::values::Length;
@@ -48,6 +48,8 @@ pub struct ScrollSnap {
     pub always: bool,
     /// `scroll-margin`, top, right, bottom, left.
     pub margin: [Length; 4],
+    /// `scroll-behavior: smooth`: a scroll container glides where a key, the focus or the app sends it.
+    pub smooth: bool,
 }
 
 impl Default for ScrollSnap {
@@ -59,6 +61,7 @@ impl Default for ScrollSnap {
             align: [SnapAlign::None; 2],
             always: false,
             margin: [Length::ZERO; 4],
+            smooth: false,
         }
     }
 }

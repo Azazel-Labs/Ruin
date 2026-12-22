@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 88% of the 432 every major browser ships are supported, 87% of the 460 most of them ship, 72% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 89% of the 432 every major browser ships are supported, 87% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -25,7 +25,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
-- **Overflow:** `overflow-block`, `overflow-inline`, `scroll-behavior`, `scrollbar-gutter`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
 - **Tables:** `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`
@@ -33,6 +32,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
+- **Overflow:** `overflow-block`, `overflow-inline`, `scrollbar-gutter`
 - **MathML:** `math-depth`, `math-shift`, `math-style`
 - **Values:** `inherit()`, `random()`, `cross-origin()`, `ident()`, `referrer-policy()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
@@ -70,8 +70,8 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
-- **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
 - **Shadow:** `:host-context()`
+- **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
 - **Values:** `if()`, `integrity()`, `type()`
 - **Inline:** `initial-letter`
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
@@ -233,38 +233,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `shape-inside`: property
 - `shape-padding`: property
 
-### Overflow (29, 4 everywhere, 0 most, 9 half)
-
-- `overflow-block`: property, **everywhere**
-- `overflow-inline`: property, **everywhere**
-- `scroll-behavior`: property, **everywhere**
-- `scrollbar-gutter`: property, **everywhere**
-- `scroll-axis-lock`: property, **half** (Chrome and Edge)
-- `scroll-marker-group`: property, **half** (Chrome and Edge)
-- `scroll-target-group`: property, **half** (Chrome and Edge)
-- `::scroll-button()`: selector, **half** (Chrome and Edge)
-- `::scroll-marker`: selector, **half** (Chrome and Edge)
-- `::scroll-marker-group`: selector, **half** (Chrome and Edge)
-- `:target-after`: selector, **half** (Chrome and Edge)
-- `:target-before`: selector, **half** (Chrome and Edge)
-- `:target-current`: selector, **half** (Chrome and Edge)
-- `overflow-clip-margin`: property
-- `block-ellipsis`: property
-- `continue`: property
-- `max-lines`: property
-- `overflow-clip-margin-block`: property
-- `overflow-clip-margin-block-end`: property
-- `overflow-clip-margin-block-start`: property
-- `overflow-clip-margin-bottom`: property
-- `overflow-clip-margin-inline`: property
-- `overflow-clip-margin-inline-end`: property
-- `overflow-clip-margin-inline-start`: property
-- `overflow-clip-margin-left`: property
-- `overflow-clip-margin-right`: property
-- `overflow-clip-margin-top`: property
-- `fade()`: function
-- `::nth-fragment()`: selector
-
 ### Shadow (6, 4 everywhere, 0 most, 1 half)
 
 - `::part()`: selector, **everywhere**
@@ -357,6 +325,37 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `text-rendering`: property, **everywhere**
 - `d`: property, **most** (not Safari)
 - `path-length`: property
+
+### Overflow (28, 3 everywhere, 0 most, 9 half)
+
+- `overflow-block`: property, **everywhere**
+- `overflow-inline`: property, **everywhere**
+- `scrollbar-gutter`: property, **everywhere**
+- `scroll-axis-lock`: property, **half** (Chrome and Edge)
+- `scroll-marker-group`: property, **half** (Chrome and Edge)
+- `scroll-target-group`: property, **half** (Chrome and Edge)
+- `::scroll-button()`: selector, **half** (Chrome and Edge)
+- `::scroll-marker`: selector, **half** (Chrome and Edge)
+- `::scroll-marker-group`: selector, **half** (Chrome and Edge)
+- `:target-after`: selector, **half** (Chrome and Edge)
+- `:target-before`: selector, **half** (Chrome and Edge)
+- `:target-current`: selector, **half** (Chrome and Edge)
+- `overflow-clip-margin`: property
+- `block-ellipsis`: property
+- `continue`: property
+- `max-lines`: property
+- `overflow-clip-margin-block`: property
+- `overflow-clip-margin-block-end`: property
+- `overflow-clip-margin-block-start`: property
+- `overflow-clip-margin-bottom`: property
+- `overflow-clip-margin-inline`: property
+- `overflow-clip-margin-inline-end`: property
+- `overflow-clip-margin-inline-start`: property
+- `overflow-clip-margin-left`: property
+- `overflow-clip-margin-right`: property
+- `overflow-clip-margin-top`: property
+- `fade()`: function
+- `::nth-fragment()`: selector
 
 ### MathML (3, 3 everywhere, 0 most, 0 half)
 

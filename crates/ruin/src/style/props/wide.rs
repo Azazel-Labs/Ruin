@@ -646,6 +646,10 @@ pub(super) fn apply(
             let v = p.snap().always;
             s.set_snap(|n| n.always = v);
         }
+        "scroll-behavior" => {
+            let v = p.snap().smooth;
+            s.set_snap(|n| n.smooth = v);
+        }
         "scroll-padding-top" | "scroll-padding-right" | "scroll-padding-bottom" | "scroll-padding-left" => {
             let i = side(&name[15..]);
             let v = p.snap().padding[i].map(|l| value!(l));

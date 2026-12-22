@@ -255,6 +255,7 @@ impl Decl {
             Self::ScrollSnapType(..) => "scroll-snap-type",
             Self::ScrollSnapAlign(..) => "scroll-snap-align",
             Self::ScrollSnapStop(..) => "scroll-snap-stop",
+            Self::ScrollBehavior(..) => "scroll-behavior",
             Self::ScrollPadding(side, ..) => [
                 "scroll-padding-top",
                 "scroll-padding-right",

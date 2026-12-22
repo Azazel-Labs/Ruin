@@ -103,6 +103,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     p("scroll-snap-align", "box", "[none | start | end | center]{1,2}"),
     p("scroll-snap-stop", "box", "normal | always"),
+    p("scroll-behavior", "box", "auto | smooth"),
     p("scroll-padding", "box", "[auto | <length-percentage>]{1,4}"),
     p("scroll-padding-top", "box", LEN_AUTO),
     p("scroll-padding-right", "box", LEN_AUTO),

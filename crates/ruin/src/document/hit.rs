@@ -273,13 +273,18 @@ impl Document {
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range in the live frame, or, when it snaps
-    /// (`scroll-snap-type`), to the snap position nearest it. Returns whether it moved. The next update moves its
-    /// content by rewriting one transform.
+    /// (`scroll-snap-type`), to the snap position nearest it: at once, or gliding there as the clock runs when it
+    /// has `scroll-behavior: smooth`. Returns whether it moved, or will. The next update moves its content by
+    /// rewriting one transform.
+    ///
+    /// Before the page's first update nothing is laid out: the offset is where the first frame has it, kept
+    /// within its range then, for a list opened where it was left.
     pub fn scroll_to(&mut self, node: NodeId, offset: (f32, f32)) -> bool {
-        if self.snaps(node) {
-            return self.scroll_snapped(node, offset, SnapIntent::Nearest);
+        if self.current.is_none() {
+            let to = (offset.0.max(0.0), offset.1.max(0.0));
+            return self.tree.element(node).is_some() && self.media.scroll.insert(node, to) != Some(to);
         }
-        self.scroll_set(node, offset)
+        self.scroll_snapped(node, offset, SnapIntent::Nearest)
     }
 
     /// Scrolls scroll container `node` to `offset`, kept within its range, whether or not it snaps there.
@@ -339,14 +344,11 @@ impl Document {
 
     /// Scrolls scroll container `node` by `delta`, as [`Document::scroll_to`] does, but one that snaps goes on
     /// to the next snap position the way it scrolls (as a key or a scrollbar's page does), unless a
-    /// `scroll-snap-stop: always` one is on the way.
+    /// `scroll-snap-stop: always` one is on the way. One still gliding (`scroll-behavior: smooth`) goes on from
+    /// where it was going.
     pub fn scroll_by(&mut self, node: NodeId, delta: (f32, f32)) -> bool {
-        let (x, y) = self.media.scroll_offset(node);
-        let end = (x + delta.0, y + delta.1);
-        if self.snaps(node) {
-            return self.scroll_snapped(node, end, SnapIntent::Onward);
-        }
-        self.scroll_set(node, end)
+        let (x, y) = self.scroll_aim(node);
+        self.scroll_snapped(node, (x + delta.0, y + delta.1), SnapIntent::Onward)
     }
 
     /// The innermost scroll container at a point of the live frame that can scroll some way by `delta`: what a

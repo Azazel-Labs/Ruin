@@ -113,6 +113,7 @@ mod text_shadow_animation;
 mod text_spacing;
 mod text_stroke;
 mod top_level;
+mod touch_scroll;
 mod trail;
 mod transforms3d;
 mod tree_counting;

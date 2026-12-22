@@ -810,10 +810,7 @@ function drew(frames) {
   const label = ruin.mode === "worker" ? "in worker" : "in this page";
   frames.forEach((f, i) => {
     const r = f.r;
-    if (r.unscrolled[0] || r.unscrolled[1]) {
-      view.scrollLeft += r.unscrolled[0];
-      view.scrollTop += r.unscrolled[1];
-    }
+    scrollPane(r.unscrolled);
     show(r, label, f.took, f.interval, i === frames.length - 1);
   });
   const r = frames.at(-1).r;
@@ -932,6 +929,18 @@ ime.setAttribute("autocapitalize", "off");
 ime.setAttribute("autocorrect", "off");
 ime.setAttribute("aria-label", "Text for the field being typed into");
 let typing = null, inputStatus = "", animationStatus = "", touchScroll = null;
+// What the pane was asked to scroll by that it hasn't: a browser that scrolls by whole pixels drops the rest, which
+// would stop a fling slowing down short of where it goes.
+const owed = { x: 0, y: 0 };
+function scrollPane([dx, dy]) {
+  for (const [axis, side, d] of [["x", "scrollLeft", dx], ["y", "scrollTop", dy]]) {
+    if (!d) continue;
+    const from = view[side], by = d + owed[axis];
+    view[side] = from + by;
+    const rest = by - (view[side] - from);
+    owed[axis] = Math.abs(rest) < 1 ? rest : 0;
+  }
+}
 const touches = new Set();
 const utf8 = new TextEncoder();
 const bytes = (s) => utf8.encode(s).length;
@@ -960,10 +969,7 @@ function fromReply(json) {
 // or edited, the canvas shows the pointer's cursor, the text box follows the field being typed into, and what a
 // copy or a cut took goes on the clipboard.
 function answer(r) {
-  if (r.unscrolled[0] || r.unscrolled[1]) {
-    view.scrollLeft += r.unscrolled[0];
-    view.scrollTop += r.unscrolled[1];
-  }
+  scrollPane(r.unscrolled);
   if (!["ignored", "caret", "pressed"].includes(r.outcome)) {
     const value = r.value !== null && ["edited", "submitted"].includes(r.outcome) ? " " + JSON.stringify(r.value) : "";
     inputStatus = `${r.outcome}${r.target ? " " + r.target : ""}${value}`;
@@ -1019,8 +1025,8 @@ function setTyping(t) {
 // first came down, so the pane scrolling under a finger doesn't read as the finger moving.
 function pointerAt(e, canvas) {
   const c = canvas.getBoundingClientRect();
-  const y = e.clientY - c.top;
-  return [e.clientX - c.left, touchScroll === null ? y : y + touchScroll - view.scrollTop];
+  const x = e.clientX - c.left, y = e.clientY - c.top;
+  return touchScroll === null ? [x, y] : [x + touchScroll[0] - view.scrollLeft, y + touchScroll[1] - view.scrollTop];
 }
 
 function onPointer(phase, e) {
@@ -1028,7 +1034,7 @@ function onPointer(phase, e) {
   if (!ready || (phase === "leave" && e.pointerType === "touch")) return;
   if (phase === "down") {
     if (e.pointerType === "touch") {
-      if (!touches.size) touchScroll = view.scrollTop;
+      if (!touches.size) touchScroll = [view.scrollLeft, view.scrollTop];
       touches.add(e.pointerId);
     }
     canvas.setPointerCapture?.(e.pointerId);

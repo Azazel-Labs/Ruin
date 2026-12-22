@@ -21,6 +21,8 @@ mod gallery_demo;
 mod hud_demo;
 #[path = "../../../../../examples/rust/im_demo.rs"]
 mod im_demo;
+#[path = "../../../../../examples/rust/library_demo.rs"]
+mod library_demo;
 #[path = "../../../../../examples/rust/map_demo.rs"]
 mod map_demo;
 #[path = "../../../../../examples/rust/menu_demo.rs"]
@@ -196,6 +198,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "carousel_demo.rs",
             include_str!("../../../../../examples/rust/carousel_demo.rs"),
         )],
+        "library.html" => &[(
+            "library_demo.rs",
+            include_str!("../../../../../examples/rust/library_demo.rs"),
+        )],
         "controls.html" => &[(
             "controls_demo.rs",
             include_str!("../../../../../examples/rust/controls_demo.rs"),
@@ -332,6 +338,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "hud.rs" => Some(Box::new(hud_demo::HudDemo::new(doc))),
         "servers.rs" => Some(Box::new(servers_demo::ServersDemo::new(doc))),
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
+        "library.html" => Some(Box::new(library_demo::LibraryDemo::new(doc))),
         "radar.html" => Some(Box::new(radar_demo::RadarDemo::new(doc))),
         "controls.html" => Some(Box::new(controls_demo::ControlsDemo::new(doc))),
         "molecule.html" => Some(Box::new(molecule_demo::MoleculeDemo::new(doc))),
@@ -356,6 +363,7 @@ pub fn has_app(name: &str) -> bool {
             | "hud.rs"
             | "servers.rs"
             | "carousel-3d.html"
+            | "library.html"
             | "radar.html"
             | "controls.html"
             | "molecule.html"

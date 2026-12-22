@@ -311,6 +311,8 @@ pub enum Decl {
     ScrollSnapAlign([SnapAlign; 2]),
     /// `scroll-snap-stop`: whether it's `always`.
     ScrollSnapStop(bool),
+    /// `scroll-behavior`: whether it's `smooth`.
+    ScrollBehavior(bool),
     /// A side of `scroll-padding` (top, right, bottom, left): `None` is `auto`.
     ScrollPadding(usize, Option<Length>),
     /// A side of `scroll-margin`.
