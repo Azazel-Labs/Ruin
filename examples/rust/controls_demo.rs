@@ -218,7 +218,8 @@ impl ControlsDemo {
     pub fn new(doc: &mut Document) -> ControlsDemo {
         doc.set_event_log(true);
         let knob = ElementDef::new()
-            .template(r#"<div class="dial"><div class="cap"><i class="tick"></i></div></div><span class="name"></span><span class="value"></span>"#)
+            // Text to replace: `set_text` changes an element's text, and an empty one has none.
+            .template(r#"<div class="dial"><div class="cap"><i class="tick"></i></div></div><span class="name">-</span><span class="value">-</span>"#)
             .attr("role", "slider")
             .focusable()
             .behavior(Knob);
@@ -266,6 +267,7 @@ impl crate::samples::App for ControlsDemo {
                 "emote-pick" => {
                     if let Some(said) = self.said {
                         doc.set_text(said, &format!("“{detail}!”"));
+                        doc.set_class(said, "picked", true);
                     }
                 }
                 _ => {}
