@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.201.0
+
+**A HUD scaled to fit its window draws as crisply as before.** Since 0.196.0, a transform changed once (a page
+restyled, a HUD scaling to fit a narrower window) was treated as a map being panned and zoomed every frame from
+then on: its icons and other paths were drawn the zoomable way, with visibly different edges from a fresh frame.
+Now only a transform that changes two frames in a row is drawn that way, so a map panned or zoomed by setting its
+transform still patches every frame after the second.
+
 ## 0.200.0
 
 **Polygon clip paths cost the GPU less.** A clip path that is one polygon keeps a box found inside it: pixels in
