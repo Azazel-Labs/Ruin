@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.199.0
+
+**The CPU renderer draws gradients and clip paths faster.** Pixels are the same as 0.198.0's, bit for bit, on
+every example page; pages with clip paths draw in a third to two thirds of the time.
+
+- A gradient fill's pixels are drawn in a loop made for its shape (linear, radial, conic, repeating tiles), so
+  its speed no longer depends on how the compiler inlines one shared loop.
+- Clip-path coverage under an exact clip is worked out a run of pixels at a time, and pixels well inside a
+  clip-path polygon or circle skip it.
+- Measured on a quiet machine, against 0.197.0 at 1x and 2x: goat-garden 66% and 74% faster, achievements 38%
+  and 45%, positions 33% and 42%, settings 28% and 42%, clips 34% and 29%, character 27% and 25%, title-screen
+  12% and 7%, music 5% and 10%, city 6% and 10%.
+
 ## 0.198.0
 
 **Ruin's on-screen keyboard is opaque.** The keyboard Ruin draws for a player is solid in every state and sits
