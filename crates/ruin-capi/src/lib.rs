@@ -80,6 +80,8 @@ pub mod cues;
 
 pub mod input_hints;
 
+pub mod players;
+
 pub mod text;
 
 pub mod window;

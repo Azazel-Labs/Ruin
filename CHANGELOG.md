@@ -16,6 +16,10 @@
   `ruin_layout_items_*`, and `ruin_document_define_radial_layout` defines the radial one. `examples/c/layouts.c`
   defines both. Windows (`Options::layouts`), the browser component and `ruin_document_keep_state_from` carry a
   page's layouts on to the next.
+- **Players' UI from C.** `ruin_document_set_player_input` chooses what other players' mouse, touch and keyboard
+  may do in UI with a `player` attribute (`RUIN_PLAYER_INPUT_SHARED`, `RUIN_PLAYER_INPUT_FOLLOW` or
+  `RUIN_PLAYER_INPUT_OWNER`), as `Document::set_player_input` does; `ruin_document_acting_as`,
+  `ruin_document_set_acting_as` and `ruin_document_player_of` match their Rust namesakes.
 
 ## 0.196.0
 

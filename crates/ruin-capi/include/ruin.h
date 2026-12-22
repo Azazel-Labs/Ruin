@@ -1061,8 +1061,9 @@ RuinDocument *ruin_document_open(const char *path, size_t len);
 // one not updated yet. Scrolled places, focus, the text selection, and what's been typed, checked and picked
 // come along; elements are matched by `id`, or by their place under the nearest element with one. A control
 // whose markup changed keeps the new markup's value. Registered effects are shared with the new page,
-// replacing its registrations; their host data is released after the last referencing page/frame. The worker
-// pool is shared too, replacing the new page's pool. Free `old` after.
+// replacing its registrations; their host data is released after the last referencing page/frame. Defined
+// layouts are shared the same way. The worker pool is shared too, replacing the new page's pool. Free `old`
+// after.
 //
 // Safety:
 // `doc` and `old` are null or live, different documents.
@@ -2913,6 +2914,61 @@ bool ruin_document_input_hints_of(RuinDocument *doc, RuinNode node, RuinInputHin
 // `doc` is null or a live document; `hints` is readable.
 RuinStatus ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const RuinInputHints *hints);
 
+// players -------------------------------------------------------------------------------------------------------------
+//
+// UI that belongs to one player: the `player` attribute, and what another player's mouse, touch and keyboard
+// may do there. Gamepads always play as their own player.
+
+// Anyone's input works anywhere, as the user the host sends it as. The default.
+#define RUIN_PLAYER_INPUT_SHARED 0u
+
+// Pressing into another player's UI (a click or a touch) makes that input act as that player from then on, until
+// it presses into a third player's UI: for trying every player of a split-screen game from one mouse and
+// keyboard, as in an editor's play mode.
+#define RUIN_PLAYER_INPUT_FOLLOW 1u
+
+// Each player's UI takes only that player's input: another player's pointer doesn't hover or press it, and their
+// keys don't move the focus into it. For a split-screen game as shipped.
+#define RUIN_PLAYER_INPUT_OWNER 2u
+
+// Chooses what one player's mouse, touch and keyboard may do in another player's UI (an element with a `player`
+// attribute, such as `player="2"`, and everything in it): one of the `RUIN_PLAYER_INPUT_*` modes. Fails with
+// RUIN_ERROR_RANGE for a number that isn't one.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_player_input(RuinDocument *doc, uint32_t mode);
+
+// What one player's input may do in another player's UI: a `RUIN_PLAYER_INPUT_*` mode (the shared one when
+// `doc` is null).
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_player_input(RuinDocument *doc);
+
+// Whom `user`'s (1 to 8) mouse, touch and keyboard act as: themselves, the player set with
+// ruin_document_set_acting_as, or (in RUIN_PLAYER_INPUT_FOLLOW) the player whose UI they last pressed into. A
+// host that shows who's playing shows this. 0 when `user` isn't from 1 to 8.
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_acting_as(RuinDocument *doc, uint32_t user);
+
+// Makes `user`'s mouse, touch and keyboard act as `player`'s (both 1 to 8) from now on, as an editor's menu of
+// players does: what `user` acted as before lets go of what the pointer hovered and pressed. Their gamepad still
+// plays as `user`.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_t player);
+
+// The player `node` belongs to: the nearest `player` attribute at or above it, from 1 to 8. 0 for UI that
+// belongs to no one, which every player's input may use, and for a node that isn't the document's.
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_player_of(RuinDocument *doc, RuinNode node);
+
 // text ----------------------------------------------------------------------------------------------------------------
 //
 // Fonts and typing: font faces added from memory, an input method's composition, the field the user types into
@@ -4600,6 +4656,130 @@ RuinStatus ruin_document_register_lightning(RuinDocument *doc, const char *name,
 // Safety:
 // `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
 bool ruin_document_unregister_effect(RuinDocument *doc, const char *name, size_t len);
+
+// layouts -------------------------------------------------------------------------------------------------------------
+//
+// Custom layouts authored in C or C++: an element styled `display: layout(name)` has its children placed by a
+// host callback. Callbacks must be deterministic and thread-safe: they can run on any thread, more than once
+// per frame (to size the box, then to place its items), and must not re-enter document/core functions, retain
+// borrowed arguments, throw exceptions or longjmp across Rust. They may call ruin_layout_items_* on the items
+// they're given, during the call.
+
+// The space a box offers is this many CSS pixels.
+#define RUIN_LAYOUT_DEFINITE 0u
+
+// The box is being sized to its content's smallest width (or height).
+#define RUIN_LAYOUT_MIN_CONTENT 1u
+
+// The box is being sized to its content's largest width (or height).
+#define RUIN_LAYOUT_MAX_CONTENT 2u
+
+// A size, in CSS pixels.
+typedef struct RuinExtent {
+    float width;
+    float height;
+} RuinExtent;
+
+// What a custom layout's box has to lay its items out in, in CSS pixels. `width` and `height` are its content
+// box's size where that's known, and NaN where the layout's answer sets it. The available space is what the
+// box's container offers, less its padding and border: `available_width` counts only when its kind is
+// RUIN_LAYOUT_DEFINITE.
+typedef struct RuinLayoutRoom {
+    float width;
+    float height;
+    float available_width;
+    float available_height;
+    uint32_t available_width_kind;
+    uint32_t available_height_kind;
+} RuinLayoutRoom;
+
+// Borrowed items of one layout call, valid only on the thread and inside the callback receiving them. Never
+// free or retain it. The first failed call on it fails the rest.
+typedef struct RuinLayoutItems RuinLayoutItems;
+
+// Places the items in `room`: measures them with ruin_layout_items_measure, places each with
+// ruin_layout_items_place (relative to the box's content box), and writes the content's size to `out`.
+// Where `room` gives a width or height, that's the size. Returns RUIN_OK on success. Arguments are borrowed
+// only for this callback.
+typedef RuinStatus (*RuinLayoutCallback)(RuinLayoutItems *items, const RuinLayoutRoom *room, RuinExtent *out, void *data);
+
+// Optional final release of host data. Called once when the last reference to the layout dies, possibly on
+// another thread, after all callbacks using it have returned. Never unwind through Rust.
+typedef void (*RuinLayoutRelease)(void *data);
+
+// The number of items: the box's children that aren't positioned out of flow or `display: none`.
+// Safety:
+// `items` is null or the current layout callback's items, exclusively used during the call.
+size_t ruin_layout_items_count(RuinLayoutItems *items);
+
+// Writes the layout's input `param` (its index in registration order) to `out`, resolved from the box's
+// `--name-<param>`: lengths in CSS pixels, colors as straight-alpha RGBA8, red in the low byte.
+// Safety:
+// `items` is null or the current layout callback's items, exclusively used during the call; `out` is null
+// or writable.
+RuinStatus ruin_layout_items_input(RuinLayoutItems *items, size_t param, RuinEffectValue *out);
+
+// Writes item `index`'s input `param` (its index among the item parameters) to `out`, resolved from the
+// item's own `--name-<param>`, as ruin_layout_items_input does the layout's.
+// Safety:
+// `items` is null or the current layout callback's items, exclusively used during the call; `out` is null
+// or writable.
+RuinStatus ruin_layout_items_item_input(RuinLayoutItems *items, size_t index, size_t param, RuinEffectValue *out);
+
+// Writes the size of item `index`'s margin box to `out`, laid out at margin-box width `width` (NaN for the
+// width its content wants).
+// Safety:
+// `items` is null or the current layout callback's items, exclusively used during the call; `out` is null
+// or writable.
+RuinStatus ruin_layout_items_measure(RuinLayoutItems *items, size_t index, float width, RuinExtent *out);
+
+// Places item `index`'s margin box with its top-left corner at (`x`, `y`), relative to the box's content
+// box, at margin-box width `width` (NaN for its content's). An item left unplaced sits at (0, 0).
+// Safety:
+// `items` is null or the current layout callback's items, exclusively used during the call.
+RuinStatus ruin_layout_items_place(RuinLayoutItems *items, size_t index, float x, float y, float width);
+
+// Defines a host-authored layout under an ASCII identifier, replacing any defined there before: an element
+// styled `display: layout(name)` has its children placed by `layout`. Layout "dial" with parameter "radius"
+// reads the box's `--dial-radius`, and item parameter "turn" reads each child's `--dial-turn`; the two lists'
+// names must be distinct. Params and their names are copied. After successful registration, data belongs to
+// this registration until release; a rejected registration does not call release. If release is null, the
+// host must keep data alive until every document referencing it is freed. Update the page afterwards.
+//
+// A failed callback, or a failed call on its items, poisons the invoking document and returns
+// RUIN_ERROR_PANIC from that outer C call; no panic unwinds through the host callback.
+//
+// Safety:
+// doc is null or live and exclusive. Name and params are readable for their lengths. The callback and data
+// remain live until release and obey this module's deterministic, concurrent, thread-safe callback contract.
+RuinStatus ruin_document_define_layout(
+    RuinDocument *doc,
+    RuinStr name,
+    const RuinEffectParam *params,
+    size_t count,
+    const RuinEffectParam *item_params,
+    size_t item_count,
+    RuinLayoutCallback layout,
+    RuinLayoutRelease release,
+    void *data);
+
+// Defines Ruin's radial layout under `name`, replacing any layout defined there before: an element styled
+// `display: layout(name)` sets its children evenly around a circle, the first at the top, going clockwise.
+// Its custom properties start with `--name-`: radius (a length), start (degrees the first item is turned by)
+// and spread (degrees between items; 0 shares the whole circle); each child's `--name-turn` turns it on by
+// that many degrees more. For example, define "radial", then use
+// `display: layout(radial); --radial-radius: 120px`. Update the page afterwards.
+//
+// Safety:
+// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+RuinStatus ruin_document_define_radial_layout(RuinDocument *doc, const char *name, size_t len);
+
+// Takes away the named layout, returning whether there was one. Elements that named it lay their children out
+// as `flow-root` does. Update the page afterwards.
+//
+// Safety:
+// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
+bool ruin_document_remove_layout(RuinDocument *doc, const char *name, size_t len);
 
 // views3d -------------------------------------------------------------------------------------------------------------
 //
