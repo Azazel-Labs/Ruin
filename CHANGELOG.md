@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.206.0
+
+**Solids that meet at exactly the same depth in a 3D view draw the same in every frame.** The GPU drew a view's
+spheres, capsules and blocks in an order that varied from renderer to renderer, so on a seam where two touch, such
+as the molecule sample's bonds, a pixel could change color between a patched frame and a fresh one. Since 3D views
+draw one sample a pixel by default (0.205.0), this showed. Solids now draw in the order they're recorded, as a
+fresh view draws them; a shape changed in place still updates only itself.
+
 ## 0.205.0
 
 **3D views draw with one sample a pixel by default.** On high-density screens 4x MSAA cost more than it smoothed,
