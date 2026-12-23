@@ -159,6 +159,7 @@ fn style_declarations_are_written_or_follow_their_values() {
     ui! { &mut ui, &mut doc, root; [width]
         fixed @ div(style = "color: red", style:margin = "0 auto", style:--accent = "#3fcf8e")
         bar @ div.bar(style:display = "block", style:width = percent(width.get()), style:rotate = deg(15.0))
+        whole @ div(style = format!("height: {}px", width.get() / 2.0))
     }
     ui.update(&mut doc);
     assert_eq!(
@@ -169,12 +170,14 @@ fn style_declarations_are_written_or_follow_their_values() {
         attr(&doc, bar, "style").as_deref(),
         Some("display: block; width: 40%; rotate: 15deg; ")
     );
+    assert_eq!(attr(&doc, whole, "style").as_deref(), Some("height: 20px"));
     width.set(62.5);
     ui.flush(&mut doc);
     assert_eq!(
         attr(&doc, bar, "style").as_deref(),
         Some("display: block; width: 62.5%; rotate: 15deg; ")
     );
+    assert_eq!(attr(&doc, whole, "style").as_deref(), Some("height: 31.25px"));
     doc.update(Viewport {
         width: 400.0,
         height: 300.0,

@@ -155,3 +155,41 @@ fn picking_on_a_recorded_frame_finds_what_it_drew_there_and_outlines_it_where_it
     assert!(r.cost.picked.peek().is_some());
     assert_eq!(r.highlight(&page).map(|o| o.x), Some(0.0));
 }
+
+#[test]
+fn the_strips_bars_are_drawn_as_tall_as_their_frames_took() {
+    let mut page = Document::from_html("page.html", PAGE);
+    page.update(viewport());
+    let (mut panel, mut r) = mount();
+    r.show_section("Cost");
+    r.update(&mut panel);
+    press(&mut panel, &mut r, Ask::Record);
+    for i in 0..4 {
+        frame(&mut page, &mut panel, &mut r, i * 20, i == 2);
+    }
+    press(&mut panel, &mut r, Ask::Record);
+    panel.update(Viewport {
+        width: 440.0,
+        height: 2000.0,
+        auto_height: false,
+    });
+    let tree = panel.tree();
+    let drawn: Vec<(f32, bool)> = tree
+        .descendants(tree.root())
+        .filter(|&n| panel.attr(n, "class").is_some_and(|c| c.starts_with("rf-strip-bar")))
+        .map(|n| {
+            let rebuilt = panel.attr(n, "class").is_some_and(|c| c.contains("rebuilt"));
+            (panel.element_rect(n).map_or(0.0, |b| b.h), rebuilt)
+        })
+        .collect();
+    let bars: Vec<(f32, bool)> = r
+        .cost
+        .record
+        .bars
+        .peek()
+        .iter()
+        .map(|b| (b.height as f32, b.rebuilt))
+        .collect();
+    assert_eq!(drawn, bars);
+    assert!(bars.iter().all(|&(h, _)| h >= BAR_MIN as f32), "{bars:?}");
+}

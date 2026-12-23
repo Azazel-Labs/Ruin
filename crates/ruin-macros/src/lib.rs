@@ -939,7 +939,8 @@ impl Cx {
                 }
                 for a in attrs {
                     match &a.value {
-                        AttrValue::Static(_) | AttrValue::Bound(_) if a.name == "style" => {}
+                        // Written into the markup above; a whole style given by a value follows it below.
+                        AttrValue::Static(_) if a.name == "style" => {}
                         AttrValue::StyleStatic(_) | AttrValue::StyleBound(_) => {}
                         AttrValue::On(h) if a.name == "hover" => {
                             let h = self.event_handler(h);
