@@ -34,6 +34,8 @@ mod map_demo;
 mod menu_demo;
 #[path = "../../../../../examples/rust/molecule_demo.rs"]
 mod molecule_demo;
+#[path = "../../../../../examples/rust/novel_demo.rs"]
+mod novel_demo;
 #[path = "../../../../../examples/rust/orbit.rs"]
 mod orbit;
 #[path = "../../../../../examples/rust/orbits_demo.rs"]
@@ -80,6 +82,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("map.html", include_str!("../../../../../examples/map.html")),
     ("city.html", include_str!("../../../../../examples/city.html")),
     ("loot.html", include_str!("../../../../../examples/loot.html")),
+    (
+        "visual-novel.html",
+        include_str!("../../../../../examples/visual-novel.html"),
+    ),
     ("journal.html", include_str!("../../../../../examples/journal.html")),
     ("newspaper.html", include_str!("../../../../../examples/newspaper.html")),
     (
@@ -269,6 +275,16 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
                 include_str!("../../../../../examples/rust/map_paint.rs"),
             ),
         ],
+        "visual-novel.html" => &[
+            (
+                "novel_demo.rs",
+                include_str!("../../../../../examples/rust/novel_demo.rs"),
+            ),
+            (
+                "novel_story.rs",
+                include_str!("../../../../../examples/rust/novel_story.rs"),
+            ),
+        ],
         "molecule.html" => &[(
             "molecule_demo.rs",
             include_str!("../../../../../examples/rust/molecule_demo.rs"),
@@ -308,7 +324,9 @@ pub fn group(name: &str) -> &'static str {
         "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
         | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
         | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" | "anchors.html"
-        | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html" | "loot.html" => "Game screens",
+        | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html" | "loot.html" | "visual-novel.html" => {
+            "Game screens"
+        }
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" => "App screens",
         "effects.html" | "goat-garden.html" | "blend.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
@@ -399,6 +417,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "loot.html" => Some(Box::new(loot_demo::LootDemo::new(doc))),
         "map.html" => Some(Box::new(map_demo::MapDemo::new(doc))),
         "splitscreen.html" => Some(Box::new(splitscreen_demo::SplitscreenDemo::new(doc))),
+        "visual-novel.html" => Some(Box::new(novel_demo::NovelDemo::new(doc))),
         _ => None,
     }
 }
@@ -426,6 +445,7 @@ pub fn has_app(name: &str) -> bool {
             | "loot.html"
             | "map.html"
             | "splitscreen.html"
+            | "visual-novel.html"
     )
 }
 

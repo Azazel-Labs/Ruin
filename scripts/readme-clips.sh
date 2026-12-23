@@ -51,6 +51,7 @@ clips=(
   "radar|examples/radar.html|960x540|--fps 24 --quality 90"
   "molecule|examples/molecule.html|960x540|--fps 24 --quality 90"
   "city|examples/city.html|960x540|--fps 15 --quality 78"
+  "visual-novel|examples/visual-novel.html|960x540|--fps 12 --quality 75"
   "orbits|examples/orbits.html|960x540|--fps 24 --quality 90"
   "achievements|examples/achievements.html|960x540|--fps 24 --quality 90"
   "loot|examples/loot.html|960x540|--fps 15 --quality 80"
