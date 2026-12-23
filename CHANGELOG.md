@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.205.0
+
+**3D views draw with one sample a pixel by default.** On high-density screens 4x MSAA cost more than it smoothed,
+and a default that has to be remembered and turned off makes every app slower. A view that wants smoother edges
+asks for them with `View3d::set_samples`, and a document with `Document::set_samples3d`.
+
+- Breaking: `paint::view3d::SAMPLES` is 1, not 4. A 3D view that set no sample count, in a document that set none,
+  now draws with harder edges and less GPU memory and fill.
+
 ## 0.204.0
 
 **The CPU renderer draws layers, masks and filters faster.** Pixels are the same as 0.203.0's, bit for bit, on
