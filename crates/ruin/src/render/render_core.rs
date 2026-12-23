@@ -72,6 +72,9 @@ pub struct RenderCore {
     /// By transform, how the last patch changed those it couldn't change in place, when it gave up for that: one
     /// changed by the patch after too goes in [`RenderCore::xf_moved`].
     pub(crate) xf_seen: Vec<u8>,
+    /// By transform, the scale its paths' programs were cut for ([`XfInfo::cut`]), or are to be the next build: a
+    /// patch that zoomed one past its cut picks the next as the zoom goes (`edges::cut_toward`).
+    pub(crate) xf_cut: Vec<f32>,
     /// The first command whose paths the last full build covered from their edges at any scale (see
     /// [`Build::path_texels`]): its patches and splices draw them so too.
     pub(crate) edges_from: usize,
@@ -214,6 +217,7 @@ impl RenderCore {
             changing: Vec::new(),
             xf_moved: Vec::new(),
             xf_seen: Vec::new(),
+            xf_cut: Vec::new(),
             edges_from: usize::MAX,
             prepared_stops: 0,
             uploaded: 0,
@@ -507,7 +511,9 @@ impl RenderCore {
         // commands open them, before and after where it changed (a map's, when its markers faded in or out). (A core
         // that drew nothing yet was told its marks, for this list, by `follow`.)
         let shift = self.records.len() as isize - list.cmds.len() as isize;
-        let by_cmd = |marks: &[u8]| (!self.records.is_empty()).then(|| MarksByCmd::new(&self.xf_info, marks, shift));
+        let by_cmd = |marks: &[u8]| {
+            (!self.records.is_empty()).then(|| MarksByCmd::new(&self.xf_info, marks, &self.xf_cut, shift))
+        };
         let (moved_by, seen_by) = (by_cmd(&self.xf_moved), by_cmd(&self.xf_seen));
         let xforms_were = self.xf_info.len();
         let spare = Spare {
@@ -517,6 +523,7 @@ impl RenderCore {
                 epoch: self.hot_epoch.take(),
                 moved: std::mem::take(&mut self.xf_moved),
                 moved_by,
+                cuts: std::mem::take(&mut self.xf_cut),
             },
             hot: std::mem::take(&mut self.back_hot),
             colors: std::mem::take(&mut self.cpu_colors),
@@ -617,6 +624,9 @@ impl RenderCore {
         if self.xf_moved.len() != xf_info.len() {
             self.xf_moved.clear();
         }
+        self.xf_cut = prev.cuts;
+        self.xf_cut.clear();
+        self.xf_cut.extend(xf_info.iter().map(|x| x.cut));
         match seen_by {
             Some(by) if renumbered(&by) => self.xf_seen = xf_info.iter().map(|x| by.get(x.cmd)).collect(),
             _ if self.xf_seen.len() > xf_info.len() => self.xf_seen.clear(),

@@ -547,8 +547,8 @@ pub(crate) struct XfInfo {
     /// rewrites its record alone. What's inside is drawn as a fresh frame draws it.
     pub(crate) loose: bool,
     /// Whether a patch had scaled, turned or slanted it before it was built (a map zoomed): loose, and the paths
-    /// inside are covered from their edges by programs made for a range of its scales ([`XfInfo::scales`], see
-    /// `Build::snaps_units`), so a patch that zooms it rewrites its record alone too.
+    /// inside are covered from their edges by programs made for a range of its scales ([`XfInfo::scales`],
+    /// [`XfInfo::cut`], see `Build::units`), so a patch that zooms it rewrites its record alone too.
     pub(crate) zoomed: bool,
     /// How much a patch may scale it from `built` with what's inside it drawn as a build would draw it, at least
     /// and at most: a path covered from its edges is made for some scales, one drawn from its mask for scales
@@ -556,6 +556,15 @@ pub(crate) struct XfInfo {
     pub(crate) scales: [f32; 2],
     /// How much it scaled lengths at most and at least when it was built.
     pub(crate) built: [f32; 2],
+    /// For a zoomed one that scales evenly, the scale its paths' programs are made for, in device pixels to its unit
+    /// (`edges::Units::Cut`): a patch zooms it with those programs while `edges::keeps_cut` says so, and the build
+    /// after keeps it while it does, so zooming builds again only when the zoom has gone past it, both ways. 0 for
+    /// one whose programs are made for the scale they're drawn at, or a power of two of it.
+    pub(crate) cut: f32,
+    /// The transform with a [`XfInfo::cut`] it's inside or is (0 for none), and the transform from that one's
+    /// coordinates to its own: the locals of those between, which a patch that zooms the cut one leaves as they are.
+    pub(crate) cut_at: u32,
+    pub(crate) cut_rel: vector::Transform,
 }
 
 /// [`XfInfo::cmd`] of a transform opened by no `PushTransform`.
@@ -585,6 +594,9 @@ impl XfInfo {
             loose: false,
             zoomed: false,
             scales: [0.0, f32::INFINITY],
+            cut: 0.0,
+            cut_at: 0,
+            cut_rel: vector::IDENTITY,
         }
     }
 
@@ -593,6 +605,10 @@ impl XfInfo {
         let [lo, hi] = self.scales;
         if lo <= 0.0 && hi == f32::INFINITY {
             return true;
+        }
+        // Its programs were made for its cut, scaling evenly: one that scales otherwise is built as such.
+        if self.cut > 0.0 && crate::paint::edges::even_scale(&xf.fwd).is_none() {
+            return false;
         }
         let now = [
             crate::paint::edges::max_scale(&xf.fwd),

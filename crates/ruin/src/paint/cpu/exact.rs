@@ -81,12 +81,13 @@ pub struct ExactClip<'a> {
 /// whose edges make a program ([`edges::program`], at most [`MAX_PART_STOPS`] long). `None` for any other, which
 /// is drawn from its mask ([`clip_mask`]).
 pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
-    exact_clip_snapped(c, xf, false)
+    exact_clip_snapped(c, xf, &edges::Units::Drawn)
 }
 
-/// [`exact_clip`], with its programs made for the power of two at or below their scale when `snap`
-/// (`edges::snap_unit`): the GPU renderer's, made for a range of a transform's scales.
-pub(crate) fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, snap: bool) -> Option<ExactClip<'a>> {
+/// [`exact_clip`], with its programs made for what `units` says (a power of two at or below their scale, or a
+/// zoomed transform's cut): the GPU renderer's, made for a range of a transform's scales.
+pub(crate) fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Units) -> Option<ExactClip<'a>> {
+    let snap = !matches!(units, edges::Units::Drawn);
     if c.parts.len() > MAX_EXACT_PARTS {
         return None;
     }
@@ -113,12 +114,8 @@ pub(crate) fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, snap: bool) -> Op
         let t = &c.transform;
         let prog = match edges::bounds_through(&p.path, t) {
             Some(b) => {
-                let mut unit = edges::unit_of(xf, t, b)?;
-                if snap {
-                    let (snapped, k) = edges::snap_unit(unit);
-                    unit = snapped;
-                    coarser = [coarser[0].min(k), coarser[1].max(k)];
-                }
+                let (unit, k) = units.unit(xf, t, b)?;
+                coarser = [coarser[0].min(k), coarser[1].max(k)];
                 edges::program(&p.path, t, &PathStyle::Fill(p.rule), unit)?
             }
             // No points: nothing.

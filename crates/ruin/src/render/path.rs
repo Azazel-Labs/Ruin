@@ -32,7 +32,8 @@ impl Build {
         let Some(bounds) = edges::bounds_through(path, transform) else {
             return false;
         };
-        let snap = self.snaps_units();
+        let units = self.units();
+        let snap = !matches!(units, edges::Units::Drawn);
         if !snap && self.index < self.edges_from && !edges::covers(path, &xf, bounds) {
             self.path_texels += (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
             if self.path_texels > self.path_budget {
@@ -40,17 +41,14 @@ impl Build {
             }
             return false;
         }
-        let Some(mut unit) = edges::unit_of(&xf, transform, bounds) else {
+        let Some((unit, coarser)) = units.unit(&xf, transform, bounds) else {
             return false;
         };
-        let mut coarser = 1.0;
+        // Its program, or that it has none, holds for some scales: made for a zoomed transform's cut or a power of
+        // two, those a build makes the same one for; otherwise those it covers as one made again would, within
+        // rounding.
         if snap {
-            (unit, coarser) = edges::snap_unit(unit);
-        }
-        // Its program, or that it has none, holds for some scales: made for a power of two, those a build makes the
-        // same one for; otherwise those it covers as one made again would, within rounding.
-        if snap {
-            self.keep_edge_scales(coarser);
+            self.keep_edge_scales(&units, coarser);
         } else {
             let [lo, hi] = edges::PROGRAM_SCALES;
             self.keep_scales(lo, hi);

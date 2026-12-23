@@ -12,8 +12,10 @@ impl RenderCore {
     /// A transform it couldn't move or zoom in place two patches in a row (a map's, set each frame) is built loose by
     /// the builds after:
     /// what's inside is bounded by what's around it, and, once zoomed, its paths are covered from their edges at
-    /// any scale (no masks), by programs made for a power of two of it, so the frames after patch it until it
-    /// scales by twice as much. A fresh core draws it so after [`RenderCore::follow`].
+    /// any scale (no masks), by programs made for a scale it was cut for (or, for one that doesn't scale evenly, a
+    /// power of two of it), so the frames after patch it until it's zoomed past what they hold for. Each build
+    /// cuts it ahead of the zoom, finer zooming in and coarser zooming out, so it's built again about once each
+    /// time the zoom goes 2.6 times further either way. A fresh core draws it so after [`RenderCore::follow`].
     pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool {
         let hot_was = self.cpu_hot.len();
         let patched = self.try_patch(list, ranges, engine);
@@ -1163,6 +1165,7 @@ impl RenderCore {
         // only move from it (its rows) stay as they are when it scrolls, and aren't visited.
         if ok && xforms_from < self.xf_info.len() {
             let deep = self.xf_deep.partition_point(|&k| (k as usize) < deep_from);
+            let mut recut = [None; 2];
             for &k in &self.xf_deep[deep..] {
                 let k = k as usize;
                 let info = self.xf_info[k];
@@ -1173,6 +1176,7 @@ impl RenderCore {
                     // The transform that changed: this one, or the one it's in that moved first.
                     let moved = moves.iter().find(|m| m.1 == k).or(moves.first());
                     self.fallback_cmd = moved.map(|m| m.0 as u32);
+                    recut = [Some(k), moved.map(|m| m.1).filter(|&j| j != k)];
                     break;
                 }
                 let record = XformRecord::at(&self.xf_info, k);
@@ -1180,6 +1184,10 @@ impl RenderCore {
                     self.cpu_xforms[k] = record;
                     (written_from, written_to) = (written_from.min(k), written_to.max(k + 1));
                 }
+            }
+            // The build after cuts the programs of one zoomed past them again, for as far as the zoom is going.
+            for k in recut.into_iter().flatten() {
+                self.recut(k);
             }
             // The clips inside them move with them.
             clips_moved = self.move_clips();
@@ -1335,6 +1343,21 @@ impl RenderCore {
             }
         }
         Ok(())
+    }
+
+    /// Picks the scale the build after cuts the programs inside transform `k` for, which a patch zoomed past what
+    /// they were made for, as it's zooming ([`crate::paint::edges::cut_toward`]): built zoomed, it then patches
+    /// as far as their programs hold that way. (A transform that doesn't scale evenly has none.)
+    fn recut(&mut self, k: usize) {
+        let info = &self.xf_info[k];
+        let (Some(scale), true) = (crate::paint::edges::even_scale(&info.xf.fwd), info.built[0] > 0.0) else {
+            return;
+        };
+        let cut = crate::paint::edges::cut_toward(scale, scale / info.built[0]);
+        if self.xf_cut.len() <= k {
+            self.xf_cut.resize(k + 1, 0.0);
+        }
+        self.xf_cut[k] = cut;
     }
 
     /// Notes in `marks` that transform command `i` (its record `k`) changed where a patch couldn't change it.

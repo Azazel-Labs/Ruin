@@ -108,6 +108,9 @@ pub(crate) struct Prev {
     /// `RenderCore::xf_moved`), and by the commands that opened them, which a list of another length goes by.
     pub(crate) moved: Vec<u8>,
     pub(crate) moved_by: Option<MarksByCmd>,
+    /// By transform, likewise, the scale its programs were cut for, or are to be ([`XfInfo::cut`];
+    /// `RenderCore::xf_cut`).
+    pub(crate) cuts: Vec<f32>,
 }
 
 impl Prev {
@@ -118,6 +121,15 @@ impl Prev {
             _ => self.moved.get(k).copied().unwrap_or(0),
         }
     }
+
+    /// The scale the transform command `cmd` opens, the `k`th this build opens, was cut for, or is to be (0 for
+    /// none): a build keeps it while it holds.
+    pub(crate) fn cut(&self, cmd: usize, k: usize) -> f32 {
+        match &self.moved_by {
+            Some(by) if by.shift != 0 => by.cut(cmd as u32),
+            _ => self.cuts.get(k).copied().unwrap_or(0.0),
+        }
+    }
 }
 
 /// Marks by transform (`RenderCore::xf_moved`, `xf_seen`) for a list of another length than the one they were made
@@ -126,36 +138,55 @@ impl Prev {
 /// has the marks of both.
 #[derive(Debug)]
 pub(crate) struct MarksByCmd {
-    /// The commands of the last list that opened a marked transform, in order, and its marks.
-    at: Vec<(u32, u8)>,
+    /// The commands of the last list that opened a marked transform, in order, its marks, and its cut
+    /// ([`Prev::cut`]).
+    at: Vec<(u32, u8, f32)>,
     /// How many more commands the last list had.
     pub(crate) shift: isize,
 }
 
 impl MarksByCmd {
-    pub(crate) fn new(xf_info: &[XfInfo], marks: &[u8], shift: isize) -> MarksByCmd {
-        let mut at: Vec<(u32, u8)> = xf_info
+    pub(crate) fn new(xf_info: &[XfInfo], marks: &[u8], cuts: &[f32], shift: isize) -> MarksByCmd {
+        let mut at: Vec<(u32, u8, f32)> = xf_info
             .iter()
             .zip(marks)
-            .filter(|(x, m)| **m != 0 && x.cmd != NO_PUSH)
-            .map(|(x, &m)| (x.cmd, m))
+            .enumerate()
+            .filter(|(_, (x, m))| **m != 0 && x.cmd != NO_PUSH)
+            .map(|(k, (x, &m))| (x.cmd, m, cuts.get(k).copied().unwrap_or(0.0)))
             .collect();
-        at.sort_unstable_by_key(|&(cmd, _)| cmd);
+        at.sort_unstable_by_key(|&(cmd, ..)| cmd);
         MarksByCmd { at, shift }
+    }
+
+    /// The marks and the cut of the transform command `c` opened in the last list (none for one that didn't).
+    fn find(&self, c: isize) -> Option<(u8, f32)> {
+        u32::try_from(c)
+            .ok()
+            .and_then(|c| self.at.binary_search_by_key(&c, |&(cmd, ..)| cmd).ok())
+            .map(|i| (self.at[i].1, self.at[i].2))
     }
 
     /// The marks of the transform command `cmd` opens.
     pub(crate) fn get(&self, cmd: u32) -> u8 {
-        let find = |c: isize| {
-            u32::try_from(c)
-                .ok()
-                .and_then(|c| self.at.binary_search_by_key(&c, |&(cmd, _)| cmd).ok())
-                .map_or(0, |i| self.at[i].1)
-        };
         if cmd == NO_PUSH {
-            0
+            return 0;
+        }
+        let marks = |c: isize| self.find(c).map_or(0, |(m, _)| m);
+        marks(cmd as isize) | marks(cmd as isize + self.shift)
+    }
+
+    /// The cut of the transform command `cmd` opens ([`Prev::cut`]): that of the same command's, or failing one, of
+    /// the command as far from the list's end.
+    pub(crate) fn cut(&self, cmd: u32) -> f32 {
+        if cmd == NO_PUSH {
+            return 0.0;
+        }
+        let cut = |c: isize| self.find(c).map_or(0.0, |(_, cut)| cut);
+        let same = cut(cmd as isize);
+        if same > 0.0 {
+            same
         } else {
-            find(cmd as isize) | find(cmd as isize + self.shift)
+            cut(cmd as isize + self.shift)
         }
     }
 }
@@ -746,29 +777,90 @@ impl Build {
     }
 
     /// Whether the paths and clip paths inside the open transform are covered from their edges at any scale, by
-    /// programs made for a power of two of their scale, at or below it ([`crate::paint::edges::snap_unit`]): inside
-    /// a [`XfInfo::zoomed`] one, so zooming a map makes them again only at each doubling, and rasterizes no masks
-    /// of them that it can cover so.
+    /// programs made for a range of scales ([`Build::units`]): inside a [`XfInfo::zoomed`] one, so zooming a map
+    /// makes them again only once it's zoomed past that range, and rasterizes no masks of them that it can cover so.
     pub(crate) fn snaps_units(&self) -> bool {
-        let mut x = self.xform as usize;
-        while x != 0 {
-            if self.xf_info[x].zoomed {
-                return self.xf().persp.is_none();
-            }
-            x = self.xf_info[x].parent as usize;
-        }
-        false
+        !matches!(self.units(), crate::paint::edges::Units::Drawn)
     }
 
-    /// The scales a patch may give the open transforms for a program made `coarser` ([`Build::snaps_units`]) to
-    /// cover what's inside: inside a [`XfInfo::zoomed`] one, those a build makes the same program for, from the
-    /// power of two it was made for up to twice that; elsewhere the scale it was made for alone.
-    pub(crate) fn keep_edge_scales(&mut self, coarser: f32) {
-        if self.snaps_units() {
-            self.keep_scales(1.0 / coarser, 2.0 / coarser * (1.0 - 1e-6));
-        } else {
-            self.keep_same_scale();
+    /// What the programs of the paths and clip paths inside the open transform are made for: inside a
+    /// [`XfInfo::zoomed`] one that scales evenly, the scale it was cut for ([`XfInfo::cut`]), so they're the same
+    /// at any scale a patch zooms it to, until it's zoomed past what they're good for; inside another zoomed one,
+    /// a power of two of their scale, at or below it ([`crate::paint::edges::snap_unit`]); elsewhere, their scale.
+    pub(crate) fn units(&self) -> crate::paint::edges::Units {
+        use crate::paint::edges::Units;
+        let mut x = self.xform as usize;
+        while x != 0 {
+            let info = &self.xf_info[x];
+            if info.zoomed {
+                if self.xf().persp.is_some() {
+                    return Units::Drawn;
+                }
+                let open = &self.xf_info[self.xform as usize];
+                return if info.cut > 0.0 && open.cut_at as usize == x {
+                    Units::Cut(info.cut, open.cut_rel)
+                } else {
+                    Units::PowerOfTwo
+                };
+            }
+            x = info.parent as usize;
         }
+        Units::Drawn
+    }
+
+    /// Gives `info`, the `k`th transform, opened by `local`, its [`XfInfo::cut`] when it's zoomed and scales
+    /// evenly: the scale it was cut for before (or that a patch picked for it, `RenderCore::xf_cut`) while its
+    /// programs still hold at the scale it's at, or that scale; or, for one inside a cut transform, its way from
+    /// that one.
+    pub(crate) fn cut_transform(&self, info: &mut XfInfo, k: usize, local: &vector::Transform) {
+        use crate::paint::edges::{even_scale, keeps_cut};
+        if info.xf.persp.is_some() {
+            return;
+        }
+        if info.zoomed
+            && let Some(scale) = even_scale(&info.xf.fwd)
+        {
+            let cut = self.prev.cut(self.index, k);
+            info.cut = if cut > 0.0 && keeps_cut(scale, cut) { cut } else { scale };
+            info.cut_at = k as u32;
+            return;
+        }
+        let parent = &self.xf_info[info.parent as usize];
+        if parent.cut_at != 0 {
+            info.cut_at = parent.cut_at;
+            info.cut_rel = vector::concat(&parent.cut_rel, local);
+        }
+    }
+
+    /// The scales a patch may give the open transforms for a program made `coarser` (as [`Build::units`] says) to
+    /// cover what's inside: inside a [`XfInfo::zoomed`] one, those a build makes the same program for, those its
+    /// cut holds for or from the power of two it was made for up to twice that; elsewhere the scale it was made for
+    /// alone.
+    pub(crate) fn keep_edge_scales(&mut self, units: &crate::paint::edges::Units, coarser: f32) {
+        use crate::paint::edges::Units;
+        match units {
+            Units::Cut(..) => self.keep_cut_scales(),
+            Units::PowerOfTwo => self.keep_scales(1.0 / coarser, 2.0 / coarser * (1.0 - 1e-6)),
+            Units::Drawn => self.keep_same_scale(),
+        }
+    }
+
+    /// The scales a patch may give the open transforms for programs made for the cut of the zoomed one they're
+    /// drawn in ([`crate::paint::edges::Units::Cut`]): while [`crate::paint::edges::PROGRAM_SCALES`] holds them,
+    /// from the scale it was cut for. (Each of those it's in, and those inside it, scale it as much as they scale
+    /// themselves.)
+    pub(crate) fn keep_cut_scales(&mut self) {
+        let mut x = self.xform as usize;
+        while x != 0 && !self.xf_info[x].zoomed {
+            x = self.xf_info[x].parent as usize;
+        }
+        let info = &self.xf_info[x];
+        if x == 0 || info.cut <= 0.0 || info.built[0] <= 0.0 {
+            return self.keep_same_scale();
+        }
+        let [lo, hi] = crate::paint::edges::PROGRAM_SCALES;
+        let k = info.cut / info.built[0];
+        self.keep_scales(lo * k, hi * k * (1.0 - 1e-6));
     }
 
     /// Keeps a patch from scaling the open transforms: what's inside was made for the scale it's at.

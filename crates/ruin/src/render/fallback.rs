@@ -260,11 +260,12 @@ pub fn render_name(name: &str) -> Option<&'static str> {
 
 impl RenderCore {
     /// Builds as `other` would: told which commands changed before (which it gives room to grow) and which
-    /// transforms patches moved or zoomed (drawn loose, see [`RenderCore::patch`]). For tests that compare a core
-    /// that patched with a fresh one.
+    /// transforms patches moved or zoomed (drawn loose, see [`RenderCore::patch`]), and the scales the zoomed ones'
+    /// programs were cut for. For tests that compare a core that patched with a fresh one.
     #[doc(hidden)]
     pub fn follow(&mut self, other: &RenderCore) {
         self.changing.clone_from(&other.changing);
+        self.xf_cut.clone_from(&other.xf_cut);
         // As its last build made them.
         self.xf_moved = other
             .xf_info

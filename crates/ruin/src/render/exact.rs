@@ -116,14 +116,14 @@ impl Build {
     /// ([`Build::exact_clip`]), from its mask otherwise ([`Build::mask_clip`]).
     pub(crate) fn clip_path(&mut self, c: &ClipPath, atlas: &mut Atlas) -> ClipRecord {
         let xf = self.xf();
-        let snap = self.snaps_units();
-        match exact_clip_snapped(c, &xf, snap) {
+        let units = self.units();
+        match exact_clip_snapped(c, &xf, &units) {
             Some(e) => {
                 // Its programs are made for some scales (see `Build::keep_edge_scales`).
                 if e.has_programs() {
                     let [least, most] = e.coarser();
-                    self.keep_edge_scales(most);
-                    self.keep_edge_scales(least.min(most));
+                    self.keep_edge_scales(&units, most);
+                    self.keep_edge_scales(&units, least.min(most));
                 }
                 match rounded_part(&e) {
                     Some(shape) => self.rounded_clip(&shape),

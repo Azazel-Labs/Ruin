@@ -1,7 +1,7 @@
 //! A map zoomed and panned by setting its transform each frame, as a game's world map eases toward a place: once
-//! it has changed two frames in a row, it's built loose (see `XfInfo::loose`), and a step that zooms it within a doubling of the
-//! scale its paths were made for rewrites its transform alone. Each step draws what a fresh core that knows the
-//! transform changes draws.
+//! it has changed two frames in a row, it's built loose (see `XfInfo::loose`), and a step that zooms it within what
+//! the scale its paths were cut for holds (see `XfInfo::cut`) rewrites its transform alone. Each step draws what a
+//! fresh core that knows the transform changes, and its cut, draws.
 
 use super::*;
 
@@ -38,8 +38,9 @@ const PAGE: &str = r##"<html><head><style>
 <div id="pin" style="transform: translate(0px, 0px)"><div class="cone"></div></div>
 </body></html>"##;
 
-/// Zoomed in and out and panned by its transform, the map's pin moved over a place: the first change and each
-/// doubling of the zoom build again, every other step patches, and each draws as a fresh core does.
+/// Zoomed in and out and panned by its transform, the map's pin moved over a place: the first change, a zoom past
+/// its cut, and its text turning to fields build again, every other step patches, and each draws as a fresh core
+/// does.
 /// (The first two changes build again: one changed once isn't built loose.)
 #[test]
 fn a_map_zoomed_by_its_transform_patches_within_a_doubling_and_draws_as_a_fresh_core_does() {

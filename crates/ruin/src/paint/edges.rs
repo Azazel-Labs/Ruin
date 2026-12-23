@@ -439,6 +439,69 @@ pub(crate) fn snap_unit(unit: f32) -> (f32, f32) {
     }
 }
 
+/// What the programs of the paths inside a transform are made for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Units {
+    /// The scale they're drawn at ([`unit_of`]).
+    Drawn,
+    /// The power of two at or below it ([`snap_unit`]): the same program from there to twice it.
+    PowerOfTwo,
+    /// The scale a zoomed transform that scales evenly was cut for, in device pixels to its unit, and the transform
+    /// from its coordinates to those of the commands drawn through the open one: the same program at any scale a
+    /// patch gives it, as long as [`keeps_cut`] says so.
+    Cut(f32, Transform),
+}
+
+impl Units {
+    /// The unit a program for a path drawn through `t` inside `xf` is made for (`cmd_bounds` as [`unit_of`] has
+    /// them), and how many times coarser than [`unit_of`]'s it is.
+    pub(crate) fn unit(&self, xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<(f32, f32)> {
+        let drawn = unit_of(xf, t, cmd_bounds)?;
+        match *self {
+            Units::Drawn => Some((drawn, 1.0)),
+            Units::PowerOfTwo => Some(snap_unit(drawn)),
+            Units::Cut(scale, rel) => {
+                let unit = 1.0 / (scale * min_scale(&vector::concat(&rel, t)));
+                (unit.is_finite() && unit > 0.0).then_some((unit, unit / drawn))
+            }
+        }
+    }
+}
+
+/// How far inside [`PROGRAM_SCALES`] a zoomed transform is cut ([`cut_toward`]), so a frame that zooms back a
+/// little still patches.
+const CUT_ROOM: f32 = 1.01;
+
+/// The scale to cut a zoomed transform's programs for ([`Units::Cut`]) at `scale`, `zoom` times what it was built
+/// at: as far into [`PROGRAM_SCALES`] as the zoom is going, so it goes on the furthest before it's cut again
+/// (zooming in, programs a third finer than it's drawn; zooming out, half as fine); not zooming, as it's drawn.
+pub(crate) fn cut_toward(scale: f32, zoom: f32) -> f32 {
+    let [lo, hi] = PROGRAM_SCALES;
+    let k = if zoom > 1.0 {
+        lo * CUT_ROOM
+    } else if zoom < 1.0 {
+        hi / CUT_ROOM
+    } else {
+        1.0
+    };
+    scale / k
+}
+
+/// Whether a transform cut for `cut` ([`Units::Cut`]) keeps its programs drawn at `scale`: within
+/// [`PROGRAM_SCALES`] of it, and a little past, so a build keeps the cut that a patch kept, whatever the rounding.
+pub(crate) fn keeps_cut(scale: f32, cut: f32) -> bool {
+    let [lo, hi] = PROGRAM_SCALES;
+    let r = scale / cut;
+    r >= lo * (1.0 - 1e-4) && r <= hi * (1.0 + 1e-4)
+}
+
+/// How much a transform that scales evenly (turned or not) scales lengths; `None` for one that scales some ways
+/// more than others, or not at all. ([`min_scale`] rounds a little away from [`max_scale`] for one that does.)
+pub(crate) fn even_scale(t: &Transform) -> Option<f32> {
+    let (most, least) = (max_scale(t), min_scale(t));
+    (least > 0.0 && most.is_finite() && most - least <= most * 1e-3).then_some(most)
+}
+
 /// `path`'s dashes, open lines (and closed ones where the first and last meet), in its own coordinates: flattened
 /// through `t` as a mask's stroke is, so it's dashed where the mask's is.
 fn dashed(path: &Path, t: &Transform, d: &vector::Dash) -> Path {

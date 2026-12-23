@@ -44,10 +44,11 @@ fn supersampled(polys: &Polylines, rule: FillRule, t: &Transform, w: usize, h: u
     out
 }
 
-/// Each pixel's coverage from the program made for `path` drawn with `style` through `t`.
-fn covered(path: &Path, style: &PathStyle, t: &Transform, w: usize, h: usize) -> Vec<f32> {
+/// Each pixel's coverage from the program made for `path` drawn with `style` through `t`, at `made` times the
+/// scale it's drawn at (a zoomed transform's cut, [`Units::Cut`]).
+fn covered(path: &Path, style: &PathStyle, t: &Transform, w: usize, h: usize, made: f32) -> Vec<f32> {
     let xf = Xf::IDENTITY;
-    let unit = unit_of(&xf, t, [0.0, 0.0, w as f32, h as f32]).expect("a unit");
+    let unit = unit_of(&xf, t, [0.0, 0.0, w as f32, h as f32]).expect("a unit") / made;
     let prog = program(path, t, style, unit).expect("a program");
     let mut out = vec![0.0; w * h];
     for y in 0..h {
@@ -85,9 +86,14 @@ fn outline(path: &Path, style: &PathStyle) -> (Polylines, FillRule) {
 /// Asserts the program covers `path` as a supersampled reference does: within `mean` on average and `most` at
 /// any pixel (corners, where the nearest edge stands for two, differ most), and wholly inside and out.
 fn check(name: &str, d: &str, style: PathStyle, t: Transform, size: usize, mean: f32, most: f32) {
+    check_made(name, d, style, t, size, [mean, most], 1.0);
+}
+
+/// [`check`], for a program made for `made` times the scale it's drawn at.
+fn check_made(name: &str, d: &str, style: PathStyle, t: Transform, size: usize, [mean, most]: [f32; 2], made: f32) {
     let (path, ok) = parse_path_data(d);
     assert!(ok, "{name}: path data");
-    let got = covered(&path, &style, &t, size, size);
+    let got = covered(&path, &style, &t, size, size, made);
     let (polys, rule) = outline(&path, &style);
     let want = supersampled(&polys, rule, &t, size, size);
     let (mut sum, mut worst, mut at) = (0.0, 0.0f32, 0);
@@ -154,6 +160,56 @@ fn zoomed_fills_stay_sharp() {
     let zoom = [24.0, 0.0, 0.0, 24.0, -120.0, -100.0];
     let circle = "M8 2 C11.3 2 14 4.7 14 8 C14 11.3 11.3 14 8 14 C4.7 14 2 11.3 2 8 C2 4.7 4.7 2 8 2 Z";
     check("zoomed circle", circle, fill, zoom, 96, 0.002, 0.05);
+}
+
+/// A program made for a zoomed transform's cut covers its path as one made where it's drawn does, zoomed out to
+/// [`PROGRAM_SCALES`]' least of the cut, and in to its most.
+#[test]
+fn programs_cover_as_well_across_the_scales_a_cut_holds_for() {
+    let fill = PathStyle::Fill(FillRule::NonZero);
+    let zoom = [6.0, 0.0, 0.0, 6.0, -10.0, -8.0];
+    let circle = "M8 2 C11.3 2 14 4.7 14 8 C14 11.3 11.3 14 8 14 C4.7 14 2 11.3 2 8 C2 4.7 4.7 2 8 2 Z";
+    let star = "M8 1 L12 14 L1.5 5.5 H14.5 L4 14 Z";
+    let [lo, hi] = PROGRAM_SCALES;
+    for made in [1.0 / lo, 1.0 / hi] {
+        check_made("cut circle", circle, fill.clone(), zoom, 80, [0.003, 0.08], made);
+        check_made("cut star", star, fill.clone(), zoom, 80, [0.006, 0.3], made);
+    }
+}
+
+/// Inside a zoomed transform cut for a scale, a path's program is made the same whatever the scale a patch zooms
+/// it to (so a patched frame draws as a fresh one told the cut does), and the cut picked as it zooms leaves it
+/// room to go on that way.
+#[test]
+fn a_cut_makes_the_same_program_at_every_zoom_it_holds_for() {
+    let (path, ok) = parse_path_data("M8 2 C11.3 2 14 4.7 14 8 C14 11.3 11.3 14 8 14 C4.7 14 2 11.3 2 8 Z");
+    assert!(ok);
+    let fill = PathStyle::Fill(FillRule::NonZero);
+    let t = [1.5, 0.0, 0.0, 1.5, 3.0, 4.0];
+    let bounds = bounds_through(&path, &t).unwrap();
+    let cut = 2.5;
+    let units = Units::Cut(cut, [1.0, 0.0, 0.0, 1.0, 20.0, 10.0]);
+    let made = |s: f32| {
+        let xf = Xf::new([s, 0.0, 0.0, s, -7.0 * s, 3.0]);
+        let (unit, _) = units.unit(&xf, &t, bounds).unwrap();
+        (unit, program(&path, &t, &fill, unit).unwrap().stops)
+    };
+    let want = made(cut);
+    for s in [cut * 0.75, cut * 0.9, cut * 1.3, cut * 1.99] {
+        assert!(keeps_cut(s, cut), "{s}");
+        let got = made(s);
+        assert!(got.0.to_bits() == want.0.to_bits() && got.1 == want.1, "zoomed to {s}");
+    }
+    assert!(!keeps_cut(cut * 0.7, cut) && !keeps_cut(cut * 2.1, cut));
+    // Zooming in, it's cut finer than it's drawn, and patched as far as 2.6 times in; zooming out, the other way.
+    let s = 3.0;
+    let (inward, outward) = (cut_toward(s, 1.2), cut_toward(s, 0.8));
+    assert!(inward > s && keeps_cut(s, inward) && keeps_cut(s * 2.6, inward) && !keeps_cut(s * 0.9, inward));
+    assert!(outward < s && keeps_cut(s, outward) && keeps_cut(s / 2.6, outward) && !keeps_cut(s * 1.1, outward));
+    assert_eq!(cut_toward(s, 1.0), s);
+    // Only a transform that scales evenly is cut.
+    assert_eq!(even_scale(&[0.0, 2.0, -2.0, 0.0, 5.0, 5.0]), Some(2.0));
+    assert_eq!(even_scale(&[2.0, 0.0, 0.0, 1.0, 0.0, 0.0]), None);
 }
 
 #[test]
@@ -227,7 +283,7 @@ fn thin_strokes_cover_their_width() {
         ..Stroke::default()
     });
     let (path, _) = parse_path_data("M2 8.5 H30");
-    let got = covered(&path, &s, &vector::IDENTITY, 32, 16);
+    let got = covered(&path, &s, &vector::IDENTITY, 32, 16, 1.0);
     for x in 4..28 {
         let c = got[8 * 32 + x];
         assert!((c - 0.25).abs() < 0.02, "pixel {x}: {c}");
