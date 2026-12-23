@@ -3,6 +3,7 @@
 
 use ruin::render::{RenderCore, RenderFallback, RenderPath};
 use ruin::{Damage, ListChange, ScaledList};
+use std::time::{Duration, Instant};
 
 use crate::samples3d_tests::Page;
 
@@ -10,6 +11,8 @@ use crate::samples3d_tests::Page;
 struct Drawn {
     core: RenderCore,
     list: ScaledList,
+    /// How long the last frame took the list and the core.
+    spent: Duration,
 }
 
 impl Drawn {
@@ -17,12 +20,14 @@ impl Drawn {
         Drawn {
             core: RenderCore::new(8192),
             list: ScaledList::new(),
+            spent: Duration::ZERO,
         }
     }
 
     /// Draws the page's frame after `damage`: what the core did, and why and at which element it built whole.
     fn draw(&mut self, page: &mut Page, damage: Damage) -> (RenderPath, Option<RenderFallback>, String) {
         let frame = page.doc.current().unwrap().display_list.clone();
+        let start = Instant::now();
         match self.list.update(&frame, &damage, 1.0) {
             ListChange::Time(t) => self.core.set_time(t),
             ListChange::Patch(list, ranges) => {
@@ -33,6 +38,7 @@ impl Drawn {
             }
             ListChange::Full(list) => self.core.prepare(list, page.doc.engine_mut()),
         }
+        self.spent = start.elapsed();
         page.doc.give_back_damage(damage);
         let update = self.core.last_update();
         let element = update
@@ -44,6 +50,73 @@ impl Drawn {
     }
 }
 
+/// A frame drawn: what the core did, why and at which element it built whole, and how long the list and the core
+/// took.
+type Frame = (RenderPath, Option<RenderFallback>, String, Duration);
+
+/// The frames of zone 4 opened, the continent again, and zone 1, after the page's first 31.
+fn zone_frames(page: &mut Page, drawn: &mut Drawn) -> Vec<Frame> {
+    for _ in 0..31 {
+        let damage = page.step_damage(|_| ());
+        drawn.draw(page, damage);
+    }
+    let mut frames = Vec::new();
+    for at in ["pin-4", "back", "pin-1"] {
+        let at = page.middle(at);
+        for down in [true, false] {
+            let damage = page.input_damage(at.0, at.1, Some(down));
+            let (path, why, element) = drawn.draw(page, damage);
+            frames.push((path, why, element, drawn.spent));
+        }
+        for _ in 0..90 {
+            let damage = page.step_damage(|_| ());
+            let (path, why, element) = drawn.draw(page, damage);
+            frames.push((path, why, element, drawn.spent));
+        }
+    }
+    frames
+}
+
+/// Times the renderer over the zones' frames, for comparing builds (release, a quiet machine): each round, a page
+/// opened afresh, prints how many frames built whole and why, and the worst frame's, the 99th percentile's and all
+/// the frames' milliseconds. `RUIN_MAP_ROUNDS` rounds (5 by default).
+#[test]
+#[ignore = "a timing run: cargo test --release --bin ruin map_zoom_timing -- --ignored --nocapture"]
+fn map_zoom_timing() {
+    let rounds = std::env::var("RUIN_MAP_ROUNDS")
+        .ok()
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(5);
+    for round in 0..rounds {
+        let mut page = Page::open("map.html");
+        let mut drawn = Drawn::new();
+        let frames = zone_frames(&mut page, &mut drawn);
+        let built: Vec<_> = frames.iter().filter(|f| f.0 == RenderPath::Rebuilt).collect();
+        let zoomed = built
+            .iter()
+            .filter(|f| f.1 == Some(RenderFallback::TransformZoomed))
+            .count();
+        let stops = built.iter().filter(|f| f.1 == Some(RenderFallback::StopsGrown)).count();
+        let ms = |d: Duration| d.as_secs_f64() * 1e3;
+        let mut times: Vec<f64> = frames.iter().map(|f| ms(f.3)).collect();
+        let total: f64 = times.iter().sum();
+        times.sort_by(f64::total_cmp);
+        let p99 = times[(times.len() * 99).div_ceil(100) - 1];
+        let worst = times[times.len() - 1];
+        let built_ms: f64 = built.iter().map(|f| ms(f.3)).sum();
+        println!(
+            "map-zoom round {round} frames {} built {} zoomed {zoomed} stops {stops} other {} worst_ms {worst:.3} \
+             p99_ms {p99:.3} total_ms {total:.3} built_ms {built_ms:.3}",
+            frames.len(),
+            built.len(),
+            built.len() - zoomed - stops,
+        );
+        for (i, f) in frames.iter().enumerate().filter(|(_, f)| f.0 == RenderPath::Rebuilt) {
+            println!("  frame {i}: {:?} {} {:.3} ms", f.1, f.2, ms(f.3));
+        }
+    }
+}
+
 /// A zone opened, and the continent again: the map and its markers ease there over a second, the markers fading
 /// in and out as they do, and the renderer builds whole only for the zoom (when it doubles, or halves), never for
 /// a marker it moves.
@@ -51,35 +124,7 @@ impl Drawn {
 fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
     let mut page = Page::open("map.html");
     let mut drawn = Drawn::new();
-    let damage = page.step_damage(|_| ());
-    drawn.draw(&mut page, damage);
-    for _ in 0..30 {
-        let damage = page.step_damage(|_| ());
-        drawn.draw(&mut page, damage);
-    }
-    let mut frames = Vec::new();
-    for zone in [Some(4), None, Some(1)] {
-        match zone {
-            Some(k) => {
-                let at = page.middle(&format!("pin-{k}"));
-                for down in [true, false] {
-                    let damage = page.input_damage(at.0, at.1, Some(down));
-                    frames.push(drawn.draw(&mut page, damage));
-                }
-            }
-            None => {
-                let at = page.middle("back");
-                for down in [true, false] {
-                    let damage = page.input_damage(at.0, at.1, Some(down));
-                    frames.push(drawn.draw(&mut page, damage));
-                }
-            }
-        }
-        for _ in 0..90 {
-            let damage = page.step_damage(|_| ());
-            frames.push(drawn.draw(&mut page, damage));
-        }
-    }
+    let frames = zone_frames(&mut page, &mut drawn);
     let built: Vec<String> = frames
         .iter()
         .enumerate()
