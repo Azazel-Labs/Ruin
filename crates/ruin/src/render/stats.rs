@@ -2,6 +2,7 @@
 //! each kind of instance shades, its quad as the vertex stage places it, inside its pass.
 
 use super::*;
+use crate::paint::edges::TileGrid;
 
 /// The names of the instance kinds [`FrameStats::kinds`] counts, by index.
 pub const KIND_NAMES: [&str; 15] = [
@@ -243,6 +244,8 @@ impl RenderCore {
         let (_, (w, h)) = self.pass_frame(0);
         s.pixels = u64::from(w) * u64::from(h);
         let mut targets = vec![false; self.targets.len() + 1];
+        // Each path program's tiles, read once however many pieces draw it.
+        let mut grids: FastMap<u32, Option<TileGrid>> = FastMap::default();
         self.each_pass(|i, late| {
             let pass = &self.passes[i];
             let rect = self.pass_rect(i);
@@ -321,7 +324,11 @@ impl RenderCore {
                     match kind as u32 {
                         LINEAR | RADIAL | CONIC => s.stop_reads += n * u64::from(cold.flags),
                         BLUR => s.blur_taps += n * blur_taps(&cold),
-                        PATH if n > 0 => s.path_edges += self.path_edges_of(hot, &cold, n),
+                        PATH if n > 0 => {
+                            let at = cold.aux0[0] as u32;
+                            let grid = grids.entry(at).or_insert_with(|| self.path_tiles(at));
+                            s.path_edges += grid.as_ref().map_or(0, |g| path_edges_in(g, hot, n));
+                        }
                         _ => {}
                     }
                 }
@@ -350,48 +357,20 @@ impl RenderCore {
         s
     }
 
-    /// The edges path instance `k`'s `n` fragments read: its tiles' entries, averaged over its rectangle by
-    /// area (in its own coordinates, so through any transform that keeps rectangles).
-    fn path_edges_of(&self, hot: &Hot, cold: &Cold, n: u64) -> u64 {
-        let [x, y, w, h] = hot.rect;
-        let r = [x, y, x + w, y + h];
-        let Some(head) = self.cpu_stops.get(cold.aux0[0] as usize..) else {
-            return 0;
-        };
+    /// The tiles of the path program at stop `at`: `None` for one whose tiles aren't rectangles in its command's
+    /// coordinates.
+    fn path_tiles(&self, at: u32) -> Option<TileGrid> {
+        let head = self.cpu_stops.get(at as usize..)?;
         // Its program alone, as long as its header says: the stops after it are other programs'.
         let len = head.first().map_or(0, |s| f32::from_bits(s.color) as usize);
-        let prog = crate::paint::edges::PathProgram {
+        crate::paint::edges::PathProgram {
             stops: head[..len.min(head.len())]
                 .iter()
                 .map(|s| [s.offset, f32::from_bits(s.color)])
                 .collect(),
             bounds: [0.0; 4],
-        };
-        let Some(g) = prog.tiles() else {
-            return 0;
-        };
-        // The tiles it overlaps: the grid's lines run left to right and top to bottom.
-        let span = |lines: &[f32], lo: f32, hi: f32| {
-            let from = lines.partition_point(|&l| l <= lo).saturating_sub(1);
-            let to = lines.partition_point(|&l| l < hi).min(lines.len() - 1);
-            from..to.max(from)
-        };
-        let (mut sum, mut all) = (0.0, 0.0);
-        for row in span(&g.ys, r[1], r[3]) {
-            for col in span(&g.xs, r[0], r[2]) {
-                let t = [g.xs[col], g.ys[row], g.xs[col + 1], g.ys[row + 1]];
-                if let Some(o) = overlap(t, r) {
-                    let a = f64::from(o[2] - o[0]) * f64::from(o[3] - o[1]);
-                    sum += a * f64::from(g.entries[row * g.cols + col]);
-                    all += a;
-                }
-            }
         }
-        if all > 0.0 {
-            (sum / all * n as f64).round() as u64
-        } else {
-            0
-        }
+        .tiles()
     }
 
     /// How many fragments each pixel of the frame shades (see [`Overdraw`]): nothing before a prepare.
@@ -966,6 +945,35 @@ impl RenderCore {
     /// paint.wgsl `clip_holds`: whether clip `c` passes every pixel of `b` whole.
     fn clip_holds(&self, c: &ClipRecord, b: [f32; 4]) -> bool {
         clip_holds(c, &self.cpu_xforms, &self.cpu_stops, b)
+    }
+}
+
+/// The edges path instance `hot`'s `n` fragments read from its program's tiles `g`: their entries, averaged
+/// over its rectangle by area (in its own coordinates, so through any transform that keeps rectangles).
+fn path_edges_in(g: &TileGrid, hot: &Hot, n: u64) -> u64 {
+    let [x, y, w, h] = hot.rect;
+    let r = [x, y, x + w, y + h];
+    // The tiles it overlaps: the grid's lines run left to right and top to bottom.
+    let span = |lines: &[f32], lo: f32, hi: f32| {
+        let from = lines.partition_point(|&l| l <= lo).saturating_sub(1);
+        let to = lines.partition_point(|&l| l < hi).min(lines.len() - 1);
+        from..to.max(from)
+    };
+    let (mut sum, mut all) = (0.0, 0.0);
+    for row in span(&g.ys, r[1], r[3]) {
+        for col in span(&g.xs, r[0], r[2]) {
+            let t = [g.xs[col], g.ys[row], g.xs[col + 1], g.ys[row + 1]];
+            if let Some(o) = overlap(t, r) {
+                let a = f64::from(o[2] - o[0]) * f64::from(o[3] - o[1]);
+                sum += a * f64::from(g.entries[row * g.cols + col]);
+                all += a;
+            }
+        }
+    }
+    if all > 0.0 {
+        (sum / all * n as f64).round() as u64
+    } else {
+        0
     }
 }
 
