@@ -1346,14 +1346,13 @@ impl RenderCore {
     }
 
     /// Picks the scale the build after cuts the programs inside transform `k` for, which a patch zoomed past what
-    /// they were made for, as it's zooming ([`crate::paint::edges::cut_toward`]): built zoomed, it then patches
-    /// as far as their programs hold that way. (A transform that doesn't scale evenly has none.)
+    /// they were made for ([`crate::paint::edges::cut_for`]): built zoomed, it then patches as far as their
+    /// programs hold either way. (A transform that doesn't scale evenly has none.)
     fn recut(&mut self, k: usize) {
-        let info = &self.xf_info[k];
-        let (Some(scale), true) = (crate::paint::edges::even_scale(&info.xf.fwd), info.built[0] > 0.0) else {
+        let Some(scale) = crate::paint::edges::even_scale(&self.xf_info[k].xf.fwd) else {
             return;
         };
-        let cut = crate::paint::edges::cut_toward(scale, scale / info.built[0]);
+        let cut = crate::paint::edges::cut_for(scale);
         if self.xf_cut.len() <= k {
             self.xf_cut.resize(k + 1, 0.0);
         }

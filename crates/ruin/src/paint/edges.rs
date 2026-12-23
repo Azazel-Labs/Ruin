@@ -468,23 +468,12 @@ impl Units {
     }
 }
 
-/// How far inside [`PROGRAM_SCALES`] a zoomed transform is cut ([`cut_toward`]), so a frame that zooms back a
-/// little still patches.
-const CUT_ROOM: f32 = 1.01;
-
-/// The scale to cut a zoomed transform's programs for ([`Units::Cut`]) at `scale`, `zoom` times what it was built
-/// at: as far into [`PROGRAM_SCALES`] as the zoom is going, so it goes on the furthest before it's cut again
-/// (zooming in, programs a third finer than it's drawn; zooming out, half as fine); not zooming, as it's drawn.
-pub(crate) fn cut_toward(scale: f32, zoom: f32) -> f32 {
+/// The scale to cut a zoomed transform's programs for ([`Units::Cut`]) when it's drawn at `scale`: one that leaves
+/// it in the middle of [`PROGRAM_SCALES`], so a zoom patches 1.6 times in or out from there before it's cut again
+/// whichever way it goes on (an ease that overshoots, a flight out and in again).
+pub(crate) fn cut_for(scale: f32) -> f32 {
     let [lo, hi] = PROGRAM_SCALES;
-    let k = if zoom > 1.0 {
-        lo * CUT_ROOM
-    } else if zoom < 1.0 {
-        hi / CUT_ROOM
-    } else {
-        1.0
-    };
-    scale / k
+    scale / (lo * hi).sqrt()
 }
 
 /// Whether a transform cut for `cut` ([`Units::Cut`]) keeps its programs drawn at `scale`: within

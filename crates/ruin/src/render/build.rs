@@ -810,10 +810,10 @@ impl Build {
 
     /// Gives `info`, the `k`th transform, opened by `local`, its [`XfInfo::cut`] when it's zoomed and scales
     /// evenly: the scale it was cut for before (or that a patch picked for it, `RenderCore::xf_cut`) while its
-    /// programs still hold at the scale it's at, or that scale; or, for one inside a cut transform, its way from
-    /// that one.
+    /// programs still hold at the scale it's at, or one for that scale (`edges::cut_for`); or, for one inside a
+    /// cut transform, its way from that one.
     pub(crate) fn cut_transform(&self, info: &mut XfInfo, k: usize, local: &vector::Transform) {
-        use crate::paint::edges::{even_scale, keeps_cut};
+        use crate::paint::edges::{cut_for, even_scale, keeps_cut};
         if info.xf.persp.is_some() {
             return;
         }
@@ -821,7 +821,11 @@ impl Build {
             && let Some(scale) = even_scale(&info.xf.fwd)
         {
             let cut = self.prev.cut(self.index, k);
-            info.cut = if cut > 0.0 && keeps_cut(scale, cut) { cut } else { scale };
+            info.cut = if cut > 0.0 && keeps_cut(scale, cut) {
+                cut
+            } else {
+                cut_for(scale)
+            };
             info.cut_at = k as u32;
             return;
         }

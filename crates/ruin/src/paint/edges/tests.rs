@@ -201,12 +201,11 @@ fn a_cut_makes_the_same_program_at_every_zoom_it_holds_for() {
         assert!(got.0.to_bits() == want.0.to_bits() && got.1 == want.1, "zoomed to {s}");
     }
     assert!(!keeps_cut(cut * 0.7, cut) && !keeps_cut(cut * 2.1, cut));
-    // Zooming in, it's cut finer than it's drawn, and patched as far as 2.6 times in; zooming out, the other way.
+    // Cut where it's drawn, it's patched as far as 1.6 times in or out.
     let s = 3.0;
-    let (inward, outward) = (cut_toward(s, 1.2), cut_toward(s, 0.8));
-    assert!(inward > s && keeps_cut(s, inward) && keeps_cut(s * 2.6, inward) && !keeps_cut(s * 0.9, inward));
-    assert!(outward < s && keeps_cut(s, outward) && keeps_cut(s / 2.6, outward) && !keeps_cut(s * 1.1, outward));
-    assert_eq!(cut_toward(s, 1.0), s);
+    let cut = cut_for(s);
+    assert!([1.0 / 1.6, 1.0, 1.6].iter().all(|z| keeps_cut(s * z, cut)), "{cut}");
+    assert!(!keeps_cut(s / 1.7, cut) && !keeps_cut(s * 1.7, cut), "{cut}");
     // Only a transform that scales evenly is cut.
     assert_eq!(even_scale(&[0.0, 2.0, -2.0, 0.0, 5.0, 5.0]), Some(2.0));
     assert_eq!(even_scale(&[2.0, 0.0, 0.0, 1.0, 0.0, 0.0]), None);

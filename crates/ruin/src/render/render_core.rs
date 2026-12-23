@@ -73,7 +73,7 @@ pub struct RenderCore {
     /// changed by the patch after too goes in [`RenderCore::xf_moved`].
     pub(crate) xf_seen: Vec<u8>,
     /// By transform, the scale its paths' programs were cut for ([`XfInfo::cut`]), or are to be the next build: a
-    /// patch that zoomed one past its cut picks the next as the zoom goes (`edges::cut_toward`).
+    /// patch that zoomed one past its cut picks the next where the zoom got to (`edges::cut_for`).
     pub(crate) xf_cut: Vec<f32>,
     /// The first command whose paths the last full build covered from their edges at any scale (see
     /// [`Build::path_texels`]): its patches and splices draw them so too.
