@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.211.0
+
+**A game can show a perf overlay in its own view, shipped or not.** It graphs the last 120 frames against the frame
+budget, with rebuilt frames, hitches and slow frames marked, and shows frames a second, the mean and worst frame
+time, the three costliest elements and when and why the page was last built again. Freeze it on a hitch, step
+back frame by frame or rebuild by rebuild, and Save writes a `.ruincap` the inspector opens. Hidden, it costs
+nothing measurable; shown, about 0.15 ms of CPU a frame on the sample map and one small render pass.
+
+- `Options::perf_overlay`, `Options::perf_overlay_key` and `AppFrame::perf_overlay()` show it in `ruin::window`
+  apps, and `ruin view --perf-overlay` (Ctrl+Shift+P) in the viewer. Its controls take only the pointer over the
+  panel.
+- C and C# can show it, give it a hotkey and a frame budget and save it, with the new
+  `ruin_document_*perf_overlay*` functions; `ruin_core_update` tells it which frames were built again.
+- The web playground's Perf button shows it over the drawing, on WebGPU and the CPU fallback. Save isn't
+  available there yet.
+- docs/perf-overlay.md covers what it shows, turning it on from Rust and C, and what it costs.
+
 ## 0.210.0
 
 **The inspector records frames, so a hitch can be stepped back to and examined.** Press Record in its Cost section

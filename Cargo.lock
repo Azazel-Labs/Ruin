@@ -2299,7 +2299,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.210.0"
+version = "0.211.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -2325,7 +2325,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi"
-version = "0.210.0"
+version = "0.211.0"
 dependencies = [
  "ruin",
  "ruin-capi-gen",
@@ -2333,7 +2333,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi-gen"
-version = "0.210.0"
+version = "0.211.0"
 dependencies = [
  "naga",
  "proc-macro2",
@@ -2343,7 +2343,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-conform"
-version = "0.210.0"
+version = "0.211.0"
 dependencies = [
  "png",
  "ruin",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-macros"
-version = "0.210.0"
+version = "0.211.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2360,7 +2360,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-web"
-version = "0.210.0"
+version = "0.211.0"
 dependencies = [
  "ruin",
  "wasm-bindgen",
@@ -3817,7 +3817,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.210.0"
+version = "0.211.0"
 
 [[package]]
 name = "yoke"
