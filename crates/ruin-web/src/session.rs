@@ -134,6 +134,10 @@ impl Session {
             }
             return Some(error_json("no page loaded"));
         };
+        if let &Message::PerfOverlay(on) = m {
+            self.inspector.set_perf(on);
+            return None;
+        }
         if let &Message::Inspector(on) = m {
             self.inspector.set_open(&mut page.doc, on);
             return None;

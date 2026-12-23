@@ -192,6 +192,7 @@ textarea {
   <button id="hide-code" aria-pressed="false" title="Hide the editor, so the drawing takes the whole width (a link to this page with ?hide-code opens it so)">Hide code</button>
   <button id="fullscreen" hidden title="Show only the drawing, on the whole screen (Esc leaves)">Full screen</button>
   <button id="inspect" hidden aria-pressed="false">Inspector</button>
+  <button id="perf" hidden aria-pressed="false" title="Show Ruin's perf overlay over the drawing, as a game shows it in its own window: the last frames' times with the rebuilt ones marked, the costliest elements, and why the page was last built again. Freeze it to step back through the frames, and save them for the inspector">Perf</button>
   <label id="cpu-label" title="Draw with the CPU reference renderer instead of the GPU"><input id="cpu" type="checkbox"> CPU</label>
   <label id="system-label" title="Find font families among the fonts installed on this machine, as the browser does, instead of drawing with the built-in Inter"><input id="system" type="checkbox"> System fonts</label>
   <label title="Show the same markup as this browser draws it, beside Ruin's drawing"><input id="compare" type="checkbox"> Compare with browser</label>
@@ -848,7 +849,8 @@ const draw = drawOnServer;
 const inspectButton = $("inspect");
 const inspectorLayer = document.createElement("div");
 inspectorLayer.id = "inspector-layer";
-let inspectorOpen = false;
+let inspectorOpen = false, perfShown = false;
+const perfButton = $("perf");
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || "");
 const INSPECTOR_KEY = isMac ? "Ctrl+Shift+W" : "Alt+Shift+W";
 const isInspectorKey = (e) => e.code === "KeyW" && e.shiftKey && !e.metaKey && e.ctrlKey !== e.altKey;
@@ -857,6 +859,8 @@ if (BACKEND === "wasm") {
   inspectButton.title = `Open Ruin's inspector over the drawing (${INSPECTOR_KEY}): the page's outline, each element's ` +
     "box, attributes and computed style, and its problems. Pick, then point at the page.";
   inspectButton.addEventListener("click", () => send(enc("inspector", !inspectorOpen)));
+  perfButton.hidden = false;
+  perfButton.addEventListener("click", () => send(enc("perf", !perfShown)));
   // The key off the canvas too (in the editor, say): on the canvas, Ruin takes it with the rest of the keys.
   addEventListener("keydown", (e) => {
     if (!ready || !isInspectorKey(e) || e.repeat || ours(e.target)) return;
@@ -873,13 +877,18 @@ function sendScroll() {
   send(enc("scroll", view.scrollLeft, view.scrollTop));
 }
 
-// Shows the inspector's canvas while it's open, at the pane's size, and what the panel asked to open: a browser
-// opens no editor, so a site in the sample's markup or one of its Rust tabs is shown there.
+// Shows the overlay canvas while the inspector is open or the perf overlay shown, at the pane's size, and what the
+// panel asked to open: a browser opens no editor, so a site in the sample's markup or one of its Rust tabs is shown
+// there.
 function drewInspector(frames, r) {
   const shown = r.inspector;
-  if (!!shown !== inspectorOpen) {
-    inspectorOpen = !!shown;
+  if (!!shown?.open !== inspectorOpen) {
+    inspectorOpen = !!shown?.open;
     inspectButton.setAttribute("aria-pressed", String(inspectorOpen));
+  }
+  if (!!shown?.perf !== perfShown) {
+    perfShown = !!shown?.perf;
+    perfButton.setAttribute("aria-pressed", String(perfShown));
   }
   const canvas = r.renderer === "webgpu" ? overlayGpu : overlayCpu;
   if (!shown) {

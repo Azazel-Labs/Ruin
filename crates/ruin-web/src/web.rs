@@ -158,39 +158,44 @@ impl Playground {
                 (canvas, "wasm")
             }
         };
-        // The inspector, after the page's update, over the pane: in the overlay canvas with WebGPU, else in
-        // `overlay_pixels`.
+        // The perf overlay and the inspector, after the page's update, over the pane: in the overlay canvas with
+        // WebGPU, else in `overlay_pixels`.
         let mut overlay_error = None;
         let drawn = self.gpu.as_ref().ok().and_then(|gpu| gpu.screen.drawn());
-        let overlay = match inspector.update(&mut page.doc, page_changed, pane, drawn) {
-            None => {
-                if let Ok(gpu) = &mut self.gpu {
-                    gpu.overlay_screen = None;
-                }
-                None
+        let perf = inspector.update_perf(&mut page.doc, pane, drawn);
+        let drawn = self.gpu.as_ref().ok().and_then(|gpu| gpu.screen.drawn());
+        let panel = inspector.update(&mut page.doc, page_changed, pane, drawn);
+        let overlay = if perf.is_none() && panel.is_none() {
+            if let Ok(gpu) = &mut self.gpu {
+                gpu.overlay_screens = [None, None];
             }
-            Some(damage) => {
-                let open = inspector.open_mut().expect("an update came from the open inspector");
-                match &mut self.gpu {
-                    Ok(gpu) => {
-                        let canvas = Canvas::new(width, (width, height), height, scale, gpu.max_side);
-                        // An inspector that can't draw says why, and the page goes on drawing.
+            None
+        } else {
+            match &mut self.gpu {
+                Ok(gpu) => {
+                    let canvas = Canvas::new(width, (width, height), height, scale, gpu.max_side);
+                    let (perf_doc, open) = inspector.overlays_mut();
+                    let perf = perf
+                        .zip(perf_doc)
+                        .map(|((damage, fresh), doc)| Layer { doc, fresh, damage });
+                    let panel = panel.zip(open).map(|(damage, open)| {
                         let fresh = std::mem::take(&mut open.fresh);
-                        if let Err(e) = gpu.draw_overlay(&mut open.doc, fresh, damage, &canvas) {
-                            overlay_error = Some(e);
+                        Layer {
+                            doc: &mut open.doc,
+                            fresh,
+                            damage,
                         }
-                        Some((canvas, true))
+                    });
+                    // An overlay that can't draw says why, and the page goes on drawing.
+                    if let Err(e) = gpu.draw_overlays([perf, panel], &canvas) {
+                        overlay_error = Some(e);
                     }
-                    Err(_) => {
-                        let canvas = Canvas::new(width, (width, height), height, scale, CPU_MAX_SIDE);
-                        let behind = open.fresh || open.cpu_behind(&damage, canvas.scale);
-                        open.fresh = false;
-                        if behind && let Some(image) = open.draw_on_cpu(&canvas, &damage) {
-                            self.overlay_pixels.clone_from(&image.pixels);
-                        }
-                        open.doc.give_back_damage(damage);
-                        Some((canvas, behind))
-                    }
+                    Some((canvas, true))
+                }
+                Err(_) => {
+                    let canvas = Canvas::new(width, (width, height), height, scale, CPU_MAX_SIDE);
+                    let changed = draw_overlays_on_cpu(inspector, perf, panel, &canvas, &mut self.overlay_pixels);
+                    Some((canvas, changed))
                 }
             }
         };
@@ -311,8 +316,9 @@ struct Gpu {
     screen: Screen,
     /// The inspector's canvas, or why there's none.
     overlay: Result<Surface, String>,
-    /// What draws the inspector while it's open: the page's pipelines, see-through around the panel.
-    overlay_screen: Option<Screen>,
+    /// What draws the perf overlay and the inspector into it while they're shown: the page's pipelines,
+    /// see-through around them.
+    overlay_screens: [Option<Screen>; 2],
     /// The largest canvas side the device draws.
     max_side: u32,
     /// The browser took the device away (see [`Playground::gpu_lost`]).
@@ -438,7 +444,7 @@ impl Gpu {
             view_format,
             screen,
             overlay,
-            overlay_screen: None,
+            overlay_screens: [None, None],
             max_side,
             lost,
             timestamps,
@@ -505,35 +511,43 @@ impl Gpu {
         Ok(())
     }
 
-    /// Uploads what `damage` says changed of the inspector's document `doc` (all of it when `fresh`: it was just
-    /// opened) and draws it into the overlay canvas, sized to `canvas`.
-    fn draw_overlay(
-        &mut self,
-        doc: &mut ruin::Document,
-        fresh: bool,
-        damage: ruin::Damage,
-        canvas: &Canvas,
-    ) -> Result<(), String> {
+    /// Uploads what changed of each overlay's document shown (the perf overlay's, then the inspector's, over it)
+    /// and draws them into the overlay canvas, sized to `canvas`.
+    fn draw_overlays(&mut self, layers: [Option<Layer<'_>>; 2], canvas: &Canvas) -> Result<(), String> {
         let overlay = match &mut self.overlay {
             Ok(overlay) => overlay,
             Err(e) => {
-                doc.give_back_damage(damage);
+                for layer in layers.into_iter().flatten() {
+                    layer.doc.give_back_damage(layer.damage);
+                }
                 return Err(e.clone());
             }
         };
-        if fresh || self.overlay_screen.is_none() {
-            self.overlay_screen = Some(self.screen.overlay());
-        }
-        let screen = self.overlay_screen.as_mut().expect("just made");
-        let damage = if fresh {
-            doc.give_back_damage(damage);
-            ruin::Damage::Full
-        } else {
-            damage
-        };
-        screen.upload_document(&self.device, &self.queue, doc, damage, canvas.scale);
         let size = (canvas.width, canvas.height);
-        screen.renderer.set_view(size, (0.0, 0.0));
+        let mut cleared = false;
+        for (layer, slot) in layers.into_iter().zip(&mut self.overlay_screens) {
+            let Some(Layer { doc, fresh, damage }) = layer else {
+                *slot = None;
+                continue;
+            };
+            if fresh || slot.is_none() {
+                *slot = Some(self.screen.overlay());
+            }
+            let screen = slot.as_mut().expect("just made");
+            let damage = if fresh {
+                doc.give_back_damage(damage);
+                ruin::Damage::Full
+            } else {
+                damage
+            };
+            screen.upload_document(&self.device, &self.queue, doc, damage, canvas.scale);
+            screen.renderer.set_view(size, (0.0, 0.0));
+            // The first drawn clears the canvas to see-through; the next draws over it.
+            screen
+                .renderer
+                .set_backdrop((!cleared).then_some(wgpu::Color::TRANSPARENT));
+            cleared = true;
+        }
         let Some(texture) = overlay.texture(&self.device, size)? else {
             return Ok(());
         };
@@ -544,9 +558,88 @@ impl Gpu {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        screen.renderer.render(&mut encoder, &target);
+        for screen in self.overlay_screens.iter_mut().flatten() {
+            screen.renderer.render(&mut encoder, &target);
+        }
         self.queue.submit([encoder.finish()]);
         self.queue.present(texture);
         Ok(())
+    }
+}
+
+/// An overlay's document to draw over the page: what its update changed, and whether it's new, to draw afresh.
+struct Layer<'a> {
+    doc: &'a mut ruin::Document,
+    fresh: bool,
+    damage: ruin::Damage,
+}
+
+/// Draws the perf overlay's document (when `perf` has its update) and the inspector's over it (`panel`) on the
+/// CPU into `pixels`, straight-alpha RGBA. Returns whether the pixels changed.
+fn draw_overlays_on_cpu(
+    inspector: &mut crate::inspector::Inspector,
+    perf: Option<(ruin::Damage, bool)>,
+    panel: Option<ruin::Damage>,
+    canvas: &Canvas,
+    pixels: &mut Vec<u8>,
+) -> bool {
+    let mut behind = false;
+    if let Some((damage, fresh)) = &perf
+        && let Some((doc, cpu)) = inspector.perf_on_cpu()
+    {
+        if *fresh {
+            cpu.forget();
+        }
+        behind |= cpu.behind(doc, damage, canvas.scale);
+    }
+    if let (Some(damage), Some(open)) = (&panel, inspector.open()) {
+        behind |= open.fresh || open.cpu_behind(damage, canvas.scale);
+    }
+    // Both are drawn again when either changed, for the one over the other.
+    if behind {
+        pixels.clear();
+        if let Some((damage, _)) = &perf
+            && let Some((doc, cpu)) = inspector.perf_on_cpu()
+            && let Some(image) = cpu.draw(doc, canvas, damage)
+        {
+            pixels.extend_from_slice(&image.pixels);
+        }
+        if let Some(damage) = &panel
+            && let Some(open) = inspector.open_mut()
+            && let Some(image) = open.draw_on_cpu(canvas, damage)
+        {
+            if pixels.len() == image.pixels.len() {
+                over(pixels, &image.pixels);
+            } else {
+                pixels.clone_from(&image.pixels);
+            }
+        }
+    }
+    if let Some(open) = inspector.open_mut() {
+        open.fresh = false;
+        if let Some(damage) = panel {
+            open.doc.give_back_damage(damage);
+        }
+    }
+    if let (Some((damage, _)), Some(doc)) = (perf, inspector.perf.document_mut()) {
+        doc.give_back_damage(damage);
+    }
+    behind
+}
+
+/// Straight-alpha RGBA `top` over `under`, in place.
+fn over(under: &mut [u8], top: &[u8]) {
+    for (u, t) in under.as_chunks_mut::<4>().0.iter_mut().zip(top.as_chunks::<4>().0) {
+        let (ta, ua) = (f32::from(t[3]) / 255.0, f32::from(u[3]) / 255.0);
+        let a = ta + ua * (1.0 - ta);
+        if a <= 0.0 {
+            *u = [0; 4];
+            continue;
+        }
+        for c in 0..3 {
+            let v = (f32::from(t[c]) * ta + f32::from(u[c]) * ua * (1.0 - ta)) / a;
+            u[c] = v.round() as u8;
+        }
+        u[3] = (a * 255.0).round() as u8;
     }
 }

@@ -226,7 +226,13 @@ fn the_overlay_says_how_big_it_is() {
     let json = crate::inspector_json(Some((&canvas, true)), None, &mut s.inspector);
     assert_eq!(
         json,
-        "{\"width\":1200,\"height\":600,\"changed\":true,\"opened\":null,\"error\":null}"
+        "{\"width\":1200,\"height\":600,\"open\":true,\"perf\":false,\"changed\":true,\"opened\":null,\"error\":null}"
     );
     assert_eq!(crate::inspector_json(None, None, &mut s.inspector), "null");
+    // The perf overlay alone draws over the page too.
+    s.message(&Message::Inspector(false), 0.0);
+    s.message(&Message::PerfOverlay(true), 0.0);
+    frame(&mut s, 0.0);
+    let json = crate::inspector_json(Some((&canvas, true)), None, &mut s.inspector);
+    assert!(json.contains("\"open\":false,\"perf\":true"), "{json}");
 }

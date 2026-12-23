@@ -129,6 +129,8 @@ fn every_message() -> Vec<Message> {
         Message::OnScreenKeyboard(true),
         Message::Inspector(true),
         Message::Inspector(false),
+        Message::PerfOverlay(true),
+        Message::PerfOverlay(false),
         Message::Scroll { x: 0.0, y: 412.5 },
         Message::Density {
             css_px_per_inch: 150.0,

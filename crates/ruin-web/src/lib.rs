@@ -603,8 +603,9 @@ pub fn render_json(doc: &Document, changed: bool) -> String {
     )
 }
 
-/// The inspector's overlay in a drawing, as JSON: `null` while it's closed, else its canvas's size in device pixels,
-/// whether it changed (`changed`, for the CPU's pixels to be copied), and the code site the panel asked to open
+/// The overlay canvas in a drawing, as JSON: `null` while neither the inspector nor the perf overlay is shown, else
+/// its size in device pixels, whether the inspector is open (`open`) and the perf overlay shown (`perf`), whether
+/// it changed (`changed`, for the CPU's pixels to be copied), and the code site the panel asked to open
 /// since the last drawing (`opened`: `{"file":…,"line":…,"column":…,"site":…}`, or `null`), which the page shows
 /// as it can: a browser opens no editor; and why it couldn't be drawn, if it couldn't (`error`, else `null`).
 pub fn inspector_json(
@@ -626,9 +627,11 @@ pub fn inspector_json(
     );
     match overlay {
         Some((c, changed)) => format!(
-            "{{\"width\":{},\"height\":{},\"changed\":{changed},\"opened\":{opened},\"error\":{}}}",
+            "{{\"width\":{},\"height\":{},\"open\":{},\"perf\":{},\"changed\":{changed},\"opened\":{opened},\"error\":{}}}",
             c.width,
             c.height,
+            inspector.is_open(),
+            inspector.perf.is_shown(),
             error.map_or_else(|| "null".to_string(), samples::json_string)
         ),
         None => "null".to_string(),

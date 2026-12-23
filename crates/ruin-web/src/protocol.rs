@@ -87,6 +87,8 @@ pub enum Message {
     Edit { seq: u32, edit: Edit },
     /// Opens the inspector over the page (`true`) or closes it, as its shortcut does (see [`crate::inspector`]).
     Inspector(bool),
+    /// Shows the perf overlay over the page (`true`) or hides it (see [`ruin::render::PerfOverlay`]).
+    PerfOverlay(bool),
     /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page.
     Scroll { x: f32, y: f32 },
 }
@@ -257,6 +259,7 @@ impl Message {
             Message::ActAs { user, player } => w.tag("act").num(user).num(player),
             Message::OnScreenKeyboard(on) => w.tag("osk").flag(*on),
             Message::Inspector(on) => w.tag("inspector").flag(*on),
+            Message::PerfOverlay(on) => w.tag("perf").flag(*on),
             Message::Scroll { x, y } => w.tag("scroll").num(x).num(y),
             Message::Density {
                 css_px_per_inch,
@@ -387,6 +390,7 @@ impl Message {
             },
             "osk" => Message::OnScreenKeyboard(r.flag()?),
             "inspector" => Message::Inspector(r.flag()?),
+            "perf" => Message::PerfOverlay(r.flag()?),
             "scroll" => Message::Scroll {
                 x: r.num()?,
                 y: r.num()?,
