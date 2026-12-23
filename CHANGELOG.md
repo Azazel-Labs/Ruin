@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.210.0
+
+**The inspector records frames, so a hitch can be stepped back to and examined.** Press Record in its Cost section
+and it keeps the last frames' reports (240 by default). A strip shows one bar per frame, as tall as its update time
+and red where the frame was built again. Click a bar or step one frame, or one rebuild, at a time, and the Cost
+section shows that frame's costs and why it was rebuilt; picking finds what that frame drew where it drew it, even
+after the page has moved on.
+
+- `FrameRecorder` keeps a ring of `FrameReport`s and steps through them. Nothing is counted while it's off.
+- `Recording` saves and loads a multi-frame `.ruincap`, and `CaptureFile` opens either kind. `ruin capture rec.ruincap`
+  prints each frame, marks those built again with `!` and lists their costliest elements. Dropping a `.ruincap` on a
+  desktop window with the inspector open shows it again.
+- The reflector gains `record_frames`, `set_recorded_frames`, `recorder`, `show_recorded`, `recorded_frame` and
+  `show_recording`. `Document::note_update_time` lets a host that times frames itself, such as ruin-web, give
+  recorded frames their update times.
+- Counting a frame's costs reads each path program's tiles once, so on a zoomed map it takes about 2 to 4 ms a frame,
+  and no longer stalls after a zoom.
+- A `ui!` element whose whole style is given by a value (`style = expr`) has it applied; it was dropped. The
+  inspector's Elements tree indents by depth again.
+- Breaking: `Reflector::costs_wanted` takes the page.
+
 ## 0.209.0
 
 **A map marker with a mask inside it moves by patching the frame instead of building it again.** A player's marker
