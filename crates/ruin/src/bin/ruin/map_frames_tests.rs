@@ -41,11 +41,17 @@ impl Drawn {
         self.spent = start.elapsed();
         page.doc.give_back_damage(damage);
         let update = self.core.last_update();
-        let element = update
+        let mut element = update
             .cmd
             .and_then(|cmd| page.doc.command_owner(cmd as usize))
             .map(|n| page.doc.selector(n))
             .unwrap_or_default();
+        // Prepared afresh: why the page painted whole.
+        if update.path == RenderPath::Prepare
+            && let Some(last) = page.doc.frame_history().last()
+        {
+            element = format!("page {:?} {:?}", last.path, last.fallback);
+        }
         (update.path, update.fallback, element)
     }
 }
@@ -78,8 +84,9 @@ fn zone_frames(page: &mut Page, drawn: &mut Drawn) -> Vec<Frame> {
 }
 
 /// Times the renderer over the zones' frames, for comparing builds (release, a quiet machine): each round, a page
-/// opened afresh, prints how many frames built whole and why, and the worst frame's, the 99th percentile's and all
-/// the frames' milliseconds. `RUIN_MAP_ROUNDS` rounds (5 by default).
+/// opened afresh, prints how many frames built whole and why (prepared afresh where the page painted whole: a
+/// marker's layer came or went), and the worst frame's, the 99th percentile's and all the frames' milliseconds.
+/// `RUIN_MAP_ROUNDS` rounds (5 by default).
 #[test]
 #[ignore = "a timing run: cargo test --release --bin ruin map_zoom_timing -- --ignored --nocapture"]
 fn map_zoom_timing() {
@@ -91,7 +98,9 @@ fn map_zoom_timing() {
         let mut page = Page::open("map.html");
         let mut drawn = Drawn::new();
         let frames = zone_frames(&mut page, &mut drawn);
-        let built: Vec<_> = frames.iter().filter(|f| f.0 == RenderPath::Rebuilt).collect();
+        let whole = |f: &&Frame| matches!(f.0, RenderPath::Rebuilt | RenderPath::Prepare);
+        let built: Vec<_> = frames.iter().filter(whole).collect();
+        let prepared = built.iter().filter(|f| f.0 == RenderPath::Prepare).count();
         let zoomed = built
             .iter()
             .filter(|f| f.1 == Some(RenderFallback::TransformZoomed))
@@ -105,21 +114,21 @@ fn map_zoom_timing() {
         let worst = times[times.len() - 1];
         let built_ms: f64 = built.iter().map(|f| ms(f.3)).sum();
         println!(
-            "map-zoom round {round} frames {} built {} zoomed {zoomed} stops {stops} other {} worst_ms {worst:.3} \
-             p99_ms {p99:.3} total_ms {total:.3} built_ms {built_ms:.3}",
+            "map-zoom round {round} frames {} built {} zoomed {zoomed} stops {stops} prepared {prepared} other {} \
+             worst_ms {worst:.3} p99_ms {p99:.3} total_ms {total:.3} built_ms {built_ms:.3}",
             frames.len(),
             built.len(),
-            built.len() - zoomed - stops,
+            built.len() - zoomed - stops - prepared,
         );
-        for (i, f) in frames.iter().enumerate().filter(|(_, f)| f.0 == RenderPath::Rebuilt) {
-            println!("  frame {i}: {:?} {} {:.3} ms", f.1, f.2, ms(f.3));
+        for (i, f) in frames.iter().enumerate().filter(|(_, f)| whole(f)) {
+            println!("  frame {i}: {:?} {:?} {} {:.3} ms", f.0, f.1, f.2, ms(f.3));
         }
     }
 }
 
 /// A zone opened, and the continent again: the map and its markers ease there over a second, the markers fading
-/// in and out as they do, and the renderer builds whole only for the zoom (when it doubles, or halves), never for
-/// a marker it moves.
+/// in and out as they do, and the renderer builds whole only for the zoom (when it passes what the paths' programs
+/// were cut for), never for a marker it moves.
 #[test]
 fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
     let mut page = Page::open("map.html");
@@ -137,18 +146,23 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         built.len(),
         built.join("\n")
     );
-    // Built whole for a zoom only (and now and then to compact the gradient stops patches append): a marker
-    // moved, with its mask, patches.
+    // Built whole for a zoom only (and now and then to compact the gradient stops patches append, or the instances
+    // markers faded out left): a marker moved, with its mask, patches.
+    let zoomed = frames
+        .iter()
+        .filter(|f| f.1 == Some(RenderFallback::TransformZoomed))
+        .count();
     let moved = frames
         .iter()
         .filter(|f| {
-            let zoom = matches!(f.1, Some(RenderFallback::TransformZoomed | RenderFallback::StopsGrown));
-            f.0 == RenderPath::Rebuilt && !zoom
+            use RenderFallback::{DeadInstances, StopsGrown, TransformZoomed};
+            f.0 == RenderPath::Rebuilt && !matches!(f.1, Some(TransformZoomed | StopsGrown | DeadInstances))
         })
         .count();
-    // 0.208.0 built 12 of them whole, 5 for the player's marker.
+    // 0.208.0 built 12 of them whole, 5 for the player's marker; 0.211.0 built 9, 8 for the zoom, its paths' programs
+    // made for a power of two's scales.
     assert!(
-        built.len() <= 9,
+        built.len() <= 6 && zoomed <= 4,
         "{} frames built whole:\n{}",
         built.len(),
         built.join("\n")
