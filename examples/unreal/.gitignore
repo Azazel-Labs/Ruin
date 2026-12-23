@@ -1,20 +1,7 @@
-# Unreal's build and run output.
+# Unreal's build and run output. The plugin's own is in Plugins/RuinUnreal/.gitignore.
 Binaries/
 Intermediate/
 Saved/
 DerivedDataCache/
 .vs/
 *.sln
-# Cargo's.
-Plugins/RuinUnreal/Rust/target
-# Written by the builds: the shader math RuinRender.Build.cs copies from crates/ruin-capi/shaders, and the glue
-# ferreal-build generates from the Rust. Its exporter (Source/RuinUnrealExporter) is committed, as Ferreal asks,
-# so that a fresh checkout builds the first time; only what building it leaves is not.
-Plugins/RuinUnreal/Shaders/Private/RuinPaintMath.ush
-Plugins/RuinUnreal/Source/RuinUnreal/Public/Ferreal/
-Plugins/RuinUnreal/Source/RuinUnreal/Private/Ferreal/
-Plugins/RuinUnreal/Source/RuinUnrealExporter/obj/
-Plugins/RuinUnreal/Binaries/
-Plugins/RuinUnreal/Intermediate/
-
-Plugins/RuinUnreal/Shaders/Private/RuinFxMath.ush

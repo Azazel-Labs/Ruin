@@ -4,9 +4,7 @@
 /dist
 /.claude/worktrees
 /.worktrees
-/examples/godot/target
 /examples/rhai/target
-/examples/godot/project/.godot
 /bench/thorvg/subprojects/*/
 /bench/thorvg/subprojects/.wraplock
 /conform/lottie/thorvg/subprojects/*/

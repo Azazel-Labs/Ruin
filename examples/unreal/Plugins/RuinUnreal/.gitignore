@@ -1,0 +1,14 @@
+# Unreal's build output.
+/Binaries/
+/Intermediate/
+# Cargo's. No trailing slash: target can be a symlink.
+/Rust/target
+# Written by the builds: the shader math RuinRender.Build.cs copies from crates/ruin-capi/shaders, and the glue
+# ferreal-build generates from the Rust. Its exporter (Source/RuinUnrealExporter) is committed, as Ferreal asks,
+# so that a fresh checkout builds the first time; only what building it leaves is not.
+/Shaders/Private/RuinPaintMath.ush
+/Shaders/Private/RuinFxMath.ush
+/Source/RuinUnreal/Public/Ferreal/
+/Source/RuinUnreal/Private/Ferreal/
+/Source/RuinUnrealExporter/bin/
+/Source/RuinUnrealExporter/obj/

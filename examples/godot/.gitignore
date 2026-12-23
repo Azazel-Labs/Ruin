@@ -1,0 +1,4 @@
+# Cargo's. No trailing slash: target can be a symlink.
+/target
+# What Godot makes when it opens the project.
+/project/.godot/
