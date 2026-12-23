@@ -285,6 +285,19 @@ impl Document {
         }
     }
 
+    /// Notes how long the last update took as the host measured it, for [`Document::frame_history`] to have it
+    /// where the document can't read a clock itself (in a web page its updates' times are otherwise zero). Its
+    /// stages' times stay as they were.
+    pub fn note_update_time(&mut self, total: std::time::Duration) {
+        if !self.history.on || self.history.ring.is_empty() {
+            return;
+        }
+        let last = (self.history.next + HISTORY_CAPACITY - 1) % HISTORY_CAPACITY;
+        if let Some(r) = self.history.ring.get_mut(last) {
+            r.timings.total = total;
+        }
+    }
+
     /// Why elements were restyled in the last update, in the order asked: up to [`CAUSE_CAPACITY`].
     pub fn restyle_causes(&self) -> &[(NodeId, RestyleCause)] {
         &self.history.last_causes

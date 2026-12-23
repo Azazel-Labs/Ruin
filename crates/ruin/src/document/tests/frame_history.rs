@@ -99,6 +99,14 @@ fn the_history_is_a_fixed_ring_and_can_be_turned_off() {
         instances: 3,
     });
     assert_eq!(last(&doc).render.map(|n| n.uploaded), Some(64));
+    // A host that times the update itself says so, for the last record alone.
+    let before = doc.frame_history().nth(HISTORY_CAPACITY - 2).unwrap().timings.total;
+    doc.note_update_time(std::time::Duration::from_millis(7));
+    assert_eq!(last(&doc).timings.total, std::time::Duration::from_millis(7));
+    assert_eq!(
+        doc.frame_history().nth(HISTORY_CAPACITY - 2).unwrap().timings.total,
+        before
+    );
     doc.set_frame_history(false);
     doc.update(viewport());
     assert_eq!(doc.frame_history().count(), HISTORY_CAPACITY);

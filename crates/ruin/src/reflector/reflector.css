@@ -88,9 +88,9 @@
 .rf-finding.on .rf-src { color:inherit; }
 /* The recorder's strip: a bar a frame, as tall as its update took, red when it was built again. */
 .rf-record { padding-bottom:6px; border-bottom:1px solid var(--ru-line); }
-.rf-strip { display:flex; align-items:flex-end; gap:1px; height:40px; padding:2px 0; overflow-x:auto; flex:none; }
+.rf-strip { display:flex; align-items:flex-end; height:40px; padding:2px 0 10px; overflow-x:auto; flex:none; }
 .rf-strip.none { display:none; }
-.rf-strip-bar { flex:1 0 2px; max-width:8px; min-width:2px; padding:0; border:none; border-radius:1px;
+.rf-strip-bar { flex:1 1 0; max-width:8px; min-width:1px; padding:0; border:none; border-radius:1px;
                 background:var(--ru-muted); }
 .rf-strip-bar:hover { background:var(--ru-strong); }
 .rf-strip-bar.rebuilt { background:var(--ru-danger); }

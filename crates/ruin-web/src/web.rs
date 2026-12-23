@@ -132,6 +132,10 @@ impl Playground {
         page.doc
             .set_media_resolution(ruin::MediaResolution::dppx(scale).ok_or("scale must be positive and finite")?);
         let damage = page.update(width, height, time);
+        // The page can't read a clock in here: the frame history (and the inspector's recorder) gets the update's
+        // time from this one.
+        page.doc
+            .note_update_time(std::time::Duration::from_secs_f64((now() - start).max(0.0) / 1e3));
         let mut changed = !matches!(damage, ruin::Damage::None);
         let page_changed = changed;
         let size = page.doc.current().map_or((width, height), |f| f.layout.size);
