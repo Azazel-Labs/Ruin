@@ -1,0 +1,49 @@
+[package]
+name = "bevy_ruin"
+description = "Ruin in Bevy: HTML and CSS pages as a game's UI, drawn on Bevy's own GPU device"
+version = "0.0.0"
+edition = "2024"
+# Bevy 0.20's own. Ruin's crates build on older ones, one reason this isn't in their workspace.
+rust-version = "1.97.1"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Bevy never becomes a dependency of Ruin's crates.
+[workspace]
+
+[features]
+default = ["bevy_ui"]
+# Draws pages after Bevy's own UI, so they're over it. Without it the order of the two isn't set; leave it out of a
+# game that doesn't use `bevy_ui`.
+bevy_ui = ["bevy/bevy_ui_render"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", features = ["wgpu"] }
+bevy = { version = "0.20.1", default-features = false, features = [
+    "std",
+    "async_executor",
+    "bevy_asset",
+    "bevy_camera",
+    "bevy_clipboard",
+    "bevy_core_pipeline",
+    "bevy_log",
+    "bevy_render",
+    "bevy_window",
+    "gamepad",
+    "gestures",
+    "keyboard",
+    "mouse",
+    "touch",
+] }
+# The version Bevy and Ruin both draw with: one device for the two.
+wgpu = { version = "30", default-features = false }
+
+[dev-dependencies]
+bevy = { version = "0.20.1", features = ["file_watcher"] }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

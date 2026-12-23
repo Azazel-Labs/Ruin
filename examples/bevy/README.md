@@ -1,0 +1,154 @@
+# Ruin in Bevy
+
+HTML and CSS pages as a [Bevy](https://bevy.org) game's UI. `bevy_ruin` is a plugin: spawn a `RuinPage`, and
+[`ruin::gpu`](../../crates/ruin/src/gpu/mod.rs) draws it over your camera's view on Bevy's own GPU device. Bevy 0.20
+and Ruin use the same wgpu, so nothing is copied between two renderers and a page's glass (`backdrop-filter`) blurs
+the scene behind it.
+
+```rust
+use bevy::prelude::*;
+use bevy_ruin::{RuinEvent, RuinPage, RuinPlugin};
+
+fn main() {
+    App::new()
+        .add_plugins((DefaultPlugins, RuinPlugin::default()))
+        .add_systems(Startup, setup)
+        .add_systems(Update, clicks)
+        .run();
+}
+
+fn setup(mut commands: Commands, assets: Res<AssetServer>) {
+    commands.spawn(Camera3d::default());
+    commands.spawn(RuinPage::load(assets.load("hud.html")));
+}
+
+fn clicks(mut events: MessageReader<RuinEvent>, mut page: Single<&mut RuinPage>) {
+    for event in events.read() {
+        if event.activated() == Some("heal") {
+            page.set_text("health", "100");
+        }
+    }
+}
+```
+
+## Running the example
+
+You need Rust 1.97.1 or newer, as Bevy 0.20 does.
+
+```sh
+cd examples/bevy
+cargo run --example hud
+```
+
+The page comes up a while after the scene on the first run: see [Drawing](#drawing).
+
+It's a 3D scene with a page over it. The page's buttons hit and spin the cube, its field names it, and a drag
+anywhere else turns the camera. Edit [`assets/hud.html`](assets/hud.html) or [`assets/hud.css`](assets/hud.css) while
+it runs and the page changes, keeping what you typed.
+
+This crate is a workspace of its own, like the [Godot extension](../godot/README.md), because Bevy needs a newer Rust
+than Ruin does. It isn't on crates.io yet: depend on it by path or git.
+
+## Pages
+
+A `RuinPage` is a component, on an entity of its own. Despawn the entity and the page goes.
+
+| Make one with | |
+|---|---|
+| `RuinPage::load(assets.load("hud.html"))` | An asset. Its style sheets, images, animations and fonts load from beside it, off the main thread. With Bevy's `file_watcher` feature it reloads when any of them change. |
+| `RuinPage::from_html(name, html)` | HTML the game has. |
+| `RuinPage::from_document(doc)` | A `ruin::Document` made some other way. |
+
+| Field | Meaning |
+|---|---|
+| `camera` | The camera whose viewport it covers: split screen is a page per camera. `None` is the primary window's last camera. |
+| `order` | Which of a camera's pages is on top, and gets input first. |
+| `zoom` | CSS pixels to logical pixels. The window's scale factor is applied by itself. |
+| `visible` | Off, it isn't drawn or updated and takes no input, and keeps its state. |
+| `input` | Which of the pointer, keyboard and gamepads it takes: `PageInput::ALL`, `POINTER` for a HUD, `NONE`. |
+
+`set_text`, `set_class` and `set_attr` change an element by its `id`, and `doc_mut()` gives the whole
+[`Document`](../../docs/guide.md). A change made in `Update` shows in the same frame. `doc_mut()` is `None` until an
+asset has loaded; `RuinReady` is triggered on the page's entity when it has, and again after a reload, whose elements
+have new `NodeId`s.
+
+## Events
+
+What players do comes back as `RuinEvent`: the page, the user, the element and its `id`, and Ruin's `EventKind`. Read
+them with a `MessageReader<RuinEvent>` in `Update`, or observe a page:
+
+```rust
+commands.spawn(RuinPage::load(page)).observe(|event: On<RuinEvent>| {
+    if event.activated() == Some("quit") { /* ... */ }
+});
+```
+
+## Input, and what's left for the game
+
+Pages get the mouse, touches, touchpad gestures, keys, input methods and gamepads, the top page first, until one takes
+the event. A press belongs to whoever took it until it's let go: a drag that starts in the game stays the game's when
+it crosses a panel. See-through parts of a page take nothing, and neither do elements with `pointer-events: none`.
+
+The game asks before acting on its own:
+
+```rust
+app.add_systems(Update, (
+    fire.run_if(pointer_free),
+    walk.run_if(keyboard_free),
+));
+```
+
+`UiInput` has the same as fields. `RuinPlugin { absorb_input: true }` instead takes the presses pages took out of
+`ButtonInput`, for systems you can't change. A page over a game played with the keyboard should have
+`PageInput::POINTER`, or Tab and the arrow keys move its focus; its text fields still get what's typed in them.
+
+A gamepad's d-pad and left stick move the focus from the element that has it, so give a menu's first button the focus
+when the menu opens (a bumper, which is Tab, does it too):
+
+```rust
+fn focus_play(ready: On<RuinReady>, mut pages: Query<&mut RuinPage>) {
+    if let Ok(mut page) = pages.get_mut(ready.page)
+        && let Some(doc) = page.doc_mut()
+    {
+        let play = doc.element_by_id("play");
+        doc.focus(User::FIRST, play, FocusFrom::Keyboard);
+    }
+}
+```
+
+Each gamepad can be a player of its own: put `RuinPlayer(2)` on its entity.
+
+Pages set the window's cursor from CSS, use Bevy's clipboard, and turn the input method on for text fields. Bevy's
+clipboard only reaches the system's with Bevy's `system_clipboard` feature.
+
+## Drawing
+
+Pages are drawn in `Core2d` and `Core3d` after post-processing and before the camera's picture goes to the window, in
+the `DrawPages` set, so tonemapping and bloom don't touch them. With the `bevy_ui` feature (on by default) they're
+over Bevy's own UI. Each page has a texture and is drawn into it again only when it changes; a page whose
+`backdrop-filter` or blend mode reads the scene is drawn every frame. Colors blend in sRGB, as in a browser,
+whichever space the camera composites in.
+
+The first page appears once Ruin's shaders have compiled, on another thread, and the log says how long that took. It can
+take tens of seconds the first time a graphics driver sees them, and next to nothing after that where the driver keeps them,
+as with Vulkan. On Direct3D 12, use DXC (Bevy's `statically-linked-dxc` feature, or `WGPU_DX12_COMPILER=dxc` with
+`dxcompiler.dll` on the path): the old compiler, FXC, which Bevy falls back to, took 7 minutes on
+the laptop this was tried on.
+
+Pages are meant to come back when Bevy recovers from a lost GPU device; that hasn't been tested yet.
+
+## Tests
+
+`cargo test` runs the input tests and one that loads the example's page without a window, and `tests/draws.rs`, which
+draws pages over a camera's picture and checks the colors. That one needs a GPU.
+
+## Not done yet
+
+- Screen readers: Ruin and Bevy 0.20 use different versions of AccessKit.
+- The [inspector](../../docs/guide.md) over a game's page.
+- WebGL2, which has no storage buffers. Bevy on the web needs its `webgpu` feature.
+- Pages on objects in the world. A camera that draws to an image can have a page, but nothing maps the mouse onto it:
+  call `doc_mut()?.input(...)` with positions of your own.
+- A Bevy camera inside a page's element, for a character preview, say.
+- `bevy_picking` doesn't know about pages: gate its systems with `pointer_free`.
+- Files dropped on the window.

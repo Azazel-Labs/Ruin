@@ -12,6 +12,7 @@
   <a href="examples/unreal/README.md"><img alt="Unreal Engine" src="https://img.shields.io/badge/Unreal_Engine-5-0e1128?logo=unrealengine&logoColor=white"></a>
   <a href="examples/unity/README.md"><img alt="Unity, experimental" src="https://img.shields.io/badge/Unity-experimental-222c37?logo=unity&logoColor=white"></a>
   <a href="examples/godot/README.md"><img alt="Godot 4" src="https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white"></a>
+  <a href="examples/bevy/README.md"><img alt="Bevy 0.20" src="https://img.shields.io/badge/Bevy-0.20-232326?logo=bevy&logoColor=white"></a>
   <a href="https://azazel-labs.github.io/Ruin/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>
   <br>
   <!-- The project -->
@@ -219,6 +220,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   ([docs](docs/csharp.md)), and a Unity component that shows a page ([example](examples/unity/README.md)).
 - **Godot 4:** a `RuinView` node drawn by Godot's own `RenderingDevice`, over your 3D scene
   ([example](examples/godot/README.md)).
+- **Bevy 0.20:** a `RuinPage` component, drawn on Bevy's own GPU device, with clicks as Bevy events
+  ([example](examples/bevy/README.md)).
 - **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by
   Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
 - **Embedded devices:** on Linux with X11 or Wayland, the `window-software` feature opens a window drawn by the CPU
