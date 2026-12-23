@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.204.0
+
+**The CPU renderer draws layers, masks and filters faster.** Pixels are the same as 0.203.0's, bit for bit, on
+every example page.
+
+- Layers, masks and filters opened in memory the renderer keeps between draws clear only the pixels drawn there
+  before, not the whole page.
+- Masks, filters and backdrops skip working out clip coverage in rows a clip covers whole.
+- Measured on a quiet machine against 0.203.0, at 1x and 2x: clips 40% and 46% faster, title-screen 23% and 40%,
+  heroes 11% and 13%, achievements 10% and 12%.
+
 ## 0.203.0
 
 **A zoomed-in map costs the GPU about 14% less.** A fill made of many separate shapes, such as a wood of trees
