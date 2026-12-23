@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.209.0
+
+**A map marker with a mask inside it moves by patching the frame instead of building it again.** A player's marker
+with a faded view cone (`mask-image` under a rotated element) made every frame that moved it rebuild whole, and
+after two such frames its mask passes grew to the size of the screen. Now the mask's passes keep their size as it
+moves and are rewritten in place. Zooming the sample map into a zone and back builds 9 frames whole instead of 12,
+all of them the zoom's own, and the passes drawn a frame fall from about 2.6M texels to 0.4M.
+
+- A map zoomed each frame keeps patching when markers beside it fade in or out.
+- The inspector and playground say which way a changed transform couldn't be patched: `transform-changed` now means
+  only a transition starting or stopping or a 3D transform coming into or out of view, and the new
+  `RenderFallback::TransformHoldsPass` (`transform-holds-pass`), `TransformZoomed` (`transform-zoomed`) and
+  `MaskResized` (`mask-resized`) name the rest.
+
 ## 0.208.0
 
 **The inspector shows what each element costs the GPU, and why a frame was built again.** Its new Cost section
