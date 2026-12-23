@@ -358,16 +358,27 @@ impl RenderCore {
         let Some(head) = self.cpu_stops.get(cold.aux0[0] as usize..) else {
             return 0;
         };
+        // Its program alone, as long as its header says: the stops after it are other programs'.
+        let len = head.first().map_or(0, |s| f32::from_bits(s.color) as usize);
         let prog = crate::paint::edges::PathProgram {
-            stops: head.iter().map(|s| [s.offset, f32::from_bits(s.color)]).collect(),
+            stops: head[..len.min(head.len())]
+                .iter()
+                .map(|s| [s.offset, f32::from_bits(s.color)])
+                .collect(),
             bounds: [0.0; 4],
         };
         let Some(g) = prog.tiles() else {
             return 0;
         };
+        // The tiles it overlaps: the grid's lines run left to right and top to bottom.
+        let span = |lines: &[f32], lo: f32, hi: f32| {
+            let from = lines.partition_point(|&l| l <= lo).saturating_sub(1);
+            let to = lines.partition_point(|&l| l < hi).min(lines.len() - 1);
+            from..to.max(from)
+        };
         let (mut sum, mut all) = (0.0, 0.0);
-        for row in 0..g.rows {
-            for col in 0..g.cols {
+        for row in span(&g.ys, r[1], r[3]) {
+            for col in span(&g.xs, r[0], r[2]) {
                 let t = [g.xs[col], g.ys[row], g.xs[col + 1], g.ys[row + 1]];
                 if let Some(o) = overlap(t, r) {
                     let a = f64::from(o[2] - o[0]) * f64::from(o[3] - o[1]);

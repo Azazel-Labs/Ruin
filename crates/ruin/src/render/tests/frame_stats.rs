@@ -250,3 +250,27 @@ fn a_paths_fragments_count_the_edges_their_tiles_list() {
     assert!(s.path_edges > 0 && s.path_edges <= frags * 3, "{s}");
     assert_eq!(prepared(STACKED).frame_stats().path_edges, 0);
 }
+
+#[test]
+fn each_path_reads_its_edges_from_its_own_program() {
+    // Two paths too big for masks: each is counted from its own program, whatever follows it in the stops, so
+    // together they read what each reads alone.
+    let svg = |left: u32, d: &str| {
+        format!(
+            r#"<svg style="position: absolute; left: {left}px; top: 0" width="1500" height="1000"
+            viewBox="0 0 1500 1000"><path d="{d}" fill="teal"/></svg>"#
+        )
+    };
+    let a = svg(0, "M10 990 L100 5 L1490 990 Z");
+    let b = svg(60, "M5 5 L1400 40 L700 990 Z");
+    let edges = |body: String| {
+        let s = prepared(&format!(r#"<html><body style="margin: 0">{body}</body></html>"#)).frame_stats();
+        (s.path_edges, s.kinds[PATH as usize].instances)
+    };
+    let (alone_a, n_a) = edges(a.clone());
+    let (alone_b, n_b) = edges(b.clone());
+    let (both, n) = edges(a + &b);
+    assert!(alone_a > 0 && alone_b > 0);
+    assert_eq!(n, n_a + n_b);
+    assert_eq!(both, alone_a + alone_b);
+}
