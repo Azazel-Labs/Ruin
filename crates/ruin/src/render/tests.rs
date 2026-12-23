@@ -20,6 +20,7 @@ mod glyph_atlas;
 mod host_radii;
 mod layer_reuse;
 mod moved_clips;
+mod moved_masks;
 mod occlusion;
 mod path_pieces;
 mod plain_clips;

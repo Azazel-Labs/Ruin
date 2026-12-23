@@ -533,7 +533,8 @@ pub(crate) struct XfInfo {
     pub(crate) relative: bool,
     /// Whether a patch can change it by rewriting its record alone: nothing inside it opened a layer or a canvas
     /// with a texture of its own, whose bounds were worked out through it. (A canvas drawn straight into its pass
-    /// is moved along with it, and so are the clips inside it: see [`RenderCore::move_clips`].)
+    /// is moved along with it, and so are the clips inside it, see [`RenderCore::move_clips`], and the masks,
+    /// see [`MaskPlace`].)
     pub(crate) simple: bool,
     /// Whether a transition moves it, each frame, with nothing else rewritten ([`RenderCore::set_time`]): the
     /// clips and layers inside it are bounded by those around it, not through it, and it's never
@@ -796,6 +797,8 @@ pub(crate) struct MaskOpen {
     pub(crate) content: bool,
     pub(crate) luminance: bool,
     pub(crate) inverted: bool,
+    /// Its place in [`Build::masks_through`], inside a transform.
+    pub(crate) place: Option<usize>,
 }
 
 /// The `PopClip` that closes the clip `cmds[start]` opens.

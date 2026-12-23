@@ -92,6 +92,9 @@ pub(crate) struct Build {
     /// transform (a clip's) or are those around it (a fade's, or a clip's in a transform that moves): a patch that
     /// moves a transform works them out again ([`RenderCore::move_clips`]) instead of building everything again.
     pub(crate) clips_through: Vec<(u32, bool)>,
+    /// The masks opened inside a transform, in order: a patch that moves the transform moves their passes
+    /// ([`RenderCore::move_masks`]).
+    pub(crate) masks_through: Vec<MaskPlace>,
 }
 
 /// The instances and records last uploaded, and the atlas epoch their glyphs are from, if all are: a full build
@@ -365,6 +368,7 @@ impl Build {
             filter_logs: Vec::new(),
             backdrops: Vec::new(),
             clips_through,
+            masks_through: Vec::new(),
         };
         if b.prev.epoch != Some(atlas.epoch) {
             b.prev.records.clear();
@@ -641,6 +645,18 @@ impl Build {
         } else {
             intersect(self.clip_bounds(), device)
         }
+    }
+
+    /// Whether no open transform is a projection, or seen in perspective.
+    pub(crate) fn flat(&self) -> bool {
+        let mut x = self.xform as usize;
+        while x != 0 {
+            if self.xf_info[x].h.is_some() || self.xf_info[x].xf.persp.is_some() {
+                return false;
+            }
+            x = self.xf_info[x].parent as usize;
+        }
+        true
     }
 
     /// Whether an open transform is [`XfInfo::loose`].

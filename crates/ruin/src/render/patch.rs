@@ -296,6 +296,7 @@ impl RenderCore {
             filter_logs: Vec::new(),
             backdrops: Vec::new(),
             clips_through: std::mem::take(&mut self.clips_through),
+            masks_through: Vec::new(),
         };
         let through_were = b.clips_through.len();
         work.records.clear();
@@ -406,6 +407,9 @@ impl RenderCore {
         for h in &mut self.hosts {
             h.cmd = edit.moved(h.cmd).expect("a slot isn't cut");
         }
+        // A mask cut isn't drawn: what moves it goes with it.
+        self.masks_through
+            .retain_mut(|m| edit.moved(m.cmd).map(|cmd| m.cmd = cmd).is_some());
         self.dead = dead;
         self.splice_work = work;
         self.projection_plan = plan;
@@ -704,6 +708,7 @@ impl RenderCore {
             filter_logs: Vec::new(),
             backdrops: Vec::new(),
             clips_through: Vec::new(),
+            masks_through: Vec::new(),
         };
         let mut writes = std::mem::take(&mut self.patch_writes);
         writes.clear();
@@ -1211,12 +1216,25 @@ impl RenderCore {
                     }
                 }
             }
+            // So do the masks inside them, as long as they keep their size.
+            if ok {
+                match self.move_masks(&mut writes, &mut colds_written) {
+                    Ok(bytes) => clips_moved += bytes,
+                    Err(cmd) => {
+                        (ok, why) = (false, RenderFallback::MaskResized);
+                        self.fallback_cmd = Some(cmd as u32);
+                    }
+                }
+            }
         }
         // Each patched gradient appends its stops; past a bound, a full upload compacts them.
         if !ok || self.cpu_stops.len() > 2 * self.prepared_stops + 256 {
             let moved = matches!(
                 why,
-                RenderFallback::TransformChanged | RenderFallback::TransformHoldsPass | RenderFallback::TransformZoomed
+                RenderFallback::TransformChanged
+                    | RenderFallback::TransformHoldsPass
+                    | RenderFallback::TransformZoomed
+                    | RenderFallback::MaskResized
             );
             if !ok && moved {
                 let mut marks = Vec::new();

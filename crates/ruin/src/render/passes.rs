@@ -224,13 +224,13 @@ impl Build {
             return;
         };
         m.content = true;
-        let bounds = m.drawn;
+        let (bounds, place) = (m.drawn, m.place);
         self.open.pop();
-        if !self.loose() {
-            self.bounds_through_transforms();
-        }
         let pass = self.open_pass(bounds, PassKind::Masked);
         self.passes[pass].composited = bounds.is_some();
+        if let Some(k) = place {
+            self.masks_through[k].content = pass as u32;
+        }
     }
 
     /// Closes what the innermost mask masks, and composites it through the mask.
@@ -263,7 +263,11 @@ impl Build {
             [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]],
         );
         self.clip = saved;
-        self.composite(PassItem::Masked(index, Some(m.pass), instance), instance);
+        if self.composite(PassItem::Masked(index, Some(m.pass), instance), instance)
+            && let Some(k) = m.place
+        {
+            self.masks_through[k].instance = instance;
+        }
     }
 
     /// Draws instance `instance`, which `push` just appended to the current pass's instance run, on its own,
@@ -515,6 +519,124 @@ pub(crate) fn static_fade(clips: &[ClipRecord], clip: u32) -> f32 {
         k = clips.get(r.parent as usize).map_or(0, |c| c.alpha);
     }
     a
+}
+
+/// A mask inside a transform, whose two passes cover its clip there ([`mask_bounds`]): a patch that moves the
+/// transform moves them with it ([`RenderCore::move_masks`]) while they keep their size, rather than building the
+/// frame again (a map's marker with a fading cone, moved each frame).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MaskPlace {
+    /// Its `PushMask`.
+    pub(crate) cmd: usize,
+    /// The clip its passes cover, and the pass they're composited into.
+    pub(crate) clip: u32,
+    pub(crate) parent: u32,
+    /// The mask's pass, what it masks', and the composite that draws them ([`NO_PLACE`] until they're known).
+    pub(crate) mask: u32,
+    pub(crate) content: u32,
+    pub(crate) instance: u32,
+}
+
+/// In a [`MaskPlace`]: a pass or composite not made (yet).
+pub(crate) const NO_PLACE: u32 = u32::MAX;
+
+/// How much less than a whole pixel a mask's clip may be wide or high and be taken as that many pixels: its size
+/// worked out through a transform that only moved differs by rounding.
+const MASK_SNAP: f32 = 1.0 / 256.0;
+
+/// The whole pixels the passes of a mask inside a transform cover ([`MaskPlace`]): its clip's rect `c` on the page
+/// from the pixel it starts in, as many pixels across as it is and one more, so the passes keep their size as the
+/// transform moves them by parts of a pixel, and as it moves them over the edge of `parent`, the pass they're
+/// composited into, when they fit in it (a marker's, at the edge of a map: the composite draws only what's
+/// inside); inside `parent` for one that doesn't. `None` when `shown`, the clip inside those around it, is
+/// nothing, or the passes would be out of `parent`: a mask out of view.
+pub(crate) fn mask_bounds(c: Bounds, shown: Bounds, parent: [i32; 4]) -> Option<[i32; 4]> {
+    if shown[2] <= shown[0] || shown[3] <= shown[1] || c[2] <= c[0] || c[3] <= c[1] {
+        return None;
+    }
+    let px = |v: f32| v.clamp(i32::MIN as f32, i32::MAX as f32) as i32;
+    let span = |lo: f32, hi: f32| {
+        let from = lo.floor();
+        let to = if (hi - lo).is_finite() {
+            from + (hi - lo - MASK_SNAP).ceil().max(0.0) + 1.0
+        } else {
+            hi.ceil()
+        };
+        (px(from), px(to))
+    };
+    let ((x0, x1), (y0, y1)) = (span(c[0], c[2]), span(c[1], c[3]));
+    let fits = |lo: i32, hi: i32, from: i32, to: i32| i64::from(hi) - i64::from(lo) <= i64::from(to) - i64::from(from);
+    let b = intersect_px([x0, y0, x1, y1], parent);
+    if b[2] <= b[0] || b[3] <= b[1] {
+        return None;
+    }
+    let whole = fits(x0, x1, parent[0], parent[2]) && fits(y0, y1, parent[1], parent[3]);
+    Some(if whole { [x0, y0, x1, y1] } else { b })
+}
+
+/// Where the rect of clip `k` lies on the page, through its transform, and where it's shown (its bounds): what
+/// [`mask_bounds`] places a mask's passes by.
+pub(crate) fn mask_clip_box(clips: &[ClipRecord], xf_info: &[XfInfo], k: u32) -> (Bounds, Bounds) {
+    let c = &clips[k as usize];
+    let [x, y, w, h] = c.rect;
+    (
+        xf_at(xf_info, c.xform as usize).device_bounds([x, y, x + w, y + h]),
+        c.bounds,
+    )
+}
+
+impl RenderCore {
+    /// After a patch moved transforms and the clips inside them ([`RenderCore::move_clips`]): moves the masks
+    /// inside them ([`MaskPlace`]) to cover their clips where they are now, as a build would place them, writing
+    /// their composites in `writes` and `colds` and their passes' uniforms. Returns the bytes of uniforms written,
+    /// or the `PushMask` of one that would change size (passes share textures by size) or come into or out of
+    /// view, which a build places again.
+    pub(crate) fn move_masks(
+        &mut self,
+        writes: &mut Vec<Range<u32>>,
+        colds: &mut Vec<Range<u32>>,
+    ) -> Result<u64, usize> {
+        let mut bytes = 0;
+        for k in 0..self.masks_through.len() {
+            let m = self.masks_through[k];
+            let mask = &self.passes[m.mask as usize];
+            let was = mask.composited.then_some(mask.bounds);
+            let (c, shown) = mask_clip_box(&self.cpu_clips, &self.xf_info, m.clip);
+            let now = mask_bounds(c, shown, self.passes[m.parent as usize].bounds);
+            if now == was {
+                continue;
+            }
+            let size = |b: [i32; 4]| [b[2] - b[0], b[3] - b[1]];
+            let (Some(b), Some(was)) = (now, was) else {
+                return Err(m.cmd);
+            };
+            if size(b) != size(was) || m.content == NO_PLACE || m.instance == NO_PLACE {
+                return Err(m.cmd);
+            }
+            for pass in [m.mask, m.content] {
+                let pass = pass as usize;
+                self.passes[pass].bounds = b;
+                let ((x, y), _) = frame_of(&self.passes[pass], &self.targets);
+                let at = pass * GLOBALS_STRIDE as usize;
+                let range = at..at + size_of::<Globals>();
+                let mut g: Globals = bytemuck::pod_read_unaligned(&self.cpu_globals[range.clone()]);
+                g.origin = [x, y];
+                self.cpu_globals[range.clone()].copy_from_slice(bytemuck::bytes_of(&g));
+                self.write(Src::Globals, range);
+                bytes += size_of::<Globals>() as u64;
+            }
+            // The composite draws both where the mask is now.
+            let rect = [b[0] as f32, b[1] as f32, (b[2] - b[0]) as f32, (b[3] - b[1]) as f32];
+            let i = m.instance;
+            let hot = &mut self.cpu_hot[i as usize];
+            hot.rect = rect;
+            let more = hot.more;
+            self.cpu_colds[more as usize].aux0 = rect;
+            writes.push(i..i + 1);
+            colds.push(more..more + 1);
+        }
+        Ok(bytes)
+    }
 }
 
 /// How many pixels whole bounds cover.

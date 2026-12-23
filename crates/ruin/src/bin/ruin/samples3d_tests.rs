@@ -2,7 +2,7 @@
 //! view resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The city map:
 //! waypoints, panning, zooming and the legend. The world map: a zone's card, opening zones and the quest log.
 
-use ruin::{Button, Document, Input, NodeId, Pointer, User, Viewport};
+use ruin::{Button, Damage, Document, Input, NodeId, Pointer, User, Viewport};
 
 use crate::samples::{self, App};
 
@@ -34,11 +34,17 @@ impl Page {
     }
 
     pub(crate) fn step(&mut self, input: impl FnOnce(&mut Document)) {
+        let damage = self.step_damage(input);
+        self.doc.give_back_damage(damage);
+    }
+
+    /// A step, and what it changed in the frame, for a renderer to draw (then give back to the document).
+    pub(crate) fn step_damage(&mut self, input: impl FnOnce(&mut Document)) -> Damage {
         input(&mut self.doc);
         self.time += 1.0 / 60.0;
         self.doc.set_time(self.time);
         self.app.frame(&mut self.doc, self.time);
-        self.doc.update(VIEW);
+        self.doc.update(VIEW)
     }
 
     pub(crate) fn steps(&mut self, n: usize) {
@@ -48,8 +54,14 @@ impl Page {
     }
 
     pub(crate) fn input(&mut self, x: f32, y: f32, button: Option<bool>) {
+        let damage = self.input_damage(x, y, button);
+        self.doc.give_back_damage(damage);
+    }
+
+    /// [`Page::input`], and what it changed in the frame (see [`Page::step_damage`]).
+    pub(crate) fn input_damage(&mut self, x: f32, y: f32, button: Option<bool>) -> Damage {
         let pointer = Pointer::mouse(x, y).at_time(self.time);
-        self.step(|doc| {
+        self.step_damage(|doc| {
             doc.input(User::FIRST, Input::PointerMove(pointer));
             let primary = Button::Primary;
             let event = match button {
@@ -64,7 +76,7 @@ impl Page {
                 None => return,
             };
             doc.input(User::FIRST, event);
-        });
+        })
     }
 
     pub(crate) fn click(&mut self, (x, y): (f32, f32)) {
@@ -77,7 +89,7 @@ impl Page {
     }
 
     /// The middle of element `id` where it's drawn, moved by a pin ([`Document::pin3d`]).
-    fn middle(&self, id: &str) -> (f32, f32) {
+    pub(crate) fn middle(&self, id: &str) -> (f32, f32) {
         let r = self.doc.drawn_rect(self.id(id)).unwrap();
         (r.x + r.w / 2.0, r.y + r.h / 2.0)
     }

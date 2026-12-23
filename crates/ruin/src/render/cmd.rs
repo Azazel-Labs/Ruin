@@ -449,21 +449,42 @@ impl Build {
             }
             Cmd::PushMask { luminance, inverted } => {
                 self.pin_motions();
-                // Inside a loose transform its clips are bounded by those around it, and so are its passes.
-                if !self.loose() {
+                // A mask's passes cover its clip, not just what they drew, so what's in them can move when a
+                // tick patches it. Inside a loose transform its clips are bounded by those around it, and so are
+                // its passes; inside another, they keep their size wherever it moves them (see `MaskPlace`), unless
+                // it's seen in perspective.
+                let parent = self.open.last().expect("the root pass is open").0;
+                let (loose, flat) = (self.loose(), self.flat());
+                let through = self.xform != 0 && !loose && flat;
+                if !loose && !flat {
                     self.bounds_through_transforms();
                 }
-                // A mask's passes cover its clip, not just what they drew, so what's in them can move when a
-                // tick patches it.
-                let bounds = self.clip_pass_bounds();
+                let bounds = if through {
+                    let (c, shown) = mask_clip_box(&self.clips, &self.xf_info, self.clip);
+                    mask_bounds(c, shown, self.passes[parent].bounds)
+                } else {
+                    self.clip_pass_bounds()
+                };
                 let pass = self.open_pass(bounds, PassKind::Mask);
                 self.passes[pass].composited = bounds.is_some();
+                let place = through.then(|| {
+                    self.masks_through.push(MaskPlace {
+                        cmd: self.index,
+                        clip: self.clip,
+                        parent: parent as u32,
+                        mask: pass as u32,
+                        content: NO_PLACE,
+                        instance: NO_PLACE,
+                    });
+                    self.masks_through.len() - 1
+                });
                 self.masks.push(MaskOpen {
                     pass,
                     drawn: bounds,
                     content: false,
                     luminance: *luminance,
                     inverted: *inverted,
+                    place,
                 });
                 // The mask itself isn't faded by the opacity around it, only what it masks (as in cpu.rs).
                 if self.clips[self.clip as usize].alpha != 0 {
