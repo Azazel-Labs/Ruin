@@ -511,7 +511,15 @@ impl Screen {
             }
             ListChange::Full(list) => self.renderer.prepare(device, queue, list, doc.engine_mut()),
         }
+        // The frame history has the renderer's side: why it built the frame again, naming the element.
+        doc.note_render(self.renderer.core().last_update().note());
         doc.give_back_damage(damage);
+    }
+
+    /// The render core that drew the last list uploaded, with that list: what the inspector's Cost section
+    /// counts. `None` before the first upload.
+    pub fn drawn(&self) -> Option<(&ruin::render::RenderCore, &ruin::DisplayList)> {
+        self.list.get().map(|(list, _)| (self.renderer.core(), list))
     }
 }
 
@@ -532,8 +540,9 @@ pub enum GpuTime {
 /// long the update (`layout_ms`) and the drawing took, the GPU's time (`gpu_ms`, `gpu` `busy` or `latency`: see
 /// [`GpuTime`]; both `null` without one), whether it animates, what it scrolled past the page
 /// (`unscrolled`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
-/// they're the ones sent with the drawing before, for the page not to show them again every frame; then the
-/// inspector's overlay, as [`inspector_json`] writes it.
+/// they're the ones sent with the drawing before, for the page not to show them again every frame; what the
+/// renderer did with the frame's change (`render`, as [`render_json`] writes it); then the inspector's overlay, as
+/// [`inspector_json`] writes it.
 #[allow(clippy::too_many_arguments)]
 pub fn drawn_json(
     canvas: &Canvas,
@@ -554,7 +563,7 @@ pub fn drawn_json(
     };
     format!(
         "{{\"width\":{},\"height\":{},\"scale\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
-         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{},\"inspector\":{inspector}}}",
+         \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
         canvas.width,
         canvas.height,
         canvas.scale,
@@ -563,7 +572,34 @@ pub fn drawn_json(
         page.unscrolled.0,
         page.unscrolled.1,
         notes.join(","),
-        diagnostics.as_deref().unwrap_or("null")
+        diagnostics.as_deref().unwrap_or("null"),
+        render_json(&page.doc, changed),
+    )
+}
+
+/// What the renderer did with the change of the frame `doc` last updated to, as JSON, from its frame history:
+/// `{"path":"rebuilt","fallback":"transform-changed","why":"…","element":"div#map"}`, with `fallback`, `why` and
+/// `element` `null` when it didn't build the frame again or no one element was why; `null` for a frame that
+/// changed nothing, or one the renderer didn't note. What the playground's status line says of rebuilds.
+pub fn render_json(doc: &Document, changed: bool) -> String {
+    let Some(note) = doc.frame_history().last().and_then(|r| r.render).filter(|_| changed) else {
+        return "null".into();
+    };
+    let opt = |s: Option<String>| s.map_or_else(|| "null".to_string(), |s| samples::json_string(&s));
+    let why = note
+        .fallback
+        .and_then(ruin::render::RenderFallback::from_name)
+        .map(|f| f.why().to_string());
+    let element = note
+        .element
+        .filter(|&n| doc.tree().element(n).is_some())
+        .map(|n| doc.selector(n));
+    format!(
+        "{{\"path\":{},\"fallback\":{},\"why\":{},\"element\":{}}}",
+        samples::json_string(note.path),
+        opt(note.fallback.map(str::to_string)),
+        opt(why),
+        opt(element)
     )
 }
 

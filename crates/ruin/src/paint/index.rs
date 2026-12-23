@@ -358,6 +358,39 @@ impl PaintIndex {
         owners
     }
 
+    /// The element command `cmd` of a list of `cmds` commands draws for: [`PaintIndex::owners`]'s for that one
+    /// command, found without listing the rest.
+    pub fn owner(&self, layout: &LayoutResult, cmds: usize, cmd: usize) -> Option<NodeId> {
+        if cmd >= cmds {
+            return None;
+        }
+        for (t, text) in layout.texts.iter().enumerate().rev() {
+            if !self.culled(t, true) && self.text_cmds(t).is_some_and(|r| r.end <= cmds && r.contains(&cmd)) {
+                return Some(text.owner);
+            }
+        }
+        // The innermost box holding it: the shortest span, the one sorted last of equal ones.
+        let mut best: Option<(usize, usize, NodeId)> = None;
+        for (i, b) in self.boxes.iter().enumerate() {
+            if !b.is_painted() || self.culled(i, false) || b.decor.start == NO_CMD {
+                continue;
+            }
+            let r = b.extent();
+            let (start, end) = (r.start as usize, (r.end as usize).min(cmds));
+            if !(start..end).contains(&cmd) {
+                continue;
+            }
+            let Some(node) = layout.boxes.get(i).map(|b| b.node) else {
+                continue;
+            };
+            let len = end - start;
+            if best.is_none_or(|(shortest, at, _)| len < shortest || (len == shortest && start >= at)) {
+                best = Some((len, start, node));
+            }
+        }
+        best.map(|(_, _, node)| node)
+    }
+
     /// Why a [`patch`], [`scroll`], [`slide`] or [`splice`] turned its change down (returned `None` or false)
     /// since this was last asked, or `None` when none did. Taking it clears it, so a reason read is the one
     /// the call just made gave.

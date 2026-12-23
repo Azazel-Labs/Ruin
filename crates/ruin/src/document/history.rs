@@ -66,6 +66,10 @@ pub struct RenderNote {
     /// The core's path (`prepare`, `patch`, `splice`, `rebuilt`, `time`), and the reason it built again.
     pub path: &'static str,
     pub fallback: Option<&'static str>,
+    /// When the reason was one command's, that command (an index into the list), and the element it draws for:
+    /// [`Document::note_render`] finds the element when it isn't given. A capture file keeps neither.
+    pub cmd: Option<u32>,
+    pub element: Option<NodeId>,
     /// Bytes written to GPU buffers and textures, and instances the frame draws.
     pub uploaded: u64,
     pub instances: u64,
@@ -266,9 +270,14 @@ impl Document {
 
     /// Notes what the renderer did with the last update's list (see [`RenderNote`]): hosts call it after
     /// uploading, so [`Document::frame_history`] has the GPU side's path too.
-    pub fn note_render(&mut self, note: RenderNote) {
+    pub fn note_render(&mut self, mut note: RenderNote) {
         if !self.history.on || self.history.ring.is_empty() {
             return;
+        }
+        if note.element.is_none()
+            && let Some(cmd) = note.cmd
+        {
+            note.element = self.command_owner(cmd as usize);
         }
         let last = (self.history.next + HISTORY_CAPACITY - 1) % HISTORY_CAPACITY;
         if let Some(r) = self.history.ring.get_mut(last) {

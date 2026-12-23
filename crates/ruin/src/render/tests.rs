@@ -12,6 +12,7 @@ mod capture;
 mod capture_findings;
 mod capture_replay;
 mod exact_clips;
+mod fallback_element;
 mod filters;
 mod frame_stats;
 mod glyph_atlas;

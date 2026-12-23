@@ -81,6 +81,8 @@ pub struct RenderCore {
     /// clock's after it, and whether the clock's write is still to come (see [`RenderCore::last_update`]).
     pub(crate) path: RenderPath,
     pub(crate) fallback: Option<RenderFallback>,
+    /// The command whose change it couldn't take in, when the fallback was one command's.
+    pub(crate) fallback_cmd: Option<u32>,
     pub(crate) update_bytes: u64,
     pub(crate) update_fresh: bool,
     /// The instance ranges a patch writes, whole or (`patch_colors`) only their colors, and the cold records it
@@ -214,6 +216,7 @@ impl RenderCore {
             uploaded: 0,
             path: RenderPath::None,
             fallback: None,
+            fallback_cmd: None,
             update_bytes: 0,
             update_fresh: false,
             patch_writes: Vec::new(),
@@ -470,6 +473,9 @@ impl RenderCore {
     /// Notes how a change was taken in, for [`RenderCore::last_update`].
     pub(crate) fn took(&mut self, path: RenderPath, fallback: Option<RenderFallback>) {
         (self.path, self.fallback) = (path, fallback);
+        if fallback.is_none() {
+            self.fallback_cmd = None;
+        }
         (self.update_bytes, self.update_fresh) = (self.uploaded, true);
     }
 

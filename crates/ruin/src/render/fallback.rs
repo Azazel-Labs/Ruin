@@ -204,6 +204,10 @@ impl std::fmt::Display for RenderFallback {
 pub struct RenderUpdate {
     pub path: RenderPath,
     pub fallback: Option<RenderFallback>,
+    /// The command whose change it couldn't take in, an index into the list it was given, when the fallback was
+    /// one command's (a transform it couldn't move in place, a clip or layer that changed, a canvas that moved);
+    /// `None` for one of the whole list's (its length or its page size changed).
+    pub cmd: Option<u32>,
     /// Bytes of draw data written for the GPU ([`RenderCore::uploaded`]).
     pub uploaded: u64,
     /// Instances it draws.
@@ -216,6 +220,8 @@ impl RenderUpdate {
         RenderNote {
             path: self.path.name(),
             fallback: self.fallback.map(RenderFallback::name),
+            cmd: self.cmd,
+            element: None,
             uploaded: self.uploaded,
             instances: u64::from(self.instances),
         }
@@ -259,6 +265,7 @@ impl RenderCore {
         RenderUpdate {
             path: self.path,
             fallback: self.fallback,
+            cmd: self.fallback.and(self.fallback_cmd),
             uploaded: self.update_bytes,
             instances: self.cpu_hot.len() as u32,
         }

@@ -93,6 +93,8 @@ fn the_history_is_a_fixed_ring_and_can_be_turned_off() {
     doc.note_render(RenderNote {
         path: "patch",
         fallback: None,
+        cmd: None,
+        element: None,
         uploaded: 64,
         instances: 3,
     });

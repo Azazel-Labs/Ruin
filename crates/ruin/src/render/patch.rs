@@ -84,6 +84,7 @@ impl RenderCore {
         roomy: bool,
     ) -> Result<u64, RenderFallback> {
         profiling::scope!("ruin splice draws");
+        self.fallback_cmd = None;
         // The commands after what it cuts or adds move: the filters' logs name them where they were.
         self.filter_logs.clear();
         let (cut, added) = (edit.cut(), edit.added());
@@ -175,6 +176,7 @@ impl RenderCore {
             let cmds = &list.cmds[r.clone()];
             if !Cmd::splice_in_groups(cmds) {
                 self.splice_work = work;
+                self.fallback_cmd = Some(r.start as u32);
                 return Err(RenderFallback::NotInGroups);
             }
             let open = match (r.end < list.cmds.len()).then(|| kept(r.end)).flatten() {
@@ -207,6 +209,7 @@ impl RenderCore {
             });
             let (Some(open), Some(anchor)) = (open, anchor) else {
                 self.splice_work = work;
+                self.fallback_cmd = Some(r.start as u32);
                 return Err(RenderFallback::NoAnchor);
             };
             // A transform added inside one a transition moves is numbered after every other, not with those
@@ -218,6 +221,7 @@ impl RenderCore {
                     .any(|c| matches!(c, Cmd::PushTransform(_) | Cmd::PushProjection(_) | Cmd::PushClipPath(_)))
             {
                 self.splice_work = work;
+                self.fallback_cmd = Some(r.start as u32);
                 return Err(RenderFallback::TransformInMotion);
             }
             work.opened.push(open);
@@ -366,6 +370,7 @@ impl RenderCore {
                 .position(|item| matches!(item, PassItem::Instances(r) if r.contains(&at)))
             else {
                 self.splice_work = work;
+                self.fallback_cmd = added.get(k).map(|r| r.start as u32);
                 return Err(RenderFallback::NoAnchor);
             };
             let PassItem::Instances(r) = items[i].clone() else {
@@ -572,6 +577,7 @@ impl RenderCore {
         engine: &mut dyn GlyphSource,
     ) -> Result<(), RenderFallback> {
         profiling::scope!("ruin patch draws");
+        self.fallback_cmd = None;
         // The commands to visit, in one pass over those that changed: a mask clip that changed is rewritten in
         // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
         let mut visit = std::mem::take(&mut self.patch_visit);
@@ -593,6 +599,7 @@ impl RenderCore {
                     // incremental path.
                     Some(Cmd::Image { image, .. }) if image.texture_key().is_some() => {
                         self.patch_visit = visit;
+                        self.fallback_cmd = Some(i as u32);
                         return Err(RenderFallback::ExternalImage);
                     }
                     Some(Cmd::PushClipPath(_)) => {
@@ -602,6 +609,7 @@ impl RenderCore {
                 }
                 if !view3d && self.records.get(i).is_some_and(|r| r.external) {
                     self.patch_visit = visit;
+                    self.fallback_cmd = Some(i as u32);
                     return Err(RenderFallback::ExternalImage);
                 }
             }
@@ -720,7 +728,10 @@ impl RenderCore {
         let mut grown: Vec<Range<usize>> = Vec::new();
         // The transforms that changed, with their records and how (see `RenderCore::mark_moved`).
         let mut moves: Vec<(usize, usize, u8)> = Vec::new();
+        // The command being patched: the one that fell back, when one did.
+        let mut at = None;
         for i in visit.iter().flat_map(|r| r.clone()) {
+            at = Some(i as u32);
             let (Some(cmd), Some(&rec)) = (list.cmds.get(i), self.records.get(i)) else {
                 (ok, why) = (false, RenderFallback::CommandCountChanged);
                 break;
@@ -1120,6 +1131,9 @@ impl RenderCore {
             let r = &mut self.records[i];
             (r.key, r.at, r.whole) = (key, at, NOT_WHOLE);
         }
+        if !ok {
+            self.fallback_cmd = at;
+        }
         self.cpu_hot = b.hot;
         self.cpu_colors = b.colors;
         self.cpu_colds = b.colds;
@@ -1151,6 +1165,9 @@ impl RenderCore {
                 // What's inside was made for some scales of it.
                 if !info.scales_within(&self.xf_info[k].xf) {
                     (ok, why) = (false, RenderFallback::TransformChanged);
+                    // The transform that changed: this one, or the one it's in that moved first.
+                    let moved = moves.iter().find(|m| m.1 == k).or(moves.first());
+                    self.fallback_cmd = moved.map(|m| m.0 as u32);
                     break;
                 }
                 let record = XformRecord::at(&self.xf_info, k);
@@ -1169,6 +1186,7 @@ impl RenderCore {
                     (Some(_), Some(Cmd::Effect { shape, scale, call, .. })) => (shape, call.reach * scale),
                     _ => {
                         (ok, why) = (false, RenderFallback::HostChanged);
+                        self.fallback_cmd = Some(h.cmd as u32);
                         break;
                     }
                 };
@@ -1188,6 +1206,7 @@ impl RenderCore {
                     }
                     _ => {
                         (ok, why) = (false, RenderFallback::HostChanged);
+                        self.fallback_cmd = Some(h.cmd as u32);
                         break;
                     }
                 }

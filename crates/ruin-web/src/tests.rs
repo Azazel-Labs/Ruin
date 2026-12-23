@@ -44,7 +44,35 @@ fn a_page_with_problems_answers_on_one_line() {
     // The next drawing leaves them out, as they're the same.
     page.update(200.0, 100.0, 0.1);
     let json = drawn_json(&canvas, "wasm", true, 1.0, 2.0, None, &mut page, "null");
-    assert!(json.ends_with("\"diagnostics\":null,\"inspector\":null}"), "{json}");
+    assert!(
+        json.ends_with("\"diagnostics\":null,\"render\":null,\"inspector\":null}"),
+        "{json}"
+    );
+}
+
+#[test]
+fn a_drawing_says_why_the_renderer_built_it_again_and_for_which_element() {
+    let mut page = Page::new(
+        "rebuilt.html",
+        "<div id=\"map\" style=\"width: 40px; height: 40px; background: teal\"></div>",
+    );
+    page.update(200.0, 100.0, 0.0);
+    let map = page.doc.element_by_id("map").unwrap();
+    // A render core that couldn't patch says so, and why, naming a command of the element's.
+    let cmd = page.doc.command_owners().iter().position(|&o| o == Some(map)).unwrap();
+    page.doc.note_render(ruin::RenderNote {
+        path: "rebuilt",
+        fallback: Some("transform-changed"),
+        cmd: Some(cmd as u32),
+        ..Default::default()
+    });
+    assert_eq!(
+        render_json(&page.doc, true),
+        "{\"path\":\"rebuilt\",\"fallback\":\"transform-changed\",\"why\":\"a transform started or stopped \
+         following a transition\",\"element\":\"div#map\"}"
+    );
+    // A frame that changed nothing says nothing of it.
+    assert_eq!(render_json(&page.doc, false), "null");
 }
 
 #[test]

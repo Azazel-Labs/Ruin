@@ -121,6 +121,22 @@ impl Elements<'_> {
 }
 
 impl Document {
+    /// The element each command of the live frame's display list draws for (`None` for what no element drew:
+    /// the canvas color), by the command's index: empty before the first update. What a renderer's costs
+    /// ([`crate::render::FrameCosts::by_element`]) are summed by.
+    pub fn command_owners(&self) -> Vec<Option<NodeId>> {
+        let Some((frame, index)) = self.current.as_ref() else {
+            return Vec::new();
+        };
+        index.owners(&frame.layout, frame.display_list.cmds.len())
+    }
+
+    /// The element command `cmd` of the live frame's display list draws for, one of [`Document::command_owners`].
+    pub fn command_owner(&self, cmd: usize) -> Option<NodeId> {
+        let (frame, index) = self.current.as_ref()?;
+        index.owner(&frame.layout, frame.display_list.cmds.len(), cmd)
+    }
+
     /// Captures the live frame by value, its list drawn at `scale` (see [`PageCapture`]), or `None` before the
     /// first update. What the last update touched is in it if [`Document::record_update_detail`] was called
     /// before that update (this takes it).
@@ -183,9 +199,41 @@ impl Document {
     #[cfg(not(feature = "inspect"))]
     fn declarations(&self, _: &mut [CapturedElement], _: Viewport) {}
 
-    /// Each element's winning declarations for what it draws.
+    /// Each element's winning declarations for what it draws (backgrounds, borders, shadows, color, opacity,
+    /// filters, transforms, clips), each with where it was written, as `viewport` styles them.
     #[cfg(feature = "inspect")]
     fn declarations(&self, elements: &mut [CapturedElement], viewport: Viewport) {
+        let nodes: Vec<Option<NodeId>> = elements.iter().map(|e| NodeId::from_bits(e.node)).collect();
+        for (e, found) in elements.iter_mut().zip(self.drawn_declarations_at(&nodes, viewport)) {
+            e.declarations = found;
+        }
+    }
+
+    /// The elements `nodes`, by value, as a frame capture keeps them (see [`CapturedElement`]): each once, in the
+    /// order given, leaving out those the page no longer has. What a renderer's frame report
+    /// ([`crate::render::FrameReport`]) names its elements with.
+    pub fn captured_elements(&self, nodes: &[NodeId]) -> Vec<CapturedElement> {
+        let Some(frame) = self.current() else {
+            return Vec::new();
+        };
+        let viewport = frame.viewport;
+        let mut elements = Elements {
+            doc: self,
+            index: FastMap::default(),
+            list: Vec::new(),
+        };
+        for &n in nodes {
+            if self.tree.get(n).is_some() {
+                elements.of(n);
+            }
+        }
+        let mut list = elements.list;
+        self.declarations(&mut list, viewport);
+        list
+    }
+
+    #[cfg(feature = "inspect")]
+    fn drawn_declarations_at(&self, nodes: &[Option<NodeId>], viewport: Viewport) -> Vec<Vec<CapturedDeclaration>> {
         const DRAWN: [&str; 17] = [
             "background",
             "border",
@@ -208,8 +256,9 @@ impl Document {
         let mut atoms = self.atoms.clone();
         let mut index = RuleIndex::new(&self.sheets, self.media_environment(viewport));
         index.set_registered(&self.sheets, self.registered.clone());
-        for e in elements {
-            let Some(node) = NodeId::from_bits(e.node) else {
+        let mut out = vec![Vec::new(); nodes.len()];
+        for (&node, found) in nodes.iter().zip(&mut out) {
+            let Some(node) = node else {
                 continue;
             };
             let Some(report) = crate::style::cascade::inspect::inspect(
@@ -243,13 +292,14 @@ impl Document {
                         "presentation attribute".to_string(),
                     ),
                 };
-                e.declarations.push(CapturedDeclaration {
+                found.push(CapturedDeclaration {
                     property: name.to_string(),
                     text,
                     site,
                 });
             }
         }
+        out
     }
 }
 
@@ -477,6 +527,8 @@ fn read_record(
         render_name(&path).map(|path| RenderNote {
             path,
             fallback: fallback.as_deref().and_then(render_name),
+            cmd: None,
+            element: None,
             uploaded,
             instances,
         })
