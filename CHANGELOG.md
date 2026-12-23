@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.207.0
 
 **A 3D view's camera keeps what you name in view.** Say which way to look and what to show, and Ruin works out how
 far off the camera is and where it's aimed so that all of it fits the box, and again when the box is resized, the
