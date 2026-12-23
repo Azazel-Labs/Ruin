@@ -86,5 +86,14 @@
               white-space:normal; overflow-wrap:anywhere; font-size:11px; }
 .rf-finding.on, .rf-finding.on:hover { background:var(--ru-accent); color:white; }
 .rf-finding.on .rf-src { color:inherit; }
+/* The recorder's strip: a bar a frame, as tall as its update took, red when it was built again. */
+.rf-record { padding-bottom:6px; border-bottom:1px solid var(--ru-line); }
+.rf-strip { display:flex; align-items:flex-end; gap:1px; height:40px; padding:2px 0; overflow-x:auto; flex:none; }
+.rf-strip.none { display:none; }
+.rf-strip-bar { flex:1 0 2px; max-width:8px; min-width:2px; padding:0; border:none; border-radius:1px;
+                background:var(--ru-muted); }
+.rf-strip-bar:hover { background:var(--ru-strong); }
+.rf-strip-bar.rebuilt { background:var(--ru-danger); }
+.rf-strip-bar.on, .rf-strip-bar.on:hover { background:var(--ru-accent); outline:1px solid var(--ru-strong); }
 .rf-replay { display:block; width:100%; height:auto; border:1px solid var(--ru-border, #555); }
 .rf-replay.none { display:none; }

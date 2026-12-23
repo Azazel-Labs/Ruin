@@ -215,14 +215,31 @@ impl InspectorPanel {
 
     /// Whether the Cost section wants the page's costs counted now: see
     /// [`crate::reflector::Reflector::costs_wanted`].
-    pub fn costs_wanted(&mut self) -> bool {
-        self.reflector.costs_wanted()
+    pub fn costs_wanted(&mut self, page: &Document) -> bool {
+        self.reflector.costs_wanted(page)
     }
 
     /// Shows what each element of `page`'s live frame costs in the Cost section: see
     /// [`crate::reflector::Reflector::show_costs`].
     pub fn show_costs(&mut self, page: &Document, costs: &crate::render::FrameCosts, drawn: bool) {
         self.reflector.show_costs(page, costs, drawn);
+    }
+
+    /// Opens a recording in the Cost section: see [`crate::reflector::Reflector::show_recording`].
+    pub fn show_recording(&mut self, recording: crate::render::Recording) {
+        self.reflector.show_recording(recording);
+        self.dirty = true;
+    }
+
+    /// Starts recording the page's frames, or stops: see [`crate::reflector::Reflector::record_frames`].
+    pub fn record_frames(&mut self, on: bool) {
+        self.reflector.record_frames(on);
+        self.dirty = true;
+    }
+
+    /// The Cost section's recorder: see [`crate::reflector::Reflector::recorder`].
+    pub fn recorder(&self) -> &crate::render::FrameRecorder {
+        self.reflector.recorder()
     }
 
     /// Shows a frame report in the Cost section: see [`crate::reflector::Reflector::show_report`].

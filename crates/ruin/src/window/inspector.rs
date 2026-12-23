@@ -220,9 +220,9 @@ impl Page {
                 self.doc.record_update_detail();
                 inspector.capturing = true;
             }
-            // The Cost section's, while it's shown: counted as the GPU would draw the frame afresh, the renderer
-            // being on another thread.
-            if inspector.panel.costs_wanted()
+            // The Cost section's, while it's shown or recording: counted as the GPU would draw the frame afresh,
+            // the renderer being on another thread.
+            if inspector.panel.costs_wanted(&self.doc)
                 && let Some(list) = self.doc.current().map(|f| f.display_list.scaled(self.scale))
             {
                 let costs = crate::render::FrameCosts::of_list(&list, self.doc.engine_mut());
@@ -235,6 +235,23 @@ impl Page {
         } else if out.visible || out.own.visible {
             // Recycled packets release the old inspector scene after closing.
             *out = InspectorFrame::default();
+        }
+    }
+
+    /// Opens a saved `.ruincap` in the inspector: a frame capture in its Draw section, a recording in its Cost
+    /// section. What a file dropped on the page's window with the inspector open does.
+    pub(crate) fn open_capture_file(&mut self, path: &Path) {
+        let Some(inspector) = &mut self.inspector else { return };
+        self.redraw = true;
+        match crate::render::capture::CaptureFile::read_file(path) {
+            Ok(crate::render::capture::CaptureFile::Frame(capture)) => {
+                inspector.panel.show_capture(*capture);
+                inspector.panel.show_section("Draw");
+            }
+            Ok(crate::render::capture::CaptureFile::Recording(recording)) => {
+                inspector.panel.show_recording(recording);
+            }
+            Err(e) => eprintln!("can't open {}: {e}", path.display()),
         }
     }
 

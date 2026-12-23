@@ -185,9 +185,9 @@ impl Inspector {
     ) -> Option<Damage> {
         let open = self.open.as_mut()?;
         open.doc.set_time(page.time());
-        // The Cost section's, counted only while it's shown, a few times a second: before the panel's update,
-        // which shows them.
-        if open.panel.costs_wanted() {
+        // The Cost section's, counted only while it's shown, a few times a second, or each frame while it's
+        // recording: before the panel's update, which shows them.
+        if open.panel.costs_wanted(page) {
             let costs = match drawn {
                 Some((core, list)) => Some(core.costs(list)),
                 None => page

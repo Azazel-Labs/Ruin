@@ -35,9 +35,9 @@ fn the_cost_section_counts_only_while_shown_and_names_what_costs_most() {
     page.update(viewport());
     let (mut panel, mut r) = mount();
     // Hidden, it asks for nothing.
-    assert!(!r.costs_wanted());
+    assert!(!r.costs_wanted(&page));
     r.cost.open.set(true);
-    assert!(r.costs_wanted(), "shown, it counts once");
+    assert!(r.costs_wanted(&page), "shown, it counts once");
     let list = page.current().unwrap().display_list.clone();
     let costs = FrameCosts::of_list(&list, page.engine_mut());
     r.show_costs(&page, &costs, false);
@@ -50,11 +50,11 @@ fn the_cost_section_counts_only_while_shown_and_names_what_costs_most() {
     assert!(shown(&panel, "as the GPU would draw it afresh"));
     // Live counts again every few updates; Count again counts at once.
     r.cost.live.set(false);
-    assert!((0..2 * EVERY).all(|_| !r.costs_wanted()));
+    assert!((0..2 * EVERY).all(|_| !r.costs_wanted(&page)));
     r.cost.want.set(1);
-    assert!(r.costs_wanted());
+    assert!(r.costs_wanted(&page));
     r.cost.live.set(true);
-    assert_eq!((0..EVERY).filter(|_| r.costs_wanted()).count(), 1);
+    assert_eq!((0..EVERY).filter(|_| r.costs_wanted(&page)).count(), 1);
 }
 
 #[test]

@@ -2,14 +2,18 @@
 //! drawn and the layer textures held, with the CSS that draws it), and why frames were built again, naming the
 //! element. The host counts the costs when the section asks ([`crate::reflector::Reflector::costs_wanted`]) and
 //! hands them over ([`crate::reflector::Reflector::show_costs`]); why a frame was built again comes from the page's
-//! frame history, which the host fills in with [`Document::note_render`].
+//! frame history, which the host fills in with [`Document::note_render`]. Its recorder ([`record`]) keeps the
+//! reports of many frames, to step back through them and show each here as it was.
 
-use crate::document::{Document, FrameRecord, NodeId};
-use crate::render::{FrameReport, Rebuild, ReportedElement, why_rebuilt};
+use crate::document::{Document, FrameRecord, NodeId, Rect};
+use crate::render::{FrameRecorder, FrameReport, Rebuild, Recording, ReportedElement, why_rebuilt};
 use crate::widgets::{Ui, Var, ui};
 
+mod record;
 #[cfg(test)]
 mod tests;
+
+use record::{RecordView, Shown};
 
 /// The most elements the list shows: what a host keeps of a frame's for it ([`FrameReport::of`]).
 pub(crate) const ROWS: usize = 40;
@@ -35,10 +39,15 @@ pub(crate) struct CostView {
     rows: Var<Vec<Row>>,
     rebuilt: Var<String>,
     rebuilds: Var<Vec<Row>>,
-    /// The panel's updates since the costs were last counted, and whether they ever were.
+    /// The row of the report's element picked on the page.
+    picked: Var<Option<usize>>,
+    /// The panel's updates since the costs were last counted, whether they ever were, and whether the frame
+    /// counted now is to be shown.
     ticks: u32,
     counted: bool,
+    due: bool,
     report: Option<FrameReport>,
+    record: RecordView,
 }
 
 impl std::fmt::Debug for CostView {
@@ -61,7 +70,9 @@ impl CostView {
         let rows = ui.var(Vec::<Row>::new());
         let rebuilt = ui.var("No frame was built again.".to_owned());
         let rebuilds = ui.var(Vec::<Row>::new());
-        ui! { ui, panel, root; [live, want, status, rows, rebuilt, rebuilds, selected]
+        let picked = ui.var(None::<usize>);
+        let record = RecordView::mount(ui, panel, root);
+        ui! { ui, panel, root; [live, want, status, rows, rebuilt, rebuilds, selected, picked]
             div.rf-frame {
                 div.rf-bar {
                     button("Count again") => want.update(|n| *n = n.wrapping_add(1))
@@ -80,10 +91,16 @@ impl CostView {
                 text("{}", status.get())
                 div.rf-findings {
                     for row in rows by row.index {
-                        button.rf-finding.ru-button(class:on = row.get().node.is_some() && selected.get() == row.get().node) {
+                        button.rf-finding.ru-button(
+                            class:on = picked.get() == Some(row.get().index)
+                                || row.get().node.is_some() && selected.get() == row.get().node,
+                        ) {
                             span.rf-name { text("{}", row.get().title) }
                             span.rf-src { text("{}", row.get().detail) }
-                        } => if let Some(n) = row.peek().node { selected.set(Some(n)) }
+                        } => {
+                            picked.set(Some(row.peek().index));
+                            if let Some(n) = row.peek().node { selected.set(Some(n)) }
+                        }
                     }
                 }
             }
@@ -97,26 +114,124 @@ impl CostView {
             rows,
             rebuilt,
             rebuilds,
+            picked,
             ticks: 0,
             counted: false,
+            due: false,
             report: None,
+            record,
         }
     }
 
-    /// Whether the host should count the costs for [`CostView::show`] now: the section is shown, and it never
-    /// counted them, Count again was pressed, or Live is on and they're due. Call it once a frame.
-    pub(crate) fn wanted(&mut self) -> bool {
+    /// Whether the host should count the costs of `page`'s live frame for [`CostView::take`] now: the recorder
+    /// wants the frame, or the section is shown, isn't showing a recorded frame, and it never counted them,
+    /// Count again was pressed, or Live is on and they're due. Call it once a frame.
+    pub(crate) fn wanted(&mut self, page: &Document) -> bool {
         let pressed = self.want.peek() != self.wanted;
         self.wanted = self.want.peek();
-        if !self.open.peek() {
-            return false;
+        if pressed {
+            // Count again shows the live frame.
+            self.record.show_at(None);
         }
-        self.ticks = self.ticks.saturating_add(1);
-        let due = !self.counted || pressed || (self.live.peek() && self.ticks >= EVERY);
-        if due {
-            self.ticks = 0;
+        self.due = false;
+        if self.open.peek() && self.record.pinned().is_none() {
+            self.ticks = self.ticks.saturating_add(1);
+            self.due = !self.counted || pressed || (self.live.peek() && self.ticks >= EVERY);
+            if self.due {
+                self.ticks = 0;
+            }
         }
-        due
+        self.due || self.record.wants(page)
+    }
+
+    /// Takes the report of `page`'s live frame, counted when [`CostView::wanted`] said: the recorder keeps it if
+    /// it wanted it, and the section shows it if it's due.
+    pub(crate) fn take(&mut self, page: &Document, report: FrameReport) {
+        match (self.record.wants(page), self.due) {
+            (true, true) => {
+                self.record.push(report.clone());
+                self.show(page, report);
+            }
+            (true, false) => self.record.push(report),
+            (false, true) => self.show(page, report),
+            (false, false) => {}
+        }
+    }
+
+    /// The recorder.
+    pub(crate) fn recorder(&self) -> &FrameRecorder {
+        self.record.recorder()
+    }
+
+    pub(crate) fn set_recording(&mut self, on: bool) {
+        self.record.set_recording(on);
+    }
+
+    pub(crate) fn set_recorded_frames(&mut self, frames: usize) {
+        self.record.set_capacity(frames);
+    }
+
+    /// Holds `recording`'s frames, as if recorded, showing its first frame built again.
+    pub(crate) fn open_recording(&mut self, recording: Recording) {
+        self.record.open(recording);
+    }
+
+    /// Shows recorded frame `at` (an index into the recorder's frames), or the live frame.
+    pub(crate) fn show_recorded(&mut self, at: Option<usize>) {
+        self.record.show_at(at);
+    }
+
+    /// The recorded frame the section shows, if it shows one.
+    pub(crate) fn pinned(&self) -> Option<&FrameReport> {
+        self.record.pinned()
+    }
+
+    /// Takes in the recorder's controls: once a frame, after the panel took its input. Returns whether it changed
+    /// what the section shows.
+    pub(crate) fn step(&mut self) -> bool {
+        match self.record.step() {
+            Some(Shown::Frame) => {
+                if let Some(report) = self.record.pinned().cloned() {
+                    self.show_rows(report, true);
+                }
+                true
+            }
+            Some(Shown::Live) => {
+                // Counted again at the next frame.
+                self.counted = false;
+                true
+            }
+            Some(Shown::Same) => true,
+            None => false,
+        }
+    }
+
+    /// With a recorded frame shown, picks the element of it drawn at page point (`x`, `y`) ([`FrameReport::element_at`]):
+    /// its row is marked, and it's returned when the page open now drew that frame, to be selected. `None` with no
+    /// recorded frame shown.
+    pub(crate) fn pick(&mut self, page: &Document, x: f32, y: f32) -> Option<Option<NodeId>> {
+        let report = self.record.pinned()?;
+        let hit = report.element_at(x, y);
+        let index = hit.and_then(|h| report.elements.iter().position(|e| std::ptr::eq(e, h)));
+        let node = hit
+            .and_then(|h| h.cost.node)
+            .filter(|&n| !self.record.opened() && page.tree().element(n).is_some());
+        self.picked.set(index);
+        Some(node)
+    }
+
+    /// Where the recorded frame shown drew its picked element (or else `selected`), in page pixels.
+    pub(crate) fn highlight(&self, selected: Option<NodeId>) -> Option<Rect> {
+        let report = self.record.pinned()?;
+        let e = match self.picked.peek() {
+            Some(i) => report.elements.get(i),
+            None => report
+                .elements
+                .iter()
+                .find(|e| selected.is_some() && e.cost.node == selected),
+        }?;
+        let [x, y, w, h] = e.rect?;
+        Some(Rect { x, y, w, h })
     }
 
     /// Whether the section is shown.
@@ -126,7 +241,14 @@ impl CostView {
 
     /// Shows `report`, of `page`'s live frame or of one kept from before, and keeps it.
     pub(crate) fn show(&mut self, page: &Document, report: FrameReport) {
+        self.show_rows(report, false);
+        self.read_history(page);
+    }
+
+    /// Shows `report`'s costs, of a `recorded` frame or not.
+    fn show_rows(&mut self, report: FrameReport, recorded: bool) {
         self.counted = true;
+        self.picked.set(None);
         self.rows.set(
             report
                 .elements
@@ -140,9 +262,10 @@ impl CostView {
                 })
                 .collect(),
         );
-        self.status.set(status(&report));
+        let said = status(&report);
+        self.status
+            .set(if recorded { format!("Recorded: {said}") } else { said });
         self.report = Some(report);
-        self.read_history(page);
     }
 
     /// The report the section shows, if it has counted one.

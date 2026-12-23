@@ -13,6 +13,13 @@ impl Page {
         (self.cursor, self.last_cursor) = (cursor, last);
         match (taken, input) {
             (Some(taken), _) => taken,
+            // A capture dropped with the inspector open opens in it.
+            (None, Input::DroppedFile(path))
+                if self.inspector.is_some() && path.extension().is_some_and(|e| e == "ruincap") =>
+            {
+                self.open_capture_file(path);
+                true
+            }
             (None, Input::Gesture { .. } | Input::HoveredFile(_) | Input::DroppedFile(_)) => {
                 self.inspector.is_some() && self.inspector_input.captures_pointer()
             }

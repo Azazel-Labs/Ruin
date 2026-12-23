@@ -674,7 +674,7 @@ impl Reflector {
     pub fn update(&mut self, panel: &mut Document) -> usize {
         self.fit(panel);
         let n = self.ui.update(panel);
-        if self.frame.step(panel) {
+        if self.frame.step(panel) | self.cost.step() {
             n + self.ui.update(panel)
         } else {
             n
@@ -753,20 +753,56 @@ impl Reflector {
         self.frame.is_open()
     }
 
-    /// Whether the host should count what each command of the page's live frame costs and hand it to
-    /// [`Reflector::show_costs`] now: the Cost section is shown, and it hasn't counted yet, Count again was
-    /// pressed, or Live is on and a few updates went by. Call it once a frame; while the section is hidden it's
-    /// false, and nothing is counted.
-    pub fn costs_wanted(&mut self) -> bool {
-        self.cost.wanted()
+    /// Whether the host should count what each command of `page`'s live frame costs and hand it to
+    /// [`Reflector::show_costs`] now: the Cost section's recorder is recording and hasn't had this frame, or the
+    /// section is shown and it hasn't counted yet, Count again was pressed, or Live is on and a few updates went
+    /// by. Call it once a frame, after the page's update; while the section is hidden and nothing is recorded
+    /// it's false, and nothing is counted.
+    pub fn costs_wanted(&mut self, page: &Document) -> bool {
+        self.cost.wanted(page)
     }
 
-    /// Shows in the Cost section what each element of `page`'s live frame costs: `costs` are the renderer's for
-    /// that frame ([`crate::render::RenderCore::costs`] by the renderer that drew it, `drawn`, or else
-    /// [`crate::render::FrameCosts::of_list`]).
+    /// Takes what each element of `page`'s live frame costs, for the Cost section to show and its recorder to
+    /// keep: `costs` are the renderer's for that frame ([`crate::render::RenderCore::costs`] by the renderer that
+    /// drew it, `drawn`, or else [`crate::render::FrameCosts::of_list`]).
     pub fn show_costs(&mut self, page: &Document, costs: &crate::render::FrameCosts, drawn: bool) {
         let report = crate::render::FrameReport::of(page, costs, drawn, cost::ROWS);
-        self.cost.show(page, report);
+        self.cost.take(page, report);
+    }
+
+    /// Starts recording the page's frames (or stops), as the Cost section's Record button does: from then on
+    /// [`Reflector::costs_wanted`] asks for each frame's costs, and the recorder keeps their reports.
+    pub fn record_frames(&mut self, on: bool) {
+        self.cost.set_recording(on);
+    }
+
+    /// Keeps the last `frames` frames recorded ([`crate::render::RECORDED_FRAMES`] until told).
+    pub fn set_recorded_frames(&mut self, frames: usize) {
+        self.cost.set_recorded_frames(frames);
+    }
+
+    /// The Cost section's recorder, with the frames it recorded.
+    pub fn recorder(&self) -> &crate::render::FrameRecorder {
+        self.cost.recorder()
+    }
+
+    /// Shows recorded frame `at` (an index into [`crate::render::FrameRecorder::frames`]) in the Cost section,
+    /// as stepping to it does, or the live frame again (`None`). It's shown at the panel's next update.
+    pub fn show_recorded(&mut self, at: Option<usize>) {
+        self.cost.show_recorded(at);
+    }
+
+    /// The recorded frame the Cost section shows, if it shows one: picks on the page find its elements
+    /// ([`crate::render::FrameReport::element_at`]) and the highlight is where it drew them.
+    pub fn recorded_frame(&self) -> Option<&crate::render::FrameReport> {
+        self.cost.pinned()
+    }
+
+    /// Opens a recording (a saved `.ruincap`'s, [`crate::render::capture::CaptureFile`]) in the Cost section, to
+    /// step through as if just recorded: it shows the first frame built again.
+    pub fn show_recording(&mut self, recording: crate::render::Recording) {
+        self.cost.open_recording(recording);
+        self.show_section(sections::COST);
     }
 
     /// Shows `report` in the Cost section: the live frame's, or one kept from an earlier frame (a recorder's),
@@ -829,7 +865,8 @@ impl Reflector {
 
     /// Picks the element of the page at `(x, y)`, in page pixels, and stops pointing. Returns it.
     pub fn pick(&mut self, page: &Document, x: f32, y: f32) -> Option<NodeId> {
-        let hit = self.at(page, x, y);
+        // A recorded frame shown: what it drew there.
+        let hit = self.cost.pick(page, x, y).unwrap_or_else(|| self.at(page, x, y));
         if hit.is_some() {
             self.selected.set(hit);
             self.open_to(hit);
@@ -845,6 +882,12 @@ impl Reflector {
     pub fn hover(&mut self, page: &Document, x: f32, y: f32) -> bool {
         if !self.picking.peek() {
             return false;
+        }
+        if let Some(hit) = self.cost.pick(page, x, y) {
+            if hit.is_some() {
+                self.selected.set(hit);
+            }
+            return true;
         }
         let hit = self.at(page, x, y);
         if hit.is_none() || hit == self.selected.peek() {
@@ -976,6 +1019,9 @@ impl Reflector {
             && let Some(quad) = self.frame.highlight()
         {
             return Some(quad);
+        }
+        if let Some(rect) = self.cost.highlight(self.selected.peek()) {
+            return Some(rect);
         }
         self.selected.peek().and_then(|n| page.drawn_rect(n))
     }
