@@ -53,7 +53,7 @@ impl Build {
             let [lo, hi] = edges::PROGRAM_SCALES;
             self.keep_scales(lo, hi);
         }
-        let Some(prog) = edges::program(path, transform, style, unit) else {
+        let Some(prog) = self.programs.get(path, transform, style, unit) else {
             return false;
         };
         if prog.is_empty() {

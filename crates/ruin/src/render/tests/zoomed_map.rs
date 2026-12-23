@@ -154,7 +154,8 @@ fn a_map_scaled_once_draws_as_a_fresh_core_does() {
 
 /// A map zoomed each frame, loose by then, as a marker beside it goes (a zone's, hidden as the map eases there):
 /// the list has one transform fewer, built whole, and the map's is still built loose, as the ones before it are
-/// the same, so the frames after patch rather than learn again that it changes. Each draws as a fresh core does.
+/// the same, so the frames after patch rather than learn again that it changes, and its paths keep their programs.
+/// Each draws as a fresh core does.
 #[test]
 fn a_zoomed_map_stays_loose_when_a_marker_after_it_goes() {
     let camp = r#"<div id="camp" style="transform: translate(300px, 200px)"><div class="cone"></div></div>"#;
@@ -197,6 +198,10 @@ fn a_zoomed_map_stays_loose_when_a_marker_after_it_goes() {
         doc.give_back_damage(damage);
         atlas.apply(&core);
         paths.push(core.last_update());
+        // Built whole without the marker, the map's paths drawn as before keep their programs.
+        if k == 3 {
+            assert!(core.build_scratch.programs.kept > 0, "kept no programs");
+        }
         let mut fresh = RenderCore::new(8192);
         let mut fresh_atlas = AtlasReplay::default();
         fresh.follow(&core);

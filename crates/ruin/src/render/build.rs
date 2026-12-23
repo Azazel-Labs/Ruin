@@ -33,6 +33,8 @@ pub(crate) struct Build {
     pub(crate) open: Vec<(usize, f32, Bounds, usize)>,
     /// The masks open, innermost last.
     pub(crate) masks: Vec<MaskOpen>,
+    /// The paths' programs, kept from one full build to the next.
+    pub(crate) programs: Programs,
     /// Emptied item lists for the passes it opens.
     pub(crate) item_pool: Vec<Vec<PassItem>>,
     pub(crate) clip: u32,
@@ -230,6 +232,8 @@ pub(crate) struct Scratch {
     pub(crate) items: Vec<Vec<PassItem>>,
     /// Whether each open `PushLayer` was built as a fade, innermost last.
     pub(crate) faded: Vec<bool>,
+    /// The paths' programs the last full build drew.
+    pub(crate) programs: Programs,
 }
 
 /// The instances a patched command is drawn into, in place: `at` up to `end`, which it doesn't `fit` when it
@@ -346,8 +350,10 @@ impl Build {
                     mut masks,
                     items: mut item_pool,
                     mut faded,
+                    mut programs,
                 },
         } = spare;
+        programs.begin();
         for pass in passes.drain(..) {
             let mut items = pass.items;
             items.clear();
@@ -420,6 +426,7 @@ impl Build {
             open,
             masks,
             item_pool,
+            programs,
             clip: 0,
             xform: 0,
             full: false,
@@ -605,6 +612,7 @@ impl Build {
                 masks: self.masks,
                 items: self.item_pool,
                 faded: self.faded,
+                programs: self.programs,
             },
             layer_budget: self.layer_budget,
         }

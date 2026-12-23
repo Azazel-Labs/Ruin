@@ -597,6 +597,7 @@ impl RenderCore {
             masks,
             item_pool,
             faded,
+            programs,
             backdrops,
             animated_filters,
             filter_logs,
@@ -638,6 +639,7 @@ impl RenderCore {
             masks,
             items: item_pool,
             faded,
+            programs,
         };
         self.hot_epoch = (!full).then_some(self.atlas.epoch);
 
