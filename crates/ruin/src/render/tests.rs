@@ -25,6 +25,7 @@ mod occlusion;
 mod path_pieces;
 mod plain_clips;
 mod recolor;
+mod recorder;
 mod scenes;
 mod spliced_groups;
 mod spliced_scenes;

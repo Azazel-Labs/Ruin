@@ -140,3 +140,28 @@ impl FrameCapture {
         FrameCapture::load(&bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }
 }
+
+/// What a `.ruincap` file holds: one frame captured whole ([`FrameCapture`]), or a recording of the reports of
+/// many ([`Recording`]).
+#[derive(Clone, Debug)]
+pub enum CaptureFile {
+    Frame(Box<FrameCapture>),
+    Recording(Recording),
+}
+
+impl CaptureFile {
+    /// Reads either kind, told apart by how the file starts.
+    pub fn load(bytes: &[u8]) -> Result<CaptureFile, CaptureError> {
+        if bytes.starts_with(&RECORDING_MAGIC) {
+            Recording::load(bytes).map(CaptureFile::Recording)
+        } else {
+            FrameCapture::load(bytes).map(|c| CaptureFile::Frame(Box::new(c)))
+        }
+    }
+
+    /// Loads one from `path`.
+    pub fn read_file(path: impl AsRef<std::path::Path>) -> std::io::Result<CaptureFile> {
+        let bytes = std::fs::read(path)?;
+        CaptureFile::load(&bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }
+}

@@ -115,3 +115,61 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         built.join("\n")
     );
 }
+
+/// Recorded while a zone opens, the map's frames step back to the zoom that was built again: why, for which
+/// element, and what each element cost then; it saves and opens again the same.
+#[test]
+fn a_recording_of_a_zone_opening_steps_back_to_the_frame_built_again() {
+    let mut page = Page::open("map.html");
+    let mut drawn = Drawn::new();
+    for _ in 0..30 {
+        let damage = page.step_damage(|_| ());
+        drawn.draw(&mut page, damage);
+    }
+    let mut recorder = ruin::render::FrameRecorder::new(120);
+    recorder.start();
+    let mut record = |page: &mut Page, drawn: &mut Drawn, damage: Damage| {
+        drawn.draw(page, damage);
+        page.doc.note_render(drawn.core.last_update().note());
+        let list = drawn.list.get().unwrap().0;
+        let costs = drawn.core.costs(list);
+        assert!(recorder.record(&page.doc, &costs, true, 40), "each frame recorded once");
+    };
+    let at = page.middle("pin-4");
+    for down in [true, false] {
+        let damage = page.input_damage(at.0, at.1, Some(down));
+        record(&mut page, &mut drawn, damage);
+    }
+    for _ in 0..20 {
+        let damage = page.step_damage(|_| ());
+        record(&mut page, &mut drawn, damage);
+    }
+    let frames = recorder.frames();
+    assert_eq!(frames.len(), 22);
+    let hitch = recorder.step_rebuilt(None, false).expect("the zoom was built again");
+    let first = recorder
+        .step_rebuilt(Some(0), true)
+        .or(frames[0].rebuilt.is_some().then_some(0));
+    let why = frames[hitch].rebuilt.as_ref().unwrap();
+    assert!(why.render.is_some(), "{why:?}");
+    eprintln!(
+        "hitches: {:?}",
+        (0..frames.len())
+            .filter(|&i| frames[i].rebuilt.is_some())
+            .map(|i| recorder.describe(i))
+            .collect::<Vec<_>>()
+    );
+    assert!(first.is_some_and(|f| f <= hitch));
+    // The frame built again names what it drew, by value, and picks it where it was.
+    let report = &frames[hitch];
+    assert!(report.drawn && !report.elements.is_empty());
+    let costliest = report
+        .elements
+        .iter()
+        .find(|e| e.rect.is_some() && e.element.is_some())
+        .unwrap();
+    let [x, y, w, h] = costliest.rect.unwrap();
+    assert!(report.element_at(x + w / 2.0, y + h / 2.0).is_some());
+    let bytes = recorder.recording().save();
+    assert_eq!(ruin::render::Recording::load(&bytes).unwrap(), recorder.recording());
+}

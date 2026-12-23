@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use ruin::Document;
 use ruin::paint::Cmd;
-use ruin::render::capture::{FindingKind, FrameCapture, NONE};
+use ruin::render::capture::{CaptureFile, FindingKind, FrameCapture, NONE};
+use ruin::render::{FrameRecorder, Recording};
 
 use crate::gpu_time::GpuClock;
 use crate::{Args, samples, write_png};
@@ -32,11 +33,17 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
     let page = args.page.clone().ok_or("capture needs a page or a .ruincap file")?;
     let c = &args.capture;
     let capture = if page.extension().is_some_and(|e| e == "ruincap") {
-        let capture = FrameCapture::read_file(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
+        let file = CaptureFile::read_file(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
         if args.out.is_some() {
             return Err("-o saves a new capture; this one is already a file".into());
         }
-        capture
+        match file {
+            CaptureFile::Frame(capture) => *capture,
+            CaptureFile::Recording(recording) => {
+                print!("{}", describe_recording(recording, c.top));
+                return Ok(());
+            }
+        }
     } else {
         let (capture, doc) = capture_page(args, &page)?;
         if let (Some(orbit), Some(mut doc)) = (c.orbit, doc) {
@@ -84,6 +91,32 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
         gpu_time(&capture)?;
     }
     Ok(())
+}
+
+/// A recording's frames, a line each (`!` before those built again), then the `top` costliest elements of each
+/// frame built again.
+fn describe_recording(recording: Recording, top: usize) -> String {
+    let mut recorder = FrameRecorder::default();
+    recorder.open(recording);
+    let frames = recorder.frames();
+    let rebuilt = frames.iter().filter(|f| f.rebuilt.is_some()).count();
+    let mut out = format!("{} frames recorded, {rebuilt} built again (marked !):\n", frames.len());
+    for (i, f) in frames.iter().enumerate() {
+        let mark = if f.rebuilt.is_some() { '!' } else { ' ' };
+        out += &format!("{mark} {}\n", recorder.describe(i));
+    }
+    for f in frames.iter().filter(|f| f.rebuilt.is_some()) {
+        out += &format!("\nFrame {}, costliest elements:\n", f.frame);
+        for e in f.elements.iter().take(top) {
+            let label = e.element.as_ref().map_or("(the canvas)", |e| e.label.as_str());
+            out += &format!(
+                "  {:5.1}%  {label} · {}\n",
+                f.share(&e.cost).cost * 100.0,
+                e.cost.kind_name()
+            );
+        }
+    }
+    out
 }
 
 /// Opens the page, runs `--frames` updates (a sample's app with them), and captures the next.

@@ -325,16 +325,7 @@ impl PageCapture {
         self.list.write(w);
         w.len(self.elements.len());
         for e in &self.elements {
-            w.u64(e.node);
-            w.str(&e.label);
-            w.str(&e.path);
-            w.opt_str(e.site.as_deref());
-            w.len(e.declarations.len());
-            for d in &e.declarations {
-                w.str(&d.property);
-                w.str(&d.text);
-                w.str(&d.site);
-            }
+            e.write(w);
         }
         w.len(self.cmd_elements.len());
         for &e in &self.cmd_elements {
@@ -389,26 +380,7 @@ impl PageCapture {
         let n = r.len(21)?;
         let mut elements = Vec::with_capacity(n);
         for _ in 0..n {
-            let node = r.u64()?;
-            let label = r.str()?;
-            let path = r.str()?;
-            let site = r.opt_str()?;
-            let k = r.len(12)?;
-            let mut declarations = Vec::with_capacity(k);
-            for _ in 0..k {
-                declarations.push(CapturedDeclaration {
-                    property: r.str()?,
-                    text: r.str()?,
-                    site: r.str()?,
-                });
-            }
-            elements.push(CapturedElement {
-                node,
-                label,
-                path,
-                site,
-                declarations,
-            });
+            elements.push(CapturedElement::read(r)?);
         }
         let element = |r: &mut Reader<'_>| -> Result<u32, CaptureError> {
             let e = r.u32()?;
@@ -468,7 +440,60 @@ impl PageCapture {
     }
 }
 
-fn write_record(w: &mut Writer, r: &FrameRecord) {
+impl CapturedElement {
+    /// Writes it (see [`ruin::paint::capture::wire`]).
+    pub fn write(&self, w: &mut Writer) {
+        w.u64(self.node);
+        w.str(&self.label);
+        w.str(&self.path);
+        w.opt_str(self.site.as_deref());
+        w.len(self.declarations.len());
+        for d in &self.declarations {
+            d.write(w);
+        }
+    }
+
+    /// Reads what [`CapturedElement::write`] wrote.
+    pub fn read(r: &mut Reader<'_>) -> Result<CapturedElement, CaptureError> {
+        let node = r.u64()?;
+        let label = r.str()?;
+        let path = r.str()?;
+        let site = r.opt_str()?;
+        let k = r.len(12)?;
+        let declarations = (0..k)
+            .map(|_| CapturedDeclaration::read(r))
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(CapturedElement {
+            node,
+            label,
+            path,
+            site,
+            declarations,
+        })
+    }
+}
+
+impl CapturedDeclaration {
+    /// Writes it (see [`ruin::paint::capture::wire`]).
+    pub fn write(&self, w: &mut Writer) {
+        w.str(&self.property);
+        w.str(&self.text);
+        w.str(&self.site);
+    }
+
+    /// Reads what [`CapturedDeclaration::write`] wrote.
+    pub fn read(r: &mut Reader<'_>) -> Result<CapturedDeclaration, CaptureError> {
+        Ok(CapturedDeclaration {
+            property: r.str()?,
+            text: r.str()?,
+            site: r.str()?,
+        })
+    }
+}
+
+/// Writes frame record `r` (see [`ruin::paint::capture::wire`]): its render note without the command and the
+/// element, which name the page's.
+pub(crate) fn write_record(w: &mut Writer, r: &FrameRecord) {
     w.u64(r.frame);
     w.f64(r.time);
     let t = &r.timings;
@@ -502,7 +527,8 @@ fn write_record(w: &mut Writer, r: &FrameRecord) {
     }
 }
 
-fn read_record(
+/// Reads what [`write_record`] wrote. `render_name` gives back the renderer's names its note holds.
+pub(crate) fn read_record(
     r: &mut Reader<'_>,
     render_name: &dyn Fn(&str) -> Option<&'static str>,
 ) -> Result<FrameRecord, CaptureError> {

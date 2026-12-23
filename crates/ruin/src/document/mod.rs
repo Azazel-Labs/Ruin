@@ -94,6 +94,7 @@ mod anchored;
 mod animate;
 mod capture;
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
+pub(crate) use capture::{read_record, write_record};
 mod classes;
 mod clock;
 mod containers;
