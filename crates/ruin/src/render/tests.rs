@@ -22,6 +22,7 @@ mod layer_reuse;
 mod moved_clips;
 mod moved_masks;
 mod occlusion;
+mod overlay;
 mod path_pieces;
 mod plain_clips;
 mod recolor;

@@ -75,6 +75,11 @@ impl FrameRecorder {
         self.on = true;
     }
 
+    /// Records again after the frames it has, as it was before it stopped.
+    pub fn resume(&mut self) {
+        self.on = true;
+    }
+
     /// Stops recording, keeping the frames recorded.
     pub fn stop(&mut self) {
         self.on = false;
@@ -129,6 +134,12 @@ impl FrameRecorder {
     /// The frames recorded, oldest first.
     pub fn frames(&self) -> &VecDeque<FrameReport> {
         &self.frames
+    }
+
+    /// The report of the page's update `frame`, to fill in what's learned of it after it was recorded: what a
+    /// renderer on another thread did with it, say.
+    pub fn frame_mut(&mut self, frame: u64) -> Option<&mut FrameReport> {
+        self.frames.iter_mut().find(|r| r.frame == frame)
     }
 
     /// The frame recorded as the page's update `frame`, as an index into [`FrameRecorder::frames`].
