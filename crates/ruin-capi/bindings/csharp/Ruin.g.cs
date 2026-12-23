@@ -4224,6 +4224,83 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_document_save_frame_capture(RuinDocument* doc, byte* path, nuint len);
 
+        // perf ----------------------------------------------------------------------------------------------------
+        //
+        // The perf overlay: a game's own view of what its frames cost, drawn over its page in its own window. Shown, a
+        // document keeps its last frames (each one's time, with the ones built again marked, the costliest elements a few
+        // times a second, and why the page was last built again) and lays the overlay out at its size with each update.
+        // The host draws the overlay's borrowed document (`ruin_document_perf_overlay`) with a core of its own over the
+        // page, as it draws the inspector's. Its buttons freeze the graph, step back through the frames kept and save them
+        // as a recording `ruin capture` and the inspector open. It's in every build: hidden, it keeps nothing and costs
+        // one check an update and an input.
+
+        /// <summary>
+        /// Shows the perf overlay over the document (`shown`) or hides it. Shown, the document's updates record each frame
+        /// into it and lay it out at the update's size; hidden, it lets go of everything it kept. Hidden by default.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_show_perf_overlay(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool shown);
+
+        /// <summary>
+        /// Whether the document's perf overlay is shown: by `ruin_document_show_perf_overlay`, or its key.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_perf_overlay_shown(RuinDocument* doc);
+
+        /// <summary>
+        /// The key that shows and hides the perf overlay for user 1, as `"F3"` or `"Ctrl+Shift+P"` (UTF-8): a key's name
+        /// or code, after any of Ctrl, Shift, Alt and Meta joined by `+`. Its press and release don't reach the page. An
+        /// empty or null `key` takes the key away, as a shipped game has it. `RUIN_ERROR_FORMAT` for a key that doesn't
+        /// read, which changes nothing.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `key` is null or points to `len` readable bytes (to a NUL byte, for
+        /// `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_perf_overlay_key(RuinDocument* doc, byte* key, nuint len);
+
+        /// <summary>
+        /// The frame time the perf overlay's graph marks with its line, and measures slow and hitching frames by: a
+        /// sixtieth of a second by default. `RUIN_ERROR_RANGE` unless it's above zero and finite.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_perf_overlay_budget(RuinDocument* doc, double seconds);
+
+        /// <summary>
+        /// The shown perf overlay's borrowed document, or null while it's hidden. The owner's update lays it out at the
+        /// same size, scale and time. Fetch it after updating the owner, feed it to a separate `ruin_core_update`, and
+        /// draw that core over the page. Shown anew, it's a new document, which a retained core draws afresh.
+        ///
+        /// Safety:
+        /// `doc` is null or live. The returned handle is owned by `doc`: never free it, change it, update it, or send it
+        /// input. It may only be read, drawn on the CPU or given to `ruin_core_update`. Its borrow ends at the next call
+        /// that changes the owner (input, update, showing or hiding, free). Fetch it again each frame.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinDocument* ruin_document_perf_overlay(RuinDocument* doc);
+
+        /// <summary>
+        /// Saves the frames the shown perf overlay keeps to a recording file at `path` (UTF-8; `.ruincap` by
+        /// convention), which `ruin capture` and the inspector open to step through. The overlay's Save button saves to
+        /// the folder `RUIN_CAPTURE_DIR` names, or the working folder. `RUIN_ERROR_IO` when the file can't be written.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_save_perf_overlay(RuinDocument* doc, byte* path, nuint len);
+
         // preferences ---------------------------------------------------------------------------------------------
         //
         // ## Host preferences for CSS media queries

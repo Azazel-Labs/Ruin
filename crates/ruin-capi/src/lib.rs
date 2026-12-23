@@ -56,6 +56,8 @@ pub mod timing;
 
 pub mod capture;
 
+pub mod perf;
+
 pub mod preferences;
 
 pub mod media;

@@ -40,6 +40,8 @@ pub struct RuinDocument {
     pub(crate) item_out: [String; 4],
     #[cfg(feature = "inspector")]
     pub(crate) inspector: Option<Box<crate::inspector::State>>,
+    /// The perf overlay, once it's been asked for.
+    pub(crate) perf: Option<Box<crate::perf::Perf>>,
     /// A 3D view's frame being recorded (`ruin_view3d_begin`).
     pub(crate) drawing3d: Option<Box<crate::views3d::Drawing3d>>,
     poisoned: bool,
@@ -72,6 +74,7 @@ impl RuinDocument {
             item_out: Default::default(),
             #[cfg(feature = "inspector")]
             inspector: None,
+            perf: None,
             drawing3d: None,
             poisoned: false,
         }
@@ -101,6 +104,9 @@ impl RuinDocument {
             Damage::Full => RUIN_DAMAGE_FULL,
         };
         self.damage = Some(damage);
+        if let Some(perf) = self.perf.as_mut() {
+            perf.update(&mut self.doc, self.size, scale);
+        }
         #[cfg(feature = "inspector")]
         if let Some(inspector) = self.inspector.as_mut() {
             inspector.update(&self.doc, self.size, scale, kind != RUIN_DAMAGE_NONE);
@@ -118,6 +124,10 @@ impl RuinDocument {
         self.templates.clear();
         self.classes.clear();
         self.item_out = Default::default();
+        // A shown perf overlay starts over on the new page.
+        if let Some(perf) = self.perf.as_mut() {
+            perf.restart();
+        }
         #[cfg(feature = "inspector")]
         {
             self.inspector = None;
@@ -138,6 +148,16 @@ impl RuinDocument {
 
     /// Sends `input` from the document's user, and says what it did.
     pub(crate) fn send(&mut self, input: Input<'_>) -> RuinResponse {
+        // The perf overlay's key, and the pointer over it, before the inspector and the page.
+        if crate::perf::hears(self, self.user)
+            && let Some(perf) = self.perf.as_mut()
+            && perf.input(input)
+        {
+            return RuinResponse {
+                taken: true,
+                ..RuinResponse::default()
+            };
+        }
         #[cfg(feature = "inspector")]
         if self.user == User::FIRST
             && let Some(inspector) = self.inspector.as_mut()
