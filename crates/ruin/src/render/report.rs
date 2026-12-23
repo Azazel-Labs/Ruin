@@ -1,31 +1,31 @@
-//! A frame's report, kept by value: what its costliest elements cost the GPU, with the CSS that draws it, why the
-//! frame was built again and what its update took. It holds no reference into the page, so it stays readable
-//! after the page has moved on: the inspector's Cost section shows one, and a recorder can keep the last frames'
-//! to step back through after a hitch. Made only when asked for ([`FrameReport::of`]), from costs counted only
-//! when asked for ([`RenderCore::costs`], [`FrameCosts::of_list`]).
-//!
-//! ```
-//! use ruin::document::{Document, Viewport};
-//! use ruin::render::{FrameCosts, FrameReport};
-//!
-//! let mut doc = Document::from_html(
-//!     "page.html",
-//!     r#"<body style="margin: 0"><div id="glow" style="width: 40px; height: 40px; box-shadow: 0 0 30px red"></div></body>"#,
-//! );
-//! doc.update(Viewport { width: 128.0, height: 128.0, auto_height: false });
-//! let list = doc.current().unwrap().display_list.clone();
-//! let costs = FrameCosts::of_list(&list, doc.engine_mut());
-//! let report = FrameReport::of(&doc, &costs, false, 10);
-//! let first = &report.elements[0];
-//! assert_eq!(first.element.as_ref().unwrap().label, "div#glow");
-//! // Picking against the report finds the element at a point, whether or not the page still has it.
-//! assert_eq!(report.element_at(20.0, 20.0).map(|e| e.cost.node), Some(first.cost.node));
-//! ```
+//! Frame reports ([`FrameReport`]).
 
 use super::*;
 use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, FrameRecord, NodeId, PaintPath};
 
-/// One frame's report: see the [module docs](self).
+/// A frame's report, kept by value: what its costliest elements cost the GPU, with the CSS that draws it, why the
+/// frame was built again and what its update took. It holds no reference into the page, so it stays readable
+/// after the page has moved on: the inspector's Cost section shows one, and a recorder can keep the last frames'
+/// to step back through after a hitch. Made only when asked for ([`FrameReport::of`]), from costs counted only
+/// when asked for ([`RenderCore::costs`], [`FrameCosts::of_list`]).
+///
+/// ```
+/// use ruin::document::{Document, Viewport};
+/// use ruin::render::{FrameCosts, FrameReport};
+///
+/// let mut doc = Document::from_html(
+///     "page.html",
+///     r#"<body style="margin: 0"><div id="glow" style="width: 40px; height: 40px; box-shadow: 0 0 30px red"></div></body>"#,
+/// );
+/// doc.update(Viewport { width: 128.0, height: 128.0, auto_height: false });
+/// let list = doc.current().unwrap().display_list.clone();
+/// let costs = FrameCosts::of_list(&list, doc.engine_mut());
+/// let report = FrameReport::of(&doc, &costs, false, 10);
+/// let first = &report.elements[0];
+/// assert_eq!(first.element.as_ref().unwrap().label, "div#glow");
+/// // Picking against the report finds the element at a point, whether or not the page still has it.
+/// assert_eq!(report.element_at(20.0, 20.0).map(|e| e.cost.node), Some(first.cost.node));
+/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FrameReport {
     /// The update it reports, and that update's record (its stages' times, its paint path and why, what the
