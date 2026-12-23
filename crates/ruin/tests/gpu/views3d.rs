@@ -187,3 +187,53 @@ fn a_gliding_camera_patches_its_view() {
     }
     assert!(patched >= 3, "{patched} moves patched");
 }
+
+/// Solids at the same depth show the first of them drawn, as a fresh view draws them, whatever the view drew
+/// before: balls drawn in the same places as balls of another color, after a frame of only the second color.
+#[test]
+fn solids_at_the_same_depth_draw_as_a_fresh_view_does() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-ties.html", PAGE);
+    doc.update(VIEW);
+    let a = doc.element_by_id("a").unwrap();
+    doc.set_camera(a, Camera::orbit([0.0; 3], 30.0, 35.0, 22.0).fov_deg(40.0));
+    let (red, blue) = (Color::from_hex(0xe0402c), Color::from_hex(0x2c64e0));
+    let mut list: Option<ruin::paint::DisplayList> = None;
+    for colors in [&[blue][..], &[red, blue]] {
+        doc.draw3d(a, |d| {
+            d.no_stroke();
+            for &color in colors {
+                d.fill(color);
+                for i in 0..9 {
+                    let at = [(i % 3) as f32 * 4.0 - 4.0, 0.0, (i / 3) as f32 * 4.0 - 4.0];
+                    d.sphere(at, World(1.5));
+                }
+            }
+        });
+        let damage = doc.update(VIEW);
+        let frame = doc.current().unwrap().clone();
+        match (&mut list, damage) {
+            (Some(list), ruin::document::Damage::Paint(ranges)) => {
+                list.patch_scaled(&frame.display_list, &ranges, 1.0);
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, list, &ranges, doc.engine_mut());
+            }
+            (list, _) => {
+                let l = list.insert(frame.display_list.scaled(1.0));
+                gpu.renderer.prepare(&gpu.device, &gpu.queue, l, doc.engine_mut());
+            }
+        }
+        let list = list.as_ref().unwrap();
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let drawn = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let mut fresh = gpu.renderer.sibling();
+        fresh.prepare(&gpu.device, &gpu.queue, list, doc.engine_mut());
+        let built = fresh.capture(&gpu.device, &gpu.queue, size);
+        let name = format!("{} colors", colors.len());
+        assert_within_rounding(&name, &built, &drawn);
+        // The middle ball, at the middle of the view: the first color drawn.
+        let at = (95 * drawn.width as usize + 120) * 4;
+        let rgb = &drawn.pixels[at..at + 3];
+        assert_eq!(rgb[0] > rgb[2], colors[0] == red, "{name}: rgb {rgb:?}");
+    }
+}

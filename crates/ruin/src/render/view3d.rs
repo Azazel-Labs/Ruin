@@ -6,10 +6,11 @@
 //!
 //! - Shared unit meshes, the same for every view: a capsule at each of [`LODS`] (a sphere is a capsule whose ends
 //!   meet) and a cube ([`unit_meshes`]).
-//! - For each view, a [`Scene3d`]: instance buffers with stable slots, matched to the view's shapes by hash, so
-//!   an unchanged shape keeps its slot and a changed one writes only its own ([`Slots::writes`]); and its flat
-//!   shapes' chunks in a vertex and an index arena ([`FlatArena`]), each kept where it was put while its shape
-//!   stays, so a changed shape writes only its own chunk and the draws are a few runs of indices.
+//! - For each view, a [`Scene3d`]: instance buffers a slot a shape, in the order the view draws its shapes (as a
+//!   fresh view's are, so solids at the same depth draw alike however the view came to them), so an unchanged
+//!   shape writes nothing and a changed one only its own slot ([`Slots::writes`]); and its flat shapes' chunks
+//!   in a vertex and an index arena ([`FlatArena`]), each kept where it was put while its shape stays, so a
+//!   changed shape writes only its own chunk and the draws are a few runs of indices.
 //!
 //! A frame of a view ([`Frame3dJob`]) is a uniform write and a draw a kind: into a color target with
 //! [`Frame3dJob::samples`] samples a pixel and a `Depth32Float` depth target, cleared to transparent and to 0, then
@@ -80,13 +81,14 @@ pub fn render3d_of(image: &Image) -> Option<&Render3d> {
     Render3d::of(image)
 }
 
-/// Instance records in slots that keep their place: each matched to a shape by its hash.
+/// Instance records, a slot a shape in the order the view draws its shapes: a fresh view's order, so solids that
+/// meet at the same depth draw alike however the view came to its shapes (the first drawn shows).
 #[derive(Debug)]
 pub struct Slots<const N: usize> {
-    /// The records, a slot each; a free slot's are zero, which draws nothing.
+    /// The records, a slot each.
     pub data: Vec<[f32; N]>,
-    by_hash: HashMap<u64, Vec<u32>>,
-    free: Vec<u32>,
+    /// The hash of the shape in each slot.
+    hashes: Vec<u64>,
     dirty: Vec<u32>,
 }
 
@@ -94,49 +96,33 @@ impl<const N: usize> Default for Slots<N> {
     fn default() -> Self {
         Slots {
             data: Vec::new(),
-            by_hash: HashMap::new(),
-            free: Vec::new(),
+            hashes: Vec::new(),
             dirty: Vec::new(),
         }
     }
 }
 
 impl<const N: usize> Slots<N> {
-    /// Holds `want` (hashes and records, a shape each): slots whose shapes are gone are freed first, then each
-    /// new shape takes a free slot (the last freed first) or a new one. Shapes kept keep their slots.
+    /// Holds `want` (hashes and records, a shape each, in drawing order): a slot whose shape hashes as it did
+    /// keeps its record, the others are written, and the slots past the last shape are let go of.
     fn sync(&mut self, want: &[(u64, &[f32; N])]) {
-        let mut need: HashMap<u64, (usize, &[f32; N])> = HashMap::with_capacity(want.len());
-        for &(h, r) in want {
-            need.entry(h).or_insert((0, r)).0 += 1;
-        }
-        let mut freed = Vec::new();
-        self.by_hash.retain(|h, slots| {
-            let keep = need.get(h).map_or(0, |n| n.0);
-            while slots.len() > keep {
-                freed.push(slots.pop().expect("a slot"));
+        for (s, &(h, record)) in want.iter().enumerate() {
+            match self.hashes.get_mut(s) {
+                Some(held) if *held == h => continue,
+                Some(held) => {
+                    *held = h;
+                    self.data[s] = *record;
+                }
+                None => {
+                    self.hashes.push(h);
+                    self.data.push(*record);
+                }
             }
-            !slots.is_empty()
-        });
-        for s in freed {
-            self.data[s as usize] = [0.0; N];
-            self.dirty.push(s);
-            self.free.push(s);
+            self.dirty.push(s as u32);
         }
-        for (h, (count, record)) in need {
-            let slots = self.by_hash.entry(h).or_default();
-            while slots.len() < count {
-                let s = match self.free.pop() {
-                    Some(s) => s,
-                    None => {
-                        self.data.push([0.0; N]);
-                        (self.data.len() - 1) as u32
-                    }
-                };
-                self.data[s as usize] = *record;
-                self.dirty.push(s);
-                slots.push(s);
-            }
-        }
+        self.hashes.truncate(want.len());
+        self.data.truncate(want.len());
+        self.dirty.retain(|&s| (s as usize) < want.len());
     }
 
     /// The slots written since last asked, as runs: what a backend copies to its buffer.
@@ -154,7 +140,7 @@ impl<const N: usize> Slots<N> {
         runs
     }
 
-    /// How many slots there are, free ones too: the instances drawn.
+    /// How many slots there are: the instances drawn.
     pub fn len(&self) -> u32 {
         self.data.len() as u32
     }
@@ -162,11 +148,6 @@ impl<const N: usize> Slots<N> {
     /// Whether there are no slots.
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
-    }
-
-    /// The slots in use.
-    pub fn used(&self) -> usize {
-        self.data.len() - self.free.len()
     }
 }
 
