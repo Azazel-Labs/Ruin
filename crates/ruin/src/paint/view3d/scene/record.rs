@@ -2,7 +2,7 @@
 //! scene by its transforms, and the result added to a [`Draw3d`] as an app's own shapes are.
 
 use super::super::{Added, Color, Draw3d, Geometry, HIDDEN, Length, LineCap, LineJoin, Px, Round, Stroke, Vec3, World};
-use super::{Kind, Node, Paint, Scene, Style, Transform};
+use super::{Kind, Node, Paint, Scene, SceneNode, Style, Transform};
 
 /// A transform as a matrix: `m` (rows) times a point, plus `t`; `s` the scale it gives lengths, the cube root of
 /// how it scales volumes, exactly 1 for one that only turns and moves; `identity` whether it only moves.
@@ -272,25 +272,43 @@ impl Scene {
     /// property names (`var("--accent")`), or `None` where it isn't set; [`Scene::vars`] lists those it asks for.
     /// What `d`'s fill, stroke, pick and light were is as it was after.
     pub fn record(&self, d: &mut Draw3d<'_>, var: &dyn Fn(&str) -> Option<Color>) {
+        self.record_in(None, d, var);
+    }
+
+    /// Draws `node` and what it holds into `d` as [`Scene::record`] draws them, where they are in the scene and
+    /// with what they inherit, and nothing else of the scene: for the room it takes ([`Camera::fitted`]). Nothing
+    /// for a node that isn't in the scene.
+    ///
+    /// [`Camera::fitted`]: super::super::Camera::fitted
+    pub fn record_node(&self, node: SceneNode, d: &mut Draw3d<'_>, var: &dyn Fn(&str) -> Option<Color>) {
+        if self.contains(node) {
+            self.record_in(Some(node.index), d, var);
+        }
+    }
+
+    /// [`Scene::record`], or only `only` and what it holds.
+    fn record_in(&self, only: Option<u32>, d: &mut Draw3d<'_>, var: &dyn Fn(&str) -> Option<Color>) {
         let saved = (d.fill, d.stroke, d.pick, d.light);
         let light = self.light();
         let states = self.states();
-        let mut stack: Vec<(u32, Affine, Computed)> = self
+        // Each node with its group's place and values, and whether it's drawn: in `only`, or anywhere without one.
+        let mut stack: Vec<(u32, Affine, Computed, bool)> = self
             .roots
             .iter()
             .rev()
-            .map(|i| (*i, Affine::IDENTITY, Computed::TOP))
+            .map(|i| (*i, Affine::IDENTITY, Computed::TOP, only.is_none()))
             .collect();
-        while let Some((i, outer, inherited)) = stack.pop() {
+        while let Some((i, outer, inherited, within)) = stack.pop() {
+            let drawn = within || only == Some(i);
             let node = &self.nodes[i as usize];
             let material = node.material.as_deref().and_then(|m| self.material(m));
             let state = states.get(i as usize).copied().unwrap_or(0);
             let values = Computed::of(node, state, material, &inherited, var);
             let at = outer.then(&Affine::of(&node.transform));
             for c in node.children.iter().rev() {
-                stack.push((*c, at, values));
+                stack.push((*c, at, values, drawn));
             }
-            if !values.visible {
+            if !values.visible || !drawn {
                 continue;
             }
             d.fill = values.fill.map(|c| values.fade(c));

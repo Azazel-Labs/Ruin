@@ -1,6 +1,8 @@
 //! 3D views drawn on the CPU and checked by their pixels, within a tolerance: where shapes land, how wide and
 //! how faded they are, and what a click picks.
 
+mod fit;
+
 use super::*;
 use crate::paint::Cmd;
 

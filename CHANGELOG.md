@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+**A 3D view's camera keeps what you name in view.** Say which way to look and what to show, and Ruin works out how
+far off the camera is and where it's aimed so that all of it fits the box, and again when the box is resized, the
+subject moves or grows, or the view turns.
+
+- `Document::fit_camera(view, Fit::scene())` keeps everything drawn in view. `Fit::node` keeps one node of its scene
+  and what it holds, `Fit::sphere`, `Fit::block`, `Fit::points`, `Fit::shape` and `Fit::shapes` a volume whether or
+  not it's drawn. Lines count by their width, and dots and labels by their size on screen.
+- `.margin(Px(16.0))` leaves room at the edges (in pixels, a share of the view's height, or scene units),
+  `.steady()` keeps the camera the same distance off as the view turns, and `.zoom(2.0)` comes nearer than fits.
+  `Document::unfit_camera` lets go.
+- `Camera::fitted` places a camera once, for a host that draws a view itself, and `Scene::record_node` gives what
+  one node draws.
+- C: `ruin_view3d_fit`, `ruin_view3d_fit_points` and `ruin_view3d_camera`, which reads back where the camera is.
+- The Molecule and Orbits samples use it, so neither is cut off in a narrow window.
+
 ## 0.206.0
 
 **Solids that meet at exactly the same depth in a 3D view draw the same in every frame.** The GPU drew a view's

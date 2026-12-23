@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::view3d::{Camera, Draw3d, Px, Stroke, World};
+use crate::document::view3d::{Camera, Draw3d, Fit, Px, Stroke, World};
 use crate::layout::Rect;
 use crate::style::values::Color;
 
@@ -183,4 +183,113 @@ fn a_pinned_label_follows_its_point() {
         d.remove(a).unwrap();
     });
     assert!(!doc.unpin3d(tag), "removed with its view");
+}
+
+/// The page with view `#a` `w` pixels wide.
+fn resize(d: &mut Document, a: NodeId, w: u32) {
+    let style = format!("margin:20px;padding:10px;border:5px solid red;width:{w}px;height:100px");
+    assert!(d.set_attr(a, "style", Some(&style)));
+}
+
+#[test]
+fn a_camera_keeps_what_is_drawn_in_view_as_it_the_box_and_the_camera_change() {
+    let mut doc = Document::from_html("fits", PAGE);
+    let a = doc.element_by_id("a").unwrap();
+    assert!(!doc.fit_camera(a, Fit::scene()), "not a view before it has a camera");
+    let ends = |x: f32| [[-x, 0.0, 0.0], [x, 0.0, 0.0]];
+    let draw = |doc: &mut Document, x: f32| {
+        doc.draw3d(a, |d| {
+            d.no_stroke().fill(Color::WHITE);
+            for e in ends(x) {
+                d.disc(e, Px(4.0)).facing_camera();
+            }
+        });
+    };
+    let aim = |yaw: f32| Camera::orbit([0.0; 3], yaw, 20.0, 1.0);
+    // Where the ends are seen across the content box, 15 pixels in from the border box's edge.
+    let seen = |doc: &Document, x: f32| ends(x).map(|e| doc.project3d(a, e).unwrap().0 - 15.0);
+    // From the first frame, before which nothing is laid out.
+    step(&mut doc, |d| {
+        d.set_camera(a, aim(0.0));
+        assert!(d.fit_camera(a, Fit::scene().margin(Px(6.0))));
+        assert!(!d.fit_camera(a, Fit::scene().margin(Px(6.0))), "it keeps that already");
+        draw(d, 3.0);
+    });
+    let edges = |s: [f32; 2], w: f32| {
+        assert!(
+            (s[0] - 10.0).abs() < 0.05 && (s[1] - (w - 10.0)).abs() < 0.05,
+            "{s:?} in {w}"
+        );
+    };
+    edges(seen(&doc, 3.0), 200.0);
+    step(&mut doc, |d| draw(d, 70.0));
+    edges(seen(&doc, 70.0), 200.0);
+    step(&mut doc, |d| resize(d, a, 90));
+    edges(seen(&doc, 70.0), 90.0);
+    // Turned, it's placed at once, so what's drawn next can go by where the camera is.
+    step(&mut doc, |d| {
+        assert!(d.set_camera(a, aim(40.0)));
+        let camera = d.view3d(a).unwrap().camera;
+        assert!(camera.eye[0] > 1.0, "{camera:?}");
+        assert!(!d.set_camera(a, aim(40.0)), "it looks that way already");
+        assert_eq!(d.view3d(a).unwrap().camera, camera);
+    });
+    edges(seen(&doc, 70.0), 90.0);
+    // Let go, it stays where it was.
+    let camera = doc.view3d(a).unwrap().camera;
+    step(&mut doc, |d| {
+        assert!(d.unfit_camera(a));
+        draw(d, 5.0);
+    });
+    assert_eq!(doc.view3d(a).unwrap().camera, camera);
+    step(&mut doc, |d| {
+        d.fit_camera(a, Fit::scene());
+        d.remove_view3d(a);
+    });
+    assert!(doc.camera_fit(a).is_none());
+}
+
+#[test]
+fn a_camera_follows_a_scene_node_and_a_label_pinned_to_it() {
+    use crate::document::view3d::scene::{Shape, Transform};
+    let page = "<body style='margin:0'><div id='a' style='position:relative;width:200px;height:100px'><span id='tag' style='position:absolute;left:0;top:0;width:30px;height:12px'>K1</span></div></body>";
+    let mut doc = Document::from_html("follows", page);
+    let a = doc.element_by_id("a").unwrap();
+    let tag = doc.element_by_id("tag").unwrap();
+    let mut nodes = None;
+    step(&mut doc, |d| {
+        d.set_camera(a, Camera::orbit([0.0; 3], 30.0, 20.0, 1.0));
+        let scene = d.scene3d_mut(a).unwrap();
+        scene.add(Shape::sphere([0.0; 3], World(30.0)));
+        let group = scene.add(Shape::group());
+        let ball = scene.add_to(group, Shape::sphere([0.0; 3], World(1.0))).unwrap();
+        nodes = Some((group, ball));
+        d.fit_camera(a, Fit::node(group));
+        d.pin3d_to(tag, a, ball, [0.0; 3], (0.5, 0.5));
+    });
+    let (group, ball) = nodes.unwrap();
+    let middle = |doc: &Document| {
+        let r = doc.drawn_rect(tag).unwrap();
+        assert!(
+            (r.x + r.w / 2.0 - 100.0).abs() < 0.1 && (r.y + r.h / 2.0 - 50.0).abs() < 0.1,
+            "{r:?}"
+        );
+    };
+    middle(&doc);
+    let distance = |doc: &Document| {
+        let c = doc.view3d(a).unwrap().camera;
+        (0..3).map(|k| (c.eye[k] - c.target[k]).powi(2)).sum::<f32>().sqrt()
+    };
+    let before = distance(&doc);
+    step(&mut doc, |d| {
+        let scene = d.scene3d_mut(a).unwrap();
+        scene.set_transform(group, Transform::translate([80.0, -20.0, 5.0]));
+    });
+    middle(&doc);
+    assert!((distance(&doc) - before).abs() < 1e-3 * before);
+    step(&mut doc, |d| {
+        let scene = d.scene3d_mut(a).unwrap();
+        scene.set_transform(ball, Transform::IDENTITY.scale(3.0));
+    });
+    assert!(distance(&doc) > before * 2.5, "backs off as it grows");
 }

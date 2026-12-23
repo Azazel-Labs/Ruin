@@ -413,6 +413,7 @@ impl Document {
         self.media.effect_inputs.retain(|n, _| live(n));
         self.media.views.retain(|n, _| live(n));
         self.scenes.retain(|n, _| live(n));
+        self.fits.retain(|n, _| live(n));
         self.pins.retain(|n, p| live(n) && live(&p.view));
         self.animating.retain(
             &self.media,

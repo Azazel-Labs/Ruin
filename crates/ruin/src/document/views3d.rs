@@ -3,10 +3,11 @@
 
 use std::sync::Arc;
 
-use crate::layout::Rect;
+use crate::layout::{LayoutResult, Rect};
 
+use crate::paint::view3d::piece::Pieces;
 use crate::paint::view3d::scene::SceneNode;
-use crate::paint::view3d::{Camera, Draw3d, Letters, Shape3d, Vec3, View3d};
+use crate::paint::view3d::{Camera, Draw3d, Fit, Letters, Shape3d, Vec3, View3d};
 
 use crate::document::{Document, NodeId, Translate};
 
@@ -21,6 +22,26 @@ pub(crate) struct Pin {
     pub anchor: (f32, f32),
 }
 
+/// What a 3D view's camera keeps in view.
+#[derive(Clone, Debug)]
+pub(crate) struct Fitted {
+    /// The camera the app set: the way it looks.
+    aim: Camera,
+    fit: Fit,
+    /// What the view's camera was last placed for: the content box's size and the shapes drawn. `None` when it's
+    /// to be placed again whatever they are.
+    placed: Option<([f32; 2], Arc<Pieces>)>,
+}
+
+impl Fitted {
+    /// Has the camera placed again if it keeps a node of the view's scene, which changed.
+    pub(crate) fn scene_changed(&mut self) {
+        if self.fit.kept_node().is_some() {
+            self.placed = None;
+        }
+    }
+}
+
 /// How many pixels off a line a click on it may land and still pick it.
 const PICK_SLOP: f32 = 3.0;
 
@@ -28,10 +49,20 @@ impl Document {
     /// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view
     /// it is. CSS sizes, clips, transforms and fades the box as any other; what's drawn in it comes from
     /// [`Document::draw3d`]. Nothing is restyled or laid out: the next update repaints the box alone. Returns
-    /// whether anything changed (false for a node that isn't an element).
+    /// whether anything changed (false for a node that isn't an element). In a view that keeps something in view
+    /// ([`Document::fit_camera`]), `camera` is the way to look at it: the distance is worked out.
     pub fn set_camera(&mut self, node: NodeId, camera: Camera) -> bool {
         if self.tree.element(node).is_none() {
             return false;
+        }
+        if let Some(f) = self.fits.get_mut(&node) {
+            if f.aim == camera {
+                return false;
+            }
+            f.aim = camera;
+            f.placed = None;
+            self.fit_view(node);
+            return true;
         }
         match self.media.views.get_mut(&node) {
             Some(v) if v.camera == camera => return false,
@@ -39,6 +70,142 @@ impl Document {
             None => {
                 self.media.views.insert(node, Arc::new(View3d::new(camera)));
             }
+        }
+        self.repainted.push(node);
+        true
+    }
+
+    /// Keeps what `fit` names in 3D view `node`: all it draws ([`Fit::scene`]), a node of its scene
+    /// ([`Fit::node`]), a ball, a box, points or any shape. The camera set with [`Document::set_camera`] gives the
+    /// way it looks (its turn, field of view and `up`); how far off it is and where it's aimed are worked out so
+    /// what's kept fills the box, whole, inside a margin, and again whenever the box's size, what's kept or the
+    /// way it looks changes. [`Document::view3d`] has the camera as it was placed: at once in a view already laid
+    /// out, else at the next update. Returns whether that changed what it keeps; false when `node` isn't a 3D view.
+    ///
+    /// ```
+    /// use ruin::document::view3d::{Camera, Color, Fit, World};
+    /// use ruin::document::{Document, Viewport};
+    ///
+    /// let mut doc = Document::from_html("model", "<div id='stage' style='width:300px;height:200px'></div>");
+    /// let stage = doc.element_by_id("stage").unwrap();
+    /// // From 30° round and 20° up; any distance will do.
+    /// doc.set_camera(stage, Camera::orbit([0.0; 3], 30.0, 20.0, 1.0));
+    /// doc.fit_camera(stage, Fit::scene());
+    /// doc.draw3d(stage, |d| {
+    ///     d.no_stroke().fill(Color::WHITE);
+    ///     d.sphere([-40.0, 0.0, 0.0], World(5.0));
+    ///     d.sphere([40.0, 0.0, 0.0], World(5.0));
+    /// });
+    /// doc.update(Viewport { width: 300.0, height: 200.0, auto_height: false });
+    /// let (x, _) = doc.project3d(stage, [-40.0, 0.0, 0.0]).unwrap();
+    /// assert!(x > 0.0);
+    /// ```
+    pub fn fit_camera(&mut self, node: NodeId, fit: Fit) -> bool {
+        let Some(camera) = self.media.views.get(&node).map(|v| v.camera) else {
+            return false;
+        };
+        match self.fits.get_mut(&node) {
+            Some(f) if f.fit == fit => return false,
+            Some(f) => {
+                f.fit = fit;
+                f.placed = None;
+            }
+            None => {
+                let fitted = Fitted {
+                    aim: camera,
+                    fit,
+                    placed: None,
+                };
+                self.fits.insert(node, fitted);
+            }
+        }
+        self.fit_view(node);
+        true
+    }
+
+    /// Leaves 3D view `node`'s camera where it is from here on, for [`Document::set_camera`] to place. Returns
+    /// whether it was keeping something in view ([`Document::fit_camera`]).
+    pub fn unfit_camera(&mut self, node: NodeId) -> bool {
+        self.fits.remove(&node).is_some()
+    }
+
+    /// What 3D view `node`'s camera keeps in view, if anything ([`Document::fit_camera`]).
+    pub fn camera_fit(&self, node: NodeId) -> Option<&Fit> {
+        self.fits.get(&node).map(|f| &f.fit)
+    }
+
+    /// The size of `node`'s content box in the live frame, if it's laid out.
+    fn content_size(layout: &LayoutResult, node: NodeId) -> Option<[f32; 2]> {
+        let b = layout.box_of(node)?;
+        let r = Rect::new(0.0, 0.0, b.rect.w, b.rect.h).inset(b.border).inset(b.padding);
+        Some([r.w, r.h])
+    }
+
+    /// Places the camera of view `node` for what it keeps in the live frame's layout; before the first, it's left
+    /// as the app set it.
+    fn fit_view(&mut self, node: NodeId) -> bool {
+        let size = self
+            .current
+            .as_ref()
+            .and_then(|(f, _)| Self::content_size(&f.layout, node));
+        self.fit_to(node, size)
+    }
+
+    /// Places every camera that keeps something in view, in the live frame's layout. Returns whether any moved.
+    pub(crate) fn sync_fits(&mut self) -> bool {
+        if self.fits.is_empty() {
+            return false;
+        }
+        let nodes: Vec<NodeId> = self.fits.keys().copied().collect();
+        nodes.into_iter().fold(false, |moved, n| self.fit_view(n) | moved)
+    }
+
+    /// Places them in `layout`, as [`Document::sync_fits`] does in the live frame's.
+    pub(crate) fn fit_views(&mut self, layout: &LayoutResult) -> bool {
+        if self.fits.is_empty() {
+            return false;
+        }
+        let nodes: Vec<NodeId> = self.fits.keys().copied().collect();
+        nodes
+            .into_iter()
+            .fold(false, |moved, n| self.fit_to(n, Self::content_size(layout, n)) | moved)
+    }
+
+    /// Places the camera of view `node` for what it keeps in a content box of `size`. Returns whether it moved.
+    fn fit_to(&mut self, node: NodeId, size: Option<[f32; 2]>) -> bool {
+        let (Some(f), Some(view)) = (self.fits.get(&node), self.media.views.get(&node)) else {
+            return false;
+        };
+        let (aim, view) = (f.aim, view.clone());
+        let camera = match size {
+            None => aim,
+            Some(size) => {
+                let pieces = view.pieces();
+                if f.placed
+                    .as_ref()
+                    .is_some_and(|(s, p)| *s == size && Arc::ptr_eq(p, &pieces))
+                {
+                    return false;
+                }
+                profiling::scope!("ruin fit 3D camera");
+                let fit = f.fit.clone();
+                let camera = match fit.kept_node() {
+                    Some(n) => aim.fitted(size, &fit, &self.shapes_of(node, n)),
+                    None => aim.fitted(size, &fit, view.shapes()),
+                };
+                if let Some(f) = self.fits.get_mut(&node) {
+                    f.placed = Some((size, pieces));
+                }
+                camera
+            }
+        };
+        if view.camera == camera {
+            return false;
+        }
+        // Let go of it first, so it's changed in place unless a frame holds it.
+        drop(view);
+        if let Some(v) = self.media.views.get_mut(&node) {
+            Arc::make_mut(v).camera = camera;
         }
         self.repainted.push(node);
         true
@@ -149,6 +316,7 @@ impl Document {
     /// Stops element `node` being a 3D view: its content box draws nothing again. Returns whether it was one.
     pub fn remove_view3d(&mut self, node: NodeId) -> bool {
         self.scenes.remove(&node);
+        self.fits.remove(&node);
         if self.media.views.remove(&node).is_none() {
             return false;
         }

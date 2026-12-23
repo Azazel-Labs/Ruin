@@ -13,7 +13,7 @@
 //! over the moons' own looks.
 
 use ruin::view3d::scene::{Scene, SceneNode, Style, Transform};
-use ruin::view3d::{Camera, Color, Px, Vec3, World};
+use ruin::view3d::{Camera, Color, Fit, Px, Vec3, World};
 use ruin::widgets::scene;
 use ruin::{Document, EventCursor, EventKind, NodeId, SceneEvent, User};
 
@@ -331,6 +331,12 @@ impl OrbitsDemo {
         Camera::orbit([0.0; 3], self.yaw, self.pitch, 27.0).fov_deg(40.0)
     }
 
+    /// What the camera keeps in view, however the stage is shaped: a ball that every moon's whole orbit is in.
+    fn fit() -> Fit {
+        let far = MOONS.iter().map(|m| m.orbit * RADIUS + m.size).fold(0.0, f32::max);
+        Fit::sphere([0.0; 3], far).margin(Px(8.0))
+    }
+
     /// The moon whose sphere or name is `node`.
     fn moon_of(&self, node: SceneNode) -> Option<usize> {
         let nodes = self.nodes.as_ref()?;
@@ -468,8 +474,9 @@ impl crate::samples::App for OrbitsDemo {
             self.yaw += DRIFT * dt;
         }
         self.share += (SHARES[self.mode] - self.share) * (1.0 - (-dt * 8.0).exp());
-        let cam = self.camera();
-        doc.set_camera(stage, cam);
+        doc.set_camera(stage, self.camera());
+        doc.fit_camera(stage, Self::fit());
+        let cam = doc.view3d(stage).map_or(self.camera(), |v| v.camera);
         let t = time as f32;
         if let Some(scene) = doc.scene3d_mut(stage) {
             self.update(scene, t, cam.eye);

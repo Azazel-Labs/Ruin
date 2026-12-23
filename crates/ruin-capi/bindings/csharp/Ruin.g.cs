@@ -1990,6 +1990,25 @@ namespace Ruin
     }
 
     /// <summary>
+    /// What a 3D view's camera keeps in view (`RUIN_FIT3D_*`, each reading its own fields), with `margin` clear at each
+    /// edge of the view ({0.05, `RUIN_LENGTH3D_VIEW`} is a twentieth of its height). `steady` keeps the camera the same
+    /// distance off whichever way it's turned, for a view that turns. `zoom` comes that many times as near as fits; 0
+    /// is 1.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinFit3d
+    {
+        public uint kind;
+        public RuinVec3 center;
+        public float radius;
+        public RuinVec3 size;
+        public ulong node;
+        public RuinLength3d margin;
+        public byte steady;
+        public float zoom;
+    }
+
+    /// <summary>
     /// How shapes are drawn: a fill for those with an inside (discs, sectors, closed polylines) and a stroke, each
     /// used only where `fill_on` or `stroke_on` says, and the id a click on the shape picks (0 for none). Colors are
     /// straight-alpha RGBA8 with red in the low byte. A dash `on` of 0 is a solid line. `cap`: 0 butt, 1 round,
@@ -7718,6 +7737,31 @@ namespace Ruin
         public const uint RUIN_ORIENT3D_FACING = 2;
 
         /// <summary>
+        /// The camera stays where `ruin_view3d_set_camera` puts it.
+        /// </summary>
+        public const uint RUIN_FIT3D_NONE = 0;
+
+        /// <summary>
+        /// The camera keeps everything the view draws in it.
+        /// </summary>
+        public const uint RUIN_FIT3D_SCENE = 1;
+
+        /// <summary>
+        /// The camera keeps a ball in view, `radius` round `center`.
+        /// </summary>
+        public const uint RUIN_FIT3D_SPHERE = 2;
+
+        /// <summary>
+        /// The camera keeps a box in view, `size` across, high and deep round `center`.
+        /// </summary>
+        public const uint RUIN_FIT3D_BLOCK = 3;
+
+        /// <summary>
+        /// The camera keeps node `node` of the view's scene, and what it holds, in view.
+        /// </summary>
+        public const uint RUIN_FIT3D_NODE = 4;
+
+        /// <summary>
         /// Makes element `node`'s content box a 3D view looking through `camera`, or turns the camera of the view it
         /// is. CSS sizes, clips and transforms the box as any other. Removed nodes return `RUIN_ERROR_RANGE`.
         ///
@@ -7726,6 +7770,39 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_view3d_set_camera(RuinDocument* doc, ulong node, RuinCamera camera);
+
+        /// <summary>
+        /// Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field
+        /// of view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept
+        /// fills the view, whole, at once and whenever the view's size, what's kept or the way it looks changes.
+        /// `RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view returns
+        /// `RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `doc` is null or live.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_fit(RuinDocument* doc, ulong node, RuinFit3d fit);
+
+        /// <summary>
+        /// Has 3D view `node`'s camera keep `count` points in view, as `ruin_view3d_fit` does, with `fit`'s margin,
+        /// steadiness and zoom (its other fields aren't read).
+        ///
+        /// Safety:
+        /// `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_fit_points(RuinDocument* doc, ulong node, RuinVec3* points, nuint count, RuinFit3d fit);
+
+        /// <summary>
+        /// Writes to `out_camera` the camera 3D view `node` is seen through: the one set, or where `ruin_view3d_fit` placed
+        /// it. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `out_camera` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_view3d_camera(RuinDocument* doc, ulong node, RuinCamera* out_camera);
 
         /// <summary>
         /// Starts recording what 3D view `node` draws this frame, in the starting style (no fill, a white stroke one

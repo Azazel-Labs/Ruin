@@ -13,6 +13,7 @@
 //! shrink with distance), or a fraction of the view's height. Shapes are drawn in the order they were recorded,
 //! each over those before it.
 
+pub mod fit;
 pub mod flat;
 mod pick;
 pub mod piece;
@@ -31,6 +32,7 @@ pub use crate::paint::vector::{LineCap, LineJoin};
 use crate::paint::{Cmd, Rect};
 /// The colors, caps and joins a stroke takes, here with the rest of what a 3D view is drawn with.
 pub use crate::style::values::Color;
+pub use fit::Fit;
 use render3d::Frame3d;
 pub use render3d::Render3d;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
@@ -459,6 +461,11 @@ impl View3d {
         }
         let [x, y] = frame.screen(q);
         Some([content.x + x, content.y + y]).filter(|p| p.iter().all(|v| v.is_finite()))
+    }
+
+    /// Its shapes' pieces, the same ones until its shapes change.
+    pub(crate) fn pieces(&self) -> Arc<piece::Pieces> {
+        self.pieces.get(&self.shapes)
     }
 
     /// The camera over content box `content`, in its pixels from its corner.

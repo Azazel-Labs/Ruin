@@ -4822,6 +4822,21 @@ bool ruin_document_remove_layout(RuinDocument *doc, const char *name, size_t len
 // A round shape faces the camera, as a dot does.
 #define RUIN_ORIENT3D_FACING 2u
 
+// The camera stays where `ruin_view3d_set_camera` puts it.
+#define RUIN_FIT3D_NONE 0u
+
+// The camera keeps everything the view draws in it.
+#define RUIN_FIT3D_SCENE 1u
+
+// The camera keeps a ball in view, `radius` round `center`.
+#define RUIN_FIT3D_SPHERE 2u
+
+// The camera keeps a box in view, `size` across, high and deep round `center`.
+#define RUIN_FIT3D_BLOCK 3u
+
+// The camera keeps node `node` of the view's scene, and what it holds, in view.
+#define RUIN_FIT3D_NODE 4u
+
 // A point or direction in a 3D view's scene.
 typedef struct RuinVec3 {
     float x;
@@ -4844,6 +4859,21 @@ typedef struct RuinCamera {
     float fov_deg;
     float near;
 } RuinCamera;
+
+// What a 3D view's camera keeps in view (`RUIN_FIT3D_*`, each reading its own fields), with `margin` clear at each
+// edge of the view ({0.05, `RUIN_LENGTH3D_VIEW`} is a twentieth of its height). `steady` keeps the camera the same
+// distance off whichever way it's turned, for a view that turns. `zoom` comes that many times as near as fits; 0
+// is 1.
+typedef struct RuinFit3d {
+    uint32_t kind;
+    RuinVec3 center;
+    float radius;
+    RuinVec3 size;
+    uint64_t node;
+    RuinLength3d margin;
+    bool steady;
+    float zoom;
+} RuinFit3d;
 
 // How shapes are drawn: a fill for those with an inside (discs, sectors, closed polylines) and a stroke, each
 // used only where `fill_on` or `stroke_on` says, and the id a click on the shape picks (0 for none). Colors are
@@ -4881,6 +4911,35 @@ typedef struct RuinRound3d {
 // Safety:
 // `doc` is null or live.
 RuinStatus ruin_view3d_set_camera(RuinDocument *doc, RuinNode node, RuinCamera camera);
+
+// Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field
+// of view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept
+// fills the view, whole, at once and whenever the view's size, what's kept or the way it looks changes.
+// `RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view returns
+// `RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live.
+RuinStatus ruin_view3d_fit(RuinDocument *doc, RuinNode node, RuinFit3d fit);
+
+// Has 3D view `node`'s camera keep `count` points in view, as `ruin_view3d_fit` does, with `fit`'s margin,
+// steadiness and zoom (its other fields aren't read).
+//
+// Safety:
+// `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
+RuinStatus ruin_view3d_fit_points(
+    RuinDocument *doc,
+    RuinNode node,
+    const RuinVec3 *points,
+    size_t count,
+    RuinFit3d fit);
+
+// Writes to `out_camera` the camera 3D view `node` is seen through: the one set, or where `ruin_view3d_fit` placed
+// it. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.
+//
+// Safety:
+// `doc` is null or live; `out_camera` is null or writable.
+RuinStatus ruin_view3d_camera(RuinDocument *doc, RuinNode node, RuinCamera *out_camera);
 
 // Starts recording what 3D view `node` draws this frame, in the starting style (no fill, a white stroke one
 // pixel wide, no pick id). A recording not ended is dropped. A node that isn't a 3D view yet

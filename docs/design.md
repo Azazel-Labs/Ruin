@@ -1340,7 +1340,12 @@ view can show a scene (`ruin::paint::view3d::scene::Scene`, kept per view in `Do
 generation-checked handles, each a group or a shape in its own space, its values resolved through overrides,
 tracks, its own, style rules and its material, then its parent. It's recorded into the view's shapes (each picked
 as its node, with a high bit set) before the first pass of an update when it changed, and again after the restyle
-when a custom property its `var()`s read changed, so an update matches a fresh frame; what `draw3d` draws goes after it. A label pinned to a scene point
+when a custom property its `var()`s read changed, so an update matches a fresh frame; what `draw3d` draws goes after it. A camera that keeps something in view
+(`Document::fit_camera`, `Document::fits`) is placed from the camera the app set, the box's size and what's kept: each
+edge of the view is a plane every point kept must be inside, and with the camera's turn fixed the nearest eye is
+the root of a convex function made of straight pieces, found by Newton's method (`view3d::fit`). It's placed when the
+app changes any of them and before the first pass of an update, in the last layout, and again after the passes in
+the new one, so only a frame that resized the box paints it twice. A label pinned to a scene point
 (`Document::pin3d`) is moved with a translate at the end of each update, as carets are, by a second pass with
 nothing to restyle or lay out; one whose place didn't change moves nothing. Text in a view is set by the
 document's text engine in the view element's font when it's recorded, into glyph outlines in ems, cut into

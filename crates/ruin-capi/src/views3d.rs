@@ -9,7 +9,8 @@ use crate::effect_shapes::color;
 use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, utf8, with_status};
 use crate::immediate_widgets::slice;
 use ruin::NodeId;
-use ruin::view3d::{Camera, Color, Draw3d, HIDDEN, LIGHT, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
+use ruin::view3d::scene::SceneNode;
+use ruin::view3d::{Camera, Color, Draw3d, Fit, HIDDEN, LIGHT, Length, LineCap, LineJoin, Stroke, Vec3, View3d};
 use std::ffi::c_char;
 
 /// A length in pixels on screen, the same at any depth: for line widths, dots and arrowheads.
@@ -39,6 +40,17 @@ pub const RUIN_ORIENT3D_NORMAL: u32 = 1;
 /// A round shape faces the camera, as a dot does.
 pub const RUIN_ORIENT3D_FACING: u32 = 2;
 
+/// The camera stays where `ruin_view3d_set_camera` puts it.
+pub const RUIN_FIT3D_NONE: u32 = 0;
+/// The camera keeps everything the view draws in it.
+pub const RUIN_FIT3D_SCENE: u32 = 1;
+/// The camera keeps a ball in view, `radius` round `center`.
+pub const RUIN_FIT3D_SPHERE: u32 = 2;
+/// The camera keeps a box in view, `size` across, high and deep round `center`.
+pub const RUIN_FIT3D_BLOCK: u32 = 3;
+/// The camera keeps node `node` of the view's scene, and what it holds, in view.
+pub const RUIN_FIT3D_NODE: u32 = 4;
+
 /// A point or direction in a 3D view's scene.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -66,6 +78,23 @@ pub struct RuinCamera {
     pub up: RuinVec3,
     pub fov_deg: f32,
     pub near: f32,
+}
+
+/// What a 3D view's camera keeps in view (`RUIN_FIT3D_*`, each reading its own fields), with `margin` clear at each
+/// edge of the view ({0.05, `RUIN_LENGTH3D_VIEW`} is a twentieth of its height). `steady` keeps the camera the same
+/// distance off whichever way it's turned, for a view that turns. `zoom` comes that many times as near as fits; 0
+/// is 1.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RuinFit3d {
+    pub kind: u32,
+    pub center: RuinVec3,
+    pub radius: f32,
+    pub size: RuinVec3,
+    pub node: u64,
+    pub margin: RuinLength3d,
+    pub steady: bool,
+    pub zoom: f32,
 }
 
 /// How shapes are drawn: a fill for those with an inside (discs, sectors, closed polylines) and a stroke, each
@@ -127,6 +156,15 @@ pub(crate) fn length(l: RuinLength3d) -> Result<Length, Fail> {
     }
 }
 
+/// Element `node`, which must be a 3D view.
+fn view(d: &RuinDocument, node: RuinNode) -> Result<NodeId, Fail> {
+    let n = d.node(node)?;
+    match d.doc.view3d(n) {
+        Some(_) => Ok(n),
+        None => Err(Fail::new(RUIN_ERROR_STATE, format!("node {node} isn't a 3D view"))),
+    }
+}
+
 /// Adds a shape to the frame being recorded, in its style.
 fn add(d: &mut RuinDocument, f: impl FnOnce(&mut Draw3d<'_>)) -> Result<(), Fail> {
     let r = d.drawing3d.as_mut().ok_or_else(|| {
@@ -177,6 +215,109 @@ pub unsafe extern "C" fn ruin_view3d_set_camera(
                 .fov_deg(camera.fov_deg)
                 .near(camera.near);
             d.doc.set_camera(n, camera);
+            Ok(())
+        })
+    }
+}
+
+/// Keeps `how`'s margin, steadiness and zoom.
+fn fitted(fit: Fit, how: &RuinFit3d) -> Result<Fit, Fail> {
+    if !(how.zoom >= 0.0 && how.zoom.is_finite()) {
+        return Err(Fail::range(format!("a zoom of {}", how.zoom)));
+    }
+    let fit = fit.margin(length(how.margin)?);
+    let fit = if how.steady { fit.steady() } else { fit };
+    Ok(if how.zoom > 0.0 { fit.zoom(how.zoom) } else { fit })
+}
+
+/// Has 3D view `node`'s camera keep `fit` in view: `ruin_view3d_set_camera` gives the way it looks (its turn, field
+/// of view and up; any distance will do), and how far off it is and where it's aimed are worked out so what's kept
+/// fills the view, whole, at once and whenever the view's size, what's kept or the way it looks changes.
+/// `RUIN_FIT3D_NONE` leaves the camera where it is from here on. A node that isn't a 3D view returns
+/// `RUIN_ERROR_STATE`; a kind, unit, zoom or scene node that isn't one, `RUIN_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_view3d_fit(doc: *mut RuinDocument, node: RuinNode, fit: RuinFit3d) -> RuinStatus {
+    // SAFETY: the caller promises a live/null document.
+    unsafe {
+        with_status(doc, |d| {
+            let n = view(d, node)?;
+            let what = match fit.kind {
+                RUIN_FIT3D_NONE => {
+                    d.doc.unfit_camera(n);
+                    return Ok(());
+                }
+                RUIN_FIT3D_SCENE => Fit::scene(),
+                RUIN_FIT3D_SPHERE => Fit::sphere(vec3(fit.center), fit.radius),
+                RUIN_FIT3D_BLOCK => Fit::block(vec3(fit.center), vec3(fit.size)),
+                RUIN_FIT3D_NODE => Fit::node(
+                    SceneNode::from_bits(fit.node)
+                        .filter(|s| d.doc.scene3d(n).is_some_and(|scene| scene.contains(*s)))
+                        .ok_or_else(|| Fail::range(format!("{} isn't a node of the view's scene", fit.node)))?,
+                ),
+                k => return Err(Fail::range(format!("{k} isn't a RUIN_FIT3D_ kind"))),
+            };
+            let fit = fitted(what, &fit)?;
+            d.doc.fit_camera(n, fit);
+            Ok(())
+        })
+    }
+}
+
+/// Has 3D view `node`'s camera keep `count` points in view, as `ruin_view3d_fit` does, with `fit`'s margin,
+/// steadiness and zoom (its other fields aren't read).
+///
+/// # Safety
+/// `doc` is null or live; `points` points to `count` readable points, or is null when `count` is 0.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_view3d_fit_points(
+    doc: *mut RuinDocument,
+    node: RuinNode,
+    points: *const RuinVec3,
+    count: usize,
+    fit: RuinFit3d,
+) -> RuinStatus {
+    // SAFETY: the caller promises a live/null document and `count` readable points.
+    unsafe {
+        with_status(doc, |d| {
+            let points: Vec<Vec3> = slice(points, count)?.iter().copied().map(vec3).collect();
+            let n = view(d, node)?;
+            let fit = fitted(Fit::points(&points), &fit)?;
+            d.doc.fit_camera(n, fit);
+            Ok(())
+        })
+    }
+}
+
+/// Writes to `out_camera` the camera 3D view `node` is seen through: the one set, or where `ruin_view3d_fit` placed
+/// it. A node that isn't a 3D view returns `RUIN_ERROR_STATE`.
+///
+/// # Safety
+/// `doc` is null or live; `out_camera` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_view3d_camera(
+    doc: *mut RuinDocument,
+    node: RuinNode,
+    out_camera: *mut RuinCamera,
+) -> RuinStatus {
+    // SAFETY: the caller promises a live/null document and a null/writable output.
+    unsafe {
+        with_status(doc, |d| {
+            let n = view(d, node)?;
+            let c = d.doc.view3d(n).map(|v| v.camera);
+            let v = |[x, y, z]: Vec3| RuinVec3 { x, y, z };
+            if let Some(c) = c {
+                let camera = RuinCamera {
+                    eye: v(c.eye),
+                    target: v(c.target),
+                    up: v(c.up),
+                    fov_deg: c.fov_deg,
+                    near: c.near,
+                };
+                put(out_camera, camera);
+            }
             Ok(())
         })
     }

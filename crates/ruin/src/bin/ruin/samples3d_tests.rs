@@ -169,14 +169,14 @@ fn it_turns_on_its_own_until_the_pointer_rests_on_it() {
 fn space_filling_swells_the_atoms_and_backs_the_camera_off() {
     let mut page = Page::new();
     let r = |page: &Page| {
-        let e = page.eye();
-        (e[0] * e[0] + (e[1] + 0.4) * (e[1] + 0.4) + e[2] * e[2]).sqrt()
+        let c = page.doc.view3d(page.id("stage")).unwrap().camera;
+        (0..3).map(|k| (c.eye[k] - c.target[k]).powi(2)).sum::<f32>().sqrt()
     };
     let near = r(&page);
     let click = page.middle("m-fill");
     page.click(click);
     page.steps(90);
-    assert!(r(&page) > near + 4.0, "{near} -> {}", r(&page));
+    assert!(r(&page) > near + 1.5, "{near} -> {}", r(&page));
     let class = page.doc.atoms().get("class").unwrap();
     let on = |page: &Page, id: &str| {
         page.doc

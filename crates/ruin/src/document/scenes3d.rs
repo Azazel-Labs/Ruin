@@ -79,6 +79,19 @@ impl Document {
         self.pick3d(node, x, y).and_then(SceneNode::from_pick)
     }
 
+    /// What scene node `n` of view `view` and the nodes in it draw, as the scene was last drawn.
+    pub(crate) fn shapes_of(&mut self, view: NodeId, n: SceneNode) -> Vec<Shape3d> {
+        // Out of the document while its text is set.
+        let Some(slot) = self.scenes.remove(&view) else {
+            return Vec::new();
+        };
+        let lookup = |name: &str| slot.vars.iter().find(|(v, _)| &**v == name).and_then(|(_, c)| *c);
+        let mut part = View3d::new(crate::paint::view3d::Camera::look_at([0.0, 0.0, 1.0], [0.0; 3]));
+        part.add_with(Some(self.letters3d(view)), |d| slot.scene.record_node(n, d, &lookup));
+        self.scenes.insert(view, slot);
+        part.into_shapes()
+    }
+
     /// Draws each scene that changed, or whose `var()`s' custom properties did, into its view. Returns whether any
     /// was drawn.
     pub(crate) fn sync_scenes(&mut self) -> bool {
@@ -116,6 +129,10 @@ impl Document {
             slot.dirty = false;
             slot.vars = vars;
             self.scenes.insert(node, slot);
+            // What a node its camera keeps in view holds may have changed, whatever the view draws.
+            if let Some(f) = self.fits.get_mut(&node) {
+                f.scene_changed();
+            }
             let view = self.media.views.get_mut(&node).expect("the view was there");
             if view.shapes() != next.shapes() {
                 Arc::make_mut(view).set_shapes(next.into_shapes());

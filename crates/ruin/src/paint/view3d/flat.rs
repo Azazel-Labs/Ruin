@@ -485,6 +485,17 @@ fn round(r: &Round) -> Option<(Frame, Vec<Vec3>, bool)> {
     Some((frame, pts, whole))
 }
 
+/// Points round a round shape's arc in its plane, a unit from its center, and the plane's axes in the scene (the
+/// camera's right and up stand for them where it faces the camera): every fourth it's drawn with, and its last.
+pub(super) fn arc(r: &Round) -> Option<(Vec<Vec3>, Vec3, Vec3)> {
+    let (frame, pts, whole) = round(r)?;
+    let mut arc: Vec<Vec3> = pts.iter().step_by(4).copied().collect();
+    if !whole {
+        arc.extend(pts.last());
+    }
+    Some((arc, frame.u, frame.v))
+}
+
 /// A translucent sphere or capsule as lit triangles, its back left out.
 fn lit_round(out: &mut Chunk, ends: [Vec3; 2], radius: Length, color: Color, light: Vec3) {
     let [a, b] = ends;

@@ -2,12 +2,14 @@
 //! app draws caffeine into it (`Document::draw3d`): each atom a lit sphere, each bond two lit capsules, half in
 //! each atom's color, a double bond two thinner ones side by side. A 3D view draws opaque solids with depth, so
 //! they meet correctly in any order; the app still sorts them back to front, since a click picks the last shape
-//! drawn under the pointer. The light rides with the camera, above and to its left.
+//! drawn under the pointer. The light rides with the camera, above and to its left. The camera is only turned: it
+//! keeps the atoms in view (`Document::fit_camera`), backing off as they swell, whatever the stage's size.
 //!
 //! It turns slowly on its own until the pointer is on it. Drag to turn it; a click picks the atom under the pointer (`Document::pick3d`), and its name is pinned over it
 //! (`Document::pin3d`). The buttons ease between ball and stick, space filling and sticks. The panel is the page's.
 
-use ruin::view3d::{Camera, Color, Draw3d, Stroke, Vec3, World};
+use ruin::view3d::scene::Shape;
+use ruin::view3d::{Camera, Color, Draw3d, Fit, Px, Stroke, Vec3, World};
 use ruin::{Document, EventCursor, EventKind, NodeId, User};
 
 /// Degrees the view turns per pixel dragged, and a second on its own while it isn't held.
@@ -216,9 +218,13 @@ impl MoleculeDemo {
     }
 
     fn camera(&self) -> Camera {
-        // Further back as the balls grow.
-        let distance = 14.0 * self.blend[0] + 19.5 * self.blend[1] + 12.5 * self.blend[2];
-        Camera::orbit([0.0, -0.4, 0.0], self.yaw, self.pitch, distance).fov_deg(40.0)
+        Camera::orbit([0.0; 3], self.yaw, self.pitch, 15.0).fov_deg(40.0)
+    }
+
+    /// What the camera keeps in view: the atoms at the size they're drawn, from the same distance all the way round.
+    fn fit(&self) -> Fit {
+        let balls = ATOMS.iter().map(|a| Shape::sphere(a.at, World(self.radius(a.el))));
+        Fit::shapes(balls).steady().margin(Px(16.0))
     }
 
     fn pick(&mut self, doc: &mut Document, i: usize) {
@@ -395,8 +401,9 @@ impl crate::samples::App for MoleculeDemo {
             let to = if m == self.mode { 1.0 } else { 0.0 };
             *b += (to - *b) * k;
         }
-        let cam = self.camera();
-        doc.set_camera(stage, cam);
+        doc.set_camera(stage, self.camera());
+        doc.fit_camera(stage, self.fit());
+        let cam = doc.view3d(stage).map_or(self.camera(), |v| v.camera);
         // The light, above and to the left of the camera and a little in front of it.
         let forward = unit(sub(cam.target, cam.eye));
         let right = unit(cross(forward, [0.0, 1.0, 0.0]));
@@ -417,7 +424,7 @@ impl crate::samples::App for MoleculeDemo {
             doc.pin3d(tag, stage, top, (0.5, 1.0));
         }
         if let Some(n) = self.facts[4] {
-            let depth = dot(sub(a.at, cam.eye), forward) - dist(cam.eye, cam.target);
+            let depth = dot(sub(a.at, cam.target), forward);
             doc.set_text(n, &format!("{depth:+.2} Å"));
         }
     }

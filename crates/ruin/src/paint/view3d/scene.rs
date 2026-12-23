@@ -205,6 +205,14 @@ impl Shape {
         }
     }
 
+    /// Its geometry: `None` for a group or an empty shape. Text's has no letters until it's drawn.
+    pub(super) fn geometry(&self) -> Option<&Geometry> {
+        match &self.kind {
+            Kind::Group | Kind::Empty => None,
+            Kind::Geometry(g) | Kind::Text(_, g) => Some(g),
+        }
+    }
+
     /// Applies one of [`Added`]'s modifiers to the geometry.
     fn modify(mut self, f: impl FnOnce(Added<'_>) -> Added<'_>) -> Shape {
         if let Kind::Geometry(g) | Kind::Text(_, g) = &mut self.kind {

@@ -9,7 +9,13 @@ impl Document {
         self.sync_selects();
         self.sync_areas();
         self.sync_scenes();
-        self.run(viewport, false, &mut Stopwatch::start(false)).0
+        self.sync_fits();
+        let frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        // Cameras that keep something in view are placed for the size this layout gave their boxes.
+        if self.fit_views(&frame.layout) {
+            return self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        }
+        frame
     }
 
     /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns
@@ -32,6 +38,7 @@ impl Document {
         self.sync_areas();
         self.sync_scene_hover();
         self.sync_scenes();
+        self.sync_fits();
         let mut damage = self.update_pass(viewport);
         // `@container` queries answer from the last layout: what's in a container whose answers it changed is
         // styled and laid out again.
@@ -49,11 +56,13 @@ impl Document {
         // width.
         let marks = self.fields.placing() && self.place_marks();
         let pickers = self.selects.any_open() && self.place_pickers();
-        // Labels pinned in 3D views go where their points are seen through this frame's cameras.
-        // Scenes whose colors come from custom properties this frame's styles changed are drawn again.
+        // Scenes whose colors come from custom properties this frame's styles changed are drawn again, cameras that
+        // keep something in view are placed for the size their boxes were laid out, and labels pinned in 3D views
+        // go where their points are seen through them.
         let scenes = self.sync_scenes();
+        let fits = self.sync_fits();
         let pins = self.place_pins();
-        if marks || pickers || pins || scenes {
+        if marks || pickers || pins || scenes || fits {
             damage = field::join(damage, self.update_pass(viewport));
         }
         self.sync_transition_events();

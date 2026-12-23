@@ -268,3 +268,88 @@ fn text_is_set_in_the_views_font_and_picked_in_its_box() {
         ruin_document_free(doc);
     }
 }
+
+#[test]
+fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
+    use ruin_capi::scenes3d::{RUIN_SHAPE3D_SPHERE, RuinShape3d, ruin_scene_add};
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = c"<body style='margin:0'><div id='a' style='width:200px;height:100px'></div></body>";
+        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let a = ruin_document_element(doc, c"a".as_ptr(), RUIN_NUL);
+        ruin_document_update(doc, 400, 400, 1.0);
+        let world = |value| RuinLength3d {
+            value,
+            unit: RUIN_LENGTH3D_WORLD,
+        };
+        let ball = RuinFit3d {
+            kind: RUIN_FIT3D_SPHERE,
+            center: v(5.0, 0.0, 0.0),
+            radius: 2.0,
+            ..Default::default()
+        };
+        let mut c = RuinCamera::default();
+        assert_eq!(ruin_view3d_fit(doc, a, ball), RUIN_ERROR_STATE, "not a view yet");
+        assert_eq!(ruin_view3d_camera(doc, a, &mut c), RUIN_ERROR_STATE);
+        let camera = RuinCamera {
+            eye: v(0.0, 0.0, 1.0),
+            target: v(0.0, 0.0, 0.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.01,
+        };
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        assert_eq!(ruin_view3d_fit(doc, a, ball), RUIN_OK);
+        let is = |x: f32, z: f32| {
+            let mut c = RuinCamera::default();
+            assert_eq!(ruin_view3d_camera(doc, a, &mut c), RUIN_OK);
+            assert!((c.eye.x - x).abs() < 1e-3 && (c.eye.z - z).abs() < 1e-3, "{c:?}");
+        };
+        // Touching the top and bottom: 2 / sin 30° off.
+        is(5.0, 4.0);
+        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d { zoom: 2.0, ..ball }), RUIN_OK);
+        is(5.0, 2.0);
+        // Two points 6 apart up and down: 3 / tan 30° off.
+        let ends = [v(1.0, -3.0, 0.0), v(1.0, 3.0, 0.0)];
+        assert_eq!(
+            ruin_view3d_fit_points(doc, a, ends.as_ptr(), ends.len(), RuinFit3d::default()),
+            RUIN_OK
+        );
+        is(1.0, 3.0 * 3f32.sqrt());
+        let shape = RuinShape3d {
+            kind: RUIN_SHAPE3D_SPHERE,
+            size: world(1.0),
+            ..Default::default()
+        };
+        let mut node = 0;
+        assert_eq!(ruin_scene_add(doc, a, 0, &shape, &mut node), RUIN_OK);
+        let keep = RuinFit3d {
+            kind: RUIN_FIT3D_NODE,
+            node,
+            ..Default::default()
+        };
+        assert_eq!(ruin_view3d_fit(doc, a, keep), RUIN_OK);
+        assert_eq!(
+            ruin_view3d_fit(doc, a, RuinFit3d { node: 99, ..keep }),
+            RUIN_ERROR_RANGE
+        );
+        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d { kind: 9, ..keep }), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_view3d_fit(doc, a, RuinFit3d { zoom: -1.0, ..keep }),
+            RUIN_ERROR_RANGE
+        );
+        let scene = RuinFit3d {
+            kind: RUIN_FIT3D_SCENE,
+            ..Default::default()
+        };
+        assert_eq!(ruin_view3d_fit(doc, a, scene), RUIN_OK);
+        ruin_document_update(doc, 400, 400, 1.0);
+        assert_eq!(ruin_view3d_camera(doc, a, &mut c), RUIN_OK);
+        // A ball of 1, and half its outline's pixel.
+        assert!(c.eye.z > 2.0 && c.eye.z < 2.1, "{c:?}");
+        // Let go, the camera stays.
+        assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d::default()), RUIN_OK);
+        is(c.eye.x, c.eye.z);
+        ruin_document_free(doc);
+    }
+}

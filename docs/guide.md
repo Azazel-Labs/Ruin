@@ -1168,6 +1168,29 @@ behind the camera's near plane is cut away, so a floor under the camera still co
 dashed loop's dashes are fitted to come out whole. Shapes are drawn in the order they were recorded, each over
 those before it, except where a solid (below) is nearer.
 
+A camera can keep something in view, so its distance needn't be worked out by hand. `set_camera` then says only
+which way to look, and any distance will do:
+
+```rust
+use ruin::view3d::{Camera, Fit, Px};
+
+doc.set_camera(stage, Camera::orbit([0.0; 3], yaw, pitch, 1.0));
+doc.fit_camera(stage, Fit::scene());                                   // all that's drawn in it
+doc.fit_camera(stage, Fit::sphere([0.0, 1.0, 0.0], 3.0));              // a ball
+doc.fit_camera(stage, Fit::block([0.0; 3], [8.0, 2.0, 8.0]));          // a box
+doc.fit_camera(stage, Fit::node(ship).margin(Px(24.0)).steady());      // a node of its scene and what it holds
+```
+
+`Fit::points`, `Fit::shape` and `Fit::shapes` take points and any of the scene shapes below, which needn't be drawn. What's
+kept fills the box, whole and in the middle, inside a margin (a twentieth of the view's height unless `.margin`
+says otherwise), and the camera is placed again when the box is resized, what's kept moves or grows, or the view
+turns. Lines are fitted by their width, dots and labels by their size on screen. Seen from its side a thing can
+take less room than from its front, so a view that turns should be `.steady()`: it fits a ball round what's kept,
+and the camera stays the same distance off. `.zoom(2.0)` comes twice as near as fits, for a wheel to drive. The
+near plane moves in step and never cuts what's kept. `view3d(node)` has the camera as it was placed, and
+`unfit_camera` leaves it there. A floor far wider than the rest makes `Fit::scene()` back off to show all of it, so
+name what matters instead.
+
 `pick3d` takes a page point, as `Event`s give them, through whatever transforms the view is drawn under, and
 tests solids by a ray from the eye, fills by their inside and strokes within a few pixels of their line. `view3d(node)` has the view's camera
 and shapes, and `project3d(node, point)` says where a scene point falls in the box. To keep a label on a point, pin it:
@@ -1820,7 +1843,9 @@ commented with what a GPU backend does there, and CI checks every frame it draws
 A 3D view ([3D views](#3d-views)) is drawn from C a frame at a time: `ruin_view3d_set_camera`, then
 `ruin_view3d_begin`, shapes (`ruin_view3d_segment`, `_polyline`, `_round` for rings, arcs, discs and sectors,
 `_grid`, `_arrow`, `_sphere`, `_capsule`, `_block`, `_text`) each in the last `ruin_view3d_style`, `ruin_view3d_light` and
-`ruin_view3d_hidden_lines`, and `ruin_view3d_end`. `ruin_view3d_pick` says what a
+`ruin_view3d_hidden_lines`, and `ruin_view3d_end`. `ruin_view3d_fit` has the camera keep a ball, a box, a scene
+node or all that's drawn in view (`ruin_view3d_fit_points` a list of points), and `ruin_view3d_camera` reads back
+where that put it. `ruin_view3d_pick` says what a
 click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is built with `ruin_scene_add` (a
 `RuinShape3d`, in a parent or at the top), changed with `ruin_scene_set_transform`, `_set_property` (as CSS
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
