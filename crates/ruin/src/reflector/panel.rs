@@ -213,6 +213,28 @@ impl InspectorPanel {
         self.dirty = true;
     }
 
+    /// Whether the Cost section wants the page's costs counted now: see
+    /// [`crate::reflector::Reflector::costs_wanted`].
+    pub fn costs_wanted(&mut self) -> bool {
+        self.reflector.costs_wanted()
+    }
+
+    /// Shows what each element of `page`'s live frame costs in the Cost section: see
+    /// [`crate::reflector::Reflector::show_costs`].
+    pub fn show_costs(&mut self, page: &Document, costs: &crate::render::FrameCosts, drawn: bool) {
+        self.reflector.show_costs(page, costs, drawn);
+    }
+
+    /// Shows a frame report in the Cost section: see [`crate::reflector::Reflector::show_report`].
+    pub fn show_report(&mut self, page: &Document, report: crate::render::FrameReport) {
+        self.reflector.show_report(page, report);
+    }
+
+    /// The frame report the Cost section shows, if it has one.
+    pub fn cost_report(&self) -> Option<&crate::render::FrameReport> {
+        self.reflector.cost_report()
+    }
+
     pub fn selected(&self) -> Option<NodeId> {
         self.reflector.selected()
     }

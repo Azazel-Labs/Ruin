@@ -10,10 +10,11 @@ pub(crate) const CASCADE: &str = "Cascade";
 pub(crate) const EVENTS: &str = "Events";
 pub(crate) const MOTION: &str = "Motion";
 pub(crate) const DRAW: &str = "Draw";
+pub(crate) const COST: &str = "Cost";
 pub(crate) const PROBLEMS: &str = "Problems";
 
 /// Every section.
-pub(crate) const ALL: [&str; 7] = [ELEMENTS, PROPERTIES, CASCADE, EVENTS, MOTION, DRAW, PROBLEMS];
+pub(crate) const ALL: [&str; 8] = [ELEMENTS, PROPERTIES, CASCADE, EVENTS, MOTION, DRAW, COST, PROBLEMS];
 
 /// From this wide (CSS pixels) the panel lays its sections out side by side; below [`NARROW_BELOW`] it stacks
 /// them again. The gap between keeps a width near the line from flipping back and forth.
@@ -31,14 +32,14 @@ pub(crate) fn layout(wide: bool) -> DockLayout {
             Dock::h(
                 0.52,
                 Dock::v(0.66, stack(&[PROPERTIES, CASCADE]), stack(&[PROBLEMS])),
-                stack(&[DRAW, EVENTS, MOTION]),
+                stack(&[DRAW, COST, EVENTS, MOTION]),
             ),
         )
     } else {
         Dock::v(
             0.4,
             stack(&[ELEMENTS]),
-            stack(&[PROPERTIES, CASCADE, EVENTS, MOTION, DRAW, PROBLEMS]),
+            stack(&[PROPERTIES, CASCADE, EVENTS, MOTION, DRAW, COST, PROBLEMS]),
         )
     };
     // Any section hides to the side for more room; none closes, as the panel has no way to bring it back.

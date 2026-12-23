@@ -11,6 +11,7 @@ mod animation_buffers;
 mod capture;
 mod capture_findings;
 mod capture_replay;
+mod costs;
 mod exact_clips;
 mod fallback_element;
 mod filters;

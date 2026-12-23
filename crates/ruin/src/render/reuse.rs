@@ -306,6 +306,12 @@ impl RenderCore {
         &self.reuse.changed
     }
 
+    /// What the last [`RenderCore::passes_changed`] said of each pass, without looking again: empty before it's
+    /// first called. After a build it's what it said of the passes before, until it's called again.
+    pub fn last_passes_changed(&self) -> &[bool] {
+        &self.reuse.changed
+    }
+
     /// By layer target ([`RenderCore::targets`]), whether a pass drawn into it changed: the
     /// [`RenderCore::passes_changed`] of its passes (but backdrops', drawn into textures of their own), for a backend
     /// that draws a target's passes together. Call it, or that, once a frame.

@@ -9,7 +9,8 @@
 //! the key), so Alt+Shift+W opens the inspector too, here alone; the playground's toolbar has a button for it.
 
 use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
-use ruin::{CodeSite, Damage, Document, Input, KeyEvent, NodeId, ScaledList, User, Viewport};
+use ruin::render::RenderCore;
+use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, NodeId, ScaledList, User, Viewport};
 
 use crate::Pane;
 
@@ -172,10 +173,32 @@ impl Inspector {
 
     /// Brings the open inspector up to date with `page`, after the page's update (`changed`: it changed
     /// anything), laid out over the pane, and returns what changed in its display list; `None` when it's closed
-    /// (or the panel's Close button just closed it).
-    pub fn update(&mut self, page: &mut Document, changed: bool, pane: Pane) -> Option<Damage> {
+    /// (or the panel's Close button just closed it). `drawn` is the GPU renderer's core and the list it drew the
+    /// page's frame from, for the Cost section; without one (on the CPU) the costs are counted as the GPU would
+    /// draw the frame afresh.
+    pub fn update(
+        &mut self,
+        page: &mut Document,
+        changed: bool,
+        pane: Pane,
+        drawn: Option<(&RenderCore, &DisplayList)>,
+    ) -> Option<Damage> {
         let open = self.open.as_mut()?;
         open.doc.set_time(page.time());
+        // The Cost section's, counted only while it's shown, a few times a second: before the panel's update,
+        // which shows them.
+        if open.panel.costs_wanted() {
+            let costs = match drawn {
+                Some((core, list)) => Some(core.costs(list)),
+                None => page
+                    .current()
+                    .map(|f| f.display_list.scaled(pane.scale))
+                    .map(|list| ruin::render::FrameCosts::of_list(&list, page.engine_mut())),
+            };
+            if let Some(costs) = costs {
+                open.panel.show_costs(page, &costs, drawn.is_some());
+            }
+        }
         open.panel.sync(&mut open.doc, page, changed, self.scroll.1);
         if let Some(site) = open.panel.take_open_request() {
             self.opened = Some(site);

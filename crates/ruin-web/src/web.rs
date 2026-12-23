@@ -157,7 +157,8 @@ impl Playground {
         // The inspector, after the page's update, over the pane: in the overlay canvas with WebGPU, else in
         // `overlay_pixels`.
         let mut overlay_error = None;
-        let overlay = match inspector.update(&mut page.doc, page_changed, pane) {
+        let drawn = self.gpu.as_ref().ok().and_then(|gpu| gpu.screen.drawn());
+        let overlay = match inspector.update(&mut page.doc, page_changed, pane, drawn) {
             None => {
                 if let Ok(gpu) = &mut self.gpu {
                     gpu.overlay_screen = None;

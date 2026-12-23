@@ -220,6 +220,14 @@ impl Page {
                 self.doc.record_update_detail();
                 inspector.capturing = true;
             }
+            // The Cost section's, while it's shown: counted as the GPU would draw the frame afresh, the renderer
+            // being on another thread.
+            if inspector.panel.costs_wanted()
+                && let Some(list) = self.doc.current().map(|f| f.display_list.scaled(self.scale))
+            {
+                let costs = crate::render::FrameCosts::of_list(&list, self.doc.engine_mut());
+                inspector.panel.show_costs(&self.doc, &costs, false);
+            }
             if inspector.panel.take_close_request() {
                 // The panel's Close button, as Ctrl+Shift+W: the next frame drops its scene.
                 self.toggle_inspector();

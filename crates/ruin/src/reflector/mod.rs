@@ -48,6 +48,7 @@ pub use panel::{InspectorPanel, PageHighlight, PanelPlace};
 mod cascade;
 mod editor;
 pub use editor::{DEFAULT_EDITOR, editor_command, open_in_editor};
+mod cost;
 mod css;
 mod frame;
 mod motion;
@@ -369,6 +370,7 @@ pub struct Reflector {
     cascade: cascade::CascadeView,
     motion: motion::MotionView,
     frame: frame::FrameView,
+    cost: cost::CostView,
     /// The element the panel is built in: its width chooses the layout.
     root: NodeId,
     /// How the sections are laid out now, and how they were (or first are) in the other width.
@@ -621,6 +623,9 @@ impl Reflector {
         let draw_section = section(&mut ui, panel, "rf-draw");
         let open = open_of(&mut ui, panel, sections::DRAW);
         let frame = frame::FrameView::mount(&mut ui, panel, draw_section, selected.clone(), open);
+        let cost_section = section(&mut ui, panel, "rf-cost");
+        let open = open_of(&mut ui, panel, sections::COST);
+        let cost = cost::CostView::mount(&mut ui, panel, cost_section, selected.clone(), open);
         let bodies = [
             (sections::ELEMENTS, elements),
             (sections::PROPERTIES, properties),
@@ -628,6 +633,7 @@ impl Reflector {
             (sections::EVENTS, events),
             (sections::MOTION, motion_section),
             (sections::DRAW, draw_section),
+            (sections::COST, cost_section),
             (sections::PROBLEMS, problems_section),
         ];
         // The dock moves each section into its panel's body the first time it's docked.
@@ -655,6 +661,7 @@ impl Reflector {
             cascade,
             motion,
             frame,
+            cost,
             root,
             layout,
             other: sections::layout(true),
@@ -698,8 +705,8 @@ impl Reflector {
         self.wide
     }
 
-    /// Shows section `name` (`"Elements"`, `"Properties"`, `"Cascade"`, `"Events"`, `"Motion"`, `"Draw"` or
-    /// `"Problems"`) in its stack: false if there's no such section.
+    /// Shows section `name` (`"Elements"`, `"Properties"`, `"Cascade"`, `"Events"`, `"Motion"`, `"Draw"`, `"Cost"`
+    /// or `"Problems"`) in its stack: false if there's no such section.
     pub fn show_section(&mut self, name: &str) -> bool {
         let Some(i) = sections::ALL.iter().position(|&s| s == name) else {
             return false;
@@ -746,6 +753,33 @@ impl Reflector {
         self.frame.is_open()
     }
 
+    /// Whether the host should count what each command of the page's live frame costs and hand it to
+    /// [`Reflector::show_costs`] now: the Cost section is shown, and it hasn't counted yet, Count again was
+    /// pressed, or Live is on and a few updates went by. Call it once a frame; while the section is hidden it's
+    /// false, and nothing is counted.
+    pub fn costs_wanted(&mut self) -> bool {
+        self.cost.wanted()
+    }
+
+    /// Shows in the Cost section what each element of `page`'s live frame costs: `costs` are the renderer's for
+    /// that frame ([`crate::render::RenderCore::costs`] by the renderer that drew it, `drawn`, or else
+    /// [`crate::render::FrameCosts::of_list`]).
+    pub fn show_costs(&mut self, page: &Document, costs: &crate::render::FrameCosts, drawn: bool) {
+        let report = crate::render::FrameReport::of(page, costs, drawn, cost::ROWS);
+        self.cost.show(page, report);
+    }
+
+    /// Shows `report` in the Cost section: the live frame's, or one kept from an earlier frame (a recorder's),
+    /// which it names its elements and picks against by value.
+    pub fn show_report(&mut self, page: &Document, report: crate::render::FrameReport) {
+        self.cost.show(page, report);
+    }
+
+    /// The frame report the Cost section shows, if it has one.
+    pub fn cost_report(&self) -> Option<&crate::render::FrameReport> {
+        self.cost.report()
+    }
+
     /// Reads the page again: its outline, the picked element's details and its problems. Call it after an update
     /// that changed the page, or after [`Reflector::update`] when the panel picked another element; the panel
     /// changes only where what it shows did.
@@ -762,6 +796,9 @@ impl Reflector {
         self.trace.sync(page, true);
         self.cascade.sync(page, true);
         self.motion.sync(page, true);
+        if self.cost.is_open() {
+            self.cost.read_history(page);
+        }
     }
 
     /// Start a bounded event history and clear selection. Reattach after replacing the inspected document.
