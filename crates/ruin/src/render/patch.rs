@@ -858,7 +858,7 @@ impl RenderCore {
                             }
                         }
                         _ => {
-                            (ok, why) = (false, RenderFallback::TransformChanged);
+                            (ok, why) = (false, RenderFallback::TransformHoldsPass);
                             break;
                         }
                     }
@@ -1164,7 +1164,7 @@ impl RenderCore {
                 self.xf_info[k].xf = compose_info(&self.xf_info[info.parent as usize].xf, &info);
                 // What's inside was made for some scales of it.
                 if !info.scales_within(&self.xf_info[k].xf) {
-                    (ok, why) = (false, RenderFallback::TransformChanged);
+                    (ok, why) = (false, RenderFallback::TransformZoomed);
                     // The transform that changed: this one, or the one it's in that moved first.
                     let moved = moves.iter().find(|m| m.1 == k).or(moves.first());
                     self.fallback_cmd = moved.map(|m| m.0 as u32);
@@ -1214,7 +1214,11 @@ impl RenderCore {
         }
         // Each patched gradient appends its stops; past a bound, a full upload compacts them.
         if !ok || self.cpu_stops.len() > 2 * self.prepared_stops + 256 {
-            if !ok && why == RenderFallback::TransformChanged {
+            let moved = matches!(
+                why,
+                RenderFallback::TransformChanged | RenderFallback::TransformHoldsPass | RenderFallback::TransformZoomed
+            );
+            if !ok && moved {
                 let mut marks = Vec::new();
                 for (i, k, how) in moves {
                     self.mark_moved(&mut marks, i, k, list.cmds.len(), how);

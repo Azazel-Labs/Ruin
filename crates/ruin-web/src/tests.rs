@@ -69,7 +69,7 @@ fn a_drawing_says_why_the_renderer_built_it_again_and_for_which_element() {
     assert_eq!(
         render_json(&page.doc, true),
         "{\"path\":\"rebuilt\",\"fallback\":\"transform-changed\",\"why\":\"a transform started or stopped \
-         following a transition\",\"element\":\"div#map\"}"
+         following a transition, or a 3D one turned into or out of view\",\"element\":\"div#map\"}"
     );
     // A frame that changed nothing says nothing of it.
     assert_eq!(render_json(&page.doc, false), "null");

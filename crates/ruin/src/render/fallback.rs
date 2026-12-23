@@ -87,8 +87,12 @@ pub enum RenderFallback {
     ClipPathChanged,
     /// A clip or fade changed in a way that can't be rewritten in place.
     ClipChanged,
-    /// A transform started or stopped following a transition, or changed in a way that can't be rewritten.
+    /// A transform started or stopped following a transition, or a 3D one turned into or out of view.
     TransformChanged,
+    /// A transform changed with a layer, filter or canvas inside it whose bounds were worked out through it.
+    TransformHoldsPass,
+    /// A transform scaled past the sizes what's inside it was drawn for (once each time a zoom doubles or halves).
+    TransformZoomed,
     /// A layer, mask, filter, projection or backdrop changed (passes are only made by a build).
     PassChanged,
     /// A canvas or an effect changed in a way its slot can't follow.
@@ -101,7 +105,7 @@ pub enum RenderFallback {
 
 impl RenderFallback {
     /// Every reason, in order.
-    pub const ALL: [RenderFallback; 23] = [
+    pub const ALL: [RenderFallback; 25] = [
         RenderFallback::NotPrepared,
         RenderFallback::PageResized,
         RenderFallback::CommandCountChanged,
@@ -121,6 +125,8 @@ impl RenderFallback {
         RenderFallback::ClipPathChanged,
         RenderFallback::ClipChanged,
         RenderFallback::TransformChanged,
+        RenderFallback::TransformHoldsPass,
+        RenderFallback::TransformZoomed,
         RenderFallback::PassChanged,
         RenderFallback::HostChanged,
         RenderFallback::Outgrown,
@@ -182,7 +188,15 @@ impl RenderFallback {
             RenderFallback::ClipChanged => ("clip-changed", "a clip or a fade changed shape"),
             RenderFallback::TransformChanged => (
                 "transform-changed",
-                "a transform started or stopped following a transition",
+                "a transform started or stopped following a transition, or a 3D one turned into or out of view",
+            ),
+            RenderFallback::TransformHoldsPass => (
+                "transform-holds-pass",
+                "a transform changed with a layer, filter or canvas inside bounded where it was",
+            ),
+            RenderFallback::TransformZoomed => (
+                "transform-zoomed",
+                "a transform scaled past the sizes what's inside was drawn for",
             ),
             RenderFallback::PassChanged => ("pass-changed", "a layer, mask, filter, projection or backdrop changed"),
             RenderFallback::HostChanged => ("host-changed", "a canvas or an effect changed shape"),
