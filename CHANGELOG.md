@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.208.0
+
+**The inspector shows what each element costs the GPU, and why a frame was built again.** Its new Cost section
+lists the costliest elements first, each with its share of the fragments and instances drawn and the CSS that
+draws it, such as a `radial-gradient(...)` background or a layer from `opacity`. The playground's status line
+names the element whenever the renderer rebuilds a frame instead of patching it, and why.
+
+- `FrameReport` is one frame's report kept by value: per-element costs, the frame's timings and why it was
+  rebuilt, and each element's rect, so `element_at` picks against a frame the page has moved on from. A frame
+  recorder or an in-game overlay can keep and show these.
+- `RenderCore::costs` and `FrameCosts::of_list` count a frame's costs per draw, and `FrameCosts::by_element` sums
+  them by element. Nothing is counted unless asked for.
+- `RenderUpdate::cmd` names the command a patch fell back on, and `Document::note_render` and
+  `Document::command_owner` turn it into the element. ruin-web's frame JSON gains a `"render"` field.
+- The inspector's reflector gains `costs_wanted`, `show_costs`, `show_report` and `cost_report`.
+
 ## 0.207.0
 
 **A 3D view's camera keeps what you name in view.** Say which way to look and what to show, and Ruin works out how
