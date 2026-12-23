@@ -150,3 +150,72 @@ fn a_map_scaled_once_draws_as_a_fresh_core_does() {
         );
     }
 }
+
+/// A map zoomed each frame, loose by then, as a marker beside it goes (a zone's, hidden as the map eases there):
+/// the list has one transform fewer, built whole, and the map's is still built loose, as the ones before it are
+/// the same, so the frames after patch rather than learn again that it changes. Each draws as a fresh core does.
+#[test]
+fn a_zoomed_map_stays_loose_when_a_marker_after_it_goes() {
+    let camp = r#"<div id="camp" style="transform: translate(300px, 200px)"><div class="cone"></div></div>"#;
+    let page = PAGE.replace("</body>", &format!("{camp}</body>"));
+    let mut doc = Document::from_html("zoomed-map.html", &page);
+    let map = doc.element_by_id("map").unwrap();
+    let camp = doc.element_by_id("camp").unwrap();
+    let mut scaled = crate::ScaledList::new();
+    let mut core = RenderCore::new(8192);
+    let mut atlas = AtlasReplay::default();
+    let mut list = DisplayList::default();
+    let scales = [1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3];
+    let mut paths = Vec::new();
+    for (k, &s) in scales.iter().enumerate() {
+        doc.set_attr(
+            map,
+            "style",
+            Some(&format!("transform: translate(0px, 0px) scale({s})")),
+        );
+        if k == 3 {
+            doc.set_attr(camp, "style", Some("display: none"));
+        }
+        let damage = doc.update(VIEW);
+        let frame = doc.current().unwrap().display_list.clone();
+        match scaled.update(&frame, &damage, 1.0) {
+            crate::ListChange::Time(t) => core.set_time(t),
+            crate::ListChange::Patch(l, ranges) => {
+                core.patch(l, ranges, doc.engine_mut());
+                list.clone_from(l);
+            }
+            crate::ListChange::Splice(l, edit) => {
+                core.splice(l, edit, doc.engine_mut());
+                list.clone_from(l);
+            }
+            crate::ListChange::Full(l) => {
+                core.prepare(l, doc.engine_mut());
+                list.clone_from(l);
+            }
+        }
+        doc.give_back_damage(damage);
+        atlas.apply(&core);
+        paths.push(core.last_update());
+        let mut fresh = RenderCore::new(8192);
+        let mut fresh_atlas = AtlasReplay::default();
+        fresh.follow(&core);
+        fresh.prepare(&list, doc.engine_mut());
+        fresh_atlas.apply(&fresh);
+        let (got, want) = (drawn_with(&core, Some(&atlas)), drawn_with(&fresh, Some(&fresh_atlas)));
+        if let Some(i) = (0..got.len().max(want.len())).find(|&i| got.get(i) != want.get(i)) {
+            panic!(
+                "step {k}, {:?}: {} drawn, {} fresh; first differs at {i}:\n {:?}\n {:?}",
+                core.last_update(),
+                got.len(),
+                want.len(),
+                got.get(i),
+                want.get(i)
+            );
+        }
+    }
+    // The first draw prepares, the first two changes build again (it's built loose after), and so does the one
+    // with a transform fewer; the others patch.
+    for (k, u) in paths.iter().enumerate().skip(4) {
+        assert_eq!(u.path, RenderPath::Patch, "step {k}: {paths:#?}");
+    }
+}

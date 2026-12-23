@@ -503,12 +503,20 @@ impl RenderCore {
         }
         // The records before the last list's are replaced: their room is this one's. The last list's are what
         // glyph runs that only moved are moved from.
+        // A list of another length, or with another number of transforms, has those of the last where the same
+        // commands open them, before and after where it changed (a map's, when its markers faded in or out). (A core
+        // that drew nothing yet was told its marks, for this list, by `follow`.)
+        let shift = self.records.len() as isize - list.cmds.len() as isize;
+        let by_cmd = |marks: &[u8]| (!self.records.is_empty()).then(|| MarksByCmd::new(&self.xf_info, marks, shift));
+        let (moved_by, seen_by) = (by_cmd(&self.xf_moved), by_cmd(&self.xf_seen));
+        let xforms_were = self.xf_info.len();
         let spare = Spare {
             prev: Prev {
                 hot: std::mem::take(&mut self.cpu_hot),
                 records: std::mem::take(&mut self.records),
                 epoch: self.hot_epoch.take(),
                 moved: std::mem::take(&mut self.xf_moved),
+                moved_by,
             },
             hot: std::mem::take(&mut self.back_hot),
             colors: std::mem::take(&mut self.cpu_colors),
@@ -599,13 +607,20 @@ impl RenderCore {
         self.animated_filters = animated_filters;
         self.filter_logs = filter_logs;
         (self.back_hot, self.back_records) = (prev.hot, prev.records);
-        // A list with as many transforms likely has the same ones: those that changed are built loose again.
-        self.xf_moved = prev.moved;
+        // A list with as many transforms likely has the same ones: those that changed are built loose again, as
+        // are those of another list opened by the same commands.
+        let renumbered = |by: &MarksByCmd| by.shift != 0 || xforms_were != xf_info.len();
+        self.xf_moved = match &prev.moved_by {
+            Some(by) if renumbered(by) => xf_info.iter().map(|x| by.get(x.cmd)).collect(),
+            _ => prev.moved,
+        };
         if self.xf_moved.len() != xf_info.len() {
             self.xf_moved.clear();
         }
-        if self.xf_seen.len() > xf_info.len() {
-            self.xf_seen.clear();
+        match seen_by {
+            Some(by) if renumbered(&by) => self.xf_seen = xf_info.iter().map(|x| by.get(x.cmd)).collect(),
+            _ if self.xf_seen.len() > xf_info.len() => self.xf_seen.clear(),
+            _ => {}
         }
         self.build_scratch = Scratch {
             colds_written,

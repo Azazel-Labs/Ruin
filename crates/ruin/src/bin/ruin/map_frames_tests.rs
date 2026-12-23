@@ -101,6 +101,13 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
             f.0 == RenderPath::Rebuilt && !zoom
         })
         .count();
+    // 0.208.0 built 12 of them whole, 5 for the player's marker.
+    assert!(
+        built.len() <= 9,
+        "{} frames built whole:\n{}",
+        built.len(),
+        built.join("\n")
+    );
     assert_eq!(
         moved,
         0,

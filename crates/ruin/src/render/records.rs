@@ -520,6 +520,8 @@ pub(crate) fn moves_only_at(info: &[XfInfo], k: usize) -> bool {
 pub(crate) struct XfInfo {
     /// The transform it's inside (0, the identity, for none).
     pub(crate) parent: u32,
+    /// Its `PushTransform`'s place in the list it was built for ([`NO_PUSH`] for the root, or a projection).
+    pub(crate) cmd: u32,
     /// Its own matrix, from the display list.
     pub(crate) local: vector::Transform,
     /// For a projection drawn through it ([`Cmd::PushProjection`]), its map, which it's composed with instead.
@@ -556,6 +558,9 @@ pub(crate) struct XfInfo {
     pub(crate) built: [f32; 2],
 }
 
+/// [`XfInfo::cmd`] of a transform opened by no `PushTransform`.
+pub(crate) const NO_PUSH: u32 = u32::MAX;
+
 /// In `RenderCore::xf_moved`: a patch moved the transform ([`XfInfo::loose`]).
 pub(crate) const MOVED: u8 = 1;
 /// In `RenderCore::xf_moved`: a patch scaled, turned or slanted it ([`XfInfo::zoomed`]).
@@ -566,6 +571,7 @@ impl XfInfo {
     pub(crate) fn new(parent: u32, local: vector::Transform, h: Option<vector::Projective>, xf: Xf) -> XfInfo {
         XfInfo {
             parent,
+            cmd: NO_PUSH,
             local,
             h,
             built: [

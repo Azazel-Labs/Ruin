@@ -377,13 +377,14 @@ impl Build {
                 self.xforms.push(XformRecord::of(&xf));
                 // One a patch moved before is likely to move again, each frame.
                 let moved = match xf.persp {
-                    None => self.prev.moved.get(self.xf_info.len()).copied().unwrap_or(0),
+                    None => self.prev.moved(self.index, self.xf_info.len()),
                     Some(_) => 0,
                 };
                 self.xf_info.push(XfInfo {
                     moving: self.moving,
                     loose: moved != 0,
                     zoomed: moved & ZOOMED != 0,
+                    cmd: self.index as u32,
                     ..XfInfo::new(self.xform, *t, None, xf)
                 });
                 self.xform = self.xf_info.len() as u32 - 1;

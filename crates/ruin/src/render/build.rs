@@ -105,8 +105,59 @@ pub(crate) struct Prev {
     pub(crate) records: Vec<CmdRecord>,
     pub(crate) epoch: Option<u32>,
     /// By transform, in the order they're opened, how a patch changed it ([`MOVED`], [`ZOOMED`];
-    /// `RenderCore::xf_moved`).
+    /// `RenderCore::xf_moved`), and by the commands that opened them, which a list of another length goes by.
     pub(crate) moved: Vec<u8>,
+    pub(crate) moved_by: Option<MarksByCmd>,
+}
+
+impl Prev {
+    /// How a patch changed the transform command `cmd` opens, the `k`th this build opens, before it was built.
+    pub(crate) fn moved(&self, cmd: usize, k: usize) -> u8 {
+        match &self.moved_by {
+            Some(by) if by.shift != 0 => by.get(cmd as u32),
+            _ => self.moved.get(k).copied().unwrap_or(0),
+        }
+    }
+}
+
+/// Marks by transform (`RenderCore::xf_moved`, `xf_seen`) for a list of another length than the one they were made
+/// for: each transform's are those of the last list's opened by the same command, or by the command as far from
+/// the list's end (what a list changed in one place keeps). One that's either (what changed was just before it)
+/// has the marks of both.
+#[derive(Debug)]
+pub(crate) struct MarksByCmd {
+    /// The commands of the last list that opened a marked transform, in order, and its marks.
+    at: Vec<(u32, u8)>,
+    /// How many more commands the last list had.
+    pub(crate) shift: isize,
+}
+
+impl MarksByCmd {
+    pub(crate) fn new(xf_info: &[XfInfo], marks: &[u8], shift: isize) -> MarksByCmd {
+        let mut at: Vec<(u32, u8)> = xf_info
+            .iter()
+            .zip(marks)
+            .filter(|(x, m)| **m != 0 && x.cmd != NO_PUSH)
+            .map(|(x, &m)| (x.cmd, m))
+            .collect();
+        at.sort_unstable_by_key(|&(cmd, _)| cmd);
+        MarksByCmd { at, shift }
+    }
+
+    /// The marks of the transform command `cmd` opens.
+    pub(crate) fn get(&self, cmd: u32) -> u8 {
+        let find = |c: isize| {
+            u32::try_from(c)
+                .ok()
+                .and_then(|c| self.at.binary_search_by_key(&c, |&(cmd, _)| cmd).ok())
+                .map_or(0, |i| self.at[i].1)
+        };
+        if cmd == NO_PUSH {
+            0
+        } else {
+            find(cmd as isize) | find(cmd as isize + self.shift)
+        }
+    }
 }
 
 /// Empties `v` with room for `want` items. When it has to grow, it grows by an eighth more than that, which
