@@ -34,7 +34,7 @@ writes only its slot, a removed one frees it for the next. Flat shapes' chunks l
 arena the same way; they're drawn in recorded order as runs of chunks that sit in order in the arena, and the
 arena is compacted when changes have broken it into too many runs. A camera move is one uniform write.
 
-Per view, into a multisampled color target (1, 2, 4 or 8 samples, set per view with a document default of 4,
+Per view, into a multisampled color target (1, 2, 4 or 8 samples, set per view with a document default of 1,
 held to what the device supports) with a depth buffer the size of the part of the view its shapes can cover, out to a 128-pixel grid
 (so most camera moves keep its targets and textures), resolved into the view's texture and composited as any image:
 

@@ -318,8 +318,8 @@ impl PartialEq for View3d {
 }
 
 /// How many samples a pixel 3D views are drawn with unless a view or its document says otherwise
-/// ([`View3d::set_samples`]).
-pub const SAMPLES: u8 = 4;
+/// ([`View3d::set_samples`]): one, as on high-density screens more samples cost more than they smooth.
+pub const SAMPLES: u8 = 1;
 
 /// `samples` as a view takes it ([`View3d::set_samples`]): 1, 2, 4 or 8, the nearest at or below it.
 pub fn held_samples(samples: u8) -> u8 {
