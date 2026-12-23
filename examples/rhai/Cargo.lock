@@ -1712,7 +1712,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.211.0"
+version = "0.212.0"
 dependencies = [
  "arboard",
  "brotli-decompressor",

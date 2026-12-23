@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.212.0
+
+**Zooming a map hitches less.** A zoomed transform's paths are cut for the middle of the range their programs hold,
+so a zoom can go about 1.6 times in or out, and turn back, while frames patch; before, crossing each doubling or
+halving built the whole frame again. Full builds also keep the last build's path programs rather than cutting them
+again. On the sample map's zone sequence (into a zone, back, into another), frames built whole fall from 9 to 4,
+the worst frame from 45 to 33 ms, p99 from 38 to 19 ms and the time spent building whole by 63%.
+
+- Each engine plugin (Godot, the Unity package, the Unreal plugin) has its own `.gitignore` for its build output,
+  so it goes with the plugin when it's copied.
+
 ## 0.211.0
 
 **A game can show a perf overlay in its own view, shipped or not.** It graphs the last 120 frames against the frame
