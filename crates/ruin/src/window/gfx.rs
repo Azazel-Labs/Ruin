@@ -198,6 +198,26 @@ impl Gfx {
         }
     }
 
+    /// Takes in the perf overlay's part of a frame.
+    pub(crate) fn prepare_perf(&mut self, frame: &crate::window::overlay::OverlayFrame) -> Result<(), String> {
+        match &mut self.backend {
+            #[cfg(feature = "window")]
+            Backend::Gpu(gpu) => gpu.prepare_perf(frame),
+            Backend::Software(cpu) => cpu.prepare_perf(frame)?,
+        }
+        Ok(())
+    }
+
+    /// What the GPU renderer did with the list it was last given, for the page's frame history; nothing on the
+    /// CPU, which draws it whole where it changed.
+    pub(crate) fn render_note(&self) -> Option<crate::document::RenderNote> {
+        match &self.backend {
+            #[cfg(feature = "window")]
+            Backend::Gpu(gpu) => Some(gpu.renderer.core().last_update().note()),
+            Backend::Software(_) => None,
+        }
+    }
+
     #[cfg(feature = "inspector")]
     pub(crate) fn prepare_inspector(
         &mut self,

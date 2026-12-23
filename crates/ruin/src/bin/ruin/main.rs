@@ -34,7 +34,7 @@ ruin: render, check and inspect Ruin pages
 usage:
   ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
-               [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--no-vsync] [--inspector-in-page]
+               [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
@@ -105,6 +105,9 @@ spec     prints the supported HTML and CSS subset as JSON
          frames a second (default 30)
 --gpu-passes  view prints the GPU's time for a frame twice a second, span by span (targets, passes, backdrops,
          canvases, named as a frame debugger such as RenderDoc shows them), where the GPU has timestamp queries
+--perf-overlay  view shows the perf overlay from the start: the last frames' times with the rebuilt ones marked,
+         the costliest elements and why the page was last built again, to freeze, step through and save.
+         Ctrl+Shift+P shows and hides it either way
 --no-vsync  present GPU frames uncapped (--vsync is the default); software follows the platform compositor
 --inspector-in-page  Ctrl+Shift+W docks the inspector in the page's window rather than opening a window of its own
 --seconds  how long record's clip runs (default: the script, and a moment after)
@@ -146,6 +149,7 @@ struct Args {
     renderer: ruin::window::Renderer,
     fps: bool,
     gpu_passes: bool,
+    perf_overlay: bool,
     vsync: bool,
     record_fps: u32,
     seconds: Option<f64>,
@@ -203,6 +207,7 @@ fn parse_args() -> Result<Args, String> {
         renderer: ruin::window::Renderer::Auto,
         fps: false,
         gpu_passes: false,
+        perf_overlay: false,
         vsync: true,
         record_fps: 30,
         seconds: None,
@@ -307,6 +312,7 @@ fn parse_args() -> Result<Args, String> {
             "--heat" => args.capture.heat = Some(it.next().ok_or("--heat needs a file")?.into()),
             "--gpu-time" => args.capture.gpu_time = true,
             "--gpu-passes" => args.gpu_passes = true,
+            "--perf-overlay" => args.perf_overlay = true,
             "--orbit" => {
                 let v = it.next().ok_or("--orbit needs degrees a frame")?;
                 let degrees = v
@@ -449,6 +455,8 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.fallback_fonts = samples::fallback_fonts().to_vec();
             options.show_fps = args.fps;
             options.gpu_passes = args.gpu_passes;
+            options.perf_overlay = args.perf_overlay;
+            options.perf_overlay_key = Some("Ctrl+Shift+P".into());
             options.vsync = args.vsync;
             // A viewer's window: Escape closes it, and what the page's controls do is printed.
             options.escape_closes = true;

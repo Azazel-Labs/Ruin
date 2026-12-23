@@ -4,13 +4,12 @@
 use crate::document::FrameDelta;
 use crate::reflector::{InspectorPanel, PageHighlight, PanelPlace};
 
+use crate::window::overlay::record_overlay;
 use crate::window::*;
 
 mod input;
 #[cfg(feature = "window")]
 mod render;
-#[cfg(feature = "window")]
-pub(crate) use render::InspectorGpu;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -153,11 +152,11 @@ impl Inspector {
         if in_window {
             let (doc, highlight) = self.highlight.get_or_insert_with(PageHighlight::create);
             highlight.sync(doc, &self.panel, page);
-            record(doc, view, scale, fresh, &mut out.delta);
+            record_overlay(doc, view, scale, fresh, &mut out.delta);
         } else {
             self.highlight = None;
             let full = fresh || self.recorded != Some((scale, false));
-            record(&mut self.doc, view, scale, full, &mut out.delta);
+            record_overlay(&mut self.doc, view, scale, full, &mut out.delta);
             self.recorded = Some((scale, false));
         }
         out.visible = true;
@@ -172,7 +171,7 @@ impl Inspector {
             };
             let fresh = std::mem::take(&mut own.fresh);
             let full = fresh || self.recorded != Some((own.scale, true));
-            record(&mut self.doc, view, own.scale, full, &mut out.own.delta);
+            record_overlay(&mut self.doc, view, own.scale, full, &mut out.own.delta);
             self.recorded = Some((own.scale, true));
             out.own.visible = true;
             out.own.fresh = fresh;
@@ -180,16 +179,6 @@ impl Inspector {
             out.own.surface = own.surface.take();
         }
     }
-}
-
-/// Records `doc`, laid out at `view`, into `delta` at `scale`: whole when `full`.
-fn record(doc: &mut Document, view: Viewport, scale: f32, full: bool, delta: &mut FrameDelta) {
-    let mut damage = doc.update(view);
-    if full {
-        doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
-    }
-    doc.record_delta(&damage, scale, delta);
-    doc.give_back_damage(damage);
 }
 
 impl Page {

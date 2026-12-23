@@ -137,6 +137,14 @@ pub struct Options {
     /// Show frames a second and frame times in the window's title, twice a second, and the GPU's time for a
     /// frame where the GPU renderer's device has timestamp queries.
     pub show_fps: bool,
+    /// Show the perf overlay over the page from the start ([`crate::render::PerfOverlay`]): the last frames'
+    /// times with the rebuilt ones marked, the costliest elements and why the page was last built again, to
+    /// freeze, step back through and save. Off by default; an app turns it on and off with
+    /// [`AppFrame::perf_overlay`].
+    pub perf_overlay: bool,
+    /// The key that shows and hides the perf overlay (`"F3"`, `"Ctrl+Shift+P"`, see
+    /// [`crate::render::PerfOverlay::set_hotkey`]). None by default: a shipped game leaves it out.
+    pub perf_overlay_key: Option<String>,
     /// Print the GPU's time for a frame span by span (each target, pass, backdrop and canvas, by the names a frame
     /// debugger shows them under) to stderr, twice a second, where the GPU renderer's device has timestamp
     /// queries. Off by default; off, nothing is timed.
@@ -240,6 +248,8 @@ impl Default for Options {
             image_atlas_budget: IMAGE_ATLAS_BUDGET,
             vsync: true,
             show_fps: false,
+            perf_overlay: false,
+            perf_overlay_key: None,
             gpu_passes: false,
             screen_density: None,
             media_preferences: None,
@@ -340,6 +350,7 @@ fn run_page(page: Page) -> Result<(), String> {
             list: ScaledList::new(),
             next_poll: Instant::now(),
             error: None,
+            perf_frame: overlay::OverlayFrame::default(),
             #[cfg(feature = "inspector")]
             inspector_frame: inspector::InspectorFrame::default(),
             #[cfg(feature = "inspector")]
@@ -509,6 +520,7 @@ impl Page {
             scripts: Default::default(),
             app: app::AppState {
                 focused: true,
+                perf: overlay::PagePerf::new(&options),
                 ..Default::default()
             },
             #[cfg(feature = "inspector")]
@@ -741,6 +753,9 @@ impl Page {
         if self.inspector_input(&input) {
             self.redraw = true;
             self.sync_window();
+            return;
+        }
+        if self.perf_input(&input) {
             return;
         }
         match input {
@@ -1133,6 +1148,7 @@ struct App {
     list: ScaledList,
     next_poll: Instant,
     error: Option<String>,
+    perf_frame: overlay::OverlayFrame,
     #[cfg(feature = "inspector")]
     inspector_frame: inspector::InspectorFrame,
     /// The inspector's own window, while it's open, and what makes surfaces for it.
@@ -1164,6 +1180,12 @@ impl App {
         let frame = page.doc.current().expect("a frame after an update");
         let change = self.list.update(&frame.display_list, &damage, page.scale);
         g.prepare(change, page.doc.engine_mut(), &mut page.app.textures)?;
+        // Drawn on this thread, the frame's record has the renderer's side.
+        if let Some(note) = g.render_note() {
+            page.doc.note_render(note);
+        }
+        page.record_perf(&mut self.perf_frame);
+        g.prepare_perf(&self.perf_frame)?;
         #[cfg(feature = "inspector")]
         {
             page.record_inspector(&damage, &mut self.inspector_frame);
@@ -1356,6 +1378,7 @@ mod gpu;
 mod input;
 #[cfg(feature = "inspector")]
 mod inspector;
+mod overlay;
 mod pipeline;
 mod repaint;
 #[cfg(feature = "script")]

@@ -148,7 +148,7 @@ fn the_inspector_opens_in_a_window_of_its_own_by_default() {
         auto_height: false,
     };
     let mut delta = FrameDelta::default();
-    record(&mut inspector.doc, view, 1.25, true, &mut delta);
+    record_overlay(&mut inspector.doc, view, 1.25, true, &mut delta);
     fresh.apply(&delta);
     assert!(own.list == fresh.list, "a fresh frame draws the same");
 }

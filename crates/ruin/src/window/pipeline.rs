@@ -42,6 +42,8 @@ pub(crate) enum ToPage {
     Input(Input),
     Spare(Box<Frame>),
     Close,
+    /// What the renderer did with the page's update, for the perf overlay.
+    Rendered(u64, crate::document::RenderNote),
     #[cfg(feature = "inspector")]
     Inspector(crate::window::inspector::InspectorEvent),
     #[cfg(feature = "access")]
@@ -57,6 +59,9 @@ pub(crate) struct Frame {
     pub(crate) fresh: bool,
     /// The app's textures given with this frame.
     pub(crate) textures: Textures,
+    /// The page's update this frame is, and the perf overlay over it.
+    pub(crate) page_frame: Option<u64>,
+    pub(crate) perf: crate::window::overlay::OverlayFrame,
     #[cfg(feature = "inspector")]
     pub(crate) inspector: crate::window::inspector::InspectorFrame,
 }
@@ -369,6 +374,7 @@ pub(crate) fn page_thread(
                 ToPage::Input(input) => page.input(input),
                 ToPage::Spare(delta) => spares.push(delta),
                 ToPage::Close => return,
+                ToPage::Rendered(frame, note) => page.perf_rendered(frame, note),
                 #[cfg(feature = "inspector")]
                 ToPage::Inspector(event) => page.inspector_event(event),
                 #[cfg(feature = "access")]
@@ -405,6 +411,8 @@ pub(crate) fn page_thread(
             page.doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
         }
         page.doc.record_delta(&damage, page.scale, &mut frame.delta);
+        page.record_perf(&mut frame.perf);
+        frame.page_frame = page.doc.frame_history().last().map(|r| r.frame);
         #[cfg(feature = "inspector")]
         page.record_inspector(&damage, &mut frame.inspector);
         page.doc.give_back_damage(damage);
@@ -448,6 +456,14 @@ fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPa
                 ListChange::Patch(list, delta.ranges())
             };
             gfx.prepare(change, glyphs, &mut frame.textures)?;
+            // The perf overlay hears what the renderer did with the frame, after it recorded the frame.
+            if frame.perf.visible
+                && let (Some(page_frame), Some(note)) = (frame.page_frame, gfx.render_note())
+                && back.send(ToPage::Rendered(page_frame, note)).is_err()
+            {
+                return Ok(());
+            }
+            gfx.prepare_perf(&frame.perf)?;
             #[cfg(feature = "inspector")]
             gfx.prepare_inspector(&mut frame.inspector)?;
             let view = frame.view;

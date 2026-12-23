@@ -14,6 +14,8 @@ pub(crate) struct Software {
     size: (u32, u32),
     scene: Scene,
     canvases: Option<crate::window::SharedCanvases>,
+    /// The perf overlay and the inspector over the page.
+    perf: Option<Overlay>,
     #[cfg(feature = "inspector")]
     inspector: Option<Overlay>,
 }
@@ -139,10 +141,47 @@ fn crop(page: &Image, view: View, out: &mut Image) {
     }
 }
 
-#[cfg(feature = "inspector")]
+/// An overlay's document over the page: its display list as the page's thread sent it, and its scene.
 struct Overlay {
     mirror: crate::document::Mirror,
     scene: Scene,
+}
+
+impl Overlay {
+    /// Takes in the overlay's part of a frame: `delta`, and whether it's shown and a new document.
+    fn prepare(
+        slot: &mut Option<Overlay>,
+        (delta, visible, fresh): (&crate::document::FrameDelta, bool, bool),
+    ) -> Result<(), String> {
+        if !visible {
+            *slot = None;
+            return Ok(());
+        }
+        if fresh || slot.is_none() {
+            *slot = Some(Overlay {
+                mirror: crate::document::Mirror::new(),
+                scene: Scene::new(false, None),
+            });
+        }
+        let overlay = slot.as_mut().expect("just made");
+        overlay.mirror.apply(delta);
+        let list = &overlay.mirror.list;
+        overlay.scene.prepare(if delta.is_full() {
+            ListChange::Full(list)
+        } else if let Some(edit) = delta.splice() {
+            ListChange::Splice(list, edit)
+        } else {
+            ListChange::Patch(list, delta.ranges())
+        })
+    }
+
+    /// Draws it over `buffer`, `size` device pixels.
+    fn draw(&mut self, buffer: &mut [u32], size: (u32, u32)) {
+        let image = self
+            .scene
+            .draw(&self.mirror.list, &mut self.mirror.glyphs, (size, (0.0, 0.0)), 1.0);
+        composite(buffer, image);
+    }
 }
 
 impl Software {
@@ -157,6 +196,7 @@ impl Software {
             size: (0, 0),
             scene: Scene::new(true, options.canvases.clone()),
             canvases: options.canvases.clone(),
+            perf: None,
             #[cfg(feature = "inspector")]
             inspector: None,
         })
@@ -170,29 +210,13 @@ impl Software {
         self.scene.prepare(change)
     }
 
+    pub(crate) fn prepare_perf(&mut self, frame: &crate::window::overlay::OverlayFrame) -> Result<(), String> {
+        Overlay::prepare(&mut self.perf, (&frame.delta, frame.visible, frame.fresh))
+    }
+
     #[cfg(feature = "inspector")]
     pub(crate) fn prepare_inspector(&mut self, frame: &crate::window::inspector::InspectorFrame) -> Result<(), String> {
-        if !frame.visible {
-            self.inspector = None;
-            return Ok(());
-        }
-        if frame.fresh || self.inspector.is_none() {
-            self.inspector = Some(Overlay {
-                mirror: crate::document::Mirror::new(),
-                scene: Scene::new(false, None),
-            });
-        }
-        let overlay = self.inspector.as_mut().unwrap();
-        overlay.mirror.apply(&frame.delta);
-        let list = &overlay.mirror.list;
-        let delta = &frame.delta;
-        overlay.scene.prepare(if delta.is_full() {
-            ListChange::Full(list)
-        } else if let Some(edit) = delta.splice() {
-            ListChange::Splice(list, edit)
-        } else {
-            ListChange::Patch(list, delta.ranges())
-        })
+        Overlay::prepare(&mut self.inspector, (&frame.delta, frame.visible, frame.fresh))
     }
 
     pub(crate) fn present(
@@ -214,22 +238,18 @@ impl Software {
         for (dest, rgba) in buffer.iter_mut().zip(image.pixels.as_chunks::<4>().0) {
             *dest = (u32::from(rgba[0]) << 16) | (u32::from(rgba[1]) << 8) | u32::from(rgba[2]);
         }
+        if let Some(perf) = &mut self.perf {
+            perf.draw(&mut buffer, size);
+        }
         #[cfg(feature = "inspector")]
-        if let Some(overlay) = &mut self.inspector {
-            let image = overlay.scene.draw(
-                &overlay.mirror.list,
-                &mut overlay.mirror.glyphs,
-                (size, (0.0, 0.0)),
-                1.0,
-            );
-            composite(&mut buffer, image);
+        if let Some(inspector) = &mut self.inspector {
+            inspector.draw(&mut buffer, size);
         }
         self.window.pre_present_notify();
         buffer.present().map_err(|e| format!("software present: {e}"))
     }
 }
 
-#[cfg(feature = "inspector")]
 fn composite(target: &mut [u32], overlay: &Image) {
     for (dest, rgba) in target.iter_mut().zip(overlay.pixels.as_chunks::<4>().0) {
         let alpha = u32::from(rgba[3]);

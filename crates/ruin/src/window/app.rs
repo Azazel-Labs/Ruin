@@ -144,6 +144,8 @@ pub(crate) struct AppState {
     #[cfg(feature = "window")]
     pub(crate) gpu: Option<GpuContext>,
     pub(crate) textures: Textures,
+    /// The perf overlay, which the app can turn on.
+    pub(crate) perf: crate::window::overlay::PagePerf,
 }
 
 fn button_index(button: Button) -> Option<usize> {
@@ -255,6 +257,12 @@ impl AppFrame<'_> {
     /// The page's clock, in seconds.
     pub fn time(&self) -> f64 {
         self.time
+    }
+
+    /// The perf overlay over the page ([`crate::render::PerfOverlay`]): `show(true)` turns it on, as a game's own
+    /// setting or debug menu would. [`crate::window::Options::perf_overlay`] starts it on.
+    pub fn perf_overlay(&mut self) -> &mut crate::render::PerfOverlay {
+        &mut self.state.perf.overlay
     }
 
     /// What the window had since the last frame, in order.

@@ -24,8 +24,60 @@ pub(crate) struct Gpu {
     pub(crate) view_format: wgpu::TextureFormat,
     pub(crate) renderer: Renderer,
     canvases: Option<crate::window::SharedCanvases>,
+    /// The perf overlay and the inspector over the page, each drawn by a renderer of its own.
+    pub(crate) perf: Option<OverlayGpu>,
     #[cfg(feature = "inspector")]
-    pub(crate) inspector: Option<crate::window::inspector::InspectorGpu>,
+    pub(crate) inspector: Option<OverlayGpu>,
+}
+
+/// An overlay's document drawn over the page: its display list as the page's thread sent it, and the renderer
+/// drawing it.
+pub(crate) struct OverlayGpu {
+    mirror: crate::document::Mirror,
+    pub(crate) renderer: Renderer,
+}
+
+impl OverlayGpu {
+    /// Takes in the overlay's part of a frame (`delta`, and whether it's shown and a new document), on a sibling
+    /// of `page`'s renderer named `name`: shown afresh, it compiles no shader.
+    pub(crate) fn prepare(
+        slot: &mut Option<Self>,
+        (delta, visible, fresh): (&crate::document::FrameDelta, bool, bool),
+        gpu: (&wgpu::Device, &wgpu::Queue, &Renderer),
+        name: &str,
+    ) {
+        if !visible {
+            *slot = None;
+            return;
+        }
+        let (device, queue, page) = gpu;
+        if fresh || slot.is_none() {
+            let mut renderer = page.sibling();
+            renderer.set_debug_name(name);
+            *slot = Some(OverlayGpu {
+                mirror: crate::document::Mirror::new(),
+                renderer,
+            });
+        }
+        let overlay = slot.as_mut().expect("just made");
+        overlay.mirror.apply(delta);
+        let crate::document::Mirror { list, glyphs, .. } = &mut overlay.mirror;
+        let r = &mut overlay.renderer;
+        if delta.is_full() {
+            r.prepare(device, queue, list, glyphs);
+        } else if let Some(edit) = delta.splice() {
+            r.splice(device, queue, list, edit, glyphs);
+        } else if !delta.ranges().is_empty() {
+            r.patch(device, queue, list, delta.ranges(), glyphs);
+        }
+        r.set_time(delta.time());
+    }
+
+    /// Draws it over what's on `target`, `size` device pixels.
+    pub(crate) fn render(&mut self, size: (u32, u32), encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
+        self.renderer.set_view(size, (0.0, 0.0));
+        self.renderer.render(encoder, target);
+    }
 }
 
 impl Gpu {
@@ -116,6 +168,7 @@ impl Gpu {
             view_format,
             renderer,
             canvases: options.canvases.clone(),
+            perf: None,
             #[cfg(feature = "inspector")]
             inspector: None,
         })
@@ -180,8 +233,13 @@ impl Gpu {
             }
             None => self.renderer.render(&mut encoder, &target),
         }
+        if let Some(perf) = &mut self.perf {
+            perf.render(view.0, &mut encoder, &target);
+        }
         #[cfg(feature = "inspector")]
-        self.render_inspector(view.0, &mut encoder, &target);
+        if let Some(inspector) = &mut self.inspector {
+            inspector.render(view.0, &mut encoder, &target);
+        }
         {
             profiling::scope!("ruin submit");
             self.queue.submit([encoder.finish()]);
@@ -208,4 +266,16 @@ fn alpha_mode(modes: &[wgpu::CompositeAlphaMode], transparent: bool) -> wgpu::Co
         .find(|m| modes.contains(m))
         .or_else(|| modes.first().copied())
         .unwrap_or(Mode::Auto)
+}
+
+impl Gpu {
+    pub(crate) fn prepare_perf(&mut self, frame: &crate::window::overlay::OverlayFrame) {
+        let gpu = (&self.device, &self.queue, &self.renderer);
+        OverlayGpu::prepare(
+            &mut self.perf,
+            (&frame.delta, frame.visible, frame.fresh),
+            gpu,
+            "ruin perf overlay",
+        );
+    }
 }
