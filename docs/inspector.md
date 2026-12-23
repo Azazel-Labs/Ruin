@@ -193,6 +193,9 @@ Documents keep the last 240 frames' summaries whether the inspector is open or n
 `set_frame_history(false)` turns it off): a fixed ring, filled in place, with no allocation per frame once full.
 C hosts call `ruin_document_capture_next_frame` before an update and `ruin_document_save_frame_capture` after it.
 
+Without the inspector, [the perf overlay](perf-overlay.md) records the same frame reports in a game's own window,
+and saves them as a recording the inspector opens.
+
 ## Report API and shipping builds
 
 Enable `ruin`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,

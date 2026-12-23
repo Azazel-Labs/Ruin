@@ -73,3 +73,9 @@ Ruin's `tracy` off with these. GPU zones are Tracy's alone; anything else can re
 
 The markers are macros that expand to nothing when no profiler is on. The cost is one small dependency, which wgpu
 already has.
+
+## In a shipped game
+
+The markers need a profiler and a build with them. A game that wants its frames' times, its costliest elements and
+why it was last built again in front of a tester, in its own window and in any build, shows
+[the perf overlay](perf-overlay.md). Its frames save as a recording the inspector steps through.

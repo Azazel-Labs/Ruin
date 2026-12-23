@@ -176,7 +176,9 @@ frame N (WxH)`), its uploads, each target and render pass (by kind: layer, mask,
 copy, with its size and place), each layer composited, image, effect, backdrop and canvas, and every texture,
 buffer and pipeline has a label. `Renderer::set_debug_name` names a renderer's frames, as the inspector's do.
 In Tracy, the same blocks are GPU zones beside Ruin's CPU stages: `cargo xtask tracy examples/map.html` opens both,
-and [profiling.md](profiling.md) says how to do it in an app.
+and [profiling.md](profiling.md) says how to do it in an app. A game can show its own frame times, costliest elements
+and rebuilds in its window, shipped builds included, with [the perf overlay](perf-overlay.md) (**Perf** in the
+playground's toolbar).
 On DX12 the blocks are always there; on Vulkan, start with `WGPU_DEBUG=1` so wgpu turns on debug labels. The **Gameplay in JavaScript**
 sample (`examples/gameplay.html`, with `gameplay.js` in a tab) is a small game whose logic runs on the page's
 thread and changes the page only with edits.
