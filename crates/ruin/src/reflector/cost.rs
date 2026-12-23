@@ -192,6 +192,12 @@ impl CostView {
         match self.record.step() {
             Some(Shown::Frame) => {
                 if let Some(report) = self.record.pinned().cloned() {
+                    // The live frames' rebuilds give way to the recorded frame's own, which its status says.
+                    self.rebuilt.set(format!(
+                        "Showing recorded frame {}: Live frame goes back to the live ones.",
+                        report.frame
+                    ));
+                    self.rebuilds.set(Vec::new());
                     self.show_rows(report, true);
                 }
                 true
@@ -275,6 +281,9 @@ impl CostView {
 
     /// Lists the frames of `page`'s history that were built again, newest first, with why and the element.
     pub(crate) fn read_history(&mut self, page: &Document) {
+        if self.record.pinned().is_some() {
+            return;
+        }
         let history: Vec<&FrameRecord> = page.frame_history().collect();
         let rebuilt: Vec<&FrameRecord> = history
             .iter()
@@ -364,13 +373,17 @@ fn status(report: &FrameReport) -> String {
     if let Some(r) = report.record.as_ref().filter(|r| !r.timings.total.is_zero()) {
         let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
         let u = &r.timings;
-        out += &format!(
-            " Its update took {:.2} ms (style {:.2}, layout {:.2}, paint {:.2}).",
-            ms(u.total),
-            ms(u.style),
-            ms(u.layout),
-            ms(u.paint)
-        );
+        out += &format!(" Its update took {:.2} ms", ms(u.total));
+        // A host that timed the update itself (a web page's) has no stages' times.
+        if !(u.style + u.layout + u.paint).is_zero() {
+            out += &format!(
+                " (style {:.2}, layout {:.2}, paint {:.2})",
+                ms(u.style),
+                ms(u.layout),
+                ms(u.paint)
+            );
+        }
+        out += ".";
     }
     if let Some(r) = &report.rebuilt {
         let mut said = String::from(" It was built again");

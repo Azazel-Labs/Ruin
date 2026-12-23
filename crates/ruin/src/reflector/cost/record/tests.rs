@@ -99,6 +99,9 @@ fn recording_keeps_each_frame_then_steps_through_them_showing_each_as_it_was() {
     assert_eq!(pinned(&r), Some(8));
     assert!(shown(&panel, "It was built again · rebuilt: pass-changed · div#glow"));
     assert!(shown(&panel, "Showing 3 of 5: frame 8"));
+    // The live frames' rebuilds give way to it.
+    assert!(shown(&panel, "Showing recorded frame 8"));
+    assert!(r.cost.rebuilds.peek().is_empty());
     // The live frame's costs don't replace the frame shown, even with the section open and Live due.
     r.cost.open.set(true);
     for i in 0..30 {
