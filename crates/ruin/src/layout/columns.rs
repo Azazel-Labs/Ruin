@@ -55,9 +55,13 @@ impl Walk<'_> {
             };
         };
         let moved = Rect::new(rect.x + col.dx, rect.y + col.dy, rect.w, rect.h);
-        let broken = rect.bottom() - c.y > col.end + SLACK
-            && !boxes.kids_of(child).is_empty()
-            && !matches!(boxes.kind(child), Kind::Text(_));
+        // Text alone in a box is the box's own, not a child's: its lines are what's broken.
+        let breaks = match boxes.kind(child) {
+            Kind::Text(_) => false,
+            Kind::TextBox(..) => true,
+            _ => !boxes.kids_of(child).is_empty(),
+        };
+        let broken = breaks && rect.bottom() - c.y > col.end + SLACK;
         if broken {
             Placed {
                 rect: Rect::new(moved.x, moved.y, moved.w, (col.end - (rect.y - c.y)).max(0.0)),

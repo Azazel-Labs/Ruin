@@ -15,3 +15,11 @@ comes from elsewhere, under its own terms.
   license's terms, its patent terms included, for that implementation.
 - **Use:** a test walks the schema and checks every object type and property it defines against what the parser
   reads. Details are in [conform/lottie/spec/NOTICE](conform/lottie/spec/NOTICE).
+
+## Kenney Blocks and Kenney Space
+
+- **What:** [examples/fonts/kenney-blocks.woff2](examples/fonts/kenney-blocks.woff2) and
+  [examples/fonts/kenney-space.ttf](examples/fonts/kenney-space.ttf), two fonts copied unchanged.
+- **By:** [Kenney](https://www.kenney.nl).
+- **License:** [Creative Commons Zero 1.0](http://creativecommons.org/publicdomain/zero/1.0/).
+- **Use:** the text showcase sample (`examples/text-showcase.html`); the playground has them built in.

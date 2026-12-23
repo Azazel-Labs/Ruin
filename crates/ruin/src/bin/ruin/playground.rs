@@ -21,12 +21,15 @@ const PAGE: &str = include_str!("playground.html");
 /// What runs Ruin in the exported site: in a worker that owns the canvas, or in the page where a browser can't
 /// hand a worker its canvas.
 const HOST: &str = include_str!("ruin_host.js");
-/// The built-in font, for the browser's view of the markup, and its license; and the fallback fonts, which Ruin
-/// in the browser fetches when a page has text in their scripts (see `ruin_host.js`), and theirs.
+/// The built-in font, for the browser's view of the markup, and its license; the samples' own; and the
+/// fallback fonts, which Ruin in the browser fetches when a page has text in their scripts (see
+/// `ruin_host.js`), and theirs.
 const FONTS: &[(&str, &[u8])] = &[
     ("fonts/InterVariable.ttf", ruin::text::INTER),
     ("fonts/InterVariable-Italic.ttf", ruin::text::INTER_ITALIC),
     ("fonts/Inter-OFL.txt", include_bytes!("../../../fonts/Inter-OFL.txt")),
+    samples::FONTS[0],
+    samples::FONTS[1],
     samples::FALLBACK_FONTS[0],
     samples::FALLBACK_FONTS[1],
     ("fonts/Noto-OFL.txt", include_bytes!("../../../fonts/Noto-OFL.txt")),
@@ -253,6 +256,8 @@ fn asset(path: &str) -> Option<Reply> {
     if let Some((_, bytes)) = FONTS.iter().find(|(name, _)| *name == path) {
         let content_type = if path.ends_with(".ttf") {
             "font/ttf"
+        } else if path.ends_with(".woff2") {
+            "font/woff2"
         } else {
             "text/plain; charset=utf-8"
         };

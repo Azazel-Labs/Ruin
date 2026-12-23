@@ -10,6 +10,8 @@ mod canvases;
 mod capture;
 #[cfg(test)]
 mod carousel_tests;
+#[cfg(test)]
+mod combat_tests;
 mod gpu_time;
 #[cfg(test)]
 mod library_tests;

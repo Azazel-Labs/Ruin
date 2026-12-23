@@ -124,3 +124,55 @@ fn ink_trims_go_to_the_glyphs_drawn() {
     let metrics = trimmed(ink, ink).metrics;
     assert!(!fonts.unwrapped_into(&mut workers[0], "xo", &runs[0], metrics, None, &mut out));
 }
+
+#[test]
+fn fitted_lines_are_trimmed_at_the_size_they_grew_to() {
+    let mut engine = TextEngine::new();
+    let text = "Hi HHHHHHHHH";
+    let runs = run(&mut engine, text, 20.0);
+    let (cap, under) = (14.0, 5.0);
+    for (lines, scale_height) in [
+        (FitLines::PerLineAll, true),
+        (FitLines::PerLineAll, false),
+        (FitLines::Consistent, true),
+        (FitLines::Box, true),
+    ] {
+        let fitted = |trim: LineTrim| ParagraphParams {
+            metrics: LineMetrics {
+                trim,
+                ..LineMetrics::default()
+            },
+            // A line for each word, the first growing much more than the second.
+            width: Some(150.0),
+            wrap: true,
+            fit: Some(TextFit {
+                grow: true,
+                lines,
+                limit: None,
+                scale_height,
+                height: None,
+            }),
+            ..unwrapped()
+        };
+        let p = engine.layout(
+            text,
+            &runs,
+            &fitted(LineTrim {
+                start: Some(TrimEdge::Metric(cap)),
+                end: Some(TrimEdge::Metric(under)),
+            }),
+        );
+        let by = |l: &Line| p.glyphs[l.glyphs.start].size / 20.0;
+        let (first, last) = (&p.lines[0], p.lines.last().unwrap());
+        assert!(by(first) > 1.0, "{lines:?} grew by {}", by(first));
+        // The first line's top is its capitals' as they're drawn, and the last's bottom its own.
+        assert!(
+            (first.baseline - first.top - cap * by(first)).abs() < 0.05,
+            "{lines:?} {first:?}"
+        );
+        assert!(
+            (p.height - last.baseline - under * by(last)).abs() < 0.05,
+            "{lines:?} {last:?}"
+        );
+    }
+}

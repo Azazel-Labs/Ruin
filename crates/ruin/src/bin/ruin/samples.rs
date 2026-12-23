@@ -11,6 +11,8 @@ use ruin::Document;
 mod carousel_demo;
 #[path = "../../../../../examples/rust/city_demo.rs"]
 mod city_demo;
+#[path = "../../../../../examples/rust/combat_demo.rs"]
+mod combat_demo;
 #[path = "../../../../../examples/rust/controls_demo.rs"]
 mod controls_demo;
 #[path = "../../../../../examples/rust/editor_demo.rs"]
@@ -75,6 +77,11 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("map.html", include_str!("../../../../../examples/map.html")),
     ("city.html", include_str!("../../../../../examples/city.html")),
     ("journal.html", include_str!("../../../../../examples/journal.html")),
+    ("newspaper.html", include_str!("../../../../../examples/newspaper.html")),
+    (
+        "combat-text.html",
+        include_str!("../../../../../examples/combat-text.html"),
+    ),
     (
         "achievements.html",
         include_str!("../../../../../examples/achievements.html"),
@@ -109,6 +116,10 @@ pub const SAMPLES: &[(&str, &str)] = &[
     (
         "flex-cards.html",
         include_str!("../../../../../examples/flex-cards.html"),
+    ),
+    (
+        "text-showcase.html",
+        include_str!("../../../../../examples/text-showcase.html"),
     ),
     (
         "text-styles.html",
@@ -207,6 +218,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "library_demo.rs",
             include_str!("../../../../../examples/rust/library_demo.rs"),
         )],
+        "combat-text.html" => &[(
+            "combat_demo.rs",
+            include_str!("../../../../../examples/rust/combat_demo.rs"),
+        )],
         "controls.html" => &[(
             "controls_demo.rs",
             include_str!("../../../../../examples/rust/controls_demo.rs"),
@@ -273,9 +288,9 @@ pub fn group(name: &str) -> &'static str {
         "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
         | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
         | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" | "anchors.html"
-        | "city.html" | "controls.html" => "Game screens",
+        | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html" => "Game screens",
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" => "App screens",
-        "effects.html" | "goat-garden.html" | "blend.html" => "Effects",
+        "effects.html" | "goat-garden.html" | "blend.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
         _ => "Pages",
@@ -356,6 +371,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "carousel-3d.html" => Some(Box::new(carousel_demo::CarouselDemo::new(doc))),
         "library.html" => Some(Box::new(library_demo::LibraryDemo::new(doc))),
         "radar.html" => Some(Box::new(radar_demo::RadarDemo::new(doc))),
+        "combat-text.html" => Some(Box::new(combat_demo::CombatDemo::new(doc))),
         "controls.html" => Some(Box::new(controls_demo::ControlsDemo::new(doc))),
         "molecule.html" => Some(Box::new(molecule_demo::MoleculeDemo::new(doc))),
         "orbits.html" => Some(Box::new(orbits_demo::OrbitsDemo::new(doc))),
@@ -381,6 +397,7 @@ pub fn has_app(name: &str) -> bool {
             | "carousel-3d.html"
             | "library.html"
             | "radar.html"
+            | "combat-text.html"
             | "controls.html"
             | "molecule.html"
             | "orbits.html"
@@ -448,10 +465,27 @@ pub fn load_images(doc: &mut Document) {
     }
 }
 
-/// Reports the font files `doc`'s `@font-face` rules name as missing: the playground reads no files, so their
-/// text is drawn in the next font of its `font-family`, as in a browser that can't find them.
+/// The font files pages can name in `@font-face` rules: Kenney's, under CC0 (`examples/fonts/README.md`).
+pub const FONTS: &[(&str, &[u8])] = &[
+    (
+        "fonts/kenney-blocks.woff2",
+        include_bytes!("../../../../../examples/fonts/kenney-blocks.woff2"),
+    ),
+    (
+        "fonts/kenney-space.ttf",
+        include_bytes!("../../../../../examples/fonts/kenney-space.ttf"),
+    ),
+];
+
+/// Loads the font files `doc`'s `@font-face` rules name from the built-in [`FONTS`], and reports any other as
+/// missing: the playground reads no files, so its text is drawn in the next font of its `font-family`, as in a
+/// browser that can't find it.
 pub fn load_fonts(doc: &mut Document) {
-    doc.load_fonts_with(|_| Err("the playground reads no font files".into()));
+    doc.load_fonts_with(|src| {
+        let font = FONTS.iter().find(|(name, _)| *name == src);
+        font.map(|(_, bytes)| bytes.to_vec())
+            .ok_or_else(|| "the playground reads no font files".into())
+    });
 }
 
 /// The samples as JSON, `[["name", "markup", "group", [["file", "source"], ...]], ...]` in menu order, with their

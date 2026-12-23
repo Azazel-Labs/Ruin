@@ -24,6 +24,16 @@ pub enum TrimEdge {
 }
 
 impl TrimEdge {
+    /// The edge of text `by` times as big.
+    fn scaled(self, by: f32) -> TrimEdge {
+        match self {
+            TrimEdge::Metric(v) => TrimEdge::Metric(v * by),
+            TrimEdge::Ink { fallback } => TrimEdge::Ink {
+                fallback: fallback * by,
+            },
+        }
+    }
+
     /// Its kind (0 for none) and pixels, for a cache key.
     fn bits(edge: Option<TrimEdge>) -> (u32, u32) {
         match edge {
@@ -43,6 +53,14 @@ impl LineTrim {
     /// Whether either side goes to the glyphs' ink, which reading their outlines takes.
     pub fn inks(self) -> bool {
         matches!(self.start, Some(TrimEdge::Ink { .. })) || matches!(self.end, Some(TrimEdge::Ink { .. }))
+    }
+
+    /// The trim of a paragraph whose first and last lines' text was fitted by these factors (see [`TextFit`]).
+    pub(crate) fn scaled(self, [first, last]: [f32; 2]) -> LineTrim {
+        LineTrim {
+            start: self.start.map(|e| e.scaled(first)),
+            end: self.end.map(|e| e.scaled(last)),
+        }
     }
 
     /// Its kinds and both sides' pixels, for a cache key.

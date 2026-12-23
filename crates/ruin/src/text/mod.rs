@@ -622,8 +622,8 @@ fn clamp_lines(p: &mut Paragraph, max: Option<u16>) {
 }
 
 /// Scales the lines of `p`, broken in `width`, as `fit` asks (see [`TextFit`]); `text` is what it was laid out
-/// from, for the lines that end in a forced break.
-fn fit_lines(p: &mut Paragraph, text: &str, width: f32, fit: TextFit) {
+/// from, for the lines that end in a forced break. Returns the factors its first and last lines took.
+fn fit_lines(p: &mut Paragraph, text: &str, width: f32, fit: TextFit) -> [f32; 2] {
     let n = p.lines.len();
     let forced = |l: &Line| {
         let ends = |s: &str| s.ends_with(['\n', '\r', '\u{2028}', '\u{2029}']);
@@ -654,13 +654,13 @@ fn fit_lines(p: &mut Paragraph, text: &str, width: f32, fit: TextFit) {
         let least = scales.iter().copied().fold(f32::INFINITY, f32::min);
         scales.fill(least);
     }
+    let (Some(first), Some(&from), Some(&to)) = (p.lines.first(), scales.first(), scales.last()) else {
+        return [1.0; 2];
+    };
     if scales.iter().all(|&s| s == 1.0) {
-        return;
+        return [1.0; 2];
     }
     p.one_style = false;
-    let Some(first) = p.lines.first() else {
-        return;
-    };
     let (mut top, bottom) = (first.top, p.lines.last().map_or(0.0, |l| l.top + l.height));
     for (line, &s) in p.lines.iter_mut().zip(&scales) {
         let height = line.height * if fit.scale_height { s } else { 1.0 };
@@ -686,6 +686,7 @@ fn fit_lines(p: &mut Paragraph, text: &str, width: f32, fit: TextFit) {
     }
     p.height += top - bottom;
     p.content_width = p.lines.iter().map(|l| l.width).fold(0.0, f32::max);
+    [from, to]
 }
 
 /// A shaper of its own for a thread laying out text alongside others, on fonts they share (see

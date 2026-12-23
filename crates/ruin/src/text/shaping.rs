@@ -442,13 +442,20 @@ impl TextEngine {
         out: &mut Paragraph,
     ) -> bool {
         profiling::scope!("ruin shape text");
-        let rtl = self.lay_out_into(text, runs, params, out);
-        self.trim_paragraph(out, params.metrics.trim);
+        let (rtl, fitted) = self.lay_out_into(text, runs, params, out);
+        self.trim_paragraph(out, params.metrics.trim.scaled(fitted));
         rtl
     }
 
-    /// [`TextEngine::layout_uncached_into`] before its lines are trimmed.
-    fn lay_out_into(&mut self, text: &str, runs: &[TextRun], params: &ParagraphParams, out: &mut Paragraph) -> bool {
+    /// [`TextEngine::layout_uncached_into`] before its lines are trimmed, with the factors its first and last
+    /// lines' text was fitted by (1 when it wasn't), which the edges they're trimmed to grow or shrink by too.
+    fn lay_out_into(
+        &mut self,
+        text: &str,
+        runs: &[TextRun],
+        params: &ParagraphParams,
+        out: &mut Paragraph,
+    ) -> (bool, [f32; 2]) {
         // The usual label or number, unwrapped: straight into `out`. With no width, one line lands where any
         // alignment puts it.
         if let [run] = runs
@@ -462,7 +469,7 @@ impl TextEngine {
         {
             // Its lines are those its text breaks itself: a clamp still keeps the first.
             clamp_lines(out, params.max_lines);
-            return false;
+            return (false, [1.0; 2]);
         }
         // One font list per distinct font: the font, then the built-in as a fallback for characters it lacks.
         let (mut ids, mut spans) = (std::mem::take(&mut self.ids), std::mem::take(&mut self.spans));
@@ -502,7 +509,7 @@ impl TextEngine {
             strut: params.metrics.strut,
             base_rtl: params.base_rtl,
         };
-        let rtl = match (params.fit, params.width) {
+        let (rtl, fitted) = match (params.fit, params.width) {
             // Beside floats, lines aren't fitted.
             (Some(fit), Some(width)) if fit.lines == FitLines::Box && self.bands.is_empty() => {
                 self.box_fit(text, &ids, &mut spans, &style, fallback, params, fit, width, out)
@@ -510,12 +517,11 @@ impl TextEngine {
             _ => {
                 let rtl = self.lay_spaced(text, &ids, &spans, &style, fallback, runs, params.wrap_style, out);
                 clamp_lines(out, params.max_lines);
-                if let (Some(fit), Some(width)) = (params.fit, params.width)
-                    && self.bands.is_empty()
-                {
-                    fit_lines(out, text, width, fit);
-                }
-                rtl
+                let fitted = match (params.fit, params.width) {
+                    (Some(fit), Some(width)) if self.bands.is_empty() => fit_lines(out, text, width, fit),
+                    _ => [1.0; 2],
+                };
+                (rtl, fitted)
             }
         };
         // Glyphux aligns relative to each bidi paragraph. Ruin layout has already resolved CSS alignment
@@ -528,7 +534,7 @@ impl TextEngine {
             }
             (self.ids, self.spans) = (ids, spans);
             self.shaper.features.clear();
-            return rtl;
+            return (rtl, fitted);
         }
         for line in &mut out.lines {
             let [left, right] = line.inset;
@@ -549,7 +555,7 @@ impl TextEngine {
         }
         (self.ids, self.spans) = (ids, spans);
         self.shaper.features.clear();
-        rtl
+        (rtl, fitted)
     }
 
     /// Shapes and breaks `spans` of `text` as `style` sets them, into `out` (unaligned and unclamped): each span's
@@ -697,7 +703,8 @@ impl TextEngine {
 
     /// Lays `text` out fitted to its box (see [`FitLines::Box`]): at its size over a factor, in the width over it
     /// (inline boxes, inline edges and set line heights over it too), then scaled by it, the largest that fits
-    /// found by halving the range between one that fits and one that doesn't.
+    /// found by halving the range between one that fits and one that doesn't. Returns whether any line is
+    /// right-to-left, and the factor as its first and last lines'.
     #[allow(clippy::too_many_arguments)]
     fn box_fit(
         &mut self,
@@ -710,7 +717,7 @@ impl TextEngine {
         fit: TextFit,
         width: f32,
         out: &mut Paragraph,
-    ) -> bool {
+    ) -> (bool, [f32; 2]) {
         let base: Vec<(Option<InlineBox>, [f32; 2], Option<f32>)> =
             spans.iter().map(|s| (s.inline_box, s.edges, s.line_height)).collect();
         // Whether its lines are right-to-left, and the factor `out` was last laid out at.
@@ -775,7 +782,7 @@ impl TextEngine {
             fits(self, best, out);
         }
         scale_paragraph(out, best);
-        rtl.get()
+        (rtl.get(), [best; 2])
     }
 
     /// Lays `text`, all in `run`, out on one line into `out` through [`paragraph::ascii_line`], as

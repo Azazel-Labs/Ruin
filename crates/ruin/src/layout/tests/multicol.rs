@@ -118,6 +118,28 @@ fn lines_flow_from_one_column_into_the_next() {
 }
 
 #[test]
+fn a_block_of_plain_text_breaks_across_the_columns() {
+    // Three lines a paragraph, one paragraph after another: the second breaks after its first line.
+    let p = multicol(
+        r#"<div id="m"><p id="p">a a a</p><p id="q">b b b</p><p id="r">c c</p></div>"#,
+        "#m { column-count: 2; column-gap: 20px; width: 220px; orphans: 1; widows: 1 }
+         p { margin: 0; padding: 0 95px 0 0 } #q { background: red }",
+    );
+    assert!(at(p.by_id("m").rect, 0.0, 0.0, 220.0, 80.0), "{:?}", p.by_id("m").rect);
+    let tops = |s: &str| p.lines(s).iter().map(|l| l.1).collect::<Vec<f32>>();
+    assert_eq!(tops("a"), [0.0, 20.0, 40.0]);
+    assert_eq!(tops("b"), [60.0, 0.0, 20.0]);
+    assert_eq!(tops("c"), [40.0, 60.0]);
+    let q = p.lines("b");
+    assert!(
+        q[0].0 < 100.0 && q[1..].iter().all(|l| (120.0..130.0).contains(&l.0)),
+        "{q:?}"
+    );
+    // The box is in the first column as far as it goes there.
+    assert!(at(p.by_id("q").rect, 0.0, 60.0, 100.0, 20.0), "{:?}", p.by_id("q").rect);
+}
+
+#[test]
 fn orphans_and_widows_keep_lines_together() {
     let html = r#"<div id="m">a<br>b<br>c<br>d<br>e<br>f</div>"#;
     let p = multicol(html, "#m { column-count: 2; width: 200px }");
