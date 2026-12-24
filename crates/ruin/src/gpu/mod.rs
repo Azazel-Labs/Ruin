@@ -305,6 +305,9 @@ impl Renderer {
     ///
     /// What most pages need compiles first, with smaller shaders in place of the biggest, which come after. `done` is
     /// called on that thread after each, so twice: ask for a frame there.
+    ///
+    /// On OpenGL, which one thread uses at a time, they compile on the thread that first draws, or asks whether
+    /// they're ready, and `done` is called once, before this returns.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_in_background(
         device: &wgpu::Device,

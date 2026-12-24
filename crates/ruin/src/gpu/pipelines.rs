@@ -23,6 +23,9 @@ pub(crate) struct Pipelines {
     first: OnceLock<Option<First>>,
     /// The big ones, once they're compiled, likewise.
     whole: OnceLock<Option<Whole>>,
+    /// The device and the format to compile for once they're needed, where that waits ([`Pipelines::in_background`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    later: std::sync::Mutex<Option<(wgpu::Device, wgpu::TextureFormat)>>,
     pub layout0: wgpu::BindGroupLayout,
     pub layout1: wgpu::BindGroupLayout,
     /// The layout of the effects' uniforms.
@@ -76,6 +79,10 @@ impl Pipelines {
     /// The same, compiled on a thread of their own, which calls `done` once there's enough to draw most pages with
     /// ([`Pipelines::ready_for`]) and again once there's all ([`Pipelines::ready`]). Whatever draws before waits for
     /// what it needs.
+    ///
+    /// On OpenGL, which one thread uses at a time, whoever draws would wait for the compile at its next call, and wgpu
+    /// panics when that's a second or more. So there they compile when first asked for, on the thread that asks, and
+    /// `done` is called at once.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn in_background(
         device: &wgpu::Device,
@@ -85,6 +92,11 @@ impl Pipelines {
     ) -> Arc<Pipelines> {
         use std::panic::{AssertUnwindSafe, catch_unwind};
         let pipelines = Arc::new(Pipelines::uncompiled(device, blend));
+        if !on_threads(device) {
+            *pipelines.later.lock().unwrap_or_else(|e| e.into_inner()) = Some((device.clone(), format));
+            done();
+            return pipelines;
+        }
         let (shared, on) = (pipelines.clone(), device.clone());
         let thread = std::thread::Builder::new().name("ruin shaders".into()).spawn(move || {
             // A panic is told to whoever draws, who would wait forever otherwise.
@@ -106,8 +118,21 @@ impl Pipelines {
         pipelines
     }
 
+    /// Compiles the pipelines now, if they wait for that.
+    fn compile_later(&self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.whole.get().is_none() {
+            // Held while they compile: another thread that asks waits for them here.
+            let mut later = self.later.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((device, format)) = later.take() {
+                self.compile(&device, format);
+            }
+        }
+    }
+
     /// Whether every pipeline is compiled, so no drawing waits for one.
     pub fn ready(&self) -> bool {
+        self.compile_later();
         matches!(self.whole.get(), Some(Some(_)))
     }
 
@@ -124,11 +149,13 @@ impl Pipelines {
 
     /// The pipelines that draw most pages, after waiting for them to compile if they haven't.
     fn first(&self) -> &First {
+        self.compile_later();
         wait(&self.first)
     }
 
     /// The big ones, likewise.
     fn whole(&self) -> &Whole {
+        self.compile_later();
         wait(&self.whole)
     }
 
@@ -189,6 +216,8 @@ impl Pipelines {
             first: OnceLock::new(),
             wgsl: Arc::default(),
             whole: OnceLock::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            later: Default::default(),
             layout0,
             layout1,
             fx_layout: fx_layout(device),
@@ -198,18 +227,12 @@ impl Pipelines {
         }
     }
 
-    /// Compiles the pipelines, all at once: with the page's among them, nothing draws with its parts.
+    /// Compiles the pipelines, all at once where the device takes that: with the page's among them, nothing draws with
+    /// its parts.
     fn compile(&self, device: &wgpu::Device, format: wgpu::TextureFormat) {
         profiling::scope!("ruin create pipelines");
         let paint = self.paint(device, format);
-        #[cfg(not(target_arch = "wasm32"))]
-        let (whole, first) = std::thread::scope(|s| {
-            let whole = s.spawn(|| compile_whole(&paint));
-            let first = self.compile_first(&paint, false);
-            (join(whole), first)
-        });
-        #[cfg(target_arch = "wasm32")]
-        let (whole, first) = (compile_whole(&paint), self.compile_first(&paint, false));
+        let (whole, first) = both(&paint, || compile_whole(&paint), || self.compile_first(&paint, false));
         _ = self.first.set(Some(first));
         _ = self.whole.set(Some(whole));
     }
@@ -221,14 +244,10 @@ impl Pipelines {
         let three = |of| paint.three(of);
         let rest = ["fs_path", "fs_plain", "fs_filter"];
         let split = ["fs_boxes", "fs_gradients", "fs_pictures"];
-        #[cfg(not(target_arch = "wasm32"))]
-        let ([path, plain, filter], parts, fx) = std::thread::scope(|s| {
-            let fx = s.spawn(effects);
-            let parts = parts.then(|| s.spawn(move || three(split)));
-            (three(rest), parts.map(join), join(fx))
+        let (fx, (parts, [path, plain, filter])) = both(paint, effects, || match parts {
+            true => both(paint, || Some(three(split)), || three(rest)),
+            false => (None, three(rest)),
         });
-        #[cfg(target_arch = "wasm32")]
-        let ([path, plain, filter], parts, fx) = (three(rest), parts.then(|| three(split)), effects());
         First {
             path,
             plain,
@@ -246,6 +265,8 @@ impl Pipelines {
             immediate_size: 0,
         });
         Paint {
+            #[cfg(not(target_arch = "wasm32"))]
+            threads: on_threads(device),
             device: device.clone(),
             format,
             shaders: Shaders::new(device, &crate::render::shaders::PAINT, self.blend, &self.wgsl),
@@ -256,6 +277,9 @@ impl Pipelines {
 
 /// What makes the paint shader's pipelines.
 struct Paint {
+    /// Whether they compile at once ([`on_threads`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    threads: bool,
     device: wgpu::Device,
     format: wgpu::TextureFormat,
     shaders: Shaders,
@@ -325,19 +349,38 @@ impl Paint {
         })
     }
 
-    /// The pipelines of three fragment shaders. Each one's shader translation and driver compile take a while and
-    /// share nothing, so they're made at once, one thread each, where there are threads.
+    /// The pipelines of three fragment shaders.
     fn three(&self, [a, b, c]: [&'static str; 3]) -> [wgpu::RenderPipeline; 3] {
-        #[cfg(not(target_arch = "wasm32"))]
-        return std::thread::scope(|s| {
-            let rest = [b, c].map(|f| s.spawn(move || self.pipeline(f)));
-            let a = self.pipeline(a);
-            let [b, c] = rest.map(join);
-            [a, b, c]
-        });
-        #[cfg(target_arch = "wasm32")]
-        [a, b, c].map(|f| self.pipeline(f))
+        let make = |f| self.pipeline(f);
+        let (c, (b, a)) = both(self, || make(c), || both(self, || make(b), || make(a)));
+        [a, b, c]
     }
+}
+
+/// Whether `device`'s pipelines can compile on several threads, and while another one draws: anywhere but on OpenGL,
+/// where one thread at a time has the context, and wgpu panics in one that waits for it a second or more.
+#[cfg(not(target_arch = "wasm32"))]
+fn on_threads(device: &wgpu::Device) -> bool {
+    device.adapter_info().backend != wgpu::Backend::Gl
+}
+
+/// What `a` and `b` make. Each pipeline's shader translation and driver compile take a while and share nothing, so
+/// they're made at once, `a` on a thread of its own, where `paint`'s device takes that.
+#[cfg(not(target_arch = "wasm32"))]
+fn both<A: Send, B>(paint: &Paint, a: impl FnOnce() -> A + Send, b: impl FnOnce() -> B) -> (A, B) {
+    if !paint.threads {
+        return (a(), b());
+    }
+    std::thread::scope(|s| {
+        let a = s.spawn(a);
+        let b = b();
+        (a.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), b)
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn both<A, B>(_: &Paint, a: impl FnOnce() -> A, b: impl FnOnce() -> B) -> (A, B) {
+    (a(), b())
 }
 
 /// Compiles the big pipelines.
@@ -368,12 +411,6 @@ fn in_edges(cmd: &Cmd) -> bool {
         Some(_) => false,
         None => true,
     })
-}
-
-/// What thread `h` made, or its panic, carried on.
-#[cfg(not(target_arch = "wasm32"))]
-fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
-    h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
 
 impl Pipelines {
