@@ -58,20 +58,20 @@ impl Clipboard for SharedClipboard {
 }
 
 /// The clipboard a window uses when it isn't given one: the system's, opened when first used (with the
-/// `system-clipboard` feature), or where there's none to open (no display server, say), one of its own.
+/// `system-clipboard` feature), or where there's none to open (no display server, or a phone), one of its own.
 #[derive(Default)]
 pub(crate) struct WindowClipboard {
     /// The system's, once opened; `None` before, and for good if it couldn't be.
-    #[cfg(feature = "system-clipboard")]
+    #[cfg(all(feature = "system-clipboard", not(any(target_os = "android", target_os = "ios"))))]
     system: Option<arboard::Clipboard>,
-    #[cfg(feature = "system-clipboard")]
+    #[cfg(all(feature = "system-clipboard", not(any(target_os = "android", target_os = "ios"))))]
     tried: bool,
     /// What was copied last, for when there's no system clipboard.
     own: String,
 }
 
 impl WindowClipboard {
-    #[cfg(feature = "system-clipboard")]
+    #[cfg(all(feature = "system-clipboard", not(any(target_os = "android", target_os = "ios"))))]
     fn system(&mut self) -> Option<&mut arboard::Clipboard> {
         if !self.tried {
             self.tried = true;
@@ -83,7 +83,7 @@ impl WindowClipboard {
 
 impl Clipboard for WindowClipboard {
     fn get_text(&mut self) -> Option<String> {
-        #[cfg(feature = "system-clipboard")]
+        #[cfg(all(feature = "system-clipboard", not(any(target_os = "android", target_os = "ios"))))]
         if let Some(system) = self.system() {
             return system.get_text().ok().filter(|t| !t.is_empty());
         }
@@ -91,7 +91,7 @@ impl Clipboard for WindowClipboard {
     }
 
     fn set_text(&mut self, text: &str) {
-        #[cfg(feature = "system-clipboard")]
+        #[cfg(all(feature = "system-clipboard", not(any(target_os = "android", target_os = "ios"))))]
         if let Some(system) = self.system()
             && system.set_text(text).is_ok()
         {

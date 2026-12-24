@@ -795,8 +795,8 @@ For a separate render thread, C hosts record owned `RuinFrame` packets and apply
 [the frame-handoff guide](frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
 The other default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
-arboard. Without it the window keeps a clipboard of its own, and either way `window::Options::clipboard` takes yours:
-any `Clipboard`, wrapped in a `window::SharedClipboard`.
+arboard. Without it, and on Android and iOS, the window keeps a clipboard of its own. Either way
+`window::Options::clipboard` takes yours: any `Clipboard`, wrapped in a `window::SharedClipboard`.
 
 ```rust
 use ruin::{Document, Viewport};
