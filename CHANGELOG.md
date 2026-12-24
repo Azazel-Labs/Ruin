@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.215.0
+
+**Pages set formulas.** `<math>` lays out MathML, the web's own markup for math, inline in a sentence or on a line of
+its own, and takes CSS. It's drawn in STIX Two Math, built in, or in another font with an OpenType `MATH` table.
+- `math-style`, `math-depth`, `math-shift`, `font-size: math`, `text-transform: math-auto` and `display: math` work.
+- The feature `math`, on by default, holds the layout and the font (400 KB). Leave it out and you ship neither.
+- A notebook sample sets the LaTeX you type, works it out and plots it with sliders.
+- An overflow of less than 1/64 px, left by rounding, no longer makes a box scroll.
+
+**An app can look native with one style sheet.** A page that links `ruin:native` takes the look of the system it
+runs on: iOS and Material looks, and a plain one on desktops and the web until they get theirs. Its light or dark
+follows the system in Ruin's window on Windows and macOS, and `--platform` and `--color-scheme` preview another
+system's.
+
+**Pages show in macroquad games.** `macroquad_ruin` (examples/macroquad) gives a `RuinPage` that draws HTML and CSS
+over a macroquad game with Ruin's CPU renderer, on the web too, and says which clicks and keys the page took.
+`cpu::Renderer::redrawn()` lists the parts of the picture the last drawing wrote, so any host can copy only those to
+its texture.
+
+**The playground draws at once.** It starts on the CPU renderer and moves to the GPU when its shaders have compiled,
+where a first visit used to wait for them, about 30 seconds on one PC. It also recovers when the browser's GPU
+process crashes, where it used to freeze.
+
+- Ruin runs in an Android app: it follows the phone's bars, dark mode and fonts, and keeps going after it's hidden.
+- The web playground fetches the images, fonts and animations a page names, instead of carrying them all in its
+  download.
+- The wgpu renderer's largest shader is two, the page's and a filter's, each with the code for clip paths covered from
+  their edges, so browsers and drivers compile it faster. `ruin_fragment` stays for engines with one pipeline.
+- Items under a transform that only moves them, as most of an ordinary page is, draw with the plain shader.
+- A hover card with a backdrop filter that moves to another place on the page, and grows or shrinks there, patches its
+  passes rather than having the renderer build the whole list.
+- A page whose few texts change never starts rayon's thread pool.
+- A renderer can blend in linear light (`Renderer::set_blend` on the CPU), and Bevy pages can ask for it; sRGB stays
+  the default. However many pages a Bevy camera has, they share one texture and add no full-screen pass.
+- Buttons, text fields, textareas, selects and sliders stretch to a column flex container's width and to their grid
+  area, as in browsers, where their width is left auto.
+- `ruin check` reports a style rule left open before other rules, rather than taking them in without a word.
+- The cursor in an empty field starts where its text is aligned, on the right or in the middle too.
+- An `img` added to a page after it loads shows its image.
+- A visual novel sample: lines type out and the cast reacts as they do, in three languages.
+- The Godot extension is first class in C#: `RuinPage`, a typed page node with C# events and elements, and GDScript
+  gains the same calls. A Godot game with a Ruin page no longer crashes now and then as it closes.
+- Ruin's on-screen keyboard fits a phone held upright: its keys shrink to the room it has.
+- A frame's GPU time leaves out timestamps the driver never wrote, rather than count from 0 and show minutes.
+- The README says how to open and check a page of your own with the `ruin` command.
+- Breaking: `Shading::Whole` is now `Shading::Clipped` and `Shading::ClippedFilter`.
+- Breaking: in Bevy, `RuinPlugin` has a new field, so write `RuinPlugin { absorb_input: true, ..default() }`.
+- Breaking: in Godot, Enter in a field emits `submitted`, not `activated`.
+- Breaking: letter keys on Ruin's on-screen keyboard are now sized by `width`, not `min-width`: a page that makes them
+  narrower should set `width`.
+
 ## 0.214.1
 
 - Touch works in the web playground on an iPhone. Safari often numbers touches below zero, and the playground
