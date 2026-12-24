@@ -516,3 +516,28 @@ fn the_gaps_between_a_fills_shapes_are_outside() {
         assert!(clear * 2 > tiles, "{rule:?}: {clear} of {tiles} tiles clear");
     }
 }
+
+/// A program made for an animation's whole range of scales is made the same at each of them, one that draws
+/// nothing yet included, and covers its path as one made where it's drawn does, at both ends of the range.
+#[test]
+fn a_motion_makes_one_program_for_all_its_scales() {
+    let (path, ok) = parse_path_data("M8 2 C11.3 2 14 4.7 14 8 C14 11.3 11.3 14 8 14 C4.7 14 2 11.3 2 8 Z");
+    assert!(ok);
+    let t = [1.5, 0.0, 0.0, 1.5, 3.0, 4.0];
+    let bounds = bounds_through(&path, &t).unwrap();
+    let units = Units::Motion(motion_cut([0.0, 1.4]));
+    let made = |s: f32| units.unit(&Xf::new([s, 0.0, 0.0, s, 5.0, 5.0]), &t, bounds).unwrap().0;
+    assert!(
+        [0.0, 0.3, 1.0, 1.4]
+            .iter()
+            .all(|&s| made(s).to_bits() == made(1.0).to_bits())
+    );
+    // Its margin and its tolerance hold at both ends of a range as wide as a cut's.
+    for [least, most] in [[0.9, 1.3], [1.0, 1.0001], [0.7, 1.8], [1.2, 1.2]] {
+        let cut = motion_cut([least, most]);
+        assert!(
+            keeps_cut(least, cut) && keeps_cut(most, cut),
+            "{least} to {most}: {cut}"
+        );
+    }
+}

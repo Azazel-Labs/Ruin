@@ -452,6 +452,9 @@ pub enum Units {
     /// from its coordinates to those of the commands drawn through the open one: the same program at any scale a
     /// patch gives it, as long as [`keeps_cut`] says so.
     Cut(f32, Transform),
+    /// The scale picked for a transition's or an animation's whole range of them ([`motion_cut`]), in device pixels
+    /// to a unit of the commands drawn through the open transform: the same program at any time.
+    Motion(f32),
 }
 
 impl Units {
@@ -459,6 +462,11 @@ impl Units {
     /// them), and how many times coarser than [`unit_of`]'s it is.
     #[doc(hidden)]
     pub fn unit(&self, xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<(f32, f32)> {
+        // Whatever it's drawn at now, which may be nothing at all (it grows from a point).
+        if let Units::Motion(scale) = *self {
+            let unit = 1.0 / (scale * min_scale(t));
+            return (unit.is_finite() && unit > 0.0).then_some((unit, 1.0));
+        }
         let drawn = unit_of(xf, t, cmd_bounds)?;
         match *self {
             Units::Drawn => Some((drawn, 1.0)),
@@ -467,6 +475,7 @@ impl Units {
                 let unit = 1.0 / (scale * min_scale(&vector::concat(&rel, t)));
                 (unit.is_finite() && unit > 0.0).then_some((unit, unit / drawn))
             }
+            Units::Motion(_) => unreachable!("returned above"),
         }
     }
 }
@@ -478,6 +487,19 @@ impl Units {
 pub fn cut_for(scale: f32) -> f32 {
     let [lo, hi] = PROGRAM_SCALES;
     scale / (lo * hi).sqrt()
+}
+
+/// The most a transform may scale a mask, which is as sharp as the edges it was made from up to there.
+#[doc(hidden)]
+pub const MASK_SCALE: f32 = 1.0 + 1e-4;
+
+/// The scale to make programs for ([`Units::Motion`]) inside a transform the clock scales from `least` to `most`:
+/// the finest whose margin reaches far enough at the least ([`PROGRAM_SCALES`]), but no coarser than a quarter of
+/// the most. (One that grows from a point then lists edges a little short while it's under a fifth of its size,
+/// and strays from its curves by under a tenth of a pixel at its most.)
+#[doc(hidden)]
+pub fn motion_cut([least, most]: [f32; 2]) -> f32 {
+    (least / PROGRAM_SCALES[0]).max(most / 4.0).min(most)
 }
 
 /// Whether a transform cut for `cut` ([`Units::Cut`]) keeps its programs drawn at `scale`: within
@@ -523,7 +545,7 @@ fn dashed(path: &Path, t: &Transform, d: &vector::Dash) -> Path {
 /// the edges. Through a transform that magnifies it, or in perspective, its texels would show; such a path is
 /// covered from its edges, sharp at any zoom.
 pub fn from_edges(xf: &Xf) -> bool {
-    xf.persp.is_some() || max_scale(&xf.fwd) > 1.0 + 1e-4
+    xf.persp.is_some() || max_scale(&xf.fwd) > MASK_SCALE
 }
 
 /// The most texels a path's mask may have: a bigger one (a continent filling a map at a high pixel ratio) would

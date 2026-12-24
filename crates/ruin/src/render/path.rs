@@ -25,6 +25,8 @@ impl Build {
     /// Draws `path` covered from its edges; `false`, having drawn nothing, when it isn't (a mask is as sharp and
     /// not too big and the path isn't live, [`edges::covers`], a tile would read too many edges, or it's too big a program): it's
     /// drawn from a mask then.
+    /// Inside a transform a transition or an animation moves that magnifies it at any time, it's covered from its
+    /// edges all along: only the transform's record is rewritten as it runs, so a mask would be stretched.
     /// Past the masks a build may draw ([`Build::path_texels`]), it's covered from its edges where a mask would do
     /// too.
     pub(crate) fn edge_path(&mut self, path: &Path, transform: &Transform, style: &PathStyle, brush: &Brush) -> bool {
@@ -33,6 +35,7 @@ impl Build {
             return false;
         };
         let units = self.units();
+        self.mark_motion_paths();
         let snap = !matches!(units, edges::Units::Drawn);
         if !snap && self.index < self.edges_from && !edges::covers(path, &xf, bounds) {
             self.path_texels += (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
@@ -82,8 +85,10 @@ impl Build {
                 // A straight line's fill is antialiased by the pixel along each axis: only through a transform that
                 // keeps its sides level and upright.
                 let [_, tb, tc, ..] = vector::concat(&xf.fwd, transform);
+                // One the clock scales may turn too.
                 let solid = matches!(b, Brush::Solid(_));
-                program_pieces(&prog, unit, solid, solid && tb == 0.0 && tc == 0.0)
+                let level = tb == 0.0 && tc == 0.0 && !matches!(units, edges::Units::Motion(_));
+                program_pieces(&prog, unit, solid, solid && level)
             }
         };
         let Some(pieces) = pieces else {

@@ -18,6 +18,14 @@ pub fn concat(a: &[f32; 6], b: &[f32; 6]) -> [f32; 6] {
 
 const IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
+/// How little and how much `m` scales lengths in the plane: its singular values. Exactly 1 and 1, within rounding,
+/// for one that only moves and turns.
+pub fn plane_scales(m: &[f32; 6]) -> [f32; 2] {
+    let [a, b, c, d, ..] = *m;
+    let (p, q) = ((a + d).hypot(b - c), (a - d).hypot(b + c));
+    [(p - q).abs() / 2.0, (p + q) / 2.0]
+}
+
 /// One function of a transform as a transition mixes it, its lengths in pixels: its arguments mix one by one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Prim {
@@ -204,6 +212,13 @@ impl TransformValue {
         self.prims()
             .iter()
             .fold(transform3d::IDENTITY, |m, p| transform3d::mul(&m, &p.matrix4()))
+    }
+
+    /// Whether it only moves and turns things in the plane, whatever its arguments.
+    pub fn keeps_size(&self) -> bool {
+        self.prims()
+            .iter()
+            .all(|p| matches!(p, Prim::Translate(..) | Prim::Rotate(_)))
     }
 
     /// Whether a function of it takes anything off the plane.

@@ -22,7 +22,9 @@ mod transform;
 
 pub use compose::compose;
 pub use layout::{LayoutSample, LayoutSamples, LayoutValue, LayoutValues};
-pub use transform::{MAX_PRIMS, Op, Ops, Prim, TransformValue, concat, decompose, transform_pair, transform_stops};
+pub use transform::{
+    MAX_PRIMS, Op, Ops, Prim, TransformValue, concat, decompose, plane_scales, transform_pair, transform_stops,
+};
 
 /// A supported animated property. Discrete document properties are sampled before paint/input; layout
 /// properties (from [`Animatable::Width`] on) before layout ([`LayoutSamples`]).
@@ -814,6 +816,41 @@ impl Track {
         }
     }
 
+    /// How little and how much a transform scales lengths in the plane over the whole track, whatever the time:
+    /// at its ends and its keyframes, halfway between them, and as far past them as its easings go. 1 and 1 for
+    /// one that only moves and turns, and for any other property.
+    pub fn scales(&self) -> [f32; 2] {
+        let mut out: Option<[f32; 2]> = None;
+        let mut add = |from: &AnimatedValue, to: &AnimatedValue, easing: &Easing| {
+            let (AnimatedValue::Transform(a), AnimatedValue::Transform(b)) = (from, to) else {
+                return;
+            };
+            let mut at = |[lo, hi]: [f32; 2]| {
+                let [least, most] = out.unwrap_or([lo, hi]);
+                out = Some([least.min(lo), most.max(hi)]);
+            };
+            if a.keeps_size() && b.keeps_size() {
+                at([1.0, 1.0]);
+                return;
+            }
+            let [lo, hi] = easing.bounds();
+            for e in [lo, 0.0, 0.5, 1.0, hi] {
+                at(plane_scales(&a.mix(*b, e).matrix()));
+            }
+        };
+        match &self.animation {
+            Some(a) => {
+                // Its element's own value, while it has no effect.
+                add(&self.to, &self.to, &Easing::LINEAR);
+                for pair in a.stops.windows(2) {
+                    add(&pair[0].value, &pair[1].value, &pair[0].easing);
+                }
+            }
+            None => add(&self.from, &self.to, &self.easing),
+        }
+        out.unwrap_or([1.0, 1.0])
+    }
+
     /// `m` about the pivot, seen through the perspective ([`placed`]).
     pub fn placed(&self, m: &crate::style::transform3d::M4) -> crate::style::transform3d::M4 {
         placed(self.pivot, self.perspective, m)
@@ -1120,6 +1157,50 @@ mod tests {
         assert_eq!((mid.r, mid.b, mid.a), (0.75, 0.25, 1.0));
         let a = AnimatedValue::Opacity(0.2).mix(&AnimatedValue::Opacity(1.0), 0.5);
         assert_eq!(a, AnimatedValue::Opacity(0.6));
+    }
+
+    /// How far a transform track scales what's inside it, whatever the time: past its ends as far as its easing
+    /// goes, and over every keyframe.
+    #[test]
+    fn a_track_knows_how_far_it_scales() {
+        let of = |prims: &[Prim]| AnimatedValue::Transform(TransformValue::of(prims));
+        let track = |from: &AnimatedValue, to: &AnimatedValue, easing: Easing| Track {
+            node: NodeId::from_bits(1 << 32).unwrap(),
+            property: Animatable::Transform,
+            from: from.clone(),
+            to: to.clone(),
+            start: 0.0,
+            duration: 1.0,
+            easing,
+            pivot: [40.0, 30.0, 40.0, 30.0],
+            perspective: [0.0; 3],
+            radii_mask: 15,
+            scale: 1.0,
+            animation: None,
+        };
+        let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5;
+        let (small, big) = (of(&[Prim::Scale(0.5, 0.8)]), of(&[Prim::Scale(1.2, 1.5)]));
+        let s = track(&small, &big, Easing::LINEAR).scales();
+        assert!(close(s, [0.5, 1.5]), "{s:?}");
+        // An overshoot goes past the end, and its values stay within what was said.
+        let t = track(&small, &big, Easing::CubicBezier([0.3, 1.6, 0.6, 1.0]));
+        let s = t.scales();
+        assert!(s[1] > 1.5, "{s:?}");
+        for k in 0..=50 {
+            let [lo, hi] = plane_scales(&t.transform_at(f64::from(k) / 50.0).unwrap());
+            assert!(lo >= s[0] - 1e-5 && hi <= s[1] + 1e-5, "{k}: {lo} {hi} {s:?}");
+        }
+        // Moving and turning scale nothing, exactly.
+        let (a, b) = (
+            of(&[Prim::Translate(3.0, 4.0), Prim::Rotate(10.0)]),
+            of(&[Prim::Translate(90.0, 0.0), Prim::Rotate(200.0)]),
+        );
+        assert_eq!(track(&a, &b, Easing::EASE).scales(), [1.0, 1.0]);
+        let turned = plane_scales(&TransformValue::of(&[Prim::Rotate(37.0)]).matrix());
+        assert!(close(turned, [1.0, 1.0]), "{turned:?}");
+        // Another property scales nothing.
+        let fade = track(&AnimatedValue::Opacity(0.0), &AnimatedValue::Opacity(1.0), Easing::EASE);
+        assert_eq!(fade.scales(), [1.0, 1.0]);
     }
 
     /// The middle of a transform transition, from `from` to `to` (lists of functions, in a 100 by 50 box).

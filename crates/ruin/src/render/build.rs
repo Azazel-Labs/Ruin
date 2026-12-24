@@ -61,6 +61,8 @@ pub(crate) struct Build {
     /// Whether the command being built is a transform a transition moves (see [`XfInfo::moving`]), and whether
     /// one was built yet (until then, nothing is inside one).
     pub(crate) moving: bool,
+    /// How little and how much that transition scales it ([`XfInfo::motion`]).
+    pub(crate) motion_scales: [f32; 2],
     /// The current canvas has animated corner radii and must retain a masked pass even at radius zero.
     pub(crate) rounding: bool,
     pub(crate) any_moving: bool,
@@ -440,6 +442,7 @@ impl Build {
             run_key: 0,
             run_whole: NOT_WHOLE,
             moving: false,
+            motion_scales: [1.0; 2],
             rounding: false,
             any_moving: false,
             layer_budget,
@@ -530,6 +533,7 @@ impl Build {
         // A transform a transition moves is drawn through its value now (`set_time` moves it from there).
         let motion = motion_of(list, i);
         self.moving = motion.is_some();
+        self.motion_scales = motion.map_or([1.0; 2], |k| list.tracks[k].scales());
         self.rounding = matches!(cmd, Cmd::Host { .. }) && radius_of(list, i).is_some();
         self.any_moving |= self.moving;
         let filter = filter_of(list, i);
@@ -794,12 +798,16 @@ impl Build {
     /// What the programs of the paths and clip paths inside the open transform are made for: inside a
     /// [`XfInfo::zoomed`] one that scales evenly, the scale it was cut for ([`XfInfo::cut`]), so they're the same
     /// at any scale a patch zooms it to, until it's zoomed past what they're good for; inside another zoomed one,
-    /// a power of two of their scale, at or below it ([`crate::paint::edges::snap_unit`]); elsewhere, their scale.
+    /// a power of two of their scale, at or below it ([`crate::paint::edges::snap_unit`]); inside one a transition
+    /// moves that magnifies them at any time, a scale for all of them ([`crate::paint::edges::motion_cut`]), as
+    /// only its record is rewritten as it runs; elsewhere, their scale.
     pub(crate) fn units(&self) -> crate::paint::edges::Units {
-        use crate::paint::edges::Units;
+        use crate::paint::edges::{MASK_SCALE, Units, motion_cut};
         let mut x = self.xform as usize;
+        let mut moving = false;
         while x != 0 {
             let info = &self.xf_info[x];
+            moving |= info.moving;
             if info.zoomed {
                 if self.xf().persp.is_some() {
                     return Units::Drawn;
@@ -813,7 +821,41 @@ impl Build {
             }
             x = info.parent as usize;
         }
-        Units::Drawn
+        // In perspective, everything's covered from its edges as it is.
+        if !moving || self.xf().persp.is_some() {
+            return Units::Drawn;
+        }
+        match self.motion_range() {
+            range @ [_, most] if most > MASK_SCALE && most.is_finite() => Units::Motion(motion_cut(range)),
+            _ => Units::Drawn,
+        }
+    }
+
+    /// How little and how much the open transforms scale what's inside them, whatever the time: each as it is, or
+    /// one a transition moves over all of it, multiplied together (as far as they could go at once).
+    fn motion_range(&self) -> [f32; 2] {
+        let mut x = self.xform as usize;
+        let [mut least, mut most] = [1.0f32; 2];
+        while x != 0 {
+            let info = &self.xf_info[x];
+            let [lo, hi] = match info.moving {
+                true => info.motion,
+                false => crate::style::transition::plane_scales(&info.local),
+            };
+            (least, most) = (least * lo, most * hi);
+            x = info.parent as usize;
+        }
+        [least, most]
+    }
+
+    /// Marks the open transforms transitions move as ones a path is drawn inside ([`XfInfo::motion_paths`]).
+    pub(crate) fn mark_motion_paths(&mut self) {
+        let mut x = self.xform as usize;
+        while x != 0 {
+            let info = &mut self.xf_info[x];
+            info.motion_paths |= info.moving;
+            x = info.parent as usize;
+        }
     }
 
     /// Gives `info`, the `k`th transform, opened by `local`, its [`XfInfo::cut`] when it's zoomed and scales
@@ -854,6 +896,8 @@ impl Build {
             Units::Cut(..) => self.keep_cut_scales(),
             Units::PowerOfTwo => self.keep_scales(1.0 / coarser, 2.0 / coarser * (1.0 - 1e-6)),
             Units::Drawn => self.keep_same_scale(),
+            // Made for every scale the transition gives it.
+            Units::Motion(_) => {}
         }
     }
 

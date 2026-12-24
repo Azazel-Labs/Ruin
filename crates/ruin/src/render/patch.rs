@@ -281,6 +281,7 @@ impl RenderCore {
             run_key: 0,
             run_whole: NOT_WHOLE,
             moving: false,
+            motion_scales: [1.0; 2],
             rounding: false,
             any_moving: !self.motions.is_empty(),
             layer_budget: self.layer_budget,
@@ -695,6 +696,7 @@ impl RenderCore {
             run_key: 0,
             run_whole: NOT_WHOLE,
             moving: false,
+            motion_scales: [1.0; 2],
             rounding: false,
             any_moving: false,
             layer_budget: self.layer_budget,
@@ -849,8 +851,18 @@ impl RenderCore {
                     if let Some(info) = b.xf_info.get(k).filter(|info| motion.is_none() && info.local != *t) {
                         moves.push((i, k, moved_how(&info.local, t)));
                     }
+                    if let (Some(m), Some(info)) = (motion, b.xf_info.get_mut(k))
+                        && !info.motion_paths
+                    {
+                        info.motion = list.tracks[m].scales();
+                    }
                     match b.xf_info.get_mut(k) {
                         Some(info) if info.moving != motion.is_some() => {
+                            (ok, why) = (false, RenderFallback::TransformChanged);
+                            break;
+                        }
+                        // Another transition of it, that scales it past what the paths inside were made for.
+                        Some(info) if motion.is_some_and(|m| !info.holds_motion(list.tracks[m].scales())) => {
                             (ok, why) = (false, RenderFallback::TransformChanged);
                             break;
                         }

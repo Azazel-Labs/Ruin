@@ -383,6 +383,7 @@ impl Build {
                 let k = self.xf_info.len();
                 let mut info = XfInfo {
                     moving: self.moving,
+                    motion: self.motion_scales,
                     loose: moved != 0,
                     zoomed: moved & ZOOMED != 0,
                     cmd: self.index as u32,

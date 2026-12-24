@@ -542,6 +542,12 @@ pub(crate) struct XfInfo {
     /// clips and layers inside it are bounded by those around it, not through it, and it's never
     /// [`XfInfo::relative`]. A mask, clip path or canvas inside one pins it where it is (paint repaints those).
     pub(crate) moving: bool,
+    /// How little and how much its transition scales it, at any time (`Track::scales`), when it's
+    /// [`XfInfo::moving`]: what the paths inside it are made for (`Build::units`), so they hold as it runs.
+    pub(crate) motion: [f32; 2],
+    /// Whether a path was drawn inside it, moving: another transition of it that scales it past
+    /// [`XfInfo::motion`] builds it again.
+    pub(crate) motion_paths: bool,
     /// Whether a patch had changed it before it was built (a map panned by setting its transform each frame): the
     /// clips and layers inside it are bounded by those around it, as a moving one's are, so a patch that moves it
     /// rewrites its record alone. What's inside is drawn as a fresh frame draws it.
@@ -591,6 +597,8 @@ impl XfInfo {
             relative: false,
             simple: true,
             moving: false,
+            motion: [1.0; 2],
+            motion_paths: false,
             loose: false,
             zoomed: false,
             scales: [0.0, f32::INFINITY],
@@ -598,6 +606,16 @@ impl XfInfo {
             cut_at: 0,
             cut_rel: vector::IDENTITY,
         }
+    }
+
+    /// Whether the paths inside it, made for the transition that moved it, are as a build would draw them for one
+    /// that scales it by `scales`: within what they were made for, and past what a mask is sharp at only if that
+    /// was too.
+    pub(crate) fn holds_motion(&self, [least, most]: [f32; 2]) -> bool {
+        use crate::paint::edges::MASK_SCALE;
+        let [lo, hi] = self.motion;
+        !self.motion_paths
+            || (least >= lo * (1.0 - 1e-4) && most <= hi * (1.0 + 1e-4) && (most > MASK_SCALE) == (hi > MASK_SCALE))
     }
 
     /// Whether `xf`, what a patch makes of it, scales it within [`XfInfo::scales`] from how it was built.

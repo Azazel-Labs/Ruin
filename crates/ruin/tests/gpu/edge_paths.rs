@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use ruin::document::{Damage, Document, Viewport};
+use ruin::document::{Damage, Document, Image, Viewport};
 
 use crate::common::*;
 
@@ -410,5 +410,158 @@ fn path_clips_draw_what_the_cpu_draws() {
         // The box in perspective draws flat into a layer first, where its clip isn't stretched: a mask a scale.
         let atlas = gpu.renderer.core().atlas_stats();
         assert_eq!(atlas.masks, i + 1, "@{scale}x: one clip mask a scale: {atlas:?}");
+    }
+}
+
+/// A star, a curve and a level line, in an svg of class `class`, its corner at (`x`, `y`).
+fn drawing(class: &str, x: u32, y: u32) -> String {
+    format!(
+        r##"<svg class="{class}" style="position: absolute; left: {x}px; top: {y}px" width="100" height="100">
+<path d="M50 5 61 40H98L68 61 79 96 50 74 21 96 32 61 2 40H39Z" fill="#a33"/>
+<path d="M10 80C20 20 80 20 90 80Z" fill="#36c" fill-opacity="0.6"/>
+<path d="M8 90H92M8 12V60" fill="none" stroke="#063" stroke-width="3"/></svg>"##
+    )
+}
+
+/// The instances covered from their edges and those from masks that the last frame drew.
+fn paths_and_masks(gpu: &Gpu) -> (u64, u64) {
+    let stats = gpu.renderer.core().frame_stats();
+    (stats.kinds[PATH].instances, stats.kinds[GLYPH].instances)
+}
+
+/// Draws `list` with a fresh renderer, and fails unless `gpu`'s kept one draws the same.
+fn assert_as_fresh(name: &str, gpu: &mut Gpu, doc: &mut Document, list: &ruin::document::DisplayList) -> Image {
+    let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+    let ticked = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+    let mut fresh = gpu.renderer.sibling();
+    fresh.prepare(&gpu.device, &gpu.queue, list, doc.engine_mut());
+    let built = fresh.capture(&gpu.device, &gpu.queue, size);
+    assert_within_rounding(name, &built, &ticked);
+    ticked
+}
+
+/// Paths an animation scales past their own size are covered from their edges all along, whatever size they were
+/// when they were built: each tick rewrites their transforms alone, and draws what a fresh build draws, and past
+/// their own size what the CPU draws. (A mask made where they started would be stretched.) Those it never
+/// magnifies come from masks.
+#[test]
+fn animated_paths_stay_sharp_past_their_own_size() {
+    let Some(mut gpu) = gpu() else { return };
+    let page = |frames: &str| {
+        format!(
+            r##"<html><head><style>body {{ margin: 0; background: #f4f0e8 }}
+.a {{ animation: a 1s linear infinite alternate }} .b {{ animation: b 1s linear infinite alternate }}
+{frames}</style></head><body>{}{}</body></html>"##,
+            drawing("a", 40, 40),
+            drawing("b", 220, 40),
+        )
+    };
+    for (name, frames, grows) in [
+        (
+            "grow",
+            "@keyframes a { from { transform: scale(0.9, 0.95) } to { transform: scale(1.3, 1.25) } }
+             @keyframes b { from { transform: rotate(0deg) scale(1) } to { transform: rotate(25deg) scale(1.2) } }",
+            true,
+        ),
+        (
+            "pop",
+            "@keyframes a { from { transform: scale(0) } to { transform: scale(1.4) } }
+             @keyframes b { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.5) } }",
+            true,
+        ),
+        (
+            "shrink",
+            "@keyframes a { from { transform: scale(0.8) } to { transform: scale(1) } }
+             @keyframes b { from { transform: rotate(0deg) } to { transform: rotate(90deg) } }",
+            false,
+        ),
+    ] {
+        let name = format!("animated-paths-{name}");
+        let mut doc = Document::from_html(&format!("{name}.html"), &page(frames));
+        doc.set_time(0.0);
+        doc.update(VIEW);
+        assert!(doc.diagnostics().is_empty(), "{name}: {:?}", doc.diagnostics());
+        let scale = 1.5;
+        let list = doc.current().unwrap().display_list.scaled(scale);
+        gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        for time in [0.2, 0.6, 0.85, 1.1, 1.7, 2.75] {
+            let tick = format!("{name}-{time}");
+            doc.set_time(time);
+            assert_eq!(doc.update(VIEW), Damage::None, "{tick}: from the clock alone");
+            let list = doc.current().unwrap().display_list.scaled(scale);
+            gpu.renderer.set_time(list.time);
+            let (paths, masks) = paths_and_masks(&gpu);
+            match grows {
+                true => assert!(paths >= 6 && masks == 0, "{tick}: from their edges: {paths}, {masks}"),
+                false => assert!(paths == 0 && masks >= 6, "{tick}: from masks: {paths}, {masks}"),
+            }
+            let ticked = assert_as_fresh(&tick, &mut gpu, &mut doc, &list);
+            // Both past their own size: the CPU covers them from their edges too.
+            if grows && time == 0.85 {
+                let frame = doc.current().unwrap().clone();
+                // "pop"'s second is back at 1.15 by then.
+                let cpu = doc.render(&frame, scale);
+                check(&tick, &cpu, &ticked, scale);
+            }
+        }
+    }
+}
+
+/// A path in a box that a transition grows, sent further and back while it runs: each change draws what a fresh
+/// build draws, from its edges while it's to pass its own size, and from its mask again once it's back.
+#[test]
+fn paths_in_a_transition_sent_further_stay_sharp() {
+    let Some(mut gpu) = gpu() else { return };
+    let html = format!(
+        r##"<html><head><style>body {{ margin: 0; background: #f4f0e8 }}
+#w {{ position: absolute; left: 60px; top: 60px; width: 100px; height: 100px; transition: transform 1s linear }}
+#w.on {{ transform: scale(1.1) }} #w.more {{ transform: scale(2) }}</style></head>
+<body><div id="w">{}</div></body></html>"##,
+        drawing("s", 0, 0)
+    );
+    let mut doc = Document::from_html("transition-paths.html", &html);
+    let w = doc.element_by_id("w").unwrap();
+    let scale = 1.25;
+    doc.set_time(0.0);
+    doc.update(VIEW);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    assert_eq!(paths_and_masks(&gpu).0, 0, "at rest, from masks");
+    // The time, the class set then, and whether it's to pass its own size.
+    for (time, class, grows) in [
+        (0.1, Some("on"), true),
+        (0.5, None, true),
+        (0.6, Some("more"), true),
+        (1.3, None, true),
+        (1.4, Some("on"), true),
+        (1.9, None, true),
+        (2.6, Some(""), true),
+        (2.9, None, true),
+        (5.0, None, false),
+    ] {
+        let name = format!("transition-paths-{time}");
+        doc.set_time(time);
+        if let Some(class) = class {
+            doc.set_attr(w, "class", Some(class));
+        }
+        match doc.update(VIEW) {
+            Damage::None => {
+                list = doc.current().unwrap().display_list.scaled(scale);
+                gpu.renderer.set_time(list.time);
+            }
+            Damage::Paint(ranges) => {
+                list.patch_scaled(&doc.current().unwrap().display_list, &ranges, scale);
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut());
+            }
+            Damage::Full | Damage::Splice(_) => {
+                list = doc.current().unwrap().display_list.scaled(scale);
+                gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+            }
+        }
+        let (paths, masks) = paths_and_masks(&gpu);
+        assert_eq!((paths > 0, masks == 0), (grows, grows), "{name}: {paths}, {masks}");
+        assert_as_fresh(&name, &mut gpu, &mut doc, &list);
     }
 }
