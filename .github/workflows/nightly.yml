@@ -5,8 +5,8 @@ name: Nightly
 # every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on each
 # push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the tests that
 # need no GPU, and iOS, Android and RISC-V Linux a build of the C library. It runs only when main has moved since the
-# last nightly that passed. Run it by hand (Actions → Nightly → Run workflow) before a release that touches much, or to check a
-# branch.
+# last nightly that passed. A release tagged at the commit it passes on goes to crates.io (the crates job). Run it by
+# hand (Actions → Nightly → Run workflow) on each night's release branch before it's pushed, or to check a branch.
 
 on:
   schedule:
@@ -329,3 +329,44 @@ jobs:
         run: cargo build -p ruin-capi --locked
       - name: Check Ruin with the browser component's web fetcher
         run: cargo check -p ruin --no-default-features --features wgpu,web --locked
+
+  # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release that goes there can't
+  # stop partway through: crates.io keeps every version it takes.
+  package:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin as crates.io will
+        run: python3 scripts/publish.py --dry-run
+
+  # A release whose commit the whole suite has now passed on goes to crates.io (RELEASING.md), when it didn't at its
+  # release: on main, the release tagged at the commit this tested. The crates already there at its version are
+  # skipped, so a night with nothing new publishes nothing.
+  crates:
+    needs: [changed, test, software, arm32, musl, library, package]
+    if: needs.changed.outputs.run == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: tag
+        run: |
+          tag="$(git tag --points-at HEAD --list 'v[0-9]*' --sort=-v:refname | head -1)"
+          if [ -z "$tag" ]; then echo "No release is tagged at $GITHUB_SHA; nothing to publish"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - if: steps.tag.outputs.tag != ''
+        run: rustup toolchain install
+      - name: Publish ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin to crates.io
+        if: steps.tag.outputs.tag != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: python3 scripts/publish.py

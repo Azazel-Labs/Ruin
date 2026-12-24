@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draft the "### Upgrading from X.Y" part of a monthly crates.io release's CHANGELOG section (RELEASING.md).
+"""Draft an "### Upgrading from X.Y" part for a release's CHANGELOG section (RELEASING.md).
 
     python scripts/upgrading.py            # since the newest version on crates.io
     python scripts/upgrading.py 0.190.0    # since this version

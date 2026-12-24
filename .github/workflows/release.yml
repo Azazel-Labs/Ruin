@@ -3,7 +3,8 @@ name: Release
 # Publishes the GitHub release of a vX.Y.Z tag, once it matches Cargo.toml, with that version's CHANGELOG.md
 # section as the notes. No built copies are attached: Ruin is used from source. Auto release calls this after tagging (the usual
 # path); run it by hand (Actions → Release → Run workflow) with an existing tag to retry. Beside it the crates job publishes
-# ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin to crates.io (scripts/publish.py), skipping any that's there at that version already.
+# ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin to crates.io (scripts/publish.py), skipping any that's there at that version already:
+# for a release whose commit the Nightly passed on (RELEASING.md), and for a stable/X.Y branch's.
 on:
   workflow_dispatch:
     inputs:
@@ -12,7 +13,7 @@ on:
         type: string
         required: true
       crates:
-        description: Publish to crates.io too, as a stable/X.Y branch's release (a monthly release, whose CHANGELOG section has "### Upgrading", always is)
+        description: Publish to crates.io too, whatever the Nightly said (a release whose commit the Nightly passed on always is)
         type: boolean
         default: false
   workflow_call:
@@ -32,6 +33,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: release-${{ inputs.tag }}
@@ -45,6 +47,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       crates: ${{ steps.check.outputs.crates }}
     steps:
@@ -57,6 +62,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           CRATES: ${{ inputs.crates }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           version="$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -1)"
           if [ "v$version" != "$TAG" ]; then
@@ -65,17 +71,16 @@ jobs:
           if ! grep -q "^## ${version//./\\.}\b" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no '## $version' section."; exit 1
           fi
-          # crates.io gets the stable line (RELEASING.md): the monthly minor, whose section has upgrade notes, and
-          # the fix-only patches of its stable/X.Y branch. main's other releases are GitHub's only.
-          awk -v v="$version" '
-            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
-            found { print }
-          ' CHANGELOG.md > section.md
+          # crates.io gets a release once the whole suite has passed on its commit (RELEASING.md): the Nightly, run on
+          # the release branch before it's pushed, or the scheduled one on main. Others are GitHub's only until then.
           crates="$CRATES"
-          if grep -q '^### Upgrading' section.md; then crates=true; fi
-          if [ "$crates" = true ] && [[ "$version" == *.0 ]] && ! grep -q '^### Upgrading' section.md; then
-            echo "::error::$version goes to crates.io, so its CHANGELOG section needs a '### Upgrading from X.Y' part."
-            exit 1
+          sha="$(git rev-parse HEAD)"
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$sha&status=success&per_page=1" \
+            --jq '.total_count')"
+          if [ "${passed:-0}" -gt 0 ]; then
+            crates=true
+          elif [ "$crates" != true ]; then
+            echo "::notice::No Nightly has passed on $sha, so $TAG isn't published to crates.io: the next Nightly that passes there does it."
           fi
           echo "crates=$crates" >> "$GITHUB_OUTPUT"
 

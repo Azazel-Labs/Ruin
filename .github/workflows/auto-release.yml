@@ -8,8 +8,9 @@ name: Auto release
 # Cargo.toml is the one source of truth, and raising it (scripts/bump.sh patch|minor|major|X.Y.Z) and pushing is
 # what releases. Nothing is committed back to main.
 #
-# The same runs on a stable/X.Y branch, the stable line's fix-only patches (RELEASING.md): its versions are tagged
-# from the newest tag on the branch, and released to crates.io too.
+# A release goes to crates.io too when the Nightly has passed on its commit (release.yml). The same runs on a stable/X.Y
+# branch's fix-only patches (RELEASING.md): its versions are tagged from the newest tag on the branch, and released to
+# crates.io too.
 #
 # The tags are pushed with GITHUB_TOKEN, which deliberately doesn't start workflows, so release.yml is called from
 # here rather than started by the tags.
@@ -128,6 +129,7 @@ jobs:
     uses: ./.github/workflows/release.yml
     permissions:
       contents: write
+      actions: read
     with:
       tag: v${{ matrix.version }}
       crates: ${{ startsWith(github.event.workflow_run.head_branch, 'stable/') }}

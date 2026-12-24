@@ -25,44 +25,44 @@ version matches Cargo.toml and has a CHANGELOG.md section, then publishes the Gi
 the notes. No built copies are attached: Ruin is used from source. To retry, use **Actions → Release → Run
 workflow** with the existing tag; a version already released isn't touched, so a fix needs a new version.
 
-## The stable line
+## Releasing every night
 
-main releases often, on GitHub only: whoever builds from main or a tag gets each change the day it lands.
-crates.io gets a stable line, for projects that want to upgrade on purpose:
+For now, while Ruin changes this much, the work that's ready goes out once a night, to GitHub and crates.io alike:
 
-- **Once a month, a minor release.** Early each month, main's next version is the stable one: raise it with
-  `scripts/bump.sh minor`, and give its CHANGELOG section an `### Upgrading from X.Y` part, where X.Y is the
-  stable minor before it. That part tells someone on the last stable release what to change, as steps: what was
-  renamed, which enum gained a variant to match on, what to call instead. `python scripts/upgrading.py` drafts it
-  from every `- Breaking:` line since the newest version on crates.io. A section with an Upgrading part is what
-  makes a release go to crates.io; a minor sent there without one fails the Release workflow's check.
-- **Between them, fixes only.** A fix the stable release needs goes on main first, then onto its branch,
-  `stable/X.Y`, which starts at the release's tag the first time it needs one:
+- **One bundle a night.** The day's finished work is gathered on a branch, its version raised with
+  `scripts/bump.sh minor` (or `patch` for fixes alone) and its CHANGELOG section written. A night with nothing new
+  releases nothing.
+- **The whole suite first.** Push the bundle as a branch and run CI and the Nightly on it (**Actions → Nightly → Run
+  workflow**). When both pass, push that same commit to main: Auto release tags it, and since the Nightly passed on
+  that commit, the Release workflow publishes it to crates.io as well as GitHub. A release pushed without one is
+  GitHub's only until a Nightly passes on its commit: the scheduled one does it then.
+- Mark each breaking change in its version's section as `- Breaking: ...` when it lands. `python
+  scripts/upgrading.py` gathers them since the newest version on crates.io, for a release that wants an
+  `### Upgrading from X.Y` part.
 
-  ```sh
-  git push origin vX.Y.0:refs/heads/stable/X.Y   # once
-  git switch stable/X.Y && git cherry-pick <fix>
-  scripts/bump.sh patch                          # X.Y.1, then X.Y.2...
-  # add the "## X.Y.1" section to CHANGELOG.md: the fixes, and nothing that changes the API
-  git commit -am "Release X.Y.1" && git push
-  ```
+A fix an older release needs can still go out from a branch of its own, `stable/X.Y`, cut at the release's tag:
 
-  CI and Auto release run on `stable/*` branches as on main, and a branch's releases go to crates.io too.
-  Nothing new goes on a stable branch: no features, no API changes, no new warnings.
+```sh
+git push origin vX.Y.0:refs/heads/stable/X.Y   # once
+git switch stable/X.Y && git cherry-pick <fix>
+scripts/bump.sh patch                          # X.Y.1, then X.Y.2...
+# add the "## X.Y.1" section to CHANGELOG.md: the fixes, and nothing that changes the API
+git commit -am "Release X.Y.1" && git push
+```
 
-Mark each breaking change in its version's section as `- Breaking: ...` when it lands, so the month's upgrade
-notes can be gathered from them.
+CI and Auto release run on `stable/*` branches as on main, and a branch's releases go to crates.io too.
 
 ## crates.io
 
 Five crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
 readers, `ruin-layout`, its layout, text and effects, and `ruin-paint`, its display lists, CPU renderer and images, crates of their own so that ruin compiles in parts; and `ruin-macros`, its procedural macros, which can't be
 part of it. They depend on each other by path and version, and are published in the order `scripts/publish.py` lists.
-The rest of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release
-workflow's crates job publishes them, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN`
-secret, for the stable line's releases only (below); a version already on crates.io is skipped, so rerunning the
-workflow publishes only what's missing. `python scripts/publish.py --dry-run` packs them and builds them as crates.io will, publishing
-nothing.
+The rest of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release workflow's crates
+job publishes them, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN` secret, for a release
+whose commit the Nightly passed on and a `stable/X.Y` branch's (above), and the scheduled Nightly publishes a release
+tagged at the commit it passed on, if its release didn't; a version already on crates.io is skipped, so rerunning the
+workflow publishes only what's missing. `python scripts/publish.py --dry-run` packs them and builds them as crates.io
+will, publishing nothing.
 
 A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles
 ruin's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
