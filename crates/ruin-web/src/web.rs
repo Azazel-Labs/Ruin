@@ -38,6 +38,8 @@ pub struct Playground {
     pixels: Vec<u8>,
     /// The inspector's last CPU drawing, straight-alpha RGBA, row by row.
     overlay_pixels: Vec<u8>,
+    /// The GPU draws only frames that differ from the last (see [`Playground::draw_changes_only`]).
+    changes_only: bool,
 }
 
 /// The message of the panic that stopped this module, if one did.
@@ -90,6 +92,7 @@ impl Playground {
             session: Session::new(),
             pixels: Vec::new(),
             overlay_pixels: Vec::new(),
+            changes_only: false,
         }
     }
 
@@ -129,6 +132,12 @@ impl Playground {
     /// Whether the CPU draws only until the GPU's shaders have compiled.
     pub fn compiling(&self) -> bool {
         self.starting.is_some()
+    }
+
+    /// Has the GPU draw only the frames that differ from the last, for a host that takes each drawing out of the
+    /// canvas, and `changed` say whether it drew. A page in the browser's own window is drawn every frame.
+    pub fn draw_changes_only(&mut self) {
+        self.changes_only = true;
     }
 
     /// Whether what the GPU drew is there to show. Not from its first frame on: a page may have the browser compile
@@ -219,7 +228,16 @@ impl Playground {
             Ok(gpu) => {
                 let canvas = Canvas::new(width, size, height, scale, gpu.max_side);
                 gpu.screen.upload(&gpu.device, &gpu.queue, page, damage, canvas.scale);
-                gpu.present(&canvas, page.canvases(), time)?;
+                // A page that moves differs each frame, and so does the frame after it stops.
+                let moves = page.is_animating() || page.canvases().is_some();
+                gpu.stale |= changed || moves || gpu.page.size() != (canvas.width, canvas.height);
+                if gpu.stale || !self.changes_only {
+                    let drew = gpu.present(&canvas, page.canvases(), time)?;
+                    gpu.stale = moves || !drew;
+                    if self.changes_only {
+                        changed = drew;
+                    }
+                }
                 (canvas, "webgpu")
             }
             Err(_) => {
@@ -351,6 +369,10 @@ struct Surface {
 }
 
 impl Surface {
+    fn size(&self) -> (u32, u32) {
+        (self.config.width, self.config.height)
+    }
+
     /// Sizes the canvas to `size` and gives what to draw into next: `None` to skip a frame the canvas has nothing
     /// for.
     fn texture(&mut self, device: &wgpu::Device, size: (u32, u32)) -> Result<Option<wgpu::SurfaceTexture>, String> {
@@ -398,6 +420,8 @@ struct Gpu {
     /// Whether its first frame was submitted, and whether the GPU has finished it.
     submitted: bool,
     shows: Arc<AtomicBool>,
+    /// Whether what's in the canvas isn't the page as it is.
+    stale: bool,
     /// Frames are timed on the GPU with timestamp queries ([`ruin::gpu::Renderer::set_gpu_timing`]).
     timestamps: bool,
     /// Without them, the milliseconds from submitting the last frame finished to the GPU saying it's done, as
@@ -521,6 +545,7 @@ impl Gpu {
             max_side,
             submitted: false,
             shows: Arc::default(),
+            stale: true,
             timestamps,
             latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
         })
@@ -537,21 +562,22 @@ impl Gpu {
     }
 
     /// Sizes the canvas to `canvas` and draws what's uploaded into it, the page's canvases by `canvases` as they
-    /// are at `time`.
+    /// are at `time`. Returns whether what it drew shows: its first frame doesn't yet.
     fn present(
         &mut self,
         canvas: &Canvas,
         canvases: Option<&dyn crate::samples::Canvases>,
         time: f64,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         // The frames after the first wait for it, rather than queue up behind the shaders it compiles.
-        if self.submitted && !self.shows.load(Ordering::Relaxed) {
-            return Ok(());
+        let shows = self.shows.load(Ordering::Relaxed);
+        if self.submitted && !shows {
+            return Ok(false);
         }
         let size = (canvas.width, canvas.height);
         self.screen.renderer.set_view(size, (0.0, 0.0));
         let Some(texture) = self.page.texture(&self.device, size)? else {
-            return Ok(());
+            return Ok(false);
         };
         let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.view_format),
@@ -592,7 +618,7 @@ impl Gpu {
             });
         }
         self.queue.present(texture);
-        Ok(())
+        Ok(shows)
     }
 
     /// Uploads what changed of each overlay's document shown (the perf overlay's, then the inspector's, over it)

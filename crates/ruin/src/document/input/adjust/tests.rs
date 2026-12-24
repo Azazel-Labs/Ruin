@@ -315,3 +315,19 @@ fn scrolling_and_touch_action_go_by_the_touch() {
         .collect();
     assert_eq!(drags, vec![out]);
 }
+
+/// A host with a cursor of its own asks what a press would act on: the control around what's hovered, or nothing.
+#[test]
+fn the_hovered_control_is_what_a_press_acts_on() {
+    let mut doc = page(
+        "<button id=a style='left: 10px; top: 10px; width: 80px; height: 40px'><b id=in>Go</b></button>\
+         <button id=off disabled style='left: 110px; top: 10px; width: 80px; height: 40px'></button>",
+    );
+    let at = |doc: &mut Document, x, y| {
+        step(doc, |d| d.input(U, Input::PointerMove(Pointer::mouse(x, y))));
+        doc.hovered_control(U)
+    };
+    assert_eq!(at(&mut doc, 50.0, 30.0), Some(id(&doc, "a")));
+    assert_eq!(at(&mut doc, 150.0, 30.0), None);
+    assert_eq!(at(&mut doc, 50.0, 150.0), None);
+}

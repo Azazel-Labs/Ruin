@@ -1,0 +1,109 @@
+<!doctype html>
+<html>
+<head>
+<title>Lounge</title>
+<style>
+  /* A panel for a headset, 1024 by 640 CSS pixels. A CSS pixel there is an angle, about a twentieth of a degree, so
+     what's pressed is at least 56 pixels high with 8 between, and text is 18 and up. What a press would act on lights up
+     under the laser, and gives way when pressed. The playground's VR page shows it, and answers Closer and Farther. */
+  :root {
+    --ink: oklch(96% 0.01 250);
+    --dim: oklch(76% 0.03 260);
+    --card: oklch(27% 0.035 268);
+    --card-up: oklch(36% 0.05 268);
+    --glow: oklch(80% 0.13 190);
+    --glow-ink: oklch(22% 0.05 200);
+  }
+  body {
+    margin: 0; height: 100vh; box-sizing: border-box; padding: 28px; user-select: none; overflow: hidden;
+    display: grid; grid-template: auto minmax(0, 1fr) / 1fr 1fr; gap: 20px 24px;
+    color: var(--ink); font: 18px/1.35 sans-serif;
+    background: radial-gradient(ellipse at 15% 0%, oklch(34% 0.09 290), oklch(18% 0.03 268) 65%);
+  }
+  p, h1, h2, label { user-select: none }
+  button, .friend, .set, input[type="text"] { transition: background-color 120ms, scale 120ms, border-color 120ms }
+  button {
+    height: 56px; padding: 0 24px; border: 2px solid transparent; border-radius: 16px;
+    background: var(--card); color: var(--ink); font: bold 18px sans-serif;
+  }
+  button:hover { background: var(--card-up); border-color: var(--glow) }
+  button:active { background: var(--glow); color: var(--glow-ink); scale: 0.96 }
+
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px }
+  h1 { flex: 1; margin: 0; font-size: 34px }
+  h2 { margin: 0 0 12px; font-size: 22px }
+
+  .friends { display: flex; flex-direction: column; min-height: 0 }
+  .list { flex: 1; min-height: 0; overflow-y: auto; border-radius: 20px; display: flex; flex-direction: column; gap: 8px }
+  .friend {
+    flex: none; display: flex; align-items: center; gap: 16px; height: 68px; padding: 0 16px; border-radius: 16px;
+    border: 2px solid transparent; background: var(--card); text-align: left; font-weight: normal;
+    b { flex: 1; font-size: 20px }
+    span { color: var(--dim) }
+    i { width: 40px; height: 40px; border-radius: 50%; background: oklch(72% 0.13 var(--hue)) }
+  }
+
+  .side { display: flex; flex-direction: column; gap: 14px; min-height: 0 }
+  input[type="text"] {
+    box-sizing: border-box; width: 100%; height: 60px; padding: 0 20px; border-radius: 16px; font-size: 20px;
+    border: 2px solid oklch(100% 0 0 / 0.16); background: oklch(14% 0.02 268); color: var(--ink);
+  }
+  input[type="text"]:hover, input[type="text"]:focus { border-color: var(--glow) }
+  .set {
+    display: flex; align-items: center; gap: 16px; height: 64px; padding: 0 20px; border-radius: 16px;
+    background: var(--card); font-size: 20px;
+    > span { flex: 1 }
+  }
+  .set:hover { background: var(--card-up) }
+  input[type="range"] { width: 240px; height: 56px; padding: 0 16px }
+  ruin-track { height: 10px; border-radius: 5px; background: oklch(100% 0 0 / 0.2) }
+  ruin-fill { background: var(--glow) }
+  ruin-thumb { width: 32px; height: 32px; margin: 0 -16px; border: 4px solid white; background: var(--glow) }
+  input[type="checkbox"] {
+    width: 76px; height: 40px; margin: 0; border-radius: 20px; border: 2px solid oklch(100% 0 0 / 0.3);
+    justify-content: flex-start; padding: 0 4px; background: oklch(100% 0 0 / 0.1);
+    transition: background-color 160ms;
+    > ruin-check {
+      width: 28px; height: 28px; border-radius: 14px; background: white; opacity: 1; scale: 1;
+      transition: translate 160ms;
+    }
+  }
+  input[type="checkbox"]:checked { background: var(--glow); > ruin-check { translate: 36px 0 } }
+
+  /* The lights follow the switch, with no code. */
+  body:has(#lights:not(:checked)) { background: oklch(13% 0.02 268) }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Lounge</h1>
+    <button id="closer">Closer</button>
+    <button id="farther">Farther</button>
+  </header>
+  <section class="friends">
+    <h2>Friends</h2>
+    <div class="list">
+      <button class="friend" style="--hue: 20"><i></i><b>Marisol</b><span>In a match</span></button>
+      <button class="friend" style="--hue: 60"><i></i><b>Bram</b><span>In the lobby</span></button>
+      <button class="friend" style="--hue: 100"><i></i><b>Odalys</b><span>Online</span></button>
+      <button class="friend" style="--hue: 140"><i></i><b>Teodor</b><span>Online</span></button>
+      <button class="friend" style="--hue: 180"><i></i><b>Wilhelmina</b><span>In a match</span></button>
+      <button class="friend" style="--hue: 220"><i></i><b>Kasimir</b><span>Online</span></button>
+      <button class="friend" style="--hue: 260"><i></i><b>Ngaio</b><span>Away</span></button>
+      <button class="friend" style="--hue: 300"><i></i><b>Leocadia</b><span>Away</span></button>
+      <button class="friend" style="--hue: 340"><i></i><b>Osgood</b><span>Away</span></button>
+      <button class="friend" style="--hue: 40"><i></i><b>Perpetua</b><span>Offline</span></button>
+      <button class="friend" style="--hue: 80"><i></i><b>Anselm</b><span>Offline</span></button>
+      <button class="friend" style="--hue: 120"><i></i><b>Zenobia</b><span>Offline</span></button>
+    </div>
+  </section>
+  <section class="side">
+    <h2 style="margin: 0">Say hello</h2>
+    <input type="text" id="message" placeholder="Write a message">
+    <div class="set"><span>Music</span><input type="range" id="music" min="0" max="100" value="60"></div>
+    <div class="set"><span>Voices</span><input type="range" id="voices" min="0" max="100" value="85"></div>
+    <label class="set"><span>Lights</span><input type="checkbox" id="lights" checked></label>
+    <label class="set"><span>Invite only</span><input type="checkbox" id="invite"></label>
+  </section>
+</body>
+</html>

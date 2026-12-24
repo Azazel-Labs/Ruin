@@ -6,6 +6,12 @@
 // `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
 // input or an edit did), `lost` (the browser took the GPU device away, and Ruin loads afresh on a new one, once
 // it's handed new canvases if `canvases` says so), `panic` and `error`.
+//
+// A page that shows Ruin's drawing somewhere of its own (on a panel in a headset: vr.js) starts the worker with
+// `{ handOver: true }` instead of canvases (and `noGpu: true` to draw on the CPU). Ruin then draws a frame for each
+// `{ type: "tick" }`, not each display frame, as a browser stops those while a headset shows a page. Each is answered by
+// `ticked`, after a `picture` when the page changed: an ImageBitmap (`bitmap`) of the GPU's drawing, or the CPU's pixels
+// (`pixels`, RGBA).
 
 // How often it's checked that the browser hasn't taken the GPU device away.
 const LOST_MS = 500;
@@ -58,6 +64,9 @@ export class Host {
     // The CPU's drawing is copied into its canvas again, changed or not: the browser cleared the canvas.
     this.repaint = false;
     this.lostAt = -Infinity;
+    // Frames are drawn when they're asked for, and handed over (see above), once one was.
+    this.handOver = false;
+    this.handed = false;
     // Not each frame: a worker's requestAnimationFrame may stop for good when the browser's GPU process ends.
     setInterval(() => {
       if (!this.stopped && this.ruin?.gpu_lost()) this.lost();
@@ -67,6 +76,13 @@ export class Host {
   // The page is shown again after it was put away, when a browser may have cleared its canvases.
   reshow() {
     this.repaint = true;
+  }
+
+  // Canvases nobody sees, to draw in and hand over from.
+  ownCanvases() {
+    this.handOver = true;
+    this.handed = false;
+    return Array.from({ length: 4 }, () => new OffscreenCanvas(1, 1));
   }
 
   // Seconds since the page was loaded: its animations start as it's shown.
@@ -97,6 +113,7 @@ export class Host {
     const ruin = offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay);
     this.module = m;
     this.ruin = ruin;
+    if (this.handOver) ruin.draw_changes_only();
     for (const font of this.fallbacks) ruin.add_fallback_font(font);
     this.post({ type: "ready" });
     for (const message of this.settings.values()) this.receive(message);
@@ -156,6 +173,11 @@ export class Host {
       this.reshow();
       return "";
     }
+    if (message?.type === "tick") {
+      if (this.ruin && !this.stopped) this.frame();
+      this.post({ type: "ticked" });
+      return "";
+    }
     if (message?.type === "lose-gpu") {
       this.ruin?.lose_gpu();
       return "";
@@ -198,7 +220,7 @@ export class Host {
   // with nothing to do. A worker has its own requestAnimationFrame in browsers that let it draw on a canvas; a
   // timer stands in where it hasn't.
   run() {
-    if (this.running || !this.ruin) return;
+    if (this.running || this.handOver || !this.ruin) return;
     this.running = true;
     const next = globalThis.requestAnimationFrame
       ? (f) => globalThis.requestAnimationFrame(f)
@@ -234,7 +256,8 @@ export class Host {
       this.failed(e, true);
       return;
     }
-    if (r.renderer !== "webgpu") {
+    if (this.handOver) this.handPicture(r);
+    else if (r.renderer !== "webgpu") {
       // One canvas, drawn over each time; resized only when the drawing's size changes, as resizing clears it. A
       // frame that changed nothing leaves it as it is.
       const canvas = this.canvases[1];
@@ -281,6 +304,22 @@ export class Host {
     }
   }
 
+  // Hands over the frame drawn, `r`, if it differs from the last.
+  handPicture(r) {
+    const { width, height, scale } = r;
+    if (r.renderer === "webgpu") {
+      // Its first frame waits for shaders: the CPU's last picture stays till then.
+      if (!r.changed) return;
+      const bitmap = this.canvases[0].transferToImageBitmap();
+      this.post({ type: "picture", width, height, scale, renderer: r.renderer, bitmap }, [bitmap]);
+    } else {
+      if (!r.changed && this.handed) return;
+      const pixels = this.ruin.pixels();
+      this.post({ type: "picture", width, height, scale, renderer: r.renderer, pixels }, [pixels.buffer]);
+    }
+    this.handed = true;
+  }
+
   // After a call into Ruin failed: if it panicked, says what panicked, where, and loads Ruin afresh, unless it
   // did that only a moment ago (a page that panics every frame stops instead). A drawing that fails stops the
   // frames until the next page; a message that doesn't read is only reported.
@@ -322,7 +361,7 @@ export class Host {
   // shown, so the page is asked for new canvases, and Ruin waits for them. A canvas in the page needs none.
   lost() {
     const again = performance.now() - this.lostAt < RESTART_MS;
-    const canvases = !again && typeof OffscreenCanvas !== "undefined" && this.canvases[0] instanceof OffscreenCanvas;
+    const canvases = !again && !this.handOver && typeof OffscreenCanvas !== "undefined" && this.canvases[0] instanceof OffscreenCanvas;
     this.post({ type: "lost", canvases });
     if (again) {
       this.stopped = true;
@@ -332,7 +371,7 @@ export class Host {
     this.lostAt = performance.now();
     // Nothing is drawn meanwhile, and what comes is kept for the new Ruin.
     if (canvases) this.ruin = this.module = null;
-    else this.restart();
+    else this.restart(this.handOver ? this.ownCanvases() : undefined);
   }
 
   // Loads Ruin afresh into `canvases`, the ones it had if none are given, and tells it the page and the settings it
@@ -411,8 +450,12 @@ if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlob
       return;
     }
     if (typeof message !== "string") {
-      host = new Host((m) => postMessage(m));
-      host.start(message.gpu, message.cpu, message.overlay, message.overlayPixels).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));
+      host = new Host((m, transfer = []) => postMessage(m, transfer));
+      // Asked to draw on the CPU: as in a browser with no WebGPU.
+      if (message.noGpu) Object.defineProperty(navigator, "gpu", { value: undefined });
+      const canvases = message.handOver ? host.ownCanvases()
+        : [message.gpu, message.cpu, message.overlay, message.overlayPixels];
+      host.start(...canvases).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));
       return;
     }
     const json = host.receive(message);

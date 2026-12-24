@@ -163,7 +163,9 @@ it's seen and `position: fixed` boxes stay where they are in the window, and `do
 
 Pass the system's touchpad gestures, if it has them, as `Input::Gesture` (a pan, scale and rotation about a
 point), and the wheel as `Input::Wheel` in CSS pixels, positive down. The pointer's cursor is `doc.cursor(user)`,
-a CSS cursor name (`default`, `pointer`, `text`, `grab`, …) to show.
+a CSS cursor name (`default`, `pointer`, `text`, `grab`, …) to show. `doc.hovered_control(user)` is what a press
+there would act on (a button, a link, a field), or `None`, for a host with a cursor of its own: a laser pointer's dot
+in a headset, or a controller that ticks as it moves onto a button.
 
 ## Selecting list-box ranges
 

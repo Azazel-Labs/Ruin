@@ -24,6 +24,13 @@ const PAGE: &str = include_str!("playground.html");
 /// What runs Ruin in the exported site: in a worker that owns the canvas, or in the page where a browser can't
 /// hand a worker its canvas.
 const HOST: &str = include_str!("ruin_host.js");
+/// The exported site's VR page: a sample on a panel in a headset, with the script that points at it and the one that
+/// draws the room.
+const VR: &[(&str, &str)] = &[
+    ("vr.html", include_str!("vr.html")),
+    ("vr.js", include_str!("vr.js")),
+    ("vr_scene.js", include_str!("vr_scene.js")),
+];
 /// The built-in font, for the browser's view of the markup, and its license; and the fallback fonts, which Ruin
 /// in the browser fetches when a page has text in their scripts (see `ruin_host.js`), and theirs.
 const FONTS: &[(&str, &[u8])] = &[
@@ -154,8 +161,9 @@ fn page_html() -> String {
 
 /// Writes the playground to `dir` as a static site that draws pages in the browser: `index.html`, `ruin_host.js`
 /// (which runs Ruin, in a worker where the browser can), the font, and the files pages name, which that script fetches
-/// when a page does. It needs `ruin_web.js` and `ruin_web_bg.wasm` beside them: `ruin-web` built for
-/// `wasm32-unknown-unknown`, then wrapped by `wasm-bindgen --target web`.
+/// when a page does; and `vr.html`, which shows a sample (from `samples.json`) in a headset. It needs `ruin_web.js` and
+/// `ruin_web_bg.wasm` beside them: `ruin-web` built for `wasm32-unknown-unknown`, then wrapped by
+/// `wasm-bindgen --target web`.
 pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let page = page_html();
     let backend = "/*BACKEND*/\"server\"";
@@ -165,7 +173,9 @@ pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let mut files: Vec<(&str, Vec<u8>)> = vec![
         ("index.html", page.replace(backend, "\"wasm\"").into_bytes()),
         ("ruin_host.js", HOST.as_bytes().to_vec()),
+        ("samples.json", samples_json().into_bytes()),
     ];
+    files.extend(VR.iter().map(|(name, text)| (*name, text.as_bytes().to_vec())));
     files.extend(FONTS.iter().map(|(name, bytes)| (*name, bytes.to_vec())));
     files.extend(sample_files::files().map(|(name, bytes)| (*name, bytes.to_vec())));
     for (name, bytes) in files {
@@ -823,6 +833,10 @@ Host: 127.0.0.1:8642
         assert!(host.contains("import(\"./ruin_web.js\""));
         for name in [
             "ruin_host.js",
+            "vr.html",
+            "vr.js",
+            "vr_scene.js",
+            "samples.json",
             "fonts/InterVariable.ttf",
             "fonts/Inter-OFL.txt",
             "dashboard.css",

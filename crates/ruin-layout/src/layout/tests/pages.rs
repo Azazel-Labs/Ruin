@@ -81,13 +81,15 @@ fn texts_that_move_boxes_keep_an_automatic_page() {
 }
 
 /// What a box that clips its overflow holds doesn't reach a page of automatic height's bottom, as a browser's
-/// page doesn't scroll to it. The root element's and the body's overflow is the viewport's, and clips nothing.
-/// Texts in a scroll container read out in place, and leave the page as it was.
+/// page doesn't scroll to it, be the box in the flow or positioned on the page. The root element's and the body's
+/// overflow is the viewport's, and clips nothing. Texts in a scroll container read out in place, and leave the page as it was.
 #[test]
 fn clipped_content_stays_off_an_automatic_page() {
     let html = r#"<div class="list"><div class="tall"><span id="t">text</span></div></div>
-        <div class="short"><div class="over"></div></div>"#;
-    let css = "body { margin: 0; overflow-x: hidden } .list { height: 100px; overflow-y: scroll }
+        <div class="short"><div class="over"></div></div><div class="panel"><div class="tall"></div></div>"#;
+    let css =
+        "body { margin: 0; overflow-x: hidden } .panel { position: absolute; top: 0; height: 50px; overflow: auto }
+        .list { height: 100px; overflow-y: scroll }
         .tall { height: 5000px } .short { height: 20px } .over { height: 60px }";
     let vp = Viewport {
         width: 400.0,

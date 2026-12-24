@@ -107,6 +107,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("loadout.html", include_str!("../../../../../examples/loadout.html")),
     ("settings.html", include_str!("../../../../../examples/settings.html")),
     ("players.html", include_str!("../../../../../examples/players.html")),
+    ("headset.html", include_str!("../../../../../examples/headset.html")),
     (
         "splitscreen.html",
         include_str!("../../../../../examples/splitscreen.html"),
@@ -340,10 +341,9 @@ pub fn group(name: &str) -> &'static str {
         }
         "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
         | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
-        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "menu.html" | "anchors.html"
-        | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html" | "loot.html" | "visual-novel.html" => {
-            "Game screens"
-        }
+        | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "headset.html" | "menu.html"
+        | "anchors.html" | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html" | "loot.html"
+        | "visual-novel.html" => "Game screens",
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
             "App screens"
         }
