@@ -92,6 +92,29 @@ mod tests {
         }
     }
 
+    /// Every property a major browser ships is one Ruin supports, plans, leaves out on purpose, or lists as not
+    /// supported yet, so `ruin check` never calls real CSS unknown.
+    #[test]
+    fn no_property_browsers_ship_is_unknown() {
+        let baseline = json::parse(BASELINE).unwrap();
+        let mut unknown: Vec<&str> = baseline
+            .at("entries")
+            .items()
+            .iter()
+            .filter(|e| e.at("kind").as_str() == Some("property"))
+            .filter(|e| {
+                ["chrome", "edge", "firefox", "safari"]
+                    .iter()
+                    .any(|b| e.at("support").at(b).as_str().is_some_and(|v| !v.is_empty()))
+            })
+            .filter_map(|e| e.at("name").as_str())
+            .filter(|n| matches!(lookup(n), Err(DeclError::Unknown { .. })))
+            .collect();
+        unknown.sort_unstable();
+        unknown.dedup();
+        assert_eq!(unknown, ruin::style::props::NOT_YET);
+    }
+
     #[test]
     fn audit_evidence_exists_and_nonstandard_properties_are_explained() {
         let audit = json::parse(AUDIT).unwrap();
