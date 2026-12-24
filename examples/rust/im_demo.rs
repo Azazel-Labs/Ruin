@@ -17,10 +17,26 @@
 //! ```
 //!
 //! The widgets are plain elements with `ru-` classes, so CSS can restyle them if you want it to
-//! (`doc.set_stylesheet`), but nothing here needs any.
+//! (`doc.set_stylesheet`). The only CSS here is for a phone, which has no room for windows side by side.
 
 use ruin::Document;
 use ruin::im::Context;
+
+/// On a phone, the demo's windows go one after another, as wide as the screen when it's upright. Each is still moved
+/// from there by its title, and by where [`ruin::im::Ui::at`] puts it, which its `left` and `top` take back.
+const PHONE: &str = "
+@media (max-width: 600px), (max-height: 480px) {
+  body.ru-root { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 12px; box-sizing: border-box; }
+  body > .ru-window { position: relative; }
+  body > .ru-window:nth-child(1) { left: -16px; top: -16px; }
+  body > .ru-window:nth-child(2) { left: -332px; top: -16px; }
+  body > .ru-window:nth-child(3) { left: -332px; top: -214px; }
+}
+@media (max-width: 600px) {
+  body.ru-root { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  body > .ru-window { width: auto; }
+}
+";
 
 /// A member of the party: the state is ordinary Rust.
 struct Hero {
@@ -52,6 +68,7 @@ impl ImDemo {
             health,
             mana,
         };
+        doc.set_stylesheet("im-demo", PHONE);
         ImDemo {
             im: Context::new(doc),
             party: vec![

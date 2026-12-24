@@ -45,6 +45,11 @@ impl WidgetsDemo {
                 }
                 // The window starts 20px in, with a translate that dragging its title changes.
                 body > .ru-window { left: 12px; top: 8px; width: 380px }
+                // On a phone it's in the page's flow, for the page to scroll to all of it.
+                @media (max-width: 600px), (max-height: 480px) {
+                    body.ru-root { padding: 10px; box-sizing: border-box }
+                    body > .ru-window { position: relative; left: -20px; top: -20px; width: auto; max-width: 420px }
+                }
                 .ru-table { height: 150px; flex: none }
                 .gold { color: #ffd166; font-weight: 700; margin-right: auto }
                 .quest {

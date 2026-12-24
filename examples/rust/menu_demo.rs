@@ -52,6 +52,19 @@ impl MenuDemo {
                 #menu { left: 0 }
                 #overlay { left: 380px }
                 #menu > .ru-window { left: 16px; top: 16px; width: 340px }
+                // A phone has no room for both side by side: the overlay goes under the menu. Each window's
+                // `left` and `top` take back where it starts out, so that it's still dragged from here.
+                @media (max-width: 600px), (max-height: 480px) {
+                    body.ru-root { display: flex; gap: 12px; padding: 12px; box-sizing: border-box }
+                    #menu, #overlay { position: static; flex: 1; min-width: 0 }
+                    #menu > .ru-window, #overlay > .ru-window { position: relative; width: auto }
+                    #menu > .ru-window { left: -20px; top: -20px }
+                    #overlay > .ru-window { left: 0; top: -16px }
+                }
+                @media (max-width: 600px) {
+                    body.ru-root { flex-direction: column }
+                    #menu, #overlay { flex: none }
+                }
                 .title { font-size: 22px; font-weight: 700; color: #f0a04b; padding: 4px 0 8px }
                 .menu-button { display: flex; flex-direction: column; gap: 6px }
                 .note { color: #b9a58f }
