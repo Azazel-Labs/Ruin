@@ -91,6 +91,9 @@ pub enum Message {
     PerfOverlay(bool),
     /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page.
     Scroll { x: f32, y: f32 },
+    /// What the pane couldn't scroll by of what a drawing gave it, in CSS pixels: the page is at its end that way
+    /// (see [`ruin::Document::page_stopped`]).
+    Stopped { x: f32, y: f32 },
 }
 
 /// A pointer event, as a browser's `PointerEvent` has it.
@@ -261,6 +264,7 @@ impl Message {
             Message::Inspector(on) => w.tag("inspector").flag(*on),
             Message::PerfOverlay(on) => w.tag("perf").flag(*on),
             Message::Scroll { x, y } => w.tag("scroll").num(x).num(y),
+            Message::Stopped { x, y } => w.tag("stopped").num(x).num(y),
             Message::Density {
                 css_px_per_inch,
                 source,
@@ -392,6 +396,10 @@ impl Message {
             "inspector" => Message::Inspector(r.flag()?),
             "perf" => Message::PerfOverlay(r.flag()?),
             "scroll" => Message::Scroll {
+                x: r.num()?,
+                y: r.num()?,
+            },
+            "stopped" => Message::Stopped {
                 x: r.num()?,
                 y: r.num()?,
             },

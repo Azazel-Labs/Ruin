@@ -666,3 +666,45 @@ fn a_close_request_ends_the_page_thread() {
         }
     }
 }
+
+/// A page flung to its end in the window stops there, rather than going on with nothing to scroll: a tap soon after is
+/// a tap.
+#[test]
+fn a_page_flung_to_its_end_takes_the_next_tap() {
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        div { height: 500px }
+        input { display: block; width: 40px; height: 40px; margin: 0 }
+    </style></head><body><div></div><input type="checkbox" id="c"></body></html>"#;
+    let mut page = Page::new(
+        PathBuf::from("fling.html"),
+        Options::default(),
+        Document::from_html("fling.html", html),
+    );
+    page.size = SIZE;
+    page.update(&mut None);
+    // The clock moves on without sleeping.
+    let step = |page: &mut Page| {
+        page.started -= Duration::from_millis(16);
+        page.update(&mut None);
+    };
+    page.touch(1, TouchPhase::Started, (200.0, 280.0), None);
+    for k in 1..=10 {
+        step(&mut page);
+        page.touch(1, TouchPhase::Moved, (200.0, 280.0 - 20.0 * k as f32), None);
+    }
+    page.touch(1, TouchPhase::Ended, (200.0, 80.0), None);
+    assert!(page.doc.is_animating(), "it flings on");
+    for _ in 0..20 {
+        step(&mut page);
+    }
+    assert_eq!(page.scroll, page.page_height - SIZE.1 as f32);
+    assert!(!page.doc.is_animating(), "and ends with the page");
+    let c = page.doc.element_by_id("c").unwrap();
+    let r = page.doc.element_rect(c).unwrap();
+    let at = (r.x + 20.0, r.y + 20.0 - page.scroll);
+    page.touch(2, TouchPhase::Started, at, None);
+    step(&mut page);
+    page.touch(2, TouchPhase::Ended, at, None);
+    assert_eq!(page.doc.checked(c), Some(true));
+}

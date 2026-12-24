@@ -55,7 +55,10 @@ CPU-renderable image content for those views. There is no silent blank placehold
 
 Advance `Document::set_time` before processing input after an idle period, and before each scheduled update.
 It also runs flings, a held gamepad direction's repeat and the right stick's scrolling. While those move,
-`is_animating` is true. What they scroll past the page comes from `take_unscrolled()`.
+`is_animating` is true. What they scroll past the page comes from `take_unscrolled()`: ask
+for it every frame, scroll your view of the page by it, and give what your view couldn't scroll by, at the page's
+end, to `page_stopped()`. The page's fling ends there, so the next touch is a tap rather than a catch. In a host that
+never asks, a fling of the page ends by itself.
 
 A game can update its UI each frame; an unchanged document reuses its work and uploads nothing. A desktop app
 can instead sleep when idle, saving update, rendering and presentation work. Keep advancing the clock and

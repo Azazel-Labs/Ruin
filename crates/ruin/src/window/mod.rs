@@ -668,7 +668,7 @@ impl Page {
         #[cfg(feature = "script")]
         self.run_scripts(now);
         // A fling or a gamepad's stick scrolling the page, past what's on it.
-        let (_, dy) = self.doc.take_unscrolled();
+        let (dx, dy) = self.doc.take_unscrolled();
         if dy != 0.0 {
             self.scroll += dy;
             self.redraw = true;
@@ -689,7 +689,11 @@ impl Page {
         }
         self.printed = frame.diagnostics.len();
         self.page_height = frame.layout.size.1;
+        let wanted = self.scroll;
         self.clamp_scroll();
+        // Where the page ends, so does its fling: the next touch is a tap. The page never scrolls sideways.
+        let rest = if dy == 0.0 { 0.0 } else { wanted - self.scroll };
+        self.doc.page_stopped((dx, rest));
         self.sync_window();
         #[cfg(feature = "access")]
         {

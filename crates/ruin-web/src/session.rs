@@ -125,6 +125,12 @@ impl Session {
                 self.inspector.set_scroll(x, y);
                 return None;
             }
+            &Message::Stopped { x, y } => {
+                if let Some(page) = &mut self.page {
+                    page.doc.page_stopped((x, y));
+                }
+                return None;
+            }
             _ => {}
         }
         let Some(page) = &mut self.page else {

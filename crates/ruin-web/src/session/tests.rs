@@ -445,3 +445,36 @@ fn the_player_menu_moves_the_browsers_input_to_a_player() {
     s.message(&Message::ActAs { user: 1, player: 1 }, 0.3);
     assert_eq!(page(&mut s).doc.acting_as(user(1)), user(1));
 }
+
+/// The pane at the page's end says so, and the page's fling stops: the browser scrolls the pane, so Ruin can't know.
+#[test]
+fn a_fling_stops_when_the_pane_can_scroll_no_further() {
+    let mut s = session();
+    page(&mut s).update(320.0, 200.0, 0.0);
+    let touch = |s: &mut Session, phase: PointerPhase, y: f32, seconds: f64| {
+        let event = PointerEvent {
+            phase,
+            kind: ruin::PointerKind::Touch,
+            id: 1,
+            x: 300.0,
+            y,
+            button: ruin::Button::Primary,
+            pressure: 0.5,
+            tilt: (0.0, 0.0),
+            twist: 0.0,
+            size: (1.0, 1.0),
+            seconds,
+        };
+        s.message(&Message::Pointer { user: 1, event }, seconds);
+    };
+    touch(&mut s, PointerPhase::Down, 190.0, 0.0);
+    for k in 1..=5 {
+        touch(&mut s, PointerPhase::Move, 190.0 - 20.0 * k as f32, 0.01 * k as f64);
+    }
+    touch(&mut s, PointerPhase::Up, 90.0, 0.05);
+    page(&mut s).update(320.0, 200.0, 0.1);
+    let (_, y) = page(&mut s).unscrolled;
+    assert!(y > 0.0 && page(&mut s).doc.is_animating(), "{y}");
+    assert_eq!(s.message(&Message::Stopped { x: 0.0, y }, 0.1), None);
+    assert!(!page(&mut s).doc.is_animating());
+}

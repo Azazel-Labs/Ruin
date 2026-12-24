@@ -1015,8 +1015,10 @@ impl Document {
     }
 
     /// What flings and the right stick scrolled that no scroll container took, since this was last asked: the
-    /// host scrolls its view of the page by it.
+    /// host scrolls its view of the page by it, and hands what it couldn't to [`Document::page_stopped`]. A fling
+    /// whose scrolling nobody asks for ends by itself, a quarter of a second in.
     pub fn take_unscrolled(&mut self) -> (f32, f32) {
+        self.input.pointers.untaken = 0.0;
         std::mem::take(&mut self.input.pointers.unscrolled)
     }
 }

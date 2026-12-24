@@ -202,3 +202,72 @@ fn a_fling_stops_at_the_end_and_a_drag_past_it_flings_the_page() {
     let (x, y) = doc.take_unscrolled();
     assert!(x == 0.0 && y > 50.0, "{x} {y}");
 }
+
+/// A list that scrolls 100 pixels, over a button.
+fn list_over_a_button() -> Document {
+    let html = r#"<html><head><style>
+        body { margin: 0 }
+        #list { width: 200px; height: 200px; overflow-y: auto }
+        #list p { margin: 0; height: 100px }
+        button { display: block; width: 200px; height: 60px }
+    </style></head><body><div id="list"><p></p><p></p><p></p></div><button id="b">Go</button></body></html>"#;
+    let mut doc = Document::from_html("tap.html", html);
+    assert_eq!(doc.diagnostics(), &[]);
+    doc.update(fixed());
+    doc
+}
+
+/// A tap on the button at `time`: what it did.
+fn tap(doc: &mut Document, time: f64) -> KeyOutcome {
+    doc.set_time(time);
+    down(doc, (100.0, 230.0), time);
+    doc.set_time(time + 0.05);
+    up(doc, (100.0, 230.0), time + 0.05).outcome
+}
+
+/// A list swiped to its end leaves the rest of the fling to the page. In a host that scrolls no page (a game's HUD), it
+/// ends by itself, and a tap half a second later is a tap.
+#[test]
+fn a_fling_of_a_page_nobody_scrolls_eats_no_tap() {
+    let mut doc = list_over_a_button();
+    let end = swipe(&mut doc, (100.0, 190.0), (3.0, -160.0), 0.0, 0.1, 0.0);
+    assert_eq!(at(&doc, "list").1, 100.0);
+    assert!(doc.is_animating(), "the host may scroll the page by it");
+    for k in 1..=30 {
+        doc.set_time(end + k as f64 / 60.0);
+    }
+    assert!(!doc.is_animating());
+    let b = id(&doc, "b");
+    assert_eq!(tap(&mut doc, end + 0.5), KeyOutcome::Activated(b));
+}
+
+/// A host that scrolls the page by the fling keeps it going, and a touch catches it; one that says the page is at its
+/// end that way stops it, and the touch is a tap.
+#[test]
+fn a_fling_of_the_page_ends_where_the_host_says_the_page_does() {
+    for ends in [false, true] {
+        let mut doc = list_over_a_button();
+        let end = swipe(&mut doc, (100.0, 190.0), (3.0, -160.0), 0.0, 0.1, 0.0);
+        for k in 1..=30 {
+            doc.set_time(end + k as f64 / 60.0);
+            let (x, y) = doc.take_unscrolled();
+            assert_eq!(x, 0.0);
+            if k < 20 || !ends {
+                assert!(y > 0.0, "still going at frame {k}");
+                // The other way, and across, the page having ended is nothing to it.
+                doc.page_stopped((y, -y));
+                assert!(doc.is_animating());
+            } else {
+                doc.page_stopped((0.0, y));
+                assert!(!doc.is_animating(), "{k}");
+            }
+        }
+        let b = id(&doc, "b");
+        let did = if ends {
+            KeyOutcome::Activated(b)
+        } else {
+            KeyOutcome::Ignored
+        };
+        assert_eq!(tap(&mut doc, end + 0.5), did, "{ends}");
+    }
+}

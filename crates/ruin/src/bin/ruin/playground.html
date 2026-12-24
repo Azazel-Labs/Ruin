@@ -815,7 +815,9 @@ function drew(frames) {
   const label = ruin.mode === "worker" ? "in worker" : "in this page";
   frames.forEach((f, i) => {
     const r = f.r;
-    scrollPane(r.unscrolled);
+    // Where the page ends, so does its fling: the next touch is a tap.
+    const { x, y } = scrollPane(r.unscrolled);
+    if (x || y) send(enc("stopped", x, y));
     show(r, label, f.took, f.interval, i === frames.length - 1);
   });
   const r = frames.at(-1).r;
@@ -945,14 +947,18 @@ let typing = null, inputStatus = "", animationStatus = "", touchScroll = null;
 // What the pane was asked to scroll by that it hasn't: a browser that scrolls by whole pixels drops the rest, which
 // would stop a fling slowing down short of where it goes.
 const owed = { x: 0, y: 0 };
+// Scrolls the pane, and gives back what it couldn't scroll by: the page is at its end that way.
 function scrollPane([dx, dy]) {
+  const left = { x: 0, y: 0 };
   for (const [axis, side, d] of [["x", "scrollLeft", dx], ["y", "scrollTop", dy]]) {
     if (!d) continue;
     const from = view[side], by = d + owed[axis];
     view[side] = from + by;
     const rest = by - (view[side] - from);
     owed[axis] = Math.abs(rest) < 1 ? rest : 0;
+    left[axis] = rest - owed[axis];
   }
+  return left;
 }
 const touches = new Set();
 const utf8 = new TextEncoder();

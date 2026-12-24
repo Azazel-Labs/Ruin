@@ -38,6 +38,9 @@ const SPEED_WINDOW: f64 = 0.05;
 const SLOW_WINDOW: f64 = 0.1;
 /// A touch that lay still this long before it was let go flings nothing.
 const STILL_TIME: f64 = 0.05;
+/// How long a fling of the page goes on, in seconds, while the host doesn't take what it scrolls: longer than a slow
+/// frame, and over before a tap that follows it.
+const PAGE_WAIT: f32 = 0.25;
 /// A drag this many times further along one axis than the other keeps to it.
 const RAIL: f32 = 1.5;
 
@@ -131,6 +134,8 @@ pub(super) struct Pointers {
     /// What flings and the right stick scrolled that no scroll container took: see
     /// [`Document::take_unscrolled`].
     pub(super) unscrolled: (f32, f32),
+    /// Seconds a fling of the page has gone on since the host last took what it scrolled.
+    pub(super) untaken: f32,
     /// The touch the last input adjusted, for the event log.
     pub(super) adjusted: Option<super::adjust::Adjusted>,
 }
@@ -929,6 +934,9 @@ impl Document {
         if over > 1.0 {
             v = (v.0 / over, v.1 / over);
         }
+        if scroller.is_none() {
+            self.input.pointers.untaken = 0.0;
+        }
         self.input.pointers.flings.push(Fling { user, scroller, v });
     }
 
@@ -1141,9 +1149,31 @@ impl Document {
         }
     }
 
+    /// The host's view of the page couldn't scroll by `rest`, `(x, y)` of what [`Document::take_unscrolled`] gave: the
+    /// page is at its end that way, or there's no more of it than shows. Flings of the page stop along each axis with
+    /// some left. Without this one runs until it's slow, scrolling nothing, and a touch meanwhile only catches it: a
+    /// button tapped then isn't clicked.
+    pub fn page_stopped(&mut self, rest: (f32, f32)) {
+        let stopped = |v: f32, rest: f32| if v * rest > 0.0 { 0.0 } else { v };
+        self.input.pointers.flings.retain_mut(|f| {
+            if f.scroller.is_none() {
+                f.v = (stopped(f.v.0, rest.0), stopped(f.v.1, rest.1));
+            }
+            f.v.0.hypot(f.v.1) >= FLING_STOP
+        });
+    }
+
     /// Glides the flings on by `dt` seconds, slowing; each stops when it's slow or its scroll container can go
-    /// no further.
+    /// no further. The page's is the host's to scroll by, and stops when the host says it can't
+    /// ([`Document::page_stopped`]) or doesn't take it at all ([`PAGE_WAIT`]).
     pub(super) fn advance_flings(&mut self, dt: f32) {
+        let pointers = &mut self.input.pointers;
+        if pointers.untaken >= PAGE_WAIT {
+            pointers.flings.retain(|f| f.scroller.is_some());
+        }
+        if pointers.flings.iter().any(|f| f.scroller.is_none()) {
+            pointers.untaken += dt;
+        }
         let decay = (-dt / FLING_TAU).exp();
         let mut k = 0;
         while k < self.input.pointers.flings.len() {
