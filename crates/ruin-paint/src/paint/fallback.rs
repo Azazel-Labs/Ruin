@@ -20,8 +20,8 @@ pub enum Fallback {
     LayoutReshaped,
     /// Selected text's highlights moved with a layout made again.
     HighlightsMoved,
-    /// A splice cut or added a layer, mask, filter or canvas: paint spliced the list, but a renderer
-    /// takes it whole.
+    /// What a splice cut, added or drew again opens a layer, a mask, a filter or a backdrop, or is a canvas: paint
+    /// spliced the list, but a renderer takes it whole.
     LayerSpliced,
     /// The canvas color changed with a layout's new shape: paint spliced the list, but a renderer takes it whole.
     CanvasColorChanged,
@@ -174,10 +174,11 @@ impl Fallback {
             ),
             Fallback::LayerSpliced => (
                 "layer-spliced",
-                "what came or went opens a layer, mask, filter or clip path, or is a canvas, so a renderer takes the \
-                 list whole",
-                "keep elements with opacity groups, filters, masks or clip paths in the page and hide them with \
-                 visibility or opacity rather than display",
+                "what was drawn again, came or went opens a layer, a mask, a filter or a backdrop, or is a canvas, so \
+                 a renderer takes the list whole",
+                "show and hide an element with a backdrop filter, filter, mask, blend mode or isolation by an opacity \
+                 transition, which keeps it drawn at 0, rather than by display, visibility or an opacity that doesn't \
+                 transition",
             ),
             Fallback::CanvasColorChanged => (
                 "canvas-color-changed",
