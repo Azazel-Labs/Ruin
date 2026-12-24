@@ -725,8 +725,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Emoji are drawn in color from a color font: one the page or the host brought (`@font-face`, `add_font`,
   `add_fallback_font`), or with system fonts on, the platform's (Segoe UI Emoji, Apple Color Emoji, Noto Color
   Emoji). Skin tones, flags, keycaps and joined emoji (a family, a job) are each one picture where the font has it;
-  Windows' font has no flags of countries and draws their letters. Fonts with `COLR`, `sbix` or `CBDT` glyphs work,
-  not ones with only `SVG ` glyphs. Ruin has no emoji built in: without a color font they're the plain font's or
+  Windows' font has no flags of countries and draws their letters. Every kind of color
+  font works (`COLR`, `SVG `, `sbix`, `CBDT`), the iPhone's own included. Ruin has no emoji built in: without a color font they're the plain font's or
   blank. An emoji is as see-through as its text's color, and has no `-webkit-text-stroke`; one in a Lottie animation or on
   text in a 3D scene is its plain outline.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and

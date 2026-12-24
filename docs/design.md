@@ -2834,7 +2834,7 @@ differences, not a claim of complete browser compatibility. The
   Ruin adds `ink` to `text-box-edge`: the top of the tallest glyph drawn on the first line and the bottom of the
   deepest on the last, read from their outlines once per glyph and cached with the paragraph; a line that draws
   nothing goes to the text edges, and so do glyphs without outlines (emoji kept as pictures).
-- **Color glyphs:** a glyph its font draws in its own colors (`COLR`, `sbix`, `CBDT`) stays in its text's
+- **Color glyphs:** a glyph its font draws in its own colors (`COLR`, `SVG `, `sbix`, `CBDT`) stays in its text's
   `Cmd::Glyphs`. The CPU and GPU renderers each draw it as an image Glyphux makes of it at up to four times its size,
   so its mip level at that size is the glyph's own pixels and a transform has more to enlarge. It's placed on whole
   pixels unless its text is drawn from fields. An image is kept by glyph, size and slant, and by the text's color for

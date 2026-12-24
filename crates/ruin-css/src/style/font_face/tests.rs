@@ -19,7 +19,7 @@ fn a_font_face_names_its_family_files_weights_style_and_characters() {
         r#"@font-face {
             font-family: "Grand Hotel";
             src: local(Grand Hotel), url(fonts/grand.woff2) format("woff2"), url('fonts/grand.woff') format(woff),
-                url(fonts/grand.ttf) format(truetype) tech(variations);
+                url(fonts/grand.ttf) format(truetype) tech(variations, color-svg);
             font-weight: 300 bold;
             font-style: oblique 10deg;
             unicode-range: U+0-7F, u+4??, U+2000-206F;

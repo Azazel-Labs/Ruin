@@ -324,7 +324,14 @@ fn sources(v: &str) -> Result<Vec<FontSource>, String> {
                 readable &= args.split(',').all(|t| {
                     matches!(
                         t.trim().to_ascii_lowercase().as_str(),
-                        "variations" | "features-opentype" | "color-colrv0" | "color-colrv1" | "color-cpal"
+                        "variations"
+                            | "features-opentype"
+                            | "color-colrv0"
+                            | "color-colrv1"
+                            | "color-svg"
+                            | "color-sbix"
+                            | "color-cbdt"
+                            | "color-cpal"
                     )
                 });
                 &rest[5 + end + 1..]
