@@ -49,6 +49,8 @@ pub struct RenderCore {
     pub(crate) clips_through: Vec<(u32, bool)>,
     /// The masks opened inside a transform (see [`MaskPlace`]).
     pub(crate) masks_through: Vec<MaskPlace>,
+    /// The backdrops drawn inside a transform that's flat (see [`BackdropPlace`]).
+    pub(crate) backdrops_through: Vec<BackdropPlace>,
     /// How the last full build drew the list's projections ([`ruin::paint::projection_layers`]): a patch or splice
     /// that would draw them otherwise builds again.
     pub(crate) projection_plan: Vec<bool>,
@@ -207,6 +209,7 @@ impl RenderCore {
             xf_deep: Vec::new(),
             clips_through: Vec::new(),
             masks_through: Vec::new(),
+            backdrops_through: Vec::new(),
             projection_plan: Vec::new(),
             records: Vec::new(),
             hot_epoch: None,
@@ -614,6 +617,7 @@ impl RenderCore {
             filter_logs,
             clips_through,
             masks_through,
+            backdrops_through,
             projection_plan,
             edges_from,
             ..
@@ -621,6 +625,7 @@ impl RenderCore {
         self.edges_from = edges_from;
         self.clips_through = clips_through;
         self.masks_through = masks_through;
+        self.backdrops_through = backdrops_through;
         self.projection_plan = projection_plan;
         self.backdrops = backdrops;
         self.animated_filters = animated_filters;

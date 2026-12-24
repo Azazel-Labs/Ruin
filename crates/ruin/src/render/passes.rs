@@ -542,7 +542,7 @@ pub(crate) const NO_PLACE: u32 = u32::MAX;
 
 /// How much less than a whole pixel a mask's clip may be wide or high and be taken as that many pixels: its size
 /// worked out through a transform that only moved differs by rounding.
-const MASK_SNAP: f32 = 1.0 / 256.0;
+pub(crate) const MASK_SNAP: f32 = 1.0 / 256.0;
 
 /// The whole pixels the passes of a mask inside a transform cover ([`MaskPlace`]): its clip's rect `c` on the page
 /// from the pixel it starts in, as many pixels across as it is and one more, so the passes keep their size as the
@@ -634,6 +634,289 @@ impl RenderCore {
             self.cpu_colds[more as usize].aux0 = rect;
             writes.push(i..i + 1);
             colds.push(more..more + 1);
+        }
+        Ok(bytes)
+    }
+}
+
+/// A backdrop inside a transform that's flat, whose passes cover its clip there ([`backdrop_view`]): a patch that
+/// moves the transform moves them with it ([`RenderCore::move_backdrops`]) while they keep their size, rather than
+/// building the frame again (a hover card with a frosted glass background, following the pointer). Its box resized
+/// (the card filled for another place), its clip takes the new shape, and its passes stay while they hold it.
+#[derive(Clone, Debug)]
+pub(crate) struct BackdropPlace {
+    /// Its `Backdrop`, the clip it draws in, the pass it's in, and its passes ([`BackdropPasses`]).
+    pub(crate) cmd: usize,
+    pub(crate) clip: u32,
+    pub(crate) parent: u32,
+    pub(crate) backdrop: u32,
+    /// What its passes move by a multiple of ([`backdrop_unit`]), how far its steps reach, and what of the page
+    /// they were made for: its passes cover that, grown by the reach. It may be more than its clip needs: made with
+    /// room ([`backdrop_room`]), or for a box that shrank since.
+    pub(crate) unit: i32,
+    pub(crate) reach: i32,
+    pub(crate) view: [i32; 4],
+    /// The instances its passes drew, and its result's composite.
+    pub(crate) instances: Range<u32>,
+    /// The steps its passes run: another filter builds them again.
+    pub(crate) steps: Arc<[crate::paint::FilterStep]>,
+    /// Whether the patch being made gave its clip another shape ([`RenderCore::reshape_backdrop`]).
+    pub(crate) reshaped: bool,
+}
+
+/// How much more than its clip needs a backdrop that changed size before has its passes made for, across and down
+/// ([`backdrop_room`]): a card filled again and again with more or less keeps them while it grows by a quarter.
+pub(crate) const BACKDROP_ROOM: f32 = 1.25;
+
+/// View `v` of a backdrop ([`backdrop_view`]) with room to grow right and down ([`BACKDROP_ROOM`]), by multiples
+/// of `unit`.
+pub(crate) fn backdrop_room(v: [i32; 4], unit: i32) -> [i32; 4] {
+    let u = unit.max(1);
+    let more = |span: i32| ((span as f32 * (BACKDROP_ROOM - 1.0)) / u as f32).ceil() as i32 * u;
+    [v[0], v[1], v[2] + more(v[2] - v[0]), v[3] + more(v[3] - v[1])]
+}
+
+/// The whole pixels the passes of a backdrop inside a transform are made for ([`BackdropPlace`]): its clip's rect
+/// `c` on the page, from a multiple of `unit` at or before where it starts, as many pixels across as it is and
+/// `unit` more, so they keep their size as the transform moves them by parts of a pixel, and move by a multiple of
+/// `unit`, so those shrunk by as much move by whole pixels. `None` when `shown`, the clip inside those around it, or
+/// the clip is nothing.
+pub(crate) fn backdrop_view(c: Bounds, shown: Bounds, unit: i32) -> Option<[i32; 4]> {
+    if shown[2] <= shown[0] || shown[3] <= shown[1] || c[2] <= c[0] || c[3] <= c[1] {
+        return None;
+    }
+    let u = unit.max(1) as f32;
+    let span = |lo: f32, hi: f32| {
+        let from = (lo / u).floor() * u;
+        let to = from + (hi - lo - MASK_SNAP).ceil().max(0.0) + u;
+        let fits = |v: f32| v.abs() < (1 << 24) as f32;
+        (fits(from) && fits(to)).then_some((from as i32, to as i32))
+    };
+    let ((x0, x1), (y0, y1)) = (span(c[0], c[2])?, span(c[1], c[3])?);
+    Some([x0, y0, x1, y1])
+}
+
+/// Whether whole bounds `a` are inside `b`.
+pub(crate) fn inside_px(a: [i32; 4], b: [i32; 4]) -> bool {
+    a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]
+}
+
+impl RenderCore {
+    /// Works out again where the clips opened inside transforms are on the page, after a patch moved transforms,
+    /// as a build does: the shader bounds what's drawn in a clip by these. Writes those that moved, and returns
+    /// the bytes written. A clip inside one is opened after it, so the clips around one are moved first.
+    pub(crate) fn move_clips(&mut self) -> u64 {
+        let mut written = 0;
+        for j in 0..self.clips_through.len() {
+            let (k, through) = self.clips_through[j];
+            written += self.bound_clip(k as usize, through);
+        }
+        written
+    }
+
+    /// Bounds clip `k` inside a transform: by its rect through the transform `through` it, or else by those around
+    /// it. Writes it when that or what it cuts changed, and returns the bytes written.
+    fn bound_clip(&mut self, k: usize, through: bool) -> u64 {
+        let c = self.cpu_clips[k];
+        let around = self.cpu_clips[c.parent as usize].bounds;
+        let bounds = if through {
+            let [x, y, w, h] = c.rect;
+            intersect(
+                around,
+                xf_at(&self.xf_info, c.xform as usize).device_bounds([x, y, x + w, y + h]),
+            )
+        } else {
+            around
+        };
+        self.cpu_clips[k].bounds = bounds;
+        // Moved, it may cut what's drawn in it now, or stop cutting it.
+        let marked = mark_plain(&mut self.cpu_clips, k, &self.xf_info, self.plain_view);
+        if bounds != c.bounds || marked {
+            self.write(Src::Clips, k..k + 1);
+            return size_of::<ClipRecord>() as u64;
+        }
+        0
+    }
+
+    /// Whether command `i` of `list`, patched, is the clip, the `Backdrop` or the clip's end of a backdrop placed in
+    /// a transform ([`BackdropPlace`]) that runs the same steps: its box was resized (a hover card filled for
+    /// another place), or only drew something else. Its clip takes its new shape in `clips` (the patch's), written
+    /// in `written`, and [`RenderCore::move_backdrops`] keeps its passes while they hold it. It's likely to change
+    /// size again: a build gives it room ([`backdrop_room`]).
+    pub(crate) fn reshape_backdrop(
+        &mut self,
+        list: &DisplayList,
+        i: usize,
+        clips: &mut [ClipRecord],
+        written: &mut Vec<usize>,
+    ) -> bool {
+        if self.backdrops_through.is_empty() {
+            return false;
+        }
+        let at = match list.cmds[i] {
+            Cmd::PushClip(_) => i + 1,
+            Cmd::Backdrop { .. } => i,
+            Cmd::PopClip if i > 0 => i - 1,
+            _ => return false,
+        };
+        let Ok(p) = self.backdrops_through.binary_search_by_key(&at, |p| p.cmd) else {
+            return false;
+        };
+        let (Some(Cmd::PushClip(c)), Some(Cmd::Backdrop { steps, .. }), Some(Cmd::PopClip)) =
+            (at.checked_sub(1).and_then(|j| list.cmds.get(j)), list.cmds.get(at), list.cmds.get(at + 1))
+        else {
+            return false;
+        };
+        let place = &mut self.backdrops_through[p];
+        if **steps != *place.steps {
+            return false;
+        }
+        if matches!(list.cmds[i], Cmd::PushClip(_)) {
+            let k = place.clip as usize;
+            let Some(clip) = clips.get_mut(k) else { return false };
+            (clip.rect, clip.radii) = (rect4(c), c.radii);
+            written.push(k);
+            place.reshaped = true;
+        }
+        if self.changing.len() < list.cmds.len() {
+            self.changing.resize(list.cmds.len(), false);
+        }
+        self.changing[at] = true;
+        true
+    }
+
+    /// After a patch moved transforms and the clips inside them ([`RenderCore::move_clips`]), or reshaped the clips
+    /// of backdrops ([`RenderCore::reshape_backdrop`]): moves the passes of the backdrops inside them
+    /// ([`BackdropPlace`]) to cover their clips where they are now, as a build would place them, writing the
+    /// instances they draw in `writes` and `colds` and their uniforms. A pass shrunk by `f` along a side moves by
+    /// `1 / f` as many pixels there, as what its instances read does. Returns the bytes of uniforms and clips
+    /// written, or the `Backdrop` of one whose clip would grow past its passes (passes share textures by size, so
+    /// they keep theirs), come into or out of view, or reach past its pass, which a build places again.
+    pub(crate) fn move_backdrops(
+        &mut self,
+        writes: &mut Vec<Range<u32>>,
+        colds: &mut Vec<Range<u32>>,
+    ) -> Result<u64, usize> {
+        let mut bytes = 0;
+        let mut units = Vec::new();
+        for k in 0..self.backdrops_through.len() {
+            let BackdropPlace {
+                cmd,
+                clip,
+                parent,
+                backdrop,
+                unit,
+                reach,
+                view: was,
+                reshaped,
+                ..
+            } = self.backdrops_through[k];
+            // One reshaped where no transform moved is bounded here (again, where one did).
+            if reshaped {
+                self.backdrops_through[k].reshaped = false;
+                let Some(&(_, through)) = self.clips_through.iter().find(|c| c.0 == clip) else {
+                    return Err(cmd);
+                };
+                bytes += self.bound_clip(clip as usize, through);
+            }
+            let (c, shown) = mask_clip_box(&self.cpu_clips, &self.xf_info, clip);
+            let Some(need) = backdrop_view(c, shown, unit) else {
+                return Err(cmd);
+            };
+            // Its passes keep their size from where its clip starts while they hold it: a box that shrank has them
+            // made for more than it needs.
+            let [w, h] = [was[2] - was[0], was[3] - was[1]];
+            if need[2] - need[0] > w || need[3] - need[1] > h {
+                return Err(cmd);
+            }
+            let view = [need[0], need[1], need[0] + w, need[1] + h];
+            if view == was {
+                continue;
+            }
+            let parent = parent as usize;
+            if !inside_px(grow(view, reach), self.passes[parent].bounds) {
+                return Err(cmd);
+            }
+            let d = [view[0] - was[0], view[1] - was[1]];
+            let BackdropPasses { copy, end } = self.backdrops[backdrop as usize];
+            // How many page pixels each of its passes' pixels covers along each side: a blur that shrinks
+            // ([`BLUR_SHRINK`]) by its param, across and then down too; one that grows back, one; another, as its
+            // source does.
+            units.clear();
+            units.resize(end - copy, [1; 2]);
+            for pass in copy + 1..end {
+                for item in &self.passes[pass].items {
+                    let PassItem::Layer(src, i) = *item else { continue };
+                    let hot = &self.cpu_hot[i as usize];
+                    if hot.kind & KIND != BLUR {
+                        continue;
+                    }
+                    let cold = &self.cpu_colds[hot.more as usize];
+                    let f = cold.param as i32;
+                    units[pass - copy] = if cold.flags & BLUR_SHRINK != 0 {
+                        [f, if cold.flags & BLUR_DOWN != 0 { f } else { 1 }]
+                    } else if cold.flags & BLUR_GROW != 0 {
+                        [1; 2]
+                    } else {
+                        src.checked_sub(copy)
+                            .and_then(|s| units.get(s))
+                            .copied()
+                            .unwrap_or([1; 2])
+                    };
+                }
+            }
+            let by = |u: [i32; 2]| [d[0] / u[0].max(1), d[1] / u[1].max(1)];
+            let unit_of = |p: usize| {
+                p.checked_sub(copy)
+                    .and_then(|p| units.get(p))
+                    .copied()
+                    .unwrap_or([1; 2])
+            };
+            for pass in copy..end {
+                let [dx, dy] = by(units[pass - copy]);
+                let b = &mut self.passes[pass].bounds;
+                *b = [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
+                let ((x, y), _) = frame_of(&self.passes[pass], &self.targets);
+                let at = pass * GLOBALS_STRIDE as usize;
+                let range = at..at + size_of::<Globals>();
+                let mut g: Globals = bytemuck::pod_read_unaligned(&self.cpu_globals[range.clone()]);
+                g.origin = [x, y];
+                self.cpu_globals[range.clone()].copy_from_slice(bytemuck::bytes_of(&g));
+                self.write(Src::Globals, range);
+                bytes += size_of::<Globals>() as u64;
+            }
+            // What each draws: its rect, in its pass's pixels, and what it reads of its source, in the source's.
+            let instances = self.backdrops_through[k].instances.clone();
+            for pass in (copy + 1..end).chain([parent]) {
+                let [dx, dy] = by(unit_of(pass));
+                for item in &self.passes[pass].items {
+                    let PassItem::Layer(src, i) = *item else { continue };
+                    if !instances.contains(&i) {
+                        continue;
+                    }
+                    let hot = &mut self.cpu_hot[i as usize];
+                    hot.rect[0] += dx as f32;
+                    hot.rect[1] += dy as f32;
+                    let (kind, more) = (hot.kind & KIND, hot.more);
+                    let cold = &mut self.cpu_colds[more as usize];
+                    if kind == BLUR {
+                        let [sx, sy] = by(unit_of(src));
+                        cold.aux0[0] += sx as f32;
+                        cold.aux0[1] += sy as f32;
+                    } else if cold.flags & LAYER_GROW != 0 {
+                        // Grown back from pixels shrunk by its first word, whose corner is the next two.
+                        let f = cold.aux1[0] as i32;
+                        let [sx, sy] = by([f; 2]);
+                        cold.aux0[0] += sx as f32;
+                        cold.aux0[1] += sy as f32;
+                        cold.aux1[1] = (f32::from_bits(cold.aux1[1]) + d[0] as f32).to_bits();
+                        cold.aux1[2] = (f32::from_bits(cold.aux1[2]) + d[1] as f32).to_bits();
+                    }
+                    writes.push(i..i + 1);
+                    colds.push(more..more + 1);
+                }
+            }
+            self.backdrops_through[k].view = view;
         }
         Ok(bytes)
     }

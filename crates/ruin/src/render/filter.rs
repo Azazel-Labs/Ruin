@@ -326,6 +326,17 @@ pub(crate) fn shrink_factor(sigma: f32) -> Option<i32> {
     })
 }
 
+/// The most a backdrop's blurs of `steps`, their lengths times `scale`, shrink what they blur ([`shrink_factor`]), or
+/// 1: a patch moves its passes by as many page pixels ([`backdrop_view`]), so its shrunk ones move by whole pixels.
+/// (The factors are powers of two: each divides the most.)
+pub(crate) fn backdrop_unit(steps: &[FilterStep], scale: f32) -> i32 {
+    steps
+        .iter()
+        .filter_map(|step| shrink_factor(sigma_of(step) * scale))
+        .max()
+        .unwrap_or(1)
+}
+
 /// The blur that, in pixels shrunk by `f`, makes a blur of `sigma`: the tent shrinking and the bilinear growing
 /// each spread as much as a blur of variance `f² / 6 + 1 / 12`, so it's what's left of `sigma²`, scaled.
 pub(crate) fn shrunk_sigma(sigma: f32, f: i32) -> f32 {
@@ -523,24 +534,39 @@ impl Build {
             return;
         }
         // Its passes are where it is now. Inside a loose transform, its clips are bounded by those around it, and so
-        // are its passes, which hold wherever a patch moves it (a card that follows the pointer); its blur is as
-        // wide on the screen as when it was built.
+        // are its passes, which hold wherever a patch moves it; its blur is as wide on the screen as when it was
+        // built. Inside another that's flat, its passes cover its clip on the page ([`backdrop_view`]), keeping
+        // their size wherever a patch moves it ([`BackdropPlace`]): a card that follows the pointer. One that changed
+        // size before has room to grow ([`backdrop_room`]) where that stays inside its pass.
         self.pin_motions();
-        if self.loose() {
-            self.keep_same_scale();
-        } else {
-            self.bounds_through_transforms();
-        }
-        let Some(view) = self.clip_pass_bounds() else { return };
         let scale = self.xf().scale;
         let (parent, ..) = *self.open.last().expect("the root pass is open");
         let reach = animation
             .as_ref()
             .map_or_else(|| steps_reach(steps, scale), |a| a.reach(scale));
+        let unit = backdrop_unit(steps, scale);
+        let placed = (self.xform != 0 && !self.loose() && self.flat() && animation.is_none())
+            .then(|| {
+                let (c, shown) = mask_clip_box(&self.clips, &self.xf_info, self.clip);
+                let inside = |v: &[i32; 4]| inside_px(grow(*v, reach), self.passes[parent].bounds);
+                let tight = backdrop_view(c, shown, unit)?;
+                let roomy = self.roomy.then(|| backdrop_room(tight, unit)).filter(inside);
+                roomy.or_else(|| Some(tight).filter(inside))
+            })
+            .flatten();
+        if self.loose() || placed.is_some() {
+            self.keep_same_scale();
+        } else {
+            self.bounds_through_transforms();
+        }
+        let Some(view) = placed.or_else(|| self.clip_pass_bounds()) else {
+            return;
+        };
         let b = intersect_px(grow(view, reach), self.passes[parent].bounds);
         if empty_px(b) {
             return;
         }
+        let first = self.hot.len() as u32;
         let copy = self.passes.len();
         let items = self.item_pool.pop().unwrap_or_default();
         self.passes.push(Pass {
@@ -570,6 +596,41 @@ impl Build {
             p.late = true;
         }
         self.backdrops[backdrop].end = end;
+        if let Some(view) = placed {
+            self.place_backdrop(BackdropPlace {
+                cmd: self.index,
+                clip: self.clip,
+                parent: parent as u32,
+                backdrop: backdrop as u32,
+                unit,
+                reach,
+                view,
+                instances: first..self.hot.len() as u32,
+                steps: steps.clone(),
+                reshaped: false,
+            });
+        }
+    }
+
+    /// Keeps `place` for a patch to move ([`RenderCore::move_backdrops`]) when each of its passes after the copy
+    /// draws, the result composites into its pass, and every instance they drew is composited where a move can
+    /// find it; or else bounds the backdrop through the transforms around it, as one not placed is.
+    fn place_backdrop(&mut self, place: BackdropPlace) {
+        let BackdropPasses { copy, end } = self.backdrops[place.backdrop as usize];
+        let ours = |items: &[PassItem]| {
+            items
+                .iter()
+                .filter(|item| matches!(item, PassItem::Layer(_, i) if place.instances.contains(i)))
+                .count()
+        };
+        let drawn: Vec<usize> = (copy + 1..end).map(|p| ours(&self.passes[p].items)).collect();
+        let composited = ours(&self.passes[place.parent as usize].items);
+        let found = drawn.iter().sum::<usize>() + composited;
+        if drawn.iter().all(|&n| n > 0) && composited > 0 && found == place.instances.len() {
+            self.backdrops_through.push(place);
+        } else {
+            self.bounds_through_transforms();
+        }
     }
 
     /// Runs `steps` (their lengths times `scale`) as passes over pass `src`, whose whole page pixels are

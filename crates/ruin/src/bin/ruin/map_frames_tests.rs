@@ -157,25 +157,21 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         .iter()
         .filter(|f| f.1 == Some(RenderFallback::TransformZoomed))
         .count();
-    // The card shown for another zone moves there with its backdrop's pass in it, which a renderer can't move: built
-    // whole (once), as its being drawn again was before it kept its fade.
-    let card_moved = |f: &&Frame| f.1 == Some(RenderFallback::TransformHoldsPass) && f.2.contains("#card");
+    // The card shown for another zone moves there, resized for what it says, with its backdrop's passes, which keep
+    // their size while they hold it: it patches.
     let moved = frames
         .iter()
         .filter(|f| {
             use RenderFallback::{DeadInstances, StopsGrown, TransformZoomed};
-            f.0 == RenderPath::Rebuilt
-                && !matches!(f.1, Some(TransformZoomed | StopsGrown | DeadInstances))
-                && !card_moved(f)
+            f.0 == RenderPath::Rebuilt && !matches!(f.1, Some(TransformZoomed | StopsGrown | DeadInstances))
         })
         .count();
-    assert!(frames.iter().filter(card_moved).count() <= 1, "{}", whole.join("\n"));
     // 0.208.0 built 12 of them whole, 5 for the player's marker; 0.211.0 built 9, 8 for the zoom, its paths' programs
-    // made for a power of two's scales. Now the card's fading patches, and the zoom builds whole only the two frames
-    // that learn it's zoomed: the map's cut, picked for where its ease is going, holds from the continent to a zone
-    // and back. The rest are the card moving to another zone and two compactions.
+    // made for a power of two's scales; 0.214.0 built 5, 1 for the card moved to another zone. Now the card's fading
+    // and moving patch, and the zoom builds whole only the two frames that learn it's zoomed: the map's cut, picked for
+    // where its ease is going, holds from the continent to a zone and back.
     assert!(
-        built <= 5 && zoomed <= 2,
+        built <= 4 && zoomed <= 2,
         "{built} frames built whole:\n{}",
         whole.join("\n")
     );

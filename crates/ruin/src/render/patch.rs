@@ -301,6 +301,7 @@ impl RenderCore {
             backdrops: Vec::new(),
             clips_through: std::mem::take(&mut self.clips_through),
             masks_through: Vec::new(),
+            backdrops_through: Vec::new(),
         };
         let through_were = b.clips_through.len();
         work.records.clear();
@@ -414,6 +415,8 @@ impl RenderCore {
         // A mask cut isn't drawn: what moves it goes with it.
         self.masks_through
             .retain_mut(|m| edit.moved(m.cmd).map(|cmd| m.cmd = cmd).is_some());
+        self.backdrops_through
+            .retain_mut(|b| edit.moved(b.cmd).map(|cmd| b.cmd = cmd).is_some());
         self.dead = dead;
         self.splice_work = work;
         self.projection_plan = plan;
@@ -715,6 +718,7 @@ impl RenderCore {
             backdrops: Vec::new(),
             clips_through: Vec::new(),
             masks_through: Vec::new(),
+            backdrops_through: Vec::new(),
         };
         let mut writes = std::mem::take(&mut self.patch_writes);
         writes.clear();
@@ -747,6 +751,11 @@ impl RenderCore {
                 (ok, why) = (false, RenderFallback::CommandCountChanged);
                 break;
             };
+            // A backdrop moved with a box that was resized (a hover card filled for another place) keeps its passes
+            // while they hold its clip's new shape.
+            if self.reshape_backdrop(list, i, &mut b.clips, &mut clip_writes) {
+                continue;
+            }
             match cmd {
                 Cmd::PushClipPath(c) if closes.is_none() => {
                     let Some(end) = clip_end(&list.cmds, i) else {
@@ -1254,6 +1263,17 @@ impl RenderCore {
                 }
             }
         }
+        // And the backdrops inside them, or whose boxes were resized, as long as their passes hold them.
+        let reshaped = self.backdrops_through.iter().any(|p| p.reshaped);
+        if ok && (reshaped || xforms_from < self.xf_info.len()) {
+            match self.move_backdrops(&mut writes, &mut colds_written) {
+                Ok(bytes) => clips_moved += bytes,
+                Err(cmd) => {
+                    (ok, why) = (false, RenderFallback::BackdropResized);
+                    self.fallback_cmd = Some(cmd as u32);
+                }
+            }
+        }
         // Each patched gradient appends its stops; past a bound, a full upload compacts them.
         if !ok || self.cpu_stops.len() > 2 * self.prepared_stops + 256 {
             let moved = matches!(
@@ -1262,6 +1282,7 @@ impl RenderCore {
                     | RenderFallback::TransformHoldsPass
                     | RenderFallback::TransformZoomed
                     | RenderFallback::MaskResized
+                    | RenderFallback::BackdropResized
             );
             if !ok && moved {
                 let mut marks = Vec::new();
@@ -1427,37 +1448,6 @@ impl RenderCore {
             }
         }
         self.patch_visit = visit;
-    }
-
-    /// Works out again where the clips opened inside transforms are on the page, after a patch moved transforms,
-    /// as a build does: the shader bounds what's drawn in a clip by these. Writes those that moved, and returns
-    /// the bytes written. A clip inside one is opened after it, so the clips around one are moved first.
-    pub(crate) fn move_clips(&mut self) -> u64 {
-        let mut written = 0;
-        let clips = std::mem::take(&mut self.clips_through);
-        for &(k, through) in &clips {
-            let k = k as usize;
-            let c = self.cpu_clips[k];
-            let around = self.cpu_clips[c.parent as usize].bounds;
-            let bounds = if through {
-                let [x, y, w, h] = c.rect;
-                intersect(
-                    around,
-                    xf_at(&self.xf_info, c.xform as usize).device_bounds([x, y, x + w, y + h]),
-                )
-            } else {
-                around
-            };
-            self.cpu_clips[k].bounds = bounds;
-            // Moved, it may cut what's drawn in it now, or stop cutting it.
-            let marked = mark_plain(&mut self.cpu_clips, k, &self.xf_info, self.plain_view);
-            if bounds != c.bounds || marked {
-                self.write(Src::Clips, k..k + 1);
-                written += size_of::<ClipRecord>() as u64;
-            }
-        }
-        self.clips_through = clips;
-        written
     }
 }
 

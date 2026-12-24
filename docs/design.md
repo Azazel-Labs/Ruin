@@ -1507,7 +1507,14 @@ records, over a target that starts the same. A layer's target starts clear; the 
 it (`Renderer::set_backdrop`, `RenderCore::set_root_clear`) or the page's canvas color is opaque, since over an
 engine's frame the glass reads what the core doesn't know. The backend then skips the copy, the filter passes and the render pass break, and composites
 what they hold. Nothing more is held than the textures the pool already keeps, so `set_layer_budget` caps the same
-memory. Pool textures are given out again only by a full build, which draws every target.
+memory. Pool textures are given out again only by a full build, which draws every target. A backdrop inside a
+transform that isn't seen in perspective (a hover card that follows the pointer) has passes made for its clip on the
+page from a multiple of how much its blurs shrink, as many pixels across as it is and that many more: a patch that
+moves the transform moves them, by whole pixels in those shrunk too, rather than building the list again
+(`RenderCore::move_backdrops`, as `move_masks` does a mask's). Its box resized (the card filled for another place),
+its clip takes the new shape and the passes keep their size while they hold it, so one that shrank is made for more
+than it needs. One that grows past them, or would reach past its pass (near the page's edge), builds again
+(`backdrop-resized`), with room to grow by a quarter across and down where that fits.
 
 **The frame is kept too, and drawn again only where it changed.** With `Renderer::set_retained` (on in Ruin's
 windows and the web playground, off by default, since a game's frame under the page is the host's), the root pass

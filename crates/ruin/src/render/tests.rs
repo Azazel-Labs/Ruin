@@ -19,6 +19,7 @@ mod frame_stats;
 mod glyph_atlas;
 mod host_radii;
 mod layer_reuse;
+mod moved_backdrops;
 mod moved_clips;
 mod moved_masks;
 mod occlusion;

@@ -99,6 +99,9 @@ pub(crate) struct Build {
     /// The masks opened inside a transform, in order: a patch that moves the transform moves their passes
     /// ([`RenderCore::move_masks`]).
     pub(crate) masks_through: Vec<MaskPlace>,
+    /// The backdrops drawn inside a transform that's flat, in order: a patch that moves the transform moves their
+    /// passes ([`RenderCore::move_backdrops`]).
+    pub(crate) backdrops_through: Vec<BackdropPlace>,
 }
 
 /// The instances and records last uploaded, and the atlas epoch their glyphs are from, if all are: a full build
@@ -488,6 +491,7 @@ impl Build {
             backdrops: Vec::new(),
             clips_through,
             masks_through: Vec::new(),
+            backdrops_through: Vec::new(),
         };
         if b.prev.epoch != Some(atlas.epoch) {
             b.prev.records.clear();

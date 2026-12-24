@@ -95,6 +95,9 @@ pub enum RenderFallback {
     TransformZoomed,
     /// A mask inside a transform that changed would change size, or come into or out of view.
     MaskResized,
+    /// A backdrop inside a transform that changed, or whose box was resized, would grow past its passes, come into
+    /// or out of view, or reach past the pass it's drawn in.
+    BackdropResized,
     /// A layer, mask, filter, projection or backdrop changed (passes are only made by a build).
     PassChanged,
     /// A canvas or an effect changed in a way its slot can't follow.
@@ -107,7 +110,7 @@ pub enum RenderFallback {
 
 impl RenderFallback {
     /// Every reason, in order.
-    pub const ALL: [RenderFallback; 26] = [
+    pub const ALL: [RenderFallback; 27] = [
         RenderFallback::NotPrepared,
         RenderFallback::PageResized,
         RenderFallback::CommandCountChanged,
@@ -130,6 +133,7 @@ impl RenderFallback {
         RenderFallback::TransformHoldsPass,
         RenderFallback::TransformZoomed,
         RenderFallback::MaskResized,
+        RenderFallback::BackdropResized,
         RenderFallback::PassChanged,
         RenderFallback::HostChanged,
         RenderFallback::Outgrown,
@@ -204,6 +208,11 @@ impl RenderFallback {
             RenderFallback::MaskResized => (
                 "mask-resized",
                 "a mask inside a transform that changed would change size, or come into or out of view",
+            ),
+            RenderFallback::BackdropResized => (
+                "backdrop-resized",
+                "a backdrop inside a transform that changed, or whose box was resized, would grow past its passes, \
+                 come into or out of view, or reach past its pass",
             ),
             RenderFallback::PassChanged => ("pass-changed", "a layer, mask, filter, projection or backdrop changed"),
             RenderFallback::HostChanged => ("host-changed", "a canvas or an effect changed shape"),
