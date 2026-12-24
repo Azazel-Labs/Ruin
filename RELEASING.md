@@ -40,6 +40,8 @@ For now, while Ruin changes this much, the work that's ready goes out once a nig
   workflow**). When both pass, push that same commit to main: Auto release tags it, and since the Nightly passed on
   that commit, the Release workflow publishes it to crates.io as well as GitHub. A release pushed without one is
   GitHub's only until a Nightly passes on its commit: the scheduled one does it then.
+- **A Mac GitHub didn't have isn't a failure.** When every job that didn't pass was dropped by GitHub (no runner free, or
+  one that hung), the Nightly retry workflow runs those jobs again, once. A test that failed is left for someone to look at.
 - Mark each breaking change in its version's section as `- Breaking: ...` when it lands. `python
   scripts/upgrading.py` gathers them since the newest version on crates.io, for a release that wants an
   `### Upgrading from X.Y` part.
