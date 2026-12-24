@@ -37,7 +37,10 @@ impl Built {
             lane.texts.resize_with(count, LaneText::default);
         }
         let texts_in = &mut lane.texts[..count];
-        let threads = jobs.threads().min(count / LANE_RUN);
+        // Asked only when there are runs to share: asking starts a pool (rayon's) that a page whose few texts change
+        // would never need.
+        let runs = count / LANE_RUN;
+        let threads = if runs > 1 { jobs.threads().min(runs) } else { 1 };
         if threads <= 1 {
             // Too few to split: the engine lays each out itself, with nothing to share.
             for (t, &n) in texts_in.iter_mut().zip(changed) {

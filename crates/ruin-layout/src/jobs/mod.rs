@@ -167,7 +167,9 @@ pub fn split<T: Send, W: Send>(
     task: impl Fn(&mut W, usize, &mut [T]) + Sync,
 ) -> usize {
     assert!(!workers.is_empty(), "split needs a worker");
-    let runs = jobs.threads().min(workers.len()).min(items.len() / least.max(1)).max(1);
+    // The pool is asked only when there's more than one run to give it, as asking starts rayon's.
+    let most = workers.len().min(items.len() / least.max(1));
+    let runs = if most > 1 { jobs.threads().min(most).max(1) } else { 1 };
     if runs == 1 {
         task(&mut workers[0], 0, items);
         return 1;
@@ -191,6 +193,34 @@ pub fn split<T: Send, W: Send>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A split with one run to give doesn't ask how many threads there are, which would start rayon's pool.
+    #[test]
+    fn one_run_never_asks_for_threads() {
+        struct Unasked;
+        impl Jobs for Unasked {
+            fn threads(&self) -> usize {
+                panic!("asked for threads")
+            }
+            fn run(&self, _: usize, _: &(dyn Fn(usize) + Sync)) {
+                panic!("ran on threads")
+            }
+        }
+        let mut items = [1, 2, 3];
+        assert_eq!(
+            split(&Unasked, &mut items, &mut [(); 4], 2, |_, _, run| run
+                .iter_mut()
+                .for_each(|i| *i *= 2)),
+            1
+        );
+        assert_eq!(
+            split(&Unasked, &mut items, &mut [()], 1, |_, _, run| run
+                .iter_mut()
+                .for_each(|i| *i += 1)),
+            1
+        );
+        assert_eq!(items, [3, 5, 7]);
+    }
 
     fn doubled(jobs: &dyn Jobs, len: usize, least: usize, workers: usize) -> (Vec<usize>, Vec<usize>, usize) {
         let mut items: Vec<usize> = (0..len).collect();

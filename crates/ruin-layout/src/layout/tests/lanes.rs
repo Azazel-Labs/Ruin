@@ -574,3 +574,74 @@ fn laned_texts_hold_their_own_and_share_again() {
         }
     }
 }
+
+/// A page whose few texts change never asks its jobs how many threads they have: asking starts rayon's pool,
+/// which a small page, an engine's menu say, should never pay for, in threads or memory, nor wait on to close.
+#[test]
+fn a_few_text_changes_never_start_the_pool() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct Counting(Arc<AtomicUsize>);
+    impl Jobs for Counting {
+        fn threads(&self) -> usize {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            8
+        }
+        fn run(&self, count: usize, task: &(dyn Fn(usize) + Sync)) {
+            for i in 0..count {
+                task(i);
+            }
+        }
+    }
+
+    let html = r#"<div class="grid"><span id="n">1.00</span><span id="m">2.00</span></div><p>a paragraph</p>"#;
+    let css = ".grid { display: grid; grid-template-columns: repeat(2, 1fr) } span { text-align: right }";
+    let vp = fixed(400.0, 300.0);
+    let (mut tree, atoms, styles) = styled(html, css, vp);
+    let texts_of: Vec<NodeId> = ["n", "m"]
+        .iter()
+        .map(|id| {
+            let a = atoms.get(id).unwrap();
+            let el = tree
+                .descendants(tree.root())
+                .find(|&n| tree.element(n).is_some_and(|e| e.id == Some(a)))
+                .unwrap();
+            tree.children(el).next().unwrap()
+        })
+        .collect();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let mut engine = TextEngine::new();
+    let mut live = Layouter::default();
+    live.set_jobs(Pool::new(Counting(asked.clone())));
+    let mut last = live.layout(&tree, &atoms, &styles, &mut engine, vp, None);
+    let (mut texts, mut moved) = (Vec::new(), Vec::new());
+    for round in 0..4 {
+        let changed = &texts_of[..1 + round % 2];
+        for (i, &t) in changed.iter().enumerate() {
+            let NodeKind::Text(s) = &mut tree.get_mut(t).unwrap().kind else {
+                panic!("text")
+            };
+            s.set(&format!("{round}.{i}5"));
+        }
+        texts.clear();
+        let new = live.update(
+            &tree,
+            &atoms,
+            &styles,
+            &mut engine,
+            vp,
+            changed,
+            &mut last,
+            &mut moved,
+            &mut texts,
+        );
+        if let Some(new) = new {
+            live.recycle(std::mem::replace(&mut last, new));
+        }
+        moved.clear();
+        let fresh = layout(&tree, &atoms, &styles, &mut TextEngine::new(), vp);
+        assert_same_layout(&last, &fresh, &format!("round {round}"));
+    }
+    assert_eq!(asked.load(Ordering::Relaxed), 0, "the pool was asked for its threads");
+}
