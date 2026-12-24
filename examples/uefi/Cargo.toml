@@ -1,0 +1,32 @@
+[package]
+name = "ruin-uefi"
+description = "A boot menu in HTML and CSS, drawn by Ruin before any operating system starts."
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, so Ruin's crates never depend on it.
+[workspace]
+
+[features]
+# Writes how long things took to the serial port, moves the focus by itself, and tries bigger screens.
+bench = []
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false }
+
+[target.'cfg(target_os = "uefi")'.dependencies]
+uefi = { version = "0.41", features = ["alloc", "global_allocator"] }
+tick_counter = "0.4.5"
+
+[target.'cfg(not(target_os = "uefi"))'.dependencies]
+png = "0.18"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "abort"

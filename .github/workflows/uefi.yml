@@ -1,0 +1,85 @@
+name: UEFI
+
+# An experiment: Ruin as a PC's boot menu, started by the firmware in an emulator.
+
+on:
+  push:
+    branches: [uefi]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  menu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        floats: [soft, sse2]
+    defaults:
+      run:
+        working-directory: examples/uefi
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/uefi
+          key: ${{ matrix.floats }}
+      - name: Install the emulator
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy qemu-system-x86 ovmf mtools busybox-static cpio systemd-ukify systemd-boot-efi efi-shell-x64 sbsigntool
+          sudo chmod 666 /dev/kvm || true
+          ls /usr/share/OVMF
+      - name: Build with Rust's own target
+        if: matrix.floats == 'soft'
+        run: |
+          rustup target add x86_64-unknown-uefi
+          for features in "" bench; do
+            cargo build --release --target x86_64-unknown-uefi --features "$features"
+            cp target/x86_64-unknown-uefi/release/ruin-uefi.efi "menu$features.efi"
+          done
+      - name: Build with SSE2
+        if: matrix.floats == 'sse2'
+        env:
+          RUSTC_BOOTSTRAP: 1
+        run: |
+          rustup component add rust-src
+          for features in "" bench; do
+            cargo build --release --target x86_64-uefi-sse2.json -Zjson-target-spec -Zbuild-std=std,panic_abort --features "$features"
+            cp target/x86_64-uefi-sse2/release/ruin-uefi.efi "menu$features.efi"
+          done
+      - run: ls -l ./*.efi
+      - name: Use the menu
+        run: |
+          ./emulator/disk.sh menu.efi disk.img
+          python3 emulator/run.py disk.img out/menu
+      - name: Time it
+        if: always()
+        run: |
+          ./emulator/disk.sh menubench.efi bench.img
+          python3 emulator/run.py bench.img out/bench
+      - name: Secure Boot refuses the menu unsigned, and starts it signed
+        if: always()
+        run: |
+          python3 emulator/run.py disk.img out/unsigned secure unsigned
+          sudo openssl rsa -in /usr/share/ovmf/PkKek-1-snakeoil.key -passin pass:snakeoil -out key.pem
+          sudo chmod 644 key.pem
+          SIGN_KEY=key.pem SIGN_CERT=/usr/share/ovmf/PkKek-1-snakeoil.pem ./emulator/disk.sh menu.efi signed.img
+          python3 emulator/run.py signed.img out/signed secure
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-${{ matrix.floats }}
+          path: |
+            examples/uefi/out
+            examples/uefi/*.efi
+            !examples/uefi/out/*/vars.fd
+            !examples/uefi/out/*/qmp
