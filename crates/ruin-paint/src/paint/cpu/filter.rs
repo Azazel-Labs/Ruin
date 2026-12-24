@@ -83,8 +83,12 @@ impl Raster {
     /// Draws what's under `rect` so far in this layer, run through `steps`, over itself in `rect` through the
     /// clips and fade ([`Cmd::Backdrop`]). The steps read as far around it as they reach, inside the limit and,
     /// outside every filter, the page: past the page's edges they read transparent pixels, as the GPU's copy of
-    /// its target has, whatever the page's canvas is or what's drawn there for filters to read.
+    /// its target has, whatever the page's canvas is or what's drawn there for filters to read. Faded to nothing
+    /// (a hover card kept drawn at opacity 0 for its fade), it composites nothing, so it reads and filters nothing.
     pub(crate) fn backdrop(&mut self, rect: &crate::paint::Rect, steps: &[FilterStep]) {
+        if self.alpha <= 0.0 {
+            return;
+        }
         let Some(out) = self.region([rect.x, rect.y, rect.right(), rect.bottom()]) else {
             return;
         };
