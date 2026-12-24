@@ -2,7 +2,8 @@
 //!
 //! A select shows its chosen option's label in an anonymous `ruin-shown` box, with a `ruin-arrow` after it;
 //! its options aren't rendered. Opened (`:open`) by a click, Space or Enter, it holds a `ruin-picker` box, fixed
-//! under it (or over it, when there's no room below), with a `ruin-option` for each option and a `ruin-group`
+//! under it (or over it, when there's no room below; or with the chosen option where the select shows it, in the native
+//! style's Windows and Mac looks), with a `ruin-option` for each option and a `ruin-group`
 //! for each group's label: made when it opens, dropped when it closes. The chosen option and its `ruin-option`
 //! match `:checked`; the `ruin-option` the keys are on has class `active`.
 //!
@@ -23,8 +24,9 @@ pub(crate) use list::ListDrag;
 
 use crate::dom::{ElementState, NodeId, NodeKind, Span};
 
-use crate::document::Document;
 use crate::document::focus::{Key, KeyOutcome, User};
+use crate::document::{Document, Platform};
+use crate::layout::Rect;
 
 /// The anonymous boxes a select holds.
 const PARTS: &[&str] = &["ruin-shown", "ruin-arrow", "ruin-picker", "ruin-list"];
@@ -49,6 +51,9 @@ struct Select {
     picker: Option<NodeId>,
     mirrors: Vec<(NodeId, NodeId)>,
     active: Option<NodeId>,
+    /// How far into its picker, from the left and the top, the chosen option's words start and its middle is, from
+    /// when the picker was first placed: a picker that opens over the select keeps that option there.
+    over: Option<(f32, f32)>,
     /// Where a list box's Shift click or Shift arrow picks from.
     anchor: [Option<NodeId>; crate::dom::USERS as usize],
 }
@@ -135,6 +140,7 @@ impl Document {
             picker: None,
             mirrors: Vec::new(),
             active: None,
+            over: None,
             anchor: [None; crate::dom::USERS as usize],
         });
         let i = self.selects.list.len() - 1;
@@ -426,6 +432,7 @@ impl Document {
         s.picker = Some(picker);
         s.mirrors = mirrors;
         s.active = active;
+        s.over = None;
         self.set_state(node, ElementState::OPEN, true);
         // Placed by the update once it's laid out; until then, out of sight.
         self.set_translate(picker, Some((-1e5, -1e5)));
@@ -565,13 +572,15 @@ impl Document {
     }
 
     /// Places each open select's picker under it, or over it when there's no room below and there is above, kept
-    /// in the viewport. Returns whether one moved, for the update to paint again.
+    /// in the viewport. In the native style's Windows and Mac looks the chosen option opens where the select shows
+    /// it, as those systems have it. Returns whether one moved, for the update to paint again.
     pub(crate) fn place_pickers(&mut self) -> bool {
         let Some(view) = self.current().map(|f| (f.viewport.width, f.viewport.height)) else {
             return false;
         };
         // The part of the page the window shows.
         let (sx, sy) = self.page_scroll;
+        let in_place = self.has_native_style() && matches!(self.platform(), Some(Platform::Windows | Platform::MacOs));
         let mut moved = false;
         for i in 0..self.selects.list.len() {
             let s = &self.selects.list[i];
@@ -583,9 +592,20 @@ impl Document {
             };
             let (tx, ty) = self.translate(picker).unwrap_or((0.0, 0.0));
             let origin = (drawn.x - tx, drawn.y - ty);
-            let x = at.x.min(sx + view.0 - drawn.w).max(sx);
+            if in_place && self.selects.list[i].over.is_none() {
+                self.selects.list[i].over = self.chosen_in_picker(i, drawn);
+            }
+            let over = self.selects.list[i].over.filter(|_| in_place);
+            let words = over.and_then(|_| self.words_left(self.selects.list[i].shown));
+            let x = match (over, words) {
+                (Some((left, _)), Some(words)) => words - left,
+                _ => at.x,
+            };
+            let x = x.min(sx + view.0 - drawn.w).max(sx);
             let below = at.bottom();
-            let y = if below + drawn.h > sy + view.1 && at.y - drawn.h >= sy {
+            let y = if let Some((_, middle)) = over {
+                (at.y + at.h / 2.0 - middle).min(sy + view.1 - drawn.h).max(sy)
+            } else if below + drawn.h > sy + view.1 && at.y - drawn.h >= sy {
                 at.y - drawn.h
             } else {
                 below.min(sy + view.1 - drawn.h).max(sy)
@@ -593,6 +613,25 @@ impl Document {
             moved |= self.set_translate(picker, Some(((x - origin.0).round(), (y - origin.1).round())));
         }
         moved
+    }
+
+    /// Where select `i`'s chosen option is in its picker, drawn at `picker`: [`Select::over`]. `None` with none
+    /// chosen, or one out of the picker's view.
+    fn chosen_in_picker(&self, i: usize, picker: Rect) -> Option<(f32, f32)> {
+        let s = &self.selects.list[i];
+        let chosen = s.chosen()?;
+        let &(_, option) = s.mirrors.iter().find(|(o, _)| *o == chosen)?;
+        let r = self.drawn_rect(option)?;
+        let middle = r.y + r.h / 2.0 - picker.y;
+        (0.0..=picker.h)
+            .contains(&middle)
+            .then_some((self.words_left(option)? - picker.x, middle))
+    }
+
+    /// Where what's in box `node` starts, from the page's left, as drawn.
+    fn words_left(&self, node: NodeId) -> Option<f32> {
+        let b = self.current()?.layout.box_of(node)?;
+        Some(self.drawn_rect(node)?.x + b.content_box().x - b.rect.x)
     }
 
     /// A select's value: its chosen option's `value`, or else its text.

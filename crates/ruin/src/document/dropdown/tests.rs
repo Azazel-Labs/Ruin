@@ -304,3 +304,49 @@ fn an_open_list_is_drawn_outside_its_scroll_containers() {
     let after = doc.drawn_rect(last).unwrap().y;
     assert!((before - after - 10.0).abs() < 0.5, "{before} {after}");
 }
+
+/// Windows and Macs open a menu with the chosen option where the select shows it. Others open it under the select.
+#[test]
+fn a_native_menu_opens_with_the_chosen_option_over_the_select() {
+    let page = r#"<html><head><link rel="stylesheet" href="ruin:native"></head><body>
+        <div style="height: 80px"></div><select id="s"><option>One</option><option>Two</option>
+        <option selected>Three</option><option>Four</option></select></body></html>"#;
+    // A phone's menu is as tall as this view.
+    let desktops = Platform::ALL
+        .into_iter()
+        .filter(|p| !matches!(p, Platform::Ios | Platform::Android));
+    for platform in desktops {
+        let mut doc = Document::from_html("select.html", page);
+        doc.set_platform(Some(platform));
+        doc.load_links_with(|href| Err(href.to_owned()));
+        step(&mut doc, |_| ());
+        let s = id(&doc, "s");
+        step(&mut doc, |d| click(d, center(d, s)));
+        let options = mirrors(&doc, s);
+        let (select, chosen) = (doc.drawn_rect(s).unwrap(), doc.drawn_rect(options[2]).unwrap());
+        let name = platform.name();
+        if !matches!(platform, Platform::Windows | Platform::MacOs) {
+            assert!(chosen.y >= select.bottom(), "{name}: {select:?} {chosen:?}");
+            continue;
+        }
+        let middle = |r: Rect| r.y + r.h / 2.0;
+        assert!(
+            (middle(select) - middle(chosen)).abs() <= 1.0,
+            "{name}: {select:?} {chosen:?}"
+        );
+        let shown = doc.selects.list[0].shown;
+        let (words, option) = (doc.words_left(shown).unwrap(), doc.words_left(options[2]).unwrap());
+        assert!((words - option).abs() <= 1.0, "{name}: {words} {option}");
+        // It stays there as the keys go to another option, and that one is chosen.
+        step(&mut doc, |d| d.key_down(U, Key::Up, false));
+        assert_eq!(doc.drawn_rect(options[2]), Some(chosen), "{name}");
+        step(&mut doc, |d| click(d, center(d, options[0])));
+        assert_eq!(doc.select_value(s), Some("One"), "{name}");
+        // The first option's menu goes down from it, and the page's top edge keeps the last one's on the page.
+        step(&mut doc, |d| d.set_translate(s, Some((0.0, -80.0))));
+        step(&mut doc, |d| d.set_select_value(s, "Four"));
+        step(&mut doc, |d| click(d, center(d, s)));
+        let first = doc.drawn_rect(mirrors(&doc, s)[0]).unwrap();
+        assert!(first.y >= 0.0, "{name}: {first:?}");
+    }
+}

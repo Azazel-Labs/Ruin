@@ -2442,6 +2442,8 @@ classes a page names its parts with) followed by the system's own sheet, all in 
   in front: hearing of a change needs an `unsafe` call. On Linux a thread asks the desktop's settings portal over D-Bus
   (`zbus`) and listens to it: `color-scheme`, `accent-color`, `contrast` and `reduced-motion`, and GNOME's text size
   and animation setting.
+- A drop-down's menu opens where its system has it: with the chosen option where the select shows it on Windows and
+  the Mac (`Document::place_pickers`), and under the select elsewhere.
 - The safe areas are read through `env()`, which the host sets.
 - The widgets of `ruin::im` and `ruin::widgets` keep their flavors.
 
