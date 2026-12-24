@@ -235,6 +235,89 @@ public sealed unsafe class HudTests
         Assert.AreEqual(Element("name"), Focused);
     }
 
+    // A phone's keyboard, as Unity shows it: it has all of the field's text, and sends no keys.
+    sealed class PhoneKeyboard : ISystemKeyboard
+    {
+        public string Text { get; set; }
+        public TouchScreenKeyboard.Status Status { get; set; } = TouchScreenKeyboard.Status.Visible;
+        public bool Closed;
+        public void Close() => Closed = true;
+    }
+
+    [UnityTest]
+    public IEnumerator AFieldOpensThePhonesKeyboard()
+    {
+        ClearName();
+        input.Click("play");
+        yield return input.Done();
+        var opened = new System.Collections.Generic.List<PhoneKeyboard>();
+        var system = overlay.OpenKeyboard;
+        overlay.OpenKeyboard = (text, hints) =>
+        {
+            Assert.AreEqual(RuinNative.RUIN_INPUT_MODE_TEXT, hints.mode);
+            opened.Add(new PhoneKeyboard { Text = text });
+            return opened[opened.Count - 1];
+        };
+        try
+        {
+            input.Tap("name");
+            yield return input.Done();
+            Assert.AreEqual(1, opened.Count);
+            Assert.AreEqual("", opened[0].Text);
+            opened[0].Text = "Ada";
+            // Some phones send the keys too: they aren't typed twice.
+            input.Type("a");
+            yield return input.Done();
+            Assert.AreEqual("Ada", Name);
+            // Put away by the user, it stays so until they tap the field again.
+            opened[0].Status = TouchScreenKeyboard.Status.Canceled;
+            opened[0].Text = "";
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, opened.Count);
+            Assert.AreEqual("Ada", Name);
+            input.Tap("name");
+            yield return input.Done();
+            Assert.AreEqual(2, opened.Count);
+            Assert.AreEqual("Ada", opened[1].Text);
+            input.Tap("play");
+            yield return input.Done();
+            Assert.IsTrue(opened[1].Closed);
+        }
+        finally
+        {
+            overlay.OpenKeyboard = system;
+        }
+    }
+
+    unsafe uint KeyboardMode => RuinNative.ruin_document_keyboard_mode(overlay.Document.Raw, 1);
+
+    [UnityTest]
+    public IEnumerator AGamepadTypesOnRuinsKeyboard()
+    {
+        ClearName();
+        input.Click("play");
+        overlay.keyboard = OverlayKeyboard.Ruin;
+        try
+        {
+            yield return null;
+            input.PadPress(GamepadButton.DpadDown);
+            input.PadPress(GamepadButton.South);
+            yield return input.Done();
+            Assert.AreEqual(RuinNative.RUIN_KEYBOARD_ON_SCREEN, KeyboardMode);
+            input.PadPress(GamepadButton.South);
+            yield return input.Done();
+            Assert.AreEqual(1, Name.Length, "the first key typed");
+        }
+        finally
+        {
+            overlay.keyboard = OverlayKeyboard.Automatic;
+        }
+        yield return null;
+        yield return null;
+        Assert.AreEqual(RuinNative.RUIN_KEYBOARD_HOST, KeyboardMode);
+    }
+
     [UnityTest]
     public IEnumerator AnElementThatIsNotThereIsAnError()
     {

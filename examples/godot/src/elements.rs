@@ -271,7 +271,7 @@ impl RuinView {
 }
 
 /// An attribute's value.
-fn attribute<'d>(doc: &'d Document, node: NodeId, name: &str) -> Option<&'d str> {
+pub(crate) fn attribute<'d>(doc: &'d Document, node: NodeId, name: &str) -> Option<&'d str> {
     let name = doc.atoms().get(&name.to_ascii_lowercase())?;
     let element = doc.tree().get(node)?.element()?;
     element.attr(name).map(|a| a.value.as_str())

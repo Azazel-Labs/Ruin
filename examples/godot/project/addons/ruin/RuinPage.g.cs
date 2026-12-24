@@ -75,6 +75,24 @@ public partial class RuinPage
         }
     }
 
+    private bool _onScreenKeyboard = false;
+
+    /// <summary>
+    /// Type into the page's text fields on Ruin's on-screen keyboard, which opens on the page and a gamepad can type
+    /// on: for a console or a TV. Off, a field opens the system's keyboard where Godot has one, as on a phone or a
+    /// tablet.
+    /// </summary>
+    [Export]
+    public bool OnScreenKeyboard
+    {
+        get => _onScreenKeyboard;
+        set
+        {
+            _onScreenKeyboard = value;
+            _view?.Set(Native.OnScreenKeyboard, _onScreenKeyboard);
+        }
+    }
+
     /// <summary>
     /// A button or link was activated, by a click, a key or a gamepad. <paramref name="id"/> is the element's, empty when it has
     /// none.
@@ -278,6 +296,7 @@ public partial class RuinPage
         _gpu = _view!.Get(Native.Gpu).AsBool();
         _zoom = _view!.Get(Native.Zoom).AsSingle();
         _scene = _view!.Get(Native.Scene).As<SubViewport>();
+        _onScreenKeyboard = _view!.Get(Native.OnScreenKeyboard).AsBool();
     }
 
     /// <summary>The names the extension has for its API.</summary>
@@ -287,6 +306,7 @@ public partial class RuinPage
         public static readonly StringName Gpu = "gpu";
         public static readonly StringName Zoom = "zoom";
         public static readonly StringName Scene = "scene";
+        public static readonly StringName OnScreenKeyboard = "on_screen_keyboard";
         public static readonly StringName Reload = "reload";
         public static readonly StringName LoadHtml = "load_html";
         public static readonly StringName IsPageLoaded = "is_page_loaded";

@@ -226,7 +226,9 @@ Turn on the event log (`ruin_document_set_event_log`) to read what input did onc
 says which field is being edited, where its caret is and what keyboard it wants (for a system keyboard or an
 input method's candidate window; `ruin_document_input_hints` gives any player's, and docs/guide.md maps the
 modes to Steam, Xbox, iOS and Android keyboard types), `ruin_document_compose` shows an input method's
-composition, and `ruin_document_commit_text` takes a console's text prompt. For split-screen UI (elements with
+composition, and `ruin_document_commit_text` takes a console's text prompt or what a phone's keyboard typed.
+`ruin_document_set_keyboard_mode` gives a user Ruin's own on-screen keyboard instead (`RUIN_KEYBOARD_ON_SCREEN`), which a
+gamepad types on, as suits a console. For split-screen UI (elements with
 a `player` attribute), `ruin_document_set_player_input` chooses what other players' mouse, touch and keyboard may
 do there (`RUIN_PLAYER_INPUT_SHARED`, `_FOLLOW` or `_OWNER`), `ruin_document_acting_as` and
 `ruin_document_set_acting_as` read and set whom a user's input plays as, and `ruin_document_player_of` says whose

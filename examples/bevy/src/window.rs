@@ -1,11 +1,17 @@
 //! What pages ask of their window: the mouse cursor, and an input method for the field being typed in.
 
 use bevy::ecs::entity::EntityHashMap;
+use bevy::ecs::system::NonSendMarker;
+use bevy::input::touch::{TouchInput, TouchPhase};
 use bevy::prelude::*;
 use bevy::window::{CursorIcon, CursorOptions, SystemCursorIcon};
 use ruin::User;
+use ruin::document::InputMode;
 
 use crate::page::{Place, RuinPage};
+
+/// Whether the input method is what shows the system's keyboard, so passwords are typed on it too.
+const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 
 /// What pages changed of a window, to put back.
 #[derive(Default)]
@@ -20,7 +26,15 @@ pub(crate) struct Changed {
 #[derive(Default)]
 struct Wanted {
     cursor: Option<(Rank, String)>,
-    ime: Option<(Rank, Vec2)>,
+    ime: Option<Ime>,
+}
+
+struct Ime {
+    rank: Rank,
+    /// Below the caret, in the window.
+    at: Vec2,
+    /// A finger tapped the field.
+    tapped: bool,
 }
 
 type Rank = (isize, Entity, i32);
@@ -29,8 +43,12 @@ pub(crate) fn sync_windows(
     mut pages: Query<&mut RuinPage>,
     mut windows: Query<(Entity, &mut Window, Option<&mut CursorOptions>, Option<&CursorIcon>)>,
     mut changed: Local<EntityHashMap<Changed>>,
+    mut touches: MessageReader<TouchInput>,
     mut commands: Commands,
+    // Phones' windows are only reached from the main thread.
+    _main: NonSendMarker,
 ) {
+    let lifted: Vec<_> = touches.read().filter(|t| t.phase == TouchPhase::Ended).collect();
     let mut wanted: EntityHashMap<Wanted> = EntityHashMap::default();
     for mut page in &mut pages {
         let order = page.order;
@@ -48,11 +66,27 @@ pub(crate) fn sync_windows(
         if live.over && want.cursor.as_ref().is_none_or(|c| c.0 < rank) {
             want.cursor = Some((rank, live.doc.cursor(User::FIRST).to_owned()));
         }
-        if let Some(input) = live.doc.text_input(User::FIRST).filter(|i| !i.hints.secret)
-            && want.ime.as_ref().is_none_or(|i| i.0 < rank)
+        let typing = live.doc.text_input(User::FIRST).filter(|i| {
+            if PHONE {
+                // The page's own keys, say, are what types in a field with `inputmode="none"`.
+                i.hints.mode != InputMode::None
+            } else {
+                !i.hints.secret
+            }
+        });
+        if let Some(input) = typing
+            && want.ime.as_ref().is_none_or(|i| i.rank < rank)
         {
             let below = Vec2::new(input.caret.x, input.caret.y + input.caret.h);
-            want.ime = Some((rank, place.in_window(below)));
+            let field = input.rect;
+            want.ime = Some(Ime {
+                rank,
+                at: place.in_window(below),
+                tapped: lifted.iter().any(|t| {
+                    let at = place.on_page(t.position);
+                    t.window == window && field.contains(at.x, at.y)
+                }),
+            });
         }
     }
     changed.retain(|window, _| windows.contains(*window));
@@ -89,13 +123,15 @@ pub(crate) fn sync_windows(
         }
 
         match want.ime {
-            Some((_, at)) => {
+            Some(ime) => {
                 if !window.ime_enabled {
                     window.ime_enabled = true;
                     ours.ime = true;
+                } else if ime.tapped {
+                    show_keyboard(entity);
                 }
-                if window.ime_position != at {
-                    window.ime_position = at;
+                if window.ime_position != ime.at {
+                    window.ime_position = ime.at;
                 }
             }
             None if ours.ime => {
@@ -106,6 +142,19 @@ pub(crate) fn sync_windows(
         }
     }
 }
+
+/// Opens the system's keyboard again, which the user may have put away since: Bevy only passes changes on.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn show_keyboard(window: Entity) {
+    bevy::winit::WINIT_WINDOWS.with_borrow(|windows| {
+        if let Some(window) = windows.get_window(window) {
+            window.set_ime_allowed(true);
+        }
+    });
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn show_keyboard(_window: Entity) {}
 
 /// Bevy's cursor for a CSS `cursor` value.
 fn cursor(css: &str) -> SystemCursorIcon {

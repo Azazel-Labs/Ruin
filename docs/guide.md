@@ -1207,6 +1207,11 @@ page (`z-index: 2147483647`), so nothing shows through it. It's styled like any 
 `ruin-keyboard` and `ruin-key` (`.on`, `.locked`, `:focus`) replace the defaults, and can make it see-through. Where the
 page is narrower than its keys, as on a phone held upright, they shrink to share its width.
 
+**Which keyboard opens.** On a phone or a tablet, a field opens the system's own keyboard: in Ruin's window, in the web
+playground, and in the Bevy, Godot and Unity integrations. Ruin's own is for games played with a gamepad on a PlayStation,
+an Xbox or a handheld, and any app can choose it for a user with `KeyboardMode::OnScreen` (from C,
+`ruin_document_set_keyboard_mode`). Unity's component chooses it by itself on a console.
+
 **System keyboards.** Hosts pass the hints on to the platform's own keyboard. The bundled window gives winit's
 `ImePurpose` (`Password` for a secret field, `Terminal` without autocorrect, else `Normal`; only Wayland reads it
 today); the web playground sets them on its hidden text box. On other platforms:

@@ -72,6 +72,7 @@ Add a `RuinView` to a scene and set its properties:
 | `page` | The HTML file. `res://` and `user://` paths work, and the page's stylesheets, images and animations load from beside it. |
 | `gpu` | Draw on the `RenderingDevice` (the default). Off, or when the device can't be had (the Compatibility renderer), the page is drawn by Ruin's CPU renderer into an `ImageTexture`. |
 | `zoom` | CSS pixels to device pixels. The page is laid out at the node's size divided by it. |
+| `on_screen_keyboard` | Type on Ruin's on-screen keyboard, which opens on the page and a gamepad can type on: turn it on for a console or a TV. Off (the default), a text field opens the system's own keyboard on a phone or a tablet. |
 | `scene` | Optional: a SubViewport the page is drawn over. The node keeps it the node's size. On the GPU its picture is copied into the page's texture first (opaque), so `backdrop-filter` sees it. It's a frame behind, because the node draws before the viewport renders. |
 
 Its signals say what the user did, each with the element's `id`:

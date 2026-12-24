@@ -38,6 +38,10 @@ bevy = { version = "0.20.1", default-features = false, features = [
 # The version Bevy and Ruin both draw with: one device for the two.
 wgpu = { version = "30", default-features = false }
 
+# To open the system's keyboard again when a field is tapped: a phone's windows are always winit's.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["bevy_winit"] }
+
 [dev-dependencies]
 bevy = { version = "0.20.1", features = ["file_watcher"] }
 

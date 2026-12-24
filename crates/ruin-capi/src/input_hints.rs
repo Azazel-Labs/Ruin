@@ -1,9 +1,9 @@
 //! What keyboard a text field wants: its `inputmode` (else its `type`), `enterkeyhint`, `autocapitalize` and
 //! `autocorrect`, for a host to show the system keyboard that fits (Steam's gamepad text input, Xbox's text
 //! entry, a console's or a phone's): docs/guide.md maps each mode to them. Ruin's on-screen keyboard follows the
-//! same hints.
+//! same hints. And which keyboard a user types on: the host's, or Ruin's own.
 
-use ruin::{Capitalize, EnterKey, InputMode, TextInputHints};
+use ruin::{Capitalize, EnterKey, InputMode, KeyboardMode, TextInputHints};
 
 use crate::document::{RuinDocument, RuinNode};
 use crate::domain::user_of;
@@ -186,6 +186,52 @@ pub unsafe extern "C" fn ruin_document_set_input_hints(
             }
             d.doc.set_input_hints(n, hints);
             Ok(())
+        })
+    }
+}
+
+/// The user types on a keyboard the host has: a real one, or the system's on-screen keyboard, which the host opens
+/// while `ruin_document_text_input` says there's a field to type into. The default, and what phones and tablets have.
+pub const RUIN_KEYBOARD_HOST: u32 = 0;
+/// The user types on Ruin's own on-screen keyboard, which a click, a tap or Enter on a field opens on the page: for a
+/// console, where a gamepad types on it, each player on one of their own.
+pub const RUIN_KEYBOARD_ON_SCREEN: u32 = 1;
+
+const KEYBOARDS: [KeyboardMode; 2] = [KeyboardMode::Host, KeyboardMode::OnScreen];
+
+/// Chooses which keyboard `user` (1 to 8) types into text fields on: one of the `RUIN_KEYBOARD_*` modes. Leaving
+/// Ruin's closes it. Fails with RUIN_ERROR_RANGE for a user or a mode that isn't one.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_keyboard_mode(doc: *mut RuinDocument, user: u32, mode: u32) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with_status(doc, |d| {
+            let user = user_of(user)?;
+            let mode = (KEYBOARDS.get(mode as usize).copied())
+                .ok_or_else(|| Fail::range(format!("keyboard mode {mode} isn't one this library knows")))?;
+            d.doc.set_keyboard_mode(user, mode);
+            Ok(())
+        })
+    }
+}
+
+/// Which keyboard `user` (1 to 8) types into text fields on: a `RUIN_KEYBOARD_*` mode (the host's when `doc` is null
+/// or `user` isn't from 1 to 8).
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_keyboard_mode(doc: *mut RuinDocument, user: u32) -> u32 {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, RUIN_KEYBOARD_HOST, |d| {
+            let mode = d.doc.keyboard_mode(user_of(user)?);
+            Ok(KEYBOARDS.iter().position(|&m| m == mode).unwrap_or(0) as u32)
         })
     }
 }

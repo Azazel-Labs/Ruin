@@ -121,6 +121,10 @@ Each gamepad can be a player of its own: put `RuinPlayer(2)` on its entity.
 Pages set the window's cursor from CSS, use Bevy's clipboard, and turn the input method on for text fields. Bevy's
 clipboard only reaches the system's with Bevy's `system_clipboard` feature.
 
+On a phone or a tablet, a text field opens the system's own keyboard. For a game played with a gamepad, as on a console,
+`doc.set_keyboard_mode(User::FIRST, KeyboardMode::OnScreen)` has fields open Ruin's keyboard on the page instead, which
+the gamepad types on. In a phone's browser winit has no keyboard to open, so choose Ruin's there too.
+
 ## Drawing
 
 Pages are drawn in `Core2d` and `Core3d` after post-processing and before the camera's picture goes to the window, in

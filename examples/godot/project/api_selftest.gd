@@ -168,6 +168,21 @@ func play() -> void:
 	view.page = PAGE
 	check("the file again", view.has_element("go"), true)
 
+	# A console's keyboard, on the page under the field: a click on a key types, and the field keeps the focus.
+	view.on_screen_keyboard = true
+	await frames()
+	click(view.position + Vector2(150, 145))
+	await frames(3)
+	click(view.position + Vector2(300, 220))
+	await frames()
+	check("Ruin's keyboard types", view.get_element_value("name"), "Adau")
+	view.on_screen_keyboard = false
+	await frames()
+	var before: String = view.get_element_value("name")
+	click(view.position + Vector2(300, 220))
+	await frames()
+	check("and is gone", view.get_element_value("name"), before)
+
 	# Over nothing: the first one still leaves what was under the mouse, which is the page's.
 	for x in [500, 510]:
 		var move := InputEventMouseMotion.new()

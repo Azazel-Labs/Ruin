@@ -13,6 +13,7 @@ mod input;
 #[cfg(feature = "inspector")]
 mod inspector;
 mod jobs;
+mod keyboard;
 mod page;
 #[cfg(feature = "selftest")]
 mod selftest;

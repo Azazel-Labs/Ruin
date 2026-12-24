@@ -312,6 +312,27 @@ fn fonts_typing_and_the_cursor() {
         assert!(!ruin_document_input_hints(doc, 2, &mut hints), "user 2 edits nothing");
         assert!(!ruin_document_input_hints(doc, 9, &mut hints), "no user 9");
 
+        // On Ruin's own keyboard, there's nothing for the host's to type into.
+        assert_eq!(ruin_document_keyboard_mode(doc, 1), RUIN_KEYBOARD_HOST);
+        assert_eq!(
+            ruin_document_set_keyboard_mode(doc, 1, RUIN_KEYBOARD_ON_SCREEN),
+            RUIN_OK
+        );
+        assert_eq!(ruin_document_keyboard_mode(doc, 1), RUIN_KEYBOARD_ON_SCREEN);
+        assert_eq!(
+            ruin_document_keyboard_mode(doc, 2),
+            RUIN_KEYBOARD_HOST,
+            "each user's own"
+        );
+        assert!(!ruin_document_text_input(doc, &mut input));
+        assert_eq!(ruin_document_set_keyboard_mode(doc, 1, 2), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_document_set_keyboard_mode(doc, 9, RUIN_KEYBOARD_HOST),
+            RUIN_ERROR_RANGE
+        );
+        assert_eq!(ruin_document_set_keyboard_mode(doc, 1, RUIN_KEYBOARD_HOST), RUIN_OK);
+        assert!(ruin_document_text_input(doc, &mut input));
+
         // Hints set without markup are attributes, read back the same; numbers past the last fail.
         let pin = RuinInputHints {
             mode: RUIN_INPUT_MODE_NUMERIC,

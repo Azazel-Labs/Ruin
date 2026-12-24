@@ -126,6 +126,7 @@ namespace Ruin.Unity
         void OnDestroy()
         {
             StopInput();
+            CloseKeyboard();
             Document?.Dispose();
             Document = null;
             painter?.Dispose();
@@ -145,7 +146,8 @@ namespace Ruin.Unity
 
         void OnApplicationFocus(bool focused)
         {
-            if (!focused && !IgnoreFocus && Document != null)
+            // The system's keyboard takes the focus on some phones, and what's typed on it is for the page.
+            if (!focused && !IgnoreFocus && systemKeyboard == null && Document != null)
             {
                 Document.Blur();
                 ReleaseKeys();
@@ -164,7 +166,10 @@ namespace Ruin.Unity
             uint width = (uint)Mathf.Max(Screen.width, 1);
             uint height = (uint)Mathf.Max(Screen.height, 1);
             doc.SetTime(Time.realtimeSinceStartupAsDouble);
+            ChooseKeyboard(doc);
             ReadInput(doc, height);
+
+            SyncKeyboard(doc);
 
             // What the input did, before the update, which empties the log: what the game changes in answer is in this
             // frame.
@@ -307,6 +312,7 @@ namespace Ruin.Unity
             if (released)
             {
                 PointerTaken = doc.PointerUp(at.x, at.y, button).taken != 0;
+                tapped = true;
             }
         }
 
@@ -333,11 +339,17 @@ namespace Ruin.Unity
                 time = -1,
             };
             PointerTaken = RuinNative.ruin_document_pointer_event(doc.Raw, &e).taken != 0;
+            tapped |= phase == RuinNative.RUIN_PHASE_UP;
             GC.KeepAlive(doc);
         }
 
         bool SendKey(Document doc, string key, string code, bool down, bool repeat, uint mods)
         {
+            if (systemKeyboard != null)
+            {
+                // Its text comes whole (SyncKeyboard), and some systems send its keys too.
+                return false;
+            }
             var response = doc.Key(key, code, down, repeat, mods);
             KeyboardTaken = response.taken != 0;
             Clipboard(doc, response);
@@ -350,7 +362,7 @@ namespace Ruin.Unity
         {
             bool command = (mods & RuinNative.RUIN_MOD_META) != 0
                 || (mods & (RuinNative.RUIN_MOD_CTRL | RuinNative.RUIN_MOD_ALT)) == RuinNative.RUIN_MOD_CTRL;
-            if (c == '\0' || char.IsControl(c) || command)
+            if (c == '\0' || char.IsControl(c) || command || systemKeyboard != null)
             {
                 return false;
             }

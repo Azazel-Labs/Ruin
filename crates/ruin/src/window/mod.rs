@@ -49,9 +49,9 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, Gesture, Input as PageInput, KeyEvent,
-    KeyOutcome, KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId,
-    Platform, Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
+    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, Gesture, Input as PageInput, InputMode,
+    KeyEvent, KeyOutcome, KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers,
+    NodeId, Platform, Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -1131,7 +1131,9 @@ impl Page {
             .as_ref()
             .and_then(|i| i.keyboard_document(&self.inspector_input))
             .map_or((doc, scroll), |doc| (doc, 0.0));
-        let typing = doc.text_input(User::FIRST).map(|t| {
+        let typing = doc.text_input(User::FIRST);
+        // On a phone the input method is a keyboard on the screen, which the field asks not to have.
+        let typing = typing.filter(|t| !PHONE || t.hints.mode != InputMode::None).map(|t| {
             let s = self.scale;
             let c = t.caret;
             let area = (
@@ -1438,8 +1440,8 @@ impl ApplicationHandler<HostEvent> for App {
 /// What winit is told a field being typed into is for: a password, a field whose words aren't corrected (a
 /// code, an address, a number: winit's nearest is a terminal's), or ordinary text. winit takes no more of
 /// [`ruin::document::TextInputHints`] than this: the mode's keys, the Enter key's label and capitalizing are
-/// the system keyboard's own on a desktop, and `inputmode=none` leaves the input method on, as a physical
-/// keyboard still types and composes.
+/// the system keyboard's own on a desktop, and `inputmode=none` leaves the input method on there, as a
+/// physical keyboard still types and composes.
 fn ime_purpose(hints: crate::document::TextInputHints) -> ImePurpose {
     if hints.secret {
         ImePurpose::Password

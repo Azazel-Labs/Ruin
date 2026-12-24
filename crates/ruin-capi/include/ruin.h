@@ -2906,7 +2906,7 @@ bool ruin_document_restart_animations(RuinDocument *doc, RuinNode node);
 // What keyboard a text field wants: its `inputmode` (else its `type`), `enterkeyhint`, `autocapitalize` and
 // `autocorrect`, for a host to show the system keyboard that fits (Steam's gamepad text input, Xbox's text
 // entry, a console's or a phone's): docs/guide.md maps each mode to them. Ruin's on-screen keyboard follows the
-// same hints.
+// same hints. And which keyboard a user types on: the host's, or Ruin's own.
 
 // `inputmode=none`: the page shows keys of its own; open no keyboard.
 #define RUIN_INPUT_MODE_NONE 0u
@@ -3014,6 +3014,28 @@ bool ruin_document_input_hints_of(RuinDocument *doc, RuinNode node, RuinInputHin
 // Safety:
 // `doc` is null or a live document; `hints` is readable.
 RuinStatus ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const RuinInputHints *hints);
+
+// The user types on a keyboard the host has: a real one, or the system's on-screen keyboard, which the host opens
+// while `ruin_document_text_input` says there's a field to type into. The default, and what phones and tablets have.
+#define RUIN_KEYBOARD_HOST 0u
+
+// The user types on Ruin's own on-screen keyboard, which a click, a tap or Enter on a field opens on the page: for a
+// console, where a gamepad types on it, each player on one of their own.
+#define RUIN_KEYBOARD_ON_SCREEN 1u
+
+// Chooses which keyboard `user` (1 to 8) types into text fields on: one of the `RUIN_KEYBOARD_*` modes. Leaving
+// Ruin's closes it. Fails with RUIN_ERROR_RANGE for a user or a mode that isn't one.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_keyboard_mode(RuinDocument *doc, uint32_t user, uint32_t mode);
+
+// Which keyboard `user` (1 to 8) types into text fields on: a `RUIN_KEYBOARD_*` mode (the host's when `doc` is null
+// or `user` isn't from 1 to 8).
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_keyboard_mode(RuinDocument *doc, uint32_t user);
 
 // players -------------------------------------------------------------------------------------------------------------
 //

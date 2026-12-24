@@ -63,8 +63,11 @@ Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
   joystick alone: set `padHorizontalAxis` and `padVerticalAxis` to axes of your own there.
 - Losing the window's focus blurs the page, so what was pressed is let go unclicked.
 
-Not yet: IME composition (`ruin_document_compose`), the system keyboard on phones (`ruin_document_text_input` says
-when a field wants one), and the mouse cursor the page asks for (`ruin_document_cursor`).
+- A text field opens the system's own keyboard on a phone or a tablet, of the kind the field asks for, and its Done key
+  submits the field. On a console it opens Ruin's keyboard, on the page, which a gamepad types on. The component's
+  `keyboard` setting chooses one of them for every device.
+
+Not yet: IME composition (`ruin_document_compose`), and the mouse cursor the page asks for (`ruin_document_cursor`).
 
 ## Testing
 

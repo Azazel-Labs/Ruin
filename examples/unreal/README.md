@@ -51,6 +51,10 @@ To open the project in the editor, run `RuinUnreal.uproject`. To play it without
 "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe" %CD%\RuinUnreal.uproject -game -windowed -ResX=1280 -ResY=720
 ```
 
+It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, the view will need to open the system's
+keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
+`Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
+
 ## Custom effects
 
 Implement `ruin::fx::effect::Effect` in Rust and register it with `Document::register_effect` for each page

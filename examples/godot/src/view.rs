@@ -10,11 +10,13 @@ use godot::classes::node::InternalMode;
 use godot::classes::notify::ControlNotification;
 use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventMouseButton};
 use godot::classes::{RenderingServer, SubViewport};
+use godot::global::MouseButton;
 use godot::prelude::*;
-use ruin::{Input, Pointer};
+use ruin::{Input, KeyboardMode, Pointer, User};
 
 use crate::elements;
 use crate::input;
+use crate::keyboard::Keyboard;
 use crate::page::{Happened, Page};
 use crate::surface::Surface;
 
@@ -42,6 +44,13 @@ pub struct RuinView {
     /// backdrop, so `backdrop-filter` blurs it too. It's a frame behind: the view draws before the viewport does.
     #[export]
     scene: Option<Gd<SubViewport>>,
+    /// Type into the page's text fields on Ruin's on-screen keyboard, which opens on the page and a gamepad can type
+    /// on: for a console or a TV. Off, a field opens the system's keyboard where Godot has one, as on a phone or a
+    /// tablet.
+    #[var(set = set_on_screen_keyboard)]
+    #[export]
+    on_screen_keyboard: bool,
+    keyboard: Keyboard,
     /// Markup given to `load_html` in place of the file, and the folder its links are read from.
     markup: Option<(String, String)>,
     open: Option<Page>,
@@ -69,6 +78,8 @@ impl IControl for RuinView {
             gpu: true,
             zoom: 1.0,
             scene: None,
+            on_screen_keyboard: false,
+            keyboard: Keyboard::default(),
             markup: None,
             open: None,
             unopened: false,
@@ -138,6 +149,15 @@ impl RuinView {
         }
     }
 
+    #[func]
+    fn set_on_screen_keyboard(&mut self, on: bool) {
+        self.on_screen_keyboard = on;
+        let mode = self.keyboard_mode();
+        if let Some(page) = self.open.as_mut() {
+            page.doc.set_keyboard_mode(User::FIRST, mode);
+        }
+    }
+
     /// Opens the page again, as it is on disk now. Returns whether it could.
     #[func]
     pub fn reload(&mut self) -> bool {
@@ -199,6 +219,7 @@ impl RuinView {
             self.emit("page_loaded", &[]);
         }
         self.tell(happened);
+        self.sync_keyboard();
     }
 
     #[func(rename = _host_input)]
@@ -211,7 +232,9 @@ impl RuinView {
         }
         let taken = input::forward(page, &event, scale).iter().any(|r| r.taken);
         let happened = page.happened();
-        let pressed = event.try_cast::<InputEventMouseButton>().is_ok_and(|b| b.is_pressed());
+        let button = event.try_cast::<InputEventMouseButton>().ok();
+        let pressed = button.as_ref().is_some_and(|b| b.is_pressed());
+        self.keyboard.tapped |= button.is_some_and(|b| b.get_button_index() == MouseButton::LEFT && !b.is_pressed());
         if taken {
             self.with_host(|host| {
                 if pressed && host.get_focus_mode() != FocusMode::NONE && !host.has_focus() {
@@ -225,6 +248,7 @@ impl RuinView {
 
     #[func(rename = _host_blurred)]
     fn host_blurred(&mut self) {
+        self.keyboard.close();
         if let Some(page) = self.open.as_mut() {
             page.input(Input::Blur);
         }
@@ -243,6 +267,28 @@ impl RuinView {
     /// The control the page is on.
     fn host(&self) -> Gd<Control> {
         self.host.clone().unwrap_or_else(|| self.to_gd().upcast())
+    }
+
+    fn keyboard_mode(&self) -> KeyboardMode {
+        if self.on_screen_keyboard {
+            KeyboardMode::OnScreen
+        } else {
+            KeyboardMode::Host
+        }
+    }
+
+    /// Opens the system's keyboard, where there is one, for the field being typed in while the host has Godot's focus.
+    fn sync_keyboard(&mut self) {
+        let host = self.host();
+        if !host.has_focus() {
+            return;
+        }
+        let (scale, to_viewport) = (self.scale(), host.get_global_transform());
+        if let Some(page) = self.open.as_ref() {
+            self.keyboard.sync(&page.doc, |r| {
+                to_viewport * Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale)
+            });
+        }
     }
 
     /// Runs `f` on the host with this object let go of: what it does can call back in here (a signal whose handler
@@ -270,6 +316,7 @@ impl RuinView {
 
     /// Emits the signals for what happened on the page.
     pub(crate) fn tell(&mut self, happened: Vec<Happened>) {
+        self.keyboard.submitted |= happened.iter().any(|h| matches!(h, Happened::Submitted(_)));
         for h in happened {
             // A handler before may have opened another page, or removed the element.
             let Some(page) = self.open.as_ref() else { return };
@@ -297,7 +344,8 @@ impl RuinView {
                 None => Page::open(&self.page.to_string(), self.gpu),
             };
             match opened {
-                Ok(page) => {
+                Ok(mut page) => {
+                    page.doc.set_keyboard_mode(User::FIRST, self.keyboard_mode());
                     self.open = Some(page);
                     self.announce = true;
                 }
