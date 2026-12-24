@@ -249,6 +249,14 @@ impl Document {
         t.sampled += 1;
     }
 
+    /// Whether `user` has one touch down that's a tap if it lifts now.
+    pub(super) fn tapping(&self, user: User) -> bool {
+        let tracks = self.input.pointers.tracks.iter();
+        let mut touches = tracks.filter(|t| t.user == user && t.down && t.pointer.kind == PointerKind::Touch);
+        let one = touches.next().is_some_and(|t| t.drag == Drag::None && !t.stopped_fling);
+        one && touches.next().is_none()
+    }
+
     /// Another touch of `user`'s that's down, than track `i`.
     fn other_touch(&self, user: User, i: usize) -> Option<usize> {
         let tracks = &self.input.pointers.tracks;

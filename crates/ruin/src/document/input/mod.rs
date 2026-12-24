@@ -843,7 +843,26 @@ impl Document {
         if self.keyboard_mode(user) != KeyboardMode::Host {
             return None;
         }
-        let field = self.editing(user)?;
+        self.text_input_of(user, self.editing(user)?)
+    }
+
+    /// The field `user` would be typing into on the host's keyboard if they lifted their finger now, as
+    /// [`Document::text_input`] says it: the one under a touch that's down and is a tap so far. `None` when there's no
+    /// such touch, or it's on anything else. For a host that must open its keyboard as the finger lifts, before it
+    /// hears what the tap did: an iPhone's browser shows its keyboard only for a field focused in the tap's own event,
+    /// which a page that runs Ruin in a worker can't wait for.
+    pub fn text_input_under_tap(&self, user: User) -> Option<TextInput> {
+        if self.keyboard_mode(user) != KeyboardMode::Host || !self.tapping(user) {
+            return None;
+        }
+        // Where the touch pressed: beside its own place, if it was adjusted.
+        let (x, y) = self.users[user.index()].pointer?;
+        let field = self.focusable_at(user, x, y).filter(|&n| self.is_text_field(n))?;
+        self.text_input_of(user, field)
+    }
+
+    /// [`Document::text_input`] for `field`.
+    fn text_input_of(&self, user: User, field: NodeId) -> Option<TextInput> {
         let rect = self.drawn_rect(field)?;
         Some(TextInput {
             field,

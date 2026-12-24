@@ -669,11 +669,8 @@ impl Document {
         Some(n)
     }
 
-    /// Focuses what a press of `user`'s pointer at a point of the live frame focuses: the nearest element that
-    /// can take the focus, from the element there up; or takes the user's focus away when there's none. The
-    /// focus isn't shown (no `:focus-visible`). In a text field, it puts the user's caret by the point, and opens
-    /// their on-screen keyboard if they type on it. Returns the focused element.
-    pub fn focus_at(&mut self, user: User, x: f32, y: f32) -> Option<NodeId> {
+    /// What [`Document::focus_at`] would focus.
+    pub(crate) fn focusable_at(&self, user: User, x: f32, y: f32) -> Option<NodeId> {
         let mut at = self.hit_test(x, y);
         while let Some(n) = at {
             if self.is_focusable(n) && self.may_focus(user, n) {
@@ -681,6 +678,15 @@ impl Document {
             }
             at = self.tree.node(n).parent();
         }
+        at
+    }
+
+    /// Focuses what a press of `user`'s pointer at a point of the live frame focuses: the nearest element that
+    /// can take the focus, from the element there up; or takes the user's focus away when there's none. The
+    /// focus isn't shown (no `:focus-visible`). In a text field, it puts the user's caret by the point, and opens
+    /// their on-screen keyboard if they type on it. Returns the focused element.
+    pub fn focus_at(&mut self, user: User, x: f32, y: f32) -> Option<NodeId> {
+        let at = self.focusable_at(user, x, y);
         self.focus(user, at, FocusFrom::Pointer);
         if let Some(n) = at.filter(|&n| self.focused(user) == Some(n) && self.is_text_field(n)) {
             self.pointer_in_field(user, n, x, y);

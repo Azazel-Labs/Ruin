@@ -371,8 +371,17 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
 /// [`ruin::TextInputHints`]) and its value, for a browser's text box to go over it and a phone to show the
 /// right keyboard.
 pub(crate) fn typing_json(doc: &Document, user: User) -> String {
-    let user = doc.acting_as(user);
-    doc.text_input(user).map_or_else(
+    text_input_json(doc, doc.text_input(doc.acting_as(user)))
+}
+
+/// The field a tap `user` has down would have them typing into, as [`typing_json`] says it: the browser's text box is
+/// focused as the finger lifts, in that event, as an iPhone shows its keyboard for no other.
+pub(crate) fn tap_json(doc: &Document, user: User) -> String {
+    text_input_json(doc, doc.text_input_under_tap(doc.acting_as(user)))
+}
+
+fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
+    input.map_or_else(
         || "null".to_string(),
         |t| {
             let (b, c, h) = (t.rect, t.caret, t.hints);

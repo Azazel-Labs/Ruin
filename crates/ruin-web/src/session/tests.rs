@@ -479,6 +479,46 @@ fn a_fling_stops_when_the_pane_can_scroll_no_further() {
     assert!(!page(&mut s).doc.is_animating());
 }
 
+/// A finger down on a field is told which one, before it lifts: the page focuses its text box as it does, or an iPhone
+/// shows no keyboard. One that scrolls instead, or is on anything else, isn't.
+#[test]
+fn a_finger_on_a_field_is_told_of_it_before_it_lifts() {
+    let mut s = session();
+    page(&mut s).update(320.0, 200.0, 0.0);
+    let doc = &page(&mut s).doc;
+    let name = doc.element_rect(doc.element_by_id("name").unwrap()).unwrap();
+    let (x, y) = (name.x + 10.0, name.y + name.h / 2.0);
+    let touch = |s: &mut Session, phase: PointerPhase, (x, y): (f32, f32), seconds: f64| {
+        let event = PointerEvent {
+            phase,
+            kind: ruin::PointerKind::Touch,
+            id: 1,
+            x,
+            y,
+            button: ruin::Button::Primary,
+            pressure: 0.5,
+            tilt: (0.0, 0.0),
+            twist: 0.0,
+            size: (1.0, 1.0),
+            seconds,
+        };
+        s.message(&Message::Pointer { user: 1, event }, seconds).unwrap()
+    };
+    let down = touch(&mut s, PointerPhase::Down, (x, y), 1.0);
+    assert!(down.contains("\"typing\":null"), "{down}");
+    assert!(down.contains("\"tap\":{\"x\":"), "{down}");
+    let up = touch(&mut s, PointerPhase::Up, (x, y), 1.1);
+    assert!(up.contains("\"typing\":{\"x\":"), "{up}");
+    assert!(up.contains("\"tap\":null"), "{up}");
+    // A swipe that starts on the field types nothing.
+    assert!(touch(&mut s, PointerPhase::Down, (x, y), 3.0).contains("\"tap\":{"));
+    let moved = touch(&mut s, PointerPhase::Move, (x, y - 60.0), 3.1);
+    assert!(moved.contains("\"tap\":null"), "{moved}");
+    touch(&mut s, PointerPhase::Up, (x, y - 60.0), 3.3);
+    let beside = touch(&mut s, PointerPhase::Down, (310.0, 190.0), 6.0);
+    assert!(beside.contains("\"tap\":null"), "{beside}");
+}
+
 /// A tap whose touch the browser numbers below zero, as an iPhone's does, in the messages the page sends.
 #[test]
 fn a_touch_numbered_below_zero_taps() {

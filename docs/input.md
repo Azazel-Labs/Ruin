@@ -300,6 +300,9 @@ autocorrection, and whether it's multiline or secret), from `inputmode`, `type`,
 - **A system keyboard or prompt** (a console's, a phone's). Open it with the field's hints and value when
   `text_input` becomes `Some`, and give back what the user typed with `doc.commit_text(user, value, submit)`.
   The box tells a phone's keyboard what to keep clear of.
+  An iPhone's browser opens its keyboard only for a field focused in the tap's own event. A page that runs Ruin in a
+  worker hears what a tap did too late for that, so ask `text_input_under_tap(user)` while the finger is still down,
+  and focus your text box as it lifts.
 - **Ruin's own on-screen keyboard.** `doc.set_keyboard_mode(user, KeyboardMode::OnScreen)`: a click or Enter on
   a field opens a keyboard of `ruin-key` elements for that user alone, driven by their d-pad, while other
   players keep playing, laid out for the field's mode (a digit pad, a phone pad, `@` for an email address). A

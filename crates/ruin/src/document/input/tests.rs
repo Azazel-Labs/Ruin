@@ -208,6 +208,53 @@ fn fields_take_text_from_the_host() {
     assert_eq!(doc.text_input(u), None);
 }
 
+/// A finger down on a field says which before it lifts, for a host that opens its keyboard in that very event; a mouse, a
+/// second finger, a swipe, a button and Ruin's own keyboard say nothing.
+#[test]
+fn a_tap_says_what_it_would_type_into_before_it_lifts() {
+    let mut doc = page();
+    let u = User::FIRST;
+    let mail = id(&doc, "mail");
+    let touch = |id: u64, x: f32, y: f32| Input::PointerDown {
+        pointer: Pointer::touch(id, x, y),
+        button: Button::Primary,
+    };
+    assert_eq!(doc.text_input_under_tap(u), None);
+    doc.input(u, touch(1, 20.0, 40.0));
+    let tap = doc.text_input_under_tap(u).unwrap();
+    assert_eq!((tap.field, tap.hints.mode), (mail, crate::document::InputMode::Email));
+    assert_eq!(doc.text_input(u), None);
+    // Another finger makes it a gesture.
+    doc.input(u, touch(2, 150.0, 40.0));
+    assert_eq!(doc.text_input_under_tap(u), None);
+    doc.input(u, Input::Blur);
+    doc.input(u, touch(1, 20.0, 40.0));
+    doc.input(
+        u,
+        Input::PointerUp {
+            pointer: Pointer::touch(1, 20.0, 40.0),
+            button: Button::Primary,
+        },
+    );
+    assert_eq!(doc.text_input(u).unwrap().field, mail);
+    assert_eq!(doc.text_input_under_tap(u), None);
+    // A finger that moves far scrolls.
+    doc.input(u, touch(1, 20.0, 40.0));
+    assert!(doc.text_input_under_tap(u).is_some());
+    doc.input(u, Input::PointerMove(Pointer::touch(1, 20.0, 140.0)));
+    assert_eq!(doc.text_input_under_tap(u), None);
+    doc.input(u, Input::Blur);
+    doc.input(u, touch(1, 20.0, 10.0));
+    assert_eq!(doc.text_input_under_tap(u), None, "a button");
+    doc.input(u, Input::Blur);
+    doc.input(u, down(20.0, 40.0));
+    assert_eq!(doc.text_input_under_tap(u), None, "a mouse focused it as it pressed");
+    doc.input(u, up(20.0, 40.0));
+    doc.set_keyboard_mode(u, KeyboardMode::OnScreen);
+    doc.input(u, touch(1, 20.0, 40.0));
+    assert_eq!(doc.text_input_under_tap(u), None, "Ruin's keyboard");
+}
+
 /// The wheel scrolls the scroll container under the pointer while it can move, and what it can't take is the
 /// host's.
 #[test]

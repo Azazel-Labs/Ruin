@@ -404,8 +404,9 @@ fn pointer_input(e: &PointerEvent) -> Input<'static> {
     }
 }
 
-/// What an input did, as [`crate::response_json`] says it, with the user it was for (`user`), and what the browser
-/// does for it: the text to put on the clipboard after a copy or a cut (`copied`), and what a drop left
+/// What an input did, as [`crate::response_json`] says it, with the user it was for (`user`), the field a finger that's
+/// down would type into if it lifted now (`tap`, as `typing` says the one being typed into), and what the browser does
+/// for it: the text to put on the clipboard after a copy or a cut (`copied`), and what a drop left
 /// (`dropped`, as [`drag_json`] writes it).
 pub fn reply_json(page: &Page, user: User, r: &ruin::Response) -> String {
     reply_json_typing(page, user, r, &crate::typing_json(&page.doc, user))
@@ -417,9 +418,10 @@ fn reply_json_typing(page: &Page, user: User, r: &ruin::Response, typing: &str) 
     let mut json = crate::response_json_typing(doc, user, r, typing);
     json.pop();
     json.push_str(&format!(
-        ",\"user\":{},\"player\":{}",
+        ",\"user\":{},\"player\":{},\"tap\":{}",
         user.number(),
-        doc.acting_as(user).number()
+        doc.acting_as(user).number(),
+        crate::tap_json(doc, user)
     ));
     if matches!(r.outcome, ruin::KeyOutcome::Copied(_) | ruin::KeyOutcome::Cut(_)) {
         json.push_str(&format!(",\"copied\":{}", crate::samples::json_string(doc.copied())));
