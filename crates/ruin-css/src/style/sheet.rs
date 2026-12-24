@@ -1115,7 +1115,10 @@ pub fn decl_error(
             value_span,
             format!("`{value}` isn't a valid value for `{name}`"),
         )
-        .with_help(format!("`{name}` takes {syntax}")),
+        .with_help(match keyword(value, syntax) {
+            Some(k) => format!("did you mean `{k}`? `{name}` takes {syntax}"),
+            None => format!("`{name}` takes {syntax}"),
+        }),
         DeclError::UnsupportedValue { reason } => Diagnostic::warning(
             "unsupported-value",
             source,
@@ -1124,6 +1127,20 @@ pub fn decl_error(
         )
         .with_help(reason),
     }
+}
+
+/// The keyword of `syntax` that `value`, one word, is likely a typo of.
+fn keyword<'a>(value: &str, syntax: &'a str) -> Option<&'a str> {
+    let value = value.trim().to_ascii_lowercase();
+    let letters = |s: &str| s.starts_with(|c: char| c.is_ascii_alphabetic()) && !s.contains('(');
+    if value.len() < 3 || !letters(&value) || !crate::style::token::is_ident(&value) {
+        return None;
+    }
+    // What's in angle brackets names a kind of value, and a word before a parenthesis a function.
+    let words = syntax
+        .split(|c: char| c.is_whitespace() || "[]|&?#*+,".contains(c))
+        .filter(|w| letters(w) && w.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
+    crate::dom::diag::suggest(&value, words).filter(|k| *k != value)
 }
 
 #[cfg(test)]
@@ -1193,6 +1210,28 @@ mod tests {
         let (_, d) = sheet("a { font-strech: 80% }");
         assert_eq!(codes(&d), ["unknown-property"]);
         assert!(props::NOT_YET.is_sorted());
+    }
+
+    /// A misspelled keyword is an error naming the one it's close to, and real `display` values Ruin leaves out
+    /// say what to use.
+    #[test]
+    fn misspelled_keywords_get_a_suggestion() {
+        for (css, fix) in [
+            ("a { display: flexx }", "did you mean `flex`?"),
+            ("a { position: absolut }", "did you mean `absolute`?"),
+        ] {
+            let (_, d) = sheet(css);
+            assert_eq!(codes(&d), ["invalid-value"], "{css}");
+            assert!(d[0].help.as_deref().unwrap().starts_with(fix), "{css}: {d:?}");
+        }
+        let (_, d) = sheet("a { width: banana } b { width: 3 } c { display: block none }");
+        assert!(
+            !d.iter().any(|d| d.help.as_deref().unwrap().contains("did you mean")),
+            "{d:?}"
+        );
+        let (_, d) = sheet("a { display: table-cell } b { display: contents } c { display: -moz-box }");
+        assert_eq!(codes(&d), ["unsupported-value"; 3]);
+        assert_eq!(d[0].help.as_deref(), Some("tables aren't supported; use display: grid"));
     }
 
     #[test]

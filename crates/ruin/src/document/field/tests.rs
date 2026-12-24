@@ -100,6 +100,15 @@ fn fields_show_values_and_placeholders() {
     let d = doc.diagnostics();
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].code, "planned-input-type");
+
+    // A type HTML doesn't have isn't planned: it's a mistake, likely a typo.
+    let doc = Document::from_html(
+        "check.html",
+        r#"<input type="chekbox"><input type="zzz"><input type="">"#,
+    );
+    let d = doc.diagnostics();
+    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), ["unknown-input-type"; 3]);
+    assert_eq!(d[0].help.as_deref(), Some("did you mean `checkbox`?"));
 }
 
 /// Users type into one field at once, each with their own caret: an insert or delete by one keeps the others'

@@ -361,7 +361,24 @@ fn text_at(layout: &LayoutResult, inner: NodeId, x: f32) -> usize {
     t.content.text.len()
 }
 
-/// The warning for an `input` whose `type` isn't a text one, in `source`, or `None` for a text field.
+/// HTML's other input types, which are text fields here until they're built.
+const PLANNED_TYPES: &[&str] = &[
+    "button",
+    "color",
+    "date",
+    "datetime-local",
+    "file",
+    "hidden",
+    "image",
+    "month",
+    "reset",
+    "submit",
+    "time",
+    "week",
+];
+
+/// The warning for an `input` whose `type` isn't one Ruin has, in `source`: one of HTML's others, or no type at
+/// all, which is a text field in a browser too.
 pub(crate) fn planned_type(tree: &Tree, node: NodeId, type_name: Atom, source: SourceId) -> Option<Diagnostic> {
     let a = tree.element(node)?.attr(type_name)?;
     let t = a.value.trim();
@@ -371,6 +388,28 @@ pub(crate) fn planned_type(tree: &Tree, node: NodeId, type_name: Atom, source: S
         .any(|n| t.eq_ignore_ascii_case(n))
     {
         return None;
+    }
+    if !PLANNED_TYPES.iter().any(|n| t.eq_ignore_ascii_case(n)) {
+        let types = || TEXT_TYPES.iter().chain(CONTROL_TYPES).chain(PLANNED_TYPES).copied();
+        let d = Diagnostic::warning(
+            "unknown-input-type",
+            source,
+            a.value_span,
+            format!(
+                "`type=\"{}\"` isn't an input type; the input is a text field",
+                a.value.as_str()
+            ),
+        );
+        return Some(
+            d.with_help(match crate::dom::diag::suggest(&t.to_ascii_lowercase(), types()) {
+                Some(s) => format!("did you mean `{s}`?"),
+                None => format!(
+                    "Ruin's inputs are text fields ({}) and controls ({})",
+                    TEXT_TYPES.join(", "),
+                    CONTROL_TYPES.join(", ")
+                ),
+            }),
+        );
     }
     let d = Diagnostic::warning(
         "planned-input-type",
