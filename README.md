@@ -248,6 +248,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   Playdate yet ([example](examples/playdate/README.md)).
 - **Game Boy Advance:** the same way, in 100 KB, at 60 frames a second. An emulator plays it every night, and it hasn't run
   on the console itself yet ([example](examples/gba/README.md)).
+- **ESP32-C3:** a touchscreen on a chip with 400 KB of memory and no operating system, made the same way in about 114 KB.
+  It runs in the Wokwi simulator every night, and hasn't run on a real board yet ([example](examples/esp32/README.md)).
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
   compiles. [An Android app](docs/guide.md#an-android-app) can be drawn by Ruin whole.

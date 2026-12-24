@@ -4,8 +4,8 @@ name: Nightly
 # crate's tests (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and
 # every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on each
 # push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the tests that
-# need no GPU, iOS, Android and RISC-V Linux a build of the C library, and the Game Boy Advance example a run in an
-# emulator. It runs only when main has moved since the
+# need no GPU, iOS, Android and RISC-V Linux a build of the C library, the Game Boy Advance example a run in an
+# emulator, and the ESP32 example a run in a simulator of its board. All this runs only when main has moved since the
 # last nightly that passed. A release tagged at the commit it passes on goes to crates.io (the crates job). Run it by
 # hand (Actions → Nightly → Run workflow) on each night's release branch before it's pushed, or to check a branch.
 
@@ -423,6 +423,63 @@ jobs:
         with:
           name: gba
           path: examples/gba/out
+          if-no-files-found: ignore
+
+  # The thermostat example for the ESP32-C3: its page compiled by Ruin and its screens checked, the program for the chip,
+  # and that program run in Wokwi's simulator with a finger on its screen. Wokwi needs a token (the repository secret
+  # WOKWI_CLI_TOKEN) that a fork doesn't have: without it the rest still runs, and the log says what was left out. A free
+  # account has 50 simulated minutes a month, and a run takes two seconds. The crates job doesn't wait for this one, as Wokwi may be down.
+  esp32:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/esp32
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add llvm-tools && rustup target add riscv32imc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/esp32
+      - run: cargo fmt --all --check
+      - run: cargo clippy --lib --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the ESP32-C3
+        working-directory: examples/esp32/board
+        run: |
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+          size="$(find "$(rustc --print sysroot)" -name llvm-size)"
+          "$size" -A ../target/riscv32imc-unknown-none-elf/release/board | awk '
+            $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
+            END { print "The program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Touch it in Wokwi's simulator
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+        run: |
+          if [ -z "$WOKWI_CLI_TOKEN" ]; then
+            echo "::notice::The ESP32-C3 program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
+            exit 0
+          fi
+          export WOKWI_CLI="$RUNNER_TEMP/wokwi-cli"
+          curl -fsSL --retry 3 -o "$WOKWI_CLI" \
+            https://github.com/wokwi/wokwi-cli/releases/download/v0.29.1/wokwi-cli-linuxstatic-x64
+          echo "3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258  $WOKWI_CLI" | sha256sum -c
+          chmod +x "$WOKWI_CLI"
+          python3 wokwi.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: esp32-screens
+          path: |
+            examples/esp32/target/tmp/*.ppm
+            examples/esp32/target/wokwi/*.png
           if-no-files-found: ignore
 
   # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release that goes there can't
