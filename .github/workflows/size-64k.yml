@@ -1,0 +1,82 @@
+name: Size experiment
+
+# Only on this branch: how big Ruin is, and what's left with the page compiled ahead of time (size/README.md).
+
+on:
+  push:
+    branches: [size-64k]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: size-64k
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  tiny:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install the tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq qemu-user-static upx-ucl
+          rustup toolchain install stable nightly --profile minimal
+          rustup component add rust-src llvm-tools --toolchain nightly
+          rustup target add --toolchain stable aarch64-unknown-linux-gnu thumbv7neon-unknown-linux-gnueabihf \
+            thumbv7em-none-eabihf thumbv6m-none-eabi riscv32imc-unknown-none-elf
+          dirname "$(find ~/.rustup/toolchains/nightly* -name llvm-nm)" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: size/bake
+      - run: bash size/tiny.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tiny
+          path: |
+            size/out
+            size/tiny/src/page.rs
+          if-no-files-found: ignore
+
+  probes:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: ubuntu-latest
+            target: thumbv7neon-unknown-linux-gnueabihf
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install the tools
+        run: |
+          rustup toolchain install stable nightly --profile minimal
+          rustup component add rust-src llvm-tools --toolchain nightly
+          rustup target add --toolchain stable ${{ matrix.target }}
+          dirname "$(find ~/.rustup/toolchains/nightly* -name 'llvm-nm*' | head -1)" >> "$GITHUB_PATH"
+          if [ ${{ matrix.target }} = thumbv7neon-unknown-linux-gnueabihf ]; then
+            sudo apt-get update -q && sudo apt-get install -yq gcc-arm-linux-gnueabihf
+            echo CARGO_TARGET_THUMBV7NEON_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc >> "$GITHUB_ENV"
+          fi
+      - run: bash size/probes.sh ${{ matrix.target }} | tee -a "$GITHUB_STEP_SUMMARY"

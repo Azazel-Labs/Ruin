@@ -1,0 +1,17 @@
+<style>
+  body { margin: 0; width: 320px; height: 240px; box-sizing: border-box; padding: 16px; display: flex;
+    flex-direction: column; gap: 12px; background: #0f1420; color: #e8ecf4; font: 14px/20px Inter;
+    font-kerning: none; font-feature-settings: "calt" 0, "liga" 0 }
+  .top { display: flex; justify-content: space-between; align-items: center }
+  .room { font-weight: 600; font-size: 16px }
+  .chip { background: #1d2a44; border: 1px solid #35507f; border-radius: 10px; padding: 0 8px; font-size: 12px;
+    line-height: 18px; color: #9fc0ff }
+  .card { flex-grow: 1; display: flex; align-items: center; justify-content: space-between; background: #18202f;
+    border-radius: 14px; padding: 0 16px }
+  .temp { font-size: 56px; font-weight: 600; line-height: 64px }
+  .btn { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px;
+    border-radius: 24px; background: #2a3650; font-size: 24px }
+  .on { background: #3d7bff }
+  .note { color: #93a0b8 }
+</style>
+<body><div class="top"><div class="room">Living room</div><div class="chip">Heating</div></div><div class="card"><div class="btn" id="minus">-</div><div class="temp" id="temp">21.5°</div><div class="btn" id="plus" data-alt="btn on">+</div></div><div class="note">Holding until 18:00, then back to the evening schedule at 19.0°.</div></body>

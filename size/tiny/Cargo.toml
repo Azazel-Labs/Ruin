@@ -1,0 +1,20 @@
+[package]
+name = "tiny"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+shim = { path = "../shim" }
+smallvec = { version = "1.13", default-features = false }
+
+[profile.release]
+opt-level = "z"
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+
+[workspace]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+mem = { path = "../mem" }
