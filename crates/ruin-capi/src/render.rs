@@ -1,23 +1,27 @@
 //! The render core: a document's draw data, for a backend to upload and draw (see [`records`](crate::records) for
 //! the contract).
 //!
-//! Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
-//! it ([`ruin_core_update`], [`ruin_core_apply_frame`](crate::frames::ruin_core_apply_frame), [`ruin_core_clear_writes`], [`ruin_core_set_view`], [`ruin_core_set_time`],
+//! Arrays a core returns (writes, atlas writes, targets, a pass' items, runs) stay valid until the next call that
+//! changes it ([`ruin_core_update`], [`ruin_core_apply_frame`](crate::frames::ruin_core_apply_frame), [`ruin_core_clear_writes`], [`ruin_core_set_view`], [`ruin_core_set_time`],
 //! [`ruin_core_forget_glyphs`] and the budgets' setters) or the next call of the same function, and the bytes
 //! they point to as long. The ordinary, trimmed and batched pass-item getters share scratch storage;
 //! calling any invalidates the array returned by any pass-item getter.
 
 mod frames;
 
-use ruin::render::{PassItem, RenderCore, TextureSource};
+use std::ops::Range;
+
+use ruin::render::{PassItem, RenderCore, Shading, TextureSource};
 use ruin::{Damage, ListChange, ScaledList};
 
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::ffi::{Fail, Handle, RUIN_ERROR_STATE, RuinStatus, free, guard, handle, put, with, with_status};
 use crate::records::{
     RUIN_GLOBALS_STRIDE, RUIN_ITEM_BACKDROP, RUIN_ITEM_EFFECT, RUIN_ITEM_HOST, RUIN_ITEM_IMAGE, RUIN_ITEM_INSTANCES,
-    RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RuinBuffer, RuinImageSource, RuinPassItem,
-    RuinTextureSource, RuinTrim, buffer_number, buffer_of,
+    RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RUIN_SHADING_CLIPPED,
+    RUIN_SHADING_CLIPPED_FILTER, RUIN_SHADING_FILTER, RUIN_SHADING_PAGE, RUIN_SHADING_PATH, RUIN_SHADING_PLAIN,
+    RUIN_SHADING_SHAPED, RuinBuffer, RuinImageSource, RuinPassItem, RuinRun, RuinTextureSource, RuinTrim,
+    buffer_number, buffer_of,
 };
 
 /// The render core: the draw data of a document's frames, kept up to date by [`ruin_core_update`]. It owns no GPU
@@ -42,6 +46,9 @@ pub struct RuinCore {
     targets: Vec<RuinSize>,
     items: Vec<RuinPassItem>,
     trims: Vec<RuinTrim>,
+    /// The last runs asked for, as the core cuts them and as C reads them.
+    cut: Vec<(Range<u32>, Shading)>,
+    runs: Vec<RuinRun>,
     image_sources: Vec<RuinImageSource>,
     texture_sources: Vec<RuinTextureSource>,
     poisoned: bool,
@@ -244,6 +251,8 @@ pub extern "C" fn ruin_core_new(max_texture: u32) -> *mut RuinCore {
             targets: Vec::new(),
             items: Vec::new(),
             trims: Vec::new(),
+            cut: Vec::new(),
+            runs: Vec::new(),
             image_sources: Vec::new(),
             texture_sources: Vec::new(),
             poisoned: false,
@@ -670,6 +679,57 @@ pub unsafe extern "C" fn ruin_core_pass_trims(core: *mut RuinCore, pass: u32, co
             }));
             put(count, trims.len());
             Ok(trims.as_ptr())
+        })
+    }
+}
+
+/// Instances `first` to `end` (one past the last) cut into runs, in order, each with the fragment function that draws
+/// it ([`RUIN_SHADING_PLAIN`] and the rest), and their count at `count`. For a backend with a pipeline for each
+/// rather than one of `ruin_fragment`: ask for each pass item's instances, a composite's one too, and draw the
+/// runs as the item says. Plain instances come as a run of their own only when there's enough of them to be worth
+/// changing pipelines. The array stays valid until the core changes or this is called again.
+///
+/// Fails with [`RUIN_ERROR_RANGE`](crate::ffi::RUIN_ERROR_RANGE) when `end` is past
+/// [`ruin_core_instance_count`] or before `first`.
+///
+/// # Safety
+///
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_core_runs(
+    core: *mut RuinCore,
+    first: u32,
+    end: u32,
+    count: *mut usize,
+) -> *const RuinRun {
+    // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
+    unsafe {
+        put(count, 0);
+        with(core, std::ptr::null(), |c| {
+            let RuinCore { core, cut, runs, .. } = c;
+            let instances = core.instance_count();
+            if first > end || end > instances {
+                return Err(Fail::range(format!(
+                    "{first} to {end} aren't instances: there are {instances}"
+                )));
+            }
+            core.runs(first..end, cut);
+            runs.clear();
+            runs.extend(cut.iter().map(|(run, shading)| RuinRun {
+                first: run.start,
+                end: run.end,
+                shading: match shading {
+                    Shading::Plain => RUIN_SHADING_PLAIN,
+                    Shading::Shaped => RUIN_SHADING_SHAPED,
+                    Shading::Page => RUIN_SHADING_PAGE,
+                    Shading::Path => RUIN_SHADING_PATH,
+                    Shading::Filter => RUIN_SHADING_FILTER,
+                    Shading::Clipped => RUIN_SHADING_CLIPPED,
+                    Shading::ClippedFilter => RUIN_SHADING_CLIPPED_FILTER,
+                },
+            }));
+            put(count, runs.len());
+            Ok(runs.as_ptr())
         })
     }
 }

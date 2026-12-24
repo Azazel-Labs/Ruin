@@ -1961,7 +1961,9 @@ for (;;) {
    `ruin_shader_wgsl`. Translate the shader with naga or Tint if your API doesn't take WGSL. With
    `ruin_core_pass_items_trimmed` instead, an instance mostly under opaque panels drawn after it comes as
    `RUIN_ITEM_TRIMMED` items, drawn scissored to the rectangles of it that show (`ruin_core_pass_trims`): a
-   page's background between its panels is drawn there only.
+   page's background between its panels is drawn there only. One pipeline is the least code; one for each of the
+   shader's smaller fragment functions draws and compiles faster, with `ruin_core_runs` saying which instances each
+   draws.
 
 The header spells out every record, binding and step, and asserts each record's size on both sides.
 [`examples/c/main.c`](../examples/c/main.c) is a complete backend in plain C. It draws on the CPU, with each step

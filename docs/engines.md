@@ -67,6 +67,15 @@ through a function it declares and leaves undefined:
 
 The math is entered through `ruin_vertex(vertex, instance)` and `ruin_fragment(varyings)`. The bindings define
 the accessors in the engine's binding model, and add two entry points that build an `Instance` and call the math.
+
+`ruin_fragment` draws every instance, and is big: Microsoft's FXC was still compiling it after ten minutes. The math has
+smaller fragment functions beside it, `ruin_plain_fragment` (fills, text and gradients, most of a page),
+`ruin_page_fragment`, `ruin_path_fragment` and `ruin_filter_fragment`, and `ruin_clipped_fragment` and
+`ruin_clipped_filter_fragment` for what's in a `clip-path` that curves, which compile and run faster. To use them, make
+a pipeline of each with the same vertex function and bindings, and draw a pass item's instances as the runs
+`ruin_core_runs(core, first, end, &count)` cuts them into, each with the function its `shading` names. The Unity package's
+[`RuinPainter.cs`](../examples/unity/Packages/com.azazel-labs.ruin/Runtime/RuinPainter.cs) draws this way.
+
 For optional mixed-image batching, resolve `ruin_core_image_sources` into a backend-owned table indexed by
 global instance index, use `ruin_core_pass_items_batched`, and write the selected image slot to the reserved
 flat `Varyings.tail.z` after the vertex math. External IMAGE instances select their host texture; other IMAGE

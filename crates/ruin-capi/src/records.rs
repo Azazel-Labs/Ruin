@@ -73,6 +73,12 @@
 //!   layer accessor also annotates non-uniform indexing. Neither selector changes
 //!   pass order, target offsets or when a late backdrop pass is rendered.
 //!
+//! `ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A
+//! backend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,
+//! `ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and
+//! `ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the
+//! runs `ruin_core_runs` cuts them into, each with the pipeline its [`RuinRun`] names. The frame is the same.
+//!
 //! Every texel is read whole, at an integer position inside its texture: no sampler, no filtering.
 //!
 //! The wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a
@@ -724,6 +730,37 @@ pub struct RuinTrim {
 }
 
 const _: () = assert!(size_of::<RuinTrim>() == 20);
+
+/// The paint fragment function a run of instances can be drawn with ([`RuinRun`]): `ruin_plain_fragment`, the
+/// smallest. Four vertices from 0 do.
+pub const RUIN_SHADING_PLAIN: u32 = 0;
+/// `ruin_plain_fragment` too, for shapes with a clear part to go around: draw [`RUIN_RING_VERTICES`] vertices from
+/// [`RUIN_RING_FIRST_VERTEX`].
+pub const RUIN_SHADING_SHAPED: u32 = 1;
+/// `ruin_page_fragment`: most of what isn't plain.
+pub const RUIN_SHADING_PAGE: u32 = 2;
+/// `ruin_path_fragment`: paths.
+pub const RUIN_SHADING_PATH: u32 = 3;
+/// `ruin_filter_fragment`: a filter's passes.
+pub const RUIN_SHADING_FILTER: u32 = 4;
+/// `ruin_clipped_fragment`: what `ruin_page_fragment` draws, in a `clip-path` that curves.
+pub const RUIN_SHADING_CLIPPED: u32 = 5;
+/// `ruin_clipped_filter_fragment`: a filter's passes, in a `clip-path` that curves.
+pub const RUIN_SHADING_CLIPPED_FILTER: u32 = 6;
+
+/// A run of instances and the fragment function to draw it with (`ruin_core_runs`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RuinRun {
+    /// The first instance.
+    pub first: u32,
+    /// One past the last.
+    pub end: u32,
+    /// [`RUIN_SHADING_PLAIN`] and the rest.
+    pub shading: u32,
+}
+
+const _: () = assert!(size_of::<RuinRun>() == 12);
 
 /// One external image's opaque texture key, indexed by its global paint instance.
 /// Other image instances sample the image atlas. The host resolves these keys to

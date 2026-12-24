@@ -72,6 +72,34 @@ for shader in paint fx; do
     done
 done
 
+# And the Unity package's: each pass of its ShaderLab file but the last, which is Unity's own math, with the files it
+# includes, the paint pass with each of its keywords.
+unity=../../../examples/unity/Packages/com.azazel-labs.ruin/Runtime
+for shader in Paint:RUIN_PLAIN Paint:RUIN_PAGE Paint:RUIN_PATH Paint:RUIN_FILTER Paint:RUIN_CLIPPED \
+    Paint:RUIN_CLIPPED_FILTER Effect:RUIN_FX Texels:RUIN_FX Copy:RUIN_FX; do
+    pass=${shader%:*}
+    keyword=${shader#*:}
+    case "$pass" in
+        Effect) math=ruin_fx.hlsl ;;
+        Texels | Copy) math= ;;
+        *) math="ruin_paint.hlsl $unity/RuinPaint.hlsl" ;;
+    esac
+    # $math is a list.
+    # shellcheck disable=SC2086
+    {
+        cat "$unity/RuinDraw.hlsl" $math
+        sed -n "/Name \"$pass\"/,/ENDHLSL/p" "$unity/Resources/Ruin/RuinPage.shader" | sed '1,/HLSLPROGRAM/d'
+    } | sed '/ENDHLSL/d; /#pragma/d; /#include "Packages/d' >"$work/unity.hlsl"
+    for stage in "Vertex vs_6_0" "Fragment ps_6_0"; do
+        # The keywords are the fragment stage's.
+        case "$shader $stage" in Paint:RUIN_PLAIN\ V*) ;; Paint:*\ V*) continue ;; esac
+        set -- $stage
+        for version in 2021 2018; do
+            run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" -D "$keyword" "$work/unity.hlsl" -Fo "$work/unity.dxil"
+        done
+    done
+done
+
 # The example's native canvas shader has its own coverage contract, with no Ruin math dependency.
 sed '/^#include "\/Engine\/Public\/Platform.ush"$/d' \
     ../../../examples/unreal/Plugins/RuinUnreal/Shaders/Private/RuinDemoCanvas.usf >"$work/canvas.hlsl"

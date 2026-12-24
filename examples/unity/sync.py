@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Builds ruin_capi and copies it, with Ruin's C# bindings, into the Unity sample's package.
+"""Builds ruin_capi and copies it, with Ruin's C# bindings and shaders, into the Unity sample's package.
 
 Run it from anywhere, before opening the project and after changing Ruin: `python examples/unity/sync.py`
-(`--debug` for a debug build). It copies the library into Runtime/Plugins and Ruin.g.cs and Ruin.cs into
-Runtime/Bindings; both are made from Ruin's sources, so git ignores them. Close Unity first: the editor keeps a
-native library it has loaded open until it quits.
+(`--debug` for a debug build). It copies the library into Runtime/Plugins, Ruin.g.cs and Ruin.cs into
+Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from Ruin's sources, so git ignores them.
+Close Unity first: the editor keeps a native library it has loaded open until it quits.
 """
 
 import os
@@ -27,9 +27,12 @@ built = target / ("debug" if debug else "release") / library
 
 plugins = runtime / "Plugins"
 bindings = runtime / "Bindings"
-for folder in (plugins, bindings):
+shaders = runtime / "Shaders"
+for folder in (plugins, bindings, shaders):
     folder.mkdir(parents=True, exist_ok=True)
 shutil.copy2(built, plugins / library)
 for name in ("Ruin.g.cs", "Ruin.cs"):
     shutil.copy2(root / "crates" / "ruin-capi" / "bindings" / "csharp" / name, bindings / name)
-print(f"copied {built.name} and the C# bindings into {runtime}")
+for name in ("ruin_paint.hlsl", "ruin_fx.hlsl"):
+    shutil.copy2(root / "crates" / "ruin-capi" / "shaders" / name, shaders / name)
+print(f"copied {built.name}, the C# bindings and the shaders into {runtime}")
