@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use crate::dom::{Diagnostic, SourceId, Span};
 
-use super::{at_rule_header_end, matching_brace, skip_statement};
+use super::{at_rule_header_end, matching_brace, skip_statement, unclosed_rule};
 use crate::style::token::{Tok, Token, lowercase};
 
 /// How deep rules may nest: each level's selector holds its parent's, and `:is()` nests no deeper.
@@ -162,6 +162,9 @@ impl<'a> Flattener<'_, 'a> {
                         i = end;
                         continue;
                     }
+                    if close == limit {
+                        self.unclosed(open);
+                    }
                     let selector = trim(&toks[i..open]).to_vec();
                     self.style_rule(Frame {
                         selector,
@@ -196,6 +199,9 @@ impl<'a> Flattener<'_, 'a> {
                 }
                 Item::Rule { prelude, open, close } => (prelude, open, close),
             };
+            if close == frame.end {
+                self.unclosed(open);
+            }
             frame.at = close + 1;
             let frame = frames.last().unwrap();
             self.declarations(frame, group.take());
@@ -263,6 +269,13 @@ impl<'a> Flattener<'_, 'a> {
             };
             frames.push(child);
         }
+    }
+
+    /// Reports the `{` at `open`, which has no `}`. The flat rules written for its block each have one, so the sheet
+    /// can't tell once they're read.
+    fn unclosed(&mut self, open: usize) {
+        let span = self.toks[open].span.offset(self.base);
+        self.diags.push(unclosed_rule(self.source, span));
     }
 
     /// Writes `frame`'s declarations in `group` as a rule of its selector, inside its wrapping at-rules.

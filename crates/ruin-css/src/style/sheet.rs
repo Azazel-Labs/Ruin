@@ -440,10 +440,7 @@ fn parse_any_sheet(
                     end: toks.get(close).map_or(text.len() as u32, |t| t.span.end),
                 };
                 if close >= limit {
-                    diags.push(
-                        Diagnostic::error("unclosed-block", source, at(toks[open].span), "`{` is never closed")
-                            .with_help("add `}` where the rule ends"),
-                    );
+                    diags.push(unclosed_rule(source, at(toks[open].span)));
                 }
                 let body = &toks[open + 1..close.min(limit)];
                 let mut selector_warnings = Vec::new();
@@ -801,6 +798,11 @@ pub fn parse_inline_into(
     let units = crate::style::values::has_container_units(&toks);
     scratch.toks = spare_tokens(toks);
     units
+}
+
+/// The error for a style rule whose `{`, at `span`, has no `}`.
+fn unclosed_rule(source: SourceId, span: Span) -> Diagnostic {
+    Diagnostic::error("unclosed-block", source, span, "`{` is never closed").with_help("add `}` where the rule ends")
 }
 
 fn matching_brace(toks: &[Token<'_>], open: usize) -> usize {

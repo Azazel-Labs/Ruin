@@ -109,6 +109,62 @@ fn what_cant_nest_is_reported() {
     assert_eq!(codes(".a { &::before { color: red } }"), Vec::<&str>::new());
 }
 
+/// Where each `{` that `css` reports as never closed is.
+fn unclosed(css: &str) -> Vec<usize> {
+    let (_, _, d) = sheets(css, "");
+    let open = d.iter().filter(|d| d.code == "unclosed-block");
+    open.map(|d| d.span.start as usize).collect()
+}
+
+/// A rule left open takes in the rules after it, as if they were nested in it: its `{` is reported, once.
+#[test]
+fn an_unclosed_rule_before_others_is_reported_at_its_brace() {
+    let css = ".a { color: red;\n.c { color: blue }\n.d { color: green }";
+    assert_eq!(unclosed(css), [3]);
+    assert_eq!(unclosed(".b { color: red } .a { color: red\n.c { color: blue }"), [21]);
+    assert_eq!(unclosed(".a { &:hover { color: red }"), [3]);
+    // Each rule left open, and the at-rule around one.
+    assert_eq!(unclosed(".a { .b { color: red"), [3, 8]);
+    assert_eq!(unclosed("@media (min-width: 1px) { .a { .b { color: red } }"), [24]);
+}
+
+/// Nesting that's closed is never reported as open, whatever braces its strings, comments and values hold.
+#[test]
+fn closed_nesting_is_not_reported_as_open() {
+    for css in [
+        ".a { color: red; .c { color: blue } } .d { }",
+        "@media (min-width: 1px) { .a { .b { color: red } } }",
+        "@media (min-width: 1px) { .a { .b { color: red } } } .c { &:hover { color: red } }",
+        ".a { @media (min-width: 1px) { color: red; .b { color: blue } } }",
+        ".a { @supports (display: grid) { @media (min-width: 1px) { .b { color: blue } } } }",
+        "@layer x { @media (min-width: 1px) { .a { @container (min-width: 1px) { color: red } } } }",
+        ".a { &::before { content: '{' } /* { */ .b { color: red } }",
+        ".a { --x: { b }; .b { --y: { { } }; color: red } }",
+    ] {
+        assert_eq!(unclosed(css), Vec::<usize>::new(), "{css}");
+    }
+}
+
+/// While a rule is typed above others, as in the playground, each `{` typed is reported until its `}` is, and
+/// nothing is once the rule is whole.
+#[test]
+fn a_rule_being_typed_is_reported_only_while_its_open() {
+    let typed = ".a { color: red; &:hover { color: blue } @media (min-width: 1px) { color: green } }";
+    for n in 0..=typed.len() {
+        let so_far = &typed[..n];
+        let css = format!("{so_far}\n.b {{ color: blue }}\n.c {{ &:hover {{ color: green }} }}");
+        let mut open = Vec::new();
+        for (k, c) in so_far.char_indices() {
+            match c {
+                '{' => open.push(k),
+                '}' => drop(open.pop()),
+                _ => {}
+            }
+        }
+        assert_eq!(unclosed(&css), open, "{so_far}");
+    }
+}
+
 #[test]
 fn a_sheet_without_nesting_is_not_rewritten() {
     for css in [
