@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.214.1
+
+- Touch works in the web playground on an iPhone. Safari often numbers touches below zero, and the playground
+  refused every one that was.
+- Tapping a text field in the web playground focuses its text box within the tap, which an iPhone needs to open its
+  keyboard. `Document::text_input_under_tap` says which field that is, for hosts that run Ruin off the page's thread.
+- Ruin's C API builds for 32-bit targets.
+- A window on Android or iOS keeps a clipboard of its own unless it's given one (`Options::clipboard`), as the
+  system clipboard Ruin uses elsewhere has none for phones; `system-clipboard` does nothing there.
+- CI tests Ruin on macOS, Windows on ARM and musl Linux, and compiles it for iOS, Android, RISC-V and FreeBSD.
+
 ## 0.214.0
 
 **Ruin compiles in parts.** `ruin-css` (markup and CSS), `ruin-layout` (layout, text and effects) and `ruin-paint`
