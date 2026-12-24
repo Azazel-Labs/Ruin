@@ -35,17 +35,19 @@ fn animated_text_shadows_match_the_cpu_without_rebuilding_glyphs() {
         doc.set_class(p, "on", false);
         doc.update(vp);
         let mut clock_frames = 0;
+        // Not at 0.75 or 1.25: the turned text's shadow is half a pixel off there at 1.5x, a tie the GPU and the CPU
+        // may round apart, as Intel Macs do.
         for (time, change) in [
             (0.0, Some(true)),
             (0.25, None),
             (0.5, None),
             (0.6, None),
-            (0.75, None),
+            (0.77, None),
             (0.8, Some(false)),
             (0.9, None),
             (1.1, None),
             (1.2, None),
-            (1.25, None),
+            (1.27, None),
             (1.75, None),
             (2.25, None),
         ] {
