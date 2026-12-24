@@ -90,6 +90,14 @@
   ruin-picker { padding: 4px; border: none; border-radius: 16px; background: var(--native-nav); color: var(--native-text); box-shadow: 0 2px 6px rgb(0 0 0 / 0.3) }
   ruin-option { min-height: 48px; padding: 12px; border-radius: 12px }
 
+  /* What a finger selected has Android's drops as they are, and its rounded toolbar. */
+  ruin-edit-menu {
+    padding: 4px 8px; border-radius: 28px; background: var(--native-nav); color: var(--native-text); box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+    font-family: "Google Sans Flex", "Google Sans", Roboto, system-ui, sans-serif; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500;
+  }
+  ruin-edit-item { padding: 14px 12px; border-radius: 24px }
+  ruin-edit-item:active { background: color-mix(in srgb, var(--native-text) 10%, transparent) }
+
   .native-tabs {
     left: 0; right: 0; bottom: 0; min-height: calc(env(safe-area-inset-bottom) + 64px); background: var(--native-nav);
     padding: 6px calc(env(safe-area-inset-right) + 8px) env(safe-area-inset-bottom) calc(env(safe-area-inset-left) + 8px);

@@ -92,6 +92,19 @@
   ruin-picker { padding: 8px; border: none; border-radius: 26px; background: var(--native-surface); color: var(--native-text); box-shadow: 0 8px 28px var(--native-lift) }
   ruin-option { min-height: 44px; padding: 11px 12px; border-radius: 18px }
 
+  /* What a finger selected: a bar with a dot at each end, and a glass menu. */
+  ruin-handle { width: 32px; height: calc(var(--ruin-line) + 32px); margin-top: -16px }
+  ruin-handle[data-end="start"], ruin-handle[data-end="end"] { margin-left: -16px }
+  ruin-handle::before, ruin-handle[data-end="start"]::before { left: 11px; top: 6px; width: 10px; height: 10px; border-radius: 5px }
+  ruin-handle[data-end="end"]::before { top: calc(var(--ruin-line) + 16px) }
+  ruin-handle::after { content: ""; position: absolute; left: 15px; top: 16px; width: 2px; height: var(--ruin-line); background: currentColor }
+  ruin-edit-menu {
+    padding: 0 6px; border-radius: 22px; background: var(--native-surface); color: var(--native-text); box-shadow: 0 8px 28px var(--native-lift);
+    font-family: -apple-system, system-ui, sans-serif; font-size: 0.9375rem; line-height: 1.25rem; letter-spacing: -0.015em;
+  }
+  ruin-edit-item { padding: 12px 14px; border-radius: 16px }
+  ruin-edit-item:active { background: var(--native-pressed) }
+
   .native-tabs {
     left: calc(env(safe-area-inset-left) + 21px); right: calc(env(safe-area-inset-right) + 21px); bottom: 21px; min-height: 62px;
     padding: 4px; border-radius: 31px;

@@ -212,6 +212,34 @@ ruin-caret[data-user="5"] { background-color: #9b4dd6 } ruin-selection[data-user
 ruin-caret[data-user="6"] { background-color: #e06a1b } ruin-selection[data-user="6"] { background-color: rgba(224, 106, 27, 0.35) }
 ruin-caret[data-user="7"] { background-color: #1aa3b3 } ruin-selection[data-user="7"] { background-color: rgba(26, 163, 179, 0.35) }
 ruin-caret[data-user="8"] { background-color: #d6458f } ruin-selection[data-user="8"] { background-color: rgba(214, 69, 143, 0.35) }
+ruin-handle {
+  display: block; position: absolute; left: 0; top: 0; z-index: 2147483646; width: 40px; height: 36px;
+  --ruin-line: 1.2em; margin-top: var(--ruin-line); color: #2f6fdf; cursor: default; visibility: hidden;
+}
+ruin-handle[data-end="start"] { margin-left: -34px }
+ruin-handle[data-end="end"] { margin-left: -6px }
+ruin-handle.on { visibility: visible }
+ruin-handle::before {
+  content: ""; position: absolute; left: 6px; top: 0; width: 22px; height: 22px; border-radius: 0 50% 50% 50%;
+  background-color: currentColor;
+}
+ruin-handle[data-end="start"]::before { left: 12px; border-radius: 50% 0 50% 50% }
+ruin-handle[data-user="2"] { color: #d93a3a }
+ruin-handle[data-user="3"] { color: #2e9e4f }
+ruin-handle[data-user="4"] { color: #d9a400 }
+ruin-handle[data-user="5"] { color: #9b4dd6 }
+ruin-handle[data-user="6"] { color: #e06a1b }
+ruin-handle[data-user="7"] { color: #1aa3b3 }
+ruin-handle[data-user="8"] { color: #d6458f }
+ruin-edit-menu {
+  display: flex; position: absolute; left: 0; top: 0; z-index: 2147483647; box-sizing: border-box; padding: 4px;
+  border-radius: 8px; background-color: #26282c; color: #fff; font-size: 14px; line-height: 20px; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); cursor: default; visibility: hidden;
+}
+ruin-edit-menu.on { visibility: visible }
+ruin-edit-item { display: block; padding: 10px 12px; border-radius: 5px }
+ruin-edit-item[hidden] { display: none }
+ruin-edit-item:active { background-color: #44474d }
 ruin-keyboard {
   display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; z-index: 2147483647;
   box-sizing: border-box; max-width: 100%; padding: 6px; border-radius: 6px; background-color: #26282c; color: #fff;

@@ -144,7 +144,22 @@ everything in it unselectable but what the page itself says is `text`. Over sele
 click the whole paragraph; the cursor shows `text`. A drag that selects something doesn't click: a link dragged
 over isn't followed. Outside a field, Ctrl+A selects all the selectable text and Ctrl+C copies it (`Copied`, with
 the element the text flows in). Each user has their own selection, drawn in their color. Read it with
-`doc.page_selection(user)` and take it away with `doc.clear_page_selection(user)`. Touch doesn't select yet.
+`doc.page_selection(user)` and take it away with `doc.clear_page_selection(user)`.
+
+**Selecting text with a finger.** A touch that lies still for half a second on such text, or in a text field, selects
+the word there, and dragged on takes in word after word. The selection then has a handle at each end to drag and a menu
+with what applies of Cut, Copy, Paste and Select all; on an empty field or past its text, the menu pastes at the caret.
+A tap on what's selected puts the menu away or brings it back, and a tap elsewhere ends the selection. A long press on a
+link selects its text rather than following it, one on a button still presses it, and one on something `draggable`
+is left to the drag. The menu's choices come back as the keys' do: `KeyOutcome::Copied`, `Cut`, `Paste` and `Edited`.
+The clock drives the wait, so call `doc.set_time` each frame while `doc.is_animating()`.
+
+The handles and the menu are elements at the end of `html`, styled as any other: `ruin-handle` (`data-end="start"` or
+`"end"`, `--ruin-line` the height of the text's line, its drop a `::before` in the element's `color`) and
+`ruin-edit-menu` with `ruin-edit-item`s (`data-action="cut"`, `copy`, `paste`, `select-all`), each with the user's
+number in `data-user`. `ruin:native` gives them the system's look. The labels are in English. A host that lays its
+page out taller than its window and scrolls it says how far with `doc.set_page_scroll(x, y)`, so the menu goes where
+it's seen, and `doc.set_touch_selection(false)` turns it all off.
 
 Pass the system's touchpad gestures, if it has them, as `Input::Gesture` (a pan, scale and rotation about a
 point), and the wheel as `Input::Wheel` in CSS pixels, positive down. The pointer's cursor is `doc.cursor(user)`,
@@ -302,7 +317,8 @@ autocorrection, and whether it's multiline or secret), from `inputmode`, `type`,
   The box tells a phone's keyboard what to keep clear of.
   An iPhone's browser opens its keyboard only for a field focused in the tap's own event. A page that runs Ruin in a
   worker hears what a tap did too late for that, so ask `text_input_under_tap(user)` while the finger is still down,
-  and focus your text box as it lifts.
+  and focus your text box as it lifts. The clipboard is the same: `clipboard_under_tap(user)` says what lifting it on
+  the menu of a finger's selection would copy, or that it would paste.
 - **Ruin's own on-screen keyboard.** `doc.set_keyboard_mode(user, KeyboardMode::OnScreen)`: a click or Enter on
   a field opens a keyboard of `ruin-key` elements for that user alone, driven by their d-pad, while other
   players keep playing, laid out for the field's mode (a digit pad, a phone pad, `@` for an email address). A

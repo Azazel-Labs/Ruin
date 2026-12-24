@@ -569,5 +569,13 @@ my-tag u { display: inline-block; width: 16px; height: 20px; background: #00aa00
 <div class="t" id="mathml"><math><mfrac linethickness="8px" data-color="c #00aa00"><mspace width="40px" height="10px" depth="0px" mathbackground="#0000ff" data-size="40 10" data-color="c #0000ff"></mspace><mspace width="40px" height="10px" depth="0px" mathbackground="#0000ff"></mspace></mfrac></math>
   <math><msqrt data-ink><mi>x</mi></msqrt><mo>=</mo><msup><mi>y</mi><mn data-ink>2</mn></msup></math></div>
 <!-- mathml: end -->
+
+<!-- touch selection: start (smoke.rs holds a finger on the word) -->
+<style>
+#touched i { width: 40px; height: 40px; margin: 4px; background: #f00; }
+html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > ruin-edit-item[data-action="cut"][hidden]) #touched i { background: #00aa00; }
+</style>
+<div class="t" id="touched"><p id="touch-word" style="margin: 4px">Marmalade</p><i data-color="c #00aa00"></i></div>
+<!-- touch selection: end -->
 </body>
 </html>

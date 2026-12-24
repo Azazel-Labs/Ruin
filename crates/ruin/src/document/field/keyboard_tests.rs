@@ -573,3 +573,28 @@ fn the_built_in_keyboard_fits_a_phone() {
     // Only layout sizes the keys: no style of the keyboard's depends on the page's width.
     assert!(!doc.current().unwrap().styles.viewport_dependent);
 }
+
+/// A page with no `html` element, whose first may be a `style`, shows the keyboard too.
+#[test]
+fn a_snippet_has_the_built_in_keyboard() {
+    let mut doc = Document::from_html("k.html", "<style>input { margin: 4px }</style><input id='name'>");
+    doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
+    let view = Viewport {
+        width: 800.0,
+        height: 600.0,
+        auto_height: false,
+    };
+    doc.update(view);
+    let name = id(&doc, "name");
+    doc.focus(P1, Some(name), FocusFrom::Pointer);
+    doc.update(view);
+    doc.key_down(P1, Key::Enter, false);
+    doc.update(view);
+    let q = key(&doc, P1, "q");
+    let r = doc.drawn_rect(q).expect("it's laid out");
+    assert_eq!(
+        doc.hit_test(r.x + r.w / 2.0, r.y + r.h / 2.0)
+            .map(|n| doc.tree().is_inside(n, q)),
+        Some(true)
+    );
+}

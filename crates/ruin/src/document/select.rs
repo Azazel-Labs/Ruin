@@ -5,7 +5,8 @@
 //! selectable, as an app wants it; a page changes that with `user-select`.
 //!
 //! A selection's ends are kept by the element the text flows in and how far into its text they are, so they
-//! stay put while the page is laid out again around them.
+//! stay put while the page is laid out again around them. A finger selects as a phone has it: see
+//! [`crate::document::touch_select`].
 
 use crate::dom::USERS;
 use crate::layout::{LayoutResult, Rect, TextLayout};
@@ -14,7 +15,7 @@ use crate::style::Styles;
 use crate::style::computed::{ComputedStyle, UserSelect, Visibility};
 use crate::style::values::Color;
 
-use crate::document::field::{word_end, word_start};
+use crate::document::field::word_at;
 use crate::document::focus::User;
 use crate::document::{Document, NodeId};
 
@@ -36,15 +37,22 @@ struct TextPoint {
 
 /// One user's selection: where it started and where it's dragged to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Selection {
+pub(crate) struct PageSelection {
     anchor: TextPoint,
     focus: TextPoint,
+}
+
+impl PageSelection {
+    /// Whether it's of nothing: both ends are in one place.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.anchor == self.focus
+    }
 }
 
 /// Every user's selection on the page.
 #[derive(Debug, Default)]
 pub(crate) struct Selections {
-    users: [Option<Selection>; USERS as usize],
+    users: [Option<PageSelection>; USERS as usize],
     /// Whether a selection changed since the highlights were worked out.
     pub(crate) stale: bool,
 }
@@ -55,7 +63,17 @@ impl Selections {
         self.users.iter().any(Option::is_some)
     }
 
-    fn set(&mut self, user: User, s: Option<Selection>) -> bool {
+    /// `user`'s selection.
+    pub(crate) fn of(&self, user: User) -> Option<PageSelection> {
+        self.users[user.index()]
+    }
+
+    /// Makes `s` `user`'s selection.
+    pub(crate) fn put(&mut self, user: User, s: PageSelection) {
+        self.set(user, Some(s));
+    }
+
+    fn set(&mut self, user: User, s: Option<PageSelection>) -> bool {
         let slot = &mut self.users[user.index()];
         if *slot == s {
             return false;
@@ -112,7 +130,7 @@ fn point(layout: &LayoutResult, i: usize, at: u32) -> TextPoint {
 }
 
 /// Where a selection is in `layout`, its first end first; `None` when either end's text is gone.
-fn span(layout: &LayoutResult, s: &Selection) -> Option<((usize, u32), (usize, u32))> {
+fn span(layout: &LayoutResult, s: &PageSelection) -> Option<((usize, u32), (usize, u32))> {
     let (a, b) = (resolve(layout, s.anchor)?, resolve(layout, s.focus)?);
     Some(if b < a { (b, a) } else { (a, b) })
 }
@@ -122,7 +140,7 @@ fn span(layout: &LayoutResult, s: &Selection) -> Option<((usize, u32), (usize, u
 fn ranges<'a>(
     layout: &'a LayoutResult,
     styles: &'a Styles,
-    s: &Selection,
+    s: &PageSelection,
 ) -> impl Iterator<Item = (usize, std::ops::Range<u32>)> + 'a {
     let span = span(layout, s);
     let texts = span.map_or(0..0, |(a, b)| a.0..b.0 + 1);
@@ -214,6 +232,25 @@ fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
     }
 }
 
+/// Where byte `at` of text `t` is, laid out: a line of no width as tall as the text's line there. A place where a line
+/// broke is the next line's start, or for the `end` of a selection the end of the one before.
+fn mark_at(t: &TextLayout, at: u32, end: bool) -> Option<Rect> {
+    let p = &t.paragraph;
+    let line = p
+        .lines
+        .iter()
+        .find(|l| (at as usize) < l.range.end + usize::from(end))
+        .or(p.lines.last())?;
+    let shift = t.shift(line);
+    let glyphs = &p.glyphs[line.glyphs.clone()];
+    let x = match glyphs.iter().find(|g| g.cluster >= at) {
+        Some(g) => g.x,
+        None => glyphs.last().map_or(line.x, |g| g.x + g.advance),
+    };
+    let r = t.rect_to_page(Rect::new(x + shift, line.top, 0.0, line.height));
+    Some(Rect::new(t.rect.x + r.x, t.rect.y + r.y, r.w, r.h))
+}
+
 /// Whether `(x, y)`, in text `t`'s own coordinates, is over a line of its glyphs.
 fn over_glyphs(t: &TextLayout, x: f32, y: f32) -> bool {
     let (x, y) = t.from_page(x, y);
@@ -290,12 +327,12 @@ impl Document {
         let (from, to) = match clicks {
             1 => (at, at),
             2 => {
-                let end = word_end(text, at as usize);
-                (word_start(text, end) as u32, end as u32)
+                let word = word_at(text, at as usize);
+                (word.start as u32, word.end as u32)
             }
             _ => (0, text.len() as u32),
         };
-        let s = Selection {
+        let s = PageSelection {
             anchor: point(&frame.layout, i, from),
             focus: point(&frame.layout, i, to),
         };
@@ -337,23 +374,95 @@ impl Document {
         };
         let (frame, _) = self.current.as_ref().expect("a frame");
         let focus = point(&frame.layout, i, at);
-        self.selections.set(user, Some(Selection { focus, ..s }))
+        self.selections.set(user, Some(PageSelection { focus, ..s }))
+    }
+
+    /// Runs `user`'s selection from `word`, which a finger selected first, to the word at page point `(x, y)`.
+    pub(crate) fn drag_page_words(&mut self, user: User, word: PageSelection, x: f32, y: f32) {
+        self.selections.set(user, Some(word));
+        self.drag_page_selection(user, x, y);
+        let (Some(s), Some((frame, _))) = (self.selections.of(user), self.current.as_ref()) else {
+            return;
+        };
+        let layout = &frame.layout;
+        let (Some((from, to)), Some((i, at))) = (span(layout, &word), resolve(layout, s.focus)) else {
+            return;
+        };
+        let there = word_at(&layout.texts[i].content.text, at as usize);
+        let s = if (i, at) < from {
+            PageSelection {
+                anchor: point(layout, to.0, to.1),
+                focus: point(layout, i, there.start as u32),
+            }
+        } else if (i, at) > to {
+            PageSelection {
+                anchor: point(layout, from.0, from.1),
+                focus: point(layout, i, there.end as u32),
+            }
+        } else {
+            word
+        };
+        self.selections.set(user, Some(s));
+    }
+
+    /// Makes the end of `user`'s selection (or its start) the one that moves as it's dragged on.
+    pub(crate) fn turn_page_selection(&mut self, user: User, end: bool) {
+        let (Some(s), Some((frame, _))) = (self.selections.of(user), self.current.as_ref()) else {
+            return;
+        };
+        let Some((a, b)) = span(&frame.layout, &s) else { return };
+        let (a, b) = (point(&frame.layout, a.0, a.1), point(&frame.layout, b.0, b.1));
+        let (anchor, focus) = if end { (a, b) } else { (b, a) };
+        self.selections.set(user, Some(PageSelection { anchor, focus }));
+    }
+
+    /// Where the ends of `user`'s selection are drawn on the page, first the start (see [`mark_at`]), and the elements
+    /// their text flows in.
+    pub(crate) fn page_selection_ends(&self, user: User) -> Option<([Rect; 2], [NodeId; 2])> {
+        let s = self.selections.of(user)?;
+        let layout = &self.current.as_ref()?.0.layout;
+        let (a, b) = span(layout, &s)?;
+        let mark = |(i, at): (usize, u32), end| {
+            let t = &layout.texts[i];
+            let mut r = mark_at(t, at, end)?;
+            let (sx, sy) = self.media.scroll_offset(t.owner);
+            (r.x, r.y) = (r.x - sx, r.y - sy);
+            self.drawn_from(t.owner, r)
+        };
+        let owners = [layout.texts[a.0].owner, layout.texts[b.0].owner];
+        Some(([mark(a, false)?, mark(b, true)?], owners))
+    }
+
+    /// Whether page point `(x, y)` is on text `user` has selected.
+    pub(crate) fn over_page_selection(&self, user: User, x: f32, y: f32) -> bool {
+        let (Some(s), Some((frame, _))) = (self.selections.of(user), self.current.as_ref()) else {
+            return false;
+        };
+        let Some((i, at)) = self.text_point_at(x, y, None) else {
+            return false;
+        };
+        let t = &frame.layout.texts[i];
+        let r = self.text_rect(t);
+        over_glyphs(t, x - r.x, y - r.y)
+            && ranges(&frame.layout, &frame.styles, &s).any(|(k, r)| k == i && (r.start..=r.end).contains(&at))
+    }
+
+    /// The selection of all the text on the page that can be selected; `None` when there's none.
+    pub(crate) fn whole_page_selection(&self) -> Option<PageSelection> {
+        let (frame, _) = self.current.as_ref()?;
+        let texts = &frame.layout.texts;
+        let first = texts.iter().position(|t| selectable(&frame.styles, t))?;
+        let last = texts.iter().rposition(|t| selectable(&frame.styles, t))?;
+        Some(PageSelection {
+            anchor: point(&frame.layout, first, 0),
+            focus: point(&frame.layout, last, texts[last].content.text.len() as u32),
+        })
     }
 
     /// Selects all the text on the page `user` can select. Returns whether there's any.
     pub(crate) fn select_page(&mut self, user: User) -> bool {
-        let Some((frame, _)) = self.current.as_ref() else {
+        let Some(s) = self.whole_page_selection() else {
             return false;
-        };
-        let texts = &frame.layout.texts;
-        let first = texts.iter().position(|t| selectable(&frame.styles, t));
-        let last = texts.iter().rposition(|t| selectable(&frame.styles, t));
-        let (Some(first), Some(last)) = (first, last) else {
-            return false;
-        };
-        let s = Selection {
-            anchor: point(&frame.layout, first, 0),
-            focus: point(&frame.layout, last, texts[last].content.text.len() as u32),
         };
         self.selections.set(user, Some(s));
         true
@@ -392,7 +501,14 @@ impl Document {
 
     /// Whether `user`'s pointer is over text they can select in `node`, the element it hovers.
     pub(crate) fn over_selectable_text(&self, user: User, node: NodeId) -> bool {
-        let (Some((frame, _)), Some((x, y))) = (self.current.as_ref(), self.users[user.index()].pointer) else {
+        self.users[user.index()]
+            .pointer
+            .is_some_and(|at| self.selectable_text_at(node, at))
+    }
+
+    /// Whether page point `(x, y)` is on text flowing in `node` that can be selected.
+    pub(crate) fn selectable_text_at(&self, node: NodeId, (x, y): (f32, f32)) -> bool {
+        let Some((frame, _)) = self.current.as_ref() else {
             return false;
         };
         if !frame.styles.get(node).is_some_and(selectable_style) {

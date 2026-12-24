@@ -20,6 +20,9 @@
   h1, h2, h3, p { margin: 0 }
   button, input, select, textarea { font-family: inherit; letter-spacing: inherit }
   button { cursor: default }
+  /* The other users of a page keep their own colors. */
+  ruin-handle[data-user="1"] { color: var(--native-accent) }
+  ruin-selection[data-user="1"] { background-color: color-mix(in srgb, var(--native-accent) 32%, transparent) }
 
   .native-bar { display: flex; align-items: center; box-sizing: border-box }
   .native-bar h1 { flex: 1; min-width: 0 }

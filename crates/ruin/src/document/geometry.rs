@@ -37,7 +37,12 @@ impl Document {
     /// fields here. A fixed box in it isn't moved by it, as it isn't drawn in it: the window's translate, unlike
     /// a CSS transform, doesn't hold fixed boxes.
     pub fn drawn_rect(&self, node: NodeId) -> Option<Rect> {
-        let rect = self.laid_out_rect(node)?;
+        self.drawn_from(node, self.laid_out_rect(node)?)
+    }
+
+    /// Where `rect`, laid out with element `node`'s box (a part of it, say), is drawn: as [`Document::drawn_rect`]
+    /// has the box itself.
+    pub(crate) fn drawn_from(&self, node: NodeId, rect: Rect) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
         let mut corners = [
             [rect.x, rect.y],
@@ -79,6 +84,21 @@ impl Document {
             (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
         }
         Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
+    }
+
+    /// How much of the page shows what's in element `node`: `page`, cut to each box that clips it, itself among them.
+    /// `None` when that leaves nothing.
+    pub(crate) fn shown_within(&self, node: NodeId, page: Rect) -> Option<Rect> {
+        let (frame, _) = self.current.as_ref()?;
+        let clips = |n: NodeId| frame.styles.get(n).is_some_and(ComputedStyle::clips);
+        let mut left = page;
+        for a in self.holders(&frame.layout, node).filter(|&a| clips(a)) {
+            let r = self.drawn_rect(a)?;
+            let (x1, y1) = (left.right().min(r.right()), left.bottom().min(r.bottom()));
+            (left.x, left.y) = (left.x.max(r.x), left.y.max(r.y));
+            (left.w, left.h) = (x1 - left.x, y1 - left.y);
+        }
+        (left.w > 0.0 && left.h > 0.0).then_some(left)
     }
 
     /// Where page point (`x`, `y`) is in element `node`'s box: pixels right and down from its border box's

@@ -295,6 +295,18 @@ pub(crate) fn word_end(s: &str, at: usize) -> usize {
     at + end
 }
 
+/// The word byte `at` of `s` is in or at an end of, or else the next one after it.
+pub(crate) fn word_at(s: &str, at: usize) -> Range<usize> {
+    let in_word = s[..at].chars().next_back().is_some_and(wordy) || s[at..].chars().next().is_some_and(wordy);
+    if !in_word {
+        let end = word_end(s, at);
+        return word_start(s, end)..end;
+    }
+    let before = s[..at].char_indices().rev().take_while(|&(_, c)| wordy(c)).last();
+    let after = s[at..].char_indices().take_while(|&(_, c)| wordy(c)).last();
+    before.map_or(at, |(i, _)| i)..after.map_or(at, |(i, c)| at + i + c.len_utf8())
+}
+
 /// `at`, moved back to a char boundary of `s` and into it.
 fn floor(s: &str, at: usize) -> usize {
     let mut at = at.min(s.len());
@@ -424,6 +436,16 @@ impl Document {
         let node = self.build_element(tag, attrs);
         self.tree.append(parent, node);
         node
+    }
+
+    /// Where Ruin's own elements that lie over the page go, as last children: the `html` element, or the document itself
+    /// for a page that's only what would be in one (a `style` may come first there).
+    pub(crate) fn page_element(&self) -> NodeId {
+        let root = self.tree.root();
+        self.tree
+            .children(root)
+            .find(|&n| self.tag_name(n) == Some("html"))
+            .unwrap_or(root)
     }
 
     /// Lets go of the fields, edits and keyboards that nodes removed from the tree were part of.
@@ -969,6 +991,9 @@ impl Document {
             if let Some(action) = self.os_key(user, n) {
                 return self.press_key(user, action);
             }
+            if let Some(out) = self.activate_touch_tool(user, n) {
+                return out;
+            }
             if let Some(out) = self.activate_select(user, n) {
                 return out;
             }
@@ -1015,17 +1040,12 @@ impl Document {
     pub(crate) fn select_word(&mut self, user: User, all: bool) -> bool {
         let Some(e) = self.selection(user) else { return false };
         let Some(v) = self.value(e.field) else { return false };
-        let (start, end) = if all {
-            (0, v.len())
-        } else {
-            let end = word_end(v, e.caret);
-            (word_start(v, end), end)
-        };
-        self.select(user, start, end)
+        let word = if all { 0..v.len() } else { word_at(v, e.caret) };
+        self.select(user, word.start, word.end)
     }
 
     /// The byte of text field `field`'s value nearest page point (`x`, `y`), at a character's start or the end.
-    fn field_byte_at(&self, field: NodeId, x: f32, y: f32) -> Option<usize> {
+    pub(crate) fn field_byte_at(&self, field: NodeId, x: f32, y: f32) -> Option<usize> {
         let i = self.field_index(field)?;
         let inner = self.fields.list[i].inner;
         // The point in the field's text box: one in a moved window is where it's seen.

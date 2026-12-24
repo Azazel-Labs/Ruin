@@ -1024,6 +1024,7 @@ function answer(r) {
     if (player.querySelector(`option[value="${r.player}"]`)) player.value = String(r.player);
   }
   if (r.user === USER) {
+    clip = r.clip ?? null;
     const canvas = drawn();
     if (canvas) canvas.style.cursor = r.cursor;
     // Between the finger lifting and Ruin's answer to that, answers to what came before still have it down on the
@@ -1048,6 +1049,22 @@ function typeAtLift(e) {
   if (document.activeElement === ime && covered < 100) ime.blur();
   lifted = field === tap;
   setTyping(field);
+}
+
+// What lifting the pointer now does with the clipboard, as Ruin last said: it's down on Copy, Cut or Paste in the menu
+// that text selected with a finger has. Browsers let a page reach the clipboard in the lift's own event only (an iPhone
+// asks first, for a paste), so here too the page can't wait for a worker's answer.
+let clip = null;
+function clipAtLift() {
+  if (!clip) return;
+  if (clip.paste) {
+    const text = navigator.clipboard?.readText?.() ?? Promise.reject(new Error("this browser gives pages no clipboard"));
+    // It's read after the lift is sent, so it goes in once the menu has let go.
+    text.then((t) => send(enc("paste", USER, t))).catch((e) => (inputStatus = `nothing pasted: ${e.message}`));
+  } else {
+    navigator.clipboard?.writeText(clip.copy).catch(() => {});
+  }
+  clip = null;
 }
 
 // Puts the text box over the field being typed into, at its caret, with the field's keyboard hints (inputmode,
@@ -1092,9 +1109,13 @@ function pointerAt(e, canvas) {
 function onPointer(phase, e) {
   const canvas = e.currentTarget;
   if (!ready || (phase === "leave" && e.pointerType === "touch")) return;
-  if (phase === "up") typeAtLift(e);
+  if (phase === "up") {
+    typeAtLift(e);
+    clipAtLift();
+  }
   if (phase === "down") {
     tap = null;
+    clip = null;
     lifted = false;
     if (e.pointerType === "touch") {
       if (!touches.size) touchScroll = [view.scrollLeft, view.scrollTop];

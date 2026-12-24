@@ -698,6 +698,7 @@ impl Page {
         }
         self.follow_scheme();
         self.follow_safe_area();
+        self.doc.set_page_scroll(0.0, self.scroll);
         self.doc.set_media_resolution(
             self.options
                 .media_resolution

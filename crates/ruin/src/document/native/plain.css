@@ -69,6 +69,13 @@
   ruin-picker { padding: 4px; border: 1px solid var(--native-line); border-radius: 8px; background: var(--native-surface); color: var(--native-text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.2) }
   ruin-option { padding: 6px 10px; border-radius: 4px }
 
+  /* What a finger selected, on a touch screen. */
+  ruin-edit-menu {
+    border: 1px solid var(--native-line); background: var(--native-surface); color: var(--native-text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+    font-family: inherit; font-size: 0.875rem; line-height: 1.25rem;
+  }
+  ruin-edit-item:active { background: var(--native-pressed) }
+
   .native-tabs { top: 0; bottom: 0; left: 0; width: 200px; flex-direction: column; gap: 2px; padding: calc(env(safe-area-inset-top) + 24px) 8px 8px; background: var(--native-nav) }
   .native-tabs a { justify-content: flex-start; gap: 10px; min-height: 36px; padding: 0 10px; border-radius: 6px }
   .native-tabs a:hover { background: var(--native-pressed) }

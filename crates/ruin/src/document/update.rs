@@ -36,6 +36,7 @@ impl Document {
         self.next_frame_drops();
         self.sync_selects();
         self.sync_areas();
+        self.sync_touch_tools();
         self.sync_scene_hover();
         self.sync_scenes();
         self.sync_fits();
@@ -56,13 +57,15 @@ impl Document {
         // width.
         let marks = self.fields.placing() && self.place_marks();
         let pickers = self.selects.any_open() && self.place_pickers();
+        // What a finger selected has its handles where the carets and the scrolls just put its ends.
+        let tools = self.placing_touch_tools() && self.place_touch_tools();
         // Scenes whose colors come from custom properties this frame's styles changed are drawn again, cameras that
         // keep something in view are placed for the size their boxes were laid out, and labels pinned in 3D views
         // go where their points are seen through them.
         let scenes = self.sync_scenes();
         let fits = self.sync_fits();
         let pins = self.place_pins();
-        if marks || pickers || pins || scenes || fits {
+        if marks || pickers || tools || pins || scenes || fits {
             damage = field::join(damage, self.update_pass(viewport));
         }
         self.sync_transition_events();

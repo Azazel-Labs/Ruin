@@ -38,11 +38,13 @@ const PAGE = `<style>
   #mail { top: 150px; height: 40px }
   #list { top: 210px; height: 200px; overflow-y: auto; background: #ddd }
   #list button { position: static; display: block; width: 100%; height: 50px }
+  #words { position: absolute; left: 20px; top: 430px; margin: 0; line-height: 30px }
   #end { position: absolute; top: 1600px; height: 10px; width: 10px }
 </style>
 <button id="go">Go</button><input id="name"><input id="mail" type="email">
 <div id="list">${Array.from({ length: 12 }, (_, i) => `<button id="row${i}">Row ${i}</button>`).join("")}</div>
-<div id="end"></div>`;
+<p id="words">Marmalade</p><div id="end"></div>`;
+const WORD = [50, 445];
 const GO = [100, 45], NAME = [100, 110], MAIL = [100, 170], ROW = [100, 235];
 // Beside everything, where a swipe or the wheel scrolls the page.
 const BESIDE = 300;
@@ -292,6 +294,33 @@ async function byFinger(p) {
     await sleep(300);
     await p.press(GO);
     await p.did("activated button#go", "the tap did nothing");
+  });
+  await p.check("a long press selects a word, and its menu copies it and pastes it in a field", async () => {
+    // A test's own clipboard, which only takes and gives in an event of the finger's, as an iPhone's does.
+    await p.evaluate(`(() => {
+      let held = "", during = false;
+      addEventListener("pointerup", () => { during = true; setTimeout(() => (during = false)); }, true);
+      const only = (f) => during ? Promise.resolve(f()) : Promise.reject(new Error("not in the tap's own event"));
+      window.clipped = () => held;
+      navigator.clipboard.writeText = (t) => only(() => { held = t; });
+      navigator.clipboard.readText = () => only(() => held);
+    })()`);
+    const hold = () => sleep(900);
+    await p.press(WORD, hold);
+    await sleep(300);
+    // The page's only word: the menu is Copy alone, over the middle of it.
+    await p.press([58, 394]);
+    await p.did("copied p#words", "the menu did something else");
+    await p.until("the browser's clipboard has something else", 5000, `clipped() === "Marmalade"`);
+    await p.press(NAME, hold);
+    if (!await p.evaluate("inTime")) throw new Error("the text box wasn't focused as the finger lifted, so an iPhone shows no keyboard");
+    await sleep(300);
+    // After "Ada", so the menu, Paste first, is at the page's edge.
+    await p.press([38, 64]);
+    await p.did('edited input#name "AdaMarmalade"', "the menu pasted something else");
+    await p.press(GO);
+    await p.did("activated button#go", "the tap on a button after that did something else");
+    await p.until("the keyboard stayed up", 5000, "document.activeElement !== ime");
   });
   await p.check("a swipe scrolls a list", async () => {
     await p.press(ROW);

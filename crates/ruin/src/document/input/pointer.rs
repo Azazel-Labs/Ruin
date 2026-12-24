@@ -8,7 +8,8 @@
 //! on what a touch lands on keeps the drags it doesn't allow for the page: the touch then hovers and presses
 //! as it moves, as a mouse dragging does. A mouse or pen drags a scrollbar's thumb, and pressing its lane
 //! pages toward where it's pressed. Over text whose `user-select` is `text`, a mouse or pen selects it as in
-//! a field: see [`crate::document::select`].
+//! a field: see [`crate::document::select`]. A touch that lies still on text selects a word of it, and drags the
+//! selection's handles: see [`crate::document::touch_select`].
 
 use crate::dom::USERS;
 use crate::style::computed::TouchAction;
@@ -16,6 +17,7 @@ use crate::style::computed::TouchAction;
 use super::{Button, Gesture, Pointer, PointerKind, Response};
 use crate::document::focus::{KeyOutcome, User};
 use crate::document::snap::{SNAP_FLICK, SNAP_THROW, SnapIntent};
+use crate::document::touch_select::ToolPress;
 use crate::document::{Document, NodeId};
 
 /// How soon and how near a click follows the last to count with it (a double or triple click).
@@ -41,6 +43,10 @@ const STILL_TIME: f64 = 0.05;
 /// How long a fling of the page goes on, in seconds, while the host doesn't take what it scrolls: longer than a slow
 /// frame, and over before a tap that follows it.
 const PAGE_WAIT: f32 = 0.25;
+/// How long a touch lies still on text before it selects a word, in seconds: about as long as phones wait.
+const HOLD_TIME: f32 = 0.5;
+/// The most of it one step of the clock counts for: a page that wasn't drawing may take a long first one.
+const HOLD_STEP: f32 = 0.25;
 /// A drag this many times further along one axis than the other keeps to it.
 const RAIL: f32 = 1.5;
 
@@ -57,6 +63,12 @@ enum Drag {
     Select(NodeId),
     /// A mouse or pen selecting text on the page.
     SelectText,
+    /// A touch that selected a word, taking in more.
+    Words,
+    /// A pointer dragging a handle of what a touch selected.
+    Handle,
+    /// A pointer pressing this item of a touch selection's menu.
+    Tool(NodeId),
     /// A mouse or pen dragging this scroll container's thumb, vertical or not (its [`Track::grab`]).
     Thumb(NodeId, bool),
     /// A pointer moving this slider.
@@ -97,11 +109,31 @@ struct Track {
     caught: ((f32, f32), f64),
     /// The scroll container its touch stopped on the way to a snap position, to go on there when it's let go.
     held: Option<NodeId>,
+    /// The text it selects if it lies still long enough; `None` where it selects none.
+    hold: Option<Hold>,
     /// The axis (0 for x, 1 for y) its scroll keeps to.
     rail: Option<usize>,
     /// Its last places while down, with their times, for its speed.
     samples: [(f64, f32, f32); SAMPLES],
     sampled: usize,
+}
+
+/// A touch lying on text.
+#[derive(Clone, Copy, Debug)]
+struct Hold {
+    /// The element it's on, and where.
+    on: NodeId,
+    at: (f32, f32),
+    /// How long it has lain there, in seconds; `None` until the clock's first step since, which may be a long one that
+    /// began well before.
+    time: Option<f32>,
+}
+
+impl Track {
+    /// Whether it's a touch that selects text if it lies still a little longer.
+    fn waits_to_select(&self) -> bool {
+        self.down && self.drag == Drag::None && self.hold.is_some()
+    }
 }
 
 /// How many places a track keeps: [`SPEED_WINDOW`] of a fast touch screen's.
@@ -142,7 +174,8 @@ pub(super) struct Pointers {
 
 impl Pointers {
     pub(super) fn moving(&self) -> bool {
-        !self.flings.is_empty() || self.tracks.iter().any(|t| t.down && t.list_scroll != 0.0)
+        let moves = |t: &Track| (t.down && t.list_scroll != 0.0) || t.waits_to_select();
+        !self.flings.is_empty() || self.tracks.iter().any(moves)
     }
 }
 
@@ -221,6 +254,7 @@ impl Document {
             stopped_fling: false,
             caught: ((0.0, 0.0), 0.0),
             held: None,
+            hold: None,
             rail: None,
             samples: [(0.0, 0.0, 0.0); SAMPLES],
             sampled: 0,
@@ -255,6 +289,12 @@ impl Document {
         let mut touches = tracks.filter(|t| t.user == user && t.down && t.pointer.kind == PointerKind::Touch);
         let one = touches.next().is_some_and(|t| t.drag == Drag::None && !t.stopped_fling);
         one && touches.next().is_none()
+    }
+
+    /// Whether `user` has a touch down that selected a word, and may take in more.
+    pub(super) fn selecting_words(&self, user: User) -> bool {
+        let mut tracks = self.input.pointers.tracks.iter();
+        tracks.any(|t| t.user == user && t.down && t.drag == Drag::Words)
     }
 
     /// Another touch of `user`'s that's down, than track `i`.
@@ -322,6 +362,9 @@ impl Document {
         } else if let Drag::Item(_) = t.drag {
             self.move_drag(user, (p.x, p.y));
             r.taken = true;
+        }
+        if t.drag == Drag::Handle {
+            r = Response::taken(self.drag_touch_handle(user, p.x, p.y));
         }
         if t.drag == Drag::SelectText {
             // A pointer that barely moves while it clicks selects nothing.
@@ -506,8 +549,11 @@ impl Document {
                     ..Response::IGNORED
                 }
             }
+            Drag::Words => Response::taken(self.drag_touch_words(user, p.x, p.y)),
+            Drag::Handle => Response::taken(self.drag_touch_handle(user, p.x, p.y)),
             Drag::Select(_)
             | Drag::SelectText
+            | Drag::Tool(_)
             | Drag::Thumb(..)
             | Drag::Gesture
             | Drag::Done
@@ -683,9 +729,15 @@ impl Document {
         t.stopped_fling = false;
         t.caught = ((0.0, 0.0), 0.0);
         t.held = None;
+        t.hold = None;
         t.rail = None;
         t.sampled = 0;
         self.sample(i);
+        if self.other_touch(user, i).is_none()
+            && let Some(press) = self.press_touch_tool(user, origin, p.x, p.y)
+        {
+            return self.press_tool(user, i, press);
+        }
         if touch {
             if self.other_touch(user, i).is_some() {
                 // A second finger: what the first was doing becomes a gesture.
@@ -737,11 +789,17 @@ impl Document {
                     let outcome = pressed.1;
                     return Response::taken(outcome);
                 }
+                // Text right under it, though a tap there would press what's beside; or the field one would focus.
+                self.input.pointers.tracks[i].hold = [(origin, at), (target, pressed_at)]
+                    .into_iter()
+                    .find_map(|(n, at)| n.filter(|&n| self.touch_may_select(user, n, at)).map(|n| (n, at)))
+                    .map(|(on, at)| Hold { on, at, time: None });
             }
             return Response::over(r.taken || stopped);
         }
         self.users[u].pointer = Some(at);
         self.hover_pointer(user);
+        self.drop_touch_tools(user);
         if let Some((node, bar)) = self.scrollbar_at(origin, at) {
             return self.press_scrollbar(i, node, bar, at);
         }
@@ -838,6 +896,10 @@ impl Document {
                 self.cancel_press(user);
                 return Response::over(true);
             }
+            if let Some(r) = self.let_go_of_tool(user, t.drag, p) {
+                self.cancel_press(user);
+                return r;
+            }
             if let Drag::Item(_) = t.drag {
                 // Dropped, not clicked.
                 self.move_drag(user, (p.x, p.y));
@@ -857,6 +919,12 @@ impl Document {
             self.come_to_rest(n);
         }
         let r = match t.drag {
+            Drag::Words => {
+                self.touch_selected(user);
+                Response::over(true)
+            }
+            Drag::Handle | Drag::Tool(_) => self.let_go_of_tool(user, t.drag, p).unwrap_or(Response::over(true)),
+            Drag::None if !t.stopped_fling && self.tap_touch_selection(user, p.x, p.y) => Response::over(true),
             Drag::None if !t.stopped_fling => {
                 // A tap: focus where it landed, then click.
                 let down = self.press(user, true);
@@ -892,6 +960,78 @@ impl Document {
             }
         }
         r
+    }
+
+    /// Track `i`'s press on what a touch selection has: a handle to drag, an item of its menu, or neither.
+    fn press_tool(&mut self, user: User, i: usize, press: ToolPress) -> Response {
+        // It stops the flings any touch does, and what `user` had pressed isn't clicked.
+        self.input.pointers.flings.retain(|f| f.user != user);
+        self.cancel_press(user);
+        self.input.pointers.tracks[i].drag = match press {
+            ToolPress::Handle => Drag::Handle,
+            ToolPress::Item(n) => {
+                self.set_pressed(user, Some(n));
+                Drag::Tool(n)
+            }
+            ToolPress::Nothing => Drag::Done,
+        };
+        Response::over(true)
+    }
+
+    /// `user`'s pointer `p` let go of a touch selection's handle, or of an item of its menu, which acts if it's let go
+    /// on it; `None` when it was on neither.
+    fn let_go_of_tool(&mut self, user: User, drag: Drag, p: Pointer) -> Option<Response> {
+        match drag {
+            Drag::Handle => self.touch_selected(user),
+            Drag::Tool(n) => {
+                let on = self.hit_test(p.x, p.y).is_some_and(|h| self.tree.is_inside(h, n));
+                if let Some(out) = on.then(|| self.activate_touch_tool(user, n)).flatten() {
+                    return Some(Response::taken(out));
+                }
+            }
+            _ => return None,
+        }
+        Some(Response::over(true))
+    }
+
+    /// The item of a touch selection's menu that `user`'s pointer is down on, and acts if it's let go now.
+    pub(crate) fn pressed_tool(&self, user: User) -> Option<NodeId> {
+        self.input.pointers.tracks.iter().find_map(|t| match t.drag {
+            Drag::Tool(n) if t.user == user && t.down => {
+                let on = self.hit_test(t.pointer.x, t.pointer.y)?;
+                self.tree.is_inside(on, n).then_some(n)
+            }
+            _ => None,
+        })
+    }
+
+    /// Whether `user` is scrolling, or dragging the ends of what they selected: its menu waits.
+    pub(crate) fn touch_moving(&self, user: User) -> bool {
+        let p = &self.input.pointers;
+        let drags = |d: Drag| matches!(d, Drag::Scroll(_) | Drag::Words | Drag::Handle | Drag::Gesture);
+        p.flings.iter().any(|f| f.user == user) || p.tracks.iter().any(|t| t.user == user && t.down && drags(t.drag))
+    }
+
+    /// Counts `dt` seconds more for the touches lying still on text, and selects the word under one that has long
+    /// enough: it's no tap then.
+    pub(super) fn advance_holds(&mut self, dt: f32) {
+        for i in 0..self.input.pointers.tracks.len() {
+            let t = &mut self.input.pointers.tracks[i];
+            let Some(hold) = t.hold.as_mut().filter(|_| t.down && t.drag == Drag::None) else {
+                continue;
+            };
+            let time = hold.time.map_or(0.0, |t| t + dt.min(HOLD_STEP));
+            hold.time = Some(time);
+            if time < HOLD_TIME {
+                continue;
+            }
+            let (user, hold) = (t.user, *hold);
+            t.hold = None;
+            self.cancel_press(user);
+            if self.touch_select(user, hold.on, hold.at.0, hold.at.1) {
+                self.input.pointers.tracks[i].drag = Drag::Words;
+            }
+        }
     }
 
     /// `user`'s touch `t` let go while it scrolled `scroller` (or the page): it flings on if it was moving, and one

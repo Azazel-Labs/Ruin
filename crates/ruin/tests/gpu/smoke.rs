@@ -16,7 +16,7 @@ mod common;
 use std::path::Path;
 
 use ruin::document::{
-    Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyOutcome,
+    Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
     KeyboardLayout, KeyboardMode, NodeId, PadButton, Pointer, Rect, User, Viewport,
 };
 
@@ -423,6 +423,28 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
     // Player 2's caret is red: leave the field so the drawing has none.
     doc.focus(player, None, FocusFrom::Script);
+    tick(doc, t);
+
+    // A finger that lies on a word selects it, with handles and a menu; the tile turns green from them. A fourth user,
+    // whose Escape takes it all away again.
+    let finger = User::new(4).unwrap();
+    let r = doc.element_rect(id(doc, "touch-word")).expect("drawn");
+    let pointer = Pointer::touch(9, r.x + 20.0, r.y + r.h / 2.0);
+    let button = Button::Primary;
+    doc.input(finger, Input::PointerDown { pointer, button });
+    for _ in 0..12 {
+        t += 0.05;
+        tick(doc, t);
+    }
+    doc.input(finger, Input::PointerUp { pointer, button });
+    tick(doc, t);
+    if doc.page_selection(finger).as_deref() != Some("Marmalade") {
+        fail(format!(
+            "#touched: a long press selected {:?}",
+            doc.page_selection(finger)
+        ));
+    }
+    doc.input(finger, Input::Key(KeyEvent::down("Escape", "Escape")));
     tick(doc, t);
 
     // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on

@@ -520,7 +520,8 @@ API once the answer comes.
   small targets beside them, drags that scroll and fling, two-finger pans and pinches, `touch-action`), pens (pressure, tilt, twist, the eraser), the
   wheel and touchpad gestures, keys named as the web names them, on any layout, input methods, the clipboard,
   gamepads (d-pad and stick navigation with repeat, the right stick scrolling) and selecting text on the page where
-  `user-select` allows, for up to eight users at once.
+  `user-select` allows, with a finger too (a long press, handles and a Cut, Copy, Paste menu), for up to eight users at
+  once.
 - **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets (with `drop-action="move"` the
   target takes them in, where they were let go: boards and lists to reorder, with no code), and the system's drags (files
   from the desktop, text, links) dropped on the same targets, with `:dragging`, `:drop` and `:drop(active)` to

@@ -199,7 +199,7 @@ impl Document {
             return None;
         }
         if self.fields.keyboards[user.index()].is_none() {
-            self.make_keyboard(user)?;
+            self.make_keyboard(user);
         }
         self.fit_keyboard(user, hints);
         self.show_keyboard(user, true);
@@ -253,12 +253,9 @@ impl Document {
         self.set_class(root, "open", open);
     }
 
-    /// Makes `user`'s on-screen keyboard, closed and without keys, as the document element's last child.
-    fn make_keyboard(&mut self, user: User) -> Option<()> {
-        let html = self
-            .tree
-            .children(self.tree.root())
-            .find(|&n| self.tree.element(n).is_some())?;
+    /// Makes `user`'s on-screen keyboard, closed and without keys, at the page's end.
+    fn make_keyboard(&mut self, user: User) {
+        let html = self.page_element();
         let n = user.number().to_string();
         let root = self.new_element(
             html,
@@ -276,7 +273,6 @@ impl Document {
             symbols: false,
         });
         self.restructured();
-        Some(())
     }
 
     /// Gives `user`'s keyboard the keys a field with `hints` wants: the rows that differ from its own are made

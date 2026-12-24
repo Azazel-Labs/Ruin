@@ -80,6 +80,7 @@ pub use property::PropertyError;
 pub use scaled::{ListChange, ScaledList};
 pub use scene_input::SceneEvent;
 pub use timing::UpdateTimings;
+pub use touch_select::ClipboardTap;
 pub use typeahead::TypeAhead;
 pub use virtual_list::{Row, VirtualList, VirtualListError};
 
@@ -151,6 +152,7 @@ mod stylesheet;
 mod svg;
 mod svg_image;
 mod timing;
+mod touch_select;
 mod trail;
 mod transition;
 mod tree;
@@ -308,6 +310,10 @@ pub struct Document {
     registered: Arc<[Arc<crate::style::property::Registration>]>,
     /// Each user's selection on the page, outside text fields.
     selections: select::Selections,
+    /// The handles and menus of what users selected with a finger.
+    touch_tools: touch_select::TouchTools,
+    /// How far the host scrolled its view of the page: see [`Document::set_page_scroll`].
+    page_scroll: (f32, f32),
     /// The system's clipboard, when the host plugged it in.
     clipboard: Option<Box<dyn Clipboard>>,
     /// Whether updates time their stages, and the last one's times.

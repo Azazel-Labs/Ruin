@@ -670,7 +670,7 @@ impl Document {
             self.cancel_drag(user);
             return Response::taken(KeyOutcome::Ignored);
         }
-        if escape && self.cancel_pointer_lists(user) {
+        if escape && (self.cancel_pointer_lists(user) || self.end_touch_selection(user)) {
             return Response::taken(KeyOutcome::Pressed);
         }
         match input {
@@ -848,11 +848,18 @@ impl Document {
 
     /// The field `user` would be typing into on the host's keyboard if they lifted their finger now, as
     /// [`Document::text_input`] says it: the one under a touch that's down and is a tap so far. `None` when there's no
-    /// such touch, or it's on anything else. For a host that must open its keyboard as the finger lifts, before it
+    /// such touch, or it's on anything else; one that lay there long enough to select text (see
+    /// [`Document::set_touch_selection`]) still has its field. For a host that must open its keyboard as the finger lifts, before it
     /// hears what the tap did: an iPhone's browser shows its keyboard only for a field focused in the tap's own event,
     /// which a page that runs Ruin in a worker can't wait for.
     pub fn text_input_under_tap(&self, user: User) -> Option<TextInput> {
-        if self.keyboard_mode(user) != KeyboardMode::Host || !self.tapping(user) {
+        if self.keyboard_mode(user) != KeyboardMode::Host {
+            return None;
+        }
+        if self.selecting_words(user) {
+            return self.text_input_of(user, self.editing(user)?);
+        }
+        if !self.tapping(user) {
             return None;
         }
         // Where the touch pressed: beside its own place, if it was adjusted.
@@ -1030,6 +1037,7 @@ impl Document {
         self.advance_pads(now, dt as f32);
         self.advance_flings(dt as f32);
         self.advance_list_drags(dt as f32);
+        self.advance_holds(dt as f32);
         self.advance_snaps(dt as f32);
     }
 

@@ -5,7 +5,8 @@
 use crate::dom::NodeId;
 use crate::layout::Rect;
 
-use super::{KeyOutcome, User, floor, push_clean};
+use super::lines::Rows;
+use super::{KeyOutcome, User, floor, push_clean, text_x};
 use crate::document::Document;
 
 impl Document {
@@ -93,6 +94,27 @@ impl Document {
         let e = self.fields.edits[user.index()]?;
         let p = &self.fields.list[self.field_index(e.field)?].preedit;
         (p.user == Some(user)).then_some((p.text.as_str(), p.cursor))
+    }
+
+    /// Where byte `at` of text field `field`'s value is drawn on the page: a line of no width, as tall as the text's
+    /// line there.
+    pub(crate) fn field_mark(&self, field: NodeId, at: usize) -> Option<Rect> {
+        let f = &self.fields.list[self.field_index(field)?];
+        let (frame, _) = self.current.as_ref()?;
+        let pad = frame.layout.box_of(f.inner)?.padding_box();
+        let shown = Self::shown_at(f, at);
+        let mark = if f.multiline {
+            let (x, top, h) = Rows::of(frame, f.inner)?.caret(shown);
+            Rect::new(pad.x + x, pad.y + top, 0.0, h)
+        } else {
+            Rect::new(pad.x + text_x(frame, f.inner, shown).0, pad.y, 0.0, pad.h)
+        };
+        self.drawn_from(f.inner, mark)
+    }
+
+    /// Whether text field `field` hides what's typed in it.
+    pub(crate) fn field_is_password(&self, field: NodeId) -> bool {
+        self.field_index(field).is_some_and(|i| self.fields.list[i].password)
     }
 
     /// Where `user`'s caret was drawn in field `field` by the last update, on the page: a line as tall as the
