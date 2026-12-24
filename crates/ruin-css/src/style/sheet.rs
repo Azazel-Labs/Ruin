@@ -1072,6 +1072,13 @@ pub fn decl_error(
     value_span: Span,
 ) -> Diagnostic {
     match e {
+        DeclError::Unknown { .. } if props::not_yet(name) => Diagnostic::warning(
+            "unsupported-property",
+            source,
+            name_span,
+            format!("`{name}` isn't supported yet and is ignored"),
+        )
+        .with_help(props::instead(name)),
         DeclError::Unknown { suggestion } => Diagnostic::error(
             "unknown-property",
             source,
@@ -1169,6 +1176,23 @@ mod tests {
         // The invalid value's span covers the value.
         let inv = &d[2];
         assert_eq!(&css[inv.span.start as usize..inv.span.end as usize], "banana");
+    }
+
+    /// CSS that's right but that Ruin doesn't support yet is a warning, never called unknown or taken for a typo.
+    #[test]
+    fn css_ruin_doesnt_support_yet_isnt_unknown() {
+        let (s, d) = sheet("a { border-spacing: 2px; shape-rendering: auto; font-stretch: 80%; color: red }");
+        assert_eq!(codes(&d), ["unsupported-property"; 3]);
+        assert!(d.iter().all(|d| d.severity == crate::dom::Severity::Warning), "{d:?}");
+        assert!(d[0].help.as_deref().unwrap().contains("display: grid"), "{d:?}");
+        assert!(
+            !d.iter().any(|d| d.help.as_deref().unwrap().contains("did you mean")),
+            "{d:?}"
+        );
+        assert_eq!(s.rules[0].declarations.len(), 1);
+        let (_, d) = sheet("a { font-strech: 80% }");
+        assert_eq!(codes(&d), ["unknown-property"]);
+        assert!(props::NOT_YET.is_sorted());
     }
 
     #[test]

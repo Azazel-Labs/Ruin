@@ -939,6 +939,9 @@ pub fn lookup(name: &str) -> Result<&'static PropSpec, DeclError> {
         return Err(DeclError::Planned { milestone: "M1" });
     }
     Err(DeclError::Unknown {
-        suggestion: crate::dom::diag::suggest(name, PROPERTIES.iter().map(|p| p.name)),
+        // A real property isn't a typo of another.
+        suggestion: (!not_yet(name))
+            .then(|| crate::dom::diag::suggest(name, PROPERTIES.iter().map(|p| p.name)))
+            .flatten(),
     })
 }
