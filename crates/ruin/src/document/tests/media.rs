@@ -892,7 +892,7 @@ fn jpeg_gif_and_webp_files_show_and_an_animation_says_it_shows_one_frame() {
     let page = r#"<html><head><style>div { width: 20px; height: 20px; background: url(anim.gif) }</style></head>
         <body><img src="photo.jpg"><img src="art.webp"><div></div></body></html>"#;
     let mut doc = Document::from_html("formats.html", page);
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/image/fixtures/");
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../ruin-paint/tests/image/fixtures/");
     let files = [
         ("photo.jpg", "progressive.jpg"),
         ("art.webp", "lossless.webp"),

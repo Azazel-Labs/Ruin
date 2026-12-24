@@ -56,7 +56,7 @@ mod paint {
     // The paths name only folders that exist, as a path through one that doesn't fails on Linux.
     #[path = "."]
     pub mod scene {
-        #[path = "../../ruin/src/paint/view3d/scene/style.rs"]
+        #[path = "../../ruin-paint/src/paint/view3d/scene/style.rs"]
         pub mod style;
     }
 }

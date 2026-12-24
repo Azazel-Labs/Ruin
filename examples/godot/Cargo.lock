@@ -566,15 +566,13 @@ name = "ruin"
 version = "0.213.0"
 dependencies = [
  "bytemuck",
- "gif",
  "image-webp",
  "png",
  "profiling",
  "ruin-css",
  "ruin-layout",
  "ruin-macros",
- "smallvec",
- "zune-jpeg",
+ "ruin-paint",
 ]
 
 [[package]]
@@ -611,6 +609,20 @@ dependencies = [
  "quote",
  "ruin-css",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "ruin-paint"
+version = "0.213.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "png",
+ "profiling",
+ "ruin-css",
+ "ruin-layout",
+ "smallvec",
+ "zune-jpeg",
 ]
 
 [[package]]

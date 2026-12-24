@@ -86,7 +86,8 @@ pub fn exact_clip<'a>(c: &'a ClipPath, xf: &Xf) -> Option<ExactClip<'a>> {
 
 /// [`exact_clip`], with its programs made for what `units` says (a power of two at or below their scale, or a
 /// zoomed transform's cut): the GPU renderer's, made for a range of a transform's scales.
-pub(crate) fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Units) -> Option<ExactClip<'a>> {
+#[doc(hidden)]
+pub fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Units) -> Option<ExactClip<'a>> {
     let snap = !matches!(units, edges::Units::Drawn);
     if c.parts.len() > MAX_EXACT_PARTS {
         return None;
@@ -137,12 +138,14 @@ pub(crate) fn exact_clip_snapped<'a>(c: &'a ClipPath, xf: &Xf, units: &edges::Un
 
 impl ExactClip<'_> {
     /// Whether a part is covered from its edges, by a program made for the scale it's drawn at.
-    pub(crate) fn has_programs(&self) -> bool {
+    #[doc(hidden)]
+    pub fn has_programs(&self) -> bool {
         self.programs.iter().any(Option::is_some)
     }
 
     /// How much coarser its programs were made than for their scale, at least and at most.
-    pub(crate) fn coarser(&self) -> [f32; 2] {
+    #[doc(hidden)]
+    pub fn coarser(&self) -> [f32; 2] {
         self.coarser
     }
 

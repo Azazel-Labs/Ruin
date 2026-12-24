@@ -1,6 +1,6 @@
 //! Spec coverage, measured: walks the JSON schema of Lottie 1.0.1 (`conform/lottie/spec/`) and checks every
 //! object type, property and enumeration value it defines against what the parser knows ([`DEFS`], [`ENUMS`]),
-//! then prints what's drawn, per section (`cargo test -p ruin --lib coverage -- --nocapture`).
+//! then prints what's drawn, per section (`cargo test -p ruin-paint --lib coverage -- --nocapture`).
 
 use super::*;
 

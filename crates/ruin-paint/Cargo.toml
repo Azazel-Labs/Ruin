@@ -1,0 +1,28 @@
+[package]
+name = "ruin-paint"
+description = "Part of Ruin, a fast UI system styled with HTML and CSS conventions: its display lists, its CPU renderer, 3D views, Lottie and images. Depend on ruin, which brings it in."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+keywords = ["ui", "gui", "renderer", "lottie", "gamedev"]
+categories = ["gui", "game-development", "rendering"]
+autotests = false
+
+[features]
+# Big batches of work split across threads: ruin's feature `threads`.
+threads = ["ruin-layout/threads"]
+
+[dependencies]
+ruin-css.workspace = true
+ruin-layout.workspace = true
+profiling.workspace = true
+smallvec.workspace = true
+png.workspace = true
+gif.workspace = true
+image-webp.workspace = true
+zune-jpeg.workspace = true
+
+[lints]
+workspace = true

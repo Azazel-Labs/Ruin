@@ -55,8 +55,8 @@ notes can be gathered from them.
 
 ## crates.io
 
-Four crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
-readers, and `ruin-layout`, its layout, text and effects, crates of their own so that ruin compiles in parts; and `ruin-macros`, its procedural macros, which can't be
+Five crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
+readers, `ruin-layout`, its layout, text and effects, and `ruin-paint`, its display lists, CPU renderer and images, crates of their own so that ruin compiles in parts; and `ruin-macros`, its procedural macros, which can't be
 part of it. They depend on each other by path and version, and are published in the order `scripts/publish.py` lists.
 The rest of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release
 workflow's crates job publishes them, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN`

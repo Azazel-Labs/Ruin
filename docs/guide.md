@@ -1773,8 +1773,8 @@ ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
 
 The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
 
-Depend on `ruin` alone, with a module for each stage. Three crates are published beside it, which it brings in:
-`ruin-css`, the markup and CSS readers, and `ruin-layout`, layout, text and effects, apart so that Ruin compiles faster, and `ruin-macros`, the `ui!`, `scene!` and
+Depend on `ruin` alone, with a module for each stage. Four crates are published beside it, which it brings in:
+`ruin-css`, the markup and CSS readers, `ruin-layout`, layout, text and effects, and `ruin-paint`, display lists, the CPU renderer and images, apart so that Ruin compiles faster, and `ruin-macros`, the `ui!`, `scene!` and
 `css!` macros, which check what they're given with those readers as your code compiles.
 
 | Module | Feature | |
@@ -1918,7 +1918,7 @@ sharp). What ThorVG leaves out (twist, merge paths, mask feathering) has no case
 The specification's [JSON schema](../conform/lottie/spec/lottie-1.0.1.schema.json) is in `conform/lottie/spec/`
 (Community Specification License 1.0; see its [NOTICE](../conform/lottie/spec/NOTICE)). A test walks it and checks
 every object type, property and enumeration value against what the reader knows, and prints the coverage per
-section: `cargo test -p ruin --lib coverage -- --nocapture`.
+section: `cargo test -p ruin-paint --lib coverage -- --nocapture`.
 
 ## Benchmarks
 

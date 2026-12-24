@@ -464,7 +464,8 @@ impl View3d {
     }
 
     /// Its shapes' pieces, the same ones until its shapes change.
-    pub(crate) fn pieces(&self) -> Arc<piece::Pieces> {
+    #[doc(hidden)]
+    pub fn pieces(&self) -> Arc<piece::Pieces> {
         self.pieces.get(&self.shapes)
     }
 

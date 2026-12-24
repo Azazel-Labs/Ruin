@@ -44,7 +44,7 @@ pub const MAX_PIXELATED: u32 = 255;
 
 /// How `region` of an image (x, y, width, height in its pixels), drawn in `tile` through a transform that scales
 /// by `scale`, is sampled, as the GPU renderer samples it: from the mip level with at least one texel for each
-/// drawn pixel the less shrunk way ([`ruin::image::Image::level_for`]), blended bilinearly; [`ImageFilter::Crisp`],
+/// drawn pixel the less shrunk way ([`crate::image::Image::level_for`]), blended bilinearly; [`ImageFilter::Crisp`],
 /// from the image itself, nearest; [`ImageFilter::Pixelated`], drawn at its size or bigger on some axis, from the
 /// image itself, in squares of whole pixels ([`ImageSampling::pixelated`]).
 pub fn image_sampling(

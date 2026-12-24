@@ -53,7 +53,8 @@ pub const CULL: f32 = 0.75;
 /// How much the transform around a path's program may scale it from the scale it was made for, at least and at
 /// most, for it to cover the path as one made for the new scale does, within rounding: zoomed out, its margin
 /// still reaches [`CULL`]; zoomed in, its tolerance stays under a twentieth of a pixel.
-pub(crate) const PROGRAM_SCALES: [f32; 2] = [CULL / MARGIN_PX, 2.0];
+#[doc(hidden)]
+pub const PROGRAM_SCALES: [f32; 2] = [CULL / MARGIN_PX, 2.0];
 
 /// The largest a program may be, in stops: offsets in entries stay whole floats.
 const MAX_STOPS: usize = 1 << 20;
@@ -441,7 +442,8 @@ pub(crate) fn snap_unit(unit: f32) -> (f32, f32) {
 
 /// What the programs of the paths inside a transform are made for.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Units {
+#[doc(hidden)]
+pub enum Units {
     /// The scale they're drawn at ([`unit_of`]).
     Drawn,
     /// The power of two at or below it ([`snap_unit`]): the same program from there to twice it.
@@ -455,7 +457,8 @@ pub(crate) enum Units {
 impl Units {
     /// The unit a program for a path drawn through `t` inside `xf` is made for (`cmd_bounds` as [`unit_of`] has
     /// them), and how many times coarser than [`unit_of`]'s it is.
-    pub(crate) fn unit(&self, xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<(f32, f32)> {
+    #[doc(hidden)]
+    pub fn unit(&self, xf: &Xf, t: &Transform, cmd_bounds: [f32; 4]) -> Option<(f32, f32)> {
         let drawn = unit_of(xf, t, cmd_bounds)?;
         match *self {
             Units::Drawn => Some((drawn, 1.0)),
@@ -471,14 +474,16 @@ impl Units {
 /// The scale to cut a zoomed transform's programs for ([`Units::Cut`]) when it's drawn at `scale`: one that leaves
 /// it in the middle of [`PROGRAM_SCALES`], so a zoom patches 1.6 times in or out from there before it's cut again
 /// whichever way it goes on (an ease that overshoots, a flight out and in again).
-pub(crate) fn cut_for(scale: f32) -> f32 {
+#[doc(hidden)]
+pub fn cut_for(scale: f32) -> f32 {
     let [lo, hi] = PROGRAM_SCALES;
     scale / (lo * hi).sqrt()
 }
 
 /// Whether a transform cut for `cut` ([`Units::Cut`]) keeps its programs drawn at `scale`: within
 /// [`PROGRAM_SCALES`] of it, and a little past, so a build keeps the cut that a patch kept, whatever the rounding.
-pub(crate) fn keeps_cut(scale: f32, cut: f32) -> bool {
+#[doc(hidden)]
+pub fn keeps_cut(scale: f32, cut: f32) -> bool {
     let [lo, hi] = PROGRAM_SCALES;
     let r = scale / cut;
     r >= lo * (1.0 - 1e-4) && r <= hi * (1.0 + 1e-4)
@@ -486,7 +491,8 @@ pub(crate) fn keeps_cut(scale: f32, cut: f32) -> bool {
 
 /// How much a transform that scales evenly (turned or not) scales lengths; `None` for one that scales some ways
 /// more than others, or not at all. ([`min_scale`] rounds a little away from [`max_scale`] for one that does.)
-pub(crate) fn even_scale(t: &Transform) -> Option<f32> {
+#[doc(hidden)]
+pub fn even_scale(t: &Transform) -> Option<f32> {
     let (most, least) = (max_scale(t), min_scale(t));
     (least > 0.0 && most.is_finite() && most - least <= most * 1e-3).then_some(most)
 }
@@ -539,7 +545,8 @@ pub fn path_from_edges(xf: &Xf, bounds: [f32; 4]) -> bool {
 }
 
 /// How much `t` scales lengths at most (its largest singular value).
-pub(crate) fn max_scale(t: &Transform) -> f32 {
+#[doc(hidden)]
+pub fn max_scale(t: &Transform) -> f32 {
     let [a, b, c, d, ..] = *t;
     let s = a * a + b * b + c * c + d * d;
     let det = a * d - b * c;
@@ -548,7 +555,8 @@ pub(crate) fn max_scale(t: &Transform) -> f32 {
 }
 
 /// How much `t` scales lengths at least (its smallest singular value).
-pub(crate) fn min_scale(t: &Transform) -> f32 {
+#[doc(hidden)]
+pub fn min_scale(t: &Transform) -> f32 {
     let [a, b, c, d, ..] = *t;
     let s = a * a + b * b + c * c + d * d;
     let det = a * d - b * c;

@@ -1,7 +1,7 @@
 # Makes the image fixtures, and what each decodes to by Pillow, as raw straight-alpha RGBA (`<name>.rgba`):
 # the decoders are checked against an implementation that isn't theirs. Run from anywhere:
 #
-#   python crates/ruin/tests/image/fixtures/make.py
+#   python crates/ruin-paint/tests/image/fixtures/make.py
 #
 # Needs Pillow 11 or later. The BC files are written by hand (random blocks, seeded), and Pillow decodes them.
 import os

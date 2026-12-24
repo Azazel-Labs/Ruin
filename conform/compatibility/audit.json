@@ -330,7 +330,7 @@
       ],
       "status": "subset",
       "note": "offset-path rays: an angle, closest-side, closest-corner, farthest-side, farthest-corner and sides, contain and at <position>. contain shortens the ray by half the box's larger side rather than fitting the whole turned box in the containing block. See design.md Status.",
-      "evidence": "crates/ruin/src/paint/motion.rs",
+      "evidence": "crates/ruin-paint/src/paint/motion.rs",
       "module": "motion"
     },
     {
@@ -1153,7 +1153,7 @@
       ],
       "status": "supported",
       "note": "auto, smooth and high-quality blend from the mip level that suits the scale; crisp-edges (and the old optimizeSpeed) takes the nearest pixel at any size; pixelated scales up by the nearest whole multiple on each axis, nearest, and blends only where two pixels' squares meet; drawn smaller it blends as auto. The same on the CPU and GPU, for img, backgrounds, border images and list markers.",
-      "evidence": "crates/ruin/src/paint/cpu/coverage.rs"
+      "evidence": "crates/ruin-paint/src/paint/cpu/coverage.rs"
     },
     {
       "kind": "property",
@@ -1396,7 +1396,7 @@
       ],
       "status": "subset",
       "note": "Placement and skip-ink are the decorating element's, as thickness is. auto underlines in vertical text go on the left whatever the language (browsers put Chinese and Japanese ones on the right). Skip-ink leaves wavy lines whole and gaps of the line's thickness beside the ink, found from glyph outlines once per glyph; auto skips no Han, kana, Bopomofo or Hangul. See design.md Status.",
-      "evidence": "crates/ruin/src/paint/text_decor.rs"
+      "evidence": "crates/ruin-paint/src/paint/text_decor.rs"
     },
     {
       "kind": "property",
@@ -1428,7 +1428,7 @@
       ],
       "status": "subset",
       "note": "Every shape, filled or open, and strings (their first character), over or under, upright left or right of vertical text. Marks don't make the line taller, overlap a ruby annotation on the same side rather than going outside it, and aren't shadowed. See design.md Status.",
-      "evidence": "crates/ruin/src/paint/text_decor.rs"
+      "evidence": "crates/ruin-paint/src/paint/text_decor.rs"
     },
     {
       "kind": "property",

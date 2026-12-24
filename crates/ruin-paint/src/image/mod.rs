@@ -12,6 +12,7 @@
 //! hashing go by [`Image::id`], never by its pixels.
 //!
 //! ```
+//! # extern crate ruin_paint as ruin;
 //! use ruin::image::Image;
 //!
 //! // A 2 by 1 image: red, and half-transparent white.

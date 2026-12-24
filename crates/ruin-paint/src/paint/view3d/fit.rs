@@ -123,6 +123,7 @@ impl Camera {
     /// placed once.
     ///
     /// ```
+    /// # extern crate ruin_paint as ruin;
     /// use ruin::paint::view3d::{Camera, Px, fit::Fit};
     ///
     /// let fit = Fit::sphere([0.0, 1.0, 0.0], 2.0).margin(Px(0.0));

@@ -941,7 +941,7 @@ fn bands_draw_as_fresh_whichever_task_takes_them() {
     }
 }
 
-/// A [`ruin::jobs::Jobs`] shared with the test that looks at it.
+/// A [`crate::jobs::Jobs`] shared with the test that looks at it.
 struct Shared(Arc<Counted>);
 
 impl crate::jobs::Jobs for Shared {

@@ -74,7 +74,7 @@ impl FrameDelta {
 
     /// Records `list` [`scaled`](DisplayList::scaled) by `scale` (device pixels, as the renderer draws): only
     /// the commands in `changed` (as a patch returns them) when given, the whole list when `None`. `fonts` are
-    /// the engine's [`glyph_fonts`](ruin::text::TextEngine::glyph_fonts) and `fonts_sent` how many of them the
+    /// the engine's [`glyph_fonts`](crate::text::TextEngine::glyph_fonts) and `fonts_sent` how many of them the
     /// last delta took in; a whole list sends them all again. Reuses the delta's buffers.
     pub fn record(
         &mut self,

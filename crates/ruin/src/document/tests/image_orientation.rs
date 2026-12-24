@@ -5,7 +5,7 @@ use super::*;
 
 /// A 13 by 11 PNG whose EXIF orientation (6) turns it a quarter, upright 11 by 13.
 fn turned() -> Vec<u8> {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/image/fixtures/");
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../ruin-paint/tests/image/fixtures/");
     std::fs::read(format!("{dir}orient6.png")).unwrap()
 }
 

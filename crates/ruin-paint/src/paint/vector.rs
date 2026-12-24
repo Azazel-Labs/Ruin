@@ -74,7 +74,7 @@ pub fn max_scale(t: &Transform) -> f32 {
 }
 
 /// A projective map of the plane (a 3D transform seen through a perspective): see
-/// [`ruin::style::transform3d::Projective`].
+/// [`crate::style::transform3d::Projective`].
 pub type Projective = crate::style::transform3d::Projective;
 
 /// How near the eye a point may come before it's taken as behind it: what a projective map would put at

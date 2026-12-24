@@ -1266,16 +1266,14 @@ name = "ruin"
 version = "0.213.0"
 dependencies = [
  "bytemuck",
- "gif",
  "image-webp",
  "png",
  "profiling",
  "ruin-css",
  "ruin-layout",
  "ruin-macros",
- "smallvec",
+ "ruin-paint 0.213.0",
  "wgpu",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -1288,7 +1286,7 @@ dependencies = [
  "egui",
  "egui-wgpu",
  "ruin",
- "ruin-paint",
+ "ruin-paint 0.0.0",
  "ruin-wgpu",
  "wgpu",
 ]
@@ -1325,6 +1323,20 @@ name = "ruin-paint"
 version = "0.0.0"
 dependencies = [
  "ruin",
+]
+
+[[package]]
+name = "ruin-paint"
+version = "0.213.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "png",
+ "profiling",
+ "ruin-css",
+ "ruin-layout",
+ "smallvec",
+ "zune-jpeg",
 ]
 
 [[package]]

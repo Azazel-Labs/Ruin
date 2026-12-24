@@ -2305,21 +2305,19 @@ dependencies = [
  "accesskit_winit",
  "arboard",
  "bytemuck",
- "gif",
  "image-webp",
  "png",
  "profiling",
  "ruin-css",
  "ruin-layout",
  "ruin-macros",
- "smallvec",
+ "ruin-paint",
  "softbuffer",
  "tracy-client",
  "ureq",
  "wgpu",
  "windows-sys 0.52.0",
  "winit",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -2373,6 +2371,20 @@ dependencies = [
  "quote",
  "ruin-css",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "ruin-paint"
+version = "0.213.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "png",
+ "profiling",
+ "ruin-css",
+ "ruin-layout",
+ "smallvec",
+ "zune-jpeg",
 ]
 
 [[package]]

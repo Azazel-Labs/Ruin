@@ -48,7 +48,7 @@ pub fn glyph_stroke_field(
 }
 
 /// The outline a glyph's stroke follows: its contours merged where they overlap
-/// ([`ruin::text::merged_outline`]), so a variable font's R or A isn't outlined inside as well.
+/// ([`crate::text::merged_outline`]), so a variable font's R or A isn't outlined inside as well.
 fn stroked_outline(engine: &mut dyn GlyphSource, font: FontId, glyph: u32) -> Vec<Vec<OutlineSegment>> {
     let outline = engine.outline(font, glyph);
     crate::text::merged_outline(&outline).unwrap_or_else(|| outline.to_vec())

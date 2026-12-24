@@ -170,7 +170,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_BUILD_TARGET: armv7-unknown-linux-gnueabihf
       CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-      FEATURES: threads,window-software,im,widgets
+      FEATURES: ruin/threads,ruin/window-software,ruin/im,ruin/widgets
     steps:
       - uses: actions/checkout@v7
         with:
@@ -185,7 +185,9 @@ jobs:
           sudo apt-get install -y gcc-arm-linux-gnueabihf libc6:armhf libgcc-s1:armhf xvfb xauth libx11-6:armhf \
             libx11-xcb1:armhf libxcursor1:armhf libxi6:armhf libxrandr2:armhf libxkbcommon-x11-0:armhf
       - name: Test Ruin without a GPU
-        run: cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
+        run: >-
+          cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
+          --locked --lib
       - name: Present the CPU's pixels in a native window
         run: >-
           xvfb-run -a cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib

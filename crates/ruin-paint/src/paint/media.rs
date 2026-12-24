@@ -92,7 +92,7 @@ pub struct Media {
     /// Host input overrides, local to each element. Values are validated against registered parameters.
     pub effect_inputs: FastMap<NodeId, Vec<EffectInput>>,
     /// The running transitions of effects' inputs, in order of element and custom property, one at most for
-    /// each: an element's effect is drawn with them (see [`ruin::fx::effect::Call::ramped`]).
+    /// each: an element's effect is drawn with them (see [`crate::fx::effect::Call::ramped`]).
     pub ramps: Vec<ParamRamp>,
     /// The running transitions of registered custom properties (`@property`), in order of element and name, one
     /// at most for each. They aren't drawn by the renderers: their values restyle their elements each update, so
@@ -172,7 +172,7 @@ impl Sprite {
     }
 
     /// The sprite as `image-orientation` `o` shows it: as it is (its image turned upright, as decoded), or with
-    /// `none`, the same region of its pixels in its image as the file stored them ([`ruin::image::Image::as_encoded`]).
+    /// `none`, the same region of its pixels in its image as the file stored them ([`crate::image::Image::as_encoded`]).
     pub fn oriented(self, o: ImageOrientation) -> Sprite {
         if o == ImageOrientation::FromImage || self.picture.is_some() || self.image.orientation() == 1 {
             return self;

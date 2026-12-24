@@ -1716,18 +1716,16 @@ version = "0.213.0"
 dependencies = [
  "arboard",
  "bytemuck",
- "gif",
  "image-webp",
  "png",
  "profiling",
  "ruin-css",
  "ruin-layout",
- "smallvec",
+ "ruin-paint",
  "softbuffer",
  "wgpu",
  "windows-sys 0.52.0",
  "winit",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -1744,6 +1742,20 @@ dependencies = [
  "profiling",
  "ruin-css",
  "smallvec",
+]
+
+[[package]]
+name = "ruin-paint"
+version = "0.213.0"
+dependencies = [
+ "gif",
+ "image-webp",
+ "png",
+ "profiling",
+ "ruin-css",
+ "ruin-layout",
+ "smallvec",
+ "zune-jpeg",
 ]
 
 [[package]]
