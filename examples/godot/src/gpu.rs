@@ -80,8 +80,8 @@ pub struct Gpu {
     runs: Vec<(Range<u32>, Shading)>,
     /// Each buffer and its size in bytes, by [`Buffer`].
     buffers: [(Rid, u64); 9],
-    /// The R8 mask atlas and the RGBA8 image atlas, and their sides.
-    atlas: (Rid, u32),
+    /// The R8 mask atlas, an array, its side and its layers; and the RGBA8 image atlas and its side.
+    atlas: (Rid, u32, u32),
     images: (Rid, u32),
     /// The 1x1 transparent texture bound for no layer and no mask.
     empty: Rid,
@@ -136,7 +136,7 @@ impl Gpu {
             in_parts: false,
             runs: Vec::new(),
             buffers: [(Rid::Invalid, 0); 9],
-            atlas: (Rid::Invalid, 0),
+            atlas: (Rid::Invalid, 0, 0),
             images: (Rid::Invalid, 0),
             empty,
             root: None,
@@ -257,15 +257,25 @@ impl Gpu {
             }
         }
         let side = core.atlas_size().max(1);
-        if self.atlas.1 != side {
-            free_texture(&mut self.rd, self.atlas.0);
-            self.atlas = (self.new_atlas(DataFormat::R8_UNORM, side), side);
+        let layers = core.atlas_layers().max(1);
+        let (old, was, had) = self.atlas;
+        if (was, had) != (side, layers) {
+            let new = self.new_atlas(DataFormat::R8_UNORM, side, Some(layers));
+            // One with more layers keeps what's in the others: the core sends only new masks.
+            if was == side && had < layers {
+                let (from, size) = (Vector3::ZERO, Vector3::new(side as f32, side as f32, 1.0));
+                for layer in 0..had {
+                    self.rd.texture_copy(old, new, from, from, size, 0, 0, layer, layer);
+                }
+            }
+            free_texture(&mut self.rd, old);
+            self.atlas = (new, side, layers);
             replaced = true;
         }
         let side = core.image_atlas_size().max(1);
         if self.images.1 != side {
             free_texture(&mut self.rd, self.images.0);
-            self.images = (self.new_atlas(DataFormat::R8G8B8A8_UNORM, side), side);
+            self.images = (self.new_atlas(DataFormat::R8G8B8A8_UNORM, side, None), side);
             replaced = true;
         }
         if replaced {
@@ -299,15 +309,21 @@ impl Gpu {
         }
     }
 
-    /// A new atlas, cleared to zero: Vulkan and D3D12 don't clear new textures.
-    fn new_atlas(&mut self, format: DataFormat, side: u32) -> Rid {
+    /// A new atlas, an array of `array` layers or one alone, cleared to zero: Vulkan and D3D12 don't clear new
+    /// textures.
+    fn new_atlas(&mut self, format: DataFormat, side: u32, array: Option<u32>) -> Rid {
         let usage = TextureUsageBits::SAMPLING_BIT
             | TextureUsageBits::CAN_UPDATE_BIT
             | TextureUsageBits::CAN_COPY_TO_BIT
             | TextureUsageBits::CAN_COPY_FROM_BIT;
-        let rid = make_texture(&mut self.rd, format, (side, side), usage, None);
+        let mut f = texture_format(format, (side, side), usage);
+        if let Some(layers) = array {
+            f.set_texture_type(TextureType::TYPE_2D_ARRAY);
+            f.set_array_layers(layers);
+        }
+        let rid = self.rd.texture_create(&f, &RdTextureView::new_gd());
         self.rd
-            .texture_clear(rid, Color::from_rgba(0.0, 0.0, 0.0, 0.0), 0, 1, 0, 1);
+            .texture_clear(rid, Color::from_rgba(0.0, 0.0, 0.0, 0.0), 0, 1, 0, array.unwrap_or(1));
         rid
     }
 
@@ -366,16 +382,18 @@ impl Gpu {
             .atlas_writes()
             .map(|w| Region {
                 at: (w.x, w.y),
+                layer: w.layer,
                 size: (w.width, w.height),
                 pixels: w.pixels,
             })
             .collect();
-        let atlas = self.atlas;
+        let atlas = (self.atlas.0, self.atlas.1);
         copy_regions(&mut self.rd, atlas, DataFormat::R8_UNORM, 1, &masks, self.max_texture);
         let images: Vec<Region<'_>> = core
             .image_writes()
             .map(|w| Region {
                 at: (w.x, w.y),
+                layer: 0,
                 size: (w.width, w.height),
                 pixels: w.pixels,
             })
@@ -677,6 +695,12 @@ impl Gpu {
             .done();
     }
 
+    /// The layers of the mask atlas, for tests.
+    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
+    pub fn atlas_layers(&self) -> u32 {
+        self.atlas.2
+    }
+
     /// The root target's pixels (premultiplied RGBA8, rows tightly packed), read back from the GPU: slow, for
     /// tests.
     #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
@@ -742,6 +766,16 @@ fn free_texture(rd: &mut Gd<RenderingDevice>, rid: Rid) {
     }
 }
 
+fn texture_format(format: DataFormat, size: (u32, u32), usage: TextureUsageBits) -> Gd<RdTextureFormat> {
+    let mut f = RdTextureFormat::new_gd();
+    f.set_format(format);
+    f.set_texture_type(TextureType::TYPE_2D);
+    f.set_width(size.0);
+    f.set_height(size.1);
+    f.set_usage_bits(usage);
+    f
+}
+
 pub(crate) fn make_texture(
     rd: &mut Gd<RenderingDevice>,
     format: DataFormat,
@@ -749,12 +783,7 @@ pub(crate) fn make_texture(
     usage: TextureUsageBits,
     data: Option<&[u8]>,
 ) -> Rid {
-    let mut f = RdTextureFormat::new_gd();
-    f.set_format(format);
-    f.set_texture_type(TextureType::TYPE_2D);
-    f.set_width(size.0);
-    f.set_height(size.1);
-    f.set_usage_bits(usage);
+    let f = texture_format(format, size, usage);
     let view = RdTextureView::new_gd();
     match data {
         Some(bytes) => {
@@ -782,6 +811,7 @@ fn make_target(rd: &mut Gd<RenderingDevice>, size: (u32, u32)) -> Target {
 /// Texels to copy into an atlas.
 struct Region<'a> {
     at: (u32, u32),
+    layer: u32,
     size: (u32, u32),
     pixels: &'a [u8],
 }
@@ -840,7 +870,7 @@ fn copy_regions(
                 0,
                 0,
                 0,
-                0,
+                r.layer,
             );
         }
         rd.free_rid(texture);

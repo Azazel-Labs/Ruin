@@ -7,7 +7,8 @@ use crate::paint::edges::TileCover;
 /// rather than for every glyph drawn with it.
 #[derive(Clone, Copy)]
 pub(crate) struct AtlasSlot {
-    /// Top-left texel in the atlas, x in the low half and y in the high (an instance's `more`).
+    /// Top-left texel in the atlas, x in the low half and y in the high (an instance's `more`), y counted through the
+    /// texture's array layers, [`ATLAS_LAYER_ROWS`] to each.
     pub(crate) uv: u32,
     /// The mask's offset from the snapped origin, and size, in pixels.
     pub(crate) x: f32,
@@ -231,8 +232,13 @@ pub(crate) struct Shelf {
 pub struct AtlasStats {
     /// Its texture's side, in texels (one byte each).
     pub size: u32,
-    /// The side it may grow to: the budget's, or the backend's largest texture if that's less.
+    /// The side it may grow to, for a mask bigger than it: the budget's, or the backend's largest texture if that's
+    /// less, and at most [`ATLAS_LAYER_ROWS`] for the glyph atlas.
     pub limit: u32,
+    /// The texture array's layers, each `size` square, and the most of that size its budget holds. The image atlas has
+    /// one.
+    pub layers: u32,
+    pub max_layers: u32,
     /// Its pages, [`ATLAS_PAGE`] texels square, and how many hold masks.
     pub pages: u32,
     pub used_pages: u32,
@@ -240,20 +246,29 @@ pub struct AtlasStats {
     pub masks: usize,
     /// Pages let go of to make room at its limit, since it was made.
     pub evicted_pages: u64,
-    /// Times it was emptied whole: grown, or full at its limit with what one frame draws.
+    /// Times it was emptied whole: grown to a bigger side, or full at its limit with what one frame draws. A layer more
+    /// empties nothing.
     pub clears: u64,
 }
 
 /// Side of an atlas page, in texels: what [`AtlasStats::pages`] counts.
 pub const ATLAS_PAGE: u32 = PAGE;
 
-/// A square texture's pages, packed with rectangles: on the shelves of a page, or (bigger than a page) on a block of
-/// pages, each [`Class`] on pages of its own, and each page stamped with the last build that used it, for
-/// [`Packer::evict`] to let the least recently used go. The glyph atlas's and the image atlas's.
+/// The rows a texel's v counts for each layer of the glyph atlas's texture array: texel (u, v) of a slot is (u, v %
+/// 4096) in layer v / 4096 (paint_wgpu.wgsl `ruin_atlas`). A layer is at most as many texels a side.
+pub const ATLAS_LAYER_ROWS: u32 = 4096;
+
+/// The most layers the glyph atlas's texture has: what a slot's 16 bits of v hold.
+pub(crate) const ATLAS_LAYERS: u32 = (1 << 16) / ATLAS_LAYER_ROWS;
+
+/// The pages of a square texture, or of an array of them, packed with rectangles: on the shelves of a page, or (bigger
+/// than a page) on a block of pages, each [`Class`] on pages of its own, and each page stamped with the last build that
+/// used it, for [`Packer::evict`] to let the least recently used go. The glyph atlas's and the image atlas's.
 pub(crate) struct Packer {
     /// Its side, in texels: a multiple of [`PAGE`].
     pub(crate) size: u32,
-    /// Its pages, row by row, `size / PAGE` to a row.
+    /// Its pages, layer by layer and row by row, `size / PAGE` to a row and rows to a layer: a layer more leaves the
+    /// others' where they are.
     pub(crate) pages: Vec<Page>,
     /// Each class's page being packed.
     pub(crate) shelves: [Shelf; 2],
@@ -307,14 +322,33 @@ impl Packer {
         std::mem::take(&mut self.reused)
     }
 
-    /// Its pages to a row.
+    /// Its pages to a row, and its rows of them to a layer.
     pub(crate) fn cols(&self) -> u32 {
         self.size / PAGE
     }
 
-    /// The page texel `(u, v)` is on.
+    /// The texture array's layers.
+    pub(crate) fn layers(&self) -> u32 {
+        self.pages.len() as u32 / (self.cols() * self.cols())
+    }
+
+    /// Adds a layer of free pages, moving nothing. Its side is at most [`ATLAS_LAYER_ROWS`].
+    pub(crate) fn add_layer(&mut self) {
+        let layer = (self.cols() * self.cols()) as usize;
+        self.pages.resize(self.pages.len() + layer, FREE_PAGE);
+    }
+
+    /// The page texel `(u, v)` is on, v counted through the layers.
     pub(crate) fn page_at(&self, u: u32, v: u32) -> usize {
-        ((v / PAGE) * self.cols() + u / PAGE) as usize
+        let (cols, row) = (self.cols(), v / PAGE);
+        // One layer alone may be taller than `ATLAS_LAYER_ROWS`: the image atlas's.
+        const ROWS: u32 = ATLAS_LAYER_ROWS / PAGE;
+        let row = if cols < ROWS {
+            row / ROWS * cols + row % ROWS
+        } else {
+            row
+        };
+        (row * cols + u / PAGE) as usize
     }
 
     /// The page whose stamp stands for page `at`'s: the head of its block, if it's in one.
@@ -328,6 +362,15 @@ impl Packer {
     /// The pages that hold something.
     pub(crate) fn used_pages(&self) -> usize {
         self.pages.iter().filter(|p| p.used != PageUse::Free).count()
+    }
+
+    /// The pages holding what this build is known to draw.
+    pub(crate) fn stamped_pages(&self) -> usize {
+        let stamped = |&at: &usize| {
+            let p = &self.pages[self.head(at)];
+            p.used != PageUse::Free && p.stamp == self.build
+        };
+        (0..self.pages.len()).filter(stamped).count()
     }
 
     /// The [`Class::Stable`] pages that hold something.
@@ -399,10 +442,11 @@ impl Packer {
         Some(self.corner(page))
     }
 
-    /// Page `at`'s top-left texel.
+    /// Page `at`'s top-left texel, its v counted through the layers.
     pub(crate) fn corner(&self, at: usize) -> (u32, u32) {
-        let cols = self.cols() as usize;
-        ((at % cols) as u32 * PAGE, (at / cols) as u32 * PAGE)
+        let (cols, at) = (self.cols(), at as u32);
+        let (layer, at) = (at / (cols * cols), at % (cols * cols));
+        (at % cols * PAGE, layer * ATLAS_LAYER_ROWS + at / cols * PAGE)
     }
 
     /// The top-left page of the first `kw` by `kh` block of free pages, if there is one.
@@ -411,14 +455,15 @@ impl Packer {
     }
 
     /// The top-left page of the `kw` by `kh` block every page of which `cost` takes (`None` for one it can't),
-    /// whose costliest page costs least: the first such, on a tie.
+    /// whose costliest page costs least: the first such, on a tie. A block is in one layer.
     pub(crate) fn best_block(&self, kw: u32, kh: u32, cost: impl Fn(&Page) -> Option<u32>) -> Option<usize> {
         let cols = self.cols();
         if kw > cols || kh > cols {
             return None;
         }
         let mut best: Option<(u32, usize)> = None;
-        for row in 0..=cols - kh {
+        let rows = (0..self.layers()).flat_map(|layer| (0..=cols - kh).map(move |row| layer * cols + row));
+        for row in rows {
             'at: for col in 0..=cols - kw {
                 let mut worst = 0;
                 for r in row..row + kh {
@@ -646,6 +691,8 @@ impl ImageAtlas {
         AtlasStats {
             size: self.size(),
             limit: self.limit,
+            layers: 1,
+            max_layers: 1,
             pages: self.packer.pages.len() as u32,
             used_pages: self.packer.used_pages() as u32,
             masks: self.slots.len(),
@@ -656,13 +703,27 @@ impl ImageAtlas {
 }
 
 /// The atlas of glyph and path masks, and beside it the atlas of images.
+///
+/// Its texture is an array, and grows a layer at a time, which moves nothing in it: as its pages fill while it's under
+/// [`ATLAS_USUAL`] bytes, and past that only when what one frame draws doesn't fit. Its side grows, which empties it,
+/// only for a mask bigger than a layer.
 pub(crate) struct Atlas {
     /// Its pages, and its side, in texels: a multiple of [`PAGE`].
     pub(crate) packer: Packer,
     /// The backend's largest texture.
     pub(crate) max: u32,
-    /// The biggest side it may grow to: a multiple of [`PAGE`], at most `max` (see [`RenderCore::set_atlas_budget`]).
+    /// The side it starts with.
+    pub(crate) start: u32,
+    /// The bytes it takes before it lets go of what a frame doesn't draw rather than grow: [`ATLAS_USUAL`].
+    pub(crate) usual: u64,
+    /// The bytes it may take (see [`RenderCore::set_atlas_budget`]).
+    pub(crate) budget: u64,
+    /// The biggest side it may grow to: a multiple of [`PAGE`], at most `max`, [`ATLAS_LAYER_ROWS`] and what `budget`
+    /// holds.
     pub(crate) limit: u32,
+    /// The full builds in a row, past [`ATLAS_USUAL`], whose masks would have fit well within it (see
+    /// [`Atlas::outgrown`]).
+    pub(crate) idle: u32,
     /// The masks put in since a backend last copied them: where each goes, and where its pixels start in
     /// `pixels`. Kept from frame to frame for their room.
     pub(crate) pending: Vec<Pending>,
@@ -698,6 +759,9 @@ pub(crate) struct Atlas {
     /// Whether the build being made may let pages go when it runs out of room: a full build's, which knows every
     /// mask it draws (see [`Build::evict`]).
     pub(crate) may_evict: bool,
+    /// Whether the build being made may add a layer when it runs out of room: a full build's. A patch builds whole
+    /// first, which lets go of an animation's old frames.
+    pub(crate) may_grow: bool,
     pub(crate) clears: u64,
     /// What rasterizing a path's or a clip's mask works in, kept: an animation asks for new ones every frame.
     pub(crate) mask: MaskScratch,
@@ -712,15 +776,22 @@ pub(crate) struct Atlas {
 }
 
 impl Atlas {
-    pub(crate) fn new(max: u32, limit: u32) -> Atlas {
-        Atlas::sized(ATLAS_SIZE.min(limit), max, limit)
+    pub(crate) fn new(max: u32, budget: u64) -> Atlas {
+        Atlas {
+            start: ATLAS_SIZE,
+            ..Atlas::sized(ATLAS_SIZE.min(mask_side(budget, max)), max, budget)
+        }
     }
 
-    pub(crate) fn sized(size: u32, max: u32, limit: u32) -> Atlas {
+    pub(crate) fn sized(size: u32, max: u32, budget: u64) -> Atlas {
         Atlas {
             packer: Packer::new(size),
             max,
-            limit,
+            start: size,
+            usual: ATLAS_USUAL,
+            budget,
+            limit: mask_side(budget, max),
+            idle: 0,
             pending: Vec::new(),
             pixels: Vec::new(),
             slots: FastMap::default(),
@@ -736,6 +807,7 @@ impl Atlas {
             clip_shrink: 1,
             stable_paths: true,
             may_evict: false,
+            may_grow: false,
             clears: 0,
             mask: MaskScratch::default(),
             epoch: 0,
@@ -750,22 +822,93 @@ impl Atlas {
         self.packer.size
     }
 
-    /// Empties it at `size` on a side, keeping what its maps and lists have room for.
+    /// Its texture's layers.
+    pub(crate) fn layers(&self) -> u32 {
+        self.packer.layers()
+    }
+
+    /// The most layers of its size its budget holds.
+    pub(crate) fn max_layers(&self) -> u32 {
+        mask_layers(self.budget, self.size())
+    }
+
+    /// The bytes its texture takes.
+    pub(crate) fn bytes(&self) -> u64 {
+        self.packer.pages.len() as u64 * u64::from(PAGE * PAGE)
+    }
+
+    /// Whether what it holds that a frame doesn't draw goes before it grows.
+    pub(crate) fn full_size(&self) -> bool {
+        self.bytes() >= self.budget.min(self.usual) || self.layers() >= self.max_layers()
+    }
+
+    /// Adds a layer, moving nothing, when its budget holds one more and the mask that found no room would fit in it.
+    /// Returns whether it did.
+    pub(crate) fn add_layer(&mut self) -> bool {
+        profiling::scope!("ruin grow atlas");
+        let (w, h) = self.packer.wanted;
+        if self.layers() >= self.max_layers() || w.max(h) > self.packer.cols() {
+            return false;
+        }
+        self.packer.add_layer();
+        true
+    }
+
+    /// Adds layers until the pages that stay (glyphs', and paths a page draws again) are at most half of it, under its
+    /// usual size: the masks of the next frames of an animation fit beside them, and a patch doesn't have to start over.
+    pub(crate) fn leave_room(&mut self) {
+        self.packer.wanted = (1, 1);
+        while !self.full_size() && self.packer.stable_pages() > self.packer.pages.len() / 2 && self.add_layer() {}
+    }
+
+    /// Whether the masks of the last many full builds, `live` the last one's corners, would have fit well within its
+    /// usual size though it's past it: then it starts again at that, so one big page doesn't keep its memory.
+    pub(crate) fn outgrown(&mut self, live: impl Iterator<Item = u32>) -> bool {
+        if self.bytes() <= self.usual {
+            self.idle = 0;
+            return false;
+        }
+        for uv in live {
+            self.packer.stamp(uv);
+        }
+        let used = self.packer.stamped_pages() as u64 * u64::from(PAGE * PAGE);
+        self.idle = if used <= self.usual / 2 { self.idle + 1 } else { 0 };
+        self.idle >= ATLAS_IDLE
+    }
+
+    /// Empties it at `size` on a side and one layer, keeping what its maps and lists have room for.
     pub(crate) fn resize(&mut self, size: u32) {
         self.packer.resize(size);
+        self.idle = 0;
         (self.stable_paths, self.may_evict, self.next_recent_path) = (true, false, 0);
         self.clear();
     }
 
-    /// Empties it at twice the size (or its limit, if that's less), when that's bigger. Returns whether it did.
+    /// Empties it at a bigger side, twice it or its limit, when the mask that found no room is bigger than a layer, or
+    /// when that holds more than all the layers it may have. Returns whether it did.
     pub(crate) fn grow(&mut self) -> bool {
         profiling::scope!("ruin grow atlas");
-        let size = (self.size() * 2).min(self.limit);
-        if size <= self.size() {
+        let (was, (w, h)) = (self.size(), self.packer.wanted);
+        let mut size = (was * 2).min(self.limit);
+        while size < self.limit && size < w.max(h) * PAGE {
+            size = (size * 2).min(self.limit);
+        }
+        let holds = |side: u32| u64::from(side).pow(2) * u64::from(mask_layers(self.budget, side));
+        if size <= was || (w.max(h) * PAGE <= was && holds(size) <= holds(was)) {
             return false;
         }
         self.resize(size);
         true
+    }
+
+    /// Lets the build about to run find room as a full build does, after the atlas was emptied for it.
+    pub(crate) fn start_build(&mut self) {
+        (self.stable_paths, self.may_evict, self.may_grow) = (true, true, true);
+    }
+
+    /// Empties it at the size it starts with.
+    pub(crate) fn reset(&mut self) {
+        self.resize(self.start.min(self.limit));
     }
 
     /// Starts a full build: a new stamp, and the faces' tables started again when there are too many to keep.
@@ -778,16 +921,12 @@ impl Atlas {
         }
     }
 
-    /// The [`Class::Stable`] pages that hold masks: past half of them, a build grows the atlas (see
-    /// [`RenderCore::build`]).
-    pub(crate) fn stable_pages(&self) -> usize {
-        self.packer.stable_pages()
-    }
-
     pub(crate) fn stats(&self) -> AtlasStats {
         AtlasStats {
             size: self.size(),
             limit: self.limit,
+            layers: self.layers(),
+            max_layers: self.max_layers(),
             pages: self.packer.pages.len() as u32,
             used_pages: self.packer.used_pages() as u32,
             masks: self.slots.values().chain(self.paths.values()).flatten().count(),
@@ -827,13 +966,13 @@ impl Atlas {
     /// Makes room, when a full build finds none: the pages holding the masks in `live` (all the build has drawn so
     /// far) are stamped with this build, and of the rest, those the build hasn't touched are let go of, the least
     /// recently stamped first, until a quarter of the pages are free and there's a block for the mask that wanted
-    /// one. Below its limit, only [`Class::Churn`] pages go: it grows instead. Returns whether any went: a new
+    /// one. Below its usual size, only [`Class::Churn`] pages go: it grows instead. Returns whether any went: a new
     /// epoch, so what found a slot in one of them looks it up again.
     pub(crate) fn evict(&mut self, live: impl Iterator<Item = u32>) -> bool {
         for uv in live {
             self.packer.stamp(uv);
         }
-        if self.packer.evict(self.size() >= self.limit) == 0 {
+        if self.packer.evict(self.full_size()) == 0 {
             return false;
         }
         self.epoch = self.epoch.wrapping_add(1);

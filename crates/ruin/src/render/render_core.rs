@@ -191,7 +191,7 @@ impl RenderCore {
             capacity: Buffer::START,
             writes: Vec::new(),
             prepared: false,
-            atlas: Atlas::new(max_texture, atlas_side(ATLAS_BUDGET, max_texture)),
+            atlas: Atlas::new(max_texture, ATLAS_BUDGET),
             passes: Vec::new(),
             targets: Vec::new(),
             depths: Vec::new(),
@@ -369,7 +369,8 @@ impl RenderCore {
     pub fn atlas_writes(&self) -> impl Iterator<Item = AtlasWrite<'_>> {
         self.atlas.pending.iter().map(|p| AtlasWrite {
             x: p.x,
-            y: p.y,
+            y: p.y % ATLAS_LAYER_ROWS,
+            layer: p.y / ATLAS_LAYER_ROWS,
             width: p.w,
             height: p.h,
             pixels: &self.atlas.pixels[p.at..p.at + (p.w * p.h) as usize],
@@ -402,6 +403,12 @@ impl RenderCore {
     /// The side of the atlas texture, in texels.
     pub fn atlas_size(&self) -> u32 {
         self.atlas.size()
+    }
+
+    /// The layers of the atlas's texture array. When there are more and [`RenderCore::atlas_size`] is what it was, the
+    /// bigger texture starts with the old one's layers.
+    pub fn atlas_layers(&self) -> u32 {
+        self.atlas.layers()
     }
 
     /// The side of the image atlas texture, in texels.
@@ -579,35 +586,38 @@ impl RenderCore {
         // (see [`Build::evict`]).
         self.atlas.begin();
         self.atlas.may_evict = true;
+        self.atlas.may_grow = true;
         self.atlas.images.begin();
         self.atlas.images.may_evict = true;
         let mut built = Build::run(list, &mut self.atlas, engine, &self.changing, spare);
-        // Still full at its limit: start it again with only this list's masks (what's left of it may be in pieces
-        // too small, or this list may draw what eviction let go of).
-        if built.full && self.atlas.size() >= self.atlas.limit {
-            self.atlas.clear();
-            self.atlas.stable_paths = true;
-            self.atlas.may_evict = true;
+        // A mask bigger than a layer starts the atlas again with bigger ones.
+        while built.full && self.atlas.grow() {
+            self.atlas.start_build();
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
-        // Below it, full grows it instead, and so do glyphs on more than half its pages, so the masks of the next
-        // frames of an animation fit beside these and a patch doesn't have to start over.
-        while (built.full || self.atlas.stable_pages() > self.atlas.packer.pages.len() / 2) && self.atlas.grow() {
-            self.atlas.stable_paths = true;
-            self.atlas.may_evict = true;
+        // Still full, with all the layers it may have: start it again with only this list's masks (what's left of it
+        // may be in pieces too small, or this list may draw what eviction let go of).
+        if built.full {
+            self.atlas.clear();
+            self.atlas.start_build();
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
         // Full of only this list's masks: with fewer of them, or smaller ones, until its text fits too, which is drawn
         // from nothing else. What doesn't fit even then is left out.
         while built.full && self.squeeze < SQUEEZES {
             self.squeeze_to(self.squeeze + 1);
-            self.atlas.stable_paths = true;
-            self.atlas.may_evict = true;
+            self.atlas.start_build();
             let spare = Spare {
                 squeeze: self.squeeze,
                 ..built.spare()
             };
             built = Build::run(list, &mut self.atlas, engine, &self.changing, spare);
+        }
+        self.atlas.leave_room();
+        if self.atlas.outgrown(built.masks_drawn()) {
+            self.atlas.reset();
+            self.atlas.start_build();
+            built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
         // Images that found no room grow the image atlas; at its limit, it starts again with only this list's
         // images. What doesn't fit even then is left out.
@@ -620,12 +630,12 @@ impl RenderCore {
                 self.atlas.images.clear();
                 images_cleared = true;
             }
-            self.atlas.stable_paths = true;
-            self.atlas.may_evict = true;
+            self.atlas.start_build();
             self.atlas.images.may_evict = true;
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
         self.atlas.may_evict = false;
+        self.atlas.may_grow = false;
         self.atlas.images.may_evict = false;
         self.left_out = built.full || built.images_full;
         let Build {
@@ -904,10 +914,9 @@ impl RenderCore {
     /// the images in them, and the buffers' sizes, so a host that showed one big page doesn't keep its memory for
     /// every page after it.
     pub fn forget_glyphs(&mut self) {
-        let start = ATLAS_SIZE.min(self.atlas.limit);
         (self.squeeze, self.atlas.clip_shrink) = (0, 1);
-        if self.atlas.size() > start {
-            self.atlas.resize(start);
+        if self.atlas.size() > self.atlas.start || self.atlas.layers() > 1 {
+            self.atlas.reset();
         } else {
             self.atlas.clear();
         }
@@ -924,21 +933,26 @@ impl RenderCore {
         self.prepared = false;
     }
 
-    /// Caps the bytes the atlas of glyph and path masks may take (one a texel; [`ATLAS_BUDGET`] to begin with): its
-    /// texture is the biggest square of whole [`ATLAS_PAGE`] pages that fits, at most the backend's largest. It
-    /// grows to that as a page needs, and once there, a build that runs out of room lets go of the pages that
-    /// nothing it draws uses, least recently used first, and goes on: only the masks those held are rasterized again,
-    /// when something draws them later. An atlas bigger than the new cap starts again, empty, at it: until the
-    /// next [`RenderCore::prepare`] there's nothing to draw, and a patch prepares instead.
+    /// Caps the bytes the atlas of glyph and path masks may take, one a texel; [`ATLAS_BUDGET`] to begin with. Its
+    /// texture is an array of square layers of whole [`ATLAS_PAGE`] pages, and grows a layer at a time as a page needs,
+    /// moving nothing (a mask bigger than a layer starts it again with bigger ones). At 16 MiB, or its budget if that's
+    /// less, a build that runs out of room first lets go of the pages that nothing it draws uses, least recently used
+    /// first: only the masks those held are rasterized again, when something draws them later. It grows past that only
+    /// for a frame whose own masks need more, and goes back after a while of frames that don't. Where one frame's masks
+    /// fill the whole budget, its paths are covered from their edges and its clips' masks kept at a lower resolution, so
+    /// its text still has room ([`RenderCore::left_out`] says if anything didn't).
+    ///
+    /// An atlas bigger than the new cap starts again, empty: until the next [`RenderCore::prepare`] there's nothing to
+    /// draw, and a patch prepares instead.
     pub fn set_atlas_budget(&mut self, bytes: u64) {
-        let limit = atlas_side(bytes, self.atlas.max);
-        self.atlas.limit = limit;
+        self.atlas.budget = bytes;
+        self.atlas.limit = mask_side(bytes, self.atlas.max);
         if self.squeeze > 0 {
             self.squeeze_to(0);
             self.prepared = false;
         }
-        if self.atlas.size() > limit {
-            self.atlas.resize(limit);
+        if self.atlas.size() > self.atlas.limit || self.atlas.layers() > self.atlas.max_layers() {
+            self.atlas.reset();
             self.prepared = false;
         }
     }

@@ -21,6 +21,7 @@ spirv=0
 "$dxc" -nologo -spirv -T ps_6_0 -E main "$work/probe.hlsl" -Fo "$work/probe.spv" >/dev/null 2>&1 && spirv=1
 for shader in paint fx; do
     printf '#include "ruin_%s.hlsl"\n#include "ruin_%s_bindings.hlsl"\n' "$shader" "$shader" >"$work/$shader.hlsl"
+    # Lumina's textures are one heap, bound as each kind: its own shader compiler turns off 39001, their overlap, too.
     if command -v slangc >/dev/null; then
         case "$shader" in paint) lumina=RuinPaint ;; fx) lumina=RuinFx ;; esac
         cat "ruin_$shader.hlsl" "../../../examples/lumina/Source/$lumina.slang" >"$work/lumina-$shader.slang"
@@ -35,7 +36,7 @@ for shader in paint fx; do
         fi
         if command -v slangc >/dev/null; then
             run slangc "$work/$shader.hlsl" -I . -DRUIN_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/slang.spv"
-            run slangc "$work/lumina-$shader.slang" -DRUIN_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/lumina.spv"
+            run slangc "$work/lumina-$shader.slang" -warnings-disable 39001 -DRUIN_CLIP_Y_DOWN -target spirv -entry "$1" -stage "$3" -o "$work/lumina.spv"
             if [ "$shader" = paint ]; then
                 if command -v spirv-dis >/dev/null; then
                     spirv-dis "$work/lumina.spv" >"$work/uniform.spvasm"
@@ -44,7 +45,7 @@ for shader in paint fx; do
                         failed=1
                     fi
                 fi
-                run slangc "$work/lumina-$shader.slang" -DRUIN_BINDLESS_TEXTURES -target spirv -entry "$1" -stage "$3" -o "$work/batched.spv"
+                run slangc "$work/lumina-$shader.slang" -warnings-disable 39001 -DRUIN_BINDLESS_TEXTURES -target spirv -entry "$1" -stage "$3" -o "$work/batched.spv"
                 if [ "$3" = fragment ] && command -v spirv-dis >/dev/null; then
                     spirv-dis "$work/batched.spv" >"$work/batched.spvasm"
                     if ! grep -q 'OpCapability SampledImageArrayNonUniformIndexing' "$work/batched.spvasm" ||

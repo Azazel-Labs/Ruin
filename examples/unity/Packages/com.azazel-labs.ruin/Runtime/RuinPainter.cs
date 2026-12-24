@@ -75,9 +75,12 @@ namespace Ruin.Unity
         readonly GraphicsBuffer quad = Strip(0, RuinNative.RUIN_VERTICES_PER_INSTANCE),
             ring = Strip(RuinNative.RUIN_RING_FIRST_VERTEX, RuinNative.RUIN_RING_VERTICES);
         RuinCore* core;
-        RenderTexture atlas, images, empty;
+        // The mask atlas is an array. One that grew is copied from as this frame's commands run, then freed.
+        RenderTexture atlas, images, empty, outgrown;
         GraphicsBuffer upload;
         NativeArray<byte> staging;
+        // Where the writes of each of the mask atlas's layers start among this frame's.
+        int[] firsts = new int[2];
         // Target 0 is the page's texture, and target t is ruin_core_targets()[t - 1]'s.
         Target[] targets = new Target[1];
         // Targets drawn at a backdrop, not with the others.
@@ -96,6 +99,9 @@ namespace Ruin.Unity
 
         /// <summary>The page's last frame: premultiplied, sRGB encoded colors, the page's top row first.</summary>
         public RenderTexture Texture => targets[0].texture;
+
+        /// <summary>The layers of the texture that glyphs and shapes are drawn from, which grows a layer at a time.</summary>
+        public int AtlasLayers => atlas == null ? 0 : atlas.volumeDepth;
 
         /// <summary>Canvases and engine textures in the last frame, which it doesn't draw yet.</summary>
         public int Skipped { get; private set; }
@@ -173,6 +179,7 @@ namespace Ruin.Unity
                 Free(ref targets[t].texture);
             }
             Free(ref atlas);
+            Free(ref outgrown);
             Free(ref images);
             Free(ref empty);
             foreach (var buffer in buffers)
@@ -269,6 +276,7 @@ namespace Ruin.Unity
                 DrawTargets();
             }
             Graphics.ExecuteCommandBuffer(commands);
+            Free(ref outgrown);
             if (upload != null && upload.count * 4L > KeptUpload)
             {
                 FreeUpload();
@@ -338,7 +346,7 @@ namespace Ruin.Unity
             nuint maskCount, imageCount;
             RuinAtlasWrite* masks = RuinNative.ruin_core_atlas_writes(core, &maskCount);
             RuinAtlasWrite* levels = RuinNative.ruin_core_image_writes(core, &imageCount);
-            MakeAtlas(ref atlas, RuinNative.ruin_core_atlas_size(core), GraphicsFormat.R8_UNorm, "Ruin masks");
+            MakeMasks(RuinNative.ruin_core_atlas_size(core), (int)RuinNative.ruin_core_atlas_layers(core));
             MakeAtlas(ref empty, 1, GraphicsFormat.R8G8B8A8_UNorm, "Ruin nothing");
             if (imageCount > 0 || images != null)
             {
@@ -347,6 +355,34 @@ namespace Ruin.Unity
             }
             UploadTexels(masks, (int)maskCount, levels, (int)imageCount);
             RuinException.Check(RuinNative.ruin_core_clear_writes(core), "ruin_core_clear_writes");
+        }
+
+        // The mask atlas, an array of `layers` layers `side` texels square: one of another size starts empty, and the core
+        // sends every mask again; one with more layers starts with the old one's.
+        void MakeMasks(uint side, int layers)
+        {
+            int size = Mathf.Max((int)side, 1);
+            layers = Mathf.Max(layers, 1);
+            if (atlas != null && atlas.width == size && atlas.volumeDepth == layers)
+            {
+                return;
+            }
+            RenderTexture old = atlas;
+            atlas = NewTexture(size, size, GraphicsFormat.R8_UNorm, "Ruin masks", layers);
+            int kept = old != null && old.width == size && old.volumeDepth < layers ? old.volumeDepth : 0;
+            for (int layer = 0; layer < layers; layer++)
+            {
+                if (layer < kept)
+                {
+                    commands.CopyTexture(old, layer, atlas, layer);
+                    continue;
+                }
+                commands.SetRenderTarget(new RenderTargetIdentifier(atlas, 0, CubemapFace.Unknown, layer),
+                    RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
+                commands.ClearRenderTarget(false, true, Color.clear);
+            }
+            Free(ref outgrown);
+            outgrown = old;
         }
 
         // An atlas `side` texels square: a new one is cleared, and the core sends everything in it again.
@@ -387,21 +423,46 @@ namespace Ruin.Unity
             }
             byte* to = (byte*)staging.GetUnsafePtr();
             long at = count * 16L;
-            for (int i = 0; i < count; i++)
+            // The masks a layer at a time, in order in each, and each layer's drawn together.
+            int layers = atlas.volumeDepth, next = 0;
+            if (firsts.Length <= layers)
             {
-                RuinAtlasWrite write = i < maskCount ? masks[i] : levels[i - maskCount];
-                uint* record = (uint*)(to + i * 16);
+                firsts = new int[layers + 1];
+            }
+            for (int layer = 0; layer < layers; layer++)
+            {
+                firsts[layer] = next;
+                for (int i = 0; i < maskCount; i++)
+                {
+                    if (masks[i].layer == layer)
+                    {
+                        Put(masks[i], 1);
+                    }
+                }
+            }
+            firsts[layers] = next;
+            for (int i = 0; i < imageCount; i++)
+            {
+                Put(levels[i], 4);
+            }
+
+            void Put(RuinAtlasWrite write, uint texel)
+            {
+                uint* record = (uint*)(to + next++ * 16);
                 record[0] = write.x | write.y << 16;
                 record[1] = write.width | write.height << 16;
                 record[2] = (uint)at;
-                record[3] = i < maskCount ? 1u : 4u;
+                record[3] = texel;
                 UnsafeUtility.MemCpy(to + at, write.pixels, (long)write.len);
                 at += Padded(write.len);
             }
             upload.SetData(View(to, size / 4), 0, 0, size / 4);
             commands.SetGlobalBuffer(TexelsId, upload);
-            DrawTexels(atlas, 0, maskCount);
-            DrawTexels(images, maskCount, imageCount);
+            for (int layer = 0; layer < layers; layer++)
+            {
+                DrawTexels(atlas, layer, firsts[layer], firsts[layer + 1] - firsts[layer]);
+            }
+            DrawTexels(images, 0, maskCount, imageCount);
         }
 
         static long Padded(nuint bytes) => ((long)bytes + 3) & ~3L;
@@ -416,13 +477,14 @@ namespace Ruin.Unity
             }
         }
 
-        void DrawTexels(RenderTexture into, int first, int count)
+        void DrawTexels(RenderTexture into, int layer, int first, int count)
         {
             if (count == 0)
             {
                 return;
             }
-            commands.SetRenderTarget(into, RenderBufferLoadAction.Load, RenderBufferStoreAction.Store);
+            commands.SetRenderTarget(new RenderTargetIdentifier(into, 0, CubemapFace.Unknown, layer),
+                RenderBufferLoadAction.Load, RenderBufferStoreAction.Store);
             commands.SetGlobalInteger(FirstId, first);
             commands.SetGlobalInteger(SideId, into.width);
             Draw(quad, TexelsPass, count);
@@ -771,7 +833,8 @@ namespace Ruin.Unity
         // The texels from `at` to the end of a side.
         static uint Left(int side, uint at) => at < side ? (uint)side - at : 0;
 
-        static RenderTexture NewTexture(int width, int height, GraphicsFormat format, string name)
+        // An array of `layers` layers, or a texture alone when there are none.
+        static RenderTexture NewTexture(int width, int height, GraphicsFormat format, string name, int layers = 0)
         {
             // Not sRGB: Ruin's colors are encoded already, and blended as they are.
             var texture = new RenderTexture(width, height, 0, format)
@@ -782,6 +845,11 @@ namespace Ruin.Unity
                 useMipMap = false,
                 hideFlags = HideFlags.HideAndDontSave,
             };
+            if (layers > 0)
+            {
+                texture.dimension = TextureDimension.Tex2DArray;
+                texture.volumeDepth = layers;
+            }
             texture.Create();
             return texture;
         }

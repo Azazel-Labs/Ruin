@@ -52,8 +52,9 @@ struct RUINRENDER_API FRuinFrame
 	FIntPoint Size = FIntPoint(1, 1);
 	/** The bytes each buffer must hold at least (RenderCore::capacity). */
 	uint64 Capacities[RuinBuffer::Count] = {};
-	/** The sides of the atlas (R8) and image atlas (RGBA8) textures. */
+	/** The sides of the atlas (R8, an array of AtlasLayers) and image atlas (RGBA8) textures. */
 	uint32 AtlasSize = 1;
+	uint32 AtlasLayers = 1;
 	uint32 ImageAtlasSize = 1;
 	/** The layer targets' sizes (RenderCore::targets): target T is Targets[T - 1]. */
 	TArray<FIntPoint> Targets;
@@ -69,11 +70,11 @@ struct RUINRENDER_API FRuinFrame
 		uint32 At;
 	};
 	TArray<FBufferWrite> BufferWrites;
-	/** Texels for the atlas (bImage false, one byte each) or the image atlas (four bytes each), rows tightly packed. */
+	/** Texels for a layer of the atlas (bImage false, one byte each) or the image atlas (four bytes each), rows tightly packed. */
 	struct FTexelWrite
 	{
 		bool bImage;
-		uint32 X, Y, Width, Height;
+		uint32 Layer, X, Y, Width, Height;
 		uint32 At;
 	};
 	TArray<FTexelWrite> TexelWrites;
@@ -94,7 +95,7 @@ struct RUINRENDER_API FRuinFrame
 	TSharedPtr<const IRuinCanvasRenderer, ESPMode::ThreadSafe> CanvasRenderer;
 
 	void AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data);
-	void AddTexelWrite(bool bImage, uint32 X, uint32 Y, uint32 Width, uint32 Height, TConstArrayView<uint8> Pixels);
+	void AddTexelWrite(bool bImage, uint32 Layer, uint32 X, uint32 Y, uint32 Width, uint32 Height, TConstArrayView<uint8> Pixels);
 	/** The bytes of buffer and texel writes the frame copies. */
 	uint64 UploadBytes() const;
 };

@@ -152,7 +152,7 @@ typedef struct {
 
 static Buffer buffers[RUIN_BUFFER_COUNT];
 static uint8_t *atlas;
-static uint32_t atlas_side;
+static uint32_t atlas_side, atlas_layers;
 static Texture *layers; /* layers[t - 1] is the texture of target t */
 static size_t layer_count; /* allocated */
 static size_t target_count; /* in use */
@@ -185,9 +185,10 @@ static void texture_size(Texture *t, uint32_t width, uint32_t height) {
 }
 
 /* Step 1 of the contract: make each buffer at least ruin_core_capacity bytes and the atlas
- * ruin_core_atlas_size texels square. A GPU backend creates a bigger buffer (usage: vertex, storage or uniform,
- * plus copy destination) and drops the old one; the core writes a grown buffer's contents whole, so nothing is
- * copied across. A new atlas texture starts empty: the core sends every mask again. */
+ * ruin_core_atlas_layers layers ruin_core_atlas_size texels square. A GPU backend creates a bigger buffer (usage:
+ * vertex, storage or uniform, plus copy destination) and drops the old one; the core writes a grown buffer's contents whole, so nothing is
+ * copied across. An atlas texture of another size starts empty: the core sends every mask again. One with more layers
+ * starts with the old one's, which a GPU backend copies into it. */
 static void backend_resize(RuinCore *core) {
     for (RuinBuffer b = 0; b < RUIN_BUFFER_COUNT; b++) {
         size_t need = (size_t)ruin_core_capacity(core, b);
@@ -198,10 +199,13 @@ static void backend_resize(RuinCore *core) {
         }
     }
     uint32_t side = ruin_core_atlas_size(core);
-    if (side != atlas_side) {
-        atlas = grow(atlas, (size_t)side * side);
-        memset(atlas, 0, (size_t)side * side);
+    uint32_t array = ruin_core_atlas_layers(core);
+    if (side != atlas_side || array != atlas_layers) {
+        size_t layer = (size_t)side * side, kept = side == atlas_side && array > atlas_layers ? atlas_layers : 0;
+        atlas = grow(atlas, layer * array);
+        memset(atlas + layer * kept, 0, layer * (array - kept));
         atlas_side = side;
+        atlas_layers = array;
     }
 }
 
@@ -213,9 +217,11 @@ static size_t backend_upload(RuinCore *core) {
     const RuinAtlasWrite *masks = ruin_core_atlas_writes(core, &count);
     for (size_t i = 0; i < count; i++) {
         const RuinAtlasWrite *m = &masks[i];
-        check(m->x + m->width <= atlas_side && m->y + m->height <= atlas_side, "an atlas write fits the atlas");
+        check(m->x + m->width <= atlas_side && m->y + m->height <= atlas_side && m->layer < atlas_layers,
+              "an atlas write fits the atlas");
+        uint8_t *layer = atlas + (size_t)m->layer * atlas_side * atlas_side;
         for (uint32_t row = 0; row < m->height; row++) {
-            memcpy(atlas + (size_t)(m->y + row) * atlas_side + m->x, m->pixels + (size_t)row * m->width, m->width);
+            memcpy(layer + (size_t)(m->y + row) * atlas_side + m->x, m->pixels + (size_t)row * m->width, m->width);
         }
     }
     const RuinBufferWrite *writes = ruin_core_writes(core, &count);
@@ -323,11 +329,13 @@ static void premul(uint32_t c, float out[4]) {
     out[3] = a;
 }
 
-static float atlas_texel(int x, int y) {
-    if (x < 0 || y < 0 || (uint32_t)x >= atlas_side || (uint32_t)y >= atlas_side) {
+static float atlas_texel(int x, int v) {
+    /* A mask's corner counts its rows through the array's layers. */
+    uint32_t layer = (uint32_t)v / RUIN_ATLAS_LAYER_ROWS, y = (uint32_t)v % RUIN_ATLAS_LAYER_ROWS;
+    if (x < 0 || v < 0 || (uint32_t)x >= atlas_side || y >= atlas_side || layer >= atlas_layers) {
         return 0.0f;
     }
-    return (float)atlas[(size_t)y * atlas_side + (size_t)x] / 255.0f;
+    return (float)atlas[((size_t)layer * atlas_side + y) * atlas_side + (size_t)x] / 255.0f;
 }
 
 static void texture_load(const Texture *t, int x, int y, float out[4]) {

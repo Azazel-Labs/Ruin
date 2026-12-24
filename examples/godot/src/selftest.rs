@@ -185,7 +185,7 @@ impl RuinSelftest {
         };
         let damage = page.damage;
         let gpu = page.gpu().expect("on the GPU");
-        let skipped = gpu.skipped_hosts;
+        let (skipped, layers) = (gpu.skipped_hosts, gpu.atlas_layers());
         let Some((w, h, ours)) = gpu.read_root() else {
             return self.fail(&name, "no root target");
         };
@@ -219,6 +219,9 @@ impl RuinSelftest {
             "ruin selftest: {name} ({phase}, {damage}): max difference {worst}, {off} of {total} pixels past 2, {drawn} drawn: {}",
             if same { "match" } else { "DIFFER" }
         );
+        if layers > 1 {
+            line += &format!(" (an atlas of {layers} layers)");
+        }
         if !sized {
             line += &format!(" (the CPU frame is {cw}x{ch}, the GPU's {w}x{h})");
         }

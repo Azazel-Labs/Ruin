@@ -1930,18 +1930,18 @@ only after a present, so the page records frames as fast as the display shows th
 
 An engine with a renderer of its own (a console's, Unreal's, a custom one on Vulkan or D3D12) draws Ruin with
 `ruin::render`, the core under the wgpu renderer, with no GPU API attached. A `RenderCore` turns display lists
-into draw data and patches it as they change; a backend owns nine buffers, an atlas texture, an image atlas texture
+into draw data and patches it as they change; a backend owns nine buffers, an atlas texture array, an image atlas texture
 and a texture per layer, and after each call copies what the core lists, then replays its passes with one pipeline:
 
 ```rust
 let mut core = ruin::render::RenderCore::new(max_texture_size);
-core.set_atlas_budget(8 << 20); // glyph masks (and busy paths'): 16 MiB by default, least recently used pages go past it
+core.set_atlas_budget(32 << 20); // glyph masks (and busy paths'): 64 MiB at most by default, 16 unless a frame needs more
 core.prepare(&list, &mut glyphs); // or core.patch(&list, ranges, &mut glyphs)
 for b in ruin::render::Buffer::ALL {
     my_gpu.ensure_buffer(b, core.capacity(b)); // a buffer that grows is written whole after
 }
-my_gpu.ensure_atlas(core.atlas_size()); // R8, square
-for w in core.atlas_writes() { my_gpu.copy_to_atlas(w.x, w.y, w.width, w.height, w.pixels); }
+my_gpu.ensure_atlas(core.atlas_size(), core.atlas_layers()); // R8, an array of square layers; more layers keep the old
+for w in core.atlas_writes() { my_gpu.copy_to_atlas(w.layer, w.x, w.y, w.width, w.height, w.pixels); }
 if core.image_writes().next().is_some() { my_gpu.ensure_image_atlas(core.image_atlas_size()); } // RGBA8
 for w in core.image_writes() { my_gpu.copy_to_image_atlas(w.x, w.y, w.width, w.height, w.pixels); }
 for w in core.writes() { my_gpu.copy_to_buffer(w.buffer, w.offset, w.data); }
@@ -2035,8 +2035,9 @@ for (;;) {
 
 `my_backend_draw` is yours, and it's short:
 
-1. Grow nine buffers to `ruin_core_capacity` and an R8 atlas texture to `ruin_core_atlas_size`, and, once a
-   page draws an image, an RGBA8 image atlas to `ruin_core_image_atlas_size`.
+1. Grow nine buffers to `ruin_core_capacity` and an R8 atlas texture array to `ruin_core_atlas_layers` layers of
+   `ruin_core_atlas_size`, copying the layers it had, and, once a page draws an image, an RGBA8 image atlas to
+   `ruin_core_image_atlas_size`.
 2. Copy `ruin_core_atlas_writes`, `ruin_core_image_writes` and `ruin_core_writes`, then call
    `ruin_core_clear_writes`.
 3. Make a texture for each of `ruin_core_targets`.

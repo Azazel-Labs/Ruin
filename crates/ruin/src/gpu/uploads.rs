@@ -117,7 +117,7 @@ impl WebStaging {
 }
 
 /// A staged atlas write: rows `row` bytes apart from `at` in a staging buffer to a `width` by `height` region
-/// of `texture` at (`x`, `y`).
+/// of layer `layer` of `texture` at (`x`, `y`).
 struct TexelCopy {
     from: wgpu::Buffer,
     at: u64,
@@ -125,6 +125,7 @@ struct TexelCopy {
     texture: wgpu::Texture,
     x: u32,
     y: u32,
+    layer: u32,
     width: u32,
     height: u32,
 }
@@ -196,6 +197,26 @@ impl Uploads {
         }
     }
 
+    /// The atlas has more layers: copies `old`'s into `new`'s first ones at once, before anything written to `new`, and
+    /// what's staged for `old` goes to `new`.
+    pub(crate) fn grow_atlas(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        old: &wgpu::Texture,
+        new: &wgpu::Texture,
+    ) {
+        profiling::scope!("ruin copy atlas");
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("ruin grow atlas"),
+        });
+        encoder.copy_texture_to_texture(old.as_image_copy(), new.as_image_copy(), old.size());
+        queue.submit([encoder.finish()]);
+        for copy in self.texels.iter_mut().filter(|c| c.texture == *old) {
+            copy.texture = new.clone();
+        }
+    }
+
     /// Stages the core's atlas writes into `texture`, in one piece of staging memory with each row padded to
     /// the copy alignment; returns false, staging nothing, when that outgrows a chunk (a first frame's or a
     /// grown atlas's), which the caller writes to the queue instead: staging keeps what it grows to. Writes
@@ -233,6 +254,7 @@ impl Uploads {
                 texture: texture.clone(),
                 x: w.x,
                 y: w.y,
+                layer: w.layer,
                 width: w.width,
                 height: w.height,
             });
@@ -352,7 +374,11 @@ impl Uploads {
                 wgpu::TexelCopyTextureInfo {
                     texture: &c.texture,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x: c.x, y: c.y, z: 0 },
+                    origin: wgpu::Origin3d {
+                        x: c.x,
+                        y: c.y,
+                        z: c.layer,
+                    },
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::Extent3d {

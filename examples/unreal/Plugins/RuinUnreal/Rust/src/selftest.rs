@@ -220,6 +220,9 @@ pub fn run(base: &impl ViewBase, live: Option<(&mut Document, &mut Surface, (u32
     slot += 1;
     outcomes.extend(changing(base, slot));
     base.release_slot(slot);
+    slot += 1;
+    outcomes.extend(growing(base, slot));
+    base.release_slot(slot);
     outcomes.extend(canvases::run(base));
     if let Some((doc, surface, size, scale)) = live {
         outcomes.push(live_frame(base, doc, surface, size, scale));
@@ -433,6 +436,53 @@ fn changing(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
             &mut surface,
             &cpu,
         ));
+    }
+    out
+}
+
+/// Text and big shapes whose masks need more layers of the atlas than one as they're shown: what's drawn from the layers
+/// before is still there.
+fn growing(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
+    let mut html = String::from(
+        "<html><head><style>body { margin: 0; background: #f4f0e8; font: 15px sans-serif } .more { display: none } \
+         .on .more { display: block } svg { position: absolute; left: 0; top: 0 }</style></head><body>\
+         <p>Drawn before the atlas grew</p><div id=\"all\">",
+    );
+    for k in 0..12 {
+        let points: Vec<String> = (0..24)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 24.0;
+                let r = if i % 2 == 0 { 290.0 } else { 250.0 - 4.0 * k as f32 };
+                format!("{:.0} {:.0}", 295.0 + r * a.cos(), 295.0 + r * a.sin())
+            })
+            .collect();
+        let _ = write!(
+            html,
+            "<div{}><svg width=\"800\" height=\"600\" viewBox=\"{} 0 800 600\"><clipPath id=\"c{k}\"><path d=\"M{}Z\"/>\
+             </clipPath><rect width=\"590\" height=\"590\" fill=\"{}\" clip-path=\"url(#c{k})\"/></svg></div>",
+            if k == 0 { "" } else { " class=\"more\"" },
+            -17 * k,
+            points.join("L"),
+            ["#c33", "#36c", "#3a6", "#b80"][k as usize % 4],
+        );
+    }
+    html += "</div></body></html>";
+    let mut doc = Document::from_html("growing.html", &html);
+    let viewport = Viewport {
+        width: 800.0,
+        height: 600.0,
+        auto_height: false,
+    };
+    let mut surface = Surface::new();
+    let mut out = vec![frame(base, slot, "growing", &mut doc, &mut surface, viewport, 1.0)];
+    let before = surface.atlas_layers();
+    if let Some(all) = doc.element_by_id("all") {
+        doc.set_class(all, "on", true);
+    }
+    let name = "growing-more";
+    out.push(frame(base, slot, name, &mut doc, &mut surface, viewport, 1.0));
+    if surface.atlas_layers() <= before {
+        out.push(failure("growing (the atlas didn't)"));
     }
     out
 }

@@ -48,6 +48,11 @@ impl Surface {
         }
     }
 
+    /// The layers of the atlas of masks.
+    pub fn atlas_layers(&self) -> u32 {
+        self.core.atlas_layers()
+    }
+
     /// Brings the core up to date with the document's frame, after the update that returned `damage`, for a
     /// target `size` pixels big at `scale` pixels per CSS pixel. It patches or splices what the damage says
     /// changed, and builds everything again only when it must (the first frame, a new scale, a rebuilt page).
@@ -94,16 +99,26 @@ impl Surface {
             size.1 as i32,
             &capacities,
             core.atlas_size() as i32,
+            core.atlas_layers() as i32,
             core.image_atlas_size() as i32,
             &targets,
         );
         let mut bytes = 0u64;
         for w in core.atlas_writes() {
-            base.write_texels(false, w.x as i32, w.y as i32, w.width as i32, w.height as i32, w.pixels);
+            let layer = w.layer as i32;
+            base.write_texels(
+                false,
+                layer,
+                w.x as i32,
+                w.y as i32,
+                w.width as i32,
+                w.height as i32,
+                w.pixels,
+            );
             bytes += w.pixels.len() as u64;
         }
         for w in core.image_writes() {
-            base.write_texels(true, w.x as i32, w.y as i32, w.width as i32, w.height as i32, w.pixels);
+            base.write_texels(true, 0, w.x as i32, w.y as i32, w.width as i32, w.height as i32, w.pixels);
             bytes += w.pixels.len() as u64;
         }
         let writes: Vec<(usize, u64, &[u8])> = core

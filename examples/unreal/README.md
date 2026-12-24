@@ -168,6 +168,7 @@ pages are:
 - the backdrop page: `backdrop-filter` blurs, saturate, invert and drop-shadow, turned, faded and clipped;
 - a changing page, at 1.5x, edited frame after frame (hover, class changes, text, a backdrop's filter). Each
   change goes through the incremental path: what was uploaded is patched, not sent again;
+- a page whose shapes need more layers of the atlas than one once they show, over what was drawn before;
 - custom effects at 1x and 1.5x, including lines, dashes, additive glow, discs, arcs, pies and rounded rectangles;
   transforms, clips, opacity, filters and backdrop ordering; clock-only changes, typed inputs, empty/growing/
   shrinking draw ranges and a fresh-core rebuild (12 CPU/GPU comparisons, plus byte-for-byte retained/fresh checks);
@@ -184,7 +185,7 @@ channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS 
 Automation must require the `RUIN SELFTEST: PASS` report; the editor can return status 0 even when
 the game requests a failing exit status.
 
-The 39 main comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
+The 41 main comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the
 origin, and require every pixel outside the clip to remain unchanged. This checks placement, channel conversion,
 loading and backdrop captures as well as the independent CPU/GPU comparisons.

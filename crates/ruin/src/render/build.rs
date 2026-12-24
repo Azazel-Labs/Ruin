@@ -713,19 +713,7 @@ impl Build {
         if !atlas.may_evict {
             return false;
         }
-        let colds = &self.colds;
-        let corner = |u: f32, v: f32| u as u32 | (v as u32) << 16;
-        let instances = self.hot.iter().filter_map(|h| match h.kind & KIND {
-            BARE_GLYPH => Some(h.more),
-            GLYPH => colds.get(h.more as usize).map(|c| corner(c.aux0[0], c.aux0[1])),
-            _ => None,
-        });
-        let clips = self
-            .clips
-            .iter()
-            .filter(|c| c.flags & FADES == 0 && c.radii[3] == MASK_CLIP)
-            .map(|c| corner(c.radii[0], c.radii[1]));
-        if !atlas.evict(instances.chain(clips)) {
+        if !atlas.evict(self.masks_drawn()) {
             atlas.may_evict = false;
             return false;
         }
@@ -734,14 +722,32 @@ impl Build {
         true
     }
 
-    /// What `put` gives, making room in the atlas and asking again while it finds none.
+    /// The corners, in the atlas, of the masks drawn so far.
+    pub(crate) fn masks_drawn(&self) -> impl Iterator<Item = u32> {
+        let colds = &self.colds;
+        let corner = |u: f32, v: f32| u as u32 | (v as u32) << 16;
+        let instances = self.hot.iter().filter_map(move |h| match h.kind & KIND {
+            BARE_GLYPH => Some(h.more),
+            GLYPH => colds.get(h.more as usize).map(|c| corner(c.aux0[0], c.aux0[1])),
+            _ => None,
+        });
+        let clips = self
+            .clips
+            .iter()
+            .filter(|c| c.flags & FADES == 0 && c.radii[3] == MASK_CLIP)
+            .map(move |c| corner(c.radii[0], c.radii[1]));
+        instances.chain(clips)
+    }
+
+    /// What `put` gives, making room in the atlas and asking again while it finds none: letting go of what this build
+    /// doesn't draw, then (a full build's) adding a layer.
     pub(crate) fn room<T>(
         &mut self,
         atlas: &mut Atlas,
         mut put: impl FnMut(&mut Atlas) -> Result<T, ()>,
     ) -> Result<T, ()> {
         let mut got = put(atlas);
-        while got.is_err() && self.evict(atlas) {
+        while got.is_err() && (self.evict(atlas) || (atlas.may_grow && atlas.add_layer())) {
             got = put(atlas);
         }
         got

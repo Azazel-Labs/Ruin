@@ -17,7 +17,7 @@ ByteAddressBuffer RuinClips;     // Clip: 64 bytes
 ByteAddressBuffer RuinStops;     // Stop: 8 bytes
 ByteAddressBuffer RuinXforms;    // Xform: 64 bytes
 ByteAddressBuffer RuinGlobals;   // Globals, one per pass, 256 bytes apart
-Texture2D RuinAtlas;             // R8 masks
+Texture2DArray RuinAtlas;        // R8 masks, 4096 of their rows to a layer (render::ATLAS_LAYER_ROWS)
 Texture2D RuinImages;            // RGBA8 images
 Texture2D RuinLayer;             // the composited pass's texture (a 1 by 1 one when none)
 Texture2D RuinMaskLayer;         // the mask pass's texture (likewise)
@@ -82,7 +82,7 @@ Cold ruin_cold(uint i)
 	return C;
 }
 
-float ruin_atlas(int2 p) { return RuinAtlas.Load(int3(p, 0)).r; }
+float ruin_atlas(int2 p) { return RuinAtlas.Load(int4(p.x, p.y & 4095, p.y >> 12, 0)).r; }
 // This backend binds one image texture per draw; the shared source selector is unused.
 float4 ruin_image(int2 p, uint source) { return RuinImages.Load(int3(p, 0)); }
 float4 ruin_layer(int2 p, uint source) { return RuinLayer.Load(int3(p, 0)); }

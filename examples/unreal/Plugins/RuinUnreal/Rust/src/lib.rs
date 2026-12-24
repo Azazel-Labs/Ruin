@@ -27,7 +27,7 @@ ferreal::module!();
 #[cpp_base(class = "URuinViewBase", include = "RuinViewBase.h")]
 pub trait ViewBase {
     /// Starts a frame for `slot`'s render target (`width` by `height` pixels, made or resized to fit): the
-    /// buffers' capacities, the atlases' sides and the layer targets' sizes (width, height, ...).
+    /// buffers' capacities, the atlases' sides (and the mask atlas's layers) and the layer targets' sizes (width, height, ...).
     #[allow(clippy::too_many_arguments)]
     fn begin_frame(
         &self,
@@ -36,13 +36,15 @@ pub trait ViewBase {
         height: i32,
         capacities: &[u32],
         atlas_size: i32,
+        atlas_layers: i32,
         image_atlas_size: i32,
         targets: &[u32],
     );
     /// Copies `data` to `offset` in buffer `buffer` (the contract's numbering).
     fn write_buffer(&self, buffer: i32, offset: u32, data: &[u8]);
-    /// Copies texels to the atlas (`image` false, a byte each) or the image atlas (four each).
-    fn write_texels(&self, image: bool, x: i32, y: i32, width: i32, height: i32, pixels: &[u8]);
+    /// Copies texels to layer `layer` of the atlas (`image` false, a byte each) or to the image atlas (four each).
+    #[allow(clippy::too_many_arguments)]
+    fn write_texels(&self, image: bool, layer: i32, x: i32, y: i32, width: i32, height: i32, pixels: &[u8]);
     /// The frame's passes, flattened (see [`frame::encode_passes`]).
     fn set_passes(&self, passes: &[u32]);
     /// Hands the frame to the render thread, which draws it into the slot's render target.

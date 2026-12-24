@@ -39,11 +39,13 @@ impl Uploads {
         }
         if self.atlas_size != core.atlas_size() {
             self.atlas_size = core.atlas_size();
-            self.atlas = vec![0; self.atlas_size as usize * self.atlas_size as usize];
+            self.atlas.clear();
         }
+        let layer = self.atlas_size as usize * self.atlas_size as usize;
+        self.atlas.resize(layer * core.atlas_layers() as usize, 0);
         for w in core.atlas_writes() {
             for y in 0..w.height as usize {
-                let start = (w.y as usize + y) * self.atlas_size as usize + w.x as usize;
+                let start = w.layer as usize * layer + (w.y as usize + y) * self.atlas_size as usize + w.x as usize;
                 self.atlas[start..start + w.width as usize]
                     .copy_from_slice(&w.pixels[y * w.width as usize..(y + 1) * w.width as usize]);
             }

@@ -3,9 +3,10 @@
 //! A [`RenderCore`] turns a [`DisplayList`] into compact instance records, one per fill, border, shadow or glyph,
 //! drawn as instanced quads by one shader ([`SHADER`], in WGSL) whose fragment stage computes the same analytic
 //! coverage as the CPU reference renderer ([`ruin::paint::cpu`]). Glyphs and vector paths are rasterized once, by
-//! the CPU reference's rasterizer, into an atlas of coverage, so text matches it pixel for pixel. The atlas is held
-//! to a budget ([`RenderCore::set_atlas_budget`]): past it, the pages of masks a frame doesn't draw are let go of,
-//! least recently used first. Images ([`Cmd::Image`]) draw from a second atlas, of RGBA8 texels, which holds the
+//! the CPU reference's rasterizer, into an atlas of coverage, so text matches it pixel for pixel. The atlas is a
+//! texture array that grows a layer at a time as a frame's masks need, up to a budget
+//! ([`RenderCore::set_atlas_budget`]); before it grows past its usual size, the pages of masks a frame doesn't draw are
+//! let go of, least recently used first. Images ([`Cmd::Image`]) draw from a second atlas, of RGBA8 texels, which holds the
 //! mip level each draws (see [`ruin::paint::cpu::image_sampling`]) and is held to a budget of its own
 //! ([`RenderCore::set_image_atlas_budget`]). Opacity layers, masks and rounded canvases draw into textures of their
 //! own and composite back.
@@ -14,10 +15,12 @@
 //! buffers, two atlas textures and the passes' textures, and after each call that changes the draw data:
 //!
 //! 1. makes each [`Buffer`] at least [`RenderCore::capacity`] bytes, replacing a smaller one (its contents are
-//!    written whole after any growth, so the new one can start empty), and the atlas texture
-//!    [`RenderCore::atlas_size`] texels square (R8 unorm; one replaced starts empty, and the core sends every mask
-//!    again; a mask may be written over another the core let go of, and its texel of padding isn't written, so
-//!    nothing may sample past a mask's own texels), and the image atlas texture [`RenderCore::image_atlas_size`]
+//!    written whole after any growth, so the new one can start empty), and the atlas texture, a 2D array of
+//!    [`RenderCore::atlas_layers`] layers [`RenderCore::atlas_size`] texels square (R8 unorm). One replaced for
+//!    another size starts empty, and the core sends every mask again; one with more layers of the same size starts
+//!    with the old one's layers copied into its first ([`RenderCore::forget_glyphs`] before preparing the page again
+//!    has them all sent instead, for an API that can't copy). A mask may be written over another the core let go of,
+//!    and its texel of padding isn't written, so nothing may sample past a mask's own texels. And it makes the image atlas texture [`RenderCore::image_atlas_size`]
 //!    texels square (RGBA8 unorm, not sRGB; one replaced starts empty, and the core sends every image again);
 //! 2. copies [`RenderCore::atlas_writes`], [`RenderCore::image_writes`] and [`RenderCore::writes`] in order, then
 //!    calls [`RenderCore::clear_writes`];
@@ -45,8 +48,8 @@
 //! - Group 0: binding 0 is [`Buffer::Globals`], a uniform buffer bound [`GLOBALS_SIZE`] bytes at a time, at
 //!   dynamic offset `pass * GLOBALS_STRIDE`; bindings 1, 2, 4 and 5 are the read-only storage buffers
 //!   [`Buffer::Clips`], [`Buffer::Stops`], [`Buffer::Xforms`] and [`Buffer::Colds`]; binding 3 is the atlas
-//!   and binding 6 the image atlas (2D float textures, read unfiltered: a 1 by 1 texture will do for the image
-//!   atlas until an image is written).
+//!   (a 2D array float texture, whatever its layers) and binding 6 the image atlas (a 2D float texture: a 1 by 1 one
+//!   will do until an image is written), both read unfiltered.
 //! - Group 1: two 2D float textures read unfiltered, a layer's and a mask's: what [`PassItem::Layer`] and
 //!   [`PassItem::Masked`] composite, and a 1 by 1 texture for each otherwise.
 //!
@@ -250,12 +253,17 @@ const IMAGE_GAPS: u32 = 256;
 const IMAGE_PIXELATED: u32 = 512;
 /// An image that's a color glyph: as opaque as the instance's color, which transitions with its text's.
 const IMAGE_GLYPH: u32 = 1024;
-/// Side of the glyph atlas texture to start with; it doubles when a page's masks don't fit, up to its budget's side
-/// (see [`RenderCore::set_atlas_budget`]).
+/// Side of the glyph atlas texture to start with, one layer of it: it grows a layer at a time, up to its budget (see
+/// [`RenderCore::set_atlas_budget`]), and to a bigger side for a mask that needs one.
 const ATLAS_SIZE: u32 = 2048;
-/// The bytes the atlas of glyph and path masks may take to begin with (see [`RenderCore::set_atlas_budget`]): 16 MiB,
-/// a texture 4096 texels square.
-pub const ATLAS_BUDGET: u64 = 1 << 24;
+/// The bytes the atlas of glyph and path masks may take to begin with (see [`RenderCore::set_atlas_budget`]): 64 MiB,
+/// 16 layers 2048 texels square. Only a frame whose own masks need more than 16 MiB takes it past that.
+pub const ATLAS_BUDGET: u64 = 1 << 26;
+/// The bytes the atlas of glyph and path masks grows to before it lets go of masks a frame doesn't draw, 16 MiB, and
+/// goes back to after a while of frames that need less.
+const ATLAS_USUAL: u64 = 1 << 24;
+/// The full builds in a row that would have fit in half of [`ATLAS_USUAL`] before a bigger atlas goes back to it.
+const ATLAS_IDLE: u32 = 60;
 /// Side of the image atlas texture to start with; it doubles when a page's images don't fit, up to its budget's
 /// side (see [`RenderCore::set_image_atlas_budget`]).
 const IMAGE_ATLAS_SIZE: u32 = 1024;
@@ -268,6 +276,17 @@ fn atlas_side(bytes: u64, max: u32) -> u32 {
     let side = bytes.isqrt().min(u64::from(max)) as u32;
     (side / PAGE).max(1) * PAGE
 }
+
+/// The side of the biggest layer an atlas of `bytes` of masks may have.
+fn mask_side(bytes: u64, max: u32) -> u32 {
+    atlas_side(bytes, max.min(ATLAS_LAYER_ROWS))
+}
+
+/// The most layers `side` texels square an atlas of `bytes` of masks may have: at least one.
+fn mask_layers(bytes: u64, side: u32) -> u32 {
+    (bytes / u64::from(side).pow(2)).clamp(1, u64::from(ATLAS_LAYERS)) as u32
+}
+
 /// Stride of the per-pass uniforms (the minimum uniform offset alignment WebGPU guarantees).
 pub const GLOBALS_STRIDE: u64 = 256;
 

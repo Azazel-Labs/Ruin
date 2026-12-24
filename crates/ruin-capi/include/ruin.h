@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `ruin_abi_version`.
-#define RUIN_ABI_VERSION 21u
+#define RUIN_ABI_VERSION 22u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -132,11 +132,12 @@ RuinStatus ruin_last_status(void);
 // it:
 //
 // 1. makes each buffer at least `ruin_core_capacity` bytes, replacing a smaller one (its contents are written
-//    whole after any growth, so the new one can start empty), and the atlas texture `ruin_core_atlas_size`
-//    texels square, R8 unorm (one replaced starts empty, and the core sends every mask again), and, once
-//    `ruin_core_image_writes` has any, the image atlas texture `ruin_core_image_atlas_size` texels square, RGBA8
+//    whole after any growth, so the new one can start empty), and the atlas texture a 2D array of
+//    `ruin_core_atlas_layers` layers `ruin_core_atlas_size` texels square, R8 unorm (one replaced for another size
+//    starts empty, and the core sends every mask again; one with more layers of the same size starts with the old
+//    one's layers copied into its first), and, once `ruin_core_image_writes` has any, the image atlas texture `ruin_core_image_atlas_size` texels square, RGBA8
 //    unorm (likewise);
-// 2. copies `ruin_core_atlas_writes` (rows of `width` bytes, tightly packed), `ruin_core_image_writes` (rows of
+// 2. copies `ruin_core_atlas_writes` (rows of `width` bytes, tightly packed, into layer `layer`), `ruin_core_image_writes` (rows of
 //    `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), then calls
 //    `ruin_core_clear_writes`;
 // 3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target
@@ -186,7 +187,8 @@ RuinStatus ruin_last_status(void);
 // - `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)` and `ruin_cold(i)`: record `i` of `RUIN_BUFFER_CLIPS`,
 //   `RUIN_BUFFER_STOPS`, `RUIN_BUFFER_XFORMS` and `RUIN_BUFFER_COLDS` (`RuinClip`, `RuinStop`,
 //   `RuinXform`, `RuinCold`; the transition records that follow the colds are read as colds);
-// - `ruin_atlas(p)`: texel `p`'s red in the atlas; `ruin::image(p, source)`: texel `p` of the image atlas (a 1 by 1
+// - `ruin_atlas(p)`: the red of texel (`p.x`, `p.y & 4095`) in layer `p.y >> 12` of the atlas
+//   (`RUIN_ATLAS_LAYER_ROWS`); `ruin::image(p, source)`: texel `p` of the image atlas (a 1 by 1
 //   texture before there's one). Uniform backends ignore `source`. A backend using
 //   `ruin_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`
 //   after `ruin_vertex`; IMAGE instances select their external source or the atlas,
@@ -218,7 +220,8 @@ RuinStatus ruin_last_status(void);
 // - Group `RUIN_GROUP_PAINT`: `RUIN_BINDING_GLOBALS` is `RUIN_BUFFER_GLOBALS`, a uniform buffer bound
 //   `RUIN_GLOBALS_SIZE` bytes at a time at a dynamic offset; `RUIN_BINDING_CLIPS`,
 //   `RUIN_BINDING_STOPS`, `RUIN_BINDING_XFORMS` and `RUIN_BINDING_COLDS` are read-only storage buffers;
-//   `RUIN_BINDING_ATLAS` is the atlas and `RUIN_BINDING_IMAGES` the image atlas, 2D float textures. The
+//   `RUIN_BINDING_ATLAS` is the atlas, a 2D array float texture (an array even with one layer), and
+//   `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The
 //   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
 //   the fragment stage.
 // - Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.
@@ -320,9 +323,9 @@ typedef uint32_t RuinBuffer;
 // Vertices drawn per instance by the effect pipeline, a triangle list.
 #define RUIN_FX_VERTICES_PER_INSTANCE 6u
 
-// The bytes the atlas may take to begin with (see `ruin_core_set_atlas_budget`): 16 MiB, a texture 4096 texels
+// The bytes the atlas may take to begin with (see `ruin_core_set_atlas_budget`): 64 MiB, 16 layers 2048 texels
 // square.
-#define RUIN_ATLAS_BUDGET (1ull << 24)
+#define RUIN_ATLAS_BUDGET (1ull << 26)
 
 // The bytes the image atlas may take to begin with (see `ruin_core_set_image_atlas_budget`): 64 MiB, a texture
 // 4096 texels square.
@@ -333,6 +336,10 @@ typedef uint32_t RuinBuffer;
 
 // The side of an atlas page in texels: the atlas grows, and lets masks go, a page at a time.
 #define RUIN_ATLAS_PAGE 256u
+
+// The rows of a mask's `v` that are a layer of the atlas' array, whatever the texture's side: texel (u, v) of a record's
+// atlas corner is (u, v % 4096) in layer v / 4096.
+#define RUIN_ATLAS_LAYER_ROWS 4096u
 
 // The paint shader's bind group of buffers and the atlas.
 #define RUIN_GROUP_PAINT 0u
@@ -349,7 +356,7 @@ typedef uint32_t RuinBuffer;
 // `RUIN_BUFFER_STOPS`' binding: a read-only storage buffer.
 #define RUIN_BINDING_STOPS 2u
 
-// The atlas' binding: a 2D float texture (R8 unorm), read with `textureLoad`.
+// The atlas' binding: a 2D array float texture (R8 unorm), read with `textureLoad`.
 #define RUIN_BINDING_ATLAS 3u
 
 // `RUIN_BUFFER_XFORMS`' binding: a read-only storage buffer.
@@ -5513,14 +5520,15 @@ typedef struct RuinBufferWrite {
     size_t len;
 } RuinBufferWrite;
 
-// Texels to copy into an atlas texture: `width` by `height` of them at (`x`, `y`), rows tightly packed, `len`
-// bytes in all. A mask for the atlas has one byte a texel; an image level for the image atlas four (premultiplied
+// Texels to copy into an atlas texture: `width` by `height` of them at (`x`, `y`) in layer `layer` of its array (0 for
+// the image atlas, which isn't one), rows tightly packed, `len` bytes in all. A mask for the atlas has one byte a texel; an image level for the image atlas four (premultiplied
 // RGBA8, sRGB-encoded).
 typedef struct RuinAtlasWrite {
     uint32_t x;
     uint32_t y;
     uint32_t width;
     uint32_t height;
+    uint32_t layer;
     const uint8_t *pixels;
     size_t len;
 } RuinAtlasWrite;
@@ -5626,6 +5634,9 @@ typedef struct RuinAtlasStats {
     uint32_t size;
     // The side its budget lets it grow to.
     uint32_t limit;
+    // The layers of its array, each `size` square, and the most of them its budget holds.
+    uint32_t layers;
+    uint32_t max_layers;
     // Its pages, and those holding masks.
     uint32_t pages;
     uint32_t used_pages;
@@ -5643,7 +5654,7 @@ RUIN_STATIC_ASSERT(sizeof(RuinHostPlace) == 80, RuinHostPlace_is_80_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinEffectPlace) == 32, RuinEffectPlace_is_32_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinColor) == 16, RuinColor_is_16_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinView) == 16, RuinView_is_16_bytes);
-RUIN_STATIC_ASSERT(sizeof(RuinAtlasStats) == 40, RuinAtlasStats_is_40_bytes);
+RUIN_STATIC_ASSERT(sizeof(RuinAtlasStats) == 48, RuinAtlasStats_is_48_bytes);
 
 // Makes a render core whose textures are at most `max_texture` texels on a side: the GPU's largest 2D texture
 // (8192 is safe nearly everywhere). Returns null on a failure.
@@ -5679,12 +5690,21 @@ uint64_t ruin_core_capacity(RuinCore *core, RuinBuffer buffer);
 // `core` is null or a live core; `count` is null or writable.
 const RuinBufferWrite *ruin_core_writes(RuinCore *core, size_t *count);
 
-// The side of the atlas texture in texels: R8 unorm, square. Replace the texture when it changes (the new one
-// starts empty; the core sends every mask again).
+// The side of the atlas texture in texels: R8 unorm, a 2D array of `ruin_core_atlas_layers` square layers. Replace
+// the texture when it changes (the new one starts empty; the core sends every mask again).
 //
 // Safety:
 // `core` is null or a live core.
 uint32_t ruin_core_atlas_size(RuinCore *core);
+
+// The layers of the atlas texture's array, 1 to 16. When there are more and `ruin_core_atlas_size` is what it was,
+// replace the texture with one of that many and copy the old one's layers into its first, before the writes: the core
+// sends only what's new. When there are fewer, keep the texture, or replace it with an empty one: the core sends every
+// mask again.
+//
+// Safety:
+// `core` is null or a live core.
+uint32_t ruin_core_atlas_layers(RuinCore *core);
 
 // The masks waiting to be copied into the atlas texture, in order, and their count at `count`. A mask may be
 // written over another the core let go of; nothing samples past a mask's own texels.
@@ -5880,8 +5900,10 @@ RuinView ruin_core_view(RuinCore *core);
 // `core` is null or a live core.
 RuinStatus ruin_core_set_time(RuinCore *core, double seconds);
 
-// Caps the bytes the atlas may take, `RUIN_ATLAS_BUDGET` to begin with:
-// past it, the pages of masks a frame doesn't draw are let go of, least recently used first.
+// Caps the bytes the atlas may take, `RUIN_ATLAS_BUDGET` to begin with. At 16 MiB
+// (or its budget, if that's less) the pages of masks a frame doesn't draw are let go of, least recently used first,
+// before it grows; it takes more only for a frame whose own masks need it, and gives it back after a while of frames
+// that don't.
 //
 // Safety:
 // `core` is null or a live core.

@@ -3,6 +3,7 @@
 //! (`common::gpu`); renderers on the headless device share its compile anyway (`pipelines_shared`).
 
 mod animations;
+mod atlas_layers;
 mod backdrop_animation;
 mod background;
 mod background_space;

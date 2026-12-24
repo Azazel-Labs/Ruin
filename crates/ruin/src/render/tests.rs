@@ -192,6 +192,7 @@ fn replayed_writes_are_the_cores_records() {
 #[derive(Default)]
 struct AtlasReplay {
     size: u32,
+    /// Its layers, one after another.
     texels: Vec<u8>,
     /// The image atlas, four bytes a texel.
     image_size: u32,
@@ -203,11 +204,15 @@ impl AtlasReplay {
     fn apply(&mut self, core: &RenderCore) {
         if self.size != core.atlas_size() {
             self.size = core.atlas_size();
-            self.texels = vec![0; (self.size * self.size) as usize];
+            self.texels.clear();
         }
+        // More layers keep what's in the others.
+        self.texels
+            .resize((self.size * self.size * core.atlas_layers()) as usize, 0);
         for w in core.atlas_writes() {
+            assert!(w.layer < core.atlas_layers() && w.x + w.width <= self.size && w.y + w.height <= self.size);
             for row in 0..w.height {
-                let at = ((w.y + row) * self.size + w.x) as usize;
+                let at = (((w.layer * self.size + w.y) + row) * self.size + w.x) as usize;
                 let from = (row * w.width) as usize;
                 self.texels[at..at + w.width as usize].copy_from_slice(&w.pixels[from..from + w.width as usize]);
             }
@@ -232,6 +237,7 @@ impl AtlasReplay {
     /// The texels of the `w` by `h` mask whose top-left corner is `uv` (u in the low 16 bits, v in the high).
     fn mask(&self, uv: u32, w: u32, h: u32) -> Vec<u32> {
         let (u, v) = (uv & 0xffff, uv >> 16);
+        let v = v / ATLAS_LAYER_ROWS * self.size + v % ATLAS_LAYER_ROWS;
         let mut out = vec![w, h];
         for row in v..v + h {
             let at = (row * self.size + u) as usize;
@@ -969,7 +975,7 @@ fn effects_patched_and_ticked_are_what_a_fresh_core_makes() {
 
 #[test]
 fn examples_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
-    // Every example at 1x then 2x through one core whose atlas has four pages: the 2x frame's masks crowd out the
+    // Every example at 1x then 2x through one core whose atlas has two layers of four pages: the 2x frame's masks crowd out the
     // 1x frame's. Each frame whose masks fit is what a fresh core draws, and every slot the atlas keeps is on a
     // page in use, apart from the rest.
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
@@ -1003,13 +1009,9 @@ fn examples_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
             let mut fresh_atlas = AtlasReplay::default();
             fresh.prepare(&list, doc.engine_mut());
             fresh_atlas.apply(&fresh);
-            // A frame whose own masks take more pages than the budget has leaves some out, and one with a clip mask
-            // too big for the budget keeps that at a lower resolution, where the fresh core keeps it whole.
-            let shrunk = core
-                .cpu_clips
-                .iter()
-                .any(|c| c.flags & FADES == 0 && c.radii[3] == MASK_CLIP && c.radii[2] > 0.0);
-            if !shrunk && fresh.atlas_stats().used_pages <= core.atlas_stats().pages {
+            // A frame whose own masks take more pages than the budget has, or one wider than its layers, is squeezed:
+            // drawn from paths' edges and smaller clip masks, where the fresh core keeps them whole.
+            if core.squeeze == 0 && fresh.atlas_stats().used_pages <= core.atlas_stats().pages {
                 compared += 1;
                 assert!(
                     drawn_with(&core, Some(&atlas)) == drawn_with(&fresh, Some(&fresh_atlas)),

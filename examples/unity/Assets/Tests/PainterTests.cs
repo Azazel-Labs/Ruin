@@ -108,6 +108,33 @@ public sealed unsafe class PainterTests
         }
     }
 
+    // A layer more keeps what the others hold: the text and the first shape, drawn before.
+    [UnityTest]
+    [Timeout(20 * 60 * 1000)]
+    public IEnumerator TheAtlasGrowsALayerAtATime()
+    {
+        const string page = "godot/project/pages/atlas-layers.html";
+        using (var doc = Document.Open(Path.Combine(Examples, page)))
+        {
+            var failures = new List<string>();
+            for (int i = 0; i < Settle; i++)
+            {
+                Frame(doc);
+                yield return null;
+            }
+            Compare(doc, page, "first", failures);
+            Assert.AreEqual(1, painter.AtlasLayers);
+            TurnOn(doc, "toggle");
+            Frame(doc);
+            Compare(doc, page, "grown", failures);
+            Assert.Greater(painter.AtlasLayers, 1);
+            yield return null;
+            Frame(doc);
+            Compare(doc, page, "after", failures);
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+    }
+
     [UnityTest]
     [Timeout(20 * 60 * 1000)]
     public IEnumerator AFrameMakesNoGarbage()
@@ -127,6 +154,13 @@ public sealed unsafe class PainterTests
                 Assert.That(() => { painter.Draw(doc); }, Is.Not.AllocatingGCMemory());
             }
         }
+    }
+
+    static void TurnOn(Document doc, string id)
+    {
+        byte* on = stackalloc byte[] { (byte)'o', (byte)'n' };
+        RuinException.Check(RuinNative.ruin_document_set_class(doc.Raw, doc.Element(id), on, 2, true),
+            "ruin_document_set_class");
     }
 
     // On and off the button, whose colors move.

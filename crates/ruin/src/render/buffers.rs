@@ -95,9 +95,11 @@ pub struct BufferWrite<'a> {
 /// Coverage for a backend to copy into the atlas texture.
 #[derive(Clone, Copy, Debug)]
 pub struct AtlasWrite<'a> {
-    /// The top-left texel.
+    /// The top-left texel, in its layer.
     pub x: u32,
     pub y: u32,
+    /// The texture array's layer it's in.
+    pub layer: u32,
     /// The size, in texels.
     pub width: u32,
     pub height: u32,

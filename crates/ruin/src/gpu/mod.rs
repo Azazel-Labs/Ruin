@@ -115,35 +115,82 @@ const POOL_IDLE: u32 = 120;
 /// doesn't clear and keep a page-sized texture.
 const POOL_SLACK: u64 = 4;
 
-/// An atlas texture: the glyph atlas, or the image atlas.
+/// An atlas texture: the glyph atlas (an array, however many layers it has), or the image atlas.
 struct AtlasTexture {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
     size: u32,
+    layers: u32,
 }
 
 impl AtlasTexture {
-    fn new(device: &wgpu::Device, size: u32) -> AtlasTexture {
-        AtlasTexture::of(device, size, "ruin glyph atlas", wgpu::TextureFormat::R8Unorm)
+    /// The glyph atlas's, of `layers` layers (see [`AtlasTexture::room`]).
+    fn masks(device: &wgpu::Device, size: u32, layers: u32) -> AtlasTexture {
+        AtlasTexture::of(
+            device,
+            size,
+            Some(layers),
+            "ruin glyph atlas",
+            wgpu::TextureFormat::R8Unorm,
+        )
     }
 
-    fn of(device: &wgpu::Device, size: u32, label: &str, format: wgpu::TextureFormat) -> AtlasTexture {
+    /// The image atlas's.
+    fn images(device: &wgpu::Device, size: u32) -> AtlasTexture {
+        AtlasTexture::of(device, size, None, "ruin image atlas", wgpu::TextureFormat::Rgba8Unorm)
+    }
+
+    /// The layers the glyph atlas's texture has for the core's `layers`. wgpu makes a texture of one layer that isn't
+    /// an array, to view as one. OpenGL can't, and takes six, twelve and so on for cubes; drawn with on Metal, which a
+    /// browser may run on, such views used up an Intel Mac's graphics memory. There the texture has the next layer too.
+    fn room(backend: wgpu::Backend, layers: u32) -> u32 {
+        use wgpu::Backend::{BrowserWebGpu, Gl, Metal};
+        let array = match layers {
+            1 => !matches!(backend, Gl | Metal | BrowserWebGpu),
+            _ => backend != Gl || !layers.is_multiple_of(6),
+        };
+        layers + u32::from(!array)
+    }
+
+    /// An array of `array` layers, or one alone.
+    fn of(
+        device: &wgpu::Device,
+        size: u32,
+        array: Option<u32>,
+        label: &str,
+        format: wgpu::TextureFormat,
+    ) -> AtlasTexture {
+        let layers = array.unwrap_or(1);
+        let copied = if array.is_some() {
+            // Copied into the bigger one when it grows.
+            wgpu::TextureUsages::COPY_SRC
+        } else {
+            wgpu::TextureUsages::empty()
+        };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width: size,
                 height: size,
-                depth_or_array_layers: 1,
+                depth_or_array_layers: layers,
             },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | copied,
             view_formats: &[],
         });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        AtlasTexture { texture, view, size }
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: array.map(|_| wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        AtlasTexture {
+            texture,
+            view,
+            size,
+            layers,
+        }
     }
 }
 
@@ -161,6 +208,8 @@ pub struct Renderer {
     buffers: [GpuBuffer; 9],
     /// The device, kept to grow the effects' buffer when only the time changes.
     device: wgpu::Device,
+    /// What the device draws with, kept as asking for it makes a few strings.
+    backend: wgpu::Backend,
     /// The effects' uniforms' bind group, for what draws their shapes ([`PassItem::Effect`]).
     fx_bind: Option<wgpu::BindGroup>,
     uploads: Uploads,
@@ -379,8 +428,14 @@ impl Renderer {
                 wgpu::BufferUsages::UNIFORM,
             ),
         ];
+        let backend = device.adapter_info().backend;
         Renderer {
-            atlas: AtlasTexture::new(device, core.atlas_size()),
+            atlas: AtlasTexture::masks(
+                device,
+                core.atlas_size(),
+                AtlasTexture::room(backend, core.atlas_layers()),
+            ),
+            backend,
             images: None,
             textures: Default::default(),
             external: Default::default(),
@@ -535,8 +590,15 @@ impl Renderer {
             self.uploads.web.queue = Some(queue.clone());
         }
         let mut rebind = self.bind0.is_none();
-        if self.atlas.size != self.core.atlas_size() {
-            let old = std::mem::replace(&mut self.atlas, AtlasTexture::new(device, self.core.atlas_size()));
+        let size = self.core.atlas_size();
+        let layers = AtlasTexture::room(self.backend, self.core.atlas_layers());
+        if (self.atlas.size, self.atlas.layers) != (size, layers) {
+            let old = std::mem::replace(&mut self.atlas, AtlasTexture::masks(device, size, layers));
+            // One with more layers keeps what's in the others: only new masks are sent.
+            if old.size == size && old.layers < layers {
+                self.uploads
+                    .grow_atlas(device, queue, &old.texture, &self.atlas.texture);
+            }
             self.retired.texture(old.texture);
             rebind = true;
         }
@@ -547,7 +609,11 @@ impl Renderer {
                 wgpu::TexelCopyTextureInfo {
                     texture: &self.atlas.texture,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x: w.x, y: w.y, z: 0 },
+                    origin: wgpu::Origin3d {
+                        x: w.x,
+                        y: w.y,
+                        z: w.layer,
+                    },
                     aspect: wgpu::TextureAspect::All,
                 },
                 w.pixels,
@@ -572,8 +638,7 @@ impl Renderer {
             None => writes,
         };
         if replace {
-            let new =
-                writes.then(|| AtlasTexture::of(device, size, "ruin image atlas", wgpu::TextureFormat::Rgba8Unorm));
+            let new = writes.then(|| AtlasTexture::images(device, size));
             if let Some(old) = std::mem::replace(&mut self.images, new) {
                 self.retired.texture(old.texture);
             }

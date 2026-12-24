@@ -83,8 +83,8 @@ pub struct RuinBufferWrite {
     pub len: usize,
 }
 
-/// Texels to copy into an atlas texture: `width` by `height` of them at (`x`, `y`), rows tightly packed, `len`
-/// bytes in all. A mask for the atlas has one byte a texel; an image level for the image atlas four (premultiplied
+/// Texels to copy into an atlas texture: `width` by `height` of them at (`x`, `y`) in layer `layer` of its array (0 for
+/// the image atlas, which isn't one), rows tightly packed, `len` bytes in all. A mask for the atlas has one byte a texel; an image level for the image atlas four (premultiplied
 /// RGBA8, sRGB-encoded).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -93,6 +93,7 @@ pub struct RuinAtlasWrite {
     pub y: u32,
     pub width: u32,
     pub height: u32,
+    pub layer: u32,
     pub pixels: *const u8,
     pub len: usize,
 }
@@ -212,6 +213,9 @@ pub struct RuinAtlasStats {
     pub size: u32,
     /// The side its budget lets it grow to.
     pub limit: u32,
+    /// The layers of its array, each `size` square, and the most of them its budget holds.
+    pub layers: u32,
+    pub max_layers: u32,
     /// Its pages, and those holding masks.
     pub pages: u32,
     pub used_pages: u32,
@@ -229,7 +233,7 @@ const _: () = assert!(size_of::<RuinHostPlace>() == 80);
 const _: () = assert!(size_of::<RuinEffectPlace>() == 32);
 const _: () = assert!(size_of::<RuinColor>() == 16);
 const _: () = assert!(size_of::<RuinView>() == 16);
-const _: () = assert!(size_of::<RuinAtlasStats>() == 40);
+const _: () = assert!(size_of::<RuinAtlasStats>() == 48);
 
 /// Makes a render core whose textures are at most `max_texture` texels on a side: the GPU's largest 2D texture
 /// (8192 is safe nearly everywhere). Returns null on a failure.
@@ -384,8 +388,8 @@ pub unsafe extern "C" fn ruin_core_writes(core: *mut RuinCore, count: *mut usize
     }
 }
 
-/// The side of the atlas texture in texels: R8 unorm, square. Replace the texture when it changes (the new one
-/// starts empty; the core sends every mask again).
+/// The side of the atlas texture in texels: R8 unorm, a 2D array of [`ruin_core_atlas_layers`] square layers. Replace
+/// the texture when it changes (the new one starts empty; the core sends every mask again).
 ///
 /// # Safety
 ///
@@ -394,6 +398,20 @@ pub unsafe extern "C" fn ruin_core_writes(core: *mut RuinCore, count: *mut usize
 pub unsafe extern "C" fn ruin_core_atlas_size(core: *mut RuinCore) -> u32 {
     // SAFETY: the caller promises `core` is null or live.
     unsafe { with(core, 0, |c| Ok(c.core.atlas_size())) }
+}
+
+/// The layers of the atlas texture's array, 1 to 16. When there are more and [`ruin_core_atlas_size`] is what it was,
+/// replace the texture with one of that many and copy the old one's layers into its first, before the writes: the core
+/// sends only what's new. When there are fewer, keep the texture, or replace it with an empty one: the core sends every
+/// mask again.
+///
+/// # Safety
+///
+/// `core` is null or a live core.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_core_atlas_layers(core: *mut RuinCore) -> u32 {
+    // SAFETY: the caller promises `core` is null or live.
+    unsafe { with(core, 0, |c| Ok(c.core.atlas_layers())) }
 }
 
 /// The masks waiting to be copied into the atlas texture, in order, and their count at `count`. A mask may be
@@ -415,6 +433,7 @@ pub unsafe extern "C" fn ruin_core_atlas_writes(core: *mut RuinCore, count: *mut
                 y: w.y,
                 width: w.width,
                 height: w.height,
+                layer: w.layer,
                 pixels: w.pixels.as_ptr(),
                 len: w.pixels.len(),
             }));
@@ -457,6 +476,7 @@ pub unsafe extern "C" fn ruin_core_image_writes(core: *mut RuinCore, count: *mut
                 y: w.y,
                 width: w.width,
                 height: w.height,
+                layer: 0,
                 pixels: w.pixels.as_ptr(),
                 len: w.pixels.len(),
             }));
@@ -1116,8 +1136,10 @@ pub unsafe extern "C" fn ruin_core_set_time(core: *mut RuinCore, seconds: f64) -
     }
 }
 
-/// Caps the bytes the atlas may take, [`RUIN_ATLAS_BUDGET`](crate::records::RUIN_ATLAS_BUDGET) to begin with:
-/// past it, the pages of masks a frame doesn't draw are let go of, least recently used first.
+/// Caps the bytes the atlas may take, [`RUIN_ATLAS_BUDGET`](crate::records::RUIN_ATLAS_BUDGET) to begin with. At 16 MiB
+/// (or its budget, if that's less) the pages of masks a frame doesn't draw are let go of, least recently used first,
+/// before it grows; it takes more only for a frame whose own masks need it, and gives it back after a while of frames
+/// that don't.
 ///
 /// # Safety
 ///
@@ -1199,6 +1221,8 @@ fn stats(s: ruin::render::AtlasStats) -> RuinAtlasStats {
     RuinAtlasStats {
         size: s.size,
         limit: s.limit,
+        layers: s.layers,
+        max_layers: s.max_layers,
         pages: s.pages,
         used_pages: s.used_pages,
         masks: s.masks as u64,

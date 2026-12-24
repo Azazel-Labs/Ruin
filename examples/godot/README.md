@@ -218,7 +218,7 @@ The third checks the drawing:
 godot --path project res://selftest.tscn [--rendering-driver d3d12] [-- --ruin-save]
 ```
 
-It opens a window, draws 14 pages (the pages in `project/pages` and several of `examples/`) on the GPU, reads
+It opens a window, draws 15 pages (the pages in `project/pages` and several of `examples/`) on the GPU, reads
 each frame back and compares it with Ruin's CPU renderer, once drawn with the shader for whole pages and once with the
 three that stand in for it while it compiles. Then it changes each page and compares again: a
 class change, a text change, a hover, and a wheel scroll where the page scrolls. These cover the full,

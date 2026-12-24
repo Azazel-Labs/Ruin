@@ -1732,8 +1732,18 @@ a gradient `mask-image` masks a box by its alpha. A group's or a use's bounds ar
 `objectBoundingBox` masks, clip paths and basic shapes work on them too. A mask with an empty region still opens,
 showing nothing, so the commands keep their shape as it changes; on a box, a mask whose region or kind changed
 rebuilds, and a change to what it draws patches like any other command. On the GPU, the two halves are passes the
-size of the region, so a patch can move what's in them. Glyph/path atlas growth is subject to configured budgets
-and device limits; cache eviction and repacking can require additional uploads. Retention is not unbounded.
+size of the region, so a patch can move what's in them. Retention is not unbounded: cache eviction and repacking can require additional uploads.
+
+**The mask atlas.** Glyphs and path masks share one R8 texture array, so text and shapes stay in one draw. It starts as
+one layer 2048 texels square and grows a layer at a time. Nothing in it moves: a record's atlas corner keeps its 16 bits
+of `v`, whose rows count through the layers, 4096 to each whatever the texture's side, so at most 16 layers. A mask
+wider than a layer starts the array again with a bigger side. Up to 16 MiB it grows rather than let go of what a frame
+doesn't draw; past that, those pages go first, and it grows on, to its budget (64 MiB), only for a frame whose own masks
+need the room. After 60 full builds in a row that would fit in half of 16 MiB, a bigger one goes back to one layer. At
+the budget the masks of big shapes give up room, those that can be drawn from their edges first and then clips at half
+the resolution, and `RenderCore::left_out` says when something still didn't fit. `ruin::gpu`'s texture has two layers
+from the start on Metal, OpenGL and in browsers (8 MiB, not 4): wgpu makes a texture of one layer that isn't an array,
+which OpenGL can't view as one, and an Intel Mac runs out of graphics memory drawing with such views.
 
 **Svg text.** Paint, not layout, sets svg text: a `text` element's characters, and its `tspan`s', with white space
 collapsed, are shaped by the page's text engine in segments, a new one at each `tspan` that sets `x`, `y`, `dx` or
@@ -2299,7 +2309,7 @@ a separate design decision.
 ## C API and front ends
 
 The generated [C header](../crates/ruin-capi/include/ruin.h) remains usable from **C99** and C++; C23 is not a
-requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 20). Breaking API changes are allowed
+requirement. Check `RUIN_ABI_VERSION` against the linked library (currently 22). Breaking API changes are allowed
 when needed; a version check does not make differently versioned headers and libraries interchangeable.
 
 Both authoring paths exist: retained markup/tree APIs and the ImGui-style `RuinIm` callback builder. The latter

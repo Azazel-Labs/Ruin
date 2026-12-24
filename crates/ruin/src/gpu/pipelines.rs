@@ -149,16 +149,17 @@ impl Pipelines {
             },
             count: None,
         };
-        let texture = |binding| wgpu::BindGroupLayoutEntry {
+        let texture_as = |binding, view_dimension| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                view_dimension: wgpu::TextureViewDimension::D2,
+                view_dimension,
                 multisampled: false,
             },
             count: None,
         };
+        let texture = |binding| texture_as(binding, wgpu::TextureViewDimension::D2);
         let layout0 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ruin paint"),
             entries: &[
@@ -174,7 +175,7 @@ impl Pipelines {
                 },
                 storage(1),
                 storage(2),
-                texture(3),
+                texture_as(3, wgpu::TextureViewDimension::D2Array),
                 storage(4),
                 storage(5),
                 texture(6),

@@ -31,7 +31,7 @@ struct Draw {
 @group(0) @binding(0) var<storage, read> globals: array<GlobalsSlot>;
 @group(0) @binding(1) var<storage, read> clips: array<Clip>;
 @group(0) @binding(2) var<storage, read> stops: array<Stop>;
-@group(0) @binding(3) var atlas: texture_2d<f32>;
+@group(0) @binding(3) var atlas: texture_2d_array<f32>;
 @group(0) @binding(4) var<storage, read> xforms: array<Xform>;
 @group(0) @binding(5) var<storage, read> colds: array<Cold>;
 @group(0) @binding(6) var images: texture_2d<f32>;
@@ -62,8 +62,9 @@ fn ruin_cold(i: u32) -> Cold {
     return colds[i];
 }
 
+// 4096 rows of p.y are a layer (render::ATLAS_LAYER_ROWS).
 fn ruin_atlas(p: vec2<i32>) -> f32 {
-    return textureLoad(atlas, p, 0).r;
+    return textureLoad(atlas, vec2(p.x, p.y & 4095), p.y >> 12u, 0).r;
 }
 
 fn ruin_image(p: vec2<i32>, source: u32) -> vec4<f32> {

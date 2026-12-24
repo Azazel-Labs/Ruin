@@ -128,8 +128,8 @@ pub struct Options {
     /// Fonts for characters no font a page chose nor the built-in has, given to the page each time it's read
     /// (see [`Document::add_fallback_font`]). None by default.
     pub fallback_fonts: Vec<crate::document::FallbackFont>,
-    /// The GPU atlas budget for glyph and path masks, [`ATLAS_BUDGET`] (16 MiB) by default.
-    /// Past it, the least recently used pages are let go of. Does not configure CPU raster caches.
+    /// The GPU atlas budget for glyph and path masks, [`ATLAS_BUDGET`] (64 MiB) by default. It takes more than 16 MiB only
+    /// while a frame's own masks need it. Does not configure CPU raster caches.
     pub atlas_budget: u64,
     /// The GPU image atlas budget, [`IMAGE_ATLAS_BUDGET`] (64 MiB) by default. GPU only.
     pub image_atlas_budget: u64,

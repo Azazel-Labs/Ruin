@@ -19,7 +19,7 @@ URuinViewBase::URuinViewBase(const FObjectInitializer& ObjectInitializer)
 }
 
 void URuinViewBase::BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArrayView<uint32> Capacities, int32 AtlasSize,
-	int32 ImageAtlasSize, TConstArrayView<uint32> LayerTargets)
+	int32 AtlasLayers, int32 ImageAtlasSize, TConstArrayView<uint32> LayerTargets)
 {
 	Width = FMath::Max(Width, 1);
 	Height = FMath::Max(Height, 1);
@@ -34,6 +34,7 @@ void URuinViewBase::BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArra
 		Pending->Capacities[B] = Capacities[B];
 	}
 	Pending->AtlasSize = (uint32)FMath::Max(AtlasSize, 1);
+	Pending->AtlasLayers = (uint32)FMath::Max(AtlasLayers, 1);
 	Pending->ImageAtlasSize = (uint32)FMath::Max(ImageAtlasSize, 1);
 	for (int32 I = 0; I + 1 < LayerTargets.Num(); I += 2)
 	{
@@ -86,11 +87,12 @@ void URuinViewBase::WriteBuffer(int32 Buffer, uint32 Offset, TConstArrayView<uin
 	}
 }
 
-void URuinViewBase::WriteTexels(bool bImage, int32 X, int32 Y, int32 Width, int32 Height, TConstArrayView<uint8> Pixels)
+void URuinViewBase::WriteTexels(bool bImage, int32 Layer, int32 X, int32 Y, int32 Width, int32 Height,
+	TConstArrayView<uint8> Pixels)
 {
-	if (Pending && X >= 0 && Y >= 0 && Width > 0 && Height > 0)
+	if (Pending && Layer >= 0 && X >= 0 && Y >= 0 && Width > 0 && Height > 0)
 	{
-		Pending->AddTexelWrite(bImage, (uint32)X, (uint32)Y, (uint32)Width, (uint32)Height, Pixels);
+		Pending->AddTexelWrite(bImage, (uint32)Layer, (uint32)X, (uint32)Y, (uint32)Width, (uint32)Height, Pixels);
 	}
 }
 

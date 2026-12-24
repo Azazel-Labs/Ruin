@@ -10,6 +10,7 @@
 // heap is set 0 binding 1.
 
 [[vk::binding(1, 0)]] Texture2D TextureHeap[];
+[[vk::binding(1, 0)]] Texture2DArray TextureArrayHeap[]; // the same heap
 
 struct FRootConstants
 {
@@ -52,7 +53,8 @@ Clip ruin_clip(uint i) { return ((Clip*)Args().Clips)[i]; }
 Stop ruin_stop(uint i) { return ((Stop*)Args().Stops)[i]; }
 Xform ruin_xform(uint i) { return ((Xform*)Args().Xforms)[i]; }
 Cold ruin_cold(uint i) { return ((Cold*)Args().Colds)[i]; }
-float ruin_atlas(int2 p) { return TextureHeap[Args().Atlas].Load(int3(p, 0)).r; }
+// 4096 rows of p.y are a layer (RUIN_ATLAS_LAYER_ROWS).
+float ruin_atlas(int2 p) { return TextureArrayHeap[Args().Atlas].Load(int4(p.x, p.y & 4095, p.y >> 12, 0)).r; }
 float4 ruin_image(int2 p, uint source)
 {
 #ifdef RUIN_BINDLESS_TEXTURES

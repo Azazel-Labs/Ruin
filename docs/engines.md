@@ -30,9 +30,13 @@ The same API is there for C#: `cargo run -p ruin-capi-gen` writes P/Invoke bindi
 
 1. **Size.** Make each buffer at least `ruin_core_capacity` bytes. A grown buffer is written again whole, so the
    old one can be freed: in Lumina, `RHI::Retire` then `RHI::Malloc(GPUOnly)`. Make the atlas
-   `ruin_core_atlas_size` square (R8 unorm) and the image atlas `ruin_core_image_atlas_size` square (RGBA8
-   unorm). Clear a new atlas to zero: wgpu zero-fills new textures, but Vulkan, D3D12 and Metal don't.
-2. **Copy.** Copy the buffer writes, the atlas writes and the image writes, then call `ruin_core_clear_writes`.
+   a 2D array of `ruin_core_atlas_layers` layers, each `ruin_core_atlas_size` square (R8 unorm), and the image atlas
+   `ruin_core_image_atlas_size` square (RGBA8 unorm, no array). Clear a new atlas to zero: wgpu zero-fills new
+   textures, but Vulkan, D3D12 and Metal don't. The atlas grows a layer at a time: when there are more layers of the
+   size it had, copy the old texture's into the new one's first, as the core sends only what's new. A new size, or
+   fewer layers, starts empty.
+2. **Copy.** Copy the buffer writes, the atlas writes (each into its `layer`) and the image writes, then call
+   `ruin_core_clear_writes`.
    With frames in flight, the GPU may still be reading last frame's records, so stage the bytes and copy them on
    the GPU timeline (Lumina: one transient block plus `CmdMemcpyBatch` and `CmdCopyMemoryToTexture`). Don't
    write into memory a frame in flight is drawing from.
@@ -61,7 +65,7 @@ through a function it declares and leaves undefined:
 |---|---|
 | `ruin_globals()` | the pass's `RuinGlobals`, 32 bytes at `globals_offset` in `RUIN_BUFFER_GLOBALS` |
 | `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)`, `ruin_cold(i)` | record `i` of the clip, stop, transform and cold buffers |
-| `ruin_atlas(p)`, `ruin_image(p, source)` | texel `p` of the mask atlas (its red) and of the selected image texture; uniform bindings ignore `source` |
+| `ruin_atlas(p)`, `ruin_image(p, source)` | the red of the mask atlas at (`p.x`, `p.y & 4095`) in layer `p.y >> 12`, and texel `p` of the selected image texture; uniform bindings ignore `source` |
 | `ruin_layer(p, source)`, `ruin_mask_layer(p)` | texel `p` of the selected layer and per-draw mask textures; uniform bindings ignore `source` |
 | `ruin_linear_blend()` | nothing: a constant that says whether the target blends in linear light. HLSL has it already, false unless `RUIN_LINEAR_BLEND` is defined as 1; WGSL bindings define it |
 
@@ -120,6 +124,10 @@ ABI 20 adds `RUIN_OUTCOME_BLOCKED` and `RUIN_EVENT_NAV_BLOCKED` for an arrow wit
 `RUIN_EVENT_CUSTOM`, an event a host or page raises with `ruin_document_emit`, with `name` and `name_len` at the end
 of `RuinEvent` (now 104 bytes) and its detail in `text`, and `ruin_document_define_element`, which defines an
 element from a template and a style sheet. The render contract is unchanged.
+ABI 22 makes the mask atlas a texture array that grows a layer at a time, so a page is never short of room for its
+shapes and text: `ruin_core_atlas_layers`, `RuinAtlasWrite.layer`, `RuinAtlasStats.layers` and `max_layers`, and
+`ruin_atlas(p)` reads layer `p.y >> 12` (`RUIN_ATLAS_LAYER_ROWS` is 4096). A backend that kept a plain texture must bind
+an array, even while it has one layer.
 Lumina retains immutable selector allocations across invocations. It compares the complete resolved table,
 including its length, and allocates a replacement when instance placement, target allocation or resolved slots change. Old
 allocations retire after queued readers finish; borrowed texture slots must obey the same lifetime contract.

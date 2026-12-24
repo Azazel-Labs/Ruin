@@ -296,14 +296,17 @@ namespace
         uint32         Slot   = 0;
         uint32         Width  = 0;
         uint32         Height = 0;
+        uint32         Layers = 0; // of an array, 0 for a texture alone
     };
 
-    FTexture MakeTexture(uint32 Width, uint32 Height, EFormat Format, RHI::EImageUsageFlags Usage, const char* Name)
+    FTexture MakeTexture(uint32 Width, uint32 Height, EFormat Format, RHI::EImageUsageFlags Usage, const char* Name,
+                         uint32 Layers = 0)
     {
         FTexture Out;
         RHI::FTextureDesc Desc;
-        Desc.Type = RHI::ETextureType::Tex2D;
+        Desc.Type = Layers > 0 ? RHI::ETextureType::Tex2DArray : RHI::ETextureType::Tex2D;
         Desc.Dimension = FUIntVector3(Width, Height, 1);
+        Desc.LayerCount = std::max<uint32>(Layers, 1);
         Desc.Format = Format;
         Desc.Usage = Usage;
         Out.Texture = RHI::CreateTexture(Desc);
@@ -311,6 +314,7 @@ namespace
         Out.Slot = RHI::HeapWriteTexture(RHI::GetGlobalHeap(), Out.Texture);
         Out.Width = Width;
         Out.Height = Height;
+        Out.Layers = Layers;
         return Out;
     }
 
@@ -411,14 +415,27 @@ namespace
                 }
             }
 
-            // A new atlas starts empty; Ruin sends every mask again.
+            // An atlas of another size starts empty: Ruin sends every mask again. One with more layers starts with the
+            // old one's: Ruin sends only new masks.
             const uint32 Side = std::max<uint32>(ruin_core_atlas_size(Core), 1);
-            if (Atlas.Width != Side)
+            const uint32 Layers = std::max<uint32>(ruin_core_atlas_layers(Core), 1);
+            if (Atlas.Width != Side || Atlas.Layers != Layers)
             {
-                FreeTexture(Atlas);
+                FTexture Old = Atlas;
                 Atlas = MakeTexture(Side, Side, EFormat::R8_UNORM,
-                                    RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::TransferDst, "Ruin atlas");
+                                    RHI::EImageUsageFlags::Sampled | RHI::EImageUsageFlags::TransferDst |
+                                        RHI::EImageUsageFlags::TransferSrc, "Ruin atlas", Layers);
                 RHI::CmdClearTexture(CL, Atlas.Texture, Zero);
+                if (Old.Width == Side && Old.Layers < Layers)
+                {
+                    RHI::CmdBarrier(CL, RHI::EStageFlags::Transfer, RHI::EAccessFlags::TransferWrite,
+                                    RHI::EStageFlags::Transfer, RHI::EAccessFlags::Any);
+                    RHI::FTextureSlice Slice;
+                    Slice.LayerCount = Old.Layers;
+                    Slice.Extent = FUIntVector3(Side, Side, 1);
+                    RHI::CmdCopyTexture(CL, Old.Texture, Slice, Atlas.Texture, Slice);
+                }
+                FreeTexture(Old);
                 bCleared = true;
             }
 
@@ -497,6 +514,7 @@ namespace
                         const RuinAtlasWrite& W = List[I];
                         std::memcpy(Cpu + At, W.pixels, W.len);
                         RHI::FTextureSlice Slice;
+                        Slice.Layer = W.layer;
                         Slice.Offset = FUIntVector3(W.x, W.y, 0);
                         Slice.Extent = FUIntVector3(W.width, W.height, 1);
                         RHI::CmdCopyMemoryToTexture(CL, RHI::FGPURange{ Gpu + At, W.len }, W.width, Dest.Texture, Slice);

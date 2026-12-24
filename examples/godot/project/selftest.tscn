@@ -3,4 +3,4 @@
 [node name="Selftest" type="RuinSelftest"]
 offset_right = 800.0
 offset_bottom = 600.0
-pages = PackedStringArray("res://pages/selftest.html", "res://pages/demo.html", "res://pages/scroll.html", "clips.html", "transforms.html", "text.html", "text-styles.html", "decoration.html", "flex-cards.html", "grid-dashboard.html", "dashboard.html", "menu.html", "input.html", "players.html")
+pages = PackedStringArray("res://pages/selftest.html", "res://pages/demo.html", "res://pages/scroll.html", "res://pages/atlas-layers.html", "clips.html", "transforms.html", "text.html", "text-styles.html", "decoration.html", "flex-cards.html", "grid-dashboard.html", "dashboard.html", "menu.html", "input.html", "players.html")

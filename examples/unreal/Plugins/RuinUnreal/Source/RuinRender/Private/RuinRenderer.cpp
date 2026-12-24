@@ -22,7 +22,7 @@ void FRuinFrame::AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<ui
 	BufferWrites.Add({ Buffer, Offset, (uint32)Data.Num(), At });
 }
 
-void FRuinFrame::AddTexelWrite(bool bImage, uint32 X, uint32 Y, uint32 Width, uint32 Height, TConstArrayView<uint8> Pixels)
+void FRuinFrame::AddTexelWrite(bool bImage, uint32 Layer, uint32 X, uint32 Y, uint32 Width, uint32 Height, TConstArrayView<uint8> Pixels)
 {
 	const uint64 Expected = uint64(Width) * Height * (bImage ? 4 : 1);
 	if (Width == 0 || Height == 0 || uint64(Pixels.Num()) < Expected)
@@ -32,7 +32,7 @@ void FRuinFrame::AddTexelWrite(bool bImage, uint32 X, uint32 Y, uint32 Width, ui
 	const uint32 At = Bytes.Num();
 	Bytes.Append(Pixels.GetData(), (int32)Expected);
 	Bytes.SetNumZeroed(Align(Bytes.Num(), 16));
-	TexelWrites.Add({ bImage, X, Y, Width, Height, At });
+	TexelWrites.Add({ bImage, Layer, X, Y, Width, Height, At });
 }
 
 uint64 FRuinFrame::UploadBytes() const
@@ -185,8 +185,12 @@ BEGIN_SHADER_PARAMETER_STRUCT(FRuinCopyParameters, )
 END_SHADER_PARAMETER_STRUCT()
 
 BEGIN_SHADER_PARAMETER_STRUCT(FRuinTexelParameters, )
+	RDG_TEXTURE_ACCESS(Texture, ERHIAccess::CopyDest)
+END_SHADER_PARAMETER_STRUCT()
+
+BEGIN_SHADER_PARAMETER_STRUCT(FRuinSliceParameters, )
+	RDG_TEXTURE_ACCESS(From, ERHIAccess::CopySrc)
 	RDG_TEXTURE_ACCESS(Atlas, ERHIAccess::CopyDest)
-	RDG_TEXTURE_ACCESS(Images, ERHIAccess::CopyDest)
 END_SHADER_PARAMETER_STRUCT()
 
 BEGIN_SHADER_PARAMETER_STRUCT(FRuinDrawParameters, )
@@ -197,7 +201,7 @@ BEGIN_SHADER_PARAMETER_STRUCT(FRuinDrawParameters, )
 	SHADER_PARAMETER_RDG_BUFFER_SRV(ByteAddressBuffer, Stops)
 	SHADER_PARAMETER_RDG_BUFFER_SRV(ByteAddressBuffer, Xforms)
 	SHADER_PARAMETER_RDG_BUFFER_SRV(ByteAddressBuffer, Globals)
-	SHADER_PARAMETER_RDG_TEXTURE(Texture2D, Atlas)
+	SHADER_PARAMETER_RDG_TEXTURE(Texture2DArray, Atlas)
 	SHADER_PARAMETER_RDG_TEXTURE(Texture2D, Images)
 	SHADER_PARAMETER_RDG_TEXTURE(Texture2D, Empty)
 	RDG_TEXTURE_ACCESS_ARRAY(Layers)
@@ -211,6 +215,7 @@ void FRuinRenderer::Upload(FRDGBuilder& GraphBuilder, FRuinFrame&& Frame)
 	Next.Size = Frame.Size;
 	for (uint32 B = 0; B < RuinBuffer::Count; ++B) { Next.Capacities[B] = Frame.Capacities[B]; }
 	Next.AtlasSize = Frame.AtlasSize;
+	Next.AtlasLayers = Frame.AtlasLayers;
 	Next.ImageAtlasSize = Frame.ImageAtlasSize;
 	Next.Targets = Frame.Targets;
 	Next.Passes = Frame.Passes;
@@ -268,7 +273,35 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	{
 		bImageWrites |= W.bImage;
 	}
-	FRDGTextureRef AtlasTexture = Persistent(Atlas, Frame->AtlasSize, PF_G8, TEXT("Ruin.Atlas"));
+	// The mask atlas is an array. One with more layers keeps what's in the others: the core sends only new masks.
+	auto Masks = [&]() -> FRDGTextureRef
+	{
+		const FIntPoint Side((int32)Frame->AtlasSize, (int32)Frame->AtlasSize);
+		const uint16 Layers = (uint16)Frame->AtlasLayers;
+		const bool bSame = Atlas.IsValid() && Atlas->GetDesc().Extent == Side;
+		const uint16 Had = bSame ? Atlas->GetDesc().ArraySize : 0;
+		if (Had == Layers) { return GraphBuilder.RegisterExternalTexture(Atlas); }
+		const FRDGTextureDesc Desc = FRDGTextureDesc::Create2DArray(Side, PF_G8, FClearValueBinding::Transparent,
+			TexCreate_ShaderResource | TexCreate_RenderTargetable | TexCreate_TargetArraySlicesIndependently, Layers);
+		FRDGTextureRef Made = GraphBuilder.CreateTexture(Desc, TEXT("Ruin.Atlas"));
+		const uint16 Kept = Had < Layers ? Had : 0;
+		if (Kept > 0)
+		{
+			FRHICopyTextureInfo Copy;
+			Copy.NumSlices = Kept;
+			AddCopyTexturePass(GraphBuilder, GraphBuilder.RegisterExternalTexture(Atlas), Made, Copy);
+		}
+		for (uint16 Layer = Kept; Layer < Layers; ++Layer)
+		{
+			FRDGTextureClearInfo Clear;
+			Clear.ClearColor = FLinearColor::Transparent;
+			Clear.FirstSliceIndex = Layer;
+			AddClearRenderTargetPass(GraphBuilder, Made, Clear);
+		}
+		Atlas = GraphBuilder.ConvertToExternalTexture(Made);
+		return Made;
+	};
+	FRDGTextureRef AtlasTexture = Masks();
 	// The image atlas is 1 by 1 until there's an image in it.
 	const uint32 ImageSide = (bImageWrites || Images.IsValid()) ? Frame->ImageAtlasSize : 1;
 	FRDGTextureRef ImageTexture = (Images.IsValid() && !bImageWrites)
@@ -277,19 +310,51 @@ void FRuinRenderer::Render(FRDGBuilder& GraphBuilder, FRuinFrame&& InFrame, FRDG
 	FRDGTextureRef EmptyTexture = Persistent(Empty, 1, PF_R8G8B8A8, TEXT("Ruin.Empty"));
 
 	// Step 2: the writes, in order. The game thread merged overlapping buffer writes, so the copies can't race.
-	if (Frame->TexelWrites.Num() > 0)
+	auto Texels = [&](FRDGTextureRef Dest, bool bImage, uint32 Layer, FIntPoint Origin)
 	{
 		FRuinTexelParameters* Parameters = GraphBuilder.AllocParameters<FRuinTexelParameters>();
-		Parameters->Atlas = AtlasTexture;
-		Parameters->Images = ImageTexture;
+		Parameters->Texture = Dest;
 		GraphBuilder.AddPass(RDG_EVENT_NAME("Ruin.Texels"), Parameters, ERDGPassFlags::Copy | ERDGPassFlags::NeverCull,
-			[Parameters, Frame](FRHICommandList& RHICmdList)
+			[Parameters, Frame, bImage, Layer, Origin](FRHICommandList& RHICmdList)
 			{
 				for (const FRuinFrame::FTexelWrite& W : Frame->TexelWrites)
 				{
-					FRHITexture* Dest = (W.bImage ? Parameters->Images : Parameters->Atlas)->GetRHI();
-					const FUpdateTextureRegion2D Region(W.X, W.Y, 0, 0, W.Width, W.Height);
-					RHICmdList.UpdateTexture2D(Dest, 0, Region, W.Width * (W.bImage ? 4 : 1), Frame->Bytes.GetData() + W.At);
+					if (W.bImage != bImage || W.Layer != Layer) { continue; }
+					const FUpdateTextureRegion2D Region(W.X - Origin.X, W.Y - Origin.Y, 0, 0, W.Width, W.Height);
+					RHICmdList.UpdateTexture2D(Parameters->Texture->GetRHI(), 0, Region, W.Width * (bImage ? 4 : 1), Frame->Bytes.GetData() + W.At);
+				}
+			});
+	};
+	if (bImageWrites) { Texels(ImageTexture, true, 0, FIntPoint::ZeroValue); }
+	// The RHI updates a texture's first slice only, so a layer's masks go to a texture that covers them, then across.
+	for (uint32 Layer = 0; Layer < Frame->AtlasLayers; ++Layer)
+	{
+		FIntPoint Min(MAX_int32, MAX_int32), Max(0, 0);
+		for (const FRuinFrame::FTexelWrite& W : Frame->TexelWrites)
+		{
+			if (W.bImage || W.Layer != Layer) { continue; }
+			Min = Min.ComponentMin(FIntPoint((int32)W.X, (int32)W.Y));
+			Max = Max.ComponentMax(FIntPoint((int32)(W.X + W.Width), (int32)(W.Y + W.Height)));
+		}
+		if (Max.X == 0) { continue; }
+		FRDGTextureRef From = GraphBuilder.CreateTexture(
+			FRDGTextureDesc::Create2D(Max - Min, PF_G8, FClearValueBinding::None, TexCreate_ShaderResource), TEXT("Ruin.Masks"));
+		Texels(From, false, Layer, Min);
+		FRuinSliceParameters* Parameters = GraphBuilder.AllocParameters<FRuinSliceParameters>();
+		Parameters->From = From;
+		Parameters->Atlas = AtlasTexture;
+		GraphBuilder.AddPass(RDG_EVENT_NAME("Ruin.Masks"), Parameters, ERDGPassFlags::Copy | ERDGPassFlags::NeverCull,
+			[Parameters, Frame, Layer, Min](FRHICommandList& RHICmdList)
+			{
+				for (const FRuinFrame::FTexelWrite& W : Frame->TexelWrites)
+				{
+					if (W.bImage || W.Layer != Layer) { continue; }
+					FRHICopyTextureInfo Copy;
+					Copy.Size = FIntVector((int32)W.Width, (int32)W.Height, 1);
+					Copy.SourcePosition = FIntVector((int32)W.X - Min.X, (int32)W.Y - Min.Y, 0);
+					Copy.DestPosition = FIntVector((int32)W.X, (int32)W.Y, 0);
+					Copy.DestSliceIndex = Layer;
+					RHICmdList.CopyTexture(Parameters->From->GetRHI(), Parameters->Atlas->GetRHI(), Copy);
 				}
 			});
 	}

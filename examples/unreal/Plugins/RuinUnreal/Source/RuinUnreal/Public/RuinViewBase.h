@@ -45,10 +45,10 @@ public:
 
 	// Called by the Rust (the ViewBase trait): one frame of a render core, for a slot's render target.
 
-	void BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArrayView<uint32> Capacities, int32 AtlasSize, int32 ImageAtlasSize,
-		TConstArrayView<uint32> LayerTargets);
+	void BeginFrame(int32 Slot, int32 Width, int32 Height, TConstArrayView<uint32> Capacities, int32 AtlasSize, int32 AtlasLayers,
+		int32 ImageAtlasSize, TConstArrayView<uint32> LayerTargets);
 	void WriteBuffer(int32 Buffer, uint32 Offset, TConstArrayView<uint8> Data);
-	void WriteTexels(bool bImage, int32 X, int32 Y, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
+	void WriteTexels(bool bImage, int32 Layer, int32 X, int32 Y, int32 Width, int32 Height, TConstArrayView<uint8> Pixels);
 	void SetPasses(TConstArrayView<uint32> Passes);
 	void SubmitFrame();
 	/** The slot's render target, RGBA (premultiplied, as drawn), rows top to bottom. Waits for the GPU. */
