@@ -168,6 +168,39 @@ fn long_runs_of_plain_items_draw_plain() {
     assert!((2..n).all(|k| !core.plain(k as usize) || core.quad(k as usize).is_some_and(|q| area(q) < PLAIN_RUN)));
 }
 
+/// A box in a clip path covered from its edges draws with the clipped shader, a big blur in one with the clipped
+/// filter's, and the same outside it with the page's and the filter's.
+#[test]
+fn clip_paths_covered_from_their_edges_draw_with_shaders_of_their_own() {
+    let page = |clip: &str| {
+        prepared(&format!(
+            r#"<html><head><style>
+            body {{ margin: 0 }}
+            #c {{ position: absolute; width: 80px; height: 60px; transform: rotate(5deg) scale(1.1); clip-path: {clip} }}
+            #a {{ width: 40px; height: 30px; background: red }}
+            #b {{ width: 40px; height: 30px; background: blue; filter: blur(12px) }}
+            </style></head><body><div id="c"><div id="a"></div><div id="b"></div></div></body></html>"#
+        ))
+    };
+    let shadings = |core: &RenderCore| {
+        (0..core.instance_count())
+            .map(|k| core.shading(k as usize))
+            .collect::<Vec<_>>()
+    };
+    let clipped = shadings(&page("path('M 0 0 L 80 0 Q 60 30 40 60 Z')"));
+    assert!(clipped.contains(&Shading::Clipped), "{clipped:?}");
+    assert!(clipped.contains(&Shading::ClippedFilter), "{clipped:?}");
+    let open = shadings(&page("none"));
+    assert!(
+        open.contains(&Shading::Page) && open.contains(&Shading::Filter),
+        "{open:?}"
+    );
+    assert!(
+        !open.contains(&Shading::Clipped) && !open.contains(&Shading::ClippedFilter),
+        "{open:?}"
+    );
+}
+
 #[test]
 fn gradients_sampled_once_are_plain() {
     // Linear, radial and conic gradients, tiled or not, and repeating radial ones are plain, sampled once a pixel; a repeating

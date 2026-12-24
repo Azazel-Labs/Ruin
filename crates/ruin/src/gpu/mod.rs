@@ -189,7 +189,7 @@ pub struct Renderer {
     /// The pool textures and second textures (by id) masked composites draw with this frame, kept for its storage.
     masked_used: Vec<(usize, u64)>,
     backdrop_source: Option<(wgpu::Extent3d, bool)>,
-    /// An instance range's runs for the plain and the whole pipeline, kept for the next draw.
+    /// An instance range's runs, each with the pipeline that draws it, kept for the next draw.
     runs: Vec<(Range<u32>, Shading)>,
     /// What the root target is cleared to first, if anything (see [`Renderer::set_backdrop`]).
     backdrop: Option<wgpu::Color>,
@@ -1109,7 +1109,7 @@ impl Renderer {
                                 }
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
-                                // Long runs of plain items draw with the small shader, paths with the whole one; a
+                                // Long runs of plain items draw with the small shader, paths with theirs; a
                                 // piece drawn again, only those that may draw inside it.
                                 match t == 0 && piecewise {
                                     true => self.core.root_runs_in(range, [px, py, pw, ph], &mut runs),

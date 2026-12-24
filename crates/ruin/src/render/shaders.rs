@@ -98,8 +98,9 @@ pub const PAINT: ShaderSet = ShaderSet {
     linear_wgsl: Some(crate::render::SHADER_LINEAR),
     entries: &[
         Entry::vertex("vs"),
-        Entry::fragment("fs").blending(),
         Entry::fragment("fs_page").blending(),
+        Entry::fragment("fs_clipped").blending(),
+        Entry::fragment("fs_clipped_filter").blending(),
         Entry::fragment("fs_path").blending(),
         Entry::fragment("fs_plain").blending(),
         Entry::fragment("fs_filter").blending(),

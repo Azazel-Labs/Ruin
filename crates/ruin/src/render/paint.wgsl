@@ -2545,7 +2545,12 @@ fn ruin_filter_fragment(v: Varyings) -> vec4<f32> {
     return filter_shade(v, false);
 }
 
-// A filter's fragment, in a clip that covers paths from their edges when paths is (`ruin_fragment` draws those).
+// What `ruin_fragment` draws for a filter's in a clip path covered from its edges.
+fn ruin_clipped_filter_fragment(v: Varyings) -> vec4<f32> {
+    return filter_shade(v, true);
+}
+
+// A filter's fragment, in a clip that covers paths from their edges when paths is.
 fn filter_shade(v: Varyings, paths: bool) -> vec4<f32> {
     let p = floor(v.position.xy) + ruin_globals().origin;
     pixel_center = p + 0.5;
@@ -2591,13 +2596,21 @@ fn gaussian_pass(v: Varyings, p: vec2<f32>, sigma: f32) -> vec4<f32> {
     return sum / total;
 }
 
+// Draws anything. The functions it calls each draw some of it, and `RenderCore::runs` says which draws what: a
+// renderer with a pipeline for each goes without this one, as big as all three.
 fn ruin_fragment(v: Varyings) -> vec4<f32> {
     if ruin_filtered(v) {
-        return filter_shade(v, true);
+        return ruin_clipped_filter_fragment(v);
     }
     if v.head.y == PATH {
         return ruin_path_fragment(v);
     }
+    return ruin_clipped_fragment(v);
+}
+
+// What `ruin_fragment` draws for anything but a path and what `ruin_filtered` says: what `ruin_page_fragment` does,
+// in a clip path covered from its edges too.
+fn ruin_clipped_fragment(v: Varyings) -> vec4<f32> {
     return shade(v, true) * v.alpha;
 }
 

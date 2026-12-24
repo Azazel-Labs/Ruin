@@ -70,6 +70,35 @@ fn basic_shape_clips_draw_what_the_cpu_draws() {
     }
 }
 
+/// What's in clip paths covered from their edges, each kind with the shader that draws it there: fills, borders,
+/// text, a gradient, a big blur and a layer after it, next to the same outside them.
+#[test]
+fn filters_and_boxes_in_path_clips_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let inside =
+        r##"<div class="f"></div><div class="g"></div><div class="blur"></div><div class="half"><p>Clip</p></div>"##;
+    let html = format!(
+        r##"<html><head><style>
+        body {{ margin: 0; background: #f4f0e8 }}
+        .c {{ position: absolute; top: 20px; width: 160px; height: 120px; transform: rotate(5deg) scale(1.1) }}
+        #in {{ left: 20px; clip-path: path('M 0 0 L 160 10 Q 120 60 150 120 L 10 110 Q 40 50 0 0 Z') }}
+        #out {{ left: 230px }}
+        .c div {{ position: absolute }}
+        .f {{ left: 5px; top: 5px; width: 60px; height: 40px; background: #c33; border: 3px solid #222; border-radius: 8px }}
+        .g {{ left: 80px; top: 0; width: 80px; height: 50px; background: linear-gradient(#36c, #fc6) }}
+        .blur {{ left: 20px; top: 40px; width: 100px; height: 60px; background: #193; filter: blur(12px) }}
+        .half {{ left: 60px; top: 50px; width: 90px; height: 60px; background: #639; opacity: 0.6 }}
+        p {{ margin: 4px; color: white; font-size: 24px }}
+        </style></head><body><div class="c" id="in">{inside}</div><div class="c" id="out">{inside}</div></body></html>"##
+    );
+    let mut doc = Document::from_html("path-clip-shaders.html", &html);
+    doc.update(VIEW);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    for scale in [1.0, 2.0] {
+        compare("path-clip-shaders", &mut doc, &mut gpu, VIEW, scale);
+    }
+}
+
 fn rounded(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> ExactShape {
     ExactShape::Rounded(RRect::new(Rect::new(x, y, w, h), radii))
 }

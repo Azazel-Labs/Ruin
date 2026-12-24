@@ -1234,7 +1234,9 @@ the threshold to 0 (`RenderCore::set_plain_run`) and every plain run takes the s
 item's four corners, not the ring of ten vertices that goes round a border's or a shadow's hollow. The page's shader (`ruin_page_fragment`) has no code that covers paths from their edges either:
 those loops took registers that slowed every fragment of a page by about a third, paths or not. Paths covered
 from their edges draw with a shader of their own (`ruin_path_fragment`), items in a clip path with a part
-covered from its edges with the whole one (`ruin_fragment`), and a filter's passes with theirs;
+covered from its edges with the page's one with that code (`ruin_clipped_fragment`), and a filter's passes with
+theirs (`ruin_filter_fragment`, or `ruin_clipped_filter_fragment` in such a clip path). `ruin_fragment`, which draws
+anything, is for engines with one pipeline: no renderer here compiles it, and compilers take longest over it;
 `RenderCore::runs` says which (`Shading`). Instance ranges are drawn with ten vertices from vertex 4, a ring around a border's inside, around
 the box an outer shadow is cut out around, or around the middle of an inset shadow's hole, so those insides aren't
 shaded at all. An inset shadow draws nothing where less than a 512th of it is left, on the GPU and the CPU alike

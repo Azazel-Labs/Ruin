@@ -15,18 +15,20 @@ use crate::gpu::fx::fx_pipeline;
 /// They're not found again by device: wgpu tells devices apart only within one instance, so a device from another
 /// instance can look like this one, and drawing with pipelines from another device panics.
 pub(crate) struct Pipelines {
-    /// What draws anything, paths too ([`Shading::Whole`]).
-    pub pipeline: wgpu::RenderPipeline,
-    /// What draws what doesn't need paths ([`Shading::Page`]), which is most of a page: the same vertices, the
-    /// whole fragment shader without the code that covers paths.
+    /// What draws most of a page ([`Shading::Page`]): anything but paths, a filter's passes and what's in clip
+    /// paths covered from their edges.
     pub page: wgpu::RenderPipeline,
     /// What draws paths ([`Shading::Path`]): the same vertices, a fragment shader with only what a path needs.
     pub path: wgpu::RenderPipeline,
     /// What draws plain items ([`ruin::render::RenderCore::plain`]): the same vertices, a small fragment shader.
     pub plain: wgpu::RenderPipeline,
     /// What draws a filter's blurs and the composites that grow shrunk ones back
-    /// ([`ruin::render::RenderCore::filter_shaded`]), so the whole pipeline goes without their loops.
+    /// ([`ruin::render::RenderCore::filter_shaded`]), so the page's pipeline goes without their loops.
     pub filter: wgpu::RenderPipeline,
+    /// What draws as `page` does in clip paths covered from their edges ([`Shading::Clipped`]), with the code that
+    /// covers paths, and what draws as `filter` does there ([`Shading::ClippedFilter`]).
+    pub clipped: wgpu::RenderPipeline,
+    pub clipped_filter: wgpu::RenderPipeline,
     pub layout0: wgpu::BindGroupLayout,
     pub layout1: wgpu::BindGroupLayout,
     /// What draws the effects' shapes, and its uniforms' layout.
@@ -113,7 +115,8 @@ impl Pipelines {
         let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
         let paint = |fragment: &str| {
             let label = match fragment {
-                "fs" => "ruin paint: whole",
+                "fs_clipped" => "ruin paint: clip paths",
+                "fs_clipped_filter" => "ruin paint: filters in clip paths",
                 "fs_path" => "ruin paint: paths",
                 "fs_page" => "ruin paint: page",
                 "fs_plain" => "ruin paint: plain",
@@ -163,25 +166,36 @@ impl Pipelines {
         // Each pipeline's shader translation and driver compile take a while and share nothing, so they're made
         // at once, one thread each, where there are threads.
         #[cfg(not(target_arch = "wasm32"))]
-        let ([pipeline, path, page, plain, filter], (fx_pipeline, fx_layout)) = std::thread::scope(|s| {
-            let paint = &paint;
-            let fx = s.spawn(|| fx_pipeline(device, format));
-            let rest = ["fs_path", "fs_page", "fs_plain", "fs_filter"].map(|f| s.spawn(move || paint(f)));
-            let whole = paint("fs");
-            let [path, page, plain, filter] = rest.map(join);
-            ([whole, path, page, plain, filter], join(fx))
-        });
+        let ([clipped, clipped_filter, path, page, plain, filter], (fx_pipeline, fx_layout)) =
+            std::thread::scope(|s| {
+                let paint = &paint;
+                let fx = s.spawn(|| fx_pipeline(device, format));
+                let rest = ["fs_clipped_filter", "fs_path", "fs_page", "fs_plain", "fs_filter"]
+                    .map(|f| s.spawn(move || paint(f)));
+                let clipped = paint("fs_clipped");
+                let [clipped_filter, path, page, plain, filter] = rest.map(join);
+                ([clipped, clipped_filter, path, page, plain, filter], join(fx))
+            });
         #[cfg(target_arch = "wasm32")]
-        let ([pipeline, path, page, plain, filter], (fx_pipeline, fx_layout)) = (
-            ["fs", "fs_path", "fs_page", "fs_plain", "fs_filter"].map(paint),
+        let ([clipped, clipped_filter, path, page, plain, filter], (fx_pipeline, fx_layout)) = (
+            [
+                "fs_clipped",
+                "fs_clipped_filter",
+                "fs_path",
+                "fs_page",
+                "fs_plain",
+                "fs_filter",
+            ]
+            .map(paint),
             fx_pipeline(device, format),
         );
         Pipelines {
-            pipeline,
             page,
             path,
             plain,
             filter,
+            clipped,
+            clipped_filter,
             layout0,
             layout1,
             fx_pipeline,
@@ -206,7 +220,8 @@ impl Pipelines {
             Shading::Page => &self.page,
             Shading::Path => &self.path,
             Shading::Filter => &self.filter,
-            Shading::Whole => &self.pipeline,
+            Shading::Clipped => &self.clipped,
+            Shading::ClippedFilter => &self.clipped_filter,
         }
     }
 
@@ -244,7 +259,7 @@ impl Pipelines {
     }
 
     /// Binds a pipeline that can draw instance `k` alone (a layer's, a filter's, an image's) in `rp`: the one
-    /// bound when it's the whole one or `k`'s own, `k`'s own otherwise ([`ruin::render::RenderCore::shading`]).
+    /// bound when it draws `k` too, `k`'s own otherwise ([`ruin::render::RenderCore::shading`]).
     pub fn bind_for(
         &self,
         rp: &mut wgpu::RenderPass<'_>,
@@ -252,8 +267,10 @@ impl Pipelines {
         core: &crate::render::RenderCore,
         k: u32,
     ) {
-        if *bound != Shading::Whole {
-            self.bind(rp, bound, core.shading(k as usize));
+        match (*bound, core.shading(k as usize)) {
+            // The clipped ones draw what theirs do outside clip paths.
+            (Shading::Clipped, Shading::Page) | (Shading::ClippedFilter, Shading::Filter) => {}
+            (_, own) => self.bind(rp, bound, own),
         }
     }
 }

@@ -208,8 +208,10 @@ pub enum Shading {
     Path,
     /// `ruin_filter_fragment`: a filter's passes alone ([`RenderCore::filter_shaded`]).
     Filter,
-    /// `ruin_fragment`: anything.
-    Whole,
+    /// `ruin_clipped_fragment`: what `ruin_page_fragment` draws, in clip paths covered from their edges too.
+    Clipped,
+    /// `ruin_clipped_filter_fragment`: a filter's passes, in clip paths covered from their edges too.
+    ClippedFilter,
 }
 
 /// Appends `run` to `out`, joined to the last run when that draws the same way and ends where it starts.
@@ -741,9 +743,9 @@ impl RenderCore {
         }
     }
 
-    /// The shading instance `k` draws with when alone: a path's own shader for a path, the whole shader for
-    /// anything else in a clip path with a part covered from its edges (`PATH_CLIP`), the page's one
-    /// otherwise (never the plain one, which a run must earn: [`RenderCore::runs`]).
+    /// The shading instance `k` draws with when alone: a path's own shader for a path, a filter's for a filter's
+    /// passes and the page's for anything else, or those two's clipped ones in a clip path with a part covered
+    /// from its edges (`PATH_CLIP`) (never the plain one, which a run must earn: [`RenderCore::runs`]).
     pub fn shading(&self, k: usize) -> Shading {
         let Some(hot) = self.cpu_hot.get(k) else {
             return Shading::Page;
@@ -751,15 +753,20 @@ impl RenderCore {
         if hot.kind & KIND == PATH {
             return Shading::Path;
         }
+        let filter = self.filter_shaded(k);
         let mut i = hot.clip;
         while i != 0 {
             let Some(c) = self.cpu_clips.get(i as usize) else { break };
             if c.flags & PATH_CLIP != 0 {
-                return Shading::Whole;
+                return if filter {
+                    Shading::ClippedFilter
+                } else {
+                    Shading::Clipped
+                };
             }
             i = c.parent;
         }
-        match self.filter_shaded(k) {
+        match filter {
             true => Shading::Filter,
             false => Shading::Page,
         }

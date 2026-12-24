@@ -380,7 +380,7 @@ pub(crate) const FADES: u32 = 1;
 /// the core rewrites its radii each frame ([`RenderCore::animate_clips`]), so the shader reads them as they are.
 pub(crate) const RADIUS_CLIP: u32 = 2;
 /// [`ClipRecord::flags`]' mark of a clip path with a part covered from its edges (exact.rs `PART_PROGRAM`), which
-/// only the whole shader covers ([`RenderCore::shading`]). The shader doesn't read this bit.
+/// only the clipped shaders cover ([`RenderCore::shading`]). The shader doesn't read this bit.
 pub(crate) const PATH_CLIP: u32 = 8;
 /// [`ClipRecord::flags`]' mark of a clip path that's one polygon with a rectangle inside it ([`inscribed_box`]),
 /// x0, y0, x1, y1 in its transform's coordinates in the last two stops of its program: the shader covers a pixel

@@ -64,8 +64,13 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> Varyings {
 }
 
 @fragment
-fn fs(v: Varyings) -> @location(0) vec4<f32> {
-    return ruin_fragment(v);
+fn fs_clipped(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_clipped_fragment(v);
+}
+
+@fragment
+fn fs_clipped_filter(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_clipped_filter_fragment(v);
 }
 
 @fragment
