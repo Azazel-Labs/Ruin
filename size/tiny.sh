@@ -11,6 +11,8 @@ cp -r ../crates/ruin/src/flow tiny/src/flow
 sed -i -e 's/(value + 0.5).floor()/floor(value + 0.5)/' -e 's/^\( *\)value\.ceil()/\1-floor(-value)/' \
   -e 's/^\( *\)value\.floor()/\1{ let t = value as i32 as f32; if t > value { t - 1.0 } else { t } }/' \
   tiny/src/flow/util/sys.rs
+# And two files that use the prelude's Vec, which no_std doesn't have.
+sed -i '0,/^use /s//use alloc::vec::Vec;\nuse /' tiny/src/flow/tree/cache.rs tiny/src/flow/util/pool.rs
 
 cargo run --manifest-path bake/Cargo.toml -- page.html tiny/src/page.rs "$out/ruin" || exit 1
 
@@ -38,8 +40,8 @@ for opt in z s; do
       if ! RUSTFLAGS="$flags" cargo +$how build --manifest-path tiny/Cargo.toml --release --target "$target" \
         --target-dir "tiny/target/$name" "${build[@]}" > "$out/$name.log" 2>&1; then
         echo "$name failed:"
-        grep -E -A12 '^error' "$out/$name.log" | head -60
-        continue
+        grep -E -A7 '^error' "$out/$name.log" | head -400
+        exit 1
       fi
       bin="tiny/target/$name/$target/release/tiny"
       cp "$bin" "$out/$name.full"
