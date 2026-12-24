@@ -14,7 +14,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
 use crate::window::app::Textures;
-use crate::window::gfx::{Gfx, View};
+use crate::window::gfx::{Gfx, NewSurface, Surfaces, View};
 use crate::window::input::Input;
 use crate::window::{DELTAS, POLL, Page, RepaintHandle};
 
@@ -66,6 +66,14 @@ pub(crate) struct Frame {
     pub(crate) inspector: crate::window::inspector::InspectorFrame,
 }
 
+/// What the render thread hears: a frame from the page's thread, or news of the window's surface.
+pub(crate) enum ToRender {
+    Frame(Box<Frame>),
+    /// The system is taking the surface back: the render thread lets go of it, then answers.
+    Suspend(Sender<()>),
+    Resume(NewSurface),
+}
+
 /// Tells the window's thread when a pipeline thread ends, however it ends (a panic too), so it doesn't wait on
 /// a pipeline that stopped.
 struct CloseOnDrop(EventLoopProxy<HostEvent>);
@@ -85,6 +93,11 @@ pub(crate) struct Piped {
     pub(crate) page: Option<Page>,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) inbox: Option<Sender<ToPage>>,
+    /// The render thread's, and what makes the window's surface again, for when the system takes it back.
+    pub(crate) render: Option<(Sender<ToRender>, Surfaces)>,
+    /// The system took the window's surface back and hasn't given another.
+    pub(crate) suspended: bool,
+    pub(crate) heard: crate::window::system::Heard,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) error: Option<String>,
     /// An app runs, which hears how the mouse itself moves.
@@ -110,6 +123,9 @@ impl Piped {
             page,
             window: None,
             inbox: None,
+            render: None,
+            suspended: false,
+            heard: Default::default(),
             threads: Vec::new(),
             error: None,
             #[cfg(feature = "inspector")]
@@ -160,6 +176,7 @@ impl Piped {
         } = page;
         options.clipboard = Some(clipboard);
         self.window = Some(gfx.window.clone());
+        self.render = Some((frames.clone(), gfx.surfaces()));
         let back = inbox.clone();
         let close = CloseOnDrop(self.proxy.clone());
         let failures = self.proxy.clone();
@@ -206,11 +223,26 @@ impl Piped {
                     #[cfg(not(feature = "inspector"))]
                     let _ = &wishes;
                 };
-                page_thread(page, &page_inbox, &frames, &wish);
+                page_thread(
+                    page,
+                    &page_inbox,
+                    &|frame| frames.send(ToRender::Frame(frame)).is_ok(),
+                    &wish,
+                );
             })
             .map_err(|e| e.to_string())?;
         self.threads.push(page);
         self.inbox = Some(inbox);
+        Ok(())
+    }
+
+    /// Draws on the surface the system gave the window back, if it had taken the last.
+    fn surface_back(&mut self) -> Result<(), String> {
+        if let (true, Some((render, surfaces)), Some(window)) = (self.suspended, &self.render, &self.window) {
+            // A render thread that ended said why itself.
+            _ = render.send(ToRender::Resume(surfaces.make(window)?));
+            self.suspended = false;
+        }
         Ok(())
     }
 
@@ -219,6 +251,8 @@ impl Piped {
         if let Some(inbox) = self.inbox.take() {
             _ = inbox.send(ToPage::Close);
         }
+        // The render thread ends when nothing can send to it.
+        self.render = None;
         for t in self.threads.drain(..) {
             let name = t.thread().name().unwrap_or("a pipeline").to_owned();
             if t.join().is_err() && self.error.is_none() {
@@ -235,15 +269,17 @@ impl ApplicationHandler<HostEvent> for Piped {
         }
     }
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(page) = self.page.take() else { return };
+        let Some(page) = self.page.take() else {
+            if let Err(e) = self.surface_back() {
+                self.error = Some(e);
+                event_loop.exit();
+            }
+            return;
+        };
         let started = Gfx::open(event_loop, &page.path, &page.options).and_then(|gfx| {
             #[cfg(feature = "access")]
             {
-                self.access = Some(crate::window::access::Adapter::open(
-                    event_loop,
-                    &gfx.window,
-                    &self.proxy,
-                ));
+                self.access = crate::window::access::Adapter::open(event_loop, &gfx.window, &self.proxy);
             }
             self.start(page, gfx)
         });
@@ -252,6 +288,29 @@ impl ApplicationHandler<HostEvent> for Piped {
             event_loop.exit();
         }
         self.settle_repaint(event_loop);
+    }
+
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        if let Some((render, _)) = &self.render {
+            let (done, wait) = mpsc::channel();
+            // The surface is gone when this returns, so it waits until the render thread let go of it. One that
+            // ended already drops `done`, which ends the wait.
+            if render.send(ToRender::Suspend(done)).is_ok() {
+                _ = wait.recv();
+            }
+            self.suspended = true;
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let (Some(window), Some(inbox)) = (&self.window, &self.inbox) else {
+            return;
+        };
+        for input in self.heard.news(window) {
+            if inbox.send(ToPage::Input(input)).is_err() {
+                event_loop.exit();
+            }
+        }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
@@ -338,12 +397,13 @@ impl ApplicationHandler<HostEvent> for Piped {
 /// render thread every frame, as fast as the render thread hands deltas back (the display's refresh, through its
 /// vsync). In event-driven mode, idle pages block on input instead; returning a reusable frame does not request
 /// another. File watching and deferred file drops alone use a polling deadline. The render thread sleeps on
-/// its frame channel when there is nothing to present. `wish` hears each change of which window of its own the
+/// its frame channel when there is nothing to present, and while the system has the window's surface it keeps the
+/// frames it's sent, so the page's thread stops too. `frames` sends a frame, and says whether it was taken. `wish` hears each change of which window of its own the
 /// inspector wants.
 pub(crate) fn page_thread(
     mut page: Page,
     inbox: &Receiver<ToPage>,
-    frames: &Sender<Box<Frame>>,
+    frames: &dyn Fn(Box<Frame>) -> bool,
     wish: &dyn Fn(Option<u64>),
 ) {
     // The same two boxes travel both ways: small channel messages, without per-frame allocation.
@@ -429,7 +489,7 @@ pub(crate) fn page_thread(
                 wish(now);
             }
         }
-        if frames.send(frame).is_err() {
+        if !frames(frame) {
             return;
         }
         sent = Some(page.scale);
@@ -439,43 +499,37 @@ pub(crate) fn page_thread(
 /// The render thread: applies each frame delta to its mirror of the display list, uploads what changed, and
 /// presents. When deltas queued up behind a slow present, it takes them all in and draws once. It hands deltas
 /// back only after presenting, so the page's thread records frames as fast as the display shows them and no
-/// faster.
-fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPage>) -> Result<(), String> {
+/// faster; with no surface to present to, it hands none back until there's one again.
+fn render_thread(mut gfx: Gfx, inbox: &Receiver<ToRender>, back: &Sender<ToPage>) -> Result<(), String> {
     let mut mirror = Mirror::new();
     let mut done = Vec::with_capacity(DELTAS);
-    while let Ok(mut frame) = frames.recv() {
-        let view = loop {
-            if frame.fresh {
-                mirror = Mirror::new();
-                gfx.forget_glyphs();
+    let mut view = None;
+    let mut suspended = false;
+    while let Ok(first) = inbox.recv() {
+        let mut message = Some(first);
+        while let Some(m) = message {
+            match m {
+                ToRender::Frame(mut frame) => {
+                    if !take_in(&mut gfx, &mut mirror, &mut frame, back)? {
+                        return Ok(());
+                    }
+                    view = Some(frame.view);
+                    done.push(frame);
+                }
+                ToRender::Suspend(let_go) => {
+                    gfx.suspend();
+                    suspended = true;
+                    _ = let_go.send(());
+                }
+                ToRender::Resume(surface) => {
+                    gfx.resume(surface)?;
+                    suspended = false;
+                }
             }
-            mirror.apply(&frame.delta);
-            let (list, glyphs) = (&mirror.list, &mut mirror.glyphs);
-            let delta = &frame.delta;
-            let change = if delta.is_full() {
-                ListChange::Full(list)
-            } else if let Some(edit) = delta.splice() {
-                ListChange::Splice(list, edit)
-            } else {
-                ListChange::Patch(list, delta.ranges())
-            };
-            gfx.prepare(change, glyphs, &mut frame.textures)?;
-            // The perf overlay hears what the renderer did with the frame, after it recorded the frame.
-            if frame.perf.visible
-                && let (Some(page_frame), Some(note)) = (frame.page_frame, gfx.render_note())
-                && back.send(ToPage::Rendered(page_frame, note)).is_err()
-            {
-                return Ok(());
-            }
-            gfx.prepare_perf(&frame.perf)?;
-            #[cfg(feature = "inspector")]
-            gfx.prepare_inspector(&mut frame.inspector)?;
-            let view = frame.view;
-            done.push(frame);
-            match frames.try_recv() {
-                Ok(next) => frame = next,
-                Err(_) => break view,
-            }
+            message = inbox.try_recv().ok();
+        }
+        let Some(view) = view.filter(|_| !suspended) else {
+            continue;
         };
         // A surface out of date is configured again and drawn once more.
         if !gfx.present(&mirror.list, &mut mirror.glyphs, view)? {
@@ -488,4 +542,34 @@ fn render_thread(mut gfx: Gfx, frames: &Receiver<Box<Frame>>, back: &Sender<ToPa
         }
     }
     Ok(())
+}
+
+/// Applies a frame's change to the mirror and uploads it. Returns false when the page's thread ended.
+fn take_in(gfx: &mut Gfx, mirror: &mut Mirror, frame: &mut Frame, back: &Sender<ToPage>) -> Result<bool, String> {
+    if frame.fresh {
+        *mirror = Mirror::new();
+        gfx.forget_glyphs();
+    }
+    mirror.apply(&frame.delta);
+    let (list, glyphs) = (&mirror.list, &mut mirror.glyphs);
+    let delta = &frame.delta;
+    let change = if delta.is_full() {
+        ListChange::Full(list)
+    } else if let Some(edit) = delta.splice() {
+        ListChange::Splice(list, edit)
+    } else {
+        ListChange::Patch(list, delta.ranges())
+    };
+    gfx.prepare(change, glyphs, &mut frame.textures)?;
+    // The perf overlay hears what the renderer did with the frame, after it recorded the frame.
+    if frame.perf.visible
+        && let (Some(page_frame), Some(note)) = (frame.page_frame, gfx.render_note())
+        && back.send(ToPage::Rendered(page_frame, note)).is_err()
+    {
+        return Ok(false);
+    }
+    gfx.prepare_perf(&frame.perf)?;
+    #[cfg(feature = "inspector")]
+    gfx.prepare_inspector(&mut frame.inspector)?;
+    Ok(true)
 }

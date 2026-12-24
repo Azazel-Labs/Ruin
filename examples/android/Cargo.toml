@@ -1,0 +1,21 @@
+[package]
+name = "ruin-android"
+description = "A sample Android app: a page with the native style, in a NativeActivity"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as it builds for Android only.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ruin = { path = "../../crates/ruin", default-features = false, features = ["threads", "window", "android-native-activity"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

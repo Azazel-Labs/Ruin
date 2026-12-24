@@ -7,9 +7,18 @@ use crate::window::gfx::View;
 use std::{num::NonZeroU32, ops::Range, sync::Arc};
 use winit::window::Window;
 
+/// What a window's CPU pixels are presented to.
+pub(crate) type Surface = softbuffer::Surface<Arc<Window>, Arc<Window>>;
+
+/// A surface for `window`, made on the window's thread.
+pub(crate) fn surface(window: &Arc<Window>) -> Result<Surface, String> {
+    let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("software display: {e}"))?;
+    softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("software surface: {e}"))
+}
+
 pub(crate) struct Software {
-    surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
-    _context: softbuffer::Context<Arc<Window>>,
+    /// None while the system has taken the window's surface back ([`Software::suspend`]).
+    surface: Option<Surface>,
     window: Arc<Window>,
     size: (u32, u32),
     scene: Scene,
@@ -186,12 +195,8 @@ impl Overlay {
 
 impl Software {
     pub(crate) fn open(window: Arc<Window>, options: &crate::window::Options) -> Result<Self, String> {
-        let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("software display: {e}"))?;
-        let surface =
-            softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("software surface: {e}"))?;
         Ok(Self {
-            surface,
-            _context: context,
+            surface: Some(surface(&window)?),
             window,
             size: (0, 0),
             scene: Scene::new(true, options.canvases.clone()),
@@ -200,6 +205,18 @@ impl Software {
             #[cfg(feature = "inspector")]
             inspector: None,
         })
+    }
+
+    /// Lets go of the window's surface, which the system is taking back.
+    pub(crate) fn suspend(&mut self) {
+        self.surface = None;
+    }
+
+    /// Presents to `surface` from here on: the window's, given back.
+    pub(crate) fn resume(&mut self, surface: Surface) {
+        self.surface = Some(surface);
+        // It's sized before it's drawn on.
+        self.size = (0, 0);
     }
 
     pub(crate) fn forget(&mut self) {
@@ -225,16 +242,19 @@ impl Software {
         glyphs: &mut dyn GlyphSource,
         view: View,
     ) -> Result<(), String> {
+        let Some(surface) = &mut self.surface else {
+            return Ok(());
+        };
         let size = (view.0.0.max(1), view.0.1.max(1));
         if self.size != size {
-            self.surface
+            surface
                 .resize(NonZeroU32::new(size.0).unwrap(), NonZeroU32::new(size.1).unwrap())
                 .map_err(|e| format!("software resize: {e}"))?;
             self.size = size;
         }
         let scale = self.window.scale_factor() as f32;
         let image = self.scene.draw(list, glyphs, (size, view.1), scale);
-        let mut buffer = self.surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
+        let mut buffer = surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
         for (dest, rgba) in buffer.iter_mut().zip(image.pixels.as_chunks::<4>().0) {
             *dest = (u32::from(rgba[0]) << 16) | (u32::from(rgba[1]) << 8) | u32::from(rgba[2]);
         }

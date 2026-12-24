@@ -230,7 +230,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   system, not bare-metal microcontrollers. A canvas drawn by your own GPU shader still needs a GPU.
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
-  compiles, on Android without Ruin's own window.
+  compiles, on Android without Ruin's own window. [An Android app](docs/guide.md#an-android-app) can be drawn by Ruin whole.
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
@@ -260,8 +260,9 @@ Tests can say that Ruin works somewhere, but not whether it's any good there. So
 | Embedded Linux device | <a href="https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&amp;title=Rating%3A%20Embedded%20Linux%20device&amp;place=Embedded%20Linux%20device"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded-dark.svg"><img alt="Rating for Embedded Linux device" src="https://raw.githubusercontent.com/Azazel-Labs/Ruin/ratings/embedded.svg"></picture></a> | [Rate&nbsp;it](https://github.com/Azazel-Labs/Ruin/issues/new?template=rating.yml&title=Rating%3A%20Embedded%20Linux%20device&place=Embedded%20Linux%20device) |
 
 Each account counts once per place, with its newest rating, for six months.
-[Read what people said](https://github.com/Azazel-Labs/Ruin/issues?q=label%3Arating), good and bad. Android and iOS apps
-aren't listed because Ruin can't start in one yet, though it does run in a phone's browser.
+[Read what people said](https://github.com/Azazel-Labs/Ruin/issues?q=label%3Arating), good and bad. Android apps aren't
+listed yet because Ruin has only run in an emulator, and iOS apps because it can't start in one, though it does run in a
+phone's browser.
 
 ## Fast and measured
 

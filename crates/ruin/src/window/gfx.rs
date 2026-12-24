@@ -32,6 +32,34 @@ enum Backend {
     Software(Box<crate::window::software::Software>),
 }
 
+/// A surface for a window the system gave one back to, as Android does when its app is shown again.
+pub(crate) enum NewSurface {
+    #[cfg(feature = "window")]
+    Gpu(wgpu::Surface<'static>),
+    Software(Box<crate::window::software::Surface>),
+}
+
+/// What makes a window's surface again. It's kept on the window's thread, as some systems let only that thread
+/// make one.
+#[derive(Clone)]
+pub(crate) enum Surfaces {
+    #[cfg(feature = "window")]
+    Gpu(wgpu::Instance),
+    Software,
+}
+
+impl Surfaces {
+    pub(crate) fn make(&self, window: &Arc<Window>) -> Result<NewSurface, String> {
+        Ok(match self {
+            #[cfg(feature = "window")]
+            Surfaces::Gpu(instance) => {
+                NewSurface::Gpu(instance.create_surface(window.clone()).map_err(|e| e.to_string())?)
+            }
+            Surfaces::Software => NewSurface::Software(Box::new(crate::window::software::surface(window)?)),
+        })
+    }
+}
+
 pub(crate) struct Gfx {
     pub(crate) window: Arc<Window>,
     backend: Backend,
@@ -84,6 +112,39 @@ impl Gfx {
             #[cfg(feature = "inspector")]
             own: None,
         })
+    }
+
+    /// What makes the window's surface again after [`Gfx::suspend`].
+    pub(crate) fn surfaces(&self) -> Surfaces {
+        match &self.backend {
+            #[cfg(feature = "window")]
+            Backend::Gpu(gpu) => Surfaces::Gpu(gpu.instance.clone()),
+            Backend::Software(_) => Surfaces::Software,
+        }
+    }
+
+    /// Lets go of the window's surface, which the system is taking back (Android does when its app is hidden).
+    /// Frames are still taken in, and shown once there's a surface again.
+    pub(crate) fn suspend(&mut self) {
+        match &mut self.backend {
+            #[cfg(feature = "window")]
+            Backend::Gpu(gpu) => gpu.suspend(),
+            Backend::Software(cpu) => cpu.suspend(),
+        }
+    }
+
+    /// Presents to `surface`, made by [`Gfx::surfaces`], from here on.
+    pub(crate) fn resume(&mut self, surface: NewSurface) -> Result<(), String> {
+        match (&mut self.backend, surface) {
+            #[cfg(feature = "window")]
+            (Backend::Gpu(gpu), NewSurface::Gpu(surface)) => gpu.resume(surface),
+            (Backend::Software(cpu), NewSurface::Software(surface)) => {
+                cpu.resume(*surface);
+                Ok(())
+            }
+            #[cfg(feature = "window")]
+            _ => Err("the window's new surface is another renderer's".into()),
+        }
     }
 
     /// What makes the surfaces of other windows this backend draws in, on the window's thread.

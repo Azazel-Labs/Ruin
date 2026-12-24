@@ -1,0 +1,150 @@
+//! What the system tells an app that winit doesn't pass on: how Android starts one, how much of the window its bars
+//! and cutouts cover, and whether it's in dark mode.
+
+use std::sync::Arc;
+
+use crate::document::{ColorScheme, EdgeInsets, EnvVariables, MediaPreferences};
+use winit::event_loop::EventLoop;
+use winit::window::Window;
+
+use crate::window::input::Input;
+use crate::window::pipeline::HostEvent;
+use crate::window::{Options, Page, density};
+
+/// The event loop the window runs in, made from the activity on Android.
+pub(crate) fn event_loop(options: &Options) -> Result<EventLoop<HostEvent>, String> {
+    let mut builder = EventLoop::<HostEvent>::with_user_event();
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        let app = options
+            .android_app
+            .clone()
+            .ok_or("Options::android_app isn't set: give it the AndroidApp that android_main was given")?;
+        builder.with_android_app(app);
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = options;
+    builder.build().map_err(|e| e.to_string())
+}
+
+/// The window as the system has it now, where winit doesn't tell when it changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Now {
+    pub(crate) size: (u32, u32),
+    pub(crate) scale: f32,
+    /// How far in from each edge the system's bars and cutouts reach, in device pixels.
+    pub(crate) covered: EdgeInsets,
+    pub(crate) scheme: Option<ColorScheme>,
+}
+
+/// What the window is now, or `None` where winit tells of every change, or while there's no surface to size.
+#[cfg(target_os = "android")]
+fn now(window: &Window) -> Option<Now> {
+    use winit::platform::android::WindowExtAndroid;
+    use winit::platform::android::activity::ndk::configuration::UiModeNight;
+    let size = window.inner_size();
+    if size.width == 0 || size.height == 0 {
+        return None;
+    }
+    let size = (size.width, size.height);
+    let rect = window.content_rect();
+    Some(Now {
+        size,
+        scale: window.scale_factor() as f32,
+        covered: covered(size, (rect.left, rect.top, rect.right, rect.bottom)),
+        scheme: match window.config().ui_mode_night() {
+            UiModeNight::Yes => Some(ColorScheme::Dark),
+            UiModeNight::No => Some(ColorScheme::Light),
+            _ => None,
+        },
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn now(_: &Window) -> Option<Now> {
+    None
+}
+
+/// How far in from the edges of a window of `size` its `content` (left, top, right, bottom) starts. A content
+/// rectangle with nothing in it isn't known yet, and covers nothing.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn covered(size: (u32, u32), content: (i32, i32, i32, i32)) -> EdgeInsets {
+    let (left, top, right, bottom) = content;
+    if right <= left || bottom <= top {
+        return EdgeInsets::default();
+    }
+    let past = |edge: u32, at: i32| (i64::from(edge) - i64::from(at)).max(0) as f32;
+    EdgeInsets {
+        top: top.max(0) as f32,
+        right: past(size.0, right),
+        bottom: past(size.1, bottom),
+        left: left.max(0) as f32,
+    }
+}
+
+/// What the page was last told of the window, to tell it only what changed.
+#[derive(Debug, Default)]
+pub(crate) struct Heard(Option<Now>);
+
+impl Heard {
+    /// What changed about `window` since the last call that the system's events don't say.
+    pub(crate) fn news(&mut self, window: &Arc<Window>) -> impl Iterator<Item = Input> + use<> {
+        now(window)
+            .map(|now| self.changes(now, density::of_window(window)))
+            .into_iter()
+            .flatten()
+            .flatten()
+    }
+
+    /// The inputs that bring the page from what it was last told to `now`.
+    pub(crate) fn changes(&mut self, now: Now, density: crate::document::ScreenDensity) -> [Option<Input>; 3] {
+        let was = self.0.replace(now);
+        let sized = was.is_none_or(|w| (w.size, w.scale) != (now.size, now.scale));
+        [
+            sized.then_some(Input::Resized {
+                size: now.size,
+                scale: now.scale,
+                density,
+            }),
+            // In device pixels, so another scale makes them other lengths on the page.
+            (sized || was.is_none_or(|w| w.covered != now.covered)).then_some(Input::SafeArea(now.covered)),
+            now.scheme
+                .filter(|_| was.is_none_or(|w| w.scheme != now.scheme))
+                .map(Input::Scheme),
+        ]
+    }
+}
+
+impl Page {
+    /// A page with the native style is light or dark as the system is, unless the options say.
+    pub(super) fn follow_scheme(&mut self) {
+        if self.scheme.is_none() || self.options.media_preferences.is_some() || !self.doc.has_native_style() {
+            return;
+        }
+        if let Some(color_scheme) = self.scheme.take() {
+            let preferences = self.doc.media_preferences();
+            self.doc.set_media_preferences(MediaPreferences {
+                color_scheme,
+                ..preferences
+            });
+        }
+    }
+
+    /// `env(safe-area-inset-*)` is what the system's bars and cutouts cover.
+    pub(super) fn follow_safe_area(&mut self) {
+        let Some(covered) = self.safe_area.take() else { return };
+        let css = |px: f32| px / self.scale;
+        let inset = EdgeInsets {
+            top: css(covered.top),
+            right: css(covered.right),
+            bottom: css(covered.bottom),
+            left: css(covered.left),
+        };
+        self.doc.set_env_variables(EnvVariables {
+            safe_area_inset: inset,
+            safe_area_max_inset: inset,
+            ..self.doc.env_variables()
+        });
+    }
+}

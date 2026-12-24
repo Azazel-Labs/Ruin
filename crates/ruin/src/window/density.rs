@@ -5,8 +5,15 @@ use crate::document::ScreenDensity;
 use winit::monitor::MonitorHandle;
 use winit::window::Window;
 
-/// The density of the screen `window` is on: measured if the screen says how big it is, else a guess of CSS's
-/// inch (what the scale a system picks aims at).
+/// The CSS pixels in an inch where the system doesn't say how big the screen is: what the scale it picks aims at,
+/// which is CSS's inch on a desktop and 160 on Android.
+const GUESS: f32 = if cfg!(target_os = "android") {
+    160.0
+} else {
+    ScreenDensity::CSS_INCH
+};
+
+/// The density of the screen `window` is on: measured if the screen says how big it is, else a guess.
 pub(crate) fn of_window(window: &Window) -> ScreenDensity {
     let scale = window.scale_factor() as f32;
     window
@@ -15,7 +22,7 @@ pub(crate) fn of_window(window: &Window) -> ScreenDensity {
             let size = m.size();
             ScreenDensity::of_size((size.width, size.height), crate::screen::size_mm(&name(&m))?, scale)
         })
-        .unwrap_or_else(|| ScreenDensity::guessed(ScreenDensity::CSS_INCH))
+        .unwrap_or_else(|| ScreenDensity::guessed(GUESS))
 }
 
 /// The name `ruin::screen` knows `monitor` by: its display id on macOS, its name elsewhere.

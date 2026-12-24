@@ -868,15 +868,19 @@ const CHOSEN_KEPT: usize = 8;
 /// for any other name.
 fn platform_families(family: &str) -> Option<&'static [&'static str]> {
     let (windows, mac) = (cfg!(windows), cfg!(target_os = "macos"));
+    let android = cfg!(target_os = "android");
     Some(match family {
         "sans-serif" | "ui-sans-serif" if windows => &["arial"],
         "sans-serif" | "ui-sans-serif" if mac => &["helvetica", "arial"],
+        "sans-serif" | "ui-sans-serif" | "system-ui" if android => &["roboto"],
         "sans-serif" | "ui-sans-serif" => &["dejavu sans", "liberation sans", "noto sans", "freesans"],
         "serif" | "ui-serif" if windows => &["times new roman"],
         "serif" | "ui-serif" if mac => &["times", "times new roman"],
+        "serif" | "ui-serif" if android => &["noto serif"],
         "serif" | "ui-serif" => &["dejavu serif", "liberation serif", "noto serif", "freeserif"],
         "monospace" | "ui-monospace" if windows => &["consolas", "courier new"],
         "monospace" | "ui-monospace" if mac => &["sf mono", "menlo", "courier"],
+        "monospace" | "ui-monospace" if android => &["droid sans mono", "roboto mono"],
         "monospace" | "ui-monospace" => &["dejavu sans mono", "liberation mono", "noto sans mono", "freemono"],
         "system-ui" if windows => &["segoe ui"],
         "system-ui" | "-apple-system" | "blinkmacsystemfont" if mac => &["sf pro", "sf pro text", "helvetica neue"],
@@ -921,6 +925,22 @@ fn fallback_families() -> &'static [&'static str] {
             "geeza pro",
             "arial unicode ms",
             "apple color emoji",
+        ]
+    } else if cfg!(target_os = "android") {
+        &[
+            "roboto",
+            "noto sans symbols",
+            "noto color emoji",
+            "noto sans cjk jp",
+            "noto naskh arabic",
+            "noto sans hebrew",
+            "noto sans devanagari",
+            "noto sans thai",
+            "noto sans bengali",
+            "noto sans tamil",
+            "noto sans armenian",
+            "noto sans georgian",
+            "noto sans ethiopic",
         ]
     } else {
         &[

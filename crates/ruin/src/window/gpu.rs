@@ -13,7 +13,8 @@ pub(crate) struct Gpu {
     /// The instance and adapter the page's surface came from: another window's surface is made with them.
     pub(crate) instance: wgpu::Instance,
     pub(crate) adapter: wgpu::Adapter,
-    surface: wgpu::Surface<'static>,
+    /// What it presents to; none while the system has taken the window's surface back ([`Gpu::suspend`]).
+    surface: Option<wgpu::Surface<'static>>,
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -160,7 +161,7 @@ impl Gpu {
             window,
             instance,
             adapter,
-            surface,
+            surface: Some(surface),
             device,
             queue,
             config,
@@ -174,18 +175,40 @@ impl Gpu {
         })
     }
 
+    /// Lets go of the window's surface, which the system is taking back; the device and everything drawn stay.
+    pub(crate) fn suspend(&mut self) {
+        self.surface = None;
+    }
+
+    /// Presents to `surface` from here on: the window's, given back.
+    pub(crate) fn resume(&mut self, surface: wgpu::Surface<'static>) -> Result<(), String> {
+        if !surface
+            .get_capabilities(&self.adapter)
+            .formats
+            .contains(&self.config.format)
+        {
+            return Err("the window came back with a surface of another format".into());
+        }
+        self.surface = Some(surface);
+        // Configured before its first texture is taken.
+        self.suboptimal = true;
+        Ok(())
+    }
+
     /// Draws what's prepared at `view` and presents it, the canvases as the page is at `time`. Returns false when
-    /// the surface had to be configured again and nothing was drawn: the caller tries again.
+    /// the surface had to be configured again and nothing was drawn: the caller tries again. Without a surface
+    /// there's nothing to draw on, now or on another try.
     pub(crate) fn present(&mut self, view: View, time: f64) -> bool {
+        let Some(surface) = &self.surface else { return true };
         if view.0 != (self.config.width, self.config.height) || self.suboptimal {
             (self.config.width, self.config.height) = view.0;
             self.suboptimal = false;
-            self.surface.configure(&self.device, &self.config);
+            surface.configure(&self.device, &self.config);
         }
         self.renderer.set_view(view.0, view.1);
         let acquired = {
             profiling::scope!("ruin wait for surface");
-            self.surface.get_current_texture()
+            surface.get_current_texture()
         };
         let texture = match acquired {
             wgpu::CurrentSurfaceTexture::Success(t) => t,
@@ -194,7 +217,7 @@ impl Gpu {
                 t
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.device, &self.config);
+                surface.configure(&self.device, &self.config);
                 return false;
             }
             _ => return true,

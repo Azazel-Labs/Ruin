@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use crate::document::{Button, ColorScheme, ScreenDensity};
+use crate::document::{Button, ColorScheme, EdgeInsets, ScreenDensity};
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, ElementState as Press, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
@@ -74,6 +74,8 @@ pub(crate) enum Input {
     Focused,
     /// The system's light or dark setting, as the window opened or since it changed.
     Scheme(ColorScheme),
+    /// How far in from each edge of the window the system's bars and cutouts reach, in device pixels.
+    SafeArea(EdgeInsets),
     /// The window's close button, or the system, asked it to close.
     CloseRequested,
     /// How far the mouse itself moved, in the system's units, whatever the cursor did.

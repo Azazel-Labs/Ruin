@@ -49,9 +49,9 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, ColorScheme, Damage, Document, DragData, DragItem, Gesture, Input as PageInput, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Platform, Pointer,
-    PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
+    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, Gesture, Input as PageInput, KeyEvent,
+    KeyOutcome, KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId,
+    Platform, Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -70,7 +70,7 @@ pub use winit;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{DeviceEvent, DeviceId, MouseScrollDelta, StartCause, TouchPhase, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, ImePurpose, Window, WindowId};
 
@@ -80,6 +80,8 @@ use gfx::{Gfx, View};
 use input::{FileDrag, Input};
 use pipeline::{HostEvent, Piped};
 
+/// Whether this is a phone, which has no other keyboard than its input method's.
+const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 /// How often the page's files are checked for changes.
 const POLL: Duration = Duration::from_millis(100);
 /// CSS pixels per mouse-wheel line, and per arrow key.
@@ -156,7 +158,7 @@ pub struct Options {
     pub screen_density: Option<ScreenDensity>,
     /// Explicit initial media preferences. None preserves the document's values, except that a page with the
     /// native style ([`crate::document::NATIVE_STYLE`]) follows the system's light or dark setting, where the
-    /// system tells its windows (Windows and macOS). Nothing else is read from the system.
+    /// system tells its windows (Windows, macOS and Android). Nothing else is read from the system.
     /// Apps can change them through `Document::set_media_preferences` on the page thread.
     pub media_preferences: Option<MediaPreferences>,
     /// The system whose look the native style has, to preview another's while making an app (see
@@ -166,6 +168,10 @@ pub struct Options {
     pub media_input: Option<MediaInput>,
     /// Override media-query resolution; None uses the window output scale.
     pub media_resolution: Option<MediaResolution>,
+    /// The app Android started, as its `android_main` was given it: a window can't open there without it. The type is
+    /// [`winit`]'s, `winit::platform::android::activity::AndroidApp`.
+    #[cfg(target_os = "android")]
+    pub android_app: Option<winit::platform::android::activity::AndroidApp>,
     /// What draws the page's `canvas` elements: none by default, when a canvas shows what's under it on the GPU
     /// and the CPU renderer can't draw the page.
     pub canvases: Option<SharedCanvases>,
@@ -261,6 +267,8 @@ impl Default for Options {
             platform: None,
             media_input: None,
             media_resolution: None,
+            #[cfg(target_os = "android")]
+            android_app: None,
             canvases: None,
             inspector_window: true,
             #[cfg(feature = "script")]
@@ -329,9 +337,7 @@ pub fn run_app(name: &str, doc: Document, mut options: Options, make: MakeApp) -
 
 fn run_page(page: Page) -> Result<(), String> {
     let threads = page.options.threads;
-    let event_loop = EventLoop::<HostEvent>::with_user_event()
-        .build()
-        .map_err(|e| e.to_string())?;
+    let event_loop = system::event_loop(&page.options)?;
     let repaint = page.options.repaint.clone();
     let _binding = repaint
         .as_ref()
@@ -356,6 +362,8 @@ fn run_page(page: Page) -> Result<(), String> {
             page,
             app: None,
             gfx: None,
+            suspended: false,
+            heard: Default::default(),
             list: ScaledList::new(),
             next_poll: Instant::now(),
             error: None,
@@ -448,6 +456,8 @@ struct Page {
     exit: bool,
     /// The system's light or dark setting, not yet told to the page: it waits for a page with the native style.
     scheme: Option<ColorScheme>,
+    /// How far in the system's bars and cutouts reach, in device pixels, not yet told to the page.
+    safe_area: Option<EdgeInsets>,
     /// The page was read again since the last frame: its text engine numbers its fonts afresh.
     reloaded: bool,
     /// Makes the app that builds the page from Rust, until it's made on the page's thread.
@@ -522,6 +532,7 @@ impl Page {
             redraw: true,
             exit: false,
             scheme: None,
+            safe_area: None,
             reloaded: false,
             make: None,
             #[cfg(feature = "access")]
@@ -686,6 +697,7 @@ impl Page {
             self.redraw = true;
         }
         self.follow_scheme();
+        self.follow_safe_area();
         self.doc.set_media_resolution(
             self.options
                 .media_resolution
@@ -742,20 +754,6 @@ impl Page {
         }
     }
 
-    /// A page with the native style is light or dark as the system is, unless the options say.
-    fn follow_scheme(&mut self) {
-        if self.scheme.is_none() || self.options.media_preferences.is_some() || !self.doc.has_native_style() {
-            return;
-        }
-        if let Some(color_scheme) = self.scheme.take() {
-            let preferences = self.doc.media_preferences();
-            self.doc.set_media_preferences(MediaPreferences {
-                color_scheme,
-                ..preferences
-            });
-        }
-    }
-
     fn input(&mut self, input: Input) {
         // Even an event the document ignores may be handled by the application's next callback.
         self.redraw = true;
@@ -805,6 +803,7 @@ impl Page {
             }
             Input::Density(density) => self.set_density(density),
             Input::Scheme(scheme) => self.scheme = Some(scheme),
+            Input::SafeArea(covered) => self.safe_area = Some(covered),
             Input::Modifiers(m) => self.modifiers = m,
             Input::Key {
                 key,
@@ -1141,7 +1140,8 @@ impl Page {
         if typing != self.asked_ime {
             let (was, now) = (self.asked_ime.map(|t| t.0), typing.map(|t| t.0));
             if was != now {
-                window.set_ime_allowed(now.is_some_and(|p| p != ImePurpose::Password));
+                // A phone types passwords on the keyboard the input method shows, too.
+                window.set_ime_allowed(now.is_some_and(|p| PHONE || p != ImePurpose::Password));
                 if let Some(p) = now {
                     window.set_ime_purpose(p);
                 }
@@ -1176,6 +1176,9 @@ struct App {
     /// The app building the page from Rust, if there is one, once it's made.
     app: Option<FrameFn>,
     gfx: Option<Gfx>,
+    /// The system took the window's surface back and hasn't given another.
+    suspended: bool,
+    heard: system::Heard,
     /// The display list on the GPU, in device pixels, and the scale it was made at.
     list: ScaledList,
     next_poll: Instant,
@@ -1317,14 +1320,24 @@ impl ApplicationHandler<HostEvent> for App {
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gfx.is_some() {
+        if let Some(g) = &mut self.gfx {
+            if std::mem::take(&mut self.suspended) {
+                match g.surfaces().make(&g.window).and_then(|surface| g.resume(surface)) {
+                    Ok(()) => self.page.redraw = true,
+                    Err(e) => {
+                        self.error = Some(e);
+                        event_loop.exit();
+                    }
+                }
+                self.settle(event_loop);
+            }
             return;
         }
         match Gfx::open(event_loop, &self.page.path, &self.page.options) {
             Ok(g) => {
                 #[cfg(feature = "access")]
                 {
-                    self.access = Some(access::Adapter::open(event_loop, &g.window, &self.proxy));
+                    self.access = access::Adapter::open(event_loop, &g.window, &self.proxy);
                 }
                 self.page.window = Some(g.window.clone());
                 #[cfg(feature = "window")]
@@ -1346,6 +1359,25 @@ impl ApplicationHandler<HostEvent> for App {
                 self.error = Some(e);
                 event_loop.exit();
             }
+        }
+    }
+
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        if let Some(g) = &mut self.gfx {
+            g.suspend();
+            self.suspended = true;
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(g) = &self.gfx else { return };
+        let mut told = false;
+        for input in self.heard.news(&g.window) {
+            self.page.input(input);
+            told = true;
+        }
+        if told {
+            self.settle(event_loop);
         }
     }
 
@@ -1419,6 +1451,7 @@ mod repaint;
 #[cfg(feature = "script")]
 mod scripts;
 mod software;
+mod system;
 
 #[cfg(test)]
 mod tests;

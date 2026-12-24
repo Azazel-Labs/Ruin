@@ -771,7 +771,7 @@ Ruin is one crate, `ruin`, with what you don't always need behind features:
 ```sh
 cargo add ruin                        # the document and the CPU renderer
 cargo add ruin --features wgpu        # and the GPU renderer, on wgpu
-cargo add ruin --features window      # and a live-reloading window
+cargo add ruin --features window      # and a live-reloading window (on Android, see An Android app)
 cargo add ruin --features im          # and immediate mode
 cargo add ruin --features bind        # and data binding
 cargo add ruin --features components  # and the default components and theme
@@ -962,7 +962,7 @@ An app that should look at home on the system it runs on links one style sheet, 
 The page is the same everywhere; the sheet under it is the system's: iOS on iPhones and iPads, Material on Android.
 Windows, macOS and Linux don't have their own yet and share a plain desktop look, as the web does. A page made
 without a link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the
-system is, on Windows and macOS; another host says so with `Document::set_media_preferences`.
+system is, on Windows, macOS and Android; another host says so with `Document::set_media_preferences`.
 
 The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a
 sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings need nothing. For the rest:
@@ -1042,6 +1042,47 @@ The window's other options: `fullscreen`, `decorations`, `resizable`, `min_size`
 `transparent` (the desktop shows through where the page is see-through, on the GPU), `always_on_top`, and for a
 viewer `escape_closes` and `log_events`, which `ruin view` turns on. [`game.rs`](../crates/ruin/examples/window/game.rs)
 is a whole one: `cargo run -p ruin --features window --example window_game`.
+
+### An Android app
+
+`ruin::window` runs an Android app too. The app is a library with an `android_main`, which gives the window the
+`AndroidApp` it's given, and picks the activity it runs in with one of two features: `android-native-activity`, the
+system's own, with no Java in the app, or `android-game-activity`, AndroidX's, which the app's Gradle build brings.
+
+```rust
+use ruin::window::winit::platform::android::activity::AndroidApp;
+
+#[unsafe(no_mangle)]
+fn android_main(app: AndroidApp) {
+    let options = Options { android_app: Some(app), system_fonts: true, event_driven: true, ..Options::default() };
+    if let Err(e) = run_app("My app", doc, options, make) {
+        eprintln!("{e}"); // to logcat
+    }
+}
+```
+
+`cargo xtask android --run` builds [the sample](../examples/android), a page with [the native
+style](#the-native-style), and opens it on the phone or emulator that's connected.
+
+- Android takes the window's surface back when the app is hidden and gives another when it's shown again. The page
+  stops drawing in between and carries on where it was.
+- The page fills the window, under the system's bars. `env(safe-area-inset-*)` is how far they and the keyboard
+  reach in; the native style keeps clear of them by itself. An app that targets Android 15 (SDK 35) or later always
+  draws edge to edge and isn't told, so target 34, or set them with `Document::set_env_variables`.
+- With `system_fonts`, `sans-serif` and `system-ui` are the phone's Roboto, and other scripts come from its fonts.
+- `android:windowLayoutInDisplayCutoutMode` set to `shortEdges`, as in the sample's theme, lets the page's background
+  reach beside a camera cutout, which the safe area then covers.
+- The back button and gesture are the key `BrowserBack`: go back a page, or `frame.close()` on the first. winit runs
+  one event loop in a process, so end the process when `run_app` returns, as the sample does, or the app won't open
+  again.
+- `android:configChanges` in the manifest names every change, as the sample's does. Android restarts the activity for
+  one that's missing, and the window can't follow it to another. `android:launchMode="singleTask"` keeps a link or
+  another app from opening a second one.
+
+Not there yet: the system's clipboard (the app keeps its own, or yours in `Options::clipboard`), the user's text size,
+typing with a keyboard that composes words, as the window hears only plain key presses (`Options::on_screen_keyboard`
+is Ruin's own keyboard), and turning the status bar's icons light or dark when the phone's mode changes while the app is
+open (they're right the next time it starts). Emoji are blank: the phone's are color glyphs, which Ruin doesn't draw. Screen readers (`access`) need `android-game-activity`.
 
 ### Keyboards a field asks for
 

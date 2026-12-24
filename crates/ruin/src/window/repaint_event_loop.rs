@@ -69,7 +69,7 @@ fn repaint_deadlines_wake_the_real_event_loop_and_update_an_idle_page() {
             scale: 1.0,
             density: ScreenDensity::UNKNOWN,
         });
-        page_thread(page, &receive, &frames, &|_| {});
+        page_thread(page, &receive, &|frame| frames.send(frame).is_ok(), &|_| {});
     });
     let requests = repaint.clone();
     let back = inbox.clone();

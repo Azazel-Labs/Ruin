@@ -1026,7 +1026,8 @@ does not poll the OS, infer preferences from the page's colors, recolor controls
 globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
 `window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them,
-except that the window tells a page with the native style (below) the system's light or dark setting.
+except that the window tells a page with the native style (below) the system's light or dark setting. On
+Android the window also sets the safe area insets below, from the activity's content rectangle.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default) and the screen's size, which `device-*` queries read (the viewport's when it's `None`).
@@ -2141,6 +2142,14 @@ Easing curves that overshoot (`cubic-bezier()` or `linear()`) widen that area; i
 control points and extrapolated endpoints.
 
 ## Benchmarks
+
+**A surface the system takes back.** Android destroys the window's surface when an app is hidden, before winit's
+`suspended` returns, and gives another when it's shown. The window's thread asks the render thread to let go of it and
+waits until it has; the device, atlases and mirror stay. Frames sent meanwhile are applied but their boxes are kept, so
+the page's thread stops as it does for any slow present. `resumed` makes the new surface on the window's thread, where
+some systems need it made, and the render thread presents what it has. On other systems `suspended` never comes, or
+(iOS) the same steps are harmless. winit doesn't tell of a changed content rectangle or night mode on Android, so
+`window/system.rs` compares them each time the event loop is about to wait.
 
 **Idle scheduling.** The native host offers `Options::event_driven` (`ruin view --event-driven`) in both
 threading models. It waits for input/system repaint when the document and inspector have no active animation

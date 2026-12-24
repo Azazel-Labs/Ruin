@@ -196,7 +196,7 @@ fn inspector_frames_cross_the_page_thread_in_order() {
     use std::sync::mpsc;
     let (send, recv) = mpsc::channel();
     let (frames, drawn) = mpsc::channel();
-    let thread = std::thread::spawn(move || page_thread(page(), &recv, &frames, &|_| {}));
+    let thread = std::thread::spawn(move || page_thread(page(), &recv, &|f| frames.send(f).is_ok(), &|_| {}));
     send.send(ToPage::Input(Input::Modifiers(
         ModifiersState::CONTROL | ModifiersState::SHIFT,
     )))

@@ -46,8 +46,17 @@ impl DeactivationHandler for Tell {
 }
 
 impl Adapter {
-    /// Makes the adapter for `window`, which must not have been shown yet, then shows it.
-    pub(crate) fn open(event_loop: &ActiveEventLoop, window: &Window, proxy: &EventLoopProxy<HostEvent>) -> Adapter {
+    /// Makes the adapter for `window`, which must not have been shown yet, then shows it. AccessKit's for Android
+    /// works in a GameActivity only, and stops the app in another, so there's none in a NativeActivity.
+    pub(crate) fn open(
+        event_loop: &ActiveEventLoop,
+        window: &Window,
+        proxy: &EventLoopProxy<HostEvent>,
+    ) -> Option<Adapter> {
+        if cfg!(all(target_os = "android", not(feature = "android-game-activity"))) {
+            eprintln!("screen readers can't read this app: AccessKit needs Ruin's feature `android-game-activity`");
+            return None;
+        }
         let adapter = accesskit_winit::Adapter::with_direct_handlers(
             event_loop,
             window,
@@ -56,7 +65,7 @@ impl Adapter {
             Tell(proxy.clone()),
         );
         window.set_visible(true);
-        Adapter(adapter)
+        Some(Adapter(adapter))
     }
 
     /// Lets the adapter see a window event (focus, size, position), before the page does.

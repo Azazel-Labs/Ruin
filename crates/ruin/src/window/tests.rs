@@ -81,7 +81,7 @@ impl Pipeline {
                 scale: SCALE,
                 density: ScreenDensity::UNKNOWN,
             });
-            page_thread(page, &page_inbox, &send, &|_| {});
+            page_thread(page, &page_inbox, &|frame| send.send(frame).is_ok(), &|_| {});
         });
         Pipeline {
             inbox,
@@ -743,4 +743,74 @@ fn a_page_flung_to_its_end_takes_the_next_tap() {
     step(&mut page);
     page.touch(2, TouchPhase::Ended, at, None);
     assert_eq!(page.doc.checked(c), Some(true));
+}
+
+#[test]
+fn the_systems_bars_cover_what_its_content_rectangle_leaves_out() {
+    use crate::window::system::covered;
+    let inset = |top, right, bottom, left| EdgeInsets {
+        top,
+        right,
+        bottom,
+        left,
+    };
+    assert_eq!(covered((1080, 2400), (0, 63, 1080, 2337)), inset(63.0, 0.0, 63.0, 0.0));
+    // On its side, with the camera's cutout on the left.
+    assert_eq!(
+        covered((2400, 1080), (128, 63, 2274, 1080)),
+        inset(63.0, 126.0, 0.0, 128.0)
+    );
+    // Before the system says, and while the window is smaller than what it said last.
+    assert_eq!(covered((1080, 2400), (0, 0, 0, 0)), EdgeInsets::default());
+    assert_eq!(covered((1080, 1200), (0, 63, 1080, 2337)), inset(63.0, 0.0, 0.0, 0.0));
+}
+
+#[test]
+fn the_page_hears_only_what_changed_about_the_system() {
+    use crate::window::system::{Heard, Now};
+    let kinds = |inputs: [Option<Input>; 3]| inputs.map(|i| i.is_some());
+    let mut heard = Heard::default();
+    let mut now = Now {
+        size: (1080, 2400),
+        scale: 2.625,
+        covered: EdgeInsets::default(),
+        scheme: Some(ColorScheme::Light),
+    };
+    let density = ScreenDensity::UNKNOWN;
+    assert_eq!(kinds(heard.changes(now, density)), [true, true, true]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, false]);
+    now.scheme = Some(ColorScheme::Dark);
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, true]);
+    now.covered.top = 63.0;
+    assert_eq!(kinds(heard.changes(now, density)), [false, true, false]);
+    now.size = (2400, 1080);
+    assert_eq!(kinds(heard.changes(now, density)), [true, true, false]);
+}
+
+#[test]
+fn the_page_keeps_clear_of_the_systems_bars() {
+    let html = "<style>div { padding-top: env(safe-area-inset-top) } p { margin: 0 }</style><div><p id=p>Hi</p></div>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    let mut top = |scale, covered| {
+        page.input(Input::Resized {
+            size: SIZE,
+            scale,
+            density: ScreenDensity::UNKNOWN,
+        });
+        page.input(Input::SafeArea(EdgeInsets {
+            top: covered,
+            ..EdgeInsets::default()
+        }));
+        page.update(&mut None);
+        let p = page.doc.element_by_id("p").unwrap();
+        page.doc.element_rect(p).unwrap().y
+    };
+    // Device pixels from the system, CSS pixels on the page.
+    assert_eq!(top(2.0, 60.0), 30.0);
+    assert_eq!(top(3.0, 60.0), 20.0);
+    assert_eq!(top(3.0, 0.0), 0.0);
 }

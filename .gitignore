@@ -4,6 +4,7 @@
 /dist
 /.claude/worktrees
 /.worktrees
+/examples/android/target
 /examples/rhai/target
 /bench/thorvg/subprojects/*/
 /bench/thorvg/subprojects/.wraplock

@@ -31,6 +31,11 @@ window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard"]
 # of its own, unless you give it yours (`ruin::window::Options::clipboard`). Does nothing without a window feature, nor
 # on Android and iOS, which arboard doesn't support.
 system-clipboard = []
+# The activity an Android app's window runs in: a window there needs one of these, not both. `android-native-activity`
+# is the system's own NativeActivity, which needs no Java in the app. `android-game-activity` is AndroidX's
+# GameActivity, which the app's Gradle build brings; screen readers (`access`) need it. Neither does anything elsewhere.
+android-native-activity = ["winit?/android-native-activity"]
+android-game-activity = ["winit?/android-game-activity"]
 # The density of the screen a native window is on (`ruin::screen`), for hosts that make their own windows.
 screen = ["dep:windows-sys"]
 # Screen readers: the page's accessibility tree (`Document::access_tree`) given to the platform's accessibility API
