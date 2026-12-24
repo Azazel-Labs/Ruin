@@ -90,6 +90,10 @@ pub struct PaintIndex {
     /// Whether the last [`patch`] spliced the list in a way a renderer can't splice in (a box drawn again whole
     /// that opens a layer, mask or clip path): it takes the list whole.
     pub(crate) edit_whole: bool,
+    /// The element that splice was for, when a renderer can't take it and paint can tell: the box drawn again
+    /// whole, or the one that drew what went in, that opens a layer, mask, filter or canvas. The update takes it
+    /// ([`PaintIndex::take_unspliced`]) with its reason.
+    pub(crate) unspliced: Option<NodeId>,
     /// How many times the list was built whole, and spliced.
     pub(crate) builds: u64,
     pub(crate) splices: u64,
@@ -437,6 +441,40 @@ impl PaintIndex {
         let mut edit = std::mem::take(&mut self.edit);
         edit.changed = changed;
         Some(edit)
+    }
+
+    /// The element the last splice a renderer can't take was for (see [`PaintIndex::take_splice`]), when paint
+    /// could tell.
+    pub fn take_unspliced(&mut self) -> Option<NodeId> {
+        self.unspliced.take()
+    }
+
+    /// The element that drew what a renderer can't splice in (a layer, mask, filter or canvas) in the first of
+    /// `runs`, in `list` as this index places it in `layout`, that holds such a thing, when one does.
+    pub(crate) fn unspliced_in(
+        &self,
+        layout: &LayoutResult,
+        list: &DisplayList,
+        runs: &[Range<usize>],
+    ) -> Option<NodeId> {
+        let r = runs.iter().find(|r| !Cmd::splice_in_groups(&list.cmds[(*r).clone()]))?;
+        let groups = |c: &Cmd| {
+            matches!(
+                c,
+                Cmd::PushProjection(_)
+                    | Cmd::PopProjection
+                    | Cmd::PushTransform(_)
+                    | Cmd::PopTransform
+                    | Cmd::PushOpacity { .. }
+                    | Cmd::PopOpacity
+                    | Cmd::PushClip(_)
+                    | Cmd::PushClipPath(_)
+                    | Cmd::PopClip
+            )
+        };
+        let at = list.cmds[r.clone()].iter().position(|c| !c.draws_only() && !groups(c));
+        let at = r.start + at.unwrap_or(0);
+        self.owner(layout, list.cmds.len(), at)
     }
 
     /// Takes back a splice that [`PaintIndex::take_splice`] handed out, for the next slide to fill rather than

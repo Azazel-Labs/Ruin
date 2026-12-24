@@ -16,7 +16,8 @@ The panel shows:
 - **The costliest elements.** The top three elements and what made each costly (`div#glow box-shadow`). They are
   counted a few times a second, and early after a frame that was built again.
 - **The last rebuild.** When the page was last built again and why, naming the element: `Rebuilt 0.4 s ago (frame
-  812): a transform was added inside one a transition moves, for div.marker`.
+  812): a transform was added inside one a transition moves, for div.marker`. A frame paint spliced in a way the
+  renderer takes whole counts too, named for the element that opened the layer it couldn't splice in.
 
 Under the graph are its controls:
 

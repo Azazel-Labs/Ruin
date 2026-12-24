@@ -59,7 +59,7 @@ pub struct ReportedElement {
 }
 
 /// Why a frame was built again: the renderer's reason ([`RenderUpdate::fallback`]), paint's (its path and
-/// reason), and the element the renderer's was one of, and that element as text.
+/// reason), and the element the renderer's was one of, else the one paint's was for, and that element as text.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rebuild {
     pub render: Option<RenderFallback>,
@@ -174,18 +174,23 @@ impl CostShare {
 }
 
 /// Why frame `r` was built again when it was asked to change in place, if it was: the renderer's reason and
-/// paint's, and the element the renderer's was one of (its [`Rebuild::element`] left for a report to fill in).
+/// paint's (a list paint built again, or spliced in a way a renderer takes whole), and the element the
+/// renderer's was one of, else the one paint's was for (its [`Rebuild::element`] left for a report to fill in).
 /// The first frame has nothing to change, so it's never built again.
 pub fn why_rebuilt(r: &FrameRecord) -> Option<Rebuild> {
     let render = r.render.and_then(|n| RenderFallback::from_name(n.fallback?));
+    let whole = matches!(r.path, PaintPath::Reshape | PaintPath::Rebuild | PaintPath::Full);
     let paint = r
         .fallback
-        .filter(|&f| f != Fallback::FirstFrame && matches!(r.path, PaintPath::Rebuild | PaintPath::Full))
+        .filter(|&f| f != Fallback::FirstFrame && whole)
         .map(|f| (r.path, f));
     (render.is_some() || paint.is_some()).then(|| Rebuild {
         render,
         paint,
-        node: render.and(r.render.and_then(|n| n.element)),
+        node: match render {
+            Some(_) => r.render.and_then(|n| n.element),
+            None => paint.and(r.element),
+        },
         element: None,
     })
 }

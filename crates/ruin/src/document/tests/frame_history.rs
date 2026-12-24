@@ -64,6 +64,37 @@ fn a_layout_that_changes_shape_is_spliced_unless_a_layer_comes_or_goes() {
         (PaintPath::Reshape, Some(Fallback::LayerSpliced)),
         "{r:?}"
     );
+    // For the group's element, which opened the layer.
+    assert_eq!(r.element, Some(g), "{r:?}");
+    let why = crate::render::why_rebuilt(&r).expect("built whole, to a renderer");
+    assert_eq!(
+        (why.paint, why.node),
+        (Some((PaintPath::Reshape, Fallback::LayerSpliced)), Some(g))
+    );
+}
+
+/// A box drawn again whole in a patch, one that opens a layer a renderer can't splice in (a box fading out of a
+/// mask, here), names itself in the record.
+#[test]
+fn a_box_drawn_again_with_a_layer_names_itself() {
+    let html = r#"<style>body { margin: 0 } #m { width: 40px; height: 20px; background: red;
+        mask-image: linear-gradient(black, transparent) } .hide { opacity: 0 } #m.blue { background: blue }</style><p>before</p><div id="m"></div>"#;
+    let mut doc = Document::from_html("mask.html", html);
+    doc.update(viewport());
+    let m = doc.element_by_id("m").unwrap();
+    step(&mut doc, |d| _ = d.set_class(m, "hide", true));
+    let r = last(&doc);
+    assert_eq!(
+        (r.path, r.fallback, r.element),
+        (PaintPath::Reshape, Some(Fallback::LayerSpliced), Some(m)),
+        "{r:?}"
+    );
+    // Shown again, and something else after that changes in place: named only while it's why.
+    step(&mut doc, |d| _ = d.set_class(m, "hide", false));
+    assert_eq!(last(&doc).element, Some(m));
+    step(&mut doc, |d| _ = d.set_class(m, "blue", true));
+    let r = last(&doc);
+    assert_eq!((r.path, r.element), (PaintPath::Patch, None), "{r:?}");
 }
 
 #[test]

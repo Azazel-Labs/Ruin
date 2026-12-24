@@ -491,8 +491,8 @@ impl CapturedDeclaration {
     }
 }
 
-/// Writes frame record `r` (see [`ruin::paint::capture::wire`]): its render note without the command and the
-/// element, which name the page's.
+/// Writes frame record `r` (see [`ruin::paint::capture::wire`]): without the element paint fell back for, and
+/// its render note without the command and the element, which name the page's.
 pub(crate) fn write_record(w: &mut Writer, r: &FrameRecord) {
     w.u64(r.frame);
     w.f64(r.time);
@@ -587,6 +587,7 @@ pub(crate) fn read_record(
         },
         path,
         fallback,
+        element: None,
         restyled,
         relaid,
         texts,

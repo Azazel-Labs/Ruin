@@ -149,7 +149,8 @@ The section shows, top down:
 
 - **What the CPU did and why.** The update's stage times; its paint path (none, scroll, patch, splice, reshape,
   rebuild or full) and the named reason for a fallback, with what avoids it where something does (`the
-  viewport changed size and styles depend on it (vw, vh, a media query)`); how many elements were restyled and by
+  viewport changed size and styles depend on it (vw, vh, a media query)`), and the element it fell back for
+  when paint can tell (the one that opened a layer a renderer can't splice in, for `layer-spliced`); how many elements were restyled and by
   what (a class, a state, other), laid out, repainted, scrolled and moved, and each restyle's cause; what the
   renderer did (patched, spliced, rebuilt and why, the bytes uploaded) when the host reports it; and the frame
   history's paths with its slowest update.

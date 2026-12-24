@@ -46,11 +46,13 @@ impl Drawn {
             .and_then(|cmd| page.doc.command_owner(cmd as usize))
             .map(|n| page.doc.selector(n))
             .unwrap_or_default();
-        // Prepared afresh: why the page painted whole.
+        // Prepared afresh: why the page painted whole, and for which element.
         if update.path == RenderPath::Prepare
             && let Some(last) = page.doc.frame_history().last()
         {
-            element = format!("page {:?} {:?}", last.path, last.fallback);
+            let at = last.element.map(|n| page.doc.selector(n)).unwrap_or_default();
+
+            element = format!("page {:?} {:?} {at}", last.path, last.fallback);
         }
         (update.path, update.fallback, element)
     }

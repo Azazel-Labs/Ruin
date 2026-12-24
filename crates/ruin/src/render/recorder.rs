@@ -11,7 +11,7 @@ use crate::paint::capture::{CaptureError, Reader, Writer};
 /// What a recording file starts with, and the version of its form this reads and writes. It's a `.ruincap` as a
 /// frame capture is: [`capture::CaptureFile`] opens either.
 pub const RECORDING_MAGIC: [u8; 8] = *b"RUIN-REC";
-pub const RECORDING_VERSION: u32 = 1;
+pub const RECORDING_VERSION: u32 = 2;
 
 /// The frames a recorder keeps unless told otherwise: four seconds at 60 frames a second.
 pub const RECORDED_FRAMES: usize = 240;
@@ -328,11 +328,13 @@ fn write_report(w: &mut Writer, f: &FrameReport) {
     w.bool(f.record.is_some());
     if let Some(r) = &f.record {
         crate::document::write_record(w, r);
-        // The render note's command and element, which a frame capture leaves out.
+        // The render note's command and element, and the element paint fell back for, which a frame capture
+        // leaves out.
         let note = r.render.unwrap_or_default();
         w.bool(note.cmd.is_some());
         w.u32(note.cmd.unwrap_or(0));
         write_node(w, note.element);
+        write_node(w, r.element);
     }
     w.bool(f.drawn);
     write_cost(w, &f.total);
@@ -383,6 +385,7 @@ fn read_report(r: &mut Reader<'_>) -> Result<FrameReport, CaptureError> {
             note.cmd = cmd;
             note.element = element;
         }
+        record.element = read_node(r)?;
         Some(record)
     } else {
         None

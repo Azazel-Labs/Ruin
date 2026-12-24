@@ -32,7 +32,7 @@ pub fn patch(
     profiling::scope!("ruin patch paint");
     let (canvas, propagated) = canvas_background(tree, atoms, styles);
     // A splice is this patch's, if it makes one.
-    (index.edit_ok, index.edit_whole) = (false, false);
+    (index.edit_ok, index.edit_whole, index.unspliced) = (false, false, None);
     // A scroll container scrolled into a chunk that draws other children: built again, from its reaches.
     index.fallback = if index.reaches_hold {
         Some(Fallback::ScrolledIntoNewChunk)

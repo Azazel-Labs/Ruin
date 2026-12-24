@@ -201,10 +201,10 @@ pub(crate) fn apply(
     let mut edit = std::mem::take(&mut index.edit);
     edit.cut.clear();
     edit.added.clear();
-    let (mut draws_only, mut in_place) = (true, false);
+    let (mut draws_only, mut in_place, mut unspliced) = (true, false, None);
     for r in redraws.iter().filter(|r| r.end > r.at && !r.scene) {
         let run = r.at as usize..r.end as usize;
-        draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
+        draws_only &= spliceable(&list.cmds[run.clone()], layout, r.i, &mut unspliced);
         edit.cut.push(run);
     }
     // The builder's own commands and glyphs (the patch's, written already) are kept aside while it draws into
@@ -239,7 +239,7 @@ pub(crate) fn apply(
             // A scene's run is cut here, as it is where it was: those after it were drawn first.
             if r.scene && e > s {
                 let run = s as usize..e as usize;
-                draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
+                draws_only &= spliceable(&list.cmds[run.clone()], layout, r.i, &mut unspliced);
                 edit.cut.push(run);
             }
             // What was there before moves past it, then it goes in.
@@ -284,7 +284,7 @@ pub(crate) fn apply(
         }
         if n > 0 && !over {
             let run = s as usize..(s + n) as usize;
-            draws_only &= Cmd::splice_in_groups(&list.cmds[run.clone()]);
+            draws_only &= spliceable(&list.cmds[run.clone()], layout, r.i, &mut unspliced);
             edit.added.push(run);
         }
     }
@@ -302,7 +302,18 @@ pub(crate) fn apply(
     // A splice a renderer can't take (a layer, mask or canvas cut or added) is a list built anew, to it.
     index.edit_ok = draws_only && !patch;
     index.edit_whole = !draws_only;
+    index.unspliced = unspliced;
     debug_assert!(index.places_hold(&list.cmds), "a redraw keeps every box's places");
+}
+
+/// Whether a renderer can splice in `cmds`, box `i`'s drawn again ([`Cmd::splice_in_groups`]): when it can't,
+/// the box is why, unless one before it was.
+fn spliceable(cmds: &[Cmd], layout: &LayoutResult, i: u32, why: &mut Option<NodeId>) -> bool {
+    let ok = Cmd::splice_in_groups(cmds);
+    if !ok && why.is_none() {
+        *why = layout.boxes.get(i as usize).map(|b| b.node);
+    }
+    ok
 }
 
 /// Writes the commands a scene drew again, `cmds`, over those it drew at `s`, as many: those that differ go in

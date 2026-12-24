@@ -316,12 +316,13 @@ impl CostView {
 }
 
 fn rebuild_row(page: &Document, index: usize, r: &FrameRecord) -> Row {
-    let node = r
-        .render
-        .and_then(|n| n.element)
+    let why = why_rebuilt(r);
+    let node = why
+        .as_ref()
+        .and_then(|w| w.node)
         .filter(|&n| page.tree().element(n).is_some());
     let mut title = format!("frame {}", r.frame);
-    let detail = why_rebuilt(r).map(|why| rebuild_words(&mut title, &why));
+    let detail = why.map(|why| rebuild_words(&mut title, &why));
     if let Some(n) = node {
         title += &format!(" · {}", page.selector(n));
     }

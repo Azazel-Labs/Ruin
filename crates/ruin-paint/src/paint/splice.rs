@@ -204,7 +204,7 @@ pub fn splice(
     index.fallback = diffed.err();
     let ok = diffed.is_ok();
     if ok {
-        apply(&mut work, &mut b, list, index);
+        apply(&mut work, &mut b, list, index, old);
         debug_assert!(index.places_hold(&list.cmds), "a splice keeps every box's places");
     } else {
         nodes.truncate(restyled);
@@ -264,7 +264,7 @@ pub fn slide(
         places,
         ..
     } = &mut work;
-    (index.edit_ok, index.edit_whole) = (false, false);
+    (index.edit_ok, index.edit_whole, index.unspliced) = (false, false, None);
     drop.clear();
     draw.clear();
     cuts.clear();
@@ -384,6 +384,11 @@ pub fn slide(
         }
     }
     merge_touching(&mut edit.added);
+    index.unspliced = if draws_only {
+        None
+    } else {
+        index.unspliced_in(layout, list, &edit.added)
+    };
     index.edit = edit;
     (index.edit_ok, index.edit_whole) = (draws_only, false);
     index.dead += dead;
@@ -1265,8 +1270,8 @@ fn draw_units(
     }
 }
 
-/// Splices what [`diff`] found into the list and the index.
-fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &mut PaintIndex) {
+/// Splices what [`diff`] found, from `old`, into the list and the index.
+fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &mut PaintIndex, old: &LayoutResult) {
     let layout = b.layout;
     let Work {
         boxes: box_seams,
@@ -1306,6 +1311,12 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
     edit.cut.sort_unstable_by_key(|r| r.start);
     merge_touching(&mut edit.cut);
     let mut draws_only = edit.cut.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
+    // Named while the index is still the old layout's.
+    let unspliced = if draws_only {
+        None
+    } else {
+        index.unspliced_in(old, list, &edit.cut)
+    };
     let dead = cut(index, list, drop, cuts, units, windows);
     redrawn::take(roots, index);
     // Renumbered to the new layout.
@@ -1388,6 +1399,10 @@ fn apply(work: &mut Work, b: &mut Builder<'_>, list: &mut DisplayList, index: &m
     edit.added.sort_unstable_by_key(|r| r.start);
     merge_touching(&mut edit.added);
     draws_only &= edit.added.iter().all(|r| Cmd::splice_in_groups(&list.cmds[r.clone()]));
+    index.unspliced = match draws_only {
+        true => None,
+        false => unspliced.or_else(|| index.unspliced_in(layout, list, &edit.added)),
+    };
     index.edit = edit;
     (index.edit_ok, index.edit_whole) = (draws_only, false);
     index.dead += dead;

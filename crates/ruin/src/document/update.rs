@@ -575,6 +575,8 @@ impl Document {
         // splice in too (`None` when it can't: a layer came or went).
         let mut reshaped = false;
         let mut reshape = None;
+        // The element the reshape's splice was for, when a renderer can't take it.
+        let mut unspliced = None;
         // Whether the layout was made again rather than changed in place.
         let mut replaced = false;
         // Scrolling moves the anchored boxes whose anchors scroll, and may show or hide them.
@@ -657,6 +659,7 @@ impl Document {
                         patchable = reshaped;
                         if reshaped {
                             reshape = paint_index.take_splice(Vec::new());
+                            unspliced = paint_index.take_unspliced();
                         } else {
                             why = paint_index.take_fallback();
                         }
@@ -758,7 +761,9 @@ impl Document {
                         Damage::Splice(edit)
                     }
                     None => {
-                        self.history.path(PaintPath::Reshape, Some(Fallback::LayerSpliced));
+                        let at = paint_index.take_unspliced();
+                        self.history
+                            .path_for(PaintPath::Reshape, Some(Fallback::LayerSpliced), at);
                         Damage::Full
                     }
                 };
@@ -829,7 +834,9 @@ impl Document {
                             if let Some(edit) = paint_index.take_splice(ranges) {
                                 paint_index.give_back_splice(edit);
                             }
-                            self.history.path(PaintPath::Reshape, Some(why));
+                            let at = unspliced.or(paint_index.take_unspliced());
+                            let at = at.filter(|_| why == Fallback::LayerSpliced);
+                            self.history.path_for(PaintPath::Reshape, Some(why), at);
                             return Damage::Full;
                         }
                     };
@@ -848,7 +855,9 @@ impl Document {
                         }
                         None => {
                             paint_index.give_back_splice(edit);
-                            self.history.path(PaintPath::Reshape, Some(Fallback::LayerSpliced));
+                            let at = paint_index.take_unspliced();
+                            self.history
+                                .path_for(PaintPath::Reshape, Some(Fallback::LayerSpliced), at);
                             Damage::Full
                         }
                     };
@@ -861,7 +870,9 @@ impl Document {
                             Damage::Splice(edit)
                         }
                         None => {
-                            self.history.path(PaintPath::Reshape, Some(Fallback::LayerSpliced));
+                            let at = paint_index.take_unspliced();
+                            self.history
+                                .path_for(PaintPath::Reshape, Some(Fallback::LayerSpliced), at);
                             Damage::Full
                         }
                     };

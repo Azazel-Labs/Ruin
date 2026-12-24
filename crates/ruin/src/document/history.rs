@@ -87,6 +87,9 @@ pub struct FrameRecord {
     /// The slowest paint path any of its passes took, and why it fell back to it, if it did.
     pub path: PaintPath,
     pub fallback: Option<Fallback>,
+    /// The element it fell back for, when paint could tell one was why: the box drawn again whole that opens a
+    /// layer, mask, filter or canvas a renderer can't splice into a list it drew ([`Fallback::LayerSpliced`]).
+    pub element: Option<NodeId>,
     /// Elements restyled, boxes and texts laid out again, and elements repainted.
     pub restyled: u32,
     pub relaid: u32,
@@ -193,9 +196,16 @@ impl History {
 
     /// Notes the path a pass took, keeping the slowest of the update's.
     pub(crate) fn path(&mut self, path: PaintPath, fallback: Option<Fallback>) {
+        self.path_for(path, fallback, None);
+    }
+
+    /// Notes the path a pass took and the element it fell back for, if one was why, keeping the slowest of the
+    /// update's.
+    pub(crate) fn path_for(&mut self, path: PaintPath, fallback: Option<Fallback>, element: Option<NodeId>) {
         if path > self.pending.path || (path == self.pending.path && self.pending.fallback.is_none()) {
             self.pending.path = path;
             self.pending.fallback = fallback;
+            self.pending.element = element;
         }
         if let Some(d) = &mut self.detail {
             d.passes.push((path, fallback));
