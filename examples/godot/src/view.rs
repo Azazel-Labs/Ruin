@@ -187,10 +187,10 @@ impl RuinView {
         if let Some(gpu) = page.gpu() {
             gpu.scene = scene;
         }
-        page.frame(pixels, scale, time);
+        let drew = page.frame(pixels, scale, time);
         let cursor = input::cursor_shape(page.cursor());
         let happened = page.happened();
-        self.show_page(size, host.get_self_modulate());
+        self.show_page(size, host.get_self_modulate(), drew);
         if self.cursor != cursor {
             self.cursor = cursor;
             self.with_host(|host| host.set_default_cursor_shape(cursor));
@@ -290,7 +290,7 @@ impl RuinView {
         if std::mem::take(&mut self.unopened) {
             // The old page's texture goes with it.
             self.open = None;
-            self.surface.draw(&[], Vector2::ZERO, Color::WHITE);
+            self.surface.draw(&[], Vector2::ZERO, Color::WHITE, true);
             let opened = match &self.markup {
                 Some((html, base)) => Ok(Page::from_markup(html, base, self.gpu)),
                 None if self.page.is_empty() => return None,
@@ -330,7 +330,7 @@ impl RuinView {
         self.base_mut().set_process_internal(true);
     }
 
-    fn show_page(&self, size: Vector2, modulate: Color) {
+    fn show_page(&mut self, size: Vector2, modulate: Color, drew: bool) {
         let Some(page) = self.open.as_ref() else { return };
         // On the GPU the scene is in the page's texture; the CPU's image goes over it.
         let scene = self
@@ -344,7 +344,7 @@ impl RuinView {
         #[cfg(not(feature = "inspector"))]
         let over = None;
         let textures: Vec<_> = scene.into_iter().chain(page.texture()).chain(over).collect();
-        self.surface.draw(&textures, size, modulate);
+        self.surface.draw(&textures, size, modulate, drew);
     }
 
     /// The scene's picture on the RenderingDevice, after making the scene `size` pixels.

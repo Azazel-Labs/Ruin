@@ -43,11 +43,12 @@ impl Inspector {
         }
     }
 
-    pub fn frame(&mut self, page: &Document, size: (u32, u32), scale: f32, time: f64, changed: bool) {
-        if let Some(o) = self.overlay.as_mut() {
+    /// Returns whether it drew the panel.
+    pub fn frame(&mut self, page: &Document, size: (u32, u32), scale: f32, time: f64, changed: bool) -> bool {
+        self.overlay.as_mut().is_some_and(|o| {
             o.panel.sync(&mut o.page.doc, page, changed, 0.0);
-            o.page.frame(size, scale, time);
-        }
+            o.page.frame(size, scale, time)
+        })
     }
 
     pub fn texture(&self) -> Option<Gd<Texture2D>> {

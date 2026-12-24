@@ -55,13 +55,11 @@ public partial class RuinPage : Control
         _view.Call("_attach", this);
     }
 
-    /// <summary>The element with this <c>id</c>.</summary>
-    /// <exception cref="KeyNotFoundException">The page has none.</exception>
-    public RuinElement this[string id] =>
-        HasElement(id)
-            ? new RuinElement(this, id)
-            : throw new KeyNotFoundException(
-                IsPageLoaded() ? $"The page has no element with the id \"{id}\"" : "No page is open");
+    /// <summary>
+    /// The element with this <c>id</c>. When the page has none, using it throws a <see cref="KeyNotFoundException"/>, but
+    /// not <see cref="RuinElement.Exists"/>, which says so.
+    /// </summary>
+    public RuinElement this[string id] => new(this, id);
 
     /// <summary>What a form control holds, as a <typeparamref name="T"/>: a string, a number or a bool.</summary>
     public T GetElementValue<[MustBeVariant] T>(string id) => GetElementValue(id).As<T>();

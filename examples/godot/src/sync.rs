@@ -21,8 +21,9 @@ impl Synced {
 
     /// Brings the core up to date with `doc`'s frame, after the update that returned `damage`: every update must
     /// come here once, in order, or the patches go astray. `size` is the root target's in device pixels, and
-    /// `scale` the device pixels per CSS pixel the document was laid out at.
-    pub fn sync(&mut self, doc: &mut Document, damage: &Damage, scale: f32, size: (u32, u32)) {
+    /// `scale` the device pixels per CSS pixel the document was laid out at. When the page doesn't change with the
+    /// clock (`moves` is false), its time isn't written: a page at rest leaves the core nothing to copy.
+    pub fn sync(&mut self, doc: &mut Document, damage: &Damage, scale: f32, size: (u32, u32), moves: bool) {
         if self.core.view() != Some((size, (0.0, 0.0))) {
             self.core.set_view(size, (0.0, 0.0));
         }
@@ -34,7 +35,8 @@ impl Synced {
             self.list.forget();
         }
         match self.list.update(&frame.display_list, damage, scale) {
-            ListChange::Time(t) => self.core.set_time(t),
+            ListChange::Time(t) if moves => self.core.set_time(t),
+            ListChange::Time(_) => {}
             ListChange::Patch(list, ranges) => {
                 self.core.patch(list, ranges, engine);
             }
