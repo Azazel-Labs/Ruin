@@ -176,6 +176,38 @@
     background: linear-gradient(oklch(12% 0.02 240 / 0), oklch(12% 0.02 240 / 0.9));
   }
   .keys kbd { margin-right: 6px }
+
+  /* A phone: the legend's a grid of small buttons under the title, or a column on the right with the phone on its
+     side, the waypoint's panel names what was tapped in place of the icons' cards, and has a button to clear it. */
+  #clear { display: none }
+  @media (max-width: 600px), (max-height: 480px) {
+    .top { height: 52px; padding: 0 14px; justify-content: space-between }
+    .title, .clock { min-width: 0 }
+    .title b { font-size: 16px; letter-spacing: 3px }
+    .clock { letter-spacing: 1px; white-space: nowrap }
+    .tabs, .keys, .card, .legend h2, .legend em, .route h2 { display: none }
+    .area { font-size: 11px; letter-spacing: 3px }
+    .legend { top: 52px; left: 10px; right: 10px; width: auto; padding: 5px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px }
+    .legend button { height: 34px; margin: 0; padding: 0 8px; gap: 7px; font-size: 12px; white-space: nowrap }
+    .legend s { width: 10px; height: 10px }
+    .zoom { right: 10px; bottom: 14px }
+    .zoom button { width: 46px; height: 46px }
+    .route { left: 10px; bottom: 14px; width: auto; right: 68px; padding: 10px 50px 10px 14px }
+    .route b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+    #clear {
+      position: absolute; right: 4px; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 0; border: 0;
+      display: flex; align-items: center; justify-content: center; font: 26px sans-serif; color: var(--dim); background: transparent;
+    }
+  }
+  @media (max-width: 380px) {
+    .legend button { padding: 0 6px; gap: 5px; font-size: 11px }
+  }
+  @media (min-width: 601px) and (max-height: 480px) {
+    .legend { left: auto; width: 126px; grid-template-columns: minmax(0, 1fr); gap: 2px }
+    .legend button { height: 30px }
+    .zoom { right: 156px }
+    .route { right: auto; width: 230px }
+  }
 </style>
 </head>
 <body>
@@ -227,6 +259,7 @@
   <h2>WAYPOINT</h2>
   <b id="w-name">-</b>
   <div class="far"><span id="w-far">-</span><span id="w-time">-</span></div>
+  <button id="clear" aria-label="Clear the waypoint">×</button>
 </div>
 
 <div class="keys">

@@ -25,6 +25,9 @@ const NEAREST: f32 = 24.0;
 const FARTHEST: f32 = 125.0;
 /// Where it starts.
 const START: (Vec3, f32) = ([10.0, 0.0, -6.0], 92.0);
+/// Where it starts in a window taller than it's wide, a phone's: far enough out for the city to fit across it, which
+/// is as far as it zooms there.
+const START_TALL: (Vec3, f32) = ([-7.0, 0.0, -4.0], 150.0);
 /// Zoomed past these, the map shows fewer icons, or quieter names.
 const FAR: f32 = 104.0;
 const NEAR: f32 = 40.0;
@@ -721,6 +724,7 @@ pub struct CityDemo {
     panel: Option<NodeId>,
     readout: [Option<NodeId>; 3],
     zoom: [Option<NodeId>; 2],
+    clear: Option<NodeId>,
     events: EventCursor,
     city: City,
     roads: Roads,
@@ -731,6 +735,10 @@ pub struct CityDemo {
     distance: f32,
     goal: (Vec3, f32),
     press: Option<Press>,
+    /// How far out it zooms.
+    farthest: f32,
+    /// Whether it has seen the window's shape, and started where that's best seen from.
+    placed: bool,
     time: f32,
     last: f64,
 }
@@ -749,6 +757,7 @@ impl CityDemo {
             panel: id(doc, "route"),
             readout: ["w-name", "w-far", "w-time"].map(|s| id(doc, s)),
             zoom: ["zoom-in", "zoom-out"].map(|s| id(doc, s)),
+            clear: id(doc, "clear"),
             events: EventCursor::default(),
             city: City::build(),
             roads: Roads::build(),
@@ -758,6 +767,8 @@ impl CityDemo {
             distance: START.1,
             goal: START,
             press: None,
+            farthest: FARTHEST,
+            placed: false,
             time: 0.0,
             last: 0.0,
         };
@@ -818,7 +829,7 @@ impl CityDemo {
     /// Zooms by `factor` (under 1 nearer) toward the ground under page point `at`, or the middle.
     fn zoom_by(&mut self, doc: &Document, factor: f32, at: Option<(f32, f32)>) {
         let (target, distance) = self.goal;
-        let to = (distance * factor).clamp(NEAREST, FARTHEST);
+        let to = (distance * factor).clamp(NEAREST, self.farthest);
         let mut target = target;
         if let Some(g) = at.and_then(|(x, y)| self.ground(doc, x, y)) {
             let k = to / distance;
@@ -937,6 +948,8 @@ impl CityDemo {
                         self.zoom_by(doc, 0.72, None);
                     } else if Some(e.node) == self.zoom[1] {
                         self.zoom_by(doc, 1.0 / 0.72, None);
+                    } else if Some(e.node) == self.clear {
+                        self.clear_waypoint(doc);
                     }
                 }
                 _ => {}
@@ -1031,6 +1044,16 @@ impl crate::samples::App for CityDemo {
         let dt = (time - self.last).clamp(0.0, 0.1) as f32;
         self.last = time;
         self.time = time as f32;
+        if !self.placed
+            && let Some(r) = doc.element_rect(map)
+        {
+            self.placed = true;
+            if r.h > r.w {
+                self.goal = START_TALL;
+                self.farthest = START_TALL.1;
+                (self.target, self.distance) = START_TALL;
+            }
+        }
         self.input(doc);
         let k = 1.0 - (-dt * 6.0).exp();
         let (target, distance) = self.goal;

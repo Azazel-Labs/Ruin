@@ -215,3 +215,32 @@ fn the_hud_fits_a_phone() {
         panels_fit(&mut page, "hud.rs", None, &["nav", "tab"]);
     }
 }
+
+/// The city map opens on the whole city on an upright phone, with its legend, zoom buttons and the waypoint a tap sets
+/// around it, and a button to clear that.
+#[test]
+fn the_city_map_fits_a_phone() {
+    for size @ (w, h) in PHONES {
+        let mut page = Page::open_in("city.html", window(size));
+        page.steps(3);
+        if w < h {
+            for k in 0..14 {
+                if let Some(r) = page.doc.drawn_rect(page.id(&format!("b-{k}"))) {
+                    assert!(r.x >= 0.0 && r.x + r.w <= w, "{size:?}: place {k} is at {r:?}");
+                }
+            }
+        }
+        page.click(page.middle("b-1"));
+        page.steps(3);
+        assert_eq!(page.text("w-name"), "Dell: Paper Trail", "{size:?}");
+        panels_fit(
+            &mut page,
+            "city.html",
+            Some(h),
+            &["title", "clock", "legend", "zoom", "route"],
+        );
+        page.click(page.middle("clear"));
+        page.steps(3);
+        assert!(rect(&page, "route").is_none(), "{size:?}");
+    }
+}
