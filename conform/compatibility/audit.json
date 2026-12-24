@@ -687,16 +687,24 @@
       "names": [
         "Hz",
         "kHz",
-        "dpi",
-        "dpcm",
-        "dppx",
-        "x",
         "dB",
         "st"
       ],
       "status": "missing",
-      "note": "No supported frequency, resolution, decibel or semitone value parser.",
+      "note": "No supported frequency, decibel or semitone value parser.",
       "evidence": "crates/ruin-css/src/style/values.rs"
+    },
+    {
+      "kind": "unit",
+      "names": [
+        "dpi",
+        "dpcm",
+        "dppx",
+        "x"
+      ],
+      "status": "subset",
+      "note": "In resolution media queries and registered <resolution> properties.",
+      "evidence": "crates/ruin-css/src/style/media/resolution.rs"
     },
     {
       "kind": "at-rule",

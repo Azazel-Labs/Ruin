@@ -337,7 +337,12 @@ pub fn spec_json() -> String {
         out += if i == 0 { "" } else { ", " };
         out += &json::string(name);
     }
-    out += "],\n  \"units\": [\"px\", \"%\", \"em\", \"rem\", \"vw\", \"vh\", \"pt\", \"fr (grid tracks)\", \"deg\", \"rad\", \"turn\"],\n";
+    out += "],\n  \"units\": [";
+    for (i, unit) in values::UNITS.iter().enumerate() {
+        out += if i == 0 { "" } else { ", " };
+        out += &json::string(unit);
+    }
+    out += "],\n";
     out += "  \"colors\": [\"#rgb\", \"#rgba\", \"#rrggbb\", \"#rrggbbaa\", \"rgb()\", \"rgba()\", \"hsl()\", \"hsla()\", \"hwb()\", \"lab()\", \"lch()\", \"oklab()\", \"oklch()\", \"color()\", \"color-mix()\", \"relative colors (rgb(from c r g b))\", \"named colors\", \"transparent\", \"currentColor\"],\n";
     out += "  \"custom_properties\": \"--name: value; read with var(--name, fallback)\",\n";
     out += &format!(
@@ -400,6 +405,18 @@ mod tests {
         );
         assert!(diags.is_empty(), "{diags:?}");
         assert!(s.rules.len() > 10);
+    }
+
+    /// Every length unit `ruin spec` lists is one the parser converts.
+    #[test]
+    fn listed_length_units_are_read() {
+        let lengths = values::UNITS
+            .iter()
+            .take_while(|u| !u.starts_with("fr "))
+            .filter(|u| **u != "%");
+        for unit in lengths {
+            assert!(values::dimension(1.0, unit).is_some(), "{unit}");
+        }
     }
 
     #[test]

@@ -115,6 +115,31 @@ mod tests {
         assert_eq!(unknown, ruin::style::props::NOT_YET);
     }
 
+    /// `ruin spec` lists the units the audit says are supported, all of them and no others.
+    #[test]
+    fn the_spec_lists_every_supported_unit() {
+        let audit = json::parse(AUDIT).unwrap();
+        let mut audited: Vec<String> = audit
+            .at("groups")
+            .items()
+            .iter()
+            .filter(|g| g.at("kind").as_str() == Some("unit") && g.at("status").as_str() != Some("missing"))
+            .flat_map(|g| g.at("names").items().iter().filter_map(|n| n.as_str()))
+            .map(str::to_owned)
+            .collect();
+        let spec = json::parse(&ruin::spec_json()).unwrap();
+        let mut listed: Vec<String> = spec
+            .at("units")
+            .items()
+            .iter()
+            .filter_map(|u| u.as_str()?.split(' ').next())
+            .map(str::to_owned)
+            .collect();
+        audited.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(listed, audited);
+    }
+
     #[test]
     fn audit_evidence_exists_and_nonstandard_properties_are_explained() {
         let audit = json::parse(AUDIT).unwrap();
