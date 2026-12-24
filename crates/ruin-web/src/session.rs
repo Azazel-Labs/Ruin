@@ -385,7 +385,8 @@ fn pointer_input(e: &PointerEvent) -> Input<'static> {
     let p = pointer(
         kind,
         e.kind == ruin::PointerKind::Eraser,
-        e.id,
+        // Only told apart from the others' by it: one below zero is a number of its own as well.
+        e.id.cast_unsigned(),
         (e.x, e.y),
         e.pressure,
         e.tilt,

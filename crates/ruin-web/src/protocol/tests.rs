@@ -50,6 +50,13 @@ fn every_message() -> Vec<Message> {
             user: 1,
             event: pointer(PointerPhase::Cancel, PointerKind::Other, Button::Forward),
         },
+        Message::Pointer {
+            user: 1,
+            event: PointerEvent {
+                id: -781901685,
+                ..pointer(PointerPhase::Down, PointerKind::Touch, Button::Primary)
+            },
+        },
         Message::Wheel {
             user: 1,
             dx: 0.0,

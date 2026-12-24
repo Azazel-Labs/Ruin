@@ -101,7 +101,8 @@ pub enum Message {
 pub struct PointerEvent {
     pub phase: PointerPhase,
     pub kind: PointerKind,
-    pub id: u64,
+    /// The browser's number for it, a `long`: an iPhone's touches count up from anywhere, often from below zero.
+    pub id: i64,
     pub x: f32,
     pub y: f32,
     pub button: Button,

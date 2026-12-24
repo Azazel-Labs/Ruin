@@ -478,3 +478,42 @@ fn a_fling_stops_when_the_pane_can_scroll_no_further() {
     assert_eq!(s.message(&Message::Stopped { x: 0.0, y }, 0.1), None);
     assert!(!page(&mut s).doc.is_animating());
 }
+
+/// A tap whose touch the browser numbers below zero, as an iPhone's does, in the messages the page sends.
+#[test]
+fn a_touch_numbered_below_zero_taps() {
+    let mut s = session();
+    let html = r#"<body style="margin: 0"><button id="go" style="width: 100px; height: 50px">Go</button></body>"#;
+    let load = Message::Load {
+        name: "tap.html".into(),
+        html: html.into(),
+    };
+    s.message(&load, 0.0);
+    page(&mut s).update(320.0, 200.0, 0.0);
+    let mut send = |phase: &str, seconds: f64| {
+        let fields = [
+            "pointer",
+            "1",
+            phase,
+            "touch",
+            "-781901685",
+            "50",
+            "25",
+            "0",
+            "0.5",
+            "0",
+            "0",
+            "0",
+            "40",
+            "40",
+        ];
+        let message = format!("{}\u{1f}{seconds}", fields.join("\u{1f}"));
+        s.message(&Message::decode(&message).unwrap(), seconds).unwrap()
+    };
+    send("down", 1.0);
+    let up = send("up", 1.1);
+    assert!(
+        up.contains("\"outcome\":\"activated\",\"target\":\"button#go\""),
+        "{up}"
+    );
+}

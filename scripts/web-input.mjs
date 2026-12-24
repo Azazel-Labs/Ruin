@@ -1,0 +1,330 @@
+#!/usr/bin/env node
+// Uses the exported playground as people do, in headless Chrome, and fails when a tap, a swipe, a click, the wheel or
+// typing doesn't do what it should: once on a phone's screen with a finger, once more with Ruin in the page instead of
+// a worker, and once in a window with a mouse and a keyboard. Ruin's own tests can't see what goes wrong between the
+// browser's events and Ruin's: an iPhone's touches, numbered below zero, that never got through; a fling of a page at its
+// end that ate the next tap; a text box focused too late for an iPhone to show its keyboard. CI runs it, and Pages before
+// it publishes the site.
+//
+//   node scripts/web-input.mjs --site site       checks a site already exported (web-draws.mjs exports one)
+//   node scripts/web-input.mjs --url https://azazel-labs.github.io/Ruin/      checks a published one
+//
+// Ruin draws on the CPU here, as a runner has no GPU and input goes the same way whatever draws. Options: --secs 60
+// (how long the page may take to start). Needs Chrome (CHROME names it, if it's not in the usual place).
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => {
+  const i = args.indexOf(name);
+  return i < 0 ? fallback : args.splice(i, 2)[1];
+};
+const site = path.resolve(option("--site", "site"));
+const published = option("--url", null);
+const secs = Number(option("--secs", "60"));
+
+// Each thing at a place of its own, on a phone's screen and in a window alike: y is from the top of the page.
+const PAGE = `<style>
+  body { margin: 0; font-size: 16px }
+  button, input, #list { position: absolute; left: 20px; width: 240px; box-sizing: border-box; margin: 0 }
+  #go { top: 20px; height: 50px }
+  #name { top: 90px; height: 40px }
+  #mail { top: 150px; height: 40px }
+  #list { top: 210px; height: 200px; overflow-y: auto; background: #ddd }
+  #list button { position: static; display: block; width: 100%; height: 50px }
+  #end { position: absolute; top: 1600px; height: 10px; width: 10px }
+</style>
+<button id="go">Go</button><input id="name"><input id="mail" type="email">
+<div id="list">${Array.from({ length: 12 }, (_, i) => `<button id="row${i}">Row ${i}</button>`).join("")}</div>
+<div id="end"></div>`;
+const GO = [100, 45], NAME = [100, 110], MAIL = [100, 170], ROW = [100, 235];
+// Beside everything, where a swipe or the wheel scrolls the page.
+const BESIDE = 300;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
+  ".json": "application/json", ".ttf": "font/ttf", ".png": "image/png" };
+const server = http.createServer((req, res) => {
+  const name = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  const file = path.join(site, name === "/" ? "index.html" : name);
+  if (!file.startsWith(site) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404).end();
+    return;
+  }
+  res.writeHead(200, { "content-type": types[path.extname(file)] ?? "application/octet-stream" });
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const origin = published ?? `http://127.0.0.1:${server.address().port}/`;
+
+const chrome = process.env.CHROME ?? [
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome", "/usr/bin/chromium",
+].find((p) => fs.existsSync(p));
+if (!chrome) throw new Error("no Chrome found: set CHROME to its path");
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ruin-web-input-"));
+const browser = spawn(chrome, ["--headless=new", "--no-first-run", "--disable-gpu", "--disable-features=WebGPU",
+  "--window-size=1280,800", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"],
+{ stdio: "ignore" });
+
+// The browser's DevTools at `url`: `call` a method, `evaluate` in the page, and what it logged as errors.
+async function devtools(url) {
+  const socket = new WebSocket(url);
+  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
+  const pending = new Map(), errors = [];
+  let next = 0;
+  socket.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) {
+      pending.get(m.id)?.(m);
+      pending.delete(m.id);
+    } else if (m.method === "Runtime.exceptionThrown") {
+      errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    } else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
+      errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
+    }
+  };
+  const call = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++next;
+    const timer = setTimeout(() => (pending.delete(id), reject(new Error(`no answer to ${method}`))), secs * 1000);
+    pending.set(id, (m) => {
+      clearTimeout(timer);
+      if (m.error) reject(new Error(`${method}: ${m.error.message}`));
+      else resolve(m.result);
+    });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluate = async (expression) => {
+    const r = await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  return { call, evaluate, errors };
+}
+
+// In a page, before its scripts: numbers touches as an iPhone does, up from anywhere, here from far below zero.
+const numberLikeAnIPhone = () => {
+  const BY = 781901685;
+  const id = Object.getOwnPropertyDescriptor(PointerEvent.prototype, "pointerId");
+  Object.defineProperty(PointerEvent.prototype, "pointerId", { ...id, get() {
+    return id.get.call(this) - (this.pointerType === "touch" ? BY : 0);
+  } });
+  for (const name of ["setPointerCapture", "releasePointerCapture", "hasPointerCapture"]) {
+    const f = Element.prototype[name];
+    Element.prototype[name] = function (n) { return f.call(this, n < 0 ? n + BY : n); };
+  }
+};
+
+const failures = [];
+// A tab with the page above in the playground, and what a person does there.
+async function open(whole, port, name, { phone, query = "" }) {
+  const { targetId } = await whole.call("Target.createTarget", { url: "about:blank" });
+  const page = await devtools(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
+  const { call, evaluate, errors } = page;
+  await call("Runtime.enable");
+  await call("Page.enable");
+  await call("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (phone) {
+    await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
+    await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await call("Page.addScriptToEvaluateOnNewDocument", { source: `(${numberLikeAnIPhone})()` });
+  }
+  await call("Page.navigate", { url: `${origin}?hide-code${query}#input.html` });
+  // `ruin`, `ready`, `view` and the rest are the playground's own.
+  const until = async (what, ms, expression) => {
+    for (const end = Date.now() + ms; ;) {
+      const last = await evaluate(expression).catch((e) => e.message);
+      if (last === true) return;
+      if (Date.now() > end) throw new Error(`${what} (${JSON.stringify(await evaluate(STATE).catch(() => last))})`);
+      await sleep(30);
+    }
+  };
+  const STATE = `({ did: inputStatus, focus: document.activeElement.id || document.activeElement.tagName,
+    scrolled: view.scrollTop, status: status.innerText })`;
+  await until("the playground didn't start", secs * 1000, `typeof ready !== "undefined" && ready && !!drawn()`);
+  await evaluate(`markup = ${JSON.stringify(PAGE)}; syncRuin();
+    // Whether the text box was focused by the end of a finger's own event, which is all an iPhone's keyboard counts.
+    window.inTime = false;
+    addEventListener("pointerup", () => { inTime = document.activeElement === ime; });`);
+  await until("the test's page didn't load", secs * 1000, `view.scrollHeight > 1500 && view.scrollHeight < 1700`);
+  const at = async ([x, y]) => {
+    const [left, top] = await evaluate(`(() => { const r = view.getBoundingClientRect(); return [r.x, r.y]; })()`);
+    return { x: x + left, y: y + top };
+  };
+  const touch = (type, ...points) => call("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const mouse = (type, p, more = {}) => call("Input.dispatchMouseEvent", { type, ...p, ...more });
+  return {
+    ...page, until,
+    // A tap (a click, with a mouse) at a place in the pane.
+    async press(place) {
+      const p = await at(place);
+      await evaluate(`inputStatus = ""`);
+      if (phone) {
+        await touch("touchStart", p);
+        await sleep(80);
+        await touch("touchEnd");
+      } else {
+        await mouse("mouseMoved", p);
+        await mouse("mousePressed", p, { button: "left", clickCount: 1 });
+        await mouse("mouseReleased", p, { button: "left", clickCount: 1 });
+      }
+    },
+    // A finger's swipe from `from` to `to`, let go while it moves.
+    async swipe(from, to) {
+      const [a, b] = [await at(from), await at(to)];
+      await touch("touchStart", a);
+      for (let i = 1; i <= 8; i++) {
+        await sleep(16);
+        await touch("touchMove", { x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8 });
+      }
+      await touch("touchEnd");
+    },
+    async wheel(place, dy) {
+      const p = await at(place);
+      await mouse("mouseMoved", p);
+      await mouse("mouseWheel", p, { deltaX: 0, deltaY: dy });
+    },
+    async key(key, code, vk, text) {
+      const k = { key, code, windowsVirtualKeyCode: vk };
+      await call("Input.dispatchKeyEvent", { ...k, type: text ? "keyDown" : "rawKeyDown", text });
+      await call("Input.dispatchKeyEvent", { ...k, type: "keyUp" });
+    },
+    did: (what, why) => until(`${why}: expected "${what}"`, 5000, `inputStatus === ${JSON.stringify(what)}`),
+    // Runs one check, which says what's wrong by throwing.
+    async check(what, f) {
+      try {
+        await f();
+        console.log(`ok: ${name}: ${what}`);
+      } catch (e) {
+        failures.push(`${name}: ${what}: ${e.message}`);
+      }
+    },
+    async close() {
+      const logged = [...new Set(errors)];
+      if (logged.length) {
+        const more = logged.length > 5 ? `\n    and ${logged.length - 5} more` : "";
+        failures.push(`${name}: it logged errors:\n    ${logged.slice(0, 5).join("\n    ")}${more}`);
+      }
+      await whole.call("Target.closeTarget", { targetId }).catch(() => {});
+    },
+  };
+}
+
+async function byFinger(p) {
+  await p.check("a tap presses a button", async () => {
+    await p.press(GO);
+    await p.did("activated button#go", "the tap did something else");
+  });
+  await p.check("a tap on a field opens a phone's keyboard, and what it types goes in", async () => {
+    await p.press(NAME);
+    if (!await p.evaluate("inTime")) {
+      throw new Error("the text box wasn't focused in the tap's own event, so an iPhone shows no keyboard");
+    }
+    await p.did("focused input#name", "the tap did something else");
+    await p.call("Input.insertText", { text: "Ada" });
+    await p.did('edited input#name "Ada"', "the text went elsewhere");
+    // From one field to another, and back to the page.
+    await p.press(MAIL);
+    if (!await p.evaluate("inTime")) throw new Error("the next field's text box wasn't focused in the tap's own event");
+    await p.did("focused input#mail", "the tap did something else");
+    await p.call("Input.insertText", { text: "ada@b" });
+    await p.did('edited input#mail "ada@b"', "the text went elsewhere");
+    await p.press(GO);
+    await p.did("activated button#go", "the tap on a button while typing did something else");
+    await p.until("the keyboard stayed up", 5000, "ime.hidden && document.activeElement !== ime");
+  });
+  await p.check("a swipe that starts on a field scrolls, with no keyboard", async () => {
+    await p.press(GO);
+    await p.did("activated button#go", "the tap did something else");
+    await p.until("the keyboard stayed up", 5000, "document.activeElement !== ime");
+    await p.swipe([100, 170], [104, 20]);
+    if (await p.evaluate("inTime")) throw new Error("the text box was focused");
+    await p.until("the page didn't scroll", 5000, "view.scrollTop > 100");
+    await p.swipe([BESIDE, 100], [BESIDE + 4, 600]);
+    await p.until("the page didn't scroll back", 5000, "view.scrollTop === 0");
+  });
+  await p.check("a swipe scrolls the page, and carries on after the finger lifts", async () => {
+    await p.swipe([BESIDE, 500], [BESIDE + 4, 250]);
+    await p.until("it stopped with the finger", 5000, "view.scrollTop > 320");
+    await sleep(2500);
+  });
+  await p.check("a tap soon after a swipe past the page's end is a tap", async () => {
+    // The first may only get there.
+    for (let i = 0; i < 3; i++) await p.swipe([BESIDE, 100], [BESIDE + 4, 600]);
+    await p.until("the page didn't scroll back", 5000, "view.scrollTop === 0");
+    await p.swipe([BESIDE, 200], [BESIDE + 4, 600]);
+    await sleep(300);
+    await p.press(GO);
+    await p.did("activated button#go", "the tap did nothing");
+  });
+  await p.check("a swipe scrolls a list", async () => {
+    await p.press(ROW);
+    await p.did("activated button#row0", "the tap did something else");
+    await p.swipe([100, 390], [104, 230]);
+    await sleep(2500);
+    await p.press(ROW);
+    await p.until("the list is where it was", 5000, "/^activated button#row[1-9]/.test(inputStatus)");
+  });
+}
+
+async function byMouse(p) {
+  await p.check("a click presses a button", async () => {
+    await p.press(GO);
+    await p.did("activated button#go", "the click did something else");
+  });
+  await p.check("a click on a field types into it, and Tab goes to the next", async () => {
+    await p.press(NAME);
+    await p.until("the field's text box isn't focused", 5000, "document.activeElement === ime");
+    for (const c of "ada") await p.key(c, `Key${c.toUpperCase()}`, c.toUpperCase().charCodeAt(0), c);
+    await p.did('edited input#name "ada"', "the keys went elsewhere");
+    await p.key("Backspace", "Backspace", 8);
+    await p.did('edited input#name "ad"', "Backspace did something else");
+    await p.key("Tab", "Tab", 9);
+    await p.did("focused input#mail", "Tab did something else");
+    await p.key("x", "KeyX", 88, "x");
+    await p.did('edited input#mail "x"', "the key went elsewhere");
+  });
+  await p.check("the wheel scrolls the list under the pointer, then the page", async () => {
+    await p.wheel(ROW, 100);
+    await sleep(1000);
+    await p.press(ROW);
+    await p.until("the list is where it was", 5000, "/^activated button#row[1-9]/.test(inputStatus)");
+    await p.wheel([BESIDE, 300], 120);
+    await p.until("the page didn't scroll", 5000, "view.scrollTop > 100");
+  });
+}
+
+let whole = null;
+try {
+  const portFile = path.join(profile, "DevToolsActivePort");
+  for (let i = 0; !fs.existsSync(portFile) || !fs.readFileSync(portFile, "utf8").includes("\n"); i++) {
+    if (i > 600) throw new Error("Chrome didn't start");
+    await sleep(100);
+  }
+  const [port, browserPath] = fs.readFileSync(portFile, "utf8").trim().split("\n");
+  whole = await devtools(`ws://127.0.0.1:${port}${browserPath}`);
+  for (const [name, how, what] of [
+    ["a phone", { phone: true }, byFinger],
+    ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, byFinger],
+    ["a window", { phone: false }, byMouse],
+  ]) {
+    const p = await open(whole, port, name, how);
+    await what(p);
+    await p.close();
+  }
+} catch (e) {
+  failures.push(e.message);
+}
+// Asked to close first: the process started here may only have started the browser (Edge's does), and killing it would
+// leave the browser running.
+await Promise.race([whole?.call("Browser.close").catch(() => {}), sleep(5000)]);
+browser.kill();
+server.close();
+fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+console.log(failures.length ? `input is broken in the web build:\n  ${failures.join("\n  ")}` : "the web build takes input");
+process.exit(failures.length ? 1 : 0);
