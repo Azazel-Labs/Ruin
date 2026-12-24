@@ -8,7 +8,8 @@
 //!   or, `T::MAX` and earlier constants;
 //! - `pub type X = T;` as a typedef;
 //! - a `#[repr(C)] pub struct` as a C struct with the same fields, and any other `pub struct` as an opaque one;
-//! - `const _: () = assert!(size_of::<T>() == N);` as a static assertion in C and C++;
+//! - `const _: () = assert!(size_of::<T>() == N);` as a static assertion in C and C++, for 64-bit targets alone when
+//!   it's `assert!(cfg!(not(target_pointer_width = "64")) || size_of::<T>() == N)`, as for a struct with pointers;
 //! - every `#[unsafe(no_mangle)] pub extern "C" fn` as a prototype;
 //! - the `///` docs of each, as comments, with rustdoc's links turned into plain code spans.
 //!
@@ -433,9 +434,10 @@ impl Header {
         }
     }
 
-    /// `assert!(size_of::<T>() == N)` as a static assertion; any other assertion is Rust's alone.
+    /// `assert!(size_of::<T>() == N)`, for every target or 64-bit ones, as a static assertion; any other assertion is
+    /// Rust's alone.
     fn assertion(&mut self, expr: &Expr) -> Result<(), String> {
-        let Some((ty, n)) = size_assertion(expr) else {
+        let Some(SizeAssertion { ty, n, only_64_bit }) = size_assertion(expr) else {
             return Ok(());
         };
         if !self.types.contains(&ty) {
@@ -444,7 +446,11 @@ impl Header {
         if !self.out.ends_with("_bytes);\n") {
             self.out.push('\n');
         }
-        let _ = writeln!(self.out, "RUIN_STATIC_ASSERT(sizeof({ty}) == {n}, {ty}_is_{n}_bytes);");
+        let unless = if only_64_bit { "sizeof(void *) != 8 || " } else { "" };
+        let _ = writeln!(
+            self.out,
+            "RUIN_STATIC_ASSERT({unless}sizeof({ty}) == {n}, {ty}_is_{n}_bytes);"
+        );
         Ok(())
     }
 
@@ -637,15 +643,36 @@ impl Header {
     }
 }
 
-/// The type and size `assert!(size_of::<T>() == N)` asserts, if `expr` is that.
-fn size_assertion(expr: &Expr) -> Option<(String, String)> {
+/// What `assert!(size_of::<T>() == N)` asserts.
+struct SizeAssertion {
+    /// `T`.
+    ty: String,
+    /// `N`, in decimal.
+    n: String,
+    /// It holds on 64-bit targets alone: `T` has pointers or `usize`s.
+    only_64_bit: bool,
+}
+
+/// What `expr` asserts of a type's size, if it's `assert!(size_of::<T>() == N)` or
+/// `assert!(cfg!(not(target_pointer_width = "64")) || size_of::<T>() == N)`.
+fn size_assertion(expr: &Expr) -> Option<SizeAssertion> {
     let Expr::Macro(m) = expr else { return None };
     if !m.mac.path.is_ident("assert") {
         return None;
     }
-    let Ok(Expr::Binary(b)) = syn::parse2::<Expr>(m.mac.tokens.clone()) else {
+    let Ok(Expr::Binary(mut b)) = syn::parse2::<Expr>(m.mac.tokens.clone()) else {
         return None;
     };
+    let only_64_bit = matches!(b.op, BinOp::Or(_));
+    if only_64_bit {
+        let Expr::Macro(unless) = &*b.left else { return None };
+        let not_64_bit = quote::quote!(not(target_pointer_width = "64")).to_string();
+        if !unless.mac.path.is_ident("cfg") || unless.mac.tokens.to_string() != not_64_bit {
+            return None;
+        }
+        let Expr::Binary(size) = *b.right else { return None };
+        b = size;
+    }
     let (BinOp::Eq(_), Expr::Call(call), Expr::Lit(ExprLit { lit: Lit::Int(n), .. })) = (&b.op, &*b.left, &*b.right)
     else {
         return None;
@@ -661,8 +688,11 @@ fn size_assertion(expr: &Expr) -> Option<(String, String)> {
     let Some(GenericArgument::Type(Type::Path(t))) = args.args.first() else {
         return None;
     };
-    let ty = t.path.get_ident()?.to_string();
-    Some((ty, n.base10_digits().to_string()))
+    Some(SizeAssertion {
+        ty: t.path.get_ident()?.to_string(),
+        n: n.base10_digits().to_string(),
+        only_64_bit,
+    })
 }
 
 /// A type in C: its base, and its array dimensions, written after the name.
@@ -859,6 +889,9 @@ mod tests {
             pub struct Rec { pub a: [f32; 4], pub p: *const u8, pub q: *mut *const c_char }
             pub struct Opaque { x: u32 }
             const _: () = assert!(size_of::<Rec>() == 32);
+            #[repr(C)]
+            pub struct Held { pub p: *const u8 }
+            const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<Held>() == 8);
             #[unsafe(no_mangle)]
             pub unsafe extern "C" fn ruin_go(o: *mut Opaque, n: Thing) -> *const Rec { todo!() }
         };
@@ -876,6 +909,10 @@ mod tests {
         assert!(out.contains("typedef struct Opaque Opaque;"), "{out}");
         assert!(
             out.contains("RUIN_STATIC_ASSERT(sizeof(Rec) == 32, Rec_is_32_bytes);"),
+            "{out}"
+        );
+        assert!(
+            out.contains("RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(Held) == 8, Held_is_8_bytes);"),
             "{out}"
         );
         assert!(out.contains("const Rec *ruin_go(Opaque *o, Thing n);"), "{out}");

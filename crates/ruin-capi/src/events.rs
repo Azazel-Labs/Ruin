@@ -328,8 +328,8 @@ pub struct RuinAnimationEvent {
     pub pseudo: u32,
 }
 
-const _: () = assert!(size_of::<RuinEvent>() == 104);
-const _: () = assert!(size_of::<RuinAnimationEvent>() == 40);
+const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinEvent>() == 104);
+const _: () = assert!(cfg!(not(target_pointer_width = "64")) || size_of::<RuinAnimationEvent>() == 40);
 
 /// Turns the event log on or off. Turning it off drops what's logged.
 ///

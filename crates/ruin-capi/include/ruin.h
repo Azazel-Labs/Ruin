@@ -2750,8 +2750,8 @@ typedef struct RuinAnimationEvent {
     uint32_t pseudo;
 } RuinAnimationEvent;
 
-RUIN_STATIC_ASSERT(sizeof(RuinEvent) == 104, RuinEvent_is_104_bytes);
-RUIN_STATIC_ASSERT(sizeof(RuinAnimationEvent) == 40, RuinAnimationEvent_is_40_bytes);
+RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinEvent) == 104, RuinEvent_is_104_bytes);
+RUIN_STATIC_ASSERT(sizeof(void *) != 8 || sizeof(RuinAnimationEvent) == 40, RuinAnimationEvent_is_40_bytes);
 
 // Turns the event log on or off. Turning it off drops what's logged.
 //

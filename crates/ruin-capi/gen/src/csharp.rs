@@ -31,7 +31,8 @@ use syn::{
 };
 
 use super::{
-    Module, comment, docs, exported, float_literal, integer, path_ident, public, repr_c, size_assertion, tokens,
+    Module, SizeAssertion, comment, docs, exported, float_literal, integer, path_ident, public, repr_c, size_assertion,
+    tokens,
 };
 
 const TOP: &str = "\
@@ -347,7 +348,7 @@ impl Known {
     fn item(&self, item: &Item, types: &mut String, members: &mut String, sizes: &mut String) -> Result<(), String> {
         match item {
             Item::Const(c) if c.ident == "_" => {
-                if let Some((ty, n)) = size_assertion(&c.expr)
+                if let Some(SizeAssertion { ty, n, .. }) = size_assertion(&c.expr)
                     && self.structs.contains(&ty)
                 {
                     let _ = writeln!(sizes, "        public const int {ty} = {n};");
