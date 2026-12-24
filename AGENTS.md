@@ -38,7 +38,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
   (x86-64 and ARM) and Windows and renders every example; run it by hand before a release that touches much.
 - **ARM without a GPU.** CI's `arm` job tests `ruin` with `window-software` and no GPU code on 64-bit ARM Linux, as an
-  embedded device runs it, and compares layout with Chrome's there.
+  embedded device runs it, and compares layout with Chrome's there. The nightly's `arm32` job does the same on 32-bit
+  ARM, where a pointer is 4 bytes: a test of a type's size holds for 64-bit alone.
 - **The web build draws.** CI's `web` job opens the playground in headless Chrome (`scripts/web-draws.mjs`) and fails
   when a sample's canvas shows nothing.
 - The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use super::Style;
 use crate::flow::sys::DefaultCheapStr;
 use crate::flow::{geometry::*, style_helpers::TaffyAuto as _};
@@ -69,9 +67,12 @@ fn defaults_match() {
 
 // NOTE: Please feel free the update the sizes in this test as required. This test is here to prevent unintentional size changes
 // and to serve as accurate up-to-date documentation on the sizes.
+// The sizes are where a pointer is 8 bytes: a `Vec` or a `String` is half as big on 32-bit ARM.
 #[test]
+#[cfg(target_pointer_width = "64")]
 fn style_sizes() {
     use super::*;
+    use std::sync::Arc;
     type S = DefaultCheapStr;
 
     fn assert_type_size<T>(expected_size: usize) {
