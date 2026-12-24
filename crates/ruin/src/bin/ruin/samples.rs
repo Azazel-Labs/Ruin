@@ -34,6 +34,8 @@ mod map_demo;
 mod menu_demo;
 #[path = "../../../../../examples/rust/molecule_demo.rs"]
 mod molecule_demo;
+#[path = "../../../../../examples/rust/notebook_demo.rs"]
+pub(crate) mod notebook_demo;
 #[path = "../../../../../examples/rust/novel_demo.rs"]
 mod novel_demo;
 #[path = "../../../../../examples/rust/orbit.rs"]
@@ -75,6 +77,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("radar.html", include_str!("../../../../../examples/radar.html")),
     ("molecule.html", include_str!("../../../../../examples/molecule.html")),
     ("orbits.html", include_str!("../../../../../examples/orbits.html")),
+    ("notebook.html", include_str!("../../../../../examples/notebook.html")),
     ("library.html", include_str!("../../../../../examples/library.html")),
     ("heroes.html", include_str!("../../../../../examples/heroes.html")),
     ("character.html", include_str!("../../../../../examples/character.html")),
@@ -289,6 +292,20 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             "molecule_demo.rs",
             include_str!("../../../../../examples/rust/molecule_demo.rs"),
         )],
+        "notebook.html" => &[
+            (
+                "notebook_demo.rs",
+                include_str!("../../../../../examples/rust/notebook_demo.rs"),
+            ),
+            (
+                "notebook_math.rs",
+                include_str!("../../../../../examples/rust/notebook_math.rs"),
+            ),
+            (
+                "notebook_plot.rs",
+                include_str!("../../../../../examples/rust/notebook_plot.rs"),
+            ),
+        ],
         // The web playground runs a sample's JavaScript on the page's thread, as its gameplay.
         "gameplay.html" => &[("gameplay.js", include_str!("../../../../../examples/gameplay.js"))],
         _ => &[],
@@ -327,7 +344,9 @@ pub fn group(name: &str) -> &'static str {
         | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html" | "loot.html" | "visual-novel.html" => {
             "Game screens"
         }
-        "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" => "App screens",
+        "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
+            "App screens"
+        }
         "effects.html" | "goat-garden.html" | "blend.html" | "text-showcase.html" => "Effects",
         "radial.html" => "Layouts",
         "gameplay.html" => "Played from JavaScript",
@@ -413,6 +432,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "controls.html" => Some(Box::new(controls_demo::ControlsDemo::new(doc))),
         "molecule.html" => Some(Box::new(molecule_demo::MoleculeDemo::new(doc))),
         "orbits.html" => Some(Box::new(orbits_demo::OrbitsDemo::new(doc))),
+        "notebook.html" => Some(Box::new(notebook_demo::NotebookDemo::new(doc))),
         "city.html" => Some(Box::new(city_demo::CityDemo::new(doc))),
         "loot.html" => Some(Box::new(loot_demo::LootDemo::new(doc))),
         "map.html" => Some(Box::new(map_demo::MapDemo::new(doc))),
@@ -441,6 +461,7 @@ pub fn has_app(name: &str) -> bool {
             | "controls.html"
             | "molecule.html"
             | "orbits.html"
+            | "notebook.html"
             | "city.html"
             | "loot.html"
             | "map.html"

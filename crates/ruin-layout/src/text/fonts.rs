@@ -141,6 +141,13 @@ impl TextEngine {
     }
 
     pub(crate) fn choose_uncached(&mut self, families: &[Arc<str>], weight: u16, italic: bool) -> FontChoice {
+        #[cfg(feature = "math")]
+        if families
+            .iter()
+            .any(|f| f.trim().eq_ignore_ascii_case(math::MATH_FAMILY))
+        {
+            self.add_math_face();
+        }
         let face = if self.system_fonts {
             families
                 .iter()

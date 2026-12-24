@@ -13,9 +13,15 @@ mod tries;
 pub(crate) use tries::{Tries, tries_of};
 mod frames;
 mod inline;
+#[cfg(feature = "math")]
+mod math;
 mod multicol;
 mod ruby;
 pub(crate) use custom::CustomBox;
+#[cfg(feature = "math")]
+pub use math::Marks;
+#[cfg(feature = "math")]
+pub(crate) use math::{MathSpec, Stretched, Token};
 pub(crate) use multicol::{Col, Frag, Plan};
 pub(crate) use ruby::RubyRole;
 mod stretch;
@@ -392,6 +398,9 @@ pub(crate) struct Boxes {
     anchors: anchors::Anchors,
     /// By DOM node index: what the element's box is in a ruby's layout (see [`ruby::RubyRole`]).
     rubies: Vec<RubyRole>,
+    /// By DOM node index: the element's box in a formula, if it's in one.
+    #[cfg(feature = "math")]
+    maths: Vec<Option<Box<math::MathBox>>>,
     /// By DOM node index: what the element's box is to custom layouts (see [`CustomBox`]).
     customs: Vec<CustomBox>,
     /// By DOM node index: what the element's style has of multi-column layout and breaks (see [`Frag`]).
@@ -471,6 +480,8 @@ impl Default for Boxes {
             calcs: Vec::new(),
             anchors: anchors::Anchors::default(),
             rubies: Vec::new(),
+            #[cfg(feature = "math")]
+            maths: Vec::new(),
             customs: Vec::new(),
             frags: Vec::new(),
             plans: Vec::new(),
@@ -557,6 +568,19 @@ impl Boxes {
     }
 }
 
+#[cfg(not(feature = "math"))]
+impl Boxes {
+    pub(crate) fn is_math(&self, _: NodeId) -> bool {
+        false
+    }
+
+    pub(crate) fn forget_math(&mut self, _: NodeId) {}
+
+    pub(crate) fn math_baseline(&self, _: NodeId) -> Option<f32> {
+        None
+    }
+}
+
 /// Whether a box takes part in float layout: floated, or clearing floats. A block's layout in a formatting context
 /// with floats depends on the floats placed before it, which its cached answers don't know.
 fn floats_matter(style: &Style) -> bool {
@@ -604,6 +628,8 @@ impl Boxes {
         self.turns = 0;
         self.inside.clear();
         self.rubies.clear();
+        #[cfg(feature = "math")]
+        self.maths.clear();
         self.customs.clear();
         self.frags.clear();
         self.plans.clear();

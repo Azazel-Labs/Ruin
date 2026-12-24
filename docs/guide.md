@@ -92,7 +92,8 @@ cascade layers and container queries (`store.html`), a character sheet (`charact
 Rust app paints the continent into SVG, with zones colored by difficulty, hover cards, click or wheel to zoom into a
 zone, fog of war, flight paths and a quest log that lights its quest areas (`map.html`), a vault whose dropped loot
 has a name over each item that never covers another and holds still as the camera moves (`loot.html`, with the
-placement rules on their own in `loot_labels.rs`), a quest journal (`journal.html`) and a music player (`music.html`), with the README's
+placement rules on their own in `loot_labels.rs`), a quest journal (`journal.html`) and a music player (`music.html`), a math notebook that
+sets the LaTeX typed in it, works it out and plots it with sliders (`notebook.html`), with the README's
 hero and showcase pages, and the Azazel Labs banner animated by CSS
 (`goat-garden.html`). The game screens set `user-select: none`, as a game's UI does, so a drag across them
 doesn't select their text; edits are kept in the browser per sample until you press Reset. It draws on
@@ -320,7 +321,7 @@ API once the answer comes.
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
-- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
+- **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
   grid columns and start/end alignment mirror; the containing block sets the paragraph's base direction for Unicode bidi reordering),
@@ -622,6 +623,15 @@ API once the answer comes.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
   `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's
   annotations out side by side over all its bases. A ruby stays on one line.
+- **Math:** `<math>` sets a formula in MathML, the web's own markup for it, inline in a sentence or on a line of its own
+  (`display="block"`): rows of `mi`, `mn`, `mo`, `mtext` and `mspace`; `mfrac`, `msqrt` and `mroot`; `msub`, `msup`,
+  `msubsup` and `mmultiscripts`; `munder`, `mover` and `munderover`; `mtable` with `mtr` and `mtd`; `mpadded`,
+  `mphantom`, `merror`, `mstyle` and `semantics`. Operators space themselves by the dictionary browsers have, and
+  brackets, roots, arrows and braces grow to what they're around, drawn by the font's own shapes. Every part is an
+  element like any other: it takes colors, backgrounds, padding, hover, transitions and clicks, and changes live.
+  `math-style`, `math-depth` and `math-shift` say how large a formula's parts are set. It's drawn in STIX Two
+  Math, built in with the default feature `math`; another font with an OpenType `MATH` table takes its place with
+  `font-family`. A screen reader reads `alttext`, or the formula's text.
   `text-box` (with its `text-box-trim` and `text-box-edge` longhands) trims a block's first and last lines to its
   text's edges: `text-box: trim-both cap alphabetic` makes a button's padding measure from its label's capitals to
   its baseline, so the label sits centered without hand nudging. Every `text-edge` keyword works, with cap and x
@@ -807,7 +817,11 @@ C hosts select the same scheduling choices with `ruin_jobs_new`, `ruin_jobs_seri
 For a separate render thread, C hosts record owned `RuinFrame` packets and apply them to a render-owned core;
 [the frame-handoff guide](frames.md) covers ordered deltas, reusable packets and full-snapshot recovery.
 
-The other default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
+Its default feature `math` lays out `<math>` and has the font it's drawn in, STIX Two Math, built in (400 KB). Leave it
+out (`default-features = false`, with the other defaults named, or `--no-default-features` for the C library) and
+you ship neither; a page with a formula says so in a diagnostic.
+
+Another default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
 arboard. Without it, and on Android and iOS, the window keeps a clipboard of its own. Either way
 `window::Options::clipboard` takes yours: any `Clipboard`, wrapped in a `window::SharedClipboard`.
 
@@ -1986,6 +2000,10 @@ and each case with Chrome's boxes drawn over Ruin's. The inventory includes miss
 accepted value subsets, selectors, at-rules, functions, descriptors and grammar definitions from a pinned W3C
 Webref snapshot, plus separate Ruin additions and behavior differences. The fixture pass rate measures layout
 boxes only, not overall CSS compatibility. CI runs it on every push, with the tables in the run's summary and the page as an artifact.
+The formulas in [`conform/math/`](../conform/math) are Ruin's own pages, one for each thing MathML lays out, which
+`node scripts/measure-math.mjs` has Chrome lay out in the font Ruin sets formulas in. Some never pass, as Chrome
+differs there from MathML Core (see Math in design.md's Status), and boxes may be 0.7px out, as Chrome rounds
+letters' ink to whole pixels of the screen.
 [`conform/passing.txt`](../conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
 passing; `--bless` lists the ones that pass now.
 

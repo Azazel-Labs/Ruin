@@ -9,6 +9,7 @@ mod decor;
 mod font_features;
 mod image;
 mod mask;
+mod math;
 mod multicol;
 mod ruby;
 mod snap;
@@ -27,6 +28,7 @@ pub use decor::*;
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
+pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
 pub use snap::{ScrollSnap, SnapAlign, SnapAxis};
@@ -81,6 +83,11 @@ pub enum Display {
     /// `ruby-text`: a ruby annotation, laid out as a block of its text over or under the base before it. Outside a
     /// ruby it's a block of its own.
     RubyText,
+    /// `block math`: a formula, or an element of one, laid out by MathML's rules as a block of its own, its content
+    /// centered in it.
+    Math,
+    /// `math` or `inline math`: a formula in a line of text, on its baseline.
+    InlineMath,
     /// `layout(<name>)`: a block that lays its children out with the layout an app defined as `name` (see
     /// `ruin::layout::custom`), named by [`ComputedStyle::layout_name`]. Each child is an item, as a flex
     /// container's are. Until a layout of that name is defined it lays them out as `flow-root` does.
@@ -107,6 +114,7 @@ impl Display {
                 | Display::InlineGrid
                 | Display::InlineListItemFlowRoot
                 | Display::Ruby
+                | Display::InlineMath
         )
     }
 
@@ -120,16 +128,18 @@ impl Display {
             Display::ListItemFlowRoot | Display::InlineListItemFlowRoot => Display::FlowRoot,
             Display::InlineListItem => Display::Inline,
             Display::RubyText => Display::FlowRoot,
+            Display::InlineMath => Display::Math,
             d => d,
         }
     }
 
     /// Whether it lays its children out as lines of text, with its inline children in them: a block (or the
-    /// block an inline box is inside), an inline element, or a ruby, whose bases are text.
+    /// block an inline box is inside), an inline element, a ruby, whose bases are text, or an element of a formula,
+    /// whose text is an operator's or a word's.
     pub fn lays_out_text(self) -> bool {
         matches!(
             self.inner(),
-            Display::Block | Display::FlowRoot | Display::Inline | Display::Ruby
+            Display::Block | Display::FlowRoot | Display::Inline | Display::Ruby | Display::Math
         )
     }
 }
@@ -450,6 +460,8 @@ pub enum TextTransform {
     Lowercase,
     /// The first letter of each word in upper case.
     Capitalize,
+    /// A letter alone in its element in math italics, as a variable is: nothing else changes.
+    MathAuto,
 }
 
 impl TextTransform {
@@ -459,7 +471,7 @@ impl TextTransform {
         let first = !*in_word;
         *in_word |= c.is_alphanumeric();
         match self {
-            TextTransform::None => out.push(c),
+            TextTransform::None | TextTransform::MathAuto => out.push(c),
             TextTransform::Uppercase => out.extend(c.to_uppercase()),
             TextTransform::Lowercase => out.extend(c.to_lowercase()),
             TextTransform::Capitalize if first && c.is_alphabetic() => out.extend(c.to_uppercase()),
@@ -813,6 +825,8 @@ pub struct ComputedStyle {
     pub user_select: UserSelect,
     /// `ruby-position`, `ruby-align` and `ruby-merge` (inherited).
     pub ruby: Ruby,
+    /// `math-style`, `math-shift` and `math-depth` (inherited).
+    pub math: Math,
     /// `text-box-trim` (not inherited) and `text-box-edge` (inherited).
     pub text_box: TextBox,
     /// The element's own `touch-action` (not inherited).
@@ -1113,6 +1127,7 @@ impl ComputedStyle {
             navigation_inherit: 0,
             user_select: UserSelect::Text,
             ruby: Ruby::default(),
+            math: Math::default(),
             spacing: None,
             text_box: TextBox::default(),
             touch_action: TouchAction::AUTO,
@@ -1178,6 +1193,7 @@ impl ComputedStyle {
             pointer_events: parent.pointer_events,
             user_select: parent.user_select,
             ruby: parent.ruby,
+            math: parent.math.inherited(),
             spacing: parent.spacing.clone(),
             text_box: parent.text_box.inherited(),
             scrollbar_color: parent.scrollbar_color,

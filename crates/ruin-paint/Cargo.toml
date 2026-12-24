@@ -13,6 +13,8 @@ autotests = false
 [features]
 # Big batches of work split across threads: ruin's feature `threads`.
 threads = ["ruin-layout/threads"]
+# Formulas' lines and signs: ruin's feature `math`.
+math = ["ruin-layout/math"]
 
 [dependencies]
 ruin-css.workspace = true

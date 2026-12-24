@@ -183,8 +183,8 @@ impl<M: Measure> View<'_, M> {
             let size = out.size;
             let baseline = if clips {
                 None
-            } else if self.boxes.ruby(k).is_some() {
-                // A ruby sits on its bases' baseline, which its layout gives.
+            } else if self.boxes.ruby(k).is_some() || self.boxes.math_baseline(k).is_some() {
+                // A ruby sits on its bases' baseline and a formula on its own, which their layouts give.
                 out.baselines.first
             } else if leaf {
                 // Text in the box: its lines' baselines, past the box's padding and border.
@@ -239,6 +239,8 @@ impl<M: Measure> View<'_, M> {
                 self.measure
                     .baselines(kind, inner.max(0.0), None)
                     .map(|(first, end)| l.padding.top + l.border.top + if last { end } else { first })
+            } else if let Some(b) = self.boxes.math_baseline(kid) {
+                Some(b)
             } else if depth > 0 {
                 self.text_baseline(kid, last, false, depth - 1)
             } else {

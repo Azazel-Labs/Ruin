@@ -1,6 +1,7 @@
 //! What a layout keeps between frames, and how a change is laid out again in place.
 
 use super::*;
+use crate::style::math::Names;
 use custom::custom_box;
 
 impl Built {
@@ -116,6 +117,7 @@ impl Built {
             viewport,
             br: atoms.get("br"),
             replaced: Replaced::new(atoms, built.scrollbar),
+            math: Names::new(atoms),
             built: &mut built,
             kids: Vec::new(),
             scratch: InlineBuilder::default(),
@@ -244,6 +246,7 @@ impl Built {
             viewport,
             br: atoms.get("br"),
             replaced,
+            math: Names::new(atoms),
             scratch: std::mem::take(&mut self.inline),
             built: self,
             kids: built_kids,
@@ -347,6 +350,8 @@ impl Built {
         {
             return false;
         }
+        #[cfg(feature = "math")]
+        let math = Names::new(atoms);
         self.moved = false;
         self.restyled = false;
         if self.viewport != viewport {
@@ -381,6 +386,13 @@ impl Built {
                 let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                 self.boxes.set_custom(n.index(), c);
                 self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
+                #[cfg(feature = "math")]
+                if let Some(names) = &math {
+                    let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
+                    if self.boxes.restyle_math(n.index(), spec) {
+                        self.boxes.mark_dirty(t);
+                    }
+                }
                 self.boxes.set_default_anchor(n, t, style);
                 self.boxes.set_style(t, ts);
             }
@@ -447,6 +459,13 @@ impl Built {
                         let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                         self.boxes.set_custom(n.index(), c);
                         self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
+                        #[cfg(feature = "math")]
+                        if let Some(names) = &math {
+                            let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
+                            if self.boxes.restyle_math(n.index(), spec) {
+                                self.boxes.mark_dirty(t);
+                            }
+                        }
                         self.boxes.set_default_anchor(n, t, style);
                         self.boxes.set_style(t, ts);
                         viewport_lengths = rel.viewport;
@@ -471,6 +490,7 @@ impl Built {
             viewport,
             br: atoms.get("br"),
             replaced: Replaced::new(atoms, self.scrollbar),
+            math: Names::new(atoms),
             scratch: std::mem::take(&mut self.inline),
             built: self,
             kids: Vec::new(),
@@ -704,6 +724,8 @@ impl Built {
         out.by_node.resize(tree.capacity(), None);
         out.rules.clear();
         out.columns.clear();
+        #[cfg(feature = "math")]
+        out.math.clear();
         flow.clear();
         positioned.clear();
         lifted.clear();
@@ -856,5 +878,22 @@ impl boxes::Measure for Measurer<'_> {
         let run = c.runs.iter().filter(|r| r.inline_box.is_some()).nth(i);
         run.and_then(|r| c.run_styles.get(r.style as usize))
             .map_or((0.0, 0.0), |s| (s.align.ascent, s.align.descent))
+    }
+
+    #[cfg(feature = "math")]
+    fn math_token(&mut self, kind: Kind, to: Option<boxes::Stretched>) -> Option<boxes::Token> {
+        let (leaf, engine) = self.of(kind)?;
+        Some(leaf.math_token(engine, to))
+    }
+
+    #[cfg(feature = "math")]
+    fn math_text(&mut self, kind: Kind) -> [Option<char>; 3] {
+        let mut text = self.of(kind).map(|(leaf, _)| leaf.content.text.chars());
+        std::array::from_fn(|_| text.as_mut()?.next())
+    }
+
+    #[cfg(feature = "math")]
+    fn math_radical(&mut self, font: FontId, size: f32, target: f32) -> crate::text::MathShape {
+        self.engine.math_sign(font, '\u{221a}', size, target)
     }
 }

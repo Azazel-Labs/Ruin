@@ -1,6 +1,7 @@
 //! Building the box tree from the document: elements, replaced content, runs of inline text.
 
 use super::*;
+use crate::style::math::Tag;
 
 pub(crate) struct Builder<'a> {
     pub(crate) tree: &'a Tree,
@@ -9,6 +10,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) viewport: Viewport,
     pub(crate) br: Option<Atom>,
     pub(crate) replaced: Replaced,
+    /// MathML's names, in a document with a formula.
+    pub(crate) math: Option<crate::style::math::Names>,
     pub(crate) built: &'a mut Built,
     /// Children of the elements being built, innermost last: each element's are on top while it's built.
     pub(crate) kids: Vec<crate::flow::NodeId>,
@@ -360,7 +363,21 @@ impl Builder<'_> {
         let frag = Frag::of(style, &ctx);
         self.built.multicol |= frag.columns.is_some();
         self.built.boxes.set_frag(node.index(), frag);
+        // Text alone in a formula is a box of its parts only where MathML has text: in an `mi`, an `mo`.
+        #[cfg(feature = "math")]
+        let texts = {
+            let math = self
+                .math
+                .as_ref()
+                .and_then(|names| MathSpec::of(names, self.tree, node, style, &ctx, self.engine));
+            let texts = math.as_ref().is_none_or(MathSpec::holds_text);
+            self.built.boxes.set_math(node.index(), math);
+            texts
+        };
+        #[cfg(not(feature = "math"))]
+        let texts = true;
         if !blocks
+            && texts
             && (inline_runs || place.is_some())
             && visible
             && frag.columns.is_none()
@@ -562,6 +579,8 @@ impl Builder<'_> {
             read: NO_TEXT,
             dead: false,
             bands: None,
+            #[cfg(feature = "math")]
+            stretched: false,
         });
         n
     }
@@ -617,6 +636,17 @@ impl Builder<'_> {
         let mut content = self.spare_content();
         let c = Arc::get_mut(&mut content).expect("not shared");
         b.finish_into(&mut c.runs);
+        let token = self
+            .math
+            .as_ref()
+            .filter(|_| style.display.inner() == Display::Math)
+            .and_then(|names| names.tag(self.tree.element(owner)?))
+            .filter(|t| t.holds_text());
+        let italic = style.text_transform == TextTransform::MathAuto;
+        if (italic || token == Some(Tag::Operator)) && c.runs.len() == 1 {
+            math_letter(&mut b, &mut c.runs[0], italic);
+        }
+        let token = cfg!(feature = "math") && token.is_some();
         let first = self.tree.rendered(owner).next() == Some(run.0);
         spacing::indent(&mut c.runs, &b.text, style, first);
         let blank = b.text.is_empty();
@@ -638,11 +668,17 @@ impl Builder<'_> {
         );
         let (ascent, descent, natural) = self.engine.metrics(choice.font);
         let height = style.line_height_px(natural);
-        let trim = self.leaf_trim(owner, run, choice.font);
+        let trim = if token {
+            // A formula's parts are as tall as their ink, which MathML spaces them by.
+            let ink = Some(crate::text::TrimEdge::Ink { fallback: 0.0 });
+            crate::text::LineTrim { start: ink, end: ink }
+        } else {
+            self.leaf_trim(owner, run, choice.font)
+        };
         let style = self.styles.get(owner).expect("owner style");
         Some(LeafContent {
             content,
-            wrap: style.white_space.wrap,
+            wrap: style.white_space.wrap && !token,
             words: Words::of(style),
             // Lines are set left to right: a right-to-left line starts at the right. A ruby's bases and its
             // annotations are placed in their columns by `ruby-align` (see `boxes::ruby`).
@@ -695,6 +731,8 @@ impl Builder<'_> {
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
             || !plain_text(t.as_bytes())
+            // A minus, in a formula (see `Builder::leaf_content`).
+            || &**t == "-"
         {
             return None;
         }
@@ -932,6 +970,30 @@ pub(crate) fn plain_text(b: &[u8]) -> bool {
         && b[b.len() - 1] != b' '
         && b.iter().all(|&c| c.is_ascii_graphic() || c == b' ')
         && !b.windows(2).any(|w| w == b"  ")
+}
+
+/// Draws the one character `b`'s text is, its run `run`, as math has it: a letter in italics when `italic`, or an
+/// operator's hyphen as a minus. Text of any other length is left as it is.
+fn math_letter(b: &mut InlineBuilder, run: &mut TextRun, italic: bool) {
+    let mut chars = b.text.chars();
+    let (Some(c), None) = (chars.next(), chars.next()) else {
+        return;
+    };
+    let drawn = if italic {
+        crate::style::math::italic(c)
+    } else {
+        (c == '-').then_some('\u{2212}')
+    };
+    let Some(drawn) = drawn else { return };
+    let was = b.text.len();
+    b.text.clear();
+    b.text.push(drawn);
+    let len = b.text.len();
+    run.range = 0..len;
+    for s in b.spans.iter_mut().filter(|s| s.range.end == was) {
+        s.range.end = len;
+        s.range.start = s.range.start.min(len);
+    }
 }
 
 /// Collects the text of an inline run, collapsing whitespace the way `white-space` asks.

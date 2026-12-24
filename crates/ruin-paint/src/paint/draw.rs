@@ -290,6 +290,8 @@ impl<'a> Builder<'a> {
     /// What a replaced element draws in its content box: an svg's shapes, or a lottie's animation.
     pub(crate) fn content(&mut self, b: &BoxLayout, style: &ComputedStyle) {
         self.column_rules(b, style);
+        #[cfg(feature = "math")]
+        self.math_marks(b, style);
         self.svg_content(b, style);
         self.lottie_content(b, style);
         self.image_content(b, style);
@@ -586,6 +588,12 @@ impl<'a> Builder<'a> {
         }
         if style.visibility != Visibility::Visible {
             return true;
+        }
+        #[cfg(feature = "math")]
+        if let Some(i) = self.layout.box_index(node)
+            && self.layout.math_marks(i).is_some()
+        {
+            return false;
         }
         !by_kind
             && column_rule(style, &self.ctx(style)).is_none()

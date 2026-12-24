@@ -180,6 +180,10 @@ impl Walk<'_> {
                     self.clipped |= fixed;
                     self.cols = placed.cols;
                     self.enter_columns(child, rect, border[0] + padding[0], index);
+                    #[cfg(feature = "math")]
+                    if let Some(marks) = boxes.math_marks(child) {
+                        self.out.math.push((index as u32, marks.clone()));
+                    }
                     let items = if let Kind::TextBox(_, leaf) = kind {
                         let leaf = leaf as usize;
                         // The text fills the content box's width, as an anonymous block child would, and is as
@@ -338,6 +342,19 @@ impl Walk<'_> {
                 if !check && (b.rect != rect || b.border != border || b.padding != padding) {
                     (b.rect, b.border, b.padding) = (rect, border, padding);
                     moved.push(dom);
+                }
+                #[cfg(feature = "math")]
+                match (boxes.math_marks(node), self.out.math_marks_mut(index)) {
+                    (Some(new), Some(old)) => {
+                        if !check && !old.same(new) {
+                            *old = new.clone();
+                            if moved.last() != Some(&dom) {
+                                moved.push(dom);
+                            }
+                        }
+                    }
+                    (None, None) => {}
+                    _ => return false,
                 }
                 let back = self.enter(dom);
                 self.clipped |= fixed;

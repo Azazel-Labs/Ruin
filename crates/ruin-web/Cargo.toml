@@ -13,7 +13,9 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ruin = { workspace = true, features = ["wgpu", "im", "widgets", "reflector"] }
+ruin = { workspace = true, features = ["wgpu", "math", "im", "widgets", "reflector"] }
+# The notebook sample reads LaTeX with it.
+katex-rs.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

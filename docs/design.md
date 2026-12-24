@@ -694,6 +694,7 @@ it is neither a strict XML parser nor the full browser HTML parser. The
 | `img`, `canvas`, `lottie` | Images, host drawing and the implemented Lottie subset; canvas/Lottie children are fallback and not rendered |
 | `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `defs`, `linearGradient`, `radialGradient`, `stop`, `clipPath`, `mask`, `symbol`, `use`, `marker`, `text`, `tspan` | SVG subset described under Vector drawing, Masks and SVG text |
 | `script` | Script blocks in the language `type` names, run by a runtime the host registers (`ruin::script`); Ruin runs no language itself. With no runtime for the type, `ruin::script` reports `script-no-runtime` |
+| `math`, `mrow`, `mi`, `mn`, `mo`, `mtext`, `ms`, `mspace`, `mfrac`, `msqrt`, `mroot`, `msub`, `msup`, `msubsup`, `mmultiscripts`, `mprescripts`, `munder`, `mover`, `munderover`, `mtable`, `mtr`, `mtd`, `mpadded`, `mphantom`, `merror`, `mstyle`, `semantics`, `annotation`, `annotation-xml`, `maction` | Formulas, as MathML Core lays them out, with the feature `math` (on by default) |
 | `scene` | Recognized as planned, with diagnostics; no Speedline scene playback |
 
 Attributes cover identity/classes, inline styles, media addresses, control values and selection, focus, drag/drop
@@ -760,7 +761,8 @@ sets insensitive defaults on HTML elements, including `dir`, `lang` and `type`; 
 Stored values keep their original text. Element HTML/SVG identity survives moves and clones, and participates
 in `*-of-type` counting. Fragment insertion and element creation use their parent's context. This is still an
 HTML-shaped parser: element/attribute names are lowercased; XML namespaces, namespace selector syntax,
-MathML and complete browser foreign-content parsing are not implemented.
+and complete browser foreign-content parsing are not implemented. MathML's elements have an identity of their own as
+SVG's do.
 
 `:not()`, `:is()` and `:where()` accept lists of complex selectors, with nesting up to 32 levels. `:not()`
 and `:is()` take the specificity of their most specific argument, whether it matched or not; `:where()` adds
@@ -841,7 +843,7 @@ has only the accepted value subset shown by `ruin spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `ruby`, `ruby-text`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap`; logical properties: `margin-block`/`-inline` and `padding-block`/`-inline` with their `-start`/`-end` sides, `inset-block`/`-inline` and sides, `border-block`/`-inline` with sides and `-width`/`-style`/`-color`, `border-start-start-radius` and the other three corners, `inline-size`, `block-size` and their `min-`/`max-` forms (block and inline sides follow `writing-mode`, inline sides swapped by `direction: rtl`) |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Multi-column | `columns`, `column-count`, `column-width`, `column-gap` (`normal` is 1em in a multi-column box), `column-fill` (`balance`, `auto`; `balance-all` is `balance`), `column-span` (`none`, `all`), `column-rule` and `column-rule-width`/`-style`/`-color`, `break-before`/`break-after` (`auto`, `avoid`, `avoid-column`, `column`; the page values parse and break nothing), `break-inside` (`auto`, `avoid`, `avoid-column`, `avoid-page`), `page-break-before`/`-after`/`-inside`, `orphans`, `widows` |
@@ -2644,6 +2646,19 @@ differences, not a claim of complete browser compatibility. The
 - **Custom layouts:** `display: layout(<name>)` is Ruin's, for a layout the app defines (CSS's own is the Houdini
   Layout API, which browsers haven't shipped). Its inputs are unregistered custom properties, so they change at once
   rather than transition, and its box has no baseline, so it sits on a line as an inline box without one would.
+- **Math:** formulas follow MathML Core, and conform/math compares them with Chrome's. A formula is one box in its
+  line, never broken across lines. Percentages in the sizes, padding and margins of what's inside one are of
+  nothing. Tables (`mtable`) are laid out as formulas, not as CSS tables: `border-collapse` and the like do nothing
+  in one, and columns share what a cell that covers several still needs. An operator stretches by the shapes its font
+  has; one its font has none for keeps its size. An accent sits over its base's middle rather than by its lean, and
+  `math-depth` scales each level by 70% and then 55%, the bundled font's own numbers, whatever the font. Text put
+  straight into an `mrow`, which isn't valid, is still drawn. The elements MathML Core leaves out (`mfenced`,
+  `menclose`, `mglyph`) are laid out as rows, as browsers do. Where Chrome doesn't do what MathML Core says, Ruin
+  does: a root's sign and a stretched bracket are as wide as the shape drawn, where Chrome keeps the room of the
+  widest the font has; a slanted letter's lean is kept clear of what follows it, its superscript and a big
+  operator's limits; and an operator with scripts on it keeps an operator's space around it. A hyphen in an `mo` is
+  drawn as a minus sign, as Firefox does. Padding after a slanted letter covers its lean, where MathML Core adds
+  the two.
 - **Ruby:** a ruby is one inline box, never broken across lines, and its annotations make its line taller rather
   than overhanging the text around it. There's one level of annotation over and one under each base: no `rtc`
   (or `display: ruby-text-container`), `ruby-base` and `ruby-base-container` boxes, so `alternate` puts every

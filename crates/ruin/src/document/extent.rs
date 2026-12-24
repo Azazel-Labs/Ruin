@@ -172,11 +172,13 @@ fn text_reach(t: &TextLayout) -> (f32, f32) {
 }
 
 /// How far box `b`, styled `style`, scrolls with content reaching `right` and `bottom`: to its end padding past
-/// that, on each axis that scrolls.
+/// that, on each axis that scrolls. What's over by less than browsers can measure is only rounding, and doesn't
+/// scroll.
 fn range(style: &ComputedStyle, b: &BoxLayout, right: f32, bottom: f32) -> (f32, f32) {
     let pad = b.padding_box();
     let axis = |o: Overflow, end: f32, edge: f32| {
-        if o.scrolls() { (end - edge).max(0.0) } else { 0.0 }
+        let over = end - edge;
+        if o.scrolls() && over >= 1.0 / 64.0 { over } else { 0.0 }
     };
     (
         axis(style.overflow_x, right + b.padding[1], pad.right()),

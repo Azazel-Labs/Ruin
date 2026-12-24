@@ -99,9 +99,32 @@ impl Document {
         self.layouter.layouts()
     }
 
+    /// The formulas in the page, which this build has no code or font for, as warnings.
+    #[cfg(not(feature = "math"))]
+    fn math_diagnostics(&self, out: &mut Vec<Diagnostic>) {
+        let Some(math) = self.atoms.get("math") else { return };
+        for n in self.tree.descendants(self.tree.root()) {
+            if self.tree.element(n).is_some_and(|e| e.tag == math) {
+                let node = self.tree.node(n);
+                out.push(
+                    Diagnostic::warning(
+                        "math-feature",
+                        node.source.unwrap_or(self.page),
+                        node.span,
+                        "`<math>` is laid out as a formula only with ruin's `math` feature, which this build is \
+                         without: its text is laid out in blocks",
+                    )
+                    .with_help("build with the `math` feature, which is on by default"),
+                );
+            }
+        }
+    }
+
     /// The elements `layouter` laid out as `display: layout(<name>)` of a layout that isn't defined, styled
     /// `styles`, as warnings: each lays its children out as `flow-root` does until it is.
     pub(crate) fn layout_diagnostics(&self, layouter: &Layouter, styles: &Styles, out: &mut Vec<Diagnostic>) {
+        #[cfg(not(feature = "math"))]
+        self.math_diagnostics(out);
         let layouts = layouter.layouts();
         for &n in layouter.undefined_layouts() {
             if self.tree.get(n).is_none() {

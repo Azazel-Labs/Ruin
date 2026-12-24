@@ -18,14 +18,16 @@ impl Boxes {
         while let Some(n) = next {
             self.forget_asked(index(n));
             self.unstretch(index(n));
+            self.forget_math(n);
             self.nodes[index(n)].widths = Widths::None;
             // While there are floats a block in another's formatting context isn't cached (see
             // [`View::child_layout`]), so an empty one says nothing of the boxes holding it; nor does a
-            // multi-column box, whose layouts aren't cached.
+            // multi-column box, whose layouts aren't cached, or a box in a formula, whose root keeps them.
             if matches!(self.clear_cache(index(n)), crate::flow::ClearState::AlreadyEmpty)
                 && !first
                 && self.floaters == 0
                 && self.multicol(n).is_none()
+                && !self.is_math(n)
             {
                 break;
             }
@@ -46,6 +48,7 @@ impl Boxes {
         while let Some(n) = next {
             self.forget_asked(index(n));
             self.unstretch(index(n));
+            self.forget_math(n);
             let node = &mut self.nodes[index(n)];
             node.widths = Widths::None;
             let parent = node.parent;
@@ -193,6 +196,19 @@ pub(crate) trait Measure {
     /// The shares of its ascent and of its descent leaf `kind`'s inline box `i` (in the text's order) is raised by
     /// for its height: see [`crate::layout::RunAlign::ascent`].
     fn box_align(&mut self, kind: Kind, i: usize) -> (f32, f32);
+
+    /// Leaf `kind`'s text as a formula has it, its one character drawn at another size when `to` says one: `None`
+    /// when it isn't text. It's drawn as it was last asked.
+    #[cfg(feature = "math")]
+    fn math_token(&mut self, kind: Kind, to: Option<Stretched>) -> Option<Token>;
+
+    /// The first characters of leaf `kind`'s text, one more than an operator has.
+    #[cfg(feature = "math")]
+    fn math_text(&mut self, kind: Kind) -> [Option<char>; 3];
+
+    /// A root's sign in `font` at `size`, at least `target` tall.
+    #[cfg(feature = "math")]
+    fn math_radical(&mut self, font: crate::text::FontId, size: f32, target: f32) -> crate::text::MathShape;
 }
 
 /// The tree with the measure function, as `ruin::flow` sees it.
@@ -310,6 +326,14 @@ where
         // A block in a formatting context of its own may be laid out at another width from its elastic record.
         let own_context = block_ctx.is_none();
         self.boxes.nodes[index(n)].widths.see(inputs.known_dimensions.width);
+        #[cfg(feature = "math")]
+        if self.boxes.lays_out_math(n) && self.boxes.style_at(n).display != crate::flow::Display::None {
+            let mut output = self.math_layout(n, inputs);
+            if inputs.run_mode == RunMode::PerformLayout {
+                crate::flow::compute_oof_layout(self, n, &mut output);
+            }
+            return output;
+        }
         let ruby = self.boxes.ruby(n);
         let custom = self.boxes.custom(n);
         let mut output = match (self.boxes.style_at(n).display, self.node(n).len > 0, ruby, custom) {

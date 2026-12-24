@@ -28,6 +28,8 @@ mod hit;
 mod index;
 mod list;
 pub mod lottie;
+#[cfg(feature = "math")]
+mod math;
 mod media;
 mod motion;
 mod picture;

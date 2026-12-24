@@ -6,6 +6,7 @@ mod decor;
 mod font_features;
 mod image;
 mod math;
+mod mathml;
 mod motion;
 mod multicol;
 mod ruby;

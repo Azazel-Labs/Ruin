@@ -15,6 +15,8 @@ pub mod counters;
 pub mod font_face;
 mod layers;
 pub mod lists;
+#[doc(hidden)]
+pub mod math;
 pub mod media;
 pub mod navigation;
 mod position;

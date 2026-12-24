@@ -19,7 +19,7 @@ use crate::hash::{FastHasher, FastMap, FastSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use crate::dom::{Atom, Atoms, Diagnostic, NodeId, NodeKind, SourceId, Tree};
+use crate::dom::{Atom, Atoms, Diagnostic, Namespace, NodeId, NodeKind, SourceId, Tree};
 
 use crate::style::computed::{ComputedStyle, Content, DecorationLines, Display, Float, Generated, affects_layout};
 use crate::style::props::{self, Decl};
@@ -500,6 +500,8 @@ struct KnownAtoms {
     replaced: [Option<Atom>; 3],
     caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
+    /// MathML's, in a document with a `math`.
+    math: Option<Arc<crate::style::math::Names>>,
     len: usize,
 }
 

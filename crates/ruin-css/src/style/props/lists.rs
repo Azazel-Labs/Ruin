@@ -29,6 +29,8 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             "list-item" => Some(Display::ListItem),
             "ruby" => Some(Display::Ruby),
             "ruby-text" => Some(Display::RubyText),
+            // As `inline math`.
+            "math" => Some(Display::InlineMath),
             _ => None,
         };
         if let Some(d) = simple {
@@ -46,13 +48,14 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
     }
     let mut outer = None;
     let mut inner = None;
-    let mut list = false;
+    let (mut list, mut math) = (false, false);
     let mut next = Some(first);
     while let Some(word) = next {
         match word.as_ref() {
             "inline" | "block" if outer.is_none() => outer = Some(word == "inline"),
-            "flow" | "flow-root" if inner.is_none() => inner = Some(word == "flow-root"),
-            "list-item" if !list => list = true,
+            "math" if !math && !list && inner.is_none() => math = true,
+            "flow" | "flow-root" if !math && inner.is_none() => inner = Some(word == "flow-root"),
+            "list-item" if !math && !list => list = true,
             _ => {
                 return Err(Some(DeclError::UnsupportedValue {
                     reason: "this display combination is not implemented",
@@ -64,6 +67,13 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
         } else {
             Some(lowercase(i.ident().ok_or(None)?))
         };
+    }
+    if math {
+        return Ok(if outer == Some(false) {
+            Display::Math
+        } else {
+            Display::InlineMath
+        });
     }
     Ok(match (outer.unwrap_or(false), inner.unwrap_or(false), list) {
         (false, false, false) => Display::Block,

@@ -356,7 +356,7 @@ fn names_added_later_are_found() {
     restyled(&mut d);
     let svg_element = |d: &mut Doc, tag: &str| {
         let mut e = crate::dom::Element::new(d.atoms.intern(tag));
-        e.namespace = crate::dom::Namespace::Svg;
+        e.namespace = Namespace::Svg;
         e
     };
     let svg = svg_element(&mut d, "svg");

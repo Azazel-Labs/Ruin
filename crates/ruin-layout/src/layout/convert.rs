@@ -497,13 +497,16 @@ pub(crate) fn style_to_flow(
             // So is a custom layout's box, which `View::custom_layout` lays out (or, while its layout isn't defined,
             // `ruin::flow` does, as a flow root).
             Display::Layout => crate::flow::Display::FlowRoot,
+            // And a formula, which `View::math_layout` lays out.
+            Display::Math => crate::flow::Display::FlowRoot,
             Display::Flex | Display::InlineFlex => crate::flow::Display::Flex,
             Display::Grid | Display::InlineGrid => crate::flow::Display::Grid,
             Display::ListItem
             | Display::ListItemFlowRoot
             | Display::InlineListItem
             | Display::InlineListItemFlowRoot
-            | Display::RubyText => unreachable!("inner display strips list-item and ruby-text"),
+            | Display::InlineMath
+            | Display::RubyText => unreachable!("inner display strips list-item, ruby-text and inline math"),
         },
         text_align: match s.text_align {
             TextAlign::LegacyLeft => crate::flow::TextAlign::LegacyLeft,

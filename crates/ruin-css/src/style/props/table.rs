@@ -53,7 +53,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "display",
         "box",
-        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
+        "none | block | flow-root | flex | grid | inline | inline-block | inline-flex | inline-grid | ruby | ruby-text | [block | inline]? math | [block | inline]? [flow | flow-root]? list-item | layout(<custom-ident>)",
     ),
     p("position", "box", "static | relative | absolute | fixed"),
     p("z-index", "box", "auto | <integer>"),
@@ -502,7 +502,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh(
         "font-size",
         "text",
-        "<length> | <percentage> | xx-small | x-small | small | medium | large | x-large | xx-large | smaller | larger",
+        "<length> | <percentage> | xx-small | x-small | small | medium | large | x-large | xx-large | smaller | larger | math",
     ),
     inh(
         "font-weight",
@@ -577,7 +577,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "baseline | sub | super | text-top | text-bottom | middle | top | bottom | <length> | <percentage>",
     ),
-    inh("text-transform", "text", "none | uppercase | lowercase | capitalize"),
+    inh(
+        "text-transform",
+        "text",
+        "none | uppercase | lowercase | capitalize | math-auto",
+    ),
     inh(
         "font-feature-settings",
         "text",
@@ -644,6 +648,10 @@ pub const PROPERTIES: &[PropSpec] = &[
     ),
     inh("ruby-align", "ruby", "start | center | space-between | space-around"),
     inh("ruby-merge", "ruby", "separate | merge | auto"),
+    // Math.
+    inh("math-style", "math", "normal | compact"),
+    inh("math-shift", "math", "normal | compact"),
+    inh("math-depth", "math", "auto-add | add(<integer>) | <integer>"),
     // Inline layout: trimming a block's first and last lines to its text's edges. `ink` is Ruin's own: the
     // edges of the glyphs drawn.
     p("text-box", "text", "normal | <'text-box-trim'> || <'text-box-edge'>"),

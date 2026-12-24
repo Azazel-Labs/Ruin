@@ -242,14 +242,25 @@ pub enum Namespace {
     #[default]
     Html,
     Svg,
+    MathMl,
 }
 
 impl Namespace {
-    /// Namespace used to parse children of this element, including SVG's HTML integration points.
+    /// Namespace used to parse children of this element, including SVG's HTML integration points
+    /// and MathML's text.
     pub fn children_of(parent: Option<&Element>, atoms: &Atoms) -> Self {
         match parent {
             Some(e) if e.namespace == Self::Svg && !matches!(atoms.name(e.tag), "foreignobject" | "desc" | "title") => {
                 Self::Svg
+            }
+            Some(e)
+                if e.namespace == Self::MathMl
+                    && !matches!(
+                        atoms.name(e.tag),
+                        "mi" | "mo" | "mn" | "ms" | "mtext" | "annotation" | "annotation-xml"
+                    ) =>
+            {
+                Self::MathMl
             }
             _ => Self::Html,
         }
@@ -257,7 +268,11 @@ impl Namespace {
 
     /// Namespace of a newly parsed element in this context. Names are already ASCII lowercase.
     pub fn element(self, tag: &str) -> Self {
-        if tag == "svg" { Self::Svg } else { self }
+        match tag {
+            "svg" => Self::Svg,
+            "math" => Self::MathMl,
+            _ => self,
+        }
     }
 }
 

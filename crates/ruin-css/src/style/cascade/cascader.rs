@@ -21,6 +21,8 @@ pub(crate) struct Cascader<'a> {
     /// A field's caret's tag, `ruin-caret`: its `currentColor` is its field's `caret-color`.
     caret: Option<Atom>,
     list_hints: crate::style::lists::hints::Hints,
+    /// What formulas' elements start from, in a document with any.
+    math: Option<Arc<crate::style::math::Names>>,
     /// Its lists: `svg_tags`, the svg elements, whose presentation attributes are declarations (see
     /// [`PRESENTATION`]); `presentation`, the presentation attributes in this document, with their property names;
     /// `matched`, the rules an element matches as (sheet, rule), in cascade order.
@@ -63,16 +65,18 @@ impl<'a> Cascader<'a> {
                     replaced: ["img", "canvas", "lottie"].map(|t| atoms.get(t)),
                     caret: atoms.get("ruin-caret"),
                     list_hints,
+                    math: crate::style::math::Names::new(atoms).map(Arc::new),
                     len: atoms.len(),
                 }
             }
         };
-        let (ma, style_attr, replaced, caret, list_hints) = (
+        let (ma, style_attr, replaced, caret, list_hints, math) = (
             MatchAtoms::with(known.forms.clone()),
             known.style,
             known.replaced,
             known.caret,
             known.list_hints,
+            known.math.clone(),
         );
         scratch.known = Some(known);
         scratch.fixing = None;
@@ -108,6 +112,7 @@ impl<'a> Cascader<'a> {
             replaced,
             caret,
             list_hints,
+            math,
             scratch,
         }
     }
@@ -352,6 +357,7 @@ impl<'a> Cascader<'a> {
         (!s.svg_tags.is_empty() && s.svg_tags.contains(&element.tag))
             || element.attr(self.style_attr).is_some()
             || self.list_hints.applies(element)
+            || element.namespace == Namespace::MathMl
     }
 
     /// Matches an element's rules into `matched`, in cascade order, and keeps them for the next restyle. Returns
@@ -471,7 +477,9 @@ impl<'a> Cascader<'a> {
         // An element's own declarations from a `style` attribute alone are part of what a shared style is found
         // by; an svg element's presentation attributes aren't, so it never shares.
         let inline = match element {
-            Some(e) if !svg && !self.list_hints.applies(e) => Some(e.attr(self.style_attr).map_or("", |a| &*a.value)),
+            Some(e) if !svg && e.namespace != Namespace::MathMl && !self.list_hints.applies(e) => {
+                Some(e.attr(self.style_attr).map_or("", |a| &*a.value))
+            }
             Some(_) => None,
             None => Some(""),
         };
@@ -663,6 +671,9 @@ impl<'a> Cascader<'a> {
         let mut presentation_decls = Vec::new();
         if let Some(e) = element {
             self.list_hints.append(e, &mut presentation_decls);
+            if let Some(math) = &self.math {
+                math.append(tree, node, e, &mut presentation_decls);
+            }
         }
         if let Some(element) = element.filter(|_| svg) {
             for a in &element.attrs {

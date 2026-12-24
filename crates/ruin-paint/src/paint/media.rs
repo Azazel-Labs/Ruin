@@ -711,6 +711,15 @@ pub(crate) fn attach_tracks(
             Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor
         )
     }) {
+        #[cfg(feature = "math")]
+        for i in layout.marked() {
+            // A formula's lines and signs are in its text's color.
+            if let Some(k) = media.text_fill_track(tree, styles, layout.boxes[i].node)
+                && let Some(bc) = index.boxes.get(i).filter(|bc| bc.is_painted())
+            {
+                bc.content().range().for_each(|c| tie(&mut now, c, k));
+            }
+        }
         for &(node, text) in &index.node_texts {
             let (Some(range), Some(style)) = (index.text_cmds(text as usize), styles.get(node)) else {
                 continue;

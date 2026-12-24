@@ -20,6 +20,8 @@ mod loot_tests;
 #[cfg(test)]
 mod map_frames_tests;
 #[cfg(test)]
+mod notebook_tests;
+#[cfg(test)]
 mod novel_tests;
 mod orbit3d;
 #[cfg(test)]

@@ -51,6 +51,12 @@ mod text_box;
 mod vertical;
 mod walk;
 
+#[cfg(feature = "math")]
+#[doc(hidden)]
+pub use boxes::Marks;
+#[cfg(feature = "math")]
+pub(crate) use boxes::MathSpec;
+
 pub use boxes::Anchored;
 use builder::*;
 use convert::*;
@@ -566,6 +572,9 @@ pub struct LayoutResult {
     /// [`LayoutResult::column_rules`]).
     rules: Vec<Rect>,
     columns: Vec<(u32, Range<u32>)>,
+    /// The lines and signs of formulas' boxes, by box index (see [`LayoutResult::math_marks`]).
+    #[cfg(feature = "math")]
+    math: Vec<(u32, Marks)>,
     /// Which of its layouter's passes made it.
     pass: u64,
 }
@@ -595,6 +604,44 @@ impl LayoutResult {
     pub fn box_index(&self, node: NodeId) -> Option<usize> {
         let i = (*self.by_node.get(node.index())?)? as usize;
         (self.boxes[i].node == node).then_some(i)
+    }
+}
+
+#[cfg(feature = "math")]
+impl LayoutResult {
+    /// What box `b` draws of a formula besides its text and children, from its border box's top left: a fraction's
+    /// bar, a root's sign and the line over what's under it.
+    #[doc(hidden)]
+    pub fn math_marks(&self, b: usize) -> Option<&Marks> {
+        Some(&self.math[self.math_at(b)?].1)
+    }
+
+    fn math_marks_mut(&mut self, b: usize) -> Option<&mut Marks> {
+        let at = self.math_at(b)?;
+        Some(&mut self.math[at].1)
+    }
+
+    fn math_at(&self, b: usize) -> Option<usize> {
+        self.math.binary_search_by_key(&b, |(at, _)| *at as usize).ok()
+    }
+
+    /// The boxes with [`LayoutResult::math_marks`].
+    #[doc(hidden)]
+    pub fn marked(&self) -> impl Iterator<Item = usize> + '_ {
+        self.math.iter().map(|(at, _)| *at as usize)
+    }
+
+    /// Whether box `i` draws the same of a formula as box `j` in `new` does.
+    #[doc(hidden)]
+    pub fn same_marks(&self, i: usize, new: &LayoutResult, j: usize) -> bool {
+        if self.math.is_empty() && new.math.is_empty() {
+            return true;
+        }
+        match (self.math_marks(i), new.math_marks(j)) {
+            (Some(a), Some(b)) => a.same(b),
+            (None, None) => true,
+            _ => false,
+        }
     }
 }
 
