@@ -1,5 +1,5 @@
 //! The glyph and path atlas lets pages go when it's full: the least recently used, an animation's, and never a
-//! slot of a table it kept from before it was emptied.
+//! slot of a table it kept from before it was emptied. A page whose shapes would fill it keeps its text.
 
 use super::*;
 
@@ -93,4 +93,71 @@ fn below_its_limit_the_atlas_lets_only_an_animations_pages_go() {
     atlas.begin();
     assert_eq!(atlas.allocate(255, 255, false), None);
     assert!(!atlas.evict(std::iter::empty()), "glyphs stay: it grows instead");
+}
+
+#[test]
+fn text_after_shapes_that_would_fill_the_atlas_is_drawn() {
+    // A map's countries, each of its own outline and with a picture clipped to it, in a transform that shrinks them, as
+    // a map on a phone is, then text: 0.215.0 gave the countries' masks the whole atlas and left the text out.
+    let mut html = String::from(
+        r#"<html><body style="margin:0"><div style="transform:scale(0.2);transform-origin:0 0;width:900px;height:900px">
+           <svg width="900" height="900" viewBox="0 0 900 900"><defs>"#,
+    );
+    let outline = |k: usize| {
+        let ring: Vec<String> = (0..90)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 90.0;
+                let r = 400.0 + ((i * 7 + k * 13) % 11) as f32 * 4.0;
+                format!("{:.1} {:.1}", 450.0 + r * a.cos(), 450.0 + r * a.sin())
+            })
+            .collect();
+        format!("M{}Z", ring.join("L"))
+    };
+    for k in 0..6 {
+        html += &format!(r#"<clipPath id="c{k}"><path d="{}"/></clipPath>"#, outline(k + 100));
+    }
+    html += "</defs>";
+    for k in 0..24 {
+        html += &format!(
+            r##"<g clip-path="url(#c{})"><path d="{}" fill="#4{:x}6"/></g>"##,
+            k % 6,
+            outline(k),
+            k % 16
+        );
+    }
+    html += "</svg></div><p style='font-size:13px'>The quick brown fox jumps over the lazy dog, 0123456789.</p></body></html>";
+    let mut doc = Document::from_html("countries.html", &html);
+    doc.update(Viewport {
+        width: 400.0,
+        height: 700.0,
+        auto_height: false,
+    });
+    let glyphs = |core: &RenderCore| core.cpu_hot.iter().filter(|h| h.kind & KIND == BARE_GLYPH).count();
+    let letters = "Thequickbrownfoxjumpsoverthelazydog,0123456789.".len();
+    let list = doc.current().unwrap().display_list.scaled(1.1);
+    // With all the atlas it may have, and with a sixteenth and a 64th of it.
+    for (budget, squeezed) in [
+        (ATLAS_BUDGET, false),
+        (ATLAS_BUDGET / 16, true),
+        (ATLAS_BUDGET / 64, true),
+    ] {
+        let mut core = RenderCore::new(8192);
+        core.set_atlas_budget(budget);
+        for _ in 0..2 {
+            core.prepare(&list, doc.engine_mut());
+            assert!(!core.left_out(), "{budget}: {:?}", core.atlas_stats());
+            assert_eq!(core.squeeze > 0, squeezed, "{budget}: {}", core.squeeze);
+            assert!(glyphs(&core) >= letters, "{budget}: {} glyphs", glyphs(&core));
+        }
+        // Another page has the whole atlas again.
+        let mut plain = Document::from_html("plain.html", "<html><body><p>Plain words</p></body></html>");
+        plain.update(Viewport {
+            width: 400.0,
+            height: 700.0,
+            auto_height: false,
+        });
+        core.forget_glyphs();
+        core.prepare(&plain.current().unwrap().display_list.scaled(1.1), plain.engine_mut());
+        assert_eq!(core.squeeze, 0);
+    }
 }

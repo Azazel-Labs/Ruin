@@ -80,6 +80,10 @@ pub struct RenderCore {
     /// The first command whose paths the last full build covered from their edges at any scale (see
     /// [`Build::path_texels`]): its patches and splices draw them so too.
     pub(crate) edges_from: usize,
+    /// How far the last full build went to fit the atlas (see [`SQUEEZES`]): the next of the same page starts there.
+    pub(crate) squeeze: u8,
+    /// Whether the last full build left something out for want of room (see [`RenderCore::left_out`]).
+    pub(crate) left_out: bool,
     /// How many gradient stops the last full upload had: patches append, so they're bounded by it.
     pub(crate) prepared_stops: usize,
     /// Bytes written to buffers by the last prepare or patch.
@@ -222,6 +226,8 @@ impl RenderCore {
             xf_seen: Vec::new(),
             xf_cut: Vec::new(),
             edges_from: usize::MAX,
+            squeeze: 0,
+            left_out: false,
             prepared_stops: 0,
             uploaded: 0,
             path: RenderPath::None,
@@ -504,6 +510,10 @@ impl RenderCore {
         self.atlas.stable_paths = stable;
         // Every buffer is written whole: what was waiting is superseded.
         self.writes.clear();
+        // Another page starts with all the atlas again.
+        if self.squeeze > 0 && self.records.len() != list.cmds.len() {
+            self.squeeze_to(0);
+        }
         // Which commands were patched before is kept for a list of the same commands, or one spliced from them.
         if self.records.len() != list.cmds.len() && self.changing.len() != list.cmds.len() {
             self.changing.clear();
@@ -552,6 +562,7 @@ impl RenderCore {
             clips_through: std::mem::take(&mut self.clips_through),
             scratch: std::mem::take(&mut self.build_scratch),
             layer_budget: self.layer_budget,
+            squeeze: self.squeeze,
         };
         // A full build knows every mask it draws, so it may let the atlas's other pages go when there's no room
         // (see [`Build::evict`]).
@@ -561,7 +572,7 @@ impl RenderCore {
         self.atlas.images.may_evict = true;
         let mut built = Build::run(list, &mut self.atlas, engine, &self.changing, spare);
         // Still full at its limit: start it again with only this list's masks (what's left of it may be in pieces
-        // too small, or this list may draw what eviction let go of). What doesn't fit even then is left out.
+        // too small, or this list may draw what eviction let go of).
         if built.full && self.atlas.size() >= self.atlas.limit {
             self.atlas.clear();
             self.atlas.stable_paths = true;
@@ -574,6 +585,18 @@ impl RenderCore {
             self.atlas.stable_paths = true;
             self.atlas.may_evict = true;
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
+        }
+        // Full of only this list's masks: with fewer of them, or smaller ones, until its text fits too, which is drawn
+        // from nothing else. What doesn't fit even then is left out.
+        while built.full && self.squeeze < SQUEEZES {
+            self.squeeze_to(self.squeeze + 1);
+            self.atlas.stable_paths = true;
+            self.atlas.may_evict = true;
+            let spare = Spare {
+                squeeze: self.squeeze,
+                ..built.spare()
+            };
+            built = Build::run(list, &mut self.atlas, engine, &self.changing, spare);
         }
         // Images that found no room grow the image atlas; at its limit, it starts again with only this list's
         // images. What doesn't fit even then is left out.
@@ -593,6 +616,7 @@ impl RenderCore {
         }
         self.atlas.may_evict = false;
         self.atlas.images.may_evict = false;
+        self.left_out = built.full || built.images_full;
         let Build {
             mut hot,
             colors,
@@ -847,6 +871,19 @@ impl RenderCore {
 }
 
 impl RenderCore {
+    /// Empties the atlas for a build that goes `squeeze` steps to fit it (see [`SQUEEZES`]).
+    fn squeeze_to(&mut self, squeeze: u8) {
+        self.squeeze = squeeze;
+        self.atlas.clip_shrink = 1 << squeeze.saturating_sub(2);
+        self.atlas.clear();
+    }
+
+    /// Whether the last [`RenderCore::prepare`] left something out (text, or an image) because an atlas has no room for
+    /// it even at its budget: raise [`RenderCore::set_atlas_budget`] or [`RenderCore::set_image_atlas_budget`].
+    pub fn left_out(&self) -> bool {
+        self.left_out
+    }
+
     /// Forgets the glyphs and paths the atlas holds, for a display list whose fonts aren't the last one's: a new
     /// document's text engine numbers its fonts afresh, in the order its page loads them, so a font number may
     /// name another font now. Until
@@ -857,6 +894,7 @@ impl RenderCore {
     /// every page after it.
     pub fn forget_glyphs(&mut self) {
         let start = ATLAS_SIZE.min(self.atlas.limit);
+        (self.squeeze, self.atlas.clip_shrink) = (0, 1);
         if self.atlas.size() > start {
             self.atlas.resize(start);
         } else {
@@ -883,6 +921,10 @@ impl RenderCore {
     pub fn set_atlas_budget(&mut self, bytes: u64) {
         let limit = atlas_side(bytes, self.atlas.max);
         self.atlas.limit = limit;
+        if self.squeeze > 0 {
+            self.squeeze_to(0);
+            self.prepared = false;
+        }
         if self.atlas.size() > limit {
             self.atlas.resize(limit);
             self.prepared = false;

@@ -8,6 +8,11 @@ use super::*;
 /// million), which would crowd out everything else and be rasterized again each build.
 pub(crate) const PATH_TEXELS: f32 = 6.0e6;
 
+/// How far a build goes to fit an atlas that has no room for its masks at its limit, a step at a time: a quarter of
+/// [`PATH_TEXELS`], then none, then clips' masks at a half, a quarter and an eighth of their resolution too. What's
+/// left is text.
+pub(crate) const SQUEEZES: u8 = 5;
+
 /// Turns a display list into instances, clips, stops and passes.
 pub(crate) struct Build {
     /// The instances, in parts (see [`Instance`]); cold record 0 is all zeros.
@@ -76,6 +81,8 @@ pub(crate) struct Build {
     /// commands from `edges_from` on are covered from their edges, which need no room (see [`Build::edge_path`]).
     pub(crate) path_texels: f32,
     pub(crate) path_budget: f32,
+    /// How far the build goes to fit the atlas (see [`SQUEEZES`]).
+    pub(crate) squeeze: u8,
     pub(crate) edges_from: usize,
     pub(crate) faded: Vec<bool>,
     /// The blend mode of each open `PushLayer` built as a layer, innermost last.
@@ -252,6 +259,7 @@ pub(crate) struct Spare {
     pub(crate) clips_through: Vec<(u32, bool)>,
     pub(crate) scratch: Scratch,
     pub(crate) layer_budget: u64,
+    pub(crate) squeeze: u8,
 }
 
 /// A build's working lists: the cold records a patch wrote, the open passes, and the open masks.
@@ -363,6 +371,7 @@ impl Build {
         let page = [0, 0, list.size.0.ceil() as i32, list.size.1.ceil() as i32];
         let Spare {
             layer_budget,
+            squeeze,
             prev,
             mut hot,
             mut colors,
@@ -478,8 +487,14 @@ impl Build {
             layer_budget,
             layer_texels: 0,
             path_texels: 0.0,
-            path_budget: PATH_TEXELS,
-            edges_from: usize::MAX,
+            path_budget: match squeeze {
+                0 => PATH_TEXELS,
+                1 => PATH_TEXELS / 4.0,
+                _ => 0.0,
+            },
+            squeeze,
+            // With no room for masks, not even the first path's, which past a budget is the last to have one.
+            edges_from: if squeeze > 1 { 0 } else { usize::MAX },
             faded,
             blends: Vec::new(),
             filters: Vec::new(),
@@ -650,6 +665,7 @@ impl Build {
                 programs: self.programs,
             },
             layer_budget: self.layer_budget,
+            squeeze: self.squeeze,
         }
     }
 

@@ -689,6 +689,9 @@ pub(crate) struct Atlas {
     /// Clip masks too big for the atlas at its limit, by key: how many pixels a side each of their texels covers
     /// (see [`Atlas::clip`]).
     pub(crate) shrunk: FastMap<MaskKey, u32>,
+    /// The fewest pixels a side a texel of a new clip mask covers: more than one where a page's masks fill the atlas
+    /// at its limit (see [`SQUEEZES`]).
+    pub(crate) clip_shrink: u32,
     /// Whether new paths' masks are [`Class::Stable`]: while a full build draws a page, rather than a patch an
     /// animation's next frame (see [`RenderCore::build`]).
     pub(crate) stable_paths: bool,
@@ -728,6 +731,7 @@ impl Atlas {
             next_recent_path: 0,
             tiles: FastMap::default(),
             shrunk: FastMap::default(),
+            clip_shrink: 1,
             stable_paths: true,
             may_evict: false,
             clears: 0,
@@ -1028,7 +1032,7 @@ impl Atlas {
         let mut scratch = std::mem::take(&mut self.mask);
         let mask = clip_mask_with(clip, sub, &mut scratch);
         let side = self.limit.saturating_sub(1).max(1) as usize;
-        let k = mask.w.max(mask.h).div_ceil(side).max(1);
+        let k = mask.w.max(mask.h).div_ceil(side).max(self.clip_shrink as usize);
         let slot = if k > 1 {
             self.shrunk.insert(key, k as u32);
             self.upload(&shrunk(mask, k), true)
