@@ -2183,10 +2183,16 @@ failure. The CLI includes both and accepts `--renderer auto|gpu|software`. This 
 an already running window after device loss remains unfinished.
 
 **A GPU window starts on the CPU.** A driver takes seconds to compile the paint shaders the first time a machine
-runs them, so `Renderer::new_in_background` compiles them on a thread, and until `Renderer::ready` the CPU renderer
-draws the page and its pixels are copied into the window's surface, which takes no shader (`window/start.rs`). The
+runs them, so `Renderer::new_in_background` compiles them on a thread, and until `Renderer::ready_for` the page the CPU
+renderer draws it and its pixels are copied into the window's surface, which takes no shader (`window/start.rs`). The
 thread then asks for a frame, and the GPU renderer takes the whole list in and draws it. Surfaces that can't be
 copied into, and pages with an app's textures, wait for the shaders instead.
+
+The page shader takes longest to compile, so three stand in for it (`Shading::Boxes`, `Gradients` and `Pictures`: the
+same WGSL, each with some kinds of item), which compile first and in about half the time. It compiles after them, with
+those for curved clip paths, and draws from then on: with the three, a page that goes back and forth between boxes,
+gradients and images switches pipelines each time (the newspaper sample took a third more GPU time a frame). A page
+with a curved clip path waits for its shader on the CPU, and goes back to the CPU if one comes in meanwhile.
 
 Both renderers use the same input, focus, editing/IME, clipboard, reload, scroll and optional inspector paths,
 with single-thread or window/page/render ownership. Event-driven scheduling sleeps when settled. The CPU

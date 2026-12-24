@@ -1,6 +1,7 @@
 //! A GPU window's first frames: the CPU renderer draws them while the driver compiles the shaders, which takes
 //! seconds the first time a machine runs them, and their pixels are copied into the window's surface, which takes
-//! no shader. Then the GPU renderer takes the page over ([`Gpu`](crate::window::gpu::Gpu)).
+//! no shader. Then the GPU renderer takes the page over ([`Gpu`](crate::window::gpu::Gpu)), and gives it back for
+//! as long as the page needs a shader that's still compiling ([`Renderer::ready_for`]).
 
 use crate::document::{DisplayList, GlyphSource, ListChange};
 use crate::gpu::{Renderer, wgpu};
@@ -111,6 +112,25 @@ pub(crate) fn prepare(
             renderer.splice(device, queue, list, edit, glyphs);
             renderer.set_time(list.time);
         }
+    }
+}
+
+/// Before a frame of `list` is drawn: the GPU's `renderer` takes over once it's `ready` for it, and the CPU takes the
+/// page back, with what `again` makes, while it isn't. Where the CPU can't, the GPU waits for its shaders.
+pub(crate) fn hand_over(
+    start: &mut Option<Start>,
+    renderer: &mut Renderer,
+    gpu: (&wgpu::Device, &wgpu::Queue),
+    (list, glyphs): (&DisplayList, &mut dyn GlyphSource),
+    ready: bool,
+    again: impl FnOnce() -> Option<Start>,
+) {
+    match (ready, start.is_some()) {
+        (true, true) => take_over(start, renderer, gpu, list, glyphs),
+        (false, false) => {
+            *start = again().and_then(|mut start| start.prepare(ListChange::Full(list)).is_ok().then_some(start));
+        }
+        _ => {}
     }
 }
 
@@ -253,9 +273,10 @@ mod tests {
             let glyphs = self.doc.engine_mut();
             prepare(&mut self.start, &mut self.renderer, (device, queue), change, glyphs);
             let list = self.scaled.get().unwrap().0;
-            if self.start.is_some() && ready {
-                take_over(&mut self.start, &mut self.renderer, (device, queue), list, glyphs);
-            }
+            let config = config(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::COPY_DST);
+            let again = || Start::new(&config, true, None);
+            let gpu = (device, queue);
+            hand_over(&mut self.start, &mut self.renderer, gpu, (list, glyphs), ready, again);
             let image = match &mut self.start {
                 Some(start) => {
                     start.draw(queue, &self.surface, (list, glyphs), (SIZE, (0.0, 0.0)), 1.0);
@@ -315,6 +336,38 @@ mod tests {
             let checked = shown.doc.element_by_id("box").and_then(|b| shown.doc.checked(b));
             assert_eq!(checked, Some(true), "the click across a switch at {switch} landed");
         }
+    }
+
+    /// The CPU takes the page back for the frames that need a shader still compiling, and gives it up again, while
+    /// it moves and is clicked: every frame looks as one drawn by the GPU all along.
+    #[test]
+    fn the_cpu_takes_the_page_back_unseen() {
+        let (Some(mut shown), Some(mut gpu)) = (Shown::new(true), Shown::new(false)) else {
+            return;
+        };
+        let pointer = Pointer::mouse(40.0, 72.0);
+        let button = Button::Primary;
+        for frame in 0..18 {
+            for page in [&mut shown, &mut gpu] {
+                match frame {
+                    4 => page.input(Input::PointerMove(pointer)),
+                    6 => page.input(Input::PointerDown { pointer, button }),
+                    9 => page.input(Input::PointerUp { pointer, button }),
+                    _ => {}
+                }
+            }
+            let time = f64::from(frame) / 60.0;
+            let ready = !matches!(frame, 0..2 | 5..10 | 12);
+            let (a, b) = (shown.frame(time, ready), gpu.frame(time, true));
+            assert_eq!(shown.start.is_none(), ready);
+            let (most, pixels) = off(&a, &b);
+            assert!(
+                most <= 8 && pixels <= 40,
+                "frame {frame}: {pixels} pixels off, by {most} at most"
+            );
+        }
+        let checked = shown.doc.element_by_id("box").and_then(|b| shown.doc.checked(b));
+        assert_eq!(checked, Some(true));
     }
 
     fn config(format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::SurfaceConfiguration {

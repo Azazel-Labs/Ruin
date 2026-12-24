@@ -721,7 +721,8 @@ pub unsafe extern "C" fn ruin_core_runs(
                 shading: match shading {
                     Shading::Plain => RUIN_SHADING_PLAIN,
                     Shading::Shaped => RUIN_SHADING_SHAPED,
-                    Shading::Page => RUIN_SHADING_PAGE,
+                    // The page shader's stand-ins come only to a renderer that asks for them, which this API can't.
+                    Shading::Page | Shading::Boxes | Shading::Gradients | Shading::Pictures => RUIN_SHADING_PAGE,
                     Shading::Path => RUIN_SHADING_PATH,
                     Shading::Filter => RUIN_SHADING_FILTER,
                     Shading::Clipped => RUIN_SHADING_CLIPPED,

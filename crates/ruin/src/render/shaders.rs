@@ -98,6 +98,9 @@ pub const PAINT: ShaderSet = ShaderSet {
         Entry::fragment("fs_path").blending(),
         Entry::fragment("fs_plain").blending(),
         Entry::fragment("fs_filter").blending(),
+        Entry::fragment("fs_boxes").blending(),
+        Entry::fragment("fs_gradients").blending(),
+        Entry::fragment("fs_pictures").blending(),
     ],
 };
 

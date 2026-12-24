@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use std::ops::Range;
 
-use crate::paint::Blend;
+use crate::paint::cpu::MAX_EXACT_EDGES;
+use crate::paint::{Blend, Cmd, DisplayList, ExactShape};
 use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
 use crate::gpu::fx::{fx_layout, fx_pipeline};
@@ -17,8 +18,10 @@ use crate::gpu::fx::{fx_layout, fx_pipeline};
 /// They're not found again by device: wgpu tells devices apart only within one instance, so a device from another
 /// instance can look like this one, and drawing with pipelines from another device panics.
 pub(crate) struct Pipelines {
-    /// The pipelines, once they're compiled: `None` inside when compiling them panicked.
-    compiled: OnceLock<Option<Compiled>>,
+    /// The pipelines that draw most pages, once they're compiled: `None` inside when compiling them panicked.
+    first: OnceLock<Option<First>>,
+    /// The big ones, once they're compiled, likewise.
+    whole: OnceLock<Option<Whole>>,
     pub layout0: wgpu::BindGroupLayout,
     pub layout1: wgpu::BindGroupLayout,
     /// The layout of the effects' uniforms.
@@ -31,11 +34,8 @@ pub(crate) struct Pipelines {
     pub samples3d: std::sync::atomic::AtomicU32,
 }
 
-/// The pipelines, one for each [`Shading`] and one for the effects.
-pub(crate) struct Compiled {
-    /// What draws most of a page ([`Shading::Page`]): anything but paths, a filter's passes and what's in clip
-    /// paths covered from their edges.
-    pub page: wgpu::RenderPipeline,
+/// The pipelines that draw all of a page but what [`Whole`]'s must.
+pub(crate) struct First {
     /// What draws paths ([`Shading::Path`]): the same vertices, a fragment shader with only what a path needs.
     pub path: wgpu::RenderPipeline,
     /// What draws plain items ([`ruin::render::RenderCore::plain`]): the same vertices, a small fragment shader.
@@ -43,12 +43,23 @@ pub(crate) struct Compiled {
     /// What draws a filter's blurs and the composites that grow shrunk ones back
     /// ([`ruin::render::RenderCore::filter_shaded`]), so the page's pipeline goes without their loops.
     pub filter: wgpu::RenderPipeline,
-    /// What draws as `page` does in clip paths covered from their edges ([`Shading::Clipped`]), with the code that
-    /// covers paths, and what draws as `filter` does there ([`Shading::ClippedFilter`]).
-    pub clipped: wgpu::RenderPipeline,
-    pub clipped_filter: wgpu::RenderPipeline,
+    /// What draws as [`Whole::page`] does till that's compiled, when it's compiled after these
+    /// ([`Shading::Boxes`], [`Shading::Gradients`] and [`Shading::Pictures`]): three shaders that take about half
+    /// as long.
+    pub parts: Option<[wgpu::RenderPipeline; 3]>,
     /// What draws the effects' shapes.
     pub fx: wgpu::RenderPipeline,
+}
+
+/// The pipelines whose shaders take longest to compile.
+pub(crate) struct Whole {
+    /// What draws most of a page ([`Shading::Page`]): anything but paths, a filter's passes and what's in clip
+    /// paths covered from their edges.
+    pub page: wgpu::RenderPipeline,
+    /// What draws as `page` does in clip paths covered from their edges ([`Shading::Clipped`]), with the code that
+    /// covers paths, and what draws as [`First::filter`] does there ([`Shading::ClippedFilter`]).
+    pub clipped: wgpu::RenderPipeline,
+    pub clipped_filter: wgpu::RenderPipeline,
 }
 
 /// How many times this process compiled the paint shader.
@@ -61,46 +72,72 @@ impl Pipelines {
     /// The pipelines that draw into `format` targets, which blend as `blend` says, on `device`, compiled.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Pipelines {
         let pipelines = Pipelines::uncompiled(device, blend);
-        _ = pipelines.compiled.set(Some(pipelines.compile(device, format)));
+        pipelines.compile(device, format);
         pipelines
     }
 
-    /// The same, compiled on a thread of their own, which calls `done` after: until then
-    /// [`Pipelines::ready`] is false, and whatever draws with them waits.
+    /// The same, compiled on a thread of their own, which calls `done` once there's enough to draw most pages with
+    /// ([`Pipelines::ready_for`]) and again once there's all ([`Pipelines::ready`]). Whatever draws before waits for
+    /// what it needs.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn in_background(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         blend: Blend,
-        done: impl FnOnce() + Send + 'static,
+        done: impl Fn() + Send + 'static,
     ) -> std::sync::Arc<Pipelines> {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
         let pipelines = std::sync::Arc::new(Pipelines::uncompiled(device, blend));
         let (shared, on) = (pipelines.clone(), device.clone());
         let thread = std::thread::Builder::new().name("ruin shaders".into()).spawn(move || {
             // A panic is told to whoever draws, who would wait forever otherwise.
-            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| shared.compile(&on, format)));
-            _ = shared.compiled.set(made.ok());
+            let made = catch_unwind(AssertUnwindSafe(|| {
+                let paint = shared.paint(&on, format);
+                (shared.compile_first(&paint, true), paint)
+            }));
+            let (first, paint) = made.ok().unzip();
+            _ = shared.first.set(first);
+            done();
+            let whole = catch_unwind(AssertUnwindSafe(|| paint.map(|paint| compile_whole(&paint))));
+            _ = shared.whole.set(whole.ok().flatten());
             drop((shared, on));
             done();
         });
         if thread.is_err() {
-            _ = pipelines.compiled.set(Some(pipelines.compile(device, format)));
+            pipelines.compile(device, format);
         }
         pipelines
     }
 
-    /// Whether the pipelines are compiled, so drawing doesn't wait for them.
+    /// Whether every pipeline is compiled, so no drawing waits for one.
     pub fn ready(&self) -> bool {
-        self.compiled.get().is_some()
+        matches!(self.whole.get(), Some(Some(_)))
     }
 
-    /// The pipelines, after waiting for them to compile if they haven't.
-    pub fn compiled(&self) -> &Compiled {
-        #[cfg(not(target_arch = "wasm32"))]
-        let compiled = self.compiled.wait();
-        #[cfg(target_arch = "wasm32")]
-        let compiled = self.compiled.get().expect("compiled when made");
-        compiled.as_ref().expect("Ruin's shaders didn't compile")
+    /// Whether the pipelines that draw `list` are compiled: all but the biggest ones do, unless something's in a clip
+    /// path with a part covered from its edges.
+    pub fn ready_for(&self, list: &DisplayList) -> bool {
+        self.ready() || self.first.get().is_some() && !list.cmds.iter().any(in_edges)
+    }
+
+    /// Whether [`First::parts`] draw a page for now ([`crate::render::RenderCore::set_page_parts`]).
+    pub fn in_parts(&self) -> bool {
+        !self.ready()
+    }
+
+    /// The pipelines that draw most pages, after waiting for them to compile if they haven't.
+    fn first(&self) -> &First {
+        wait(&self.first)
+    }
+
+    /// The big ones, likewise.
+    fn whole(&self) -> &Whole {
+        wait(&self.whole)
+    }
+
+    /// What draws the effects' shapes.
+    pub fn fx(&self) -> &wgpu::RenderPipeline {
+        &self.first().fx
     }
 
     /// The layouts, with no pipelines yet.
@@ -151,7 +188,8 @@ impl Pipelines {
             entries: &[texture(0), texture(1)],
         });
         Pipelines {
-            compiled: OnceLock::new(),
+            first: OnceLock::new(),
+            whole: OnceLock::new(),
             layout0,
             layout1,
             fx_layout: fx_layout(device),
@@ -161,9 +199,48 @@ impl Pipelines {
         }
     }
 
-    /// Compiles the pipelines.
-    fn compile(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> Compiled {
+    /// Compiles the pipelines, all at once: with the page's among them, nothing draws with its parts.
+    fn compile(&self, device: &wgpu::Device, format: wgpu::TextureFormat) {
         profiling::scope!("ruin create pipelines");
+        let paint = self.paint(device, format);
+        #[cfg(not(target_arch = "wasm32"))]
+        let (whole, first) = std::thread::scope(|s| {
+            let whole = s.spawn(|| compile_whole(&paint));
+            let first = self.compile_first(&paint, false);
+            (join(whole), first)
+        });
+        #[cfg(target_arch = "wasm32")]
+        let (whole, first) = (compile_whole(&paint), self.compile_first(&paint, false));
+        _ = self.first.set(Some(first));
+        _ = self.whole.set(Some(whole));
+    }
+
+    /// Compiles the pipelines that draw most pages, the page's parts among them when `parts` is.
+    fn compile_first(&self, paint: &Paint, parts: bool) -> First {
+        profiling::scope!("ruin create first pipelines");
+        let effects = || fx_pipeline(&paint.device, paint.format, self.blend, &self.fx_layout);
+        let three = |of| paint.three(of);
+        let rest = ["fs_path", "fs_plain", "fs_filter"];
+        let split = ["fs_boxes", "fs_gradients", "fs_pictures"];
+        #[cfg(not(target_arch = "wasm32"))]
+        let ([path, plain, filter], parts, fx) = std::thread::scope(|s| {
+            let fx = s.spawn(effects);
+            let parts = parts.then(|| s.spawn(move || three(split)));
+            (three(rest), parts.map(join), join(fx))
+        });
+        #[cfg(target_arch = "wasm32")]
+        let ([path, plain, filter], parts, fx) = (three(rest), parts.then(|| three(split)), effects());
+        First {
+            path,
+            plain,
+            filter,
+            parts,
+            fx,
+        }
+    }
+
+    /// What makes the paint shader's pipelines, which draw into `format` targets on `device`.
+    fn paint(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> Paint {
         if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
             eprintln!(
                 "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
@@ -175,98 +252,129 @@ impl Pipelines {
             // Parsed by the first renderer in the process; translated and compiled for each device.
             source: crate::gpu::parsed::paint(self.blend).source(),
         });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ruin paint"),
             bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1)],
             immediate_size: 0,
         });
-        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
-        let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
-        let paint = |fragment: &str| {
-            let label = match fragment {
-                "fs_clipped" => "ruin paint: clip paths",
-                "fs_clipped_filter" => "ruin paint: filters in clip paths",
-                "fs_path" => "ruin paint: paths",
-                "fs_page" => "ruin paint: page",
-                "fs_plain" => "ruin paint: plain",
-                "fs_filter" => "ruin paint: filters",
-                _ => "ruin paint",
-            };
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: INSTANCE_STRIDE,
-                            step_mode: wgpu::VertexStepMode::Instance,
-                            attributes: &attrs,
-                        }),
-                        Some(wgpu::VertexBufferLayout {
-                            array_stride: size_of::<u32>() as u64,
-                            step_mode: wgpu::VertexStepMode::Instance,
-                            attributes: &color_attrs,
-                        }),
-                    ],
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some(fragment),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        // Each pipeline's shader translation and driver compile take a while and share nothing, so they're made
-        // at once, one thread each, where there are threads.
-        #[cfg(not(target_arch = "wasm32"))]
-        let ([clipped, clipped_filter, path, page, plain, filter], fx) = std::thread::scope(|s| {
-            let paint = &paint;
-            let effects = s.spawn(|| fx_pipeline(device, format, self.blend, &self.fx_layout));
-            let rest =
-                ["fs_clipped_filter", "fs_path", "fs_page", "fs_plain", "fs_filter"].map(|f| s.spawn(move || paint(f)));
-            let clipped = paint("fs_clipped");
-            let [clipped_filter, path, page, plain, filter] = rest.map(join);
-            ([clipped, clipped_filter, path, page, plain, filter], join(effects))
-        });
-        #[cfg(target_arch = "wasm32")]
-        let ([clipped, clipped_filter, path, page, plain, filter], fx) = (
-            [
-                "fs_clipped",
-                "fs_clipped_filter",
-                "fs_path",
-                "fs_page",
-                "fs_plain",
-                "fs_filter",
-            ]
-            .map(paint),
-            fx_pipeline(device, format, self.blend, &self.fx_layout),
-        );
-        Compiled {
-            page,
-            path,
-            plain,
-            filter,
-            clipped,
-            clipped_filter,
-            fx,
+        Paint {
+            device: device.clone(),
+            format,
+            module,
+            layout,
         }
     }
+}
+
+/// What makes the paint shader's pipelines.
+struct Paint {
+    device: wgpu::Device,
+    format: wgpu::TextureFormat,
+    module: wgpu::ShaderModule,
+    layout: wgpu::PipelineLayout,
+}
+
+impl Paint {
+    /// The pipeline whose fragment shader is the entry point `fragment`, compiled.
+    fn pipeline(&self, fragment: &str) -> wgpu::RenderPipeline {
+        let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
+        let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
+        let label = match fragment {
+            "fs_clipped" => "ruin paint: clip paths",
+            "fs_clipped_filter" => "ruin paint: filters in clip paths",
+            "fs_path" => "ruin paint: paths",
+            "fs_page" => "ruin paint: page",
+            "fs_plain" => "ruin paint: plain",
+            "fs_filter" => "ruin paint: filters",
+            "fs_boxes" => "ruin paint: page, boxes",
+            "fs_gradients" => "ruin paint: page, gradients",
+            "fs_pictures" => "ruin paint: page, pictures",
+            _ => "ruin paint",
+        };
+        self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(label),
+            layout: Some(&self.layout),
+            vertex: wgpu::VertexState {
+                module: &self.module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[
+                    Some(wgpu::VertexBufferLayout {
+                        array_stride: INSTANCE_STRIDE,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &attrs,
+                    }),
+                    Some(wgpu::VertexBufferLayout {
+                        array_stride: size_of::<u32>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &color_attrs,
+                    }),
+                ],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &self.module,
+                entry_point: Some(fragment),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: self.format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+
+    /// The pipelines of three fragment shaders. Each one's shader translation and driver compile take a while and
+    /// share nothing, so they're made at once, one thread each, where there are threads.
+    fn three(&self, [a, b, c]: [&'static str; 3]) -> [wgpu::RenderPipeline; 3] {
+        #[cfg(not(target_arch = "wasm32"))]
+        return std::thread::scope(|s| {
+            let rest = [b, c].map(|f| s.spawn(move || self.pipeline(f)));
+            let a = self.pipeline(a);
+            let [b, c] = rest.map(join);
+            [a, b, c]
+        });
+        #[cfg(target_arch = "wasm32")]
+        [a, b, c].map(|f| self.pipeline(f))
+    }
+}
+
+/// Compiles the big pipelines.
+fn compile_whole(paint: &Paint) -> Whole {
+    profiling::scope!("ruin create whole pipelines");
+    let [clipped, clipped_filter, page] = paint.three(["fs_clipped", "fs_clipped_filter", "fs_page"]);
+    Whole {
+        page,
+        clipped,
+        clipped_filter,
+    }
+}
+
+/// The pipelines in `made`, after waiting for them to compile if they haven't.
+fn wait<T>(made: &OnceLock<Option<T>>) -> &T {
+    #[cfg(not(target_arch = "wasm32"))]
+    let made = made.wait();
+    #[cfg(target_arch = "wasm32")]
+    let made = made.get().expect("compiled when made");
+    made.as_ref().expect("Ruin's shaders didn't compile")
+}
+
+/// Whether `cmd` clips to a path with a part covered from its edges ([`Shading::Clipped`]).
+fn in_edges(cmd: &Cmd) -> bool {
+    let Cmd::PushClipPath(clip) = cmd else { return false };
+    clip.parts.iter().any(|p| match &p.exact {
+        Some(ExactShape::Polygon(points)) => points.len() > MAX_EXACT_EDGES,
+        Some(_) => false,
+        None => true,
+    })
 }
 
 /// What thread `h` made, or its panic, carried on.
@@ -278,14 +386,19 @@ fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
 impl Pipelines {
     /// The pipeline that draws with `shading`.
     pub fn of(&self, shading: Shading) -> &wgpu::RenderPipeline {
-        let compiled = self.compiled();
+        let part = |k: usize| self.first().parts.as_ref().map(|parts| &parts[k]);
         match shading {
-            Shading::Plain | Shading::Shaped => &compiled.plain,
-            Shading::Page => &compiled.page,
-            Shading::Path => &compiled.path,
-            Shading::Filter => &compiled.filter,
-            Shading::Clipped => &compiled.clipped,
-            Shading::ClippedFilter => &compiled.clipped_filter,
+            Shading::Plain | Shading::Shaped => &self.first().plain,
+            // A pass starts with the page's bound, whatever it draws: before that's compiled, a part of it.
+            Shading::Page if !self.ready() => part(0).unwrap_or_else(|| &self.whole().page),
+            Shading::Page => &self.whole().page,
+            Shading::Path => &self.first().path,
+            Shading::Filter => &self.first().filter,
+            Shading::Clipped => &self.whole().clipped,
+            Shading::ClippedFilter => &self.whole().clipped_filter,
+            Shading::Boxes => part(0).unwrap_or_else(|| &self.whole().page),
+            Shading::Gradients => part(1).unwrap_or_else(|| &self.whole().page),
+            Shading::Pictures => part(2).unwrap_or_else(|| &self.whole().page),
         }
     }
 
@@ -333,7 +446,8 @@ impl Pipelines {
     ) {
         match (*bound, core.shading(k as usize)) {
             // The clipped ones draw what theirs do outside clip paths.
-            (Shading::Clipped, Shading::Page) | (Shading::ClippedFilter, Shading::Filter) => {}
+            (Shading::Clipped, Shading::Page | Shading::Boxes | Shading::Gradients | Shading::Pictures)
+            | (Shading::ClippedFilter, Shading::Filter) => {}
             (_, own) => self.bind(rp, bound, own),
         }
     }

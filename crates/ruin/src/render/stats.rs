@@ -212,6 +212,13 @@ pub enum Shading {
     Clipped,
     /// `ruin_clipped_filter_fragment`: a filter's passes, in clip paths covered from their edges too.
     ClippedFilter,
+    /// `ruin_boxes_fragment`: what `ruin_page_fragment` draws but gradients and pictures. This and the next two
+    /// come in place of [`Shading::Page`] only when asked for ([`RenderCore::set_page_parts`]).
+    Boxes,
+    /// `ruin_gradients_fragment`: gradients.
+    Gradients,
+    /// `ruin_pictures_fragment`: images, layers and what a mask masks.
+    Pictures,
 }
 
 /// Appends `run` to `out`, joined to the last run when that draws the same way and ends where it starts.
@@ -765,7 +772,7 @@ impl RenderCore {
     /// from its edges (`PATH_CLIP`) (never the plain one, which a run must earn: [`RenderCore::runs`]).
     pub fn shading(&self, k: usize) -> Shading {
         let Some(hot) = self.cpu_hot.get(k) else {
-            return Shading::Page;
+            return self.page_shading(k);
         };
         if hot.kind & KIND == PATH {
             return Shading::Path;
@@ -785,7 +792,29 @@ impl RenderCore {
         }
         match filter {
             true => Shading::Filter,
-            false => Shading::Page,
+            false => self.page_shading(k),
+        }
+    }
+
+    /// The shading that draws instance `k` where the page shader can: that, or the one of its parts that has the
+    /// instance's kind ([`RenderCore::set_page_parts`]).
+    fn page_shading(&self, k: usize) -> Shading {
+        match self.cpu_hot.get(k) {
+            Some(hot) if self.page_parts => match hot.kind & KIND {
+                LINEAR | RADIAL | CONIC => Shading::Gradients,
+                IMAGE | LAYER | MASKED => Shading::Pictures,
+                _ => Shading::Boxes,
+            },
+            _ => Shading::Page,
+        }
+    }
+
+    /// Appends `run`, which the page shader can draw, to `out`: whole, or cut where its parts change.
+    fn push_page_run(&self, out: &mut Vec<(Range<u32>, Shading)>, run: Range<u32>) {
+        if self.page_parts {
+            run.for_each(|k| push_run(out, k..k + 1, self.page_shading(k as usize)));
+        } else {
+            push_run(out, run, Shading::Page);
         }
     }
 
@@ -800,11 +829,16 @@ impl RenderCore {
 
     /// [`RenderCore::runs`], appended to `out`.
     pub(crate) fn runs_onto(&self, range: Range<u32>, out: &mut Vec<(Range<u32>, Shading)>) {
+        // Plain runs are found in all that the page shader can draw, whichever of its parts would.
+        let shading_of = |k: u32| match self.shading(k as usize) {
+            Shading::Boxes | Shading::Gradients | Shading::Pictures => Shading::Page,
+            other => other,
+        };
         let mut k = range.start;
         while k < range.end {
-            let shading = self.shading(k as usize);
+            let shading = shading_of(k);
             let mut end = k + 1;
-            while end < range.end && self.shading(end as usize) == shading {
+            while end < range.end && shading_of(end) == shading {
                 end += 1;
             }
             match shading {
@@ -834,7 +868,7 @@ impl RenderCore {
             }
             if worth >= self.plain_run {
                 if start < k {
-                    push_run(out, start..k, Shading::Page);
+                    self.push_page_run(out, start..k);
                 }
                 for i in k..end {
                     let shading = match self.shaped(i as usize) {
@@ -848,7 +882,7 @@ impl RenderCore {
             k = end;
         }
         if start < range.end {
-            push_run(out, start..range.end, Shading::Page);
+            self.push_page_run(out, start..range.end);
         }
     }
 

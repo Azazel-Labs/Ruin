@@ -152,6 +152,8 @@ pub struct Renderer {
     core: RenderCore,
     /// The compiled pipelines and their layouts, shared with the renderer's siblings.
     shared: Arc<Pipelines>,
+    /// Whether the page's parts draw it whatever has compiled ([`Renderer::draw_in_parts`]).
+    in_parts: bool,
     /// The target format, which layers and canvas textures share.
     format: wgpu::TextureFormat,
     /// The core's buffers, by [`Buffer`].
@@ -247,14 +249,17 @@ impl Renderer {
     }
 
     /// [`Renderer::new`], compiling the shaders on a thread of its own: it returns at once, takes display lists
-    /// ([`Renderer::prepare`]), and waits for the compile when it first draws. So look at [`Renderer::ready`]
-    /// before that, and show something else until then, as a window of [`ruin::window`] shows the CPU renderer's
-    /// pixels. `done` is called on that thread once it's ready: ask for a frame there.
+    /// ([`Renderer::prepare`]), and waits for the compile when it draws. So look at [`Renderer::ready_for`]
+    /// before each draw, and show something else until then, as a window of [`ruin::window`] shows the CPU
+    /// renderer's pixels.
+    ///
+    /// What most pages need compiles first, with smaller shaders in place of the biggest, which come after. `done` is
+    /// called on that thread after each, so twice: ask for a frame there.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_in_background(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
-        done: impl FnOnce() + Send + 'static,
+        done: impl Fn() + Send + 'static,
     ) -> Renderer {
         assert!(
             !format.is_srgb(),
@@ -271,6 +276,19 @@ impl Renderer {
     /// [`Renderer::new_in_background`], on it and its siblings.
     pub fn ready(&self) -> bool {
         self.shared.ready()
+    }
+
+    /// Whether the shaders `list` needs are compiled, so drawing it doesn't wait: sooner than
+    /// [`Renderer::ready`], unless it clips to a curved `clip-path`.
+    pub fn ready_for(&self, list: &DisplayList) -> bool {
+        self.shared.ready_for(list)
+    }
+
+    /// Draws pages with the shaders that stand in for the biggest one while it compiles, from here on: for tests that
+    /// they draw the same. Takes a renderer made by [`Renderer::new_in_background`], or a sibling of one.
+    #[doc(hidden)]
+    pub fn draw_in_parts(&mut self) {
+        self.in_parts = true;
     }
 
     /// Another renderer on this one's device and target format, with nothing drawn yet, that reuses its compiled
@@ -370,6 +388,7 @@ impl Renderer {
             empty,
             empty_view,
             shared,
+            in_parts: false,
             pool: Vec::new(),
             pool_ids: 0,
             pass_textures: Vec::new(),
@@ -875,6 +894,7 @@ impl Renderer {
     /// Records a frame into `encoder`, in a debug group of its own (see [`marks`]).
     fn draw(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, host: Option<&mut HostFn<'_>>) {
         profiling::scope!("ruin encode frame");
+        self.core.set_page_parts(self.in_parts || self.shared.in_parts());
         self.frames += 1;
         let mut names = std::mem::take(&mut self.names);
         let size = target.texture().size();
@@ -1041,7 +1061,7 @@ impl Renderer {
                         multiview_mask: None,
                     })
                     .forget_lifetime();
-                rp.set_pipeline(&self.shared.compiled().page);
+                rp.set_pipeline(self.shared.of(Shading::Page));
                 // A target draws into the top-left corner of a texture that may be bigger.
                 if let Some((w, h)) = size {
                     rp.set_viewport(0.0, 0.0, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
@@ -1250,7 +1270,7 @@ impl Renderer {
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
                                 rp.push_debug_group(marks::name(item_name, format_args!("effect {e}")));
-                                rp.set_pipeline(&self.shared.compiled().fx);
+                                rp.set_pipeline(self.shared.fx());
                                 rp.set_bind_group(0, fx_bind, &[place.globals as u32]);
                                 rp.set_vertex_buffer(0, effects.slice(..));
                                 rp.set_scissor_rect(x, y, w, h);
