@@ -885,9 +885,7 @@ impl boxes::Measure for Measurer<'_> {
         let Some(share) = leaf.place.and_then(|p| p.align).filter(|a| *a != 0.0) else {
             return 0.0;
         };
-        let mut lines = Vec::new();
-        leaf.lines(engine, room.width, &mut lines);
-        share * (room.height - lines.last().map_or(0.0, |l| l.1))
+        share * (room.height - leaf.text_bottom(engine, room.width))
     }
 
     fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>) {

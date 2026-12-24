@@ -409,17 +409,40 @@ impl Leaf {
     /// left of the text, in the text's order (a right-to-left line has them in the other).
     pub(crate) fn places(&mut self, engine: &mut TextEngine, width: f32, out: &mut Vec<crate::flow::Point<f32>>) {
         let (p, align) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));
-        let mut found = Vec::new();
+        // In the text's order, which is the lines' unless right-to-left text reorders them: only then are they sorted,
+        // so that laying out again allocates nothing.
+        let start = out.len();
+        let mut last = None;
+        let mut sorted = true;
         for line in &p.lines {
             let shift = line.shift(width + 1e-3, align);
             for g in &p.glyphs[line.glyphs.clone()] {
                 if g.glyph == crate::text::INLINE_BOX {
-                    found.push((g.cluster, crate::flow::Point { x: g.x + shift, y: g.y }));
+                    sorted &= last.replace(g.cluster) <= Some(g.cluster);
+                    out.push(crate::flow::Point { x: g.x + shift, y: g.y });
                 }
             }
         }
-        found.sort_unstable_by_key(|f| f.0);
-        out.extend(found.iter().map(|f| f.1));
+        if !sorted {
+            out.truncate(start);
+            let mut found = Vec::new();
+            for line in &p.lines {
+                let shift = line.shift(width + 1e-3, align);
+                for g in &p.glyphs[line.glyphs.clone()] {
+                    if g.glyph == crate::text::INLINE_BOX {
+                        found.push((g.cluster, crate::flow::Point { x: g.x + shift, y: g.y }));
+                    }
+                }
+            }
+            found.sort_unstable_by_key(|f| f.0);
+            out.extend(found.iter().map(|f| f.1));
+        }
+    }
+
+    /// The bottom of its last line laid out `width` wide, from its top; 0 with no lines.
+    pub(crate) fn text_bottom(&mut self, engine: &mut TextEngine, width: f32) -> f32 {
+        let (p, _) = self.paragraph(engine, Rect::new(0.0, 0.0, width, 0.0));
+        p.lines.last().map_or(0.0, |l| l.top + l.height)
     }
 
     /// The first and last baselines of its text laid out `width` wide, from its top; `None` with no lines.
