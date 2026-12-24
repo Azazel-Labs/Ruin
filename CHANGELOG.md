@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.214.0
+
+**Ruin compiles in parts.** `ruin-css` (markup and CSS), `ruin-layout` (layout, text and effects) and `ruin-paint`
+(display lists, the CPU renderer and images) are crates of their own, which `ruin` brings in and re-exports at the
+same paths. Depend on `ruin` alone, as before.
+
+**Pages show in Bevy games.** `bevy_ruin` (examples/bevy) gives a `RuinPage` component that draws HTML and CSS over a
+camera on Bevy's own GPU device, in the same pass as the scene, and its glass keeps an HDR scene bright.
+
+**A map's zoom and its hover card patch.** A map easing toward a zone is cut for where its zoom is going, guessed
+from its last steps, so one cut lasts the whole flight: the sample map's zoom builds whole only the two frames that
+learn it's zoomed, down from 5. A hover card with a backdrop filter that fades in and out keeps its layer drawn and
+patches its opacity, rather than having the renderer build the whole list each time it shows or hides.
+
+- A loot sample: names over dropped items that never cover each other and hold still as the camera moves.
+- The Unity package works in Unity 6: page events reach the game, it reads the Input System, and tests can play a
+  page with virtual input.
+- SVG art an animation or transition scales up stays sharp as it grows, rather than stretching the masks made when
+  it started.
+- A tap soon after a swipe that ran to a list's end, or the page's, is a tap again.
+- `ruin::render::shaders` lists every shader the wgpu renderer draws with, its entry points and variants, and
+  `ruin_linear_blend()` says when a target blends in linear light (off unless an engine turns it on).
+- A frame built whole because paint spliced in a layer names the element that opened it, in the cost view and in
+  recordings, and its hint says to fade such an element by an opacity transition.
+- The CPU renderer skips a backdrop filter faded to nothing.
+
 ## 0.213.0
 
 **Three text samples.** Text showcase, Newspaper and Combat text show what Ruin's text can do: columns, fitted and
