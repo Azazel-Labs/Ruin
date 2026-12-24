@@ -861,7 +861,7 @@ out (`default-features = false`, with the other defaults named, or `--no-default
 you ship neither; a page with a formula says so in a diagnostic.
 
 Another default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
-arboard. Without it, and on Android and iOS, the window keeps a clipboard of its own. Either way
+arboard, or with JNI on Android. Without it, and on iOS, the window keeps a clipboard of its own. Either way
 `window::Options::clipboard` takes yours: any `Clipboard`, wrapped in a `window::SharedClipboard`.
 
 ```rust
@@ -1129,8 +1129,12 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
 - Android takes the window's surface back when the app is hidden and gives another when it's shown again. The page
   stops drawing in between and carries on where it was.
 - The page fills the window, under the system's bars. `env(safe-area-inset-*)` is how far they and the keyboard
-  reach in; the native style keeps clear of them by itself. An app that targets Android 15 (SDK 35) or later always
-  draws edge to edge and isn't told, so target 34, or set them with `Document::set_env_variables`.
+  reach in; the native style keeps clear of them by itself. An app that targets Android 16 (SDK 36), as Google Play
+  asks, sets `android:enableOnBackInvokedCallback="false"`, as the sample does, or it never hears the back gesture.
+- `env(preferred-text-scale)` is the text size set on the phone over its usual size, which the native style's text
+  follows, and in a page with that style the icons on the phone's bars are dark on a light page and light on a dark
+  one. All of this keeps up while the app is open.
+- With the `system-clipboard` feature, copying and pasting go through the phone's clipboard, on Android 10 and later.
 - With `system_fonts`, `sans-serif` and `system-ui` are the phone's Roboto, and other scripts come from its fonts.
 - `android:windowLayoutInDisplayCutoutMode` set to `shortEdges`, as in the sample's theme, lets the page's background
   reach beside a camera cutout, which the safe area then covers.
@@ -1143,10 +1147,8 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
   one that's missing, and the window can't follow it to another. `android:launchMode="singleTask"` keeps a link or
   another app from opening a second one.
 
-Not there yet: the system's clipboard (the app keeps its own, or yours in `Options::clipboard`), the user's text size,
-typing with a keyboard that composes words, as the window hears only plain key presses (`Options::on_screen_keyboard`
-is Ruin's own keyboard), and turning the status bar's icons light or dark when the phone's mode changes while the app is
-open (they're right the next time it starts). Emoji are blank: the phone's are color glyphs, which Ruin doesn't draw. Screen readers (`access`) need `android-game-activity`.
+Not there yet: typing with a keyboard that composes words, as the window hears only plain key presses
+(`Options::on_screen_keyboard` is Ruin's own keyboard). Emoji are blank: the phone's are color glyphs, which Ruin doesn't draw. Screen readers (`access`) need `android-game-activity`.
 
 ### Keyboards a field asks for
 

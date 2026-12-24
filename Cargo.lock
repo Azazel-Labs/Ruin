@@ -2423,6 +2423,7 @@ dependencies = [
  "arboard",
  "bytemuck",
  "image-webp",
+ "jni",
  "katex-rs",
  "png",
  "profiling",

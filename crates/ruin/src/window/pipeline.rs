@@ -24,6 +24,9 @@ pub(crate) enum HostEvent {
     Closed,
     Failed(String),
     Repaint,
+    /// The system has news of the window that [`Heard`](crate::window::system::Heard) has yet to pass on.
+    #[cfg(target_os = "android")]
+    News,
     /// Which opening of a window of its own the inspector wants, if any: see
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
     #[cfg(feature = "inspector")]
@@ -117,6 +120,7 @@ pub(crate) struct Piped {
 impl Piped {
     pub(crate) fn new(proxy: EventLoopProxy<HostEvent>, repaint: Option<RepaintHandle>, page: Option<Page>) -> Piped {
         Piped {
+            heard: crate::window::system::Heard::from(&proxy),
             proxy,
             repaint,
             motion: page.as_ref().is_some_and(|p| p.app.on),
@@ -125,7 +129,6 @@ impl Piped {
             inbox: None,
             render: None,
             suspended: false,
-            heard: Default::default(),
             threads: Vec::new(),
             error: None,
             #[cfg(feature = "inspector")]
@@ -326,6 +329,9 @@ impl ApplicationHandler<HostEvent> for Piped {
                 }
                 self.settle_repaint(event_loop);
             }
+            // It's read when the events are done, in `about_to_wait`.
+            #[cfg(target_os = "android")]
+            HostEvent::News => {}
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(wish) => {
                 let told = crate::window::inspector::window::settle(

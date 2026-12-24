@@ -6,12 +6,8 @@ use ruin::Document;
 use ruin::window::winit::platform::android::activity::AndroidApp;
 use ruin::window::{AppInput, Options, run_app};
 
-unsafe extern "C" {
-    /// Ends the process at once.
-    fn _exit(status: i32) -> !;
-}
-
-/// What the system's NativeActivity runs, on a thread of its own, when the app opens.
+/// What the system's NativeActivity runs, on a thread of its own, when the app opens. It's found by this name, which
+/// is all that `unsafe(no_mangle)` keeps: every Rust app on Android has the line, and nothing else here is unsafe.
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
     let mut doc = Document::from_html("native.html", include_str!("../../native.html"));
@@ -46,6 +42,5 @@ fn android_main(app: AndroidApp) {
     }
     // Android keeps a closed app's process to open it again in, but winit runs one event loop in a process, so this
     // one ends. `std::process::exit` would first tear down what Android's own drawing threads still use.
-    // SAFETY: it's the C library's, takes any status and doesn't return.
-    unsafe { _exit(i32::from(ran.is_err())) }
+    signal_hook::low_level::exit(i32::from(ran.is_err()))
 }

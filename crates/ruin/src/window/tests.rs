@@ -823,23 +823,26 @@ fn the_systems_bars_cover_what_its_content_rectangle_leaves_out() {
 #[test]
 fn the_page_hears_only_what_changed_about_the_system() {
     use crate::window::system::{Heard, Now};
-    let kinds = |inputs: [Option<Input>; 3]| inputs.map(|i| i.is_some());
+    let kinds = |inputs: [Option<Input>; 4]| inputs.map(|i| i.is_some());
     let mut heard = Heard::default();
     let mut now = Now {
         size: (1080, 2400),
         scale: 2.625,
         covered: EdgeInsets::default(),
         scheme: Some(ColorScheme::Light),
+        text_scale: 1.0,
     };
     let density = ScreenDensity::UNKNOWN;
-    assert_eq!(kinds(heard.changes(now, density)), [true, true, true]);
-    assert_eq!(kinds(heard.changes(now, density)), [false, false, false]);
+    assert_eq!(kinds(heard.changes(now, density)), [true, true, true, true]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, false, false]);
     now.scheme = Some(ColorScheme::Dark);
-    assert_eq!(kinds(heard.changes(now, density)), [false, false, true]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, true, false]);
     now.covered.top = 63.0;
-    assert_eq!(kinds(heard.changes(now, density)), [false, true, false]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, true, false, false]);
     now.size = (2400, 1080);
-    assert_eq!(kinds(heard.changes(now, density)), [true, true, false]);
+    assert_eq!(kinds(heard.changes(now, density)), [true, true, false, false]);
+    now.text_scale = 1.3;
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, false, true]);
 }
 
 #[test]
@@ -957,6 +960,30 @@ fn a_keyboard_doesnt_cover_the_field() {
     let search = page.doc.element_by_id("search");
     page.doc.focus(User::FIRST, search, crate::document::FocusFrom::Pointer);
     assert_eq!(settle(&mut page), 150.0);
+}
+
+#[test]
+fn the_page_hears_the_users_text_size() {
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html(
+            "page.html",
+            "<p id=p style='width: calc(100px * env(preferred-text-scale))'>Hi</p>",
+        ),
+    );
+    let mut width = |scale| {
+        page.input(Input::TextScale(scale));
+        page.update(&mut None);
+        let p = page.doc.element_by_id("p").unwrap();
+        page.doc.element_rect(p).unwrap().w
+    };
+    assert_eq!(width(1.0), 100.0);
+    assert_eq!(width(1.5), 150.0);
+    // The safe area comes separately, and leaves it alone.
+    page.input(Input::SafeArea(EdgeInsets::default()));
+    page.update(&mut None);
+    assert_eq!(page.doc.env_variables().text_scale, 1.5);
 }
 
 #[test]

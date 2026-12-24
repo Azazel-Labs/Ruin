@@ -1036,7 +1036,8 @@ globally. CSS chooses the response, for example `@media (prefers-reduced-motion:
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
 `window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them,
 except that the window tells a page with the native style (below) the system's light or dark setting. On
-Android the window also sets the safe area insets below, from the activity's content rectangle.
+Android the window also sets the safe area insets and text scale below, which it asks the activity for through JNI
+(`window/android.rs`), as Android tells changes to them only to a Java listener.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default) and the screen's size, which `device-*` queries read (the viewport's when it's `None`).

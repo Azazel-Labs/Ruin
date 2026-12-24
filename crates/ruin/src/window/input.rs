@@ -76,6 +76,8 @@ pub(crate) enum Input {
     Scheme(ColorScheme),
     /// How far in from each edge of the window the system's bars and cutouts reach, in device pixels.
     SafeArea(EdgeInsets),
+    /// The text size the user asks the system for, over its usual size.
+    TextScale(f32),
     /// The window's close button, or the system, asked it to close.
     CloseRequested,
     /// How far the mouse itself moved, in the system's units, whatever the cursor did.

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="labs.azazel.ruin.sample"
     android:versionCode="1" android:versionName="1.0">
-  <!-- Up to 34, Android says how much of the window its bars cover through the activity's content rectangle, which
-       is what a NativeActivity can read without Java. -->
-  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
-  <application android:label="Ruin" android:theme="@style/App" android:hasCode="false">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+  <!-- enableOnBackInvokedCallback: an app for Android 16 hears of the back gesture through Java alone, unless it
+       says no here. Then it's a key, as before. -->
+  <application android:label="Ruin" android:theme="@style/App" android:hasCode="false"
+      android:enableOnBackInvokedCallback="false">
     <!-- configChanges names every change, so Android tells the app of it. It would close and open the activity for
          one that isn't here, which the window can't follow. singleTask keeps to one activity however the app is
          opened, for the same reason. -->

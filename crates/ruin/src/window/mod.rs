@@ -49,9 +49,9 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, Gesture, Input as PageInput, InputMode,
-    KeyEvent, KeyOutcome, KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers,
-    NodeId, Platform, Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
+    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, EnvVariables, Gesture, Input as PageInput,
+    InputMode, KeyEvent, KeyOutcome, KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution,
+    Modifiers, NodeId, Platform, Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -363,7 +363,7 @@ fn run_page(page: Page) -> Result<(), String> {
             app: None,
             gfx: None,
             suspended: false,
-            heard: Default::default(),
+            heard: system::Heard::from(&event_loop.create_proxy()),
             list: ScaledList::new(),
             next_poll: Instant::now(),
             error: None,
@@ -464,6 +464,9 @@ struct Page {
     scheme: Option<ColorScheme>,
     /// How far in the system's bars and cutouts reach, in device pixels, not yet told to the page.
     safe_area: Option<EdgeInsets>,
+    /// The scheme the icons on the system's bars were last colored for.
+    #[cfg(target_os = "android")]
+    bars: Option<ColorScheme>,
     /// The page was read again since the last frame: its text engine numbers its fonts afresh.
     reloaded: bool,
     /// Makes the app that builds the page from Rust, until it's made on the page's thread.
@@ -542,6 +545,8 @@ impl Page {
             exit: false,
             scheme: None,
             safe_area: None,
+            #[cfg(target_os = "android")]
+            bars: None,
             reloaded: false,
             make: None,
             #[cfg(feature = "access")]
@@ -829,6 +834,13 @@ impl Page {
             Input::Density(density) => self.set_density(density),
             Input::Scheme(scheme) => self.scheme = Some(scheme),
             Input::SafeArea(covered) => self.safe_area = Some(covered),
+            Input::TextScale(text_scale) => {
+                let variables = self.doc.env_variables();
+                self.doc.set_env_variables(EnvVariables {
+                    text_scale,
+                    ..variables
+                });
+            }
             Input::Modifiers(m) => self.modifiers = m,
             Input::Key {
                 key,
@@ -1166,6 +1178,8 @@ impl Page {
             if was != now {
                 // A phone types passwords on the keyboard the input method shows, too.
                 window.set_ime_allowed(now.is_some_and(|p| PHONE || p != ImePurpose::Password));
+                #[cfg(target_os = "android")]
+                android::typing(now.is_some());
                 if let Some(p) = now {
                     window.set_ime_purpose(p);
                 }
@@ -1325,6 +1339,9 @@ impl ApplicationHandler<HostEvent> for App {
                 }
                 self.settle(event_loop);
             }
+            // It's read when the events are done, in `about_to_wait`.
+            #[cfg(target_os = "android")]
+            HostEvent::News => {}
             // One thread asks itself in settle.
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(_) => {}
@@ -1454,6 +1471,8 @@ fn ime_purpose(hints: crate::document::TextInputHints) -> ImePurpose {
 
 #[cfg(feature = "access")]
 mod access;
+#[cfg(target_os = "android")]
+mod android;
 mod app;
 mod canvas;
 mod clipboard;

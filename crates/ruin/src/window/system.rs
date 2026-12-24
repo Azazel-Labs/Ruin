@@ -1,10 +1,10 @@
 //! What the system tells an app that winit doesn't pass on: how Android starts one, how much of the window its bars
-//! and cutouts cover, and whether it's in dark mode.
+//! and cutouts cover, whether it's in dark mode and how large the user wants text.
 
 use std::sync::Arc;
 
 use crate::document::{ColorScheme, EdgeInsets, EnvVariables, MediaPreferences, User};
-use winit::event_loop::EventLoop;
+use winit::event_loop::{EventLoop, EventLoopProxy};
 use winit::window::Window;
 
 use crate::window::input::Input;
@@ -24,6 +24,7 @@ pub(crate) fn event_loop(options: &Options) -> Result<EventLoop<HostEvent>, Stri
             .android_app
             .clone()
             .ok_or("Options::android_app isn't set: give it the AndroidApp that android_main was given")?;
+        crate::window::android::start(app.clone());
         builder.with_android_app(app);
     }
     #[cfg(not(target_os = "android"))]
@@ -39,11 +40,13 @@ pub(crate) struct Now {
     /// How far in from each edge the system's bars and cutouts reach, in device pixels.
     pub(crate) covered: EdgeInsets,
     pub(crate) scheme: Option<ColorScheme>,
+    /// The user's text size over the usual one.
+    pub(crate) text_scale: f32,
 }
 
 /// What the window is now, or `None` where winit tells of every change, or while there's no surface to size.
 #[cfg(target_os = "android")]
-fn now(window: &Window) -> Option<Now> {
+fn now(window: &Window, reading: Option<crate::window::android::Reading>) -> Option<Now> {
     use winit::platform::android::WindowExtAndroid;
     use winit::platform::android::activity::ndk::configuration::UiModeNight;
     let size = window.inner_size();
@@ -51,22 +54,22 @@ fn now(window: &Window) -> Option<Now> {
         return None;
     }
     let size = (size.width, size.height);
-    let rect = window.content_rect();
+    // An app for Android 15 or later is always drawn edge to edge, and its content rectangle is all of the window.
+    let covered = reading.and_then(|r| r.covered).unwrap_or_else(|| {
+        let rect = window.content_rect();
+        covered(size, (rect.left, rect.top, rect.right, rect.bottom))
+    });
     Some(Now {
         size,
         scale: window.scale_factor() as f32,
-        covered: covered(size, (rect.left, rect.top, rect.right, rect.bottom)),
+        covered,
         scheme: match window.config().ui_mode_night() {
             UiModeNight::Yes => Some(ColorScheme::Dark),
             UiModeNight::No => Some(ColorScheme::Light),
             _ => None,
         },
+        text_scale: reading.map_or(1.0, |r| r.text_scale),
     })
-}
-
-#[cfg(not(target_os = "android"))]
-fn now(_: &Window) -> Option<Now> {
-    None
 }
 
 /// How far in from the edges of a window of `size` its `content` (left, top, right, bottom) starts. A content
@@ -88,21 +91,45 @@ pub(crate) fn covered(size: (u32, u32), content: (i32, i32, i32, i32)) -> EdgeIn
 
 /// What the page was last told of the window, to tell it only what changed.
 #[derive(Debug, Default)]
-pub(crate) struct Heard(Option<Now>);
+pub(crate) struct Heard {
+    told: Option<Now>,
+    #[cfg(target_os = "android")]
+    watch: Option<crate::window::android::Watch>,
+}
 
 impl Heard {
+    /// Nothing told yet, and from now on `proxy`'s event loop wakes when there may be news that no event brings.
+    pub(crate) fn from(proxy: &EventLoopProxy<HostEvent>) -> Heard {
+        #[cfg(target_os = "android")]
+        {
+            let proxy = proxy.clone();
+            Heard {
+                told: None,
+                watch: crate::window::android::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = proxy;
+            Heard::default()
+        }
+    }
+
     /// What changed about `window` since the last call that the system's events don't say.
     pub(crate) fn news(&mut self, window: &Arc<Window>) -> impl Iterator<Item = Input> + use<> {
-        now(window)
-            .map(|now| self.changes(now, density::of_window(window)))
+        #[cfg(target_os = "android")]
+        let now = now(window, self.watch.as_ref().and_then(|w| w.reading()));
+        #[cfg(not(target_os = "android"))]
+        let now = None;
+        now.map(|now| self.changes(now, density::of_window(window)))
             .into_iter()
             .flatten()
             .flatten()
     }
 
     /// The inputs that bring the page from what it was last told to `now`.
-    pub(crate) fn changes(&mut self, now: Now, density: crate::document::ScreenDensity) -> [Option<Input>; 3] {
-        let was = self.0.replace(now);
+    pub(crate) fn changes(&mut self, now: Now, density: crate::document::ScreenDensity) -> [Option<Input>; 4] {
+        let was = self.told.replace(now);
         let sized = was.is_none_or(|w| (w.size, w.scale) != (now.size, now.scale));
         [
             sized.then_some(Input::Resized {
@@ -115,13 +142,27 @@ impl Heard {
             now.scheme
                 .filter(|_| was.is_none_or(|w| w.scheme != now.scheme))
                 .map(Input::Scheme),
+            was.is_none_or(|w| w.text_scale != now.text_scale)
+                .then_some(Input::TextScale(now.text_scale)),
         ]
     }
 }
 
 impl Page {
-    /// A page with the native style is light or dark as the system is, unless the options say.
+    /// A page with the native style is light or dark as the system is, unless the options say, and the icons on a
+    /// phone's bars, which are over the page, are dark on a light one.
     pub(super) fn follow_scheme(&mut self) {
+        self.take_scheme();
+        #[cfg(target_os = "android")]
+        if self.doc.has_native_style() {
+            let scheme = self.doc.media_preferences().color_scheme;
+            if self.bars.replace(scheme) != Some(scheme) {
+                crate::window::android::dark_bar_icons(scheme == ColorScheme::Light);
+            }
+        }
+    }
+
+    fn take_scheme(&mut self) {
         if self.scheme.is_none() || self.options.media_preferences.is_some() || !self.doc.has_native_style() {
             return;
         }
