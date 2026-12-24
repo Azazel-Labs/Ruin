@@ -1,0 +1,573 @@
+//! The page: compiled nodes and styles, laid out by Ruin's flexbox layout, with a list that scrolls.
+use crate::flow::*;
+use crate::{Area, Compiled};
+use alloc::borrow::Cow;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::marker::PhantomData;
+
+/// No node.
+pub const NONE: u8 = 255;
+/// `auto`, for a length.
+pub const AUTO: i16 = i16::MIN;
+
+pub struct Node {
+    pub first: u8,
+    pub next: u8,
+    pub text: u8,
+    /// The row it's in, which can have the focus.
+    pub row: u8,
+    /// The element it's in, or is, with a second set of classes.
+    pub flag: u8,
+    /// Its style: plain, with its row focused, with the second classes, and with both.
+    pub styles: [u8; 4],
+}
+
+/// A computed style, as the page compiler writes it. Lengths are in pixels.
+pub struct St<C> {
+    /// A flex row; if not, a column.
+    pub row: bool,
+    pub border_box: bool,
+    pub scrolls: bool,
+    pub items: AlignItems,
+    pub justify: AlignContent,
+    pub grow: f32,
+    pub shrink: f32,
+    pub size: [i16; 2],
+    pub pad: [i16; 4],
+    pub margin: [i16; 4],
+    pub gap: [i16; 2],
+    pub border: [i16; 4],
+    pub radius: i16,
+    pub face: u8,
+    pub line: i16,
+    pub bg: C,
+    pub border_color: C,
+    /// Its text's.
+    pub color: C,
+}
+
+/// A size and weight of text's letters.
+pub struct Face {
+    /// Above and below the baseline, in pixels.
+    pub ascent: i8,
+    pub descent: i8,
+    /// The letters it has, in order.
+    pub letters: &'static [char],
+    pub advances: &'static [u8],
+    /// Where each letter starts in the page's `GLYPHS`: its left and top from the pen, its size, then its rows, each
+    /// starting on a byte.
+    pub starts: &'static [u16],
+}
+
+impl Face {
+    /// The place of a letter in the tables. One that isn't there is a question mark, or nothing without one of those.
+    pub fn index(&self, c: char) -> Option<usize> {
+        let place = |c| self.letters.binary_search(&c);
+        place(c).or_else(|_| place('?')).ok()
+    }
+
+    /// How far a letter moves the pen, in pixels.
+    pub fn advance(&self, c: char) -> i32 {
+        self.index(c).map_or(0, |i| self.advances[i] as i32)
+    }
+}
+
+/// Whether what's in an element can't change its width, and its height, given whether that's so of what it's in.
+fn is_fixed<P: Compiled>(node: &Node, parent: &Node, parent_fixed: [bool; 2]) -> [bool; 2] {
+    if node.text != NONE || node.flag != NONE {
+        return [false; 2];
+    }
+    let (s, p) = (
+        &P::STYLES[node.styles[0] as usize],
+        &P::STYLES[parent.styles[0] as usize],
+    );
+    [0, 1].map(|axis| {
+        let main = p.row == (axis == 0);
+        // A size of its own, which a row or column doesn't stretch or squeeze; or one that fills what it's in.
+        if s.size[axis] != AUTO {
+            !main || s.grow == 0.0 && s.shrink == 0.0
+        } else {
+            let margins = if axis == 0 {
+                [s.margin[1], s.margin[3]]
+            } else {
+                [s.margin[0], s.margin[2]]
+            };
+            !main && p.items == AlignItems::NORMAL && parent_fixed[axis] && !margins.contains(&AUTO)
+        }
+    })
+}
+
+fn px(v: i16) -> f32 {
+    v as f32
+}
+
+fn round(v: f32) -> i32 {
+    let t = (v + 0.5) as i32;
+    if t as f32 > v + 0.5 { t - 1 } else { t }
+}
+
+fn sides<T>(v: [i16; 4], f: impl Fn(i16) -> T) -> Rect<T> {
+    Rect {
+        top: f(v[0]),
+        right: f(v[1]),
+        bottom: f(v[2]),
+        left: f(v[3]),
+    }
+}
+
+/// A style, or an anonymous text box's.
+#[derive(Clone, Copy)]
+pub struct S<C: 'static>(Option<&'static St<C>>);
+
+/// What the page's styles don't set. The layout code's own defaults make a whole `Style` to read one of its fields, and
+/// drop it again, which is big and slow where it isn't optimized out.
+static DEFAULTS: Style<String> = Style::DEFAULT;
+
+impl<C: Copy + 'static> CoreStyle for S<C> {
+    type CustomIdent = String;
+    fn position(&self) -> Position {
+        DEFAULTS.position
+    }
+    fn inset(&self) -> Rect<LengthPercentageAuto> {
+        DEFAULTS.inset
+    }
+    fn min_size(&self) -> Size<LengthPercentageAuto> {
+        DEFAULTS.min_size
+    }
+    fn max_size(&self) -> Size<LengthPercentageAuto> {
+        DEFAULTS.max_size
+    }
+    fn aspect_ratio(&self) -> Option<f32> {
+        None
+    }
+    fn is_block(&self) -> bool {
+        false
+    }
+    fn overflow(&self) -> Point<Overflow> {
+        let y = if self.0.is_some_and(|s| s.scrolls) {
+            Overflow::Scroll
+        } else {
+            Overflow::Visible
+        };
+        Point { x: y, y }
+    }
+    fn box_sizing(&self) -> BoxSizing {
+        match self.0 {
+            Some(s) if !s.border_box => BoxSizing::ContentBox,
+            _ => BoxSizing::BorderBox,
+        }
+    }
+    fn size(&self) -> Size<Dimension> {
+        let d = |v| {
+            if v == AUTO {
+                Dimension::auto()
+            } else {
+                Dimension::length(px(v))
+            }
+        };
+        let [width, height] = self.0.map_or([AUTO; 2], |s| s.size);
+        Size {
+            width: d(width),
+            height: d(height),
+        }
+    }
+    fn margin(&self) -> Rect<LengthPercentageAuto> {
+        let d = |v| {
+            if v == AUTO {
+                LengthPercentageAuto::auto()
+            } else {
+                LengthPercentageAuto::length(px(v))
+            }
+        };
+        sides(self.0.map_or([0; 4], |s| s.margin), d)
+    }
+    fn padding(&self) -> Rect<LengthPercentage> {
+        sides(self.0.map_or([0; 4], |s| s.pad), |v| LengthPercentage::length(px(v)))
+    }
+    fn border(&self) -> Rect<LengthPercentage> {
+        sides(self.0.map_or([0; 4], |s| s.border), |v| LengthPercentage::length(px(v)))
+    }
+}
+impl<C: Copy + 'static> FlexboxContainerStyle for S<C> {
+    fn flex_direction(&self) -> FlexDirection {
+        if self.0.is_some_and(|s| !s.row) {
+            FlexDirection::Column
+        } else {
+            FlexDirection::Row
+        }
+    }
+    fn gap(&self) -> Size<LengthPercentage> {
+        let g = self.0.map_or([0; 2], |s| s.gap);
+        Size {
+            width: LengthPercentage::length(px(g[0])),
+            height: LengthPercentage::length(px(g[1])),
+        }
+    }
+    fn flex_wrap(&self) -> FlexWrap {
+        DEFAULTS.flex_wrap
+    }
+    fn flex_line_count(&self) -> u16 {
+        DEFAULTS.flex_line_count
+    }
+    fn align_content(&self) -> AlignContent {
+        DEFAULTS.align_content
+    }
+    fn align_items(&self) -> AlignItems {
+        self.0.map_or(AlignItems::NORMAL, |s| s.items)
+    }
+    fn justify_content(&self) -> JustifyContent {
+        self.0.map_or(AlignContent::NORMAL, |s| s.justify)
+    }
+}
+impl<C: Copy + 'static> FlexboxItemStyle for S<C> {
+    fn flex_basis(&self) -> Dimension {
+        DEFAULTS.flex_basis
+    }
+    fn align_self(&self) -> Option<AlignSelf> {
+        None
+    }
+    fn flex_grow(&self) -> f32 {
+        self.0.map_or(0.0, |s| s.grow)
+    }
+    fn flex_shrink(&self) -> f32 {
+        self.0.map_or(1.0, |s| s.shrink)
+    }
+}
+
+pub struct Page<P: Compiled> {
+    /// Which elements have their second set of classes.
+    pub alt: Vec<bool>,
+    /// The focused row.
+    pub focus: usize,
+    /// How far the list has scrolled, in pixels, and how far it can.
+    pub scroll: i32,
+    pub most: i32,
+    pub in_list: Vec<bool>,
+    texts: Vec<Cow<'static, str>>,
+    /// Each node's place in its parent, and its size.
+    pub local: Vec<[f32; 4]>,
+    /// Each node's place on the page before the list scrolls, in whole pixels.
+    pub areas: Vec<Area>,
+    /// Which nodes the layout has put somewhere else in their parents, or sized differently.
+    moved: Vec<bool>,
+    /// Where each node is on the page, before it's rounded.
+    places: Vec<[f32; 2]>,
+    caches: Vec<Cache>,
+    spill: CacheSpill,
+    /// The elements whose size nothing in them can change, and what each was last laid out with.
+    walls: Vec<(u8, LayoutInput)>,
+    /// The ones to lay out again; all of the page, if the root is one.
+    todo: Vec<u8>,
+    /// The element each node is in, whose style text takes.
+    pub owner: Vec<u8>,
+    compiled: PhantomData<P>,
+}
+
+impl<P: Compiled> Default for Page<P> {
+    fn default() -> Page<P> {
+        Page::new()
+    }
+}
+
+impl<P: Compiled> Page<P> {
+    pub fn new() -> Page<P> {
+        let mut owner = alloc::vec![0; P::NODES.len()];
+        for (i, n) in P::NODES.iter().enumerate() {
+            let mut c = n.first;
+            while c != NONE {
+                owner[c as usize] = i as u8;
+                c = P::NODES[c as usize].next;
+            }
+        }
+        let mut in_list = alloc::vec![false; P::NODES.len()];
+        for i in 1..P::NODES.len() {
+            in_list[i] = owner[i] as usize == P::LIST || in_list[owner[i] as usize];
+        }
+        let mut fixed = alloc::vec![[true; 2]; P::NODES.len()];
+        let mut walls = Vec::new();
+        for i in 1..P::NODES.len() {
+            fixed[i] = is_fixed::<P>(&P::NODES[i], &P::NODES[owner[i] as usize], fixed[owner[i] as usize]);
+            if fixed[i] == [true; 2] {
+                walls.push((i as u8, LayoutInput::HIDDEN));
+            }
+        }
+        Page {
+            alt: alloc::vec![false; P::NODES.len()],
+            focus: NONE as usize,
+            scroll: 0,
+            most: 0,
+            in_list,
+            texts: P::TEXTS.iter().map(|&t| Cow::Borrowed(t)).collect(),
+            local: alloc::vec![[0.0; 4]; P::NODES.len()],
+            areas: alloc::vec![Area::EMPTY; P::NODES.len()],
+            moved: alloc::vec![true; P::NODES.len()],
+            places: alloc::vec![[0.0; 2]; P::NODES.len()],
+            caches: P::NODES.iter().map(|_| Cache::new()).collect(),
+            spill: CacheSpill::default(),
+            walls,
+            todo: alloc::vec![0],
+            owner,
+            compiled: PhantomData,
+        }
+    }
+
+    pub fn style(&self, i: usize) -> Option<&'static St<P::Color>> {
+        let n = &P::NODES[i];
+        let focused = n.row != NONE && n.row as usize == self.focus;
+        let alt = n.flag != NONE && self.alt[n.flag as usize];
+        let state = usize::from(focused) | usize::from(alt) << 1;
+        (n.text == NONE).then(|| &P::STYLES[n.styles[state] as usize])
+    }
+
+    pub fn text(&self, i: usize) -> &str {
+        &self.texts[P::NODES[i].text as usize]
+    }
+
+    /// Changes the text in element `i`.
+    pub fn set_text(&mut self, i: usize, text: String) {
+        let t = P::NODES[P::NODES[i].first as usize].text;
+        self.texts[t as usize] = Cow::Owned(text);
+        self.changed(P::NODES[i].first as usize);
+    }
+
+    /// Has the next layout work out a node and what it's in again, up to an element whose size that can't change, and
+    /// keep the rest.
+    pub fn changed(&mut self, mut i: usize) {
+        self.caches[i].clear(&mut self.spill);
+        while i != 0 {
+            i = self.owner[i] as usize;
+            self.caches[i].clear(&mut self.spill);
+            if self
+                .walls
+                .iter()
+                .any(|w| w.0 as usize == i && w.1.run_mode == RunMode::PerformLayout)
+            {
+                break;
+            }
+        }
+        if !self.todo.contains(&(i as u8)) {
+            self.todo.push(i as u8);
+        }
+    }
+
+    /// Has the next layout work out everything again.
+    pub fn forget(&mut self) {
+        for c in &mut self.caches {
+            *c = Cache::new();
+        }
+        self.spill = CacheSpill::default();
+        self.todo.push(0);
+    }
+
+    pub fn layout(&mut self) {
+        let todo = core::mem::take(&mut self.todo);
+        if todo.contains(&0) {
+            self.layout_all();
+        } else {
+            for i in todo {
+                let wall = self.walls.iter().find(|w| w.0 == i).map(|w| w.1);
+                self.compute_child_layout(NodeId::from(i as usize), wall.unwrap());
+            }
+        }
+        self.place();
+    }
+
+    fn layout_all(&mut self) {
+        let (w, h) = (P::WIDTH as f32, P::HEIGHT as f32);
+        let known = Size {
+            width: Some(w),
+            height: Some(h),
+        };
+        self.compute_child_layout(
+            NodeId::new(0),
+            LayoutInput {
+                run_mode: RunMode::PerformLayout,
+                known_dimensions: known,
+                parent_size: known,
+                available_space: Size {
+                    width: AvailableSpace::Definite(w),
+                    height: AvailableSpace::Definite(h),
+                },
+                ..LayoutInput::HIDDEN
+            },
+        );
+        self.local[0] = [0.0, 0.0, w, h];
+    }
+
+    /// Works out where what moved is on the page.
+    fn place(&mut self) {
+        // Parents come before their children. What's in a node that moved moves with it.
+        for i in 0..P::NODES.len() {
+            let owner = self.owner[i] as usize;
+            if !self.moved[i] && !(self.moved[owner] && i != 0) {
+                continue;
+            }
+            self.moved[i] = true;
+            let [x, y, w, h] = self.local[i];
+            let [px, py] = if i == 0 { [0.0; 2] } else { self.places[owner] };
+            let (l, t) = (px + x, py + y);
+            self.places[i] = [l, t];
+            self.areas[i] = Area([round(l), round(t), round(l + w), round(t + h)]);
+        }
+        self.moved.fill(false);
+        // A page with no list has none that scrolls.
+        if P::LIST < P::NODES.len() {
+            let last = Children::<P>(P::NODES[P::LIST].first, PhantomData).last().map_or(0, at);
+            let pad = self.style(P::LIST).unwrap().pad[2] as i32;
+            self.most = (self.area(last).0[3] + pad - self.area(P::LIST).0[3]).max(0);
+            self.scroll = self.scroll.min(self.most);
+        }
+    }
+
+    /// Where a node is before the list scrolls, in whole pixels.
+    pub fn area(&self, i: usize) -> Area {
+        self.areas[i]
+    }
+
+    /// Where a node is on the screen, and the part of `clip` it can be seen in.
+    pub fn shown(&self, i: usize, clip: Area) -> (Area, Area) {
+        if self.in_list[i] {
+            (self.area(i).down(-self.scroll), clip.and(self.area(P::LIST)))
+        } else {
+            (self.area(i), clip)
+        }
+    }
+
+    /// The bar that shows how far the list has scrolled.
+    pub fn thumb(&self) -> Option<Area> {
+        if self.most == 0 {
+            return None;
+        }
+        let Area([_, t, r, b]) = self.area(P::LIST);
+        let (track, all) = (b - t - 8, b - t + self.most);
+        let long = track * (b - t) / all;
+        let top = t + 4 + (track - long) * self.scroll / self.most;
+        Some(Area([r - 8, top, r - 4, top + long]))
+    }
+
+    fn measure(&self, i: usize, known: Size<Option<f32>>, space: Size<AvailableSpace>) -> Size<f32> {
+        let st = self.style(self.owner[i] as usize).unwrap();
+        let most = match (known.width, space.width) {
+            (Some(w), _) | (None, AvailableSpace::Definite(w)) => w,
+            (None, AvailableSpace::MinContent) => 0.0,
+            (None, AvailableSpace::MaxContent) => f32::INFINITY,
+        };
+        let (mut width, mut height) = (0, 0);
+        lines::<P>(self.text(i), st, (most + 0.01) as i32, |_, w| {
+            width = width.max(w);
+            height += st.line as i32;
+        });
+        Size {
+            width: width as f32,
+            height: height as f32,
+        }
+    }
+}
+
+/// Breaks text into lines at its spaces, giving each and its width. All in whole pixels, as each letter's width is,
+/// which is quicker on a chip with no floating point.
+pub fn lines<P: Compiled>(text: &str, st: &St<P::Color>, most: i32, mut line: impl FnMut(&str, i32)) {
+    let face = &P::FACES[st.face as usize];
+    let (mut start, mut width) = (0, 0);
+    // The last space, and how wide the line is before and after it.
+    let mut space: Option<(usize, i32, i32)> = None;
+    for (at, c) in text.char_indices() {
+        let a = face.advance(c);
+        if c == ' ' {
+            space = Some((at, width, width + a));
+        } else if width + a > most
+            && let Some((s, before, after)) = space.take()
+        {
+            line(&text[start..s], before);
+            start = s + 1;
+            width -= after;
+        }
+        width += a;
+    }
+    line(&text[start..], width);
+}
+
+pub struct Children<P>(u8, PhantomData<P>);
+impl<P: Compiled> Iterator for Children<P> {
+    type Item = NodeId;
+    fn next(&mut self) -> Option<NodeId> {
+        let i = self.0;
+        (i != NONE).then(|| {
+            self.0 = P::NODES[i as usize].next;
+            NodeId::from(i as usize)
+        })
+    }
+}
+
+fn at(n: NodeId) -> usize {
+    n.into()
+}
+
+impl<P: Compiled> TraversePartialTree for Page<P> {
+    type ChildIter<'a> = Children<P>;
+    fn child_ids(&self, n: NodeId) -> Children<P> {
+        Children(P::NODES[at(n)].first, PhantomData)
+    }
+    fn child_count(&self, n: NodeId) -> usize {
+        self.child_ids(n).count()
+    }
+    fn get_child_id(&self, n: NodeId, i: usize) -> NodeId {
+        self.child_ids(n).nth(i).unwrap()
+    }
+}
+
+impl<P: Compiled> LayoutPartialTree for Page<P> {
+    type CoreContainerStyle<'a> = S<P::Color>;
+    type CustomIdent = String;
+    fn get_core_container_style(&self, n: NodeId) -> S<P::Color> {
+        S(self.style(at(n)))
+    }
+    fn set_unrounded_layout(&mut self, n: NodeId, l: &Layout) {
+        let to = [l.location.x, l.location.y, l.size.width, l.size.height];
+        // As bits, which chips with no floating point compare quicker.
+        if to.map(f32::to_bits) != self.local[at(n)].map(f32::to_bits) {
+            self.local[at(n)] = to;
+            self.moved[at(n)] = true;
+        }
+    }
+    fn compute_child_layout(&mut self, n: NodeId, inputs: LayoutInput) -> LayoutOutput {
+        if inputs.run_mode == RunMode::PerformLayout
+            && let Some(wall) = self.walls.iter_mut().find(|w| w.0 as usize == at(n))
+        {
+            wall.1 = inputs;
+        }
+        compute_cached_layout(self, n, inputs, |t, n, inputs| match t.style(at(n)) {
+            None => compute_leaf_layout(
+                inputs,
+                &S::<P::Color>(None),
+                |_, _| 0.0,
+                |known, space| t.measure(at(n), known, space),
+            ),
+            Some(_) => compute_flexbox_layout(t, n, inputs),
+        })
+    }
+}
+
+impl<P: Compiled> CacheTree for Page<P> {
+    fn cache_get(&self, n: NodeId, input: &LayoutInput) -> Option<LayoutOutput> {
+        self.caches[at(n)].get(&self.spill, input)
+    }
+    fn cache_store(&mut self, n: NodeId, input: &LayoutInput, out: LayoutOutput) {
+        self.caches[at(n)].store(&mut self.spill, input, out);
+    }
+    fn cache_clear(&mut self, n: NodeId) {
+        self.caches[at(n)].clear(&mut self.spill);
+    }
+}
+
+impl<P: Compiled> LayoutFlexboxContainer for Page<P> {
+    type FlexboxContainerStyle<'a> = S<P::Color>;
+    type FlexboxItemStyle<'a> = S<P::Color>;
+    fn get_flexbox_container_style(&self, n: NodeId) -> S<P::Color> {
+        S(self.style(at(n)))
+    }
+    fn get_flexbox_child_style(&self, n: NodeId) -> S<P::Color> {
+        S(self.style(at(n)))
+    }
+}
