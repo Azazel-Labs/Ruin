@@ -20,6 +20,7 @@ body:
       description: Used it in more than one place? Send a rating for each.
       options:
         - Windows
+        - macOS
         - Linux
         - Web browser on a computer
         - Web browser on a phone or tablet

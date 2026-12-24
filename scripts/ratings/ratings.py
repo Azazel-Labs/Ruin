@@ -25,6 +25,7 @@ COUNTS_FOR = timedelta(days=183)
 # what `ratings.py table` prints into the README.
 PLACES = {
     "windows": "Windows",
+    "macos": "macOS",
     "linux": "Linux",
     "web": "Web browser on a computer",
     "web-phone": "Web browser on a phone or tablet",
@@ -154,7 +155,7 @@ def table():
         image = f"https://raw.githubusercontent.com/{REPO}/ratings/{place}"
         rows.append(f'| {option} | <a href="{form.replace("&", "&amp;")}"><picture>'
                     f'<source media="(prefers-color-scheme: dark)" srcset="{image}-dark.svg">'
-                    f'<img alt="Rating for {option}" src="{image}.svg"></picture></a> | [Rate it]({form}) |')
+                    f'<img alt="Rating for {option}" src="{image}.svg"></picture></a> | [Rate&nbsp;it]({form}) |')
     return "\n".join(rows)
 
 
