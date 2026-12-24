@@ -8,9 +8,9 @@
 //! once; after that, hovering, opening a zone and lighting a quest's area only switch classes.
 //!
 //! The map zooms with a transform on its box, eased toward the view that fits the open zone (or the continent)
-//! into the window beside the quest log. The markers (towns, flight masters, dungeons, the party) are markup
-//! the app moves over their places each frame with `Document::set_translate`, so they keep their size and
-//! nothing is laid out again.
+//! into the room the page leaves it: beside the quest log or, held upright on a phone, above it. The markers
+//! (towns, flight masters, dungeons, the party) are markup the app moves over their places each frame with
+//! `Document::set_translate`, so they keep their size and nothing is laid out again.
 
 use std::fmt::Write as _;
 
@@ -48,10 +48,9 @@ fn markers(shapes: &[Shape]) -> (String, Places) {
     let mut html = String::new();
     let mut pins = Vec::new();
     let mut add = |html: &mut String, at: [f32; 2], only: Option<usize>, class: &str, inner: &str| {
-        let side = if at[0] > 760.0 { " left" } else { "" };
         let _ = write!(
             html,
-            r#"<div class="pin {class}{side}" id="pin-{}">{inner}</div>"#,
+            r#"<div class="pin {class}" id="pin-{}">{inner}</div>"#,
             pins.len()
         );
         pins.push((at, only));
@@ -160,12 +159,47 @@ fn markers(shapes: &[Shape]) -> (String, Places) {
     (html, pins)
 }
 
+/// Where zone `zone` is on the map, or all of them are.
+fn land(shapes: &[Shape], zone: Option<usize>) -> [f32; 4] {
+    if let Some(k) = zone {
+        return shapes[k].bounds;
+    }
+    shapes.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, s| {
+        [
+            b[0].min(s.bounds[0]),
+            b[1].min(s.bounds[1]),
+            b[2].max(s.bounds[2]),
+            b[3].max(s.bounds[3]),
+        ]
+    })
+}
+
+/// [`land`] of the map as it's painted, for a test to look where it's drawn.
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn painted_land(zone: Option<usize>) -> [f32; 4] {
+    let uses = uses();
+    let shapes: Vec<Shape> = ZONES.iter().map(|z| Shape::of(z, &uses)).collect();
+    land(&shapes, zone)
+}
+
 /// How the map is placed: moved by `x`, `y` and zoomed by `z` about its corner.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct View {
     x: f32,
     y: f32,
     z: f32,
+}
+
+/// Where the window has room for the map, clear of the header, the quest log and the footer.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Room {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    /// How wide the markers' tips are there, from the marker.
+    tip: f32,
 }
 
 struct Press {
@@ -185,8 +219,9 @@ pub struct MapDemo {
     title: [Option<NodeId>; 4],
     cursor_at: Option<NodeId>,
     you_at: Option<NodeId>,
-    /// The quest log's panel, which the map fits beside.
+    /// The quest log's panel, which the map fits beside or above, and the header, which it fits below.
     log: Option<NodeId>,
+    head: Option<NodeId>,
     back: Option<NodeId>,
     /// Each zone's ground, which the pointer picks it by.
     land: Vec<Option<NodeId>>,
@@ -204,8 +239,10 @@ pub struct MapDemo {
     lit: Option<usize>,
     view: Option<View>,
     shown: Option<View>,
-    /// The window's size and where the quest log starts, as the view was last fitted to.
-    fitted: Option<(f32, f32, f32)>,
+    /// The window's size the view was last fitted to.
+    fitted: Option<(f32, f32)>,
+    /// The view and the room the markers' tips were last turned for.
+    turned: Option<(View, Room)>,
     press: Option<Press>,
     wheel: f32,
     last: f64,
@@ -269,6 +306,7 @@ impl MapDemo {
             cursor_at: id(doc, "cursor-at"),
             you_at: id(doc, "you-at"),
             log: id(doc, "quest-log"),
+            head: id(doc, "head"),
             back: id(doc, "back"),
             land: (0..ZONES.len()).map(|k| id(doc, &format!("land-{k}"))).collect(),
             hot: (0..ZONES.len()).map(|k| id(doc, &format!("hot-{k}"))).collect(),
@@ -292,6 +330,7 @@ impl MapDemo {
             view: None,
             shown: None,
             fitted: None,
+            turned: None,
             press: None,
             wheel: 0.0,
             last: 0.0,
@@ -317,34 +356,63 @@ impl MapDemo {
             .is_some_and(|m| n == m || doc.tree().ancestors(n).any(|a| a == m))
     }
 
-    /// The view that fits the open zone, or the continent, in a window `w` by `h`, left of `log`.
-    fn fit(&self, w: f32, h: f32, log: f32) -> View {
+    /// The room for the map in a window `w` by `h`.
+    fn room(&self, doc: &Document, w: f32, h: f32) -> Room {
+        let rect = |n: Option<NodeId>| n.and_then(|n| doc.element_rect(n));
+        let head = rect(self.head).map_or(84.0, |r| r.y + r.h);
+        let beside = |right: f32| Room {
+            x: 40.0,
+            y: head.min(84.0),
+            w: (right - 56.0).max(100.0),
+            h: (h - head.min(84.0) - 44.0).max(100.0),
+            tip: 246.0,
+        };
+        let above = |bottom: f32| Room {
+            x: 10.0,
+            y: head + 10.0,
+            w: (w - 20.0).max(100.0),
+            h: (bottom - head - 20.0).max(100.0),
+            tip: 186.0,
+        };
+        match rect(self.log) {
+            // A log that starts in the window's left half goes across it, with the map above.
+            Some(log) if log.x < w / 2.0 && log.w > w / 2.0 => above(log.y),
+            Some(log) => beside(log.x),
+            // The page doesn't show it: for a zone with no quests, on a phone.
+            None if w < h => above(h - 38.0),
+            None => beside(w),
+        }
+    }
+
+    /// The view that fits the open zone, or the continent, in `room`.
+    fn fit(&self, room: Room) -> View {
         let b = match self.zone {
             Some(k) => {
-                let [x0, y0, x1, y1] = self.shapes[k].bounds;
+                let [x0, y0, x1, y1] = land(&self.shapes, Some(k));
                 [x0 - 26.0, y0 - 26.0, x1 + 26.0, y1 + 26.0]
             }
-            None => {
-                let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
-                for s in &self.shapes {
-                    b = [
-                        b[0].min(s.bounds[0]),
-                        b[1].min(s.bounds[1]),
-                        b[2].max(s.bounds[2]),
-                        b[3].max(s.bounds[3]),
-                    ];
-                }
-                b
-            }
+            None => land(&self.shapes, None),
         };
-        let right = w - log + 16.0;
-        let (ax, ay, aw, ah) = (40.0, 84.0, (w - 40.0 - right).max(100.0), (h - 84.0 - 44.0).max(100.0));
         let (bw, bh) = (b[2] - b[0], b[3] - b[1]);
-        let z = (aw / bw).min(ah / bh).min(DEEPEST);
+        let z = (room.w / bw).min(room.h / bh).min(DEEPEST);
         View {
-            x: ax + (aw - bw * z) / 2.0 - b[0] * z,
-            y: ay + (ah - bh * z) / 2.0 - b[1] * z,
+            x: room.x + (room.w - bw * z) / 2.0 - b[0] * z,
+            y: room.y + (room.h - bh * z) / 2.0 - b[1] * z,
             z,
+        }
+    }
+
+    /// Turns the markers' tips to the side of theirs with room for them once the map is at `view`.
+    fn turn(&mut self, doc: &mut Document, view: View, room: Room) {
+        if self.turned.replace((view, room)) == Some((view, room)) {
+            return;
+        }
+        for pin in &self.pins {
+            if let Some(n) = pin.node {
+                let x = pin.at[0] * view.z + view.x;
+                let right = room.x + room.w;
+                doc.set_class(n, "left", x + room.tip > right && (x > room.tip || x > right / 2.0));
+            }
         }
     }
 
@@ -360,6 +428,11 @@ impl MapDemo {
             }
         }
         for (k, n) in self.areas.iter().enumerate() {
+            if let Some(n) = *n {
+                doc.set_class(n, "here", zone == Some(QUESTS[k].zone));
+            }
+        }
+        for (k, n) in self.quests.iter().enumerate() {
             if let Some(n) = *n {
                 doc.set_class(n, "here", zone == Some(QUESTS[k].zone));
             }
@@ -515,9 +588,17 @@ impl MapDemo {
             }
         }
         if let (Some(n), Some((x, y, _)), Some(_)) = (self.card, at, zone) {
-            let (cw, ch) = (230.0, 170.0);
-            let cx = if x + 24.0 + cw > w { x - 24.0 - cw } else { x + 24.0 };
-            let cy = (y + 18.0).min(h - ch - 50.0).max(10.0);
+            let (cw, ch) = (260.0, 170.0);
+            let (cx, cy) = if x + 24.0 + cw <= w {
+                (x + 24.0, y + 18.0)
+            } else if x - 24.0 - cw >= 0.0 {
+                (x - 24.0 - cw, y + 18.0)
+            } else {
+                // No room beside it, on a phone: above the finger, or below it.
+                let above = y - 40.0 - ch;
+                ((w - cw) / 2.0, if above >= 10.0 { above } else { y + 40.0 })
+            };
+            let cy = cy.min(h - ch - 50.0).max(10.0);
             doc.set_translate(n, Some((cx, cy)));
         }
         if let Some(n) = self.cursor_at {
@@ -586,19 +667,14 @@ impl crate::samples::App for MapDemo {
             return;
         };
         let (w, h) = (screen.w, screen.h);
-        let log = match self.log {
-            Some(n) => match doc.element_rect(n) {
-                Some(r) => r.x,
-                None => return,
-            },
-            None => w - 340.0,
-        };
-        let goal = self.fit(w, h, log);
+        let room = self.room(doc, w, h);
+        let goal = self.fit(room);
+        self.turn(doc, goal, room);
         // The map eases toward its view; a new window size snaps it there.
-        let resized = self.fitted.replace((w, h, log)).is_some_and(|was| was != (w, h, log));
+        let resized = self.fitted.replace((w, h)).is_some_and(|was| was != (w, h));
         let k = 1.0 - (-dt * 7.0).exp();
         let now = match self.view {
-            Some(v) if dt > 0.0 && !resized => {
+            Some(v) if !resized && dt > 0.0 => {
                 let ease = |a: f32, b: f32| a + (b - a) * k;
                 let v = View {
                     x: ease(v.x, goal.x),
@@ -611,8 +687,8 @@ impl crate::samples::App for MapDemo {
                     v
                 }
             }
-            Some(v) => v,
-            None => goal,
+            Some(v) if !resized => v,
+            _ => goal,
         };
         self.view = Some(now);
         if self.shown != Some(now) {

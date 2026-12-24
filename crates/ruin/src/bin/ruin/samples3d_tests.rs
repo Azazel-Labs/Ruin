@@ -16,6 +16,7 @@ pub(crate) struct Page {
     pub(crate) doc: Document,
     app: Box<dyn App>,
     pub(crate) time: f64,
+    pub(crate) view: Viewport,
 }
 
 impl Page {
@@ -24,10 +25,20 @@ impl Page {
     }
 
     pub(crate) fn open(name: &str) -> Page {
+        Page::open_in(name, VIEW)
+    }
+
+    /// The sample `name` in a window of another size: a phone's.
+    pub(crate) fn open_in(name: &str, view: Viewport) -> Page {
         let html = samples::SAMPLES.iter().find(|(n, _)| *n == name).unwrap().1;
         let mut doc = samples::document(name, html);
         let app = samples::app(name, &mut doc).expect("the sample's app");
-        let mut page = Page { doc, app, time: 1.0 };
+        let mut page = Page {
+            doc,
+            app,
+            time: 1.0,
+            view,
+        };
         page.step(|_| ());
         page.step(|_| ());
         page
@@ -44,7 +55,7 @@ impl Page {
         self.time += 1.0 / 60.0;
         self.doc.set_time(self.time);
         self.app.frame(&mut self.doc, self.time);
-        self.doc.update(VIEW)
+        self.doc.update(self.view)
     }
 
     pub(crate) fn steps(&mut self, n: usize) {

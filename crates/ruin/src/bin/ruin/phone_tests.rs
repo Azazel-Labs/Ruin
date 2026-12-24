@@ -1,0 +1,135 @@
+//! The samples as a phone shows them: a window a few hundred pixels wide at three device pixels to each.
+
+use ruin::render::RenderCore;
+use ruin::{Rect, Viewport};
+
+use crate::samples::map_demo::painted_land;
+use crate::samples::{self, SAMPLES};
+use crate::samples3d_tests::Page;
+
+/// The playground's pane on phones, below its header: an iPhone Pro Max's, an iPhone's and a small one's, then the
+/// first two on their sides.
+const PHONES: [(f32, f32); 5] = [
+    (430.0, 676.0),
+    (393.0, 617.0),
+    (320.0, 480.0),
+    (932.0, 340.0),
+    (734.0, 300.0),
+];
+
+fn window((width, height): (f32, f32)) -> Viewport {
+    Viewport {
+        width,
+        height,
+        auto_height: false,
+    }
+}
+
+/// Every sample's masks fit the renderer's atlases at a phone's pixel ratio, so none of its text or images is left out:
+/// on 0.215.0 the world map's shapes took all the room, and most of its text and icons were missing.
+#[test]
+fn every_sample_draws_whole_on_a_phone() {
+    let mut short = Vec::new();
+    for (name, html) in SAMPLES {
+        let mut doc = samples::document(name, html);
+        let mut app = samples::app(name, &mut doc);
+        for i in 0..4 {
+            let time = 1.0 + f64::from(i) / 60.0;
+            doc.set_time(time);
+            if let Some(app) = &mut app {
+                app.frame(&mut doc, time);
+            }
+            let damage = doc.update(window(PHONES[0]));
+            doc.give_back_damage(damage);
+        }
+        let list = doc.current().unwrap().display_list.scaled(3.0);
+        let mut core = RenderCore::new(8192);
+        core.prepare(&list, doc.engine_mut());
+        if core.left_out() {
+            short.push(format!(
+                "{name}: {:?}, images {:?}",
+                core.atlas_stats(),
+                core.image_atlas_stats()
+            ));
+        }
+    }
+    assert!(short.is_empty(), "left something out:\n{}", short.join("\n"));
+}
+
+fn rect(page: &Page, id: &str) -> Option<Rect> {
+    page.doc.element_rect(page.id(id))
+}
+
+/// Where the world map draws zone `zone`, or all of them.
+fn land(page: &Page, zone: Option<usize>) -> [f32; 4] {
+    let map = page.doc.drawn_rect(page.id("map")).unwrap();
+    let z = map.w / 1100.0;
+    let [x0, y0, x1, y1] = painted_land(zone);
+    [map.x + x0 * z, map.y + y0 * z, map.x + x1 * z, map.y + y1 * z]
+}
+
+fn apart(a: [f32; 4], b: Rect) -> bool {
+    a[2] <= b.x || b.x + b.w <= a[0] || a[3] <= b.y || b.y + b.h <= a[1]
+}
+
+/// The world map opens filling the room a phone has for it, beside or above the quest log, with nothing over it or past
+/// the window's sides, and so does a zone.
+#[test]
+fn the_world_map_fits_a_phone() {
+    for size @ (w, h) in PHONES {
+        let mut page = Page::open_in("map.html", window(size));
+        page.steps(3);
+        for zoned in [false, true] {
+            if zoned {
+                page.click(page.middle("pin-4"));
+                page.steps(90);
+                assert_eq!(page.text("title"), "EMBER WASTES", "{size:?}");
+            }
+            let b = land(&page, zoned.then_some(4));
+            assert!(
+                b[0] >= 0.0 && b[1] >= 0.0 && b[2] <= w && b[3] <= h,
+                "{size:?} {zoned}: {b:?}"
+            );
+            let head = rect(&page, "head").unwrap();
+            for (what, r) in [("header", Some(head)), ("log", rect(&page, "quest-log"))] {
+                let Some(r) = r else { continue };
+                assert!(
+                    apart(b, r),
+                    "{size:?} {zoned}: the {what} at {r:?} is over the map at {b:?}"
+                );
+                assert!(
+                    r.x >= 0.0 && r.y >= 0.0 && r.x + r.w <= w && r.y + r.h <= h,
+                    "{size:?} {zoned}: the {what} is cut off: {r:?}"
+                );
+            }
+            // Upright, the continent is as wide as the window but for its margins.
+            if w < h && !zoned {
+                assert!(b[2] - b[0] > w * 0.9, "{size:?}: {b:?}");
+            }
+        }
+        // Nothing on it reaches past the window for the playground, which grows a page to its content, to scroll to.
+        let tall = Viewport {
+            auto_height: true,
+            ..page.view
+        };
+        assert_eq!(page.doc.frame(tall).layout.size.1, h, "{size:?}");
+        // Only the open zone's quest shows, and the breadcrumb leads back out.
+        assert!(rect(&page, "q-3").is_some() && rect(&page, "q-0").is_none(), "{size:?}");
+        page.click(page.middle("back"));
+        page.steps(90);
+        assert_eq!(page.text("title"), "ALDERMERE", "{size:?}");
+        assert!(rect(&page, "q-0").is_some(), "{size:?}");
+    }
+}
+
+/// Turned on its side, the map fits the window at once, rather than easing there.
+#[test]
+fn the_world_map_fits_a_phone_turned_on_its_side_at_once() {
+    let mut page = Page::open_in("map.html", window(PHONES[0]));
+    page.steps(3);
+    page.view = window(PHONES[3]);
+    page.steps(3);
+    let turned = land(&page, None);
+    page.steps(90);
+    assert_eq!(turned, land(&page, None));
+}

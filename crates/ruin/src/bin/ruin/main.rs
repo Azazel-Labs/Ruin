@@ -27,6 +27,8 @@ mod novel_tests;
 mod orbit3d;
 #[cfg(test)]
 mod orbits_scene_tests;
+#[cfg(test)]
+mod phone_tests;
 mod playground;
 #[cfg(test)]
 mod radar_tests;

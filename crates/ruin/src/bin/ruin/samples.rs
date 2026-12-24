@@ -29,7 +29,7 @@ mod library_demo;
 #[path = "../../../../../examples/rust/loot_demo.rs"]
 pub(crate) mod loot_demo;
 #[path = "../../../../../examples/rust/map_demo.rs"]
-mod map_demo;
+pub(crate) mod map_demo;
 #[path = "../../../../../examples/rust/menu_demo.rs"]
 mod menu_demo;
 #[path = "../../../../../examples/rust/molecule_demo.rs"]
