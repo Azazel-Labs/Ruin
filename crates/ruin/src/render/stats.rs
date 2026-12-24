@@ -711,8 +711,9 @@ impl RenderCore {
     }
 
     /// Whether instance `k` is plain: a fill, a glyph of one color, or a gradient sampled once a pixel (no gaps
-    /// between its tiles, and not a repeating linear one, which is filtered), untransformed and in no clip the
-    /// shader tests, which `ruin_plain_fragment` in paint.wgsl draws as `ruin_fragment` does, with far less code.
+    /// between its tiles, and not a repeating linear one, which is filtered), untransformed or only moved
+    /// (`RenderCore::plain_through`) and in no clip the shader tests, which `ruin_plain_fragment` in paint.wgsl
+    /// draws as `ruin_fragment` does, with far less code.
     pub fn plain(&self, k: usize) -> bool {
         let Some(hot) = self.cpu_hot.get(k) else {
             return false;
@@ -727,7 +728,23 @@ impl RenderCore {
             }
             _ => false,
         };
-        plain_kind && hot.transform == 0 && self.clip_depth(hot.clip) == 0
+        plain_kind && self.plain_through(hot) && self.clip_depth(hot.clip) == 0
+    }
+
+    /// Whether what `hot` draws reaches the page through its transform as `ruin_plain_fragment` draws it: through
+    /// none, or one that only moves it as it is now (a group's or a row's: most of a page is drawn inside the
+    /// body's), whose move the shader takes off the pixel. Text that's moved is filtered by the whole shader, which
+    /// reads its mask a whole texel at a time only when it's moved by whole pixels from a whole corner, so only
+    /// then is it plain.
+    pub(crate) fn plain_through(&self, hot: &Hot) -> bool {
+        if hot.transform == 0 {
+            return true;
+        }
+        let Some([dx, dy]) = moved_by(&self.cpu_xforms, hot.transform) else {
+            return false;
+        };
+        let text = matches!(hot.kind & KIND, GLYPH | BARE_GLYPH);
+        !text || [dx, dy, hot.rect[0], hot.rect[1]].iter().all(|v| v.fract() == 0.0)
     }
 
     /// Whether instance `k` is a filter's, which `ruin_filter_fragment` in paint.wgsl draws: a BLUR pass, or a

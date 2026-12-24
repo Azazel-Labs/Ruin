@@ -307,3 +307,69 @@ fn each_path_reads_its_edges_from_its_own_program() {
     assert_eq!(n, n_a + n_b);
     assert_eq!(both, alone_a + alone_b);
 }
+
+/// What a page draws in its groups (a box with two or more in-flow children, the body's too, draws them in
+/// coordinates of its own, moved there by a translation) is plain as it is drawn untransformed: fills, gradients
+/// and text, which the groups move by whole pixels. Moved by part of a pixel, a fill is still plain, and text isn't
+/// (the whole shader filters it); turned, neither is.
+#[test]
+fn what_groups_and_moves_hold_is_plain() {
+    let mut doc = Document::from_html(
+        "groups.html",
+        r#"<html><head><style>
+        body { margin: 0; background: white; font-size: 16px }
+        main { height: 200px; margin: 10px 0 0 20px }
+        .f { width: 200px; height: 60px; background: #abc }
+        .g { width: 200px; height: 60px; background: linear-gradient(red, blue) }
+        p { margin: 0; height: 20px; line-height: 20px }
+        section { height: 90px }
+        #half { translate: 3.5px 2px }
+        #turn { rotate: 10deg }
+        </style></head><body>
+        <main><div class="f"></div><p>Moved text</p><div class="g"></div></main>
+        <section id="half"><div class="f"></div><p>Half moved</p></section>
+        <section id="turn"><div class="f"></div><p>Turned</p></section>
+        </body></html>"#,
+    );
+    let frame = doc.frame(Viewport {
+        width: 400.0,
+        height: 420.0,
+        auto_height: false,
+    });
+    let mut core = RenderCore::new(4096);
+    core.prepare(&frame.display_list, doc.engine_mut());
+    // The instances drawn through a transform, of `kinds`, whose quads' middles are between `top` and `bottom`.
+    let within = |kinds: &[u32], top: f32, bottom: f32| -> Vec<usize> {
+        (0..core.instance_count() as usize)
+            .filter(|&k| {
+                let hot = &core.cpu_hot[k];
+                let y = core.quad(k).map_or(-1.0, |q| (q[1] + q[3]) * 0.5);
+                hot.transform != 0 && kinds.contains(&(hot.kind & KIND)) && (top..bottom).contains(&y)
+            })
+            .collect()
+    };
+    let text = [GLYPH, BARE_GLYPH];
+    let plain = |ks: &[usize]| ks.iter().map(|&k| core.plain(k)).collect::<Vec<_>>();
+    // In the body's group and main's, moved by whole pixels: the fill, the text and the gradient.
+    let (fill, words) = (within(&[FILL], 10.0, 70.0), within(&text, 70.0, 90.0));
+    let gradient = within(&[LINEAR], 90.0, 150.0);
+    assert_eq!(plain(&fill), [true], "main's fill");
+    assert!(
+        !words.is_empty() && plain(&words).iter().all(|&p| p),
+        "main's text: {words:?}"
+    );
+    assert_eq!(plain(&gradient), [true], "main's gradient");
+    // Moved by half a pixel across: the fill, but not its text.
+    let (fill, words) = (within(&[FILL], 212.0, 272.0), within(&text, 272.0, 292.0));
+    assert_eq!(plain(&fill), [true], "the fill moved by half a pixel");
+    assert!(
+        !words.is_empty() && plain(&words).iter().all(|&p| !p),
+        "text moved by half a pixel: {words:?}"
+    );
+    // Turned: neither.
+    let turned = within(&[FILL, GLYPH, BARE_GLYPH], 300.0, 420.0);
+    assert!(
+        !turned.is_empty() && plain(&turned).iter().all(|&p| !p),
+        "turned: {turned:?}"
+    );
+}

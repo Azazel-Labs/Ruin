@@ -762,9 +762,11 @@ impl RenderCore {
         let Ok(p) = self.backdrops_through.binary_search_by_key(&at, |p| p.cmd) else {
             return false;
         };
-        let (Some(Cmd::PushClip(c)), Some(Cmd::Backdrop { steps, .. }), Some(Cmd::PopClip)) =
-            (at.checked_sub(1).and_then(|j| list.cmds.get(j)), list.cmds.get(at), list.cmds.get(at + 1))
-        else {
+        let (Some(Cmd::PushClip(c)), Some(Cmd::Backdrop { steps, .. }), Some(Cmd::PopClip)) = (
+            at.checked_sub(1).and_then(|j| list.cmds.get(j)),
+            list.cmds.get(at),
+            list.cmds.get(at + 1),
+        ) else {
             return false;
         };
         let place = &mut self.backdrops_through[p];

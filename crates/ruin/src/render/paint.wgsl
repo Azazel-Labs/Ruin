@@ -2622,12 +2622,19 @@ fn ruin_page_fragment(v: Varyings) -> vec4<f32> {
 }
 
 // What `ruin_fragment` draws for a plain item (`RenderCore::plain`): a fill, a glyph, or a gradient sampled once a
-// pixel (no gaps between its tiles, not a repeating linear one), untransformed, in no clip the shader tests. A
-// pipeline of its own, so a small shader draws most of a page.
+// pixel (no gaps between its tiles, not a repeating linear one), untransformed or only moved (text by whole pixels),
+// in no clip the shader tests. A pipeline of its own, so a small shader draws most of a page.
 fn ruin_plain_fragment(v: Varyings) -> vec4<f32> {
-    let p = floor(v.position.xy) + ruin_globals().origin;
-    let center = p + 0.5;
-    pixel_center = center;
+    let page = floor(v.position.xy) + ruin_globals().origin;
+    pixel_center = page + 0.5;
+    // The pixel and its center in the item's own coordinates, a move taken off each as `coverage_x` and `local` do.
+    var p = page;
+    var center = pixel_center;
+    if v.head.w != 0u {
+        let d = xform(v.head.w).t.xy;
+        p = page - d;
+        center = pixel_center - d;
+    }
     let kind = v.head.y;
     if kind == LINEAR || kind == RADIAL || kind == CONIC {
         let param = bitcast<f32>(v.tail.x);

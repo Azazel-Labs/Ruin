@@ -74,3 +74,48 @@ fn plain_gradients_draw_what_the_whole_shader_does() {
         assert_eq!(runs, plain, "@{scale}x");
     }
 }
+
+/// A page whose boxes are drawn in groups (the body's and main's, moved there by a translation, which a scale makes
+/// one of parts of a pixel), one moved by half a pixel and one turned.
+const GROUPS: &str = r#"<style>
+body { margin: 0; background: #f4f0e8; font-size: 15px }
+main { margin: 10px 0 0 20px }
+.f { width: 360px; height: 100px; background: #3a6ea5c0; border-radius: 14px }
+.g { width: 360px; height: 100px; background: linear-gradient(90deg, #e64, #39e) }
+p { margin: 0; color: #111 }
+#half { translate: 3.5px 2px }
+#turn { rotate: 4deg; margin-left: 20px }
+</style><main><div class="f"></div><p>Plain text in a group</p><div class="g"></div></main>
+<section id="half"><div class="f"></div><p>Text moved by half a pixel</p></section>
+<section id="turn"><div class="f"></div><p>Turned</p></section>"#;
+
+/// What a page draws in its groups draws plain where it can, and draws what the whole shader does: fills and
+/// gradients however far they're moved, and text moved by whole pixels; text moved by part of one, and what's
+/// turned, with the whole shader.
+#[test]
+fn plain_items_in_groups_draw_what_the_whole_shader_does() {
+    let Some(mut gpu) = gpu() else { return };
+    let vp = Viewport {
+        width: 400.0,
+        height: 520.0,
+        auto_height: false,
+    };
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let mut doc = Document::from_html("plain-groups.html", GROUPS);
+        doc.update(vp);
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        compare("plain-groups", &mut doc, &mut gpu, vp, scale);
+        // The canvas and the fills and gradient in the groups and moved by half a pixel draw plain.
+        let core = gpu.renderer.core();
+        let n = core.instance_count();
+        let mut runs = Vec::new();
+        core.runs(0..n, &mut runs);
+        use ruin::render::Shading::{Plain, Shaped};
+        let plain: usize = runs
+            .iter()
+            .filter(|r| matches!(r.1, Plain | Shaped))
+            .map(|r| r.0.len())
+            .sum();
+        assert!(plain >= 4, "@{scale}x: {runs:?}");
+    }
+}

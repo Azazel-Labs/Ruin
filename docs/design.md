@@ -1224,9 +1224,11 @@ copy it before a later mutation invalidates the borrowed data. See [engines.md](
 **Drawing less of each item.** The paint shader is one big fragment shader, and its size costs every fragment:
 on an Intel Arc iGPU, a fill drawn by it takes about twice what a shader of only fills takes, though the work
 done is the same. So `ruin::gpu` draws long runs of plain items (fills, one-color glyphs and gradients sampled once
-a pixel, which is all but repeating linear ones and those with gaps between their tiles; untransformed, in no clip
-the shader tests: `RenderCore::runs`) with a second pipeline whose fragment shader is only that,
-`ruin_plain_fragment`. A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
+a pixel, which is all but repeating linear ones and those with gaps between their tiles; untransformed or only
+moved, as a group moves what's in it, glyphs by whole pixels; in no clip the shader tests: `RenderCore::runs`) with
+a second pipeline whose fragment shader is only that, `ruin_plain_fragment`, which takes the move off the pixel as
+the page's shader does. (Most of a page is drawn in the body's group, so plain items through a transform that only
+moves them are most of what it draws; text moved by part of a pixel is filtered, by the page's shader.) A run shades at least `PLAIN_RUN` fragments first: a pipeline switch drains that GPU, so
 small runs between other items stay with the page's shader (switching for every run cost more than it saved on a
 table page). A software rasterizer (llvmpipe, Direct3D's WARP) is the other way round: it runs every branch of the
 page's shader for every fragment and switches pipelines for next to nothing, so on a CPU adapter `ruin::gpu` sets
