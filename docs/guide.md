@@ -79,7 +79,8 @@ a selected-element filter and clickable targets. It leaves application event log
 Close closes the panel. It opens in a window of its own beside the page; **Into page** docks it in the page's
 window (`--inspector-in-page` starts it there) and **Window** sends it back out. Docked, drag its title bar (or press
 Float) to float it over the page, moved by its bar and sized from any edge; Dock puts it back on the right edge.
-The CLI enables its `inspector` feature by default; build it with `--no-default-features` to omit the inspector.
+The `ruin` command has the inspector when it's installed with the `inspector` feature, as above; `cli` alone leaves
+it out.
 Embedded Rust window apps opt in with `ruin` features `window,inspector`; shipping builds can leave it out.
 C hosts build `ruin-capi` with `--features inspector`, enable it per document, and draw its separate overlay
 through their usual render core. The Lumina development sample wires this up; see [engine integration](engines.md#development-inspector).
@@ -811,8 +812,8 @@ cargo add ruin --features reflector   # and the inspector
 To build on what's on `main` since the last release, depend on the repository instead:
 `ruin = { git = "https://github.com/Azazel-Labs/Ruin" }`.
 
-The `ruin` command is the same crate's, behind the `cli` feature: `cargo install ruin --features cli` (add
-`inspector` for the window's inspector).
+The `ruin` command is the same crate's, behind the `cli` feature: [its chapter](#the-ruin-command) says how to install
+it.
 
 With no features it compiles no GPU or windowing code, for an engine that draws with a renderer of its own: it reads
 the display list (a short list of drawing commands, patched in place, with the ranges each change touched), or each

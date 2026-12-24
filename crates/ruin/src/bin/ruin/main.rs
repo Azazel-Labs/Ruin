@@ -13,6 +13,7 @@ mod carousel_tests;
 #[cfg(test)]
 mod combat_tests;
 mod gpu_time;
+mod help;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
@@ -36,106 +37,6 @@ mod samples;
 mod samples3d_tests;
 #[cfg(test)]
 mod widgets_sample_tests;
-
-const USAGE: &str = "\
-ruin: render, check and inspect Ruin pages
-
-usage:
-  ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--system-fonts] [--browser]
-  ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
-               [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
-  ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
-               [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
-               [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
-  ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
-               [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
-               [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
-  ruin check  <page.html> [--json] [--access] [--size WxH|Wxauto] [--system-fonts] [--browser]
-  ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
-  ruin playground [--port N] [--no-open] [--export DIR]
-  ruin spec
-  ruin --version
-  (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark)
-
-render   draws the page with the CPU reference renderer and writes a PNG (default: next to the page); a
-         sample built from Rust runs a few frames first
-view     opens the page in a window, drawn on the GPU, and reloads it when its files change; im.rs,
-         widgets.rs, both.rs, editor.rs, gallery.rs, table.rs, hud.rs and servers.rs run the samples built from Rust, as an
-         app would run them
-record   plays the page over time, doing what a script says (glide the pointer to an element or a point,
-         click, drag, type, press keys, scroll), and writes an animated WebP of it with the pointer drawn, or
-         numbered PNGs when -o names a folder. A script is a step a line, or steps separated by `;` in --do:
-           wait S | move AT [S] | click [AT [S]] | down | up | drag AT [S]
-           type \"text\" [S a character] | key [Ctrl+|Shift+|Alt+|Meta+]Name | scroll DY [S] | leave
-           resize W H [S] (the page narrows or widens at the clip's top left; --size is the clip)
-         key Ctrl+Shift+W opens the widget inspector docked in the page, and steps aim into it first
-         where AT is #id, X Y, or \"text\" an element shows (\"text\":2 for the second one drawn)
-capture  runs the page (a sample with its app) for --frames updates (default 30), captures the next frame and
-         prints what it cost and why: the update's stage times, its paint path and the named reason for any
-         fallback, what was restyled and why, the GPU work estimated, the findings (what to change, costliest
-         first), and the costliest draws. -o saves the capture to open later in place of a page. --draw N
-         describes draw N (and --png replays the frame up to it, outlined); --pixel X Y lists every draw that
-         shaded that device pixel, bottom to top; --heat writes the overdraw heat map; --gpu-time times the
-         frame on this machine's GPU against a fixed reference drawn with it, each render pass apart, and
-         again without each kind of draw (effects, canvases and backdrops too) and each top finding's draws
-         (within noise says so). A sample's
-         canvases (an app's own drawing) are left empty. --orbit DEG then stops the app and turns every 3D
-         view's camera DEG degrees round its target each frame for --orbit-frames frames (default 120), timing
-         the update and the GPU renderer's prepare and draw (and with --orbit-cpu the CPU renderer's).
-         --orbit-change keeps the cameras still and instead changes the first view's shapes each frame: records
-         them again unchanged, moves or recolors one, or adds one
-check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
-         screen reader or a finger can't use: controls with no name, faint text, small targets
-dump     prints the laid-out boxes and text with their positions
-playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
-spec     prints the supported HTML and CSS subset as JSON
-
---size   viewport in CSS pixels; `auto` height grows the page to fit (default 800xauto)
---scale  device pixels per CSS pixel (default 1)
---time   seconds into the page's animations to draw (default 0)
---gpu    render and record with the GPU renderer instead (the same pixels, to within rounding)
---overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, blue
-         1 to 2, cyan 4, green 6, yellow 8, orange 12, red 16, magenta 24, white 32 or more), and print what
-         the frame asks of the GPU: render passes, draws, instances and fragments by kind, and the overdraw
---system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
-         the chosen font lacks from the platform's fallback fonts; without it every machine draws the
-         page the same way, with the built-in Inter
---browser  (experimental) read a page written for browsers, or an http(s) address, as ruin::components::browser::Browser does:
-         with what it links to, its scripts not run, and the page scrolling in the viewport
---platform  draw a page that links to `ruin:native` as another system would, to preview it: ios, android,
-         windows, macos or linux; without it the page has this system's look
---color-scheme  light or dark, for `prefers-color-scheme` and `light-dark()`; without it view follows this
-         system for a page that links to `ruin:native`, and everything else is light
---on-screen-keyboard  type into text fields on Ruin's own on-screen keyboard, opened by Enter or a click
-         on a field, instead of this machine's keyboard
---keyboard-layout  how that keyboard lays out its letters: qwerty, azerty, qwertz, spanish, nordic, danish,
-         norwegian, dvorak, colemak, russian, greek, or a grid for a d-pad: abc (A to Z) or dpad (the
-         letters that follow one another in English beside one another, for the fewest presses)
---one-thread  run the page and draw it on the window's thread, rather than each on a thread of its own
---event-driven  sleep when idle; wake for input, repaint, live reload and document animations
---renderer  native window backend: auto (the GPU, else the CPU, also when the only GPU is the CPU standing
-         in for one), gpu (any GPU adapter, a CPU stand-in included), or software (no GPU initialization)
---fps    view shows frames a second and frame times in the window's title; record takes a number, its
-         frames a second (default 30)
---gpu-passes  view prints the GPU's time for a frame twice a second, span by span (targets, passes, backdrops,
-         canvases, named as a frame debugger such as RenderDoc shows them), where the GPU has timestamp queries
---perf-overlay  view shows the perf overlay from the start: the last frames' times with the rebuilt ones marked,
-         the costliest elements and why the page was last built again, to freeze, step through and save.
-         Ctrl+Shift+P shows and hides it either way
---no-vsync  present GPU frames uncapped (--vsync is the default); software follows the platform compositor
---inspector-in-page  Ctrl+Shift+W docks the inspector in the page's window rather than opening a window of its own
---seconds  how long record's clip runs (default: the script, and a moment after)
---script, --do  record's steps, from a file or the command line (both: the file's first)
---quality  record lossy at this quality, 1 to 100; without it every pixel is kept exactly. ffmpeg's lossy
-         animated WebP can leave blocks of earlier frames where fine detail changes (blur, glow); for those,
-         record to a folder and encode with libwebp itself (scripts/webp-anim.py)
---no-cursor  record without drawing the pointer
---encoder  what writes record's WebP: ffmpeg (its libwebp, a clip a fraction of the size), builtin (Ruin's
-         own, no other program needed), or auto, ffmpeg when it's on the path (default)
---port   the playground's port on 127.0.0.1; 0 picks a free one (default 8642)
---no-open  don't open the playground in a browser
---export   write the playground as a static site to DIR instead, drawing in the browser with ruin-web
-";
 
 struct Args {
     command: String,
@@ -219,9 +120,10 @@ fn parse_size(s: &str) -> Option<Viewport> {
     })
 }
 
-fn parse_args() -> Result<Args, String> {
-    let mut it = std::env::args().skip(1);
-    let command = it.next().ok_or_else(|| USAGE.to_string())?;
+/// Reads the command line after the program's name. `ruin <command> --help` is read as `ruin help <command>`.
+fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
+    let command = it.next().ok_or_else(|| help::USAGE.to_string())?;
+    help::check_command(&command)?;
     let mut args = Args {
         command,
         page: None,
@@ -435,19 +337,25 @@ fn parse_args() -> Result<Args, String> {
             "--fps" => args.fps = true,
             "--vsync" => args.vsync = true,
             "--no-vsync" => args.vsync = false,
-            s if s.starts_with('-') => return Err(format!("unknown option `{s}`\n\n{USAGE}")),
+            "--help" | "-h" => {
+                args.page = Some(std::mem::replace(&mut args.command, "help".into()).into());
+                return Ok(args);
+            }
+            s if s.starts_with('-') => {
+                return Err(help::mistake(&args.command, &format!("unknown option `{s}`")));
+            }
             _ if args.page.is_none() => args.page = Some(a.into()),
-            _ => return Err(format!("unexpected argument `{a}`\n\n{USAGE}")),
+            _ => return Err(help::mistake(&args.command, &format!("unexpected argument `{a}`"))),
         }
     }
     Ok(args)
 }
 
 fn main() -> ExitCode {
-    let args = match parse_args() {
+    let args = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("{e}");
+            eprintln!("{}", e.trim_end());
             return ExitCode::from(2);
         }
     };
@@ -471,15 +379,16 @@ fn run(args: Args) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "help" | "--help" | "-h" => {
-            print!("{USAGE}");
+            match &args.page {
+                Some(command) => print!("{}", help::command(&command.to_string_lossy())?),
+                None => print!("{}", help::USAGE),
+            }
             Ok(ExitCode::SUCCESS)
         }
         "playground" => {
             if let Some(page) = &args.page {
-                return Err(format!(
-                    "playground takes no page (got `{}`)\n\n{USAGE}",
-                    page.display()
-                ));
+                let got = format!("playground takes no page (got `{}`)", page.display());
+                return Err(help::mistake("playground", &got));
             }
             match &args.export {
                 Some(dir) => playground::export(dir)?,
@@ -488,13 +397,10 @@ fn run(args: Args) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "view" => {
-            let page = args.page.clone().ok_or_else(|| {
-                format!(
-                    "view needs a page
-
-{USAGE}"
-                )
-            })?;
+            let page = args
+                .page
+                .clone()
+                .ok_or_else(|| help::mistake("view", "view needs a page"))?;
             let mut options = ruin::window::Options::default();
             if args.size_given {
                 options.size = (args.viewport.width, args.viewport.height);
@@ -557,7 +463,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             let page = args
                 .page
                 .clone()
-                .ok_or_else(|| format!("record needs a page\n\n{USAGE}"))?;
+                .ok_or_else(|| help::mistake("record", "record needs a page"))?;
             let viewport = if args.size_given {
                 args.viewport
             } else {
@@ -590,7 +496,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             let page = args
                 .page
                 .clone()
-                .ok_or_else(|| format!("{} needs a page\n\n{USAGE}", args.command))?;
+                .ok_or_else(|| help::mistake(&args.command, &format!("{} needs a page", args.command)))?;
             let name = page.to_string_lossy().into_owned();
             let built = samples::SAMPLES.iter().any(|(n, html)| *n == name && html.is_empty()) && !page.exists();
             let mut browser = None;
@@ -714,7 +620,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 }
             }
         }
-        other => Err(format!("unknown command `{other}`\n\n{USAGE}")),
+        other => Err(help::unknown_command(other)),
     }
 }
 
