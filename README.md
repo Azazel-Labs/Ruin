@@ -10,7 +10,7 @@
   <a href="https://www.rust-lang.org"><img alt="Rust 1.93 or later" src="https://img.shields.io/badge/rust-1.93%2B-dea584?logo=rust&logoColor=white"></a>
   <a href="crates/ruin-capi/include/ruin.h"><img alt="C API" src="https://img.shields.io/badge/C_%2F_C%2B%2B-ruin.h-00599c?logo=c&logoColor=white"></a>
   <a href="examples/unreal/README.md"><img alt="Unreal Engine" src="https://img.shields.io/badge/Unreal_Engine-5-0e1128?logo=unrealengine&logoColor=white"></a>
-  <a href="examples/unity/README.md"><img alt="Unity, experimental" src="https://img.shields.io/badge/Unity-experimental-222c37?logo=unity&logoColor=white"></a>
+  <a href="examples/unity/README.md"><img alt="Unity 6" src="https://img.shields.io/badge/Unity-6-222c37?logo=unity&logoColor=white"></a>
   <a href="examples/godot/README.md"><img alt="Godot 4" src="https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white"></a>
   <a href="examples/bevy/README.md"><img alt="Bevy 0.20" src="https://img.shields.io/badge/Bevy-0.20-232326?logo=bevy&logoColor=white"></a>
   <a href="https://azazel-labs.github.io/Ruin/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>

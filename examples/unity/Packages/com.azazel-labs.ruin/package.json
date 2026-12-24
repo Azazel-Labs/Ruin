@@ -1,6 +1,6 @@
 {
   "name": "com.azazel-labs.ruin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Ruin",
   "description": "Pages written in HTML and CSS as a game's UI: Ruin's C API through its generated C# bindings, drawn by Ruin's CPU renderer into a texture.",
   "unity": "2022.3",

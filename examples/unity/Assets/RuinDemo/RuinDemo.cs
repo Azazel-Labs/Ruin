@@ -5,6 +5,7 @@
 using Ruin;
 using Ruin.Unity;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public sealed class RuinDemo : MonoBehaviour
 {
@@ -14,7 +15,7 @@ public sealed class RuinDemo : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void Bootstrap()
     {
-        if (FindObjectOfType<RuinOverlay>() != null)
+        if (FindAnyObjectByType<RuinOverlay>() != null)
         {
             return;
         }
@@ -52,7 +53,7 @@ public sealed class RuinDemo : MonoBehaviour
     void Update()
     {
         // The game's own input: only what the page didn't take.
-        if (Input.GetMouseButtonDown(0) && !overlay.PointerTaken)
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !overlay.PointerTaken)
         {
             Debug.Log("A click for the game, outside the page's panel");
         }

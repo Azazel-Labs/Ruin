@@ -3,6 +3,9 @@
 // what they type on the user's layout comes as text (IMGUI's characters), which is what a field uses.
 
 using UnityEngine;
+#if ENABLE_INPUT_SYSTEM && RUIN_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 namespace Ruin.Unity
 {
@@ -81,5 +84,63 @@ namespace Ruin.Unity
                 default: return (null, null);
             }
         }
+
+#if ENABLE_INPUT_SYSTEM && RUIN_INPUT_SYSTEM
+        /// <summary>The KeyCode of an Input System key, or None for one <see cref="Name"/> has no name for.</summary>
+        public static KeyCode KeyCodeOf(Key k)
+        {
+            if (k >= Key.A && k <= Key.Z) return KeyCode.A + (k - Key.A);
+            if (k >= Key.Digit1 && k <= Key.Digit9) return KeyCode.Alpha1 + (k - Key.Digit1);
+            if (k >= Key.Numpad0 && k <= Key.Numpad9) return KeyCode.Keypad0 + (k - Key.Numpad0);
+            if (k >= Key.F1 && k <= Key.F12) return KeyCode.F1 + (k - Key.F1);
+            switch (k)
+            {
+                case Key.Digit0: return KeyCode.Alpha0;
+                case Key.Enter: return KeyCode.Return;
+                case Key.NumpadEnter: return KeyCode.KeypadEnter;
+                case Key.Tab: return KeyCode.Tab;
+                case Key.Escape: return KeyCode.Escape;
+                case Key.Backspace: return KeyCode.Backspace;
+                case Key.Delete: return KeyCode.Delete;
+                case Key.Insert: return KeyCode.Insert;
+                case Key.Space: return KeyCode.Space;
+                case Key.LeftArrow: return KeyCode.LeftArrow;
+                case Key.RightArrow: return KeyCode.RightArrow;
+                case Key.UpArrow: return KeyCode.UpArrow;
+                case Key.DownArrow: return KeyCode.DownArrow;
+                case Key.Home: return KeyCode.Home;
+                case Key.End: return KeyCode.End;
+                case Key.PageUp: return KeyCode.PageUp;
+                case Key.PageDown: return KeyCode.PageDown;
+                case Key.LeftShift: return KeyCode.LeftShift;
+                case Key.RightShift: return KeyCode.RightShift;
+                case Key.LeftCtrl: return KeyCode.LeftControl;
+                case Key.RightCtrl: return KeyCode.RightControl;
+                case Key.LeftAlt: return KeyCode.LeftAlt;
+                case Key.RightAlt: return KeyCode.RightAlt;
+                case Key.LeftMeta: return KeyCode.LeftCommand;
+                case Key.RightMeta: return KeyCode.RightCommand;
+                case Key.ContextMenu: return KeyCode.Menu;
+                case Key.CapsLock: return KeyCode.CapsLock;
+                case Key.Minus: return KeyCode.Minus;
+                case Key.Equals: return KeyCode.Equals;
+                case Key.LeftBracket: return KeyCode.LeftBracket;
+                case Key.RightBracket: return KeyCode.RightBracket;
+                case Key.Backslash: return KeyCode.Backslash;
+                case Key.Semicolon: return KeyCode.Semicolon;
+                case Key.Quote: return KeyCode.Quote;
+                case Key.Backquote: return KeyCode.BackQuote;
+                case Key.Comma: return KeyCode.Comma;
+                case Key.Period: return KeyCode.Period;
+                case Key.Slash: return KeyCode.Slash;
+                case Key.NumpadPeriod: return KeyCode.KeypadPeriod;
+                case Key.NumpadDivide: return KeyCode.KeypadDivide;
+                case Key.NumpadMultiply: return KeyCode.KeypadMultiply;
+                case Key.NumpadMinus: return KeyCode.KeypadMinus;
+                case Key.NumpadPlus: return KeyCode.KeypadPlus;
+                default: return KeyCode.None;
+            }
+        }
+#endif
     }
 }

@@ -1,0 +1,255 @@
+// The sample's page, played with a mouse, a keyboard, fingers and a gamepad that aren't there (VirtualInput). They
+// run in Unity's Test Runner window (Play Mode), or from a command line with no window, while the computer is in use:
+//
+//     Unity -batchmode -projectPath examples/unity -runTests -testPlatform PlayMode -testResults results.xml
+//
+// RuinDemo puts the page over the test's empty scene, as it does over any, and counts the Play button's clicks.
+
+using System.Collections;
+using NUnit.Framework;
+using Ruin;
+using Ruin.Unity;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+
+public sealed unsafe class HudTests
+{
+    RuinOverlay overlay;
+    VirtualInput input;
+    int activated;
+
+    [UnitySetUp]
+    public IEnumerator SetUp()
+    {
+        overlay = Object.FindAnyObjectByType<RuinOverlay>();
+        Assert.IsNotNull(overlay, "RuinDemo puts a RuinOverlay in every scene that has none");
+        // The whole panel fits the smallest window this way.
+        overlay.scale = 1;
+        yield return new WaitUntil(() => overlay.Document != null);
+        overlay.PageEvent += Count;
+        input = new VirtualInput(overlay);
+        // The page's first frame, at this size.
+        yield return null;
+        yield return null;
+        activated = 0;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        input.Dispose();
+        overlay.PageEvent -= Count;
+    }
+
+    void Count(RuinEvent e)
+    {
+        if (e.kind == RuinNative.RUIN_EVENT_ACTIVATED && e.node == Element("play"))
+        {
+            activated++;
+        }
+    }
+
+    ulong Element(string id) => overlay.Document.Element(id);
+
+    string Name => overlay.Document.Value(Element("name"));
+
+    string Clicks => overlay.Document.TextContent(Element("clicks"));
+
+    ulong Focused => RuinNative.ruin_document_focused(overlay.Document.Raw, 1);
+
+    float LogScroll
+    {
+        get
+        {
+            float x, y;
+            RuinException.Check(
+                RuinNative.ruin_document_scroll_offset(overlay.Document.Raw, Element("log"), &x, &y),
+                "ruin_document_scroll_offset");
+            return y;
+        }
+    }
+
+    // Empties the field, whatever an earlier test left in it.
+    void ClearName()
+    {
+        input.Click("name");
+        input.Press(Key.A, Key.LeftCtrl);
+        input.Press(Key.Delete);
+    }
+
+    [UnityTest]
+    public IEnumerator TheMouseClicksPlay()
+    {
+        ClearName();
+        input.Type("Nick 6!");
+        input.Click("play");
+        yield return input.Done();
+        Assert.AreEqual("Nick 6!", Name);
+        Assert.AreEqual(1, activated);
+        StringAssert.EndsWith(", Nick 6!", Clicks);
+        Assert.IsTrue(overlay.PointerTaken);
+    }
+
+    [UnityTest]
+    public IEnumerator AClickBesideThePanelIsTheGames()
+    {
+        bool gameSaw = false;
+        input.Move(new Vector2(Screen.width - 5, 5));
+        input.Down();
+        // The game's own scripts see the virtual mouse as they'd see a real one.
+        for (int i = 0; i < 6; i++)
+        {
+            yield return null;
+            gameSaw |= Mouse.current.leftButton.isPressed;
+        }
+        Assert.IsTrue(gameSaw);
+        Assert.IsFalse(overlay.PointerTaken);
+        Assert.AreEqual(0, activated);
+        input.Up();
+        yield return input.Done();
+    }
+
+    [UnityTest]
+    public IEnumerator AButtonLetGoElsewhereIsNotClicked()
+    {
+        input.Move("play");
+        input.Down();
+        input.Move("clicks");
+        input.Up();
+        yield return input.Done();
+        Assert.AreEqual(0, activated);
+    }
+
+    [UnityTest]
+    public IEnumerator TheKeyboardEditsTheField()
+    {
+        ClearName();
+        input.Type("abc");
+        input.Press(Key.Backspace);
+        input.Press(Key.LeftArrow);
+        input.Type("X");
+        yield return input.Done();
+        Assert.AreEqual("aXb", Name);
+    }
+
+    [UnityTest]
+    public IEnumerator CopyAndPasteLeaveTheSystemsClipboardAlone()
+    {
+        ClearName();
+        input.Type("ab");
+        input.Press(Key.A, Key.LeftCtrl);
+        input.Press(Key.C, Key.LeftCtrl);
+        input.Press(Key.End);
+        input.Press(Key.V, Key.LeftCtrl);
+        yield return input.Done();
+        Assert.AreEqual("ab", input.Clipboard);
+        Assert.AreEqual("abab", Name);
+    }
+
+    [UnityTest]
+    public IEnumerator TabAndEnterPressPlay()
+    {
+        input.Click("name");
+        input.Press(Key.Tab, Key.LeftShift);
+        yield return input.Done();
+        Assert.AreEqual(Element("play"), Focused);
+        input.Press(Key.Enter);
+        yield return input.Done();
+        Assert.AreEqual(1, activated);
+        input.Press(Key.Space);
+        yield return input.Done();
+        Assert.AreEqual(2, activated);
+    }
+
+    [UnityTest]
+    public IEnumerator AHeldKeyRepeats()
+    {
+        ClearName();
+        input.Type("aaaaaaaa");
+        input.KeyDown(Key.Backspace);
+        yield return input.Done();
+        Assert.AreEqual(7, Name.Length);
+        yield return new WaitForSecondsRealtime(1);
+        input.KeyUp(Key.Backspace);
+        yield return input.Done();
+        Assert.Less(Name.Length, 6);
+    }
+
+    [UnityTest]
+    public IEnumerator TheWheelScrollsTheLog()
+    {
+        input.Move("log");
+        input.Wheel(-20);
+        yield return Settle();
+        Assert.AreEqual(0, LogScroll, 0.5f);
+        input.Wheel(1);
+        yield return Settle();
+        Assert.Greater(LogScroll, 10);
+    }
+
+    [UnityTest]
+    public IEnumerator AFingerTapsPlay()
+    {
+        input.Tap("play");
+        yield return input.Done();
+        Assert.AreEqual(1, activated);
+    }
+
+    [UnityTest]
+    public IEnumerator AFingerDragsTheLog()
+    {
+        input.Move("log");
+        input.Wheel(-20);
+        yield return Settle();
+        Vector2 at = input.PointOf("log");
+        input.Swipe(at + new Vector2(0, -40), at + new Vector2(0, 40));
+        yield return Settle();
+        Assert.Greater(LogScroll, 20);
+    }
+
+    [UnityTest]
+    public IEnumerator AGamepadPressesPlay()
+    {
+        input.Click("name");
+        input.PadPress(GamepadButton.LeftShoulder);
+        yield return input.Done();
+        Assert.AreEqual(Element("play"), Focused, "the left bumper goes back in the Tab order");
+        input.PadPress(GamepadButton.South);
+        yield return input.Done();
+        Assert.AreEqual(1, activated);
+        input.PadPress(GamepadButton.DpadDown);
+        yield return input.Done();
+        Assert.AreEqual(Element("name"), Focused, "the d-pad moves to the field below");
+    }
+
+    [UnityTest]
+    public IEnumerator AStickMovesTheFocus()
+    {
+        input.Click("name");
+        input.Press(Key.Tab, Key.LeftShift);
+        input.Sticks(new Vector2(0, -1));
+        input.Sticks(Vector2.zero);
+        yield return input.Done();
+        Assert.AreEqual(Element("name"), Focused);
+    }
+
+    [UnityTest]
+    public IEnumerator AnElementThatIsNotThereIsAnError()
+    {
+        LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("no element with the id \"quit\""));
+        input.Click("quit");
+        yield return input.Done();
+    }
+
+    // Everything asked for has reached the page, and nothing on it moves any more. A swipe flings on after the finger
+    // lifts, and a tap meanwhile would only catch it.
+    IEnumerator Settle()
+    {
+        yield return input.Done();
+        float end = Time.realtimeSinceStartup + 10;
+        yield return new WaitUntil(() => !overlay.Document.IsAnimating || Time.realtimeSinceStartup > end);
+        Assert.IsFalse(overlay.Document.IsAnimating, "the page still moves after 10 seconds");
+    }
+}

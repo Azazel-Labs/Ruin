@@ -7,3 +7,7 @@
 /Build/
 *.csproj
 *.sln
+*.slnx
+/.vscode/
+/ProjectSettings/PackageManager.policy
+/ProjectSettings/Packages/
