@@ -8,13 +8,14 @@
 //! by asking Android for it ([`decor`]), as the pointers `AndroidApp` has would take unsafe code to use.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use jni::objects::{JObject, JString, JValue};
 use jni::strings::JNIStr;
 use jni::{Env, JavaVM, jni_sig, jni_str};
 use winit::platform::android::activity::AndroidApp;
+use winit::platform::android::activity::ndk::configuration::UiModeType;
 
 use crate::document::EdgeInsets;
 
@@ -28,6 +29,8 @@ const SETTLE: Duration = Duration::from_millis(600);
 /// How often they're read meanwhile, and while a field is typed into after that.
 const OFTEN: Duration = Duration::from_millis(50);
 const TYPING_EVERY: Duration = Duration::from_millis(250);
+/// How often a watch's screen is looked at, to see whether it's dimmed.
+const GLANCE: Duration = Duration::from_millis(500);
 
 pub(crate) fn start(app: AndroidApp) {
     *APP.lock().unwrap_or_else(PoisonError::into_inner) = Some(app);
@@ -35,6 +38,12 @@ pub(crate) fn start(app: AndroidApp) {
 
 pub(crate) fn app() -> Option<AndroidApp> {
     APP.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Whether the app runs on a watch, which it does or doesn't for good.
+pub(crate) fn is_watch(app: &AndroidApp) -> bool {
+    static WATCH: OnceLock<bool> = OnceLock::new();
+    *WATCH.get_or_init(|| app.config().ui_mode_type() == UiModeType::Watch)
 }
 
 /// Whether a field is being typed into.
@@ -425,13 +434,35 @@ impl Watch {
 }
 
 /// Reads the window after each poke until it has settled, and on while a field is typed into.
+///
+/// A watch's screen dims and lights up with no word to the app but to a Java listener, so there it's looked at now and
+/// then too, while the app has the screen. A watch that sleeps between the dimmed screen's minutes doesn't wake for it.
 fn watch(
     app: &AndroidApp,
     told: &Arc<Mutex<Option<Reading>>>,
     poked: &mpsc::Receiver<()>,
     wake: Arc<dyn Fn() + Send + Sync>,
 ) {
-    while poked.recv().is_ok() {
+    let mut dim = false;
+    loop {
+        if is_watch(app) && app.native_window().is_some() {
+            match poked.recv_timeout(GLANCE) {
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    let now = ask("ask whether the screen is dimmed", |env| {
+                        let decor = decor(env)?;
+                        Ok(!decor.is_null() && dimmed(env, &decor)?)
+                    });
+                    if now.is_none_or(|now| now == dim) {
+                        continue;
+                    }
+                    dim = !dim;
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Ok(()) => {}
+            }
+        } else if poked.recv().is_err() {
+            return;
+        }
         let mut heard = Instant::now();
         // A hidden app has no surface, and nothing to keep clear of.
         while app.native_window().is_some() {

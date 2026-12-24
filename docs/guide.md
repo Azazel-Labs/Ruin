@@ -776,11 +776,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
-  range screen that scrolls and updates fast: `color`, `color-index`, `monochrome`, `grid`, `color-gamut`,
-  `dynamic-range`, `overflow-block`, `overflow-inline`, `update` and `scripting` (`enabled`) answer as one does.
+  range screen that scrolls: `color`, `color-index`, `monochrome`, `grid`, `color-gamut`,
+  `dynamic-range`, `overflow-block`, `overflow-inline` and `scripting` (`enabled`) answer as one does.
   The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
   (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`
-  (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`.
+  (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`. In Rust, the
+  first also says how often the screen updates, for `update` (`fast` unless set), and whether it's round, for `shape`
+  (`rect` unless set), as [a watch](#a-watch-app)'s window does by itself.
 - `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
   that sets one, `titlebar-area-*` (`Document::set_env_variables`, `ruin_document_set_env_variables`), with
   a fallback as `var()` takes one: `padding-top: env(safe-area-inset-top, 12px)`. All are 0 until the host
@@ -1241,6 +1243,26 @@ runs, turning the screen off after a while, gamepads, drawing on the GPU, and sc
 ignored. What only a window has does nothing: a title, full screen, a locked mouse, the inspector's own window (it opens
 in the page). It has run on a simulated screen and in a virtual machine, which CI and the nightly use, and not yet on
 a real computer's screen.
+
+### A watch app
+
+[The watch sample](../examples/wear) is a world clock for Wear OS: an Android app, as above, with a page for a small
+round screen. `cargo xtask android --run examples/wear` opens it on the watch or emulator that's connected.
+
+- `@media (shape: round)` is a round screen. A page there is a square whose corners can't be seen, so keep text to the
+  middle: the sample's list has room above and below, so its first and last rows can come to the middle too, and
+  `animation-timeline: view()` makes rows narrower toward the edges.
+- The crown, or a bezel that turns, scrolls the list in the middle of the screen, or else the page, and the app hears
+  of it as `AppInput::Wheel`. `taken` is false when nothing could scroll, so a page with nothing to scroll can use it.
+- `@media (update: slow)` is the dimmed screen a watch shows while nobody uses it. Google asks for a page that's nearly
+  all black there, with thin outlines for fills, nothing that moves, and everything where it was. An app that targets
+  Android 16 (SDK 36) stays on the dimmed screen from Wear OS 6 on. Before that, the system shows a blurred picture of
+  it, with the time over it.
+- `event_driven` draws only what changed, when it changed, which spares the battery. The sample also asks to be woken
+  as each minute starts (`Options::repaint`), and draws nothing in between.
+- A swipe to the right goes back, as the back button does: it's the key `BrowserBack`.
+
+It has run in Google's emulator, but not on a real watch yet.
 
 ### Keyboards a field asks for
 

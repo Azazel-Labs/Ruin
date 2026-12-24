@@ -996,7 +996,9 @@ and `orientation`, host preferences `prefers-color-scheme`, `prefers-reduced-mot
 `forced-colors`, input capabilities `pointer`/`hover`/`any-pointer`/`any-hover`, output `resolution`, the
 host's `display-mode` and screen size (`device-width`, `device-height`, `device-aspect-ratio`), and the screen
 Ruin draws to: `color` (8), `color-index` and `monochrome` (0), `grid` (0), `color-gamut: srgb`,
-`dynamic-range: standard`, `overflow-block`/`overflow-inline: scroll`, `update: fast` and `scripting: enabled`.
+`dynamic-range: standard`, `overflow-block`/`overflow-inline: scroll` and `scripting: enabled`. The host also says how
+often the screen updates (`update`, fast by default) and whether it's round (`shape`, from
+[CSS Round Display](https://www.w3.org/TR/css-round-display-1/), `rect` by default).
 The dimensions, ratios, resolution and the integer features accept boolean, colon, `min-`/`max-`, and range forms,
 including `400px < width <= 800px`. Orientation accepts portrait/landscape; a square viewport is portrait.
 Comma-separated queries, `not`/`only` media modifiers and nested `not`/`and`/`or` conditions follow
@@ -1049,7 +1051,12 @@ phones the window also sets the safe area insets and text scale below. It asks A
 find the app's window by asking the system for it, as the pointers winit has would take unsafe code to use.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
-default) and the screen's size, which `device-*` queries read (the viewport's when it's `None`).
+default), the screen's size, which `device-*` queries read (the viewport's when it's `None`), how often it updates
+(`update`) and whether it's round (`shape`). On Android the window sets the last two itself: `update` is slow while the
+display dozes, as a watch's does when nobody uses it.
+
+**A dial.** winit drops the scroll of a rotary encoder, which is what a watch's crown is on Wear OS, so on a watch
+`window/dial.rs` reads the app's input before winit does: the crown, and the touches and keys in the same queue.
 
 **The accent color.** `Document::set_system_accent(Some(SystemAccent { light, dark }))` says which color the user
 picked in the system, in the shade it has on light pages and on dark ones; `None`, the default, is the usual one of the

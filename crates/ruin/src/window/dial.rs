@@ -2,14 +2,11 @@
 //! rotary encoder, which winit takes in and drops, so where there's a dial the window reads the app's input itself, ahead
 //! of winit: the dial, and with it the fingers and keys that come in the same queue.
 
-use std::sync::OnceLock;
-
 use winit::event::TouchPhase;
 use winit::keyboard::SmolStr;
 use winit::platform::android::activity::input::{
     Axis, InputEvent, KeyAction, KeyEvent, KeyMapChar, Keycode, MotionAction, MotionEvent, Source,
 };
-use winit::platform::android::activity::ndk::configuration::UiModeType;
 use winit::platform::android::activity::{AndroidApp, InputStatus};
 
 use crate::window::android;
@@ -18,17 +15,11 @@ use crate::window::input::Input;
 /// How far a whole step of a dial scrolls, in CSS pixels: what Android's own lists do.
 const STEP: f32 = 64.0;
 
-/// Whether the app runs on something with a dial, which it does or doesn't for good.
-fn has_dial(app: &AndroidApp) -> bool {
-    static DIAL: OnceLock<bool> = OnceLock::new();
-    *DIAL.get_or_init(|| app.config().ui_mode_type() == UiModeType::Watch)
-}
-
 /// What the dial, screen and buttons did since the last call: nothing where there's no dial, as winit reads the input
 /// there. On the window's thread, before winit reads the queue.
 pub(crate) fn input() -> Vec<Input> {
     let mut heard = Vec::new();
-    let Some(app) = android::app().filter(has_dial) else {
+    let Some(app) = android::app().filter(android::is_watch) else {
         return heard;
     };
     // There's no queue while the app has no window.
