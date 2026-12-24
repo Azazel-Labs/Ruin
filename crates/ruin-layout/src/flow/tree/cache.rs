@@ -6,7 +6,8 @@ use crate::flow::style::AvailableSpace;
 use crate::flow::tree::{
     Baselines, CollapsibleMarginSet, LayoutInput, LayoutOutput, OofCandidates, OofPositioningArea, RunMode, SizingMode,
 };
-use core::sync::atomic::{AtomicU16, Ordering};
+use crate::flow::util::sys::Vec;
+use std::sync::atomic::{AtomicU16, Ordering};
 
 /// The number of cache entries for each node in the tree
 const CACHE_SIZE: usize = 9;

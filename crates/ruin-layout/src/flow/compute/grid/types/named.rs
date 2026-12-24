@@ -342,9 +342,9 @@ impl<S: CheapCloneStr> NamedLineResolver<S> {
         column_auto_repetitions: u16,
         row_auto_repetitions: u16,
     ) -> Self {
-        let mut column_lines: NamedGridLinesMap<S> = Map::new();
-        let mut row_lines: NamedGridLinesMap<S> = Map::new();
-        let mut areas: GridAreasMap<S> = Map::new();
+        let mut column_lines: NamedGridLinesMap<S> = Map::default();
+        let mut row_lines: NamedGridLinesMap<S> = Map::default();
+        let mut areas: GridAreasMap<S> = Map::default();
 
         let mut column_line_name_pairs: Vec<(u32, S)> = Vec::new();
         let mut row_line_name_pairs: Vec<(u32, S)> = Vec::new();
@@ -695,7 +695,7 @@ impl<S: CheapCloneStr> GridLineNames<S> {
         Self {
             names: Vec::with_capacity(name_capacity),
             offsets,
-            resolver: Map::new(),
+            resolver: Map::default(),
         }
     }
 

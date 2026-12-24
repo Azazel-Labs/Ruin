@@ -1,6 +1,7 @@
 //! Scratch vectors kept between layouts, per thread: a layout takes one, fills it, and gives it back when it's
 //! done, so once a pool holds a vector for each level of a tree's nesting, laying the tree out again allocates
 //! nothing.
+use crate::flow::util::sys::Vec;
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 use std::thread::LocalKey;
