@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="labs.azazel.ruin.wear"
+    android:versionCode="1" android:versionName="1.0">
+  <!-- Wear OS 3 and later. Targeting 36 keeps the app on the dimmed screen on Wear OS 6 and later; before that the
+       system shows a blurred picture of it there, with the time over it. -->
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/>
+  <uses-feature android:name="android.hardware.type.watch"/>
+  <!-- enableOnBackInvokedCallback: an app for Android 16 hears of the swipe back through Java alone, unless it says no
+       here. Then it's a key, as before. -->
+  <application android:label="World clock" android:theme="@style/App" android:hasCode="false"
+      android:enableOnBackInvokedCallback="false">
+    <!-- It needs no phone. -->
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
+    <!-- configChanges names every change, so Android tells the app of it. It would close and open the activity for
+         one that isn't here, which the window can't follow. singleTask keeps to one activity however the app is
+         opened, for the same reason. -->
+    <activity android:name="android.app.NativeActivity" android:exported="true"
+        android:configChanges="colorMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+        android:launchMode="singleTask">
+      <meta-data android:name="android.app.lib_name" android:value="ruin_wear"/>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Black until the page is drawn. The system closes a watch app that's swiped to the right by itself only with
+     windowSwipeToDismiss, which moves the window as the finger does. -->
+<resources>
+  <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+    <item name="android:windowBackground">@android:color/black</item>
+  </style>
+</resources>
