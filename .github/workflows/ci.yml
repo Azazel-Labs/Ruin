@@ -98,6 +98,7 @@ jobs:
             echo 'Shipping C API unexpectedly includes inspector widgets or event tracing'
             exit 1
           fi
+          python3 examples/godot/csharp.py --check
           cargo tree --manifest-path examples/godot/Cargo.toml --no-default-features --edges normal,features --locked > "$RUNNER_TEMP/ruin-godot-shipping.txt"
           if grep -E 'ruin feature "(reflector|widgets|inspector|event-trace|inspect)"' "$RUNNER_TEMP/ruin-godot-shipping.txt"; then
             echo 'Shipping Godot extension unexpectedly includes inspector widgets or event tracing'
