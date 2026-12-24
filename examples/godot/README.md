@@ -36,6 +36,21 @@ It builds the extension for your computer and puts it in the project's `addons/r
 to update, with Godot closed. For the other systems you ship on, run it there too: each adds its library to
 `addons/ruin/bin`. There's no NuGet package to add: Godot compiles the C# in `addons/ruin` with your own.
 
+## Exporting your game
+
+Export as you do any Godot game. Two things to know:
+
+- **Pages.** Godot leaves files it doesn't know out of a game, so add `*.html, *.css` (and what else your pages load
+  that Godot doesn't import) to the preset's "Filters to export non-resource files".
+- **Shaders.** The extension puts Ruin's shaders in the game already compiled, as Godot's Shader Baker does for the
+  engine's own; there's nothing to turn on. On Direct3D 12, which new projects use on Windows, a game without them spends
+  seconds compiling them the first time it starts. Godot compiles for the driver the editor runs on, and can't with
+  `--headless`: the export warns when a Direct3D 12 game goes without. A project that ran on Direct3D 12 before has them
+  in `.godot/ruin`, which a `--headless` export takes them from.
+
+The rest of the work, compiling them for the player's own graphics card, only the player's driver can do. It does it the
+first time the game shows a page, and keeps the result.
+
 ## Using the node
 
 Add a `RuinView` to a scene and set its properties:
@@ -214,7 +229,9 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [sync.rs](src/sync.rs) | Keeps a `RenderCore` in step with the document through `ruin::ScaledList`: a time step, a patch, a splice or a full build |
 | [gpu.rs](src/gpu.rs) | The `RenderingDevice` backend: buffers, atlases, layer targets, pipelines and passes |
 | [gpu/backdrop.rs](src/gpu/backdrop.rs) | `backdrop-filter`: the copy of what's under the box, and the filter passes after it |
-| [shader.rs](src/shader.rs) | Translates the shaders to SPIR-V with naga, one module a stage |
+| [build.rs](build.rs), [shader.rs](src/shader.rs) | The shaders, translated to SPIR-V with naga as the extension builds, one module a stage |
+| [baked.rs](src/baked.rs) | The shaders compiled for Godot's driver: read from the game, or compiled once and kept |
+| [baked/export.rs](src/baked/export.rs) | The export plugin that puts them in the game |
 | [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |

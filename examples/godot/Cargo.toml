@@ -27,8 +27,13 @@ rayon = "1.11"
 # godot-rust, built against Godot 4.4's API: the first with RenderingDevice's draw flags, and it runs on any later 4.x.
 # `register-docs` puts the classes' doc comments in Godot's own help (F1), and in its inspector's tooltips.
 godot = { version = "0.5.6", features = ["api-4-4", "register-docs"] }
-# Ruin's paint shader, translated from WGSL to SPIR-V for RenderingDevice: the naga Ruin's own crates use.
+
+[build-dependencies]
+# Ruin's shaders, translated from WGSL to SPIR-V for RenderingDevice (build.rs): the naga Ruin's own crates use.
 naga = { version = "30.0.2", features = ["wgsl-in", "spv-out"] }
+
+[dev-dependencies]
+naga = { version = "30.0.2", features = ["wgsl-in"] }
 
 [profile.release]
 codegen-units = 1
