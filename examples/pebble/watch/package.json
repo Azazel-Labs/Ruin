@@ -1,0 +1,17 @@
+{
+  "name": "ruin-today",
+  "author": "Azazel Labs",
+  "version": "0.1.0",
+  "private": true,
+  "pebble": {
+    "displayName": "Today",
+    "uuid": "061ddb96-e03f-4fef-81ec-bffb6ca82bfc",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": ["emery"],
+    "watchapp": { "watchface": false },
+    "capabilities": ["health"],
+    "messageKeys": [],
+    "resources": { "media": [] }
+  }
+}

@@ -482,6 +482,57 @@ jobs:
             examples/esp32/target/wokwi/*.png
           if-no-files-found: ignore
 
+  # The Pebble example as an app for the watch, built with Pebble's SDK and used in Pebble's emulator by touch and
+  # buttons (examples/pebble/emulator/check.py). Its screens must be the ones `cargo test` draws, pixel for pixel.
+  pebble:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: examples/pebble
+    env:
+      PEBBLE_TOOL: 5.5.1
+      PEBBLE_SDK: "4.44"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pebble
+      # Kept between runs, so Pebble's servers aren't asked for it every night.
+      - id: sdk
+        uses: actions/cache@v5
+        with:
+          path: ~/.local/share/pebble-sdk
+          key: pebble-sdk-${{ env.PEBBLE_TOOL }}-${{ env.PEBBLE_SDK }}
+      - name: Install Pebble's tool, and what its emulator needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0 libglib2.0-0 libpixman-1-0 zlib1g libsndio7.0
+          pipx install uv
+          uv tool install --python 3.13 "pebble-tool==$PEBBLE_TOOL"
+      - name: Install Pebble's SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: pebble sdk install "$PEBBLE_SDK" </dev/null
+      - name: Draw the screens to expect
+        run: cargo test --locked
+      - name: Build the app
+        run: ./build.sh
+      - name: Use it in the emulator
+        run: uv run emulator/check.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pebble
+          path: |
+            examples/pebble/target/emulator/*.png
+            examples/pebble/watch/build/watch.pbw
+          if-no-files-found: ignore
+
   # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release that goes there can't
   # stop partway through: crates.io keeps every version it takes. A crate without a readme fails it.
   package:

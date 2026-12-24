@@ -410,6 +410,32 @@ jobs:
           name: lantern-bay
           path: examples/gba/out/lantern-bay.gba
 
+  # The Pebble example, all but Pebble's SDK, which the nightly has: its page compiled by Ruin and its screens checked,
+  # its C header, and the Rust half for the watch's chip.
+  pebble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: examples/pebble
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/pebble
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --workspace --lib --locked -- -D warnings
+          cargo clippy --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Check the C header
+        run: cargo test -p today-glue --features headers --locked
+      - name: Build it for the watch's chip
+        run: ./device.sh
+
   # The C API: the committed ruin.h (and Ruin.g.cs) must be what ruin-capi-gen writes, it must compile as C99 and
   # C++, the C example, linked against the static library, must draw every frame as Ruin's CPU renderer does, and
   # the C# bindings must compile and pass their tests against the shared library (the runner has .NET).
