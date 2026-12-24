@@ -32,6 +32,7 @@ PLACES = {
     "unreal": "Unreal Engine",
     "unity": "Unity",
     "godot": "Godot",
+    "bevy": "Bevy",
     "c-api": "A custom engine, through the C API",
     "embedded": "Embedded Linux device",
 }

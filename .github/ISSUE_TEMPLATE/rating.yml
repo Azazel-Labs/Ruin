@@ -27,6 +27,7 @@ body:
         - Unreal Engine
         - Unity
         - Godot
+        - Bevy
         - A custom engine, through the C API
         - Embedded Linux device
     validations:
