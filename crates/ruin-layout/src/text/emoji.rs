@@ -23,6 +23,16 @@ const PLATFORM: &[&str] = if cfg!(windows) {
     ]
 };
 
+/// How far under where the font puts them iOS draws its own emoji, in em: their middle is 0.35 em over the baseline
+/// at every size, not the font's 0.5 (measured on iOS 26.2).
+const IOS_LOWERED: f64 = 0.15;
+
+/// How far down, in em, the pictures of a font are drawn: the platform's own emoji go where the platform puts them.
+pub(super) fn lowered(family: &str, system: bool) -> f64 {
+    let ios = cfg!(target_os = "ios") && system && family == "apple color emoji";
+    if ios { IOS_LOWERED } else { 0.0 }
+}
+
 const VS15: char = '\u{fe0e}';
 const VS16: char = '\u{fe0f}';
 const ZWJ: char = '\u{200d}';
@@ -300,6 +310,14 @@ mod tests {
         // The run's edges are at its ends alone.
         assert!((shown[0].x - 3.0).abs() < 1e-3);
         assert!((p.lines[0].width - (shown[7].x + shown[7].advance + 4.0)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn only_the_phones_own_emoji_are_lowered() {
+        let own = lowered("apple color emoji", true);
+        assert_eq!(own, if cfg!(target_os = "ios") { IOS_LOWERED } else { 0.0 });
+        assert_eq!(lowered("apple color emoji", false), 0.0, "one the page brought");
+        assert_eq!(lowered("noto color emoji", true), 0.0);
     }
 
     #[test]

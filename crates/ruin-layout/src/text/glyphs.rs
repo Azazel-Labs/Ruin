@@ -37,6 +37,8 @@ pub struct GlyphFont {
     optical_size: Option<f32>,
     /// Whether it has glyphs in colors of its own.
     color: bool,
+    /// How far under where the font puts them its pictures are drawn, in em.
+    lowered: f64,
 }
 
 /// Whether the font in `data` has glyphs in colors of its own.
@@ -53,7 +55,13 @@ impl GlyphFont {
             weight,
             optical_size,
             color,
+            lowered: 0.0,
         }
+    }
+
+    /// The font with its pictures (emoji) drawn `em` lower than it says.
+    pub(crate) fn lowered(self, em: f64) -> GlyphFont {
+        GlyphFont { lowered: em, ..self }
     }
 
     fn parse(&self) -> Option<Font<'_>> {
@@ -71,7 +79,11 @@ impl GlyphFont {
         if !self.color {
             return None;
         }
-        self.parse()?.color_art(u16::try_from(glyph).ok()?, 0, color).ok()
+        let mut art = self.parse()?.color_art(u16::try_from(glyph).ok()?, 0, color).ok()?;
+        if let ColorArt::Picture(picture) = &mut art {
+            picture.origin[1] -= self.lowered;
+        }
+        Some(art)
     }
 
     /// Parses the font's tables (a few microseconds) and loads one glyph: fine for a glyph new to an atlas.

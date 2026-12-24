@@ -395,7 +395,8 @@ impl TextEngine {
         if !axes.is_empty() {
             font = font.with_variations(id.0, &axes);
         }
-        self.glyphs.push(GlyphFont::new(f.data.clone(), f.index, wght, opsz));
+        let glyphs = GlyphFont::new(f.data.clone(), f.index, wght, opsz).lowered(emoji::lowered(&f.family, f.system));
+        self.glyphs.push(glyphs);
         self.fonts.push(font);
         self.ranges.push(f.ranges.clone());
         self.own_way.push(f.ranges.is_some());
