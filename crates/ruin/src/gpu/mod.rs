@@ -24,7 +24,7 @@
 use std::ops::Range;
 
 mod backdrop;
-mod capture;
+pub(crate) mod capture;
 mod external;
 mod fx;
 #[cfg(not(target_arch = "wasm32"))]
@@ -244,6 +244,33 @@ impl Renderer {
     /// How it blends.
     pub fn blend(&self) -> Blend {
         self.shared.blend
+    }
+
+    /// [`Renderer::new`], compiling the shaders on a thread of its own: it returns at once, takes display lists
+    /// ([`Renderer::prepare`]), and waits for the compile when it first draws. So look at [`Renderer::ready`]
+    /// before that, and show something else until then, as a window of [`ruin::window`] shows the CPU renderer's
+    /// pixels. `done` is called on that thread once it's ready: ask for a frame there.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn new_in_background(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        done: impl FnOnce() + Send + 'static,
+    ) -> Renderer {
+        assert!(
+            !format.is_srgb(),
+            "Ruin blends in sRGB: use a non-sRGB target format or view"
+        );
+        Renderer::with_pipelines(
+            device,
+            format,
+            Pipelines::in_background(device, format, Blend::Srgb, done),
+        )
+    }
+
+    /// Whether its shaders are compiled, so drawing doesn't wait for them: always, but for a while after
+    /// [`Renderer::new_in_background`], on it and its siblings.
+    pub fn ready(&self) -> bool {
+        self.shared.ready()
     }
 
     /// Another renderer on this one's device and target format, with nothing drawn yet, that reuses its compiled
@@ -1014,7 +1041,7 @@ impl Renderer {
                         multiview_mask: None,
                     })
                     .forget_lifetime();
-                rp.set_pipeline(&self.shared.page);
+                rp.set_pipeline(&self.shared.compiled().page);
                 // A target draws into the top-left corner of a texture that may be bigger.
                 if let Some((w, h)) = size {
                     rp.set_viewport(0.0, 0.0, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
@@ -1223,7 +1250,7 @@ impl Renderer {
                                 open(&mut rp, encoder);
                                 let rp = rp.as_mut().expect("open");
                                 rp.push_debug_group(marks::name(item_name, format_args!("effect {e}")));
-                                rp.set_pipeline(&self.shared.fx_pipeline);
+                                rp.set_pipeline(&self.shared.compiled().fx);
                                 rp.set_bind_group(0, fx_bind, &[place.globals as u32]);
                                 rp.set_vertex_buffer(0, effects.slice(..));
                                 rp.set_scissor_rect(x, y, w, h);

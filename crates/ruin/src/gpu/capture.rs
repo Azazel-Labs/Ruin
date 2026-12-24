@@ -63,62 +63,74 @@ impl Renderer {
             label: Some("ruin capture"),
         });
         self.render_with(&mut encoder, &view, host);
-        let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let staging = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("ruin readback"),
-            size: u64::from(row) * u64::from(h),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
+        read_back(device, queue, encoder, &texture, self.blend())
+    }
+}
+
+/// The pixels of an RGBA8 `texture` holding premultiplied colors that blended as `blend` says, once what `encoder` records is done.
+pub(crate) fn read_back(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    mut encoder: wgpu::CommandEncoder,
+    texture: &wgpu::Texture,
+    blend: Blend,
+) -> Image {
+    let (w, h) = (texture.width(), texture.height());
+    let row = (w * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("ruin readback"),
+        size: u64::from(row) * u64::from(h),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &staging,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(h),
             },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &staging,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(h),
-                },
-            },
-            wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-        );
-        queue.submit([encoder.finish()]);
-        let slice = staging.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .expect("the readback finishes");
-        let data = slice.get_mapped_range().expect("the readback is mapped");
-        let mut pixels = Vec::with_capacity((w * h * 4) as usize);
-        for r in data.chunks(row as usize) {
-            for p in r[..(w * 4) as usize].chunks(4) {
-                // Premultiplied to straight alpha, as the CPU reference writes it.
-                let a = p[3];
-                if a == 0 || a == 255 {
-                    pixels.extend_from_slice(&[p[0], p[1], p[2], a]);
-                } else if self.blend() == Blend::Linear {
-                    pixels.extend_from_slice(&Blend::straight_light([p[0], p[1], p[2], a]));
-                } else {
-                    let un = |c: u8| ((u32::from(c) * 255 + u32::from(a) / 2) / u32::from(a)).min(255) as u8;
-                    pixels.extend_from_slice(&[un(p[0]), un(p[1]), un(p[2]), a]);
-                }
-            }
-        }
-        drop(data);
-        staging.unmap();
-        Image {
+        },
+        wgpu::Extent3d {
             width: w,
             height: h,
-            pixels,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    let slice = staging.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .expect("the readback finishes");
+    let data = slice.get_mapped_range().expect("the readback is mapped");
+    let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+    for r in data.chunks(row as usize) {
+        for p in r[..(w * 4) as usize].chunks(4) {
+            // Premultiplied to straight alpha, as the CPU reference writes it.
+            let a = p[3];
+            if a == 0 || a == 255 {
+                pixels.extend_from_slice(&[p[0], p[1], p[2], a]);
+            } else if blend == Blend::Linear {
+                pixels.extend_from_slice(&Blend::straight_light([p[0], p[1], p[2], a]));
+            } else {
+                let un = |c: u8| ((u32::from(c) * 255 + u32::from(a) / 2) / u32::from(a)).min(255) as u8;
+                pixels.extend_from_slice(&[un(p[0]), un(p[1]), un(p[2]), a]);
+            }
         }
+    }
+    drop(data);
+    staging.unmap();
+    Image {
+        width: w,
+        height: h,
+        pixels,
     }
 }

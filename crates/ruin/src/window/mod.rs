@@ -1470,6 +1470,8 @@ mod repaint;
 mod scripts;
 mod scroll;
 mod software;
+#[cfg(feature = "window")]
+mod start;
 mod system;
 
 #[cfg(test)]

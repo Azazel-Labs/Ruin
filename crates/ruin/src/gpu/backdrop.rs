@@ -167,7 +167,7 @@ impl Renderer {
                 multiview_mask: None,
             })
             .forget_lifetime();
-        rp.set_pipeline(&self.shared.page);
+        rp.set_pipeline(&self.shared.compiled().page);
         rp.set_bind_group(1, &self.no_layer, &[]);
         rp.set_vertex_buffer(
             0,

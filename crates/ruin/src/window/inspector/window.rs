@@ -272,6 +272,10 @@ mod gpu {
         }
 
         pub(super) fn present(&mut self, gpu: &Gpu) {
+            // Nothing to draw with while the page's first frames are the CPU's.
+            if !self.renderer.ready() {
+                return;
+            }
             let size = (self.config.width, self.config.height);
             let texture = match self.surface.get_current_texture() {
                 wgpu::CurrentSurfaceTexture::Success(t) => t,
