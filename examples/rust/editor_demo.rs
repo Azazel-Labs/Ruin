@@ -33,14 +33,46 @@ const CSS: &str = "
 }
 .entity.on { border-color: var(--ru-accent); box-shadow: 0 0 0 2px var(--ru-accent-soft); }
 .entity.hidden { opacity: 0.35; }
+/* A phone shows the scene smaller, all of it. */
+@media (max-width: 600px) { .viewport { --zoom: 0.7; } }
+@media (max-height: 480px) { .viewport { --zoom: 0.55; } }
+@media (max-width: 400px) {
+  .ru-toolbar > .ru-tool { flex-shrink: 0; white-space: nowrap; }
+  .ru-toolbar > .ru-combo { flex: 1; width: 0; }
+}
 .gizmo { position: absolute; left: 8px; bottom: 8px; color: var(--ru-muted); font-size: var(--ru-font-small); }
 ";
 
-/// Where the panels are docked at first: the hierarchy, viewport and inspector side by side over the log and stats.
-fn default_layout() -> DockLayout {
-    "v0.74(h0.2([Hierarchy],h0.7([Viewport],[Inspector])),[Log|Stats])"
-        .parse()
-        .expect("the editor's layout parses")
+/// The room the window has for panels.
+#[derive(Clone, Copy, PartialEq)]
+enum Room {
+    Wide,
+    /// A phone's, upright or on its side.
+    Tall,
+    Short,
+}
+
+impl Room {
+    fn of(doc: &Document) -> Option<Room> {
+        let (w, h) = doc.current()?.layout.size;
+        Some(match () {
+            _ if w <= 600.0 => Room::Tall,
+            _ if h <= 480.0 => Room::Short,
+            _ => Room::Wide,
+        })
+    }
+}
+
+/// Where the panels are docked at first: the hierarchy, viewport and inspector side by side over the log and stats,
+/// or on a phone, the viewport with the rest in tabs beside or under it.
+fn default_layout(room: Room) -> DockLayout {
+    match room {
+        Room::Wide => "v0.74(h0.2([Hierarchy],h0.7([Viewport],[Inspector])),[Log|Stats])",
+        Room::Tall => "v0.5([Viewport],[Hierarchy|Inspector|Log|Stats])",
+        Room::Short => "h0.5([Viewport],[Hierarchy|Inspector|Log|Stats])",
+    }
+    .parse()
+    .expect("the editor's layout parses")
 }
 
 /// What an entity is: its icon in the hierarchy.
@@ -124,6 +156,8 @@ struct Editor {
     grid: bool,
     snap: bool,
     layout: DockLayout,
+    /// The room the layout was made for.
+    room: Room,
     log: Vec<(Level, String)>,
     frames: u64,
     last: f64,
@@ -183,7 +217,8 @@ impl EditorDemo {
             playing: false,
             grid: true,
             snap: false,
-            layout: default_layout(),
+            layout: default_layout(Room::Wide),
+            room: Room::Wide,
             log,
             frames: 0,
             last: 0.0,
@@ -205,6 +240,15 @@ impl EditorDemo {
             player.position[0] = 160.0 + (t * 0.9).cos() * 90.0;
             player.position[1] = 150.0 + (t * 0.9).sin() * 50.0;
             player.rotation[1] = (player.rotation[1] + dt * 90.0) % 360.0;
+        }
+        // Turned on its side, a phone docks the panels anew, unless the user has moved them.
+        if let Some(room) = Room::of(doc)
+            && room != ed.room
+        {
+            if ed.layout == default_layout(ed.room) {
+                ed.layout = default_layout(room);
+            }
+            ed.room = room;
         }
         let flavor = ed.flavor;
         self.im.frame(doc, |ui| self.ed.build(ui));
@@ -272,7 +316,7 @@ impl Editor {
                 ui.menu_check("Grid", "G", &mut self.grid);
                 ui.menu_check("Snap to grid", "", &mut self.snap);
                 if ui.menu_item("Reset layout", "").clicked() {
-                    self.layout = default_layout();
+                    self.layout = default_layout(self.room);
                 }
                 ui.menu("Flavor", |ui| {
                     for &(flavor, name) in FLAVORS {
@@ -385,7 +429,7 @@ impl Editor {
             let hidden = if e.visible { "" } else { " hidden" };
             let [x, y, _] = e.position;
             markup.push_str(&format!(
-                r#"<div class="entity{on}{hidden}" style="left: {x:.0}px; top: {y:.0}px; transform: rotate({:.0}deg)">{} {}</div>"#,
+                r#"<div class="entity{on}{hidden}" style="left: calc({x:.0}px * var(--zoom, 1)); top: calc({y:.0}px * var(--zoom, 1)); transform: rotate({:.0}deg)">{} {}</div>"#,
                 e.rotation[1],
                 e.shape.glyph(),
                 escape(&e.name)
