@@ -63,9 +63,10 @@ CI and Auto release run on `stable/*` branches as on main, and a branch's releas
 
 ## crates.io
 
-Five crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
-readers, `ruin-layout`, its layout, text and effects, and `ruin-paint`, its display lists, CPU renderer and images, crates of their own so that ruin compiles in parts; and `ruin-macros`, its procedural macros, which can't be
-part of it. They depend on each other by path and version, and are published in the order `scripts/publish.py` lists.
+Six crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
+readers, `ruin-layout`, its layout, text and effects, and `ruin-paint`, its display lists, CPU renderer and images, crates of their own so that ruin compiles in parts; `ruin-macros`, its procedural macros, which can't be
+part of it; and `ruin-precompiled`, its shaders compiled ahead for Direct3D 12, which keeps their one `unsafe` call out of
+the rest. They depend on each other by path and version, and are published in the order `scripts/publish.py` lists.
 The rest of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release workflow's crates
 job publishes them, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN` secret, for a release
 whose commit the Nightly passed on and a `stable/X.Y` branch's (above), and the scheduled Nightly publishes a release
@@ -82,6 +83,7 @@ novel's 4 MB of pictures, which the script empties from the `ruin` command's `PI
 them). Each crate has a size limit, `LIMIT` in the script, which the dry run checks.
 
 A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles
-ruin's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
+ruin's reader of a scene's styles so its macros read one as ruin will, ruin-precompiled's build script compiles
+ruin's shaders, and the `ruin` command builds in the
 playground's pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside
 the checkout, and publishes from there; the repository never holds the copies.

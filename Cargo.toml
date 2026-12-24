@@ -5,6 +5,7 @@ members = [
     "crates/ruin-layout",
     "crates/ruin-paint",
     "crates/ruin-macros",
+    "crates/ruin-precompiled",
     "crates/ruin",
     "crates/ruin-web",
     "crates/ruin-capi",
@@ -30,6 +31,7 @@ ruin-css = { path = "crates/ruin-css", version = "0.217.0" }
 ruin-layout = { path = "crates/ruin-layout", version = "0.217.0" }
 ruin-paint = { path = "crates/ruin-paint", version = "0.217.0" }
 ruin-macros = { path = "crates/ruin-macros", version = "0.217.0" }
+ruin-precompiled = { path = "crates/ruin-precompiled", version = "0.217.0" }
 # Without its default features, so the web build leaves threads out.
 ruin = { path = "crates/ruin", version = "0.217.0", default-features = false }
 # The CPU markers in Ruin's stages, for the profiler an app picks; nothing without one. wgpu uses it too.

@@ -2431,6 +2431,7 @@ dependencies = [
  "ruin-layout",
  "ruin-macros",
  "ruin-paint",
+ "ruin-precompiled",
  "softbuffer",
  "tracy-client",
  "ureq",
@@ -2504,6 +2505,15 @@ dependencies = [
  "ruin-layout",
  "smallvec",
  "zune-jpeg",
+]
+
+[[package]]
+name = "ruin-precompiled"
+version = "0.216.0"
+dependencies = [
+ "naga",
+ "wgpu",
+ "wgpu-hal",
 ]
 
 [[package]]

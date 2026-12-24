@@ -3,7 +3,7 @@ name: Release
 # Publishes the GitHub release of a vX.Y.Z tag, once it matches Cargo.toml, with that version's CHANGELOG.md
 # section as the notes. No built copies are attached: Ruin is used from source. Auto release calls this after tagging (the usual
 # path); run it by hand (Actions → Release → Run workflow) with an existing tag to retry. Beside it the crates job publishes
-# ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin to crates.io (scripts/publish.py), skipping any that's there at that version already:
+# ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin to crates.io (scripts/publish.py), skipping any that's there at that version already:
 # for a release whose commit the Nightly passed on (RELEASING.md), and for a stable/X.Y branch's.
 on:
   workflow_dispatch:
@@ -28,7 +28,7 @@ on:
         default: false
     secrets:
       CARGO_REGISTRY_TOKEN:
-        description: crates.io's token for publishing ruin, ruin-css, ruin-layout, ruin-paint and ruin-macros
+        description: crates.io's token for publishing ruin, ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin-precompiled
         required: true
 
 permissions:
@@ -132,7 +132,7 @@ jobs:
           ref: refs/tags/${{ inputs.tag }}
           persist-credentials: false
       - run: rustup toolchain install
-      - name: Publish ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin to crates.io
+      - name: Publish ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin to crates.io
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: python3 scripts/publish.py

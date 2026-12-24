@@ -31,6 +31,12 @@ math = ["ruin-layout/math", "ruin-paint/math"]
 threads = ["ruin-layout/threads", "ruin-paint/threads"]
 # The GPU renderer, on wgpu: `ruin::gpu`.
 wgpu = ["dep:wgpu"]
+# The GPU renderer's shaders are compiled for Direct3D 12 as your program builds, rather than as it starts: a first
+# launch there waits only for the driver, and later ones for nothing. It needs DXC, from the Windows SDK, and does
+# nothing on Vulkan, Metal or the web. A device of your own takes them when it has `ruin::gpu::wanted_features`.
+precompiled = ["wgpu", "dep:ruin-precompiled"]
+# The same for targets that blend in linear light (`Blend::Linear`), which have shaders of their own.
+precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
 # renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
 window = ["wgpu", "window-software"]
@@ -124,6 +130,7 @@ arboard = { workspace = true, optional = true }
 jni = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
+ruin-precompiled = { workspace = true, optional = true }
 windows-sys = { version = "0.52", optional = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

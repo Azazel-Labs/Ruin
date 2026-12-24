@@ -4969,6 +4969,7 @@ dependencies = [
  "ruin-css",
  "ruin-layout",
  "ruin-paint",
+ "ruin-precompiled",
  "wgpu",
 ]
 
@@ -5001,6 +5002,15 @@ dependencies = [
  "ruin-layout",
  "smallvec",
  "zune-jpeg",
+]
+
+[[package]]
+name = "ruin-precompiled"
+version = "0.216.0"
+dependencies = [
+ "naga",
+ "wgpu",
+ "wgpu-hal",
 ]
 
 [[package]]

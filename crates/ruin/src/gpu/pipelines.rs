@@ -1,7 +1,7 @@
 //! The compiled pipelines, shared by a renderer and its siblings.
 
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, OnceLock};
 
 use std::ops::Range;
 
@@ -10,6 +10,7 @@ use crate::paint::{Blend, Cmd, DisplayList, ExactShape};
 use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
 use crate::gpu::fx::{fx_layout, fx_pipeline};
+use crate::gpu::modules::Shaders;
 
 /// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
 /// compiled once and shared by a renderer's siblings ([`crate::gpu::Renderer::sibling`]), since compiling the paint
@@ -28,6 +29,8 @@ pub(crate) struct Pipelines {
     pub fx_layout: wgpu::BindGroupLayout,
     /// How the targets they draw into blend.
     pub blend: Blend,
+    /// Whether wgpu compiled any of them from WGSL, rather than take it compiled ahead.
+    pub wgsl: Arc<AtomicBool>,
     /// What draws 3D views, made the first time a page has one.
     pub view3d: OnceLock<crate::gpu::view3d::Shared3d>,
     /// The sample counts 3D views may be drawn with on the device, a bit each (1 << n for n samples).
@@ -62,12 +65,6 @@ pub(crate) struct Whole {
     pub clipped_filter: wgpu::RenderPipeline,
 }
 
-/// How many times this process compiled the paint shader.
-static COMPILES: AtomicUsize = AtomicUsize::new(0);
-
-/// More compiles than this in one process says renderers are made afresh where siblings would do.
-const MANY_COMPILES: usize = 8;
-
 impl Pipelines {
     /// The pipelines that draw into `format` targets, which blend as `blend` says, on `device`, compiled.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Pipelines {
@@ -85,9 +82,9 @@ impl Pipelines {
         format: wgpu::TextureFormat,
         blend: Blend,
         done: impl Fn() + Send + 'static,
-    ) -> std::sync::Arc<Pipelines> {
+    ) -> Arc<Pipelines> {
         use std::panic::{AssertUnwindSafe, catch_unwind};
-        let pipelines = std::sync::Arc::new(Pipelines::uncompiled(device, blend));
+        let pipelines = Arc::new(Pipelines::uncompiled(device, blend));
         let (shared, on) = (pipelines.clone(), device.clone());
         let thread = std::thread::Builder::new().name("ruin shaders".into()).spawn(move || {
             // A panic is told to whoever draws, who would wait forever otherwise.
@@ -189,6 +186,7 @@ impl Pipelines {
         });
         Pipelines {
             first: OnceLock::new(),
+            wgsl: Arc::default(),
             whole: OnceLock::new(),
             layout0,
             layout1,
@@ -218,7 +216,7 @@ impl Pipelines {
     /// Compiles the pipelines that draw most pages, the page's parts among them when `parts` is.
     fn compile_first(&self, paint: &Paint, parts: bool) -> First {
         profiling::scope!("ruin create first pipelines");
-        let effects = || fx_pipeline(&paint.device, paint.format, self.blend, &self.fx_layout);
+        let effects = || fx_pipeline(&paint.device, paint.format, self.blend, (&self.fx_layout, &self.wgsl));
         let three = |of| paint.three(of);
         let rest = ["fs_path", "fs_plain", "fs_filter"];
         let split = ["fs_boxes", "fs_gradients", "fs_pictures"];
@@ -241,17 +239,6 @@ impl Pipelines {
 
     /// What makes the paint shader's pipelines, which draw into `format` targets on `device`.
     fn paint(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> Paint {
-        if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
-            eprintln!(
-                "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
-                 some drivers; make further renderers with Renderer::sibling (or crate::gpu::headless_renderer) to share one compile"
-            );
-        }
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("ruin paint"),
-            // Parsed by the first renderer in the process; translated and compiled for each device.
-            source: crate::gpu::parsed::paint(self.blend).source(),
-        });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ruin paint"),
             bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1)],
@@ -260,7 +247,7 @@ impl Pipelines {
         Paint {
             device: device.clone(),
             format,
-            module,
+            shaders: Shaders::new(device, &crate::render::shaders::PAINT, self.blend, &self.wgsl),
             layout,
         }
     }
@@ -270,13 +257,18 @@ impl Pipelines {
 struct Paint {
     device: wgpu::Device,
     format: wgpu::TextureFormat,
-    module: wgpu::ShaderModule,
+    shaders: Shaders,
     layout: wgpu::PipelineLayout,
 }
 
 impl Paint {
     /// The pipeline whose fragment shader is the entry point `fragment`, compiled.
-    fn pipeline(&self, fragment: &str) -> wgpu::RenderPipeline {
+    fn pipeline(&self, fragment: &'static str) -> wgpu::RenderPipeline {
+        (self.shaders).pipeline(["vs", fragment], |vs, fs| self.pipeline_of(fragment, vs, fs))
+    }
+
+    /// The same, its stages in the modules `vs` and `fs`.
+    fn pipeline_of(&self, fragment: &str, vs: &wgpu::ShaderModule, fs: &wgpu::ShaderModule) -> wgpu::RenderPipeline {
         let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
         let color_attrs = wgpu::vertex_attr_array![2 => Uint32];
         let label = match fragment {
@@ -295,7 +287,7 @@ impl Paint {
             label: Some(label),
             layout: Some(&self.layout),
             vertex: wgpu::VertexState {
-                module: &self.module,
+                module: vs,
                 entry_point: Some("vs"),
                 compilation_options: Default::default(),
                 buffers: &[
@@ -318,7 +310,7 @@ impl Paint {
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
             fragment: Some(wgpu::FragmentState {
-                module: &self.module,
+                module: fs,
                 entry_point: Some(fragment),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {

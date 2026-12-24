@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish Ruin to crates.io: ruin-css, ruin-layout, ruin-paint, ruin-macros, then ruin, at the version in Cargo.toml.
+"""Publish Ruin to crates.io: the crates it's made of, then ruin, at the version in Cargo.toml.
 
     python scripts/publish.py --dry-run   # pack them and build them as crates.io will, publishing nothing
     python scripts/publish.py             # publish (needs `cargo login` or CARGO_REGISTRY_TOKEN)
@@ -8,9 +8,9 @@ The Release workflow runs it for each release. A crate already on crates.io at t
 retry publishes only what's missing.
 
 A published crate carries only the files in its own folder, and some compile files from outside theirs: ruin-macros
-compiles ruin-paint's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
-playground's pages from examples/. So each crate is packed as cargo packs it, unpacked into a folder outside the
-checkout, given copies of those files with its paths pointed at them, and published from there. The folder is deleted
+compiles ruin-paint's reader of a scene's styles so its macros read one as ruin will, ruin-precompiled's build script
+compiles ruin's shaders, and the `ruin` command builds in the playground's pages from examples/. So each crate is
+packed as cargo packs it, unpacked into a folder outside the checkout, given copies of those files with its paths pointed at them, and published from there. The folder is deleted
 after; the repository never holds the copies. Each crate needs a readme for its page on crates.io, and the relative links
 in ruin's, the repository's README, are pointed at the repository at the release's tag.
 """
@@ -27,10 +27,11 @@ def run(*args, cwd=ROOT):
 
 
 # In the order they're published: each needs the ones before it.
-CRATES = ["ruin-css", "ruin-layout", "ruin-paint", "ruin-macros", "ruin"]
+CRATES = ["ruin-css", "ruin-layout", "ruin-paint", "ruin-macros", "ruin-precompiled", "ruin"]
 # The most each may pack to, with room to grow: crates.io takes 10 MB, and every download of Ruin pays for what's here.
 # ruin was 7.7 MB with the visual novel's pictures and the tests in it, 2.5 MB without them.
-LIMIT = {"ruin-css": 1e6, "ruin-layout": 2e6, "ruin-paint": 1e6, "ruin-macros": 0.25e6, "ruin": 3.5e6}
+LIMIT = {"ruin-css": 1e6, "ruin-layout": 2e6, "ruin-paint": 1e6, "ruin-macros": 0.25e6, "ruin-precompiled": 0.25e6,
+         "ruin": 3.5e6}
 
 
 def version():

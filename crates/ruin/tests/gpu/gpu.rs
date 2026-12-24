@@ -39,6 +39,8 @@ mod patches;
 mod pipelines_shared;
 mod plain_runs;
 mod positions;
+#[cfg(all(feature = "precompiled", windows))]
+mod precompiled;
 mod preserve3d;
 mod projective;
 mod radial_sizes;

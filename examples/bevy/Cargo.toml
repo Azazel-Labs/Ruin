@@ -16,6 +16,9 @@ default = ["bevy_ui"]
 # Draws pages after Bevy's own UI, so they're over it. Without it the order of the two isn't set; leave it out of a
 # game that doesn't use `bevy_ui`.
 bevy_ui = ["bevy/bevy_ui_render"]
+# Ruin's shaders are compiled for Direct3D 12 as the game builds, on Windows, rather than as it starts. It needs DXC,
+# from the Windows SDK, to build; the game needs nothing.
+precompiled = ["ruin/precompiled-linear"]
 
 [dependencies]
 ruin = { path = "../../crates/ruin", features = ["wgpu"] }

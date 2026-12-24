@@ -30,6 +30,7 @@ mod fx;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod marks;
+mod modules;
 mod parsed;
 mod pipelines;
 mod release;
@@ -312,6 +313,13 @@ impl Renderer {
         self.shared
             .samples3d
             .store(supported | 2, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Whether every pipeline is of shaders compiled as the program was built (feature `precompiled`): false while
+    /// they're being made.
+    #[doc(hidden)]
+    pub fn compiled_ahead(&self) -> bool {
+        self.ready() && !self.shared.wgsl.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Whether this renderer and `other` draw with the same compiled pipelines: siblings do.

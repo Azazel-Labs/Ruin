@@ -57,6 +57,10 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   box focused in the tap's own event.
 - The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,
   through Windows) allows it, item by item; `ruin-capi` is the C boundary. Each block says why it's sound.
+  `ruin-precompiled`, optional and tiny, has the one other: the call that hands wgpu a shader its own build script
+  compiled, which wgpu can't check. It does that and nothing else, takes no compiled code from a caller, and allows only
+  the wgpu releases it has been tested with: let a new one in once `cargo test -p ruin --features precompiled-linear
+  --test gpu precompiled` passes with it on Windows. No other `unsafe` goes there.
   `crates/ruin-capi/include/ruin.h` is generated from that crate's sources: after changing its public items, run
   `cargo run -p ruin-capi-gen` and commit the header (a test and CI fail when it's stale).
 - **Users add one crate, `ruin`.** It has a module for each stage (`crates/ruin/src/<module>`, its tests in
@@ -68,7 +72,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   `ruin` re-exports at the same paths: `ruin-css` has `dom`, `style` and `hash`; `ruin-layout`, over it, has `flow`,
   `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`; `ruin-paint`, over both, has `image` and `paint`. What another crate needs from one but users don't is
   `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
-  of the crate it serves, and checks what it's given with `ruin-css`. The C API, the web renderer, conformance and the
+  of the crate it serves, and checks what it's given with `ruin-css`. `ruin-precompiled` holds the shaders compiled
+  ahead for Direct3D 12, apart so that nothing else has its `unsafe`. The C API, the web renderer, conformance and the
   bench depend on `ruin` alone, as a user would.
 - **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,
   builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the

@@ -836,6 +836,7 @@ Ruin is one crate, `ruin`, with what you don't always need behind features:
 ```sh
 cargo add ruin                        # the document and the CPU renderer
 cargo add ruin --features wgpu        # and the GPU renderer, on wgpu
+cargo add ruin --features precompiled # and its shaders compiled as you build, for Direct3D 12
 cargo add ruin --features window      # and a live-reloading window (on Android, see An Android app)
 cargo add ruin --features im          # and immediate mode
 cargo add ruin --features bind        # and data binding
@@ -1835,6 +1836,19 @@ in a browser; solid colors, gradients, blend modes and the filters that change c
 you clear to and what you draw into a canvas are linear light too. On the CPU, `ruin::paint::cpu::render_blended`
 draws the same.
 
+On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
+
+```sh
+cargo add ruin --features precompiled         # those that blend in sRGB
+cargo add ruin --features precompiled-linear  # and those for Blend::Linear
+```
+
+A first launch then waits only for the graphics driver. The shaders of 3D views aren't among them yet. Make the device with
+the features `ruin::gpu::wanted_features(&adapter)` gives, as Ruin's window does. The build needs Microsoft's DXC, which
+comes with the Windows SDK (`RUIN_DXC` names another); without it, a warning says so and the shaders are compiled as
+the program starts. The features change nothing on Vulkan, which wgpu takes first on Windows where there is one, nor on Metal
+and the web.
+
 A `<canvas>` is where your engine draws: a game view, a forward-rendered model, video. Ruin draws what's under
 it, calls you to record your own passes (your pipelines, your depth buffer) into its box, then draws what's over
 it, such as a HUD:
@@ -1941,9 +1955,10 @@ ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
 
 The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
 
-Depend on `ruin` alone, with a module for each stage. Four crates are published beside it, which it brings in:
-`ruin-css`, the markup and CSS readers, `ruin-layout`, layout, text and effects, and `ruin-paint`, display lists, the CPU renderer and images, apart so that Ruin compiles faster, and `ruin-macros`, the `ui!`, `scene!` and
-`css!` macros, which check what they're given with those readers as your code compiles.
+Depend on `ruin` alone, with a module for each stage. Five crates are published beside it, which it brings in:
+`ruin-css`, the markup and CSS readers, `ruin-layout`, layout, text and effects, and `ruin-paint`, display lists, the CPU renderer and images, apart so that Ruin compiles faster, `ruin-macros`, the `ui!`, `scene!` and
+`css!` macros, which check what they're given with those readers as your code compiles, and `ruin-precompiled`, with the
+feature `precompiled` alone.
 
 | Module | Feature | |
 |---|---|---|

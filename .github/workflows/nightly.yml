@@ -101,10 +101,13 @@ jobs:
       # On Windows the tests draw nothing on the GPU: WARP takes many minutes to compile the paint shader at its first
       # draw, once per test process, and lavapipe on Linux runs every GPU comparison already. With only Vulkan asked
       # for there's no adapter on the runner, so the GPU tests skip as on a machine without a GPU.
+      # Ruin's shaders compiled ahead are the exception: their test asks for Direct3D 12 itself and has WARP check them,
+      # without drawing. The runners have the Windows SDK, so shaders that weren't compiled are a failure.
       - if: runner.os == 'Windows'
         run: cargo test --workspace --all-features --locked
         env:
           WGPU_BACKEND: vulkan
+          RUIN_NEEDS_DXC: 1
       # The Mac runners have Metal, so the GPU tests draw with it.
       - if: runner.os == 'macOS'
         run: cargo test --workspace --all-features --locked
@@ -342,7 +345,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin as crates.io will
+      - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin as crates.io will
         run: python3 scripts/publish.py --dry-run
 
   # A release whose commit the whole suite has now passed on goes to crates.io (RELEASING.md), when it didn't at its
@@ -365,7 +368,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - if: steps.tag.outputs.tag != ''
         run: rustup toolchain install
-      - name: Publish ruin-css, ruin-layout, ruin-paint, ruin-macros and ruin to crates.io
+      - name: Publish ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin to crates.io
         if: steps.tag.outputs.tag != ''
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
