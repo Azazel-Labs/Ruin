@@ -90,7 +90,7 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
                 _ => None,
             };
             match defined {
-                Some(px) => format!("{}px", if px.is_finite() { px } else { 0.0 }),
+                Some(value) => value.to_string(),
                 None if parts.len() > 1 => {
                     let fallback = &value[toks
                         .get(parts[0].1 + 1)

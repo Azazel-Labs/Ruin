@@ -155,8 +155,9 @@ fn device_size_is_the_hosts_screen_or_else_the_viewport() {
 #[test]
 fn env_variables_read_the_hosts_insets_and_rects() {
     let mut v = Variables::default();
-    assert_eq!(v.get("safe-area-inset-top"), Some(0.0));
-    assert_eq!(v.get("keyboard-inset-height"), Some(0.0));
+    assert_eq!(v.get("safe-area-inset-top"), Some(EnvValue::Px(0.0)));
+    assert_eq!(v.get("keyboard-inset-height"), Some(EnvValue::Px(0.0)));
+    assert_eq!(v.get("preferred-text-scale"), Some(EnvValue::Number(1.0)));
     assert_eq!(v.get("titlebar-area-x"), None);
     assert_eq!(v.get("unknown"), None);
     v.safe_area_inset = EdgeInsets {
@@ -192,6 +193,9 @@ fn env_variables_read_the_hosts_insets_and_rects() {
         ("keyboard-inset-right", 800.0),
         ("keyboard-inset-height", 100.0),
     ] {
-        assert_eq!(v.get(name), Some(value), "{name}");
+        assert_eq!(v.get(name), Some(EnvValue::Px(value)), "{name}");
     }
+    v.text_scale = 1.3;
+    assert_eq!(v.get("preferred-text-scale").unwrap().to_string(), "1.3");
+    assert_eq!(v.get("keyboard-inset-top").unwrap().to_string(), "500px");
 }

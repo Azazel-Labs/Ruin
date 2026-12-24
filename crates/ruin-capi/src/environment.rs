@@ -43,7 +43,7 @@ pub struct RuinEdgeInsets {
     pub left: f32,
 }
 
-/// The variables `env()` reads, in CSS pixels. All zero by default.
+/// The variables `env()` reads, in CSS pixels. All zero by default, but the text scale.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinEnvVariables {
@@ -57,6 +57,8 @@ pub struct RuinEnvVariables {
     pub titlebar_area: RuinRect,
     /// The virtual keyboard's rect, for `keyboard-inset-*` (all zero when it's hidden).
     pub keyboard: RuinRect,
+    /// `preferred-text-scale`: the size the user asks the system for text in, over its usual size. 0 stands for 1.
+    pub text_scale: f32,
 }
 
 /// Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive
@@ -146,6 +148,10 @@ pub unsafe extern "C" fn ruin_document_set_env_variables(
                 safe_area_max_inset: insets(variables.safe_area_max_inset),
                 titlebar_area: variables.has_titlebar_area.then(|| rect(variables.titlebar_area)),
                 keyboard: rect(variables.keyboard),
+                text_scale: match variables.text_scale {
+                    0.0 => 1.0,
+                    scale => scale,
+                },
             };
             let mut all = [variables.safe_area_inset, variables.safe_area_max_inset]
                 .into_iter()
@@ -157,6 +163,9 @@ pub unsafe extern "C" fn ruin_document_set_env_variables(
                 );
             if !all.all(f32::is_finite) {
                 return Err(Fail::range("environment variables must be finite"));
+            }
+            if !v.text_scale.is_finite() || v.text_scale < 0.0 {
+                return Err(Fail::range("the text scale must be finite and not negative"));
             }
             d.doc.set_env_variables(v);
             Ok(())
@@ -192,6 +201,7 @@ pub unsafe extern "C" fn ruin_document_env_variables(doc: *mut RuinDocument) -> 
                 has_titlebar_area: v.titlebar_area.is_some(),
                 titlebar_area: v.titlebar_area.map(rect).unwrap_or_default(),
                 keyboard: rect(v.keyboard),
+                text_scale: v.text_scale,
             })
         })
     }

@@ -84,7 +84,14 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
         let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
         assert!(!d.is_null() && !next.is_null());
         assert_eq!(ruin_document_media_screen(d), RuinMediaScreen::default());
-        assert_eq!(ruin_document_env_variables(d), RuinEnvVariables::default());
+        let unset = RuinEnvVariables {
+            text_scale: 1.0,
+            ..RuinEnvVariables::default()
+        };
+        assert_eq!(ruin_document_env_variables(d), unset);
+        // Zeroed variables stand for the usual text size.
+        assert_eq!(ruin_document_set_env_variables(d, RuinEnvVariables::default()), RUIN_OK);
+        assert_eq!(ruin_document_env_variables(d), unset);
         let c = ruin_document_element(d, c"c".as_ptr(), RUIN_NUL);
         let mut rect = RuinRect::default();
         ruin_document_update(d, 800, 600, 1.0);
@@ -107,6 +114,7 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
                 width: 700.0,
                 height: 30.0,
             },
+            text_scale: 1.5,
             ..RuinEnvVariables::default()
         };
         assert_eq!(ruin_document_set_media_screen(d, screen), RUIN_OK);
@@ -123,6 +131,9 @@ fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
         assert_eq!(ruin_document_set_media_screen(d, bad), RUIN_ERROR_RANGE);
         let mut bad = variables;
         bad.keyboard.height = f32::NAN;
+        assert_eq!(ruin_document_set_env_variables(d, bad), RUIN_ERROR_RANGE);
+        let mut bad = variables;
+        bad.text_scale = -1.0;
         assert_eq!(ruin_document_set_env_variables(d, bad), RUIN_ERROR_RANGE);
         assert_eq!(ruin_document_media_screen(d), screen);
         assert_eq!(ruin_document_env_variables(d), variables);

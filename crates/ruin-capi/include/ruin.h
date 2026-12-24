@@ -59,7 +59,7 @@ extern "C" {
 
 // The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
 // contract changes incompatibly. Compare it with `ruin_abi_version`.
-#define RUIN_ABI_VERSION 20u
+#define RUIN_ABI_VERSION 21u
 
 // ffi -----------------------------------------------------------------------------------------------------------------
 //
@@ -1951,7 +1951,7 @@ typedef struct RuinEdgeInsets {
     float left;
 } RuinEdgeInsets;
 
-// The variables `env()` reads, in CSS pixels. All zero by default.
+// The variables `env()` reads, in CSS pixels. All zero by default, but the text scale.
 typedef struct RuinEnvVariables {
     // `safe-area-inset-*`.
     RuinEdgeInsets safe_area_inset;
@@ -1963,6 +1963,8 @@ typedef struct RuinEnvVariables {
     RuinRect titlebar_area;
     // The virtual keyboard's rect, for `keyboard-inset-*` (all zero when it's hidden).
     RuinRect keyboard;
+    // `preferred-text-scale`: the size the user asks the system for text in, over its usual size. 0 stands for 1.
+    float text_scale;
 } RuinEnvVariables;
 
 // Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive

@@ -750,7 +750,7 @@ API once the answer comes.
   The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
   (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`
   (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`.
-- `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*` and, in a window
+- `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
   that sets one, `titlebar-area-*` (`Document::set_env_variables`, `ruin_document_set_env_variables`), with
   a fallback as `var()` takes one: `padding-top: env(safe-area-inset-top, 12px)`. All are 0 until the host
   sets them, except `titlebar-area-*`, which take the fallback; changing them restyles what reads them.

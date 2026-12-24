@@ -284,7 +284,7 @@ pub(crate) fn resolve_var(
                     format!("`{text}` uses an environment variable Ruin doesn't define here, or a light-dark() without two values"),
                 )
                 .with_help(
-                    "Ruin defines safe-area-inset-*, safe-area-max-inset-*, keyboard-inset-* and (in a window-controls-overlay window) titlebar-area-*; give env() a fallback",
+                    "Ruin defines safe-area-inset-*, safe-area-max-inset-*, keyboard-inset-*, preferred-text-scale and (in a window-controls-overlay window) titlebar-area-*; give env() a fallback",
                 ),
             );
             props::parse(name, &tokenize("unset")).expect("a recognized property")

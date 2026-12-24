@@ -1029,7 +1029,7 @@ namespace Ruin
     }
 
     /// <summary>
-    /// The variables `env()` reads, in CSS pixels. All zero by default.
+    /// The variables `env()` reads, in CSS pixels. All zero by default, but the text scale.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe partial struct RuinEnvVariables
@@ -1058,6 +1058,11 @@ namespace Ruin
         /// The virtual keyboard's rect, for `keyboard-inset-*` (all zero when it's hidden).
         /// </summary>
         public RuinRect keyboard;
+
+        /// <summary>
+        /// `preferred-text-scale`: the size the user asks the system for text in, over its usual size. 0 stands for 1.
+        /// </summary>
+        public float text_scale;
     }
 
     // jobs --------------------------------------------------------------------------------------------------------
@@ -2448,7 +2453,7 @@ namespace Ruin
         /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
         /// contract changes incompatibly. Compare it with `ruin_abi_version`.
         /// </summary>
-        public const uint RUIN_ABI_VERSION = 20;
+        public const uint RUIN_ABI_VERSION = 21;
 
         // ffi -----------------------------------------------------------------------------------------------------
         //

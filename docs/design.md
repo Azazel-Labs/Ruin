@@ -1045,6 +1045,7 @@ default) and the screen's size, which `device-*` queries read (the viewport's wh
 reads, in CSS pixels: `safe-area-inset-*` and `safe-area-max-inset-*` (`EdgeInsets`), `titlebar-area-*` (an
 `EnvRect`, undefined when `None`, so a fallback is used) and the virtual keyboard's rect, which gives
 `keyboard-inset-top`/`-right`/`-bottom`/`-left`/`-width`/`-height`. Insets and the keyboard are 0 until set.
+`preferred-text-scale` is a number: the text size the user asks the system for over its usual size, 1 until set.
 `env()` and `light-dark()` are substituted at computed-value time as `var()` is, so they work in any property,
 inside `calc()` and custom properties; an undefined variable with no fallback is the
 `undefined-environment-variable` error and the declaration is invalid at computed-value time. `light-dark()`

@@ -57,6 +57,35 @@ fn another_systems_look_takes_its_place_on_a_live_page() {
 }
 
 #[test]
+fn text_is_the_size_the_user_asks_the_system_for() {
+    for platform in [Some(Platform::Ios), Some(Platform::Android), None] {
+        let mut doc = open(PAGE, platform);
+        let mut sizes = |text_scale| {
+            let variables = EnvVariables {
+                text_scale,
+                ..doc.env_variables()
+            };
+            doc.set_env_variables(variables);
+            doc.update(viewport());
+            let frame = doc.current().unwrap().display_list.clone();
+            assert_eq!(
+                frame,
+                doc.frame(viewport()).display_list,
+                "{platform:?} at {text_scale}"
+            );
+            let row = doc.element_by_id("row").unwrap();
+            let words = doc.tree().children(row).next().unwrap();
+            let size = doc.current().unwrap().styles.get(words).unwrap().font_size;
+            (size, switch(&mut doc))
+        };
+        let (usual, control) = sizes(1.0);
+        // Words grow, and the switch keeps its size, as the systems do it.
+        assert_eq!(sizes(1.5), (usual * 1.5, control), "{platform:?}");
+        assert_eq!(sizes(1.0), (usual, control), "{platform:?}");
+    }
+}
+
+#[test]
 fn the_pages_own_rules_win_wherever_the_link_is() {
     let own = "<style>input { width: 90px } .native-row { width: 300px }</style>";
     let link = "<link rel='stylesheet' href='ruin:native'>";

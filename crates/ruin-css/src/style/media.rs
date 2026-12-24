@@ -5,7 +5,7 @@ mod env;
 mod environment;
 mod feature;
 mod resolution;
-pub use env::{EdgeInsets, EnvRect, Variables};
+pub use env::{EdgeInsets, EnvRect, Value as EnvValue, Variables};
 pub use environment::{
     ColorScheme, Contrast, DisplayMode, Environment, InputCapabilities, PointerAccuracy, Preferences, Resolution,
     Screen,

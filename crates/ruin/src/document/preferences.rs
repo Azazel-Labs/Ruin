@@ -46,8 +46,8 @@ impl Document {
         self.media_screen = screen;
     }
 
-    /// The environment variables `env()` reads: safe area insets, the title bar area and the virtual keyboard's
-    /// rect. All zero, with no title bar area, unless set.
+    /// The environment variables `env()` reads: safe area insets, the title bar area, the virtual keyboard's
+    /// rect and the user's text size. All zero, with no title bar area and text at its usual size, unless set.
     pub fn env_variables(&self) -> EnvVariables {
         self.env_variables
     }
