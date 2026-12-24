@@ -49,6 +49,13 @@ impl Movers {
 }
 
 impl Document {
+    /// Whether `node` is in a `position: fixed` box that stays where it is in the window as the host scrolls the page.
+    #[cfg(any(feature = "window", feature = "window-software"))]
+    pub(crate) fn is_pinned(&self, node: NodeId) -> bool {
+        let mut up = std::iter::once(node).chain(self.tree.ancestors(node));
+        up.any(|n| self.movers.pinned.contains(&n) && !self.media.translate.contains_key(&n))
+    }
+
     /// Moves the boxes that hold their place as the host scrolls the page, or that the host started or stopped moving
     /// itself, for the next update to paint.
     pub(crate) fn follow_page(&mut self) {

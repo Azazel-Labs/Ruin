@@ -442,6 +442,10 @@ struct Page {
     asked_ime: Option<(ImePurpose, (i32, i32, u32, u32))>,
     /// A finger tapped a text field since the window last heard what the page wants of it.
     tapped_field: bool,
+    /// The field last kept in sight, and the height it had room in then: see [`Page::keep_typing_in_sight`].
+    typed_in: Option<(NodeId, i32)>,
+    /// Where the next frame scrolls the page.
+    scroll_next: Option<f32>,
     /// The cursor the window shows.
     shown_cursor: String,
     /// An input method is composing: the keys it takes type nothing of their own.
@@ -527,6 +531,8 @@ impl Page {
             window: None,
             asked_ime: None,
             tapped_field: false,
+            typed_in: None,
+            scroll_next: None,
             shown_cursor: "default".to_owned(),
             composing: false,
             touch_scroll: None,
@@ -699,6 +705,9 @@ impl Page {
             self.scroll += dy;
             self.redraw = true;
         }
+        if let Some(to) = self.scroll_next.take() {
+            self.scroll = to;
+        }
         self.follow_scheme();
         self.follow_safe_area();
         // Kept in the page's bounds first, as fixed boxes go by it.
@@ -731,6 +740,9 @@ impl Page {
         // Where the page ends, so does its fling: the next touch is a tap. The page never scrolls sideways.
         let rest = if dy == 0.0 { 0.0 } else { wanted - self.scroll };
         self.doc.page_stopped((dx, rest));
+        if PHONE {
+            self.keep_typing_in_sight();
+        }
         self.sync_window();
         #[cfg(feature = "access")]
         {

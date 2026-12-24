@@ -87,6 +87,26 @@ impl Document {
             .is_some_and(|s| s.snap().axis != crate::style::computed::SnapAxis::None)
     }
 
+    /// How much of the window's top and bottom the page's own `scroll-padding` (its `html`'s) says is covered, as fixed
+    /// bars do.
+    #[cfg(any(feature = "window", feature = "window-software"))]
+    pub(crate) fn page_scroll_padding(&self) -> (f32, f32) {
+        let html = self
+            .tree
+            .children(self.tree.root())
+            .find(|&n| self.tag_name(n) == Some("html"));
+        let Some((frame, _)) = self.current.as_ref() else {
+            return (0.0, 0.0);
+        };
+        let Some(style) = html.and_then(|n| frame.styles.get(n)) else {
+            return (0.0, 0.0);
+        };
+        let viewport = (frame.viewport.width, frame.viewport.height);
+        let c = style.length_ctx(frame.styles.root, viewport);
+        let pad = |i: usize| style.snap().padding[i].map_or(0.0, |l| l.resolve(viewport.1, &c));
+        (pad(0), pad(2))
+    }
+
     /// Where scroll container `node`'s snap areas let it snap, in the live frame's layout.
     fn snap_positions(&mut self, node: NodeId) -> Option<Snaps> {
         let (w, h) = self.kept_scroll_range(node)?;

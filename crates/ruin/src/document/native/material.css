@@ -98,6 +98,7 @@
   ruin-edit-item { padding: 14px 12px; border-radius: 24px }
   ruin-edit-item:active { background: color-mix(in srgb, var(--native-text) 10%, transparent) }
 
+  html:has(.native-tabs) { scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 64px) }
   .native-tabs {
     left: 0; right: 0; bottom: 0; min-height: calc(env(safe-area-inset-bottom) + 64px); background: var(--native-nav);
     padding: 6px calc(env(safe-area-inset-right) + 8px) env(safe-area-inset-bottom) calc(env(safe-area-inset-left) + 8px);

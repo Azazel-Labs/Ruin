@@ -1105,6 +1105,8 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
 - With `system_fonts`, `sans-serif` and `system-ui` are the phone's Roboto, and other scripts come from its fonts.
 - `android:windowLayoutInDisplayCutoutMode` set to `shortEdges`, as in the sample's theme, lets the page's background
   reach beside a camera cutout, which the safe area then covers.
+- When the keyboard would cover the field being typed in, the page scrolls to keep it in sight. A page with fixed bars
+  of its own says how much they cover with `scroll-padding` on `html`, as the native style does for its tabs.
 - The back button and gesture are the key `BrowserBack`: go back a page, or `frame.close()` on the first. winit runs
   one event loop in a process, so end the process when `run_app` returns, as the sample does, or the app won't open
   again.

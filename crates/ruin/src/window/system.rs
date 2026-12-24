@@ -3,13 +3,16 @@
 
 use std::sync::Arc;
 
-use crate::document::{ColorScheme, EdgeInsets, EnvVariables, MediaPreferences};
+use crate::document::{ColorScheme, EdgeInsets, EnvVariables, MediaPreferences, User};
 use winit::event_loop::EventLoop;
 use winit::window::Window;
 
 use crate::window::input::Input;
 use crate::window::pipeline::HostEvent;
 use crate::window::{Options, Page, density};
+
+/// How far the field being typed in stays from what covers the page above and below it, in CSS pixels.
+const TYPING_GAP: f32 = 8.0;
 
 /// The event loop the window runs in, made from the activity on Android.
 pub(crate) fn event_loop(options: &Options) -> Result<EventLoop<HostEvent>, String> {
@@ -128,6 +131,44 @@ impl Page {
                 color_scheme,
                 ..preferences
             });
+        }
+    }
+
+    /// Scrolls the page when the field the user types in is out of sight, as when a phone's keyboard comes up over it:
+    /// once for a field and the room there is, so they can scroll away from it. The keyboard takes from the window's
+    /// height, or from its safe area. It waits for a finger to lift. The next frame shows it, as this
+    /// one's fixed boxes are placed for where the page is.
+    pub(super) fn keep_typing_in_sight(&mut self) {
+        if self.touch_scroll.is_some() {
+            return;
+        }
+        let typing = self.doc.text_input(User::FIRST);
+        // Clear of the system's bars, and of the page's own that `scroll-padding` tells of.
+        let (over, under) = self.doc.page_scroll_padding();
+        let inset = self.doc.env_variables().safe_area_inset;
+        let (over, under) = (over.max(inset.top), under.max(inset.bottom));
+        let room = self.height() - over - under;
+        let now = typing.map(|t| (t.field, room.round() as i32));
+        if now == self.typed_in {
+            return;
+        }
+        self.typed_in = now;
+        let Some(t) = typing else { return };
+        // One in a fixed box doesn't scroll.
+        if self.doc.is_pinned(t.field) {
+            return;
+        }
+        // All of the field, or its caret's line when it's too tall.
+        let field = self.doc.scroll_into_view(t.field).unwrap_or(t.rect);
+        let (top, bottom) = if field.h + 2.0 * TYPING_GAP <= room {
+            (field.y - TYPING_GAP, field.bottom() + TYPING_GAP)
+        } else {
+            (t.caret.y, t.caret.bottom())
+        };
+        let to = self.scroll.max(bottom - self.height() + under).min(top - over);
+        if (to - self.scroll).abs() >= 0.5 {
+            self.scroll_next = Some(to);
+            self.redraw = true;
         }
     }
 

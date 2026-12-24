@@ -905,6 +905,60 @@ fn a_tap_on_a_field_asks_for_the_keyboard_again() {
     assert!(!touch(field, (20.0, 90.0)), "nor a drag");
 }
 
+/// A phone's keyboard makes the window shorter: the page scrolls the field over it, clear of the page's own bar.
+#[test]
+fn a_keyboard_doesnt_cover_the_field() {
+    let html = "<html><head><style>html { scroll-padding-bottom: 40px } body { margin: 0; height: 900px }\
+        input { position: absolute; top: 200px; height: 30px; margin: 0; padding: 0; border: 0 }</style></head>\
+        <body><input id='f'><div style='position: fixed; top: 0'><input id='search' style='top: 0'></div></body></html>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    // The frame that sees to it, and the one that shows it.
+    let settle = |page: &mut Page| {
+        page.update(&mut None);
+        page.keep_typing_in_sight();
+        page.update(&mut None);
+        page.scroll
+    };
+    let mut at = |height: u32, focus: bool| {
+        page.input(Input::Resized {
+            size: (SIZE.0, height),
+            scale: 1.0,
+            density: ScreenDensity::UNKNOWN,
+        });
+        let f = page.doc.element_by_id("f").unwrap();
+        page.doc
+            .focus(User::FIRST, focus.then_some(f), crate::document::FocusFrom::Pointer);
+        settle(&mut page)
+    };
+    assert_eq!(at(400, true), 0.0, "it's in sight");
+    assert_eq!(at(220, true), 200.0 + 30.0 + 8.0 + 40.0 - 220.0);
+    assert_eq!(at(400, true), 58.0, "it stays once the keyboard's gone");
+    assert_eq!(at(220, false), 58.0);
+    page.scroll = 300.0;
+    let f = page.doc.element_by_id("f");
+    page.doc.focus(User::FIRST, f, crate::document::FocusFrom::Pointer);
+    assert_eq!(settle(&mut page), 192.0, "from above, too");
+    // Scrolled away from, it's left there.
+    page.scroll = 500.0;
+    assert_eq!(settle(&mut page), 500.0);
+    // A keyboard may cover the window's end rather than shorten it.
+    page.scroll = 0.0;
+    page.input(Input::SafeArea(EdgeInsets {
+        bottom: 100.0,
+        ..EdgeInsets::default()
+    }));
+    assert_eq!(settle(&mut page), 200.0 + 30.0 + 8.0 + 100.0 - 220.0);
+    // One in a bar that stays put scrolls nothing.
+    page.scroll = 150.0;
+    let search = page.doc.element_by_id("search");
+    page.doc.focus(User::FIRST, search, crate::document::FocusFrom::Pointer);
+    assert_eq!(settle(&mut page), 150.0);
+}
+
 #[test]
 fn the_page_keeps_clear_of_the_systems_bars() {
     let html = "<style>div { padding-top: env(safe-area-inset-top) } p { margin: 0 }</style><div><p id=p>Hi</p></div>";
