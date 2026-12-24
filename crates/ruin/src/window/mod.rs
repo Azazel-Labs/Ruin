@@ -709,7 +709,8 @@ impl Page {
             auto_height: true,
         });
         let frame = self.doc.current().expect("a frame after an update");
-        for d in &frame.diagnostics[self.printed..] {
+        // Fewer than there were, when what they're of is gone.
+        for d in &frame.diagnostics[self.printed.min(frame.diagnostics.len())..] {
             eprint!("{}", self.doc.render_diagnostics(std::slice::from_ref(d)));
         }
         self.printed = frame.diagnostics.len();

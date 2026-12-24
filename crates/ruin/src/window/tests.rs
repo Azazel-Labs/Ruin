@@ -703,6 +703,28 @@ fn a_close_request_ends_the_page_thread() {
     }
 }
 
+/// A page whose style problems go away while it runs goes on: they're told as they come, not kept.
+#[test]
+fn a_page_may_lose_its_diagnostics() {
+    let html = "<html><body><div id='d' style='width: var(--gone)'>x</div><p style='height: 1vh'></p></body></html>";
+    let mut page = Page::new(
+        PathBuf::from("told.html"),
+        Options::default(),
+        Document::from_html("told.html", html),
+    );
+    page.size = SIZE;
+    page.update(&mut None);
+    assert_eq!(page.printed, 1);
+    let d = page.doc.element_by_id("d").unwrap();
+    for (style, told) in [("width: 10px", 0), ("height: var(--gone)", 1)] {
+        page.doc.set_attr(d, "style", Some(style));
+        // A new size styles the whole page again, and tells only what's wrong now.
+        page.size.1 += 100;
+        page.update(&mut None);
+        assert_eq!(page.printed, told, "{style}");
+    }
+}
+
 /// A page flung to its end in the window stops there, rather than going on with nothing to scroll: a tap soon after is
 /// a tap.
 #[test]
