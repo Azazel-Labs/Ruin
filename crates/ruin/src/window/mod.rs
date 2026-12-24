@@ -72,7 +72,7 @@ pub use scripts::ScriptSetup;
 pub use winit;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
-use winit::event::{DeviceEvent, DeviceId, MouseScrollDelta, StartCause, TouchPhase, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, StartCause, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, ImePurpose, Window, WindowId};
@@ -821,6 +821,7 @@ impl Page {
                 repeat,
             } => self.key(&key, &code, text.as_deref(), down, repeat),
             Input::Wheel(delta) => self.wheel(delta),
+            Input::Dial(dy) => self.dial(dy),
             Input::Cursor(at) => {
                 self.cursor = at;
                 match at.map(|at| self.on_page(at)) {
@@ -928,24 +929,6 @@ impl Page {
     /// Seconds since the page's clock started: when each event happened, for double clicks and flings.
     fn now(&self) -> f64 {
         self.started.elapsed().as_secs_f64()
-    }
-
-    fn wheel(&mut self, delta: MouseScrollDelta) {
-        let scale = self.scale;
-        // The system's deltas are positive up; the page's, down.
-        let (dx, dy) = match delta {
-            MouseScrollDelta::LineDelta(x, y) => (-x * LINE, -y * LINE),
-            MouseScrollDelta::PixelDelta(p) => (-p.x as f32 / scale, -p.y as f32 / scale),
-        };
-        // The innermost scroll container under the pointer that can move takes the wheel, or else the page does.
-        let r = self.doc.input(User::FIRST, PageInput::Wheel { dx, dy });
-        let (scroll, unscrolled) = (self.scroll, r.unscrolled);
-        self.respond(r);
-        if self.app.on {
-            let over = self.mouse().is_some_and(|p| self.ui_at(p.x, p.y).1);
-            let taken = over || unscrolled != (dx, dy) || self.scroll != scroll;
-            self.app.push(AppInput::Wheel { dx, dy, taken });
-        }
     }
 
     /// Tells the window what the page wants of it: the system's input method on (and where its caret is, for
@@ -1144,6 +1127,14 @@ impl App {
 
 impl ApplicationHandler<HostEvent> for App {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        #[cfg(target_os = "android")]
+        if self.gfx.is_some() {
+            let heard = dial::input();
+            if !heard.is_empty() {
+                heard.into_iter().for_each(|input| self.page.input(input));
+                self.settle(event_loop);
+            }
+        }
         if matches!(cause, StartCause::ResumeTimeReached { .. } | StartCause::Init) {
             if Instant::now() >= self.next_poll {
                 self.page.poll_files();
@@ -1296,6 +1287,8 @@ mod app;
 mod canvas;
 mod clipboard;
 mod density;
+#[cfg(target_os = "android")]
+mod dial;
 mod fps;
 mod gfx;
 #[cfg(feature = "window")]

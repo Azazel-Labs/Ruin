@@ -5,6 +5,8 @@ use std::thread::JoinHandle;
 
 use crate::document::{Contrast, Mirror};
 
+use winit::event::MouseScrollDelta;
+
 use super::*;
 use crate::window::gfx::View;
 use crate::window::pipeline::{Frame, ToPage, page_thread};
@@ -1050,6 +1052,52 @@ fn a_keyboard_doesnt_cover_the_field() {
     let search = page.doc.element_by_id("search");
     page.doc.focus(User::FIRST, search, crate::document::FocusFrom::Pointer);
     assert_eq!(settle(&mut page), 150.0);
+}
+
+#[test]
+fn a_watchs_crown_scrolls_the_list_in_the_middle_of_the_screen_or_else_the_page() {
+    let page = |html: &str| {
+        let mut page = Page::new(
+            PathBuf::from("no-such-page"),
+            Options::default(),
+            Document::from_html("page.html", html),
+        );
+        page.set_make(Some(Box::new(|_, _| Box::new(|_, _| {}))));
+        page.input(Input::Resized {
+            size: (400, 400),
+            scale: 2.0,
+            density: ScreenDensity::UNKNOWN,
+        });
+        page.update(&mut None);
+        page
+    };
+    let taken = |page: &Page| {
+        matches!(
+            page.app.input.last(),
+            Some(AppInput::Wheel {
+                dx: 0.0,
+                taken: true,
+                ..
+            })
+        )
+    };
+    let list = "<style>* { margin: 0 } #list { height: 200px; overflow: auto } #list div { height: 600px }</style>
+        <div id=list><div></div></div>";
+    let mut on_list = page(list);
+    on_list.input(Input::Dial(64.0));
+    let node = on_list.doc.element_by_id("list").unwrap();
+    assert_eq!(on_list.doc.scroll_offset(node), (0.0, 64.0));
+    assert_eq!(on_list.scroll, 0.0);
+    assert!(taken(&on_list));
+    let mut on_page = page("<style>* { margin: 0 } div { height: 600px }</style><div></div>");
+    on_page.input(Input::Dial(64.0));
+    assert_eq!(on_page.scroll, 64.0);
+    assert!(taken(&on_page));
+    // At the end nothing scrolls, and the turn is the app's to use.
+    on_page.input(Input::Dial(-64.0));
+    on_page.input(Input::Dial(-64.0));
+    assert_eq!(on_page.scroll, 0.0);
+    assert!(!taken(&on_page));
 }
 
 #[test]

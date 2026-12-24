@@ -33,7 +33,7 @@ pub(crate) fn start(app: AndroidApp) {
     *APP.lock().unwrap_or_else(PoisonError::into_inner) = Some(app);
 }
 
-fn app() -> Option<AndroidApp> {
+pub(crate) fn app() -> Option<AndroidApp> {
     APP.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 

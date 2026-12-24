@@ -273,6 +273,14 @@ impl Piped {
 
 impl ApplicationHandler<HostEvent> for Piped {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        #[cfg(target_os = "android")]
+        if let Some(inbox) = &self.inbox {
+            for input in crate::window::dial::input() {
+                if inbox.send(ToPage::Input(input)).is_err() {
+                    event_loop.exit();
+                }
+            }
+        }
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
             self.settle_repaint(event_loop);
         }

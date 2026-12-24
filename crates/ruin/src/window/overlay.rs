@@ -2,6 +2,8 @@
 //! document into each frame, and the renderer draws it over the page, under the inspector. Also what the overlays
 //! share: their documents recorded into a frame, and the window's input routed to them.
 
+use winit::event::MouseScrollDelta;
+
 use super::*;
 use crate::document::{FrameDelta, RenderNote};
 use crate::render::{FrameCosts, PerfOverlay};

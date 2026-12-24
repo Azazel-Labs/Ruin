@@ -80,6 +80,9 @@ pub(crate) enum Input {
     TextScale(f32),
     /// The rest of the system's settings, as the window opened or since one changed.
     Settings(crate::window::settings::Settings),
+    /// A dial turned, as a watch's crown or bezel is: how far it scrolls, in CSS pixels, positive down.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Dial(f32),
     /// The window's close button, or the system, asked it to close.
     CloseRequested,
     /// How far the mouse itself moved, in the system's units, whatever the cursor did.
