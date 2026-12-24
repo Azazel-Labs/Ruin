@@ -312,6 +312,7 @@ it. It's rebuilt from `main` on every push, next to the layout conformance resul
 - [Engines](docs/engines.md), [input](docs/input.md), [threads and jobs](docs/jobs.md),
   [the inspector](docs/inspector.md) and [localization](docs/localization.md).
 - [Changelog](CHANGELOG.md).
+- [Contributing](CONTRIBUTING.md), and [reporting a security problem](SECURITY.md) privately.
 - Questions, ideas or something you made with it: [come say hi on Discord](https://discord.gg/DCkpByRua).
 
 ## License
