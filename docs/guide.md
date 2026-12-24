@@ -1277,6 +1277,28 @@ Metal, so Ruin's CPU renderer draws the page into an image, only when it changed
 calls the C API, is the part to copy. It's for 64-bit watches (Series 9, Ultra 2 and later), as Rust has no ready-made
 library for the older ones, and it has run in Apple's simulator only.
 
+### A car's screen
+
+Android Automotive OS is Android as the car's own system (not Android Auto, which shows a phone's apps on the car's
+screen), and an Android app of Ruin's runs on it. [Rest Stop](../examples/car) is one, a game of pairs:
+`cargo xtask android --run examples/car` opens it on the car emulator that's running, which Android Studio makes from
+its Automotive images. It has been played in that emulator only, not in a real car yet.
+
+- **Cars take an app with a page of its own only while they're parked.** Google Play has games, video and browsers as
+  such apps. While driving, the car covers them, and they carry on when it parks. Navigation, charging, weather
+  and music apps go through Google's own templates instead, which the car draws. An app that a carmaker puts in its cars
+  itself is between you and them.
+- The manifest says `<uses-feature android:name="android.hardware.type.automotive" android:required="false"/>`;
+  without it the car shows the app small, as a phone's. It must not mark its activity `distractionOptimized`.
+- **Sizes**, which Google checks: text of 24px and more, and 64px to touch, 24px apart and from the screen's edges.
+  The sample's tests measure its page against them on the screens of Android Studio's car emulators.
+- **The control knob** some cars have goes through the page as a keyboard does: turned, to the next control or the one
+  before, as Tab; pushed to a side, to the one there, as an arrow key; pressed, Enter. The app hears it as those keys,
+  and `:focus-visible` shows where it is. After a finger, the car keeps the knob's first move to itself, and the
+  first press after that takes hold of the page. The Back button lets go of the page first, so the knob can reach the
+  car's own bars, and closes the app the next time. The knob goes to what Tab does: a `button`, a link, `tabindex="0"`.
+- A page with [the native style](#the-native-style) turns dark at night with the car.
+
 ### Keyboards a field asks for
 
 A text field says which keyboard it wants with the attributes browsers read, and `doc.input_hints(user)` (the

@@ -260,7 +260,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
   compiles. Ruin can draw a whole app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md),
-  in the phone's own look, and on [a Wear OS watch](examples/wear/README.md).
+  in the phone's own look, on [a Wear OS watch](examples/wear/README.md) and on [a car's own
+  screen](examples/car/README.md).
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="labs.azazel.ruin.car"
+    android:versionCode="1" android:versionName="1.0">
+  <!-- Android 9 is the first that cars ran. -->
+  <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36"/>
+  <!-- For a car, but not only: Google Play takes a game for parked cars in the same release as its phone one when this
+       isn't required. -->
+  <uses-feature android:name="android.hardware.type.automotive" android:required="false"/>
+  <!-- Some cars have no touch screen, only a knob. -->
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <!-- appCategory: a game may draw its own screen in a car, while it's parked. There's no `distractionOptimized` on
+       the activity, which would say it's fit to use while driving: the car covers it when it sets off. The rest is
+       as in examples/android. -->
+  <application android:label="Rest Stop" android:theme="@style/App" android:hasCode="false"
+      android:appCategory="game" android:enableOnBackInvokedCallback="false">
+    <activity android:name="android.app.NativeActivity" android:exported="true"
+        android:configChanges="colorMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+        android:launchMode="singleTask">
+      <meta-data android:name="android.app.lib_name" android:value="ruin_car"/>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

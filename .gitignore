@@ -5,6 +5,7 @@
 /.claude/worktrees
 /.worktrees
 /examples/android/target
+/examples/car/target
 /examples/installer/target
 /examples/installer/vm/out
 /examples/ios/target
