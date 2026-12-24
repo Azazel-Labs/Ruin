@@ -327,3 +327,38 @@ fn positioned_boxes_in_an_inline_box_are_placed() {
     // With no insets it stays where it's written, under the inline box's text.
     assert!(at("here").0 > 30.0 && at("here").1 > top + 90.0, "{:?}", at("here"));
 }
+
+#[test]
+fn a_taller_button_sits_on_its_centered_label() {
+    let css = format!(
+        "{CSS} button {{ min-height: 32px; padding: 3px 11px 5px; border: 1px solid; font-size: 14px; line-height: 20px }}
+         input {{ height: 24px }}"
+    );
+    let html = r#"<div id="p">ab <input id="i"> <button id="b">Press</button> cd</div>"#;
+    let p = page(html, &css, fixed(400.0, 300.0));
+    let b = p.by_id("b").rect;
+    let label = p.text_of("Press");
+    let line = &label.paragraph.lines[0];
+    let (_, places) = p.box_places();
+    assert!(close(label.rect.y, b.y + 5.0), "{:?} in {b:?}", label.rect);
+    assert!(
+        close(label.rect.y + line.baseline, places[1].1),
+        "{label:?} on {places:?}"
+    );
+    let [fast, plain] = fast_and_plain(html, &css, fixed(400.0, 300.0), &mut TextEngine::new());
+    assert_same_layout(&fast, &plain, "a button");
+}
+
+#[test]
+fn a_field_with_uneven_padding_sits_on_its_text() {
+    let p = page(
+        r#"<div id="p">ab <input id="even"> <input id="uneven"></div>"#,
+        &format!("{CSS} input {{ width: 60px; padding: 2px 4px }} #uneven {{ padding-bottom: 12px }}"),
+        fixed(400.0, 300.0),
+    );
+    let (even, uneven) = (p.by_id("even").rect, p.by_id("uneven").rect);
+    assert!(
+        close(uneven.h, even.h + 10.0) && close(uneven.y, even.y),
+        "{even:?} {uneven:?}"
+    );
+}

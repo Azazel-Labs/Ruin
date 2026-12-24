@@ -230,8 +230,8 @@ impl<M: Measure> View<'_, M> {
             let baseline = if line == LineBaseline::BorderBottom {
                 Some(size.height)
             } else if let LineBaseline::BelowMiddle(below) = line {
-                let l = self.boxes.layout(k);
-                let (top, bottom) = (l.padding.top + l.border.top, l.padding.bottom + l.border.bottom);
+                let (padding, border) = self.edges(k, parent_size);
+                let (top, bottom) = (padding.top + border.top, padding.bottom + border.bottom);
                 Some((top + size.height - bottom) / 2.0 + below)
             } else if clips {
                 None
@@ -240,13 +240,7 @@ impl<M: Measure> View<'_, M> {
                 out.baselines.first
             } else if leaf {
                 // Text in the box: its lines' baselines, past the box's padding and border.
-                let ks = self.boxes.style_at(k);
-                let padding = ks
-                    .padding
-                    .resolve_or_zero(parent_size, |v, b| self.boxes.resolve_calc(v, b));
-                let border = ks
-                    .border
-                    .resolve_or_zero(parent_size, |v, b| self.boxes.resolve_calc(v, b));
+                let (padding, border) = self.edges(k, parent_size);
                 let inner = size.width - padding.left - padding.right - border.left - border.right;
                 let kind = self.boxes.nodes[index(k)].kind;
                 let room = Size {
@@ -276,6 +270,16 @@ impl<M: Measure> View<'_, M> {
             });
             objects.laid.push((size, margin));
         }
+    }
+
+    /// Box `k`'s padding and border, by its style: it may be measured alone so far, with nothing in its layout.
+    fn edges(&self, k: NodeId, parent_size: Size<Option<f32>>) -> (crate::flow::Rect<f32>, crate::flow::Rect<f32>) {
+        let style = self.boxes.style_at(k);
+        let calc = |v, b| self.boxes.resolve_calc(v, b);
+        (
+            style.padding.resolve_or_zero(parent_size, calc),
+            style.border.resolve_or_zero(parent_size, calc),
+        )
     }
 
     /// The baseline of the first (or `last`) line of text in box `k`, laid out, from the top of its border box:
