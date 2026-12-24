@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.217.0
+
+**Emoji are drawn in color.** They come from a color font the page or the host brought, or with system fonts on, from
+the system's own (Segoe UI Emoji, Apple Color Emoji, Noto Color Emoji). Skin tones, flags, keycaps and joined emoji (a
+family, a job) are each one picture where the font has it, in text, shadows, SVG and saved captures, on the CPU and the
+GPU. Fonts with `COLR`, `sbix` or `CBDT` glyphs work, not ones with only `SVG ` glyphs; Ruin has no emoji font built in.
+
+**A window shows its page at once.** The CPU draws it while the GPU's shaders compile in the background, and three
+small shaders let the GPU take over in 5 to 6 seconds on a first run, where the window stayed blank for 11 to 15. A
+page with a canvas no app draws starts on the CPU too, rather than stay blank. In Godot, a game shows its page at once
+on a graphics card that hasn't seen Ruin's shaders, where it froze for 15 to 30 seconds, and an exported game has the
+shaders compiled in it, so on Direct3D 12 it no longer spends seconds on them each time it starts (export from an
+editor that runs on Direct3D 12, without `--headless`; the export warns when a game goes without).
+
+**Buttons and fields sit side by side in text, as in browsers.** Buttons, text fields, textareas, selects and sliders
+in a plain block share a line with the text and controls beside them, on its baseline, where each took a line of its
+own.
+
+**Pages work in VR.** The playground's site has a new page, `vr.html`, that hangs a Ruin page on a panel in a
+headset's browser. Point with a controller or a pinch, touch it with a fingertip, scroll with the thumbstick, press by
+turning your head, and type on Ruin's keyboard. With no headset, it pretends one. It has only been tried in an emulated
+Quest 3 so far.
+
+**Phones type with their own keyboard.** Text fields in the Unity, Godot and Bevy integrations open the system's
+keyboard on a phone or tablet. Unity chooses Ruin's keyboard by itself on a console; Godot has the property
+`on_screen_keyboard`, and C hosts have `ruin_document_set_keyboard_mode` and `ruin_document_keyboard_mode`.
+
+- Breaking: a page that counted on a line for each button or field has them side by side now. Put them in a column
+  flex container, or give them `display: block` (`flex` for a button, a select or a slider). Controls in flex and grid
+  containers stay where they were.
+- Breaking: `Shading` gains `Boxes`, `Gradients` and `Pictures`. A renderer in Rust that matches on every `Shading`
+  needs arms for them; they only come after `RenderCore::set_page_parts(true)`.
+- New: `Renderer::new_in_background`, `Renderer::ready`, `Renderer::ready_for` and `RenderCore::set_page_parts`.
+- On Android 10 and later, copying and pasting go through the phone's clipboard, text is the size the user set, the
+  bars' icons follow dark mode while the app is open, and pages keep clear of the bars in apps that target Android 15
+  and later. The Android sample closes through the signal-hook crate instead of `unsafe` code of its own.
+- In Ruin's own window on a phone, a field with `inputmode="none"` opens no keyboard.
+- An empty text field or textarea keeps the height and baseline of a line of its text, so deleting its text no longer
+  resizes the field or moves what's beside it.
+- Text and icons no longer go missing on pages with many big shapes on high-resolution screens: the GPU renderer's
+  shapes give up room in the atlas they share with text. `RenderCore::left_out` and `Renderer::left_out` say when
+  something still didn't fit.
+- In Godot, a page is drawn only in a frame where what it shows changed, so a still HUD costs the graphics card
+  nothing. A page over a `scene` still draws every frame.
+- In Godot's C#, `page["id"].Text = ...` and the like make one call into Ruin instead of two. A wrong `id` now throws
+  when the element is used, not when it's looked up.
+- Godot: each part of a page draws with its own smaller shader, as in Ruin's own window.
+- A new Godot project with Ruin no longer crashes Godot at the end of its first `godot --headless --import`:
+  `install.py` lists the extension first, and the Godot README has the one line a build server needs.
+- An animation that holds its end, or is paused, no longer counts as animating: `is_animating` is false, and a window
+  stops drawing the page.
+- A box positioned inside an `inline-block`, `inline-flex` or `inline-grid` box, against a box further out, is drawn:
+  it was left out of the page.
+- A label centered in an `inline-flex` box taller than it is drawn in the middle, not at the top.
+- `ruin check` warns when none of a `font-family`'s fonts is here and the text is drawn in Inter instead, and says how
+  to load one. A list ending in `sans-serif` is fine as it is.
+- `ruin check` warns when an animation names no `@keyframes`, a grid item an area or line no grid has, or a label an
+  `id` no element has, with the nearest name there is. `Document::lints` gives an app the same.
+- `Document::hovered_control` says what a press would act on where a pointer hovers, for hosts that draw their own
+  cursor.
+- What a scroll container positioned on the page holds no longer makes a page of automatic height taller.
+- Frame captures keep their emoji; captures saved by an earlier version need taking again.
+- The C API adds `RUIN_IMAGE_GLYPH` for engines with a shader of their own.
+- The world map sample fits a phone: the continent across the screen with the quest log under it, or beside it with
+  the phone on its side.
+- ruin's page on crates.io shows the README, with its pictures, and its description is the poster's tagline. Each of
+  ruin's other crates has a short readme that points to ruin, and they link to the playground as their homepage.
+- The ruin crate on crates.io is 2.5 MB, not 7.7: it leaves out its tests and the visual novel's pictures, which the
+  `ruin` command installed from crates.io says where to find. A build from the repository keeps them.
+- Ruin has a contributing guide, a bug report form, and a security policy that says how to report a problem privately.
+- CI checks every dependency for known security holes and for its license, and fails a release that breaks Rust code
+  without its changelog saying so.
+- The Nightly runs a job again when GitHub had no Mac for it or its runner hung, so a release no longer waits for
+  someone to restart it.
+- The changelog holds the versions since 0.200; older ones are in `docs/changelog-0.1-0.199.md`.
+
 ## 0.216.0
 
 **Ruin releases every night for now, to crates.io too.** Each night's ready work goes out as one release, and it goes
