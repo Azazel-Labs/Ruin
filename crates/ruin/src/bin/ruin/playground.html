@@ -1124,6 +1124,8 @@ function onPointer(phase, e) {
     clipAtLift();
   }
   if (phase === "down") {
+    // The caret may move.
+    forgetTyped();
     tap = null;
     clip = null;
     lifted = early = false;
@@ -1174,8 +1176,54 @@ let pageCopied = false, copied = "";
 const PAGE_KEYS = new Set(["Tab", "Enter", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft",
   "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
+// An iPhone loses letters typed fast when the text box is emptied between them: a letter whose key came before the box
+// was emptied is never put in. So there the box keeps what's typed until the typing pauses, and Ruin is sent what each
+// edit changed. Other browsers have it emptied at each input: an input method's window goes where the box's text ends.
+const KEEPS_TYPED = "GestureEvent" in window && navigator.maxTouchPoints > 0;
+let typed = "", typedPause = 0, composing = false;
+
+// Empties the text box, whose text Ruin has, but not under an input method.
+function forgetTyped() {
+  if (composing) return;
+  clearTimeout(typedPause);
+  typed = "";
+  if (ime.value) ime.value = "";
+}
+
+function pauseTyped() {
+  clearTimeout(typedPause);
+  if (typed) typedPause = setTimeout(forgetTyped, 500);
+}
+
+function pressKey(key) {
+  send(enc("key", USER, key, key, true, 0, false, false));
+  send(enc("key", USER, key, key, false, 0, false, false));
+}
+
+// Sends what an edit changed in the text box: the characters it took off the end (a delete, or a word corrected), then
+// those it put there.
+function sendTyped() {
+  const text = ime.value;
+  let same = 0;
+  while (same < typed.length && text[same] === typed[same]) same++;
+  // Not half of a character.
+  if (same && /[\uD800-\uDBFF]/.test(typed[same - 1])) same--;
+  const gone = typed.slice(same);
+  for (const _ of window.Intl?.Segmenter ? new Intl.Segmenter().segment(gone) : gone) pressKey("Backspace");
+  if (text.length > same) send(enc("text", USER, text.slice(same)));
+  typed = text;
+  if (KEEPS_TYPED) pauseTyped();
+  else forgetTyped();
+}
+
 function onKey(e) {
   if (!ready || e.isComposing || e.keyCode === 229) return;
+  if (e.currentTarget === ime && typed) {
+    // Backspace edits the text box, which sends it on.
+    if (e.key === "Backspace" && !e.ctrlKey && !e.metaKey && !e.altKey) return;
+    if (PAGE_KEYS.has(e.key) || e.ctrlKey || e.metaKey) forgetTyped();
+    else pauseTyped();
+  }
   const mods = (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0) |
     (e.getModifierState?.("AltGraph") ? 16 : 0);
   const shortcut = (e.ctrlKey || e.metaKey) && !e.altKey && !e.getModifierState?.("AltGraph");
@@ -1201,7 +1249,10 @@ function onKey(e) {
 
 function onCompose(e) {
   if (!ready) return;
-  const v = ime.value, s = ime.selectionStart ?? v.length, end = ime.selectionEnd ?? s;
+  // After what Ruin has already.
+  const at = typed.length, v = ime.value.slice(at);
+  const s = Math.max((ime.selectionStart ?? ime.value.length) - at, 0);
+  const end = Math.max((ime.selectionEnd ?? ime.value.length) - at, s);
   send(enc("compose", USER, e.data ?? v, bytes(v.slice(0, s)), bytes(v.slice(0, end))));
 }
 
@@ -1292,31 +1343,36 @@ function startInput() {
   inputStarted = true;
   ime.addEventListener("keydown", onKey);
   ime.addEventListener("keyup", onKey);
-  ime.addEventListener("compositionstart", onCompose);
+  ime.addEventListener("compositionstart", (e) => {
+    composing = true;
+    clearTimeout(typedPause);
+    onCompose(e);
+  });
   ime.addEventListener("compositionupdate", onCompose);
   ime.addEventListener("compositionend", (e) => {
-    send(enc("text", USER, e.data ?? ime.value));
-    ime.value = "";
+    composing = false;
+    send(enc("text", USER, e.data ?? ime.value.slice(typed.length)));
+    forgetTyped();
   });
   ime.addEventListener("input", (e) => {
     if (e.isComposing) return;
-    if (ime.value) send(enc("text", USER, ime.value));
-    ime.value = "";
+    sendTyped();
   });
   // A phone's keyboard deletes without a key the page can read: it comes as the text box's edit.
   ime.addEventListener("beforeinput", (e) => {
     const key = { deleteContentBackward: "Backspace", deleteContentForward: "Delete" }[e.inputType];
-    if (!key || e.isComposing) return;
+    if (!key || e.isComposing || (typed && key === "Backspace")) return;
     e.preventDefault();
-    send(enc("key", USER, key, key, true, 0, false, false));
-    send(enc("key", USER, key, key, false, 0, false, false));
+    pressKey(key);
   });
   ime.addEventListener("copy", onCopy);
   ime.addEventListener("cut", onCopy);
   ime.addEventListener("paste", (e) => {
     e.preventDefault();
+    forgetTyped();
     send(enc("paste", USER, e.clipboardData.getData("text/plain")));
   });
+  ime.addEventListener("blur", forgetTyped);
   ime.addEventListener("blur", onBlur);
   ime.addEventListener("focus", onFocus);
   addEventListener("gamepadconnected", () => {

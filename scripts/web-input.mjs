@@ -114,8 +114,10 @@ async function devtools(url) {
   return { call, evaluate, errors };
 }
 
-// In a page, before its scripts: numbers touches as an iPhone does, up from anywhere, here from far below zero.
-const numberLikeAnIPhone = () => {
+// In a page, before its scripts: numbers touches as an iPhone does, up from anywhere, here from far below zero, and
+// has Safari's gesture events, which tell the playground it's on one.
+const likeAnIPhone = () => {
+  window.GestureEvent ??= class extends UIEvent {};
   const BY = 781901685;
   const id = Object.getOwnPropertyDescriptor(PointerEvent.prototype, "pointerId");
   Object.defineProperty(PointerEvent.prototype, "pointerId", { ...id, get() {
@@ -164,7 +166,7 @@ async function open(whole, port, name, { phone, query = "" }) {
   if (phone) {
     await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
     await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-    await call("Page.addScriptToEvaluateOnNewDocument", { source: `(${numberLikeAnIPhone})()` });
+    await call("Page.addScriptToEvaluateOnNewDocument", { source: `(${likeAnIPhone})()` });
   }
   if (across) await call("Page.addScriptToEvaluateOnNewDocument", { source: `(${holdShaders})()` });
   await call("Page.navigate", { url: `${origin}?hide-code${query}#input.html` });
@@ -262,6 +264,26 @@ async function byFinger(p) {
     await p.did("focused input#name", "the tap did something else");
     await p.call("Input.insertText", { text: "Ada" });
     await p.did('edited input#name "Ada"', "the text went elsewhere");
+    // An iPhone loses a letter whose key came before the text box was emptied.
+    for (const c of "teh") {
+      await p.call("Input.insertText", { text: c });
+      if (!await p.evaluate(`ime.value.endsWith("${c}")`)) {
+        throw new Error("the text box was emptied while typing, so an iPhone loses letters typed fast");
+      }
+    }
+    await p.did('edited input#name "Adateh"', "letters were lost");
+    // Its keyboard corrects a word by an edit of the text box, and deletes by one.
+    const edit = (text) => p.evaluate(`(() => {
+      ime.value = ${JSON.stringify(text)};
+      ime.dispatchEvent(new InputEvent("input", { inputType: "insertReplacementText" }));
+    })()`);
+    await edit("Adathe ");
+    await p.did('edited input#name "Adathe "', "a corrected word came out wrong");
+    await p.key("Backspace", "Backspace", 8);
+    await p.did('edited input#name "Adathe"', "Backspace after typing did something else");
+    await p.until("the text box kept its text after the typing paused", 5000, `ime.value === ""`);
+    await p.key("Backspace", "Backspace", 8);
+    await p.did('edited input#name "Adath"', "Backspace after a pause did something else");
     // From one field to another, and back to the page.
     await p.press(MAIL);
     if (!await p.evaluate("inTime")) throw new Error("the next field's text box wasn't focused in the tap's own event");
@@ -334,9 +356,9 @@ async function byFinger(p) {
     await p.press(NAME, hold);
     if (!await p.evaluate("inTime")) throw new Error("the text box wasn't focused as the finger lifted, so an iPhone shows no keyboard");
     await sleep(300);
-    // After "Ada", so the menu, Paste first, is at the page's edge.
+    // After "Adath", typed in the check before, so the menu, Paste first, is at the page's edge.
     await p.press([38, 64]);
-    await p.did('edited input#name "AdaMarmalade"', "the menu pasted something else");
+    await p.did('edited input#name "AdathMarmalade"', "the menu pasted something else");
     await p.press(GO);
     await p.did("activated button#go", "the tap on a button after that did something else");
     await p.until("the keyboard stayed up", 5000, "document.activeElement !== ime");
