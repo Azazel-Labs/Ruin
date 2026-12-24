@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+homepage.workspace = true
 repository.workspace = true
 # The repository's, with its links made whole by scripts/publish.py.
 readme = "../../README.md"
