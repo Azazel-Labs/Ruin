@@ -76,6 +76,11 @@ impl Menu {
         }
     }
 
+    /// Nothing starts by itself.
+    pub fn stay(&mut self) {
+        self.starts = None;
+    }
+
     pub fn key(&mut self, key: Key) {
         self.starts = None;
         for down in [true, false] {

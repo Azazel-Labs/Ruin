@@ -78,7 +78,6 @@ try:
         ask("input-send-event", events=[{"type": "abs", "data": {"axis": axis, "value": value}}])
     time.sleep(0.6)
     picture("3-mouse")
-    press("left")
     press("ret")
     wait("menu: starting")
     wait("Hello from Linux", 60)

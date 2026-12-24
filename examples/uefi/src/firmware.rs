@@ -34,8 +34,9 @@ fn main() -> Status {
     ));
     #[cfg(feature = "bench")]
     bench(&clock, &systems);
+    let mut waits = true;
     loop {
-        match show(&clock, &systems) {
+        match show(&clock, &systems, std::mem::take(&mut waits)) {
             Ok(Choice::Start(i)) => {
                 say(&format!("menu: starting {}", systems[i].entry.name));
                 // Back here, the system couldn't start, or it ended.
@@ -60,11 +61,14 @@ fn main() -> Status {
     }
 }
 
-/// Shows the menu until something is picked.
-fn show(clock: &Clock, systems: &[System]) -> uefi::Result<Choice> {
+/// Shows the menu until something is picked, or the first system starts by itself if `alone`.
+fn show(clock: &Clock, systems: &[System], alone: bool) -> uefi::Result<Choice> {
     let mut screen = Screen::open()?;
     let entries: Vec<&Entry> = systems.iter().map(|s| &s.entry).collect();
     let mut menu = Menu::new(&entries, &machine(screen.size), screen.size);
+    if !alone {
+        menu.stay();
+    }
     let problems = menu.problems();
     if !problems.is_empty() {
         say(&problems);
