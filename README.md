@@ -180,6 +180,16 @@ typing, and recorded frame by frame.
 </style>
 ```
 
+To see it, save it as `menu.html` and open it with the `ruin` command, which [Rust](https://rustup.rs) 1.93 or later installs:
+
+```sh
+cargo install ruin --features cli,inspector
+ruin view menu.html    # opens it in a window, drawn again each time you save
+ruin check menu.html   # lists what Ruin can't use in it: the line, and what to write instead
+```
+
+Or edit a page [in your browser](https://azazel-labs.github.io/Ruin/), with nothing to install. In a Rust app, it's a line:
+
 ```rust
 ruin::window::run(std::path::Path::new("menu.html"), ruin::window::Options::default())?;
 ```

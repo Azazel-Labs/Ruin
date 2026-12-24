@@ -220,6 +220,25 @@ fn examples_open_clean() {
     report(failures);
 }
 
+/// The README's first page is one Ruin reads whole, and it says how to open and check it.
+#[test]
+fn the_readmes_page_opens_clean_and_says_how() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md");
+    let readme = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+    let (_, rest) = readme.split_once("```html\n").expect("a page in the README");
+    let (page, after) = rest.split_once("```").unwrap();
+    let mut doc = Document::from_html("README.md", page);
+    let frame = doc.frame(viewport());
+    let diagnostics = doc.diagnostics();
+    assert!(diagnostics.is_empty(), "{}", doc.render_diagnostics(&diagnostics));
+    assert!(!frame.display_list.cmds.is_empty(), "the README's page paints nothing");
+    let (_, commands) = after.split_once("```sh\n").expect("commands after the page");
+    let commands = commands.split_once("```").unwrap().0;
+    for command in ["cargo install ruin ", "ruin view menu.html", "ruin check menu.html"] {
+        assert!(commands.contains(command), "the README doesn't show `{command}`");
+    }
+}
+
 /// Moves the page's clock to `seconds` and brings it up to date.
 fn tick(doc: &mut Document, seconds: f64) {
     doc.set_time(seconds);

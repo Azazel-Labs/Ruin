@@ -6,6 +6,15 @@ it is checked against the browser and measured. The [README](../README.md) has t
 
 ## The `ruin` command
 
+It draws, checks and opens a page with no app around it. [Rust](https://rustup.rs) 1.93 or later installs it:
+
+```sh
+cargo install ruin --features cli,inspector
+```
+
+That's the version on crates.io, a new one each month. This guide describes main, which has more: add
+`--git https://github.com/Azazel-Labs/Ruin` to install that instead.
+
 ```
 ruin render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
                                                                        --time S: S seconds into its animations;
