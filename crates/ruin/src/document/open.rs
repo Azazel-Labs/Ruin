@@ -536,6 +536,26 @@ impl Document {
         }
     }
 
+    /// Finds the image each `img` element just added shows: those from index `from` of [`Document::imgs`] on. The next
+    /// update styles and lays them out as it does what's added.
+    pub(crate) fn show_images(&mut self, from: usize) {
+        if from == self.imgs.len() {
+            return;
+        }
+        let Some(src) = self.atoms.get("src") else { return };
+        for &n in &self.imgs[from..] {
+            let src = self.tree.element(n).and_then(|e| e.attr(src));
+            let Some(sprite) = src.and_then(|s| self.media.upright_sprite(s.value.as_str())) else {
+                continue;
+            };
+            if let Some((frame, _)) = &mut self.current {
+                let size = natural_size(&frame.styles, n, &sprite);
+                frame.styles.natural_sizes.insert(n, size);
+            }
+            self.media.images.insert(n, sprite);
+        }
+    }
+
     /// Finds again the image each `img` element shows, for paint and layout (see [`Media::images`]): those whose
     /// image changed are laid out and painted again, sized by their new image's natural size.
     pub(crate) fn find_shown(&mut self) {

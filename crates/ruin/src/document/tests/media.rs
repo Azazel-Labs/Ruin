@@ -824,6 +824,45 @@ fn what_a_page_still_wants() {
     assert!(doc.wanted_stylesheets().is_empty());
 }
 
+/// An `img` added to a page shows an image that's loaded already, and is asked for one that isn't, as if it had been there
+/// from the start; and one removed lets go of its own.
+#[test]
+fn an_img_added_later_shows_its_image() {
+    let html = r#"<html><head><style>body { margin: 0 } img { display: block }</style></head>
+        <body><p>a page with no image of its own</p><div id="list"></div></body></html>"#;
+    let mut doc = Document::from_html("art.html", html);
+    doc.update(viewport());
+    let list = doc.element_by_id("list").unwrap();
+    let images = |doc: &Document| {
+        let cmds = &doc.current().unwrap().display_list.cmds;
+        cmds.iter().filter(|c| matches!(c, Cmd::Image { .. })).count()
+    };
+    let mut added = Vec::new();
+    step(&mut doc, |d| {
+        added = d.insert_html(list, None, r#"<img src="halves.png">"#).unwrap()
+    });
+    assert_eq!((doc.wanted_images(), images(&doc)), (vec!["halves.png".to_string()], 0));
+    step(&mut doc, |d| d.set_image("halves.png", halves()));
+    assert!(doc.wanted_images().is_empty());
+    assert_eq!((images(&doc), doc.element_rect(added[0]).unwrap().h), (1, 2.0));
+    // Another, inside a wrapper, with its image here before it.
+    step(&mut doc, |d| {
+        let wrapped = r#"<div><img src="halves.png" id="second"></div>"#;
+        d.insert_html(list, Some(added[0]), wrapped).unwrap();
+    });
+    let second = doc.element_by_id("second").unwrap();
+    assert_eq!((images(&doc), doc.element_rect(second).unwrap().h), (2, 2.0));
+    step(&mut doc, |d| d.move_node(second, list, None).unwrap());
+    assert_eq!(images(&doc), 2);
+    step(&mut doc, |d| d.remove(added[0]).unwrap());
+    step(&mut doc, |d| d.set_image("halves.png", halves()));
+    assert_eq!(images(&doc), 1);
+    step(&mut doc, |d| {
+        _ = d.insert_html(list, None, r#"<img src="gone.png">"#).unwrap()
+    });
+    assert_eq!(doc.wanted_images(), ["gone.png"]);
+}
+
 /// A border image whose widths are lengths draws on a box with no border, background or shadow of its own.
 #[test]
 fn border_images_draw_without_a_border() {

@@ -374,8 +374,8 @@ impl Document {
             self.svgs_changed
                 .extend(crate::document::svg::svg_root(&self.tree, &self.atoms, parent));
         }
-        let (svg, lottie) = (self.atoms.svg(), self.atoms.get("lottie"));
-        let (mut svgs, mut lotties) = (false, false);
+        let (svg, lottie, img) = (self.atoms.svg(), self.atoms.get("lottie"), self.atoms.get("img"));
+        let (mut svgs, mut lotties, mut imgs) = (false, false, false);
         let mut styles = self.current.as_mut().map(|c| &mut c.0.styles);
         let generated = self.tree.has_generated();
         for n in self.tree.descendants(node) {
@@ -397,6 +397,7 @@ impl Document {
             if let Some(e) = self.tree.element(n) {
                 svgs |= Some(e.tag) == svg;
                 lotties |= Some(e.tag) == lottie;
+                imgs |= Some(e.tag) == img;
             }
         }
         let parent = self.tree.node(node).parent();
@@ -408,6 +409,10 @@ impl Document {
         self.media_changed(svgs, lotties);
         let tree = &self.tree;
         let live = |n: &NodeId| tree.get(*n).is_some();
+        if imgs {
+            self.imgs.retain(live);
+            self.media.images.retain(|n, _| live(n));
+        }
         self.media.scroll.retain(|n, _| live(n));
         self.media.translate.retain(|n, _| live(n));
         self.media.effect_inputs.retain(|n, _| live(n));
@@ -463,16 +468,22 @@ impl Document {
         if moved && self.tree.descendants(node).any(|n| self.tag_name(n) == Some("input")) {
             self.check_radios();
         }
-        let (svg, lottie) = (self.atoms.svg(), self.atoms.get("lottie"));
+        let (svg, lottie, img) = (self.atoms.svg(), self.atoms.get("lottie"), self.atoms.get("img"));
         let (mut svgs, mut lotties) = (false, false);
-        if svg.is_some() || lottie.is_some() {
+        let known = self.imgs.len();
+        if svg.is_some() || lottie.is_some() || img.is_some() {
             for n in self.tree.descendants(node) {
                 if let Some(e) = self.tree.element(n) {
                     svgs |= Some(e.tag) == svg;
                     lotties |= Some(e.tag) == lottie;
+                    // One that's moved is known already.
+                    if !moved && Some(e.tag) == img {
+                        self.imgs.push(n);
+                    }
                 }
             }
         }
+        self.show_images(known);
         self.media_changed(svgs, lotties);
     }
 

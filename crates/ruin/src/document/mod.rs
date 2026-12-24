@@ -257,7 +257,7 @@ pub struct Document {
     web_fonts: web_fonts::WebFonts,
     /// The `lottie` elements, found again whenever nodes are added.
     lotties: Vec<NodeId>,
-    /// The `img` elements, found again whenever nodes are added.
+    /// The `img` elements, those added since the page was read after the ones it had.
     imgs: Vec<NodeId>,
     /// Whether the tree has an `svg` element, found again whenever nodes are added: without one, a text that
     /// changes is never part of a drawing, and [`Document::set_text`] needn't look for one above it.
