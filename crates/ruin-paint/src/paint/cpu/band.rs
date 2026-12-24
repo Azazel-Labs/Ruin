@@ -59,6 +59,16 @@ impl GlyphSource for Missing<'_> {
         self.0.store(true, Ordering::Relaxed);
         Vec::new().into()
     }
+
+    fn has_color(&self, _: FontId) -> bool {
+        self.0.store(true, Ordering::Relaxed);
+        false
+    }
+
+    fn color_art(&mut self, _: FontId, _: u32, _: [u8; 4]) -> Option<crate::text::ColorArt> {
+        self.0.store(true, Ordering::Relaxed);
+        None
+    }
 }
 
 /// A band of rows to draw: the image's rows, the first of them, and which of the places to draw are in it.
@@ -225,11 +235,12 @@ impl Near {
     }
 }
 
-/// A raster's glyph masks, path masks and distance fields.
+/// A raster's glyph masks, path masks, distance fields and color glyphs.
 type Masks = (
     Arc<FastMap<GlyphMaskKey, GlyphMask>>,
     Arc<FastMap<vector::MaskKey, GlyphMask>>,
     Arc<FastMap<(FontId, u32, u32, u32), GlyphField>>,
+    Arc<Emojis>,
 );
 
 /// Draws `rects` (apart) of `list`, which nothing [`unbandable`] is in, into `image`, in bands on `jobs`' threads, with
@@ -311,6 +322,7 @@ pub(super) fn draw(
         r.glyphs = Arc::clone(&page.glyphs);
         r.paths = Arc::clone(&page.paths);
         r.fields = Arc::clone(&page.fields);
+        r.emojis = Arc::clone(&page.emojis);
         if r.layers.is_empty() {
             r.layers.push(Layer {
                 px: Vec::new(),
@@ -357,7 +369,7 @@ pub(super) fn draw(
     drop(bands);
     for worker in rasters.iter_mut() {
         let r = &mut worker.get_mut().unwrap_or_else(PoisonError::into_inner).raster;
-        (r.glyphs, r.paths, r.fields) = empty.clone();
+        (r.glyphs, r.paths, r.fields, r.emojis) = empty.clone();
     }
     !missed.load(Ordering::Relaxed)
 }

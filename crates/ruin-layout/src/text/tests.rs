@@ -5,7 +5,7 @@ mod line_metrics;
 mod spacing;
 mod trim;
 
-fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
+pub(super) fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;
     vec![TextRun {
         features: Default::default(),
@@ -23,7 +23,7 @@ fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     }]
 }
 
-fn unwrapped() -> ParagraphParams {
+pub(super) fn unwrapped() -> ParagraphParams {
     ParagraphParams {
         width: None,
         wrap: false,

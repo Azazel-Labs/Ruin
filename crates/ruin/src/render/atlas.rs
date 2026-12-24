@@ -704,6 +704,8 @@ pub(crate) struct Atlas {
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
     /// size, from the image atlas, which copies one in again after letting it go.
     pub(crate) fields: FastMap<(FontId, u32, u32, u32), FieldImage>,
+    /// Color glyphs' images, drawn from the image atlas too.
+    pub(crate) emojis: Emojis,
 }
 
 impl Atlas {
@@ -735,6 +737,7 @@ impl Atlas {
             epoch: 0,
             images: ImageAtlas::new(atlas_side(IMAGE_ATLAS_BUDGET / 4, max)),
             fields: FastMap::default(),
+            emojis: Emojis::default(),
         }
     }
 

@@ -27,7 +27,7 @@ use super::*;
 
 /// What a capture file starts with, and the version of its form this reads and writes.
 pub const CAPTURE_MAGIC: [u8; 8] = *b"RUIN-CAP";
-pub const CAPTURE_VERSION: u32 = 1;
+pub const CAPTURE_VERSION: u32 = 2;
 
 /// One frame of a page, by value: see the [module docs](self).
 #[derive(Clone, Debug)]

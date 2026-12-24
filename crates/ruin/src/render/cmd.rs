@@ -185,6 +185,17 @@ impl Build {
                         self.keep_scales(0.0, flip * (1.0 - 1e-6));
                     }
                 }
+                if !mask && *blur == 0.0 && atlas.emojis.font(engine, *font) {
+                    self.emoji_run(
+                        atlas,
+                        engine,
+                        (*font, *size, *skew, *stroke),
+                        *origin,
+                        glyphs,
+                        Rgba8(color),
+                    );
+                    return;
+                }
                 if !mask && xf.draws_from_fields(*size, *blur) {
                     self.field_run(
                         atlas,
@@ -524,7 +535,7 @@ impl Build {
                 shape,
                 filter,
                 joins,
-            } => self.image(image, *region, *tint, tile, shape, (*filter, *joins), atlas),
+            } => self.image(image, *region, *tint, tile, shape, (*filter, *joins), (0, 0), atlas),
             Cmd::Host { node, shape } => self.host(*node, shape),
             Cmd::Effect {
                 node,
@@ -538,6 +549,7 @@ impl Build {
     /// An image: its shape, filled with the level of it [`image_sampling`] picks, as large as the image atlas
     /// takes (a coarser level, for one bigger than its limit), sampled in paint.wgsl as [`image_color`] does: only
     /// `region` of it, multiplied by `tint`; its sides `joins` meets another image at, each pixel there wholly one's.
+    /// `flags` are more of its flags, and `color` its instance's.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn image(
         &mut self,
@@ -547,6 +559,7 @@ impl Build {
         tile: &Tile,
         shape: &RRect,
         (filter, joins): (ImageFilter, [bool; 4]),
+        (flags, color): (u32, u32),
         atlas: &mut Atlas,
     ) {
         if !(tile.size[0] > 0.0 && tile.size[1] > 0.0) {
@@ -583,7 +596,8 @@ impl Build {
         let (lw, lh) = s.size;
         let uv = uv + (s.offset.0 | s.offset.1 << 16);
         let texels = s.texels;
-        let flags = [0, IMAGE_NEAREST][usize::from(s.nearest)]
+        let flags = flags
+            | [0, IMAGE_NEAREST][usize::from(s.nearest)]
             | [0, IMAGE_CUT][usize::from(tile.cut(shape.rect).is_some())]
             | [0, IMAGE_GAPS][usize::from(tile.has_gaps())]
             | [0, IMAGE_REPEAT_X][usize::from(tile.repeat[0])]
@@ -604,6 +618,7 @@ impl Build {
                 radii: shape.radii,
                 aux0: [tile.origin[0], tile.origin[1], texels[0], texels[1]],
                 aux1: [uv, lw | lh << 16, flags, u32::from_le_bytes(tint)],
+                color,
                 ..Instance::default()
             },
             [r.x, r.y, r.right(), r.bottom()],
@@ -653,6 +668,49 @@ impl Build {
                 },
                 [x, y, x + w, y + h],
             );
+        }
+    }
+
+    /// A glyph run in a font with color glyphs, as the CPU's `Raster::emoji_run` draws it: each of those as its
+    /// image, and the font's other glyphs as any font's.
+    fn emoji_run(
+        &mut self,
+        atlas: &mut Atlas,
+        engine: &mut dyn GlyphSource,
+        (font, size, skew, stroke): (FontId, f32, f32, f32),
+        origin: [f32; 2],
+        glyphs: &[GlyphPos],
+        color: Rgba8,
+    ) {
+        // It isn't found again by its key, as a run of plain glyphs is.
+        self.run_key = 0;
+        let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
+        let smooth = xf.draws_from_fields(size, 0.0);
+        for g in glyphs {
+            if let Some(emoji) = atlas.emojis.glyph(engine, font, g.glyph, size, skew, color) {
+                if stroke > 0.0 {
+                    continue;
+                }
+                let (tile, shape) = emoji.place(crate::paint::cpu::emoji_at(origin, g, smooth));
+                let (w, h) = emoji.image.size();
+                let how = (ImageFilter::Smooth, [false; 4]);
+                let glyph = (IMAGE_GLYPH, color.0);
+                self.image(&emoji.image, [0, 0, w, h], [255; 4], &tile, &shape, how, glyph, atlas);
+                continue;
+            }
+            if smooth {
+                let one = std::slice::from_ref(g);
+                self.field_run(atlas, engine, (font, size, skew, stroke / size), origin, one, color.0);
+                continue;
+            }
+            let (ox, oy, sub) = snap_glyph_at(origin, g.x, g.y);
+            match self.room(atlas, |a| {
+                a.glyph(engine, font, g.glyph, size, [skew, 0.0, stroke], sub)
+            }) {
+                Ok(Some(s)) => self.push_glyph([ox + s.x, oy + s.y, s.w, s.h], s.u(), s.v(), color.0),
+                Ok(None) => {}
+                Err(()) => self.full = true,
+            }
         }
     }
 

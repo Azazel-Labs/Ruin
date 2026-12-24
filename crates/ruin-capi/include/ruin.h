@@ -591,6 +591,10 @@ typedef uint32_t RuinBuffer;
 // `i + 1 == k * (t + 1)` (the last pixel of a square) and from `t` otherwise, rather than from `u - 0.5`.
 #define RUIN_IMAGE_PIXELATED 512u
 
+// An image's flag in `aux1[2]`: it's a glyph its font draws in its own colors (an emoji), as opaque as the
+// instance's color, whose alpha goes in place of the tint's.
+#define RUIN_IMAGE_GLYPH 1024u
+
 // An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,
 // as for `RUIN_GRADIENT_TILE_GAPS`. Spaced axes clamp image texels at each copy's edge.
 #define RUIN_IMAGE_GAPS 256u

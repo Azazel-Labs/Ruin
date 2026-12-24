@@ -1,0 +1,322 @@
+//! Which characters are emoji, and the font each is drawn in: one with color glyphs, before the plain fonts that
+//! have the character too.
+//!
+//! What's an emoji is Unicode's emoji presentation (UTS #51): a character that is one unless said otherwise, one
+//! that U+FE0F says is, and what joins onto either, as flags, keycaps, skin tones and families do. Each is laid out
+//! as a span of its own font, so the sequence is shaped whole.
+
+use super::glyphs::has_color;
+use super::*;
+
+/// The installed fonts emoji are drawn in, in order.
+const PLATFORM: &[&str] = if cfg!(windows) {
+    &["segoe ui emoji"]
+} else if cfg!(target_vendor = "apple") {
+    &["apple color emoji"]
+} else {
+    &[
+        "noto color emoji",
+        "twemoji",
+        "twitter color emoji",
+        "joypixels",
+        "emoji one",
+    ]
+};
+
+const VS15: char = '\u{fe0e}';
+const VS16: char = '\u{fe0f}';
+const ZWJ: char = '\u{200d}';
+const KEYCAP: char = '\u{20e3}';
+
+/// Whether `c` is an emoji where nothing says it's text (`Emoji_Presentation`).
+fn is_emoji(c: char) -> bool {
+    let c = c as u32;
+    // Before the table for the text of most scripts.
+    if c < 0x231a || (0x2b56..0x1f004).contains(&c) {
+        return false;
+    }
+    let i = PRESENTED.partition_point(|&(_, end)| end < c);
+    PRESENTED.get(i).is_some_and(|&(start, _)| start <= c)
+}
+
+/// Half of a flag.
+fn is_regional(c: char) -> bool {
+    ('\u{1f1e6}'..='\u{1f1ff}').contains(&c)
+}
+
+fn is_skin_tone(c: char) -> bool {
+    ('\u{1f3fb}'..='\u{1f3ff}').contains(&c)
+}
+
+/// How many bytes of the start of `t` are one emoji; `None` when it doesn't start with one.
+fn emoji_at(t: &str) -> Option<usize> {
+    let mut chars = t.chars().peekable();
+    let c = chars.next()?;
+    let mut len = c.len_utf8();
+    let next = chars.peek().copied();
+    if is_regional(c) {
+        return next.filter(|&n| is_regional(n)).map(|n| len + n.len_utf8());
+    }
+    if matches!(c, '0'..='9' | '#' | '*') {
+        let keycap = "\u{fe0f}\u{20e3}";
+        return t[1..].starts_with(keycap).then_some(1 + keycap.len());
+    }
+    let after = {
+        let mut it = chars.clone();
+        it.next();
+        it.next()
+    };
+    let starts = match next {
+        Some(VS15) => false,
+        Some(VS16) => !c.is_ascii(),
+        Some(ZWJ) => is_emoji(c) || (c >= '\u{2000}' && after.is_some_and(is_emoji)),
+        Some(n) if is_skin_tone(n) => c >= '\u{2000}',
+        _ => is_emoji(c),
+    };
+    if !starts {
+        return None;
+    }
+    while let Some(&n) = chars.peek() {
+        let joins = n == VS16 || n == KEYCAP || is_skin_tone(n) || ('\u{e0020}'..='\u{e007f}').contains(&n);
+        if joins {
+            len += n.len_utf8();
+            chars.next();
+            continue;
+        }
+        if n != ZWJ {
+            break;
+        }
+        // It joins another picture: an emoji, or a symbol that's text by itself.
+        chars.next();
+        match chars.next() {
+            Some(m) if m >= '\u{2000}' && !is_regional(m) => len += n.len_utf8() + m.len_utf8(),
+            _ => break,
+        }
+    }
+    Some(len)
+}
+
+/// The emoji in `text`, each as its byte range.
+pub(super) fn emoji(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    // Every emoji has a byte from here up: the lead byte of U+2000 and past it.
+    let any = text.bytes().any(|b| b >= 0xe2);
+    let mut at = if any { 0 } else { text.len() };
+    std::iter::from_fn(move || {
+        while let Some(c) = text[at..].chars().next() {
+            if let Some(len) = emoji_at(&text[at..]) {
+                at += len;
+                return Some(at - len..at);
+            }
+            at += c.len_utf8();
+        }
+        None
+    })
+}
+
+impl TextEngine {
+    /// Splits `spans` of `text` so each emoji is one of its own, in the font it's drawn in, added to the fonts
+    /// `ids` lists; those no font has in color stay in their spans.
+    pub(crate) fn split_emoji(&mut self, text: &str, ids: &mut Vec<FontId>, spans: &mut Vec<Span>) {
+        let mut found = emoji(text).peekable();
+        if found.peek().is_none() {
+            return;
+        }
+        let whole = std::mem::take(spans);
+        for span in whole {
+            while found.peek().is_some_and(|e| e.start < span.range.start) {
+                found.next();
+            }
+            let first = spans.len();
+            let mut from = span.range.start;
+            let mut piece = |range: Range<usize>, fonts: usize| {
+                spans.push(Span {
+                    range,
+                    fonts,
+                    edges: [0.0; 2],
+                    ..span.clone()
+                });
+            };
+            while let Some(e) = found.next_if(|e| e.end <= span.range.end) {
+                if span.inline_box.is_some() {
+                    continue;
+                }
+                let Some(font) = self.emoji_font(ids[span.fonts], &text[e.clone()]) else {
+                    continue;
+                };
+                let k = ids.iter().position(|&f| f == font).unwrap_or_else(|| {
+                    ids.push(font);
+                    ids.len() - 1
+                });
+                if k == span.fonts {
+                    continue;
+                }
+                if from < e.start {
+                    piece(from..e.start, span.fonts);
+                }
+                from = e.end;
+                piece(e, k);
+            }
+            if from < span.range.end || spans.len() == first {
+                spans.push(Span {
+                    range: from..span.range.end,
+                    edges: [0.0; 2],
+                    ..span.clone()
+                });
+            }
+            spans[first].edges[0] = span.edges[0];
+            spans.last_mut().expect("a span").edges[1] = span.edges[1];
+        }
+    }
+
+    /// The font `emoji`, in text in `font`, is drawn in; `None` when none has it in color, or when `font` is one
+    /// the page brought that has it its own way.
+    fn emoji_font(&mut self, font: FontId, emoji: &str) -> Option<FontId> {
+        let draws = |e: &TextEngine, f: FontId| {
+            emoji
+                .chars()
+                .all(|c| matches!(c, VS16 | ZWJ | '\u{e0020}'..='\u{e007f}') || e.draws(f, c))
+        };
+        let own = std::iter::once(font).chain(self.segments_of(font).iter().copied());
+        for f in own {
+            let (face, _) = self.instance_of[f.0 as usize];
+            let brought = face != self.builtin && !self.faces[face].system;
+            if (self.glyphs.has_color(f) || brought && !emoji.contains(VS16)) && draws(self, f) {
+                return self.glyphs.has_color(f).then_some(f);
+            }
+        }
+        let fonts = match self.emoji_fonts.take() {
+            Some(fonts) => fonts,
+            None => self.find_emoji_fonts(),
+        };
+        let found = fonts.iter().copied().find(|&f| draws(self, f));
+        self.emoji_fonts = Some(fonts);
+        found
+    }
+
+    /// The fonts with color glyphs: those added for families, newest first, then those added as fallbacks, then
+    /// the platform's when installed fonts are used.
+    fn find_emoji_fonts(&mut self) -> Vec<FontId> {
+        let named = (0..self.faces.len()).rev().filter(|&i| {
+            let f = &self.faces[i];
+            i != self.builtin && !f.system && !f.family.is_empty()
+        });
+        let mut faces: Vec<usize> = named.collect();
+        faces.extend(self.added_fallbacks.iter().map(|f| self.instance_of[f.0 as usize].0));
+        if self.system_fonts {
+            for name in PLATFORM {
+                if self.load_system(name) {
+                    faces.extend(self.registered_face(name, 400, false));
+                }
+            }
+        }
+        let mut fonts = Vec::new();
+        for i in faces {
+            if has_color(&self.faces[i].data, self.faces[i].index) {
+                fonts.push(self.instance(i, 400));
+            }
+        }
+        fonts
+    }
+}
+
+/// The characters that are emoji by themselves (`Emoji_Presentation` in Unicode 16's emoji-data.txt).
+#[rustfmt::skip]
+const PRESENTED: &[(u32, u32)] = &[
+    (0x231a, 0x231b), (0x23e9, 0x23ec), (0x23f0, 0x23f0), (0x23f3, 0x23f3), (0x25fd, 0x25fe), (0x2614, 0x2615),
+    (0x2648, 0x2653), (0x267f, 0x267f), (0x2693, 0x2693), (0x26a1, 0x26a1), (0x26aa, 0x26ab), (0x26bd, 0x26be),
+    (0x26c4, 0x26c5), (0x26ce, 0x26ce), (0x26d4, 0x26d4), (0x26ea, 0x26ea), (0x26f2, 0x26f3), (0x26f5, 0x26f5),
+    (0x26fa, 0x26fa), (0x26fd, 0x26fd), (0x2705, 0x2705), (0x270a, 0x270b), (0x2728, 0x2728), (0x274c, 0x274c),
+    (0x274e, 0x274e), (0x2753, 0x2755), (0x2757, 0x2757), (0x2795, 0x2797), (0x27b0, 0x27b0), (0x27bf, 0x27bf),
+    (0x2b1b, 0x2b1c), (0x2b50, 0x2b50), (0x2b55, 0x2b55), (0x1f004, 0x1f004), (0x1f0cf, 0x1f0cf), (0x1f18e, 0x1f18e),
+    (0x1f191, 0x1f19a), (0x1f1e6, 0x1f1ff), (0x1f201, 0x1f201), (0x1f21a, 0x1f21a), (0x1f22f, 0x1f22f),
+    (0x1f232, 0x1f236), (0x1f238, 0x1f23a), (0x1f250, 0x1f251), (0x1f300, 0x1f320), (0x1f32d, 0x1f335),
+    (0x1f337, 0x1f37c), (0x1f37e, 0x1f393), (0x1f3a0, 0x1f3ca), (0x1f3cf, 0x1f3d3), (0x1f3e0, 0x1f3f0),
+    (0x1f3f4, 0x1f3f4), (0x1f3f8, 0x1f43e), (0x1f440, 0x1f440), (0x1f442, 0x1f4fc), (0x1f4ff, 0x1f53d),
+    (0x1f54b, 0x1f54e), (0x1f550, 0x1f567), (0x1f57a, 0x1f57a), (0x1f595, 0x1f596), (0x1f5a4, 0x1f5a4),
+    (0x1f5fb, 0x1f64f), (0x1f680, 0x1f6c5), (0x1f6cc, 0x1f6cc), (0x1f6d0, 0x1f6d2), (0x1f6d5, 0x1f6d7),
+    (0x1f6dc, 0x1f6df), (0x1f6eb, 0x1f6ec), (0x1f6f4, 0x1f6fc), (0x1f7e0, 0x1f7eb), (0x1f7f0, 0x1f7f0),
+    (0x1f90c, 0x1f93a), (0x1f93c, 0x1f945), (0x1f947, 0x1f9ff), (0x1fa70, 0x1fa7c), (0x1fa80, 0x1fa89),
+    (0x1fa8f, 0x1fac6), (0x1face, 0x1fadc), (0x1fadf, 0x1fae9), (0x1faf0, 0x1faf8),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EMOJI: &[u8] = include_bytes!("../../../ruin/fonts/emoji/Emoji.ttf");
+    const FAMILY: &str = "\u{1f469}\u{200d}\u{1f680}";
+    const FLAG: &str = "\u{1f1eb}\u{1f1f7}";
+    const KEYCAP_ONE: &str = "1\u{fe0f}\u{20e3}";
+    const TONED: &str = "\u{1f44d}\u{1f3fd}";
+
+    fn found(text: &str) -> Vec<&str> {
+        emoji(text).map(|r| &text[r]).collect()
+    }
+
+    #[test]
+    fn finds_emoji_whole_and_leaves_text_alone() {
+        assert_eq!(found("no emoji: 1 # \u{e9} \u{4e2d}\u{6587} \u{2713} \u{a9}"), [""; 0]);
+        let text = format!("a\u{1f600}b {FAMILY}{FLAG}{FLAG} {KEYCAP_ONE}1 {TONED}");
+        assert_eq!(found(&text), ["\u{1f600}", FAMILY, FLAG, FLAG, KEYCAP_ONE, TONED]);
+        // A heart is text unless it's said to be an emoji, a smile an emoji unless it's said to be text.
+        assert_eq!(found("\u{2764} \u{2764}\u{fe0e} \u{1f600}\u{fe0e}"), [""; 0]);
+        assert_eq!(found("\u{2764}\u{fe0f}"), ["\u{2764}\u{fe0f}"]);
+        // A heart on fire, with and without the character that says it's one.
+        assert_eq!(found("\u{2764}\u{fe0f}\u{200d}\u{1f525}").len(), 1);
+        assert_eq!(found("\u{2764}\u{200d}\u{1f525}").len(), 1);
+        // A symbol joined on, Scotland's flag, and what's cut off.
+        assert_eq!(found("\u{1f9d1}\u{200d}\u{2695}\u{fe0f}!").len(), 1);
+        let scotland = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}";
+        assert_eq!(found(scotland), [scotland]);
+        assert_eq!(found("\u{1f1eb} \u{fe0f}\u{200d}"), [""; 0]);
+        assert_eq!(found("\u{1f469}\u{200d}"), ["\u{1f469}"]);
+        assert_eq!(found("\u{1f469}\u{200d}a"), ["\u{1f469}"]);
+    }
+
+    /// `text` laid out in one run of `family`, with inline edges.
+    fn lay(e: &mut TextEngine, text: &str, family: &str) -> (Paragraph, FontId) {
+        let font = e.choose(&[Arc::from(family)], 400, false).font;
+        let mut runs = crate::text::tests::run(e, text, 10.0);
+        (runs[0].font, runs[0].edges) = (font, [3.0, 4.0]);
+        (e.layout(text, &runs, &crate::text::tests::unwrapped()), font)
+    }
+
+    #[test]
+    fn emoji_take_a_color_font_and_are_shaped_whole() {
+        let mut e = TextEngine::new();
+        let text = format!("1a{FAMILY}{FLAG}{KEYCAP_ONE}{TONED}\u{1f600}b");
+        lay(&mut e, &text, "inter");
+        assert!(e.add_fallback_face(&FallbackFont::new(EMOJI.to_vec())));
+        let (p, inter) = lay(&mut e, &text, "inter");
+        let shown: Vec<_> = p.glyphs.iter().filter(|g| g.advance > 0.0).collect();
+        assert_eq!(shown.len(), 8, "{shown:?}");
+        let emoji = shown[2].font;
+        assert_ne!(emoji, inter);
+        assert!(e.has_color(emoji) && !e.has_color(inter));
+        for (i, g) in shown.iter().enumerate() {
+            assert_eq!(g.font, if (2..7).contains(&i) { emoji } else { inter }, "glyph {i}");
+            assert!(e.color_art(g.font, g.glyph, [0; 4]).is_some() == (g.font == emoji));
+        }
+        // The run's edges are at its ends alone.
+        assert!((shown[0].x - 3.0).abs() < 1e-3);
+        assert!((p.lines[0].width - (shown[7].x + shown[7].advance + 4.0)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_font_the_page_chose_keeps_its_emoji() {
+        let mut e = TextEngine::new();
+        e.add_face("mine", EMOJI.to_vec(), FaceInfo::default()).unwrap();
+        // It draws what it has, digits too, and a page that chose another font finds its emoji all the same.
+        let (p, mine) = lay(&mut e, "1\u{1f600}", "mine");
+        assert!(p.glyphs.iter().all(|g| g.font == mine));
+        let (p, inter) = lay(&mut e, "1\u{1f600}", "inter");
+        assert_eq!((p.glyphs[0].font, p.glyphs[1].font), (inter, mine));
+        // A heart that says it's an emoji is one.
+        let text = "\u{2764}\u{2764}\u{fe0f}";
+        let (p, _) = lay(&mut e, text, "inter");
+        assert_eq!(p.glyphs.last().unwrap().font, mine);
+        // With no color font, text is as it was.
+        let (p, inter) = lay(&mut TextEngine::new(), "a\u{1f600}", "inter");
+        assert!(p.glyphs.iter().all(|g| g.font == inter));
+    }
+}

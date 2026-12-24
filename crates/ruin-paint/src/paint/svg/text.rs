@@ -1,6 +1,9 @@
 //! SVG text: segments, glyphs placed along a line, text anchors, and paint through a `<use>`.
 
 use super::*;
+use crate::paint::Rgba8;
+use crate::paint::cpu::Emoji;
+use crate::text::GlyphSource;
 
 /// What laying out an svg `text` fills, kept between builds.
 #[derive(Clone, Debug, Default)]
@@ -112,7 +115,18 @@ impl Builder<'_> {
                 }
             }
             let mut b = PathBuilder::new();
+            let colored = self.engine.has_color(first.font);
             for g in piece {
+                // A color glyph has its own paint, whatever the fill, and no stroke.
+                if colored
+                    && let Some(e) = Emoji::in_drawing(self.engine, g.font, g.glyph, g.size, skew, Rgba8::pack(color))
+                {
+                    let alpha = (svg.fill_opacity * opacity * color.a * 255.0).round() as u8;
+                    self.cmds.push(Cmd::PushTransform(t));
+                    self.cmds.push(e.draw([g.x, g.y], alpha));
+                    self.cmds.push(Cmd::PopTransform);
+                    continue;
+                }
                 let outline = self.engine.outline(g.font, g.glyph);
                 // Em units, y up, to user units.
                 let at = |p: [f32; 2]| [g.x + (p[0] + skew * p[1]) * g.size, g.y - p[1] * g.size];

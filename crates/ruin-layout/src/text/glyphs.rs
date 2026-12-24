@@ -6,6 +6,8 @@ use crate::hash::FastMap;
 use glyphux_gpu::glyphux::Segment;
 use glyphux_gpu::glyphux::io::font::{Font, FontScaling};
 
+pub use glyphux_gpu::glyphux::color::{ColorArt, ColorPicture};
+
 use crate::text::{FontId, Outline, OutlineSegment};
 
 /// Where a renderer gets the outlines of the glyphs it hasn't drawn before: a [`TextEngine`](crate::text::TextEngine),
@@ -13,6 +15,16 @@ use crate::text::{FontId, Outline, OutlineSegment};
 pub trait GlyphSource {
     /// A glyph's outline, in em units with y up; empty for glyphs without one (spaces).
     fn outline(&mut self, font: FontId, glyph: u32) -> Outline;
+
+    /// Whether the font has glyphs in colors of its own (emoji), which [`color_art`](Self::color_art) gives.
+    fn has_color(&self, _font: FontId) -> bool {
+        false
+    }
+
+    /// A glyph's own artwork, for text in `color` (sRGB), or `None` for one drawn by its outline.
+    fn color_art(&mut self, _font: FontId, _glyph: u32, _color: [u8; 4]) -> Option<ColorArt> {
+        None
+    }
 }
 
 /// A loaded font instance as outlines need it: the font file's data (shared, not copied), which face of it and
@@ -22,24 +34,47 @@ pub struct GlyphFont {
     data: Arc<Vec<u8>>,
     index: u32,
     weight: Option<f32>,
+    /// Whether it has glyphs in colors of its own.
+    color: bool,
+}
+
+/// Whether the font in `data` has glyphs in colors of its own.
+pub(super) fn has_color(data: &[u8], index: u32) -> bool {
+    Font::from_bytes(data, index, FontScaling::EmNormalized).is_ok_and(|f| f.has_color())
 }
 
 impl GlyphFont {
     pub(crate) fn new(data: Arc<Vec<u8>>, index: u32, weight: Option<f32>) -> GlyphFont {
-        GlyphFont { data, index, weight }
+        let color = has_color(&data, index);
+        GlyphFont {
+            data,
+            index,
+            weight,
+            color,
+        }
+    }
+
+    fn parse(&self) -> Option<Font<'_>> {
+        let mut font = Font::from_bytes(&self.data, self.index, FontScaling::EmNormalized).ok()?;
+        if let Some(w) = self.weight {
+            font.set_variation("wght", w);
+        }
+        Some(font)
+    }
+
+    fn color_art(&self, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
+        if !self.color {
+            return None;
+        }
+        self.parse()?.color_art(u16::try_from(glyph).ok()?, 0, color).ok()
     }
 
     /// Parses the font's tables (a few microseconds) and loads one glyph: fine for a glyph new to an atlas.
     fn outline(&self, glyph: u32) -> Outline {
         let p = |v: glyphux_gpu::glyphux::Vec2| [v.x as f32, v.y as f32];
-        let shape = Font::from_bytes(&self.data, self.index, FontScaling::EmNormalized)
-            .ok()
-            .and_then(|mut f| {
-                if let Some(w) = self.weight {
-                    f.set_variation("wght", w);
-                }
-                Some(f.glyph_by_index(u16::try_from(glyph).ok()?).ok()?.shape)
-            });
+        let shape = self
+            .parse()
+            .and_then(|f| Some(f.glyph_by_index(u16::try_from(glyph).ok()?).ok()?.shape));
         let contours: Vec<Vec<OutlineSegment>> = shape
             .map(|shape| {
                 shape
@@ -116,5 +151,13 @@ impl GlyphSource for Glyphs {
         let o = f.outline(glyph);
         self.outlines.insert((font, glyph), o.clone());
         o
+    }
+
+    fn has_color(&self, font: FontId) -> bool {
+        self.fonts.get(font.0 as usize).is_some_and(|f| f.color)
+    }
+
+    fn color_art(&mut self, font: FontId, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
+        self.fonts.get(font.0 as usize)?.color_art(glyph, color)
     }
 }

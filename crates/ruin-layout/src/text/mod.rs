@@ -24,6 +24,7 @@ pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
+mod emoji;
 mod features;
 mod field;
 mod fonts;
@@ -41,7 +42,7 @@ pub use field::{
     FIELD_EM, FIELD_FROM, FIELD_RANGE, GlyphField, draws_from_fields, field_coverage, glyph_field, median,
     merged_outline, outline_field, stroke_field,
 };
-pub use glyphs::{GlyphFont, GlyphSource, Glyphs};
+pub use glyphs::{ColorArt, ColorPicture, GlyphFont, GlyphSource, Glyphs};
 pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandling, VerticalAlign};
 pub use ink::{Crossings, crossings};
 #[cfg(feature = "math")]
@@ -732,7 +733,7 @@ pub struct SharedFonts<'a> {
 impl SharedFonts<'_> {
     /// [`TextEngine::unwrapped_into`] on `worker`, for a single run covering `text`. False, with `out` holding
     /// nothing to use, for text the engine lays out itself: with characters neither the run's font nor the
-    /// built-in has, when it looks for them in fallback fonts, or with right-to-left lines.
+    /// built-in has, when it looks for them in fallback fonts, with emoji, or with right-to-left lines.
     pub fn unwrapped_into(
         &self,
         worker: &mut TextWorker,
@@ -758,6 +759,9 @@ impl SharedFonts<'_> {
         if base_rtl != Some(true) && ascii_line(self.fonts, &mut worker.shaper, text, run, metrics, out) {
             trim(out);
             return true;
+        }
+        if emoji::emoji(text).next().is_some() {
+            return false;
         }
         // The general way, as the engine's, which also measures the pairs of characters the shortcut lacked.
         let (Some(font), Some(builtin)) = (
@@ -859,6 +863,8 @@ pub struct TextEngine {
     /// [`TextEngine::add_fallback_face`]), at weight 400: looked in before the platform's, at the weight of the
     /// text they stand in for.
     added_fallbacks: Vec<FontId>,
+    /// The fonts emoji are drawn in, in order, once some text has had one.
+    emoji_fonts: Option<Vec<FontId>>,
     /// The platform's fallback fonts loaded so far, in its order, and how many of its families were tried.
     fallback_fonts: Vec<FontId>,
     fallbacks_tried: usize,
@@ -1227,6 +1233,7 @@ impl TextEngine {
             system_fonts: false,
             looked_up: FastMap::default(),
             added_fallbacks: Vec::new(),
+            emoji_fonts: None,
             fallback_fonts: Vec::new(),
             fallbacks_tried: 0,
             installed: None,

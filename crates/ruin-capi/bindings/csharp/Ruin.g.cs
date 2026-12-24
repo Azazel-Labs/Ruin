@@ -3208,6 +3208,12 @@ namespace Ruin
         public const uint RUIN_IMAGE_PIXELATED = 512;
 
         /// <summary>
+        /// An image's flag in `aux1[2]`: it's a glyph its font draws in its own colors (an emoji), as opaque as the
+        /// instance's color, whose alpha goes in place of the tint's.
+        /// </summary>
+        public const uint RUIN_IMAGE_GLYPH = 1024;
+
+        /// <summary>
         /// An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,
         /// as for `RUIN_GRADIENT_TILE_GAPS`. Spaced axes clamp image texels at each copy's edge.
         /// </summary>

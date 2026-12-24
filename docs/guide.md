@@ -722,6 +722,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   them, and a host that keeps its files elsewhere hands them over with `load_fonts_with`, or `wanted_fonts`
   and `load_font` (`ruin_document_load_font` in C). Text in a face still loading is drawn in the next font of
   its `font-family`.
+  Emoji are drawn in color from a color font: one the page or the host brought (`@font-face`, `add_font`,
+  `add_fallback_font`), or with system fonts on, the platform's (Segoe UI Emoji, Apple Color Emoji, Noto Color
+  Emoji). Skin tones, flags, keycaps and joined emoji (a family, a job) are each one picture where the font has it;
+  Windows' font has no flags of countries and draws their letters. Fonts with `COLR`, `sbix` or `CBDT` glyphs work,
+  not ones with only `SVG ` glyphs. Ruin has no emoji built in: without a color font they're the plain font's or
+  blank. An emoji is as see-through as its text's color, and has no `-webkit-text-stroke`; one in a Lottie animation or on
+  text in a 3D scene is its plain outline.
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Math works on
@@ -1148,7 +1155,7 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
   another app from opening a second one.
 
 Not there yet: typing with a keyboard that composes words, as the window hears only plain key presses
-(`Options::on_screen_keyboard` is Ruin's own keyboard). Emoji are blank: the phone's are color glyphs, which Ruin doesn't draw. Screen readers (`access`) need `android-game-activity`.
+(`Options::on_screen_keyboard` is Ruin's own keyboard). Screen readers (`access`) need `android-game-activity`.
 
 ### Keyboards a field asks for
 

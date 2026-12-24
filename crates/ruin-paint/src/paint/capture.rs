@@ -16,7 +16,7 @@ use std::sync::Mutex;
 use super::*;
 use crate::fx::Instance;
 use crate::fx::effect::{Call, Effect, Frame, Inputs, Param};
-use crate::text::{GlyphSource, Outline, OutlineSegment};
+use crate::text::{ColorArt, ColorPicture, GlyphSource, Outline, OutlineSegment};
 use list::{ImageTable, read_list, write_list};
 pub use wire::{CaptureError, Reader, Writer};
 
@@ -86,7 +86,12 @@ impl Effect for Recorder {
 #[derive(Clone, Debug, Default)]
 pub struct RecordedGlyphs {
     outlines: FastMap<(u32, u32), Outline>,
+    /// The color ones, each as a picture of it [`RECORDED_PPEM`] pixels to the em.
+    colors: FastMap<(u32, u32), ColorPicture>,
 }
+
+/// How big a capture keeps a color glyph, in pixels to the em.
+const RECORDED_PPEM: f64 = 256.0;
 
 impl RecordedGlyphs {
     /// How many glyphs it has.
@@ -101,16 +106,27 @@ impl RecordedGlyphs {
     /// Records the outline of every glyph `list`'s runs draw, from `engine`.
     pub fn record(list: &DisplayList, engine: &mut dyn GlyphSource) -> RecordedGlyphs {
         let mut outlines = FastMap::default();
+        let mut colors = FastMap::default();
         for cmd in &list.cmds {
-            if let Cmd::Glyphs { font, glyphs, .. } = cmd {
+            if let Cmd::Glyphs {
+                font, color, glyphs, ..
+            } = cmd
+            {
                 for g in list.run(*glyphs) {
+                    let key = (font.to_bits(), g.glyph);
+                    if engine.has_color(*font)
+                        && !colors.contains_key(&key)
+                        && let Some(p) = picture_of(engine, *font, g.glyph, Rgba8::pack(*color))
+                    {
+                        colors.insert(key, p);
+                    }
                     outlines
                         .entry((font.to_bits(), g.glyph))
                         .or_insert_with(|| engine.outline(*font, g.glyph));
                 }
             }
         }
-        RecordedGlyphs { outlines }
+        RecordedGlyphs { outlines, colors }
     }
 
     fn write(&self, w: &mut Writer) {
@@ -145,6 +161,18 @@ impl RecordedGlyphs {
                 }
             }
         }
+        let mut keys: Vec<_> = self.colors.keys().copied().collect();
+        keys.sort_unstable();
+        w.len(keys.len());
+        for key in keys {
+            let p = &self.colors[&key];
+            w.u32(key.0);
+            w.u32(key.1);
+            w.f64(p.ppem);
+            w.f64(p.origin[0]);
+            w.f64(p.origin[1]);
+            w.blob(&p.png);
+        }
     }
 
     fn read(r: &mut Reader<'_>) -> Result<RecordedGlyphs, CaptureError> {
@@ -169,7 +197,17 @@ impl RecordedGlyphs {
             }
             outlines.insert(key, outline.into());
         }
-        Ok(RecordedGlyphs { outlines })
+        let mut colors = FastMap::default();
+        for _ in 0..r.len(36)? {
+            let key = (r.u32()?, r.u32()?);
+            let picture = ColorPicture {
+                ppem: r.f64()?,
+                origin: [r.f64()?, r.f64()?],
+                png: r.blob()?.to_vec(),
+            };
+            colors.insert(key, picture);
+        }
+        Ok(RecordedGlyphs { outlines, colors })
     }
 }
 
@@ -180,6 +218,24 @@ impl GlyphSource for RecordedGlyphs {
             .cloned()
             .unwrap_or_else(|| Arc::from(Vec::new()))
     }
+
+    fn has_color(&self, font: FontId) -> bool {
+        self.colors.keys().any(|k| k.0 == font.to_bits())
+    }
+
+    fn color_art(&mut self, font: FontId, glyph: u32, _: [u8; 4]) -> Option<ColorArt> {
+        self.colors
+            .get(&(font.to_bits(), glyph))
+            .cloned()
+            .map(ColorArt::Picture)
+    }
+}
+
+/// A color glyph's artwork as a picture.
+fn picture_of(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, color: Rgba8) -> Option<ColorPicture> {
+    engine
+        .color_art(font, glyph, (color.0 | 0xff00_0000).to_le_bytes())?
+        .to_picture(RECORDED_PPEM)
 }
 
 /// A display list kept by value: see the [module docs](self).

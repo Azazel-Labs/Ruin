@@ -377,6 +377,9 @@ pub const RUIN_IMAGE_CUT: u32 = 128;
 /// `(p - origin) * texels`), `i = floor(q)` and `t = floor(i / k)`, bilinear blending starts from `t + (q - i)` when
 /// `i + 1 == k * (t + 1)` (the last pixel of a square) and from `t` otherwise, rather than from `u - 0.5`.
 pub const RUIN_IMAGE_PIXELATED: u32 = 512;
+/// An image's flag in `aux1[2]`: it's a glyph its font draws in its own colors (an emoji), as opaque as the
+/// instance's color, whose alpha goes in place of the tint's.
+pub const RUIN_IMAGE_GLYPH: u32 = 1024;
 /// An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,
 /// as for [`RUIN_GRADIENT_TILE_GAPS`]. Spaced axes clamp image texels at each copy's edge.
 pub const RUIN_IMAGE_GAPS: u32 = 256;

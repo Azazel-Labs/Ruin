@@ -494,6 +494,7 @@ impl TextEngine {
             };
             self.push_spans(&mut spans, text, r, span);
         }
+        self.split_emoji(text, &mut ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
         for r in runs {
@@ -901,6 +902,14 @@ impl TextEngine {
 impl GlyphSource for TextEngine {
     fn outline(&mut self, font: FontId, glyph: u32) -> Outline {
         self.glyphs.outline(font, glyph)
+    }
+
+    fn has_color(&self, font: FontId) -> bool {
+        self.glyphs.has_color(font)
+    }
+
+    fn color_art(&mut self, font: FontId, glyph: u32, color: [u8; 4]) -> Option<ColorArt> {
+        self.glyphs.color_art(font, glyph, color)
     }
 }
 

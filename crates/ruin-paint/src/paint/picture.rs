@@ -8,10 +8,11 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::text::{OutlineSegment, TextEngine};
+use crate::text::{GlyphSource, OutlineSegment, TextEngine};
 
+use crate::paint::cpu::Emoji;
 use crate::paint::vector::{FillRule, Path, PathBuilder, PathStyle, Stroke};
-use crate::paint::{Brush, Cmd, DisplayList, GlyphPos, RRect, Rect, Tile};
+use crate::paint::{Brush, Cmd, DisplayList, GlyphPos, RRect, Rect, Rgba8, Tile};
 
 /// How many tiles of a repeated picture are drawn at most, in one box: past that, the box's far side is left
 /// empty rather than its commands growing without bound.
@@ -74,7 +75,21 @@ impl Picture {
                     if *blur > 0.0 {
                         continue;
                     }
-                    let run = &list.glyphs[glyphs.range()];
+                    let mut run = &list.glyphs[glyphs.range()];
+                    let mut plain = Vec::new();
+                    if engine.has_color(*font) {
+                        let color = Rgba8::pack(*color);
+                        for g in run {
+                            match Emoji::in_drawing(engine, *font, g.glyph, *size, *skew, color) {
+                                Some(_) if *stroke > 0.0 => {}
+                                Some(e) => {
+                                    cmds.push(e.draw([origin[0] + g.x, origin[1] + g.y], color.0.to_le_bytes()[3]));
+                                }
+                                None => plain.push(*g),
+                            }
+                        }
+                        run = &plain;
+                    }
                     let path = outlines(engine, *font, *size, *skew, *origin, run);
                     let style = if *stroke > 0.0 {
                         PathStyle::Stroke(Stroke {

@@ -84,6 +84,7 @@ impl TextEngine {
         self.entries.clear();
         self.marks.clear();
         self.free_entries.clear();
+        self.emoji_fonts = None;
     }
 
     /// Whether families no font was added for are looked for among the fonts installed on the machine, as a

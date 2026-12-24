@@ -2,8 +2,12 @@
 
 use super::*;
 
-/// Fills a glyph outline at `size` pixels per em, sheared by `skew`, shifted right by `sub` quarter pixels.
+/// Fills a glyph outline at `size` pixels per em, sheared by `skew`, shifted right by `sub` quarter pixels; for a
+/// color glyph, the coverage of its colors.
 pub fn glyph_mask(engine: &mut dyn GlyphSource, font: FontId, glyph: u32, size: f32, skew: f32, sub: u8) -> GlyphMask {
+    if let Some(mask) = emoji::emoji_mask(engine, font, glyph, size, skew, sub) {
+        return mask;
+    }
     let sub = f32::from(sub) / 4.0;
     let outline = engine.outline(font, glyph);
     let tf = |p: [f32; 2]| [p[0] * size + skew * p[1] * size + sub, -p[1] * size];

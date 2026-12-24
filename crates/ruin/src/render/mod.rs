@@ -114,8 +114,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::paint::cpu::{
-    GlyphMask, MaskScratch, Xf, blur_mask, clip_key, clip_mask_with, glyph_mask, host_shape, image_sampling,
-    level_sampling, path_mask_with, round_px, snap_glyph, snap_glyph_x, snap_glyph_y, snap_path,
+    Emojis, GlyphMask, MaskScratch, Xf, blur_mask, clip_key, clip_mask_with, glyph_mask, host_shape, image_sampling,
+    level_sampling, path_mask_with, round_px, snap_glyph, snap_glyph_at, snap_glyph_x, snap_glyph_y, snap_path,
 };
 use crate::paint::image::Image;
 use crate::paint::vector::{self, MaskKey};
@@ -248,6 +248,8 @@ const IMAGE_GAPS: u32 = 256;
 /// A pixelated image drawn bigger: its texels' squares span the drawn pixels in bits 16-23 across and 24-31 down
 /// ([`ruin::paint::cpu::ImageSampling::pixelated`]).
 const IMAGE_PIXELATED: u32 = 512;
+/// An image that's a color glyph: as opaque as the instance's color, which transitions with its text's.
+const IMAGE_GLYPH: u32 = 1024;
 /// Side of the glyph atlas texture to start with; it doubles when a page's masks don't fit, up to its budget's side
 /// (see [`RenderCore::set_atlas_budget`]).
 const ATLAS_SIZE: u32 = 2048;

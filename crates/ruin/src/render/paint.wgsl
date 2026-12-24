@@ -107,6 +107,8 @@ const IMAGE_CUT: u32 = 128u;
 const IMAGE_GAPS: u32 = 256u;
 // A pixelated image's flag; its squares' size in drawn pixels in bits 16-23 and 24-31 (lib.rs `IMAGE_PIXELATED`).
 const IMAGE_PIXELATED: u32 = 512u;
+// A color glyph's image, as opaque as the color in head.x (lib.rs `IMAGE_GLYPH`).
+const IMAGE_GLYPH: u32 = 1024u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
@@ -3032,7 +3034,8 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
             }
             let tile_size = vec2(f32(v.aux1.y & 0xffffu), f32(v.aux1.y >> 16u)) / v.aux0.zw;
             cov *= tile_gaps(v.aux0.xy, tile_size, v.tile_gap, v.rect, x, lc);
-            let t = vec4<f32>(vec4(v.aux1.w & 0xffu, (v.aux1.w >> 8u) & 0xffu, (v.aux1.w >> 16u) & 0xffu, v.aux1.w >> 24u)) / 255.0;
+            var t = vec4<f32>(vec4(v.aux1.w & 0xffu, (v.aux1.w >> 8u) & 0xffu, (v.aux1.w >> 16u) & 0xffu, v.aux1.w >> 24u)) / 255.0;
+            if (v.aux1.z & IMAGE_GLYPH) != 0u { t.a = f32(v.head.x >> 24u) / 255.0; }
             src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
         }
         case HOST: {

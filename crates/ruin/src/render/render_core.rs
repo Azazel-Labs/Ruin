@@ -874,6 +874,7 @@ impl RenderCore {
             self.atlas.clear();
         }
         self.atlas.fields.clear();
+        self.atlas.emojis = Emojis::default();
         let images = &mut self.atlas.images;
         let start = IMAGE_ATLAS_SIZE.min(images.limit);
         if images.size() > start {
