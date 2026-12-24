@@ -15,8 +15,7 @@ members = [
 ]
 
 [workspace.package]
-# Ruin's version, and the one place it's set: when a push to main that passes CI has a version no vX.Y.Z tag has
-# yet, auto-release.yml tags that commit and releases it. Raise it with `scripts/bump.sh patch|minor|major|X.Y.Z`.
+# Ruin's version, and the one place it's set. Each release sets it from the notes in changes/ (RELEASING.md): leave it alone.
 version = "0.218.0"
 edition = "2024"
 license = "MIT-0"

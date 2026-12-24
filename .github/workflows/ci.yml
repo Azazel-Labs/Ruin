@@ -1,11 +1,12 @@
 name: CI
 
-# Formatting, clippy, the API docs, the dependencies' licenses and known security holes, breaking changes the changelog
-# doesn't mention, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
+# Formatting, clippy, the API docs, the dependencies' licenses and known security holes, the notes in changes/ and the
+# breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
 # drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, that it compiles for the platforms with no runner here (Macs,
 # phones, other Linuxes, FreeBSD), the Playdate and Game Boy Advance examples, the C API and its example, the HLSL
-# shaders and the minimum Rust version Cargo.toml declares: a few minutes. Auto release runs after this passes on main.
-# The whole test suite, on Linux, Windows and macOS, runs nightly (nightly.yml).
+# shaders and the minimum Rust version Cargo.toml declares: a few minutes. A release starts from a commit on main that
+# passes this (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and
+# nightly (nightly.yml).
 
 on:
   push:
@@ -50,8 +51,10 @@ jobs:
         run: python3 -B -m unittest discover -s bench -p test_export_cloud.py
       - name: Check that the ratings form, script and table agree
         run: python3 -B -m unittest discover -s scripts/ratings
-      - name: Check that breaking changes are read right
-        run: python3 -B -m unittest discover -s scripts -p test_breaking.py
+      - name: Check the notes in changes/, and what makes releases of them
+        run: |
+          python3 -B scripts/changes.py --check
+          python3 -B -m unittest discover -s scripts
       - name: Check language registry tables
         run: python3 scripts/update-language-registry.py --check
       - name: Check pinned quotation tables
@@ -127,9 +130,9 @@ jobs:
           tool: cargo-deny
       - run: cargo deny --locked check
 
-  # What breaks for Rust code that uses Ruin since the newest version on crates.io. Breaking is fine while Ruin is 0.x,
-  # but a release that breaks something its changelog doesn't mention, or a patch that breaks anything, fails
-  # (scripts/breaking.py). Between releases it only lists what the next one has to mention.
+  # What breaks for Rust code that uses Ruin since the newest version on crates.io, and for C since the newest release.
+  # Breaking is fine while Ruin is 0.x, but fails here when no note in changes/ names it (scripts/breaking.py), or
+  # when RUIN_ABI_VERSION stays as it was (scripts/abi.py).
   breaking:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -137,6 +140,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # The releases' tags: which notes are new, and the last release's ruin.h.
+          fetch-depth: 0
+      - name: Check that the C API's version goes up when it breaks
+        run: python3 -B scripts/abi.py
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2

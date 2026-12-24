@@ -30,7 +30,7 @@ cargo test -p ruin --features wgpu,im --test gpu_smoke   # one page with every f
 ```
 
 Add the tests of the crate you changed, such as `cargo test -p ruin-layout`. CI checks the rest on your pull request:
-other systems, the web build, the C API, and layout against Chrome's. The whole suite takes longer and runs nightly.
+other systems, the web build, the C API, and layout against Chrome's. The whole suite takes longer and runs before each release.
 
 A few things CI or a review will ask for:
 
@@ -38,8 +38,8 @@ A few things CI or a review will ask for:
 - Ruin tells people about anything it doesn't support, with a fix where there's one. Nothing is ignored silently.
 - The CPU and GPU renderers draw the same picture, so a change to one's math is a change to both.
 - No new `unsafe` code outside the C API, and no Rust file over 1500 lines.
-- If your change breaks code that uses Ruin, say so in the pull request, naming what changed. It becomes a
-  `- Breaking: ...` line in the [changelog](CHANGELOG.md).
+- A change that people using Ruin would notice adds a short note in [`changes/`](changes/README.md), which becomes its line in the
+  [changelog](CHANGELOG.md). If it breaks code that uses Ruin, the note says what to do instead.
 
 [AGENTS.md](AGENTS.md) has all the rules, for people and coding agents alike.
 
@@ -52,5 +52,5 @@ Ruin is [MIT-0](LICENSE), and what you contribute is too.
 
 ## When it ships
 
-Finished work goes out most nights, as a new version on GitHub and crates.io. [RELEASING.md](RELEASING.md) has the
-details.
+Once it's merged, your change goes through two more rounds of checks by itself, and out as a new version on GitHub and
+crates.io, often the same day. [RELEASING.md](RELEASING.md) has the details.

@@ -12,7 +12,7 @@ It draws, checks and opens a page with no app around it. [Rust](https://rustup.r
 cargo install ruin --features cli,inspector
 ```
 
-That's the version on crates.io, a new one most nights. This guide describes main, which has more: add
+That's the version on crates.io, which gets a new one often. This guide describes main, which has more: add
 `--git https://github.com/Azazel-Labs/Ruin` to install that instead.
 
 ```

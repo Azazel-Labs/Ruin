@@ -1,28 +1,26 @@
 #!/usr/bin/env python3
-"""Check that the changelog says what breaks for Rust code that uses Ruin (RELEASING.md).
+"""Check that a note says what breaks for Rust code that uses Ruin (changes/README.md, RELEASING.md).
 
     cargo install cargo-semver-checks --locked   # once
     python scripts/breaking.py                   # against the newest version on crates.io below Cargo.toml's
     python scripts/breaking.py 0.215.0           # against this one
 
 It compares each library crate's public API with that version's, using cargo-semver-checks, and looks for every breaking
-change it finds in the "- Breaking: ..." lines of the changelog's sections since: a line covers a change when it has the
-item's name, or its type's, in backticks. Breaking something is fine while Ruin is 0.x. It fails when
-
-- Cargo.toml has a version to release, and its changelog doesn't mention a change; or
-- that version is a patch (0.216.1 after 0.216.0), which people's builds take by themselves, and it breaks anything.
-
-Between releases, with Cargo.toml's version on crates.io already, it only lists what the next one has to mention.
+change it finds in the "- Breaking: ..." lines of the notes in changes/ and of the changelog's sections since: a line covers
+a change when it has the item's name, or its type's, in backticks. Breaking something is fine while Ruin is 0.x. It fails
+when nothing mentions a change, or when Cargo.toml has a patch to release (0.216.1 after 0.216.0), which people's builds take
+by themselves, and it breaks anything.
 
 It can't see everything: a function that does something else under the same name, a changed type of a field or parameter
 in some cases, macros (ruin-macros), or the C API. A tool failure, such as a new Rust it doesn't know yet, fails too.
 """
-import json, os, re, subprocess, sys, urllib.request
+import json, os, re, subprocess, sys, urllib.error, urllib.request
 
+import changes
 from upgrading import ROOT, breaking, key
 
 # What `ruin` re-exports from the crates under it is checked where it's defined.
-CRATES = ["ruin-css", "ruin-layout", "ruin-paint", "ruin"]
+CRATES = ["ruin-css", "ruin-layout", "ruin-paint", "ruin-precompiled", "ruin"]
 # Where a finding is: ", previously in file /x/y.rs:12" or " in /x/y.rs:12".
 PLACE = re.compile(r",?\s+(?:previously\s+)?(?:in|at)\s+(?:file\s+)?\S+\.rs:\d+.*$")
 KINDS = "struct|enum|union|trait|type|function|method|field|constant|static|mod|macro|feature"
@@ -32,8 +30,14 @@ def released(crate):
     """`crate`'s versions on crates.io, without yanked ones and pre-releases, oldest first."""
     req = urllib.request.Request(f"https://crates.io/api/v1/crates/{crate}",
                                  headers={"User-Agent": "ruin-breaking (https://github.com/Azazel-Labs/Ruin)"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        versions = [v["num"] for v in json.load(r)["versions"] if not v["yanked"]]
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            versions = [v["num"] for v in json.load(r)["versions"] if not v["yanked"]]
+    except urllib.error.HTTPError as e:
+        # A crate that the next release brings isn't there yet.
+        if e.code != 404:
+            raise
+        return []
     return sorted((v for v in versions if "-" not in v), key=key)
 
 
@@ -74,6 +78,14 @@ def mentioned(item, lines):
     return bool(names(item) & code)
 
 
+def waiting():
+    """The "- Breaking: ..." items of the notes that no release had yet."""
+    repo = changes.Repo(ROOT)
+    released = repo.released_notes()
+    return [item for name, text in repo.notes().items() if (name, text) not in released and changes.NAME.fullmatch(name)
+            for item in changes.render(changes.NAME.fullmatch(name)[2], text)[1] if item.startswith("- Breaking:")]
+
+
 def compare(crate, since):
     """What breaks in `crate` since version `since`."""
     # A minor release of a 0.x crate may break, so the tool would check nothing: ask as if this one may not.
@@ -98,29 +110,28 @@ def main():
     releasing = version not in on_crates_io
     # Between releases, that's the version Cargo.toml still has.
     since = sys.argv[1] if len(sys.argv) > 1 else [v for v in on_crates_io if key(v) <= key(version)][-1]
-    lines = [text for _, text in breaking(since)]
+    lines = [text for _, text in breaking(since)] + waiting()
     patch = releasing and key(version)[:2] == key(since)[:2]
 
     found = {crate: compare(crate, since) for crate in CRATES if since in released(crate)}
     missing = [(crate, title, item) for crate, items in found.items() for title, item in items
                if patch or not mentioned(item, lines)]
     total = sum(map(len, found.values()))
-    said = "" if patch else f", {total - len(missing)} of them in the changelog"
+    said = "" if patch else f", {total - len(missing)} of them in a note or the changelog"
     print(f"{total} breaking changes in {', '.join(found)} since {since}{said}.")
     if not missing:
         return
     if patch:
         say = f"{version} is a patch of {since}, which must not break anything. Make it a minor version, or take these out:"
     else:
-        say = f"The changelog doesn't mention these. Add a `- Breaking: ...` line that names each to {version if releasing else 'the next version'}'s section:"
+        say = "No note mentions these. Name each in backticks in a changes/what-changed.breaking.md that says what to do instead:"
     if os.environ.get("GITHUB_ACTIONS"):
         items = "%0A".join(f"{crate}: {item} ({title})" for crate, title, item in missing[:40])
-        print(f"::{'error' if releasing else 'warning'} title=Breaking changes::{say}%0A{items}")
+        print(f"::error title=Breaking changes::{say}%0A{items}")
     print(f"\n{say}\n")
     for crate, title, item in missing:
         print(f"  {crate}: {item}\n      {title}")
-    if releasing:
-        sys.exit(1)
+    sys.exit(1)
 
 
 if __name__ == "__main__":

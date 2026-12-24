@@ -3,6 +3,7 @@
 
     python scripts/publish.py --dry-run   # pack them and build them as crates.io will, publishing nothing
     python scripts/publish.py             # publish (needs `cargo login` or CARGO_REGISTRY_TOKEN)
+    python scripts/publish.py --unpack F  # leave each crate, as crates.io will hand it out, in F/<crate>
 
 The Release workflow runs it for each release. A crate already on crates.io at this version is left as it is, so a
 retry publishes only what's missing.
@@ -194,10 +195,12 @@ def test_only(path, src, at):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="pack and build the crates, and publish nothing")
+    ap.add_argument("--unpack", metavar="FOLDER", help="write the crates as they'd be published into this empty folder, and stop")
     ap.add_argument("--allow-dirty", action="store_true", help="pack uncommitted changes too")
     args = ap.parse_args()
     ver = version()
     stage = tempfile.mkdtemp(prefix="ruin-publish-")
+    keep = args.unpack and os.path.abspath(args.unpack)
     # One target folder for all, kept in the checkout's (ignored) target/ so a second run builds less.
     target = os.path.join(ROOT, "target", "publish")
     try:
@@ -209,6 +212,9 @@ def main():
                 leave_out_pictures(folders[pkg])
             bring_in(folders[pkg], os.path.join(ROOT, "crates", pkg))
             readme(folders[pkg], pkg, ver)
+        if keep:
+            shutil.copytree(stage, keep, dirs_exist_ok=True)
+            return
         publish = ["cargo", "publish", "--target-dir", target]
         if args.dry_run:
             # Each needs the ones before it, which crates.io doesn't have yet: build against the packed ones.

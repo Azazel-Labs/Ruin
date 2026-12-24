@@ -5,17 +5,13 @@ name: Bench
 # (bench/history/record.py) and a video of what every scene draws in Ruin, as artifacts, and puts the tables in
 # its summary.
 #
-# When Auto release has tagged a release, this measures the tag and stores the records and the video on the
+# When the Gauntlet has tagged a release, it runs this on the tag, which stores the records and the video on the
 # bench-data branch (bench/history/store.py), which the performance history page charts and shows. Run it by hand with an earlier tag
 # to measure that release with this branch's harness: its bench/ and toolchain are laid over the tag's sources,
 # so every version is measured by the same scenes, and the record names the harness that measured it.
 
 on:
   push:
-    branches: [main]
-  workflow_run:
-    workflows: [Auto release]
-    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -69,7 +65,7 @@ permissions:
 
 # A comparison's refs can be many commits, past what a group's name can hold: each is a group of its own.
 concurrency:
-  group: bench-${{ github.event_name }}-${{ inputs.compare && github.run_id || inputs.ref || github.event.workflow_run.head_sha || github.ref }}
+  group: bench-${{ github.event_name }}-${{ inputs.compare && github.run_id || inputs.ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
@@ -80,7 +76,6 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     outputs:
       refs: ${{ steps.plan.outputs.refs }}
       store: ${{ steps.plan.outputs.store }}
@@ -103,14 +98,8 @@ jobs:
           INPUT_BATCH: ${{ inputs.batch }}
           INPUT_FROM_RUN: ${{ inputs.from_run }}
           INPUT_RUNNER: ${{ inputs.runner }}
-          RELEASED: ${{ github.event.workflow_run.head_sha }}
         run: |
           case "$EVENT" in
-            workflow_run)
-              # Auto release ran for every green push to main; it released only if it tagged the commit.
-              tag="$(git tag --points-at "$RELEASED" --list 'v[0-9]*' | head -1)"
-              if [ -z "$tag" ]; then echo "No release tag on $RELEASED; nothing to measure"; exit 0; fi
-              refs="$tag"; store=true ;;
             workflow_dispatch)
               refs="${INPUT_REF:-$GITHUB_SHA}"; store="$INPUT_STORE" ;;
             *)

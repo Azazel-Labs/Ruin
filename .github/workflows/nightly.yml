@@ -4,10 +4,13 @@ name: Nightly
 # crate's tests (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and
 # every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on each
 # push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the tests that
-# need no GPU, iOS, Android and RISC-V Linux a build of the C library, the Game Boy Advance example a run in an
-# emulator, and the ESP32 example a run in a simulator of its board. All this runs only when main has moved since the
-# last nightly that passed. A release tagged at the commit it passes on goes to crates.io (the crates job). Run it by
-# hand (Actions → Nightly → Run workflow) on each night's release branch before it's pushed, or to check a branch.
+# need no GPU, iOS, Android and RISC-V Linux a build of the C library, the Game Boy Advance and Pebble examples a run in
+# an emulator, and the ESP32 example a run in a simulator of its board. The samples for Godot, Bevy, macroquad and Rhai
+# are built and tested in their engines.
+#
+# Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night it
+# runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
+# branch.
 
 on:
   schedule:
@@ -43,10 +46,12 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          last="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=${GITHUB_REF_NAME}&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // ""')"
-          if [ "$last" = "$GITHUB_SHA" ]; then
-            echo "The last nightly that passed was at $GITHUB_SHA already; nothing to do"
+          # On any branch: a release's commit has passed on `next`. Only a pass counts, as this run ends as one when it
+          # has nothing to do, and the Gauntlet reads that as the commit's.
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" \
+            --jq '.total_count')"
+          if [ "${passed:-0}" -gt 0 ]; then
+            echo "It has passed on $GITHUB_SHA already; nothing to do"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -192,7 +197,8 @@ jobs:
   # The Playdate example packed by Panic's SDK and played in Panic's simulator, on a screen that isn't there: the crank
   # and the buttons, with each screen compared with what the example's own test drew. CI's `playdate` job checks the
   # rest, without the SDK. The SDK comes from Panic each night, as its license bars passing it on: it's never committed,
-  # cached or uploaded. The crates job doesn't wait for this one, as Panic's site may be down.
+  # cached or uploaded. Panic's site may be down, so on `next` a failed download is only a warning and
+  # holds up no release.
   playdate:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -221,6 +227,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-0 xvfb xauth openbox xdotool imagemagick
       - name: Get Panic's SDK
+        id: sdk
+        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.tar.gz" \
             "https://download.panic.com/playdate_sdk/Linux/PlaydateSDK-$SDK.tar.gz"
@@ -229,9 +237,13 @@ jobs:
           echo "PLAYDATE_SDK_PATH=$RUNNER_TEMP/PlaydateSDK-$SDK" >> "$GITHUB_ENV"
       - name: Draw the pictures to compare with
         run: cargo test --locked
+      - if: steps.sdk.outcome == 'failure'
+        run: echo "::warning::Panic's SDK didn't download, so the Playdate example wasn't played"
       - name: Pack the game
+        if: steps.sdk.outcome == 'success'
         run: ./build.sh
       - name: Play it in Panic's simulator
+        if: steps.sdk.outcome == 'success'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" python3 simulator.py
       - uses: actions/upload-artifact@v7
         if: always()
@@ -428,7 +440,8 @@ jobs:
   # The thermostat example for the ESP32-C3: its page compiled by Ruin and its screens checked, the program for the chip,
   # and that program run in Wokwi's simulator with a finger on its screen. Wokwi needs a token (the repository secret
   # WOKWI_CLI_TOKEN) that a fork doesn't have: without it the rest still runs, and the log says what was left out. A free
-  # account has 50 simulated minutes a month, and a run takes two seconds. The crates job doesn't wait for this one, as Wokwi may be down.
+  # account has 50 simulated minutes a month, and a run takes two seconds. Wokwi may be down, so on `next` a run that fails
+  # there is only a warning and holds up no release.
   esp32:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -460,6 +473,8 @@ jobs:
             $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
             END { print "The program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Touch it in Wokwi's simulator
+        id: wokwi
+        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
         env:
           WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
         run: |
@@ -473,6 +488,8 @@ jobs:
           echo "3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258  $WOKWI_CLI" | sha256sum -c
           chmod +x "$WOKWI_CLI"
           python3 wokwi.py
+      - if: steps.wokwi.outcome == 'failure'
+        run: echo "::warning::The ESP32-C3 program failed in Wokwi's simulator, or Wokwi did"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -533,8 +550,8 @@ jobs:
             examples/pebble/watch/build/watch.pbw
           if-no-files-found: ignore
 
-  # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release that goes there can't
-  # stop partway through: crates.io keeps every version it takes. A crate without a readme fails it.
+  # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release can't stop
+  # partway through: crates.io keeps every version it takes. A crate without a readme fails it.
   package:
     needs: changed
     if: needs.changed.outputs.run == 'true'
@@ -548,28 +565,89 @@ jobs:
       - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin as crates.io will
         run: python3 scripts/publish.py --dry-run
 
-  # A release whose commit the whole suite has now passed on goes to crates.io (RELEASING.md), when it didn't at its
-  # release: on main, the release tagged at the commit this tested. The crates already there at its version are
-  # skipped, so a night with nothing new publishes nothing.
-  crates:
-    needs: [changed, test, software, arm32, musl, library, package]
-    if: needs.changed.outputs.run == 'true' && github.ref == 'refs/heads/main'
+  # The Godot sample: built, imported and played in Godot itself, with GDScript and C#. Godot's own renderer draws its
+  # pages with lavapipe, and each frame must match Ruin's CPU renderer (examples/godot/src/selftest.rs).
+  godot:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GODOT: 4.7.2-stable
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    defaults:
+      run:
+        working-directory: examples/godot
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/godot
+      - name: Install lavapipe and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
+      - name: Download Godot
+        working-directory: ${{ runner.temp }}
+        run: |
+          name="Godot_v${GODOT}_mono_linux_x86_64"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT"
+          curl --fail --location --retry 3 -O "$from/$name.zip"
+          curl --fail --location --retry 3 -O "$from/SHA512-SUMS.txt"
+          sha512sum --check --ignore-missing SHA512-SUMS.txt
+          unzip -q "$name.zip"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+          ln -s "$RUNNER_TEMP/$name/Godot_v${GODOT}_mono_linux.x86_64" "$name/godot"
+      - name: Build and test the extension
+        run: cargo build --locked && cargo test --locked
+      - name: Build the C#
+        run: dotnet build project/RuinInGodot.sln
+      # The extension is named first, or Godot crashes as it quits its first import (README.md).
+      - name: Import the project
+        run: |
+          mkdir -p project/.godot
+          echo "res://ruin.gdextension" > project/.godot/extension_list.cfg
+          timeout 300 godot --headless --path project --import
+      - name: Use a page from GDScript and from C#
+        run: |
+          timeout 300 godot --headless --path project res://api-selftest.tscn
+          timeout 300 godot --headless --path project res://csharp-selftest.tscn
+      - name: Draw pages with Godot's renderer
+        run: timeout 900 xvfb-run -a godot --path project --rendering-driver vulkan res://selftest.tscn
+
+  # The other samples that put Ruin in an engine, each a workspace of its own that nothing else here builds.
+  engines:
+    name: engines (${{ matrix.sample }})
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sample: bevy
+            run: cargo test --locked -- --test-threads=1
+          - sample: macroquad
+            run: cargo test --locked && cargo build --locked --examples --target wasm32-unknown-unknown
+          - sample: rhai
+            run: cargo test --locked
+          - sample: android
+            run: cargo check --locked --target aarch64-linux-android
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - id: tag
+      - run: rustup toolchain install && rustup target add aarch64-linux-android wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/${{ matrix.sample }}
+      - name: Install what they build against, and lavapipe
         run: |
-          tag="$(git tag --points-at HEAD --list 'v[0-9]*' --sort=-v:refname | head -1)"
-          if [ -z "$tag" ]; then echo "No release is tagged at $GITHUB_SHA; nothing to publish"; fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - if: steps.tag.outputs.tag != ''
-        run: rustup toolchain install
-      - name: Publish ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin to crates.io
-        if: steps.tag.outputs.tag != ''
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: python3 scripts/publish.py
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Build and test it
+        working-directory: examples/${{ matrix.sample }}
+        run: ${{ matrix.run }}

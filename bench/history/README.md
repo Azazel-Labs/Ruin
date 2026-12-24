@@ -7,7 +7,7 @@ of what every scene draws, so each number can be tied to the picture that cost i
 
 ## How a release gets measured
 
-When Auto release tags `vX.Y.Z`, the [Bench workflow](../../.github/workflows/bench.yml) runs on that tag:
+When a release is tagged `vX.Y.Z`, the [Bench workflow](../../.github/workflows/bench.yml) runs on that tag:
 
 1. **measure** (Linux and Windows): three rounds of the preparation suite and a memory run (Linux), the
    completed-frame suite on the software adapter at 1x and 2x, and RmlUi (Linux). [record.py](record.py) turns

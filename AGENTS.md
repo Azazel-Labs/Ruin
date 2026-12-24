@@ -35,7 +35,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - `crates/ruin/src/render/paint.wgsl` ports the coverage math of `crates/ruin-paint/src/paint/cpu.rs` and `cpu/`: change them
   together. `ruin::gpu`'s parity test renders every example and a page of every item kind both ways and fails
   when they differ by more than rounding (`RUIN_PARITY_IMAGES=1` keeps the images).
-- **CI runs the smoke test; the whole suite runs nightly.** `cargo test -p ruin --features wgpu,im --test gpu_smoke`
+- **CI runs the smoke test; the whole suite runs on each release, and nightly.** `cargo test -p ruin --features wgpu,im --test gpu_smoke`
   opens `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
   gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
@@ -94,11 +94,19 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 
 ## Releases
 
-The `[workspace.package]` version in Cargo.toml is the one source of truth; see [RELEASING.md](RELEASING.md). Raise
-it with `scripts/bump.sh`, add the version's section to CHANGELOG.md in the same commit, and push. For now a release goes
-out every night, the day's ready work in one bundle, and to crates.io once the Nightly has passed on its commit
-(RELEASING.md). Mark a breaking change `- Breaking: ...` in its version's section, with what breaks in backticks: CI's
-`breaking` job fails a release that misses one.
+Commits release themselves: main, then `next`, then `release`, each with more careful checks, then GitHub and
+crates.io ([RELEASING.md](RELEASING.md)). So:
+
+- **Land each finished piece on main by itself:** rebase, run the checks of what you touched, push. Don't gather a
+  bundle, and don't push to `next` or `release`, which only the Gauntlet workflow moves.
+- **A change that someone using Ruin would notice brings a note,** `changes/what-changed.KIND.md`, with KIND
+  `breaking`, `new` or `fix` ([changes/README.md](changes/README.md)). The version and the changelog are made of the
+  notes: edit neither.
+- A `breaking` note names what breaks in backticks and says what to do instead. CI fails when the API breaks and no
+  note names it, or the C API breaks and `RUIN_ABI_VERSION` (`crates/ruin-capi/src/lib.rs`) stays.
+- **When a release fails a check, fix it on main.** The next one starts from there by itself.
+- CI on your branch is enough before landing. Run the Nightly there only for what it alone would see, such as a change
+  for macOS: each one takes machines that the release under way waits for.
 
 ## Commits
 

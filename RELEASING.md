@@ -1,77 +1,128 @@
 # Releasing Ruin
 
-The `[workspace.package]` version in Cargo.toml is the one source of truth, and every crate shares it. After CI
-passes on a push to `main`, the
-[Auto release workflow](https://github.com/Azazel-Labs/Ruin/actions/workflows/auto-release.yml) reads it: if no
-`vX.Y.Z` tag has that version yet, it tags the commit and releases it; otherwise it does nothing. So to release,
-raise the version and push:
+Nobody makes a release by hand. A change lands on `main` with a note that says what it means for someone using Ruin,
+and from there the commit goes through three stages, each more careful than the last. When it's through all of them
+it's published, on GitHub and crates.io, at once.
 
-```sh
-scripts/bump.sh minor          # or patch, major, or an exact version such as 1.0.0-rc.1
-# add the "## 0.2.0 — …" section to CHANGELOG.md
-git commit -am "Release 0.2.0"
-git push
+```mermaid
+flowchart LR
+    main["<b>main</b><br/>CI<br/>about 10 minutes"] -->|"it passed, and a note waits"| next["<b>next</b><br/>the whole suite, on every platform<br/>and in the engines<br/>half an hour or more"]
+    next -->|"the same commit"| release["<b>release</b><br/>the careful checks,<br/>and the careful review<br/>about an hour"]
+    release -->|"the same commit"| out(["GitHub and crates.io"])
 ```
 
-`scripts/bump.sh` sets the version in Cargo.toml, moves the version on the crates' path dependencies with it, and
-updates Cargo.lock. Leave the version alone to let changes collect; they go out with the next version pushed.
-Nothing is committed back to `main`, and if CI fails nothing is tagged: the next push that passes releases the
-version then. A version behind the newest tag fails the workflow rather than releasing.
+- **The same commit moves on.** It's never merged or changed on the way, so what's published is what was tested.
+- **Fixes go to main first**, and come down from there. An [urgent one](#an-urgent-fix) has a shorter way, with the
+  checks that matter most.
+- **A failure stops only its own stage.** main keeps moving, and the last good release stays the newest.
 
-## What a release has
+## Landing a change
 
-The [Release workflow](https://github.com/Azazel-Labs/Ruin/actions/workflows/release.yml) checks that the tag's
-version matches Cargo.toml and has a CHANGELOG.md section, then publishes the GitHub release with that section as
-the notes. No built copies are attached: Ruin is used from source. To retry, use **Actions → Release → Run
-workflow** with the existing tag; a version already released isn't touched, so a fix needs a new version.
+Each finished piece goes onto main by itself, as soon as CI has passed on its branch, rebased on main. Nobody has to
+approve it first: the later stages test it again before anything is published. From a fork, open a pull request. When
+someone using Ruin would notice the change, the same commit adds a file to [`changes/`](changes/README.md):
+
+```sh
+echo "An empty text field keeps the height of a line of its text." > changes/empty-field.fix.md
+python scripts/changes.py    # checks the notes, and shows the version and changelog they'd make
+```
+
+Leave the version and CHANGELOG.md alone: the notes make both. `breaking` and `new` notes raise the minor version
+(0.217.0 → 0.218.0), and `fix` notes alone the patch (0.217.0 → 0.217.1). Land pieces as they're finished. There's no
+bundle to wait for.
+
+## What each stage checks
+
+| Branch | What runs | What it's for |
+|---|---|---|
+| `main` | [CI](.github/workflows/ci.yml) | Did this change break something? Formatting, lints, the smoke test, layout against Chrome, the web build, the C API. Breaking changes that no note names, and a C API that changed without its version. |
+| `next` | CI and the [Nightly](.github/workflows/nightly.yml) | Does all of it work everywhere? Every test on Windows, macOS and Linux, ARM, musl, phones' compilers, and in Godot, Bevy, macroquad and Rhai. |
+| `release` | The [careful checks](.github/workflows/careful.yml) | What will someone who upgrades run into? |
+| | The [careful review](docs/careful-review.md) | Is it any good, and is what we say about it true? |
+
+The careful checks run none of the tests again. They compare the commit with the last release:
+
+- **Pictures.** The last release's pages drawn by the last release and by this one, on a computer and a phone, side by
+  side.
+- **Upgrading.** The last release's samples, for Rust, C, C# and each engine, built with this one.
+- **First use.** What the README tells someone new to do, with the crates as crates.io will hand them out.
+- **Cost.** Download and web sizes, dependencies, allocations, memory, and speed, timed by turns on one machine.
+- **Damage and time.** Pages with mistakes in them, and windows left open for a while.
+
+When a change is worth what it costs, its note says so and the check lets it through (`<!-- allow: web -->`, see
+[changes/README.md](changes/README.md)).
+
+## What moves it
+
+The [Gauntlet workflow](.github/workflows/gauntlet.yml) runs whenever a check ends, and twice an hour. It reads where
+everything stands from GitHub and does what's due ([scripts/gauntlet.py](scripts/gauntlet.py)). To see that without
+changing anything:
+
+```sh
+python scripts/gauntlet.py
+```
+
+When nothing is under way, main's newest commit has passed CI, and a note waits, it puts a "Release X.Y.Z" commit on
+top, with the version, the lock files and the changelog, and pushes that to `main` and `next`. What lands on main
+after that goes together in the next release. Only this workflow pushes to `next` and `release`.
+
+**When a check fails,** the release stays where it is. Fix it on main, with a note only if people would notice: when
+CI passes there, a new "Release X.Y.Z" commit starts from the first stage, with the same version, as the failed one
+was never published. When the check itself was at fault, run its failed jobs again, and the release goes on from
+there.
+
+**When the review doesn't come,** the release waits. It's never published without one. An agent does the review on a
+schedule, on a maintainer's computer, which may be off. After four hours the Gauntlet fails once, and the commit gets
+a red `Careful review is late`. Turn the computer on, do [the review](docs/careful-review.md), or let the release go
+on your own word, which counts over any review:
+
+```sh
+python scripts/gauntlet.py verdict pass "Looked at it myself"
+```
+
+**To hold every release,** disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
+
+**A Mac GitHub didn't have isn't a failure.** When every job of a Nightly that didn't pass was dropped by GitHub (no
+runner free, or one that hung), the Nightly retry workflow runs those again, once.
+
+## An urgent fix
+
+A fix that can't wait for what's on main goes to main first, as always, and then to a branch of the last release:
+
+```sh
+git push origin vX.Y.0:refs/heads/stable/X.Y    # once
+git switch stable/X.Y && git cherry-pick <fix>  # with its note
+python scripts/changes.py --cut --patch         # X.Y.1: the version, the lock files and the changelog
+git commit -am "Release X.Y.1" && git push
+```
+
+It needs CI and the careful checks, about an hour in all, and neither the whole suite nor the careful review. It goes
+out past whatever is on its way from main, whose next release has its changelog section too. It must change nothing
+that people's code uses: CI fails a patch that does.
+
+## What a release is
+
+The [Release workflow](.github/workflows/release.yml) publishes the tag the Gauntlet made: a GitHub release with the
+version's changelog section as its notes, and the crates. Then it installs Ruin from crates.io as the README says. If
+one of its jobs fails, run the failed jobs again: what's published already is left as it is. No built copies are
+attached, as Ruin is used from source. The [Bench](.github/workflows/bench.yml) then measures it for the [performance
+history](https://azazel-labs.github.io/Ruin/history/).
 
 CHANGELOG.md holds the versions since 0.200. When it grows long, move a hundred versions to a file like
 [docs/changelog-0.1-0.199.md](docs/changelog-0.1-0.199.md), whose links are relative to `docs/`, and add it to the end
 of CHANGELOG.md.
 
-## Releasing every night
-
-For now, while Ruin changes this much, the work that's ready goes out once a night, to GitHub and crates.io alike:
-
-- **One bundle a night.** The day's finished work is gathered on a branch, its version raised with
-  `scripts/bump.sh minor` (or `patch` for fixes alone) and its CHANGELOG section written. A night with nothing new
-  releases nothing.
-- **The whole suite first.** Push the bundle as a branch and run CI and the Nightly on it (**Actions → Nightly → Run
-  workflow**). When both pass, push that same commit to main: Auto release tags it, and since the Nightly passed on
-  that commit, the Release workflow publishes it to crates.io as well as GitHub. A release pushed without one is
-  GitHub's only until a Nightly passes on its commit: the scheduled one does it then.
-- **A Mac GitHub didn't have isn't a failure.** When every job that didn't pass was dropped by GitHub (no runner free, or
-  one that hung), the Nightly retry workflow runs those jobs again, once. A test that failed is left for someone to look at.
-- Mark each breaking change in its version's section as `- Breaking: ...` when it lands. `python
-  scripts/upgrading.py` gathers them since the newest version on crates.io, for a release that wants an
-  `### Upgrading from X.Y` part.
-- **CI checks that.** Its `breaking` job (`scripts/breaking.py`) compares the crates' public API with the newest version
-  on crates.io, and fails a release that breaks something its `- Breaking:` lines don't name in backticks, or a patch
-  that breaks anything. It sees what the compiler would: a change in what something does is yours to mention.
-
-A fix an older release needs can still go out from a branch of its own, `stable/X.Y`, cut at the release's tag:
-
-```sh
-git push origin vX.Y.0:refs/heads/stable/X.Y   # once
-git switch stable/X.Y && git cherry-pick <fix>
-scripts/bump.sh patch                          # X.Y.1, then X.Y.2...
-# add the "## X.Y.1" section to CHANGELOG.md: the fixes, and nothing that changes the API
-git commit -am "Release X.Y.1" && git push
-```
-
-CI and Auto release run on `stable/*` branches as on main, and a branch's releases go to crates.io too.
-
 ## crates.io
 
 Six crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
-readers, `ruin-layout`, its layout, text and effects, and `ruin-paint`, its display lists, CPU renderer and images, crates of their own so that ruin compiles in parts; `ruin-macros`, its procedural macros, which can't be
-part of it; and `ruin-precompiled`, its shaders compiled ahead for Direct3D 12, which keeps their one `unsafe` call out of
-the rest. They depend on each other by path and version, and are published in the order `scripts/publish.py` lists.
-The rest of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release workflow's crates
-job publishes them, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN` secret, for a release
-whose commit the Nightly passed on and a `stable/X.Y` branch's (above), and the scheduled Nightly publishes a release
-tagged at the commit it passed on, if its release didn't; a version already on crates.io is skipped, so rerunning the
-workflow publishes only what's missing. `python scripts/publish.py --dry-run` packs them and builds them as crates.io
+readers, `ruin-layout`, its layout, text and effects, and `ruin-paint`, its display lists, CPU renderer and images,
+crates of their own so that ruin compiles in parts; `ruin-macros`, its procedural macros, which can't be part of it;
+and `ruin-precompiled`, its shaders compiled ahead for Direct3D 12, which keeps their one `unsafe` call out of the
+rest. They depend on each other by path and version, and are published in the order `scripts/publish.py` lists. The rest
+of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release workflow's crates job
+publishes them, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN` secret. A version already
+on crates.io is skipped, so rerunning the workflow publishes only what's missing. The token must be allowed to publish
+new crates before a release brings one. `python scripts/publish.py --dry-run` packs them and builds them as crates.io
 will, publishing nothing.
 
 Each crate has a readme, its page on crates.io: ruin's is the repository's README, whose relative links and pictures
@@ -79,11 +130,11 @@ the script points at the repository at the release's tag, and the others' say to
 stops the script, and so the Nightly's `package` job.
 
 The crates leave out what a build from crates.io doesn't use: their tests (each crate's `exclude`), and the visual
-novel's 4 MB of pictures, which the script empties from the `ruin` command's `PICTURES` (that command says where to find
-them). Each crate has a size limit, `LIMIT` in the script, which the dry run checks.
+novel's 4 MB of pictures, which the script empties from the `ruin` command's `PICTURES` (that command says where to
+find them). Each crate has a size limit, `LIMIT` in the script, which the dry run checks.
 
-A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles
-ruin's reader of a scene's styles so its macros read one as ruin will, ruin-precompiled's build script compiles
-ruin's shaders, and the `ruin` command builds in the
-playground's pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside
-the checkout, and publishes from there; the repository never holds the copies.
+A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles ruin's
+reader of a scene's styles so its macros read one as ruin will, ruin-precompiled's build script compiles ruin's
+shaders, and the `ruin` command builds in the playground's
+pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside the checkout, and
+publishes from there; the repository never holds the copies.

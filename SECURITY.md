@@ -21,5 +21,5 @@ A page or file that only makes Ruin panic, hang or draw wrong is an ordinary bug
 
 ## Which versions get fixes
 
-The newest release. Ruin is still 0.x and releases most nights, so a fix goes out in the next version rather than into
+The newest release. Ruin is still 0.x and releases often, so a fix goes out in the next version rather than into
 older ones. CI checks every dependency against the [RustSec advisories](https://rustsec.org) on each push.
