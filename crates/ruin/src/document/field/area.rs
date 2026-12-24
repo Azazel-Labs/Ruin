@@ -172,7 +172,7 @@ impl Document {
     pub(super) fn area_byte_at(&self, i: usize, x: f32, y: f32) -> Option<usize> {
         let (frame, _) = self.current.as_ref()?;
         let f = &self.fields.list[i];
-        let rows = Rows::of(&frame.layout, f.inner)?;
+        let rows = Rows::of(frame, f.inner)?;
         let at = rows.byte_in_row(rows.row_at(y), x);
         Some(Self::value_at(f, at))
     }
@@ -182,7 +182,7 @@ impl Document {
     pub(super) fn area_vertical(&self, i: usize, at: usize, down: bool) -> Option<usize> {
         let (frame, _) = self.current.as_ref()?;
         let f = &self.fields.list[i];
-        let rows = Rows::of(&frame.layout, f.inner)?;
+        let rows = Rows::of(frame, f.inner)?;
         let shown = Self::shown_at(f, at);
         let row = rows.row_of(shown);
         let to = if down { row + 1 } else { row.checked_sub(1)? };
@@ -196,7 +196,7 @@ impl Document {
     /// The start (or the `end`) of the line byte `at` of text area `i`'s value is on.
     pub(super) fn area_line_edge(&self, i: usize, at: usize, end: bool) -> usize {
         let f = &self.fields.list[i];
-        let Some(rows) = self.current.as_ref().and_then(|(fr, _)| Rows::of(&fr.layout, f.inner)) else {
+        let Some(rows) = self.current.as_ref().and_then(|(fr, _)| Rows::of(fr, f.inner)) else {
             return if end { f.value.len() } else { 0 };
         };
         let row = rows.row_of(Self::shown_at(f, at));
@@ -215,7 +215,7 @@ impl Document {
         let layout = &frame.layout;
         let f = &self.fields.list[i];
         let (Some(rows), Some(inner_box), Some(area_box)) =
-            (Rows::of(layout, f.inner), layout.box_of(f.inner), layout.box_of(f.node))
+            (Rows::of(frame, f.inner), layout.box_of(f.inner), layout.box_of(f.node))
         else {
             return (false, false);
         };

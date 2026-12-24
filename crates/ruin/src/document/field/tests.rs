@@ -503,3 +503,35 @@ fn pages_are_searched_for_fields_only_with_their_tags() {
         assert_eq!(doc.value(id(&doc, "a")), Some(value), "{html}");
     }
 }
+
+/// An empty field's caret waits where its first character will go: at the side its text is aligned to. The empty line
+/// after a text area's last line break does the same.
+#[test]
+fn an_empty_fields_caret_is_where_its_text_is_aligned() {
+    let html = |style: &str| {
+        format!(
+            r#"<html><head><style>input, textarea {{ width: 200px; padding: 0; border: none; {style} }}</style></head>
+            <body><input id="a"><textarea id="t"></textarea></body></html>"#
+        )
+    };
+    for (style, x) in [
+        ("", 0.0),
+        ("text-align: right", 200.0),
+        ("text-align: center", 100.0),
+        ("text-align: end", 200.0),
+        ("direction: rtl", 200.0),
+        ("direction: rtl; text-align: end", 0.0),
+    ] {
+        let mut doc = Document::from_html("p.html", &html(style));
+        step(&mut doc, |_| ());
+        for name in ["a", "t"] {
+            let node = id(&doc, name);
+            step(&mut doc, |d| d.focus(P1, Some(node), FocusFrom::Keyboard));
+            assert_eq!(caret_x(&doc, P1), x, "{name}, {style:?}");
+        }
+        let area = id(&doc, "t");
+        step(&mut doc, |d| d.set_value(area, "one\n"));
+        step(&mut doc, |d| d.select(P1, 4, 4));
+        assert_eq!(caret_x(&doc, P1), x, "after a line break, {style:?}");
+    }
+}

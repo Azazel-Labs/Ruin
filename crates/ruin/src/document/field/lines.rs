@@ -2,9 +2,29 @@
 //! the character a point lands on, and the lines' starts and ends. A text ending in a line break has one more,
 //! empty line under its last, where a caret after the break goes.
 
+use crate::document::Frame;
 use crate::dom::NodeId;
-use crate::layout::{LayoutResult, TextLayout};
+use crate::layout::TextLayout;
+use crate::style::computed::{TextAlign, TextDirection};
 use crate::text::Glyph;
+
+/// Where a caret goes on an empty line of text box `inner`, in pixels from the box's padding edge: at the side the
+/// text is aligned to, where the first character typed will be.
+pub(super) fn empty_left(frame: &Frame, inner: NodeId) -> f32 {
+    let (Some(b), Some(s)) = (frame.layout.box_of(inner), frame.styles.get(inner)) else {
+        return 0.0;
+    };
+    let rtl = s.direction == TextDirection::Rtl;
+    let part = match s.text_align {
+        TextAlign::Left | TextAlign::LegacyLeft => 0.0,
+        TextAlign::Center | TextAlign::LegacyCenter => 0.5,
+        TextAlign::Right | TextAlign::LegacyRight => 1.0,
+        TextAlign::Start | TextAlign::Justify => f32::from(u8::from(rtl)),
+        TextAlign::End => f32::from(u8::from(!rtl)),
+    };
+    let content = b.content_box();
+    content.x - b.padding_box().x + content.w * part
+}
 
 /// One line of a text box: where its bytes start, and its top, height and left (where a caret at its start
 /// goes), in pixels from the box's padding edge.
@@ -28,10 +48,13 @@ pub(super) struct Rows<'a> {
     trailing: bool,
     /// How tall an empty box's line is.
     empty_height: f32,
+    /// Where a caret goes on an empty line.
+    empty_left: f32,
 }
 
 impl<'a> Rows<'a> {
-    pub fn of(layout: &'a LayoutResult, inner: NodeId) -> Option<Self> {
+    pub fn of(frame: &'a Frame, inner: NodeId) -> Option<Self> {
+        let layout = &frame.layout;
         let b = layout.box_of(inner)?;
         let pad = b.padding_box();
         let text = layout
@@ -48,6 +71,7 @@ impl<'a> Rows<'a> {
             origin: (pad.x, pad.y),
             trailing,
             empty_height: b.content_box().h,
+            empty_left: empty_left(frame, inner),
         })
     }
 
@@ -63,7 +87,7 @@ impl<'a> Rows<'a> {
                 start: 0,
                 top: 0.0,
                 height: self.empty_height,
-                left: 0.0,
+                left: self.empty_left,
             };
         };
         let lines = &t.paragraph.lines;
@@ -76,7 +100,7 @@ impl<'a> Rows<'a> {
             start: if below { self.shown.len() } else { l.range.start },
             top: dy + l.top + if below { l.height } else { 0.0 },
             height: l.height,
-            left: dx + t.shift(l) + l.x,
+            left: if below { self.empty_left } else { dx + t.shift(l) + l.x },
         }
     }
 

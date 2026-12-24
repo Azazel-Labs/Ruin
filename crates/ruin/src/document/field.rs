@@ -22,7 +22,7 @@ use crate::layout::{LayoutResult, Rect};
 
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
-use crate::document::{Damage, Document};
+use crate::document::{Damage, Document, Frame};
 
 pub use hints::{Capitalize, EnterKey, InputMode, TextInputHints};
 pub(crate) use hints::{hint_problems, is_hint_attr};
@@ -305,13 +305,15 @@ fn floor(s: &str, at: usize) -> usize {
 }
 
 /// Where byte `at` of a text box's text is laid out, in pixels from the box's padding edge, and where its text
-/// ends; both 0 when it has no text.
-fn text_x(layout: &LayoutResult, inner: NodeId, at: usize) -> (f32, f32) {
+/// ends; both where its first character would go when it has no text.
+fn text_x(frame: &Frame, inner: NodeId, at: usize) -> (f32, f32) {
+    let layout = &frame.layout;
     let Some(left) = layout.box_of(inner).map(|b| b.padding_box().x) else {
         return (0.0, 0.0);
     };
     let Some(t) = layout.texts.iter().find(|t| t.owner == inner) else {
-        return (0.0, 0.0);
+        let x = lines::empty_left(frame, inner);
+        return (x, x);
     };
     let p = &t.paragraph;
     let (mut x, mut end) = (None, 0.0f32);
@@ -843,7 +845,7 @@ impl Document {
         let p = &f.preedit;
         let mut underline = None;
         if let Some(pu) = p.user {
-            let x = |b: usize| text_x(layout, f.inner, b).0;
+            let x = |b: usize| text_x(frame, f.inner, b).0;
             let start = Self::shown_at(f, p.at);
             underline = Some((x(start), x(start + p.text.len())));
             let caret = x(start + p.cursor.1);
@@ -857,7 +859,7 @@ impl Document {
             let Some(e) = e.filter(|e| e.field == f.node) else {
                 continue;
             };
-            let at = |b: usize| text_x(layout, f.inner, Self::shown_at(f, b));
+            let at = |b: usize| text_x(frame, f.inner, Self::shown_at(f, b));
             let (caret, text_end) = at(e.caret);
             end = text_end;
             if places[u].is_some() {
