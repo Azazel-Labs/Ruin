@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn geometry_changes_patch_in_place() {
@@ -301,29 +302,43 @@ fn layout_updates_match_a_fresh_frame() {
 #[test]
 fn hovering_every_element_of_the_examples_matches_a_fresh_frame() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    for entry in std::fs::read_dir(&dir).unwrap() {
-        let path = entry.unwrap().path();
+    let pages: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
         // The stress page's thousands of tiles are all alike, and a fresh frame for each would take minutes.
-        if path.extension().is_none_or(|e| e != "html") || path.ends_with("stress.html") {
-            continue;
+        .filter(|path| path.extension().is_some_and(|e| e == "html") && !path.ends_with("stress.html"))
+        .collect();
+    // A fresh frame for every element of every page is the longest of these tests: the pages share the processors.
+    let next = AtomicUsize::new(0);
+    let hover_pages = || {
+        while let Some(path) = pages.get(next.fetch_add(1, Ordering::Relaxed)) {
+            hover_every_element(path);
         }
-        let mut doc = Document::open(&path).unwrap();
-        doc.update(viewport());
-        let elements: Vec<NodeId> = doc
-            .tree()
-            .descendants(doc.tree().root())
-            .filter(|&n| doc.tree().element(n).is_some())
-            .collect();
-        let mut patched = 0;
-        for &n in &elements {
-            let d = step(&mut doc, |d| d.set_hovered(User::FIRST, Some(n)));
-            patched += usize::from(matches!(d, Damage::Paint(_)));
-            // And pressing it.
-            step(&mut doc, |d| _ = d.set_state(n, ElementState::ACTIVE, true));
-            step(&mut doc, |d| _ = d.set_state(n, ElementState::ACTIVE, false));
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+            scope.spawn(hover_pages);
         }
-        assert!(patched > 0, "{}: no hover was a paint-only update", path.display());
+    });
+}
+
+fn hover_every_element(path: &Path) {
+    let mut doc = Document::open(path).unwrap();
+    doc.update(viewport());
+    let elements: Vec<NodeId> = doc
+        .tree()
+        .descendants(doc.tree().root())
+        .filter(|&n| doc.tree().element(n).is_some())
+        .collect();
+    let mut patched = 0;
+    for &n in &elements {
+        let d = step(&mut doc, |d| d.set_hovered(User::FIRST, Some(n)));
+        patched += usize::from(matches!(d, Damage::Paint(_)));
+        // And pressing it.
+        step(&mut doc, |d| _ = d.set_state(n, ElementState::ACTIVE, true));
+        step(&mut doc, |d| _ = d.set_state(n, ElementState::ACTIVE, false));
     }
+    assert!(patched > 0, "{}: no hover was a paint-only update", path.display());
 }
 
 #[test]
