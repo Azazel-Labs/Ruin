@@ -262,3 +262,31 @@ fn demo_windows_line_up_on_a_phone() {
         }
     }
 }
+
+/// The editor docks its panels in two places on a phone, and again when it's turned; the gallery's panels go in as
+/// many columns as fit.
+#[test]
+fn the_editors_fit_a_phone() {
+    for size @ (_, h) in PHONES {
+        let mut page = Page::open_in("editor.rs", window(size));
+        page.steps(3);
+        panels_fit(
+            &mut page,
+            "editor.rs",
+            Some(h),
+            &["ru-dockpanel", "ru-toolbar", "ru-statusbar"],
+        );
+        // The scene's things are all in sight, though some may be over others.
+        let view = drawn(&mut page, "viewport")[0];
+        for r in drawn(&mut page, "entity") {
+            assert!(
+                r.x >= view.x && r.y >= view.y && r.x + r.w <= view.x + view.w && r.y + r.h <= view.y + view.h,
+                "{size:?}: a thing at {r:?} is out of the scene at {view:?}"
+            );
+        }
+        let mut page = Page::open_in("gallery.rs", window(size));
+        page.steps(3);
+        panels_fit(&mut page, "gallery.rs", None, &["ru-panel"]);
+        panels_fit(&mut page, "gallery.rs", None, &["ru-tool", "ru-combo"]);
+    }
+}

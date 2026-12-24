@@ -25,6 +25,12 @@ const CSS: &str = "
   flex: 1;
   min-height: 0;
 }
+@media (max-width: 400px) {
+  .ru-toolbar > .ru-tool { flex-shrink: 0; white-space: nowrap; }
+  .ru-toolbar > .ru-combo { flex: 1; width: 0; }
+}
+@media (max-width: 800px) { .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
 .gallery > .ru-panel { height: 240px; border: 1px solid var(--ru-line); border-radius: var(--ru-radius); }
 ";
 
