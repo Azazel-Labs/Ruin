@@ -126,7 +126,7 @@ impl Page {
         panic!("nothing picked as {want} on the stage");
     }
 
-    fn text(&self, id: &str) -> String {
+    pub(crate) fn text(&self, id: &str) -> String {
         let tree = self.doc.tree();
         tree.children(self.id(id))
             .find_map(|c| tree.get(c)?.text())

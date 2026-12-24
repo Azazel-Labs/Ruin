@@ -16,6 +16,8 @@ mod gpu_time;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
+mod loot_tests;
+#[cfg(test)]
 mod map_frames_tests;
 mod orbit3d;
 #[cfg(test)]

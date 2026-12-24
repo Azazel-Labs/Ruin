@@ -1,0 +1,165 @@
+<!doctype html>
+<html>
+<head>
+<title>Loot</title>
+<style>
+  /* An action RPG's loot on the floor of a vault, with a name over each item that never covers another and doesn't
+     move without a reason. The whole window is a 3D view that a small Rust app (loot_demo.rs) draws; each name is
+     a button of the page the app makes as the item drops, so it's styled, hovered, focused and clicked as any
+     other. Where the names go is loot_labels.rs: a label keeps its place over its item as the camera moves, a new
+     one takes the nearest free spot, and picking one up moves nothing. Click the ground to walk, a pack to fight
+     it and names to fetch items; the panel turns the rules off, to see what they're for. */
+  :root {
+    --ink: oklch(93% 0.02 80);
+    --dim: oklch(70% 0.02 75);
+    --panel: oklch(16% 0.012 60 / 0.9);
+    --line: oklch(80% 0.05 75 / 0.18);
+    --ember: oklch(74% 0.16 55);
+    --plain: oklch(92% 0.01 80);
+    --magic: oklch(74% 0.13 270);
+    --rare: oklch(90% 0.15 98);
+    --legend: oklch(75% 0.17 52);
+    --gold: oklch(84% 0.13 88);
+  }
+  body {
+    margin: 0; height: 100vh; overflow: hidden; position: relative; user-select: none;
+    color: var(--ink); font-family: sans-serif; background: #0b0908;
+  }
+  .vault { position: absolute; inset: 0; overflow: hidden; background: #0b0908 }
+  /* The dark round the hero's light, under the names. */
+  .dark {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 75% 75% at 50% 48%, oklch(0% 0 0 / 0) 35%, oklch(0% 0 0 / 0.78));
+  }
+  .joins { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none }
+  #lines { stroke: oklch(90% 0.03 80 / 0.26); stroke-width: 1 }
+  #line { stroke: oklch(96% 0.03 80 / 0.9); stroke-width: 1.5 }
+
+  /* An item's name. The app moves it; until the item lands it's laid out but not seen. */
+  .loot {
+    position: absolute; left: 0; top: 0; padding: 3px 9px 4px; border: 1px solid transparent; border-radius: 2px;
+    font: 13px sans-serif; line-height: 16px; white-space: nowrap; cursor: pointer;
+    color: var(--c); background: oklch(9% 0.01 60 / 0.82);
+    transition: background-color 90ms, border-color 90ms;
+  }
+  .loot.air { visibility: hidden }
+  .loot:hover, .loot:focus-visible { z-index: 1; background: oklch(27% 0.03 60 / 0.96); border-color: var(--c) }
+  .loot:active { background: oklch(36% 0.04 60) }
+  .loot.wanted { border-color: var(--c); border-style: dashed }
+  .plain { --c: var(--plain) }
+  .magic { --c: var(--magic) }
+  .rare { --c: var(--rare) }
+  .legend { --c: var(--legend) }
+  .loot.gold { --c: var(--gold) }
+  .loot.legend { font-weight: bold; border-color: oklch(75% 0.17 52 / 0.6); background: oklch(20% 0.05 45 / 0.92) }
+
+  header {
+    position: absolute; left: 0; top: 0; right: 0; padding: 20px 26px 40px; pointer-events: none;
+    background: linear-gradient(oklch(6% 0.01 60 / 0.85), oklch(6% 0.01 60 / 0));
+  }
+  h1 { margin: 0 0 4px; font-size: 19px; letter-spacing: 6px; color: var(--ember) }
+  header p { margin: 0; font-size: 12px; letter-spacing: 1px; color: var(--dim) }
+
+  .panel, .bag, .acts button, .cam button { background: var(--panel); border: 1px solid var(--line) }
+  .panel { position: absolute; right: 22px; top: 20px; width: 246px; padding: 14px; border-radius: 8px }
+  h2 { margin: 0 0 8px; font-size: 11px; font-weight: normal; letter-spacing: 3px; color: var(--dim) }
+  button { font: inherit; color: var(--ink) }
+  .pick { display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: oklch(0% 0 0 / 0.4) }
+  .pick button {
+    flex: 1; padding: 6px 0; border: 0; border-radius: 5px; font-size: 12px; color: var(--dim); background: transparent;
+    transition: background-color 120ms, color 120ms;
+  }
+  .pick button:hover { color: var(--ink); background: oklch(100% 0 0 / 0.07) }
+  .pick button.on { color: oklch(17% 0.03 60); background: var(--ember) }
+  .hint { height: 48px; margin: 10px 0 14px; font-size: 12px; line-height: 16px; color: var(--dim) }
+  .names button.on { color: oklch(17% 0.03 60); background: var(--c) }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 10px; margin: 14px 0 0; font-size: 12px; white-space: nowrap }
+  dt { color: var(--dim) }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+
+  .acts { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; gap: 8px; pointer-events: none }
+  .acts button, .cam button {
+    pointer-events: auto; border-radius: 6px; padding: 10px 18px; font-size: 13px;
+    transition: background-color 120ms, border-color 120ms;
+  }
+  .acts button:hover, .cam button:hover { background: oklch(28% 0.03 60); border-color: var(--ember) }
+  .cam { position: absolute; right: 22px; bottom: 22px; display: grid; grid-template-columns: 40px 40px; gap: 6px }
+  .cam button { padding: 0; width: 40px; height: 38px; font-size: 17px }
+
+  .bag { position: absolute; left: 22px; bottom: 22px; width: 210px; padding: 12px 14px; border-radius: 8px }
+  .bag h2 { display: flex; justify-content: space-between; margin-bottom: 6px }
+  .bag h2 b { font-weight: normal; letter-spacing: 0; color: var(--gold); font-variant-numeric: tabular-nums }
+  .bag p { margin: 0; height: 18px; font-size: 12px; line-height: 18px; color: var(--c, var(--ink)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .bag p:nth-of-type(3) { opacity: 0.7 }
+  .bag p:nth-of-type(4) { opacity: 0.45 }
+
+  /* A phone: the panel along the top without its words, the buttons in one row over the bag's gold. */
+  @media (max-width: 760px) {
+    header { padding: 12px 14px }
+    h1 { font-size: 14px; letter-spacing: 4px }
+    header p, .hint, .bag { display: none }
+    .panel { left: 12px; right: 12px; top: 40px; width: auto; padding: 10px }
+    .panel h2 { display: none }
+    dd { text-align: left }
+    .names { margin-top: 6px }
+    dl { grid-template-columns: repeat(3, auto 1fr); margin-top: 8px; font-size: 11px }
+    .acts { left: 12px; right: 110px; bottom: 12px; justify-content: flex-start }
+    .acts button { padding: 12px 10px; font-size: 12px }
+    .cam { right: 12px; bottom: 12px }
+  }
+</style>
+</head>
+<body>
+<div class="vault" id="vault">
+  <div class="dark"></div>
+  <svg class="joins" aria-hidden="true"><path id="lines" d="M0 0"/><path id="line" d="M0 0"/></svg>
+</div>
+
+<header>
+  <h1>THE ASHEN VAULT</h1>
+  <p>Click to walk, click a pack to fight, click names to loot</p>
+</header>
+
+<aside class="panel">
+  <h2>LABELS</h2>
+  <div class="pick">
+    <button id="m-0" class="on">Steady</button>
+    <button id="m-1">Re-sorted</button>
+    <button id="m-2">Off</button>
+  </div>
+  <p class="hint" id="hint">Labels keep their place. Only one that would cover another moves, by as little as it can.</p>
+  <h2>SHOW</h2>
+  <div class="pick names">
+    <button id="f-0" class="plain on">All</button>
+    <button id="f-1" class="magic">Magic</button>
+    <button id="f-2" class="rare">Rare</button>
+    <button id="f-3" class="legend">Legend</button>
+  </div>
+  <dl>
+    <dt>Labels</dt><dd id="n-labels">0</dd>
+    <dt>Covering</dt><dd id="n-over">0</dd>
+    <dt>Moved, last second</dt><dd id="n-moved">0</dd>
+  </dl>
+</aside>
+
+<div class="bag">
+  <h2>BAG <b><span id="gold">0</span> gold</b></h2>
+  <p id="bag-0">Empty</p>
+  <p id="bag-1">&nbsp;</p>
+  <p id="bag-2">&nbsp;</p>
+  <p id="bag-3">&nbsp;</p>
+</div>
+
+<div class="acts">
+  <button id="fight">Fight the nearest pack</button>
+  <button id="rain">Drop 30 items</button>
+</div>
+
+<div class="cam">
+  <button id="turn-l" title="Turn left">↺</button>
+  <button id="turn-r" title="Turn right">↻</button>
+  <button id="zoom-in" title="Zoom in">+</button>
+  <button id="zoom-out" title="Zoom out">−</button>
+</div>
+</body>
+</html>

@@ -53,6 +53,7 @@ clips=(
   "city|examples/city.html|960x540|--fps 15 --quality 78"
   "orbits|examples/orbits.html|960x540|--fps 24 --quality 90"
   "achievements|examples/achievements.html|960x540|--fps 24 --quality 90"
+  "loot|examples/loot.html|960x540|--fps 15 --quality 80"
   "stress|examples/stress.html|800x380|--seconds 2.4 --fps 20 --no-cursor"
   "lottie|examples/loader.html|560x300|--seconds 3 --no-cursor --quality 90"
   "glass|examples/backdrop-animation.html|720x320|--seconds 6 --no-cursor --quality 90"
