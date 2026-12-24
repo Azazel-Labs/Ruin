@@ -29,6 +29,8 @@
   .hard { --d: oklch(76% 0.16 55) }
   .deadly { --d: oklch(67% 0.2 28) }
 
+  /* A window smaller than the map doesn't scroll to the rest of it. */
+  .sea { position: absolute; inset: 0; overflow: hidden }
   /* The map: the app moves and zooms it with a transform about its corner. */
   .world { position: absolute; left: 0; top: 0; width: 1100px; height: 640px; transform-origin: 0 0 }
   .world > svg { position: absolute; inset: 0; width: 1100px; height: 640px }
@@ -221,12 +223,63 @@
     position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(ellipse at 45% 50%, transparent 55%, oklch(10% 0.03 250 / 0.75));
   }
-  @media (max-width: 1000px) { .log { width: 230px } .filters { display: none } .keys { display: none } }
+  .touch { display: none }
+  @media (max-width: 1000px) { .log { width: 230px } .filters, footer .keys { display: none } }
   @media (max-height: 640px) { .filters { display: none } }
+  /* A phone. The breadcrumb is a button for a finger, there only when there's somewhere to go back to, and the
+     continent's names and icons are small enough to stand apart. A tap there opens a zone wherever it lands. */
+  @media (max-width: 700px), (max-height: 480px) {
+    header { left: 16px; top: 12px }
+    header h1 { margin: 0; font-size: 20px; letter-spacing: 5px }
+    header p { font-size: 11px; letter-spacing: 1px }
+    .crumbs { margin-bottom: 8px }
+    .crumbs button { padding: 9px 12px }
+    .crumbs button::before { content: "‹ " }
+    .crumbs .in, body:not(.zoned) .crumbs { display: none }
+    .zl {
+      left: -36px; top: -14px; width: 72px;
+      b { font-size: 8px; line-height: 1.15; letter-spacing: 0.5px }
+      small { margin-top: 1px; font-size: 8px; letter-spacing: 0 }
+    }
+    /* The names over the icons beside them. */
+    .pin.c { z-index: 1 }
+    .sub { font-size: 9px; letter-spacing: 1px }
+    body:not(.zoned) .town { display: none }
+    body:not(.zoned) .i { scale: 0.6; pointer-events: none }
+    body:not(.zoned) .you .look { scale: 0.7 }
+    /* Shorter tips, up from their icons: the log is below. */
+    .tip { width: 140px; top: auto; bottom: -14px }
+    /* A finger held on a zone shows its card; a tap opens the zone before it would. */
+    .card.on { transition-delay: 250ms }
+    .card .go { display: none }
+    .log { padding: 10px; border-radius: 12px }
+    .log h2 { margin-bottom: 6px }
+    #log { overflow-y: auto }
+    .quest { gap: 8px; padding: 5px 8px; align-items: center }
+    .quest + .quest { margin-top: 4px }
+    .quest small, .quest .bar { display: none }
+    .quest em { margin-top: 1px }
+    /* In a zone, only its quests. */
+    .zoned .quest:not(.here), .zoned .log:not(:has(.here)) { display: none }
+    footer { padding: 8px 16px }
+    footer .cursor { display: none }
+    footer .touch { display: block; flex: 1; text-align: right }
+    .zoned .touch { display: none }
+  }
+  /* Held upright, the log is under the map, which gets the window's width. */
+  @media (max-width: 700px) {
+    .log { left: 10px; right: 10px; top: auto; bottom: 38px; width: auto }
+    #log { max-height: calc(100vh - 390px) }
+  }
+  /* On its side, it's beside the map. */
+  @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+    .log { left: auto; right: 12px; top: 12px; bottom: auto; width: 220px }
+    #log { max-height: calc(100vh - 96px) }
+  }
 </style>
 </head>
 <body id="screen">
-<div class="world" id="map"><svg id="art" viewBox="0 0 1100 640"></svg></div>
+<div class="sea"><div class="world" id="map"><svg id="art" viewBox="0 0 1100 640"></svg></div></div>
 <div class="vignette"></div>
 <div class="pins" id="pins"></div>
 
@@ -243,7 +296,7 @@
   <div class="go">CLICK TO OPEN</div>
 </div>
 
-<header>
+<header id="head">
   <nav class="crumbs"><button id="back">ALDERMERE</button><span class="in">›</span><span class="in" id="crumb">ZONE</span></nav>
   <h1 id="title">ALDERMERE</h1>
   <p><span id="where">The continent</span> · <span id="side">Chapter II: The Long Winter</span></p>
@@ -269,7 +322,8 @@
 
 <footer>
   <span class="at">Player <b id="you-at">0.0, 0.0</b></span>
-  <span class="at">Cursor <b id="cursor-at">—</b></span>
+  <span class="at cursor">Cursor <b id="cursor-at">—</b></span>
+  <span class="touch">Tap a zone to open it</span>
   <span class="keys"><span><kbd>Click</kbd>Open zone</span><span><kbd>Right click</kbd>Back</span><span><kbd>Wheel</kbd>Zoom</span><span><kbd>M</kbd>Close map</span></span>
 </footer>
 </body>
