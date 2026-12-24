@@ -1040,15 +1040,25 @@ function answer(r) {
 // answer still to come. An iPhone shows its keyboard only for a text box focused in the tap's own event, and a worker
 // answers after it: so the page is told ahead, and focuses the text box as the finger lifts. (A pencil's press focused
 // the field already, too late for the keyboard.)
-let tap = null, lifted = false;
+//
+// A tap quicker than the answer lifts before the page is told of a field. The browser's click comes a little later,
+// and an iPhone takes that for the tap too, so a field the tap put the typing in by then has its text box focused again.
+let tap = null, lifted = false, early = false;
 function typeAtLift(e) {
   const field = e.pointerType === "touch" ? tap : e.pointerType === "pen" ? typing : null;
+  early = e.pointerType === "touch" && !field && !typing;
   if (!field) return;
   // Focused already, with no keyboard up (a phone's Back button puts it away, say): it comes up only for a new focus.
   const covered = innerHeight - (visualViewport ? visualViewport.height * visualViewport.scale : innerHeight);
   if (document.activeElement === ime && covered < 100) ime.blur();
   lifted = field === tap;
   setTyping(field);
+}
+function typeAtClick() {
+  if (!early || !typing) return;
+  early = false;
+  ime.blur();
+  setTyping(typing);
 }
 
 // What lifting the pointer now does with the clipboard, as Ruin last said: it's down on Copy, Cut or Paste in the menu
@@ -1116,7 +1126,7 @@ function onPointer(phase, e) {
   if (phase === "down") {
     tap = null;
     clip = null;
-    lifted = false;
+    lifted = early = false;
     if (e.pointerType === "touch") {
       if (!touches.size) touchScroll = [view.scrollLeft, view.scrollTop];
       touches.add(e.pointerId);
@@ -1242,6 +1252,7 @@ function listen(c) {
   }
   // Ruin moves the keyboard between the canvas and the text box itself.
   c.addEventListener("mousedown", (e) => e.preventDefault());
+  c.addEventListener("click", typeAtClick);
   c.addEventListener("contextmenu", (e) => e.preventDefault());
   c.addEventListener("wheel", onWheel, { passive: false });
   for (const type of ["dragenter", "dragover", "dragleave", "drop"]) c.addEventListener(type, onDrag);

@@ -272,6 +272,20 @@ async function byFinger(p) {
     await p.did("activated button#go", "the tap on a button while typing did something else");
     await p.until("the keyboard stayed up", 5000, "ime.hidden && document.activeElement !== ime");
   });
+  // Ruin on the page's own thread has answered before the finger lifts.
+  if (await p.evaluate(`ruin.mode === "worker"`)) await p.check("a tap quicker than Ruin's answer opens a phone's keyboard at its click", async () => {
+    await p.evaluate(`{ const send = ruin.send, held = []; ruin.send = (m) => { held.push(m); };
+      window.sendHeld = () => { ruin.send = send; for (const m of held) ruin.send(m); }; }`);
+    await p.press(NAME);
+    await p.evaluate("sendHeld()");
+    await p.did("focused input#name", "the tap did something else");
+    // Chrome's own click has come and gone. An iPhone's comes about now.
+    const focused = await p.evaluate(`(() => { let n = 0; const count = () => n++;
+      ime.addEventListener("focus", count); drawn().click(); ime.removeEventListener("focus", count); return n; })()`);
+    if (focused !== 1) throw new Error("the text box wasn't focused in the click, so an iPhone shows no keyboard");
+    await p.press(GO);
+    await p.did("activated button#go", "the tap on a button while typing did something else");
+  });
   await p.check("a swipe that starts on a field scrolls, with no keyboard", async () => {
     await p.press(GO);
     await p.did("activated button#go", "the tap did something else");
