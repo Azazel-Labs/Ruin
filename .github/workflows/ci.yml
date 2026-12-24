@@ -264,7 +264,7 @@ jobs:
 
   # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
   # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
-  # browser's GPU process ends.
+  # browser's GPU process ends. Then a page used by touch, mouse and keyboard, which must do what they should.
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -279,6 +279,9 @@ jobs:
         with:
           tool: wasm-bindgen@0.2.130
       - run: node scripts/web-draws.mjs --software --crash --out "$RUNNER_TEMP/web-draws"
+      - name: Use it by touch, mouse and keyboard
+        if: success() || failure()
+        run: node scripts/web-input.mjs --site "$RUNNER_TEMP/web-draws/site"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

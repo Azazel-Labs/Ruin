@@ -45,6 +45,9 @@ jobs:
       # A site that shows nothing isn't published (CI checks more samples).
       - name: Check that the playground draws
         run: node scripts/web-draws.mjs --software --site site --out "$RUNNER_TEMP/web-draws" im.rs
+      # Nor one whose taps, swipes, clicks or typing don't work.
+      - name: Check that the playground takes input
+        run: node scripts/web-input.mjs --site site
       - name: Write the conformance report
         run: cargo run --release --locked -p ruin-conform -- --report site/conform
       # The README's badge: how many of the layout cases match Chrome, in shields.io's endpoint format.
