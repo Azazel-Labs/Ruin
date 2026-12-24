@@ -18,7 +18,7 @@ struct Abi {
     target: &'static str,
 }
 
-const ABIS: [Abi; 2] = [
+const ABIS: [Abi; 3] = [
     Abi {
         name: "arm64-v8a",
         target: "aarch64-linux-android",
@@ -27,12 +27,16 @@ const ABIS: [Abi; 2] = [
         name: "x86_64",
         target: "x86_64-linux-android",
     },
+    Abi {
+        name: "armeabi-v7a",
+        target: "armv7-linux-androideabi",
+    },
 ];
 
 fn abi(name: &str) -> Result<&'static Abi, String> {
-    ABIS.iter()
-        .find(|a| a.name == name)
-        .ok_or_else(|| format!("no --abi {name}: use arm64-v8a (phones) or x86_64 (the emulator on a PC)"))
+    ABIS.iter().find(|a| a.name == name).ok_or_else(|| {
+        format!("no --abi {name}: use arm64-v8a (phones), armeabi-v7a (many watches) or x86_64 (the emulator on a PC)")
+    })
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -47,7 +51,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--run" => to.run = true,
-            "--abi" => to.abi = Some(args.next().ok_or("--abi needs arm64-v8a or x86_64")?),
+            "--abi" => to.abi = Some(args.next().ok_or("--abi needs arm64-v8a, armeabi-v7a or x86_64")?),
             _ if arg.starts_with('-') => return Err(format!("no option {arg}")),
             _ if to.app.is_some() => return Err(format!("one app at a time: what's {arg}?")),
             _ => to.app = Some(arg.into()),
@@ -179,7 +183,8 @@ fn build(sdk: &Sdk, app: &Path, abi: &Abi) -> Result<(PathBuf, String), String> 
         .env(format!("CARGO_TARGET_{variable}_LINKER"), &sdk.clang)
         .env(
             format!("CARGO_TARGET_{variable}_RUSTFLAGS"),
-            format!("-Clink-arg=--target={}{API}", abi.target),
+            // The NDK's name for 32-bit ARM has an `a` in it that Rust's hasn't.
+            format!("-Clink-arg=--target={}{API}", abi.target.replace("armv7-", "armv7a-")),
         ))?;
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| app.join("target"), PathBuf::from);
 
