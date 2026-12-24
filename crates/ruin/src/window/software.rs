@@ -6,6 +6,7 @@ use crate::paint::cpu;
 use crate::style::values::Color;
 use crate::window::gfx::View;
 use std::{num::NonZeroU32, ops::Range, sync::Arc};
+use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use winit::window::Window;
 
 /// What a window's CPU pixels are presented to.
@@ -42,7 +43,16 @@ impl Surface {
                 let mut buffer = surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
                 fill(&mut buffer);
                 window.pre_present_notify();
-                buffer.present().map_err(|e| format!("software present: {e}"))
+                buffer.present().map_err(|e| format!("software present: {e}"))?;
+                // On X11 the picture waits in softbuffer's connection until something else is asked of the server, which
+                // a page at rest may not do for hours: taking the next buffer waits for this one to arrive.
+                let x11 = window
+                    .display_handle()
+                    .is_ok_and(|d| matches!(d.as_raw(), RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_)));
+                if x11 {
+                    surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
+                }
+                Ok(())
             }
             #[cfg(feature = "window")]
             Surface::Copied(copied) => copied.draw(window, fill),
