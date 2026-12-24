@@ -50,6 +50,12 @@ static const uint DASHED = 32768u;
 // What the bindings define: each record or texel the math reads, by its index or position.
 Globals ruin_fx_globals();
 
+// Whether the target blends in linear light: define RUIN_LINEAR_BLEND as 1 before this file if it does.
+#ifndef RUIN_LINEAR_BLEND
+#define RUIN_LINEAR_BLEND 0
+#endif
+bool ruin_linear_blend() { return RUIN_LINEAR_BLEND != 0; }
+
 float2 unit(float2 v_1)
 {
     float l = length(v_1);

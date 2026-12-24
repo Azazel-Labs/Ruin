@@ -9,10 +9,10 @@ use std::sync::{
 };
 
 /// The paint shader ([`crate::render::SHADER`]).
-pub(crate) static PAINT: Parsed = Parsed::new(crate::render::SHADER);
+pub(crate) static PAINT: Parsed = Parsed::new(crate::render::shaders::PAINT.wgsl);
 
 /// The effects' shader ([`crate::fx::SHADER`]).
-pub(crate) static FX: Parsed = Parsed::new(crate::fx::SHADER);
+pub(crate) static FX: Parsed = Parsed::new(crate::render::shaders::FX.wgsl);
 
 /// How many times this process parsed a shader's text.
 #[cfg(not(target_arch = "wasm32"))]
@@ -59,6 +59,37 @@ impl Parsed {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
+    use crate::render::shaders::{Blend, SHADERS, Stage};
+    use wgpu::naga;
+
+    /// The list of shaders names every entry point their WGSL has, each at its stage, in both blends: one left out
+    /// would never be compiled ahead.
+    #[test]
+    fn the_shader_list_names_every_entry_point() {
+        for set in &SHADERS {
+            let mut listed: Vec<_> = set.entries.iter().map(|e| (e.name, e.stage)).collect();
+            listed.sort_by_key(|(name, _)| *name);
+            for blend in [Blend::Srgb, Blend::Linear] {
+                let wgsl = set.source(blend);
+                let module = naga::front::wgsl::parse_str(wgsl)
+                    .unwrap_or_else(|e| panic!("{} {blend:?}: {}", set.name, e.emit_to_string(wgsl)));
+                let mut written: Vec<_> = module
+                    .entry_points
+                    .iter()
+                    .map(|e| {
+                        let stage = match e.stage {
+                            naga::ShaderStage::Vertex => Stage::Vertex,
+                            naga::ShaderStage::Fragment => Stage::Fragment,
+                            other => panic!("{}: {} is a {other:?} shader", set.name, e.name),
+                        };
+                        (e.name.as_str(), stage)
+                    })
+                    .collect();
+                written.sort_by_key(|(name, _)| *name);
+                assert_eq!(listed, written, "{} {blend:?}", set.name);
+            }
+        }
+    }
 
     /// Two renderers parse the paint and effects shaders once between them, and both compile their pipelines from
     /// the parsed modules.

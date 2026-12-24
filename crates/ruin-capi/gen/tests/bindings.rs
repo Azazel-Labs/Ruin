@@ -11,12 +11,18 @@ fn shared_math_validates_with_portable_and_godot_bindings() {
         (
             "wgpu paint",
             paint,
-            include_str!("../../../ruin/src/render/paint_wgpu.wgsl"),
+            concat!(
+                include_str!("../../../ruin/src/render/paint_wgpu.wgsl"),
+                include_str!("../../../ruin/src/render/blend_srgb.wgsl")
+            ),
         ),
         (
             "wgpu effects",
             effects,
-            include_str!("../../../ruin-layout/src/fx/fx_wgpu.wgsl"),
+            concat!(
+                include_str!("../../../ruin-layout/src/fx/fx_wgpu.wgsl"),
+                include_str!("../../../ruin-layout/src/fx/blend_srgb.wgsl")
+            ),
         ),
         (
             "Godot paint",

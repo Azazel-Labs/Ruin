@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 use crate::render::{
     BLOCK_STRIDE, CAPSULE_VERTEX_STRIDE, CUBE_VERTEX_STRIDE, FLAT_STRIDE, Frame3dJob, ROUND_STRIDE, Scene3d, Slots,
-    VIEW3D_SHADER, VIEW3D_UNIFORMS_SIZE, unit_meshes,
+    VIEW3D_UNIFORMS_SIZE, unit_meshes,
 };
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -49,7 +49,7 @@ impl Shared3d {
     pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Shared3d {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ruin 3D"),
-            source: wgpu::ShaderSource::Wgsl(VIEW3D_SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(crate::render::shaders::VIEW3D.wgsl.into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ruin 3D"),

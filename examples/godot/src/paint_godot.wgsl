@@ -77,6 +77,11 @@ fn ruin_mask_layer(p: vec2<i32>) -> vec4<f32> {
     return textureLoad(mask_layer, p, 0);
 }
 
+// The targets these draw into blend in sRGB.
+fn ruin_linear_blend() -> bool {
+    return false;
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Varyings {
     let k = draw.first + ii;

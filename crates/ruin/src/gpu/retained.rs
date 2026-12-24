@@ -4,23 +4,6 @@
 
 use crate::gpu::Renderer;
 
-/// Fills a scissored rectangle with one color, replacing what's there: the backdrop under a piece of the frame
-/// drawn again.
-const FILL: &str = "
-@group(0) @binding(0) var<uniform> color: vec4<f32>;
-
-@vertex
-fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-    let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-    return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
-}
-
-@fragment
-fn fs() -> @location(0) vec4<f32> {
-    return color;
-}
-";
-
 /// The kept frame, and what fills the backdrop under what's drawn again in it.
 pub(crate) struct Retained {
     pub(crate) texture: wgpu::Texture,
@@ -65,7 +48,7 @@ impl Retained {
         let fill = self.fill.get_or_insert_with(|| {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("ruin backdrop fill"),
-                source: wgpu::ShaderSource::Wgsl(FILL.into()),
+                source: wgpu::ShaderSource::Wgsl(crate::render::shaders::FILL.wgsl.into()),
             });
             let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("ruin backdrop fill"),

@@ -276,6 +276,12 @@ float4 ruin_image(int2 p, uint source);
 float4 ruin_layer(int2 p, uint source);
 float4 ruin_mask_layer(int2 p);
 
+// Whether the target blends in linear light: define RUIN_LINEAR_BLEND as 1 before this file if it does.
+#ifndef RUIN_LINEAR_BLEND
+#define RUIN_LINEAR_BLEND 0
+#endif
+bool ruin_linear_blend() { return RUIN_LINEAR_BLEND != 0; }
+
 float near_w(float3 r)
 {
     return (NEAR_W * max(max(abs(r.x), abs(r.y)), abs(r.z)));

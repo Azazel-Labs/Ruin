@@ -61,15 +61,16 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
             .map_err(|e| format!("can't read {}: {e}", path.display()))
     };
     let header = header(&crate_dir.join("src"))?;
+    let blend = read("ruin/src/render/blend_srgb.wgsl")?;
     let paint = shaders::core_hlsl(
         &(read("ruin/src/render/paint.wgsl")? + &read("ruin/src/render/paths.wgsl")?),
-        &read("ruin/src/render/paint_wgpu.wgsl")?,
+        &(read("ruin/src/render/paint_wgpu.wgsl")? + &blend),
         PAINT,
         "RUIN_PAINT_HLSL",
     )?;
     let fx = shaders::core_hlsl(
         &read("ruin-layout/src/fx/fx.wgsl")?,
-        &read("ruin-layout/src/fx/fx_wgpu.wgsl")?,
+        &(read("ruin-layout/src/fx/fx_wgpu.wgsl")? + &blend),
         FX,
         "RUIN_FX_HLSL",
     )?;

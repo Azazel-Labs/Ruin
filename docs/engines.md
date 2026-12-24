@@ -63,6 +63,7 @@ through a function it declares and leaves undefined:
 | `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)`, `ruin_cold(i)` | record `i` of the clip, stop, transform and cold buffers |
 | `ruin_atlas(p)`, `ruin_image(p, source)` | texel `p` of the mask atlas (its red) and of the selected image texture; uniform bindings ignore `source` |
 | `ruin_layer(p, source)`, `ruin_mask_layer(p)` | texel `p` of the selected layer and per-draw mask textures; uniform bindings ignore `source` |
+| `ruin_linear_blend()` | nothing: a constant that says whether the target blends in linear light. HLSL has it already, false unless `RUIN_LINEAR_BLEND` is defined as 1; WGSL bindings define it |
 
 The math is entered through `ruin_vertex(vertex, instance)` and `ruin_fragment(varyings)`. The bindings define
 the accessors in the engine's binding model, and add two entry points that build an `Instance` and call the math.

@@ -78,6 +78,7 @@ mod records;
 mod render_core;
 mod report;
 mod reuse;
+pub mod shaders;
 mod stats;
 mod strip;
 mod tracks;
@@ -132,7 +133,15 @@ use crate::text::{FontId, GlyphSource};
 pub const SHADER: &str = concat!(
     include_str!("paint.wgsl"),
     include_str!("paths.wgsl"),
-    include_str!("paint_wgpu.wgsl")
+    include_str!("paint_wgpu.wgsl"),
+    include_str!("blend_srgb.wgsl")
+);
+/// [`SHADER`] for a target that blends in linear light: `ruin_linear_blend` says so.
+pub const SHADER_LINEAR: &str = concat!(
+    include_str!("paint.wgsl"),
+    include_str!("paths.wgsl"),
+    include_str!("paint_wgpu.wgsl"),
+    include_str!("blend_linear.wgsl")
 );
 /// The paint math alone, without bindings or entry points: [`SHADER`] is it and the wgpu renderer's bindings.
 /// It reads its records through `ruin_*` accessors that whoever binds them defines (see paint_wgpu.wgsl).

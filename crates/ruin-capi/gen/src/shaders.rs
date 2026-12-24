@@ -7,6 +7,18 @@
 //! is dropped, and the accessors are declared before the first function, for the engine's own bindings to define.
 //! The result is the math the wgpu renderer runs, so the HLSL can't drift from the WGSL.
 
+/// The accessor that says whether the target blends in linear light. In HLSL it's defined with the math, by a
+/// macro, so an engine that leaves it alone blends in sRGB.
+const LINEAR_BLEND: &str = "ruin_linear_blend";
+
+/// [`LINEAR_BLEND`]'s definition in HLSL.
+const LINEAR_BLEND_HLSL: &str = "\
+// Whether the target blends in linear light: define RUIN_LINEAR_BLEND as 1 before this file if it does.
+#ifndef RUIN_LINEAR_BLEND
+#define RUIN_LINEAR_BLEND 0
+#endif
+bool ruin_linear_blend() { return RUIN_LINEAR_BLEND != 0; }";
+
 /// naga's HLSL for the WGSL module `wgsl`, whole.
 fn hlsl(wgsl: &str) -> Result<String, String> {
     let module = naga::front::wgsl::parse_str(wgsl).map_err(|e| e.emit_to_string(wgsl))?;
@@ -133,7 +145,7 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
         if is_function {
             if let Some(n) = name.filter(|n| defined.contains(n)) {
                 found.push(n);
-                if !entries.contains(&n) {
+                if !entries.contains(&n) && n != LINEAR_BLEND {
                     prototypes.push((n, prototype(first)));
                 }
                 continue;
@@ -170,6 +182,9 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
         prototypes.join("\n")
     );
     kept.insert(at, declared);
+    if defined.contains(&LINEAR_BLEND) {
+        kept.insert(at + 1, LINEAR_BLEND_HLSL.to_owned());
+    }
     let mut out = String::new();
     for line in header.lines() {
         out.push_str(if line.is_empty() { "//" } else { "// " });
@@ -185,6 +200,16 @@ pub fn core_hlsl(core: &str, prelude: &str, header: &str, guard: &str) -> Result
 #[cfg(test)]
 mod tests {
     use super::core_hlsl;
+
+    #[test]
+    fn the_linear_blending_switch_is_a_macro_engines_may_leave_alone() {
+        let math = "fn shade(x: f32) -> f32 { return select(x, x * x, ruin_linear_blend()); }\n";
+        let prelude = "fn ruin_linear_blend() -> bool {\n    return false;\n}\n";
+        let hlsl = core_hlsl(math, prelude, "Test.", "TEST_H").expect("it translates");
+        assert_eq!(hlsl.matches("bool ruin_linear_blend()").count(), 1, "{hlsl}");
+        let (define, body) = (hlsl.find("#define RUIN_LINEAR_BLEND 0"), hlsl.find("float shade("));
+        assert!(define.is_some() && define < body, "{hlsl}");
+    }
 
     #[test]
     fn math_whose_hlsl_has_a_typedef_is_refused() {

@@ -34,6 +34,11 @@ fn ruin_fx_globals() -> Globals {
     return fx_globals[fx_draw.globals].g;
 }
 
+// The targets these draw into blend in sRGB.
+fn ruin_linear_blend() -> bool {
+    return false;
+}
+
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Vary {
     let r = shapes[fx_draw.first + ii];
