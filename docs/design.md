@@ -2559,7 +2559,7 @@ incremental path must match a fresh frame.
 | G4 | Implemented with limits | Filters and backdrop filters, including retained transitions/keyframes. Filter color clamping and backdrop-root differences remain below. |
 | G5 | Implemented | Nine-slice URL and procedural gradient border images, sprite fragments and image tinting. |
 | G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead and mouse/pen list range selection with edge autoscroll work. Native validation/input types and touch range-selection gestures remain. |
-| G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript. |
+| G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript, that calls functions and handlers of the app's ([binding.md](binding.md)). |
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
 | G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
@@ -2658,7 +2658,8 @@ brace formatter has been removed. Markup uses `t(key, count: expr)`, `t_attr(key
 key-only `data-t`. Arguments, dynamic keys/attributes and locale changes reactively refresh text and attributes.
 `Model::locale_changed()` invalidates translation dependents at the next flush; normal document invalidation
 handles layout. C hosts have the same scalar model and a synchronous output-writer callback; the document itself
-remains independent of the page-thread binding model. C record/list registration is not exposed yet.
+remains independent of the page-thread binding model. Values, records, lists, functions and handlers
+are the same from Rust, C and scripts: see [Values in markup](binding.md).
 
 The app owns translation resources, locale negotiation, fallback between bundles and formatting-error reporting.
 Fluent can supply the formatter without becoming a Ruin dependency. Its output is not parsed as markup or

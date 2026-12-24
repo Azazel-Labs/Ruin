@@ -101,6 +101,10 @@ jobs:
           test -f "$dxc/dxcompiler.dll"
           cygpath -w "$dxc" >> "$GITHUB_PATH"
           echo WGPU_DX12_COMPILER=dxc >> "$GITHUB_ENV"
+      # The scripting sample: a runtime for Rhai, its pages, and the script of docs/binding.md.
+      - name: Test the Rhai sample
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --manifest-path examples/rhai/Cargo.toml --no-default-features --locked
       # One test at a time on Linux: lavapipe has crashed with several test threads making devices at once.
       - if: runner.os == 'Linux'
         run: cargo test --workspace --all-features --locked -- --test-threads=1

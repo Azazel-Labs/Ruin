@@ -104,7 +104,7 @@ text/attribute setter remains useful when the host owns all binding logic.
 
 [`examples/c/localization.c`](../examples/c/localization.c) is an executable C99 example with locale changes,
 numeric arguments, message attributes, empty/missing messages, literal braces and two-way field editing.
-Register scalar values with `ruin_model_set`, install `ruin_model_set_translator`, then call
+Register values with `ruin_model_set` ([binding.md](binding.md) has lists, functions and handlers), install `ruin_model_set_translator`, then call
 `ruin_model_bind` once. Bind reports invalid expressions and unknown names through `ruin_model_problems`;
 valid bindings still run. `ruin_model_flush` applies later value changes. `ruin_model_locale_changed`
 invalidates translations. Flush before updating the document.
@@ -116,9 +116,8 @@ status. Callback input views are length-delimited and need not be NUL terminated
 its views, or the output handle; never reenter the model or document from the callback. The host owns callback
 data until it replaces the translator or frees the model. Models stay on the thread that created them.
 
-For two-way fields, enable the document event log, call `ruin_model_take_events` after input, then flush and
-update. Text fields write strings and checkboxes write booleans. C models currently register scalars, not Rust
-records/lists. Recreate the model and bind fresh markup on document reload; binding consumes interpolation
+For two-way fields, call `ruin_model_take_events` after input, then flush and update. Text fields write strings and
+checkboxes write booleans. Recreate the model and bind fresh markup on document reload; binding consumes interpolation
 syntax, so rebinding already-bound text is not a reload strategy. Direct `ruin_document_set_text` and
 `ruin_document_set_attr` work without a model.
 

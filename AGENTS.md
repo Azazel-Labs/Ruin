@@ -35,7 +35,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - `crates/ruin/src/render/paint.wgsl` ports the coverage math of `crates/ruin-paint/src/paint/cpu.rs` and `cpu/`: change them
   together. `ruin::gpu`'s parity test renders every example and a page of every item kind both ways and fails
   when they differ by more than rounding (`RUIN_PARITY_IMAGES=1` keeps the images).
-- **CI runs the smoke test; the whole suite runs on each release, and nightly.** `cargo test -p ruin --features wgpu,im --test gpu_smoke`
+- **CI runs the smoke test; the whole suite runs on each release, and nightly.** `cargo test -p ruin --features wgpu,im,bind --test gpu_smoke`
   opens `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
   gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux

@@ -200,6 +200,12 @@ path = "tests/gpu/smoke.rs"
 required-features = ["im", "wgpu"]
 
 [[example]]
+name = "bind_shop"
+path = "examples/bind/shop.rs"
+required-features = ["bind"]
+test = true
+
+[[example]]
 name = "im_stats"
 path = "examples/im/stats.rs"
 required-features = ["im"]

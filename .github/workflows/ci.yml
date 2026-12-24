@@ -219,7 +219,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install lavapipe
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
-      - run: cargo test -p ruin --features wgpu,im --test gpu_smoke --locked -- --test-threads=1
+      # And the Rust of docs/binding.md, whose C is the c-api job's.
+      - run: cargo test -p ruin --features wgpu,im,bind --test gpu_smoke --example bind_shop --locked -- --test-threads=1
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -495,6 +496,9 @@ jobs:
               "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/localization.c -Icrates/ruin-capi/include \
                 target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-i18n-$cc"
               "$RUNNER_TEMP/ruin-i18n-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/binding.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-binding-$cc"
+              "$RUNNER_TEMP/ruin-binding-$cc" examples/binding/shop.html
               "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/classes.c -Icrates/ruin-capi/include \
                 target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-classes-$cc"
               "$RUNNER_TEMP/ruin-classes-$cc"
@@ -520,6 +524,8 @@ jobs:
             examples/c/layouts.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
             examples/c/localization.c -Icrates/ruin-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/binding.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
             examples/c/classes.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \

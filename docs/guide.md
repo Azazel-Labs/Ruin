@@ -1668,17 +1668,23 @@ State lives only in memory: Ruin never writes it. A game keeps it across restart
 `scripts.restore_all(&mut doc, saved)`, through its own save system. A block the runtime can't load, or a handler
 that fails, is a problem from `scripts.take_problems()`, with its line; the old code keeps running.
 
+A script's values can be what the page's markup shows, `{{count}}`, its functions what the markup calls, and its handlers
+what a button names: [Values in markup](binding.md#a-script).
+
 `binds.attr` and `binds.value` bind attributes and fields, `binds.input` binds a text field both ways, and
 `binds.effect` runs any code of yours when what it read changes.
 
-Markup can say what it binds itself: a `Model` names values, lists and a translator, and `Model::bind` reads
-`{{expr}}` in text and `data-if`, `data-class-NAME`, `data-attr-NAME`, `data-value`, `data-checked`, `data-t` and
-`data-for` on elements:
+Markup can say what it binds itself: a `Model` names values, lists, functions, handlers and a translator, and
+`Model::bind` reads `{{expr}}` in text and `data-if`, `data-class-NAME`, `data-attr-NAME`, `data-value`,
+`data-checked`, `data-on-EVENT`, `data-t` and `data-for` on elements. [Values in markup](binding.md) has the whole of it,
+with the same page in Rust, C and a script:
 
 ```html
 <p>{{name}}: {{score}} points</p>
 <li data-for="task, i in tasks" data-class-done="task.done">{{i + 1}}. {{task.title}}</li>
 <input data-value=name>                       <!-- both ways -->
+<p>{{money(gold)}}</p>                        <!-- a function of the app's -->
+<button data-on-activated="buy(5)">Buy</button> <!-- a handler of the app's -->
 <h1 data-t=title>Settings</h1>                <!-- translated -->
 <p>{{t('greeting', name: name)}}</p>                <!-- host formats named arguments -->
 ```
@@ -1687,7 +1693,8 @@ Markup can say what it binds itself: a `Model` names values, lists and a transla
 use ruin::bind::{Bindings, Model};
 
 let model = Model::new(&binds);
-model.value("name", &name).value("score", &score).list("tasks", &tasks);
+model.value("name", &name).value("score", &score).value("gold", &gold).list("tasks", &tasks);
+model.function("money", |n: u32| format!("{n} g")).handler("buy", move |n: u32| gold.update(|g| *g -= n));
 model.translate(move |request| format_message(request)); // host returns Some(text), or None for a missing message
 let bound = model.bind(&mut binds, &mut doc, doc.tree().root()); // bound.errors: what didn't parse or isn't named
 model.locale_changed(); // when the language changes: translated text runs again

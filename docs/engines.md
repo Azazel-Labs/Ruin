@@ -155,7 +155,7 @@ viewport.
 |---|---|
 | Markup | HTML/CSS loading, named style sheets, diagnostics, live-reload state transfer, images and fonts |
 | Tree and values | Create, insert, clone, template, move and remove nodes; traverse; read attributes/text; edit live field values |
-| Reactive markup | `RuinModel`: scalar values, text/attribute/class/field bindings, two-way events, typed named translation arguments and locale invalidation |
+| Reactive markup | `RuinModel`: values, records and lists, text/attribute/class/field bindings, two-way events, the host's functions and handlers, typed named translation arguments and locale invalidation ([binding.md](binding.md)) |
 | Interaction | Pointer, wheel, key, gamepad, IME, focus domains, control state, event and animation logs, hit tests and scrolling |
 | Immediate mode | `RuinIm` and scoped `RuinUi` callbacks: text, buttons, checkboxes, radio/toggle, sliders, text/search fields, numeric/vector/color fields, lists, tables, logs, menus, trees, layouts and markup islands |
 | Rendering | Incremental core uploads and passes, CPU images, shaders and host canvases, including rounded-layer compositing |
@@ -163,7 +163,7 @@ viewport.
 
 Both front ends share one document, CSS, input and renderer. No Dear ImGui dependency is needed. Rust's typed
 `Inspect` helpers, declarative widget macros and data-binding closures are not C abstractions; C hosts use
-explicit widgets, scalar markup models, node edits and event handling. Custom effects can be authored in either language.
+explicit widgets, markup models, node edits and event handling. Custom effects can be authored in either language.
 
 ### Immediate mode from C
 
@@ -213,11 +213,11 @@ syntax-checked as C++11. The public header remains usable by all three. The
 `ruin_model_new(doc)` creates a model on the page thread. Register boolean, f64 or UTF-8 values with
 `ruin_model_set`, optionally install `ruin_model_set_translator`, then bind a subtree once using
 `ruin_model_bind`. Set values or call `ruin_model_locale_changed`, flush, then update the document.
-For two-way fields, enable the event log and call `ruin_model_take_events` after input and before flush/update.
+For two-way fields and handlers, call `ruin_model_take_events` after input and before flush/update.
 The callback receives typed named arguments and writes opaque UTF-8 output; missing and empty messages differ.
 See [localization](localization.md) and [the C example](../examples/c/localization.c). Models stay on their owning
 thread and reject a different document. Recreate/rebind for replacement markup or a reloaded document.
-C record/list registration is not exposed. Direct node setters remain available without a model.
+[binding.md](binding.md) has all of it, with lists, functions and handlers. Direct node setters remain available without a model.
 
 ### Retained markup from C
 

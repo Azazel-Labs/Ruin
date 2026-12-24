@@ -31,6 +31,26 @@ The functions of the experimental browser are inside `#if RUIN_FEATURE_BROWSER`,
 every struct is blittable, the declarations work as they are with `DllImport`, and turn into `LibraryImport`
 declarations without changing a type.
 
+## Values in markup
+
+`Model.cs` gives a page's markup what it reads and calls, over `ruin_model_*`:
+
+```csharp
+using var model = new Model(doc);
+model.Set("gold", 25);
+model.SetList("shop", items, ("name", i => i.Name), ("price", i => i.Price));
+model.Function("money", 1, args => $"{args[0]} g");
+model.Handler("buy", 1, args => Buy((int)args[0].Number));
+model.Bind();
+
+// Each frame, after the input and before the update.
+model.TakeEvents(); // what was typed, then the handlers
+model.Set("gold", gold);
+model.Flush();
+```
+
+[binding.md](binding.md) has what markup can say.
+
 ## The library
 
 Build it with `cargo build -p ruin-capi` (`--release` for a game): `target/debug/ruin_capi.dll` on Windows,
