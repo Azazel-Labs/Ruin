@@ -27,7 +27,7 @@ impl Start {
     ) -> Option<Start> {
         let takes = config.usage.contains(wgpu::TextureUsages::COPY_DST) && swaps_red(config.format).is_some();
         takes.then(|| Start {
-            scene: Scene::new(opaque, canvases.clone()),
+            scene: scene(opaque, canvases.clone()),
             opaque,
             canvases,
             pixels: Vec::new(),
@@ -40,7 +40,7 @@ impl Start {
     }
 
     pub(crate) fn forget_glyphs(&mut self) {
-        self.scene = Scene::new(self.opaque, self.canvases.clone());
+        self.scene = scene(self.opaque, self.canvases.clone());
     }
 
     /// Draws `list` at `view` into the surface's `texture`, `scale` device pixels to a CSS pixel.
@@ -70,6 +70,13 @@ impl Start {
             size,
         );
     }
+}
+
+/// What draws the page meanwhile. A canvas no app draws shows what's under it, as on the GPU.
+fn scene(opaque: bool, canvases: Option<crate::window::SharedCanvases>) -> Scene {
+    let mut scene = Scene::new(opaque, canvases);
+    scene.skips_canvases = true;
+    scene
 }
 
 /// Takes a frame's change into `start` while it draws, else into the GPU's `renderer`.
@@ -321,6 +328,29 @@ mod tests {
             alpha_mode: wgpu::CompositeAlphaMode::Auto,
             view_formats: Vec::new(),
             color_space: wgpu::SurfaceColorSpace::Auto,
+        }
+    }
+
+    #[test]
+    fn a_canvas_no_app_draws_does_not_wait_for_the_shaders() {
+        let page = "<style>div { width: 240px; height: 160px; background: #0f0 } canvas { width: 200px; height: 100px }
+            </style><div><canvas></canvas></div>";
+        let mut doc = Document::from_html("canvas.html", page);
+        let damage = doc.update(VIEW);
+        let mut scaled = ScaledList::new();
+        let list = &doc.current().unwrap().display_list;
+        assert!(list.cmds.iter().any(|c| matches!(c, crate::paint::Cmd::Host { .. })));
+        let change = scaled.update(list, &damage, 1.0);
+        let config = config(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::COPY_DST);
+        let mut start = Start::new(&config, true, None).expect("it takes pixels");
+        start.prepare(change).unwrap();
+        let list = scaled.get().unwrap().0;
+        for _ in 0..2 {
+            let image = start.scene.draw(list, doc.engine_mut(), (SIZE, (0.0, 0.0)), 1.0);
+            assert_eq!(image.pixels[..4], [0, 255, 0, 255], "what's under the canvas");
+            // Nor after it starts over.
+            start.forget_glyphs();
+            start.prepare(ListChange::Full(list)).unwrap();
         }
     }
 

@@ -39,6 +39,8 @@ pub(super) struct Scene {
     /// into `hosted`, as the canvases' drawing may change any frame.
     canvases: Option<crate::window::SharedCanvases>,
     hosts: bool,
+    /// Whether a canvas nothing here draws is left out, rather than refused.
+    pub(super) skips_canvases: bool,
     hosted: Image,
 }
 
@@ -55,12 +57,13 @@ impl Scene {
             opaque,
             canvases,
             hosts: false,
+            skips_canvases: false,
             hosted: Image::default(),
         }
     }
 
     pub(super) fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
-        let hosted = self.canvases.is_some();
+        let hosted = self.canvases.is_some() || self.skips_canvases;
         match change {
             ListChange::Time(_) => {}
             ListChange::Full(list) | ListChange::Splice(list, _) => {
