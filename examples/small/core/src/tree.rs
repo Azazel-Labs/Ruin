@@ -255,8 +255,8 @@ pub struct Page<P: Compiled> {
     places: Vec<[f32; 2]>,
     caches: Vec<Cache>,
     spill: CacheSpill,
-    /// The elements whose size nothing in them can change, and what each was last laid out with.
-    walls: Vec<(u8, LayoutInput)>,
+    /// The elements whose size nothing in them can change.
+    walls: Vec<bool>,
     /// The ones to lay out again; all of the page, if the root is one.
     todo: Vec<u8>,
     /// The element each node is in, whose style text takes.
@@ -285,12 +285,8 @@ impl<P: Compiled> Page<P> {
             in_list[i] = owner[i] as usize == P::LIST || in_list[owner[i] as usize];
         }
         let mut fixed = alloc::vec![[true; 2]; P::NODES.len()];
-        let mut walls = Vec::new();
         for i in 1..P::NODES.len() {
             fixed[i] = is_fixed::<P>(&P::NODES[i], &P::NODES[owner[i] as usize], fixed[owner[i] as usize]);
-            if fixed[i] == [true; 2] {
-                walls.push((i as u8, LayoutInput::HIDDEN));
-            }
         }
         Page {
             alt: alloc::vec![false; P::NODES.len()],
@@ -305,7 +301,7 @@ impl<P: Compiled> Page<P> {
             places: alloc::vec![[0.0; 2]; P::NODES.len()],
             caches: P::NODES.iter().map(|_| Cache::new()).collect(),
             spill: CacheSpill::default(),
-            walls,
+            walls: fixed.iter().map(|f| *f == [true; 2]).collect(),
             todo: alloc::vec![0],
             owner,
             compiled: PhantomData,
@@ -313,11 +309,16 @@ impl<P: Compiled> Page<P> {
     }
 
     pub fn style(&self, i: usize) -> Option<&'static St<P::Color>> {
+        self.style_number(i).map(|n| &P::STYLES[n])
+    }
+
+    /// Which of the page's styles an element has now. Text has none.
+    pub fn style_number(&self, i: usize) -> Option<usize> {
         let n = &P::NODES[i];
         let focused = n.row != NONE && n.row as usize == self.focus;
         let alt = n.flag != NONE && self.alt[n.flag as usize];
         let state = usize::from(focused) | usize::from(alt) << 1;
-        (n.text == NONE).then(|| &P::STYLES[n.styles[state] as usize])
+        (n.text == NONE).then(|| n.styles[state] as usize)
     }
 
     pub fn text(&self, i: usize) -> &str {
@@ -338,11 +339,7 @@ impl<P: Compiled> Page<P> {
         while i != 0 {
             i = self.owner[i] as usize;
             self.caches[i].clear(&mut self.spill);
-            if self
-                .walls
-                .iter()
-                .any(|w| w.0 as usize == i && w.1.run_mode == RunMode::PerformLayout)
-            {
+            if self.walls[i] {
                 break;
             }
         }
@@ -360,27 +357,35 @@ impl<P: Compiled> Page<P> {
         self.todo.push(0);
     }
 
+    /// Starts from a layout worked out before, which is what `local` was after it: a computer can do the first one as
+    /// the program is built, which is much of what a small device has to do to start. It has to be of the same page, with
+    /// the same words and second classes.
+    pub fn start_from(&mut self, local: &[[f32; 4]]) {
+        self.local.copy_from_slice(local);
+        self.todo.clear();
+    }
+
     pub fn layout(&mut self) {
-        let todo = core::mem::take(&mut self.todo);
+        let mut todo = core::mem::take(&mut self.todo);
         if todo.contains(&0) {
-            self.layout_all();
-        } else {
-            for i in todo {
-                let wall = self.walls.iter().find(|w| w.0 == i).map(|w| w.1);
-                self.compute_child_layout(NodeId::from(i as usize), wall.unwrap());
-            }
+            self.local[0] = [0.0, 0.0, P::WIDTH as f32, P::HEIGHT as f32];
+            todo = alloc::vec![0];
+        }
+        for i in todo {
+            self.layout_in(i as usize);
         }
         self.place();
     }
 
-    fn layout_all(&mut self) {
-        let (w, h) = (P::WIDTH as f32, P::HEIGHT as f32);
+    /// Lays out what's in an element, which keeps its size.
+    fn layout_in(&mut self, i: usize) {
+        let [_, _, w, h] = self.local[i];
         let known = Size {
             width: Some(w),
             height: Some(h),
         };
         self.compute_child_layout(
-            NodeId::new(0),
+            NodeId::from(i),
             LayoutInput {
                 run_mode: RunMode::PerformLayout,
                 known_dimensions: known,
@@ -392,7 +397,6 @@ impl<P: Compiled> Page<P> {
                 ..LayoutInput::HIDDEN
             },
         );
-        self.local[0] = [0.0, 0.0, w, h];
     }
 
     /// Works out where what moved is on the page.
@@ -532,11 +536,6 @@ impl<P: Compiled> LayoutPartialTree for Page<P> {
         }
     }
     fn compute_child_layout(&mut self, n: NodeId, inputs: LayoutInput) -> LayoutOutput {
-        if inputs.run_mode == RunMode::PerformLayout
-            && let Some(wall) = self.walls.iter_mut().find(|w| w.0 as usize == at(n))
-        {
-            wall.1 = inputs;
-        }
         compute_cached_layout(self, n, inputs, |t, n, inputs| match t.style(at(n)) {
             None => compute_leaf_layout(
                 inputs,
