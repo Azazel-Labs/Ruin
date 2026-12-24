@@ -1,8 +1,12 @@
 // Puts a page on a camera's picture. Ruin draws and blends in sRGB, as CSS says, into a texture of its own; Bevy's
-// picture is linear light, or in the space its cameras composite in. Each pass covers its target with a triangle.
+// picture is linear light, or in the space its cameras composite in. A camera's last page goes straight onto the window
+// with the picture, in linear light, which the window's sRGB format encodes. Each pass covers its target with a triangle.
 
 // The space Bevy's picture is in: 0 linear, 1 sRGB, 2 Oklab.
 override SPACE: u32 = 0u;
+
+// The space `over` and `instead` write in: the picture's own, or 0 for linear.
+override INTO: u32 = 0u;
 
 struct Place {
     // Where the page is in the picture, in pixels, and how big.
@@ -65,13 +69,24 @@ fn to_srgb(c: vec3<f32>) -> vec3<f32> {
 }
 
 fn from_srgb(c: vec3<f32>) -> vec3<f32> {
-    if SPACE == 1u {
+    if INTO == 1u {
         return c;
     }
-    if SPACE == 2u {
+    if INTO == 2u {
         return linear_to_oklab(decode(c));
     }
     return decode(c);
+}
+
+// A color of the picture no page changes, in the space it's written in.
+fn passed(c: vec4<f32>) -> vec4<f32> {
+    if INTO == SPACE {
+        return c;
+    }
+    if SPACE == 1u {
+        return vec4(decode(c.rgb), c.a);
+    }
+    return vec4(oklab_to_linear(c.rgb), c.a);
 }
 
 // Into the page's texture: what's under the page, premultiplied, for the page to be drawn over.
@@ -86,16 +101,16 @@ fn on_page(at: vec4<f32>) -> bool {
     return all(p >= place.origin) && all(p < place.origin + place.size);
 }
 
-// Into the picture's other texture: the picture, and the page over it.
+// Into the picture's other texture, or the window: the picture, and the page over it.
 @fragment
 fn over(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureLoad(picture, vec2<u32>(at.xy), 0);
     if !on_page(at) {
-        return c;
+        return passed(c);
     }
     let p = textureLoad(page, vec2<u32>(at.xy) - place.origin, 0);
     if p.a == 0.0 {
-        return c;
+        return passed(c);
     }
     let sum = vec4(to_srgb(c.rgb) * c.a, c.a) * (1.0 - p.a) + p;
     return vec4(from_srgb(sum.rgb / max(sum.a, 1.0e-5)), sum.a);
@@ -106,7 +121,7 @@ fn over(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
 fn instead(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureLoad(picture, vec2<u32>(at.xy), 0);
     if !on_page(at) {
-        return c;
+        return passed(c);
     }
     let p = textureLoad(page, vec2<u32>(at.xy) - place.origin, 0);
     return vec4(from_srgb(p.rgb / max(p.a, 1.0e-5)), p.a);

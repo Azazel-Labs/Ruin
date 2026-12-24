@@ -129,6 +129,15 @@ over Bevy's own UI. Each page has a texture and is drawn into it again only when
 `backdrop-filter` or blend mode reads the scene is drawn every frame. Colors blend in sRGB, as in a browser,
 whichever space the camera composites in.
 
+A camera's last page goes onto the window in the same pass as the camera's picture, in place of Bevy's own last pass, so
+one page adds no full-screen pass. Each page under it adds one, and so does the last page of a camera that another
+draws over. A render pass of your own that draws into the camera's picture has to run before `DrawPages`: what it draws
+after that may not be seen.
+
+On an HDR camera, a page with glass is drawn in 16-bit color, so the scene behind it stays as bright as it was. Blurs keep
+that brightness; filters that change colors, such as `brightness()`, and blend modes stop at white, as they do in CSS. The
+first such page compiles Ruin's shaders once more, for that format, and shows in 8-bit color until that's done.
+
 The first page appears once Ruin's shaders have compiled, on another thread, and the log says how long that took. It can
 take tens of seconds the first time a graphics driver sees them, and next to nothing after that where the driver keeps them,
 as with Vulkan. On Direct3D 12, use DXC (Bevy's `statically-linked-dxc` feature, or `WGPU_DX12_COMPILER=dxc` with

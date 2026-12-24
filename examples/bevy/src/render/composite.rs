@@ -5,8 +5,6 @@ use std::collections::HashMap;
 use bevy::camera::CompositingSpace;
 use wgpu::util::DeviceExt;
 
-use super::FORMAT;
-
 /// Which of the shader's fragments a pipeline runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Step {
@@ -25,13 +23,24 @@ pub(super) struct Composite {
     page: wgpu::BindGroupLayout,
     under: wgpu::PipelineLayout,
     over: wgpu::PipelineLayout,
-    pipelines: HashMap<(Step, u32, wgpu::TextureFormat), wgpu::RenderPipeline>,
+    pipelines: HashMap<Key, wgpu::RenderPipeline>,
+}
+
+/// What a pipeline is made for: the spaces are the shader's `SPACE` and `INTO`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Key {
+    step: Step,
+    space: u32,
+    into: u32,
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
 }
 
 /// A page's own texture, and where it goes.
 pub(super) struct Target {
     pub size: (u32, u32),
     pub origin: (u32, u32),
+    pub format: wgpu::TextureFormat,
     pub view: wgpu::TextureView,
     page: wgpu::BindGroup,
     place: wgpu::Buffer,
@@ -43,8 +52,40 @@ pub(super) struct Pass<'a> {
     pub picture: &'a wgpu::TextureView,
     /// The space the picture's colors are in.
     pub space: Option<CompositingSpace>,
-    pub into: &'a wgpu::TextureView,
+    pub into: Dest<'a>,
+}
+
+/// What a pass draws into.
+pub(super) struct Dest<'a> {
+    pub attachment: wgpu::RenderPassColorAttachment<'a>,
     pub format: wgpu::TextureFormat,
+    /// The space colors are written in: the picture's own, or linear.
+    pub space: Option<CompositingSpace>,
+    pub blend: Option<wgpu::BlendState>,
+    /// The only part drawn: x, y, width and height.
+    pub scissor: Option<[u32; 4]>,
+}
+
+impl Dest<'_> {
+    /// All of `view`, whatever it holds.
+    pub fn whole(view: &wgpu::TextureView, format: wgpu::TextureFormat, space: Option<CompositingSpace>) -> Dest<'_> {
+        Dest {
+            attachment: wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    // Every pixel is written.
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            },
+            format,
+            space,
+            blend: None,
+            scissor: None,
+        }
+    }
 }
 
 /// The shader's `SPACE`.
@@ -109,7 +150,13 @@ impl Composite {
     }
 
     /// A texture for a page `size` big that goes at `origin` of its camera's picture.
-    pub fn target(&self, device: &wgpu::Device, size: (u32, u32), origin: (u32, u32)) -> Target {
+    pub fn target(
+        &self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        size: (u32, u32),
+        origin: (u32, u32),
+    ) -> Target {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ruin page"),
             size: wgpu::Extent3d {
@@ -120,7 +167,7 @@ impl Composite {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
+            format,
             // Copied from by `backdrop-filter`.
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
@@ -148,6 +195,7 @@ impl Composite {
         Target {
             size,
             origin,
+            format,
             view,
             page,
             place,
@@ -170,27 +218,31 @@ impl Composite {
                 },
             ],
         });
-        let pipeline = self.pipeline(device, pass.step, space_number(pass.space), pass.format);
+        let into = pass.into;
+        let pipeline = self.pipeline(
+            device,
+            Key {
+                step: pass.step,
+                space: space_number(pass.space),
+                into: space_number(into.space),
+                format: into.format,
+                blend: into.blend,
+            },
+        );
         let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(match pass.step {
                 Step::Under => "ruin composite: under the page",
                 Step::Over | Step::Instead => "ruin composite: page",
             }),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: pass.into,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    // Every pixel is written.
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
+            color_attachments: &[Some(into.attachment)],
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        if let Some([x, y, w, h]) = into.scissor {
+            rp.set_scissor_rect(x, y, w, h);
+        }
         rp.set_pipeline(pipeline);
         rp.set_bind_group(0, &group, &[]);
         if pass.step != Step::Under {
@@ -199,15 +251,9 @@ impl Composite {
         rp.draw(0..3, 0..1);
     }
 
-    fn pipeline(
-        &mut self,
-        device: &wgpu::Device,
-        step: Step,
-        space: u32,
-        format: wgpu::TextureFormat,
-    ) -> &wgpu::RenderPipeline {
-        self.pipelines.entry((step, space, format)).or_insert_with(|| {
-            let (entry, layout) = match step {
+    fn pipeline(&mut self, device: &wgpu::Device, key: Key) -> &wgpu::RenderPipeline {
+        self.pipelines.entry(key).or_insert_with(|| {
+            let (entry, layout) = match key.step {
                 Step::Under => ("under", &self.under),
                 Step::Over => ("over", &self.over),
                 Step::Instead => ("instead", &self.over),
@@ -228,12 +274,12 @@ impl Composite {
                     module: &self.shader,
                     entry_point: Some(entry),
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &[("SPACE", f64::from(space))],
+                        constants: &[("SPACE", f64::from(key.space)), ("INTO", f64::from(key.into))],
                         ..Default::default()
                     },
                     targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: None,
+                        format: key.format,
+                        blend: key.blend,
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),

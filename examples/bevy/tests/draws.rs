@@ -5,11 +5,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bevy::app::PluginsState;
-use bevy::camera::RenderTarget;
+use bevy::camera::{CameraOutputMode, CompositingSpace, Hdr, RenderTarget, Viewport};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::prelude::*;
+use bevy::render::RenderApp;
+use bevy::render::camera::ExtractedCamera;
 use bevy::render::gpu_readback::{Readback, ReadbackComplete};
+use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
+use bevy::render::sync_world::RenderEntity;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use bevy_ruin::{RuinPage, RuinPlugin};
@@ -32,11 +36,22 @@ type Picture = Arc<Mutex<Vec<u8>>>;
 
 struct Scene {
     app: App,
+    camera: Entity,
     page: Entity,
+    target: RenderTarget,
     picture: Picture,
 }
 
+fn html(body: &str) -> String {
+    format!("{STYLE}{body}")
+}
+
 fn scene(body: &str) -> Scene {
+    scene_in(TextureFormat::Rgba8UnormSrgb, body)
+}
+
+/// A page over a camera that draws into a texture of `format`.
+fn scene_in(format: TextureFormat, body: &str) -> Scene {
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins
@@ -45,7 +60,9 @@ fn scene(body: &str) -> Scene {
                 exit_condition: ExitCondition::DontExit,
                 ..default()
             })
-            .disable::<WinitPlugin>(),
+            .disable::<WinitPlugin>()
+            // The render world stays in the app, for a test to look into.
+            .disable::<PipelinedRenderingPlugin>(),
         RuinPlugin::default(),
     ));
     while app.plugins_state() == PluginsState::Adding {
@@ -54,9 +71,10 @@ fn scene(body: &str) -> Scene {
     app.finish();
     app.cleanup();
 
-    let mut image = Image::new_target_texture(SIZE, SIZE, TextureFormat::Rgba8UnormSrgb, None);
+    let mut image = Image::new_target_texture(SIZE, SIZE, format, None);
     image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
     let image = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    let target = RenderTarget::Image(image.clone().into());
     let world = app.world_mut();
     let camera = world.spawn((
         Camera2d,
@@ -65,20 +83,59 @@ fn scene(body: &str) -> Scene {
             ..default()
         },
         Tonemapping::None,
-        RenderTarget::Image(image.clone().into()),
+        target.clone(),
     ));
     let camera = camera.id();
-    let page = RuinPage::from_html("page", &format!("{STYLE}{body}")).on_camera(camera);
+    let page = RuinPage::from_html("page", &html(body)).on_camera(camera);
     let page = world.spawn(page).id();
     let picture = Picture::default();
     let out = picture.clone();
     world
         .spawn(Readback::texture(image))
         .observe(move |e: On<ReadbackComplete>| *out.lock().expect("the picture") = e.data.clone());
-    Scene { app, page, picture }
+    Scene {
+        app,
+        camera,
+        page,
+        target,
+        picture,
+    }
+}
+
+/// The half float in `bytes`, for the numbers here: none are tiny, infinite or below zero.
+fn half(bytes: [u8; 2]) -> f32 {
+    let bits = u32::from(u16::from_le_bytes(bytes));
+    match bits {
+        0 => 0.0,
+        _ => f32::from_bits((bits << 13) + (112 << 23)),
+    }
 }
 
 impl Scene {
+    /// Whether `camera`'s last frame went to its target with a page, and not in Bevy's own pass.
+    fn wrote_with_a_page(&mut self, camera: Entity) -> bool {
+        let id = self.app.world().get::<RenderEntity>(camera).expect("the camera").id();
+        let camera = self.app.sub_app(RenderApp).world().get::<ExtractedCamera>(id);
+        matches!(camera.expect("its render camera").output_mode, CameraOutputMode::Skip)
+    }
+
+    /// Red at a pixel of an `Rgba16Float` picture.
+    fn red(&self, x: u32, y: u32) -> f32 {
+        let picture = self.picture.lock().expect("the picture");
+        let i = ((y * SIZE + x) * 8) as usize;
+        picture.get(i..i + 2).map_or(0.0, |c| half([c[0], c[1]]))
+    }
+
+    /// Spawns a camera drawn after the first, on its target, and a page on it.
+    fn another(&mut self, camera: Camera, body: &str) -> Entity {
+        let world = self.app.world_mut();
+        let camera = world
+            .spawn((Camera2d, camera, Tonemapping::None, self.target.clone()))
+            .id();
+        world.spawn(RuinPage::from_html("another", &html(body)).on_camera(camera));
+        camera
+    }
+
     fn at(&self, x: u32, y: u32) -> [u8; 3] {
         let picture = self.picture.lock().expect("the picture");
         let i = ((y * SIZE + x) * 4) as usize;
@@ -110,6 +167,8 @@ fn a_page_is_over_the_scene_and_blends_as_css_does() {
     // Half white over the scene, mixed in sRGB: in linear light it would be brighter.
     let half = [153, 179, 230];
     scene.expect(&[((14, 14), [255, 128, 0]), ((46, 14), half), ((46, 46), SCENE)]);
+    let camera = scene.camera;
+    assert!(scene.wrote_with_a_page(camera), "the page takes a pass of its own");
 
     let mut page = scene.app.world_mut().get_mut::<RuinPage>(scene.page).expect("the page");
     page.set_class("solid", "other", true);
@@ -117,6 +176,115 @@ fn a_page_is_over_the_scene_and_blends_as_css_does() {
 
     scene.app.world_mut().despawn(scene.page);
     scene.expect(&[((14, 14), SCENE), ((46, 14), SCENE)]);
+    assert!(!scene.wrote_with_a_page(camera));
+}
+
+#[test]
+fn a_camera_that_composites_in_srgb_shows_the_same() {
+    let mut scene = scene("<div id=\"solid\"></div><div id=\"half\"></div><div id=\"glass\"></div>");
+    let camera = scene.camera;
+    scene.app.world_mut().entity_mut(camera).insert(CompositingSpace::Srgb);
+    scene.expect(&[
+        ((14, 46), [204, 153, 51]),
+        ((14, 14), [255, 128, 0]),
+        ((46, 14), [153, 179, 230]),
+        ((46, 46), SCENE),
+    ]);
+    assert!(scene.wrote_with_a_page(camera));
+}
+
+#[test]
+fn pages_of_one_camera_stack() {
+    let mut scene = scene("<div id=\"solid\"></div><div id=\"half\"></div>");
+    let camera = scene.camera;
+    let mut top = RuinPage::from_html(
+        "top",
+        &html("<div style=\"left: 4px; top: 4px; background: rgba(0, 0, 0, 0.5)\"></div>"),
+    )
+    .on_camera(camera);
+    top.order = 1;
+    scene.app.world_mut().spawn(top);
+    scene.expect(&[((14, 14), [128, 64, 0]), ((46, 14), [153, 179, 230]), ((46, 46), SCENE)]);
+    assert!(scene.wrote_with_a_page(camera));
+}
+
+#[test]
+fn a_camera_over_another_keeps_its_pages() {
+    let mut scene = scene("<div id=\"solid\"></div>");
+    let over = Camera {
+        order: 1,
+        clear_color: ClearColorConfig::None,
+        ..default()
+    };
+    let over = scene.another(over, "<div id=\"half\"></div>");
+    scene.expect(&[
+        ((14, 14), [255, 128, 0]),
+        ((46, 14), [153, 179, 230]),
+        ((46, 46), SCENE),
+    ]);
+    // The second camera draws over the first one's picture, so its page has to be in there.
+    let first = scene.camera;
+    assert!(!scene.wrote_with_a_page(first));
+    assert!(scene.wrote_with_a_page(over));
+}
+
+#[test]
+fn split_screen_shows_each_half_with_its_page() {
+    let side = |x: u32| {
+        Some(Viewport {
+            physical_position: UVec2::new(x, 0),
+            physical_size: UVec2::new(SIZE / 2, SIZE),
+            ..default()
+        })
+    };
+    let mut scene = scene("<div id=\"solid\"></div>");
+    let first = scene.camera;
+    let mut camera = scene.app.world_mut().get_mut::<Camera>(first).expect("the camera");
+    camera.viewport = side(0);
+    let right = Camera {
+        order: 1,
+        viewport: side(SIZE / 2),
+        clear_color: Color::srgb_u8(0, 0, 0).into(),
+        ..default()
+    };
+    let right = scene.another(right, "<div id=\"solid\" class=\"other\"></div>");
+    scene.expect(&[
+        ((14, 14), [255, 128, 0]),
+        ((14, 46), SCENE),
+        ((46, 14), [0, 200, 100]),
+        ((46, 46), [0, 0, 0]),
+    ]);
+    assert!(scene.wrote_with_a_page(first));
+    assert!(scene.wrote_with_a_page(right));
+}
+
+/// A page's glass on an HDR camera leaves what's brighter than white as bright, under it and beside it.
+#[test]
+fn glass_keeps_an_hdr_scene_bright() {
+    let glass = "<div style=\"left: 4px; top: 4px; backdrop-filter: blur(2px)\"></div>";
+    let mut scene = scene_in(TextureFormat::Rgba16Float, &format!("{glass}<div id=\"half\"></div>"));
+    let camera = scene.camera;
+    let mut entity = scene.app.world_mut().entity_mut(camera);
+    entity.insert(Hdr);
+    entity.get_mut::<Camera>().expect("the camera").clear_color = Color::linear_rgb(4.0, 1.0, 0.25).into();
+    // Half white over it, mixed in sRGB: 4 is 1.825 there.
+    let half = ((1.8248_f32 + 1.0) / 2.0 + 0.055) / 1.055;
+    let expected = [((14, 14), 4.0), ((46, 46), 4.0), ((46, 14), half.powf(2.4))];
+    let start = Instant::now();
+    loop {
+        scene.app.update();
+        let seen = expected.map(|((x, y), _)| scene.red(x, y));
+        // Drawn in 8 bits first, while the shaders compile for 16.
+        if seen.iter().zip(expected).all(|(s, (_, e))| (s - e).abs() < 0.05) {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(180),
+            "expected {expected:?}, and the picture has {seen:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(scene.wrote_with_a_page(camera));
 }
 
 #[test]

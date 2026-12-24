@@ -4,7 +4,7 @@
 //! `assets/hud.html` or `assets/hud.css` while it runs, and the page changes.
 //!
 //! `RUIN_SCREENSHOT=picture.png` saves the window after `RUIN_SCREENSHOT_AFTER` seconds (30 unless said, as the shaders
-//! have to compile first) and quits.
+//! have to compile first) and quits, without showing the window or taking the focus.
 
 use std::f32::consts::PI;
 
@@ -20,8 +20,20 @@ struct Cube {
 }
 
 fn main() {
+    let shown = std::env::var_os("RUIN_SCREENSHOT").is_none();
+    let window = Window {
+        title: "Ruin in Bevy".into(),
+        visible: shown,
+        focused: shown,
+        skip_taskbar: !shown,
+        ..default()
+    };
+    let windows = WindowPlugin {
+        primary_window: Some(window),
+        ..default()
+    };
     App::new()
-        .add_plugins((DefaultPlugins, RuinPlugin::default()))
+        .add_plugins((DefaultPlugins.set(windows), RuinPlugin::default()))
         .add_systems(Startup, setup)
         .add_systems(
             Update,
