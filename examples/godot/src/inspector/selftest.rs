@@ -1,5 +1,5 @@
 //! Run inside Godot so input conversion, real textures and RenderingDevice are exercised.
-use crate::{input, page::Page};
+use crate::{gpu::Gpu, input, page::Page};
 use godot::classes::{Control, IControl, InputEventKey, InputEventMouseButton};
 use godot::global::{Key, MouseButton};
 use godot::prelude::*;
@@ -111,6 +111,7 @@ fn check(gpu: bool) {
     );
     let mut page = Page::from_document(doc, gpu);
     assert_eq!(page.on_gpu(), gpu);
+    page.gpu().map_or(Ok(()), Gpu::wait).expect("the programs");
     let size = (1200, 900);
     let scale = 1.5;
     page.frame(size, scale, 0.0);

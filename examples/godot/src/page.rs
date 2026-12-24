@@ -16,11 +16,28 @@ enum Renderer {
         // Boxed: both are much bigger than the CPU variant.
         synced: Box<Synced>,
         gpu: Box<Gpu>,
+        /// What the CPU draws while the graphics driver compiles what the page needs, seconds the first time a
+        /// computer runs the game: the GPU takes over after.
+        meanwhile: Option<Picture>,
     },
-    Cpu {
-        texture: Option<Gd<ImageTexture>>,
-        stale: bool,
-    },
+    Cpu(Picture),
+}
+
+/// The page as Ruin's CPU renderer draws it.
+#[derive(Default)]
+struct Picture {
+    texture: Option<Gd<ImageTexture>>,
+}
+
+impl Picture {
+    /// Draws `doc`'s frame at `scale`, unless it's there and nothing `changed`.
+    fn draw(&mut self, doc: &mut Document, scale: f32, changed: bool) {
+        if (changed || self.texture.is_none())
+            && let Some(image) = cpu_image(doc, scale)
+        {
+            draw_image(&mut self.texture, image);
+        }
+    }
 }
 
 /// What a user did to an element that the game may act on: [`crate::view::RuinView`]'s signals.
@@ -72,18 +89,13 @@ impl Page {
             Some(Ok(gpu)) => Renderer::Gpu {
                 synced: Box::new(Synced::new(gpu.max_texture())),
                 gpu: Box::new(gpu),
+                meanwhile: None,
             },
             Some(Err(e)) => {
                 godot_warn!("Ruin draws on the CPU instead: {e}");
-                Renderer::Cpu {
-                    texture: None,
-                    stale: true,
-                }
+                Renderer::Cpu(Picture::default())
             }
-            None => Renderer::Cpu {
-                texture: None,
-                stale: true,
-            },
+            None => Renderer::Cpu(Picture::default()),
         };
         Page {
             #[cfg(feature = "inspector")]
@@ -139,16 +151,35 @@ impl Page {
         self.doc.cursor(ruin::User::FIRST)
     }
 
-    /// Whether it draws on the GPU rather than the CPU. Both uploaded textures are premultiplied.
+    /// Whether it draws on the GPU rather than the CPU, now or as soon as it can. Both uploaded textures are
+    /// premultiplied.
+    #[cfg(any(feature = "inspector", feature = "selftest"))]
     pub fn on_gpu(&self) -> bool {
         matches!(self.renderer, Renderer::Gpu { .. })
+    }
+
+    /// Whether the GPU drew [`Page::texture`], so [`Gpu::scene`] is in it.
+    pub fn drawn_by_gpu(&self) -> bool {
+        matches!(self.renderer, Renderer::Gpu { meanwhile: None, .. })
     }
 
     /// The GPU backend, when it draws on the GPU.
     pub fn gpu(&mut self) -> Option<&mut Gpu> {
         match &mut self.renderer {
             Renderer::Gpu { gpu, .. } => Some(gpu),
-            Renderer::Cpu { .. } => None,
+            Renderer::Cpu(_) => None,
+        }
+    }
+
+    /// Draws the last frame again, with the three shaders that stand in for the page's while it's compiled: for tests.
+    #[cfg(feature = "selftest")]
+    pub fn draw_in_parts(&mut self) {
+        if let Renderer::Gpu { synced, gpu, .. } = &mut self.renderer {
+            gpu.in_parts = true;
+            if gpu.ready(&mut synced.core) == Ok(true) {
+                gpu.draw(&synced.core);
+            }
+            gpu.in_parts = false;
         }
     }
 
@@ -163,20 +194,27 @@ impl Page {
             height: size.1 as f32 / scale,
             auto_height: false,
         });
+        let changed = self.size != size || self.scale != scale || damage != Damage::None || animation_tick;
+        let mut failed = None;
         match &mut self.renderer {
-            Renderer::Gpu { synced, gpu } => {
+            Renderer::Gpu { synced, gpu, meanwhile } => {
                 synced.sync(&mut self.doc, &damage, scale, size);
-                gpu.render(&mut synced.core, size);
-            }
-            Renderer::Cpu { texture, stale } => {
-                let resized = self.size != size || self.scale != scale;
-                if *stale || resized || damage != Damage::None || animation_tick {
-                    *stale = false;
-                    if let Some(image) = cpu_image(&mut self.doc, scale) {
-                        draw_image(texture, image);
+                gpu.upload(&mut synced.core, size);
+                match gpu.ready(&mut synced.core) {
+                    Ok(true) => {
+                        gpu.draw(&synced.core);
+                        *meanwhile = None;
                     }
+                    Ok(false) => meanwhile.get_or_insert_default().draw(&mut self.doc, scale, changed),
+                    Err(e) => failed = Some((e, meanwhile.take().unwrap_or_default())),
                 }
             }
+            Renderer::Cpu(picture) => picture.draw(&mut self.doc, scale, changed),
+        }
+        if let Some((e, mut picture)) = failed {
+            godot_warn!("Ruin draws on the CPU instead: {e}");
+            picture.draw(&mut self.doc, scale, changed);
+            self.renderer = Renderer::Cpu(picture);
         }
         self.damage = match damage {
             Damage::None => "none",
@@ -201,8 +239,14 @@ impl Page {
     /// The texture that shows the page.
     pub fn texture(&self) -> Option<Gd<Texture2D>> {
         match &self.renderer {
-            Renderer::Gpu { gpu, .. } => Some(gpu.texture.clone().upcast()),
-            Renderer::Cpu { texture, .. } => texture.clone().map(Gd::upcast),
+            Renderer::Gpu {
+                gpu, meanwhile: None, ..
+            } => Some(gpu.texture.clone().upcast()),
+            Renderer::Gpu {
+                meanwhile: Some(picture),
+                ..
+            }
+            | Renderer::Cpu(picture) => picture.texture.clone().map(Gd::upcast),
         }
     }
 }

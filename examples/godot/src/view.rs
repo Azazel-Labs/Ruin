@@ -336,7 +336,7 @@ impl RuinView {
         let scene = self
             .scene
             .as_ref()
-            .filter(|_| !page.on_gpu())
+            .filter(|_| !page.drawn_by_gpu())
             .and_then(|s| s.get_texture())
             .map(Gd::upcast);
         #[cfg(feature = "inspector")]

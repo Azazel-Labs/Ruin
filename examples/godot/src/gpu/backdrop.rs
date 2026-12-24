@@ -4,21 +4,13 @@
 use godot::prelude::*;
 use ruin::render::{GLOBALS_STRIDE, PassItem, RenderCore};
 
-use super::{Gpu, pipeline, rect};
+use super::{Gpu, rect};
 
 impl Gpu {
     /// Does [`PassItem::Backdrop`] `backdrop` of pass `pass`, whose target is `t` (no draw list open on it):
     /// copies what it holds under the box into the copy pass's texture, then draws the filter passes after it,
     /// each into its own texture, for the pass to composite the last one when it goes on.
-    pub(super) fn draw_backdrop(
-        &mut self,
-        core: &RenderCore,
-        t: usize,
-        pass: usize,
-        backdrop: usize,
-        set0: Rid,
-        no_layer: Rid,
-    ) {
+    pub(super) fn draw_backdrop(&mut self, core: &RenderCore, t: usize, pass: usize, backdrop: usize) {
         let passes = core.backdrop_passes(backdrop);
         let Some(copy_pass) = passes.start.checked_sub(1) else {
             return;
@@ -63,27 +55,21 @@ impl Gpu {
             };
             let framebuffer = target.framebuffer;
             let p = &core.passes()[i];
-            let paint = pipeline(&mut self.rd, &mut self.paint, framebuffer);
-            let list = self.begin(framebuffer, true);
+            let mut pen = self.begin(framebuffer, true);
+            pen.globals = i as u64 * GLOBALS_STRIDE;
             let (w, h) = p.size();
-            self.rd.draw_list_bind_render_pipeline(list, paint);
-            self.rd.draw_list_bind_uniform_set(list, set0, 0);
             self.rd
-                .draw_list_enable_scissor_ex(list)
+                .draw_list_enable_scissor_ex(pen.list)
                 .rect(rect(p.offset[0], p.offset[1], w, h))
                 .done();
-            let globals = i as u64 * GLOBALS_STRIDE;
             for item in &p.items {
                 match item {
-                    PassItem::Instances(range) => {
-                        self.draw_paint(list, no_layer, range.start, range.len() as u32, globals);
-                    }
+                    PassItem::Instances(range) => self.draw_instances(&mut pen, core, range.clone()),
                     PassItem::Layer(child, instance) => {
                         let Some(layer) = self.pass_texture(core, *child) else {
                             continue;
                         };
-                        let set = self.layer_set(layer, self.empty);
-                        self.draw_paint(list, set, *instance, 1, globals);
+                        self.draw_layer(&mut pen, core, *instance, (layer, self.empty));
                     }
                     // A filter's passes composite the passes before them, and nothing else.
                     _ => {}

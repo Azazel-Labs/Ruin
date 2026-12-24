@@ -5,6 +5,7 @@
 use godot::init::InitStage;
 use godot::prelude::*;
 
+mod background;
 mod baked;
 mod elements;
 mod gpu;
@@ -30,6 +31,7 @@ unsafe impl ExtensionLibrary for RuinExtension {
     fn on_stage_deinit(stage: InitStage) {
         // The nodes are gone by now, and with them the pages.
         if stage == InitStage::Scene {
+            gpu::programs::stop();
             jobs::stop();
         }
     }

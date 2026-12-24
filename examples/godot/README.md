@@ -49,7 +49,9 @@ Export as you do any Godot game. Two things to know:
   in `.godot/ruin`, which a `--headless` export takes them from.
 
 The rest of the work, compiling them for the player's own graphics card, only the player's driver can do. It does it the
-first time the game shows a page, and keeps the result.
+first time the game shows a page, which can take it many seconds, and keeps the result. The game doesn't wait: Ruin's CPU
+renderer draws the page meanwhile, and the GPU takes over when it can. Until then, `backdrop-filter` doesn't blur a
+`scene`. A game that's quit in that time waits for the driver to finish what it's compiling.
 
 ## Using the node
 
@@ -205,7 +207,8 @@ godot --path project res://selftest.tscn [--rendering-driver d3d12] [-- --ruin-s
 ```
 
 It opens a window, draws 14 pages (the pages in `project/pages` and several of `examples/`) on the GPU, reads
-each frame back and compares it with Ruin's CPU renderer. Then it changes each page and compares again: a
+each frame back and compares it with Ruin's CPU renderer, once drawn with the shader for whole pages and once with the
+three that stand in for it while it compiles. Then it changes each page and compares again: a
 class change, a text change, a hover, and a wheel scroll where the page scrolls. These cover the full,
 paint-only and nothing-changed paths. It prints one line a check and exits by itself with
 `RUIN SELFTEST PASSED` (exit code 0) or `FAILED` (exit code 1). A check fails if the frames differ by more
@@ -225,9 +228,11 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [elements.rs](src/elements.rs) | `RuinView`'s methods on the page's elements |
 | [surface.rs](src/surface.rs) | The canvas item the page is drawn in, under the control's own drawing |
 | [jobs.rs](src/jobs.rs) | The threads big batches of work are split across, which end before Godot unloads the library |
-| [page.rs](src/page.rs) | Opens a document from Godot's file system, runs a frame, the CPU fallback |
+| [page.rs](src/page.rs) | Opens a document from Godot's file system, runs a frame, the CPU's drawing: the fallback, and while the shaders compile |
 | [sync.rs](src/sync.rs) | Keeps a `RenderCore` in step with the document through `ruin::ScaledList`: a time step, a patch, a splice or a full build |
-| [gpu.rs](src/gpu.rs) | The `RenderingDevice` backend: buffers, atlases, layer targets, pipelines and passes |
+| [gpu.rs](src/gpu.rs) | The `RenderingDevice` backend: buffers, atlases, layer targets and passes |
+| [gpu/programs.rs](src/gpu/programs.rs) | The shaders and their pipelines, made once for every page, in the background |
+| [background.rs](src/background.rs) | Slow calls to Godot, on Godot's own threads |
 | [gpu/backdrop.rs](src/gpu/backdrop.rs) | `backdrop-filter`: the copy of what's under the box, and the filter passes after it |
 | [build.rs](build.rs), [shader.rs](src/shader.rs) | The shaders, translated to SPIR-V with naga as the extension builds, one module a stage |
 | [baked.rs](src/baked.rs) | The shaders compiled for Godot's driver: read from the game, or compiled once and kept |
@@ -240,8 +245,8 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [addons/ruin](project/addons/ruin) | The C# node, and [csharp.py](csharp.py), which generates its API |
 
 `RenderingDevice` has no dynamic uniform offsets and no base instance, so the bindings read every record from
-storage buffers, and each draw gets a 16-byte push constant with its first instance and its pass's globals
-slot. The shader math is Ruin's own (`ruin::render::SHADER_CORE` and `ruin::fx::SHADER_CORE`). Only the
+storage buffers, and each draw gets a 16-byte push constant with its first instance, its pass's globals
+slot and its first vertex. The shader math is Ruin's own (`ruin::render::SHADER_CORE` and `ruin::fx::SHADER_CORE`). Only the
 bindings are written here, so the two can't drift. Each frame copies only what Ruin lists as written:
 contiguous buffer writes go in one `buffer_update`, and atlas writes are packed into one staging texture and
 copied into place. A backdrop closes the target's draw list, copies the region under the box with

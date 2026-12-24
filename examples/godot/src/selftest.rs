@@ -10,6 +10,7 @@ use godot::prelude::*;
 
 use ruin::{Input, Pointer, User, WHEEL_LINE};
 
+use crate::gpu::Gpu;
 use crate::page::Page;
 
 /// The phases of a page's check: its first frame, then the changes, in order (see [`RuinSelftest::change`]).
@@ -80,7 +81,12 @@ impl IControl for RuinSelftest {
         let path = self.path(self.page);
         if self.open.is_none() {
             match Page::open(&path, true) {
-                Ok(page) if page.on_gpu() => self.open = Some(page),
+                Ok(mut page) if page.on_gpu() => {
+                    if let Err(e) = page.gpu().map_or(Ok(()), Gpu::wait) {
+                        return self.fail(&path, &e);
+                    }
+                    self.open = Some(page);
+                }
                 Ok(_) => return self.fail(&path, "no RenderingDevice: the selftest needs Forward+ or Mobile"),
                 Err(e) => return self.fail(&path, &e),
             }
@@ -95,6 +101,9 @@ impl IControl for RuinSelftest {
             return;
         }
         self.check(&path, PHASES[self.phase]);
+        // Again as it's drawn while the biggest shader is compiled.
+        self.open.as_mut().expect("opened").draw_in_parts();
+        self.check(&path, &format!("{}, in parts", PHASES[self.phase]));
         // The next change the page has something for; one frame later, its check.
         self.phase += 1;
         while self.phase < PHASES.len() {
@@ -216,7 +225,11 @@ impl RuinSelftest {
         }
         godot_print!("{line}");
         if !same || self.save_all {
-            let stem = format!("{}-{}", name.trim_end_matches(".html"), phase.replace(' ', "-"));
+            let stem = format!(
+                "{}-{}",
+                name.trim_end_matches(".html"),
+                phase.replace(", ", "-").replace(' ', "-")
+            );
             save(&format!("user://ruin-selftest/{stem}-gpu.png"), w, h, &ours);
             save(&format!("user://ruin-selftest/{stem}-cpu.png"), w, h, &want);
         }

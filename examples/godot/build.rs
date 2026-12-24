@@ -13,26 +13,47 @@ const PAINT: [&str; 2] = [
 /// Its effects': `ruin::fx::SHADER_CORE`.
 const EFFECTS: [&str; 1] = ["../../crates/ruin-layout/src/fx/fx.wgsl"];
 
+/// Each shader: its name, its math, its bindings, and the fragment entry points a shader is made of each. A name is
+/// `<shader>` or `<shader>_<entry point>`.
+const SHADERS: [(&str, &[&str], &str, &[&str]); 3] = [
+    (
+        "paint",
+        &PAINT,
+        "src/paint_godot.wgsl",
+        &[
+            "fs_plain",
+            "fs_path",
+            "fs_filter",
+            "fs_boxes",
+            "fs_gradients",
+            "fs_pictures",
+            "fs_page",
+            "fs_clipped",
+            "fs_clipped_filter",
+        ],
+    ),
+    ("effects", &EFFECTS, "src/fx_godot.wgsl", &["fs"]),
+    ("scene", &[], "src/scene_godot.wgsl", &["fs"]),
+];
+
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     let mut hash = FNV;
-    for (name, math, bindings) in [
-        ("paint", &PAINT[..], "src/paint_godot.wgsl"),
-        ("effects", &EFFECTS[..], "src/fx_godot.wgsl"),
-        ("scene", &[], "src/scene_godot.wgsl"),
-    ] {
+    for (name, math, bindings, fragments) in SHADERS {
         let math: String = math.iter().map(|path| read(path)).collect();
         // src/shader.rs's tests compare it with the math of the `ruin` this is built with.
         write(&format!("{name}.math.wgsl"), math.as_bytes());
         let source = format!("{math}\n{}", read(bindings));
         let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
-        for (stage, entry, extension) in [
-            (naga::ShaderStage::Vertex, "vs", "vert"),
-            (naga::ShaderStage::Fragment, "fs", "frag"),
-        ] {
+        let vertex = ("vs", naga::ShaderStage::Vertex, format!("{name}.vert.spv"));
+        let fragments = fragments.iter().map(|&entry| {
+            let file = format!("{name}{}.frag.spv", entry.trim_start_matches("fs"));
+            (entry, naga::ShaderStage::Fragment, file)
+        });
+        for (entry, stage, file) in std::iter::once(vertex).chain(fragments) {
             let spirv = translate(&module, entry, stage);
             hash = fnv(hash, &spirv);
-            write(&format!("{name}.{extension}.spv"), &spirv);
+            write(&file, &spirv);
         }
     }
     // Names what was compiled from these shaders (src/baked.rs).
@@ -47,6 +68,8 @@ fn translate(module: &naga::Module, name: &str, stage: naga::ShaderStage) -> Vec
     entry
         .unwrap_or_else(|| panic!("the shader has no {stage:?} entry point `{name}`"))
         .name = "main".to_owned();
+    // Without what the other entry points use.
+    naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
         naga::valid::Capabilities::IMMEDIATES,
@@ -65,7 +88,40 @@ fn translate(module: &naga::Module, name: &str, stage: naga::ShaderStage) -> Vec
     };
     let words = naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline))
         .unwrap_or_else(|e| panic!("naga can't write `{name}` as SPIR-V: {e}"));
-    words.iter().flat_map(|word| word.to_le_bytes()).collect()
+    stored(&words).iter().flat_map(|word| word.to_le_bytes()).collect()
+}
+
+/// The SPIR-V `words` with each function's variables given their first values by a store rather than in their
+/// declarations. Godot optimizes SPIR-V for Vulkan with re-spirv, which overlooks the value in a declaration: it reads a
+/// variable stored to once, in a branch, as holding what that branch stores even where it isn't taken.
+fn stored(words: &[u32]) -> Vec<u32> {
+    const VARIABLE: u32 = 59;
+    const STORE: u32 = 62;
+    const LINE: u32 = 8;
+    const NO_LINE: u32 = 317;
+    const LABEL: u32 = 248;
+    const IN_FUNCTION: u32 = 7;
+    // The header's five words, then instructions, each starting with its length and its opcode.
+    let (header, mut rest) = words.split_at(5);
+    let mut out = header.to_vec();
+    let mut stores = Vec::new();
+    while let Some(&head) = rest.first() {
+        let (instruction, after) = rest.split_at((head >> 16) as usize);
+        rest = after;
+        match (head & 0xffff, instruction) {
+            (VARIABLE, &[_, of, id, IN_FUNCTION, value]) => {
+                out.extend([4 << 16 | VARIABLE, of, id, IN_FUNCTION]);
+                stores.extend([3 << 16 | STORE, id, value]);
+            }
+            (VARIABLE | LINE | NO_LINE | LABEL, _) => out.extend(instruction),
+            // A function's variables all come first in it.
+            _ => {
+                out.append(&mut stores);
+                out.extend(instruction);
+            }
+        }
+    }
+    out
 }
 
 fn read(path: &str) -> String {

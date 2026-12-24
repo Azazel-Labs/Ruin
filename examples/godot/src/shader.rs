@@ -1,5 +1,7 @@
 //! Ruin's shaders as SPIR-V for RenderingDevice: build.rs translates them as the extension builds.
 
+use ruin::render::Shading;
+
 /// A shader's two stages, as SPIR-V.
 pub struct Shader {
     pub name: &'static str,
@@ -7,25 +9,87 @@ pub struct Shader {
     pub fragment: &'static [u8],
 }
 
+impl Shader {
+    /// Whether it binds anything in descriptor set `set`.
+    pub fn binds(&self, set: u32) -> bool {
+        const DECORATE: u32 = 71;
+        const DESCRIPTOR_SET: u32 = 34;
+        [self.vertex, self.fragment].iter().any(|spirv| {
+            let words: Vec<u32> = spirv.as_chunks().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
+            // After a header of five words, each instruction starts with its length and its opcode.
+            let mut at = 5;
+            while let Some(&head) = words.get(at) {
+                if head & 0xffff == DECORATE && words.get(at + 2..at + 4) == Some(&[DESCRIPTOR_SET, set]) {
+                    return true;
+                }
+                at += (head >> 16).max(1) as usize;
+            }
+            false
+        })
+    }
+}
+
 macro_rules! shader {
-    ($name:literal) => {
+    ($vertex:literal, $name:literal) => {
         Shader {
             name: $name,
-            vertex: include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".vert.spv")),
+            vertex: include_bytes!(concat!(env!("OUT_DIR"), "/", $vertex, ".vert.spv")),
             fragment: include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".frag.spv")),
         }
     };
 }
 
-/// Ruin's paint shader.
-pub const PAINT: Shader = shader!("paint");
-/// Its effects' shader.
-pub const EFFECTS: Shader = shader!("effects");
-/// The blit that copies a scene into the root target, opaque.
-pub const SCENE: Shader = shader!("scene");
+/// Which of [`SHADERS`]: the parts of Ruin's paint shader that [`ruin::render::Shading`] names, its effects' shader,
+/// and the blit that copies a scene into the root target, opaque.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Plain,
+    Path,
+    Filter,
+    Boxes,
+    Gradients,
+    Pictures,
+    Effects,
+    Scene,
+    Page,
+    Clipped,
+    ClippedFilter,
+}
 
-/// Every shader the pages are drawn with.
-pub const SHADERS: [Shader; 3] = [PAINT, EFFECTS, SCENE];
+impl Kind {
+    /// The one that draws with `shading`.
+    pub fn of(shading: Shading) -> Kind {
+        match shading {
+            Shading::Plain | Shading::Shaped => Kind::Plain,
+            Shading::Path => Kind::Path,
+            Shading::Filter => Kind::Filter,
+            Shading::Boxes => Kind::Boxes,
+            Shading::Gradients => Kind::Gradients,
+            Shading::Pictures => Kind::Pictures,
+            Shading::Page => Kind::Page,
+            Shading::Clipped => Kind::Clipped,
+            Shading::ClippedFilter => Kind::ClippedFilter,
+        }
+    }
+}
+
+/// Every shader the pages are drawn with, by [`Kind`].
+pub const SHADERS: [Shader; 11] = [
+    shader!("paint", "paint_plain"),
+    shader!("paint", "paint_path"),
+    shader!("paint", "paint_filter"),
+    shader!("paint", "paint_boxes"),
+    shader!("paint", "paint_gradients"),
+    shader!("paint", "paint_pictures"),
+    shader!("effects", "effects"),
+    shader!("scene", "scene"),
+    shader!("paint", "paint_page"),
+    shader!("paint", "paint_clipped"),
+    shader!("paint", "paint_clipped_filter"),
+];
+
+/// How many of [`SHADERS`], from the first, draw most pages. The rest take the driver longest.
+pub const FIRST: usize = Kind::Page as usize;
 
 /// Changes when any of [`SHADERS`] does.
 pub const HASH: &str = env!("RUIN_SHADERS_HASH");
@@ -43,6 +107,24 @@ mod tests {
                 assert_eq!(stage.len() % 4, 0, "{}", shader.name);
             }
         }
+    }
+
+    #[test]
+    fn only_what_reads_layers_binds_them() {
+        let layered = |kind: Kind| SHADERS[kind as usize].binds(1);
+        assert!(
+            [
+                Kind::Pictures,
+                Kind::Page,
+                Kind::Filter,
+                Kind::Clipped,
+                Kind::ClippedFilter
+            ]
+            .map(layered)
+                == [true; 5]
+        );
+        assert!([Kind::Plain, Kind::Path, Kind::Effects, Kind::Scene].map(layered) == [false; 4]);
+        assert!(SHADERS.iter().all(|s| s.binds(0)));
     }
 
     #[test]
