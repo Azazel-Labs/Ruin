@@ -1,10 +1,11 @@
 name: Nightly
 
-# The whole test suite, on Linux (x86-64 and 64-bit ARM) and Windows: every crate's tests (the GPU drawing every
-# example against the CPU, the window hosts' event loops, the software host) and every example page rendered. It takes
-# about 15 minutes, so it runs once a night rather than on each push, where CI runs the smoke test instead (ruin::gpu's
-# tests/smoke.rs). 32-bit ARM gets the tests that need no GPU. It runs only when main has moved since the last nightly
-# that passed. Run it by hand (Actions → Nightly → Run workflow) before a release that touches much, or to check a
+# The whole test suite, on Linux and Windows (x86-64 and 64-bit ARM) and macOS (Apple's chips and Intel's): every
+# crate's tests (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and
+# every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on each
+# push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the tests that
+# need no GPU, and iOS, Android and RISC-V Linux a build of the C library. It runs only when main has moved since the
+# last nightly that passed. Run it by hand (Actions → Nightly → Run workflow) before a release that touches much, or to check a
 # branch.
 
 on:
@@ -56,9 +57,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+        # Mac runners with Apple's chips are scarce, those with the newest macOS (macos-latest) most of all: GitHub
+        # gives up on a job that waited about 15 minutes for one. So this is the only job that asks for one, with macOS
+        # 15, and the others for Macs take Intel's.
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15, macos-26-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Optimized a little: the GPU and CPU drawings compared against each other take minutes, and unoptimized they took
     # 20. Debug assertions and overflow checks stay on, as in any debug build. Compiling takes most of this job, so
     # there's no debug info (a panic still says its file and line), and every step runs the first one's build: with
@@ -66,6 +70,9 @@ jobs:
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
       CARGO_PROFILE_DEV_DEBUG: 0
+      # Tracy's client, which all features bring in, won't start on the Intel Mac runners, whose virtual CPU doesn't say
+      # its clock is steady. No test reads Tracy's times.
+      TRACY_NO_INVARIANT_CHECK: 1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,7 +88,7 @@ jobs:
       # WARP compiles a shader to its own code at the first draw, and FXC's output of the paint shader is both slow
       # for it to compile and drawn wrong by it; DXC's isn't. The Windows SDK on the runner has DXC: use it.
       - name: Use the Windows SDK's DXC
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && runner.arch == 'X64'
         shell: bash
         run: |
           dxc=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -maxdepth 2 -path '*/10.*/x64' | sort -V | tail -1)
@@ -94,16 +101,36 @@ jobs:
       # On Windows the tests draw nothing on the GPU: WARP takes many minutes to compile the paint shader at its first
       # draw, once per test process, and lavapipe on Linux runs every GPU comparison already. With only Vulkan asked
       # for there's no adapter on the runner, so the GPU tests skip as on a machine without a GPU.
-      - if: runner.os != 'Linux'
+      - if: runner.os == 'Windows'
         run: cargo test --workspace --all-features --locked
         env:
           WGPU_BACKEND: vulkan
+      # The Mac runners have Metal, so the GPU tests draw with it.
+      - if: runner.os == 'macOS'
+        run: cargo test --workspace --all-features --locked
+      # On a Mac only a program's main thread may run its event loop, and a test has a thread of its own.
       - name: Check repaint deadlines through the native event loop
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           test=(cargo test --workspace --all-features --locked --lib repaint_deadlines_wake_the_real_event_loop -- --ignored)
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${test[@]}"; else "${test[@]}"; fi
-      # With the `ruin` command the tests built. The GPU renders only on Linux: each is a new process, which WARP
+      # So on a Mac the `ruin` command opens a page in a window, drawn by the GPU and then by the CPU, and must still be
+      # showing it ten seconds later.
+      - name: Open a window on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          for renderer in gpu software; do
+            target/debug/ruin view examples/input.html --renderer "$renderer" --fps &
+            window=$!
+            sleep 10
+            kill "$window"
+            status=0
+            wait "$window" || status=$?
+            echo "$renderer: ended with $status"
+            test "$status" = 143
+          done
+      # With the `ruin` command the tests built. The GPU doesn't render on Windows: each is a new process, which WARP
       # compiles the paint shader for again, and ruin::gpu's parity test has drawn every example on the GPU against
       # the CPU already.
       - name: Render the example pages
@@ -111,7 +138,7 @@ jobs:
         run: |
           for page in examples/*.html; do
             target/debug/ruin render "$page" -o "$RUNNER_TEMP/$(basename "$page" .html).png"
-            if [ "$RUNNER_OS" = Linux ]; then
+            if [ "$RUNNER_OS" != Windows ]; then
               target/debug/ruin render "$page" --gpu -o "$RUNNER_TEMP/$(basename "$page" .html)-gpu.png"
             fi
           done
@@ -132,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -152,19 +179,21 @@ jobs:
         run: |
           for features in window-software window-software,inspector; do
             cargo test -p ruin --no-default-features --features "$features" --locked --lib window::
+            # A test can't open a window on a Mac: the `test` job opens one there.
+            if [ "$RUNNER_OS" = macOS ]; then continue; fi
             present=(cargo test -p ruin --no-default-features --features "$features" --locked --lib software_presents_on_owner_and_render_threads -- --ignored)
             if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${present[@]}"; else "${present[@]}"; fi
           done
 
   # Ruin on 32-bit ARM Linux (ARMv7, hard float), as many boards without a GPU run it: drawn by the CPU, with no GPU
-  # code in the build. The same checks as CI's `arm` job makes on 64-bit ARM: Ruin's own tests, the native window and
-  # layout against Chrome's. The runner is 64-bit but runs 32-bit programs itself, so it only needs a 32-bit linker and
-  # libraries.
+  # code in the build. The same checks as CI's `arm` job makes on 64-bit ARM (Ruin's own tests, the native window and
+  # layout against Chrome's), and the C API's. The runner is 64-bit, with a 32-bit linker and libraries added. Most run
+  # 32-bit programs themselves; some have a processor that can't, and QEMU runs them there, several times slower.
   arm32:
     needs: changed
     if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
       CARGO_PROFILE_DEV_DEBUG: 0
@@ -184,6 +213,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-linux-gnueabihf libc6:armhf libgcc-s1:armhf xvfb xauth libx11-6:armhf \
             libx11-xcb1:armhf libxcursor1:armhf libxi6:armhf libxrandr2:armhf libxkbcommon-x11-0:armhf
+      - name: Emulate 32-bit ARM where the processor can't run it
+        run: |
+          lscpu | grep -E 'Model name|op-mode'
+          # The 32-bit loader is a program itself.
+          if /usr/lib/arm-linux-gnueabihf/ld-linux-armhf.so.3 --version; then
+            echo "It runs 32-bit programs itself"
+          else
+            sudo apt-get install -y qemu-user
+            echo CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER=qemu-arm >> "$GITHUB_ENV"
+          fi
       - name: Test Ruin without a GPU
         run: >-
           cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
@@ -194,3 +233,99 @@ jobs:
           software_presents_on_owner_and_render_threads -- --ignored
       - name: Compare layout with Chrome's
         run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
+      - name: Test the C API, and compile its header
+        run: |
+          cargo test -p ruin-capi --locked
+          echo '#include "ruin.h"' | arm-linux-gnueabihf-gcc -x c -std=c99 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            -Icrates/ruin-capi/include -
+
+  # Ruin on Linux with musl for its C library, as Alpine and many small devices have it, on x86-64 and 64-bit ARM: the
+  # same tests as 32-bit ARM's, and the C API as a static library.
+  musl:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
+      FEATURES: ruin/threads,ruin/window-software,ruin/im,ruin/widgets
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
+      - uses: Swatinem/rust-cache@v2
+      - name: Install musl's C compiler
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Test Ruin without a GPU
+        run: >-
+          cargo test -p ruin -p ruin-css -p ruin-layout -p ruin-paint --no-default-features --features "$FEATURES"
+          --locked --lib
+      - name: Compare layout with Chrome's
+        run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
+      - name: Build the C library
+        run: cargo build -p ruin-capi --locked
+
+  # Ruin's C library, compiled and linked with the platform's own tools, for platforms no runner is, and Ruin with the
+  # features that compile C code: what CI's `platforms` job, which only checks the Rust, can't see.
+  library:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26-intel
+            target: aarch64-apple-ios
+          - os: ubuntu-latest
+            target: aarch64-linux-android
+          - os: ubuntu-latest
+            target: armv7-linux-androideabi
+          - os: ubuntu-latest
+            target: riscv64gc-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add "$CARGO_BUILD_TARGET"
+      - uses: Swatinem/rust-cache@v2
+      # The runner has Xcode and Android's NDK. API 26 is Android 8.
+      - name: Use the platform's C compiler and linker
+        run: |
+          under="${CARGO_BUILD_TARGET//-/_}"
+          case "$CARGO_BUILD_TARGET" in
+            *android*)
+              bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+              clang="$bin/${CARGO_BUILD_TARGET/armv7-/armv7a-}26-clang"
+              {
+                echo "CC_$under=$clang"
+                echo "CXX_$under=$clang++"
+                echo "AR_$under=$bin/llvm-ar"
+              } >> "$GITHUB_ENV"
+              ;;
+            riscv64*)
+              sudo apt-get update && sudo apt-get install -y gcc-riscv64-linux-gnu
+              clang=riscv64-linux-gnu-gcc
+              ;;
+            *) exit 0 ;;
+          esac
+          echo "CARGO_TARGET_$(echo "$under" | tr '[:lower:]' '[:upper:]')_LINKER=$clang" >> "$GITHUB_ENV"
+      - name: Build the C library
+        run: cargo build -p ruin-capi --locked
+      - name: Check Ruin with the browser component's web fetcher
+        run: cargo check -p ruin --no-default-features --features wgpu,web --locked

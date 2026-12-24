@@ -227,8 +227,10 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **Embedded devices:** on Linux with X11 or Wayland, the `window-software` feature opens a window drawn by the CPU
   alone, with no wgpu in the build. Without a window system, draw into memory with `ruin::paint::cpu::Renderer` and
   copy the RGBA8 pixels to your screen. It needs Rust's standard library, so it's for boards that run an operating
-  system, not bare-metal microcontrollers. CI tests it on x86-64, 64-bit ARM and 32-bit ARM (ARMv7) Linux. A canvas
-  drawn by your own GPU shader still needs a GPU.
+  system, not bare-metal microcontrollers. A canvas drawn by your own GPU shader still needs a GPU.
+- **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
+  32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
+  compiles, on Android without Ruin's own window.
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 

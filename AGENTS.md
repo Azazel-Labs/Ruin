@@ -36,7 +36,13 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   opens `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
   gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
-  (x86-64 and ARM) and Windows and renders every example; run it by hand before a release that touches much.
+  and Windows (x86-64 and ARM) and macOS (Apple's chips and Intel's) and renders every example; run it by hand before a
+  release that touches much.
+- **Ruin compiles for the platforms CI can't run it on.** CI's `platforms` job checks Ruin and its C API, without the
+  GPU's code and with it, for macOS, iOS, Android, Windows on ARM, musl and RISC-V Linux and FreeBSD, all from Linux.
+  The nightly's `musl` job runs the tests that need no GPU, and its `library` job links the C library with iOS's,
+  Android's and RISC-V's own tools. A new dependency has to build for them, or be left out where it can't
+  (`arboard` on phones).
 - **ARM without a GPU.** CI's `arm` job tests `ruin` with `window-software` and no GPU code on 64-bit ARM Linux, as an
   embedded device runs it, and compares layout with Chrome's there. The nightly's `arm32` job does the same on 32-bit
   ARM, where a pointer is 4 bytes: a test of a type's size holds for 64-bit alone.

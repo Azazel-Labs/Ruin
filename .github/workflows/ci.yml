@@ -1,9 +1,10 @@
 name: CI
 
 # Formatting, clippy, the API docs, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
-# drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, the C API and its example, the HLSL shaders and the minimum
-# Rust version Cargo.toml declares: a few minutes. Auto release runs after this passes on main. The whole test suite, on
-# Linux (x86-64 and ARM) and Windows, runs nightly (nightly.yml).
+# drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, that it compiles for the platforms with no runner here (Macs,
+# phones, other Linuxes, FreeBSD), the C API and its example, the HLSL shaders and the minimum Rust version Cargo.toml
+# declares: a few minutes. Auto release runs after this passes on main. The whole test suite, on Linux, Windows and macOS,
+# runs nightly (nightly.yml).
 
 on:
   push:
@@ -211,6 +212,55 @@ jobs:
           software_presents_on_owner_and_render_threads -- --ignored
       - name: Compare layout with Chrome's
         run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
+
+  # Ruin and its C API must compile for the platforms CI doesn't run it on, without the GPU's code and with it. Checking
+  # Rust needs no linker or C compiler for the platform, so Linux does it for all of them, Apple's too: Mac runners can
+  # keep a push waiting. What needs those (the C library itself, the browser component's TLS) is built nightly, where the
+  # tests run on macOS, Windows on ARM and musl too (nightly.yml).
+  platforms:
+    name: compiles for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS and iOS
+            targets: aarch64-apple-darwin aarch64-apple-ios
+          - name: Android
+            targets: aarch64-linux-android armv7-linux-androideabi
+          - name: musl and RISC-V Linux
+            targets: x86_64-unknown-linux-musl riscv64gc-unknown-linux-gnu
+          - name: Windows on ARM and FreeBSD
+            targets: aarch64-pc-windows-msvc x86_64-unknown-freebsd
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGETS: ${{ matrix.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust for the platforms
+        run: |
+          rustup toolchain install
+          for target in $TARGETS; do rustup target add "$target"; done
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.targets }}
+      - name: Check Ruin for each
+        run: |
+          crates=(-p ruin -p ruin-css -p ruin-layout -p ruin-paint -p ruin-capi)
+          ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen
+          for target in $TARGETS; do
+            case "$target" in
+              # winit needs the app to choose its kind of Android activity, so Ruin's window doesn't compile alone.
+              *android*) software="" gpu=,ruin/wgpu ;;
+              *) software=,ruin/window-software,ruin/system-clipboard gpu=,ruin/window,ruin/system-clipboard,ruin/access ;;
+            esac
+            echo "-- $target without a GPU"
+            cargo check "${crates[@]}" --no-default-features --features "$ui$software" --target "$target" --locked
+            echo "-- $target with a GPU"
+            cargo check "${crates[@]}" --no-default-features --features "$ui$gpu" --target "$target" --locked
+          done
 
   # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
   # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
