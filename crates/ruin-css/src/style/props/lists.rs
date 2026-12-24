@@ -56,11 +56,26 @@ pub(super) fn display(i: &mut Input<'_, '_>) -> Result<Display, Option<DeclError
             "math" if !math && !list && inner.is_none() => math = true,
             "flow" | "flow-root" if !math && inner.is_none() => inner = Some(word == "flow-root"),
             "list-item" if !math && !list => list = true,
-            _ => {
+            "table" | "inline-table" | "table-row" | "table-cell" | "table-row-group" | "table-header-group"
+            | "table-footer-group" | "table-column" | "table-column-group" | "table-caption" => {
+                return Err(Some(DeclError::UnsupportedValue {
+                    reason: "tables aren't supported; use display: grid",
+                }));
+            }
+            // Words `display` takes, alone or with others.
+            "inline" | "block" | "math" | "flow" | "flow-root" | "list-item" | "none" | "flex" | "grid" | "ruby"
+            | "ruby-text" | "inline-block" | "inline-flex" | "inline-grid" | "contents" | "run-in" | "grid-lanes"
+            | "inline-grid-lanes" => {
                 return Err(Some(DeclError::UnsupportedValue {
                     reason: "this display combination is not implemented",
                 }));
             }
+            w if w.starts_with('-') => {
+                return Err(Some(DeclError::UnsupportedValue {
+                    reason: "a browser's own display value; use display: flex or grid",
+                }));
+            }
+            _ => return Err(None),
         }
         next = if i.at_end() {
             None

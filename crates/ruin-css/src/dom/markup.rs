@@ -279,6 +279,14 @@ pub const ELEMENTS: &[ElementSpec] = &[
     ),
 ];
 
+/// A table and its parts, which Ruin reads as inline text.
+const TABLE: &[&str] = &[
+    "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "td", "th",
+];
+
+/// HTML and SVG elements Ruin doesn't support that are spelled like ones it does: not typos of them.
+const NOT_TYPOS: &[&str] = &["dir", "filter", "mpath", "noscript", "tt", "wbr"];
+
 /// Elements without content or an end tag.
 const VOID: &[&str] = &["br", "hr", "img", "input", "link", "meta"];
 
@@ -711,8 +719,26 @@ impl<'a> Parser<'a> {
         let tag = self.atoms.intern(&name);
         match self.spec(tag, &name) {
             None if is_custom_element_name(&name) => {}
+            None if TABLE.contains(&&*name) => {
+                // Once a table, not for each of its rows and cells.
+                if !self.stack.iter().any(|o| o.name == "table") {
+                    self.warn(
+                        "unsupported-element",
+                        name_span,
+                        format!("`<{name}>` isn't supported: Ruin has no tables"),
+                    )
+                    .help = Some(
+                        "a table's rows and cells render as inline text; use `display: grid` with \
+                         `grid-template-columns` on a `<div>`, and an element for each cell"
+                            .into(),
+                    );
+                }
+            }
             None => {
-                let help = suggest(&name, ELEMENTS.iter().map(|e| e.name)).map_or_else(
+                let typo = (!NOT_TYPOS.contains(&&*name))
+                    .then(|| suggest(&name, ELEMENTS.iter().map(|e| e.name)))
+                    .flatten();
+                let help = typo.map_or_else(
                     || "it renders as an inline text run; `ruin spec` lists the elements Ruin knows".to_string(),
                     |s| format!("did you mean `<{s}>`?"),
                 );
@@ -1232,6 +1258,33 @@ mod tests {
         assert_eq!(codes(&m), ["unknown-element", "unknown-attribute"]);
         assert_eq!(help[0], "did you mean `<div>`?");
         assert_eq!(help[1], "did you mean `class`?");
+    }
+
+    /// A table is told about once, with what to use instead, and no element of HTML's is taken for another's typo.
+    #[test]
+    fn a_table_is_one_warning_and_html_isnt_a_typo() {
+        let (m, _) = parse_str(
+            "<table><caption>c</caption><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>",
+        );
+        assert_eq!(codes(&m), ["unsupported-element"]);
+        assert!(m.diagnostics[0].help.as_deref().unwrap().contains("display: grid"));
+        // A row outside a table has none to speak for it.
+        let (m, _) = parse_str("<tr></tr>");
+        assert_eq!(codes(&m), ["unsupported-element"]);
+        for name in [
+            "audio", "base", "bdi", "bdo", "data", "datalist", "desc", "details", "dialog", "dir", "embed", "fieldset",
+            "filter", "font", "hgroup", "iframe", "image", "legend", "map", "menu", "meter", "mpath", "noscript",
+            "object", "output", "pattern", "picture", "progress", "search", "set", "source", "summary", "template",
+            "track", "tt", "video", "view", "wbr",
+        ] {
+            let (m, _) = parse_str(&format!("<{name}></{name}>"));
+            let help = m.diagnostics.iter().filter_map(|d| d.help.as_deref());
+            assert!(
+                !help.into_iter().any(|h| h.contains("did you mean")),
+                "{name}: {:?}",
+                m.diagnostics
+            );
+        }
     }
 
     /// A custom element's name (a hyphen in it) is the page's to give, with whatever attributes it reads.
