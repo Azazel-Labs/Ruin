@@ -1,5 +1,6 @@
 #nullable enable
 
+using System.Collections.Generic;
 using Godot;
 
 namespace Ruin;
@@ -8,75 +9,105 @@ namespace Ruin;
 /// An element of a <see cref="RuinPage"/>, from <c>page["id"]</c>. It's the page and the <c>id</c>, no more, so it
 /// stays good when the page is opened again.
 /// </summary>
+/// <exception cref="KeyNotFoundException">
+/// The page has no such element. Everything here throws it, but <see cref="Exists"/>.
+/// </exception>
 public sealed record RuinElement(RuinPage Page, string Id)
 {
-    /// <summary>Whether the page still has it.</summary>
+    /// <summary>Whether the page has it.</summary>
     public bool Exists => Page.HasElement(Id);
 
     /// <summary>Its text. See <see cref="RuinPage.SetElementText"/> for one with other elements in it.</summary>
     public string Text
     {
-        get => Page.GetElementText(Id);
-        set => Page.SetElementText(Id, value);
+        get
+        {
+            string text = Page.GetElementText(Id);
+            Found(text.Length > 0);
+            return text;
+        }
+        set => Found(Page.SetElementText(Id, value));
     }
 
     /// <summary>What it holds, when it's a form control. See <see cref="RuinPage.GetElementValue(string)"/>.</summary>
     public Variant Value
     {
-        get => Page.GetElementValue(Id);
-        set => Page.SetElementValue(Id, value);
+        get
+        {
+            Variant value = Page.GetElementValue(Id);
+            Found(value.VariantType != Variant.Type.Nil);
+            return value;
+        }
+        set => Found(Page.SetElementValue(Id, value));
     }
 
     /// <summary>Whether it's a checkbox or a radio button and checked.</summary>
     public bool Checked
     {
         get => Value is { VariantType: Variant.Type.Bool } value && value.AsBool();
-        set => Page.SetElementValue(Id, value);
+        set => Value = value;
     }
 
     /// <summary>Where it was drawn in the last frame, in the page's own coordinates.</summary>
-    public Rect2 Rect => Page.GetElementRect(Id);
-
-    /// <summary>Replaces what's in it with <paramref name="html"/>.</summary>
-    public void SetHtml(string html) => Page.SetElementHtml(Id, html);
-
-    /// <summary>Adds <paramref name="html"/> after what's in it.</summary>
-    public void Append(string html) => Page.AppendElementHtml(Id, html);
-
-    /// <summary>Removes it from the page.</summary>
-    public void Remove() => Page.RemoveElement(Id);
-
-    /// <summary>Turns a class on or off.</summary>
-    public void SetClass(string name, bool on = true) => Page.SetElementClass(Id, name, on);
-
-    public bool HasClass(string name) => Page.HasElementClass(Id, name);
-
-    /// <summary>An attribute, or null when it hasn't got it.</summary>
-    public string? GetAttribute(string name) =>
-        Page.HasElementAttribute(Id, name) ? Page.GetElementAttribute(Id, name) : null;
-
-    /// <summary>Sets an attribute, or takes it away when <paramref name="value"/> is null.</summary>
-    public void SetAttribute(string name, string? value)
+    public Rect2 Rect
     {
-        if (value is null)
+        get
         {
-            Page.RemoveElementAttribute(Id, name);
-        }
-        else
-        {
-            Page.SetElementAttribute(Id, name, value);
+            Rect2 rect = Page.GetElementRect(Id);
+            Found(rect != default);
+            return rect;
         }
     }
 
+    /// <summary>Replaces what's in it with <paramref name="html"/>.</summary>
+    public void SetHtml(string html) => Found(Page.SetElementHtml(Id, html));
+
+    /// <summary>Adds <paramref name="html"/> after what's in it.</summary>
+    public void Append(string html) => Found(Page.AppendElementHtml(Id, html));
+
+    /// <summary>Removes it from the page.</summary>
+    public void Remove() => Found(Page.RemoveElement(Id));
+
+    /// <summary>Turns a class on or off.</summary>
+    public void SetClass(string name, bool on = true) => Found(Page.SetElementClass(Id, name, on));
+
+    public bool HasClass(string name) => Found(Page.HasElementClass(Id, name));
+
+    /// <summary>An attribute, or null when it hasn't got it.</summary>
+    public string? GetAttribute(string name)
+    {
+        string value = Page.GetElementAttribute(Id, name);
+        return value.Length > 0 || Found(Page.HasElementAttribute(Id, name)) ? value : null;
+    }
+
+    /// <summary>Sets an attribute, or takes it away when <paramref name="value"/> is null.</summary>
+    public void SetAttribute(string name, string? value) =>
+        Found(value is null ? Page.RemoveElementAttribute(Id, name) : Page.SetElementAttribute(Id, name, value));
+
     /// <summary>Sets a CSS property of its own, or takes it away when <paramref name="value"/> is empty.</summary>
-    public void SetStyle(string property, string value) => Page.SetElementStyle(Id, property, value);
+    public void SetStyle(string property, string value) => Found(Page.SetElementStyle(Id, property, value));
 
     /// <summary>Clicks it, as a user would. Returns whether that did anything.</summary>
-    public bool Activate() => Page.ActivateElement(Id);
+    public bool Activate() => Found(Page.ActivateElement(Id));
 
     /// <summary>Gives it the keyboard. Returns whether it can have it.</summary>
-    public bool Focus() => Page.FocusElement(Id);
+    public bool Focus() => Found(Page.FocusElement(Id));
 
     /// <summary>Scrolls what it's in as little as shows it.</summary>
-    public void ScrollIntoView() => Page.ScrollToElement(Id);
+    public void ScrollIntoView() => Found(Page.ScrollToElement(Id));
+
+    /// <summary>
+    /// Returns <paramref name="did"/>, what a call on it came to. A call that did something found it. Only one that
+    /// didn't has to ask the page whether that's because it isn't there, so the usual case is one call into Ruin.
+    /// </summary>
+    private bool Found(bool did)
+    {
+        // A handler that `Activate` ran may have removed it, or opened another page, but then it did something.
+        if (!did && !Page.HasElement(Id))
+        {
+            throw new KeyNotFoundException(
+                Page.IsPageLoaded() ? $"The page has no element with the id \"{Id}\"" : "No page is open");
+        }
+        return did;
+    }
 }

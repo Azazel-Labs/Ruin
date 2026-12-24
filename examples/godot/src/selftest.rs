@@ -13,6 +13,8 @@ use ruin::{Input, Pointer, User, WHEEL_LINE};
 use crate::gpu::Gpu;
 use crate::page::Page;
 
+mod still;
+
 /// The phases of a page's check: its first frame, then the changes, in order (see [`RuinSelftest::change`]).
 const PHASES: [&str; 5] = ["first frame", "class", "text", "hover", "wheel"];
 
@@ -246,6 +248,16 @@ impl RuinSelftest {
     }
 
     fn finish(&mut self) {
+        self.checks += 1;
+        let still = still::check();
+        godot_print!(
+            "ruin selftest: a page is drawn when what it shows changed, and only then: {}",
+            if still.is_empty() { "yes" } else { "NO" }
+        );
+        for why in still {
+            godot_print!("ruin selftest: {why}");
+            self.failures.push(why);
+        }
         let code = if self.failures.is_empty() {
             godot_print!(
                 "RUIN SELFTEST PASSED: {} checks of {} pages",

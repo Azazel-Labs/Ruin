@@ -126,8 +126,9 @@ public partial class Hud : RuinPage
   and `GetNode<RuinPage>("Hud")` work too.
 - Its signals are C# events, and its methods are typed, with their docs in your editor.
 - You can inherit it and override any callback, with no `base` call to remember.
-- `page["count"]` is an element, with `Text`, `Value`, `Checked`, `Rect`, `SetClass`, `SetStyle` and the rest. A wrong
-  `id` throws. The methods are there as well: `SetElementText("count", "3")` returns false.
+- `page["count"]` is an element, with `Text`, `Value`, `Checked`, `Rect`, `SetClass`, `SetStyle` and the rest. With a
+  wrong `id` they throw, and `Exists` is false. The methods are there as well: `SetElementText("count", "3")` returns
+  false.
 - In the inspector, and to GDScript, its names are C#'s: `Page`, `Activated`, `SetElementText`.
 
 See [Demo.cs](project/Demo.cs) and `csharp.tscn`.
@@ -214,6 +215,8 @@ paint-only and nothing-changed paths. It prints one line a check and exits by it
 `RUIN SELFTEST PASSED` (exit code 0) or `FAILED` (exit code 1). A check fails if the frames differ by more
 than 3 in a channel, or more than 1 pixel in 1,000 differs by more than 2. With `-- --ruin-save`, or when a
 check fails, it writes both frames as PNGs to `user://ruin-selftest/`.
+Last, it checks that a page is drawn again after a resize, a zoom, a hover, a lost texture, an animation, a moving
+`scene`, and when the GPU takes over from the CPU, and isn't drawn while nothing on it changes.
 
 [selftest.html](project/pages/selftest.html) covers gradients (linear, radial, conic), an isolated layer
 and plain opacity, a rounded clip, transforms, a box shadow, a transition, `filter` (blur, drop-shadow,
@@ -261,4 +264,5 @@ works with Godot's default thread model. With the render thread separate, the ca
 - `<canvas>` elements for the game to draw in are skipped (Ruin's host items).
 - No input-method composition: text comes from key events' unicode.
 - `zoom` doesn't follow the window's content scale on its own.
-- The node redraws every frame (as Ruin hosts do), and re-uploads only what changed.
+- The node draws the page only in a frame where what it shows changed, and uploads only what changed. Over a `scene` it
+  draws every frame, as the scene behind it may have moved.

@@ -30,13 +30,13 @@ struct Picture {
 }
 
 impl Picture {
-    /// Draws `doc`'s frame at `scale`, unless it's there and nothing `changed`.
-    fn draw(&mut self, doc: &mut Document, scale: f32, changed: bool) {
-        if (changed || self.texture.is_none())
-            && let Some(image) = cpu_image(doc, scale)
-        {
+    /// Draws `doc`'s frame at `scale`, unless it's there and nothing `changed`. Returns whether it drew.
+    fn draw(&mut self, doc: &mut Document, scale: f32, changed: bool) -> bool {
+        let draw = changed || self.texture.is_none();
+        if draw && let Some(image) = cpu_image(doc, scale) {
             draw_image(&mut self.texture, image);
         }
+        draw
     }
 }
 
@@ -184,33 +184,46 @@ impl Page {
     }
 
     /// Brings the page up to `time` seconds on its clock, lays it out `size` device pixels big at `scale`
-    /// device pixels per CSS pixel, and draws it.
-    pub fn frame(&mut self, size: (u32, u32), scale: f32, time: f64) {
+    /// device pixels per CSS pixel, and draws it when that changed what it shows. Returns whether it drew.
+    pub fn frame(&mut self, size: (u32, u32), scale: f32, time: f64) -> bool {
         let size = (size.0.max(1), size.1.max(1));
-        let animation_tick = self.doc.time() != time && self.doc.is_animating();
+        // An animation moves to its end in the first frame after it, and back when the clock is set back.
+        let ticked = self.doc.time() != time;
+        let was_moving = self.doc.is_animating();
         self.doc.set_time(time);
+        let moves = ticked && (was_moving || self.doc.is_animating());
         let damage = self.doc.update(Viewport {
             width: size.0 as f32 / scale,
             height: size.1 as f32 / scale,
             auto_height: false,
         });
-        let changed = self.size != size || self.scale != scale || damage != Damage::None || animation_tick;
+        let changed = self.size != size || self.scale != scale || damage != Damage::None || moves;
         let mut failed = None;
-        match &mut self.renderer {
+        #[cfg_attr(not(feature = "inspector"), allow(unused_mut))]
+        let mut drew = match &mut self.renderer {
             Renderer::Gpu { synced, gpu, meanwhile } => {
-                synced.sync(&mut self.doc, &damage, scale, size);
-                gpu.upload(&mut synced.core, size);
-                match gpu.ready(&mut synced.core) {
-                    Ok(true) => {
-                        gpu.draw(&synced.core);
-                        *meanwhile = None;
+                synced.sync(&mut self.doc, &damage, scale, size, moves);
+                gpu.upload(&mut synced.core, size, changed);
+                // While the CPU draws it, the GPU's picture is stale, so this asks each frame whether it can take over.
+                if gpu.is_stale() {
+                    match gpu.ready(&mut synced.core) {
+                        Ok(true) => {
+                            gpu.draw(&synced.core);
+                            *meanwhile = None;
+                            true
+                        }
+                        Ok(false) => meanwhile.get_or_insert_default().draw(&mut self.doc, scale, changed),
+                        Err(e) => {
+                            failed = Some((e, meanwhile.take().unwrap_or_default()));
+                            true
+                        }
                     }
-                    Ok(false) => meanwhile.get_or_insert_default().draw(&mut self.doc, scale, changed),
-                    Err(e) => failed = Some((e, meanwhile.take().unwrap_or_default())),
+                } else {
+                    false
                 }
             }
             Renderer::Cpu(picture) => picture.draw(&mut self.doc, scale, changed),
-        }
+        };
         if let Some((e, mut picture)) = failed {
             godot_warn!("Ruin draws on the CPU instead: {e}");
             picture.draw(&mut self.doc, scale, changed);
@@ -223,11 +236,15 @@ impl Page {
             Damage::Full => "full",
         };
         #[cfg(feature = "inspector")]
-        self.inspector
-            .frame(&self.doc, size, scale, time, damage != Damage::None);
+        {
+            drew |= self
+                .inspector
+                .frame(&self.doc, size, scale, time, damage != Damage::None);
+        }
         self.doc.give_back_damage(damage);
         self.size = size;
         self.scale = scale;
+        drew
     }
 
     /// The page drawn by Ruin's CPU renderer at `scale`: straight-alpha RGBA, the size of its display list.

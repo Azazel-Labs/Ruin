@@ -100,6 +100,12 @@ pub struct Gpu {
     /// A texture on this device the root starts as each frame, instead of transparent: a SubViewport's picture,
     /// for the page to draw over (and for `backdrop-filter` to see).
     pub scene: Option<Rid>,
+    /// Whether the root target shows the core as it's uploaded, so there's nothing to draw again.
+    drawn: bool,
+    /// Whether the picture in the root target has the scene in it.
+    drew_scene: bool,
+    /// Says the programs aren't made yet, as while the driver compiles them: for tests.
+    pub waiting: bool,
     /// The scene blit's binding of the scene's texture.
     scene_set: Option<(Rid, Rid)>,
 }
@@ -141,6 +147,9 @@ impl Gpu {
             texture: Texture2Drd::new_gd(),
             skipped_hosts: 0,
             scene: None,
+            drawn: false,
+            drew_scene: false,
+            waiting: false,
             scene_set: None,
         })
     }
@@ -150,8 +159,39 @@ impl Gpu {
         self.max_texture
     }
 
-    /// Uploads what the core wrote since last time, for a page of `size` pixels. It needs no program.
-    pub fn upload(&mut self, core: &mut RenderCore, size: (u32, u32)) {
+    /// Frees the root target's texture and keeps its place, for the selftest. It's taken out of the shown texture first,
+    /// as that has views of it that Godot frees itself.
+    #[cfg(feature = "selftest")]
+    pub fn lose_root(&mut self) {
+        if let Some(root) = &self.root {
+            self.texture.set_texture_rd_rid(Rid::Invalid);
+            self.rd.free_rid(root.texture);
+        }
+    }
+
+    /// Whether there's a root target of `size` to draw into, or to show again.
+    fn has_root(&mut self, size: (u32, u32)) -> bool {
+        self.root
+            .as_ref()
+            .is_some_and(|r| r.size == size && self.rd.texture_is_valid(r.texture))
+    }
+
+    /// Whether [`Gpu::draw`] would draw another picture than the one in the root target, after [`Gpu::upload`]. Over a
+    /// scene it always may, as the scene's picture changes without the page's.
+    pub fn is_stale(&self) -> bool {
+        !self.drawn || self.drew_scene || self.scene.is_some()
+    }
+
+    /// Uploads what the core wrote since last time, for a page of `size` pixels, which `changed` when it shows something
+    /// else than before. It needs no program, and has nothing to do for a page at rest.
+    pub fn upload(&mut self, core: &mut RenderCore, size: (u32, u32), changed: bool) {
+        let waiting = core.writes().next().is_some()
+            || core.atlas_writes().next().is_some()
+            || core.image_writes().next().is_some();
+        if !changed && !waiting && self.has_root((size.0.max(1), size.1.max(1))) {
+            return;
+        }
+        self.drawn = false;
         self.size(core, size);
         self.copy(core);
         core.clear_writes();
@@ -159,6 +199,9 @@ impl Gpu {
 
     /// Whether the programs that draw `core` are made, so [`Gpu::draw`] can. An error when one can't be.
     pub fn ready(&mut self, core: &mut RenderCore) -> Result<bool, String> {
+        if self.waiting {
+            return Ok(false);
+        }
         if !programs::has_all(&self.made) {
             self.made = programs::made()?;
         }
@@ -229,7 +272,7 @@ impl Gpu {
             self.free_sets();
         }
         let size = (size.0.max(1), size.1.max(1));
-        if self.root.as_ref().is_none_or(|r| r.size != size) {
+        if !self.has_root(size) {
             let new = self.new_target(size);
             let old = self.root.replace(new);
             let root = self.root.as_ref().expect("made").texture;
@@ -296,7 +339,7 @@ impl Gpu {
         if self.rd.framebuffer_is_valid(target.framebuffer) {
             self.rd.free_rid(target.framebuffer);
         }
-        self.rd.free_rid(t);
+        free_texture(&mut self.rd, t);
     }
 
     /// Step 2: the buffer writes, then the atlas and image writes.
@@ -489,6 +532,8 @@ impl Gpu {
     ///
     /// The programs it draws with must be made ([`Gpu::ready`]).
     pub fn draw(&mut self, core: &RenderCore) {
+        self.drawn = true;
+        self.drew_scene = self.scene.is_some();
         self.skipped_hosts = 0;
         let root_size = self.root.as_ref().map_or((1, 1), |r| r.size);
         for t in (0..=self.targets.len()).rev() {
@@ -697,7 +742,7 @@ fn free_texture(rd: &mut Gd<RenderingDevice>, rid: Rid) {
     }
 }
 
-fn make_texture(
+pub(crate) fn make_texture(
     rd: &mut Gd<RenderingDevice>,
     format: DataFormat,
     size: (u32, u32),

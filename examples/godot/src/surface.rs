@@ -20,6 +20,8 @@ pub struct Surface {
     item: Rid,
     /// Keeps the material the item draws with alive.
     _material: Gd<ShaderMaterial>,
+    /// What it draws now: the textures, their size and the color they're multiplied by.
+    drawn: Option<(Vec<InstanceId>, Vector2, Color)>,
 }
 
 impl Surface {
@@ -37,6 +39,7 @@ impl Surface {
         Surface {
             item,
             _material: material,
+            drawn: None,
         }
     }
 
@@ -45,8 +48,15 @@ impl Surface {
         RenderingServer::singleton().canvas_item_set_parent(self.item, parent);
     }
 
-    /// Draws `textures` over each other, each filling `size`, instead of what it drew before.
-    pub fn draw(&self, textures: &[Gd<Texture2D>], size: Vector2, modulate: Color) {
+    /// Draws `textures` over each other, each filling `size`, instead of what it drew before. It has nothing to do when
+    /// that's the same and no texture's picture `changed`. When one did, it draws again although Godot would show the
+    /// new picture anyway: a game in low processor mode only shows a frame when something was drawn.
+    pub fn draw(&mut self, textures: &[Gd<Texture2D>], size: Vector2, modulate: Color, changed: bool) {
+        let drawn = (textures.iter().map(Gd::instance_id).collect(), size, modulate);
+        if !changed && self.drawn.as_ref() == Some(&drawn) {
+            return;
+        }
+        self.drawn = Some(drawn);
         RenderingServer::singleton().canvas_item_clear(self.item);
         let rect = Rect2::new(Vector2::ZERO, size);
         for texture in textures {

@@ -157,15 +157,35 @@ public partial class CSharpSelftest : Node
         page["count"].Text = "Typed";
         Check("text", page["count"].Text, "Typed");
         Check("text by method", page.SetElementText("nothing", "x"), false);
-        try
+        var nothing = page["nothing"];
+        Check("no such element", nothing.Exists, false);
+        foreach (var (what, use) in new (string, Action)[]
         {
-            _ = page["nothing"];
-            Check("no such element", "no exception", "KeyNotFoundException");
-        }
-        catch (KeyNotFoundException e)
+            ("set its text", () => nothing.Text = "x"),
+            ("get its text", () => _ = nothing.Text),
+            ("set its value", () => nothing.Checked = true),
+            ("get its value", () => _ = nothing.Value),
+            ("get its place", () => _ = nothing.Rect),
+            ("ask for a class", () => nothing.HasClass("on")),
+            ("get an attribute", () => nothing.GetAttribute("title")),
+            ("take an attribute away", () => nothing.SetAttribute("title", null)),
+            ("click it", () => nothing.Activate()),
+        })
         {
-            Check("no such element", e.Message, "The page has no element with the id \"nothing\"");
+            try
+            {
+                use();
+                Check($"no such element: {what}", "no exception", "KeyNotFoundException");
+            }
+            catch (KeyNotFoundException e)
+            {
+                Check($"no such element: {what}", e.Message, "The page has no element with the id \"nothing\"");
+            }
         }
+        page["list"].SetHtml("");
+        Check("an empty text is no exception", page["list"].Text, "");
+        page["count"].SetAttribute("title", "");
+        Check("an empty attribute isn't null", page["count"].GetAttribute("title"), "");
         var go = page["go"];
         go.SetClass("on");
         go.SetClass("big", false);
