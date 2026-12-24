@@ -20,7 +20,8 @@ pub enum Renderer {
     /// On a GPU, the CPU renderer still draws the first frames: a driver new to Ruin's shaders takes seconds to
     /// compile them, which it does in the background, and the GPU takes over at the next frame after.
     /// A page with an app's textures ([`AppFrame::set_texture`](crate::window::AppFrame::set_texture)) waits for the
-    /// shaders instead, and a canvas shows what [`Canvases::paint`](crate::window::Canvases::paint) draws till then.
+    /// shaders instead, and a canvas shows what [`Canvases::paint`](crate::window::Canvases::paint) draws till then,
+    /// or what's under it.
     /// Canvas nodes and external textures need [`Renderer::Gpu`] there.
     #[default]
     Auto,
