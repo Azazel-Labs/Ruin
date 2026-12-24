@@ -209,6 +209,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [view.rs](src/view.rs) | `RuinView`: properties, the frame loop, input, the signals |
 | [elements.rs](src/elements.rs) | `RuinView`'s methods on the page's elements |
 | [surface.rs](src/surface.rs) | The canvas item the page is drawn in, under the control's own drawing |
+| [jobs.rs](src/jobs.rs) | The threads big batches of work are split across, which end before Godot unloads the library |
 | [page.rs](src/page.rs) | Opens a document from Godot's file system, runs a frame, the CPU fallback |
 | [sync.rs](src/sync.rs) | Keeps a `RenderCore` in step with the document through `ruin::ScaledList`: a time step, a patch, a splice or a full build |
 | [gpu.rs](src/gpu.rs) | The `RenderingDevice` backend: buffers, atlases, layer targets, pipelines and passes |

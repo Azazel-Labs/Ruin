@@ -2,6 +2,7 @@
 //! Godot's RenderingDevice and takes the control's input, and [`selftest::RuinSelftest`], which checks the GPU
 //! frames against Ruin's CPU renderer.
 
+use godot::init::InitStage;
 use godot::prelude::*;
 
 mod elements;
@@ -9,6 +10,7 @@ mod gpu;
 mod input;
 #[cfg(feature = "inspector")]
 mod inspector;
+mod jobs;
 mod page;
 #[cfg(feature = "selftest")]
 mod selftest;
@@ -23,4 +25,11 @@ struct RuinExtension;
 // with the GDExtension interface it was built against (api-4-4 or later), which Godot checks against the
 // `compatibility_minimum` in ruin.gdextension. Nothing else in this crate is unsafe.
 #[gdextension]
-unsafe impl ExtensionLibrary for RuinExtension {}
+unsafe impl ExtensionLibrary for RuinExtension {
+    fn on_stage_deinit(stage: InitStage) {
+        // The nodes are gone by now, and with them the pages.
+        if stage == InitStage::Scene {
+            jobs::stop();
+        }
+    }
+}

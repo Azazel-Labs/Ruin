@@ -605,6 +605,7 @@ version = "0.0.0"
 dependencies = [
  "godot",
  "naga",
+ "rayon",
  "ruin",
 ]
 
@@ -616,7 +617,6 @@ dependencies = [
  "bytemuck",
  "glyphux-gpu",
  "profiling",
- "rayon",
  "ruin-css",
  "smallvec",
 ]

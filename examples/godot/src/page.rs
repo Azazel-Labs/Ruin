@@ -66,7 +66,8 @@ impl Page {
         Self::from_document(doc, gpu)
     }
 
-    pub fn from_document(doc: Document, gpu: bool) -> Page {
+    pub fn from_document(mut doc: Document, gpu: bool) -> Page {
+        doc.set_jobs(crate::jobs::pool());
         let renderer = match gpu.then(Gpu::new) {
             Some(Ok(gpu)) => Renderer::Gpu {
                 synced: Box::new(Synced::new(gpu.max_texture())),
