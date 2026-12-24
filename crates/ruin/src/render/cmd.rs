@@ -389,6 +389,7 @@ impl Build {
                     cmd: self.index as u32,
                     ..XfInfo::new(self.xform, *t, None, xf)
                 };
+                info.trail = self.prev.trail(self.index, info.built[0]);
                 self.cut_transform(&mut info, k, t);
                 self.xf_info.push(info);
                 self.xform = k as u32;

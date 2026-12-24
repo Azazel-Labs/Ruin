@@ -73,7 +73,7 @@ pub struct RenderCore {
     /// changed by the patch after too goes in [`RenderCore::xf_moved`].
     pub(crate) xf_seen: Vec<u8>,
     /// By transform, the scale its paths' programs were cut for ([`XfInfo::cut`]), or are to be the next build: a
-    /// patch that zoomed one past its cut picks the next where the zoom got to (`edges::cut_for`).
+    /// patch that zoomed one past its cut picks the next for where the zoom is going (`edges::cut_toward`).
     pub(crate) xf_cut: Vec<f32>,
     /// The first command whose paths the last full build covered from their edges at any scale (see
     /// [`Build::path_texels`]): its patches and splices draw them so too.
@@ -515,6 +515,15 @@ impl RenderCore {
             (!self.records.is_empty()).then(|| MarksByCmd::new(&self.xf_info, marks, &self.xf_cut, shift))
         };
         let (moved_by, seen_by) = (by_cmd(&self.xf_moved), by_cmd(&self.xf_seen));
+        // Where the zooms of those patches zoomed were going, for the patches after.
+        use crate::paint::edges::max_scale;
+        let mut trails: Vec<_> = self
+            .xf_info
+            .iter()
+            .filter(|x| x.trail[1] > 0.0 && x.cmd != NO_PUSH)
+            .map(|x| (x.cmd, [x.trail[0], x.trail[1], max_scale(&x.xf.fwd)]))
+            .collect();
+        trails.sort_unstable_by_key(|t| t.0);
         let xforms_were = self.xf_info.len();
         let spare = Spare {
             prev: Prev {
@@ -524,6 +533,8 @@ impl RenderCore {
                 moved: std::mem::take(&mut self.xf_moved),
                 moved_by,
                 cuts: std::mem::take(&mut self.xf_cut),
+                trails,
+                shift,
             },
             hot: std::mem::take(&mut self.back_hot),
             colors: std::mem::take(&mut self.cpu_colors),

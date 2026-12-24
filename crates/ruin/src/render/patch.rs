@@ -1184,6 +1184,11 @@ impl RenderCore {
                 let k = k as usize;
                 let info = self.xf_info[k];
                 self.xf_info[k].xf = compose_info(&self.xf_info[info.parent as usize].xf, &info);
+                // Where a zoom is going, for its next cut.
+                let (was, now) = (&info.xf.fwd, &self.xf_info[k].xf.fwd);
+                if was[..4] != now[..4] {
+                    self.xf_info[k].trail = [info.trail[1], crate::paint::edges::max_scale(was)];
+                }
                 // What's inside was made for some scales of it.
                 if !info.scales_within(&self.xf_info[k].xf) {
                     (ok, why) = (false, RenderFallback::TransformZoomed);
@@ -1360,13 +1365,14 @@ impl RenderCore {
     }
 
     /// Picks the scale the build after cuts the programs inside transform `k` for, which a patch zoomed past what
-    /// they were made for ([`crate::paint::edges::cut_for`]): built zoomed, it then patches as far as their
-    /// programs hold either way. (A transform that doesn't scale evenly has none.)
+    /// they were made for, from where the zoom is going ([`crate::paint::edges::cut_toward`]): built zoomed, it then
+    /// patches as far as their programs hold. (A transform that doesn't scale evenly has none.)
     fn recut(&mut self, k: usize) {
-        let Some(scale) = crate::paint::edges::even_scale(&self.xf_info[k].xf.fwd) else {
+        let info = &self.xf_info[k];
+        let Some(scale) = crate::paint::edges::even_scale(&info.xf.fwd) else {
             return;
         };
-        let cut = crate::paint::edges::cut_for(scale);
+        let cut = crate::paint::edges::cut_toward(info.trail, scale);
         if self.xf_cut.len() <= k {
             self.xf_cut.resize(k + 1, 0.0);
         }

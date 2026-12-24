@@ -211,6 +211,42 @@ fn a_cut_makes_the_same_program_at_every_zoom_it_holds_for() {
     assert_eq!(even_scale(&[2.0, 0.0, 0.0, 1.0, 0.0, 0.0]), None);
 }
 
+/// Cut for where an ease is going, a map that flies from its continent into a zone, out and into another patches
+/// the whole flight with its first cut; one zooming on steadily keeps the range ahead, and one that turned back is
+/// cut in the middle.
+#[test]
+fn a_zoom_is_cut_for_where_it_is_going() {
+    // Eased a ninth of the way each frame, as a map's view eases toward a zone's.
+    let ease = |from: f32, to: f32, frames: usize| {
+        let mut at = vec![from];
+        for _ in 0..frames {
+            let s = *at.last().unwrap();
+            at.push(s + (to - s) * 0.11);
+        }
+        at
+    };
+    let flight = ease(0.946, 2.35, 3);
+    let cut = cut_toward([flight[1], flight[2]], flight[3]);
+    let mut rest = ease(flight[3], 2.35, 90);
+    rest.extend(ease(*rest.last().unwrap(), 0.946, 90));
+    rest.extend(ease(*rest.last().unwrap(), 2.19, 90));
+    assert!(rest.iter().all(|&s| keeps_cut(s, cut)), "{cut}");
+    // Cut in the middle, it's cut again before the zone.
+    assert!(!rest.iter().all(|&s| keeps_cut(s, cut_for(flight[3]))));
+    // Zooming in steadily, or out, it keeps the most of the range ahead.
+    let [lo, hi] = PROGRAM_SCALES;
+    let ahead = cut_toward([1.0, 1.1], 1.2);
+    assert!(
+        keeps_cut(1.2, ahead) && keeps_cut(1.2 * hi / lo * 0.95, ahead),
+        "{ahead}"
+    );
+    let ahead = cut_toward([1.2, 1.1], 1.0);
+    assert!(keeps_cut(1.0, ahead) && keeps_cut(lo / hi * 1.05, ahead), "{ahead}");
+    // Turned back, or not known, in the middle.
+    assert_eq!(cut_toward([1.0, 1.2], 1.1), cut_for(1.1));
+    assert_eq!(cut_toward([0.0, 1.2], 1.1), cut_for(1.1));
+}
+
 #[test]
 fn strokes_cover_as_supersampling_does() {
     let s = |width: f32, cap, join| {

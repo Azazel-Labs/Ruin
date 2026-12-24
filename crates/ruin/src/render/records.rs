@@ -571,6 +571,10 @@ pub(crate) struct XfInfo {
     /// coordinates to its own: the locals of those between, which a patch that zooms the cut one leaves as they are.
     pub(crate) cut_at: u32,
     pub(crate) cut_rel: vector::Transform,
+    /// How much it scaled lengths at most the two times before it came to scale as it does (0 for not known), the
+    /// earlier first, as patches and the builds between saw it: where a zoom is going, for the cut a patch that
+    /// zoomed it past its cut picks (`edges::cut_toward`).
+    pub(crate) trail: [f32; 2],
 }
 
 /// [`XfInfo::cmd`] of a transform opened by no `PushTransform`.
@@ -605,6 +609,7 @@ impl XfInfo {
             cut: 0.0,
             cut_at: 0,
             cut_rel: vector::IDENTITY,
+            trail: [0.0; 2],
         }
     }
 

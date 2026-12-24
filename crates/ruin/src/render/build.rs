@@ -115,6 +115,10 @@ pub(crate) struct Prev {
     /// By transform, likewise, the scale its programs were cut for, or are to be ([`XfInfo::cut`];
     /// `RenderCore::xf_cut`).
     pub(crate) cuts: Vec<f32>,
+    /// The transforms a patch had changed the scale of, by the commands that opened them, in order: their
+    /// [`XfInfo::trail`] and the scale they were at; and how many more commands the last list had.
+    pub(crate) trails: Vec<(u32, [f32; 3])>,
+    pub(crate) shift: isize,
 }
 
 impl Prev {
@@ -132,6 +136,29 @@ impl Prev {
         match &self.moved_by {
             Some(by) if by.shift != 0 => by.cut(cmd as u32),
             _ => self.cuts.get(k).copied().unwrap_or(0.0),
+        }
+    }
+
+    /// The [`XfInfo::trail`] of the transform command `cmd` opens at `scale`: the one it had last (that of the same
+    /// command's, or failing one, of the command as far from the list's end), moved on by the scale it had then where
+    /// it scales otherwise now.
+    pub(crate) fn trail(&self, cmd: usize, scale: f32) -> [f32; 2] {
+        if self.trails.is_empty() {
+            return [0.0; 2];
+        }
+        let find = |c: isize| {
+            u32::try_from(c)
+                .ok()
+                .and_then(|c| self.trails.binary_search_by_key(&c, |t| t.0).ok())
+        };
+        let Some(i) = find(cmd as isize).or_else(|| find(cmd as isize + self.shift)) else {
+            return [0.0; 2];
+        };
+        let [was, then, at] = self.trails[i].1;
+        if (scale - at).abs() > at * 1e-5 {
+            [then, at]
+        } else {
+            [was, then]
         }
     }
 }

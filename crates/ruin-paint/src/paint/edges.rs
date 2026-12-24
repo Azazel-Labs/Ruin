@@ -502,6 +502,49 @@ pub fn motion_cut([least, most]: [f32; 2]) -> f32 {
     (least / PROGRAM_SCALES[0]).max(most / 4.0).min(most)
 }
 
+/// How much farther than the end of a zoom [`cut_toward`] puts the end of a cut's [`PROGRAM_SCALES`], for an end
+/// guessed a little short.
+const PAST_END: f32 = 1.04;
+
+/// The scale to cut a zoomed transform's programs for ([`Units::Cut`]) when it's drawn at `scale` and was at
+/// `trail` the two times it changed before (0 for not known): where it's going, as an ease toward a scale (an
+/// app's each frame, a game's map flying to a place) goes there, each step a part of the last, so one cut lasts
+/// the flight. One that ends within a cut is cut with its end near one end of the cut's range, the rest of it
+/// for the way back; one speeding up, or going on farther than a cut reaches, with the range ahead of it; one that
+/// turned back, or a first change, in the middle ([`cut_for`]).
+#[doc(hidden)]
+pub fn cut_toward(trail: [f32; 2], scale: f32) -> f32 {
+    let [lo, hi] = PROGRAM_SCALES;
+    let [was, then] = trail;
+    let (last, step) = (then - was, scale - then);
+    if was <= 0.0 || then <= 0.0 || scale <= 0.0 || last * step <= 0.0 {
+        return cut_for(scale);
+    }
+    let zooming_in = step > 0.0;
+    let ahead = if zooming_in {
+        scale / (lo * PAST_END)
+    } else {
+        scale * PAST_END / hi
+    };
+    // Each step `part` of the one before, it ends that much again past each.
+    let part = step / last;
+    if part >= 1.0 {
+        return ahead;
+    }
+    let end = scale + step * part / (1.0 - part);
+    let cut = if zooming_in {
+        end * PAST_END / hi
+    } else {
+        end / (lo * PAST_END)
+    };
+    let r = scale / cut;
+    if end > 0.0 && cut.is_finite() && r >= lo && r <= hi {
+        cut
+    } else {
+        ahead
+    }
+}
+
 /// Whether a transform cut for `cut` ([`Units::Cut`]) keeps its programs drawn at `scale`: within
 /// [`PROGRAM_SCALES`] of it, and a little past, so a build keeps the cut that a patch kept, whatever the rounding.
 #[doc(hidden)]

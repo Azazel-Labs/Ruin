@@ -161,7 +161,7 @@ fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
         .count();
     // 0.208.0 built 12 of them whole, 5 for the player's marker; 0.211.0 built 9, 8 for the zoom, its paths' programs
     // made for a power of two's scales. Now the zoom builds whole only the two frames that learn it's zoomed: the
-    // map's cut holds from the continent to a zone.
+    // map's cut, picked for where its ease is going, holds from the continent to a zone and back.
     assert!(
         built.len() <= 4 && zoomed <= 2,
         "{} frames built whole:\n{}",
