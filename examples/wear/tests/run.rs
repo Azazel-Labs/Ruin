@@ -64,9 +64,7 @@ impl Watch {
     fn text(&self, id: &str) -> String {
         let tree = self.doc.tree();
         let node = self.doc.element_by_id(id).unwrap();
-        tree.children(node)
-            .filter_map(|n| tree.node(n).text())
-            .collect()
+        tree.children(node).filter_map(|n| tree.node(n).text()).collect()
     }
 
     fn city(&self, id: &str) -> [String; 2] {
@@ -132,7 +130,10 @@ fn the_page_uses_only_what_ruin_has() {
 #[test]
 fn it_tells_the_time_here_and_in_ten_cities() {
     let mut watch = Watch::new("");
-    assert_eq!((watch.text("day"), watch.text("time")), ("Thu 24 Dec".into(), "2:52".into()));
+    assert_eq!(
+        (watch.text("day"), watch.text("time")),
+        ("Thu 24 Dec".into(), "2:52".into())
+    );
     assert_eq!(watch.city("new-york"), ["Today, same time", "2:52"]);
     assert_eq!(watch.city("honolulu"), ["Today, −5h", "9:52"]);
     assert_eq!(watch.city("london"), ["Today, +5h", "7:52"]);
@@ -166,7 +167,13 @@ fn a_tap_pins_a_city_or_changes_the_hours_and_both_are_kept() {
     watch.scroll_to("tokyo");
     watch.tap("tokyo");
     assert_eq!(watch.text("pinned"), "");
-    assert_eq!(Choice::read("24 atlantis"), Choice { hours_24: true, pinned: None });
+    assert_eq!(
+        Choice::read("24 atlantis"),
+        Choice {
+            hours_24: true,
+            pinned: None
+        }
+    );
 }
 
 #[test]
@@ -187,7 +194,12 @@ fn nothing_is_drawn_again_until_the_minute_turns() {
 fn a_dimmed_screen_is_nearly_black_and_nothing_moves() {
     let mut watch = Watch::new("24 tokyo");
     let lit = watch.draw("face-lit.png");
-    let place = |watch: &Watch| watch.doc.element_rect(watch.doc.element_by_id("time").unwrap()).unwrap();
+    let place = |watch: &Watch| {
+        watch
+            .doc
+            .element_rect(watch.doc.element_by_id("time").unwrap())
+            .unwrap()
+    };
     let was = place(&watch);
     watch.dim(true);
     let dimmed = watch.draw("face-dimmed.png");

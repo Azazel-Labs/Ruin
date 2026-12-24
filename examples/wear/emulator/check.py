@@ -51,15 +51,13 @@ class Screen:
 
 
 def presents():
-    """When the app's last frames reached the screen, in nanoseconds, from what draws the screen."""
-    layers = [l for l in shell("dumpsys SurfaceFlinger --list").splitlines() if PACKAGE in l and "SurfaceView" not in l]
+    """When the app's last frames reached the screen, in nanoseconds: the system keeps 127."""
     found = set()
-    for layer in layers:
-        name = re.sub(r"^RequestedLayerState\{(.*?) parentId.*$", r"\1", layer)
-        for line in shell(f"dumpsys SurfaceFlinger --latency '{name}'", check=False).splitlines()[1:]:
-            times = line.split()
-            if len(times) == 3 and 0 < int(times[1]) < 2**62:
-                found.add(int(times[1]))
+    for layer in set(re.findall(rf"{re.escape(ACTIVITY)}#\d+", shell("dumpsys SurfaceFlinger --list"))):
+        for line in shell(f"dumpsys SurfaceFlinger --latency '{layer}'").splitlines()[1:]:
+            times = [int(t) for t in line.split()]
+            if len(times) == 3 and 0 < times[1] < 2**62:
+                found.add(times[1])
     return found
 
 
@@ -70,71 +68,93 @@ def drawn(during):
     return len(presents() - before)
 
 
-def state():
-    power = shell("dumpsys power | grep -E 'mWakefulness='", check=False)
-    display = shell("dumpsys display | grep -E 'mGlobalDisplayState|mScreenState|mState='", check=False)
-    focus = shell("dumpsys window | grep -E 'mCurrentFocus'", check=False)
-    return " | ".join(" ".join(part.split()) for part in (power, display, focus))
+def crown(steps):
+    """Turns the crown, down the page by whole steps of it."""
+    for _ in range(abs(steps)):
+        shell(f"input rotaryencoder scroll --axis SCROLL,{-1 if steps > 0 else 1}")
+    time.sleep(1)
+
+
+def until_the_minute(past):
+    """Waits until the watch's clock is `past` seconds past a minute."""
+    time.sleep((past - int(shell("date +%S"))) % 60)
+
+
+failed = []
+
+
+def expect(what, right, found):
+    print("ok  " if right else "FAIL", what, f"({found})")
+    if not right:
+        failed.append(what)
 
 
 def main():
     apk, folder = sys.argv[1:]
     os.makedirs(folder, exist_ok=True)
-    print("Android", shell("getprop ro.build.version.release"), shell("getprop ro.build.fingerprint"))
-    print(shell("wm size"), shell("wm density"))
-    print(shell("input 2>&1 | head -60", check=False))
+    print("Wear OS on Android", shell("getprop ro.build.version.release"), shell("wm size"), shell("wm density"))
     adb("install", "-r", apk)
-    adb("logcat", "-c", check=False)
+    # On its charger a watch shows how full it is, not the app.
+    shell("dumpsys battery unplug")
     shell("input keyevent KEYCODE_WAKEUP")
-    print(shell(f"am start -W -n {ACTIVITY}"))
-    time.sleep(8)
-    opened = Screen("1-opened", folder)
-    print("opened: lit", round(opened.lit(), 3), state())
-    print(shell("dumpsys SurfaceFlinger --list | grep -i ruin", check=False))
-    print("still for 20 s: frames", drawn(lambda: time.sleep(20)))
+    shell(f"am force-stop {PACKAGE}")
+    adb("logcat", "-c", check=False)
+    shell(f"am start -W -n {ACTIVITY}")
+    time.sleep(6)
 
-    def crown(by):
-        print(shell(f"input rotaryencoder scroll --axis SCROLL,{by} 2>&1", check=False))
-        time.sleep(1.5)
+    # The face, past any minute's turn while it's looked at.
+    until_the_minute(5)
+    face = Screen("1-face", folder)
+    expect("the face is drawn", 0.03 < face.lit() < 0.3, f"{face.lit():.1%} lit")
+    n = drawn(lambda: time.sleep(20))
+    expect("a still page isn't drawn", n == 0, f"{n} frames in 20 s")
+    until_the_minute(50)
+    n = drawn(lambda: time.sleep(20))
+    expect("the minute's turn is drawn once", n == 1, f"{n} frames")
 
-    print("a crown step: frames", drawn(lambda: crown(-1)))
-    one = Screen("2-crown-one-step", folder)
-    print("one step moved", round(one.differs(opened), 3))
-    for _ in range(5):
-        crown(-1)
-    list_ = Screen("3-crown-list", folder)
-    print("six steps moved", round(list_.differs(one), 3))
-    for _ in range(12):
-        crown(-1)
-    Screen("4-crown-end", folder)
-    x, y = list_.width // 2, list_.height // 2
-    print("a drag: frames", drawn(lambda: (shell(f"input swipe {x} {y // 2} {x} {y * 3 // 2} 400"), time.sleep(3))))
-    Screen("5-dragged", folder)
+    n = drawn(lambda: crown(1))
+    turned = Screen("2-a-step-of-the-crown", folder)
+    expect("the crown scrolls", turned.differs(face) > 0.05, f"{turned.differs(face):.1%} changed, {n} frames")
+    crown(5)
+    cities = Screen("3-cities", folder)
+    expect("it scrolls on to the cities", cities.lit() > 0.2, f"{cities.lit():.1%} lit")
+    x, y = face.width // 2, face.height // 2
+    shell(f"input swipe {x} {y * 3 // 2} {x} {y // 2} 300")
+    time.sleep(3)
+    dragged = Screen("4-dragged", folder)
+    expect("a finger scrolls", dragged.differs(cities) > 0.1, f"{dragged.differs(cities):.1%} changed")
     shell(f"input tap {x} {y}")
     time.sleep(1)
-    Screen("6-tapped", folder)
+    tapped = Screen("5-tapped", folder)
+    expect("a tap picks a city", 0 < tapped.differs(dragged) < 0.2, f"{tapped.differs(dragged):.1%} changed")
+    crown(-30)
 
-    print(shell("settings list global | grep -iE 'ambient|always|doze'; settings list secure | grep -iE 'ambient|always|doze'", check=False))
-    shell("settings put secure doze_always_on 1; settings put global ambient_enabled 1", check=False)
+    # The watch goes back to its own clock a minute after it dims.
+    until_the_minute(40)
+    lit = Screen("6-lit", folder)
     shell("input keyevent KEYCODE_SLEEP")
-    for wait in (1, 3, 6):
-        time.sleep(wait)
-        print("asleep:", state())
+    time.sleep(3)
     dim = Screen("7-dimmed", folder)
-    print("dimmed: lit", round(dim.lit(), 3))
-    print("dimmed for 150 s: frames", drawn(lambda: time.sleep(150)))
-    later = Screen("8-dimmed-later", folder)
-    print("dimmed later: lit", round(later.lit(), 3), "moved", round(later.differs(dim), 4), state())
+    expect("the watch dimmed", "Dozing" in shell("dumpsys power | grep mWakefulness="), "asked it to sleep")
+    expect("the dimmed screen is nearly black", dim.lit() < min(0.15, lit.lit()), f"{dim.lit():.1%} lit")
+    n = drawn(lambda: until_the_minute(8))
+    ticked = Screen("8-dimmed-a-minute-on", folder)
+    expect("it keeps time there", 0 < ticked.differs(dim) < 0.1, f"{ticked.differs(dim):.1%} changed")
+    expect("with one frame a minute", n == 1, f"{n} frames")
     shell("input keyevent KEYCODE_WAKEUP")
     time.sleep(3)
     woken = Screen("9-woken", folder)
-    print("woken: lit", round(woken.lit(), 3), state())
+    expect("it lights up again", woken.lit() > dim.lit(), f"{woken.lit():.1%} lit")
+
     shell("input keyevent KEYCODE_BACK")
-    time.sleep(2)
-    print("after back:", state(), "process", shell(f"pidof {PACKAGE}", check=False))
+    time.sleep(3)
+    expect("going back closes it", not shell(f"pidof {PACKAGE}", check=False), "its process is gone")
 
 
 try:
     main()
 finally:
-    print(adb("logcat", "-d", "-v", "time", check=False).decode(errors="replace")[-60000:], file=open(os.path.join(sys.argv[2], "logcat.txt"), "w", encoding="utf8"))
+    with open(os.path.join(sys.argv[2], "logcat.txt"), "wb") as log:
+        log.write(adb("logcat", "-d", "-v", "time", check=False))
+if failed:
+    sys.exit(f"{len(failed)} of the checks failed")

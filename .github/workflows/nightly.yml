@@ -5,9 +5,9 @@ name: Nightly
 # every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
-# with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, and the ESP32
-# example a run in a simulator of its board. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
-# their engines.
+# with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, the ESP32
+# example a run in a simulator of its board, and the watch sample a run in Google's emulator. The samples for Godot,
+# Bevy, macroquad and Rhai are built and tested in their engines.
 #
 # Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
 # it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
@@ -613,6 +613,69 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin as crates.io will
         run: python3 scripts/publish.py --dry-run
+
+  # The watch sample (examples/wear) in Google's Wear OS emulator: the crown, a finger, the round and the dimmed screen, and
+  # that a still page isn't drawn. It's built for 32-bit ARM too, as many watches are.
+  wear:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Not in target, which is cached: a second run would find the watch there and fail to make it.
+      ANDROID_AVD_HOME: /tmp/avd
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add x86_64-linux-android armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            examples/wear
+      - name: Make a key to sign the app with
+        run: |
+          mkdir -p ~/.android
+          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - run: cargo xtask android examples/wear --abi armeabi-v7a
+      - run: cargo xtask android examples/wear --abi x86_64
+      - name: Run its page's tests
+        working-directory: examples/wear
+        run: cargo test --locked
+      - name: Start a watch
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-36;android-wear-signed;x86_64'
+          "$tools/sdkmanager" --install emulator "$image" < /dev/null > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --name wear --package "$image" --device wearos_large_round
+          sed -i 's/^hw.lcd.circular=.*/hw.lcd.circular=true/; s/^hw.rotaryInput=.*/hw.rotaryInput=yes/; s/^hw.ramSize=.*/hw.ramSize=2048/' \
+            "$ANDROID_AVD_HOME/wear.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd wear -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect > emulator.log 2>&1 &
+          # The connection drops now and then while it starts.
+          adb="$ANDROID_HOME/platform-tools/adb"
+          for _ in $(seq 180); do
+            [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: Run the app on it
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          python3 examples/wear/emulator/check.py examples/wear/target/apk/x86_64/app.apk target/wear
+      - if: failure()
+        run: tail -60 emulator.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wear
+          path: target/wear
 
   # The Godot sample: built, imported and played in Godot itself, with GDScript and C#. Godot's own renderer draws its
   # pages with lavapipe, and each frame must match Ruin's CPU renderer (examples/godot/src/selftest.rs).
