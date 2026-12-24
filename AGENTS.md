@@ -26,7 +26,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   (`ruin::jobs`' default pool, feature `threads`), ureq (the browser component's web fetcher, feature `web`), accesskit with accesskit_winit (screen readers, feature
   `access`), profiling (the markers in Ruin's stages, nothing without a profiler) and tracy-client (Tracy's GPU zones,
   feature `tracy`). katex-rs is the samples' alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have
-  it, the library never does. Ask before adding another. Work split across threads goes through
+  it, the library never does. Ask before adding another: CI's `dependencies` job fails on a known security hole or a license
+  [`deny.toml`](deny.toml) doesn't allow. Work split across threads goes through
   `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
   it on a pool of several threads against a fresh frame. `ruin::flow`, the box layout, is Ruin's own: it began as a copy of taffy and keeps
   taffy's MIT license and notice (`crates/ruin-layout/src/flow/LICENSE`).
@@ -90,7 +91,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 The `[workspace.package]` version in Cargo.toml is the one source of truth; see [RELEASING.md](RELEASING.md). Raise
 it with `scripts/bump.sh`, add the version's section to CHANGELOG.md in the same commit, and push. For now a release goes
 out every night, the day's ready work in one bundle, and to crates.io once the Nightly has passed on its commit
-(RELEASING.md). Mark a breaking change `- Breaking: ...` in its version's section.
+(RELEASING.md). Mark a breaking change `- Breaking: ...` in its version's section, with what breaks in backticks: CI's
+`breaking` job fails a release that misses one.
 
 ## Commits
 

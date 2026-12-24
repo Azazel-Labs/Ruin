@@ -4,11 +4,12 @@
     python scripts/upgrading.py            # since the newest version on crates.io
     python scripts/upgrading.py 0.190.0    # since this version
 
-It gathers every "- Breaking: ..." line of the CHANGELOG sections after that version, newest first, with the version
-each came in, as a list to edit into steps: what to rename, what to match on, what to call instead. It changes no
-file. A breaking change that its section didn't mark is missed, so read the sections too.
+It gathers every "- Breaking: ..." line of the changelog's sections after that version (CHANGELOG.md, then the older
+versions in docs/changelog-*.md), newest first, with the version each came in, as a list to edit into steps: what to
+rename, what to match on, what to call instead. It changes no file. A breaking change that its section didn't mark is
+missed, so read the sections too; scripts/breaking.py finds those the Rust compiler would.
 """
-import json, os, re, sys, urllib.request
+import glob, json, os, re, sys, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -25,17 +26,32 @@ def key(v):
     return tuple(int(p) for p in re.match(r"(\d+)\.(\d+)\.(\d+)", v).groups())
 
 
-def main():
-    since = sys.argv[1] if len(sys.argv) > 1 else on_crates_io()
-    text = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
-    sections = re.split(r"^## (\d+\.\d+\.\d+\S*)[^\n]*\n", text, flags=re.M)
+def changelog():
+    """The changelog's sections, as (version, text): CHANGELOG.md's, then the older ones."""
+    older = sorted(glob.glob(os.path.join(ROOT, "docs", "changelog-*.md")), reverse=True)
     out = []
-    for version, body in zip(sections[1::2], sections[2::2]):
+    for path in [os.path.join(ROOT, "CHANGELOG.md"), *older]:
+        text = open(path, encoding="utf-8").read()
+        parts = re.split(r"^## (\d+\.\d+\.\d+\S*)[^\n]*\n", text, flags=re.M)
+        out += zip(parts[1::2], parts[2::2])
+    return out
+
+
+def breaking(since):
+    """The "- Breaking: ..." items of the versions after `since`, as (version, text)."""
+    out = []
+    for version, body in changelog():
         if key(version) <= key(since):
             continue
         # A bullet runs on over its indented lines.
         for item in re.findall(r"^- Breaking:(.*(?:\n  .*)*)", body, flags=re.M):
-            out.append(f"- {' '.join(item.split())} ({version})")
+            out.append((version, " ".join(item.split())))
+    return out
+
+
+def main():
+    since = sys.argv[1] if len(sys.argv) > 1 else on_crates_io()
+    out = [f"- {item} ({version})" for version, item in breaking(since)]
     print(f"### Upgrading from {'.'.join(since.split('.')[:2])}\n")
     print("\n".join(out) if out else "Nothing breaks: change the version and build.")
 

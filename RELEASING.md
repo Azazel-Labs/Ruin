@@ -25,6 +25,10 @@ version matches Cargo.toml and has a CHANGELOG.md section, then publishes the Gi
 the notes. No built copies are attached: Ruin is used from source. To retry, use **Actions → Release → Run
 workflow** with the existing tag; a version already released isn't touched, so a fix needs a new version.
 
+CHANGELOG.md holds the versions since 0.200. When it grows long, move a hundred versions to a file like
+[docs/changelog-0.1-0.199.md](docs/changelog-0.1-0.199.md), whose links are relative to `docs/`, and add it to the end
+of CHANGELOG.md.
+
 ## Releasing every night
 
 For now, while Ruin changes this much, the work that's ready goes out once a night, to GitHub and crates.io alike:
@@ -39,6 +43,9 @@ For now, while Ruin changes this much, the work that's ready goes out once a nig
 - Mark each breaking change in its version's section as `- Breaking: ...` when it lands. `python
   scripts/upgrading.py` gathers them since the newest version on crates.io, for a release that wants an
   `### Upgrading from X.Y` part.
+- **CI checks that.** Its `breaking` job (`scripts/breaking.py`) compares the crates' public API with the newest version
+  on crates.io, and fails a release that breaks something its `- Breaking:` lines don't name in backticks, or a patch
+  that breaks anything. It sees what the compiler would: a change in what something does is yours to mention.
 
 A fix an older release needs can still go out from a branch of its own, `stable/X.Y`, cut at the release's tag:
 

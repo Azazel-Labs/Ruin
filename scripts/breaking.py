@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Check that the changelog says what breaks for Rust code that uses Ruin (RELEASING.md).
+
+    cargo install cargo-semver-checks --locked   # once
+    python scripts/breaking.py                   # against the newest version on crates.io below Cargo.toml's
+    python scripts/breaking.py 0.215.0           # against this one
+
+It compares each library crate's public API with that version's, using cargo-semver-checks, and looks for every breaking
+change it finds in the "- Breaking: ..." lines of the changelog's sections since: a line covers a change when it has the
+item's name, or its type's, in backticks. Breaking something is fine while Ruin is 0.x. It fails when
+
+- Cargo.toml has a version to release, and its changelog doesn't mention a change; or
+- that version is a patch (0.216.1 after 0.216.0), which people's builds take by themselves, and it breaks anything.
+
+Between releases, with Cargo.toml's version on crates.io already, it only lists what the next one has to mention.
+
+It can't see everything: a function that does something else under the same name, a changed type of a field or parameter
+in some cases, macros (ruin-macros), or the C API. A tool failure, such as a new Rust it doesn't know yet, fails too.
+"""
+import json, os, re, subprocess, sys, urllib.request
+
+from upgrading import ROOT, breaking, key
+
+# What `ruin` re-exports from the crates under it is checked where it's defined.
+CRATES = ["ruin-css", "ruin-layout", "ruin-paint", "ruin"]
+# Where a finding is: ", previously in file /x/y.rs:12" or " in /x/y.rs:12".
+PLACE = re.compile(r",?\s+(?:previously\s+)?(?:in|at)\s+(?:file\s+)?\S+\.rs:\d+.*$")
+KINDS = "struct|enum|union|trait|type|function|method|field|constant|static|mod|macro|feature"
+
+
+def released(crate):
+    """`crate`'s versions on crates.io, without yanked ones and pre-releases, oldest first."""
+    req = urllib.request.Request(f"https://crates.io/api/v1/crates/{crate}",
+                                 headers={"User-Agent": "ruin-breaking (https://github.com/Azazel-Labs/Ruin)"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        versions = [v["num"] for v in json.load(r)["versions"] if not v["yanked"]]
+    return sorted((v for v in versions if "-" not in v), key=key)
+
+
+def findings(output):
+    """The breaking changes in cargo-semver-checks' `output`, as (what kind, the item it's in)."""
+    out, title, listing = [], None, False
+    for line in output.splitlines():
+        head = re.match(r"--- (\w+) \w+: (.*) ---$", line)
+        if head:
+            title, listing = head.group(2) if head.group(1) == "failure" else None, False
+        elif line.startswith("Failed in:"):
+            listing = True
+        elif listing and title and line.startswith("  ") and line.strip():
+            out.append((title, PLACE.sub("", line.strip()).removesuffix(" in the package's Cargo.toml")))
+        else:
+            listing = False
+    return out
+
+
+def names(item):
+    """The names in a finding that a changelog line would use: the item's own, and its type's."""
+    out = set()
+    # cargo-semver-checks writes a variant as `Shading:Boxes`, with one colon.
+    for path in re.findall(r"[A-Za-z_]\w*(?:(?:::?|\.)[A-Za-z_]\w*)+", item):
+        parts = re.split(r"::?|\.", path)
+        out.add(parts[-1])
+        if parts[-2][0].isupper():
+            out.add(parts[-2])
+    # Names on their own: a type's, or what follows its kind ("method scroll of trait Host").
+    out.update(re.findall(r"(?<![\w:.])[A-Z]\w*(?![\w:.])", item))
+    out.update(re.findall(rf"\b(?:{KINDS}) ([a-z_][\w-]*)(?![\w:.-])", item))
+    return out
+
+
+def mentioned(item, lines):
+    """Whether one of the changelog's breaking `lines` has one of the names in `item`, in backticks."""
+    code = {word for line in lines for span in re.findall(r"`([^`]+)`", line) for word in re.findall(r"[\w-]+|\w+", span.replace("::", " "))}
+    return bool(names(item) & code)
+
+
+def compare(crate, since):
+    """What breaks in `crate` since version `since`."""
+    # A minor release of a 0.x crate may break, so the tool would check nothing: ask as if this one may not.
+    # By its manifest, not its name, which bench/shims has too.
+    args = ["cargo", "semver-checks", "--manifest-path", f"crates/{crate}/Cargo.toml", "--baseline-version", since,
+            "--release-type", "minor", "--color", "never"]
+    print("+", " ".join(args), flush=True)
+    run = subprocess.run(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+    print(run.stdout, flush=True)
+    found = findings(run.stdout)
+    # 100 says that something breaks; anything else but 0, that it couldn't check.
+    if run.returncode not in (0, 100) or (run.returncode == 100) != bool(found):
+        sys.exit(f"cargo-semver-checks couldn't check {crate} (exit code {run.returncode}); it says why above. "
+                 "After a new Rust release it may need a newer version of itself.")
+    return found
+
+
+def main():
+    toml = open(os.path.join(ROOT, "Cargo.toml"), encoding="utf-8").read()
+    version = re.search(r'^\[workspace\.package\][^\[]*?^version = "([^"]+)"', toml, re.M | re.S).group(1)
+    on_crates_io = released("ruin")
+    releasing = version not in on_crates_io
+    # Between releases, that's the version Cargo.toml still has.
+    since = sys.argv[1] if len(sys.argv) > 1 else [v for v in on_crates_io if key(v) <= key(version)][-1]
+    lines = [text for _, text in breaking(since)]
+    patch = releasing and key(version)[:2] == key(since)[:2]
+
+    found = {crate: compare(crate, since) for crate in CRATES if since in released(crate)}
+    missing = [(crate, title, item) for crate, items in found.items() for title, item in items
+               if patch or not mentioned(item, lines)]
+    total = sum(map(len, found.values()))
+    said = "" if patch else f", {total - len(missing)} of them in the changelog"
+    print(f"{total} breaking changes in {', '.join(found)} since {since}{said}.")
+    if not missing:
+        return
+    if patch:
+        say = f"{version} is a patch of {since}, which must not break anything. Make it a minor version, or take these out:"
+    else:
+        say = f"The changelog doesn't mention these. Add a `- Breaking: ...` line that names each to {version if releasing else 'the next version'}'s section:"
+    if os.environ.get("GITHUB_ACTIONS"):
+        items = "%0A".join(f"{crate}: {item} ({title})" for crate, title, item in missing[:40])
+        print(f"::{'error' if releasing else 'warning'} title=Breaking changes::{say}%0A{items}")
+    print(f"\n{say}\n")
+    for crate, title, item in missing:
+        print(f"  {crate}: {item}\n      {title}")
+    if releasing:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

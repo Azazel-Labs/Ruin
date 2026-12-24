@@ -1,6 +1,7 @@
 name: CI
 
-# Formatting, clippy, the API docs, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
+# Formatting, clippy, the API docs, the dependencies' licenses and known security holes, breaking changes the changelog
+# doesn't mention, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
 # drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, that it compiles for the platforms with no runner here (Macs,
 # phones, other Linuxes, FreeBSD), the C API and its example, the HLSL shaders and the minimum Rust version Cargo.toml
 # declares: a few minutes. Auto release runs after this passes on main. The whole test suite, on Linux, Windows and macOS,
@@ -49,6 +50,8 @@ jobs:
         run: python3 -B -m unittest discover -s bench -p test_export_cloud.py
       - name: Check that the ratings form, script and table agree
         run: python3 -B -m unittest discover -s scripts/ratings
+      - name: Check that breaking changes are read right
+        run: python3 -B -m unittest discover -s scripts -p test_breaking.py
       - name: Check language registry tables
         run: python3 scripts/update-language-registry.py --check
       - name: Check pinned quotation tables
@@ -107,6 +110,39 @@ jobs:
       - run: cargo doc --workspace --no-deps --all-features --locked
         env:
           RUSTDOCFLAGS: -D warnings
+
+  # Cargo.lock's crates against deny.toml: no known security hole (rustsec.org), only licenses as free to use as Ruin's,
+  # and nothing from outside crates.io. A new advisory can fail this with no change here: update the crate
+  # (`cargo update -p NAME`), or say in deny.toml why the hole can't reach Ruin.
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check
+
+  # What breaks for Rust code that uses Ruin since the newest version on crates.io. Breaking is fine while Ruin is 0.x,
+  # but a release that breaks something its changelog doesn't mention, or a patch that breaks anything, fails
+  # (scripts/breaking.py). Between releases it only lists what the next one has to mention.
+  breaking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+      - run: python3 -B scripts/breaking.py
 
   # Lays out the browser-measured pages in conform/ and compares every box with Chrome's. The tables go in the
   # run's summary and the report page is kept as an artifact; `cargo test` already fails on a lost case.
