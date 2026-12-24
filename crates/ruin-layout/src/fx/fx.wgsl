@@ -260,5 +260,17 @@ fn ruin_fx_fragment(v: Vary) -> vec4<f32> {
     if (flags & ADD) != 0u {
         out_a = 0.0;
     }
-    return vec4(col.rgb * light, out_a);
+    var rgb = col.rgb;
+    if ruin_linear_blend() {
+        rgb = vec3(fx_linear(rgb.r), fx_linear(rgb.g), fx_linear(rgb.b));
+    }
+    return vec4(rgb * light, out_a);
+}
+
+// A channel of an sRGB color in linear light (ruin-layout's blend.rs `linear`).
+fn fx_linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        return v / 12.92;
+    }
+    return pow(max((v + 0.055) / 1.055, 0.0), 2.4);
 }

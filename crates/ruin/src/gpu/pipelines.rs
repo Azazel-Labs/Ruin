@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use std::ops::Range;
 
+use crate::paint::Blend;
 use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
 use crate::gpu::fx::fx_pipeline;
@@ -36,6 +37,8 @@ pub(crate) struct Pipelines {
     pub fx_layout: wgpu::BindGroupLayout,
     /// What draws 3D views, made the first time a page has one.
     pub view3d: std::sync::OnceLock<crate::gpu::view3d::Shared3d>,
+    /// How the targets they draw into blend.
+    pub blend: Blend,
     /// The sample counts 3D views may be drawn with on the device, a bit each (1 << n for n samples).
     pub samples3d: std::sync::atomic::AtomicU32,
 }
@@ -47,8 +50,8 @@ static COMPILES: AtomicUsize = AtomicUsize::new(0);
 const MANY_COMPILES: usize = 8;
 
 impl Pipelines {
-    /// Compiles the pipelines that draw into `format` targets on `device`.
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
+    /// Compiles the pipelines that draw into `format` targets, which blend as `blend` says, on `device`.
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Pipelines {
         profiling::scope!("ruin create pipelines");
         if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
             eprintln!(
@@ -59,7 +62,7 @@ impl Pipelines {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ruin paint"),
             // Parsed by the first renderer in the process; translated and compiled for each device.
-            source: crate::gpu::parsed::PAINT.source(),
+            source: crate::gpu::parsed::paint(blend).source(),
         });
         let storage = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -169,7 +172,7 @@ impl Pipelines {
         let ([clipped, clipped_filter, path, page, plain, filter], (fx_pipeline, fx_layout)) =
             std::thread::scope(|s| {
                 let paint = &paint;
-                let fx = s.spawn(|| fx_pipeline(device, format));
+                let fx = s.spawn(|| fx_pipeline(device, format, blend));
                 let rest = ["fs_clipped_filter", "fs_path", "fs_page", "fs_plain", "fs_filter"]
                     .map(|f| s.spawn(move || paint(f)));
                 let clipped = paint("fs_clipped");
@@ -187,7 +190,7 @@ impl Pipelines {
                 "fs_filter",
             ]
             .map(paint),
-            fx_pipeline(device, format),
+            fx_pipeline(device, format, blend),
         );
         Pipelines {
             page,
@@ -201,6 +204,7 @@ impl Pipelines {
             fx_pipeline,
             fx_layout,
             view3d: std::sync::OnceLock::new(),
+            blend,
             samples3d: std::sync::atomic::AtomicU32::new(crate::render::BASE_SAMPLES),
         }
     }

@@ -2,7 +2,9 @@
 // math (ruin-paint/src/paint/cpu.rs and cpu/) ported line for line, so the two agree to within rounding.
 //
 // Colors are premultiplied sRGB and blend source-over in sRGB (One, OneMinusSrcAlpha), as browsers do; the
-// target must be a non-sRGB format so the hardware doesn't convert them.
+// target must be a non-sRGB format so the hardware doesn't convert them. Where `ruin_linear_blend` says the target
+// blends in linear light, colors are mixed and filtered in sRGB all the same and converted as they're drawn (`ink`):
+// the target, and the layers, are of an sRGB format or a float one, and what's read of them is linear.
 //
 // This is the math alone: it reads its records through the `ruin_*` accessors (`ruin_clip`, `ruin_atlas`, ...)
 // and is entered through `ruin_vertex` and `ruin_fragment`. paint_wgpu.wgsl gives the wgpu renderer's bindings
@@ -1200,6 +1202,42 @@ fn premul(c: u32) -> vec4<f32> {
     return vec4(v.rgb * v.a, v.a);
 }
 
+// A channel of an sRGB color in linear light, and back; past 1 the curves go on (ruin-layout's blend.rs `linear`, `srgb`).
+fn channel_linear(v: f32) -> f32 {
+    if v <= 0.04045 {
+        return v / 12.92;
+    }
+    return pow(max((v + 0.055) / 1.055, 0.0), 2.4);
+}
+
+fn channel_srgb(v: f32) -> f32 {
+    if v <= 0.0031308 {
+        return v * 12.92;
+    }
+    return 1.055 * pow(max(v, 0.0), 1.0 / 2.4) - 0.055;
+}
+
+// Premultiplied sRGB color c as the target holds it (ruin-layout's blend.rs `Blend::ink`): itself, or in linear light,
+// premultiplied still. Light, whose color is more than its alpha, has its brightest channel to divide by.
+fn ink(c: vec4<f32>) -> vec4<f32> {
+    if !ruin_linear_blend() {
+        return c;
+    }
+    let k = max(max(c.a, c.r), max(c.g, c.b));
+    if k <= 0.0 {
+        return c;
+    }
+    return vec4(vec3(channel_linear(c.r / k), channel_linear(c.g / k), channel_linear(c.b / k)) * k, c.a);
+}
+
+// Premultiplied color c of the target, or of a layer, in premultiplied sRGB (ruin-layout's blend.rs `Blend::encoded`).
+fn encoded(c: vec4<f32>) -> vec4<f32> {
+    if !ruin_linear_blend() || c.a <= 0.0 {
+        return c;
+    }
+    return vec4(vec3(channel_srgb(c.r / c.a), channel_srgb(c.g / c.a), channel_srgb(c.b / c.a)) * c.a, c.a);
+}
+
 // Distance from p to a rounded rectangle's edge (negative inside) in x, and the edge's outward normal there in
 // yz: along an axis by a side, out from the corner's center by a corner (cpu.rs `edge`).
 fn edge(rect: vec4<f32>, radii: vec4<f32>, p: vec2<f32>) -> vec3<f32> {
@@ -2003,6 +2041,24 @@ fn tritone(t: Cold, c: vec4<f32>) -> vec4<f32> {
     return vec4(clamp(rgb, vec3(0.0), vec3(c.a)), c.a);
 }
 
+// What a LAYER composite makes of its layer's color c: its tint's, or its matrix's, then its tritone's. They change
+// sRGB colors, whatever the target blends in.
+fn toned(v: Varyings, c: vec4<f32>) -> vec4<f32> {
+    if ruin_linear_blend() && (v.tail.w & (LAYER_TINT | LAYER_MATRIX | LAYER_TRITONE)) == 0u {
+        return c;
+    }
+    var src = encoded(c);
+    if (v.tail.w & LAYER_TINT) != 0u {
+        src = premul(v.head.x) * src.a;
+    } else if (v.tail.w & LAYER_MATRIX) != 0u {
+        src = color_matrix(ruin_cold(v.tail.y), src);
+    }
+    if (v.tail.w & LAYER_TRITONE) != 0u {
+        src = tritone(ruin_cold(v.tail.y + select(0u, 1u, (v.tail.w & LAYER_MATRIX) != 0u)), src);
+    }
+    return ink(src);
+}
+
 // An image's color at local point c: its tile's origin in aux0.xy and the level's texels to a unit of it in
 // aux0.zw, the level's atlas corner in aux1.x and its size in aux1.y (16 bits each: the corner and size of the
 // image's region in that level), its flags in aux1.z (cpu.rs `image_color`).
@@ -2566,15 +2622,7 @@ fn filter_shade(v: Varyings, paths: bool) -> vec4<f32> {
     } else {
         // As `shade`'s other LAYER composites, from the blur grown back.
         cov = param;
-        src = grown_layer(v, p);
-        if (v.tail.w & LAYER_TINT) != 0u {
-            src = premul(v.head.x) * src.a;
-        } else if (v.tail.w & LAYER_MATRIX) != 0u {
-            src = color_matrix(ruin_cold(v.tail.y), src);
-        }
-        if (v.tail.w & LAYER_TRITONE) != 0u {
-            src = tritone(ruin_cold(v.tail.y + select(0u, 1u, (v.tail.w & LAYER_MATRIX) != 0u)), src);
-        }
+        src = toned(v, grown_layer(v, p));
     }
     return src * (max(cov, 0.0) * clip_coverage(v.head.z, p, paths) * v.alpha);
 }
@@ -2649,7 +2697,7 @@ fn ruin_plain_fragment(v: Varyings) -> vec4<f32> {
             src = sample(v.tail.y, v.tail.w, t);
         }
         let cov = fill_coverage(v.rect, v.radii, v.aux1.x, 0u, p, center);
-        return src * tile_cut(v.aux1, param, v.rect, 0u, p) * (max(cov, 0.0) * v.alpha);
+        return ink(src) * tile_cut(v.aux1, param, v.rect, 0u, p) * (max(cov, 0.0) * v.alpha);
     }
     var cov = 0.0;
     if kind == GLYPH {
@@ -2657,7 +2705,7 @@ fn ruin_plain_fragment(v: Varyings) -> vec4<f32> {
     } else {
         cov = fill_coverage(v.rect, v.radii, v.aux1.x, 0u, p, center);
     }
-    return premul(v.head.x) * (max(cov, 0.0) * v.alpha);
+    return ink(premul(v.head.x)) * (max(cov, 0.0) * v.alpha);
 }
 
 // What `ruin_fragment` draws for a path (`RenderCore::runs`), with only the code a path needs: a pipeline of its
@@ -2696,7 +2744,7 @@ fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
     if v.tail.w != 0u {
         src = path_paint(v, lc);
     }
-    return src * cov * v.alpha;
+    return ink(src) * cov * v.alpha;
 }
 
 // The premultiplied color of the fragment v covers, before the fades it's in (a path's is `ruin_path_fragment`);
@@ -2894,14 +2942,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             } else {
                 src = ruin_layer(texel, v.tail.z);
             }
-            if (v.tail.w & LAYER_TINT) != 0u {
-                src = premul(color) * src.a;
-            } else if (v.tail.w & LAYER_MATRIX) != 0u {
-                src = color_matrix(ruin_cold(v.tail.y), src);
-            }
-            if (v.tail.w & LAYER_TRITONE) != 0u {
-                src = tritone(ruin_cold(v.tail.y + select(0u, 1u, (v.tail.w & LAYER_MATRIX) != 0u)), src);
-            }
+            src = toned(v, src);
         }
         case BLUR: {
             // The wgpu renderer draws these with `ruin_filter_fragment`, as `ruin_fragment` does. The case stays:
@@ -2918,9 +2959,10 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
                 // A layer (its corner at rect.xy on the page, radii.xy in its texture) mixed with the copy of what's
                 // under it, over the same page pixels (its corner at radii.zw in its texture).
                 let k = p - v.rect.xy;
-                let b = ruin_mask_layer(vec2<i32>(k + v.radii.zw));
+                let b = encoded(ruin_mask_layer(vec2<i32>(k + v.radii.zw)));
                 cov = param;
-                src = blend_mixed(v.tail.w >> MASKED_BLEND_SHIFT, b, ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
+                let s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
+                src = ink(blend_mixed(v.tail.w >> MASKED_BLEND_SHIFT, b, s));
             } else {
                 // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at
                 // aux0.xy, aux0.zw in size) says: by its alpha, or by its luminance (flag 1), inverted (flag 2).
@@ -2929,7 +2971,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
                 let mp = p - v.aux0.xy;
                 var m = 0.0;
                 if mp.x >= 0.0 && mp.y >= 0.0 && mp.x < v.aux0.z && mp.y < v.aux0.w {
-                    let s = ruin_mask_layer(vec2<i32>(mp + v.radii.zw));
+                    let s = encoded(ruin_mask_layer(vec2<i32>(mp + v.radii.zw)));
                     if (v.tail.w & 1u) != 0u {
                         m = 0.2125 * s.r + 0.7154 * s.g + 0.0721 * s.b;
                     } else {
@@ -2968,6 +3010,10 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             if !host_masked(v.radii, v.alpha, v.head.z) { return src; }
         }
         default: {}
+    }
+    // What's read of a layer, or a canvas, is as the target holds it already.
+    if ruin_linear_blend() && kind != LAYER && kind != BLUR && kind != MASKED && kind != HOST {
+        src = ink(src);
     }
     cov = max(cov, 0.0) * clip_coverage(v.head.z, p, paths);
     return src * cov;

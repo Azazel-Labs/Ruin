@@ -81,6 +81,59 @@ fn everything() {
     }
 }
 
+/// A page blended in linear light: what's see-through is lighter than in a browser, while colors, gradients, blend
+/// modes and filters are what they are in sRGB, on the CPU and the GPU.
+#[test]
+fn linear_light() {
+    let html = r##"<html><head><style>
+        body { margin: 0; background: #fff }
+        i { position: absolute; top: 0; width: 40px; height: 40px }
+        b { position: absolute; inset: 0; background: #000 }
+    </style></head><body>
+        <i style="left: 0; background: #336699"></i>
+        <i style="left: 40px; background: rgb(0 0 0 / 0.5)"></i>
+        <i style="left: 80px; opacity: 0.5; isolation: isolate"><b></b><b style="inset: 4px"></b></i>
+        <i style="left: 120px; background: linear-gradient(90deg, #000 -1000px, #fff 1040px)"></i>
+        <i style="left: 160px; background: #f00; filter: grayscale(1)"></i>
+        <i style="left: 200px; background: #888"></i>
+        <i style="left: 200px; background: #888; mix-blend-mode: multiply"></i>
+        <i style="left: 240px; background: #000; mask: linear-gradient(#808080, #808080) luminance"></i>
+        <i style="left: 280px; background: #000"><b style="background: rgb(255 255 255 / 0.5)"></b></i>
+    </body></html>"##;
+    // Each box's gray, by its place across: the first's is its red.
+    let expected = [0x33, 187, 188, 128, 54, 73, 187, 188];
+    let mut doc = Document::from_html("linear.html", html);
+    let view = Viewport {
+        width: 320.0,
+        height: 40.0,
+        auto_height: false,
+    };
+    let diagnostics = doc.diagnostics();
+    assert!(diagnostics.is_empty(), "{}", doc.render_diagnostics(&diagnostics));
+    let list = doc.frame(view).display_list.clone();
+    let check = |by: &str, image: &Image| {
+        save(&out_dir().join(format!("linear-{by}.png")), image);
+        for (k, want) in expected.into_iter().enumerate() {
+            let got = image.pixel(k as u32 * 40 + 20, 20);
+            assert!(got[0].abs_diff(want) <= 1, "{by}: box {k} is {got:?}, not {want}");
+        }
+        assert_eq!(
+            image.pixel(20, 20),
+            [0x33, 0x66, 0x99, 255],
+            "{by}: a color as it's written"
+        );
+    };
+    let blend = ruin::paint::Blend::Linear;
+    let cpu = ruin::paint::cpu::render_blended(&list, doc.engine_mut(), blend, &mut |_| None);
+    check("cpu", &cpu);
+    if let Some(mut gpu) = common::gpu_linear() {
+        let image = gpu
+            .renderer
+            .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+        check("gpu", &image);
+    }
+}
+
 /// An immediate-mode UI: a window of widgets from `ruin::components`, built, clicked and drawn both ways.
 #[test]
 fn immediate_mode() {

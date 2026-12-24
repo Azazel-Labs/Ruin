@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use bevy::camera::CompositingSpace;
+use ruin::paint::Blend;
 use wgpu::util::DeviceExt;
 
 /// Which of the shader's fragments a pipeline runs.
@@ -26,11 +27,12 @@ pub(super) struct Composite {
     pipelines: HashMap<Key, wgpu::RenderPipeline>,
 }
 
-/// What a pipeline is made for: the spaces are the shader's `SPACE` and `INTO`.
+/// What a pipeline is made for: the spaces are the shader's `SPACE`, `MIX` and `INTO`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {
     step: Step,
     space: u32,
+    mix: u32,
     into: u32,
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
@@ -52,6 +54,8 @@ pub(super) struct Pass<'a> {
     pub picture: &'a wgpu::TextureView,
     /// The space the picture's colors are in.
     pub space: Option<CompositingSpace>,
+    /// How the page was blended, which is how it goes over the picture.
+    pub mix: Blend,
     pub into: Dest<'a>,
 }
 
@@ -224,6 +228,10 @@ impl Composite {
             Key {
                 step: pass.step,
                 space: space_number(pass.space),
+                mix: match pass.mix {
+                    Blend::Linear => space_number(Some(CompositingSpace::Linear)),
+                    Blend::Srgb => space_number(Some(CompositingSpace::Srgb)),
+                },
                 into: space_number(into.space),
                 format: into.format,
                 blend: into.blend,
@@ -274,7 +282,11 @@ impl Composite {
                     module: &self.shader,
                     entry_point: Some(entry),
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &[("SPACE", f64::from(key.space)), ("INTO", f64::from(key.into))],
+                        constants: &[
+                            ("SPACE", f64::from(key.space)),
+                            ("MIX", f64::from(key.mix)),
+                            ("INTO", f64::from(key.into)),
+                        ],
                         ..Default::default()
                     },
                     targets: &[Some(wgpu::ColorTargetState {

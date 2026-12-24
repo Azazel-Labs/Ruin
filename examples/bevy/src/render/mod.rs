@@ -22,14 +22,20 @@ use bevy::render::{ExtractSchedule, MainWorld, Render, RenderStartup, RenderSyst
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
 use ruin::gpu::Renderer;
+use ruin::paint::Blend;
 use ruin::render::PassItem;
 use ruin::{FrameDelta, Mirror};
 
 use crate::page::RuinPage;
 use composite::{Composite, Dest, Pass, Step, Target};
 
-/// What pages are drawn in. Ruin blends in sRGB, so it isn't an sRGB format.
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// What pages are drawn in. An sRGB format is one the GPU blends in linear light.
+fn format(blend: Blend) -> wgpu::TextureFormat {
+    match blend {
+        Blend::Srgb => wgpu::TextureFormat::Rgba8Unorm,
+        Blend::Linear => wgpu::TextureFormat::Rgba8UnormSrgb,
+    }
+}
 
 /// What a page that reads an HDR camera's picture is drawn in: the scene goes through its texture, so that holds what's
 /// brighter than white.
@@ -46,10 +52,10 @@ const STORAGE_BUFFERS: u32 = 4;
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DrawPages;
 
-pub(crate) fn build(render: &mut SubApp) {
+pub(crate) fn build(render: &mut SubApp, blend: Blend) {
     render
         .init_resource::<Pages>()
-        .init_resource::<Gpu>()
+        .insert_resource(Gpu::new(blend))
         .init_resource::<Cameras>()
         .add_systems(ExtractSchedule, extract)
         .add_systems(RenderStartup, forget_device)
@@ -151,15 +157,18 @@ fn reads_under(renderer: &Renderer) -> bool {
 /// What pages share on the device.
 #[derive(Resource)]
 struct Gpu {
+    /// How pages blend.
+    blend: Blend,
     first: SyncCell<First>,
     /// The first of [`DEEP_FORMAT`]'s renderers, made once a page needs one.
     first_deep: SyncCell<First>,
     composite: Option<Composite>,
 }
 
-impl Default for Gpu {
-    fn default() -> Gpu {
+impl Gpu {
+    fn new(blend: Blend) -> Gpu {
         Gpu {
+            blend,
             first: SyncCell::new(First::None),
             first_deep: SyncCell::new(First::None),
             composite: None,
@@ -178,11 +187,17 @@ enum First {
 }
 
 impl Gpu {
+    /// What a page is drawn in, for a [`Page::deep`] one or not.
+    fn format(&self, deep: bool) -> wgpu::TextureFormat {
+        if deep { DEEP_FORMAT } else { format(self.blend) }
+    }
+
     /// A renderer for a page, for [`DEEP_FORMAT`] when it's `deep`: none while the shaders compile.
     fn renderer(&mut self, deep: bool, device: &RenderDevice, adapter: &RenderAdapter) -> Option<Renderer> {
-        let (first, format) = match deep {
-            true => (self.first_deep.get(), DEEP_FORMAT),
-            false => (self.first.get(), FORMAT),
+        let (format, blend) = (self.format(deep), self.blend);
+        let first = match deep {
+            true => self.first_deep.get(),
+            false => self.first.get(),
         };
         if let First::None = first {
             let limit = device.limits().max_storage_buffers_per_shader_stage;
@@ -198,7 +213,7 @@ impl Gpu {
             let device = device.wgpu_device().clone();
             *first = First::Making(AsyncComputeTaskPool::get().spawn(async move {
                 let start = Instant::now();
-                let renderer = Renderer::new(&device, format);
+                let renderer = Renderer::with_blend(&device, format, blend);
                 let seconds = start.elapsed().as_secs_f32();
                 info!("Ruin's shaders compiled for {format:?} in {seconds:.1} s");
                 renderer.set_samples3d_supported(samples);
@@ -220,7 +235,7 @@ impl Gpu {
 /// Bevy has a new device, at the start or after losing one: what was on the last goes, and pages are drawn anew from
 /// their mirrors.
 fn forget_device(mut gpu: ResMut<Gpu>, mut pages: ResMut<Pages>) {
-    *gpu = Gpu::default();
+    *gpu = Gpu::new(gpu.blend);
     for page in pages.0.get().values_mut() {
         page.renderer = None;
         page.target = None;
@@ -339,8 +354,8 @@ fn prepare(
             .as_ref()
             .is_some_and(|t| t.size == size && t.origin == origin);
         if !kept {
+            let format = gpu.format(page.deep);
             let composite = gpu.composite.get_or_insert_with(|| Composite::new(wgpu_device));
-            let format = if page.deep { DEEP_FORMAT } else { FORMAT };
             page.target = Some(composite.target(wgpu_device, format, size, origin));
             renderer.set_view(size, (0.0, 0.0));
             page.dirty = true;
@@ -409,6 +424,7 @@ fn draw(
             step,
             picture: from,
             space,
+            mix: renderer.blend(),
             into,
         };
         composite.draw(device.wgpu_device(), encoder, target, pass);
@@ -435,7 +451,9 @@ fn draw_page(
             step: Step::Under,
             picture: picture.main_texture_view(),
             space,
-            into: Dest::whole(&target.view, target.format, Some(CompositingSpace::Srgb)),
+            mix: renderer.blend(),
+            // It's written as the page mixes, whatever this says.
+            into: Dest::whole(&target.view, target.format, None),
         };
         composite.draw(device, encoder, target, under);
         renderer.set_backdrop(None);

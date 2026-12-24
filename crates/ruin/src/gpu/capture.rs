@@ -1,14 +1,14 @@
 //! Rendering into an image read back from the GPU, for tests and `ruin render --gpu`.
 
-use crate::paint::DisplayList;
 use crate::paint::cpu::Image;
+use crate::paint::{Blend, DisplayList};
 use crate::text::GlyphSource;
 
 use crate::gpu::{HostDraw, Renderer};
 
 impl Renderer {
     /// Renders a display list into a new RGBA8 image, as [`ruin::paint::cpu::render`] does. The renderer must
-    /// have been made for `Rgba8Unorm`.
+    /// have been made for `Rgba8Unorm`, or for `Rgba8UnormSrgb` when it blends in linear light.
     pub fn render_image(
         &mut self,
         device: &wgpu::Device,
@@ -23,7 +23,8 @@ impl Renderer {
     }
 
     /// Renders what was last prepared or patched into a new RGBA8 image of `size`, from the page's top left
-    /// unless [`Renderer::set_view`] moved it. The renderer must have been made for `Rgba8Unorm`.
+    /// unless [`Renderer::set_view`] moved it. The renderer must have been made for `Rgba8Unorm`, or for `Rgba8UnormSrgb` when
+    /// it blends in linear light.
     pub fn capture(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32)) -> Image {
         self.capture_with(device, queue, size, |_, _| {})
     }
@@ -48,7 +49,10 @@ impl Renderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
+            format: match self.blend() {
+                Blend::Srgb => wgpu::TextureFormat::Rgba8Unorm,
+                Blend::Linear => wgpu::TextureFormat::Rgba8UnormSrgb,
+            },
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::COPY_DST,
@@ -101,6 +105,8 @@ impl Renderer {
                 let a = p[3];
                 if a == 0 || a == 255 {
                     pixels.extend_from_slice(&[p[0], p[1], p[2], a]);
+                } else if self.blend() == Blend::Linear {
+                    pixels.extend_from_slice(&Blend::straight_light([p[0], p[1], p[2], a]));
                 } else {
                     let un = |c: u8| ((u32::from(c) * 255 + u32::from(a) / 2) / u32::from(a)).min(255) as u8;
                     pixels.extend_from_slice(&[un(p[0]), un(p[1]), un(p[2]), a]);

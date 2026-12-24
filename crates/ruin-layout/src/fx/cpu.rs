@@ -1,6 +1,7 @@
 //! The CPU reference: draws an [`Fx`] into an image, pixel by pixel, with the shader's own math. It's what the
 //! GPU is tested against, and draws what a frame looks like where there's no GPU (a test, a thumbnail).
 
+use crate::blend::Blend;
 use crate::style::values::Color;
 
 use crate::fx::{Fx, shade};
@@ -109,7 +110,18 @@ fn blend(fx: &Fx, pixels: &mut [[f32; 4]], size: (u32, u32), at: Placement, stor
 /// Calls `f` with each pixel each of `fx`'s shapes covers inside `region` (x0, y0, x1, y1 on the target), shape
 /// after shape, in the order they're drawn: its x and y, and the shape's premultiplied color there, to blend
 /// source over (light has alpha 0, so it adds). A renderer of its own draws an [`Fx`] with this.
-pub fn each_pixel(fx: &Fx, at: Placement, region: [u32; 4], mut f: impl FnMut(u32, u32, [f32; 4])) {
+pub fn each_pixel(fx: &Fx, at: Placement, region: [u32; 4], f: impl FnMut(u32, u32, [f32; 4])) {
+    each_pixel_blended(fx, at, region, Blend::Srgb, f);
+}
+
+/// [`each_pixel`] for a target that blends as `space` says: in linear light, the colors are linear.
+pub fn each_pixel_blended(
+    fx: &Fx,
+    at: Placement,
+    region: [u32; 4],
+    space: Blend,
+    mut f: impl FnMut(u32, u32, [f32; 4]),
+) {
     let [rx0, ry0, rx1, ry1] = region.map(i64::from);
     let s = at.scale;
     for i in fx.instances() {
@@ -125,7 +137,7 @@ pub fn each_pixel(fx: &Fx, at: Placement, region: [u32; 4], mut f: impl FnMut(u3
             for x in xs.clone() {
                 // The pixel's center, in the shapes' units, as the fragment shader finds it.
                 let p = [(x as f32 + 0.5 - at.offset[0]) / s, (y as f32 + 0.5 - at.offset[1]) / s];
-                let c = shade::shade(i, p, s);
+                let c = shade::shade(i, p, s, space);
                 if c != [0.0; 4] {
                     f(x as u32, y as u32, c);
                 }

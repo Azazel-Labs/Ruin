@@ -11,7 +11,8 @@
 //! ```
 
 use crate::fx::cpu::{Image, Placement};
-use crate::fx::{Fx, INSTANCE_STRIDE, Instance, SHADER};
+use crate::fx::{Fx, INSTANCE_STRIDE, Instance};
+use crate::paint::Blend;
 
 /// Draws [`Fx`]s into textures of one format, premultiplied, as Ruin's renderer does. Keep one: its buffer
 /// grows to the largest frame and is reused.
@@ -25,9 +26,15 @@ pub struct FxRenderer {
 
 impl FxRenderer {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> FxRenderer {
+        FxRenderer::with_blend(device, format, Blend::Srgb)
+    }
+
+    /// [`FxRenderer::new`], blending as `blend` says: in linear light for the canvases of a renderer that does
+    /// ([`Renderer::with_blend`](crate::gpu::Renderer::with_blend)), whose format is an sRGB or a float one.
+    pub fn with_blend(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> FxRenderer {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ruin fx"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(crate::render::shaders::FX.source(blend).into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ruin fx"),

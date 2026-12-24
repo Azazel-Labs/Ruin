@@ -1,9 +1,12 @@
-// Puts a page on a camera's picture. Ruin draws and blends in sRGB, as CSS says, into a texture of its own; Bevy's
-// picture is linear light, or in the space its cameras composite in. A camera's last page goes straight onto the window
+// Puts a page on a camera's picture. Ruin draws into a texture of its own and blends in sRGB, as CSS says, or in linear
+// light if the game asks; Bevy's picture is linear light, or in the space its cameras composite in. A camera's last page goes straight onto the window
 // with the picture, in linear light, which the window's sRGB format encodes. Each pass covers its target with a triangle.
 
 // The space Bevy's picture is in: 0 linear, 1 sRGB, 2 Oklab.
 override SPACE: u32 = 0u;
+
+// The space the page is in and mixes with the picture in: 0 linear, 1 sRGB.
+override MIX: u32 = 1u;
 
 // The space `over` and `instead` write in: the picture's own, or 0 for linear.
 override INTO: u32 = 0u;
@@ -58,24 +61,39 @@ fn linear_to_oklab(c: vec3<f32>) -> vec3<f32> {
     );
 }
 
-fn to_srgb(c: vec3<f32>) -> vec3<f32> {
-    if SPACE == 1u {
+// A color of the picture, in the space the page mixes in.
+fn to_mix(c: vec3<f32>) -> vec3<f32> {
+    if SPACE == MIX {
         return c;
     }
-    if SPACE == 2u {
-        return encode(oklab_to_linear(c));
+    var light = c;
+    if SPACE == 1u {
+        light = decode(c);
+    } else if SPACE == 2u {
+        light = oklab_to_linear(c);
     }
-    return encode(c);
+    if MIX == 1u {
+        return encode(light);
+    }
+    return light;
 }
 
-fn from_srgb(c: vec3<f32>) -> vec3<f32> {
-    if INTO == 1u {
+// A mixed color, in the space it's written in.
+fn from_mix(c: vec3<f32>) -> vec3<f32> {
+    if INTO == MIX {
         return c;
     }
-    if INTO == 2u {
-        return linear_to_oklab(decode(c));
+    var light = c;
+    if MIX == 1u {
+        light = decode(c);
     }
-    return decode(c);
+    if INTO == 1u {
+        return encode(light);
+    }
+    if INTO == 2u {
+        return linear_to_oklab(light);
+    }
+    return light;
 }
 
 // A color of the picture no page changes, in the space it's written in.
@@ -93,7 +111,7 @@ fn passed(c: vec4<f32>) -> vec4<f32> {
 @fragment
 fn under(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureLoad(picture, vec2<u32>(at.xy) + place.origin, 0);
-    return vec4(to_srgb(c.rgb) * c.a, c.a);
+    return vec4(to_mix(c.rgb) * c.a, c.a);
 }
 
 fn on_page(at: vec4<f32>) -> bool {
@@ -112,8 +130,8 @@ fn over(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     if p.a == 0.0 {
         return passed(c);
     }
-    let sum = vec4(to_srgb(c.rgb) * c.a, c.a) * (1.0 - p.a) + p;
-    return vec4(from_srgb(sum.rgb / max(sum.a, 1.0e-5)), sum.a);
+    let sum = vec4(to_mix(c.rgb) * c.a, c.a) * (1.0 - p.a) + p;
+    return vec4(from_mix(sum.rgb / max(sum.a, 1.0e-5)), sum.a);
 }
 
 // The same, when what was under the page is in its texture already.
@@ -124,5 +142,5 @@ fn instead(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         return passed(c);
     }
     let p = textureLoad(page, vec2<u32>(at.xy) - place.origin, 0);
-    return vec4(from_srgb(p.rgb / max(p.a, 1.0e-5)), p.a);
+    return vec4(from_mix(p.rgb / max(p.a, 1.0e-5)), p.a);
 }

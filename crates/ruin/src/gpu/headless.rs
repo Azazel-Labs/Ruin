@@ -20,15 +20,24 @@ pub fn headless_device() -> Option<(wgpu::Device, wgpu::Queue)> {
 /// queue: a sibling of one renderer per format kept for the process, so tests and tools that make renderer after
 /// renderer compile the paint shader once per format. `None` without a GPU.
 pub fn headless_renderer(format: wgpu::TextureFormat) -> Option<(wgpu::Device, wgpu::Queue, crate::gpu::Renderer)> {
+    headless_renderer_blended(format, crate::paint::Blend::Srgb)
+}
+
+/// [`headless_renderer`], blending as `blend` says ([`Renderer::with_blend`](crate::gpu::Renderer::with_blend)): one
+/// renderer is kept per format and blend.
+pub fn headless_renderer_blended(
+    format: wgpu::TextureFormat,
+    blend: crate::paint::Blend,
+) -> Option<(wgpu::Device, wgpu::Queue, crate::gpu::Renderer)> {
     use std::sync::{Mutex, PoisonError};
     static KEPT: Mutex<Vec<crate::gpu::Renderer>> = Mutex::new(Vec::new());
     let (device, queue, samples) = SHARED.get_or_init(open).clone()?;
     // Compiling holds the lock, so renderers asked for at once on other threads share this compile.
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
-    let renderer = match kept.iter().find(|r| r.format == format) {
+    let renderer = match kept.iter().find(|r| r.format == format && r.blend() == blend) {
         Some(template) => template.sibling(),
         None => {
-            let template = crate::gpu::Renderer::new(&device, format);
+            let template = crate::gpu::Renderer::with_blend(&device, format, blend);
             template.set_samples3d_supported(samples);
             let renderer = template.sibling();
             kept.push(template);

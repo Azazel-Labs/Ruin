@@ -3,14 +3,7 @@
 //!
 //! [`SHADERS`] is Ruin's own. An extension that brings shaders keeps a list of its own, of the same type.
 
-/// How the target a shader draws into blends.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Blend {
-    /// In sRGB, as browsers do.
-    Srgb,
-    /// In linear light.
-    Linear,
-}
+pub use crate::paint::Blend;
 
 /// The stage an entry point runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

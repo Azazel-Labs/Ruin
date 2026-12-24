@@ -211,7 +211,14 @@ fn typing_goes_to_the_field_and_not_to_the_game() {
 #[test]
 fn absorbed_presses_are_not_in_bevys_input() {
     for absorb_input in [false, true] {
-        let mut g = game(1.0, RuinPlugin { absorb_input }, RuinPage::from_html("page", PAGE));
+        let mut g = game(
+            1.0,
+            RuinPlugin {
+                absorb_input,
+                ..default()
+            },
+            RuinPage::from_html("page", PAGE),
+        );
         g.move_to(50.0, 20.0);
         g.button(ButtonState::Pressed);
         g.app.update();

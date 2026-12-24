@@ -72,6 +72,12 @@ global instance index, use `ruin_core_pass_items_batched`, and write the selecte
 flat `Varyings.tail.z` after the vertex math. External IMAGE instances select their host texture; other IMAGE
 instances and FIELD glyphs select the atlas. Enable the device's non-uniform sampled-image feature and annotate
 descriptor accesses accordingly. Keep the ordinary getter and a uniform shader variant as the fallback.
+
+A backend that blends in linear light makes its targets and layer textures of an sRGB format, or a float one, and has
+`ruin_linear_blend()` return true in both shaders. The math converts each color as it's drawn, and reads layers as
+linear. Images, the atlases and engine textures stay sRGB-encoded behind non-sRGB views. A root color the core gives to
+clear to is sRGB, so convert it.
+
 For images plus unmasked composites, use `ruin_core_pass_items_bindless` and resolve
 `ruin_core_texture_sources` instead. An entry with `pass == RUIN_NO_PASS` supplies an opaque image key;
 otherwise resolve that pass's `target`, including late backdrop passes. LAYER, BLUR and HOST instances select

@@ -1669,6 +1669,13 @@ renderer.set_view((width, height), (0.0, scroll_y)); // a resize or scroll: one 
 renderer.render(&mut encoder, &target_view); // every frame you present; it records the uploads first
 ```
 
+Colors blend in sRGB, as in a browser. To blend in linear light instead, as most engines blend a scene, make the
+renderer with `Renderer::with_blend(&device, format, Blend::Linear)`, for an sRGB format or a float one that holds
+linear light. It can then draw straight into a scene's texture. What's see-through and light text come out lighter than
+in a browser; solid colors, gradients, blend modes and the filters that change colors are the same. A backdrop color
+you clear to and what you draw into a canvas are linear light too. On the CPU, `ruin::paint::cpu::render_blended`
+draws the same.
+
 A `<canvas>` is where your engine draws: a game view, a forward-rendered model, video. Ruin draws what's under
 it, calls you to record your own passes (your pipelines, your depth buffer) into its box, then draws what's over
 it, such as a HUD:

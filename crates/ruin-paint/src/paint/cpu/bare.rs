@@ -48,7 +48,7 @@ pub(super) struct Bares {
 impl Bares {
     /// Finds `piece`'s bare rectangles among the commands of `list` drawn there (`near`'s): `bounds` are where
     /// each command draws, `covers` what it paints over whole ([`Raster::cover`]) and `holes` what of its bounds
-    /// it leaves alone. `first` is what the first command paints over whole ([`first_cover`]). Each is found from
+    /// it leaves alone. `first` is what the first command paints over whole ([`first_cover`]), and `space` how the piece blends. Each is found from
     /// what the commands after its box draw, by their bounds (a border's less its hole): rows alike in what they
     /// draw over are found together.
     pub(super) fn find(
@@ -57,7 +57,7 @@ impl Bares {
         (bounds, covers, holes): (&[Option<Region>], &[Option<Region>], &Holes),
         near: &[u32],
         piece: Region,
-        first: Option<Region>,
+        (first, space): (Option<Region>, Blend),
     ) {
         let Bares {
             found,
@@ -94,7 +94,7 @@ impl Bares {
                 && found.len() < MOST_BARE
             {
                 boxes += 1;
-                let made = straight8(&premul(*color));
+                let made = straight8(&space.encoded(space.ink(premul(*color))));
                 meeting.clear();
                 meeting.extend(drawn.iter().filter_map(|d| d.meet(c)));
                 let mut bare = |at: Region| {

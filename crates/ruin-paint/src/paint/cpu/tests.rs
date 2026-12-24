@@ -268,7 +268,7 @@ fn rows_in_runs_store_as_each_pixel() {
             row.extend(std::iter::repeat_n(c, run.min(len - row.len())));
         }
         let mut stored = vec![0; len * 4];
-        store_row(&row, &mut stored);
+        store_row(Blend::Srgb, &row, &mut stored);
         for (i, p) in row.iter().enumerate() {
             assert_eq!(
                 stored[i * 4..i * 4 + 4],
@@ -544,7 +544,13 @@ fn bare_pixels_are_where_a_box_shows_that_nothing_draws_over() {
         let piece = rect(&mut next, 300, 10);
         band::group(&list, &bounds, &mut groups, &mut open);
         near.find(&list, (&bounds, &groups), piece);
-        bares.find(&list, (&bounds, &covers, &holes), &near.cmds, piece, first);
+        bares.find(
+            &list,
+            (&bounds, &covers, &holes),
+            &near.cmds,
+            piece,
+            (first, Blend::Srgb),
+        );
         let all = &bares.found;
         // What's found is bare: in its box's cover and nothing after it draws there.
         let drawn = |i: usize, x: usize, y: usize| {

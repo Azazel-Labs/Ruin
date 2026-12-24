@@ -22,7 +22,7 @@ pub(crate) struct Fill<'a> {
 type Row = (usize, (usize, usize), (usize, usize));
 
 impl Raster {
-    /// Draws pixels `gaps` of a fill's row, each covered as [`Raster::fill`] covers it and taking `color(x, y)`.
+    /// Draws pixels `gaps` of a fill's row, each covered as [`Raster::fill`] covers it and taking `color(x, y)`, in sRGB.
     fn fill_pixels(
         &mut self,
         (y, inner, whole): Row,
@@ -48,7 +48,7 @@ impl Raster {
             if cov <= 0.0 {
                 continue;
             }
-            let c = color(x, y);
+            let c = self.space.ink(color(x, y));
             match (whole.0 <= x && x < whole.1, by_run) {
                 (true, _) => self.put_inside(x, y, c, cov),
                 (false, false) => self.put(x, y, c, cov),

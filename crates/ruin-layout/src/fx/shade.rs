@@ -1,5 +1,6 @@
 //! The coverage math of `fx.wgsl`, line for line, for the CPU reference: keep the two in step.
 
+use crate::blend::Blend;
 use crate::fx::{ADD, ARC, CAP_END, CAP_START, DASHED, DISC, Instance, JOIN_END, JOIN_START, KIND, PIE, RECT, SEGMENT};
 
 type V2 = [f32; 2];
@@ -117,8 +118,9 @@ fn thin(r: f32, scale: f32) -> (f32, f32) {
     if px < 0.5 { (0.5 / scale, 2.0 * px) } else { (r, 1.0) }
 }
 
-/// An instance's premultiplied color at `p` (in shape units), drawn `scale` pixels to the unit.
-pub(crate) fn shade(i: &Instance, p: V2, scale: f32) -> [f32; 4] {
+/// An instance's premultiplied color at `p` (in shape units), drawn `scale` pixels to the unit, for a target
+/// that blends as `space` says.
+pub(crate) fn shade(i: &Instance, p: V2, scale: f32, space: Blend) -> [f32; 4] {
     let flags = i.u[0];
     let kind = flags & KIND;
     let mut alpha = 1.0;
@@ -235,5 +237,6 @@ pub(crate) fn shade(i: &Instance, p: V2, scale: f32) -> [f32; 4] {
     let a = col[3] * cover;
     let light = a + col[3] * glow;
     let out_a = if flags & ADD != 0 { 0.0 } else { a };
-    [col[0] * light, col[1] * light, col[2] * light, out_a]
+    let [r, g, b, _] = space.ink([col[0], col[1], col[2], 1.0]);
+    [r * light, g * light, b * light, out_a]
 }

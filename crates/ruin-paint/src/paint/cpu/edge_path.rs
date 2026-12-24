@@ -34,7 +34,7 @@ impl Raster {
             },
         };
         let c = match brush {
-            Brush::Solid(c) => premul(*c),
+            Brush::Solid(c) => self.space.ink(premul(*c)),
             Brush::Gradient(_) => [0.0; 4],
         };
         let Some(reg) = self.region(prog.bounds) else {
@@ -47,7 +47,7 @@ impl Raster {
                 if a > 0.0 {
                     let color = match &gradient {
                         None => c,
-                        Some(g) => sample(&g.stops, g.t(l)),
+                        Some(g) => self.space.ink(sample(&g.stops, g.t(l))),
                     };
                     self.put(x, y, color, a);
                 }

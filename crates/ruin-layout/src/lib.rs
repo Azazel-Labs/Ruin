@@ -5,6 +5,8 @@
 //! A crate of its own so that it compiles beside the rest of Ruin, and only when it or `ruin-css` changes.
 
 #[doc(hidden)]
+pub mod blend;
+#[doc(hidden)]
 pub mod flow;
 pub mod fx;
 pub mod jobs;

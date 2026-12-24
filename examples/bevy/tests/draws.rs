@@ -16,7 +16,7 @@ use bevy::render::render_resource::{TextureFormat, TextureUsages};
 use bevy::render::sync_world::RenderEntity;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use bevy_ruin::{RuinPage, RuinPlugin};
+use bevy_ruin::{Blend, RuinPage, RuinPlugin};
 
 /// A side of the picture: its rows are 256 bytes, which a readback doesn't pad.
 const SIZE: u32 = 64;
@@ -52,6 +52,10 @@ fn scene(body: &str) -> Scene {
 
 /// A page over a camera that draws into a texture of `format`.
 fn scene_in(format: TextureFormat, body: &str) -> Scene {
+    scene_blended(format, Blend::Srgb, body)
+}
+
+fn scene_blended(format: TextureFormat, blend: Blend, body: &str) -> Scene {
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins
@@ -63,7 +67,7 @@ fn scene_in(format: TextureFormat, body: &str) -> Scene {
             .disable::<WinitPlugin>()
             // The render world stays in the app, for a test to look into.
             .disable::<PipelinedRenderingPlugin>(),
-        RuinPlugin::default(),
+        RuinPlugin { blend, ..default() },
     ));
     while app.plugins_state() == PluginsState::Adding {
         bevy::tasks::tick_global_task_pools_on_main_thread();
@@ -177,6 +181,32 @@ fn a_page_is_over_the_scene_and_blends_as_css_does() {
     scene.app.world_mut().despawn(scene.page);
     scene.expect(&[((14, 14), SCENE), ((46, 14), SCENE)]);
     assert!(!scene.wrote_with_a_page(camera));
+}
+
+/// A game that asks for linear light gets it, whichever space the camera composites in, and glass sees the scene's
+/// colors as they are.
+#[test]
+fn a_page_blends_in_linear_light_when_asked() {
+    let body = "<div id=\"solid\"></div><div id=\"half\"></div><div id=\"glass\"></div>";
+    let mut scene = scene_blended(TextureFormat::Rgba8UnormSrgb, Blend::Linear, body);
+    let points = [
+        ((14, 46), [204, 153, 51]),
+        ((14, 14), [255, 128, 0]),
+        // Half white over the scene, by light: in sRGB it's 153, 179, 230.
+        ((46, 14), [190, 198, 231]),
+        ((46, 46), SCENE),
+    ];
+    scene.expect(&points);
+    let camera = scene.camera;
+    assert!(scene.wrote_with_a_page(camera));
+    scene.app.world_mut().despawn(scene.page);
+    scene.expect(&[((14, 14), SCENE)]);
+
+    // The same, on a camera that composites in sRGB.
+    scene.app.world_mut().entity_mut(camera).insert(CompositingSpace::Srgb);
+    let page = RuinPage::from_html("page", &html(body)).on_camera(camera);
+    scene.app.world_mut().spawn(page);
+    scene.expect(&points);
 }
 
 #[test]

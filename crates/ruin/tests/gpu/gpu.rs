@@ -27,6 +27,7 @@ mod gradient_repeat;
 mod held_clips;
 mod inline_fades;
 mod inset_rings;
+mod linear;
 mod linear_easing;
 mod lists;
 mod mask_pieces;

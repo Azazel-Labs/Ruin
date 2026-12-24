@@ -90,6 +90,8 @@ pub use motion::{motion_transform, transform_rect};
 pub use picture::{MAX_PICTURE_TILES, Picture};
 use recolor::*;
 pub use repaint::*;
+#[doc(inline)]
+pub use ruin_layout::blend::Blend;
 pub use scene::*;
 pub use seam::SeamUnderlay;
 pub use shadow::AnimatedShadow;

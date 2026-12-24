@@ -188,7 +188,15 @@ Vary ruin_fx_vertex(uint vi_1, Inst i_1)
     return vary;
 }
 
-float4 ruin_fx_fragment(Vary v_3)
+float fx_linear(float v_3)
+{
+    if (v_3 <= 0.04045) {
+        return (v_3 / 12.92);
+    }
+    return pow(max(((v_3 + 0.055) / 1.055), 0.0), 2.4);
+}
+
+float4 ruin_fx_fragment(Vary v_4)
 {
     float alpha = 1.0;
     float t = 0.0;
@@ -203,20 +211,21 @@ float4 ruin_fx_fragment(Vary v_3)
     float box_d = (float)0;
     float glow = 0.0;
     float out_a = (float)0;
+    float3 rgb = (float3)0;
 
     const Globals _e1 = ruin_fx_globals();
-    float2 p_2 = ((v_3.pos.xy - _e1.offset) / (_e1.scale).xx);
+    float2 p_2 = ((v_4.pos.xy - _e1.offset) / (_e1.scale).xx);
     float scale_1 = _e1.scale;
-    uint flags = v_3.u.x;
+    uint flags = v_4.u.x;
     uint kind_1 = (flags & KIND);
     if (kind_1 == SEGMENT) {
-        float2 a_1 = v_3.ab.xy;
-        float2 b = v_3.ab.zw;
+        float2 a_1 = v_4.ab.xy;
+        float2 b = v_4.ab.zw;
         float2 dv = (b - a_1);
         float l_2 = length(dv);
         const float2 _e27 = unit(dv);
         if ((flags & JOIN_START) != 0u) {
-            const float2 _e37 = unit((a_1 - v_3.pn.xy));
+            const float2 _e37 = unit((a_1 - v_4.pn.xy));
             const float _e38 = joint_side(a_1, _e37, _e27, p_2);
             local_3 = (_e38 < 0.0);
         } else {
@@ -227,7 +236,7 @@ float4 ruin_fx_fragment(Vary v_3)
             return (0.0).xxxx;
         }
         if ((flags & JOIN_END) != 0u) {
-            const float2 _e54 = unit((v_3.pn.zw - b));
+            const float2 _e54 = unit((v_4.pn.zw - b));
             const float _e55 = joint_side(b, _e27, _e54, p_2);
             local_4 = (_e55 >= 0.0);
         } else {
@@ -244,15 +253,15 @@ float4 ruin_fx_fragment(Vary v_3)
             t = clamp((u_2 / l_2), 0.0, 1.0);
         }
         float _e85 = t;
-        const float2 _e88 = thin((v_3.rg.x + ((v_3.rg.y - v_3.rg.x) * _e85)), scale_1);
+        const float2 _e88 = thin((v_4.rg.x + ((v_4.rg.y - v_4.rg.x) * _e85)), scale_1);
         float r_3 = _e88.x;
         alpha = _e88.y;
         along = max(-(u_2), (u_2 - l_2));
         if ((flags & DASHED) != 0u) {
-            float on = v_3.dash.x;
-            float off = v_3.dash.y;
+            float on = v_4.dash.x;
+            float off = v_4.dash.y;
             float period = (on + off);
-            float s = (v_3.dash.z + clamp(u_2, 0.0, l_2));
+            float s = (v_4.dash.z + clamp(u_2, 0.0, l_2));
             float m = (s - (period * floor((s / period))));
             if (m <= on) {
                 da = -(min(m, (on - m)));
@@ -284,13 +293,13 @@ float4 ruin_fx_fragment(Vary v_3)
         }
     } else {
         if (kind_1 == DISC) {
-            float dist = length((p_2 - v_3.ab.xy));
-            if (v_3.rg.y > 0.0) {
-                const float2 _e167 = thin(v_3.rg.y, scale_1);
+            float dist = length((p_2 - v_4.ab.xy));
+            if (v_4.rg.y > 0.0) {
+                const float2 _e167 = thin(v_4.rg.y, scale_1);
                 alpha = _e167.y;
-                d = (abs((dist - v_3.rg.x)) - _e167.x);
+                d = (abs((dist - v_4.rg.x)) - _e167.x);
             } else {
-                const float2 _e177 = thin(v_3.rg.x, scale_1);
+                const float2 _e177 = thin(v_4.rg.x, scale_1);
                 alpha = (_e177.y * _e177.y);
                 d = (dist - _e177.x);
                 if (_e177.x > 0.0) {
@@ -305,9 +314,9 @@ float4 ruin_fx_fragment(Vary v_3)
             }
             bool _e198 = local_5;
             if (_e198) {
-                float2 mid = v_3.pn.xy;
-                float2 sc = v_3.pn.zw;
-                float2 q0_ = (p_2 - v_3.ab.xy);
+                float2 mid = v_4.pn.xy;
+                float2 sc = v_4.pn.zw;
+                float2 q0_ = (p_2 - v_4.ab.xy);
                 q = float2(dot(q0_, mid), ((-(q0_.x) * mid.y) + (q0_.y * mid.x)));
                 float half_1 = atan2(sc.y, sc.x);
                 float _e221 = q.y;
@@ -318,12 +327,12 @@ float4 ruin_fx_fragment(Vary v_3)
                 float _e231 = q.y;
                 float _e235 = q.x;
                 float cross_ = ((sc.x * _e231) - (sc.y * _e235));
-                float r_4 = v_3.rg.x;
+                float r_4 = v_4.rg.x;
                 if (kind_1 == ARC) {
                     if (half_1 > 0.0) {
                         t = clamp((0.5 + (angle / (2.0 * half_1))), 0.0, 1.0);
                     }
-                    const float2 _e254 = thin(v_3.rg.y, scale_1);
+                    const float2 _e254 = thin(v_4.rg.y, scale_1);
                     alpha = _e254.y;
                     if (cross_ > 0.0) {
                         float2 _e258 = q;
@@ -346,11 +355,11 @@ float4 ruin_fx_fragment(Vary v_3)
                     d = max(l_3, (m_1 * sign(cross_)));
                 }
             } else {
-                float r_5 = v_3.rg.x;
-                float2 q_2 = ((abs((p_2 - v_3.ab.xy)) - v_3.ab.zw) + (r_5).xx);
+                float r_5 = v_4.rg.x;
+                float2 q_2 = ((abs((p_2 - v_4.ab.xy)) - v_4.ab.zw) + (r_5).xx);
                 box_d = ((length(max(q_2, (0.0).xx)) + min(max(q_2.x, q_2.y), 0.0)) - r_5);
-                if (v_3.rg.y > 0.0) {
-                    const float2 _e320 = thin(v_3.rg.y, scale_1);
+                if (v_4.rg.y > 0.0) {
+                    const float2 _e320 = thin(v_4.rg.y, scale_1);
                     alpha = _e320.y;
                     float _e322 = box_d;
                     box_d = (abs(_e322) - _e320.x);
@@ -362,16 +371,16 @@ float4 ruin_fx_fragment(Vary v_3)
     }
     float _e327 = d;
     float px_2 = (_e327 * scale_1);
-    float ramp = (1.0 + v_3.dash.w);
+    float ramp = (1.0 + v_4.dash.w);
     float _e339 = alpha;
     float cover = (clamp((0.5 - (px_2 / ramp)), 0.0, 1.0) * _e339);
-    if (v_3.rg.z > 0.0) {
-        float k_1 = clamp((1.0 - (max(px_2, 0.0) / (v_3.rg.z * scale_1))), 0.0, 1.0);
+    if (v_4.rg.z > 0.0) {
+        float k_1 = clamp((1.0 - (max(px_2, 0.0) / (v_4.rg.z * scale_1))), 0.0, 1.0);
         float _e362 = alpha;
-        glow = ((((k_1 * k_1) * v_3.rg.w) * _e362) * (1.0 - cover));
+        glow = ((((k_1 * k_1) * v_4.rg.w) * _e362) * (1.0 - cover));
     }
-    uint _e368 = v_3.u.y;
-    uint _e371 = v_3.u.z;
+    uint _e368 = v_4.u.y;
+    uint _e371 = v_4.u.z;
     float _e373 = t;
     float4 col = lerp((float4(_e368 & 0xFF, _e368 >> 8 & 0xFF, _e368 >> 16 & 0xFF, _e368 >> 24) / 255.0), (float4(_e371 & 0xFF, _e371 >> 8 & 0xFF, _e371 >> 16 & 0xFF, _e371 >> 24) / 255.0), _e373);
     float a_2 = (col.w * cover);
@@ -381,8 +390,20 @@ float4 ruin_fx_fragment(Vary v_3)
     if ((flags & ADD) != 0u) {
         out_a = 0.0;
     }
-    float _e389 = out_a;
-    return float4((col.xyz * light), _e389);
+    rgb = col.xyz;
+    const bool _e389 = ruin_linear_blend();
+    if (_e389) {
+        float _e391 = rgb.x;
+        const float _e392 = fx_linear(_e391);
+        float _e394 = rgb.y;
+        const float _e395 = fx_linear(_e394);
+        float _e397 = rgb.z;
+        const float _e398 = fx_linear(_e397);
+        rgb = float3(_e392, _e395, _e398);
+    }
+    float3 _e400 = rgb;
+    float _e402 = out_a;
+    return float4((_e400 * light), _e402);
 }
 
 #endif // RUIN_FX_HLSL

@@ -37,7 +37,7 @@ fn examples_match_the_cpu_reference() {
     }
 }
 
-const FEATURES: &str = r#"<html><head><style>
+pub(crate) const FEATURES: &str = r#"<html><head><style>
 body { margin: 0; padding: 16px; background: #f4f1ea; font-family: inter; display: grid;
        grid-template-columns: repeat(4, 1fr); gap: 14px; }
 .tile { height: 90px; border-radius: 12px; background: #fff; padding: 8px; font-size: 13px; }
@@ -127,7 +127,7 @@ fn every_item_kind_matches_the_cpu_reference() {
     compare("features", &mut doc, &mut gpu, viewport, 2.0);
 }
 
-const VECTORS: &str = r##"<html><head><style>
+pub(crate) const VECTORS: &str = r##"<html><head><style>
 body { margin: 0; padding: 10px; background: #f4f1ea; font-size: 14px }
 svg { margin: 4px; background: white }
 .big { width: 260px }
@@ -198,7 +198,7 @@ fn vector_drawings_match_the_cpu_reference() {
     compare("vectors", &mut doc, &mut gpu, viewport, 2.0);
 }
 
-const TRANSFORMS: &str = r##"<html><head><style>
+pub(crate) const TRANSFORMS: &str = r##"<html><head><style>
 body { margin: 0; padding: 16px; background: #f4f1ea; font-family: inter; font-size: 14px }
 .card { width: 150px; margin: 14px; padding: 10px; background: #fff; border: 2px solid #345;
         border-radius: 8px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3) }

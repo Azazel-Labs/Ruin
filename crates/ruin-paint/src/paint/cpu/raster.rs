@@ -235,6 +235,8 @@ impl ClipShape {
 
 #[derive(Default)]
 pub(crate) struct Raster {
+    /// How its pixels blend: they hold colors as [`Blend::ink`] makes them.
+    pub(crate) space: Blend,
     pub(crate) w: usize,
     pub(crate) h: usize,
     pub(crate) layers: Vec<Layer>,
@@ -297,8 +299,14 @@ pub(crate) struct Raster {
     pub(crate) jobs: Option<crate::jobs::Pool>,
 }
 
-/// Writes premultiplied pixels `src` into `dst`, straight RGBA8.
-pub(crate) fn store_row(src: &[[f32; 4]], dst: &mut [u8]) {
+/// Writes premultiplied pixels `src`, which blend as `space` says, into `dst`, straight RGBA8.
+pub(crate) fn store_row(space: Blend, src: &[[f32; 4]], dst: &mut [u8]) {
+    if space == Blend::Linear {
+        for (p, d) in src.iter().zip(dst.as_chunks_mut::<4>().0) {
+            *d = straight8(&space.encoded(*p));
+        }
+        return;
+    }
     let (src4, src_rest) = src.as_chunks::<4>();
     let (dst16, dst_rest) = dst.as_chunks_mut::<16>();
     let mut chunks = src4.iter().zip(dst16.iter_mut());
@@ -448,7 +456,7 @@ impl Raster {
                 projection: None,
             });
         }
-        let c = premul(canvas);
+        let c = self.space.ink(premul(canvas));
         let base = &mut self.layers[0].px;
         if (self.w, self.h) != (w, h) || base.len() != w * h {
             base.clear();
@@ -501,7 +509,7 @@ impl Raster {
 
     /// Clears `region` of the page to `canvas`, to draw there again.
     pub(crate) fn clear(&mut self, region: Region, canvas: Color) {
-        let (c, w) = (premul(canvas), self.w);
+        let (c, w) = (self.space.ink(premul(canvas)), self.w);
         let base = &mut self.layers[0].px;
         for y in region.y0..region.y1 {
             base[y * w + region.x0..y * w + region.x1].fill(c);
@@ -544,10 +552,8 @@ impl Raster {
         for y in region.y0..region.y1 {
             let row = (y + margin) * self.w + margin;
             let src = &px[row + region.x0..row + region.x1];
-            store_row(
-                src,
-                &mut image.pixels[(y * iw + region.x0) * 4..(y * iw + region.x1) * 4],
-            );
+            let dst = &mut image.pixels[(y * iw + region.x0) * 4..(y * iw + region.x1) * 4];
+            store_row(self.space, src, dst);
         }
     }
 
@@ -818,7 +824,7 @@ impl Raster {
                 let p = image.pixel((x - reg.x0) as u32, (y - reg.y0) as u32);
                 let a = f32::from(p[3]) / 255.0;
                 let c = [0, 1, 2].map(|i| f32::from(p[i]) / 255.0 * a);
-                let color = [c[0], c[1], c[2], a];
+                let color = self.space.ink([c[0], c[1], c[2], a]);
                 if masked {
                     self.put(x, y, color, coverage(&shape, &Xf::IDENTITY, x, y));
                 } else {
@@ -850,9 +856,9 @@ impl Raster {
             scale: s,
         };
         let region = [reg.x0, reg.y0, reg.x1, reg.y1].map(|v| v as u32);
-        let (w, alpha) = (self.w, self.alpha);
+        let (w, alpha, space) = (self.w, self.alpha, self.space);
         let px = &mut self.layers.last_mut().expect("layer").px;
-        crate::fx::cpu::each_pixel(&fx, at, region, |x, y, c| {
+        crate::fx::cpu::each_pixel_blended(&fx, at, region, space, |x, y, c| {
             let d = &mut px[y as usize * w + x as usize];
             blend(d, c, alpha);
             // A target holds no more than 1: light added past it is lost, as on the GPU.
@@ -863,7 +869,7 @@ impl Raster {
 
     pub(crate) fn pop_layer(&mut self) {
         let top = self.layers.pop().expect("layer");
-        let (w, l) = (self.w, self.limit);
+        let (w, l, space) = (self.w, self.limit, self.space);
         // It shows only where it isn't transparent.
         if let Some(r) = top.written.get().and_then(|r| r.meet(l)) {
             self.wrote(r);
@@ -883,7 +889,8 @@ impl Raster {
                 LayerMask::None => {
                     for (d, s) in dst[row.clone()].iter_mut().zip(&top.px[row]) {
                         if s[3] > 0.0 {
-                            blend(d, mix::mixed(top.blend, *d, *s), top.opacity);
+                            let under = space.encoded(*d);
+                            blend(d, space.in_srgb(*s, |s| mix::mixed(top.blend, under, s)), top.opacity);
                         }
                     }
                 }
@@ -897,7 +904,8 @@ impl Raster {
                 } => {
                     for ((d, s), m) in dst[row.clone()].iter_mut().zip(&top.px[row.clone()]).zip(&px[row]) {
                         if s[3] > 0.0 {
-                            blend(d, *s, top.opacity * mask_value(*m, *luminance, *inverted));
+                            let shown = mask_value(space.encoded(*m), *luminance, *inverted);
+                            blend(d, *s, top.opacity * shown);
                         }
                     }
                 }
@@ -989,7 +997,7 @@ impl Raster {
         };
         let xf = self.xf();
         let solid = match paint {
-            Paint::Solid(c) => Some(premul(*c)),
+            Paint::Solid(c) => Some(self.space.ink(premul(*c))),
             _ => None,
         };
         // A gradient's tile, where it ends inside the shape: an edge of its own (paint.wgsl `tile_cut`).
@@ -1078,10 +1086,10 @@ impl Raster {
                 }
                 let color = solid.unwrap_or_else(|| {
                     let p = local(&xf, x, y);
-                    spaced.map_or_else(
+                    self.space.ink(spaced.map_or_else(
                         || prepared.at(p[0], p[1], gradient_width),
                         |t| spaced_paint(paint, &t, r, p, footprint),
-                    )
+                    ))
                 });
                 match whole.0 <= x && x < whole.1 {
                     true => self.put_inside(x, y, color, cov),
@@ -1137,7 +1145,7 @@ impl Raster {
                     Some(d) => image_texel(rgba, &s, tile, x as i64 - d[0], y as i64 - d[1]),
                     None => image_color(rgba, &s, tile, local(&xf, x, y)),
                 };
-                self.put(x, y, std::array::from_fn(|k| c[k] * tint[k]), cov);
+                self.put(x, y, self.space.ink(std::array::from_fn(|k| c[k] * tint[k])), cov);
             }
         }
     }
@@ -1149,7 +1157,7 @@ impl Raster {
             return;
         };
         let xf = self.xf();
-        let colors = colors.map(premul);
+        let colors = colors.map(|c| self.space.ink(premul(c)));
         // One color all round, solid: what's covered alike is drawn in runs, whichever side's nearest.
         let plain = colors.iter().all(|c| *c == colors[0]) && dash == [Dash::Solid; 4];
         let mut row = span::Row::new(std::mem::take(&mut self.row));
@@ -1246,7 +1254,7 @@ impl Raster {
             return;
         };
         let xf = self.xf();
-        let c = premul(color);
+        let c = self.space.ink(premul(color));
         for y in reg.y0..reg.y1 {
             // What the box it's cut out by covers whole, the shadow leaves alone: those pixels aren't looked at.
             let (a, b) = match interior(clip_out, &xf, y, reg) {
@@ -1272,7 +1280,7 @@ impl Raster {
             return;
         };
         let xf = self.xf();
-        let c = premul(color);
+        let c = self.space.ink(premul(color));
         for y in reg.y0..reg.y1 {
             for x in reg.x0..reg.x1 {
                 let inside = coverage(shape, &xf, x, y);
@@ -1299,7 +1307,7 @@ impl Raster {
         origin: [f32; 2],
         glyphs: &[GlyphPos],
     ) {
-        let c = premul(color);
+        let c = self.space.ink(premul(color));
         if !mask && self.xf().draws_from_fields(size, blur) {
             self.field_run(engine, font, size, c, [skew, stroke / size], origin, glyphs);
             return;
@@ -1412,7 +1420,7 @@ impl Raster {
         let mask = fresh.as_ref().or_else(|| cache.get(&key)).expect("a path's mask");
         let (mx, my) = (ox as i32 + mask.x, oy as i32 + mask.y);
         match brush {
-            Brush::Solid(c) => self.mask(mask, mx, my, premul(*c), None),
+            Brush::Solid(c) => self.mask(mask, mx, my, self.space.ink(premul(*c)), None),
             Brush::Gradient(g) => {
                 if let Some(to_unit) = g.to_unit_through(t) {
                     let g = PathGradient {
@@ -1435,9 +1443,10 @@ impl Raster {
     /// local coordinates. Through a transform that doesn't land it on whole pixels, the mask is filtered
     /// bilinearly.
     pub(crate) fn mask(&mut self, mask: &GlyphMask, mx: i32, my: i32, c: [f32; 4], gradient: Option<&PathGradient>) {
+        let space = self.space;
         let color = |xf: &Xf, x: usize, y: usize| match gradient {
             None => c,
-            Some(g) => sample(&g.stops, g.t(local(xf, x, y))),
+            Some(g) => space.ink(sample(&g.stops, g.t(local(xf, x, y)))),
         };
         let (mw, mh) = (mask.w as i32, mask.h as i32);
         let Some(reg) = self.region([mx as f32, my as f32, (mx + mw) as f32, (my + mh) as f32]) else {

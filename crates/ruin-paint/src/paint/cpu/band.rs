@@ -307,6 +307,7 @@ pub(super) fn draw(
     for worker in rasters.iter_mut() {
         let r = &mut worker.get_mut().unwrap_or_else(PoisonError::into_inner).raster;
         (r.w, r.h, r.time, r.shared, r.per_pixel) = (page.w, page.h, page.time, true, false);
+        r.space = page.space;
         r.glyphs = Arc::clone(&page.glyphs);
         r.paths = Arc::clone(&page.paths);
         r.fields = Arc::clone(&page.fields);
@@ -331,7 +332,7 @@ pub(super) fn draw(
     }
     let missed = AtomicBool::new(false);
     let (free, pieces, groups, all) = (&*rasters, &*pieces, &*groups, &*all);
-    let canvas = premul(base);
+    let canvas = page.space.ink(premul(base));
     // What the first command paints over whole, found once for every piece.
     let first = first_cover(list, &origin_xf(origin), (page.w, page.h));
     // A task for each raster, taking the next band to draw until none is left: a thread that's slow to start finds
@@ -399,7 +400,7 @@ fn draw_band(
     hiding.find(&near.cmds, covers, area);
     for &piece in pieces {
         let covered = first.is_some_and(|f| f.holds(piece));
-        bares.find(list, (bounds, covers, holes), &near.cmds, piece, first);
+        bares.find(list, (bounds, covers, holes), &near.cmds, piece, (first, r.space));
         draw_piece(
             r,
             list,
@@ -409,13 +410,13 @@ fn draw_band(
             (canvas, origin),
             &mut engine,
         );
-        store(&r.layers[0].px, piece, bares, (band, iw));
+        store((&r.layers[0].px, r.space), piece, bares, (band, iw));
     }
 }
 
-/// Stores `px`, `piece`'s pixels, into `band`'s rows of an image `iw` wide: those `bares` has as the color of the
+/// Stores `px`, `piece`'s pixels, which blend as `space` says, into `band`'s rows of an image `iw` wide: those `bares` has as the color of the
 /// box that shows there, the rest as [`store_row`] does.
-fn store(px: &[[f32; 4]], piece: Region, bares: &mut Bares, (band, iw): (&mut Band<'_>, usize)) {
+fn store((px, space): (&[[f32; 4]], Blend), piece: Region, bares: &mut Bares, (band, iw): (&mut Band<'_>, usize)) {
     let pw = piece.x1 - piece.x0;
     for y in piece.y0..piece.y1 {
         let src = &px[(y - piece.y0) * pw..(y - piece.y0 + 1) * pw];
@@ -424,13 +425,13 @@ fn store(px: &[[f32; 4]], piece: Region, bares: &mut Bares, (band, iw): (&mut Ba
         let mut x = 0;
         for &(a, b, made) in bares.row(y) {
             let (a, b) = (a - piece.x0, b - piece.x0);
-            store_row(&src[x..a], &mut dst[x * 4..a * 4]);
+            store_row(space, &src[x..a], &mut dst[x * 4..a * 4]);
             for d in dst[a * 4..b * 4].as_chunks_mut::<4>().0 {
                 *d = made;
             }
             x = b;
         }
-        store_row(&src[x..], &mut dst[x * 4..]);
+        store_row(space, &src[x..], &mut dst[x * 4..]);
     }
 }
 

@@ -7,7 +7,7 @@ use ruin::document::{Damage, Document, User, Viewport};
 
 use crate::common::*;
 
-const FILTERS: &str = r##"<html><head><style>
+pub(crate) const FILTERS: &str = r##"<html><head><style>
 body { margin: 0; padding: 12px; background: white; font-family: inter; font-size: 14px }
 .row { display: flex; gap: 16px; margin-bottom: 16px; flex-wrap: wrap }
 .tile { width: 70px; height: 50px; border-radius: 10px; padding: 6px;
@@ -217,7 +217,7 @@ fn patched_filters_match_the_cpu_reference() {
     }
 }
 
-const BACKDROPS: &str = r##"<html><head><style>
+pub(crate) const BACKDROPS: &str = r##"<html><head><style>
 body { margin: 0; padding: 12px; font-family: inter; font-size: 14px;
        background: repeating-linear-gradient(45deg, #e33 0 10px, #fff 10px 20px, #39e 20px 30px) }
 .row { display: flex; gap: 16px; margin-bottom: 16px; flex-wrap: wrap }

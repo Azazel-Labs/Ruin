@@ -48,6 +48,7 @@ pub use event::RuinEvent;
 pub use input::{PageInput, RuinPlayer, UiInput, gamepad_free, keyboard_free, pointer_free};
 pub use page::{RuinPage, RuinReady};
 pub use render::DrawPages;
+pub use ruin::paint::Blend;
 pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};
 
 /// Adds Ruin pages to an app. Add it after `DefaultPlugins`.
@@ -56,6 +57,10 @@ pub struct RuinPlugin {
     /// Takes the presses pages took out of Bevy's `ButtonInput` resources, so that systems which read those, a camera
     /// controller's say, don't act on them too. Off, every press is in both, and the game asks [`UiInput`].
     pub absorb_input: bool,
+    /// How pages' colors mix, with each other and with the scene. [`Blend::Srgb`], unless said, looks as a browser
+    /// does. [`Blend::Linear`] mixes light, as Bevy does its scene: what's see-through and the edges of text come out
+    /// lighter, and colors that cover are the same.
+    pub blend: Blend,
 }
 
 /// When Ruin's systems run.
@@ -108,7 +113,7 @@ impl Plugin for RuinPlugin {
                     .in_set(RuinSystems::Update),
             );
         if let Some(render) = app.get_sub_app_mut(RenderApp) {
-            render::build(render);
+            render::build(render, self.blend);
             app.insert_resource(page::Drawing);
         }
     }

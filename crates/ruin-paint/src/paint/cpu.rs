@@ -1,6 +1,7 @@
 //! The CPU reference renderer: draws a [`DisplayList`] into an RGBA8 image.
 //!
-//! Pixels are premultiplied sRGB in `f32` and blend source-over in sRGB, as browsers do. Rounded rectangles
+//! Pixels are premultiplied sRGB in `f32` and blend source-over in sRGB, as browsers do, or in linear light when asked
+//! to ([`Blend`]): they hold linear light then, and are written as sRGB at the end. Rounded rectangles
 //! get analytic coverage from a signed distance; plain rectangles get exact area coverage. Box shadows use
 //! Evan Wallace's closed-form gaussian for rounded boxes. Glyph outlines are filled with a signed-area
 //! accumulation rasterizer and cached per glyph, size and quarter-pixel offset.
@@ -49,8 +50,8 @@ use crate::paint::vector::{
     self, FillRule, Path, PathStyle, Polylines, Projective, Transform, flatten, max_scale, signed_area, stroke,
 };
 use crate::paint::{
-    Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, ImageFilter, NodeId, Paint, PathGradient, RRect, Rgba8, Stop,
-    Tile,
+    Blend, Brush, ClipPath, Cmd, Dash, DisplayList, GlyphPos, ImageFilter, NodeId, Paint, PathGradient, RRect, Rgba8,
+    Stop, Tile,
 };
 
 /// An image in straight-alpha RGBA8, rows top to bottom.
@@ -66,7 +67,7 @@ impl Image {
     pub fn over(&mut self, backdrop: Color) {
         for p in self.pixels.as_chunks_mut::<4>().0 {
             let c = |k: usize| f32::from(p[k]) / 255.0;
-            let o = over(Color::rgba(c(0), c(1), c(2), c(3)), backdrop);
+            let o = Blend::Srgb.over(Color::rgba(c(0), c(1), c(2), c(3)), backdrop);
             let a = o.a.clamp(0.0, 1.0);
             p.copy_from_slice(&[to8(o.r), to8(o.g), to8(o.b), to8(a)]);
         }
@@ -108,9 +109,21 @@ pub fn render_with(
     engine: &mut dyn GlyphSource,
     host: &mut dyn FnMut(&HostSlot) -> Option<Image>,
 ) -> Image {
+    render_blended(list, engine, Blend::Srgb, host)
+}
+
+/// Renders a display list as [`render_with`] does, blending as `space` says: what the GPU renderer made for that
+/// (`ruin::gpu::Renderer::with_blend`) is held to. The image is sRGB either way.
+pub fn render_blended(
+    list: &DisplayList,
+    engine: &mut dyn GlyphSource,
+    space: Blend,
+    host: &mut dyn FnMut(&HostSlot) -> Option<Image>,
+) -> Image {
     profiling::scope!("ruin draw on CPU");
     let (w, h) = list_size(list);
     let mut r = Raster {
+        space,
         time: list.time,
         ..Raster::default()
     };
@@ -145,16 +158,6 @@ pub fn render_with(
     };
     r.store_offset(&mut image, Region::all(w, h), margin);
     image
-}
-
-/// `top` drawn over `under`, both straight.
-fn over(top: Color, under: Color) -> Color {
-    let a = top.a + under.a * (1.0 - top.a);
-    if a <= 0.0 {
-        return Color::TRANSPARENT;
-    }
-    let mix = |t: f32, u: f32| (t * top.a + u * under.a * (1.0 - top.a)) / a;
-    Color::rgba(mix(top.r, under.r), mix(top.g, under.g), mix(top.b, under.b), a)
 }
 
 /// A list's size in whole device pixels, at least one each way.
@@ -266,6 +269,15 @@ impl Renderer {
         self.backdrop = Some(backdrop);
     }
 
+    /// Blends in sRGB, as browsers do and as it does at first, or in linear light. The image is sRGB either way.
+    pub fn set_blend(&mut self, space: Blend) {
+        if self.raster.space != space {
+            self.raster.space = space;
+            // The next drawing is drawn whole, as on another canvas.
+            self.canvas = None;
+        }
+    }
+
     /// Draws only `size` device pixels, with the page pixel `origin` at the top-left corner. Dimensions
     /// are at least one. Scrolling redraws this viewport while retaining glyph and path caches; pixel
     /// storage covers the viewport and any filter input padding, not the entire document.
@@ -311,7 +323,7 @@ impl Renderer {
             Some(view) => ((view.size.0.max(1) as usize, view.size.1.max(1) as usize), view.origin),
             None => (list_size(list), (0.0, 0.0)),
         };
-        let base = over(list.canvas, self.backdrop.unwrap_or(Color::TRANSPARENT));
+        let base = (self.raster.space).over(list.canvas, self.backdrop.unwrap_or(Color::TRANSPARENT));
         self.kinds.count(list, changed);
         let flat = self.kinds.flat();
         let margin = match self.kinds.any(kinds::FILTERS) {
@@ -860,7 +872,7 @@ pub(crate) enum LayerMask {
 }
 
 /// How much of what's masked a mask pixel `m` (premultiplied) shows. The luminance is CSS Masking's, of the
-/// premultiplied color, so it's times the alpha.
+/// premultiplied sRGB color, so it's times the alpha.
 pub fn mask_value(m: [f32; 4], luminance: bool, inverted: bool) -> f32 {
     let v = if luminance {
         0.2125 * m[0] + 0.7154 * m[1] + 0.0721 * m[2]

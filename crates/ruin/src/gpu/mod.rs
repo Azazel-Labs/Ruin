@@ -18,7 +18,8 @@
 //! keeps from frame to frame, and the copies are recorded into the encoder of the next render.
 //!
 //! The target must be a non-sRGB format (`Rgba8Unorm`, `Bgra8Unorm`): Ruin blends in sRGB, as browsers do, and
-//! an sRGB target would convert its colors.
+//! an sRGB target would convert its colors. A renderer made to blend in linear light instead
+//! ([`Renderer::with_blend`]) draws into an sRGB format, or a float one that holds linear light, such as a scene's.
 
 use std::ops::Range;
 
@@ -39,6 +40,7 @@ mod timing;
 mod uploads;
 mod zones;
 
+pub use crate::paint::Blend;
 use crate::paint::{DisplayList, NodeId, Splice};
 use crate::render::{Buffer, GLOBALS_SIZE, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
 use crate::text::GlyphSource;
@@ -51,7 +53,7 @@ use uploads::{GpuBuffer, Uploads};
 pub use crate::render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_ATLAS_BUDGET};
 pub use external::check_texture;
 #[cfg(not(target_arch = "wasm32"))]
-pub use headless::{block_on, headless_device, headless_renderer};
+pub use headless::{block_on, headless_device, headless_renderer, headless_renderer_blended};
 pub use release::GpuMemory;
 pub use timing::{GpuFrameTime, GpuPass, timing_features};
 pub use wgpu;
@@ -65,7 +67,8 @@ pub struct HostDraw<'a> {
     /// The canvas element.
     pub node: NodeId,
     /// What to draw into: the frame's target, an opacity layer's texture, or the canvas's own texture. Its
-    /// format is the renderer's, and its contents are premultiplied, so draw with premultiplied alpha.
+    /// format is the renderer's, and its contents are premultiplied, so draw with premultiplied alpha, in linear
+    /// light when the renderer blends in it ([`Renderer::with_blend`]).
     pub target: &'a wgpu::TextureView,
     /// The target's size in pixels.
     pub target_size: (u32, u32),
@@ -213,12 +216,34 @@ impl Renderer {
     /// This compiles the paint shader, which takes seconds on some drivers: make further renderers on the same
     /// device and format with [`Renderer::sibling`], which shares the compile.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Renderer {
+        Renderer::with_blend(device, format, Blend::Srgb)
+    }
+
+    /// [`Renderer::new`], blending as `blend` says.
+    ///
+    /// [`Blend::Srgb`] looks as a browser does. [`Blend::Linear`] blends as an engine blends its scene, so a page can be
+    /// drawn straight into a scene's texture: `format` must hold linear light then, as an sRGB format does (the GPU
+    /// encodes what's written) or a float one. What's half see-through and the edges of text come out lighter, and
+    /// blurs are of light; colors, gradients, blend modes and the filters that change colors are what they are in
+    /// sRGB. Each is compiled apart.
+    pub fn with_blend(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Renderer {
         profiling::scope!("ruin create renderer");
-        assert!(
-            !format.is_srgb(),
-            "Ruin blends in sRGB: use a non-sRGB target format or view"
-        );
-        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format)))
+        match blend {
+            Blend::Srgb => assert!(
+                !format.is_srgb(),
+                "Ruin blends in sRGB: use a non-sRGB target format or view, or Renderer::with_blend with Blend::Linear"
+            ),
+            Blend::Linear => assert!(
+                holds_light(format),
+                "blending in linear light takes an sRGB or a float target format, not {format:?}"
+            ),
+        }
+        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend)))
+    }
+
+    /// How it blends.
+    pub fn blend(&self) -> Blend {
+        self.shared.blend
     }
 
     /// Another renderer on this one's device and target format, with nothing drawn yet, that reuses its compiled
@@ -376,7 +401,8 @@ impl Renderer {
     /// What the root target is cleared to before the page is drawn, premultiplied, as wgpu clears: none at
     /// first, so the page draws over what the target holds, an engine's frame say, and shows it where it and its
     /// canvas ([`RenderCore::canvas`]) are see-through. A window with nothing under the page clears it, to white
-    /// as a browser does, or to transparent for a window the desktop shows through.
+    /// as a browser does, or to transparent for a window the desktop shows through. Like any clear color of wgpu's,
+    /// it's in linear light for a renderer that blends in it ([`Renderer::with_blend`]).
     pub fn set_backdrop(&mut self, backdrop: Option<wgpu::Color>) {
         self.backdrop = backdrop;
         self.core.set_root_clear(backdrop.map(|c| [c.r, c.g, c.b, c.a]));
@@ -903,7 +929,7 @@ impl Renderer {
         // page's background): the target starts as that color, and the fill isn't drawn.
         let cleared = self.core.root_clear((root_size.width, root_size.height));
         let backdrop = cleared
-            .map(|([r, g, b, a], _)| wgpu::Color { r, g, b, a })
+            .map(|(c, _)| clear_color(self.shared.blend, c))
             .or(self.backdrop);
         let skip = cleared.map(|(_, k)| k);
         if piecewise && let (Some(r), Some(color)) = (retained.as_mut(), backdrop) {
@@ -1286,6 +1312,22 @@ impl Renderer {
             encoder.pop_debug_group();
         }
     }
+}
+
+/// Whether targets of `format` hold linear light: the GPU converts what's written to an sRGB one, and a float one has
+/// the room for it that 8 bits don't.
+fn holds_light(format: wgpu::TextureFormat) -> bool {
+    use wgpu::TextureFormat::{Rgba16Float, Rgba32Float};
+    format.is_srgb() || matches!(format, Rgba16Float | Rgba32Float)
+}
+
+/// Premultiplied sRGB color `c` as wgpu clears a target that blends as `blend` says to it.
+fn clear_color(blend: Blend, c: [f64; 4]) -> wgpu::Color {
+    let [r, g, b, a] = match blend {
+        Blend::Srgb => c,
+        Blend::Linear => blend.ink(c.map(|v| v as f32)).map(f64::from),
+    };
+    wgpu::Color { r, g, b, a }
 }
 
 /// Where scissor rectangles `a` and `b` (x, y, width, height) meet, if they do.

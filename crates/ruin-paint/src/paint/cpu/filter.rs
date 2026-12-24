@@ -1,7 +1,8 @@
 //! `filter` on the CPU ([`Cmd::PushFilter`]): what's inside draws into a layer, which the steps run over and the
 //! result composites through the clips and fades around it. `backdrop-filter` ([`Cmd::Backdrop`]) runs them over
 //! a copy of what's under it. The GPU renderer runs the same steps as passes; this
-//! is what they're held to.
+//! is what they're held to. Blurs run on what the layers hold (linear light, when the page blends in it); what
+//! changes colors is worked out in sRGB, as CSS says.
 
 use std::sync::Arc;
 
@@ -121,14 +122,14 @@ impl Raster {
     /// `px`, run through `color` steps first and `m` last, over the layer below in `area`, through the clips
     /// and fade.
     fn composite(&mut self, px: &[[f32; 4]], area: Region, m: Option<[f32; 16]>) {
-        let (w, alpha) = (self.w, self.alpha);
+        let (w, alpha, space) = (self.w, self.alpha, self.space);
         self.wrote(area);
         for y in area.y0..area.y1 {
             // Where the clips cover the row whole, their coverage is 1 and isn't worked out.
             let (a, b) = self.inside(y, area);
             for x in area.x0..area.x1 {
                 let c = px[y * w + x];
-                let c = m.map_or(c, |m| apply_matrix(&m, c));
+                let c = m.map_or(c, |m| space.in_srgb(c, |c| apply_matrix(&m, c)));
                 if c[3] > 0.0 {
                     let cov = match a <= x && x < b {
                         true => alpha,
@@ -151,7 +152,7 @@ impl Raster {
         steps: &[FilterStep],
         scale: f32,
     ) -> (spare::Memory, Region, Option<[f32; 16]>) {
-        let (w, h, l) = (self.w, self.h, self.limit);
+        let (w, h, l, space) = (self.w, self.h, self.limit, self.space);
         let within = |r: Region| Region {
             x0: r.x0.max(l.x0),
             y0: r.y0.max(l.y0),
@@ -175,9 +176,10 @@ impl Raster {
                     // In place, after the matrix so far (the GPU composites into a pass of its own).
                     for y in area.y0..area.y1 {
                         for x in area.x0..area.x1 {
-                            let c = cur[y * w + x];
-                            let c = m.map_or(c, |m| apply_matrix(&m, c));
-                            cur[y * w + x] = apply_tritone(dark, midtone, bright, blend, c);
+                            cur[y * w + x] = space.in_srgb(cur[y * w + x], |c| {
+                                let c = m.map_or(c, |m| apply_matrix(&m, c));
+                                apply_tritone(dark, midtone, bright, blend, c)
+                            });
                         }
                     }
                     (m, written) = (None, spare::add(written, area));
@@ -210,11 +212,11 @@ impl Raster {
                             if sx >= l.x0 as f32 && sy >= l.y0 as f32 && sx < l.x1 as f32 && sy < l.y1 as f32 {
                                 let s = source.0[sy as usize * w + sx as usize];
                                 if s[3] > 0.0 {
-                                    blend(&mut d, apply_matrix(&shadow, s), 1.0);
+                                    blend(&mut d, space.in_srgb(s, |s| apply_matrix(&shadow, s)), 1.0);
                                 }
                             }
                             let c = cur[y * w + x];
-                            let c = m.map_or(c, |m| apply_matrix(&m, c));
+                            let c = m.map_or(c, |m| space.in_srgb(c, |c| apply_matrix(&m, c)));
                             if !only {
                                 blend(&mut d, c, 1.0);
                             }

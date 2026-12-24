@@ -136,7 +136,7 @@ impl Renderer {
     /// Keeps the frame from render to render and draws it again only where the page may have changed, copying it
     /// into the target, or stops. That saves the GPU most of a frame when little changes (a counter, a hover, a
     /// caret). It's used while there's a backdrop ([`Renderer::set_backdrop`]) and the target is the renderer's
-    /// format (or its sRGB form) and can be copied into (`COPY_DST`); a frame is drawn whole otherwise, as it is
+    /// format (or that with or without sRGB encoding) and can be copied into (`COPY_DST`); a frame is drawn whole otherwise, as it is
     /// when this is off, the default. Leave it off when drawing over a frame of the host's.
     pub fn set_retained(&mut self, on: bool) {
         if on != self.retain {
@@ -152,7 +152,7 @@ impl Renderer {
     pub(crate) fn retained_for(&mut self, target: &wgpu::Texture) -> Option<&mut Retained> {
         let usable = self.retain
             && self.backdrop.is_some()
-            && target.format().remove_srgb_suffix() == self.format
+            && target.format().remove_srgb_suffix() == self.format.remove_srgb_suffix()
             && target.usage().contains(wgpu::TextureUsages::COPY_DST);
         if !usable {
             if let Some(r) = &mut self.retained {

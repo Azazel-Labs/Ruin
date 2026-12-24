@@ -98,8 +98,8 @@ app.add_systems(Update, (
 ));
 ```
 
-`UiInput` has the same as fields. `RuinPlugin { absorb_input: true }` instead takes the presses pages took out of
-`ButtonInput`, for systems you can't change. A page over a game played with the keyboard should have
+`UiInput` has the same as fields. `RuinPlugin { absorb_input: true, ..default() }` instead takes the presses pages took
+out of `ButtonInput`, for systems you can't change. A page over a game played with the keyboard should have
 `PageInput::POINTER`, or Tab and the arrow keys move its focus; its text fields still get what's typed in them.
 
 A gamepad's d-pad and left stick move the focus from the element that has it, so give a menu's first button the focus
@@ -126,8 +126,17 @@ clipboard only reaches the system's with Bevy's `system_clipboard` feature.
 Pages are drawn in `Core2d` and `Core3d` after post-processing and before the camera's picture goes to the window, in
 the `DrawPages` set, so tonemapping and bloom don't touch them. With the `bevy_ui` feature (on by default) they're
 over Bevy's own UI. Each page has a texture and is drawn into it again only when it changes; a page whose
-`backdrop-filter` or blend mode reads the scene is drawn every frame. Colors blend in sRGB, as in a browser,
-whichever space the camera composites in.
+`backdrop-filter` or blend mode reads the scene is drawn every frame.
+
+Colors blend in sRGB, as in a browser, whichever space the camera composites in. To blend in linear light instead, as
+Bevy blends its scene, ask for it:
+
+```rust
+app.add_plugins(RuinPlugin { blend: Blend::Linear, ..default() });
+```
+
+Colors that cover what's under them are the same either way. What's see-through and the edges of light text come out
+lighter, so a page made in a browser won't look quite as it did there.
 
 A camera's last page goes onto the window in the same pass as the camera's picture, in place of Bevy's own last pass, so
 one page adds no full-screen pass. Each page under it adds one, and so does the last page of a camera that another

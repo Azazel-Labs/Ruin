@@ -605,6 +605,40 @@ fn changes_apart_draw_as_fresh() {
     }
 }
 
+/// A page blended in linear light is the same drawn whole, in bands, and again where it changed; and a renderer told
+/// to blend so after drawing in sRGB draws it whole again.
+#[test]
+fn linear_light_draws_as_fresh_however_its_drawn() {
+    let mut rng = Rng(0x1f83_d9ab);
+    let mut engine = TextEngine::new();
+    let fresh =
+        |list: &DisplayList, engine: &mut TextEngine| cpu::render_blended(list, engine, Blend::Linear, &mut |_| None);
+    for round in 0..12 {
+        let scale = if round % 2 == 0 { 1.0 } else { 8.0 };
+        let mut list = random_list(&mut rng).scaled(scale);
+        for mut renderer in [cpu::Renderer::new(), banded()] {
+            let in_srgb = renderer.render(&list, &mut engine, None).clone();
+            assert_same(
+                &cpu::render(&list, &mut engine),
+                &in_srgb,
+                &format!("round {round}, in sRGB"),
+            );
+            renderer.set_blend(Blend::Linear);
+            let actual = renderer.render(&list, &mut engine, Some(&[])).clone();
+            assert_same(&fresh(&list, &mut engine), &actual, &format!("round {round}, in light"));
+            let boxes = list.cmds.iter().position(|c| matches!(c, Cmd::Fill { .. }));
+            if let Some(i) = boxes
+                && let Cmd::Fill { shape, .. } = &mut list.cmds[i]
+            {
+                shape.rect.x += 3.25 * scale;
+                let moved = i..i + 1;
+                let actual = renderer.render(&list, &mut engine, Some(&[moved])).clone();
+                assert_same(&fresh(&list, &mut engine), &actual, &format!("round {round}, moved"));
+            }
+        }
+    }
+}
+
 /// Layers, masks, filters and backdrops opened again in memory earlier ones drew in, by the same renderer, and
 /// drawn again where boxes inside them move, draw as a fresh drawing has them: a layer opened in kept memory is
 /// cleared only where what was drawn in it before reached.

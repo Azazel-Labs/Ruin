@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use ruin::document::{Document, Image, Viewport};
-use ruin::gpu::{Renderer, headless_device, wgpu};
+use ruin::gpu::{Blend, Renderer, headless_device, headless_renderer_blended, wgpu};
 
 /// Channel differences up to this are rounding: the GPU blends in 8 bits per draw, the CPU in `f32`.
 pub const ROUNDING: u8 = 3;
@@ -18,6 +18,10 @@ pub const MAX_OFF: f64 = 0.001;
 /// the mean difference allowed over the whole page.
 pub const MAX_OFF_3D: f64 = 0.06;
 pub const MAX_MEAN_3D: f64 = 1.5;
+/// For a procedural effect blended in linear light: its glow is many faint layers, which a software adapter's `f32`
+/// math (lavapipe's) rounds the other way from the CPU's on about one pixel in a hundred, by half a step on average.
+pub const MAX_OFF_FX_LINEAR: f64 = 0.02;
+pub const MAX_MEAN_FX_LINEAR: f64 = 1.0;
 
 pub struct Gpu {
     pub device: wgpu::Device,
@@ -62,6 +66,20 @@ pub fn gpu() -> Option<Gpu> {
     })
 }
 
+/// [`gpu`], with a renderer that blends in linear light, into an sRGB target.
+pub fn gpu_linear() -> Option<Gpu> {
+    let made = headless_renderer_blended(wgpu::TextureFormat::Rgba8UnormSrgb, Blend::Linear);
+    if made.is_none() {
+        eprintln!("no GPU adapter: skipping the GPU comparison");
+    }
+    let (device, queue, renderer) = made?;
+    Some(Gpu {
+        device,
+        queue,
+        renderer,
+    })
+}
+
 /// Checks that a clock tick uploaded the clock (4 bytes) and at most `clips` clip records, the clips whose
 /// corners transitions round (the core works their radii out each frame).
 pub fn assert_tick_upload(renderer: &Renderer, clips: u64, what: &str) {
@@ -86,6 +104,68 @@ pub fn compare(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: Viewport
         .renderer
         .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
     check(name, &cpu, &gpu_image, scale);
+}
+
+/// [`compare`], both blending in linear light: `gpu` is [`gpu_linear`]'s.
+pub fn compare_linear(name: &str, doc: &mut Document, gpu: &mut Gpu, viewport: Viewport, scale: f32) {
+    compare_linear_within(name, doc, gpu, viewport, scale, MAX_OFF, None);
+}
+
+/// [`compare_linear`] within `max_off` and `max_mean`, as [`check_within`] takes them.
+pub fn compare_linear_within(
+    name: &str,
+    doc: &mut Document,
+    gpu: &mut Gpu,
+    viewport: Viewport,
+    scale: f32,
+    max_off: f64,
+    max_mean: Option<f64>,
+) {
+    let list = doc.frame(viewport).display_list.scaled(scale);
+    let cpu = ruin::paint::cpu::render_blended(&list, doc.engine_mut(), Blend::Linear, &mut |_| None);
+    let gpu_image = gpu
+        .renderer
+        .render_image(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    check_linear_within(name, &cpu, &gpu_image, scale, max_off, max_mean);
+}
+
+/// [`check`] for images blended in linear light, both opaque. The least coverage of light on dark, which the glyph
+/// atlas rounds to 8 bits, is several steps of sRGB: a pixel is off only when it is by its light too.
+pub fn check_linear(name: &str, cpu: &Image, gpu_image: &Image, scale: f32) {
+    check_linear_within(name, cpu, gpu_image, scale, MAX_OFF, None);
+}
+
+/// [`check_linear`] within `max_off` and `max_mean`, as [`check_within`] takes them.
+pub fn check_linear_within(
+    name: &str,
+    cpu: &Image,
+    gpu_image: &Image,
+    scale: f32,
+    max_off: f64,
+    max_mean: Option<f64>,
+) {
+    assert!(
+        cpu.pixels.chunks(4).all(|p| p[3] == 255),
+        "{name}: a page to compare in linear light is opaque"
+    );
+    let light = |v: u8| {
+        let v = f32::from(v) / 255.0;
+        let l = if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        };
+        (l * 255.0).round() as u8
+    };
+    let near = |a: &[u8], b: &[u8]| a[3] == b[3] && (0..3).all(|k| light(a[k]).abs_diff(light(b[k])) <= 1);
+    // What's as near as light goes counts as the same.
+    let mut drawn = gpu_image.clone();
+    for (d, c) in drawn.pixels.chunks_mut(4).zip(cpu.pixels.chunks(4)) {
+        if near(d, c) {
+            d.copy_from_slice(c);
+        }
+    }
+    check_within(&format!("{name}-linear"), cpu, &drawn, scale, max_off, max_mean);
 }
 
 /// [`compare`] for a page with 3D views: within [`MAX_OFF_3D`] and [`MAX_MEAN_3D`].

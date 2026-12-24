@@ -346,7 +346,7 @@ fn segments_color_nothing_past_their_turned_quads() {
                     let p = [x as f32 * 0.5, y as f32 * 0.5];
                     if !inside(p) {
                         assert_eq!(
-                            shade::shade(i, p, scale),
+                            shade::shade(i, p, scale, crate::blend::Blend::Srgb),
                             [0.0; 4],
                             "colored past its quad at {p:?}: {i:?}"
                         );

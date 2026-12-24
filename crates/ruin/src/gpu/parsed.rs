@@ -8,11 +8,28 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-/// The paint shader ([`crate::render::SHADER`]).
-pub(crate) static PAINT: Parsed = Parsed::new(crate::render::shaders::PAINT.wgsl);
+use crate::paint::Blend;
+use crate::render::shaders;
 
-/// The effects' shader ([`crate::fx::SHADER`]).
-pub(crate) static FX: Parsed = Parsed::new(crate::render::shaders::FX.wgsl);
+/// The paint shader ([`crate::render::SHADER`]) for a target that blends as `blend` says.
+pub(crate) fn paint(blend: Blend) -> &'static Parsed {
+    static SRGB: Parsed = Parsed::new(shaders::PAINT.wgsl);
+    static LINEAR: Parsed = Parsed::new(crate::render::SHADER_LINEAR);
+    match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    }
+}
+
+/// The effects' shader ([`crate::fx::SHADER`]) for a target that blends as `blend` says.
+pub(crate) fn fx(blend: Blend) -> &'static Parsed {
+    static SRGB: Parsed = Parsed::new(shaders::FX.wgsl);
+    static LINEAR: Parsed = Parsed::new(crate::fx::SHADER_LINEAR);
+    match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    }
+}
 
 /// How many times this process parsed a shader's text.
 #[cfg(not(target_arch = "wasm32"))]
@@ -59,7 +76,7 @@ impl Parsed {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use crate::render::shaders::{Blend, SHADERS, Stage};
+    use crate::render::shaders::{SHADERS, Stage};
     use wgpu::naga;
 
     /// The list of shaders names every entry point their WGSL has for Ruin's renderer, each at its stage, in both
