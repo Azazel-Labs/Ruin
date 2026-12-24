@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::Platform;
 use crate::document::Viewport;
 use crate::document::focus::{FocusFrom, Key};
 
@@ -542,5 +543,60 @@ fn an_empty_fields_caret_is_where_its_text_is_aligned() {
         step(&mut doc, |d| d.set_value(area, "one\n"));
         step(&mut doc, |d| d.select(P1, 4, 4));
         assert_eq!(caret_x(&doc, P1), x, "after a line break, {style:?}");
+    }
+}
+
+/// A field is as tall empty as with text in it, with or without a placeholder, and lines up with the text beside
+/// it the same way, as in browsers: emptying it moves nothing. So in the native style's looks too.
+#[test]
+fn an_emptied_field_keeps_its_size_and_baseline() {
+    const FIELDS: &str = r#"
+        <p id="line">Name <input id="i"> and <input id="ph" placeholder="Ada"> or <input id="pw" type="password">
+            <span id="after">after</span></p>
+        <div style="display: flex; align-items: baseline"><span id="beside">Note</span><textarea id="t"></textarea>
+            <input id="e" type="email" style="line-height: 30px"></div>
+        <input id="big" style="font-size: 24px; line-height: 2">
+        <div id="below">below</div>"#;
+    let ids = ["i", "ph", "pw", "t", "e", "big", "after", "beside", "below"];
+    let looks = [
+        ("plain", None),
+        ("android", Some(Platform::Android)),
+        ("ios", Some(Platform::Ios)),
+        ("windows", Some(Platform::Windows)),
+    ];
+    for (look, platform) in looks {
+        let head = match platform {
+            Some(_) => "<link rel='stylesheet' href='ruin:native'>",
+            None => "<style>body { margin: 0; font-size: 14px }</style>",
+        };
+        let html = format!(
+            "<html><head>{head}<style>#line input {{ display: inline-block }}</style></head><body>{FIELDS}</body></html>"
+        );
+        let mut doc = Document::from_html("fields.html", &html);
+        doc.set_platform(platform);
+        doc.load_links_with(|href| Err(format!("asked for {href}")));
+        step(&mut doc, |_| ());
+        let rects = |doc: &Document| {
+            ids.iter()
+                .map(|&i| (i, doc.element_rect(id(doc, i)).unwrap()))
+                .collect::<Vec<_>>()
+        };
+        let fields = ["i", "ph", "pw", "t", "e", "big"];
+        let empty = rects(&doc);
+        for f in fields {
+            step(&mut doc, |d| d.set_value(id(d, f), "Hello"));
+        }
+        let filled = rects(&doc);
+        assert_eq!(empty, filled, "{look}: empty, then filled");
+        // Cut back out, as a user deletes it.
+        for f in fields {
+            step(&mut doc, |d| d.set_value(id(d, f), ""));
+        }
+        assert_eq!(rects(&doc), filled, "{look}: emptied again");
+        // An empty field's text box is a line of its text tall, as a filled one's is.
+        for f in fields {
+            let inner = doc.element_rect(field(&doc, id(&doc, f)).inner).unwrap();
+            assert!(inner.h > 10.0, "{look}: {f}'s text box is {inner:?}");
+        }
     }
 }

@@ -383,6 +383,13 @@ where
                 output
             }
         };
+        if let Some(above) = self.boxes.strut_baseline(n) {
+            let style = self.boxes.style_at(n);
+            let calc = |v, b| self.boxes.resolve_calc(v, b);
+            let padding = crate::flow::ResolveOrZero::resolve_or_zero(style.padding, inputs.parent_size, calc);
+            let border = crate::flow::ResolveOrZero::resolve_or_zero(style.border, inputs.parent_size, calc);
+            output.baselines = Baselines::from_first(Some(padding.top + border.top + above));
+        }
         if inputs.run_mode == RunMode::PerformLayout {
             crate::flow::compute_oof_layout(self, n, &mut output);
         }

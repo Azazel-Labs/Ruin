@@ -56,6 +56,7 @@ pub(crate) struct Replaced {
     pub(crate) textarea: Option<Atom>,
     pub(crate) button: Option<Atom>,
     pub(crate) select: Option<Atom>,
+    pub(crate) ruin_text: Option<Atom>,
     /// The width of a classic scrollbar, which `overflow: scroll` boxes keep room for (see
     /// [`Layouter::set_scrollbar_width`](crate::layout::Layouter::set_scrollbar_width)).
     pub(crate) scrollbar: f32,
@@ -76,6 +77,7 @@ impl Replaced {
             textarea: atoms.get("textarea"),
             button: atoms.get("button"),
             select: atoms.get("select"),
+            ruin_text: atoms.get("ruin-text"),
             scrollbar,
         }
     }
@@ -99,6 +101,11 @@ impl Replaced {
     /// Whether `node` is an `img`, sized by its image.
     pub(crate) fn is_img(&self, tree: &Tree, node: NodeId) -> bool {
         self.img.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.img)
+    }
+
+    /// Whether `node` is a field's text box (`ruin-text`), which holds its value or its placeholder.
+    pub(crate) fn is_field_text(&self, tree: &Tree, node: NodeId) -> bool {
+        self.ruin_text.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.ruin_text)
     }
 
     /// Whether `node` is an `input`.
@@ -464,6 +471,11 @@ impl Builder<'_> {
         self.flush(node, run.take());
 
         let strut = self.built.info[node.index()].marker.is_some() && self.kids.len() == base;
+        // An empty field's text box is a line of its text tall, on that line's baseline, as with text in it: emptying
+        // a field moves nothing (its carets are out of flow).
+        let blank_field = self.replaced.is_field_text(self.tree, node)
+            && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
+        let strut = strut || blank_field;
         let sized =
             self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
         let n = match self.liked(style).filter(|_| !sized) {
@@ -475,9 +487,9 @@ impl Builder<'_> {
                 let mut ts = self.replaced.style(self.tree, node, self.styles, style, &ctx, &mut rel);
                 self.replaced
                     .control_baseline(self.tree, node, style, self.engine, &mut ts);
-                if strut {
-                    markers::empty_strut(style, self.engine, &mut ts);
-                }
+                let above = strut
+                    .then(|| markers::empty_strut(style, self.engine, &mut ts))
+                    .flatten();
                 let tries = tries_of(style, &ts, &ctx, node, &mut rel);
                 self.built
                     .boxes
@@ -487,6 +499,9 @@ impl Builder<'_> {
                     self.built.uses_viewport(node);
                 }
                 let n = self.built.boxes.node(ts, Kind::Element(node), &self.kids[base..]);
+                if blank_field {
+                    self.built.boxes.set_strut(n, above);
+                }
                 if absolute(&rel) && !sized && style.position_try_fallbacks().is_empty() {
                     self.remember(style, n);
                 }

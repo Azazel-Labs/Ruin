@@ -67,10 +67,15 @@ fn first_baseline(out: &LayoutResult, styles: &Styles, items: Range<u32>) -> Opt
 }
 
 /// An empty list item still establishes its principal line strut. This is content height,
-/// so explicit height and the usual min/max constraints continue to take precedence.
-pub(crate) fn empty_strut(style: &ComputedStyle, engine: &mut TextEngine, flow: &mut crate::flow::Style) {
+/// so explicit height and the usual min/max constraints continue to take precedence. Returns where the strut's
+/// baseline is, from the top of the content box (`None` where a height is set).
+pub(crate) fn empty_strut(
+    style: &ComputedStyle,
+    engine: &mut TextEngine,
+    flow: &mut crate::flow::Style,
+) -> Option<f32> {
     if style.height != Size::Auto {
-        return;
+        return None;
     }
     let font = engine
         .choose(
@@ -79,7 +84,11 @@ pub(crate) fn empty_strut(style: &ComputedStyle, engine: &mut TextEngine, flow: 
             style.font_style == FontStyle::Italic,
         )
         .font;
-    flow.size.height = crate::flow::Dimension::length(style.line_height_px(engine.metrics(font).2));
+    let (ascent, descent, natural) = engine.metrics(font);
+    let height = style.line_height_px(natural);
+    flow.size.height = crate::flow::Dimension::length(height);
+    // As a line of text in it would be set (see `Builder::leaf_content`).
+    Some(crate::text::LineStrut::new(ascent * style.font_size, descent * style.font_size, height).above)
 }
 
 /// Unwrapped marker contents, including preserved separator spaces.

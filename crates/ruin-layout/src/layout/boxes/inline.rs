@@ -289,6 +289,8 @@ impl<M: Measure> View<'_, M> {
                 self.measure
                     .baselines(kind, room.width, None)
                     .map(|(first, end)| top + if last { end } else { first })
+            } else if let Some(b) = self.boxes.strut_baseline(kid) {
+                Some(l.padding.top + l.border.top + b)
             } else if let Some(b) = self.boxes.math_baseline(kid) {
                 Some(b)
             } else if depth > 0 {

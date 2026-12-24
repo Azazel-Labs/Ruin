@@ -378,6 +378,10 @@ impl Built {
                 {
                     markers::empty_strut(style, engine, &mut ts);
                 }
+                if self.boxes.strut_baseline(t).is_some() {
+                    let above = markers::empty_strut(style, engine, &mut ts);
+                    self.boxes.set_strut(t, above);
+                }
                 let tries = tries_of(style, &ts, &ctx, n, &mut rel);
                 self.boxes
                     .set_calcs(n.index(), &ctx, &rel.calcs, style.position_anchor());
@@ -452,6 +456,14 @@ impl Built {
                             && self.boxes.kids_of(t).is_empty()
                         {
                             markers::empty_strut(style, engine, &mut ts);
+                        }
+                        // An empty field's text box keeps its line (see `Builder::element`).
+                        if replaced.is_field_text(tree, n)
+                            && matches!(self.boxes.kind(t), Kind::Element(_))
+                            && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
+                        {
+                            let above = markers::empty_strut(style, engine, &mut ts);
+                            self.boxes.set_strut(t, above);
                         }
                         let tries = tries_of(style, &ts, &ctx, n, &mut rel);
                         self.boxes

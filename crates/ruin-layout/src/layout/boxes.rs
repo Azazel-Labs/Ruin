@@ -398,6 +398,9 @@ pub(crate) struct Boxes {
     anchors: anchors::Anchors,
     /// By DOM node index: what the element's box is in a ruby's layout (see [`ruby::RubyRole`]).
     rubies: Vec<RubyRole>,
+    /// Empty field text boxes, with where the line they'd hold sits: its baseline from the top of the content box
+    /// (see [`Boxes::strut_baseline`]). Few pages have any.
+    struts: Vec<(NodeId, f32)>,
     /// By DOM node index: the element's box in a formula, if it's in one.
     #[cfg(feature = "math")]
     maths: Vec<Option<Box<math::MathBox>>>,
@@ -480,6 +483,7 @@ impl Default for Boxes {
             calcs: Vec::new(),
             anchors: anchors::Anchors::default(),
             rubies: Vec::new(),
+            struts: Vec::new(),
             #[cfg(feature = "math")]
             maths: Vec::new(),
             customs: Vec::new(),
@@ -628,6 +632,7 @@ impl Boxes {
         self.turns = 0;
         self.inside.clear();
         self.rubies.clear();
+        self.struts.clear();
         #[cfg(feature = "math")]
         self.maths.clear();
         self.customs.clear();
@@ -961,6 +966,24 @@ impl Boxes {
     /// Whether `n` is out of flow: `position: absolute` or `fixed`.
     pub(crate) fn out_of_flow(&self, n: NodeId) -> bool {
         self.style_at(n).position.is_out_of_flow()
+    }
+
+    /// Box `n` is an empty field's text box whose line's baseline is `above` from the top of its content box, or
+    /// (`None`) isn't.
+    pub(crate) fn set_strut(&mut self, n: NodeId, above: Option<f32>) {
+        self.struts.retain(|&(s, _)| s != n);
+        if let Some(above) = above {
+            self.struts.push((n, above));
+        }
+    }
+
+    /// Where the baseline of empty field text box `n`'s line is, from the top of its content box: it's laid out
+    /// with that baseline, as it would be with text in it. `None` for any other box.
+    pub(crate) fn strut_baseline(&self, n: NodeId) -> Option<f32> {
+        if self.struts.is_empty() {
+            return None;
+        }
+        self.struts.iter().find(|&&(s, _)| s == n).map(|&(_, above)| above)
     }
 
     /// The box `n` is read out under: its containing block if it's out of flow, its parent otherwise.
