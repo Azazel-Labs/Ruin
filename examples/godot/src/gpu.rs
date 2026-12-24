@@ -1,23 +1,23 @@
 //! Ruin's render contract on Godot's RenderingDevice: the buffers, atlases and layer targets a render core
-//! writes, uploaded as its writes say, and its passes drawn with Ruin's paint and effect shaders (translated to
-//! SPIR-V by [`crate::shader`]) into a texture of its own, shown through a [`Texture2Drd`].
+//! writes, uploaded as its writes say, and its passes drawn with Ruin's paint and effect shaders
+//! ([`crate::shader`]) into a texture of its own, shown through a [`Texture2Drd`].
 //!
 //! Every call goes to the main RenderingDevice from the main thread, which Godot's default render thread model
 //! allows (see the README).
 
 use godot::classes::rendering_device::{
-    BlendFactor, BlendOperation, DataFormat, DrawFlags, Limit, RenderPrimitive, ShaderStage, TextureType,
-    TextureUsageBits, UniformType,
+    BlendFactor, BlendOperation, DataFormat, DrawFlags, Limit, RenderPrimitive, TextureType, TextureUsageBits,
+    UniformType,
 };
 use godot::classes::{
     RdPipelineColorBlendState, RdPipelineColorBlendStateAttachment, RdPipelineDepthStencilState,
-    RdPipelineMultisampleState, RdPipelineRasterizationState, RdShaderSpirv, RdTextureFormat, RdTextureView, RdUniform,
+    RdPipelineMultisampleState, RdPipelineRasterizationState, RdTextureFormat, RdTextureView, RdUniform,
     RenderingDevice, RenderingServer, Texture2Drd,
 };
 use godot::prelude::*;
 use ruin::render::{Buffer, GLOBALS_STRIDE, PassItem, RenderCore};
 
-use crate::shader;
+use crate::{baked, shader};
 
 mod backdrop;
 
@@ -109,17 +109,17 @@ impl Gpu {
             .ok_or("no RenderingDevice: run Godot with the Forward+ or Mobile renderer, not headless")?;
         let max_texture = rd.limit_get(Limit::MAX_TEXTURE_SIZE_2D).min(16384) as u32;
         let paint = Program {
-            shader: make_shader(&mut rd, shader::paint()?, "paint")?,
+            shader: baked::make(&mut rd, &shader::PAINT)?,
             primitive: RenderPrimitive::TRIANGLE_STRIPS,
             pipelines: Vec::new(),
         };
         let effects = Program {
-            shader: make_shader(&mut rd, shader::effects()?, "effects")?,
+            shader: baked::make(&mut rd, &shader::EFFECTS)?,
             primitive: RenderPrimitive::TRIANGLES,
             pipelines: Vec::new(),
         };
         let blit = Program {
-            shader: make_shader(&mut rd, shader::scene()?, "scene")?,
+            shader: baked::make(&mut rd, &shader::SCENE)?,
             primitive: RenderPrimitive::TRIANGLES,
             pipelines: Vec::new(),
         };
@@ -657,23 +657,6 @@ fn make_texture(
             rd.texture_create_ex(&f, &view).data(&layers).done()
         }
         None => rd.texture_create(&f, &view),
-    }
-}
-
-/// A shader from its two SPIR-V stages.
-fn make_shader(rd: &mut Gd<RenderingDevice>, spirv: shader::Spirv, name: &str) -> Result<Rid, String> {
-    let bytes = |words: &[u32]| {
-        let b: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
-        PackedByteArray::from(&b[..])
-    };
-    let mut source = RdShaderSpirv::new_gd();
-    source.set_stage_bytecode(ShaderStage::VERTEX, &bytes(&spirv.vertex));
-    source.set_stage_bytecode(ShaderStage::FRAGMENT, &bytes(&spirv.fragment));
-    let rid = rd.shader_create_from_spirv(&source);
-    if rid.is_valid() {
-        Ok(rid)
-    } else {
-        Err(format!("Godot didn't take Ruin's {name} shader (its errors are above)"))
     }
 }
 
