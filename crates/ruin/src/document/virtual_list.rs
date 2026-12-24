@@ -75,6 +75,8 @@ pub struct VirtualList {
     /// the rows in view keep the items they show.
     base: usize,
     row_height: f32,
+    /// How many rows down to scroll once the list is laid out at its new row height.
+    top: Option<f32>,
     /// A row's `style` attribute, written again for each row placed.
     style: String,
 }
@@ -117,6 +119,7 @@ impl VirtualList {
             sized: count,
             base: 0,
             row_height,
+            top: None,
             style: String::new(),
         };
         list.size_spacer(doc);
@@ -132,6 +135,27 @@ impl VirtualList {
     /// The height of every row.
     pub fn row_height(&self) -> f32 {
         self.row_height
+    }
+
+    /// Changes the height of every row, as when the window turns narrow and a style sheet gives the rows two lines.
+    /// The rows keep the items they show, and the item at the top of the view stays there.
+    pub fn set_row_height(&mut self, doc: &mut Document, height: f32) {
+        if height == self.row_height || !height.is_finite() || height <= 0.0 {
+            return;
+        }
+        let (x, y) = doc.scroll_offset(self.scroller);
+        let top = self.top.unwrap_or(y / self.row_height);
+        self.row_height = height;
+        self.size_spacer(doc);
+        for r in 0..self.rows.len() {
+            if let Some(i) = self.shows[r].filter(|&i| i < self.count) {
+                doc.set_translate(self.rows[r].node, Some((0.0, i as f32 * height)));
+                self.style_row(doc, r, true);
+            }
+        }
+        // The list can't scroll past its old end till it's laid out again: `sync` finishes the job.
+        doc.scroll_to(self.scroller, (x, top * height));
+        self.top = Some(top);
     }
 
     /// The scroll container.
@@ -245,6 +269,15 @@ impl VirtualList {
         if self.sized != self.count {
             self.size_spacer(doc);
         }
+        if let Some(top) = self.top
+            && let Some(frame) = doc.current()
+            && let Some(b) = frame.layout.box_of(self.spacer)
+            && (b.rect.h - self.count as f32 * self.row_height).abs() < 1.0
+        {
+            self.top = None;
+            let x = doc.scroll_offset(self.scroller).0;
+            doc.scroll_to(self.scroller, (x, top * self.row_height));
+        }
         self.grow(doc);
         let n = self.rows.len();
         let first = self.first(doc);
@@ -301,6 +334,11 @@ impl VirtualList {
         if was.is_some_and(|w| w != usize::MAX) == item.is_some() {
             return;
         }
+        self.style_row(doc, r, item.is_some());
+    }
+
+    /// Writes row `r`'s style: its place, its height, and whether it shows.
+    fn style_row(&mut self, doc: &mut Document, r: usize, shown: bool) {
         self.style.clear();
         if !self.template_style.is_empty() {
             self.style.push_str(&self.template_style);
@@ -313,10 +351,10 @@ impl VirtualList {
             self.style,
             "position:absolute;top:0;left:0;right:0;box-sizing:border-box;height:{h}px"
         );
-        if item.is_none() {
+        if !shown {
             self.style.push_str(";visibility:hidden");
         }
-        doc.set_attr(node, "style", Some(&self.style));
+        doc.set_attr(self.rows[r].node, "style", Some(&self.style));
     }
 
     /// Makes the spacer, which holds the rows, as tall as every row together.
@@ -472,6 +510,33 @@ mod tests {
             text(&doc, list.row_of(list.rows().len() - 1).unwrap().texts[0]),
             format!("Item {}", list.rows().len() - 1)
         );
+    }
+
+    /// Rows that change height keep their items, the item at the top of the view stays there, near the list's end
+    /// too, and what's drawn matches a page made from scratch.
+    #[test]
+    fn rows_change_height() {
+        let mut doc = Document::from_html("list.html", HTML);
+        doc.update(viewport());
+        let scroller = doc.element_by_id("list").unwrap();
+        let mut list = VirtualList::new(&mut doc, scroller, 1000).unwrap();
+        step(&mut doc, &mut list);
+        let h = list.row_height();
+        for (top, height) in [(0, h * 2.0), (400, h), (900, h * 3.0), (900, h)] {
+            list.scroll_to_item(&mut doc, top);
+            step(&mut doc, &mut list);
+            list.set_row_height(&mut doc, height);
+            assert_eq!(list.row_height(), height);
+            for _ in 0..3 {
+                step(&mut doc, &mut list);
+            }
+            assert_eq!(doc.scroll_offset(scroller).1, top as f32 * height, "{top} at {height}");
+            let row = list.row_of(top).expect("the item at the top has a row");
+            assert_eq!(text(&doc, row.texts[0]), format!("Item {top}"));
+            assert_eq!(doc.element_rect(row.node).unwrap().h, height);
+            let live = doc.current().unwrap().display_list.clone();
+            assert_eq!(live, doc.frame(viewport()).display_list, "{top} at {height}");
+        }
     }
 
     /// On a page of automatic height, rows that scroll into view are bound and repainted in place, as on a page
