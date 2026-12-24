@@ -265,7 +265,9 @@ impl GpuTimer {
                         Err(_) => Vec::new(),
                     };
                     self.zones.upload(std::mem::take(&mut slot.zones), &pairs);
-                    if !pairs.is_empty() && self.last.as_ref().is_none_or(|l| l.frame < slot.frame) {
+                    if pairs.iter().any(|&(begin, _)| begin != 0)
+                        && self.last.as_ref().is_none_or(|l| l.frame < slot.frame)
+                    {
                         let ms = |ticks: u64| ticks as f64 * self.period / 1e6;
                         let in_frame = pairs
                             .iter()
@@ -307,18 +309,20 @@ impl GpuTimer {
     }
 }
 
-/// The pairs of timestamps in `bytes`: each span's start and end.
+/// The pairs of timestamps in `bytes`: each span's start and end. A driver may leave one of a pair at 0 (Intel's does in
+/// a device's first frames): that span's time isn't known, so both are 0.
 fn stamps(bytes: &[u8]) -> Vec<(u64, u64)> {
     let stamp = |b: &[u8]| u64::from_le_bytes(b.try_into().expect("8 bytes"));
     (bytes.as_chunks::<16>().0.iter())
         .map(|c| (stamp(&c[..8]), stamp(&c[8..])))
+        .map(|(begin, end)| if begin == 0 || end == 0 { (0, 0) } else { (begin, end) })
         .collect()
 }
 
-/// The ticks from the first span's start to the last one's end.
+/// The ticks from the first span's start to the last one's end, of those whose time is known.
 fn span(pairs: impl IntoIterator<Item = (u64, u64)>) -> u64 {
     let (mut first, mut last) = (u64::MAX, 0);
-    for (begin, end) in pairs {
+    for (begin, end) in pairs.into_iter().filter(|&(begin, _)| begin != 0) {
         first = first.min(begin);
         last = last.max(end);
     }
@@ -416,5 +420,16 @@ mod tests {
         assert_eq!(pairs, [(100, 150), (160, 400), (120, 300)]);
         assert_eq!(super::span(pairs), 300);
         assert_eq!(super::span([]), 0);
+    }
+
+    #[test]
+    fn a_timestamp_the_driver_left_out_counts_for_nothing() {
+        let bytes: Vec<u8> = [0u64, 150, 160, 400, 120, 0]
+            .iter()
+            .flat_map(|t| t.to_le_bytes())
+            .collect();
+        let pairs = super::stamps(&bytes);
+        assert_eq!(pairs, [(0, 0), (160, 400), (0, 0)]);
+        assert_eq!(super::span(pairs), 240);
     }
 }
