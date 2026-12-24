@@ -56,9 +56,9 @@ impl Source {
         }
     }
 
-    /// One-based line and column (in characters) of a byte offset.
+    /// One-based line and column (in characters) of a byte offset; of the character it's in, when it's inside one.
     pub fn line_col(&self, offset: u32) -> (u32, u32) {
-        let offset = offset.min(self.text.len() as u32);
+        let offset = self.text.floor_char_boundary(offset as usize) as u32;
         let line = self.line_starts.partition_point(|&s| s <= offset) - 1;
         let start = self.line_starts[line] as usize;
         let col = self.text[start..offset as usize].chars().count();
@@ -264,6 +264,9 @@ mod tests {
         assert_eq!(s.line_col(0), (1, 1));
         assert_eq!(s.line_col(3), (2, 1));
         assert_eq!(s.line_col(7), (2, 4));
+        // Inside the é, and past the end.
+        assert_eq!(s.line_col(6), (2, 3));
+        assert_eq!(s.line_col(99), (3, 2));
         assert_eq!(s.line(2), "cdé");
     }
 

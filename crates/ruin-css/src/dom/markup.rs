@@ -786,8 +786,8 @@ impl<'a> Parser<'a> {
             }
             if !self.attribute(&name, &mut element) {
                 // Not an attribute: skip a character so we always make progress.
-                let span = Span::new(self.pos, self.pos + 1);
                 let c = self.text[self.pos..].chars().next().unwrap();
+                let span = Span::new(self.pos, self.pos + c.len_utf8());
                 self.error("bad-attribute", span, format!("unexpected `{c}` in a tag"));
                 self.pos += c.len_utf8();
             }
@@ -1171,6 +1171,18 @@ mod tests {
 
     fn codes(m: &Markup) -> Vec<&'static str> {
         m.diagnostics.iter().map(|d| d.code).collect()
+    }
+
+    /// Text after a tag that never closed is read as its attributes, and may be in any script.
+    #[test]
+    fn a_character_out_of_place_in_a_tag_is_told_of_whole() {
+        let html = "<p — naïve 日本</p>";
+        let (m, _) = parse_str(html);
+        let bad = m.diagnostics.iter().find(|d| d.code == "bad-attribute").unwrap();
+        assert_eq!(&html[bad.span.start as usize..bad.span.end as usize], "—");
+        for d in &m.diagnostics {
+            assert!(html.get(d.span.start as usize..d.span.end as usize).is_some(), "{d:?}");
+        }
     }
 
     #[test]
