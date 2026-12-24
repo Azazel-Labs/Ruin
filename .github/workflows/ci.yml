@@ -252,10 +252,11 @@ jobs:
           ui=ruin/threads,ruin/im,ruin/widgets,ruin/script,ruin/screen
           for target in $TARGETS; do
             case "$target" in
-              # winit needs the app to choose its kind of Android activity, so Ruin's window doesn't compile alone.
-              *android*) software="" gpu=,ruin/wgpu ;;
-              *) software=,ruin/window-software,ruin/system-clipboard gpu=,ruin/window,ruin/system-clipboard,ruin/access ;;
+              # An Android app picks its kind of activity; the other, a GameActivity, compiles C++.
+              *android*) window=ruin/android-native-activity,ruin/system-clipboard ;;
+              *) window=ruin/system-clipboard ;;
             esac
+            software=,ruin/window-software,$window gpu=,ruin/window,ruin/access,$window
             echo "-- $target without a GPU"
             cargo check "${crates[@]}" --no-default-features --features "$ui$software" --target "$target" --locked
             echo "-- $target with a GPU"

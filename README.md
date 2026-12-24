@@ -245,7 +245,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   system, not bare-metal microcontrollers. A canvas drawn by your own GPU shader still needs a GPU.
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
-  compiles, on Android without Ruin's own window. [An Android app](docs/guide.md#an-android-app) can be drawn by Ruin whole.
+  compiles. [An Android app](docs/guide.md#an-android-app) can be drawn by Ruin whole.
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
