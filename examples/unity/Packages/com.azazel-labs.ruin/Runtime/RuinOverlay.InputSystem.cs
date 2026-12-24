@@ -142,9 +142,33 @@ namespace Ruin.Unity
             }
         }
 
+        // The gamepad used last, and the page told of it.
+        Gamepad shownPad;
+        Document shownOn;
+
+        // The page shows the buttons of the gamepad used last.
+        void ShowPad(Document doc)
+        {
+            var pad = Gamepad.current;
+            if (pad != null && (!pad.added || !pad.enabled))
+            {
+                pad = null;
+            }
+            if (pad == shownPad && doc == shownOn)
+            {
+                return;
+            }
+            (shownPad, shownOn) = (pad, doc);
+            // The layout names one Unity knows, such as DualSenseGamepadHID or SwitchProControllerHID.
+            doc.SetPad(1, pad == null
+                ? RuinNative.RUIN_PAD_NONE
+                : Document.IdentifyPad($"{pad.layout} {pad.description.manufacturer} {pad.description.product}"));
+        }
+
         // Each pad's buttons, as the W3C standard mapping numbers them, and the sticks of the one used last.
         void ReadPads(Document doc)
         {
+            ShowPad(doc);
             foreach (var pad in Gamepad.all)
             {
                 if (!pad.enabled)

@@ -5,7 +5,9 @@ use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 
 use ruin::epaper::{Inks, Sheet};
-use ruin::{ColorScheme, Document, MediaPreferences, MediaScreen, Platform, Severity, UpdateRate, Viewport};
+use ruin::{
+    ColorScheme, Document, MediaPreferences, MediaScreen, PadKind, Platform, Severity, UpdateRate, User, Viewport,
+};
 
 mod canvases;
 mod capture;
@@ -80,12 +82,14 @@ struct Args {
     look: Look,
 }
 
-/// Another system's look, to see on this one: `--platform`, `--color-scheme` and `--paper`.
+/// Another system's look, to see on this one: `--platform`, `--color-scheme`, `--paper` and `--pad`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Look {
     platform: Option<Platform>,
     color_scheme: Option<ColorScheme>,
     paper: Option<Inks>,
+    /// The gamepad player 1 plays with.
+    pad: Option<PadKind>,
 }
 
 impl Look {
@@ -110,6 +114,9 @@ impl Look {
                 monochrome: if has_color { 0 } else { inks.bits() as u8 },
                 ..doc.media_screen()
             });
+        }
+        if self.pad.is_some() {
+            doc.set_pad(User::FIRST, self.pad);
         }
     }
 }
@@ -359,6 +366,14 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                         .1,
                 );
             }
+            "--pad" => {
+                let name = it.next().ok_or("--pad needs a kind of gamepad")?;
+                let names: Vec<&str> = PadKind::ALL.iter().map(|p| p.name()).collect();
+                args.look.pad = Some(
+                    PadKind::from_name(&name)
+                        .ok_or_else(|| format!("no gamepad `{name}`; there are {}", names.join(", ")))?,
+                );
+            }
             "--color-scheme" => {
                 args.look.color_scheme = match it.next().as_deref() {
                     Some("light") => Some(ColorScheme::Light),
@@ -447,6 +462,9 @@ fn run(args: Args) -> Result<ExitCode, String> {
             let mut options = ruin::window::Options::default();
             if args.size_given {
                 options.size = (args.viewport.width, args.viewport.height);
+            }
+            if args.look.pad.is_some() {
+                return Err("view shows the buttons of the gamepad you use; `ruin render` takes --pad".into());
             }
             options.system_fonts = args.system_fonts;
             options.on_screen_keyboard = args.on_screen_keyboard;
@@ -597,7 +615,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             }
             if args.access {
                 doc.update(args.viewport);
-                diagnostics.extend(doc.access_lints(ruin::User::FIRST));
+                diagnostics.extend(doc.access_lints(User::FIRST));
             }
             let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
             match args.command.as_str() {

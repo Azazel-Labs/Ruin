@@ -160,6 +160,11 @@ impl Document {
         let mut found = Vec::new();
         field::hint_problems(&doc.tree, &doc.atoms, doc.tree.root(), doc.page, &mut found);
         doc.parse_diagnostics.extend(found);
+        if doc.shows_pads() {
+            let found = doc.pad_problems();
+            doc.parse_diagnostics.extend(found);
+            doc.show_images(0);
+        }
         doc
     }
 
@@ -306,7 +311,11 @@ impl Document {
     /// somewhere other than a directory.
     pub fn load_images_with(&mut self, mut read: impl FnMut(&str) -> Result<Vec<u8>, String>) {
         for (src, source, span) in self.image_sites() {
-            let result = read(&src).and_then(|bytes| self.load_image(&src, &bytes).map_err(|e| e.to_string()));
+            let bytes = match pads::pictures::is_address(&src) {
+                true => Err("only an `img` shows a button's picture".to_string()),
+                false => read(&src),
+            };
+            let result = bytes.and_then(|bytes| self.load_image(&src, &bytes).map_err(|e| e.to_string()));
             if let Err(e) = result {
                 self.missing_image(&src, source, span, &e);
             }
@@ -378,7 +387,8 @@ impl Document {
             }
         }
         for &n in &self.imgs {
-            if let Some(src) = self.attr(n, "src") {
+            // A button's picture is no file: Ruin has it.
+            if let Some(src) = self.attr(n, "src").filter(|s| !pads::pictures::is_address(s)) {
                 want(src, self.page, self.tree.node(n).span, false);
             }
         }
@@ -587,7 +597,7 @@ impl Document {
         let Some(src) = self.atoms.get("src") else { return };
         for &n in &self.imgs[from..] {
             let src = self.tree.element(n).and_then(|e| e.attr(src));
-            let Some(sprite) = src.and_then(|s| self.media.upright_sprite(s.value.as_str())) else {
+            let Some(sprite) = src.and_then(|s| self.img_sprite(n, s.value.as_str())) else {
                 continue;
             };
             if let Some((frame, _)) = &mut self.current {
@@ -611,7 +621,7 @@ impl Document {
                 .tree
                 .element(n)
                 .and_then(|e| e.attr(src))
-                .and_then(|s| self.media.upright_sprite(s.value.as_str()));
+                .and_then(|s| self.img_sprite(n, s.value.as_str()));
             if let Some(sprite) = sprite {
                 shown.insert(n, sprite);
             }

@@ -105,6 +105,9 @@ Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
 - Gamepads: south activates, east goes back, the bumpers step through the Tab order, and the d-pad and left stick move
   the focus. In the old Input Manager the d-pad and sticks are axes, which a default project doesn't define for the
   joystick alone: set `padHorizontalAxis` and `padVerticalAxis` to axes of your own there.
+- `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or
+  its key for the keyboard and mouse. A page that leaves the gamepad to the game (`gamepad` off) is told with
+  `Document.SetPlayingWith`.
 - Losing the window's focus blurs the page, so what was pressed is let go unclicked.
 
 - A text field opens the system's own keyboard on a phone or a tablet, of the kind the field asks for, and its Done key

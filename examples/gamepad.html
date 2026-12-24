@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gamepad buttons</title>
+<!-- The pictures of a gamepad's buttons. `pad:south` is the button in that place on whatever the player has in their
+     hands: a gamepad, a Steam Deck, or the keyboard and mouse, and it changes as they pick up another. Press a button
+     of a gamepad, then a key, and watch the first row. -->
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100vh; padding: 28px 32px; background: #101421; color: #e8ecf8;
+    font: 16px/1.4 Inter, sans-serif; display: flex; flex-direction: column; gap: 20px }
+  h1 { margin: 0; font-size: 26px }
+  h2 { margin: 0 0 10px; font-size: 14px; color: #9aa6cc; font-weight: 600 }
+  .prompts { display: flex; flex-wrap: wrap; gap: 12px 26px; padding: 18px 20px; border-radius: 12px;
+    background: #1a2033; font-size: 18px }
+  .prompts img { height: 32px; margin-right: 6px }
+  .pads { background: #1a2033; border-radius: 12px; overflow-x: auto }
+  .row { display: grid; background: #1a2033; grid-template-columns: 110px repeat(4, 58px) 114px 106px 100px 140px 100px 58px;
+    justify-content: space-between; align-items: center; padding: 9px 20px; border-top: 1px solid #2a3350; min-width: 940px }
+  .row:hover { background: #222a42 }
+  .row:first-child { border-top: 0; font-size: 13px; font-weight: 600; color: #9aa6cc }
+  .row span { display: flex; gap: 8px }
+  .row img { height: 34px }
+  .keys img { height: 32px; margin-right: 8px }
+</style>
+</head>
+<body>
+  <h1>Gamepad buttons</h1>
+  <section>
+    <h2>What the player has in their hands</h2>
+    <div class="prompts">
+      <span><img src="pad:south">Jump</span>
+      <span><img src="pad:west?key=E">Use</span>
+      <span><img src="pad:right-trigger?mouse=left">Fire</span>
+      <span><img src="pad:left-bumper?key=Q"><img src="pad:right-bumper?key=R">Weapon</span>
+      <span><img src="pad:dpad">Choose</span>
+      <span><img src="pad:start">Pause</span>
+    </div>
+  </section>
+  <section>
+    <h2>Each gamepad's own</h2>
+    <div class="pads">
+      <div class="row"><i></i><span>South</span><span>East</span><span>West</span><span>North</span><span>Bumpers</span><span>Triggers</span><span>Menu</span><span>Sticks</span><span>D-pad</span><span>Home</span></div>
+      <div class="row"><b>Xbox</b><span><img src="pad:xbox/south"></span><span><img src="pad:xbox/east"></span><span><img src="pad:xbox/west"></span><span><img src="pad:xbox/north"></span><span><img src="pad:xbox/left-bumper"><img src="pad:xbox/right-bumper"></span><span><img src="pad:xbox/left-trigger"><img src="pad:xbox/right-trigger"></span><span><img src="pad:xbox/select"><img src="pad:xbox/start"></span><span><img src="pad:xbox/left-stick"><img src="pad:xbox/right-stick"><img src="pad:xbox/left-stick-press"></span><span><img src="pad:xbox/dpad"><img src="pad:xbox/dpad-up"></span><span><img src="pad:xbox/home"></span></div>
+      <div class="row"><b>PlayStation</b><span><img src="pad:playstation/south"></span><span><img src="pad:playstation/east"></span><span><img src="pad:playstation/west"></span><span><img src="pad:playstation/north"></span><span><img src="pad:playstation/left-bumper"><img src="pad:playstation/right-bumper"></span><span><img src="pad:playstation/left-trigger"><img src="pad:playstation/right-trigger"></span><span><img src="pad:playstation/select"><img src="pad:playstation/start"></span><span><img src="pad:playstation/left-stick"><img src="pad:playstation/right-stick"><img src="pad:playstation/left-stick-press"></span><span><img src="pad:playstation/dpad"><img src="pad:playstation/dpad-up"></span><span><img src="pad:playstation/home"></span></div>
+      <div class="row"><b>Switch</b><span><img src="pad:switch/south"></span><span><img src="pad:switch/east"></span><span><img src="pad:switch/west"></span><span><img src="pad:switch/north"></span><span><img src="pad:switch/left-bumper"><img src="pad:switch/right-bumper"></span><span><img src="pad:switch/left-trigger"><img src="pad:switch/right-trigger"></span><span><img src="pad:switch/select"><img src="pad:switch/start"></span><span><img src="pad:switch/left-stick"><img src="pad:switch/right-stick"><img src="pad:switch/left-stick-press"></span><span><img src="pad:switch/dpad"><img src="pad:switch/dpad-up"></span><span><img src="pad:switch/home"></span></div>
+      <div class="row"><b>Steam Deck</b><span><img src="pad:steam-deck/south"></span><span><img src="pad:steam-deck/east"></span><span><img src="pad:steam-deck/west"></span><span><img src="pad:steam-deck/north"></span><span><img src="pad:steam-deck/left-bumper"><img src="pad:steam-deck/right-bumper"></span><span><img src="pad:steam-deck/left-trigger"><img src="pad:steam-deck/right-trigger"></span><span><img src="pad:steam-deck/select"><img src="pad:steam-deck/start"></span><span><img src="pad:steam-deck/left-stick"><img src="pad:steam-deck/right-stick"><img src="pad:steam-deck/left-stick-press"></span><span><img src="pad:steam-deck/dpad"><img src="pad:steam-deck/dpad-up"></span><span><img src="pad:steam-deck/home"></span></div>
+      <div class="row"><b>Any other</b><span><img src="pad:generic/south"></span><span><img src="pad:generic/east"></span><span><img src="pad:generic/west"></span><span><img src="pad:generic/north"></span><span><img src="pad:generic/left-bumper"><img src="pad:generic/right-bumper"></span><span><img src="pad:generic/left-trigger"><img src="pad:generic/right-trigger"></span><span><img src="pad:generic/select"><img src="pad:generic/start"></span><span><img src="pad:generic/left-stick"><img src="pad:generic/right-stick"><img src="pad:generic/left-stick-press"></span><span><img src="pad:generic/dpad"><img src="pad:generic/dpad-up"></span><span><img src="pad:generic/home"></span></div>
+    </div>
+  </section>
+  <section>
+    <h2>Keys and the mouse</h2>
+    <div class="prompts keys">
+      <span><img src="pad:key/E"><img src="pad:key/Q"><img src="pad:key/Space"><img src="pad:key/Shift"><img src="pad:key/Escape"><img src="pad:key/Tab"><img src="pad:key/Enter"><img src="pad:key/ArrowUp"><img src="pad:key/F5"></span>
+      <span><img src="pad:mouse/left"><img src="pad:mouse/right"><img src="pad:mouse/middle"><img src="pad:mouse/wheel"><img src="pad:mouse/move"></span>
+    </div>
+  </section>
+  <section>
+    <h2>Blank ones, with a label of your own or empty</h2>
+    <div class="prompts keys">
+      <span><img src="pad:mouse/4"><img src="pad:mouse/5"><img src="pad:mouse/12"><img src="pad:blank/mouse?label=M6"></span>
+      <span><img src="pad:blank/button?label=P1"><img src="pad:blank/button?label=Fn"><img src="pad:blank/left-bumper?label=L4"><img src="pad:blank/right-bumper?label=R5"><img src="pad:blank/left-trigger?label=C"><img src="pad:blank/right-trigger?label=Z"><img src="pad:blank/key?label=Macro 1"></span>
+      <span><img src="pad:blank/button"><img src="pad:blank/left-bumper"><img src="pad:blank/right-bumper"><img src="pad:blank/left-trigger"><img src="pad:blank/right-trigger"><img src="pad:blank/key"><img src="pad:blank/mouse"></span>
+    </div>
+  </section>
+</body>
+</html>

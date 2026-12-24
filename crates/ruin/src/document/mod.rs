@@ -76,6 +76,7 @@ pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
     TextInput, WHEEL_LINE,
 };
+pub use pads::{PadKind, PlayingWith};
 pub use players::PlayerInput;
 pub use property::PropertyError;
 pub use scaled::{ListChange, ScaledList};
@@ -145,6 +146,7 @@ mod native;
 pub use native::{NATIVE_STYLE, Platform};
 mod navigation;
 mod open;
+mod pads;
 mod playback;
 mod players;
 mod preferences;

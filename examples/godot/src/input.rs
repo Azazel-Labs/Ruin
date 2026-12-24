@@ -3,19 +3,47 @@
 
 use godot::classes::control::CursorShape;
 use godot::classes::{
-    DisplayServer, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey, InputEventMouseButton,
-    InputEventMouseMotion,
+    DisplayServer, Input as GodotInput, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey,
+    InputEventMouseButton, InputEventMouseMotion,
 };
 use godot::global::{JoyAxis, JoyButton, Key, MouseButton};
 use godot::obj::EngineEnum;
 use godot::prelude::*;
-use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, WHEEL_LINE};
+use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, PadKind, Pointer, User, WHEEL_LINE};
 
 pub struct InputResult {
     pub taken: bool,
     /// What the inspector's self-test checks.
     #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
     pub outcome: ruin::KeyOutcome,
+}
+
+/// Shows the buttons of gamepad `device` on the page, or of none.
+pub fn show_pad(page: &mut crate::page::Page, device: Option<i32>) {
+    if page.pad == device {
+        return;
+    }
+    page.pad = device;
+    let kind = device.map(|device| {
+        let input = GodotInput::singleton();
+        let info = input.get_joy_info(device);
+        let id = |key: &str| {
+            let id = info.get(key).and_then(|v| v.to_string().parse().ok());
+            id.unwrap_or(0)
+        };
+        let name = input.get_joy_name(device).to_string();
+        PadKind::identify(id("vendor_id"), id("product_id"), &name)
+    });
+    page.doc.set_pad(User::FIRST, kind);
+}
+
+/// Shows the buttons of a gamepad that's there: the one shown while it is, else the first.
+pub fn find_pad(page: &mut crate::page::Page) {
+    let pads = GodotInput::singleton().get_connected_joypads();
+    let there = |device: i32| pads.iter_shared().any(|d| d == i64::from(device));
+    let first = pads.iter_shared().next().and_then(|d| i32::try_from(d).ok());
+    let device = page.pad.filter(|&d| there(d)).or(first);
+    show_pad(page, device);
 }
 
 /// Sends `event` to `doc`, with positions in the view's pixels turned into CSS pixels by `scale`: the responses
@@ -93,6 +121,9 @@ pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
     }
     if let Ok(b) = event.clone().try_cast::<InputEventJoypadButton>() {
         let down = b.is_pressed();
+        if down {
+            show_pad(doc, Some(b.get_device()));
+        }
         return pad_button(b.get_button_index())
             .map(|button| doc.input(Input::Pad { button, down }))
             .into_iter()
@@ -100,6 +131,9 @@ pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
     }
     if let Ok(m) = event.clone().try_cast::<InputEventJoypadMotion>() {
         let value = m.get_axis_value();
+        if value.abs() >= 0.5 {
+            show_pad(doc, Some(m.get_device()));
+        }
         return pad_axis(m.get_axis())
             .map(|axis| doc.input(Input::Axis { axis, value }))
             .into_iter()

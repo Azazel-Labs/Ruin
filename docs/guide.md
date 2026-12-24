@@ -547,7 +547,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   left (taken or not, what was activated or edited, what scrolled past the page, a pinch). Mouse, touch (taps, adjusted onto
   small targets beside them, drags that scroll and fling, two-finger pans and pinches, `touch-action`), pens (pressure, tilt, twist, the eraser), the
   wheel and touchpad gestures, keys named as the web names them, on any layout, input methods, the clipboard,
-  gamepads (d-pad and stick navigation with repeat, the right stick scrolling) and selecting text on the page where
+  gamepads (d-pad and stick navigation with repeat, the right stick scrolling; `<img src="pad:south">` shows the button on
+  the [gamepad, or the key, the player uses](input.md#pictures-of-the-buttons)) and selecting text on the page where
   `user-select` allows, with a finger too (a long press, handles and a Cut, Copy, Paste menu), for up to eight users at
   once.
 - **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets (with `drop-action="move"` the
@@ -1071,7 +1072,9 @@ The accent the user picked is the CSS color `AccentColor`, and what's drawn over
 
 An app never picks a look. To see another system's while making one, `ruin view page.html --platform ios` (or
 `android`, `windows`, `macos`, `linux`, `kde`), with `--color-scheme dark` for the dark one; `render`, `check` and the
-others take both, and `Options::platform` and `Document::set_platform` are the same from Rust.
+others take both, and `Options::platform` and `Document::set_platform` are the same from Rust. All but `view` also take
+`--pad xbox` (or `playstation`, `switch`, `steam-deck`, `generic`), which shows the page's
+[button pictures](input.md#pictures-of-the-buttons) as a player on that gamepad sees them.
 [`native.html`](../examples/native.html) is a settings page to try it on.
 
 ### A window an app owns

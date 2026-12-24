@@ -128,7 +128,8 @@ impl Document {
         let tag = self.tag_name(node)?;
         let kind = self.attr(node, "type").unwrap_or("").to_ascii_lowercase();
         let named = match tag {
-            "img" => self.attr(node, "alt").map(collapse),
+            // A button's picture says which button it is, unless the page does (or `alt=""` says to leave it out).
+            "img" => self.attr(node, "alt").map(collapse).or_else(|| self.pad_label(node)),
             "math" => {
                 let alt = self.attr(node, "alttext").map(collapse).filter(|a| !a.is_empty());
                 alt.or_else(|| Some(self.content_text(node, depth, false)))

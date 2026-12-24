@@ -153,7 +153,8 @@ included: none takes the place of one of Ruin's. What `_draw` draws goes over th
 
 The node takes the mouse, the wheel, and keys and gamepads while it has focus. It shows the page's CSS cursor, uses
 Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi`. For a page that only shows things,
-set `mouse_filter` to Ignore.
+set `mouse_filter` to Ignore. `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as
+it is on the gamepad in use, or its key for the keyboard and mouse.
 
 ## C#
 

@@ -10,14 +10,16 @@ mod tests;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::input::ButtonState;
-use bevy::input::gamepad::{GamepadAxisChangedEvent, GamepadButtonStateChangedEvent};
+use bevy::input::gamepad::{Gamepad, GamepadAxisChangedEvent, GamepadButtonStateChangedEvent};
 use bevy::input::keyboard::{Key, KeyCode, KeyboardInput};
 use bevy::input::mouse::{MouseButton, MouseScrollUnit, MouseWheel};
 use bevy::input::touch::{ForceTouch, TouchInput, TouchPhase};
 use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{Ime, WindowEvent};
-use ruin::{Button, Gesture, Input, KeyEvent, KeyOutcome, Modifiers, Pointer, Response, User, WHEEL_LINE};
+use ruin::{
+    Button, Gesture, Input, KeyEvent, KeyOutcome, Modifiers, PadKind, PlayingWith, Pointer, Response, User, WHEEL_LINE,
+};
 
 use crate::Absorb;
 use crate::page::RuinPage;
@@ -118,6 +120,58 @@ pub(crate) struct Router {
     composing: bool,
     /// Text a page asked to paste that the clipboard hasn't given yet, as on the web.
     paste: Option<(Entity, ClipboardRead)>,
+    /// What each player plays with, by all their input, and the gamepad they used last: a page that leaves the
+    /// gamepad to the game shows its buttons' pictures too.
+    playing: [PlayingWith; 8],
+    /// `playing` as the pages were told it last.
+    told: [PlayingWith; 8],
+    pads: [Option<Entity>; 8],
+}
+
+impl Router {
+    /// `user` used `pad`.
+    fn picked_up(&mut self, user: User, pad: Entity) {
+        let at = usize::from(user.number() - 1);
+        self.pads[at] = Some(pad);
+        self.playing[at].use_pad();
+    }
+
+    /// Finds the kind of each player's gamepad: the one they used last, while it's connected, or any of theirs.
+    fn find_pads(&mut self, pads: &Query<(Entity, &Gamepad, Option<&Name>)>, user: impl Fn(Entity) -> User) {
+        for (player, (playing, last)) in User::ALL.into_iter().zip(self.playing.iter_mut().zip(&mut self.pads)) {
+            let theirs = |&(entity, ..): &(Entity, &Gamepad, Option<&Name>)| user(entity) == player;
+            let pad = (last.and_then(|p| pads.get(p).ok()).filter(theirs)).or_else(|| pads.iter().find(theirs));
+            *last = pad.map(|p| p.0);
+            let kind = pad.map(|(_, pad, name)| {
+                let id = |id: Option<u16>| id.unwrap_or(0);
+                PadKind::identify(id(pad.vendor_id()), id(pad.product_id()), name.map_or("", Name::as_str))
+            });
+            if playing.pad() != kind {
+                playing.set_pad(kind);
+            }
+        }
+    }
+}
+
+/// What a window's event says of what player 1 plays with: the keyboard and mouse.
+trait Follow {
+    fn follow(&mut self, event: &WindowEvent);
+}
+
+impl Follow for PlayingWith {
+    fn follow(&mut self, event: &WindowEvent) {
+        let mouse = |p: Vec2| Pointer::mouse(p.x, p.y);
+        match event {
+            WindowEvent::CursorMoved(e) => self.take(&Input::PointerMove(mouse(e.position))),
+            WindowEvent::MouseButtonInput(e) if e.state == ButtonState::Pressed => self.take(&Input::PointerDown {
+                pointer: mouse(Vec2::ZERO),
+                button: Button::Primary,
+            }),
+            WindowEvent::MouseWheel(e) => self.take(&Input::Wheel { dx: e.x, dy: e.y }),
+            WindowEvent::KeyboardInput(e) if e.state == ButtonState::Pressed => self.use_keys(),
+            _ => {}
+        }
+    }
 }
 
 impl Router {
@@ -401,6 +455,7 @@ pub(crate) fn route_input(
     mut pad_buttons: MessageReader<GamepadButtonStateChangedEvent>,
     mut pad_axes: MessageReader<GamepadAxisChangedEvent>,
     mut query: Query<(Entity, &'static mut RuinPage)>,
+    pads: Query<(Entity, &Gamepad, Option<&Name>)>,
     players: Query<&RuinPlayer>,
     mut clipboard: Option<ResMut<Clipboard>>,
     time: Res<Time<Real>>,
@@ -443,6 +498,7 @@ pub(crate) fn route_input(
     let mut keys_taken = false;
     let mut pointer_taken = false;
     for event in events.read() {
+        router.playing[0].follow(event);
         match event {
             WindowEvent::CursorMoved(e) => {
                 router.mouse = Some((e.window, e.position));
@@ -560,6 +616,9 @@ pub(crate) fn route_input(
             continue;
         };
         let down = e.state == ButtonState::Pressed;
+        if down {
+            router.picked_up(user(e.entity), e.entity);
+        }
         for page in pages.within(None, |i| i.gamepad) {
             let r = pages.send(page, user(e.entity), Input::Pad { button, down });
             pads_taken |= r.taken;
@@ -574,6 +633,9 @@ pub(crate) fn route_input(
             continue;
         };
         let value = e.value * sign;
+        if value.abs() >= 0.5 {
+            router.picked_up(user(e.entity), e.entity);
+        }
         for page in pages.within(None, |i| i.gamepad) {
             let r = pages.send(page, user(e.entity), Input::Axis { axis, value });
             pads_taken |= r.taken;
@@ -582,6 +644,19 @@ pub(crate) fn route_input(
             }
         }
     }
+
+    router.find_pads(&pads, user);
+    for page in pages.order.clone() {
+        pages.live(page, |l| {
+            for (user, (playing, told)) in User::ALL.into_iter().zip(router.playing.into_iter().zip(router.told)) {
+                // What the game's own code said stands where there's nothing to say, once a gamepad's unplugging is.
+                if playing != PlayingWith::default() || playing != told {
+                    l.doc.set_playing(user, playing);
+                }
+            }
+        });
+    }
+    router.told = router.playing;
 
     let mut over = false;
     let mut typing = false;

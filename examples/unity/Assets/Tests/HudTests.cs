@@ -226,6 +226,17 @@ public sealed unsafe class HudTests
     }
 
     [UnityTest]
+    public IEnumerator ThePageKnowsWhatIsPlayedWith()
+    {
+        input.PadPress(GamepadButton.LeftShoulder);
+        yield return input.Done();
+        Assert.AreNotEqual(RuinNative.RUIN_PAD_NONE, overlay.Document.PlayingWith(1));
+        input.Press(Key.Tab);
+        yield return input.Done();
+        Assert.AreEqual(RuinNative.RUIN_PAD_NONE, overlay.Document.PlayingWith(1), "a key was pressed");
+    }
+
+    [UnityTest]
     public IEnumerator AStickMovesTheFocus()
     {
         input.Click("name");

@@ -62,6 +62,7 @@ public:
 	virtual bool KeyInput(const FString& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods) { return false; }
 	virtual bool PadInput(int32 Button, bool bDown) { return false; }
 	virtual bool AxisInput(int32 Axis, float Value) { return false; }
+	virtual void PadDevice(const FString& Device) {}
 	virtual bool TextInput(const FString& Text) { return false; }
 	virtual void FocusChanged(bool bFocused) {}
 	virtual FString RunSelftest() { return TEXT("FAIL: no selftest"); }

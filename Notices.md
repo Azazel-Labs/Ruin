@@ -16,6 +16,16 @@ comes from elsewhere, under its own terms.
 - **Use:** a test walks the schema and checks every object type and property it defines against what the parser
   reads. Details are in [conform/lottie/spec/NOTICE](conform/lottie/spec/NOTICE).
 
+## Pictures of gamepads' buttons
+
+- **What:** the pictures `<img src="pad:south">` shows (`crates/ruin/src/document/pads/draw.rs`).
+- **By:** drawn for Ruin, in code, and under its license. They copy no console maker's files and have no maker's logo.
+- **Names:** Xbox, PlayStation, Nintendo Switch and Steam Deck are trademarks of Microsoft, Sony Interactive
+  Entertainment, Nintendo and Valve. Ruin uses the names, and draws the letters and shapes printed on each controller's
+  buttons, to say which button is meant; none of them made or endorses it.
+- **On a console:** its maker's certification rules decide what button pictures a game may show there. Load the maker's own
+  under the same addresses to use them ([docs/input.md](docs/input.md#pictures-of-the-buttons)).
+
 ## Kenney Blocks and Kenney Space
 
 - **What:** [examples/fonts/kenney-blocks.woff2](examples/fonts/kenney-blocks.woff2) and

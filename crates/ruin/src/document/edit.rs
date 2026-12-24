@@ -485,6 +485,10 @@ impl Document {
             }
         }
         self.show_images(known);
+        if moved {
+            // It may have moved into another player's UI.
+            self.pads_changed();
+        }
         self.media_changed(svgs, lotties);
     }
 

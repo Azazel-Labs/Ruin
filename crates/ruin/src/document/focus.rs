@@ -18,6 +18,9 @@ impl User {
     /// The first user, and the only one a page used by one person needs.
     pub const FIRST: User = User(1);
 
+    /// Every user a document tells apart, in order.
+    pub const ALL: [User; USERS as usize] = [User(1), User(2), User(3), User(4), User(5), User(6), User(7), User(8)];
+
     /// User `n`, from 1 up to 8; `None` past those.
     pub fn new(n: u8) -> Option<User> {
         (1..=USERS).contains(&n).then_some(User(n))

@@ -62,7 +62,7 @@ So - here we are.  I'm going to try and build the last UI system you need for yo
   box against Chrome on 6,800 cases, on every push.
 - ✍️ **Three ways to write it, mixed freely.** HTML and CSS for screens and menus, immediate mode for debug panels
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
-- 🎮 **Built for games.** Gamepad and arrow-key focus, a text caret and an on-screen keyboard for each
+- 🎮 **Built for games.** Gamepad and arrow-key focus, pictures of the buttons on the controller in use, a text caret and an on-screen keyboard for each
   split-screen player, HUD styles over a live scene, your engine's job system and your engine's renderer.
 - 🔌 **No GPU needed.** Ruin's CPU renderer draws the same pages and, like the GPU's, redraws only what changed.
   Built without the GPU code, it suits embedded Linux devices too: kiosks, control panels, small boards.

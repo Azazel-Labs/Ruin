@@ -250,6 +250,31 @@ fn a_gamepad_moves_the_focus_and_presses() {
 }
 
 #[test]
+fn a_page_shows_the_buttons_of_the_gamepad_in_use() {
+    // A HUD: the game has the gamepad, and the page still shows its buttons.
+    let page = RuinPage::from_html("page", PAGE).with_input(PageInput::POINTER);
+    let mut g = game(1.0, RuinPlugin::default(), page);
+    let with = |g: &mut Game| {
+        g.app.update();
+        let mut page = g.app.world_mut().get_mut::<RuinPage>(g.page).expect("the page");
+        page.doc_mut().expect("it's open").playing_with(User::FIRST)
+    };
+    assert_eq!(with(&mut g), None);
+    let pad = (g.app.world_mut())
+        .spawn((Gamepad::default(), Name::new("Xbox Wireless Controller")))
+        .id();
+    assert_eq!(with(&mut g), Some(PadKind::Xbox));
+    g.move_to(50.0, 20.0);
+    g.button(ButtonState::Pressed);
+    assert_eq!(with(&mut g), None, "the mouse was clicked");
+    let event = GamepadButtonStateChangedEvent::new(pad, GamepadButton::South, ButtonState::Pressed);
+    g.app.world_mut().write_message(event);
+    assert_eq!(with(&mut g), Some(PadKind::Xbox));
+    g.app.world_mut().entity_mut(pad).remove::<Gamepad>();
+    assert_eq!(with(&mut g), None, "it was unplugged");
+}
+
+#[test]
 fn keys_have_the_webs_names() {
     assert_eq!(names::key(&Key::Space), " ");
     assert_eq!(names::key(&Key::Super), "Meta");

@@ -17,8 +17,8 @@ use ruin::document::{AccessAction, Key, Pointing};
 use ruin::dom::NodeKind;
 use ruin::layout::Rect;
 use ruin::{
-    Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, Pointer, Response,
-    User, Viewport, WHEEL_LINE,
+    Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, PadKind, Pointer,
+    Response, User, Viewport, WHEEL_LINE,
 };
 
 mod controls;
@@ -441,6 +441,15 @@ impl RuinView {
         let response = page.input(self, Input::Axis { axis, value });
         self.page = Some(page);
         response.is_none_or(|r| r.taken)
+    }
+
+    /// What Unreal calls the gamepad in use: the page's pictures of buttons (`pad:south`) are that kind's.
+    #[uoverride]
+    fn pad_device(&mut self, device: &str) {
+        if let Some(page) = &mut self.page {
+            page.doc
+                .set_pad(User::FIRST, Some(PadKind::identify(0, 0, device)));
+        }
     }
 
     /// Text typed: what a key typed, after its key event.

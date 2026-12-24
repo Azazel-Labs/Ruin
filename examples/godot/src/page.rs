@@ -64,6 +64,8 @@ pub struct Page {
     /// The time drawn last, and whether something moved then: the inspector sets its document's clock before the frame.
     time: f64,
     moving: bool,
+    /// The gamepad the page shows the buttons of, by Godot's number for it.
+    pub pad: Option<i32>,
     /// The kind of damage the last frame's update had: "none", "paint", "splice" or "full".
     #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
     pub damage: &'static str,
@@ -112,6 +114,7 @@ impl Page {
             scale: 1.0,
             time: f64::NAN,
             moving: false,
+            pad: None,
             damage: "none",
         }
     }

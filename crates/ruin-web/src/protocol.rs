@@ -62,6 +62,8 @@ pub enum Message {
     PadButton { user: u8, index: u32, down: bool },
     /// A gamepad's stick axis by its index in the browser's standard mapping, from -1 to 1.
     PadAxis { user: u8, index: u32, value: f32 },
+    /// `user` has the gamepad the browser calls `id` (`Gamepad.id`), or, with an empty one, has none any more.
+    PadId { user: u8, id: String },
     /// A drag of the browser's over the canvas, with what it carries as [`crate::drag_data`] reads it.
     Drag {
         user: u8,
@@ -251,6 +253,7 @@ impl Message {
             Message::Paste { user, text } => w.tag("paste").num(user).text(text),
             Message::PadButton { user, index, down } => w.tag("pad").num(user).num(index).flag(*down),
             Message::PadAxis { user, index, value } => w.tag("axis").num(user).num(index).num(value),
+            Message::PadId { user, id } => w.tag("padid").num(user).text(id),
             Message::Drag {
                 user,
                 phase,
@@ -379,6 +382,10 @@ impl Message {
                 user: r.num()?,
                 index: r.num()?,
                 value: r.num()?,
+            },
+            "padid" => Message::PadId {
+                user: r.num()?,
+                id: r.text()?,
             },
             "drag" => Message::Drag {
                 user: r.num()?,

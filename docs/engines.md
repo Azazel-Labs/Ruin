@@ -250,7 +250,9 @@ input method's candidate window; `ruin_document_input_hints` gives any player's,
 modes to Steam, Xbox, iOS and Android keyboard types), `ruin_document_compose` shows an input method's
 composition, and `ruin_document_commit_text` takes a console's text prompt or what a phone's keyboard typed.
 `ruin_document_set_keyboard_mode` gives a user Ruin's own on-screen keyboard instead (`RUIN_KEYBOARD_ON_SCREEN`), which a
-gamepad types on, as suits a console. For split-screen UI (elements with
+gamepad types on, as suits a console. `ruin_document_set_pad` says which gamepad a user has (`ruin_pad_identify` tells its
+kind from its USB ids or name), for [the pictures of its buttons](input.md#pictures-of-the-buttons), and
+`ruin_document_playing_with` whether they play with it or the keyboard and mouse. For split-screen UI (elements with
 a `player` attribute), `ruin_document_set_player_input` chooses what other players' mouse, touch and keyboard may
 do there (`RUIN_PLAYER_INPUT_SHARED`, `_FOLLOW` or `_OWNER`), `ruin_document_acting_as` and
 `ruin_document_set_acting_as` read and set whom a user's input plays as, and `ruin_document_player_of` says whose

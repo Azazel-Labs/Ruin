@@ -192,6 +192,9 @@ impl Document {
                 self.find_playing();
             }
         }
+        if name == "player" {
+            self.pads_changed();
+        }
         if matches!(name, "src" | "width" | "height")
             && self
                 .atoms

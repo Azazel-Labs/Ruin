@@ -270,6 +270,13 @@ impl RuinView {
         }
     }
 
+    #[func(rename = _pads_changed)]
+    fn pads_changed(&mut self, _device: i64, _connected: bool) {
+        if let Some(page) = self.open.as_mut() {
+            input::find_pad(page);
+        }
+    }
+
     #[func(rename = _host_left)]
     fn host_left(&mut self) {
         let (x, y) = self.mouse;
@@ -363,6 +370,7 @@ impl RuinView {
             };
             match opened {
                 Ok(mut page) => {
+                    input::find_pad(&mut page);
                     page.doc.set_keyboard_mode(User::FIRST, self.keyboard_mode());
                     self.open = Some(page);
                     self.announce = true;
@@ -389,6 +397,8 @@ impl RuinView {
                 host.connect("gui_input", &this.callable("_host_input"));
                 host.connect("focus_exited", &this.callable("_host_blurred"));
                 host.connect("mouse_exited", &this.callable("_host_left"));
+                let mut pads = godot::classes::Input::singleton();
+                pads.connect("joy_connection_changed", &this.callable("_pads_changed"));
             }
             host.get_canvas_item()
         });

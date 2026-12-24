@@ -88,10 +88,7 @@
   }
   .spacer { flex: 1 }
   .keys { display: flex; gap: 14px; align-items: center }
-  kbd {
-    display: inline-block; min-width: 18px; padding: 2px 6px; margin-right: 6px; border-radius: 5px; text-align: center;
-    font-size: 11px; color: var(--ink); border: 1px solid oklch(100% 0 0 / 0.25); border-bottom-width: 2px;
-  }
+  .keys img { height: 22px; margin-right: 6px }
   @media (max-width: 760px) {
     main { flex-direction: column; justify-content: center; padding: 0 20px }
     lottie { height: 260px }
@@ -105,7 +102,7 @@
 <main>
   <div class="emblem">
     <lottie src="starfold.json" loop></lottie>
-    <div class="press">PRESS ENTER</div>
+    <div class="press">PRESS <img src="pad:south"></div>
   </div>
   <nav>
     <button id="continue" class="primary"><span>CONTINUE</span><small>Sector 7 · 38 h</small></button>
@@ -123,7 +120,7 @@
     <div><span class="tag">SEASON 3</span><b>The Void Fleet arrives</b><p>Six new hulls, a rogue AI faction and a galaxy that folds twice.</p></div>
   </div>
   <div class="spacer"></div>
-  <div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd>Move</span><span><kbd>Enter</kbd>Select</span></div>
+  <div class="keys"><span><img src="pad:dpad">Move</span><span><img src="pad:south">Select</span></div>
   <span>v1.4.2</span>
 </footer>
 </body>

@@ -3,6 +3,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Dom/JsonObject.h"
+#include "GameFramework/InputDeviceSubsystem.h"
+#include "GameFramework/InputSettings.h"
 #include "GenerateMips.h"
 #include "JsonObjectConverter.h"
 #include "RenderGraphBuilder.h"
@@ -327,12 +329,22 @@ bool URuinViewBase::SetStruct(const FString& Name, const UStruct* Type, const vo
 	return SetData(Name, JsonText(StructValue(Type, Value)));
 }
 
+/** What Unreal's input plugin calls the gamepad in use, such as "DualSense" or "XboxOne": the page shows its buttons. */
+static FString DeviceInUse()
+{
+	const UInputDeviceSubsystem* Devices = UInputDeviceSubsystem::Get();
+	if (!Devices) { return FString(); }
+	const FHardwareDeviceIdentifier Id = Devices->GetMostRecentlyUsedHardwareDevice(FPlatformMisc::GetPlatformUserForUserIndex(0));
+	return Id.InputClassName.ToString() + TEXT(" ") + Id.HardwareDeviceIdentifier.ToString();
+}
+
 bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, bool bDown, bool bRepeat, int32 Mods)
 {
 	if (!Key.IsGamepadKey())
 	{
 		return KeyInput(Key.GetFName().ToString(), Character, bDown, bRepeat, Mods);
 	}
+	if (bDown && !bRepeat) { PadDevice(DeviceInUse()); }
 	// In the W3C standard gamepad's order.
 	static const FKey Buttons[] = {
 		EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Right, EKeys::Gamepad_FaceButton_Left, EKeys::Gamepad_FaceButton_Top,
@@ -350,6 +362,8 @@ bool URuinViewBase::KeyOrPadInput(const FKey& Key, const FString& Character, boo
 
 bool URuinViewBase::StickInput(const FKey& Key, float Value)
 {
+	// Not for a stick that only drifts.
+	if (FMath::Abs(Value) >= 0.5f) { PadDevice(DeviceInUse()); }
 	// Unreal's sticks go up, Ruin's go down as pages do.
 	return Key == EKeys::Gamepad_LeftX ? AxisInput(0, Value)
 		: Key == EKeys::Gamepad_LeftY ? AxisInput(1, -Value)

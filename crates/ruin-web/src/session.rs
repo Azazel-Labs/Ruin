@@ -5,7 +5,7 @@
 
 use ruin::dom::NodeKind;
 use ruin::text::FallbackFont;
-use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, ScreenDensity, User};
+use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, PadKind, ScreenDensity, User};
 
 use crate::files::SessionFiles;
 use crate::inspector::{Inspector, Routed};
@@ -267,6 +267,13 @@ impl Page {
                 Some(axis) => one(self, inspector, user, Input::Axis { axis, value }),
                 None => ignored_json(user),
             },
+            Message::PadId { user, id } => {
+                let pad = (!id.is_empty()).then(|| PadKind::identify(0, 0, id));
+                if let Some(u) = User::new(*user) {
+                    self.doc.set_pad(u, pad);
+                }
+                ignored_json(*user)
+            }
             Message::Drag {
                 user,
                 phase,

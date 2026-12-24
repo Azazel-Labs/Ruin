@@ -32,6 +32,7 @@ impl Document {
         self.set_page_scrollbar(old.page_scrollbar());
         self.set_touch_selection(old.touch_selection());
         self.set_platform(old.platform());
+        self.keep_playing_from(old);
         self.set_touch_adjustment(old.touch_adjustment());
         let mut places = HashMap::new();
         let mut prefix = String::new();

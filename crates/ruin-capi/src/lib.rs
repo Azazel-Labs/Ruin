@@ -82,6 +82,8 @@ pub mod cues;
 
 pub mod input_hints;
 
+pub mod pads;
+
 pub mod players;
 
 pub mod text;

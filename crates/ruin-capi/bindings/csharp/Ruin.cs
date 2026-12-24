@@ -285,6 +285,40 @@ namespace Ruin
 
         public RuinResponse PadAxis(uint index, float value) => Keep(RuinNative.ruin_document_pad_axis(Raw, index, value));
 
+        /// <summary>
+        /// Says which gamepad <paramref name="user"/> (1 to 8) has, a <c>RUIN_PAD_*</c>: when one is plugged in or picked
+        /// up, and <c>RUIN_PAD_NONE</c> when it's unplugged. The pictures of its buttons
+        /// (<c>&lt;img src="pad:south"&gt;</c>) are that gamepad's while they play with it.
+        /// </summary>
+        public void SetPad(uint user, uint pad) =>
+            RuinException.Check(Keep(RuinNative.ruin_document_set_pad(Raw, user, pad)), "ruin_document_set_pad");
+
+        /// <summary>
+        /// What <paramref name="user"/> plays with, whichever they used last: a <c>RUIN_PAD_*</c>, <c>RUIN_PAD_NONE</c> for
+        /// the keyboard and mouse.
+        /// </summary>
+        public uint PlayingWith(uint user) => Keep(RuinNative.ruin_document_playing_with(Raw, user));
+
+        /// <summary>
+        /// Says what <paramref name="user"/> plays with, for a page that isn't sent all of their input, such as a HUD whose
+        /// game has the gamepad: a <c>RUIN_PAD_*</c>, <c>RUIN_PAD_NONE</c> for the keyboard and mouse.
+        /// </summary>
+        public void SetPlayingWith(uint user, uint pad) => RuinException.Check(
+            Keep(RuinNative.ruin_document_set_playing_with(Raw, user, pad)), "ruin_document_set_playing_with");
+
+        /// <summary>
+        /// The kind of a gamepad, a <c>RUIN_PAD_*</c>, by the name the system or the engine gives it, and its USB vendor and
+        /// product id where they're known.
+        /// </summary>
+        public static uint IdentifyPad(string name, uint vendor = 0, uint product = 0)
+        {
+            var bytes = Utf8.Bytes(name);
+            fixed (byte* p = bytes)
+            {
+                return RuinNative.ruin_pad_identify(vendor, product, p, (nuint)(bytes.Length - 1));
+            }
+        }
+
         /// <summary>The host lost the user's input (its window lost the focus).</summary>
         public RuinResponse Blur() => Keep(RuinNative.ruin_document_blur(Raw));
 

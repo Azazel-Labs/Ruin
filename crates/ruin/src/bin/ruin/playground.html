@@ -1510,6 +1510,10 @@ function pollPads() {
     any = true;
     const user = Math.min(8, gp.index + 1);
     const was = pads.get(gp.index) ?? { buttons: [], axes: [] };
+    if (was.id !== gp.id) {
+      was.id = gp.id;
+      send(enc("padid", user, gp.id));
+    }
     gp.buttons.forEach((b, i) => {
       const down = b.pressed || b.value > 0.5;
       if (down !== !!was.buttons[i]) {
@@ -1524,6 +1528,13 @@ function pollPads() {
       }
     });
     pads.set(gp.index, was);
+  }
+  // One that was unplugged is no one's now.
+  for (const index of pads.keys()) {
+    if (ready && !navigator.getGamepads()[index]) {
+      pads.delete(index);
+      send(enc("padid", Math.min(8, index + 1), ""));
+    }
   }
   if (any) requestAnimationFrame(pollPads);
   else polling = false;

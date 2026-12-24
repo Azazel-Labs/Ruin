@@ -77,6 +77,7 @@ namespace Ruin.Unity
                 {
                     if (Input.GetKeyDown(key))
                     {
+                        ShowPad(doc);
                         doc.PadButton(button, true);
                     }
                     if (Input.GetKeyUp(key))
@@ -88,6 +89,14 @@ namespace Ruin.Unity
                 Axis(doc, 0, string.IsNullOrEmpty(padHorizontalAxis) ? 0 : Input.GetAxisRaw(padHorizontalAxis));
                 Axis(doc, 1, string.IsNullOrEmpty(padVerticalAxis) ? 0 : -Input.GetAxisRaw(padVerticalAxis));
             }
+        }
+
+        // The page shows the buttons of the gamepad there is: the old Input Manager says neither which was pressed nor
+        // when one comes or goes, so it's looked for at a press.
+        static void ShowPad(Document doc)
+        {
+            string name = System.Array.Find(Input.GetJoystickNames(), n => !string.IsNullOrEmpty(n));
+            doc.SetPad(1, Document.IdentifyPad(name ?? ""));
         }
 
         // Keys and text come through IMGUI's events, which carry both, with repeats.

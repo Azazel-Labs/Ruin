@@ -565,6 +565,8 @@ pub(crate) struct InputState {
     pub(crate) players: crate::document::players::Players,
     /// The element the pointer input going in is aimed at: see [`Document::point_on`].
     pub(crate) aiming: Option<crate::document::looks::Aim>,
+    /// What each plays with: see [`Document::playing_with`].
+    pub(crate) playing: [crate::document::pads::PlayingWith; USERS as usize],
 }
 
 impl InputState {
@@ -595,6 +597,7 @@ impl Document {
             self.users[user.index()].aim = self.input.aiming.take();
         }
         self.track_modifiers(user, &input);
+        self.track_playing(user, &input);
         if matches!(input, Input::PointerDown { .. } | Input::Blur) {
             self.reset_select_search(user);
         }

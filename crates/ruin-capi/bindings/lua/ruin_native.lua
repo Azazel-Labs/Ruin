@@ -530,6 +530,11 @@ RuinStatus ruin_document_set_input_hints(RuinDocument *doc, RuinNode node, const
 RuinStatus ruin_document_set_keyboard_mode(RuinDocument *doc, uint32_t user, uint32_t mode);
 uint32_t ruin_document_keyboard_mode(RuinDocument *doc, uint32_t user);
 
+uint32_t ruin_pad_identify(uint32_t vendor, uint32_t product, const char *name, size_t len);
+RuinStatus ruin_document_set_pad(RuinDocument *doc, uint32_t user, uint32_t pad);
+uint32_t ruin_document_playing_with(RuinDocument *doc, uint32_t user);
+RuinStatus ruin_document_set_playing_with(RuinDocument *doc, uint32_t user, uint32_t pad);
+
 RuinStatus ruin_document_set_player_input(RuinDocument *doc, uint32_t mode);
 uint32_t ruin_document_player_input(RuinDocument *doc);
 uint32_t ruin_document_acting_as(RuinDocument *doc, uint32_t user);
@@ -1498,6 +1503,12 @@ return {
     RUIN_CAPITALIZE_CHARACTERS = 4,
     RUIN_KEYBOARD_HOST = 0,
     RUIN_KEYBOARD_ON_SCREEN = 1,
+    RUIN_PAD_NONE = 0,
+    RUIN_PAD_GENERIC = 1,
+    RUIN_PAD_XBOX = 2,
+    RUIN_PAD_PLAYSTATION = 3,
+    RUIN_PAD_SWITCH = 4,
+    RUIN_PAD_STEAM_DECK = 5,
     RUIN_PLAYER_INPUT_SHARED = 0,
     RUIN_PLAYER_INPUT_FOLLOW = 1,
     RUIN_PLAYER_INPUT_OWNER = 2,

@@ -22,7 +22,7 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
       target under the box is copied out, filtered in late passes, and composited back over it.
   - `Source/RuinUnreal` holds `URuinViewBase`, the C++ parent of the Rust class, plus `SRuinView`, its Slate
     widget. The widget ticks the view at its size in pixels and can draw directly into Slate's surface. It also forwards the
-    pointer, wheel, keys, text and focus. Whatever the page doesn't take passes on to the game.
+    pointer, wheel, keys, gamepads, text and focus. Whatever the page doesn't take passes on to the game.
     `URuinPanelComponent` puts a page in the world, and `URuinPointerComponent` points at it.
   - `Content/M_RuinHologram` is what a panel is drawn with, made by `Scripts/make_hologram_material.py`.
   - `Rust/`: the `ruin-unreal` crate.
@@ -57,6 +57,10 @@ To open the project in the editor, run `RuinUnreal.uproject`. To play it without
 It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, the view will need to open the system's
 keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
 `Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
+
+While the view has the keyboard's focus, a gamepad moves the page's focus, activates and scrolls, and
+`<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or its
+key for the keyboard and mouse. A panel in the world shows them too.
 
 ## Pages in the world
 

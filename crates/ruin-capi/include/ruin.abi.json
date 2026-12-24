@@ -5434,6 +5434,74 @@
    ]
   },
   {
+   "name": "pads",
+   "docs": "Which gamepad each player has, for the pictures of its buttons (`<img src=\"pad:south\">`), which are those of the\ngamepad, or the keyboard and mouse, the player used last.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_NONE",
+     "type": "u32",
+     "value": 0,
+     "docs": "No gamepad: the keyboard and mouse."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PAD_GENERIC",
+     "type": "u32",
+     "value": 1,
+     "docs": "A gamepad of no kind known here: its buttons are drawn by where they are."
+    },
+    {"kind": "constant", "name": "RUIN_PAD_XBOX", "type": "u32", "value": 2, "docs": ""},
+    {"kind": "constant", "name": "RUIN_PAD_PLAYSTATION", "type": "u32", "value": 3, "docs": ""},
+    {"kind": "constant", "name": "RUIN_PAD_SWITCH", "type": "u32", "value": 4, "docs": ""},
+    {"kind": "constant", "name": "RUIN_PAD_STEAM_DECK", "type": "u32", "value": 5, "docs": ""},
+    {
+     "kind": "function",
+     "name": "ruin_pad_identify",
+     "docs": "The kind of a gamepad, one of the `RUIN_PAD_*`, by its USB vendor and product id (0 when the host can't say) and\n`len` bytes of its name as UTF-8 (`RUIN_NUL` when it ends in a NUL byte), as the system or an engine gives them: a\nname alone will do, such as `\"Xbox Wireless Controller\"` or `\"DualSense\"`. RUIN_PAD_GENERIC when they say nothing.\n\n# Safety\n\n`name` is null or points to `len` readable bytes (to a NUL byte, for RUIN_NUL).",
+     "params": [
+      {"name": "vendor", "type": "u32"},
+      {"name": "product", "type": "u32"},
+      {"name": "name", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["name"]}
+     ],
+     "returns": {"type": "u32", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_pad",
+     "docs": "Says which gamepad `user` (1 to 8) has, one of the `RUIN_PAD_*`: when one is plugged in or picked up, and\nRUIN_PAD_NONE when it's unplugged. Send their gamepad's input too (ruin_document_pad_button), or say what they play\nwith yourself (ruin_document_set_playing_with). Fails with RUIN_ERROR_RANGE for a user or a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "pad", "type": "u32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_playing_with",
+     "docs": "What `user` (1 to 8) plays with, whichever they used last by the input the host sent: one of the `RUIN_PAD_*`,\nRUIN_PAD_NONE for the keyboard and mouse (and when `user` isn't one).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"}
+     ],
+     "returns": {"type": "u32", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_playing_with",
+     "docs": "Says what `user` (1 to 8) plays with, for a page that isn't sent all of their input, such as a HUD whose game has\nthe gamepad: one of the `RUIN_PAD_*`, RUIN_PAD_NONE for the keyboard and mouse. It holds until the page is sent\ninput that says otherwise. Fails with RUIN_ERROR_RANGE for a user or a kind there isn't.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "pad", "type": "u32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
    "name": "players",
    "docs": "UI that belongs to one player: the `player` attribute, and what another player's mouse, touch and keyboard\nmay do there. Gamepads always play as their own player.",
    "items": [

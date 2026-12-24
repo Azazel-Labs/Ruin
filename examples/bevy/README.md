@@ -132,6 +132,9 @@ fn focus_play(ready: On<RuinReady>, mut pages: Query<&mut RuinPage>) {
 
 Each gamepad can be a player of its own: put `RuinPlayer(2)` on its entity.
 
+`<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad the player
+uses, or the key when they go back to the keyboard and mouse, on a HUD that leaves the gamepad to the game too.
+
 Pages set the window's cursor from CSS, use Bevy's clipboard, and turn the input method on for text fields. Bevy's
 clipboard only reaches the system's with Bevy's `system_clipboard` feature.
 

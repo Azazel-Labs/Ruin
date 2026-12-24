@@ -430,6 +430,53 @@ browsers and most engines share.
 - The right stick scrolls what's focused or pointed at.
 - Give each controller its own user and each player gets their own focus, carets and keyboard.
 
+### Pictures of the buttons
+
+An `img` names a button by its place, and shows what's printed there on whatever the player has in their hands:
+
+```html
+<p><img src="pad:south"> Jump</p>
+<p><img src="pad:west?key=E"> Use</p>
+<p><img src="pad:right-trigger?mouse=left"> Fire</p>
+```
+
+`pad:south` is A on an Xbox controller and a Steam Deck, Cross on a PlayStation's, B on a Switch's, and the Enter key for
+a player on the keyboard and mouse. It changes as the player picks up another, with nothing for the page to do.
+
+- **Buttons:** `south`, `east`, `west`, `north`, `left-bumper`, `right-bumper`, `left-trigger`, `right-trigger`,
+  `select`, `start`, `home`, `left-stick`, `right-stick`, `left-stick-press`, `right-stick-press`, `dpad`, and `dpad-up`,
+  `dpad-down`, `dpad-left` and `dpad-right`.
+- **On the keyboard and mouse:** what does the same in Ruin's own menus is known (Enter, Escape, Tab, the arrow keys,
+  the wheel). For a button your game gives a key of its own, say it: `?key=E`, `?key=Left%20Shift`, or `?mouse=left`
+  (`right`, `middle`, `wheel`, `move`, `click`, or a button's number: `?mouse=4`). Without it, a button no key matches keeps a gamepad's picture.
+- **Always one kind's:** `pad:xbox/south`, with `xbox`, `playstation`, `switch`, `steam-deck` or `generic`, for a page
+  about one controller. `pad:key/E` and `pad:mouse/left` are always a key and a mouse button, and `pad:mouse/4` a
+  mouse with a 4 on it, for the buttons past the first three.
+- **Blank ones, for you to fill in:** `pad:blank/button?label=P1` is a round button with your label, for what has no name
+  here: a paddle, an arcade stick, a mouse's extra buttons. The shapes are `button`, `left-bumper`, `right-bumper`,
+  `left-trigger`, `right-trigger`, `key` and `mouse`. A label is up to 4 letters, or 24 on a key, which grows with it.
+  Without a `label` the button is empty, for a picture of your own over it.
+- **Players:** in UI with a `player` attribute, the buttons are that player's; elsewhere player 1's.
+- **Looks:** a picture is an image one and a half lines high, in line with the text; `height` in CSS makes it any size,
+  sharp at each. Without an `alt` its name says the button (`A button`), for a screen reader.
+- **Your own pictures:** `doc.set_image("pad:playstation/south", image)` shows yours in place of Ruin's, everywhere that
+  button shows. Ruin's are drawn for it, with no maker's logo: Home is a house. A console's own certification rules may
+  ask for its maker's own pictures on it, and this is how to show them.
+
+A misspelled button is an error with its fix (`pad-picture`): `pad:a` asks whether you meant `south`.
+[`gamepad.html`](../examples/gamepad.html) shows them all, and `ruin render page.html --pad playstation` draws a page
+as a player on that controller sees it.
+
+A host says which gamepad each player has: `doc.set_pad(user, Some(PadKind::identify(vendor, product, name)))` when it's
+plugged in or picked up, and `None` when it's unplugged. From then on Ruin follows the input it's sent. Pressing a button or
+moving a stick means the gamepad; a key, a click, the wheel or a moved mouse the keyboard and mouse (but not on a Steam
+Deck, whose trackpads are its mouse); touch changes nothing. `Document::playing_with` says which it is, for the rest of
+a page or game to follow. A page that isn't sent all of a player's input, such as a HUD over a game that has the gamepad, is
+told instead: keep a `PlayingWith`, tell it of all the input, and give it to each page with `Document::set_playing`. From C
+they're `ruin_pad_identify`, `ruin_document_set_pad`, `ruin_document_playing_with` and
+`ruin_document_set_playing_with`. The window, the playground and the Bevy, Godot, Unity and Unreal integrations do all
+this for you.
+
 ## Drag and drop
 
 One system for both kinds of drag: an element dragged on the page, and the system's drag (files from the desktop,
