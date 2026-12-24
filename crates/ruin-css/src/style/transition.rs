@@ -797,6 +797,15 @@ impl Track {
         }
     }
 
+    /// Whether its value may still change after `time` by the clock alone: not when it's paused, or holds its end.
+    pub fn moving(&self, time: f64) -> bool {
+        match &self.animation {
+            Some(a) => a.held.is_none() && time < self.start + a.length(self.duration),
+            // An update takes a finished transition away, and a host draws that frame.
+            None => true,
+        }
+    }
+
     /// A transform's matrix at `time`, about its [`Track::pivot`]: what its command draws through then. `None`
     /// for any other property.
     pub fn transform_at(&self, time: f64) -> Option<[f32; 6]> {

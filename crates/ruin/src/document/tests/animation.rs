@@ -660,3 +660,36 @@ fn animations_of_many_elements_report_each_one() {
     step(&mut doc, |d| d.set_time(2.25));
     assert_eq!(count(&doc, Iteration), 81);
 }
+
+/// An animation that holds its end is over once it's there, and a paused one while it's paused: a host that draws only
+/// what moves can rest. Setting the clock back plays it again.
+#[test]
+fn an_animation_that_holds_its_end_or_is_paused_does_not_animate() {
+    for (declaration, name) in [
+        ("opacity: 0.5", "drawn by the renderer"),
+        ("transform: translateX(20px)", "a transform"),
+        ("width: 50px", "laid out"),
+        ("font-size: 20px", "text"),
+    ] {
+        let html = format!(
+            "<style>@keyframes go {{ to {{ {declaration} }} }} \
+             div {{ width: 20px; animation: go 1s linear 0.5s both }} \
+             .paused {{ animation-play-state: paused }}</style><div id=a>a</div>"
+        );
+        let mut doc = Document::from_html("held.html", &html);
+        let a = doc.element_by_id("a").unwrap();
+        doc.update(viewport());
+        assert!(doc.is_animating(), "{name}: waiting to start");
+        step(&mut doc, |d| d.set_time(1.0));
+        assert!(doc.is_animating(), "{name}: halfway");
+        step(&mut doc, |d| _ = d.set_class(a, "paused", true));
+        assert!(!doc.is_animating(), "{name}: paused");
+        step(&mut doc, |d| _ = d.set_class(a, "paused", false));
+        assert!(doc.is_animating(), "{name}: running again");
+        step(&mut doc, |d| d.set_time(3.0));
+        step(&mut doc, |d| d.set_time(3.1));
+        assert!(!doc.is_animating(), "{name}: at its end");
+        step(&mut doc, |d| d.set_time(1.0));
+        assert!(doc.is_animating(), "{name}: the clock set back");
+    }
+}

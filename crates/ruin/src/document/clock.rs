@@ -102,7 +102,11 @@ impl Document {
             .values()
             .any(|p| p.playback.moving(&p.animation, time, p.looping))
             || self.animating.needs_clock()
-            || self.media.tracks.iter().any(|t| !self.animating.scroll_driven(t))
+            || self
+                .media
+                .tracks
+                .iter()
+                .any(|t| t.moving(time) && !self.animating.scroll_driven(t))
             || !self.media.ramps.is_empty()
             || !self.media.properties.is_empty()
             || self.animating.custom_moving(time)
