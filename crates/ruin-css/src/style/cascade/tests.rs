@@ -593,11 +593,13 @@ fn hidden_and_display_none_subtrees_have_no_style() {
     assert_eq!(d.by_id("p").margin[0], LengthAuto::Length(Length::Em(1.0)));
 }
 
+/// A button's width is left `auto`: layout gives it its content's, where nothing stretches it (see ruin-layout's
+/// `Replaced::control_width`).
 #[test]
-fn button_shrinks_to_fit() {
+fn button_width_is_left_auto() {
     let d = doc(r#"<button id="b">Go</button>"#, "");
     let b = d.by_id("b");
-    assert_eq!(b.width, Size::FitContent);
+    assert_eq!(b.width, Size::Auto);
     assert!(matches!(b.background_color, ColorValue::Color(_)));
 }
 

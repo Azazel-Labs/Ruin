@@ -32,6 +32,9 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     /// Is it a compressible replaced element that is not a replaced element (a form control with
     /// an intrinsic size)? <https://drafts.csswg.org/css-sizing-3/#compressible>
     pub item_is_compressible_replaced: bool,
+    /// Is its width a form control's own, standing in for `auto` (see
+    /// [`CoreStyle::stretches_auto_width`])?
+    pub item_stretches_auto_width: bool,
     /// Should size styles apply to the content box or the border box of the node
     pub box_sizing: BoxSizing,
     /// Sets the direction of text, table and grid columns, and horizontal overflow.
@@ -160,6 +163,7 @@ impl<S: CheapCloneStr> Style<S> {
         item_is_table: false,
         item_is_replaced: false,
         item_is_compressible_replaced: false,
+        item_stretches_auto_width: false,
         box_sizing: BoxSizing::BorderBox,
         direction: Direction::Ltr,
         overflow: Point {
@@ -244,6 +248,10 @@ impl<S: CheapCloneStr> CoreStyle for Style<S> {
     #[inline(always)]
     fn is_replaced(&self) -> bool {
         self.item_is_replaced
+    }
+    #[inline(always)]
+    fn stretches_auto_width(&self) -> bool {
+        self.item_stretches_auto_width
     }
     #[inline(always)]
     fn box_sizing(&self) -> BoxSizing {
@@ -361,6 +369,10 @@ impl<T: CoreStyle> CoreStyle for &'_ T {
     #[inline(always)]
     fn is_replaced(&self) -> bool {
         (*self).is_replaced()
+    }
+    #[inline(always)]
+    fn stretches_auto_width(&self) -> bool {
+        (*self).stretches_auto_width()
     }
     #[inline(always)]
     fn box_sizing(&self) -> BoxSizing {

@@ -91,6 +91,13 @@ pub trait CoreStyle {
     fn is_compressible_replaced(&self) -> bool {
         false
     }
+    /// Is its width a form control's own (an `input`'s, a `button`'s) standing in for `auto`? It's
+    /// used as written, except where an `auto` width would be stretched: a column flex container's
+    /// `stretch` items and a grid's, which fill the line or the grid area as in browsers.
+    #[inline(always)]
+    fn stretches_auto_width(&self) -> bool {
+        false
+    }
     /// Is it a replaced element (image, video, canvas, ...)? Unlike other compressible replaced
     /// elements (form controls), an `auto`-sized replaced element is not stretched between its
     /// insets under `normal` alignment.

@@ -58,6 +58,9 @@ struct FlexItem {
     aspect_ratio: Option<f32>,
     /// The cross-alignment of this item
     align_self: AlignSelf,
+    /// Whether its width is a form control's own, stretched as `auto` would be (see
+    /// [`CoreStyle::stretches_auto_width`])
+    stretches_auto_width: bool,
 
     /// The overflow style of the item
     overflow: Point<Overflow>,
@@ -149,7 +152,13 @@ impl FlexItem {
         let cross_size = self.size_style.cross(dir);
         !self.margin_is_auto.cross_start(dir)
             && !self.margin_is_auto.cross_end(dir)
-            && (cross_size.is_stretch() || (self.align_self == AlignSelf::STRETCH && cross_size.is_auto()))
+            && (cross_size.is_stretch() || (self.align_self == AlignSelf::STRETCH && self.cross_is_auto(dir)))
+    }
+
+    /// Whether the item's cross size is `auto`, or a form control's width standing in for it.
+    #[inline(always)]
+    fn cross_is_auto(&self, dir: FlexDirection) -> bool {
+        self.size_style.cross(dir).is_auto() || (self.stretches_auto_width && dir.is_column())
     }
 
     /// Returns true if the item participates in baseline alignment: it has `align-self: baseline`

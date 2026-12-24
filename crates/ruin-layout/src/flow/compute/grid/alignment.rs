@@ -5,8 +5,8 @@ use crate::flow::compute::common::alignment::{
 };
 use crate::flow::geometry::{InBothAbsAxis, Line, Point, Rect, Size};
 use crate::flow::style::{
-    AlignContent, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, CoreStyle, GridItemStyle, Overflow,
-    Position,
+    AlignContent, AlignItems, AlignItemsKeyword, AlignSelf, AvailableSpace, CoreStyle, Dimension, GridItemStyle,
+    Overflow, Position,
 };
 use crate::flow::tree::{
     Layout, LayoutInput, LayoutPartialTreeExt, NodeId, OofCandidates, RequestedAxis, RunMode, SizingMode,
@@ -168,11 +168,24 @@ pub(super) fn align_and_position_item(
         Size::ZERO
     };
 
-    let size_style = style.size();
-    let inherent_size = size_style
+    let mut size_style = style.size();
+    let mut inherent_size = size_style
         .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))
         .maybe_apply_aspect_ratio(aspect_ratio)
         .maybe_add(box_sizing_adjustment);
+    // A form control's own width stands in for `auto`: it gives way to stretching as `auto` would.
+    if style.stretches_auto_width()
+        && !position.is_out_of_flow()
+        && matches!(
+            justify_self.keyword,
+            AlignItemsKeyword::Normal | AlignItemsKeyword::Stretch
+        )
+        && !style.margin().left.is_auto()
+        && !style.margin().right.is_auto()
+    {
+        inherent_size.width = None;
+        size_style.width = Dimension::auto();
+    }
     let min_size = style
         .min_size()
         .maybe_resolve(containing_block_size, |val, basis| tree.calc(val, basis))

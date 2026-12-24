@@ -12,6 +12,7 @@ fn defaults_match() {
         item_is_table: false,
         item_is_replaced: false,
         item_is_compressible_replaced: false,
+        item_stretches_auto_width: false,
         box_sizing: Default::default(),
         direction: Default::default(),
         overflow: Default::default(),
