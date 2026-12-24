@@ -36,7 +36,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   opens `crates/ruin/tests/gpu/smoke/everything.html`, a tile for each feature that states its own size, place, colors
   or ink, drives it (hover, click, type, Tab, wheel), and draws it on the CPU and GPU: red anywhere fails. A new feature
   gets a tile there, one that shows red when the feature breaks. `nightly.yml` runs `cargo test --workspace` on Linux
-  and Windows and renders every example; run it by hand before a release that touches much.
+  (x86-64 and ARM) and Windows and renders every example; run it by hand before a release that touches much.
+- **ARM without a GPU.** CI's `arm` job tests `ruin` with `window-software` and no GPU code on 64-bit ARM Linux, as an
+  embedded device runs it, and compares layout with Chrome's there.
 - **The web build draws.** CI's `web` job opens the playground in headless Chrome (`scripts/web-draws.mjs`) and fails
   when a sample's canvas shows nothing.
 - The workspace lints forbid `unsafe`. `ruin` denies it, and only `ruin::screen` (a display's own report of its size,

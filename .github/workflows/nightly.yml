@@ -1,10 +1,10 @@
 name: Nightly
 
-# The whole test suite, on Linux and Windows: every crate's tests (the GPU drawing every example against the CPU, the
-# window hosts' event loops, the software host) and every example page rendered. It takes about 20 minutes, so it
-# runs once a night rather than on each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs).
-# It runs only when main has moved since the last nightly that passed. Run it by hand (Actions → Nightly → Run
-# workflow) before a release that touches much, or to check a branch.
+# The whole test suite, on Linux (x86-64 and 64-bit ARM) and Windows: every crate's tests (the GPU drawing every
+# example against the CPU, the window hosts' event loops, the software host) and every example page rendered. It takes
+# about 20 minutes, so it runs once a night rather than on each push, where CI runs the smoke test instead (ruin::gpu's
+# tests/smoke.rs). It runs only when main has moved since the last nightly that passed. Run it by hand (Actions →
+# Nightly → Run workflow) before a release that touches much, or to check a branch.
 
 on:
   schedule:
@@ -55,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     # Optimized a little: the GPU and CPU drawings compared against each other take most of this job, and unoptimized

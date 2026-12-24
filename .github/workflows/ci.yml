@@ -1,9 +1,9 @@
 name: CI
 
 # Formatting, clippy, the API docs, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
-# drawing in Chrome, the C API and its example, the HLSL shaders and the minimum Rust version Cargo.toml declares: a
-# few minutes. Auto release runs after this passes on main. The whole test suite, on Linux and Windows, runs nightly
-# (nightly.yml).
+# drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, the C API and its example, the HLSL shaders and the minimum
+# Rust version Cargo.toml declares: a few minutes. Auto release runs after this passes on main. The whole test suite, on
+# Linux (x86-64 and ARM) and Windows, runs nightly (nightly.yml).
 
 on:
   push:
@@ -180,6 +180,32 @@ jobs:
             target/tmp/smoke
             target/tmp/parity
           if-no-files-found: ignore
+
+  # Ruin as an embedded Linux device runs it: 64-bit ARM, drawn by the CPU, with no GPU code in the build. Its own tests
+  # (layout, text, the CPU renderer), the software window presenting under Xvfb, and the conformance pages, whose boxes
+  # must match Chrome's as they do on x86-64. The GPU's tests on ARM run nightly (nightly.yml).
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      FEATURES: threads,window-software,im,widgets
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libxkbcommon-x11-0
+      - name: Test Ruin without a GPU
+        run: cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
+      - name: Present the CPU's pixels in a native window
+        run: >-
+          xvfb-run -a cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib
+          software_presents_on_owner_and_render_threads -- --ignored
+      - name: Compare layout with Chrome's
+        run: cargo run --release --locked -p ruin-conform -- --summary "$GITHUB_STEP_SUMMARY"
 
   # The playground's web build in headless Chrome: a few samples opened with WebGPU (SwiftShader, as runners have no
   # GPU), each failing when its canvas shows nothing, which no native test sees. The first must draw again once the
