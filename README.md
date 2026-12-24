@@ -61,6 +61,8 @@ So - here we are.  I'm going to try and build the last UI system you need for yo
   and tools, and retained widgets with a compile-checked `ui!` macro for apps.
 - 🎮 **Built for games.** Gamepad and arrow-key focus, a text caret and an on-screen keyboard for each
   split-screen player, HUD styles over a live scene, your engine's job system and your engine's renderer.
+- 🔌 **No GPU needed.** Ruin's CPU renderer draws the same pages and, like the GPU's, redraws only what changed.
+  Built without the GPU code, it suits embedded Linux devices too: kiosks, control panels, small boards.
 - 🌍 **Real text.** Shaped text in any script, right-to-left pages from the same style sheet, MSDF text that
   stays sharp at any scale, and text that shrinks or grows to fit its box in every language.
 - ✨ **The good stuff.** Backdrop blur, filters, 3D transforms, border images, SVG, Lottie, gradients, custom
@@ -216,6 +218,11 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   ([example](examples/godot/README.md)).
 - **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by
   Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
+- **Embedded devices:** on Linux with X11 or Wayland, the `window-software` feature opens a window drawn by the CPU
+  alone, with no wgpu in the build. Without a window system, draw into memory with `ruin::paint::cpu::Renderer` and
+  copy the RGBA8 pixels to your screen. It needs Rust's standard library, so it's for boards that run an operating
+  system, not bare-metal microcontrollers, and it's tested on x86-64 so far, not yet on ARM. A canvas drawn by your own
+  GPU shader still needs a GPU.
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
