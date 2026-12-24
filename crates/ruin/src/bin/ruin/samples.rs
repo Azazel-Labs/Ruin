@@ -201,13 +201,19 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
             ("hud.css", include_str!("../../../../../examples/hud.css")),
         ],
         "effects.html" => &[
-            ("lightning.rs", include_str!("../../fx/lightning.rs")),
+            (
+                "lightning.rs",
+                include_str!("../../../../ruin-layout/src/fx/lightning.rs"),
+            ),
             ("orbit.rs", include_str!("../../../../../examples/rust/orbit.rs")),
             ("sparkle.rs", include_str!("../../../../../examples/rust/sparkle.rs")),
             ("register.rs", REGISTER),
         ],
         "radial.html" => &[
-            ("custom.rs", include_str!("../../layout/custom.rs")),
+            (
+                "custom.rs",
+                include_str!("../../../../ruin-layout/src/layout/custom.rs"),
+            ),
             ("define.rs", DEFINE),
         ],
         "carousel-3d.html" => &[(

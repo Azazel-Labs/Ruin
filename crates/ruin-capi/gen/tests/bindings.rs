@@ -6,7 +6,7 @@ fn shared_math_validates_with_portable_and_godot_bindings() {
         include_str!("../../../ruin/src/render/paint.wgsl"),
         include_str!("../../../ruin/src/render/paths.wgsl")
     );
-    let effects = include_str!("../../../ruin/src/fx/fx.wgsl");
+    let effects = include_str!("../../../ruin-layout/src/fx/fx.wgsl");
     for (name, math, bindings) in [
         (
             "wgpu paint",
@@ -16,7 +16,7 @@ fn shared_math_validates_with_portable_and_godot_bindings() {
         (
             "wgpu effects",
             effects,
-            include_str!("../../../ruin/src/fx/fx_wgpu.wgsl"),
+            include_str!("../../../ruin-layout/src/fx/fx_wgpu.wgsl"),
         ),
         (
             "Godot paint",

@@ -49,10 +49,10 @@ pub use woff2::font_file;
 /// Inter 4.1, the built-in font: variable weight 100 to 900, optical size pinned at text size, subset to Latin,
 /// Greek, punctuation, currency, arrows, math, box drawing, shapes and symbols. SIL Open Font License
 /// (`fonts/Inter-OFL.txt`).
-pub const INTER: &[u8] = include_bytes!("../../fonts/InterVariable.ttf");
+pub const INTER: &[u8] = include_bytes!("../../../ruin/fonts/InterVariable.ttf");
 
 /// Inter's italic, subset the same way.
-pub const INTER_ITALIC: &[u8] = include_bytes!("../../fonts/InterVariable-Italic.ttf");
+pub const INTER_ITALIC: &[u8] = include_bytes!("../../../ruin/fonts/InterVariable-Italic.ttf");
 
 /// Family names that resolve to the built-in font when no font of that name is registered.
 const GENERIC: &[&str] = &[

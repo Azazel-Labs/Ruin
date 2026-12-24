@@ -1,4 +1,4 @@
-// Ruin's effect shader, its math: written by ruin-capi-gen from crates/ruin/src/fx/fx.wgsl with
+// Ruin's effect shader, its math: written by ruin-capi-gen from crates/ruin-layout/src/fx/fx.wgsl with
 // naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
 //
 // It's the math the wgpu renderer runs, so the two can't drift. It compiles as HLSL 2018 and 2021 (dxc) and as

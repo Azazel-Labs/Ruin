@@ -23,6 +23,51 @@ impl Document {
     /// doc.define_layout("radial", Radial);
     /// assert!(doc.frame(page).diagnostics.is_empty());
     /// ```
+    ///
+    /// One of your own:
+    ///
+    /// ```
+    /// use ruin::document::{Document, Viewport};
+    /// use ruin::layout::custom::{CustomLayout, Extent, Items, Room};
+    /// use ruin::fx::effect::Param;
+    ///
+    /// /// Items in a row, each `--steps-rise` pixels lower than the one before.
+    /// struct Steps;
+    ///
+    /// impl CustomLayout for Steps {
+    ///     fn params(&self) -> Vec<Param> {
+    ///         vec![Param::length("rise", 10.0)]
+    ///     }
+    ///
+    ///     fn layout(&self, items: &mut Items<'_>, _room: Room) -> Extent {
+    ///         let rise = items.inputs().number("rise");
+    ///         let (mut x, mut bottom) = (0.0f32, 0.0f32);
+    ///         for i in 0..items.len() {
+    ///             let size = items.measure(i, None);
+    ///             let y = rise * i as f32;
+    ///             items.place(i, x, y, None);
+    ///             x += size.width;
+    ///             bottom = bottom.max(y + size.height);
+    ///         }
+    ///         Extent { width: x, height: bottom }
+    ///     }
+    /// }
+    ///
+    /// let mut doc = Document::from_html(
+    ///     "page",
+    ///     r#"<div id="s" style="display: layout(steps); --steps-rise: 20px">
+    ///          <p style="width: 30px; height: 10px; margin: 0"></p>
+    ///          <p style="width: 30px; height: 10px; margin: 0"></p>
+    ///        </div>"#,
+    /// );
+    /// doc.define_layout("steps", Steps);
+    /// let frame = doc.frame(Viewport { width: 200.0, height: 100.0, auto_height: false });
+    /// let s = doc.element_by_id("s").unwrap();
+    /// let second = doc.tree().children(s).filter(|&c| doc.tree().element(c).is_some()).nth(1).unwrap();
+    /// let (row, b) = (frame.layout.box_of(s).unwrap().rect, frame.layout.box_of(second).unwrap().rect);
+    /// assert_eq!((b.x - row.x, b.y - row.y), (30.0, 20.0));
+    /// assert_eq!(row.h, 30.0);
+    /// ```
     pub fn define_layout(&mut self, name: &str, layout: impl CustomLayout) {
         let mut layouts = self.layouter.layouts().clone();
         layouts.define(name, layout);

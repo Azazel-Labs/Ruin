@@ -149,7 +149,7 @@ impl Lengths<'_> {
     }
 
     /// Puts the sampled values of the element's running layout transitions and animations (see
-    /// [`ruin::style::transition::LayoutSamples`]) in place of its style's.
+    /// [`crate::style::transition::LayoutSamples`]) in place of its style's.
     fn animate(&mut self, t: &mut crate::flow::Style, samples: &[LayoutSample], multicol: bool) {
         use Animatable as A;
         for &(_, p, v) in samples {
@@ -416,7 +416,7 @@ pub(crate) fn to_flow(
 
 /// A style's insets, margins and sizes (width, height, then the min and max of each) as layout takes them: with each
 /// anchor function in them settled into its physical form, or its fallback where it means nothing (see
-/// [`ruin::style::anchor::settle`]).
+/// [`crate::style::anchor::settle`]).
 struct Placement {
     inset: [LengthAuto; 4],
     margin: [LengthAuto; 4],

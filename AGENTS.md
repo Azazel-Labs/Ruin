@@ -28,7 +28,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   feature `tracy`). Ask before adding another. Work split across threads goes through
   `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
   it on a pool of several threads against a fresh frame. `ruin::flow`, the box layout, is Ruin's own: it began as a copy of taffy and keeps
-  taffy's MIT license and notice (`crates/ruin/src/flow/LICENSE`).
+  taffy's MIT license and notice (`crates/ruin-layout/src/flow/LICENSE`).
 - `crates/ruin/src/render/paint.wgsl` ports the coverage math of `crates/ruin/src/paint/cpu.rs` and `cpu/`: change them
   together. `ruin::gpu`'s parity test renders every example and a page of every item kind both ways and fails
   when they differ by more than rounding (`RUIN_PARITY_IMAGES=1` keeps the images).
@@ -52,8 +52,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   `src/bin/ruin`). With no features, nothing GPU- or window-specific is compiled: engines with renderers of their
   own read the display list or frame deltas, or draw the render core. Every feature must build on its own (CI
   checks each). So that an edit compiles less, the stages under the document are moving to crates of their own that
-  `ruin` re-exports at the same paths: `ruin-css` has `dom`, `style` and `hash`. What another crate needs from one but
-  users don't is `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
+  `ruin` re-exports at the same paths: `ruin-css` has `dom`, `style` and `hash`; `ruin-layout`, over it, has `flow`,
+  `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`. What another crate needs from one but users don't is
+  `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
   of the crate it serves, and checks what it's given with `ruin-css`. The C API, the web renderer, conformance and the
   bench depend on `ruin` alone, as a user would.
 - **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,

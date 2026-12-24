@@ -1,5 +1,5 @@
 //! `text-box-trim` and `text-box-edge`: which text leaf holds a block's first or last formatted line, and the edges
-//! its lines are trimmed to (see [`ruin::text::LineTrim`]).
+//! its lines are trimmed to (see [`crate::text::LineTrim`]).
 
 use super::*;
 use crate::style::computed::{BorderStyle, TextBoxEdge, TextEdge};

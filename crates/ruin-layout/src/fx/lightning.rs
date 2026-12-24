@@ -420,6 +420,7 @@ fn spark(fx: &mut Fx, at: [f32; 2], style: &Bolt, life: f32) {
 /// The [`crackle`] as an [`Effect`]: register it, and style an element `effect: lightning`.
 ///
 /// ```
+/// # extern crate ruin_layout as ruin;
 /// use ruin::fx::effect::Effects;
 /// use ruin::fx::lightning::Lightning;
 ///

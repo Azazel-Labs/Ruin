@@ -357,15 +357,13 @@ dependencies = [
 name = "ruin"
 version = "0.213.0"
 dependencies = [
- "brotli-decompressor",
  "bytemuck",
  "gif",
- "glyphux-gpu",
  "image-webp",
  "png",
  "profiling",
- "rayon",
  "ruin-css",
+ "ruin-layout",
  "ruin-macros",
  "smallvec",
  "zune-jpeg",
@@ -374,6 +372,19 @@ dependencies = [
 [[package]]
 name = "ruin-css"
 version = "0.213.0"
+
+[[package]]
+name = "ruin-layout"
+version = "0.213.0"
+dependencies = [
+ "brotli-decompressor",
+ "bytemuck",
+ "glyphux-gpu",
+ "profiling",
+ "rayon",
+ "ruin-css",
+ "smallvec",
+]
 
 [[package]]
 name = "ruin-macros"

@@ -1773,8 +1773,8 @@ ruin capture hud.ruincap --pixel 400 300 --draw 12 --png draw12.png
 
 The wgpu renderer is under 900 lines over the core: the model for a backend of your own.
 
-Depend on `ruin` alone, with a module for each stage. Two crates are published beside it, which it brings in:
-`ruin-css`, the markup and CSS readers, apart so that Ruin compiles faster, and `ruin-macros`, the `ui!`, `scene!` and
+Depend on `ruin` alone, with a module for each stage. Three crates are published beside it, which it brings in:
+`ruin-css`, the markup and CSS readers, and `ruin-layout`, layout, text and effects, apart so that Ruin compiles faster, and `ruin-macros`, the `ui!`, `scene!` and
 `css!` macros, which check what they're given with those readers as your code compiles.
 
 | Module | Feature | |

@@ -1,5 +1,5 @@
 //! What the text spacing properties make of a leaf: how its lines are aligned and justified, how its words and
-//! tabs are spaced and where it hyphenates (its runs' [`ruin::text::RunSpacing`]), and its first line's indent.
+//! tabs are spaced and where it hyphenates (its runs' [`crate::text::RunSpacing`]), and its first line's indent.
 
 use super::*;
 use crate::style::computed::{Hyphens, TabSize, TextAlignLast, TextJustify, TextWrapStyle};

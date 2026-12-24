@@ -44,7 +44,7 @@ ruin_paint_bindings.hlsl binds them as the wgpu renderer does, and an engine tha
 own. Enter it through ruin_vertex and ruin_fragment. ruin.h's \"The paint pipeline\" says what the records hold.";
 
 /// The effect shader's math, as HLSL.
-const FX: &str = "Ruin's effect shader, its math: written by ruin-capi-gen from crates/ruin/src/fx/fx.wgsl with
+const FX: &str = "Ruin's effect shader, its math: written by ruin-capi-gen from crates/ruin-layout/src/fx/fx.wgsl with
 naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
 
 It's the math the wgpu renderer runs, so the two can't drift. It compiles as HLSL 2018 and 2021 (dxc) and as
@@ -68,8 +68,8 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         "RUIN_PAINT_HLSL",
     )?;
     let fx = shaders::core_hlsl(
-        &read("ruin/src/fx/fx.wgsl")?,
-        &read("ruin/src/fx/fx_wgpu.wgsl")?,
+        &read("ruin-layout/src/fx/fx.wgsl")?,
+        &read("ruin-layout/src/fx/fx_wgpu.wgsl")?,
         FX,
         "RUIN_FX_HLSL",
     )?;

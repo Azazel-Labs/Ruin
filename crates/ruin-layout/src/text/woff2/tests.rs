@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 /// A subset of Inter (simple glyphs, composites, variations) as TrueType, and as WOFF2 with glyf and loca
 /// transformed, and with hmtx too.
-const TTF: &[u8] = include_bytes!("../../../fonts/InterSubset.ttf");
-const WOFF2: &[u8] = include_bytes!("../../../fonts/InterSubset.woff2");
-const WOFF2_HMTX: &[u8] = include_bytes!("../../../fonts/InterSubset-hmtx.woff2");
+const TTF: &[u8] = include_bytes!("../../../../ruin/fonts/InterSubset.ttf");
+const WOFF2: &[u8] = include_bytes!("../../../../ruin/fonts/InterSubset.woff2");
+const WOFF2_HMTX: &[u8] = include_bytes!("../../../../ruin/fonts/InterSubset-hmtx.woff2");
 
 /// An sfnt's tables by tag.
 fn tables(font: &[u8]) -> Vec<([u8; 4], &[u8])> {

@@ -6,8 +6,8 @@ const SOURCES: [&str; 5] = [
     "src/render/paint.wgsl",
     "src/render/paint_wgpu.wgsl",
     "src/render/paths.wgsl",
-    "src/fx/fx.wgsl",
-    "src/fx/fx_wgpu.wgsl",
+    "../ruin-layout/src/fx/fx.wgsl",
+    "../ruin-layout/src/fx/fx_wgpu.wgsl",
 ];
 
 /// The decimal float literals in `source`, with their line numbers. Comments are skipped; hex literals aren't

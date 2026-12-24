@@ -544,7 +544,7 @@ pub struct InlineText {
 
 impl InlineText {
     /// Whether it holds inline boxes (`inline-block`, `inline-flex`, `inline-grid`), each an
-    /// [`INLINE_BOX`](ruin::text::INLINE_BOX) glyph that isn't drawn.
+    /// [`INLINE_BOX`](crate::text::INLINE_BOX) glyph that isn't drawn.
     pub fn has_boxes(&self) -> bool {
         self.runs.iter().any(|r| r.inline_box.is_some())
     }

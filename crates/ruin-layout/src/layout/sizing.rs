@@ -86,7 +86,7 @@ pub(crate) fn stretch_from(
     }
 }
 
-/// Whether a box's style has nothing [`ruin::flow::compute_leaf_layout`] resolves: no padding, border, size, min or
+/// Whether a box's style has nothing [`crate::flow::compute_leaf_layout`] resolves: no padding, border, size, min or
 /// max size or aspect ratio, and visible overflow, so it lays out as [`plain_leaf_layout`] has it. Then returns
 /// whether it may be collapsed through: when it's a block in flow that doesn't contain its layout or paint.
 pub(crate) fn plain_style(style: &crate::flow::Style) -> Option<bool> {
@@ -112,7 +112,7 @@ pub(crate) fn plain_style(style: &crate::flow::Style) -> Option<bool> {
     })
 }
 
-/// [`ruin::flow::compute_leaf_layout`] for a box with a plain style (see [`plain_style`]), as a text leaf's is: no
+/// [`crate::flow::compute_leaf_layout`] for a box with a plain style (see [`plain_style`]), as a text leaf's is: no
 /// padding, border or size of its own, so it's as big as it's known to be, or else as it measures. A
 /// `collapsible` one (a block) with no height is collapsed through; a text leaf, displayed as flex, never is.
 pub(crate) fn plain_leaf_layout(

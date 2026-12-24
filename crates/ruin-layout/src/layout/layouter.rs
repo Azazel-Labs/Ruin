@@ -310,7 +310,8 @@ impl Layouter {
 
     /// The elements of the last pass whose `display: layout(<name>)` named a layout that isn't defined, some
     /// more than once, and some that may have been restyled since: they're laid out as `flow-root`.
-    pub(crate) fn undefined_layouts(&self) -> &[NodeId] {
+    #[doc(hidden)]
+    pub fn undefined_layouts(&self) -> &[NodeId] {
         self.built.as_ref().map_or(&[], |b| &b.undefined_layouts)
     }
 

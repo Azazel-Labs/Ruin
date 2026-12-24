@@ -1715,14 +1715,13 @@ name = "ruin"
 version = "0.213.0"
 dependencies = [
  "arboard",
- "brotli-decompressor",
  "bytemuck",
  "gif",
- "glyphux-gpu",
  "image-webp",
  "png",
  "profiling",
  "ruin-css",
+ "ruin-layout",
  "smallvec",
  "softbuffer",
  "wgpu",
@@ -1734,6 +1733,18 @@ dependencies = [
 [[package]]
 name = "ruin-css"
 version = "0.213.0"
+
+[[package]]
+name = "ruin-layout"
+version = "0.213.0"
+dependencies = [
+ "brotli-decompressor",
+ "bytemuck",
+ "glyphux-gpu",
+ "profiling",
+ "ruin-css",
+ "smallvec",
+]
 
 [[package]]
 name = "ruin-rhai"

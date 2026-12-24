@@ -29,7 +29,7 @@
 //!  - [`TraverseTree`] is a marker trait which uses the same API signature as `TraversePartialTree`, but extends it with a guarantee that the child/children methods can be used to recurse
 //!    infinitely down the tree. It is required by the `RoundTree` trait.
 //! ```rust
-//! # use ruin::flow::*;
+//! # use ruin_layout::flow::*;
 //! pub trait TraversePartialTree {
 //!     /// Type representing an iterator of the children of a node
 //!     type ChildIter<'a>: Iterator<Item = NodeId>
@@ -63,7 +63,7 @@
 //! node that only has access to it's immediate children.
 //!
 //! ```rust
-//! # use ruin::flow::*;
+//! # use ruin_layout::flow::*;
 //! pub trait LayoutPartialTree: TraversePartialTree {
 //!     /// Get a reference to the [`Style`] for this node.
 //!     fn get_style(&self, node_id: NodeId) -> &Style;
@@ -89,7 +89,7 @@
 //! As indicated by it's dependence on `TraverseTree`, it required full recursive access to the tree.
 //!
 //! ```rust
-//! # use ruin::flow::*;
+//! # use ruin_layout::flow::*;
 //! pub trait RoundTree: TraverseTree {
 //!     /// Get the node's unrounded layout
 //!     fn get_unrounded_layout(&self, node_id: NodeId) -> Layout;

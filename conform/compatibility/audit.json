@@ -27,7 +27,7 @@
       ],
       "status": "subset",
       "note": "Applies the font's OpenType features only. Missing small/petite capitals and sub/superscripts are not synthesized; petite caps do not fall back to small caps. See design.md Status.",
-      "evidence": "crates/ruin/src/layout/font_features.rs"
+      "evidence": "crates/ruin-layout/src/layout/font_features.rs"
     },
     {
       "kind": "property",
@@ -1348,7 +1348,7 @@
       ],
       "status": "subset",
       "note": "One level of annotation over and one under each base, with no rtc or base containers: alternate puts each annotation on its own side, and inter-character (vertical annotations) is unsupported. ruby-merge: auto merges a ruby's annotations when one is wider than its base. A ruby stays on one line, its annotations making the line taller. See design.md Status.",
-      "evidence": "crates/ruin/src/layout/boxes/ruby.rs"
+      "evidence": "crates/ruin-layout/src/layout/boxes/ruby.rs"
     },
     {
       "kind": "property",
@@ -1416,7 +1416,7 @@
       ],
       "status": "subset",
       "note": "Block containers trim their first and last formatted lines, through blocks with no padding or border between, to every text-edge keyword; cap and ex heights are measured from the font's H and x. Inline boxes aren't trimmed (a warning), nor are vertical lines. Text directly in a flex or grid container, such as a button's label, is trimmed by that container's own text-box-trim. Ruin adds ink, which trims to the glyphs drawn. See design.md Status.",
-      "evidence": "crates/ruin/src/layout/text_box.rs"
+      "evidence": "crates/ruin-layout/src/layout/text_box.rs"
     },
     {
       "kind": "property",
@@ -1453,7 +1453,7 @@
       ],
       "status": "subset",
       "note": "Multi-column layout in horizontal writing modes; a multi-column box in a vertical one is one column. A box broken across columns draws its decorations in the first column only (no box-decoration-break). column-span: all spans only in-flow children of the multi-column box. column-fill: balance-all is balance, and page breaks do nothing. See design.md Status.",
-      "evidence": "crates/ruin/src/layout/boxes/multicol.rs"
+      "evidence": "crates/ruin-layout/src/layout/boxes/multicol.rs"
     },
     {
       "kind": "property",
@@ -1463,7 +1463,7 @@
       ],
       "status": "subset",
       "note": "No hyphenation dictionaries: auto breaks only at soft hyphens, as manual does, and hyphenate-limit-chars is read but limits nothing. No hyphens in right-to-left paragraphs or text-fit: box text. See design.md Status.",
-      "evidence": "crates/ruin/src/text/spacing.rs"
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
     },
     {
       "kind": "property",
@@ -1472,7 +1472,7 @@
       ],
       "status": "subset",
       "note": "auto or a string of one character.",
-      "evidence": "crates/ruin/src/text/spacing.rs"
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
     },
     {
       "kind": "property",
@@ -1482,7 +1482,7 @@
       ],
       "status": "subset",
       "note": "balance balances paragraphs of up to ten lines; pretty only keeps the last line from being a lone word; stable wraps as auto does. See design.md Status.",
-      "evidence": "crates/ruin/src/text/spacing.rs"
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
     },
     {
       "kind": "property",
@@ -1491,7 +1491,7 @@
       ],
       "status": "subset",
       "note": "Lengths and each-line; hanging and percentages are unsupported. A block indents its first line only when that line is its own inline text.",
-      "evidence": "crates/ruin/src/layout/spacing.rs"
+      "evidence": "crates/ruin-layout/src/layout/spacing.rs"
     },
     {
       "kind": "property",
@@ -1500,7 +1500,7 @@
       ],
       "status": "subset",
       "note": "Tabs reach their stops after lines are broken, so lines break as though each tab were a full stop wide; right-to-left and text-fit: box text keep full-width tabs. See design.md Status.",
-      "evidence": "crates/ruin/src/text/spacing.rs"
+      "evidence": "crates/ruin-layout/src/text/spacing.rs"
     },
     {
       "kind": "property",
@@ -1509,7 +1509,7 @@
       ],
       "status": "subset",
       "note": "anywhere breaks between any two characters; loose, normal and strict break as auto does.",
-      "evidence": "crates/ruin/src/layout/leaf.rs"
+      "evidence": "crates/ruin-layout/src/layout/leaf.rs"
     },
     {
       "kind": "property",
@@ -1518,7 +1518,7 @@
       ],
       "status": "subset",
       "note": "match-parent is unsupported.",
-      "evidence": "crates/ruin/src/layout/spacing.rs"
+      "evidence": "crates/ruin-layout/src/layout/spacing.rs"
     }
   ],
   "notes": {

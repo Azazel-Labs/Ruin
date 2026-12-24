@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish Ruin to crates.io: ruin-css, ruin-macros, then ruin, at the version in Cargo.toml.
+"""Publish Ruin to crates.io: ruin-css, ruin-layout, ruin-macros, then ruin, at the version in Cargo.toml.
 
     python scripts/publish.py --dry-run   # pack them and build them as crates.io will, publishing nothing
     python scripts/publish.py             # publish (needs `cargo login` or CARGO_REGISTRY_TOKEN)
@@ -26,7 +26,7 @@ def run(*args, cwd=ROOT):
 
 
 # In the order they're published: each needs the ones before it.
-CRATES = ["ruin-css", "ruin-macros", "ruin"]
+CRATES = ["ruin-css", "ruin-layout", "ruin-macros", "ruin"]
 
 
 def version():

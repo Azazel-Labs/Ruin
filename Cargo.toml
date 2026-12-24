@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/ruin-css",
+    "crates/ruin-layout",
     "crates/ruin-macros",
     "crates/ruin",
     "crates/ruin-web",
@@ -23,6 +24,7 @@ repository = "https://github.com/Azazel-Labs/Ruin"
 
 [workspace.dependencies]
 ruin-css = { path = "crates/ruin-css", version = "0.213.0" }
+ruin-layout = { path = "crates/ruin-layout", version = "0.213.0" }
 ruin-macros = { path = "crates/ruin-macros", version = "0.213.0" }
 # Without its default features, so the web build leaves threads out.
 ruin = { path = "crates/ruin", version = "0.213.0", default-features = false }

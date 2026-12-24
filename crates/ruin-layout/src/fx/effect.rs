@@ -12,6 +12,7 @@
 //! premultiplied mixes. The effect is then drawn each frame with the values of that moment ([`Ramp`]).
 //!
 //! ```
+//! # extern crate ruin_layout as ruin;
 //! use ruin::fx::effect::{Effect, Effects, Frame, Inputs, Param};
 //! use ruin::fx::{Fill, Fx};
 //! use ruin::style::values::Color;

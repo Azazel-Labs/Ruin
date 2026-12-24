@@ -369,7 +369,7 @@ thread under their existing thread-safe contract.
 
 The implementation and existing checks are in [the window pipeline](../crates/ruin/src/window/pipeline.rs),
 [the cross-thread document test](../crates/ruin/tests/document/threads.rs),
-[the jobs contract](../crates/ruin/src/jobs/mod.rs), and [the C render boundary](../crates/ruin-capi/src/render.rs).
+[the jobs contract](../crates/ruin-layout/src/jobs/mod.rs), and [the C render boundary](../crates/ruin-capi/src/render.rs).
 
 Spaced background tiles use the same image/gradient draw paths. Each layer carries its tile size and gaps;
 CPU and GPU coverage integrate the periodic gaps without expanding tiles into draw commands. With at least

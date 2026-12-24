@@ -19,7 +19,7 @@ default = ["threads", "system-clipboard"]
 # Big batches of work (a thousand texts changing at once, a first layout) split across rayon's global thread pool.
 # Without it, they run on the thread that updates the document, unless you give it a job system of your own
 # (`Document::set_jobs`).
-threads = ["dep:rayon"]
+threads = ["ruin-layout/threads"]
 # The GPU renderer, on wgpu: `ruin::gpu`.
 wgpu = ["dep:wgpu"]
 # A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
@@ -78,13 +78,11 @@ cli = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets", "web"]
 
 [dependencies]
 ruin-css.workspace = true
+ruin-layout.workspace = true
 ruin-macros = { workspace = true, optional = true }
 profiling.workspace = true
 tracy-client = { workspace = true, optional = true }
 smallvec.workspace = true
-rayon = { workspace = true, optional = true }
-glyphux-gpu.workspace = true
-brotli-decompressor.workspace = true
 png.workspace = true
 gif.workspace = true
 image-webp.workspace = true

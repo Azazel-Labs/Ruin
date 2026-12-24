@@ -889,8 +889,8 @@ fn preserved_space_wrapping_and_workers_match_fresh_layout() {
 /// machine's fonts, and text laid out before a fallback was added is laid out again with it.
 #[test]
 fn draws_what_the_built_in_lacks_from_the_hosts_fallbacks() {
-    let arabic = include_bytes!("../../fonts/NotoSansArabic.ttf");
-    let hebrew = include_bytes!("../../fonts/NotoSansHebrew.ttf");
+    let arabic = include_bytes!("../../../ruin/fonts/NotoSansArabic.ttf");
+    let hebrew = include_bytes!("../../../ruin/fonts/NotoSansHebrew.ttf");
     let mut e = TextEngine::new();
     let text = "Ruin \u{0645}\u{0631}\u{062d}\u{0628}\u{0627} \u{05e9}\u{05dc}\u{05d5}\u{05dd}";
     let runs = run(&mut e, text, 16.0);

@@ -1265,15 +1265,13 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 name = "ruin"
 version = "0.213.0"
 dependencies = [
- "brotli-decompressor",
  "bytemuck",
  "gif",
- "glyphux-gpu",
  "image-webp",
  "png",
  "profiling",
- "rayon",
  "ruin-css",
+ "ruin-layout",
  "ruin-macros",
  "smallvec",
  "wgpu",
@@ -1298,6 +1296,19 @@ dependencies = [
 [[package]]
 name = "ruin-css"
 version = "0.213.0"
+
+[[package]]
+name = "ruin-layout"
+version = "0.213.0"
+dependencies = [
+ "brotli-decompressor",
+ "bytemuck",
+ "glyphux-gpu",
+ "profiling",
+ "rayon",
+ "ruin-css",
+ "smallvec",
+]
 
 [[package]]
 name = "ruin-macros"

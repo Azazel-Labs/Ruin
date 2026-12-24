@@ -49,9 +49,9 @@ extern crate self as ruin;
 #[doc(hidden)]
 pub mod document;
 #[doc(hidden)]
-pub mod flow;
-#[doc(hidden)]
 pub use ruin_css::hash;
+#[doc(hidden)]
+pub use ruin_layout::flow;
 #[doc(hidden)]
 pub mod image;
 #[cfg(feature = "screen")]
@@ -70,14 +70,17 @@ pub use document::*;
 
 #[doc(inline)]
 pub use ruin_css::dom;
-pub mod jobs;
-pub mod layout;
+#[doc(inline)]
+pub use ruin_layout::jobs;
+#[doc(inline)]
+pub use ruin_layout::layout;
 pub mod paint;
 pub mod render;
 #[doc(inline)]
 pub use ruin_css::style;
 pub mod test;
-pub mod text;
+#[doc(inline)]
+pub use ruin_layout::text;
 
 #[cfg(feature = "wgpu")]
 pub mod gpu;

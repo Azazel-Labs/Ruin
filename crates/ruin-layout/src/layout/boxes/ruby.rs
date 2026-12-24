@@ -4,7 +4,7 @@
 //! A ruby's children are its bases (anonymous text leaves, or block-level children) and annotations, in the
 //! document's order. Each annotation goes with the base before it, unless that base already has one on its side;
 //! one without a base gets a column of its own. Each column is as wide as its widest member, and the others are
-//! laid out that wide, their text spread or placed in it by `ruby-align` (see [`ruin::text::distribute`]). Merged
+//! laid out that wide, their text spread or placed in it by `ruby-align` (see [`crate::text::distribute`]). Merged
 //! annotations (`ruby-merge: merge`, or `auto` where one is wider than its base) are laid out side by side as
 //! one, over the bases side by side, each row placed in the ruby's width as `ruby-align` places its items.
 //!

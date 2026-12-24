@@ -26,7 +26,7 @@ pub(crate) struct Anchors {
     clash: bool,
     /// By DOM index, for the boxes whose styles have anchor functions: their containing block's geometry owner,
     /// their box, and the inset-resolution area there, as `ruin::flow` last placed them (see
-    /// [`View::placing_oof_box`](ruin::flow::LayoutContainingBlock::placing_oof_box)). Written while laying out
+    /// [`View::placing_oof_box`](crate::flow::LayoutContainingBlock::placing_oof_box)). Written while laying out
     /// through `&self`.
     placed: Mutex<Vec<(usize, Placed)>>,
     /// By box, while any box has an anchor name: the geometry owner of the containing block each out-of-flow box
