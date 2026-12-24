@@ -46,6 +46,8 @@ jobs:
         run: python3 scripts/long-files.py
       - name: Check portable benchmark source exports
         run: python3 -B -m unittest discover -s bench -p test_export_cloud.py
+      - name: Check that the ratings form, script and table agree
+        run: python3 -B -m unittest discover -s scripts/ratings
       - name: Check language registry tables
         run: python3 scripts/update-language-registry.py --check
       - name: Check pinned quotation tables
