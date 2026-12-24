@@ -1149,7 +1149,8 @@ type on different ones at once (`examples/splitscreen.html`).
 
 The keyboard Ruin draws by default is opaque, its keys in every state too, and sits above everything else on the
 page (`z-index: 2147483647`), so nothing shows through it. It's styled like any element: a page's rules for
-`ruin-keyboard` and `ruin-key` (`.on`, `.locked`, `:focus`) replace the defaults, and can make it see-through.
+`ruin-keyboard` and `ruin-key` (`.on`, `.locked`, `:focus`) replace the defaults, and can make it see-through. Where the
+page is narrower than its keys, as on a phone held upright, they shrink to share its width.
 
 **System keyboards.** Hosts pass the hints on to the platform's own keyboard. The bundled window gives winit's
 `ImePurpose` (`Password` for a secret field, `Terminal` without autocorrect, else `Normal`; only Wayland reads it

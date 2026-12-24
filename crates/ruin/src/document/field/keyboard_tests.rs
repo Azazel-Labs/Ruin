@@ -2,6 +2,7 @@
 
 use super::tests::{has_class, id, step};
 use super::*;
+use crate::document::Viewport;
 use crate::document::focus::{FocusFrom, Key};
 
 const P1: User = User::FIRST;
@@ -494,4 +495,81 @@ fn the_built_in_keyboard_is_opaque_unless_the_page_says_otherwise() {
             "the keyboard is on top"
         );
     }
+}
+
+/// On a phone held upright the keyboard is no wider than the page, in every layout and on the symbols page, and its keys
+/// share the room: none runs off the page or over the next, and the words on them fit. Where there's room, it's as wide
+/// as its keys.
+#[test]
+fn the_built_in_keyboard_fits_a_phone() {
+    let open_at = |doc: &mut Document, width: f32| {
+        let viewport = Viewport {
+            width,
+            height: 700.0,
+            auto_height: false,
+        };
+        doc.update(viewport);
+        doc.set_keyboard_mode(P1, KeyboardMode::OnScreen);
+        let f = id(doc, "find");
+        doc.focus(P1, Some(f), FocusFrom::Keyboard);
+        doc.update(viewport);
+        doc.key_down(P1, Key::Enter, false);
+        doc.update(viewport);
+        viewport
+    };
+    let check = |doc: &Document, width: f32, what: &str| {
+        let k = doc.fields.keyboards[P1.index()].as_ref().unwrap();
+        let board = doc.drawn_rect(k.root).unwrap();
+        assert!(
+            board.x >= 0.0 && board.right() <= width + 0.01,
+            "{what}: the keyboard is {board:?}"
+        );
+        for row in &k.rows {
+            let mut end = board.x;
+            for node in doc.tree().children(row.node) {
+                let name = doc.attr(node, "data-key").unwrap();
+                let r = doc.drawn_rect(node).unwrap();
+                assert!(r.x >= end - 0.01, "{what}: {name} is over the key before it");
+                end = r.right();
+                assert!(end <= board.right() + 0.01, "{what}: {name} runs off the keyboard");
+                // The most in a row is Russian's twelve, with Shift and Back.
+                assert!(r.w >= 22.0 && r.h >= 24.0, "{what}: {name} is {} by {}", r.w, r.h);
+            }
+        }
+        for key in k.keys() {
+            let (r, text) = (doc.drawn_rect(key.node).unwrap(), doc.drawn_rect(key.label));
+            if let Some(text) = text {
+                let name = doc.attr(key.node, "data-key").unwrap();
+                assert!(text.w <= r.w + 0.01, "{what}: {name}'s label is wider than the key");
+            }
+        }
+        board.w
+    };
+    for width in [360.0, 390.0, 570.0] {
+        for layout in KeyboardLayout::ALL {
+            let mut doc = Document::from_html("fields.html", FIELDS);
+            doc.set_keyboard_layout(P1, layout);
+            let viewport = open_at(&mut doc, width);
+            let what = format!("{layout:?} at {width}");
+            let board = check(&doc, width, &what);
+            if layout == KeyboardLayout::Qwerty {
+                assert_eq!(board, width.min(468.0), "{what}");
+            }
+            let symbols = key(&doc, P1, "symbols");
+            doc.activate(P1, symbols);
+            doc.update(viewport);
+            check(&doc, width, &format!("{what}, its symbols"));
+        }
+    }
+    // Turned on its side, an open keyboard takes the room there is.
+    let mut doc = Document::from_html("fields.html", FIELDS);
+    open_at(&mut doc, 360.0);
+    doc.update(Viewport {
+        width: 780.0,
+        height: 360.0,
+        auto_height: false,
+    });
+    assert_eq!(check(&doc, 780.0, "on its side"), 468.0);
+    // Only layout sizes the keys: no style of the keyboard's depends on the page's width.
+    assert!(!doc.current().unwrap().styles.viewport_dependent);
 }

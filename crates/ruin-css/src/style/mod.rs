@@ -212,14 +212,17 @@ ruin-caret[data-user="7"] { background-color: #1aa3b3 } ruin-selection[data-user
 ruin-caret[data-user="8"] { background-color: #d6458f } ruin-selection[data-user="8"] { background-color: rgba(214, 69, 143, 0.35) }
 ruin-keyboard {
   display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; z-index: 2147483647;
-  padding: 6px; border-radius: 6px; background-color: #26282c; color: #fff; font-size: 14px; line-height: 1.2;
-  visibility: hidden;
+  box-sizing: border-box; max-width: 100%; padding: 6px; border-radius: 6px; background-color: #26282c; color: #fff;
+  font-size: 14px; line-height: 1.2; visibility: hidden;
 }
 ruin-keyboard.open { visibility: visible }
 ruin-keyrow { display: flex; gap: 4px; justify-content: center }
 ruin-key {
-  display: flex; align-items: center; justify-content: center; min-width: 30px; height: 32px; padding: 0 6px;
-  border-radius: 4px; background-color: #44474d; cursor: default;
+  display: flex; align-items: center; justify-content: center; width: 30px; min-width: 0; height: 32px;
+  padding: 0 6px; border-radius: 4px; background-color: #44474d; cursor: default;
+}
+ruin-key:is([data-key="shift"], [data-key="symbols"], [data-key="backspace"], [data-key="enter"], [data-key=".com"]) {
+  width: auto; min-width: 30px;
 }
 ruin-key[data-key="space"] { width: 150px }
 ruin-keyboard[data-mode="email"] ruin-key[data-key="space"] { width: 80px }
