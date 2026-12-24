@@ -21,9 +21,9 @@ cd examples/playdate
 Open `target/LanternBay.pdx` in the simulator, or side-load it onto a Playdate. B shows how long each frame takes. On
 Windows, run it in Git Bash.
 
-## Checking it without the SDK
+## Checking it
 
-CI does all of this, and none of it needs Panic's SDK:
+CI does all of this on each push, and none of it needs Panic's SDK:
 
 | | |
 |---|---|
@@ -31,7 +31,8 @@ CI does all of this, and none of it needs Panic's SDK:
 | `python3 stand_in.py` | Loads the simulator's library into a stand-in for the Playdate and compares its screen with those pictures. Its first lines say what to build before. |
 | `./device.sh` | Builds the program for the Playdate's chip, says how big it is, and checks that the Playdate can load it. |
 
-Only packing the game (`pdc`) and the simulator need the SDK.
+Every night, GitHub also gets the SDK from Panic, packs the game, and plays it in Panic's simulator with
+[`simulator.py`](simulator.py): the crank, the D-pad and A, comparing each screen with those same pictures.
 
 ## How it's made
 

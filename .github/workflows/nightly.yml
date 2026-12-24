@@ -188,6 +188,57 @@ jobs:
             if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${present[@]}"; else "${present[@]}"; fi
           done
 
+  # The Playdate example packed by Panic's SDK and played in Panic's simulator, on a screen that isn't there: the crank
+  # and the buttons, with each screen compared with what the example's own test drew. CI's `playdate` job checks the
+  # rest, without the SDK. The SDK comes from Panic each night, as its license bars passing it on: it's never committed,
+  # cached or uploaded. The crates job doesn't wait for this one, as Panic's site may be down.
+  playdate:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    # By version, for the libraries the simulator needs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/playdate
+    env:
+      SDK: 3.1.2
+      SDK_SHA256: 7e3d912611e82f79007afd2a3a9e68a19c8bfc7025b5f761805f21368470d793
+      # crankstart, Panic's API as safe Rust, uses features Rust hasn't finished.
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/playdate
+      - name: Install what the simulator needs, and a screen for it
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 xvfb xauth openbox xdotool imagemagick
+      - name: Get Panic's SDK
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.tar.gz" \
+            "https://download.panic.com/playdate_sdk/Linux/PlaydateSDK-$SDK.tar.gz"
+          echo "$SDK_SHA256  $RUNNER_TEMP/sdk.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/sdk.tar.gz" -C "$RUNNER_TEMP"
+          echo "PLAYDATE_SDK_PATH=$RUNNER_TEMP/PlaydateSDK-$SDK" >> "$GITHUB_ENV"
+      - name: Draw the pictures to compare with
+        run: cargo test --locked
+      - name: Pack the game
+        run: ./build.sh
+      - name: Play it in Panic's simulator
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" python3 simulator.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playdate-simulator
+          path: examples/playdate/target/simulator/*.png
+          if-no-files-found: ignore
+
   # Ruin on 32-bit ARM Linux (ARMv7, hard float), as many boards without a GPU run it: drawn by the CPU, with no GPU
   # code in the build. The same checks as CI's `arm` job makes on 64-bit ARM (Ruin's own tests, the native window and
   # layout against Chrome's), and the C API's. The runner is 64-bit, with a 32-bit linker and libraries added. Most run
