@@ -920,8 +920,12 @@ impl HudDemo {
 
     /// Brings the HUD up to date with the game: what moves moves, and what changed is written.
     fn draw(&mut self, doc: &mut Document, play: f32, dt: f32) {
-        // The HUD is laid out for a page 1280 pixels wide, and scales down with a narrower one.
-        let fit = (self.scene_size.0 / 1280.0).clamp(0.68, 1.0);
+        // The HUD is laid out for a page 1280 pixels wide, and scales down with a narrower one. A phone's own layout
+        // (the style sheet's) is 480 wide.
+        let fit = match self.scene_size.0 {
+            w if w <= 600.0 => (w / 480.0).min(1.0),
+            w => (w / 1280.0).clamp(0.68, 1.0),
+        };
         let scale = (self.hud_scale * fit * 100.0).round() / 100.0;
         if scale != self.hud_scale_set && self.scene_size.0 > 0.0 {
             self.hud_scale_set = scale;
