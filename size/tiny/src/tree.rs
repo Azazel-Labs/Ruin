@@ -83,7 +83,7 @@ impl CoreStyle for S {
 }
 impl FlexboxContainerStyle for S {
     fn flex_direction(&self) -> FlexDirection {
-        if self.0.is_some_and(|s| s.kind == 2) { FlexDirection::Column } else { FlexDirection::Row }
+        if self.0.is_some_and(|s| s.kind != 1) { FlexDirection::Column } else { FlexDirection::Row }
     }
     fn gap(&self) -> Size<LengthPercentage> {
         let g = self.0.map_or([0; 2], |s| s.gap);
@@ -271,6 +271,7 @@ impl LayoutPartialTree for Page {
     fn compute_child_layout(&mut self, n: NodeId, inputs: LayoutInput) -> LayoutOutput {
         compute_cached_layout(self, n, inputs, |t, n, inputs| match t.style(at(n)) {
             None => compute_leaf_layout(inputs, &S(None), |_, _| 0.0, |known, space| t.measure(at(n), known, space)),
+            #[cfg(not(feature = "flex-only"))]
             Some(St { kind: 0, .. }) => compute_block_layout(t, n, inputs, None),
             Some(_) => compute_flexbox_layout(t, n, inputs),
         })

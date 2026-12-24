@@ -147,7 +147,7 @@ fn number(out: &mut Vec<u8>, v: i32) {
 }
 
 /// Each letter's advance and outline, at a weight.
-fn face(weight: u16, glyphs: &mut Vec<u8>) -> String {
+fn face(weight: u16, wanted: Option<&str>, glyphs: &mut Vec<u8>) -> String {
     let chars: Vec<char> = (' '..='~').chain(['°']).collect();
     let mut html = String::from("<body>");
     for c in &chars {
@@ -159,10 +159,14 @@ fn face(weight: u16, glyphs: &mut Vec<u8>) -> String {
     let mut metrics = (0.0, 0.0, 0.0);
     let found: Vec<_> = frame.layout.texts.iter().map(|t| t.paragraph.glyphs[0]).collect();
     assert_eq!(found.len(), chars.len());
-    for g in found {
+    for (g, c) in found.into_iter().zip(&chars) {
         metrics = doc.engine_mut().metrics(g.font);
         advances.push((g.advance * 20.48).round() as u16);
         starts.push(glyphs.len() as u16);
+        if wanted.is_some_and(|w| !w.contains(*c)) {
+            glyphs.push(0);
+            continue;
+        }
         let outline = doc.engine_mut().outline(g.font, g.glyph);
         glyphs.push(outline.len() as u8);
         for contour in outline.iter() {
@@ -230,7 +234,10 @@ fn main() {
     save(&format!("{}1.ppm", args[3]), &doc.render(&frame, 1.0));
 
     let mut glyphs = Vec::new();
-    let faces = [face(400, &mut glyphs), face(600, &mut glyphs)];
+    // With "used", only the letters on the page and those its numbers may show.
+    let used = b.texts.concat() + "0123456789.°";
+    let wanted = (args.get(4).map(String::as_str) == Some("used")).then_some(used.as_str());
+    let faces = [face(400, wanted, &mut glyphs), face(600, wanted, &mut glyphs)];
     let mut out = String::from(
         "use crate::flow::{AlignContent, AlignItems};\nuse crate::paint::Face;\nuse crate::tree::{Node, St};\n\
          pub const W: usize = 320;\npub const H: usize = 240;\n",

@@ -8,6 +8,10 @@ publish = false
 shim = { path = "../shim" }
 smallvec = { version = "1.13", default-features = false }
 
+[features]
+# Blocks laid out as flex columns, so block layout (and floats) stays out.
+flex-only = []
+
 [profile.release]
 opt-level = "z"
 codegen-units = 1
