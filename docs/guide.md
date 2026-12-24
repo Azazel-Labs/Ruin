@@ -837,7 +837,7 @@ Ruin is one crate, `ruin`, with what you don't always need behind features:
 cargo add ruin                        # the document and the CPU renderer
 cargo add ruin --features wgpu        # and the GPU renderer, on wgpu
 cargo add ruin --features precompiled # and its shaders compiled as you build, for Direct3D 12
-cargo add ruin --features window      # and a live-reloading window (on Android, see An Android app)
+cargo add ruin --features window      # and a live-reloading window (on a phone, see An Android app and An iOS app)
 cargo add ruin --features im          # and immediate mode
 cargo add ruin --features bind        # and data binding
 cargo add ruin --features components  # and the default components and theme
@@ -869,7 +869,7 @@ out (`default-features = false`, with the other defaults named, or `--no-default
 you ship neither; a page with a formula says so in a diagnostic.
 
 Another default, `system-clipboard`, has the window (`window`) copy and paste through the system's clipboard with
-arboard, or with JNI on Android. Without it, and on iOS, the window keeps a clipboard of its own. Either way
+arboard, or on phones with JNI (Android) and clipboard-rs (iOS). Without it the window keeps a clipboard of its own. Either way
 `window::Options::clipboard` takes yours: any `Clipboard`, wrapped in a `window::SharedClipboard`.
 
 ```rust
@@ -1032,7 +1032,7 @@ An app that should look at home on the system it runs on links one style sheet, 
 The page is the same everywhere; the sheet under it is the system's: iOS on iPhones and iPads, Material on Android.
 Windows, macOS and Linux don't have their own yet and share a plain desktop look, as the web does. A page made
 without a link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the
-system is, on Windows, macOS and Android; another host says so with `Document::set_media_preferences`.
+system is, on Windows, macOS, Android and iOS; another host says so with `Document::set_media_preferences`.
 
 The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a
 sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings need nothing. For the rest:
@@ -1157,6 +1157,31 @@ style](#the-native-style), and opens it on the phone or emulator that's connecte
 
 Not there yet: typing with a keyboard that composes words, as the window hears only plain key presses
 (`Options::on_screen_keyboard` is Ruin's own keyboard). Screen readers (`access`) need `android-game-activity`.
+
+### An iOS app
+
+An iOS app is a program with a `main`, as on a desktop, in a bundle with an `Info.plist`. `run_app` doesn't return there,
+as iOS ends its apps itself; an app that can't start prints why and stops.
+
+`cargo xtask ios --run`, on a Mac with Xcode, builds [the sample](../examples/ios), a page with [the native
+style](#the-native-style), and opens it in the simulator that's running. An app for a phone or the App Store wants a
+developer's signature, which Xcode gives it.
+
+- The page fills the screen, under the system's bars. `env(safe-area-inset-*)` is how far they reach in, and the
+  keyboard from iOS 15; the native style keeps clear of them by itself.
+- `env(preferred-text-scale)` is the text size set on the phone over its usual size, which the native style's text
+  follows, and a page with that style is light or dark as the phone is. Both keep up while the app is open.
+- With the `system-clipboard` feature, copying and pasting go through the phone's clipboard. iOS asks the user before
+  it lets an app paste what another one copied.
+- With `system_fonts`, `sans-serif`, `system-ui` and the rest are the phone's own fonts.
+- The page stops drawing while the app is hidden and carries on when it's shown again.
+- `UILaunchScreen` in the `Info.plist`, even an empty one, is what lets the app fill the screen.
+- Build with Xcode 26. iOS 27 doesn't open an app built with Xcode 27 unless it has UIKit's scene life cycle, which the
+  winit Ruin uses doesn't.
+
+Not there yet: the keyboard a field asks for: it's always the plain one, without corrections. The phone's own emoji are
+blank, so bring a color font for them. So are the Chinese characters that Japanese doesn't share: the phone's Chinese
+font keeps its outlines in a table of Apple's own.
 
 ### Keyboards a field asks for
 

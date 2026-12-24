@@ -16,7 +16,7 @@ use winit::window::{Window, WindowId};
 use crate::window::app::Textures;
 use crate::window::gfx::{Gfx, NewSurface, Surfaces, View};
 use crate::window::input::Input;
-use crate::window::{DELTAS, POLL, Page, RepaintHandle};
+use crate::window::{DELTAS, POLL, Page, RepaintHandle, system};
 
 /// The page's thread was done: it closed the window, or a thread of the pipeline stopped.
 #[derive(Clone, Debug)]
@@ -72,9 +72,11 @@ pub(crate) struct Frame {
 /// What the render thread hears: a frame from the page's thread, or news of the window's surface.
 pub(crate) enum ToRender {
     Frame(Box<Frame>),
-    /// The system is taking the surface back: the render thread lets go of it, then answers.
-    Suspend(Sender<()>),
-    Resume(NewSurface),
+    /// The system hides the window: nothing is drawn until it's shown again. With a sender it's taking the surface
+    /// back too: the render thread lets go of it, then answers.
+    Suspend(Option<Sender<()>>),
+    /// The window is shown again, on a new surface if the system took the last.
+    Resume(Option<NewSurface>),
 }
 
 /// Tells the window's thread when a pipeline thread ends, however it ends (a panic too), so it doesn't wait on
@@ -100,7 +102,7 @@ pub(crate) struct Piped {
     pub(crate) render: Option<(Sender<ToRender>, Surfaces)>,
     /// The system took the window's surface back and hasn't given another.
     pub(crate) suspended: bool,
-    pub(crate) heard: crate::window::system::Heard,
+    pub(crate) heard: system::Heard,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) error: Option<String>,
     /// An app runs, which hears how the mouse itself moves.
@@ -120,7 +122,7 @@ pub(crate) struct Piped {
 impl Piped {
     pub(crate) fn new(proxy: EventLoopProxy<HostEvent>, repaint: Option<RepaintHandle>, page: Option<Page>) -> Piped {
         Piped {
-            heard: crate::window::system::Heard::from(&proxy),
+            heard: system::Heard::from(&proxy),
             proxy,
             repaint,
             motion: page.as_ref().is_some_and(|p| p.app.on),
@@ -146,7 +148,7 @@ impl Piped {
         let Some(inbox) = &self.inbox else { return };
         if let Some(repaint) = &self.repaint {
             if repaint.take_due(Instant::now()) && inbox.send(ToPage::Input(Input::Redraw)).is_err() {
-                event_loop.exit();
+                system::exit(event_loop, self.error.as_deref());
             }
             event_loop.set_control_flow(repaint.deadline().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         }
@@ -243,7 +245,8 @@ impl Piped {
     fn surface_back(&mut self) -> Result<(), String> {
         if let (true, Some((render, surfaces)), Some(window)) = (self.suspended, &self.render, &self.window) {
             // A render thread that ended said why itself.
-            _ = render.send(ToRender::Resume(surfaces.make(window)?));
+            let surface = system::TAKES_SURFACE.then(|| surfaces.make(window)).transpose()?;
+            _ = render.send(ToRender::Resume(surface));
             self.suspended = false;
         }
         Ok(())
@@ -275,7 +278,7 @@ impl ApplicationHandler<HostEvent> for Piped {
         let Some(page) = self.page.take() else {
             if let Err(e) = self.surface_back() {
                 self.error = Some(e);
-                event_loop.exit();
+                system::exit(event_loop, self.error.as_deref());
             }
             return;
         };
@@ -288,20 +291,25 @@ impl ApplicationHandler<HostEvent> for Piped {
         });
         if let Err(e) = started {
             self.error = Some(e);
-            event_loop.exit();
+            system::exit(event_loop, self.error.as_deref());
         }
         self.settle_repaint(event_loop);
     }
 
     fn suspended(&mut self, _: &ActiveEventLoop) {
         if let Some((render, _)) = &self.render {
+            self.suspended = true;
+            if !system::TAKES_SURFACE {
+                // Not waited for: the render thread may be asking the window something, which this thread answers.
+                _ = render.send(ToRender::Suspend(None));
+                return;
+            }
             let (done, wait) = mpsc::channel();
             // The surface is gone when this returns, so it waits until the render thread let go of it. One that
             // ended already drops `done`, which ends the wait.
-            if render.send(ToRender::Suspend(done)).is_ok() {
+            if render.send(ToRender::Suspend(Some(done))).is_ok() {
                 _ = wait.recv();
             }
-            self.suspended = true;
         }
     }
 
@@ -311,17 +319,17 @@ impl ApplicationHandler<HostEvent> for Piped {
         };
         for input in self.heard.news(window) {
             if inbox.send(ToPage::Input(input)).is_err() {
-                event_loop.exit();
+                system::exit(event_loop, self.error.as_deref());
             }
         }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
         match event {
-            HostEvent::Closed => event_loop.exit(),
+            HostEvent::Closed => system::exit(event_loop, self.error.as_deref()),
             HostEvent::Failed(error) => {
                 self.error = Some(error);
-                event_loop.exit();
+                system::exit(event_loop, self.error.as_deref());
             }
             HostEvent::Repaint => {
                 if let Some(repaint) = &self.repaint {
@@ -370,7 +378,7 @@ impl ApplicationHandler<HostEvent> for Piped {
             if let Some(told) = told
                 && inbox.send(ToPage::Inspector(told)).is_err()
             {
-                event_loop.exit();
+                system::exit(event_loop, self.error.as_deref());
             }
             return;
         }
@@ -383,7 +391,7 @@ impl ApplicationHandler<HostEvent> for Piped {
         if let Some(input) = Input::of(&event, window)
             && inbox.send(ToPage::Input(input)).is_err()
         {
-            event_loop.exit();
+            system::exit(event_loop, self.error.as_deref());
         }
     }
 
@@ -394,7 +402,7 @@ impl ApplicationHandler<HostEvent> for Piped {
         if let (Some(input), Some(inbox)) = (Input::of_device(&event), &self.inbox)
             && inbox.send(ToPage::Input(input)).is_err()
         {
-            event_loop.exit();
+            system::exit(event_loop, self.error.as_deref());
         }
     }
 }
@@ -522,14 +530,18 @@ fn render_thread(mut gfx: Gfx, inbox: &Receiver<ToRender>, back: &Sender<ToPage>
                     view = Some(frame.view);
                     done.push(frame);
                 }
-                ToRender::Suspend(let_go) => {
-                    gfx.suspend();
+                ToRender::Suspend(taken) => {
                     suspended = true;
-                    _ = let_go.send(());
+                    if let Some(let_go) = taken {
+                        gfx.suspend();
+                        _ = let_go.send(());
+                    }
                 }
                 ToRender::Resume(surface) => {
-                    gfx.resume(surface)?;
                     suspended = false;
+                    if let Some(surface) = surface {
+                        gfx.resume(surface)?;
+                    }
                 }
             }
             message = inbox.try_recv().ok();

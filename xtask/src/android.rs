@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::{ran, said};
+
 /// The sample app, built when no other is named.
 const SAMPLE: &str = "examples/android";
 
@@ -248,26 +250,6 @@ fn debug_key() -> Result<PathBuf, String> {
 /// The quoted value after `name` in `xml`.
 fn value<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
     xml.split_once(name)?.1.strip_prefix('"')?.split('"').next()
-}
-
-/// Runs `cmd`, whose own output says what went wrong.
-fn ran(cmd: &mut Command) -> Result<(), String> {
-    let name = cmd.get_program().to_string_lossy().into_owned();
-    let status = cmd.status().map_err(|e| format!("can't run {name}: {e}"))?;
-    status
-        .success()
-        .then_some(())
-        .ok_or(format!("{name} failed ({status})"))
-}
-
-/// Runs `cmd` and returns what it printed.
-fn said(cmd: &mut Command) -> Result<String, String> {
-    let name = cmd.get_program().to_string_lossy().into_owned();
-    let out = cmd.output().map_err(|e| format!("can't run {name}: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("{name}: {}", String::from_utf8_lossy(&out.stderr).trim()));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]

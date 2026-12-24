@@ -2,9 +2,10 @@
 //! machine has (cargo, curl, tar) and no crates, so they build in a moment.
 
 mod android;
+mod ios;
 mod tracy;
 
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 const HELP: &str = "\
 cargo xtask TASK
@@ -15,6 +16,11 @@ cargo xtask TASK
       examples/android when it isn't given.
         --run             install it on the phone or emulator that's connected, and open it
         --abi ABI         arm64-v8a (phones) or x86_64 (the emulator on a PC); the connected one's with --run
+
+  ios [--run] [APP]
+      Builds an iOS app drawn by Ruin for the simulator, on a Mac with Xcode and Rust's target for its simulator.
+      APP is a folder with a Cargo.toml and an Info.plist: examples/ios when it isn't given.
+        --run             install it in the simulator that's running, and open it
 
   tracy [--fetch | --capture FILE [--seconds N]] [PAGE [VIEW OPTIONS]]
       Opens Tracy, the profiler, downloading the version Ruin's markers talk to the first time (about 16 MB, from
@@ -32,6 +38,7 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let done = match args.next().as_deref() {
         Some("android") => android::run(args),
+        Some("ios") => ios::run(args),
         Some("tracy") => tracy::run(args),
         None | Some("help" | "-h" | "--help") => {
             print!("{HELP}");
@@ -46,4 +53,24 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Runs `cmd`, whose own output says what went wrong.
+pub(crate) fn ran(cmd: &mut Command) -> Result<(), String> {
+    let name = cmd.get_program().to_string_lossy().into_owned();
+    let status = cmd.status().map_err(|e| format!("can't run {name}: {e}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or(format!("{name} failed ({status})"))
+}
+
+/// Runs `cmd` and returns what it printed.
+pub(crate) fn said(cmd: &mut Command) -> Result<String, String> {
+    let name = cmd.get_program().to_string_lossy().into_owned();
+    let out = cmd.output().map_err(|e| format!("can't run {name}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{name}: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

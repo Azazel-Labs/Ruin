@@ -1,10 +1,12 @@
-//! What the system tells an app that winit doesn't pass on: how Android starts one, how much of the window its bars
-//! and cutouts cover, whether it's in dark mode and how large the user wants text.
+//! What a phone's system does its own way, or tells an app and winit doesn't pass on: how Android starts one, how much
+//! of the window its bars, cutouts and keyboard cover, whether it's in dark mode, how large the user wants text, what
+//! hiding the app takes from it, and how it ends.
 
 use std::sync::Arc;
 
 use crate::document::{ColorScheme, EdgeInsets, EnvVariables, MediaPreferences, User};
-use winit::event_loop::{EventLoop, EventLoopProxy};
+use winit::dpi::PhysicalSize;
+use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::Window;
 
 use crate::window::input::Input;
@@ -30,6 +32,30 @@ pub(crate) fn event_loop(options: &Options) -> Result<EventLoop<HostEvent>, Stri
     #[cfg(not(target_os = "android"))]
     let _ = options;
     builder.build().map_err(|e| e.to_string())
+}
+
+/// Whether hiding the app takes its window's surface, as on Android. On iOS it stays, and the app only stops drawing.
+pub(crate) const TAKES_SURFACE: bool = !cfg!(target_os = "ios");
+
+/// The size of all of `window` that the page fills. winit's inner size on iOS leaves out what the system's bars cover.
+pub(crate) fn size(window: &Window) -> PhysicalSize<u32> {
+    if cfg!(target_os = "ios") {
+        window.outer_size()
+    } else {
+        window.inner_size()
+    }
+}
+
+/// Ends the app: its page closed, or it can't go on because of `error`. iOS has no end to an app's event loop, so the
+/// process ends here, after saying why, where [`run`](crate::window::run) would have returned.
+pub(crate) fn exit(event_loop: &ActiveEventLoop, error: Option<&str>) {
+    if cfg!(target_os = "ios") {
+        if let Some(error) = error {
+            eprintln!("{error}");
+        }
+        std::process::exit(i32::from(error.is_some()));
+    }
+    event_loop.exit();
 }
 
 /// The window as the system has it now, where winit doesn't tell when it changes.
@@ -72,9 +98,37 @@ fn now(window: &Window, reading: Option<crate::window::android::Reading>) -> Opt
     })
 }
 
+/// What the window is now, or `None` before it has a size.
+#[cfg(target_os = "ios")]
+fn now(window: &Window) -> Option<Now> {
+    let (all, clear) = (size(window), window.inner_size());
+    if all.width == 0 || all.height == 0 {
+        return None;
+    }
+    let (Ok(outer), Ok(inner)) = (window.outer_position(), window.inner_position()) else {
+        return None;
+    };
+    let (left, top) = (inner.x - outer.x, inner.y - outer.y);
+    let size = (all.width, all.height);
+    let scale = window.scale_factor();
+    let told = super::uikit::reading();
+    let bottom = top + clear.height as i32;
+    let bottom = told
+        .above_keyboard
+        .map_or(bottom, |points| bottom.min((points * scale).round() as i32));
+    let content = (left, top, left + clear.width as i32, bottom);
+    Some(Now {
+        size,
+        scale: scale as f32,
+        covered: covered(size, content),
+        scheme: told.scheme,
+        text_scale: told.text_scale,
+    })
+}
+
 /// How far in from the edges of a window of `size` its `content` (left, top, right, bottom) starts. A content
 /// rectangle with nothing in it isn't known yet, and covers nothing.
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "ios", test))]
 pub(crate) fn covered(size: (u32, u32), content: (i32, i32, i32, i32)) -> EdgeInsets {
     let (left, top, right, bottom) = content;
     if right <= left || bottom <= top {
@@ -87,6 +141,27 @@ pub(crate) fn covered(size: (u32, u32), content: (i32, i32, i32, i32)) -> EdgeIn
         bottom: past(size.1, bottom),
         left: left.max(0) as f32,
     }
+}
+
+/// The user's text size over the usual one, from the name iOS has for it (`UIContentSizeCategory`): what its body text
+/// measures in points at each, over the usual 17. A name that isn't known is the usual size.
+#[cfg(any(target_os = "ios", test))]
+pub(crate) fn text_scale(category: &str) -> f32 {
+    let points = match category.strip_prefix("UICTContentSizeCategory").unwrap_or_default() {
+        "XS" => 14.0,
+        "S" => 15.0,
+        "M" => 16.0,
+        "XL" => 19.0,
+        "XXL" => 21.0,
+        "XXXL" => 23.0,
+        "AccessibilityM" => 28.0,
+        "AccessibilityL" => 33.0,
+        "AccessibilityXL" => 40.0,
+        "AccessibilityXXL" => 47.0,
+        "AccessibilityXXXL" => 53.0,
+        _ => 17.0,
+    };
+    points / 17.0
 }
 
 /// What the page was last told of the window, to tell it only what changed.
@@ -119,7 +194,9 @@ impl Heard {
     pub(crate) fn news(&mut self, window: &Arc<Window>) -> impl Iterator<Item = Input> + use<> {
         #[cfg(target_os = "android")]
         let now = now(window, self.watch.as_ref().and_then(|w| w.reading()));
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_os = "ios")]
+        let now = now(window);
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let now = None;
         now.map(|now| self.changes(now, density::of_window(window)))
             .into_iter()

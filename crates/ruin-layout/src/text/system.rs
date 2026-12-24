@@ -80,6 +80,10 @@ fn font_dirs() -> Vec<PathBuf> {
     } else if cfg!(target_os = "macos") {
         dirs.extend(["/System/Library/Fonts", "/Library/Fonts", "/Network/Library/Fonts"].map(PathBuf::from));
         dirs.extend(env("HOME").map(|h| h.join("Library").join("Fonts")));
+    } else if cfg!(target_os = "ios") {
+        // An app in the simulator sees the Mac's files; the simulated phone's are where this says.
+        let root = env("SIMULATOR_ROOT").unwrap_or_else(|| "/".into());
+        dirs.push(root.join("System/Library/Fonts"));
     } else if cfg!(target_os = "android") {
         // The system's, the phone maker's, and those that arrived with an update. An app can't read the user's.
         dirs.extend(["/system/fonts", "/product/fonts", "/data/fonts/files"].map(PathBuf::from));

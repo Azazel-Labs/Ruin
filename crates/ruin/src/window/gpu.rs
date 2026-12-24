@@ -141,7 +141,7 @@ impl Gpu {
             .or_else(|| caps.formats.first().copied())
             .ok_or("the window's surface has no formats")?;
         let view_format = format.remove_srgb_suffix();
-        let size = window.inner_size();
+        let size = crate::window::system::size(&window);
         let config = wgpu::SurfaceConfiguration {
             // Copies out too, where the surface allows them, so a backdrop filter blurs what's under it; and in,
             // so the frame kept from the last is copied in rather than drawn whole.

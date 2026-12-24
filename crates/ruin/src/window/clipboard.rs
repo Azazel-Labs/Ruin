@@ -58,7 +58,7 @@ impl Clipboard for SharedClipboard {
 }
 
 /// The clipboard a window uses when it isn't given one: the system's, opened when first used (with the
-/// `system-clipboard` feature), or where there's none to open (no display server, or an iPhone), one of its own.
+/// `system-clipboard` feature), or where there's none to open (no display server), one of its own.
 #[derive(Default)]
 pub(crate) struct WindowClipboard {
     /// The system's, once opened; `None` before, and for good if it couldn't be.
@@ -87,6 +87,12 @@ impl Clipboard for WindowClipboard {
         if let Some(text) = crate::window::android::pasted() {
             return text.filter(|t| !t.is_empty());
         }
+        // Opened each time, as it can't go from one thread to another.
+        #[cfg(all(feature = "system-clipboard", target_os = "ios"))]
+        if let Ok(system) = clipboard_rs::ClipboardContext::new() {
+            use clipboard_rs::Clipboard as _;
+            return system.get_text().ok().filter(|t| !t.is_empty());
+        }
         #[cfg(all(feature = "system-clipboard", not(any(target_os = "android", target_os = "ios"))))]
         if let Some(system) = self.system() {
             return system.get_text().ok().filter(|t| !t.is_empty());
@@ -98,6 +104,13 @@ impl Clipboard for WindowClipboard {
         #[cfg(all(feature = "system-clipboard", target_os = "android"))]
         if crate::window::android::copied(text) {
             return;
+        }
+        #[cfg(all(feature = "system-clipboard", target_os = "ios"))]
+        if let Ok(system) = clipboard_rs::ClipboardContext::new() {
+            use clipboard_rs::Clipboard as _;
+            if system.set_text(text.to_owned()).is_ok() {
+                return;
+            }
         }
         #[cfg(all(feature = "system-clipboard", not(any(target_os = "android", target_os = "ios"))))]
         if let Some(system) = self.system()

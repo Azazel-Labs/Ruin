@@ -50,7 +50,7 @@ sed -i -E "/path = /s/version = \"=?${current//./\\.}\"/version = \"$next\"/" Ca
 # CI and releases build with --locked, so the lockfile moves with it; only Ruin's own entries change.
 cargo update --workspace --quiet
 # The bench and the engine examples are workspaces of their own, each with a lockfile naming Ruin's crates.
-for dir in bench examples/android examples/bevy examples/godot examples/macroquad examples/rhai examples/unreal/Plugins/RuinUnreal/Rust; do
+for dir in bench examples/android examples/bevy examples/godot examples/ios examples/macroquad examples/rhai examples/unreal/Plugins/RuinUnreal/Rust; do
   [ -f "$dir/Cargo.lock" ] && (cd "$dir" && cargo update --workspace --offline --quiet)
 done
 

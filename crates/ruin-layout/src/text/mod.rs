@@ -896,11 +896,19 @@ const CHOSEN_KEPT: usize = 8;
 /// for any other name.
 fn platform_families(family: &str) -> Option<&'static [&'static str]> {
     let (windows, mac) = (cfg!(windows), cfg!(target_os = "macos"));
-    let android = cfg!(target_os = "android");
+    let (android, ios) = (cfg!(target_os = "android"), cfg!(target_os = "ios"));
     Some(match family {
         "sans-serif" | "ui-sans-serif" if windows => &["arial"],
         "sans-serif" | "ui-sans-serif" if mac => &["helvetica", "arial"],
         "sans-serif" | "ui-sans-serif" | "system-ui" if android => &["roboto"],
+        // San Francisco, New York and San Francisco Mono, whose names start with a dot as apps aren't meant to pick
+        // them by name.
+        "ui-sans-serif" | "system-ui" | "-apple-system" | "blinkmacsystemfont" if ios => &[".sf ui", "helvetica neue"],
+        "ui-serif" if ios => &[".new york", "times new roman"],
+        "ui-monospace" if ios => &[".sf ui mono", "menlo"],
+        "sans-serif" if ios => &["helvetica", "helvetica neue"],
+        "serif" if ios => &["times new roman"],
+        "monospace" if ios => &["menlo", "courier new"],
         "sans-serif" | "ui-sans-serif" => &["dejavu sans", "liberation sans", "noto sans", "freesans"],
         "serif" | "ui-serif" if windows => &["times new roman"],
         "serif" | "ui-serif" if mac => &["times", "times new roman"],
@@ -953,6 +961,25 @@ fn fallback_families() -> &'static [&'static str] {
             "geeza pro",
             "arial unicode ms",
             "apple color emoji",
+        ]
+    } else if cfg!(target_os = "ios") {
+        // Chinese has only what Japanese shares with it: PingFang's outlines are in a table of Apple's own.
+        &[
+            ".sf ui",
+            "apple symbols",
+            "hiragino kaku gothic pron",
+            "apple sd gothic neo",
+            ".sf arabic",
+            ".sf hebrew",
+            "kohinoor devanagari",
+            "thonburi",
+            "kohinoor bangla",
+            "kohinoor gujarati",
+            "kohinoor telugu",
+            "tamil sangam mn",
+            ".sf armenian",
+            ".sf georgian",
+            "kefa iii",
         ]
     } else if cfg!(target_os = "android") {
         &[

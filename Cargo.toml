@@ -61,6 +61,25 @@ accesskit_winit = "0.34"
 arboard = { version = "3.7", default-features = false }
 # The window on Android; the version its activity crate has.
 jni = { version = "0.22.4", default-features = false }
+# The window on iOS: `objc2-ui-kit` names a feature for each class it's to have.
+objc2 = { version = "0.6.3", default-features = false }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "UIApplication",
+    "UIContentSizeCategory",
+    "UIInterface",
+    "UIKeyboardLayoutGuide",
+    "UILayoutGuide",
+    "UIResponder",
+    "UIScene",
+    "UITraitCollection",
+    "UIView",
+    "UIViewController",
+    "UIWindow",
+    "UIWindowScene",
+    "objc2-core-foundation",
+] }
+clipboard-rs = { version = "0.3.6", default-features = false }
 # The HLSL ruin-capi-gen translates from the WGSL; the version wgpu uses.
 naga = { version = "30.0.2", features = ["wgsl-in", "hlsl-out"] }
 # The notebook sample's LaTeX reader (the `ruin` command and the web playground). Not a dependency of the library.

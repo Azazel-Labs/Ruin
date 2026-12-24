@@ -8,9 +8,9 @@ use crate::document::{Button, ColorScheme, EdgeInsets, ScreenDensity};
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, ElementState as Press, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
-use winit::window::{Theme, Window};
+use winit::window::{ImePurpose, Theme, Window};
 
-use crate::window::density;
+use crate::window::{density, system};
 
 /// Files the system drags over the window, or dropped on it, not yet told to the page in full.
 #[derive(Debug, Default)]
@@ -103,7 +103,7 @@ impl Input {
         let gesture = |pan: (f32, f32), scale: f32, rotation: f32| Input::Gesture { pan, scale, rotation };
         Some(match event {
             WindowEvent::Resized(size) => resized(*size, window.scale_factor()),
-            WindowEvent::ScaleFactorChanged { scale_factor, .. } => resized(window.inner_size(), *scale_factor),
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => resized(system::size(window), *scale_factor),
             WindowEvent::Moved(_) => Input::Density(density::of_window(window)),
             WindowEvent::ModifiersChanged(m) => Input::Modifiers(m.state()),
             WindowEvent::KeyboardInput { event, .. } => Input::Key {
@@ -200,6 +200,8 @@ fn key_name(key: &Key) -> String {
         Key::Named(NamedKey::Super | NamedKey::Meta) => "Meta".to_owned(),
         // The system's names are the web's.
         Key::Named(named) => format!("{named:?}"),
+        // iOS types its keyboard's Return as the character it adds.
+        Key::Character(c) if c == "\n" => "Enter".to_owned(),
         Key::Character(c) => c.to_string(),
         Key::Dead(_) => "Dead".to_owned(),
         Key::Unidentified(_) => "Unidentified".to_owned(),
@@ -213,5 +215,20 @@ fn code_name(key: PhysicalKey) -> String {
         PhysicalKey::Code(KeyCode::SuperRight) => "MetaRight".to_owned(),
         PhysicalKey::Code(code) => format!("{code:?}"),
         PhysicalKey::Unidentified(_) => String::new(),
+    }
+}
+
+/// What winit is told a field being typed into is for: a password, a field whose words aren't corrected (a
+/// code, an address, a number: winit's nearest is a terminal's), or ordinary text. winit takes no more of
+/// [`ruin::document::TextInputHints`] than this: the mode's keys, the Enter key's label and capitalizing are
+/// the system keyboard's own on a desktop, and `inputmode=none` leaves the input method on there, as a
+/// physical keyboard still types and composes.
+pub(super) fn ime_purpose(hints: crate::document::TextInputHints) -> ImePurpose {
+    if hints.secret {
+        ImePurpose::Password
+    } else if !hints.autocorrect {
+        ImePurpose::Terminal
+    } else {
+        ImePurpose::Normal
     }
 }

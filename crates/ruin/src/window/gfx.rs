@@ -1,7 +1,7 @@
 //! Window ownership and backend selection shared by both threading models.
 
 use crate::document::{DisplayList, GlyphSource, ListChange};
-use crate::window::{Options, app::Textures, density, fps::Fps, input::Input};
+use crate::window::{Options, app::Textures, density, fps::Fps, input::Input, system};
 use std::path::Path;
 use std::sync::Arc;
 use winit::dpi::LogicalSize;
@@ -91,7 +91,6 @@ impl Gfx {
             .map_err(|e| format!("the window's icon: {e}"))?;
         let mut attrs = Window::default_attributes()
             .with_title(title)
-            .with_inner_size(LogicalSize::new(options.size.0, options.size.1))
             .with_window_icon(icon)
             .with_decorations(options.decorations)
             .with_resizable(options.resizable)
@@ -100,6 +99,10 @@ impl Gfx {
             .with_fullscreen(options.fullscreen.then_some(Fullscreen::Borderless(None)))
             // AccessKit's adapter is made before the window's first shown; it shows the window.
             .with_visible(!cfg!(feature = "access"));
+        // A phone's window is its screen; iOS would leave the rest of it black around one of another size.
+        if !crate::window::PHONE {
+            attrs = attrs.with_inner_size(LogicalSize::new(options.size.0, options.size.1));
+        }
         if let Some((w, h)) = options.min_size {
             attrs = attrs.with_min_inner_size(LogicalSize::new(w, h));
         }
@@ -184,7 +187,7 @@ impl Gfx {
     }
 
     pub(crate) fn opened(&self) -> Input {
-        let size = self.window.inner_size();
+        let size = system::size(&self.window);
         Input::Resized {
             size: (size.width.max(1), size.height.max(1)),
             scale: self.window.scale_factor() as f32,

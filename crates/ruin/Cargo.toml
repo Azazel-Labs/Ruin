@@ -41,10 +41,10 @@ precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
 window = ["wgpu", "window-software"]
 # A window drawn only by the CPU renderer, with no GPU dependency.
-window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni"]
-# The window copies and pastes through the system's clipboard, with arboard, or JNI on Android. Without it the window
-# keeps a clipboard of its own, unless you give it yours (`ruin::window::Options::clipboard`). Does nothing without a
-# window feature, nor on iOS, which arboard doesn't support.
+window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs"]
+# The window copies and pastes through the system's clipboard, with arboard, or on phones JNI (Android) and
+# clipboard-rs (iOS). Without it the window keeps a clipboard of its own, unless you give it yours
+# (`ruin::window::Options::clipboard`). Does nothing without a window feature.
 system-clipboard = []
 # The activity an Android app's window runs in: a window there needs one of these, not both. `android-native-activity`
 # is the system's own NativeActivity, which needs no Java in the app. `android-game-activity` is AndroidX's
@@ -128,6 +128,12 @@ arboard = { workspace = true, optional = true }
 # What Android tells only its Java side: the clipboard, the text size, its bars and keyboard. winit has it already.
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { workspace = true, optional = true }
+
+# What iOS tells only through UIKit: dark mode, the text size, where the keyboard is, and the clipboard.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = { workspace = true, optional = true }
+objc2-ui-kit = { workspace = true, optional = true }
+clipboard-rs = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 ruin-precompiled = { workspace = true, optional = true }

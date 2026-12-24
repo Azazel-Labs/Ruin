@@ -1043,8 +1043,10 @@ globally. CSS chooses the response, for example `@media (prefers-reduced-motion:
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
 `window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them,
 except that the window tells a page with the native style (below) the system's light or dark setting. On
-Android the window also sets the safe area insets and text scale below, which it asks the activity for through JNI
-(`window/android.rs`), as Android tells changes to them only to a Java listener.
+phones the window also sets the safe area insets and text scale below. It asks Android through JNI
+(`window/android.rs`), as Android tells changes to them only to a Java listener, and iOS through UIKit
+(`window/uikit.rs`). Neither has unsafe code: they make only the calls that `jni` and `objc2-ui-kit` have as safe, and
+find the app's window by asking the system for it, as the pointers winit has would take unsafe code to use.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default) and the screen's size, which `device-*` queries read (the viewport's when it's `None`).
@@ -2165,9 +2167,11 @@ control points and extrapolated endpoints.
 `suspended` returns, and gives another when it's shown. The window's thread asks the render thread to let go of it and
 waits until it has; the device, atlases and mirror stay. Frames sent meanwhile are applied but their boxes are kept, so
 the page's thread stops as it does for any slow present. `resumed` makes the new surface on the window's thread, where
-some systems need it made, and the render thread presents what it has. On other systems `suspended` never comes, or
-(iOS) the same steps are harmless. winit doesn't tell of a changed content rectangle or night mode on Android, so
-`window/system.rs` compares them each time the event loop is about to wait.
+some systems need it made, and the render thread presents what it has. iOS leaves the surface but stops an app that
+draws while it's hidden, so there the render thread only stops, and isn't waited for: it may be asking the window
+something, which UIKit answers on the window's thread. On other systems `suspended` never comes. winit doesn't tell of
+a changed content rectangle, safe area, text size or dark mode on phones, so `window/system.rs` compares them each time
+the event loop is about to wait.
 
 **Idle scheduling.** The native host offers `Options::event_driven` (`ruin view --event-driven`) in both
 threading models. It waits for input/system repaint when the document and inspector have no active animation
@@ -2404,8 +2408,9 @@ classes a page names its parts with) followed by the system's own sheet, all in 
 
 - iOS and Android have looks. Windows, macOS, Linux and the web share a plain one until they get theirs.
 - Each look follows its system's latest release; the version isn't read.
-- Light and dark come from winit, which knows them on Windows, macOS and the web. iOS, Android and Linux (its XDG
-  settings portal) need calls of their own, as do text size, contrast and reduced motion everywhere.
+- Light and dark come from winit on Windows, macOS and the web, and from the system itself on Android and iOS, as the
+  text size does. Linux (its XDG settings portal) needs a call of its own, as do the text size elsewhere, and contrast
+  and reduced motion everywhere.
 - The safe areas are read through `env()`, which the host sets.
 - The widgets of `ruin::im` and `ruin::widgets` keep their flavors.
 

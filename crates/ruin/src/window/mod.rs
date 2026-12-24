@@ -158,7 +158,7 @@ pub struct Options {
     pub screen_density: Option<ScreenDensity>,
     /// Explicit initial media preferences. None preserves the document's values, except that a page with the
     /// native style ([`crate::document::NATIVE_STYLE`]) follows the system's light or dark setting, where the
-    /// system tells its windows (Windows, macOS and Android). Nothing else is read from the system.
+    /// system tells its windows (Windows, macOS, Android and iOS). Nothing else is read from the system.
     /// Apps can change them through `Document::set_media_preferences` on the page thread.
     pub media_preferences: Option<MediaPreferences>,
     /// The system whose look the native style has, to preview another's while making an app (see
@@ -1154,7 +1154,7 @@ impl Page {
                 (c.w * s).ceil().max(1.0) as u32,
                 (c.h * s).ceil().max(1.0) as u32,
             );
-            (ime_purpose(t.hints), area)
+            (input::ime_purpose(t.hints), area)
         });
         let cursor = if self.app.cursor_hidden {
             "none"
@@ -1266,6 +1266,10 @@ impl App {
 
     /// Draws once, continuing only while the selected mode needs more frames.
     fn draw(&mut self) -> Result<(), String> {
+        // iOS stops an app that draws while it's hidden.
+        if self.suspended && !system::TAKES_SURFACE {
+            return Ok(());
+        }
         self.page.redraw = false;
         self.prepare()?;
         let Some(g) = &mut self.gfx else { return Ok(()) };
@@ -1304,7 +1308,7 @@ impl App {
         }
         event_loop.set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
         if self.page.exit {
-            event_loop.exit();
+            system::exit(event_loop, self.error.as_deref());
         }
         if std::mem::take(&mut self.page.redraw)
             && let Some(g) = &self.gfx
@@ -1328,10 +1332,10 @@ impl ApplicationHandler<HostEvent> for App {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: HostEvent) {
         match event {
-            HostEvent::Closed => event_loop.exit(),
+            HostEvent::Closed => system::exit(event_loop, None),
             HostEvent::Failed(error) => {
                 self.error = Some(error);
-                event_loop.exit();
+                system::exit(event_loop, self.error.as_deref());
             }
             HostEvent::Repaint => {
                 if let Some(repaint) = &self.page.options.repaint {
@@ -1359,11 +1363,16 @@ impl ApplicationHandler<HostEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(g) = &mut self.gfx {
             if std::mem::take(&mut self.suspended) {
+                if !system::TAKES_SURFACE {
+                    self.page.redraw = true;
+                    self.settle(event_loop);
+                    return;
+                }
                 match g.surfaces().make(&g.window).and_then(|surface| g.resume(surface)) {
                     Ok(()) => self.page.redraw = true,
                     Err(e) => {
                         self.error = Some(e);
-                        event_loop.exit();
+                        system::exit(event_loop, self.error.as_deref());
                     }
                 }
                 self.settle(event_loop);
@@ -1394,14 +1403,16 @@ impl ApplicationHandler<HostEvent> for App {
             }
             Err(e) => {
                 self.error = Some(e);
-                event_loop.exit();
+                system::exit(event_loop, self.error.as_deref());
             }
         }
     }
 
     fn suspended(&mut self, _: &ActiveEventLoop) {
         if let Some(g) = &mut self.gfx {
-            g.suspend();
+            if system::TAKES_SURFACE {
+                g.suspend();
+            }
             self.suspended = true;
         }
     }
@@ -1437,7 +1448,7 @@ impl ApplicationHandler<HostEvent> for App {
             Some(Input::Redraw) => {
                 if let Err(error) = self.draw() {
                     self.error = Some(error);
-                    event_loop.exit();
+                    system::exit(event_loop, self.error.as_deref());
                 }
             }
             Some(input) => self.page.input(input),
@@ -1451,21 +1462,6 @@ impl ApplicationHandler<HostEvent> for App {
             self.page.input(input);
             self.settle(event_loop);
         }
-    }
-}
-
-/// What winit is told a field being typed into is for: a password, a field whose words aren't corrected (a
-/// code, an address, a number: winit's nearest is a terminal's), or ordinary text. winit takes no more of
-/// [`ruin::document::TextInputHints`] than this: the mode's keys, the Enter key's label and capitalizing are
-/// the system keyboard's own on a desktop, and `inputmode=none` leaves the input method on there, as a
-/// physical keyboard still types and composes.
-fn ime_purpose(hints: crate::document::TextInputHints) -> ImePurpose {
-    if hints.secret {
-        ImePurpose::Password
-    } else if !hints.autocorrect {
-        ImePurpose::Terminal
-    } else {
-        ImePurpose::Normal
     }
 }
 
@@ -1494,6 +1490,8 @@ mod software;
 #[cfg(feature = "window")]
 mod start;
 mod system;
+#[cfg(target_os = "ios")]
+mod uikit;
 
 #[cfg(test)]
 mod tests;

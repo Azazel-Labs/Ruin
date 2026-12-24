@@ -801,6 +801,15 @@ fn a_page_flung_to_its_end_takes_the_next_tap() {
 }
 
 #[test]
+fn an_iphones_text_size_is_over_its_usual_one() {
+    use crate::window::system::text_scale;
+    assert_eq!(text_scale("UICTContentSizeCategoryL"), 1.0);
+    assert_eq!(text_scale("UICTContentSizeCategoryXS"), 14.0 / 17.0);
+    assert_eq!(text_scale("UICTContentSizeCategoryAccessibilityXXXL"), 53.0 / 17.0);
+    assert_eq!(text_scale("_UICTContentSizeCategoryUnspecified"), 1.0);
+}
+
+#[test]
 fn the_systems_bars_cover_what_its_content_rectangle_leaves_out() {
     use crate::window::system::covered;
     let inset = |top, right, bottom, left| EdgeInsets {

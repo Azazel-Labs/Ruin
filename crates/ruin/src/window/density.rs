@@ -6,8 +6,8 @@ use winit::monitor::MonitorHandle;
 use winit::window::Window;
 
 /// The CSS pixels in an inch where the system doesn't say how big the screen is: what the scale it picks aims at,
-/// which is CSS's inch on a desktop and 160 on Android.
-const GUESS: f32 = if cfg!(target_os = "android") {
+/// which is CSS's inch on a desktop and 160 on a phone.
+const GUESS: f32 = if crate::window::PHONE {
     160.0
 } else {
     ScreenDensity::CSS_INCH
