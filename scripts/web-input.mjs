@@ -9,8 +9,10 @@
 //   node scripts/web-input.mjs --site site       checks a site already exported (web-draws.mjs exports one)
 //   node scripts/web-input.mjs --url https://azazel-labs.github.io/Ruin/      checks a published one
 //
-// Ruin draws on the CPU here, as a runner has no GPU and input goes the same way whatever draws. Options: --secs 60
-// (how long the page may take to start). Needs Chrome (CHROME names it, if it's not in the usual place).
+// Ruin draws on the CPU here, as a runner has no GPU and input goes the same way whatever draws. --switch, on a machine
+// with a GPU, checks instead that a press and typing carry on as the GPU takes over from the CPU, which draws until the
+// browser has compiled Ruin's shaders. Options: --secs 60 (how long the page may take to start). Needs Chrome (CHROME
+// names it, if it's not in the usual place).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -18,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 
 const args = process.argv.slice(2);
+const across = args.includes("--switch");
 const option = (name, fallback) => {
   const i = args.indexOf(name);
   return i < 0 ? fallback : args.splice(i, 2)[1];
@@ -68,7 +71,8 @@ const chrome = process.env.CHROME ?? [
 ].find((p) => fs.existsSync(p));
 if (!chrome) throw new Error("no Chrome found: set CHROME to its path");
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ruin-web-input-"));
-const browser = spawn(chrome, ["--headless=new", "--no-first-run", "--disable-gpu", "--disable-features=WebGPU",
+const browser = spawn(chrome, ["--headless=new", "--no-first-run",
+  ...(across ? ["--enable-unsafe-webgpu"] : ["--disable-gpu", "--disable-features=WebGPU"]),
   "--window-size=1280,800", `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"],
 { stdio: "ignore" });
 
@@ -120,6 +124,31 @@ const numberLikeAnIPhone = () => {
   }
 };
 
+// In a page, before its scripts: the browser's shaders aren't compiled, as Ruin sees it, until `letCompile()`.
+// `uncompiled` is how many it waits for, once it has asked for any.
+const holdShaders = () => {
+  if (!navigator.gpu) return;
+  self.uncompiled = null;
+  const held = new Promise((r) => (self.letCompile = () => { r(); }));
+  const adapterOf = navigator.gpu.requestAdapter.bind(navigator.gpu);
+  navigator.gpu.requestAdapter = async (...how) => {
+    const adapter = await adapterOf(...how);
+    const deviceOf = adapter?.requestDevice.bind(adapter);
+    if (adapter) adapter.requestDevice = async (...how) => {
+      const device = await deviceOf(...how);
+      const compile = device.createRenderPipelineAsync.bind(device);
+      device.createRenderPipelineAsync = async (pipeline) => {
+        uncompiled++;
+        const [compiled] = await Promise.all([compile(pipeline), held]);
+        uncompiled--;
+        return compiled;
+      };
+      return device;
+    };
+    return adapter;
+  };
+};
+
 const failures = [];
 // A tab with the page above in the playground, and what a person does there.
 async function open(whole, port, name, { phone, query = "" }) {
@@ -134,6 +163,7 @@ async function open(whole, port, name, { phone, query = "" }) {
     await call("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
     await call("Page.addScriptToEvaluateOnNewDocument", { source: `(${numberLikeAnIPhone})()` });
   }
+  if (across) await call("Page.addScriptToEvaluateOnNewDocument", { source: `(${holdShaders})()` });
   await call("Page.navigate", { url: `${origin}?hide-code${query}#input.html` });
   // `ruin`, `ready`, `view` and the rest are the playground's own.
   const until = async (what, ms, expression) => {
@@ -160,17 +190,18 @@ async function open(whole, port, name, { phone, query = "" }) {
   const mouse = (type, p, more = {}) => call("Input.dispatchMouseEvent", { type, ...p, ...more });
   return {
     ...page, until,
-    // A tap (a click, with a mouse) at a place in the pane.
-    async press(place) {
+    // A tap (a click, with a mouse) at a place in the pane, doing `held` before it lets go.
+    async press(place, held = () => phone && sleep(80)) {
       const p = await at(place);
       await evaluate(`inputStatus = ""`);
       if (phone) {
         await touch("touchStart", p);
-        await sleep(80);
+        await held();
         await touch("touchEnd");
       } else {
         await mouse("mouseMoved", p);
         await mouse("mousePressed", p, { button: "left", clickCount: 1 });
+        await held();
         await mouse("mouseReleased", p, { button: "left", clickCount: 1 });
       }
     },
@@ -299,6 +330,39 @@ async function byMouse(p) {
   });
 }
 
+const ON_CPU = "compiling && drawn() === cpuCanvas", ON_GPU = "!compiling && gpuShows && drawn() === gpuCanvas";
+
+async function heldAcross(p) {
+  await p.check("a press held as the shaders finish lands, and then the GPU draws", async () => {
+    await p.until("the CPU doesn't draw while the shaders compile", 5000, ON_CPU);
+    await p.press(GO, async () => {
+      await p.evaluate("letCompile()");
+      await p.until("the shaders never finished", secs * 1000, "uncompiled === 0");
+      await sleep(500);
+      if (!await p.evaluate(ON_CPU)) throw new Error("the canvas was swapped under the press");
+    });
+    await p.did("activated button#go", "the press did something else");
+    await p.until("the GPU didn't take over", 10000, ON_GPU);
+    await p.press(ROW);
+    await p.did("activated button#row0", "a press on the GPU's canvas did something else");
+  });
+}
+
+async function typedAcross(p) {
+  await p.check("typing carries on in its field as the GPU takes over", async () => {
+    await p.until("the CPU doesn't draw while the shaders compile", 5000, ON_CPU);
+    await p.press(NAME);
+    await p.until("the field's text box isn't focused", 5000, "document.activeElement === ime");
+    await p.evaluate(`window.left = 0; ime.addEventListener("blur", () => { left++; }); 0`);
+    await p.call("Input.insertText", { text: "Ad" });
+    await p.evaluate("letCompile()");
+    await p.until("the GPU didn't take over", secs * 1000, ON_GPU);
+    await p.call("Input.insertText", { text: "a" });
+    await p.did('edited input#name "Ada"', "the text went elsewhere");
+    if (await p.evaluate("left > 0")) throw new Error("the text box lost the focus, which closes a phone's keyboard");
+  });
+}
+
 let whole = null;
 try {
   const portFile = path.join(profile, "DevToolsActivePort");
@@ -308,7 +372,12 @@ try {
   }
   const [port, browserPath] = fs.readFileSync(portFile, "utf8").trim().split("\n");
   whole = await devtools(`ws://127.0.0.1:${port}${browserPath}`);
-  for (const [name, how, what] of [
+  for (const [name, how, what] of across ? [
+    ["a phone", { phone: true, query: "&main-thread" }, heldAcross],
+    ["a phone", { phone: true, query: "&main-thread" }, typedAcross],
+    ["a window", { phone: false, query: "&main-thread" }, heldAcross],
+    ["a window", { phone: false, query: "&main-thread" }, typedAcross],
+  ] : [
     ["a phone", { phone: true }, byFinger],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, byFinger],
     ["a window", { phone: false }, byMouse],

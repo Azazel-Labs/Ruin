@@ -3,6 +3,8 @@
 //! draws a frame each display frame. A second canvas, laid over the pane, shows the inspector when it's open
 //! (see [`crate::inspector`]).
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -12,7 +14,11 @@ use web_sys::{HtmlCanvasElement, OffscreenCanvas};
 
 use crate::ahead::compiled_ahead;
 use crate::protocol::Message;
+use crate::start::Held;
 use crate::{CPU_MAX_SIDE, Canvas, GpuTime, Screen, Session, draw_on_cpu, drawn_json, inspector_json};
+
+/// Where the GPU is put once its shaders have compiled, or why there's none.
+type Starting = Rc<RefCell<Option<Result<Gpu, String>>>>;
 
 /// The frames in a row the canvas may have nothing to draw into before drawing fails: a second's worth.
 const MISSED_FRAMES: u32 = 60;
@@ -20,7 +26,13 @@ const MISSED_FRAMES: u32 = 60;
 /// Ruin on the playground's canvas.
 #[wasm_bindgen]
 pub struct Playground {
+    /// What draws with WebGPU, or why the CPU does.
     gpu: Result<Gpu, String>,
+    /// The GPU while its shaders compile, there once they have: the CPU draws till then.
+    starting: Option<Starting>,
+    /// The browser took the device away (see [`Playground::gpu_lost`]), be it while the shaders compile.
+    lost: Arc<AtomicBool>,
+    held: Held,
     session: Session,
     /// The last CPU drawing, RGBA, row by row.
     pixels: Vec<u8>,
@@ -42,19 +54,19 @@ pub fn last_panic() -> Option<String> {
 /// browser has no WebGPU (see [`Playground::renderer`]); with WebGPU, the inspector draws into `overlay`, a
 /// canvas over the pane.
 #[wasm_bindgen]
-pub async fn playground(canvas: HtmlCanvasElement, overlay: HtmlCanvasElement) -> Playground {
-    Playground::open(Target::Element(canvas), Target::Element(overlay)).await
+pub fn playground(canvas: HtmlCanvasElement, overlay: HtmlCanvasElement) -> Playground {
+    Playground::open(Target::Element(canvas), Target::Element(overlay))
 }
 
 /// Makes a [`Playground`] that draws into `canvas`, an offscreen canvas a worker was handed: the page's canvas
 /// shows what's drawn into it. The inspector draws into `overlay` the same way.
 #[wasm_bindgen]
-pub async fn playground_offscreen(canvas: OffscreenCanvas, overlay: OffscreenCanvas) -> Playground {
-    Playground::open(Target::Offscreen(canvas), Target::Offscreen(overlay)).await
+pub fn playground_offscreen(canvas: OffscreenCanvas, overlay: OffscreenCanvas) -> Playground {
+    Playground::open(Target::Offscreen(canvas), Target::Offscreen(overlay))
 }
 
 impl Playground {
-    async fn open(target: Target, overlay: Target) -> Playground {
+    fn open(target: Target, overlay: Target) -> Playground {
         std::panic::set_hook(Box::new(|info| {
             let message = info.to_string();
             web_sys::console::error_1(&message.as_str().into());
@@ -62,11 +74,42 @@ impl Playground {
                 last.get_or_insert(message);
             }
         }));
+        let starting = Starting::default();
+        let started = starting.clone();
+        let lost = Arc::new(AtomicBool::new(false));
+        let flag = lost.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let gpu = Gpu::open(target, overlay, flag).await;
+            *started.borrow_mut() = Some(gpu);
+        });
         Playground {
-            gpu: Gpu::open(target, overlay).await,
+            gpu: Err("the GPU's shaders are compiling".into()),
+            starting: Some(starting),
+            lost,
+            held: Held::default(),
             session: Session::new(),
             pixels: Vec::new(),
             overlay_pixels: Vec::new(),
+        }
+    }
+
+    /// Hands the page to the GPU once its shaders have compiled and no pointer is down.
+    fn take_over(&mut self) {
+        let compiled = self.starting.as_ref().is_some_and(|s| s.borrow().is_some());
+        if self.held.any() || !compiled {
+            return;
+        }
+        let Some(gpu) = self.starting.take().and_then(|s| s.borrow_mut().take()) else {
+            return;
+        };
+        self.gpu = gpu;
+        if self.gpu.is_ok() {
+            // It has no list yet, so its first upload is the whole page.
+            self.pixels = Vec::new();
+            self.overlay_pixels = Vec::new();
+            if let Some(page) = &mut self.session.page {
+                page.end_cpu();
+            }
         }
     }
 }
@@ -83,10 +126,21 @@ impl Playground {
         self.gpu.as_ref().err().cloned()
     }
 
+    /// Whether the CPU draws only until the GPU's shaders have compiled.
+    pub fn compiling(&self) -> bool {
+        self.starting.is_some()
+    }
+
+    /// Whether what the GPU drew is there to show. Not from its first frame on: a page may have the browser compile
+    /// more shaders for that one, and its canvas is empty until it's drawn.
+    pub fn gpu_shows(&self) -> bool {
+        self.gpu.as_ref().is_ok_and(|gpu| gpu.shows.load(Ordering::Relaxed))
+    }
+
     /// Whether the browser took the GPU device away: a phone's browser does when the tab is put away for a while, a
     /// desktop's when its GPU process restarts. Nothing drawn after that shows, so the page loads Ruin afresh.
     pub fn gpu_lost(&self) -> bool {
-        self.gpu.as_ref().is_ok_and(|gpu| gpu.lost.load(Ordering::Relaxed))
+        self.lost.load(Ordering::Relaxed)
     }
 
     /// Takes the GPU device away as the browser does, to try what the page does then.
@@ -123,6 +177,7 @@ impl Playground {
     /// [`Session::message`] does, with an empty string for no answer. Fails on a message that doesn't read.
     pub fn message(&mut self, message: &str, time: f64) -> Result<String, String> {
         let m = Message::decode(message)?;
+        self.held.note(&m);
         let reply = self.session.message(&m, time);
         // A new page: what's drawn of the one before is let go.
         if matches!(m, Message::Load { .. })
@@ -137,7 +192,10 @@ impl Playground {
     /// it. Returns what it drew, as JSON (see [`drawn_json`]): with WebGPU it's in the canvas, sized to it, and
     /// on the CPU in [`Playground::pixels`]. With WebGPU it says what the GPU took for the newest frame it
     /// finished, too (see [`GpuTime`]).
+    ///
+    /// The CPU draws until the GPU's shaders have compiled (see [`Playground::compiling`]).
     pub fn draw(&mut self, time: f64) -> Result<String, String> {
+        self.take_over();
         let Session {
             page, pane, inspector, ..
         } = &mut self.session;
@@ -337,8 +395,9 @@ struct Gpu {
     overlay_screens: [Option<Screen>; 2],
     /// The largest canvas side the device draws.
     max_side: u32,
-    /// The browser took the device away (see [`Playground::gpu_lost`]).
-    lost: Arc<AtomicBool>,
+    /// Whether its first frame was submitted, and whether the GPU has finished it.
+    submitted: bool,
+    shows: Arc<AtomicBool>,
     /// Frames are timed on the GPU with timestamp queries ([`ruin::gpu::Renderer::set_gpu_timing`]).
     timestamps: bool,
     /// Without them, the milliseconds from submitting the last frame finished to the GPU saying it's done, as
@@ -347,7 +406,7 @@ struct Gpu {
 }
 
 impl Gpu {
-    async fn open(canvas: Target, overlay: Target) -> Result<Gpu, String> {
+    async fn open(canvas: Target, overlay: Target, lost: Arc<AtomicBool>) -> Result<Gpu, String> {
         if !wgpu::util::is_browser_webgpu_supported().await {
             return Err("this browser has no WebGPU".into());
         }
@@ -376,11 +435,9 @@ impl Gpu {
             })
             .await
             .map_err(|e| format!("no GPU device: {e}"))?;
-        let lost = Arc::new(AtomicBool::new(false));
-        let flag = lost.clone();
         device.set_device_lost_callback(move |reason, message| {
             web_sys::console::warn_1(&format!("Ruin's GPU device was lost ({reason:?}): {message}").into());
-            flag.store(true, Ordering::Relaxed);
+            lost.store(true, Ordering::Relaxed);
         });
         let caps = surface.get_capabilities(&adapter);
         let format = caps
@@ -442,7 +499,7 @@ impl Gpu {
             ),
             Err(e) => Err(format!("no WebGPU canvas for the inspector: {e}")),
         };
-        // Nothing draws until every pipeline is compiled: the page shows what it's waiting for meanwhile.
+        // The CPU draws the page until every pipeline is compiled.
         let mut screen = compiled_ahead(&device, || Screen::new(&device, view_format)).await;
         // The page's frame is kept, and drawn again only where it changes.
         screen.renderer.set_retained(true);
@@ -462,7 +519,8 @@ impl Gpu {
             overlay,
             overlay_screens: [None, None],
             max_side,
-            lost,
+            submitted: false,
+            shows: Arc::default(),
             timestamps,
             latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
         })
@@ -486,6 +544,10 @@ impl Gpu {
         canvases: Option<&dyn crate::samples::Canvases>,
         time: f64,
     ) -> Result<(), String> {
+        // The frames after the first wait for it, rather than queue up behind the shaders it compiles.
+        if self.submitted && !self.shows.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         let size = (canvas.width, canvas.height);
         self.screen.renderer.set_view(size, (0.0, 0.0));
         let Some(texture) = self.page.texture(&self.device, size)? else {
@@ -517,6 +579,12 @@ impl Gpu {
             None => self.screen.renderer.render(&mut encoder, &target),
         }
         self.queue.submit([encoder.finish()]);
+        if !self.submitted {
+            self.submitted = true;
+            let shows = self.shows.clone();
+            self.queue
+                .on_submitted_work_done(move || shows.store(true, Ordering::Relaxed));
+        }
         if !self.timestamps {
             let (submitted, latency) = (now(), self.latency.clone());
             self.queue.on_submitted_work_done(move || {

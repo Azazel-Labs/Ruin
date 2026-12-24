@@ -176,10 +176,10 @@ fails (`--labels` lists what's held). `node scripts/web-draws.mjs` opens a few s
 canvas shows nothing or a file it names doesn't load: CI runs it on every push, and Pages before it publishes the playground. The playground
 runs Ruin as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
-canvas (see below). Until its first frame the pane says how Ruin's start is going: the WebAssembly's
-download, with its size, then compiling the shaders (or starting the CPU renderer, where there's no WebGPU
-adapter). The shaders compile in the background, so the browser keeps going meanwhile, and nothing is drawn until
-they're all there. The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
+canvas (see below). Until its first frame the pane shows the WebAssembly's download, with its size. The CPU draws
+from then on while the browser compiles the shaders in the background, which takes seconds to half a minute the
+first time, and the status line says so. The GPU takes over once they're all there, in a canvas of its own, between
+presses: the page, its focus and what's being typed stay as they are. The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
 is how often frames are presented. Add `?main-thread` to the address to run Ruin in the page instead, to
 compare. The status line shows layout and draw, Ruin's time on the CPU (draw records and submits the GPU's
 work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass to

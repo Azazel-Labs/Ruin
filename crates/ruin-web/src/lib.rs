@@ -31,6 +31,7 @@ mod files;
 pub mod inspector;
 pub mod protocol;
 mod session;
+pub mod start;
 #[cfg(target_arch = "wasm32")]
 mod web;
 
@@ -199,6 +200,13 @@ impl Page {
             || scale != drawn_scale
             || list.time != drawn.time
                 && (!list.animated.is_empty() || list.cmds.iter().any(|c| matches!(c, ruin::paint::Cmd::Effect { .. })))
+    }
+
+    /// Lets go of what the CPU drew: the GPU draws from here on.
+    pub fn end_cpu(&mut self) {
+        self.cpu = on_white();
+        self.cpu_list.forget();
+        self.hosted = ruin::Image::default();
     }
 
     /// What draws the page's canvases, if its app draws any.

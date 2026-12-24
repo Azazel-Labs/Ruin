@@ -136,10 +136,11 @@ textarea {
 #view img, #view canvas { display: block; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 16px 16px }
 /* A long press on the drawing is the page's, as a game's or an app's is: no selection, no callout, no menu. */
 #view canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+/* The canvas drawn into until now, kept over the one in its place until that one is on the screen. */
+#view canvas.leaving { position: absolute; top: 0; left: 0; pointer-events: none }
 #view .empty { padding: 24px; color: var(--muted) }
-/* What the pane shows while Ruin starts, until its first frame takes its place: the download, then the
-   renderer's start (compiling the shaders, on WebGPU), with a bar that fills where the size is known and sweeps
-   where it isn't. */
+/* What the pane shows while Ruin starts, until its first frame takes its place: the download, then the start, with a
+   bar that fills where the size is known and sweeps where it isn't. */
 #loading { display: grid; place-content: center; gap: 10px; min-height: 100%; padding: 24px; box-sizing: border-box; text-align: center }
 #loading .step { font-weight: 600 }
 #loading .detail { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; min-height: 1.3em }
@@ -589,6 +590,8 @@ async function drawOnServer() {
 let ruin = null, ready = false, starting = false, cpuReason = "", fallbackNote = "", panicNote = "";
 // How many files the page names (its images, fonts and animations) are still on their way.
 let filesLoading = 0;
+// Whether the CPU draws only until the browser has compiled Ruin's shaders, and whether the GPU's canvas has a frame.
+let compiling = false, gpuShows = false;
 let gpuCanvas = null, cpuCanvas = null, overlayGpu = null, overlayCpu = null;
 // The page and the pane Ruin was last told of.
 let loaded = "", sentSize = "";
@@ -613,11 +616,12 @@ function workerCanDraw() {
   return modules;
 }
 
+const DRAWING = "The page as Ruin draws it";
 // The canvases Ruin draws into: one for WebGPU, one for the CPU's pixels (a canvas has one kind of context).
 function newCanvases() {
   [gpuCanvas, cpuCanvas] = [document.createElement("canvas"), document.createElement("canvas")];
   for (const c of [gpuCanvas, cpuCanvas]) {
-    c.setAttribute("aria-label", "The page as Ruin draws it");
+    c.setAttribute("aria-label", DRAWING);
     listen(c);
   }
   // The inspector's, over them: the pointer goes through to the page's canvas.
@@ -639,12 +643,8 @@ function showLoading(m) {
     text = "Loading Ruin";
     note = m.total ? `${MB(m.loaded)} of ${MB(m.total)} MB` : m.loaded ? `${MB(m.loaded)} MB` : "";
     if (m.total) fraction = Math.min(m.loaded / m.total, 1);
-  } else if (m.step === "renderer") {
-    text = m.gpu ? "Compiling shaders" : "Starting the CPU renderer";
-    note = m.gpu ? "WebGPU builds Ruin's pipelines" : "WebGPU isn't available here";
   } else {
-    text = "Compiling shaders";
-    note = "drawing the first frame";
+    text = "Starting Ruin";
   }
   step.textContent = text;
   detail.textContent = note;
@@ -778,13 +778,15 @@ function fromRuin(m) {
       break;
     case "ready":
       ready = true;
-      if (m.renderer === "webgpu") showLoading({ step: "first frame" });
-      cpuReason = m.cpuReason || "";
       startInput();
       break;
     case "frames":
       cpuReason = m.cpuReason || "";
       filesLoading = m.files;
+      compiling = m.compiling;
+      // The CPU's times say nothing of the GPU's.
+      if (m.gpu && !gpuShows) resetTimings();
+      gpuShows = m.gpu;
       drew(m.frames);
       break;
     case "reply":
@@ -824,6 +826,8 @@ function drew(frames) {
     show(r, label, f.took, f.interval, i === frames.length - 1);
   });
   const r = frames.at(-1).r;
+  // Once the GPU has the page, what the CPU drew last stays until the GPU's first frame is there.
+  if (r.renderer === "webgpu" && !gpuShows) return;
   const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
   fit(canvas, r, request());
   if (canvas.parentNode !== view) showCanvas(canvas);
@@ -831,16 +835,25 @@ function drew(frames) {
 }
 
 // Shows `canvas` in the pane: in place of the one there, if there's one, whose keyboard focus it takes. A field being
-// typed into keeps it.
+// typed into keeps it. The one there covers it for a few frames more, as a browser may show a canvas empty at first.
 function showCanvas(canvas) {
   const before = drawn();
+  canvas.classList.remove("leaving");
+  canvas.setAttribute("aria-label", DRAWING);
   if (!before) {
     view.replaceChildren(inspectorLayer, canvas, ime);
     return;
   }
   before.after(canvas);
   if (document.activeElement === before) canvas.focus({ preventScroll: true });
-  before.remove();
+  before.removeAttribute("aria-label");
+  before.classList.add("leaving");
+  let frames = 3;
+  const wait = () => {
+    if (frames--) requestAnimationFrame(wait);
+    else if (before.classList.contains("leaving")) before.remove();
+  };
+  wait();
 }
 
 const draw = drawOnServer;
@@ -968,7 +981,7 @@ const utf8 = new TextEncoder();
 const bytes = (s) => utf8.encode(s).length;
 
 // The page's canvas, not the inspector's over it.
-function drawn() { return view.querySelector(":scope > canvas"); }
+function drawn() { return view.querySelector(":scope > canvas:not(.leaving)"); }
 
 // What Ruin answered a message with: an edit's answer goes to whoever sent it, an input's is taken in (see
 // `answer`). Gives back what it read.
@@ -1502,9 +1515,10 @@ function show(r, label, took, interval = 0, last = true) {
     const rebuilt = lastRebuild && now - lastRebuild.at < 2000
       ? ` · rebuilt: ${lastRebuild.fallback}${lastRebuild.element ? ` (${lastRebuild.element})` : ""}` : "";
     const loading = filesLoading ? ` · loading ${filesLoading} ${filesLoading === 1 ? "file" : "files"}` : "";
-    // The numbers first, so a narrow header cuts the renderer's name rather than them.
+    // The numbers first, so a narrow header cuts the renderer's name rather than them; but a slow start's reason
+    // before both.
     status.textContent =
-      `layout ${ms(filters.layout.x)} · draw ${ms(filters.draw.x)}${gpu} · ${label} ${ms(filters.took.x)}${fps}` +
+      (compiling ? "Compiling shaders, so the CPU draws for now · " : "") + `layout ${ms(filters.layout.x)} · draw ${ms(filters.draw.x)}${gpu} · ${label} ${ms(filters.took.x)}${fps}` +
       `${rebuilt}${loading} · ${renderer}`;
     // The latest frame's own times, and what the page last reported, on hover.
     status.title =
@@ -1519,7 +1533,8 @@ function show(r, label, took, interval = 0, last = true) {
         " A hitch is a frame presented late: more than 1.5 times the steady time between frames after the one before, and at least 1.5 times a 60 Hz frame (25 ms)." : "") +
       (fallbackNote ? `\nNot in a worker: ${fallbackNote}` : "") +
       (ruin?.mode === "worker" ? "\nRuin runs in a worker that owns the canvas: style, layout, paint and drawing all happen off this page's thread." : "") +
-      (r.renderer === "wasm" && cpuReason ? `\nOn the CPU: ${cpuReason}` : "") +
+      (compiling ? "\nThe browser compiles Ruin's shaders the first time it runs them. Animations are smoother once the GPU draws." : "") +
+      (r.renderer === "wasm" && cpuReason && !compiling ? `\nOn the CPU: ${cpuReason}` : "") +
       (hitches ? `\nLast hitch: ${lastHitch.toFixed(2)} ms between frames` : "") +
       (lastRebuild ? `\nRebuilt ${rebuilds} ${rebuilds === 1 ? "frame" : "frames"} the renderer was asked to change in place; the last because ${lastRebuild.why ?? lastRebuild.fallback}` +
         (lastRebuild.element ? `, at ${lastRebuild.element}` : "") + ". The inspector's Cost section lists them." : "") +

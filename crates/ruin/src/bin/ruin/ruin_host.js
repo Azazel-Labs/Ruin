@@ -7,6 +7,8 @@
 // input or an edit did), `lost` (the browser took the GPU device away, and Ruin loads afresh on a new one, once
 // it's handed new canvases if `canvases` says so), `panic` and `error`.
 
+// How often it's checked that the browser hasn't taken the GPU device away.
+const LOST_MS = 500;
 // How often the page hears about frames that change nothing it acts on: as often as its status line changes.
 const STATUS_MS = 250;
 // A panic stops the module for good: it's loaded afresh, unless it panicked this recently before.
@@ -56,6 +58,10 @@ export class Host {
     // The CPU's drawing is copied into its canvas again, changed or not: the browser cleared the canvas.
     this.repaint = false;
     this.lostAt = -Infinity;
+    // Not each frame: a worker's requestAnimationFrame may stop for good when the browser's GPU process ends.
+    setInterval(() => {
+      if (!this.stopped && this.ruin?.gpu_lost()) this.lost();
+    }, LOST_MS);
   }
 
   // The page is shown again after it was put away, when a browser may have cleared its canvases.
@@ -78,22 +84,21 @@ export class Host {
       for (const canvas of [cpu, overlayCpu]) canvas.addEventListener?.("contextrestored", () => this.reshow());
     }
     // The first start says how it's getting on, for the page to show until the first frame: the download, then
-    // the renderer's start, which on WebGPU is mostly compiling Ruin's shaders. A start after a panic is quiet:
-    // the last frame is still up.
+    // the start itself. That's quick, as the CPU draws until the browser has compiled Ruin's shaders for WebGPU. A
+    // start after a panic is quiet: the last frame is still up.
     const first = !this.generation;
     const loading = (message) => { if (first) this.post({ type: "loading", ...message }); };
     loading({ step: "download", loaded: 0, total: 0 });
     const m = await import("./ruin_web.js" + (this.generation ? "?restart=" + this.generation : ""));
     const wasm = new URL("./ruin_web_bg.wasm", import.meta.url);
     await m.default({ module_or_path: first ? fetchCounted(wasm, (loaded, total) => loading({ step: "download", loaded, total })) : undefined });
-    // WebGPU where the browser has an adapter for it, so the page doesn't say shaders compile for the CPU.
-    if (first) loading({ step: "renderer", gpu: !!(navigator.gpu && (await navigator.gpu.requestAdapter().catch(() => null))) });
+    loading({ step: "start" });
     const offscreen = typeof OffscreenCanvas !== "undefined" && gpu instanceof OffscreenCanvas;
-    const ruin = await (offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay));
+    const ruin = offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay);
     this.module = m;
     this.ruin = ruin;
     for (const font of this.fallbacks) ruin.add_fallback_font(font);
-    this.post({ type: "ready", renderer: ruin.renderer(), cpuReason: ruin.cpu_reason() ?? null });
+    this.post({ type: "ready" });
     for (const message of this.settings.values()) this.receive(message);
     if (this.page) this.receive(this.page);
     // What came while it loaded is answered now, as a message, since whoever sent it has moved on: an edit's
@@ -198,7 +203,10 @@ export class Host {
     const next = globalThis.requestAnimationFrame
       ? (f) => globalThis.requestAnimationFrame(f)
       : (f) => setTimeout(f, 1000 / 60);
+    const generation = this.generation;
     const tick = () => {
+      // Ruin loaded afresh meanwhile, and has a loop of its own.
+      if (generation !== this.generation) return;
       if (this.stopped || !this.ruin) {
         this.running = false;
         return;
@@ -257,16 +265,18 @@ export class Host {
     const now = performance.now();
     this.frames.push({ r, took: now - started, interval: this.lastFrame ? now - this.lastFrame : 0 });
     this.lastFrame = now;
+    // Until the GPU has finished its first frame there's nothing in its canvas, so the page still shows the CPU's.
+    const compiling = ruin.compiling(), gpu = ruin.gpu_shows();
     // At once when the page has to act on the frame: its size or renderer changed, it scrolled past the page,
     // or it has new diagnostics or notes. Else a few times a second.
     const i = r.inspector;
-    const shown = `${r.renderer} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")} files ${this.fetching.size} ` +
+    const shown = `${r.renderer} ${compiling} ${gpu} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")} files ${this.fetching.size} ` +
       (i ? `inspector ${i.width}x${i.height} ${i.error}` : "");
     const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null || i?.opened;
     if (acts || now - this.lastPost >= STATUS_MS) {
       this.shown = shown;
       this.lastPost = now;
-      this.post({ type: "frames", frames: this.frames, files: this.fetching.size, cpuReason: ruin.cpu_reason() ?? null });
+      this.post({ type: "frames", frames: this.frames, files: this.fetching.size, compiling, gpu, cpuReason: ruin.cpu_reason() ?? null });
       this.frames = [];
     }
   }

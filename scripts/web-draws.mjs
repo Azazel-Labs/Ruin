@@ -273,6 +273,10 @@ async function drawn(page, name, renderers, after = "") {
       why = `it still has the canvas from before the crash, which shows nothing more (${now.status})`;
       continue;
     }
+    if (now.status.includes("Compiling shaders")) {
+      why = `the CPU still draws it (${now.status})`;
+      continue;
+    }
     if (!renderers.some((r) => now.status.includes(r))) {
       why = `it isn't drawn with ${renderers.join(" or ")} (${now.status})`;
       continue;
