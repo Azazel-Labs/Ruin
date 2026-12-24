@@ -1,0 +1,102 @@
+/* The iOS look, after iOS 26 and 27: rows grouped on a gray page, a large title, and glass for the controls floating
+   over them. Colors are Apple's published system colors; sizes in rem are its points over 16. */
+@layer ruin-native {
+  :root {
+    --native-accent: light-dark(#0088ff, #0091ff);
+    --native-on-accent: #ffffff;
+    --native-page: light-dark(#f2f2f7, #000000);
+    --native-surface: light-dark(#ffffff, #1c1c1e);
+    --native-pressed: light-dark(#e5e5ea, #2c2c2e);
+    --native-text: light-dark(#000000, #ffffff);
+    --native-dim: light-dark(rgb(60 60 67 / 0.6), rgb(235 235 245 / 0.6));
+    --native-line: light-dark(rgb(60 60 67 / 0.18), rgb(84 84 88 / 0.6));
+    --native-on: light-dark(#34c759, #30d158);
+    --native-well: light-dark(rgb(120 120 128 / 0.2), rgb(120 120 128 / 0.36));
+    --native-glass: light-dark(rgb(255 255 255 / 0.62), rgb(44 44 48 / 0.55));
+    --native-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.18));
+    --native-lift: light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.5));
+  }
+  @media (prefers-contrast: more) {
+    :root {
+      --native-dim: light-dark(rgb(60 60 67 / 0.85), rgb(235 235 245 / 0.85));
+      --native-line: light-dark(rgb(60 60 67 / 0.5), rgb(235 235 245 / 0.5));
+      --native-glass: light-dark(#ffffff, #2c2c30);
+    }
+  }
+  body {
+    padding: calc(env(safe-area-inset-top) + 58px) calc(env(safe-area-inset-right) + 16px)
+      calc(env(safe-area-inset-bottom) + 24px) calc(env(safe-area-inset-left) + 16px);
+    background: var(--native-page); color: var(--native-text); accent-color: var(--native-accent);
+    font-family: -apple-system, system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.375rem; letter-spacing: -0.02em;
+  }
+  body:has(.native-tabs) { padding-bottom: calc(env(safe-area-inset-bottom) + 100px) }
+  h1 { margin: 0 4px 14px; font-size: 2.125rem; line-height: 2.5625rem; font-weight: 700 }
+  h2 { margin: 26px 16px 8px; font-size: 1.0625rem; line-height: 1.375rem; font-weight: 600; color: var(--native-dim) }
+  p, .native-hint { margin: 8px 16px; font-size: 0.8125rem; line-height: 1.125rem; color: var(--native-dim) }
+  a { color: var(--native-accent); text-decoration: none }
+
+  /* The title scrolls with the page; the buttons float over it on glass. */
+  .native-bar { display: block }
+  .native-back, .native-actions button, .native-tabs {
+    border: none; background: var(--native-glass); backdrop-filter: blur(14px) saturate(1.8);
+    box-shadow: inset 0 0 0 0.5px var(--native-rim), inset 0 1px 1px var(--native-rim), 0 8px 28px var(--native-lift);
+  }
+  .native-back, .native-actions button { width: 44px; height: 44px; padding: 0; border-radius: 22px; color: var(--native-text) }
+  .native-back { position: fixed; z-index: 1; top: calc(env(safe-area-inset-top) + 6px); left: calc(env(safe-area-inset-left) + 16px) }
+  .native-back::before { width: 12px; height: 12px; margin-left: 5px; border-radius: 1px }
+  .native-actions { position: fixed; z-index: 1; top: calc(env(safe-area-inset-top) + 6px); right: calc(env(safe-area-inset-right) + 16px); gap: 8px }
+  .native-actions svg { width: 22px; height: 22px }
+
+  .native-group { border-radius: 26px; overflow: hidden; background: var(--native-surface) }
+  .native-row {
+    gap: 12px; min-height: 52px; padding: 8px 16px; border-radius: 0; background: transparent; color: var(--native-text);
+    font-size: 1.0625rem; line-height: 1.375rem;
+  }
+  .native-row + .native-row::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 0.5px; background: var(--native-line) }
+  .native-row:active { background: var(--native-pressed) }
+  .native-row > svg { width: 24px; height: 24px; color: var(--native-accent) }
+  .native-label small { font-size: 0.9375rem; line-height: 1.25rem; color: var(--native-dim) }
+  .native-value { color: var(--native-dim) }
+  a.native-row::after, button.native-row::after {
+    content: ""; flex: none; box-sizing: border-box; width: 10px; height: 10px; margin-right: 3px; border: solid var(--native-dim);
+    border-width: 2px 2px 0 0; transform: rotate(45deg); opacity: 0.6;
+  }
+
+  input[role="switch"] {
+    width: 64px; height: 28px; padding: 0 2px; border-radius: 14px; background: var(--native-well); transition: background-color 250ms;
+    > ruin-check {
+      width: 39px; height: 24px; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+      transition: transform 350ms cubic-bezier(0.3, 1.4, 0.5, 1);
+    }
+  }
+  input[role="switch"]:checked { background: var(--native-on); > ruin-check { transform: translateX(21px) } }
+
+  input[type="range"] { height: 28px; margin: 0; padding: 0 19px }
+  ruin-track { height: 6px; margin: 0 -19px; border-radius: 3px; background: var(--native-well) }
+  ruin-fill { border-radius: 3px; background: var(--native-accent) }
+  ruin-thumb { width: 38px; height: 24px; margin: 0 -19px; border: none; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 6px rgb(0 0 0 / 0.22) }
+
+  .native-choice { min-height: 36px; padding: 2px; border-radius: 18px; background: var(--native-well) }
+  .native-choice label { border-radius: 16px; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500 }
+  .native-choice label:has(:checked) { background: light-dark(#ffffff, #636366); font-weight: 600; box-shadow: 0 1px 4px rgb(0 0 0 / 0.12) }
+
+  button { min-height: 44px; padding: 0 16px; border: none; border-radius: 22px; background: var(--native-well); color: var(--native-accent); font-size: 1.0625rem }
+  button:active { filter: brightness(1.12) }
+  .native-primary { min-height: 50px; margin: 26px 0 0; border-radius: 25px; background: var(--native-accent); color: var(--native-on-accent); font-weight: 600 }
+  button:disabled { opacity: 0.4 }
+
+  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select {
+    box-sizing: border-box; min-height: 44px; padding: 10px 16px; border: none; border-radius: 22px; background: var(--native-surface);
+    color: var(--native-text); font-size: 1.0625rem; line-height: 1.375rem;
+  }
+  ruin-picker { padding: 8px; border: none; border-radius: 26px; background: var(--native-surface); color: var(--native-text); box-shadow: 0 8px 28px var(--native-lift) }
+  ruin-option { min-height: 44px; padding: 11px 12px; border-radius: 18px }
+
+  .native-tabs {
+    left: calc(env(safe-area-inset-left) + 21px); right: calc(env(safe-area-inset-right) + 21px); bottom: 21px; min-height: 62px;
+    padding: 4px; border-radius: 31px;
+  }
+  .native-tabs a { flex: 1; flex-direction: column; gap: 1px; border-radius: 27px; font-size: 0.625rem; line-height: 0.75rem; font-weight: 600; letter-spacing: 0 }
+  .native-tabs svg { width: 26px; height: 26px }
+  .native-tabs a[aria-current="page"] { background: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.13)); color: var(--native-accent) }
+}

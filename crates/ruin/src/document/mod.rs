@@ -134,6 +134,8 @@ mod hit;
 mod input;
 mod keep;
 mod layouts;
+mod native;
+pub use native::{NATIVE_STYLE, Platform};
 mod navigation;
 mod open;
 mod playback;
@@ -198,6 +200,8 @@ pub struct Document {
     media_resolution: MediaResolution,
     media_screen: MediaScreen,
     env_variables: EnvVariables,
+    /// The system whose look the native style has; see [`Document::set_platform`].
+    platform: Option<Platform>,
     sources: Sources,
     atoms: Atoms,
     tree: Tree,

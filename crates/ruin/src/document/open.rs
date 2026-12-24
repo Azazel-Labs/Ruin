@@ -87,6 +87,7 @@ impl Document {
             media_resolution: MediaResolution::default(),
             media_screen: MediaScreen::default(),
             env_variables: EnvVariables::default(),
+            platform: Platform::current(),
             sources,
             atoms,
             tree,
@@ -296,11 +297,11 @@ impl Document {
     }
 
     /// The `href`s of the `link` elements whose style sheets [`Document::load_links_with`] would read now: those
-    /// not loaded yet, in page order.
+    /// not loaded yet, in page order. Ruin's own ([`NATIVE_STYLE`]) isn't among them.
     pub fn wanted_stylesheets(&self) -> Vec<String> {
         self.pending_links
             .iter()
-            .filter(|l| self.tree.get(l.node).is_some())
+            .filter(|l| self.tree.get(l.node).is_some() && !native::is_builtin(&l.href))
             .map(|l| l.href.clone())
             .collect()
     }
@@ -596,11 +597,16 @@ impl Document {
 
     /// Loads the style sheets that `link` elements name, as [`Document::load_links`] does, from `read`, which
     /// returns a sheet's name (what its diagnostics call it) and text from its `href`, or why it can't: for a
-    /// host that keeps its files somewhere other than a directory.
+    /// host that keeps its files somewhere other than a directory. `ruin:native` ([`NATIVE_STYLE`]) is Ruin's own,
+    /// and isn't asked for.
     pub fn load_links_with(&mut self, mut read: impl FnMut(&str) -> Result<(String, String), String>) {
         // In the page's order among its `<style>` blocks (after the user agent's sheet), not after them all.
         for link in std::mem::take(&mut self.pending_links) {
             if self.tree.get(link.node).is_none() {
+                continue;
+            }
+            if native::is_builtin(&link.href) {
+                self.link_builtin(&link);
                 continue;
             }
             match read(&link.href) {

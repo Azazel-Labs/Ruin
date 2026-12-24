@@ -27,6 +27,7 @@ impl Document {
         self.set_media_resolution(old.media_resolution());
         self.set_media_screen(old.media_screen());
         self.set_env_variables(old.env_variables());
+        self.set_platform(old.platform());
         self.set_touch_adjustment(old.touch_adjustment());
         let mut places = HashMap::new();
         let mut prefix = String::new();
