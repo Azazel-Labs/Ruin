@@ -778,6 +778,11 @@ API once the answer comes.
   the updates to a host of your own. `ruin check --access` adds what a screen reader or a finger can't use: a
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
   (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
+- **Names that lead nowhere:** `ruin check` warns about an `animation` with no `@keyframes` of its name
+  (`unknown-animation`), a `grid-area`, `grid-row` or `grid-column` naming what no grid on the page has
+  (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`
+  with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
+  `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
 - **Testing a page:** `ruin::test::Page` opens a page and drives it as a user would: `click`, `type_text`,
   `press`, `tab`, `advance` time, then finds controls by role and name (`get_by_role`), by label
   (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text

@@ -135,6 +135,7 @@ mod hit;
 mod input;
 mod keep;
 mod layouts;
+mod lint;
 mod native;
 pub use native::{NATIVE_STYLE, Platform};
 mod navigation;

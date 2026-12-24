@@ -549,6 +549,9 @@ fn run(args: Args) -> Result<ExitCode, String> {
             let frame = doc.frame(args.viewport);
             let mut diagnostics = doc.diagnostics();
             diagnostics.extend(frame.diagnostics.iter().cloned());
+            if args.command == "check" {
+                diagnostics.extend(doc.lints());
+            }
             if args.access {
                 doc.update(args.viewport);
                 diagnostics.extend(doc.access_lints(ruin::User::FIRST));

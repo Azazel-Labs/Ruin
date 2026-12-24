@@ -31,7 +31,7 @@ h1 span { color: #ff4f2b; }
 .way { flex: 1; padding: 10px 12px 11px; border: 2px solid #141414; border-radius: 14px; background: #fffaf2;
   border-top-width: 8px; }
 .way b { display: block; font-size: 14px; font-weight: 800; letter-spacing: -0.01em; }
-.way code { display: block; margin-top: 4px; font-family: monospace; font-size: 12px; font-weight: 600;
+.way code { display: block; margin-top: 4px; font-family: monospace, sans-serif; font-size: 12px; font-weight: 600;
   color: #6b6458; white-space: nowrap; }
 .way.page { border-top-color: #ff4f2b; }
 .way.im { border-top-color: #2348ff; }
@@ -141,7 +141,7 @@ h1 span { color: #ff4f2b; }
   font-weight: 900; text-align: center; line-height: 16px; }
 .tick.off { background: #19191b; border: 1px solid #46464c; width: 14px; height: 14px; }
 .tint { flex: 1; display: flex; align-items: center; height: 18px; padding-right: 6px; background: #19191b;
-  border-radius: 3px; font-family: monospace; color: #d4d4d6; }
+  border-radius: 3px; font-family: monospace, sans-serif; color: #d4d4d6; }
 .tint i { width: 26px; height: 14px; margin: 0 6px 0 2px; border-radius: 2px; background: #ff4f2b; }
 .combo { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 18px;
   padding: 0 4px 0 7px; background: #333337; border-radius: 3px; }

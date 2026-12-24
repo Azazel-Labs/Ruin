@@ -77,6 +77,21 @@ const GENERIC: &[&str] = &[
     "inter",
 ];
 
+/// The families of [`GENERIC`] the built-in font is one of, or alike enough to stand for.
+const SANS: &[&str] = &[
+    "sans-serif",
+    "system-ui",
+    "ui-sans-serif",
+    "-apple-system",
+    "blinkmacsystemfont",
+    "segoe ui",
+    "helvetica",
+    "helvetica neue",
+    "arial",
+    "roboto",
+    "inter",
+];
+
 /// A font instance: a face at a weight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FontId(u32);

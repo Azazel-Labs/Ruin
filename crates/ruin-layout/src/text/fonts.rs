@@ -140,6 +140,17 @@ impl TextEngine {
         choice
     }
 
+    /// Whether text asking for `families` is drawn in one of them, rather than in the built-in font for want of any:
+    /// a face added, an installed one where those are used, or a sans-serif family the built-in stands for.
+    pub fn has_family(&mut self, families: &[Arc<str>]) -> bool {
+        families.iter().map(|f| f.trim()).any(|f| {
+            SANS.iter().any(|s| s.eq_ignore_ascii_case(f))
+                || (cfg!(feature = "math") && f.eq_ignore_ascii_case("math"))
+                || self.registered_face(f, 400, false).is_some()
+                || (self.system_fonts && self.system_face(f, 400, false).is_some())
+        })
+    }
+
     pub(crate) fn choose_uncached(&mut self, families: &[Arc<str>], weight: u16, italic: bool) -> FontChoice {
         #[cfg(feature = "math")]
         if families
