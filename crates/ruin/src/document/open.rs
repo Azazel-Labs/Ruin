@@ -188,6 +188,31 @@ impl Document {
     /// does, from `read`, which returns an animation's JSON from its `src` or why it can't: for a host that
     /// keeps its files somewhere other than a directory.
     pub fn load_animations_with(&mut self, mut read: impl FnMut(&str) -> Result<String, String>) {
+        for (src, span) in self.animation_sites() {
+            match read(&src).and_then(|json| self.set_animation(&src, &json)) {
+                Ok(warnings) => self.unsupported(&src, span, &warnings),
+                Err(e) => self.missing_animation(&src, span, &e),
+            }
+        }
+    }
+
+    /// The animations [`Document::load_animations_with`] would read now: those `lottie` elements' `src` name that
+    /// aren't loaded yet, each once. For a host that reads them in its own time and hands each to
+    /// [`Document::load_animation`] as it comes, or says why it can't with [`Document::animation_failed`].
+    pub fn wanted_animations(&self) -> Vec<String> {
+        self.animation_sites().into_iter().map(|(src, _)| src).collect()
+    }
+
+    /// Notes that the animation `src` couldn't be had, for `why`: an error where the page first names it, for a host
+    /// that reads them in its own time (see [`Document::wanted_animations`], which goes on naming it).
+    pub fn animation_failed(&mut self, src: &str, why: &str) {
+        if let Some((_, span)) = self.animation_sites().into_iter().find(|(s, _)| s == src) {
+            self.missing_animation(src, span, why);
+        }
+    }
+
+    /// Each animation not loaded yet, with where it's first named.
+    fn animation_sites(&self) -> Vec<(String, Span)> {
         let mut srcs: Vec<(String, Span)> = Vec::new();
         for n in self.lotties() {
             if let Some(src) = self.attr(n, "src")
@@ -197,17 +222,16 @@ impl Document {
                 srcs.push((src.to_string(), self.tree.node(n).span));
             }
         }
-        for (src, span) in srcs {
-            match read(&src).and_then(|json| self.set_animation(&src, &json)) {
-                Ok(warnings) => self.unsupported(&src, span, &warnings),
-                Err(e) => self.parse_diagnostics.push(Diagnostic::error(
-                    "missing-animation",
-                    self.page,
-                    span,
-                    format!("can't load the animation `{src}`: {e}"),
-                )),
-            }
-        }
+        srcs
+    }
+
+    fn missing_animation(&mut self, src: &str, span: Span, why: &str) {
+        self.parse_diagnostics.push(Diagnostic::error(
+            "missing-animation",
+            self.page,
+            span,
+            format!("can't load the animation `{src}`: {why}"),
+        ));
     }
 
     /// Loads (or replaces) the Lottie animation that `lottie` elements with `src` play, from its JSON, as
@@ -279,19 +303,32 @@ impl Document {
         for (src, source, span) in self.image_sites() {
             let result = read(&src).and_then(|bytes| self.load_image(&src, &bytes).map_err(|e| e.to_string()));
             if let Err(e) = result {
-                self.parse_diagnostics.push(Diagnostic::error(
-                    "missing-image",
-                    source,
-                    span,
-                    format!("can't load the image `{src}`: {e}"),
-                ));
+                self.missing_image(&src, source, span, &e);
             }
         }
     }
 
+    /// Notes that the image `src` couldn't be had, for `why`: an error where the page first names it, for a host that
+    /// reads them in its own time (see [`Document::wanted_images`], which goes on naming it).
+    pub fn image_failed(&mut self, src: &str, why: &str) {
+        if let Some((_, source, span)) = self.image_sites().into_iter().find(|(s, ..)| s == src) {
+            self.missing_image(src, source, span, why);
+        }
+    }
+
+    fn missing_image(&mut self, src: &str, source: SourceId, span: Span, why: &str) {
+        self.parse_diagnostics.push(Diagnostic::error(
+            "missing-image",
+            source,
+            span,
+            format!("can't load the image `{src}`: {why}"),
+        ));
+    }
+
     /// The images [`Document::load_images_with`] would read now: those `img` elements' `src` and the sheets'
     /// and inline styles' `url()` name that aren't loaded yet, each once, without the `#xywh=` fragments. For a
-    /// host that reads them in its own time and hands each to [`Document::load_image`] as it comes.
+    /// host that reads them in its own time and hands each to [`Document::load_image`] as it comes, or says why it
+    /// can't with [`Document::image_failed`].
     pub fn wanted_images(&self) -> Vec<String> {
         self.image_sites().into_iter().map(|(src, ..)| src).collect()
     }

@@ -27,6 +27,7 @@ mod samples;
 
 #[cfg(target_arch = "wasm32")]
 mod ahead;
+mod files;
 pub mod inspector;
 pub mod protocol;
 mod session;
@@ -62,19 +63,17 @@ pub struct Page {
     sent_diagnostics: Option<String>,
     /// Markup inserted by edits, parsed once each as a template to copy.
     templates: Vec<(String, ruin::Template)>,
+    /// The files the page asked for.
+    files: files::PageFiles,
 }
 
 impl Page {
-    /// Parses `html`, with the style sheets and animations it links to from the playground's samples, and
-    /// mounts the app that builds its UI if the sample has one.
+    /// Parses `html`, and mounts the app that builds its UI if the sample has one. The style sheets, animations,
+    /// images and fonts it names come later, as they're fetched (see [`Session::files_to_fetch`]).
     pub fn new(name: &str, html: &str) -> Page {
         let mut doc = samples::document(name, html);
         doc.set_effects(samples::effects());
         doc.set_layouts(samples::layouts());
-        doc.load_links_with(|href| samples::file(href).map(|css| (href.to_string(), css.to_string())));
-        doc.load_animations_with(|src| samples::file(src).map(str::to_string));
-        samples::load_images(&mut doc);
-        samples::load_fonts(&mut doc);
         doc.set_event_log(true);
         // One browser tries every player of a sample: pressing into a player's UI plays as them. An app may choose
         // otherwise.
@@ -91,6 +90,7 @@ impl Page {
             hosted: ruin::Image::default(),
             sent_diagnostics: None,
             templates: Vec::new(),
+            files: files::PageFiles::default(),
             doc,
             cpu: on_white(),
             cpu_list: ScaledList::new(),
@@ -112,6 +112,11 @@ impl Page {
             height,
             auto_height: true,
         });
+        // An app may have named a file the page didn't: a new picture's.
+        if self.app.is_some() && !matches!(damage, Damage::None) {
+            self.files.page_changed();
+        }
+        self.files.tick(time);
         self.unscrolled = self.doc.take_unscrolled();
         self.animations.clear();
         self.animations.extend_from_slice(self.doc.animation_events());

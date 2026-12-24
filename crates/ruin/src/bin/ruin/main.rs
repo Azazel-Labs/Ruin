@@ -26,6 +26,7 @@ mod playground;
 #[cfg(test)]
 mod radar_tests;
 mod record;
+mod sample_files;
 mod samples;
 #[cfg(test)]
 mod samples3d_tests;

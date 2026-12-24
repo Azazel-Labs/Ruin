@@ -1,3 +1,4 @@
+use super::files::tests::with_files;
 use super::*;
 
 /// The playground's samples but the stress page, whose thousands of animated tiles would take these tests
@@ -18,7 +19,7 @@ fn samples() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
 #[test]
 fn every_sample_updates_as_drawn_afresh() {
     for (name, html) in samples() {
-        let mut page = Page::new(name, html);
+        let mut page = with_files(Page::new(name, html));
         for time in [0.0, 0.25, 0.5, 1.0, 1.75] {
             page.update(320.0, 200.0, time);
             // Built afresh by the same page, whose animations started when it was first shown.
@@ -125,7 +126,7 @@ fn canvases_fill_the_pane_and_keep_within_the_largest_side() {
 #[test]
 fn cpu_drawings_are_the_canvas_size() {
     for (name, html) in samples() {
-        let mut page = Page::new(name, html);
+        let mut page = with_files(Page::new(name, html));
         let damage = page.update(320.0, 200.0, 0.5);
         let size = page.doc.current().unwrap().layout.size;
         let canvas = Canvas::new(320.0, size, 200.0, 1.0, CPU_MAX_SIDE);
@@ -179,7 +180,7 @@ fn retained_cpu_scaling_survives_patches_clock_changes_splices_and_canvas_resize
 fn cpu_drawings_redrawn_in_part_match_fresh_ones() {
     let mut partial = 0;
     for (name, html) in samples() {
-        let mut page = Page::new(name, html);
+        let mut page = with_files(Page::new(name, html));
         for frame in 0..8 {
             let damage = page.update(320.0, 200.0, f64::from(frame) * 0.1);
             partial += usize::from(matches!(damage, Damage::None | Damage::Paint(_)));
@@ -265,7 +266,7 @@ fn screens_patched_frame_after_frame_draw_as_uploaded_afresh() {
     // One compile of the paint shader for every sample: on software Direct3D each takes many seconds.
     let base = Screen::new(&device, wgpu::TextureFormat::Rgba8Unorm);
     for (name, html) in samples() {
-        let mut page = Page::new(name, html);
+        let mut page = with_files(Page::new(name, html));
         let mut screen = base.sibling();
         for time in [0.0, 0.1, 0.2, 0.4, 0.8, 1.5] {
             let damage = page.update(320.0, 200.0, time);
@@ -464,7 +465,7 @@ fn long_presses_on_a_phone_leave_every_sample_working() {
         for (fx, fy) in [(0.1, 0.1), (0.5, 0.2), (0.3, 0.5), (0.7, 0.7), (0.5, 0.9)] {
             for cancel in [true, false] {
                 let run = std::panic::catch_unwind(|| {
-                    let mut page = Page::new(name, html);
+                    let mut page = with_files(Page::new(name, html));
                     page.update(412.0, 700.0, 0.0);
                     let size = page.doc.current().unwrap().layout.size;
                     let (x, y) = (size.0 * fx, (size.1.min(700.0)) * fy);
@@ -614,7 +615,7 @@ fn click_node(page: &mut Page, node: ruin::NodeId, time: f64) -> String {
 fn a_click_on_a_button_while_typing_in_a_field_goes_through() {
     for name in ["im.rs", "widgets.rs"] {
         let html = samples::SAMPLES.iter().find(|(n, _)| *n == name).unwrap().1;
-        let mut page = Page::new(name, html);
+        let mut page = with_files(Page::new(name, html));
         page.update(800.0, 600.0, 0.0);
         page.update(800.0, 600.0, 0.05);
         let field = page

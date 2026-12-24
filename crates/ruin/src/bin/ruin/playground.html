@@ -587,6 +587,8 @@ async function drawOnServer() {
 // only wait. Either way this page talks to it in messages (see `enc`) through `ruin.send`: in this page they're
 // answered at once, from a worker later (`send` gives back undefined), and both answers go through `fromReply`.
 let ruin = null, ready = false, starting = false, cpuReason = "", fallbackNote = "", panicNote = "";
+// How many files the page names (its images, fonts and animations) are still on their way.
+let filesLoading = 0;
 let gpuCanvas = null, cpuCanvas = null, overlayGpu = null, overlayCpu = null;
 // The page and the pane Ruin was last told of.
 let loaded = "", sentSize = "";
@@ -782,6 +784,7 @@ function fromRuin(m) {
       break;
     case "frames":
       cpuReason = m.cpuReason || "";
+      filesLoading = m.files;
       drew(m.frames);
       break;
     case "reply":
@@ -1498,10 +1501,11 @@ function show(r, label, took, interval = 0, last = true) {
     // Why the renderer last built a frame again, for two seconds after: the reason, and the element it names.
     const rebuilt = lastRebuild && now - lastRebuild.at < 2000
       ? ` · rebuilt: ${lastRebuild.fallback}${lastRebuild.element ? ` (${lastRebuild.element})` : ""}` : "";
+    const loading = filesLoading ? ` · loading ${filesLoading} ${filesLoading === 1 ? "file" : "files"}` : "";
     // The numbers first, so a narrow header cuts the renderer's name rather than them.
     status.textContent =
       `layout ${ms(filters.layout.x)} · draw ${ms(filters.draw.x)}${gpu} · ${label} ${ms(filters.took.x)}${fps}` +
-      `${rebuilt} · ${renderer}`;
+      `${rebuilt}${loading} · ${renderer}`;
     // The latest frame's own times, and what the page last reported, on hover.
     status.title =
       `This frame: layout ${r.layout_ms.toFixed(2)} ms, draw ${r.draw_ms.toFixed(2)} ms, ${label} ${took.toFixed(2)} ms` +

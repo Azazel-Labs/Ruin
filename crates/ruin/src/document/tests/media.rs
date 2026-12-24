@@ -283,6 +283,35 @@ fn imgs_show_their_images_sized_and_fitted() {
     assert_eq!(height(&doc, "e"), 0.0);
 }
 
+/// A host that reads files in its own time asks what the page wants, and says which it couldn't have.
+#[test]
+fn a_file_that_failed_is_an_error_where_the_page_first_names_it() {
+    let html =
+        r#"<img src="gone.png"><img src="gone.png"><lottie src="gone.json"></lottie><lottie src="gone.json"></lottie>"#;
+    let mut doc = Document::from_html("failed.html", html);
+    assert_eq!(doc.wanted_images(), ["gone.png"]);
+    assert_eq!(doc.wanted_animations(), ["gone.json"]);
+    doc.image_failed("gone.png", "404");
+    doc.animation_failed("gone.json", "404");
+    // One the page doesn't name says nothing.
+    doc.image_failed("other.png", "404");
+    doc.animation_failed("other.json", "404");
+    let found: Vec<_> = doc.diagnostics().iter().map(|d| (d.code, d.message.clone())).collect();
+    assert_eq!(
+        found,
+        [
+            ("missing-image", "can't load the image `gone.png`: 404".to_string()),
+            (
+                "missing-animation",
+                "can't load the animation `gone.json`: 404".to_string()
+            ),
+        ]
+    );
+    // It can still come.
+    doc.set_image("gone.png", halves());
+    assert!(doc.wanted_images().is_empty());
+}
+
 #[test]
 fn backgrounds_show_images_sized_placed_and_repeated() {
     let html = r#"<html><head><style>

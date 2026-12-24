@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Opens the exported playground in headless Chrome and fails when Ruin draws nothing there: a canvas left
 // see-through, however well the frames behind it seem to go (the status line counts those), a page that never gets
-// to its first frame, one that isn't drawn with WebGPU, or an error. CI runs it on Linux with SwiftShader, and Pages
-// before it publishes the site. What's drawn being right is web-parity.mjs's to check, by hand.
+// to its first frame, one that isn't drawn with WebGPU, one whose images don't load, or an error. CI runs it on Linux
+// with SwiftShader, and Pages before it publishes the site. What's drawn being right is web-parity.mjs's to check, by
+// hand.
 //
 //   node scripts/web-draws.mjs                         builds the site, then checks a few samples
 //   node scripts/web-draws.mjs --site site hud.rs      checks a site already exported, on this sample
@@ -36,8 +37,8 @@ const site = path.resolve(exported ?? path.join(out, "site"));
 const software = args.includes("--software");
 const crash = args.includes("--crash");
 const named = args.filter((a) => !a.startsWith("--"));
-// An immediate-mode page, a page of markup, and one with a canvas of the host's own.
-const samples = named.length ? named : ["im.rs", "dashboard.html", "hud.rs"];
+// An immediate-mode page, a page of markup, one with a canvas of the host's own, and one with an animation to fetch.
+const samples = named.length ? named : ["im.rs", "dashboard.html", "hud.rs", "loader.html"];
 // Behind the canvas while it's looked at, in place of the playground's checks: a color no sample has much of.
 const BEHIND = [255, 0, 255];
 // The most of the canvas that may show what's behind it: these samples cover it. And the fewest colors in it.
@@ -58,7 +59,7 @@ if (!exported) {
 }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
-  ".json": "application/json", ".ttf": "font/ttf", ".png": "image/png" };
+  ".json": "application/json", ".ttf": "font/ttf", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2" };
 const server = http.createServer((req, res) => {
   const name = decodeURIComponent(new URL(req.url, "http://x").pathname);
   const file = path.join(site, name === "/" ? "index.html" : name);
@@ -238,6 +239,7 @@ const measure = async (png, behind) => {
 const look = (color, crashed) => {
   const status = document.getElementById("status");
   const now = { status: status.innerText.replace(/\s+/g, " "), failed: status.classList.contains("failed") };
+  now.problems = [...document.querySelectorAll("#problems .error")].map((e) => e.innerText.replace(/\s+/g, " "));
   const canvas = [...document.querySelectorAll('canvas[aria-label="The page as Ruin draws it"]')]
     .find((c) => c.getClientRects().length);
   if (!canvas) return now;
@@ -261,6 +263,8 @@ async function drawn(page, name, renderers, after = "") {
     await sleep(500);
     const now = await page.evaluate(`(${look})("rgb(${BEHIND.join()})", ${after !== ""})`);
     if (now.failed) return `it failed: ${now.status}`;
+    // A file the page names that the site doesn't have, say.
+    if (now.problems.length) return `it has errors: ${now.problems.join("; ")}`;
     if (!now.clip) {
       why = `it has no canvas yet (${now.status})`;
       continue;
@@ -271,6 +275,10 @@ async function drawn(page, name, renderers, after = "") {
     }
     if (!renderers.some((r) => now.status.includes(r))) {
       why = `it isn't drawn with ${renderers.join(" or ")} (${now.status})`;
+      continue;
+    }
+    if (/ loading \d+ file/.test(now.status)) {
+      why = `it still waits for its files (${now.status})`;
       continue;
     }
     const data = software

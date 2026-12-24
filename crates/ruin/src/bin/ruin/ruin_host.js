@@ -3,9 +3,9 @@
 // frame. The playground runs it in a dedicated worker it hands its canvases to, so style, layout, paint and the
 // GPU's submissions all happen off the page's thread; where a browser can't do that, or with ?main-thread, it runs
 // in the page itself. Either way it says the same things back: `loading` (how its start is getting on), `ready`,
-// `frames` (what was drawn, for the status line), `reply` (what an input or an edit did), `lost` (the browser took
-// the GPU device away, and Ruin loads afresh on a new one, once it's handed new canvases if `canvases` says so),
-// `panic` and `error`.
+// `frames` (what was drawn, and how many files the page still waits for, for the status line), `reply` (what an
+// input or an edit did), `lost` (the browser took the GPU device away, and Ruin loads afresh on a new one, once
+// it's handed new canvases if `canvases` says so), `panic` and `error`.
 
 // How often the page hears about frames that change nothing it acts on: as often as its status line changes.
 const STATUS_MS = 250;
@@ -17,6 +17,12 @@ const FALLBACKS = [
   { url: "fonts/NotoSansArabic.ttf", script: /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/ },
   { url: "fonts/NotoSansHebrew.ttf", script: /[\u0590-\u05ff\ufb1d-\ufb4f]/ },
 ];
+
+// The longest a frame spends taking in files that arrived, in milliseconds: decoding a big image takes a while, so a page
+// of them takes in a few a frame.
+const TAKE_MS = 6;
+// The waits before a download that failed on the way is tried again, in milliseconds.
+const RETRY_MS = [500, 2000];
 
 export class Host {
   // `post(message)` is where what Ruin says goes: the page's handler, or the worker's `postMessage`.
@@ -36,6 +42,10 @@ export class Host {
     // afresh too.
     this.fallbacksAsked = new Set();
     this.fallbacks = [];
+    // The files a page names (images, style sheets, animations, fonts) being fetched, by the addresses it calls them,
+    // and those that arrived, for the next frames to take in.
+    this.fetching = new Set();
+    this.arrived = [];
     this.clockStart = performance.now();
     this.running = false;
     this.stopped = false;
@@ -113,6 +123,27 @@ export class Host {
     }
   }
 
+  // Fetches the files the page newly names. It's drawn without them meanwhile.
+  fetchFiles() {
+    for (const src of this.ruin.files_to_fetch()) {
+      if (this.fetching.has(src)) continue;
+      this.fetching.add(src);
+      fetchFile(src).then((bytes) => ({ src, bytes }), (e) => ({ src, why: String((e && e.message) || e) }))
+        .then((file) => this.arrived.push(file));
+    }
+  }
+
+  // Hands Ruin the files that arrived, as many as a frame has time for.
+  takeFiles() {
+    const until = performance.now() + TAKE_MS;
+    while (this.arrived.length && performance.now() < until) {
+      const { src, bytes, why } = this.arrived.shift();
+      this.fetching.delete(src);
+      if (bytes) this.ruin.file_fetched(src, bytes);
+      else this.ruin.file_failed(src, why);
+    }
+  }
+
   // Takes a message for Ruin, and gives back what it answered (JSON), or "" when it says nothing.
   receive(message) {
     // The page shown again, or (to try what the page does then) `ruin.send({ type: "lose-gpu" })`.
@@ -147,7 +178,10 @@ export class Host {
     }
     try {
       const reply = this.ruin.message(message, this.clock());
-      if (tag === "load") this.run();
+      if (tag === "load") {
+        this.fetchFiles();
+        this.run();
+      }
       return reply;
     } catch (e) {
       this.failed(e, false);
@@ -185,7 +219,9 @@ export class Host {
     const started = performance.now();
     let r;
     try {
+      this.takeFiles();
       r = JSON.parse(ruin.draw(this.clock()));
+      this.fetchFiles();
     } catch (e) {
       this.failed(e, true);
       return;
@@ -224,13 +260,13 @@ export class Host {
     // At once when the page has to act on the frame: its size or renderer changed, it scrolled past the page,
     // or it has new diagnostics or notes. Else a few times a second.
     const i = r.inspector;
-    const shown = `${r.renderer} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")} ` +
+    const shown = `${r.renderer} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")} files ${this.fetching.size} ` +
       (i ? `inspector ${i.width}x${i.height} ${i.error}` : "");
     const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null || i?.opened;
     if (acts || now - this.lastPost >= STATUS_MS) {
       this.shown = shown;
       this.lastPost = now;
-      this.post({ type: "frames", frames: this.frames, cpuReason: ruin.cpu_reason() ?? null });
+      this.post({ type: "frames", frames: this.frames, files: this.fetching.size, cpuReason: ruin.cpu_reason() ?? null });
       this.frames = [];
     }
   }
@@ -297,6 +333,34 @@ export class Host {
     this.module = null;
     this.running = false;
     this.start(...canvases).catch((err) => this.post({ type: "error", message: String(err), fatal: true }));
+  }
+}
+
+// The file a page calls `src`, from the playground's own files beside this script (`ruin playground --export` writes them
+// there): its bytes, or an error that says why not. The browser's cache keeps it for the next page that names it.
+//
+// This is the one place that decides what's fetched for an address. Ruin tells an image by its bytes, not its name, so a
+// site that also has its images in a GPU's own format could fetch the copy that suits this GPU here.
+async function fetchFile(src) {
+  const site = new URL("./", import.meta.url);
+  const url = new URL(src, site);
+  if (!url.href.startsWith(site.href)) throw new Error("the playground loads only its own files");
+  for (let tries = 0; ; tries++) {
+    let response = null;
+    try {
+      response = await fetch(url);
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
+    } catch {
+      // Offline, or the connection dropped.
+      response = null;
+    }
+    if (response && response.status < 500) {
+      throw new Error(response.status === 404 ? "the playground has no such file" : `the server answered ${response.status}`);
+    }
+    if (tries >= RETRY_MS.length) {
+      throw new Error(response ? `the server answered ${response.status}` : "the download failed");
+    }
+    await new Promise((r) => setTimeout(r, RETRY_MS[tries]));
   }
 }
 

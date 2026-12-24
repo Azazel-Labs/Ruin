@@ -2,11 +2,13 @@
 //!
 //! The server speaks just enough HTTP for the page: `GET /` serves it, with the samples built in, and
 //! `POST /render` takes a page's markup and returns the PNG Ruin draws of it, with the diagnostics, as JSON.
-//! It reads no files: the pages' linked style sheets and animations come from the examples built into it. It
-//! also serves those, and the built-in font, for the page's side by side view of the markup in the browser.
+//! It reads no files: the style sheets, animations, images and fonts pages name are built into it
+//! (`sample_files.rs`). It also serves those, and the built-in font, for the page's side by side view of the markup in
+//! the browser.
 //!
 //! [`export`] writes the same page as a static site that draws in the browser instead, with `ruin-web` built
-//! as WebAssembly: the playground published on GitHub Pages.
+//! as WebAssembly: the playground published on GitHub Pages. The files pages name are written beside it, for Ruin's
+//! host script to fetch as a page names them.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -15,21 +17,19 @@ use std::time::{Duration, Instant};
 
 use ruin::Viewport;
 
-use crate::samples::{self, FILES, effects, file, json_string, samples_json};
+use crate::sample_files::{self, FILES, content_type, samples_json};
+use crate::samples::{self, effects, json_string};
 
 const PAGE: &str = include_str!("playground.html");
 /// What runs Ruin in the exported site: in a worker that owns the canvas, or in the page where a browser can't
 /// hand a worker its canvas.
 const HOST: &str = include_str!("ruin_host.js");
-/// The built-in font, for the browser's view of the markup, and its license; the samples' own; and the
-/// fallback fonts, which Ruin in the browser fetches when a page has text in their scripts (see
-/// `ruin_host.js`), and theirs.
+/// The built-in font, for the browser's view of the markup, and its license; and the fallback fonts, which Ruin
+/// in the browser fetches when a page has text in their scripts (see `ruin_host.js`), and theirs.
 const FONTS: &[(&str, &[u8])] = &[
     ("fonts/InterVariable.ttf", ruin::text::INTER),
     ("fonts/InterVariable-Italic.ttf", ruin::text::INTER_ITALIC),
     ("fonts/Inter-OFL.txt", include_bytes!("../../../fonts/Inter-OFL.txt")),
-    samples::FONTS[0],
-    samples::FONTS[1],
     samples::FALLBACK_FONTS[0],
     samples::FALLBACK_FONTS[1],
     ("fonts/Noto-OFL.txt", include_bytes!("../../../fonts/Noto-OFL.txt")),
@@ -145,7 +145,8 @@ fn page_html() -> String {
 }
 
 /// Writes the playground to `dir` as a static site that draws pages in the browser: `index.html`, `ruin_host.js`
-/// (which runs Ruin, in a worker where the browser can), the font, and the files pages link to. It needs `ruin_web.js` and `ruin_web_bg.wasm` beside them: `ruin-web` built for
+/// (which runs Ruin, in a worker where the browser can), the font, and the files pages name, which that script fetches
+/// when a page does. It needs `ruin_web.js` and `ruin_web_bg.wasm` beside them: `ruin-web` built for
 /// `wasm32-unknown-unknown`, then wrapped by `wasm-bindgen --target web`.
 pub fn export(dir: &std::path::Path) -> Result<(), String> {
     let page = page_html();
@@ -158,7 +159,7 @@ pub fn export(dir: &std::path::Path) -> Result<(), String> {
         ("ruin_host.js", HOST.as_bytes().to_vec()),
     ];
     files.extend(FONTS.iter().map(|(name, bytes)| (*name, bytes.to_vec())));
-    files.extend(FILES.iter().map(|(name, text)| (*name, text.as_bytes().to_vec())));
+    files.extend(FILES.iter().map(|(name, bytes)| (*name, bytes.to_vec())));
     for (name, bytes) in files {
         let path = dir.join(name);
         if let Some(parent) = path.parent() {
@@ -251,31 +252,13 @@ fn respond(request: &Request, state: &State) -> Reply {
     }
 }
 
-/// A font or a file pages link to, by its path.
+/// A font or a file pages name, by its path.
 fn asset(path: &str) -> Option<Reply> {
-    if let Some((_, bytes)) = FONTS.iter().find(|(name, _)| *name == path) {
-        let content_type = if path.ends_with(".ttf") {
-            "font/ttf"
-        } else if path.ends_with(".woff2") {
-            "font/woff2"
-        } else {
-            "text/plain; charset=utf-8"
-        };
-        return Some(Reply {
-            status: 200,
-            content_type,
-            body: bytes.to_vec(),
-        });
-    }
-    let (name, text) = FILES.iter().find(|(name, _)| *name == path)?;
+    let (name, bytes) = FONTS.iter().chain(FILES).find(|(name, _)| *name == path)?;
     Some(Reply {
         status: 200,
-        content_type: if name.ends_with(".css") {
-            "text/css; charset=utf-8"
-        } else {
-            "application/json"
-        },
-        body: text.as_bytes().to_vec(),
+        content_type: content_type(name),
+        body: bytes.to_vec(),
     })
 }
 
@@ -543,10 +526,7 @@ fn render(html: &str, params: &Params, gpu: Option<&mut Gpu>) -> Result<Rendered
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(effects());
     doc.set_layouts(samples::layouts());
-    doc.load_links_with(|href| file(href).map(|css| (href.to_string(), css.to_string())));
-    doc.load_animations_with(|src| file(src).map(str::to_string));
-    samples::load_images(&mut doc);
-    samples::load_fonts(&mut doc);
+    sample_files::load(&mut doc);
     doc.set_time(params.time);
     // A page built from Rust is built for one frame here: the server keeps no state between requests, so it's
     // a still. The web build runs the app every frame, and it answers input there.
@@ -647,7 +627,8 @@ fn base64(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::samples::{SAMPLES, inline_links};
+    use crate::sample_files::inline_links;
+    use crate::samples::SAMPLES;
 
     fn read(raw: &str) -> Result<Request, HttpError> {
         read_request(&mut std::io::Cursor::new(raw.as_bytes().to_vec()))
@@ -787,13 +768,14 @@ mod tests {
     fn missing_files_are_reported() {
         let params = Params::parse(&[]).unwrap();
         let r = render(
-            "<link rel=\"stylesheet\" href=\"nope.css\"><lottie src=\"nope.json\"></lottie>",
+            "<link rel=\"stylesheet\" href=\"nope.css\"><lottie src=\"nope.json\"></lottie><img src=\"nope.png\">",
             &params,
             None,
         )
         .unwrap();
         assert!(r.diagnostics.contains("missing-stylesheet"), "{}", r.diagnostics);
         assert!(r.diagnostics.contains("missing-animation"), "{}", r.diagnostics);
+        assert!(r.diagnostics.contains("missing-image"), "{}", r.diagnostics);
     }
 
     #[test]
@@ -816,6 +798,8 @@ Host: 127.0.0.1:8642
         assert_eq!((font.status, font.content_type), (200, "font/ttf"));
         assert_eq!(font.body, ruin::text::INTER);
         assert_eq!(get("/dashboard.css").content_type, "text/css; charset=utf-8");
+        let picture = get("/hero-frame.png");
+        assert_eq!((picture.status, picture.content_type), (200, "image/png"));
         assert_eq!(get("/fonts/missing.ttf").status, 404);
     }
 
@@ -835,6 +819,7 @@ Host: 127.0.0.1:8642
             "fonts/Inter-OFL.txt",
             "dashboard.css",
             "loader.json",
+            "hero-frame.png",
         ] {
             assert!(dir.join(name).is_file(), "{name}");
         }

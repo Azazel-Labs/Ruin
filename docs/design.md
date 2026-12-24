@@ -287,6 +287,13 @@ few times a second, or at once when the page must act on one; the GPU's time amo
 queries on the worker's own device. The keyboard leaving the canvas for the rest of the page is `Blur`, which
 hides the text box over a field, and its return is `Focus`, which puts it back.
 
+The files a page names (style sheets, animations, images, fonts) aren't compiled into `ruin-web`. The `Session` says
+which ones the page wants (`files_to_fetch`, after a load and after each frame, as an edit or an app may name more),
+the host script fetches them from beside itself, and each goes back as bytes (`file_fetched`, or `file_failed` with
+why, an error where the page names it). The page draws from its first frame without them. Style sheets wait for one
+another, so they cascade in the page's order. The session keeps what the page shown has, images decoded, for the next
+page loaded: the playground loads the page again at every edit. The host hands over a few milliseconds' worth a frame.
+
 When the browser takes the GPU device away, the worker loads `ruin-web` afresh on a new one, with the page and
 settings it had. It draws into new canvases, which it asks the page for: a canvas handed to a worker shows its
 frames through a connection to the browser's GPU process, and once that process has ended Chrome makes another for

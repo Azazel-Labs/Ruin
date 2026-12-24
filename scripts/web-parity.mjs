@@ -55,7 +55,8 @@ fs.copyFileSync(path.join(root, "scripts", "web-parity.html"), path.join(site, "
 
 // The two folders, served.
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".png": "image/png",
-  ".css": "text/css", ".json": "application/json", ".ttf": "font/ttf" };
+  ".css": "text/css", ".json": "application/json", ".ttf": "font/ttf", ".webp": "image/webp",
+  ".woff2": "font/woff2" };
 const server = http.createServer((req, res) => {
   const file = path.join(out, decodeURIComponent(new URL(req.url, "http://x").pathname));
   if (!file.startsWith(out) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {

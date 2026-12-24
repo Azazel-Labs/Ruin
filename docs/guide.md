@@ -84,7 +84,7 @@ it automatically from Shipping.
 `ruin playground` serves a page on `http://127.0.0.1:8642/` and opens it in your browser: markup on one side,
 Ruin's drawing of it on the other, redrawn as you type, with every diagnostic under the editor (click one to
 select its source). The menu holds the pages in [`examples/`](../examples), with their linked style sheets
-inlined so you can edit them too, and the images and Lottie files they name built in. The game and app screens
+inlined so you can edit them too, and the images, fonts and Lottie files they name built into the command. The game and app screens
 come first, each a believable screen that shows off a feature or two: a Lottie title screen
 (`title-screen.html`), a hero carousel in one `preserve-3d` scene that you can drag round by hand, with a small Rust app
 beside its markup (`carousel-3d.html`), a store built on
@@ -148,6 +148,13 @@ Tick **System fonts** to have both draw with the fonts installed on your machine
 `wasm-bindgen --target web --out-dir DIR target/wasm32-unknown-unknown/release/ruin_web.wasm`. That's the
 [published playground](https://azazel-labs.github.io/Ruin/), which [`pages.yml`](../.github/workflows/pages.yml)
 builds and deploys on every push to main (with `ruin_host.js`, which the export writes beside `index.html`).
+The files samples name (images, fonts, Lottie files) aren't in the WebAssembly: the export writes them beside
+`index.html` too, by their names in `examples/`, and `ruin_host.js` fetches the ones a page names when it's shown,
+so nobody downloads the art of a sample they don't open. The page draws at once; an image appears as it arrives, text
+in a font still loading is in its next font, and the status line counts the files on their way. One that can't be had
+is an error in the problems list. An edit keeps what the page has loaded. The site serves only its own files, so an
+address elsewhere is an error too. To add a file for a sample, put it in `examples/` and in `FILES` in
+[`sample_files.rs`](../crates/ruin/src/bin/ruin/sample_files.rs).
 `node scripts/web-parity.mjs` checks that build against the native one on your machine (it isn't run on CI): it
 builds and exports the site, draws every sample with it in headless Chrome, with WebGPU, and compares each with
 `ruin render --gpu` of the same page by the GPU parity test's measure, which finds what only the web build gets
@@ -156,7 +163,7 @@ wrong, such as a canvas it can't copy or a font it lacks (name samples to check 
 molecule, then the HUD again) and counts the WebGPU textures and buffers the page made and hasn't destroyed: a
 browser frees one that's only dropped when its garbage collector runs, so a sample that holds more the second time
 fails (`--labels` lists what's held). `node scripts/web-draws.mjs` opens a few samples there and fails when one's
-canvas shows nothing: CI runs it on every push, and Pages before it publishes the playground. The playground
+canvas shows nothing or a file it names doesn't load: CI runs it on every push, and Pages before it publishes the playground. The playground
 runs Ruin as a game or an app would: one page kept between frames and brought up to date with what changed,
 drawn by the GPU renderer with WebGPU where the browser has it (on the CPU where not), in a worker that owns the
 canvas (see below). Until its first frame the pane says how Ruin's start is going: the WebAssembly's
@@ -582,7 +589,9 @@ API once the answer comes.
   standard positions place radial/conic gradient centers and circle/ellipse clip centers. See
   [the positions example](../examples/positions.html). `Document::open` loads what a page
   names beside it, and a host gives its own with
-  `Document::load_image(src, bytes)` or `set_image(src, image)`. The GPU keeps images in an atlas of their own,
+  `Document::load_image(src, bytes)` or `set_image(src, image)`; one that fetches them in its own time asks
+  `wanted_images` what the page names, and says which it couldn't have with `image_failed` (`wanted_animations` and
+  `animation_failed` do the same for Lottie files). The GPU keeps images in an atlas of their own,
   held to a budget (`RenderCore::set_image_atlas_budget`, 64 MiB to begin with), made only once a page draws one.
   For game art, `src="sheet.png#xywh=32,0,16,16"` (pixels or `percent:`) draws one region of a sprite sheet, which
   is loaded once and shares its atlas space with every other region of it. `image-tint: <color>` multiplies an

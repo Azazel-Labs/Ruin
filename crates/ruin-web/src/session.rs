@@ -7,6 +7,7 @@ use ruin::dom::NodeKind;
 use ruin::text::FallbackFont;
 use ruin::{Gesture, Input, KeyEvent, NodeId, PadAxis, PadButton, ScreenDensity, User};
 
+use crate::files::SessionFiles;
 use crate::inspector::{Inspector, Routed};
 use crate::protocol::{DragPhase, Edit, Message, PointerEvent, PointerPhase, Target};
 use crate::{Page, drag_data, drag_json, modifiers, pointer, screen_density};
@@ -32,6 +33,7 @@ pub struct Session {
     density: ScreenDensity,
     /// Fonts for characters the built-in lacks, given every page loaded (see [`Session::add_fallback_font`]).
     fallbacks: Vec<FallbackFont>,
+    files: SessionFiles,
 }
 
 impl Default for Session {
@@ -53,6 +55,26 @@ impl Session {
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
             fallbacks: Vec::new(),
+            files: SessionFiles::default(),
+        }
+    }
+
+    /// The files the page names (style sheets, animations, images, fonts) that it didn't when this was last asked, by
+    /// the addresses it calls them, each once: for the browser to fetch, and hand to [`Session::file_fetched`]. Asked
+    /// after a page loads and after each frame, as an edit or the page's app may name more. It costs nothing while
+    /// nothing changed.
+    pub fn files_to_fetch(&mut self) -> Vec<String> {
+        match &mut self.page {
+            Some(page) => self.files.files_to_fetch(page),
+            None => Vec::new(),
+        }
+    }
+
+    /// Gives the page the file it calls `src`, or why it couldn't be had, which is an error where the page names it.
+    /// The next page loaded has it from its start, if it names it too.
+    pub fn file_fetched(&mut self, src: &str, bytes: Result<Vec<u8>, String>) {
+        if let Some(page) = &mut self.page {
+            self.files.fetched(page, src, bytes);
         }
     }
 
@@ -83,6 +105,7 @@ impl Session {
                 }
                 page.set_on_screen_keyboard(self.on_screen_keyboard);
                 page.doc.set_screen_density(self.density);
+                self.files.page_loaded(&mut page);
                 self.inspector.reload(self.page.as_ref().map(|p| &p.doc), &mut page.doc);
                 self.page = Some(page);
                 return None;
@@ -150,6 +173,7 @@ impl Session {
         }
         if let Message::Edit { seq, edit } = m {
             let result = page.apply_edit(edit);
+            page.files.page_changed();
             return (*seq != 0 || result.is_err()).then(|| edit_json(*seq, &result));
         }
         // What input starts (a glide, a type-ahead) runs from now, not from the last frame, which a page at rest

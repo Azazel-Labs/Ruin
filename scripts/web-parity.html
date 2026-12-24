@@ -47,8 +47,15 @@ window.check = async (name, width, height, scale, time, native, rounding) => {
   const sample = samples.find((s) => s[0] === name);
   send("size", width, height, scale);
   send("load", name, sample[1]);
-  // Loaded at 0 s, when its animations start, as `ruin render` does, then drawn `time` seconds on; images and
-  // fonts a page loads come in over the first frames.
+  // The files it names, and those they name in turn, as the playground's host fetches them.
+  for (let wanted; (wanted = ruin.files_to_fetch()).length;) {
+    for (const src of wanted) {
+      const file = await fetch(src);
+      if (file.ok) ruin.file_fetched(src, new Uint8Array(await file.arrayBuffer()));
+      else ruin.file_failed(src, `${file.status}`);
+    }
+  }
+  // Loaded at 0 s, when its animations start, as `ruin render` does, then drawn `time` seconds on.
   ruin.draw(0);
   for (let i = 0; i < 4; i++) {
     ruin.draw(time);

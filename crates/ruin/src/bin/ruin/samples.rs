@@ -1,5 +1,6 @@
-//! The pages the playground offers and the files they link to, built in. Shared by `ruin playground` and the
-//! web build of it, which includes this file.
+//! The pages the playground offers, built in. Shared by `ruin playground` and the web build of it, which includes
+//! this file. The style sheets, animations, images and fonts pages name are in `sample_files.rs`, which only the
+//! command includes: a browser fetches the ones a page names when it shows it, so none is in the web build's download.
 //!
 //! Some pages come with Rust: effects they name in CSS, or an app that builds their UI ([`App`]). Its source is
 //! built in too, for the playground to show beside the markup.
@@ -443,122 +444,6 @@ pub fn app_name(page: &std::path::Path, built: bool) -> Option<String> {
     (page.parent()? == examples).then(|| page.file_name()?.to_str().map(str::to_owned))?
 }
 
-/// The files pages can link to by name: style sheets and animations.
-pub const FILES: &[(&str, &str)] = &[
-    ("dashboard.css", include_str!("../../../../../examples/dashboard.css")),
-    ("hero.css", include_str!("../../../../../examples/hero.css")),
-    ("loader.json", include_str!("../../../../../examples/loader.json")),
-    ("reveal.json", include_str!("../../../../../examples/reveal.json")),
-    ("starfold.json", include_str!("../../../../../examples/starfold.json")),
-];
-
-/// The images pages can name, in `img` elements and `url()`s.
-pub const IMAGES: &[(&str, &[u8])] = &[
-    (
-        "hero-button.png",
-        include_bytes!("../../../../../examples/hero-button.png"),
-    ),
-    (
-        "hero-frame.png",
-        include_bytes!("../../../../../examples/hero-frame.png"),
-    ),
-    ("moba-face.png", include_bytes!("../../../../../examples/moba-face.png")),
-    (
-        "moba-frame.png",
-        include_bytes!("../../../../../examples/moba-frame.png"),
-    ),
-    (
-        "moba-icons.png",
-        include_bytes!("../../../../../examples/moba-icons.png"),
-    ),
-    ("moba-ring.png", include_bytes!("../../../../../examples/moba-ring.png")),
-    ("moba-slot.png", include_bytes!("../../../../../examples/moba-slot.png")),
-];
-
-/// Loads the images `doc` names that are built into the playground. One it doesn't have is left undrawn, as it is
-/// in a browser that can't find it: the playground reads no files, so a page typed into it can't bring its own.
-pub fn load_images(doc: &mut Document) {
-    for src in doc.wanted_images() {
-        if let Some((_, bytes)) = IMAGES.iter().find(|(n, _)| *n == src) {
-            // The built-in images are the examples' own, which decode.
-            let _ = doc.load_image(&src, bytes);
-        }
-    }
-}
-
-/// The font files pages can name in `@font-face` rules: Kenney's, under CC0 (`examples/fonts/README.md`).
-pub const FONTS: &[(&str, &[u8])] = &[
-    (
-        "fonts/kenney-blocks.woff2",
-        include_bytes!("../../../../../examples/fonts/kenney-blocks.woff2"),
-    ),
-    (
-        "fonts/kenney-space.ttf",
-        include_bytes!("../../../../../examples/fonts/kenney-space.ttf"),
-    ),
-];
-
-/// Loads the font files `doc`'s `@font-face` rules name from the built-in [`FONTS`], and reports any other as
-/// missing: the playground reads no files, so its text is drawn in the next font of its `font-family`, as in a
-/// browser that can't find it.
-pub fn load_fonts(doc: &mut Document) {
-    doc.load_fonts_with(|src| {
-        let font = FONTS.iter().find(|(name, _)| *name == src);
-        font.map(|(_, bytes)| bytes.to_vec())
-            .ok_or_else(|| "the playground reads no font files".into())
-    });
-}
-
-/// The samples as JSON, `[["name", "markup", "group", [["file", "source"], ...]], ...]` in menu order, with their
-/// style sheets inlined and safe to put in a script element.
-pub fn samples_json() -> String {
-    let mut json = String::from("[");
-    for (i, (name, html)) in SAMPLES.iter().enumerate() {
-        if i > 0 {
-            json.push(',');
-        }
-        let files: Vec<String> = sources(name)
-            .iter()
-            .map(|(file, text)| format!("[{},{}]", json_string(file), json_string(text)))
-            .collect();
-        json.push_str(&format!(
-            "[{},{},{},[{}]]",
-            json_string(name),
-            json_string(&inline_links(html)),
-            json_string(group(name)),
-            files.join(",")
-        ));
-    }
-    json.push(']');
-    // `</` can't appear in a script element's text.
-    json.replace("</", "<\\/")
-}
-
-/// `html` with each `<link rel="stylesheet" href="...">` to a built-in file replaced by a `style` element
-/// holding it, so the sample's styles can be edited along with its markup.
-pub fn inline_links(html: &str) -> String {
-    let mut out = String::with_capacity(html.len());
-    let mut rest = html;
-    const OPEN: &str = "<link rel=\"stylesheet\" href=\"";
-    while let Some(at) = rest.find(OPEN) {
-        let after = &rest[at + OPEN.len()..];
-        let Some(end) = after.find("\">") else { break };
-        let href = &after[..end];
-        let Some((_, css)) = FILES.iter().find(|(name, _)| *name == href) else {
-            out.push_str(&rest[..at + OPEN.len()]);
-            rest = after;
-            continue;
-        };
-        out.push_str(&rest[..at]);
-        out.push_str("<style>\n");
-        out.push_str(css);
-        out.push_str("</style>");
-        rest = &after[end + 2..];
-    }
-    out.push_str(rest);
-    out
-}
-
 /// Noto Sans Arabic and Noto Sans Hebrew (OFL: `crates/ruin/fonts/Noto-OFL.txt`), which every page the CLI
 /// and the playground draw falls back to for the scripts the built-in Inter lacks, so they draw the same on every
 /// machine and on the web, where installed fonts can't be read.
@@ -605,18 +490,6 @@ pub fn layouts() -> ruin::layout::custom::Layouts {
     let mut layouts = ruin::layout::custom::Layouts::new();
     layouts.define("radial", ruin::layout::custom::Radial);
     layouts
-}
-
-/// A file built into the playground that pages can link to.
-pub fn file(name: &str) -> Result<&'static str, String> {
-    FILES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, text)| *text)
-        .ok_or_else(|| {
-            let names: Vec<&str> = FILES.iter().map(|(n, _)| *n).collect();
-            format!("the playground has no file `{name}`; it has {}", names.join(", "))
-        })
 }
 
 pub fn json_string(s: &str) -> String {

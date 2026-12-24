@@ -103,6 +103,22 @@ impl Playground {
         self.session.add_fallback_font(data)
     }
 
+    /// The files the page newly names, by the addresses it calls them, for the host to fetch (see
+    /// [`Session::files_to_fetch`]).
+    pub fn files_to_fetch(&mut self) -> Vec<String> {
+        self.session.files_to_fetch()
+    }
+
+    /// Gives the page the file it calls `src`.
+    pub fn file_fetched(&mut self, src: &str, bytes: Vec<u8>) {
+        self.session.file_fetched(src, Ok(bytes));
+    }
+
+    /// Tells the page the file it calls `src` couldn't be had, and `why`.
+    pub fn file_failed(&mut self, src: &str, why: String) {
+        self.session.file_fetched(src, Err(why));
+    }
+
     /// Takes a message, encoded (see [`crate::protocol`]), at `time` seconds on the page's clock, and answers as
     /// [`Session::message`] does, with an empty string for no answer. Fails on a message that doesn't read.
     pub fn message(&mut self, message: &str, time: f64) -> Result<String, String> {
