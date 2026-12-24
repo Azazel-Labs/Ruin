@@ -33,8 +33,7 @@ def text():
 def wait(words, seconds=60, count=1):
     end = time.time() + seconds
     while text().count(words) < count:
-        if time.time() > end or qemu.poll() is not None:
-            print(text())
+        if time.time() > end or qemu.poll() is not None or "panic:" in text():
             sys.exit(f"never said: {words}")
         time.sleep(0.05)
 

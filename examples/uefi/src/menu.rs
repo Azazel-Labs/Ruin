@@ -42,6 +42,8 @@ impl Menu {
     pub fn new(entries: &[&Entry], machine: &str, size: (u32, u32)) -> Menu {
         let mut doc = Document::from_html("menu.html", include_str!("menu.html"));
         doc.set_event_log(true);
+        // It reads the clock, and Rust has none on most PCs' firmware: asking for one there is a panic.
+        doc.set_frame_history(false);
         let list = doc.element_by_id("systems").expect("in the page");
         for (i, entry) in entries.iter().enumerate() {
             let hue = (300 + i * 137) % 360;

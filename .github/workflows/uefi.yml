@@ -74,7 +74,7 @@ jobs:
           sudo chmod 644 key.pem
           SIGN_KEY=key.pem SIGN_CERT=/usr/share/ovmf/PkKek-1-snakeoil.pem ./emulator/disk.sh menu.efi signed.img
           python3 emulator/run.py signed.img out/signed secure
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: menu-${{ matrix.floats }}
