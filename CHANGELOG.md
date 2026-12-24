@@ -1,5 +1,68 @@
 # Changelog
 
+## 0.216.0
+
+**Ruin releases every night for now, to crates.io too.** Each night's ready work goes out as one release, and it goes
+to crates.io once the whole test suite has passed on its commit. A night with nothing new releases nothing. This is
+the first version on crates.io since 0.191.0, and the first with `ruin-css`, `ruin-layout` and `ruin-paint`.
+
+**Select text with a finger.** A long press takes a word, with handles to drag and a menu to cut, copy and paste, in
+Ruin's window and the web playground.
+
+**The Unity package draws pages on the GPU**, with the CPU as its fallback. `RuinPainter.Draw` returns false while the
+editor compiles a shader the page needs. Canvases the game draws, engine textures and `backdrop-filter` over the game's
+own picture aren't drawn there yet, and it hasn't been tried on Metal, consoles or phones. The C API gains
+`ruin_core_runs`, `RuinRun` and `RUIN_SHADING_*`, which tell any backend which of the smaller shaders draws what.
+
+- `position: fixed` boxes stay put as Ruin's window or the playground scrolls the page, and select lists and popups
+  open in view there.
+- On a phone the page scrolls to keep the field you type in above the keyboard, and allows for fixed bars given as
+  `scroll-padding` on `html`.
+- CSS reads the text size the user asks the system for, as `env(preferred-text-scale)`, and the native style's text
+  follows it.
+- On Android, Ctrl and Shift work on a connected keyboard, and tapping a field again brings the keyboard back.
+- In the web playground, a quick tap on a text field opens an iPhone's keyboard too, and letters typed fast all arrive.
+- An open page whose style problems go away no longer crashes its window.
+- CSS that browsers read and Ruin doesn't yet is a warning that says so, rather than an unknown property taken for a
+  typo.
+- Problems name the likely fix: `display: flexx` is a typo of `flex`, a table is one warning that says to use a grid,
+  and no HTML element is taken for another's typo.
+- `ruin spec` lists every unit Ruin reads, from `ch` and `dvh` to `cqw` and `dppx`.
+- `ruin check --help` describes that command alone, and a mistake on the command line shows its message, not the whole
+  manual.
+- Breaking: `Variables` gains `text_scale`, and `Variables::get` returns an `Option<Value>`: a length or, for
+  `preferred-text-scale`, a number.
+- Breaking: the C API's ABI is 21: `RuinEnvVariables` gains `text_scale` (0 means 1).
+
+### Upgrading from 0.191
+
+Change the version to 0.216 and fix what the compiler names, with these. The version each came in has the details.
+
+- **Rust API.**
+  - `Options` gained fields: build it with `..Options::default()` (0.194.0).
+  - `run_app`'s `MakeApp` and `FrameFn` closures take `&mut AppFrame` where they took the time, which is
+    `frame.time()` (0.194.0).
+  - A `nav-*` route to the element itself or to the page's edge returns `KeyOutcome::Blocked`, a new variant
+    (0.193.0).
+  - `Shading::Whole` is now `Shading::Clipped` and `Shading::ClippedFilter` (0.215.0).
+  - 3D views: `GpuPass::Solids` is `GpuPass::View3d`, the `view3d::solids` module is gone, `View3d`'s shapes are
+    reached through `shapes()`, `shapes_mut()`, `set_shapes()` and `into_shapes()`, and `FrameStats` reports
+    `views3d`, `views3d_samples` and `views3d_triangles` (0.202.0). `paint::view3d::SAMPLES` is 1, not 4 (0.205.0).
+  - `Reflector::costs_wanted` takes the page (0.210.0).
+  - `Variables` gains `text_scale`, and `Variables::get` returns an `Option<Value>` (0.216.0).
+  - The `rhai` feature is gone: copy or depend on the sample `examples/rhai` and register
+    `ruin_rhai::Rhai::new()` for `text/rhai` (0.192.0).
+- **C API.** The ABI is 21 (it was 19): rebuild against the new header and shader. `RuinEvent` is 104 bytes, and
+  `RuinEnvVariables` gains `text_scale`, where 0 means 1.
+- **What pages do.**
+  - Escape no longer closes a window, and the page's controls aren't logged, unless the options `escape_closes`
+    and `log_events` are on (0.194.0).
+  - Checkboxes and radio buttons are `inline-flex`, as in browsers, so a label's text stays on their line (0.193.0).
+  - On-screen keyboard letter keys are sized by `width`, not `min-width` (0.215.0).
+  - 3D views hide what's behind solids by depth, and the CPU and GPU match there within a tolerance (0.202.0).
+- **Engines.** Bevy: `RuinPlugin { absorb_input: true, ..default() }` (0.215.0). Godot: Enter in a field emits
+  `submitted`, not `activated` (0.215.0).
+
 ## 0.215.0
 
 **Pages set formulas.** `<math>` lays out MathML, the web's own markup for math, inline in a sentence or on a line of
