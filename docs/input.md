@@ -159,7 +159,7 @@ The handles and the menu are elements at the end of `html`, styled as any other:
 `ruin-edit-menu` with `ruin-edit-item`s (`data-action="cut"`, `copy`, `paste`, `select-all`), each with the user's
 number in `data-user`. `ruin:native` gives them the system's look. The labels are in English. A host that lays its
 page out taller than its window and scrolls it says how far with `doc.set_page_scroll(x, y)`, so the menu goes where
-it's seen, and `doc.set_touch_selection(false)` turns it all off.
+it's seen and `position: fixed` boxes stay where they are in the window, and `doc.set_touch_selection(false)` turns it all off.
 
 Pass the system's touchpad gestures, if it has them, as `Input::Gesture` (a pan, scale and rotation about a
 point), and the wheel as `Input::Wheel` in CSS pixels, positive down. The pointer's cursor is `doc.cursor(user)`,

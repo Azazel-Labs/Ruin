@@ -75,8 +75,8 @@ use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, ImePurpose, Window, WindowId};
 
 use clipboard::WindowClipboard;
+use gfx::Gfx;
 pub use gfx::Renderer;
-use gfx::{Gfx, View};
 use input::{FileDrag, Input};
 use pipeline::{HostEvent, Piped};
 
@@ -698,7 +698,10 @@ impl Page {
         }
         self.follow_scheme();
         self.follow_safe_area();
-        self.doc.set_page_scroll(0.0, self.scroll);
+        // Kept in the page's bounds first, as fixed boxes go by it.
+        let wanted = self.scroll;
+        self.clamp_scroll();
+        self.doc.set_page_scroll(0.0, self.shown_scroll());
         self.doc.set_media_resolution(
             self.options
                 .media_resolution
@@ -716,8 +719,12 @@ impl Page {
         }
         self.printed = frame.diagnostics.len();
         self.page_height = frame.layout.size.1;
-        let wanted = self.scroll;
+        // A page that got shorter, or longer than it was when it was asked to scroll.
+        self.scroll = wanted;
         self.clamp_scroll();
+        if self.doc.page_scroll().1 != self.shown_scroll() {
+            self.redraw = true;
+        }
         // Where the page ends, so does its fling: the next touch is a tap. The page never scrolls sideways.
         let rest = if dy == 0.0 { 0.0 } else { wanted - self.scroll };
         self.doc.page_stopped((dx, rest));
@@ -734,11 +741,6 @@ impl Page {
     fn access_event(&mut self, event: access::AccessEvent) {
         self.access.hear(event);
         self.redraw = true;
-    }
-
-    /// The renderer's view: the target's size, and the page pixel at its top-left corner.
-    fn view(&self) -> View {
-        (self.size, (0.0, (self.scroll * self.scale).round()))
     }
 
     /// Tells the page the screen's density, unless the options say another, printing it when it changes.
@@ -1075,17 +1077,6 @@ impl Page {
         }
     }
 
-    /// The page scrolled (or may have): it's kept in bounds, and the mouse is over whatever scrolled under it.
-    fn scrolled(&mut self) {
-        self.clamp_scroll();
-        self.redraw = true;
-        if self.touch_scroll.is_none()
-            && let Some(p) = self.mouse()
-        {
-            self.doc.input(User::FIRST, PageInput::PointerMove(p));
-        }
-    }
-
     fn wheel(&mut self, delta: MouseScrollDelta) {
         let scale = self.scale;
         // The system's deltas are positive up; the page's, down.
@@ -1165,10 +1156,6 @@ impl Page {
             self.shown_cursor.clear();
             self.shown_cursor.push_str(cursor);
         }
-    }
-
-    fn clamp_scroll(&mut self) {
-        self.scroll = self.scroll.clamp(0.0, (self.page_height - self.height()).max(0.0));
     }
 }
 
@@ -1452,6 +1439,7 @@ mod pipeline;
 mod repaint;
 #[cfg(feature = "script")]
 mod scripts;
+mod scroll;
 mod software;
 mod system;
 

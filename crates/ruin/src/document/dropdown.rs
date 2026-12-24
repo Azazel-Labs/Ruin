@@ -570,6 +570,8 @@ impl Document {
         let Some(view) = self.current().map(|f| (f.viewport.width, f.viewport.height)) else {
             return false;
         };
+        // The part of the page the window shows.
+        let (sx, sy) = self.page_scroll;
         let mut moved = false;
         for i in 0..self.selects.list.len() {
             let s = &self.selects.list[i];
@@ -581,12 +583,12 @@ impl Document {
             };
             let (tx, ty) = self.translate(picker).unwrap_or((0.0, 0.0));
             let origin = (drawn.x - tx, drawn.y - ty);
-            let x = at.x.min(view.0 - drawn.w).max(0.0);
+            let x = at.x.min(sx + view.0 - drawn.w).max(sx);
             let below = at.bottom();
-            let y = if below + drawn.h > view.1 && at.y - drawn.h >= 0.0 {
+            let y = if below + drawn.h > sy + view.1 && at.y - drawn.h >= sy {
                 at.y - drawn.h
             } else {
-                below.min(view.1 - drawn.h).max(0.0)
+                below.min(sy + view.1 - drawn.h).max(sy)
             };
             moved |= self.set_translate(picker, Some(((x - origin.0).round(), (y - origin.1).round())));
         }

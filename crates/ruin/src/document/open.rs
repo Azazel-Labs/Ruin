@@ -112,7 +112,7 @@ impl Document {
             scenes: FastMap::default(),
             repainted: Vec::new(),
             scroll_ranges: Vec::new(),
-            anchored: Vec::new(),
+            movers: Default::default(),
             extents: Vec::new(),
             extents_stale: true,
             work: UpdateWork::default(),

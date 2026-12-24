@@ -30,6 +30,9 @@ pub struct Anchored {
     /// The elements between the anchor and the box's containing block whose overflow isn't visible, the nearest
     /// the anchor first: as they scroll, the anchor moves and the box doesn't, and they may clip the anchor away.
     pub clips: Vec<crate::dom::NodeId>,
+    /// The `position: fixed` box the anchor is in (or is) and the box isn't, held by the viewport (see
+    /// [`crate::layout::Layouter::pinned`]): the box goes where it goes as the host scrolls the page.
+    pub pinned: Option<crate::dom::NodeId>,
     /// Whether it overflowed its containing block wherever it was tried (noted only when it's `no-overflow`).
     pub overflows: bool,
     /// Its `position-visibility`.
@@ -93,6 +96,17 @@ impl Boxes {
         }
     }
 
+    /// The elements of the `position: fixed` boxes `doc`, the document's box, holds, as last laid out, into `out`.
+    pub(crate) fn pinned(&self, doc: NodeId, out: &mut Vec<crate::dom::NodeId>) {
+        out.clear();
+        out.extend(self.hoisted_of(doc).iter().filter_map(|&n| match self.kind(n) {
+            Kind::Element(e) | Kind::TextBox(e, _) if self.style_at(n).position == crate::flow::Position::Fixed => {
+                Some(e)
+            }
+            _ => None,
+        }));
+    }
+
     /// The positioned boxes with a default anchor, as last laid out, into `out`.
     pub(crate) fn anchored(&self, out: &mut Vec<Anchored>) {
         out.clear();
@@ -111,8 +125,19 @@ impl Boxes {
                     .find(|&&(_, n)| self.anchor_rect(n, owner, d.at).is_some())
                     .map(|&(_, n)| n)
             });
-            let mut clips = Vec::new();
+            let element = |n: NodeId| match self.kind(n) {
+                Kind::Element(e) | Kind::TextBox(e, _) => Some(e),
+                _ => None,
+            };
+            let (mut clips, mut pinned) = (Vec::new(), None);
             if let (Some(owner), Some(anchor)) = (owner, anchor) {
+                let mut at = matches!(self.kind(owner), Kind::Document).then_some(anchor);
+                while let Some(b) = at.filter(|&b| b != owner) {
+                    if self.style_at(b).position == crate::flow::Position::Fixed && self.hoisted_by(b) == Some(owner) {
+                        pinned = element(b);
+                    }
+                    at = self.next_out(b);
+                }
                 let mut at = self.next_out(anchor);
                 while let Some(b) = at.filter(|&b| b != owner) {
                     let o = self.style_at(b).overflow;
@@ -124,14 +149,11 @@ impl Boxes {
                     at = self.next_out(b);
                 }
             }
-            let element = |n: NodeId| match self.kind(n) {
-                Kind::Element(e) | Kind::TextBox(e, _) => Some(e),
-                _ => None,
-            };
             out.push(Anchored {
                 node: d.node,
                 anchor: anchor.and_then(element),
                 clips,
+                pinned,
                 overflows: d.overflows.load(Ordering::Relaxed),
                 visibility: d.visibility,
             });

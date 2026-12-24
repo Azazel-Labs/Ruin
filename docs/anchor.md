@@ -46,6 +46,10 @@ anchor's box has its final size and place. No second layout pass.
   box's transform; scrolling lays nothing out. The same list decides `position-visibility` (`Media::hidden`): no
   anchor, an anchor outside the padding box of any of those boxes, or no fit hides the box, which then draws
   nothing and isn't hit.
+- **The page's own scroll.** A host that lays a page out taller than its window and scrolls it (Ruin's window, the
+  playground) says how far (`Document::set_page_scroll`), and the `position: fixed` boxes the viewport holds
+  (`Layouter::pinned`) are moved by as much the same way, so they stay where they're seen. One anchored to what
+  scrolls with the page scrolls with its anchor, and one the host places with `Document::set_translate` is on the page.
 - **Cost.** A page with no anchors does nothing new: the styles' fields are empty and the pass's checks are one
   branch. An anchored box costs a walk up from its anchor and, when its first choice doesn't fit, a measure per
   option tried.

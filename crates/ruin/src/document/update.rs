@@ -585,8 +585,15 @@ impl Document {
         // Scrolling moves the anchored boxes whose anchors scroll, and may show or hide them.
         let followed = !relayout
             && !scrolled.is_empty()
-            && !self.anchored.is_empty()
-            && anchored::follow(&self.anchored, &frame.layout, &mut self.media, nodes, only_moved);
+            && !self.movers.anchored.is_empty()
+            && anchored::follow(
+                &self.movers,
+                self.page_scroll,
+                &frame.layout,
+                &mut self.media,
+                nodes,
+                only_moved,
+            );
         if relayout {
             self.scroll_ranges.clear();
             frame.viewport = viewport;
@@ -706,9 +713,16 @@ impl Document {
             self.animating.resize(&mut self.media, &cx, nodes);
             self.animating.follow(&mut self.media, &cx, None, nodes);
             // Anchored boxes are placed again: where they follow their anchors to, and whether they show.
-            self.layouter.anchored(&mut self.anchored);
-            if !self.anchored.is_empty() || !self.media.follow.is_empty() || !self.media.hidden.is_empty() {
-                anchored::follow(&self.anchored, &frame.layout, &mut self.media, nodes, only_moved);
+            self.movers.read(&self.layouter);
+            if !self.movers.is_empty() || !self.media.follow.is_empty() || !self.media.hidden.is_empty() {
+                anchored::follow(
+                    &self.movers,
+                    self.page_scroll,
+                    &frame.layout,
+                    &mut self.media,
+                    nodes,
+                    only_moved,
+                );
             }
             watch.lap(Stage::Animate);
         } else if !restyled && !followed && !self.selections.stale {
@@ -1334,17 +1348,25 @@ impl Document {
             std::mem::replace(&mut self.media.scroll_range, fresh)
         });
         // Anchored boxes follow their anchors and show as this layout has them; aside, the live ones are kept.
-        let mut anchored = Vec::new();
-        self.layouter.anchored(&mut anchored);
+        let mut movers = anchored::Movers::default();
+        movers.read(&self.layouter);
         let kept_follow = (!live).then(|| {
             (
                 std::mem::take(&mut self.media.follow),
                 std::mem::take(&mut self.media.hidden),
             )
         });
-        anchored::follow(&anchored, &layout, &mut self.media, &mut Vec::new(), &mut Vec::new());
+        let (mut nodes, mut moved) = (Vec::new(), Vec::new());
+        anchored::follow(
+            &movers,
+            self.page_scroll,
+            &layout,
+            &mut self.media,
+            &mut nodes,
+            &mut moved,
+        );
         if live {
-            self.anchored = anchored;
+            self.movers = movers;
         }
         watch.lap(Stage::Layout);
         let (display_list, paint_index) = crate::paint::build_indexed(

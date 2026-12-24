@@ -40,12 +40,13 @@ const PAGE = `<style>
   #list button { position: static; display: block; width: 100%; height: 50px }
   #words { position: absolute; left: 20px; top: 430px; margin: 0; line-height: 30px }
   #end { position: absolute; top: 1600px; height: 10px; width: 10px }
+  #pin { position: fixed; left: 270px; top: 5px; width: 60px; height: 30px }
 </style>
 <button id="go">Go</button><input id="name"><input id="mail" type="email">
 <div id="list">${Array.from({ length: 12 }, (_, i) => `<button id="row${i}">Row ${i}</button>`).join("")}</div>
-<p id="words">Marmalade</p><div id="end"></div>`;
+<p id="words">Marmalade</p><div id="end"></div><button id="pin">Pin</button>`;
 const WORD = [50, 445];
-const GO = [100, 45], NAME = [100, 110], MAIL = [100, 170], ROW = [100, 235];
+const GO = [100, 45], NAME = [100, 110], MAIL = [100, 170], ROW = [100, 235], PIN = [300, 20];
 // Beside everything, where a swipe or the wheel scrolls the page.
 const BESIDE = 300;
 
@@ -286,6 +287,10 @@ async function byFinger(p) {
     await p.until("it stopped with the finger", 5000, "view.scrollTop > 320");
     await sleep(2500);
   });
+  await p.check("a fixed button stays put as the page scrolls", async () => {
+    await p.press(PIN);
+    await p.did("activated button#pin", "the tap did something else");
+  });
   await p.check("a tap soon after a swipe past the page's end is a tap", async () => {
     // The first may only get there.
     for (let i = 0; i < 3; i++) await p.swipe([BESIDE, 100], [BESIDE + 4, 600]);
@@ -356,6 +361,11 @@ async function byMouse(p) {
     await p.until("the list is where it was", 5000, "/^activated button#row[1-9]/.test(inputStatus)");
     await p.wheel([BESIDE, 300], 120);
     await p.until("the page didn't scroll", 5000, "view.scrollTop > 100");
+  });
+  await p.check("a fixed button stays put as the page scrolls", async () => {
+    await sleep(500);
+    await p.press(PIN);
+    await p.did("activated button#pin", "the click did something else");
   });
 }
 

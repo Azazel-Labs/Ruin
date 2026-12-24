@@ -6,6 +6,7 @@ use std::thread::JoinHandle;
 use crate::document::Mirror;
 
 use super::*;
+use crate::window::gfx::View;
 use crate::window::pipeline::{Frame, ToPage, page_thread};
 
 const PAGE: &str = r#"<html><head><style>
@@ -723,6 +724,38 @@ fn a_page_may_lose_its_diagnostics() {
         page.update(&mut None);
         assert_eq!(page.printed, told, "{style}");
     }
+}
+
+/// A page's own bar keeps its place in the window as the page scrolls, at a scale that isn't whole too, and is pressed
+/// where it's seen.
+#[test]
+fn a_fixed_bar_stays_put_as_the_page_scrolls() {
+    let html = r#"<html><head><style>
+        body { margin: 0; height: 2000px }
+        input { position: fixed; left: 0; bottom: 0; width: 40px; height: 40px; margin: 0 }
+    </style></head><body><input type="checkbox" id="c"></body></html>"#;
+    let mut page = Page::new(
+        PathBuf::from("bar.html"),
+        Options::default(),
+        Document::from_html("bar.html", html),
+    );
+    (page.size, page.scale) = (SIZE, SCALE);
+    page.update(&mut None);
+    let c = page.doc.element_by_id("c").unwrap();
+    let top = |page: &Page| page.doc.drawn_rect(c).unwrap().y * SCALE - page.view().1.1;
+    let at = top(&page);
+    assert_eq!(at, SIZE.1 as f32 - 40.0 * SCALE);
+    for dy in [33.3, 100.1, 5000.0, -70.7, 9000.0, -9000.0, 50.0] {
+        page.wheel(MouseScrollDelta::PixelDelta((0.0, -dy).into()));
+        page.update(&mut None);
+        assert!((top(&page) - at).abs() < 0.01, "{dy}: {} for {at}", top(&page));
+        assert!(page.doc.page_scroll().1 <= page.page_height);
+    }
+    let press = (20.0 * SCALE, at + 20.0 * SCALE);
+    page.touch(1, TouchPhase::Started, press, None);
+    page.update(&mut None);
+    page.touch(1, TouchPhase::Ended, press, None);
+    assert_eq!(page.doc.checked(c), Some(true));
 }
 
 /// A page flung to its end in the window stops there, rather than going on with nothing to scroll: a tap soon after is

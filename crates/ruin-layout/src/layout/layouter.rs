@@ -278,6 +278,16 @@ impl Layouter {
         }
     }
 
+    /// The `position: fixed` boxes the viewport holds, as the last pass laid them out, into `out`: one in a box with a
+    /// transform, or another that holds fixed boxes, isn't among them. A host that scrolls the page moves them with
+    /// its view of it.
+    pub fn pinned(&self, out: &mut Vec<NodeId>) {
+        match &self.built {
+            Some(built) => built.boxes.pinned(built.doc, out),
+            None => out.clear(),
+        }
+    }
+
     /// Keeps room for classic scrollbars `width` pixels wide, as a browser does on Windows and Linux: a box with
     /// `overflow: scroll` (or `auto`, once it overflows) lays its content out that much narrower or shorter. The
     /// default, 0, is overlay scrollbars, drawn over the content as on macOS and phones. The next pass lays

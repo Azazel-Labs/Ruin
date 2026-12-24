@@ -17,9 +17,11 @@ impl Document {
         if !x.is_finite() || !y.is_finite() {
             return KeyOutcome::Ignored;
         }
+        // In the part of the page the window shows.
+        let (sx, sy) = self.page_scroll();
         let (x, y) = (
-            x.clamp(0.0, frame.viewport.width.max(0.0)),
-            y.clamp(0.0, frame.viewport.height.max(0.0)),
+            x.clamp(sx, sx + frame.viewport.width.max(0.0)),
+            y.clamp(sy, sy + frame.viewport.height.max(0.0)),
         );
         if self.events.enabled() {
             self.emit_event(Event {

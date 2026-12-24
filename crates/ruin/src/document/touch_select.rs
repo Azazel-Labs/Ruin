@@ -144,10 +144,16 @@ impl Document {
     }
 
     /// Says how far the host has scrolled its view of the page, for one that lays pages out taller than its window
-    /// and scrolls them itself: the page pixel at the window's top left corner. The menu for selected text then goes
-    /// where it's seen.
+    /// and scrolls them itself: the page pixel at the window's top left corner. Say it before the update of the
+    /// frame that shows it. `position: fixed` boxes then stay where they are in the window, and what Ruin places in
+    /// view (the menu for selected text, a select's list, `components::place_popup`'s popups) goes where
+    /// it's seen. A fixed box the host places itself with [`Document::set_translate`] is on the page, and scrolls
+    /// with it. Whole device pixels keep a fixed box's text sharp.
     pub fn set_page_scroll(&mut self, x: f32, y: f32) {
-        self.page_scroll = (x, y);
+        if self.page_scroll != (x, y) {
+            self.page_scroll = (x, y);
+            self.follow_page();
+        }
     }
 
     /// How far the host has scrolled its view of the page: see [`Document::set_page_scroll`].

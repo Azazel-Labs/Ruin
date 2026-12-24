@@ -54,6 +54,10 @@ pub fn place_popup(
     gap: f32,
     avoid: &[Rect],
 ) -> Option<Rect> {
+    // On the page from the start: a fixed box it doesn't place holds its place in the window as the page scrolls.
+    if doc.translate(popup).is_none() {
+        doc.set_translate(popup, Some((0.0, 0.0)));
+    }
     let drawn = doc.drawn_rect(popup);
     doc.set_class(popup, "ru-placing", drawn.is_none());
     let size = drawn.map_or((0.0, 0.0), |r| (r.w, r.h));
@@ -68,7 +72,16 @@ pub fn place_popup(
     let view = doc.current().map_or((f32::INFINITY, f32::INFINITY), |f| {
         (f.viewport.width, f.viewport.height)
     });
-    let (x, y) = placement(view, size, anchor, side, gap, avoid);
+    // In the part of the page the window shows.
+    let (sx, sy) = doc.page_scroll();
+    let seen = |r: Rect| Rect {
+        x: r.x - sx,
+        y: r.y - sy,
+        ..r
+    };
+    let avoid: Vec<Rect> = avoid.iter().map(|&r| seen(r)).collect();
+    let (x, y) = placement(view, size, seen(anchor), side, gap, &avoid);
+    let (x, y) = (x + sx, y + sy);
     doc.set_translate(popup, Some(((x - origin.0).round(), (y - origin.1).round())));
     drawn.map(|_| Rect {
         x,

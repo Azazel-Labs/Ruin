@@ -246,8 +246,9 @@ pub struct Document {
     /// How far each scroll container asked about can scroll in the live frame's layout (see
     /// [`Document::scroll_range`]), until it's laid out again.
     scroll_ranges: Vec<(NodeId, (f32, f32))>,
-    /// The positioned boxes with a default anchor, as the live frame's layout placed them (see [`anchored`]).
-    anchored: Vec<crate::layout::Anchored>,
+    /// The boxes that follow an anchor or hold their place as the page scrolls, as the live frame's layout placed them
+    /// (see [`anchored`]).
+    movers: anchored::Movers,
     /// What each scroll container's content reaches in the live frame's layout, kept to take in a layout
     /// changed in place, and for their scrollbars.
     extents: Vec<Extent>,

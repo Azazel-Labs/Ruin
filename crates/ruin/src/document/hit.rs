@@ -322,10 +322,14 @@ impl Document {
         if self.tree.element(node).is_none() || self.media.translate.get(&node).copied() == offset {
             return false;
         }
-        match offset {
+        let was = match offset {
             Some(o) => self.media.translate.insert(node, o),
             None => self.media.translate.remove(&node),
         };
+        // A fixed box the host starts or stops placing is on the page, or holds its place in the window.
+        if was.is_some() != offset.is_some() && self.page_scroll != (0.0, 0.0) {
+            self.follow_page();
+        }
         // Each node once: the list is sorted and deduplicated as the update takes it.
         self.translated.push(node);
         true
