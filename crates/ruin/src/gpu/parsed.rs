@@ -62,8 +62,8 @@ mod tests {
     use crate::render::shaders::{Blend, SHADERS, Stage};
     use wgpu::naga;
 
-    /// The list of shaders names every entry point their WGSL has, each at its stage, in both blends: one left out
-    /// would never be compiled ahead.
+    /// The list of shaders names every entry point their WGSL has for Ruin's renderer, each at its stage, in both
+    /// blends: one left out would never be compiled ahead.
     #[test]
     fn the_shader_list_names_every_entry_point() {
         for set in &SHADERS {
@@ -85,6 +85,11 @@ mod tests {
                         (e.name.as_str(), stage)
                     })
                     .collect();
+                if set.name == "paint" {
+                    // For hosts' own pipelines: Ruin's renderer has none of it, so it's compiled for nothing.
+                    let hosts = written.iter().position(|e| *e == ("fs", Stage::Fragment));
+                    written.remove(hosts.expect("the paint shader has the entry point hosts are told of"));
+                }
                 written.sort_by_key(|(name, _)| *name);
                 assert_eq!(listed, written, "{} {blend:?}", set.name);
             }

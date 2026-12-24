@@ -64,7 +64,7 @@ pub struct ShaderSet {
     pub wgsl: &'static str,
     /// The WGSL for one that blends in linear light, where that's another.
     pub linear_wgsl: Option<&'static str>,
-    /// Every entry point the WGSL has.
+    /// Every entry point of the WGSL that Ruin's renderer draws with.
     pub entries: &'static [Entry],
 }
 
@@ -91,7 +91,8 @@ impl ShaderSet {
     }
 }
 
-/// The paint shader, which draws pages.
+/// The paint shader, which draws pages. Its WGSL has one more entry point, `fs`, which draws whatever the others do,
+/// for hosts that make a single pipeline from it: Ruin's renderer makes none, so it isn't listed.
 pub const PAINT: ShaderSet = ShaderSet {
     name: "paint",
     wgsl: crate::render::SHADER,

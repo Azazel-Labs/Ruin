@@ -63,6 +63,13 @@ fn vs(@builtin(vertex_index) vi: u32, inst: Instance) -> Varyings {
     return ruin_vertex(vi, inst);
 }
 
+// Draws anything, for hosts that make one pipeline from this shader. Ruin's own renderer makes one from each of the
+// others instead.
+@fragment
+fn fs(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_fragment(v);
+}
+
 @fragment
 fn fs_clipped(v: Varyings) -> @location(0) vec4<f32> {
     return ruin_clipped_fragment(v);
