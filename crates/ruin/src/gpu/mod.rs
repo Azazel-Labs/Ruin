@@ -433,6 +433,12 @@ impl Renderer {
         self.core.atlas_stats()
     }
 
+    /// Whether the last page prepared had something left out for want of room in an atlas: see
+    /// [`RenderCore::left_out`].
+    pub fn left_out(&self) -> bool {
+        self.core.left_out()
+    }
+
     /// Caps the bytes the atlas of images may take: see [`RenderCore::set_image_atlas_budget`]. Its texture is
     /// made only once a page draws an image.
     pub fn set_image_atlas_budget(&mut self, bytes: u64) {
