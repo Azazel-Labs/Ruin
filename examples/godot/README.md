@@ -36,6 +36,16 @@ It builds the extension for your computer and puts it in the project's `addons/r
 to update, with Godot closed. For the other systems you ship on, run it there too: each adds its library to
 `addons/ruin/bin`. There's no NuGet package to add: Godot compiles the C# in `addons/ruin` with your own.
 
+On a build server, or wherever `.godot` starts out empty, name the extension before a first `godot --headless --import`:
+
+```sh
+mkdir -p .godot && echo "res://addons/ruin/ruin.gdextension" > .godot/extension_list.cfg
+```
+
+Without that, Godot up to 4.8 does the import and then crashes as it quits, with any extension that adds a class
+([godotengine/godot#111048](https://github.com/godotengine/godot/issues/111048)). `install.py` does it for you on your own
+computer.
+
 ## Exporting your game
 
 Export as you do any Godot game. Two things to know:

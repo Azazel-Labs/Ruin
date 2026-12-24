@@ -2,8 +2,9 @@
 """Puts Ruin in a Godot project: `python examples/godot/install.py path/to/your/project`.
 
 It builds the extension for this computer (release; `--debug` for a debug build) and copies it into the project's
-addons/ruin, with ruin.gdextension and the C# node. Run it again to update, with Godot closed: it keeps a library it
-has loaded open. For the other systems you ship on, run it there and commit what it adds to addons/ruin/bin.
+addons/ruin, with ruin.gdextension and the C# node, and lists it in the project's .godot/extension_list.cfg. Run it
+again to update, with Godot closed: it keeps a library it has loaded open. For the other systems you ship on, run it
+there and commit what it adds to addons/ruin/bin.
 
 The inspector (Ctrl+Shift+W) is in debug builds only.
 """
@@ -57,4 +58,14 @@ configuration = gdextension.split("[libraries]")[0].replace("reloadable = true\n
 (addon / "ruin.gdextension").write_text(
     configuration + "[libraries]\n\n" + "\n".join(libraries) + "\n", encoding="utf-8", newline="\n"
 )
+
+# Godot lists the extensions it finds as it first scans a project, and up to 4.8 it crashes when it then quits at once, as
+# `--import` does (https://github.com/godotengine/godot/issues/111048). One that's listed already is fine.
+listed = args.project / ".godot" / "extension_list.cfg"
+extensions = listed.read_text(encoding="utf-8").splitlines() if listed.is_file() else []
+extension = "res://addons/ruin/ruin.gdextension"
+if extension not in extensions:
+    listed.parent.mkdir(exist_ok=True)
+    listed.write_text("\n".join([*extensions, extension]) + "\n", encoding="utf-8", newline="\n")
+
 print(f"Ruin is in {addon}. In GDScript its node is RuinView, and in C# RuinPage (build the project once first).")
