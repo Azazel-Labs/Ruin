@@ -244,3 +244,21 @@ fn the_city_map_fits_a_phone() {
         assert!(rect(&page, "route").is_none(), "{size:?}");
     }
 }
+
+/// The windows of the widget demos line up on a phone, none past its sides or over another, and the page is as tall as
+/// they need, for the playground to scroll.
+#[test]
+fn demo_windows_line_up_on_a_phone() {
+    for size in PHONES {
+        for name in ["im.rs", "widgets.rs", "both.rs"] {
+            let mut page = Page::open_in(name, window(size));
+            page.steps(3);
+            let tall = Viewport {
+                auto_height: true,
+                ..page.view
+            };
+            let height = page.doc.frame(tall).layout.size.1;
+            panels_fit(&mut page, name, Some(height), &["ru-window"]);
+        }
+    }
+}
