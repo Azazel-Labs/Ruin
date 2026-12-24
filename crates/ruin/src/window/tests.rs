@@ -834,7 +834,7 @@ fn the_systems_bars_cover_what_its_content_rectangle_leaves_out() {
 #[test]
 fn the_page_hears_only_what_changed_about_the_system() {
     use crate::window::system::{Heard, Now};
-    let kinds = |inputs: [Option<Input>; 4]| inputs.map(|i| i.is_some());
+    let kinds = |inputs: [Option<Input>; 5]| inputs.map(|i| i.is_some());
     let mut heard = Heard::default();
     let mut now = Now {
         size: (1080, 2400),
@@ -842,18 +842,22 @@ fn the_page_hears_only_what_changed_about_the_system() {
         covered: EdgeInsets::default(),
         scheme: Some(ColorScheme::Light),
         text_scale: 1.0,
+        round: true,
+        dimmed: false,
     };
     let density = ScreenDensity::UNKNOWN;
-    assert_eq!(kinds(heard.changes(now, density)), [true, true, true, true]);
-    assert_eq!(kinds(heard.changes(now, density)), [false, false, false, false]);
+    assert_eq!(kinds(heard.changes(now, density)), [true, true, true, true, true]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, false, false, false]);
     now.scheme = Some(ColorScheme::Dark);
-    assert_eq!(kinds(heard.changes(now, density)), [false, false, true, false]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, true, false, false]);
     now.covered.top = 63.0;
-    assert_eq!(kinds(heard.changes(now, density)), [false, true, false, false]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, true, false, false, false]);
     now.size = (2400, 1080);
-    assert_eq!(kinds(heard.changes(now, density)), [true, true, false, false]);
+    assert_eq!(kinds(heard.changes(now, density)), [true, true, false, false, false]);
     now.text_scale = 1.3;
-    assert_eq!(kinds(heard.changes(now, density)), [false, false, false, true]);
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, false, true, false]);
+    now.dimmed = true;
+    assert_eq!(kinds(heard.changes(now, density)), [false, false, false, false, true]);
 }
 
 #[test]
@@ -1052,6 +1056,27 @@ fn a_keyboard_doesnt_cover_the_field() {
     let search = page.doc.element_by_id("search");
     page.doc.focus(User::FIRST, search, crate::document::FocusFrom::Pointer);
     assert_eq!(settle(&mut page), 150.0);
+}
+
+#[test]
+fn a_watchs_page_hears_that_its_screen_is_round_and_when_its_dimmed() {
+    let html = "<style>p { width: 10px } @media (shape: round) { p { width: 20px } }
+        @media (shape: round) and (update: slow) { p { width: 30px } }</style><p id=p>Hi</p>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    let mut width = |round, dimmed| {
+        page.input(Input::Screen { round, dimmed });
+        page.update(&mut None);
+        let p = page.doc.element_by_id("p").unwrap();
+        page.doc.element_rect(p).unwrap().w
+    };
+    assert_eq!(width(false, false), 10.0);
+    assert_eq!(width(true, false), 20.0);
+    assert_eq!(width(true, true), 30.0);
+    assert_eq!(width(true, false), 20.0);
 }
 
 #[test]

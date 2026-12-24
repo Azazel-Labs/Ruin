@@ -1,4 +1,4 @@
-use super::{ColorScheme, Contrast, DisplayMode, Environment, PointerAccuracy, trim};
+use super::{ColorScheme, Contrast, DisplayMode, Environment, PointerAccuracy, UpdateRate, trim};
 use crate::style::token::{Tok, Token, lowercase};
 use crate::style::values::{Input, Length, LengthCtx, Root};
 
@@ -36,6 +36,8 @@ enum Name {
     Scripting,
     Update,
     DisplayMode,
+    /// CSS Round Display's: whether the screen is round.
+    Shape,
 }
 
 impl Name {
@@ -68,6 +70,7 @@ fn keywords(name: Name) -> &'static [&'static str] {
         Name::OverflowInline => &["none", "scroll"],
         Name::Scripting => &["none", "initial-only", "enabled"],
         Name::Update => &["none", "slow", "fast"],
+        Name::Shape => &["rect", "round"],
         Name::DisplayMode => &[
             "browser",
             "minimal-ui",
@@ -81,7 +84,7 @@ fn keywords(name: Name) -> &'static [&'static str] {
 }
 
 /// Whether a discrete feature has keyword `k` (see [`keywords`]) in `environment`. Ruin draws an sRGB,
-/// standard-dynamic-range screen that scrolls, updates fast and is driven by its application's code.
+/// standard-dynamic-range screen that scrolls and is driven by its application's code.
 fn has_keyword(name: Name, k: u8, environment: &Environment) -> bool {
     let p = &environment.preferences;
     match name {
@@ -96,7 +99,15 @@ fn has_keyword(name: Name, k: u8, environment: &Environment) -> bool {
             }
         }
         Name::OverflowBlock | Name::OverflowInline => k == 1,
-        Name::Scripting | Name::Update => k == 2,
+        Name::Scripting => k == 2,
+        Name::Update => {
+            k == match environment.screen.update {
+                UpdateRate::None => 0,
+                UpdateRate::Slow => 1,
+                UpdateRate::Fast => 2,
+            }
+        }
+        Name::Shape => (k == 1) == environment.screen.round,
         Name::DisplayMode => {
             k == match environment.screen.display_mode {
                 DisplayMode::Browser => 0,
@@ -271,8 +282,9 @@ impl Feature {
                 | Name::OverflowBlock
                 | Name::OverflowInline
                 | Name::Scripting
-                | Name::Update
+                | Name::Shape
                 | Name::DisplayMode => true,
+                Name::Update => environment.screen.update != UpdateRate::None,
                 Name::Orientation | Name::ColorScheme => true,
                 Name::ReducedMotion => environment.preferences.reduced_motion,
                 Name::Pointer => environment.input.pointer != PointerAccuracy::None,
@@ -378,6 +390,7 @@ fn feature_name(raw: &str, container: bool) -> Option<(Name, Option<Compare>)> {
         "scripting" if prefix.is_none() => Name::Scripting,
         "update" if prefix.is_none() => Name::Update,
         "display-mode" if prefix.is_none() => Name::DisplayMode,
+        "shape" if prefix.is_none() => Name::Shape,
         _ => return None,
     };
     Some((name, prefix))
@@ -399,6 +412,7 @@ fn value(name: Name, toks: &[Token<'_>]) -> Option<Value> {
         | Name::OverflowInline
         | Name::Scripting
         | Name::Update
+        | Name::Shape
         | Name::DisplayMode => {
             let word = lowercase(input.ident()?);
             Value::Keyword(keywords(name).iter().position(|k| word == *k)? as u8)

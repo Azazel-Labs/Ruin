@@ -43,6 +43,9 @@ fn display_features_describe_an_8_bit_srgb_screen_that_scrolls_and_updates_fast(
         ("(update: fast)", true),
         ("(update: slow)", false),
         ("(update)", true),
+        ("(shape)", true),
+        ("(shape: rect)", true),
+        ("(shape: round)", false),
         ("(display-mode)", true),
         ("(display-mode: standalone)", true),
         ("(display-mode: browser)", false),
@@ -59,11 +62,41 @@ fn display_features_describe_an_8_bit_srgb_screen_that_scrolls_and_updates_fast(
         "(color: 8px)",
         "(grid: 2)",
         "(color-gamut: wide)",
+        "(min-shape: round)",
+        "(shape: square)",
     ] {
         let q = QueryList::parse(&tokenize(text));
         assert!(q.unknown || q.invalid > 0, "{text}");
         assert!(!q.matches(env), "{text}");
     }
+}
+
+#[test]
+fn a_host_says_how_often_its_screen_updates_and_whether_its_round() {
+    let on = |update, round| Environment {
+        screen: Screen {
+            update,
+            round,
+            ..Screen::default()
+        },
+        ..Environment::from((225.0, 225.0))
+    };
+    for (update, word) in [
+        (UpdateRate::None, "none"),
+        (UpdateRate::Slow, "slow"),
+        (UpdateRate::Fast, "fast"),
+    ] {
+        for asked in ["none", "slow", "fast"] {
+            assert_eq!(
+                matches(&format!("(update: {asked})"), on(update, true)),
+                asked == word,
+                "{word}: {asked}"
+            );
+        }
+        assert_eq!(matches("(update)", on(update, true)), word != "none");
+    }
+    assert!(matches("(shape: round) and (update: slow)", on(UpdateRate::Slow, true)));
+    assert!(!matches("(shape: rect)", on(UpdateRate::Slow, true)));
 }
 
 #[test]

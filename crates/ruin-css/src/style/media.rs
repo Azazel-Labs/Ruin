@@ -8,7 +8,7 @@ mod resolution;
 pub use env::{EdgeInsets, EnvRect, Value as EnvValue, Variables};
 pub use environment::{
     ColorScheme, Contrast, DisplayMode, Environment, InputCapabilities, PointerAccuracy, Preferences, Resolution,
-    Screen, SystemAccent,
+    Screen, SystemAccent, UpdateRate,
 };
 #[cfg(test)]
 mod device_tests;
@@ -103,7 +103,7 @@ impl QueryList {
                     "a media feature is unsupported or has an invalid value; it remains unknown even under `not`",
                 )
                 .with_help(
-                    "supported features: width, height, aspect-ratio, orientation, device-width, device-height, device-aspect-ratio, resolution, color, color-index, monochrome, color-gamut, dynamic-range, grid, update, overflow-block, overflow-inline, scripting, display-mode, prefers-color-scheme, prefers-reduced-motion, prefers-contrast, forced-colors, pointer, hover, any-pointer and any-hover; ranges apply to dimensions, ratios, resolution and the color depths",
+                    "supported features: width, height, aspect-ratio, orientation, device-width, device-height, device-aspect-ratio, resolution, color, color-index, monochrome, color-gamut, dynamic-range, grid, update, overflow-block, overflow-inline, scripting, display-mode, shape, prefers-color-scheme, prefers-reduced-motion, prefers-contrast, forced-colors, pointer, hover, any-pointer and any-hover; ranges apply to dimensions, ratios, resolution and the color depths",
                 ),
             );
         }

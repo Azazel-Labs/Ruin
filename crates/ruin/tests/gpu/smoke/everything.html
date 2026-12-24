@@ -516,7 +516,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #ec-media i { height: 40px; background: #f00; }
 @media (color-gamut: srgb) and (dynamic-range: standard) { #ec-media .gamut { background: #00aa00; } }
 @media (color: 8) and (not (monochrome)) and (forced-colors: none) and (prefers-contrast: no-preference)
-  and (display-mode: standalone) and (scripting: enabled) and (update: fast) and (overflow-block: scroll) {
+  and (display-mode: standalone) and (scripting: enabled) and (update: fast) and (overflow-block: scroll)
+  and (shape: rect) {
   #ec-media .display { background: #00aa00; }
 }
 #ec-scheme i { height: 40px; }

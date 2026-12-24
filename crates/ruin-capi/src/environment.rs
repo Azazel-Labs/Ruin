@@ -85,7 +85,11 @@ pub unsafe extern "C" fn ruin_document_set_media_screen(doc: *mut RuinDocument, 
                 (w, h) if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 => Some((w, h)),
                 _ => return Err(Fail::range("a screen size must be finite and positive, or both zero")),
             };
-            d.doc.set_media_screen(MediaScreen { display_mode, size });
+            d.doc.set_media_screen(MediaScreen {
+                display_mode,
+                size,
+                ..d.doc.media_screen()
+            });
             Ok(())
         })
     }

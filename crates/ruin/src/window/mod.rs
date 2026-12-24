@@ -812,6 +812,7 @@ impl Page {
                 ..Default::default()
             }),
             Input::Settings(now) => self.hear_settings(now),
+            Input::Screen { round, dimmed } => self.follow_screen(round, dimmed),
             Input::Modifiers(m) => self.modifiers = m,
             Input::Key {
                 key,

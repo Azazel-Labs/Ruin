@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use crate::document::{ColorScheme, Contrast, EdgeInsets, EnvVariables, MediaPreferences, Platform, User};
+use crate::document::{
+    ColorScheme, Contrast, EdgeInsets, EnvVariables, MediaPreferences, MediaScreen, Platform, UpdateRate, User,
+};
 use winit::dpi::PhysicalSize;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::Window;
@@ -69,6 +71,10 @@ pub(crate) struct Now {
     pub(crate) scheme: Option<ColorScheme>,
     /// The user's text size over the usual one.
     pub(crate) text_scale: f32,
+    /// The screen is round, as a watch's is.
+    pub(crate) round: bool,
+    /// The screen is dimmed and seldom drawn, as a watch's is while nobody uses it.
+    pub(crate) dimmed: bool,
 }
 
 /// What the window is now, or `None` where winit tells of every change, or while there's no surface to size.
@@ -96,6 +102,8 @@ fn now(window: &Window, reading: Option<crate::window::android::Reading>) -> Opt
             _ => None,
         },
         text_scale: reading.map_or(1.0, |r| r.text_scale),
+        round: reading.is_some_and(|r| r.round),
+        dimmed: reading.is_some_and(|r| r.dimmed),
     })
 }
 
@@ -124,6 +132,8 @@ fn now(window: &Window) -> Option<Now> {
         covered: covered(size, content),
         scheme: told.scheme,
         text_scale: told.text_scale,
+        round: false,
+        dimmed: false,
     })
 }
 
@@ -225,7 +235,7 @@ impl Heard {
     }
 
     /// The inputs that bring the page from what it was last told to `now`.
-    pub(crate) fn changes(&mut self, now: Now, density: crate::document::ScreenDensity) -> [Option<Input>; 4] {
+    pub(crate) fn changes(&mut self, now: Now, density: crate::document::ScreenDensity) -> [Option<Input>; 5] {
         let was = self.told.replace(now);
         let sized = was.is_none_or(|w| (w.size, w.scale) != (now.size, now.scale));
         [
@@ -241,6 +251,11 @@ impl Heard {
                 .map(Input::Scheme),
             was.is_none_or(|w| w.text_scale != now.text_scale)
                 .then_some(Input::TextScale(now.text_scale)),
+            was.is_none_or(|w| (w.round, w.dimmed) != (now.round, now.dimmed))
+                .then_some(Input::Screen {
+                    round: now.round,
+                    dimmed: now.dimmed,
+                }),
         ]
     }
 }
@@ -334,6 +349,15 @@ impl Page {
             self.scroll_next = Some(to);
             self.redraw = true;
         }
+    }
+
+    /// `@media (shape: round)` is a watch's round screen, and `(update: slow)` one that's dimmed.
+    pub(super) fn follow_screen(&mut self, round: bool, dimmed: bool) {
+        self.doc.set_media_screen(MediaScreen {
+            round,
+            update: if dimmed { UpdateRate::Slow } else { UpdateRate::Fast },
+            ..self.doc.media_screen()
+        });
     }
 
     /// `env(safe-area-inset-*)` is what the system's bars and cutouts cover.

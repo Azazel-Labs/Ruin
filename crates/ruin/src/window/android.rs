@@ -252,6 +252,27 @@ pub(crate) struct Reading {
     pub(crate) covered: Option<EdgeInsets>,
     /// The user's text size over the usual one.
     pub(crate) text_scale: f32,
+    /// The screen is round, as a watch's is.
+    pub(crate) round: bool,
+    /// The screen is dimmed and seldom drawn, as a watch's is while nobody uses it.
+    pub(crate) dimmed: bool,
+}
+
+/// Whether the screen the window is on dozes: lit, but dimly, and drawn now and then.
+fn dimmed(env: &mut Env<'_>, decor: &JObject<'_>) -> jni::errors::Result<bool> {
+    // Display's STATE_DOZE and STATE_DOZE_SUSPEND.
+    const DOZE: i32 = 3;
+    const DOZE_SUSPEND: i32 = 4;
+    let display = env
+        .call_method(decor, jni_str!("getDisplay"), jni_sig!("()Landroid/view/Display;"), &[])?
+        .l()?;
+    if display.is_null() {
+        return Ok(false);
+    }
+    let state = env
+        .call_method(&display, jni_str!("getState"), jni_sig!("()I"), &[])?
+        .i()?;
+    Ok(state == DOZE || state == DOZE_SUSPEND)
 }
 
 /// How far in `insets` (a `WindowInsets`, or null) says the system reaches.
@@ -283,7 +304,8 @@ fn insets(env: &mut Env<'_>, insets: &JObject<'_>) -> jni::errors::Result<Option
     }))
 }
 
-fn text_scale(env: &mut Env<'_>) -> jni::errors::Result<f32> {
+/// The user's text size, and whether the screen is round.
+fn configured(env: &mut Env<'_>) -> jni::errors::Result<(f32, bool)> {
     let resources = env
         .call_static_method(
             jni_str!("android/content/res/Resources"),
@@ -300,15 +322,23 @@ fn text_scale(env: &mut Env<'_>) -> jni::errors::Result<f32> {
             &[],
         )?
         .l()?;
-    env.get_field(&configuration, jni_str!("fontScale"), jni_sig!("F"))?.f()
+    let scale = env
+        .get_field(&configuration, jni_str!("fontScale"), jni_sig!("F"))?
+        .f()?;
+    let round = env
+        .call_method(&configuration, jni_str!("isScreenRound"), jni_sig!("()Z"), &[])?
+        .z()?;
+    Ok((scale, round))
 }
 
 /// Reads the window's own insets, keyboard and all: on the Java main thread, once the window is up.
 fn read(env: &mut Env<'_>) -> jni::errors::Result<Reading> {
     let mut covered = None;
+    let mut dim = false;
     if AndroidApp::sdk_version() >= 30 {
         let decor = decor(env)?;
         if !decor.is_null() {
+            dim = dimmed(env, &decor)?;
             let root = env
                 .call_method(
                     &decor,
@@ -320,9 +350,12 @@ fn read(env: &mut Env<'_>) -> jni::errors::Result<Reading> {
             covered = insets(env, &root)?;
         }
     }
+    let (text_scale, round) = configured(env)?;
     Ok(Reading {
         covered,
-        text_scale: text_scale(env)?,
+        text_scale,
+        round,
+        dimmed: dim,
     })
 }
 
@@ -353,9 +386,12 @@ fn expect(env: &mut Env<'_>) -> jni::errors::Result<Reading> {
             covered = insets(env, &expected)?;
         }
     }
+    let (text_scale, round) = configured(env)?;
     Ok(Reading {
         covered,
-        text_scale: text_scale(env)?,
+        text_scale,
+        round,
+        dimmed: false,
     })
 }
 

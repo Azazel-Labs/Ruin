@@ -80,6 +80,11 @@ pub(crate) enum Input {
     TextScale(f32),
     /// The rest of the system's settings, as the window opened or since one changed.
     Settings(crate::window::settings::Settings),
+    /// Whether the screen is round, and whether it's dimmed and seldom drawn: a watch's.
+    Screen {
+        round: bool,
+        dimmed: bool,
+    },
     /// A dial turned, as a watch's crown or bezel is: how far it scrolls, in CSS pixels, positive down.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Dial(f32),

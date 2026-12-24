@@ -72,12 +72,27 @@ pub enum DisplayMode {
     WindowControlsOverlay,
 }
 
-/// The output device as a whole, beyond the viewport: its display mode and the screen's size in CSS pixels, which
-/// `device-width`, `device-height` and `device-aspect-ratio` read (`None` for the viewport's size).
+/// How often the screen can show something new, for `update`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UpdateRate {
+    /// Never, once it's drawn: paper.
+    None,
+    /// Now and then, and not smoothly: electronic paper, or a watch whose screen is dimmed.
+    Slow,
+    /// As often as an animation needs.
+    #[default]
+    Fast,
+}
+
+/// The output device as a whole, beyond the viewport: its display mode, the screen's size in CSS pixels, which
+/// `device-width`, `device-height` and `device-aspect-ratio` read (`None` for the viewport's size), how often it
+/// can show something new, and whether it's round, as a watch's is (`shape`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Screen {
     pub display_mode: DisplayMode,
     pub size: Option<(f32, f32)>,
+    pub update: UpdateRate,
+    pub round: bool,
 }
 
 /// Accuracy of the primary pointing device, including a non-pointing primary input.

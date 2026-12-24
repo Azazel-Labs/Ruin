@@ -222,7 +222,7 @@ fn screen_and_contrast_preferences_answer_media_queries() {
     check(&mut d, 10.0);
     d.set_media_screen(MediaScreen {
         display_mode: DisplayMode::Fullscreen,
-        size: None,
+        ..MediaScreen::default()
     });
     check(&mut d, 20.0);
     d.set_media_screen(MediaScreen {

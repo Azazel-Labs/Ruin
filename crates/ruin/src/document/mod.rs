@@ -55,7 +55,7 @@ pub use crate::paint::{Cmd, DisplayList, Fallback, FrameDelta, Mirror, RRect, Sp
 pub use crate::style::media::{
     ColorScheme, Contrast, DisplayMode, EdgeInsets, EnvRect, Environment as MediaEnvironment,
     InputCapabilities as MediaInput, PointerAccuracy, Preferences as MediaPreferences, Resolution as MediaResolution,
-    Screen as MediaScreen, SystemAccent, Variables as EnvVariables,
+    Screen as MediaScreen, SystemAccent, UpdateRate, Variables as EnvVariables,
 };
 pub use crate::style::{ComputedStyle, Origin, Styles, spec_json};
 pub use crate::text::{FaceInfo, FallbackFont, GlyphSource, Glyphs, TextEngine};
