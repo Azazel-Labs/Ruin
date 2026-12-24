@@ -454,17 +454,23 @@ where
         {
             return false;
         }
-        let fixed = |raw: CompactLength| matches!(tag(raw), LENGTH | AUTO);
+        let fixed = |c: NodeId| {
+            let cs = self.boxes.style_at(c);
+            let fixed = |raw: CompactLength| matches!(tag(raw), LENGTH | AUTO);
+            fixed(cs.size.height.into_raw())
+                && fixed(cs.min_size.height.into_raw())
+                && fixed(cs.max_size.height.into_raw())
+                && fixed(cs.inset.top.into_raw())
+                && fixed(cs.inset.bottom.into_raw())
+        };
         self.boxes.kids_of(k).iter().all(|&c| {
             let cs = self.boxes.style_at(c);
             let leaf = self.node(c).len == 0;
+            // An anonymous leaf of text holding inline boxes (a button between blocks, say): its lines don't
+            // read the height it has room for, but its boxes' percentages are of `k`'s height.
+            let lines = matches!(self.node(c).kind, Kind::Text(_)) && self.boxes.kids_of(c).iter().all(|&b| fixed(b));
             cs.display == crate::flow::Display::None
-                || ((leaf || cs.display == crate::flow::Display::Block)
-                    && fixed(cs.size.height.into_raw())
-                    && fixed(cs.min_size.height.into_raw())
-                    && fixed(cs.max_size.height.into_raw())
-                    && fixed(cs.inset.top.into_raw())
-                    && fixed(cs.inset.bottom.into_raw()))
+                || ((leaf || lines || cs.display == crate::flow::Display::Block) && fixed(c))
         })
     }
 
