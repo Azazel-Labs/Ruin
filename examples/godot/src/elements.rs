@@ -3,7 +3,7 @@
 use godot::classes::control::FocusMode;
 use godot::prelude::*;
 use ruin::dom::NodeKind;
-use ruin::{Diagnostic, Document, FocusFrom, KeyOutcome, NodeId, User};
+use ruin::{Diagnostic, Document, Event, EventKind, FocusFrom, KeyOutcome, NodeId, User};
 
 use crate::page::Happened;
 use crate::view::RuinView;
@@ -183,6 +183,15 @@ impl RuinView {
         let Some(happened) = happened.flatten() else {
             return false;
         };
+        // The document logs what input does, and this isn't any.
+        let (node, kind) = match happened {
+            Happened::Activated(n) => (n, EventKind::Activated),
+            Happened::Changed(n) => (n, EventKind::Edited),
+            Happened::Submitted(n) => (n, EventKind::Submitted),
+            Happened::Focused(n) => (n, EventKind::Focused),
+        };
+        let user = User::FIRST;
+        self.give_page_event(Event { user, node, kind });
         self.tell(vec![happened]);
         true
     }

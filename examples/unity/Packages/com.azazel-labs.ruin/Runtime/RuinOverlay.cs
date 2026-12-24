@@ -42,6 +42,24 @@ namespace Ruin.Unity
         /// <summary>The page, once it's loaded: call Ruin through it (and <c>RuinNative</c> with its <c>Raw</c>).</summary>
         public Document Document { get; private set; }
 
+        /// <summary>
+        /// What the page's markup reads (<c>{{gold}}</c>, <c>data-for="item in shop"</c>) and calls
+        /// (<c>data-on-activated="buy(item.id)"</c>), or null until the page is open.
+        /// Give it every name the page uses in the frame you first ask for it: the page is bound to it at the next update,
+        /// and shows what changed at each one after.
+        /// </summary>
+        public Model Model
+        {
+            get
+            {
+                if (model == null && Document != null)
+                {
+                    model = new Model(Document);
+                }
+                return model;
+            }
+        }
+
         /// <summary>Raised for each event of the page's event log, before each update: activations, presses, keys.</summary>
         public event Action<RuinEvent> PageEvent;
 
@@ -54,6 +72,7 @@ namespace Ruin.Unity
         /// <summary>Whether the last frame was drawn on the GPU.</summary>
         public bool DrawnOnGpu { get; private set; }
 
+        Model model;
         RuinPainter painter;
         bool noPainter;
         // The CPU's frame.
@@ -127,6 +146,8 @@ namespace Ruin.Unity
         {
             StopInput();
             CloseKeyboard();
+            model?.Dispose();
+            model = null;
             Document?.Dispose();
             Document = null;
             painter?.Dispose();
@@ -173,10 +194,15 @@ namespace Ruin.Unity
 
             // What the input did, before the update, which empties the log: what the game changes in answer is in this
             // frame.
+            if (model != null && model.IsBound)
+            {
+                model.TakeEvents();
+            }
             foreach (var e in doc.Events())
             {
                 PageEvent?.Invoke(e);
             }
+            FlushModel();
             var damage = doc.Update(width, height, Scale);
             bool canGpu = HasPainter();
             // A running transition can move with the clock alone.
@@ -198,6 +224,36 @@ namespace Ruin.Unity
                 drawnWidth = width;
                 drawnHeight = height;
                 redraw = false;
+            }
+        }
+
+        // Writes the model's changes to the page, binding it to the page the first time.
+        void FlushModel()
+        {
+            if (model == null)
+            {
+                return;
+            }
+            if (model.IsBound)
+            {
+                model.Flush();
+            }
+            else
+            {
+                try
+                {
+                    model.Bind();
+                }
+                catch (RuinException e)
+                {
+                    // The rest of the page is bound.
+                    Debug.LogError($"Ruin: {page}: {e.Message}");
+                }
+            }
+            string problems = model.TakeProblems();
+            if (problems.Length > 0)
+            {
+                Debug.LogError($"Ruin: {problems}");
             }
         }
 

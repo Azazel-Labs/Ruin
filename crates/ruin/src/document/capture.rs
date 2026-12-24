@@ -91,12 +91,7 @@ impl Elements<'_> {
         chain.reverse();
         let label = doc.selector(node);
         chain.push(label.clone());
-        let site = doc.site(node).map(|s| s.to_string()).or_else(|| {
-            let n = doc.tree.get(node)?;
-            let source = doc.sources().get(n.source?);
-            let (line, column) = source.line_col(n.span.start);
-            Some(format!("{}:{line}:{column}", source.name))
-        });
+        let site = doc.site(node).map(|s| s.to_string()).or_else(|| doc.written_at(node));
         self.list.push(CapturedElement {
             node: node.to_bits(),
             label,
@@ -121,6 +116,15 @@ impl Elements<'_> {
 }
 
 impl Document {
+    /// Where a node is written in the page, for a message about it: `hud.html:12:5`, its line and column. A copy of a
+    /// template is where the template is. `None` for a node code made, or one that's gone.
+    pub fn written_at(&self, node: NodeId) -> Option<String> {
+        let n = self.tree.get(node)?;
+        let source = self.sources().get(n.source?);
+        let (line, column) = source.line_col(n.span.start);
+        Some(format!("{}:{line}:{column}", source.name))
+    }
+
     /// The element each command of the live frame's display list draws for (`None` for what no element drew:
     /// the canvas color), by the command's index: empty before the first update. What a renderer's costs
     /// ([`crate::render::FrameCosts::by_element`]) are summed by.

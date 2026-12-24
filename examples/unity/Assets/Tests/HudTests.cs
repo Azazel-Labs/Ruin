@@ -6,6 +6,7 @@
 // RuinDemo puts the page over the test's empty scene, as it does over any, and counts the Play button's clicks.
 
 using System.Collections;
+using System.IO;
 using NUnit.Framework;
 using Ruin;
 using Ruin.Unity;
@@ -324,6 +325,51 @@ public sealed unsafe class HudTests
         LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("no element with the id \"quit\""));
         input.Click("quit");
         yield return input.Done();
+    }
+
+    // A page over the sample's, whose markup reads the overlay's Model and calls it.
+    [UnityTest]
+    public IEnumerator APageShowsTheGamesValuesAndCallsIt()
+    {
+        string file = Path.Combine(Application.temporaryCachePath, "ruin-values.html");
+        File.WriteAllText(file,
+            "<p id=gold>{{money(gold)}}</p><p data-for='item in shop'>{{item.name}}</p>"
+            + "<button id=buy data-on-activated='buy(shop, 5)'>Buy</button>");
+        var shop = new GameObject("Shop");
+        var over = shop.AddComponent<RuinOverlay>();
+        over.page = file;
+        over.scale = 1;
+        VirtualInput hand = null;
+        try
+        {
+            yield return new WaitUntil(() => over.Model != null);
+            int gold = 40;
+            over.Model.Set("gold", gold);
+            over.Model.SetList("shop", new[] { "Lamp", "Rope" }, ("name", name => name));
+            over.Model.Function("money", 1, args => $"{args[0]} g");
+            over.Model.Handler("buy", 2, args =>
+            {
+                Assert.AreEqual(2, args[0].Number);
+                gold -= (int)args[1].Number;
+                over.Model.Set("gold", gold);
+            });
+            yield return null;
+            yield return null;
+            string Gold() => over.Document.TextContent(over.Document.Element("gold"));
+            Assert.AreEqual("40 g", Gold());
+            hand = new VirtualInput(over);
+            hand.Click("buy");
+            yield return hand.Done();
+            yield return null;
+            Assert.AreEqual("35 g", Gold());
+        }
+        finally
+        {
+            hand?.Dispose();
+            // At once: the next test looks for the sample's overlay.
+            Object.DestroyImmediate(shop);
+            File.Delete(file);
+        }
     }
 
     // Everything asked for has reached the page, and nothing on it moves any more. A swipe flings on after the finger

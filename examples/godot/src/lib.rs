@@ -7,6 +7,7 @@ use godot::prelude::*;
 
 mod background;
 mod baked;
+mod data;
 mod elements;
 mod gpu;
 mod input;

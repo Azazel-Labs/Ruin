@@ -11,9 +11,9 @@
 </style>
 </head>
 <body>
-  <p id="count">0</p>
+  <p id="count" data-class-big="count >= 10">{{count}}</p>
   <button id="add">Add one</button>
-  <p id="clock">0.0 s</p>
+  <p id="clock">{{fixed(time, 1)}} s</p>
   <script type="text/rhai" src="counter.rhai"></script>
 </body>
 </html>

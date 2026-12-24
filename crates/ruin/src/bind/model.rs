@@ -1,18 +1,23 @@
 //! Binding in markup: see [`Model`].
 
+mod calls;
+mod data;
 mod expr;
 mod translation;
+pub use calls::{Answer, Argument, Function, Handler, Outcome};
+pub use data::Data;
 pub use translation::{Translation, TranslationArg};
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
 use std::rc::Rc;
 
-use crate::document::{Document, NodeId, Template};
+use crate::document::{Document, EVENTS, NodeId, Template, is_event_name};
 
 use crate::bind::{Binding, Bindings, Var};
-use expr::Expr;
+use calls::{Calls, Memos, Named};
+use expr::{Expr, Names as _};
 
 /// A value an expression in markup works with.
 #[derive(Clone, Debug, PartialEq)]
@@ -205,7 +210,6 @@ impl Record for bool {
 
 /// Values named for markup to bind, and how its text is translated.
 ///
-///
 /// ```
 /// use ruin::bind::{Bindings, Model};
 /// use ruin::document::Document;
@@ -238,6 +242,8 @@ impl Record for bool {
 ///   name, the binding goes both ways: what the user types or picks is written to the value, given the
 ///   document's events with [`Bindings::take_events`].
 /// - `data-checked="expr"`: whether a checkbox or radio button is checked; both ways when it's just a name.
+/// - `data-on-EVENT="name(expr, ...)"`: the event (`activated`, `submitted` and the rest of
+///   [`EVENTS`](crate::document::EVENTS)) calls a handler of the app's own: see [`Model::handler`].
 /// - `data-t="key"`: the element's text is `key`'s translation (see [`Model::translate`]).
 /// - `data-for="item in items"` (or `"item, i in items"`): the element is a template, copied once for each record
 ///   of the list `items`; inside it, `item` is the record and `i` its index. The copies go where the element was.
@@ -246,7 +252,8 @@ impl Record for bool {
 /// Expressions read names and their fields (`score`, `item.name`), numbers, strings in quotes, `true` and
 /// `false`; they have `!` and `-`, `*`, `/`, `%`, `+` (which joins text), `-`, comparisons, `&&`, `||`,
 /// `a ? b : c` and parentheses, and the functions `t(key, name: value, ...)` (a translation),
-/// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`.
+/// `t_attr(key, attribute, name: value, ...)` (a message attribute), `fixed(x, digits)` and `round(x)`. The app adds
+/// functions of its own, `money(gold)`, with [`Model::function`].
 /// Translation arguments are named and typed; quoted names can include hyphens. Duplicate names and
 /// positional message arguments are errors. Formatted translations are opaque text. A list's name alone is how many records it has.
 ///
@@ -263,6 +270,22 @@ pub struct Model {
 
 struct Shared {
     names: RefCell<HashMap<String, Source>>,
+    /// Whether markup may read names the model doesn't have yet: see [`Model::accept_late_names`].
+    late: Cell<bool>,
+    functions: RefCell<HashMap<String, Named<Value>>>,
+    handlers: RefCell<HashMap<String, Named<()>>>,
+    /// How many calls of functions there are in the markup bound so far.
+    sites: Cell<u32>,
+    /// Written when a name is added, so that bindings that didn't find theirs run again.
+    added: Var<u64>,
+    /// The names the markup bound so far reads.
+    read: RefCell<HashSet<String>>,
+    /// What went wrong while bindings ran, until [`Model::take_problems`], and every message there has been, so
+    /// that each is told once.
+    problems: RefCell<Vec<BindError>>,
+    told: RefCell<HashSet<String>>,
+    /// Those of the binding running now, which has no page to find their places in until it's done.
+    found: RefCell<Vec<BindError>>,
     translate: RefCell<Option<Rc<Translate>>>,
     /// Written when the locale changes, so that translations run again.
     locale: Var<u64>,
@@ -281,12 +304,51 @@ enum Source {
     },
     Record(Rc<Field>),
     List(Rc<dyn List>),
+    /// A value, a record or a list, whichever it holds now.
+    Data(Var<Data>, Rc<dyn List>),
+}
+
+/// The most problems kept for a host that doesn't take them, and the most different ones told in all.
+const PROBLEMS: usize = 256;
+
+impl Shared {
+    /// Reports something wrong while a binding ran, unless it was told before.
+    fn problem(&self, node: NodeId, message: String) {
+        let mut told = self.told.borrow_mut();
+        if told.len() < PROBLEMS && told.insert(message.clone()) {
+            self.found.borrow_mut().push(BindError { node, message });
+        }
+    }
+
+    /// Keeps what a binding that has run found wrong, with each one's place in the page.
+    fn keep_problems(&self, doc: &Document) {
+        let mut found = self.found.borrow_mut();
+        if !found.is_empty() {
+            let found = found.drain(..).map(|e| BindError::at(doc, e.node, e.message));
+            self.problems.borrow_mut().extend(found);
+        }
+    }
+
+    /// The source named `name`. Without one, the binding running now runs again when a name is added.
+    fn source(&self, name: &str, node: NodeId) -> Option<Source> {
+        let source = self.names.borrow().get(name).cloned();
+        if source.is_none() {
+            self.added.with(|_| ());
+            self.problem(node, format!("nothing has given the page a value named `{name}` yet"));
+        }
+        source
+    }
 }
 
 /// A list's records, read for markup.
 trait List {
     fn len(&self) -> usize;
     fn item(&self, i: usize, field: Option<&str>) -> Value;
+
+    /// The same, with a list or a record whole.
+    fn data(&self, i: usize, field: Option<&str>) -> Data {
+        self.item(i, field).into()
+    }
 }
 
 impl<T: Record> List for Var<Vec<T>> {
@@ -319,7 +381,20 @@ impl fmt::Debug for Model {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BindError {
     pub node: NodeId,
+    /// What's wrong, after its place in the page: `hud.html:12:5: the model has no value named `gold``.
     pub message: String,
+}
+
+impl BindError {
+    fn at(doc: &Document, node: NodeId, message: impl fmt::Display) -> BindError {
+        BindError {
+            node,
+            message: match doc.written_at(node) {
+                Some(place) => format!("{place}: {message}"),
+                None => message.to_string(),
+            },
+        }
+    }
 }
 
 impl fmt::Display for BindError {
@@ -343,6 +418,15 @@ impl Model {
         Model {
             shared: Rc::new(Shared {
                 names: RefCell::default(),
+                functions: RefCell::default(),
+                handlers: RefCell::default(),
+                sites: Cell::new(0),
+                late: Cell::new(false),
+                added: binds.var(0),
+                read: RefCell::default(),
+                problems: RefCell::default(),
+                told: RefCell::default(),
+                found: RefCell::default(),
                 translate: RefCell::default(),
                 locale: binds.var(0),
             }),
@@ -350,8 +434,60 @@ impl Model {
     }
 
     fn name(&self, name: &str, source: Source) -> &Model {
-        self.shared.names.borrow_mut().insert(name.to_owned(), source);
+        if self.shared.names.borrow_mut().insert(name.to_owned(), source).is_none() {
+            self.shared.told.borrow_mut().clear();
+            self.shared.added.update(|n| *n = n.wrapping_add(1));
+        }
         self
+    }
+
+    /// Whether [`Model::bind`] binds markup that reads names the model doesn't have, for a host whose values come
+    /// after the page: it shows nothing for them until they're named, then what they hold, and a name still
+    /// missing when a binding runs is a problem ([`Model::take_problems`]). Off, as at first, they're
+    /// [`Bound::errors`], and that markup isn't bound.
+    pub fn accept_late_names(&self, on: bool) -> &Model {
+        self.shared.late.set(on);
+        self
+    }
+
+    /// Whether markup bound by this model reads `name`: a host with values that take work to get, or a script's to
+    /// convert, can pass over those nothing shows.
+    pub fn is_read(&self, name: &str) -> bool {
+        self.shared.read.borrow().contains(name)
+    }
+
+    /// What went wrong while bindings ran, since the last call: names nothing has given yet. Each is told once,
+    /// with the first node it was found at.
+    pub fn take_problems(&self) -> Vec<BindError> {
+        std::mem::take(&mut self.shared.problems.borrow_mut())
+    }
+
+    /// Whether the model has `name`.
+    pub fn has(&self, name: &str) -> bool {
+        self.shared.names.borrow().contains_key(name)
+    }
+
+    /// Whether the model has no names, of values, functions or handlers.
+    #[cfg(feature = "script")]
+    pub(crate) fn is_empty(&self) -> bool {
+        let s = &self.shared;
+        s.names.borrow().is_empty() && s.functions.borrow().is_empty() && s.handlers.borrow().is_empty()
+    }
+
+    /// Takes `name` away. What read it runs again only if the caller marks it.
+    #[cfg(feature = "script")]
+    pub(crate) fn remove(&self, name: &str) {
+        self.shared.names.borrow_mut().remove(name);
+        self.shared.told.borrow_mut().clear();
+    }
+
+    /// Whether `name` can be named: letters, digits and `_`, not starting with a digit, and neither `true` nor
+    /// `false`.
+    pub fn is_name(name: &str) -> bool {
+        !name.is_empty()
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && !matches!(name, "true" | "false")
     }
 
     /// Names `var` `name`. A control bound to it with just its name (`data-value=name`) writes it when the type
@@ -389,6 +525,25 @@ impl Model {
     /// Names the list `var` `name`, for `data-for`.
     pub fn list<T: Record>(&self, name: &str, var: &Var<Vec<T>>) -> &Model {
         self.name(name, Source::List(Rc::new(var.clone())))
+    }
+
+    /// Names `var` `name`, for a value whose shape is known only as the program runs: markup reads it as a value, a
+    /// record or a list, whichever it holds (see [`Data`]). A control bound to it writes it, keeping its kind.
+    ///
+    /// ```
+    /// use ruin::bind::{Bindings, Data, Model};
+    /// use ruin::document::Document;
+    ///
+    /// let mut doc = Document::from_html("shop.html", "<ul><li data-for='item in shop'>{{item.name}}</li></ul>");
+    /// let mut binds = Bindings::new();
+    /// let shop = binds.var(Data::List(vec![Data::map([("name", "Lamp".into())])]));
+    /// let model = Model::new(&binds);
+    /// model.data("shop", &shop);
+    /// let root = doc.tree().root();
+    /// assert!(model.bind(&mut binds, &mut doc, root).errors.is_empty());
+    /// ```
+    pub fn data(&self, name: &str, var: &Var<Data>) -> &Model {
+        self.name(name, Source::Data(var.clone(), Rc::new(var.clone())))
     }
 
     /// Formats message requests in the host. `Some(text)` is displayed unchanged, including an empty
@@ -431,10 +586,8 @@ impl Model {
             let template = match doc.take_template(l.node) {
                 Ok(t) => t,
                 Err(e) => {
-                    bound.errors.push(BindError {
-                        node: l.node,
-                        message: format!("`data-for` can't be on this element: {e}"),
-                    });
+                    let message = format!("`data-for` can't be on this element: {e}");
+                    bound.errors.push(BindError::at(doc, l.node, message));
                     continue;
                 }
             };
@@ -460,30 +613,68 @@ impl Model {
         // Lists first: a select's value is set once its options are there.
         for list in lists {
             let shared = self.shared.clone();
+            let copies = list.clone();
             let b = binds.add(
                 doc,
-                Box::new(move |doc, buf| list.borrow_mut().update(doc, buf, &shared)),
+                Box::new(move |doc, buf| {
+                    copies.borrow_mut().update(doc, buf, &shared);
+                    shared.keep_problems(doc);
+                }),
             );
             bound.bindings.push(b);
+            for (i, (_, op)) in list.borrow().steps.iter().enumerate() {
+                let Op::On(calls) = op else { continue };
+                let (shared, list, calls) = (self.shared.clone(), list.clone(), calls.clone());
+                binds.add_listener(calls.event.clone(), b, move |doc, node| {
+                    let args = list.borrow().arguments(i, &calls, node, &shared);
+                    if let Some(args) = args {
+                        shared.handle(doc, &calls.handler, &args, node);
+                    }
+                });
+            }
         }
         for (node, _, op) in found.steps {
             let Some(node) = resolve(doc, node, &op) else { continue };
+            if let Op::On(calls) = op {
+                let b = binds.add(doc, Box::new(|_, _| ()));
+                let shared = self.shared.clone();
+                binds.add_listener(calls.event.clone(), b, move |doc, at| {
+                    if at == node {
+                        let args = calls.arguments(&Env {
+                            shared: &shared,
+                            node,
+                            item: None,
+                            memos: &Memos::default(),
+                        });
+                        shared.handle(doc, &calls.handler, &args, node);
+                    }
+                });
+                bound.bindings.push(b);
+                continue;
+            }
             let writer = self.writer(&op);
             let shared = self.shared.clone();
+            let memos = Memos::default();
             let b = binds.add(
                 doc,
                 Box::new(move |doc, buf| {
                     let env = Env {
                         shared: &shared,
+                        node,
                         item: None,
+                        memos: &memos,
                     };
                     apply(&op, node, doc, buf, &env);
+                    shared.keep_problems(doc);
                 }),
             );
             if let Some((any, set)) = writer {
                 binds.add_writer(node, b, any, set);
             }
             bound.bindings.push(b);
+        }
+        if !binds.inputs.is_empty() || !binds.listeners.is_empty() {
+            doc.set_event_log(true);
         }
         bound
     }
@@ -505,10 +696,12 @@ impl Model {
             };
             // Edits are taken outside any binding's run, so reading the value here makes no dependency.
             let source = shared.names.borrow().get(&name).cloned();
-            if let (Some(v), Some(Source::Value { set, get })) = (v, source)
-                && get().to_string() != v.to_string()
-            {
-                set(&v);
+            match (v, source) {
+                (Some(v), Some(Source::Value { set, get })) if get().to_string() != v.to_string() => set(&v),
+                (Some(v), Some(Source::Data(var, _))) if var.with(Record::value).to_string() != v.to_string() => {
+                    var.update(|d| d.take(&v));
+                }
+                _ => {}
             }
         }))
     }
@@ -521,7 +714,7 @@ impl Model {
             if text.contains("{{") {
                 match self.segments(text, scope) {
                     Ok(segs) => found.push(scope, node, path, Op::Text(segs)),
-                    Err(message) => found.errors.push(BindError { node, message }),
+                    Err(message) => found.errors.push(BindError::at(doc, node, message)),
                 }
             }
             return;
@@ -535,11 +728,11 @@ impl Model {
         let tag = atoms.name(e.tag);
         if let Some(a) = e.attrs.iter().find(|a| atoms.name(a.name) == "data-for") {
             match (scope, self.scope_of(a.value.as_str())) {
-                (Some(_), _) => found.errors.push(BindError {
-                    node,
-                    message: "a `data-for` inside another isn't bound: the inner list stays as written".into(),
-                }),
-                (None, Err(message)) => found.errors.push(BindError { node, message }),
+                (Some(_), _) => {
+                    let message = "a `data-for` inside another isn't bound: the inner list stays as written";
+                    found.errors.push(BindError::at(doc, node, message));
+                }
+                (None, Err(message)) => found.errors.push(BindError::at(doc, node, message)),
                 (None, Ok(s)) => {
                     let mut inner = Found::default();
                     self.element(doc, node, &mut Vec::new(), Some(&s), &mut inner);
@@ -590,6 +783,8 @@ impl Model {
                         self.expr(src, scope).map(|e| Op::Class(class.into(), e))
                     } else if let Some(attr) = what.strip_prefix("attr-") {
                         self.expr(src, scope).map(|e| Op::Attr(attr.into(), e))
+                    } else if let Some(event) = what.strip_prefix("on-") {
+                        self.calls(event, src, scope).map(Op::On)
                     } else {
                         continue;
                     }
@@ -597,10 +792,10 @@ impl Model {
             };
             match op {
                 Ok(op) => found.push(scope, node, path, op),
-                Err(m) => found.errors.push(BindError {
-                    node,
-                    message: format!("`{name}=\"{src}\"`: {m}"),
-                }),
+                Err(m) => {
+                    let message = format!("`{name}=\"{src}\"`: {m}");
+                    found.errors.push(BindError::at(doc, node, message));
+                }
             }
         }
     }
@@ -631,9 +826,44 @@ impl Model {
 
     /// Parses an expression and checks the names it reads.
     fn expr(&self, src: &str, scope: Option<&Scope>) -> Result<Expr, String> {
-        let e = expr::parse(src).map_err(|e| e.to_string())?;
+        let e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
+        self.check(&e, scope)?;
+        Ok(e)
+    }
+
+    /// Reads `data-on-EVENT`'s `handler(argument, ...)`.
+    fn calls(&self, event: &str, src: &str, scope: Option<&Scope>) -> Result<Rc<Calls>, String> {
+        if !is_event_name(event) {
+            let known = EVENTS.join(", ");
+            return Err(format!(
+                "there's no event `{event}`: there's {known}, and the app's own, whose names have a hyphen"
+            ));
+        }
+        let e = expr::parse(src, &self.shared.sites).map_err(|e| e.to_string())?;
+        let Expr::App { name, args, .. } = e else {
+            return Err("write a handler's name and its arguments, as in `buy(item.id)`".into());
+        };
+        self.shared.check_handler(&name, args.len())?;
+        args.iter().try_for_each(|a| self.check(a, scope))?;
+        Ok(Rc::new(Calls {
+            event: event.into(),
+            handler: name.into(),
+            args,
+        }))
+    }
+
+    /// Checks the names an expression reads and the functions it calls.
+    fn check(&self, e: &Expr, scope: Option<&Scope>) -> Result<(), String> {
         let mut names = Vec::new();
-        expr::names(&e, &mut names);
+        let mut calls = Vec::new();
+        expr::walk(e, &mut |e| match e {
+            Expr::Name(n, f) => names.push((n.as_str(), f.as_deref())),
+            Expr::App { name, args, .. } => calls.push((name.as_str(), args.len())),
+            _ => {}
+        });
+        for (name, given) in calls {
+            self.shared.check_function(name, given)?;
+        }
         let known = self.shared.names.borrow();
         for (name, field) in names {
             if let Some(s) = scope {
@@ -647,20 +877,27 @@ impl Model {
                     continue;
                 }
             }
+            self.shared.read.borrow_mut().insert(name.to_owned());
             match known.get(name) {
+                None if self.shared.late.get() => {}
                 None => return Err(format!("the model has no value named `{name}`")),
                 Some(Source::Value { .. }) if field.is_some() => {
                     return Err(format!(
                         "`{name}` is a value, with no fields: name it with `Model::record`"
                     ));
                 }
+                Some(Source::Data(var, _)) if field.is_some() => var.with(|d| match d {
+                    Data::Null | Data::Map(_) => Ok(()),
+                    Data::List(_) => Err(format!("`{name}` is a list: its records are read with `data-for`")),
+                    _ => Err(format!("`{name}` is a value, with no fields")),
+                })?,
                 Some(Source::List(_)) if field.is_some() => {
                     return Err(format!("`{name}` is a list: its records are read with `data-for`"));
                 }
                 _ => {}
             }
         }
-        Ok(e)
+        Ok(())
     }
 
     /// Reads `data-for`'s `item in items` or `item, i in items`.
@@ -675,15 +912,21 @@ impl Model {
         if !word(item) || !index.is_none_or(word) || !word(list.trim()) {
             return Err(bad());
         }
-        match self.shared.names.borrow().get(list.trim()) {
-            Some(Source::List(l)) => Ok(Scope {
-                item: item.into(),
-                index: index.map(Into::into),
-                list: l.clone(),
-            }),
-            Some(_) => Err(format!("`{}` isn't a list: name it with `Model::list`", list.trim())),
-            None => Err(format!("the model has no list named `{}`", list.trim())),
+        let list = list.trim();
+        self.shared.read.borrow_mut().insert(list.to_owned());
+        match self.shared.names.borrow().get(list) {
+            Some(Source::List(_)) => {}
+            Some(Source::Data(var, _)) if var.with(|d| matches!(d, Data::Null | Data::List(_))) => {}
+            Some(Source::Data(..)) => return Err(format!("`{list}` isn't a list")),
+            Some(_) => return Err(format!("`{list}` isn't a list: name it with `Model::list`")),
+            None if self.shared.late.get() => {}
+            None => return Err(format!("the model has no list named `{list}`")),
         }
+        Ok(Scope {
+            item: item.into(),
+            index: index.map(Into::into),
+            list: list.into(),
+        })
     }
 }
 
@@ -696,6 +939,8 @@ enum Op {
     Value(Expr),
     Checked(Expr),
     T(Rc<str>),
+    /// Nothing until its event: see [`Bindings::add_listener`].
+    On(Rc<Calls>),
 }
 
 enum Seg {
@@ -703,11 +948,11 @@ enum Seg {
     Expr(Expr),
 }
 
-/// A list's names inside its template: the record, its index, and the list.
+/// A list's names inside its template (the record and its index), and its own.
 struct Scope {
     item: Rc<str>,
     index: Option<Rc<str>>,
-    list: Rc<dyn List>,
+    list: Rc<str>,
 }
 
 /// What [`Model::walk`] found: bindings (each a node, where it is in its template, and what it does), lists and
@@ -750,6 +995,7 @@ struct Copied {
     root: NodeId,
     /// The node of each step, if the copy has it.
     nodes: Vec<Option<NodeId>>,
+    memos: Memos,
 }
 
 enum Anchor {
@@ -775,7 +1021,11 @@ impl Anchor {
 
 impl ListCopies {
     fn update(&mut self, doc: &mut Document, buf: &mut String, shared: &Rc<Shared>) {
-        let len = self.scope.list.len();
+        let list = match shared.source(&self.scope.list, self.parent) {
+            Some(Source::List(l) | Source::Data(_, l)) => Some(l),
+            _ => None,
+        };
+        let len = list.as_ref().map_or(0, |l| l.len());
         while self.copies.len() > len {
             let c = self.copies.pop().expect("more copies than records");
             _ = doc.remove(c.root);
@@ -799,19 +1049,49 @@ impl ListCopies {
                     resolve(doc, n, op)
                 })
                 .collect();
-            self.copies.push(Copied { root, nodes });
+            self.copies.push(Copied {
+                root,
+                nodes,
+                memos: Memos::default(),
+            });
         }
-        for (i, c) in self.copies.iter().enumerate() {
-            let env = Env {
-                shared,
-                item: Some((&self.scope, i)),
-            };
+        let Some(list) = list else { return };
+        for (index, c) in self.copies.iter().enumerate() {
             for ((_, op), node) in self.steps.iter().zip(&c.nodes) {
                 if let Some(node) = *node {
+                    let env = Env {
+                        shared,
+                        node,
+                        item: Some(Item {
+                            scope: &self.scope,
+                            list: &*list,
+                            index,
+                        }),
+                        memos: &c.memos,
+                    };
                     apply(op, node, doc, buf, &env);
                 }
             }
         }
+    }
+
+    /// The arguments of the call step `step` makes for the copy whose element for it is `node`; `None` for a node
+    /// that's none's.
+    fn arguments(&self, step: usize, calls: &Calls, node: NodeId, shared: &Rc<Shared>) -> Option<Vec<Data>> {
+        let index = self.copies.iter().position(|c| c.nodes[step] == Some(node))?;
+        let (Source::List(list) | Source::Data(_, list)) = shared.source(&self.scope.list, node)? else {
+            return None;
+        };
+        Some(calls.arguments(&Env {
+            shared,
+            node,
+            item: Some(Item {
+                scope: &self.scope,
+                list: &*list,
+                index,
+            }),
+            memos: &Memos::default(),
+        }))
     }
 }
 
@@ -826,30 +1106,67 @@ fn resolve(doc: &mut Document, node: NodeId, op: &Op) -> Option<NodeId> {
 /// What expressions read: the model, and a list's record.
 struct Env<'a> {
     shared: &'a Rc<Shared>,
-    item: Option<(&'a Scope, usize)>,
+    /// The node the binding writes: where its problems are.
+    node: NodeId,
+    item: Option<Item<'a>>,
+    /// What the functions the binding calls answered before.
+    memos: &'a Memos,
+}
+
+struct Item<'a> {
+    scope: &'a Scope,
+    list: &'a dyn List,
+    index: usize,
 }
 
 impl Env<'_> {
     fn eval(&self, e: &Expr) -> Value {
-        expr::eval(e, &|n, f| self.name(n, f), &|request| self.translate(request))
+        expr::eval(e, self)
     }
+}
 
-    fn name(&self, name: &str, field: Option<&str>) -> Value {
-        if let Some((s, i)) = self.item {
-            if *s.item == *name {
-                return s.list.item(i, field);
+impl expr::Names for Env<'_> {
+    fn value(&self, name: &str, field: Option<&str>) -> Value {
+        if let Some(Item { scope, list, index }) = &self.item {
+            if *scope.item == *name {
+                return list.item(*index, field);
             }
-            if s.index.as_deref() == Some(name) {
-                return Value::Num(i as f64);
+            if scope.index.as_deref() == Some(name) {
+                return Value::Num(*index as f64);
             }
         }
-        let source = self.shared.names.borrow().get(name).cloned();
-        match source {
+        match self.shared.source(name, self.node) {
             Some(Source::Value { get, .. }) => get(),
             Some(Source::Record(r)) => r(field),
             Some(Source::List(l)) => Value::Num(l.len() as f64),
+            Some(Source::Data(var, _)) => var
+                .with(|d| match field {
+                    Some(f) => d.field(f),
+                    None => Some(d.value()),
+                })
+                .unwrap_or_else(|| Value::from("")),
             None => Value::Str("".into()),
         }
+    }
+
+    fn data(&self, name: &str, field: Option<&str>) -> Data {
+        if let Some(Item { scope, list, index }) = &self.item
+            && *scope.item == *name
+        {
+            return list.data(*index, field);
+        }
+        let source = self.shared.names.borrow().get(name).cloned();
+        match source {
+            Some(Source::Data(var, _)) => var.with(|d| match field {
+                Some(f) => d.get(f).cloned().unwrap_or_default(),
+                None => d.clone(),
+            }),
+            _ => self.value(name, field).into(),
+        }
+    }
+
+    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
+        self.shared.call(name, site, args, self.node, self.memos)
     }
 
     fn translate(&self, request: Translation<'_>) -> String {
@@ -908,6 +1225,7 @@ fn apply(op: &Op, node: NodeId, doc: &mut Document, buf: &mut String, env: &Env<
             });
             doc.set_text(node, &text);
         }
+        Op::On(_) => {}
     }
 }
 

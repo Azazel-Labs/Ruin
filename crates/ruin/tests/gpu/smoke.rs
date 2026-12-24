@@ -1,11 +1,12 @@
 //! The smoke test: one quick run that touches most of Ruin, for CI to run on every push (the whole suite runs
-//! nightly). `cargo test -p ruin-wgpu --test smoke` runs it.
+//! nightly). `cargo test -p ruin --features wgpu,im,bind --test gpu_smoke` runs it.
 //!
 //! `smoke/everything.html` has a tile for each feature, and each tile says what it must look like (its size, its
 //! place, colors at points, that it drew something; see the comment at its top). The test opens it, checks it
 //! has no diagnostics, lets its animations run, hovers, clicks, types, tabs and scrolls it, then draws it on the
 //! CPU and checks every tile, fails on any red pixel (what a broken feature leaves showing), and draws it on the
-//! GPU, which must match the CPU at 1x and 2x. An immediate-mode UI is built, clicked and drawn the same way.
+//! GPU, which must match the CPU at 1x and 2x. An immediate-mode UI is built, clicked and drawn the same way, and
+//! with the feature `bind`, so is a page whose values, function and handler are the test's.
 //! Every broken check is listed at once. The drawings are kept in `target/tmp/smoke`.
 //!
 //! Without a GPU (or a software rasterizer such as lavapipe or WARP) the GPU half says so and is skipped.
@@ -191,6 +192,70 @@ fn immediate_mode() {
         common::compare("smoke-immediate", &mut doc, &mut gpu, viewport, 1.0);
         common::compare("smoke-immediate", &mut doc, &mut gpu, viewport, 2.0);
     }
+}
+
+/// Values in markup: what a page's text, classes and lists read, with a function and a handler of the test's. Each box is
+/// red until its binding says otherwise.
+#[cfg(feature = "bind")]
+#[test]
+fn values_in_markup() {
+    use ruin::bind::{Bindings, Model};
+
+    let mut doc = Document::from_html(
+        "values.html",
+        "<style>html { background: #fff } .t { height: 24px; margin: 8px; display: flex; gap: 4px }
+         i { display: block; width: 20px; height: 20px; background: #f00 } i.ok { background: #0a0 }</style>
+         <div class=t id=text>{{word(count)}} of {{steps}}</div>
+         <div class=t id=if><div data-if='count > 3'><i></i></div><i class=ok></i></div>
+         <div class=t id=list><i data-for='step, at in steps' data-class-ok='step == at * 2'></i></div>
+         <div class=t id=handler><button data-on-activated='add(1)'>+</button><i data-class-ok='count == 2'></i></div>",
+    );
+    let viewport = Viewport {
+        width: 300.0,
+        height: 200.0,
+        auto_height: false,
+    };
+    let mut binds = Bindings::new();
+    let (count, steps) = (binds.var(1u32), binds.var(vec![0u32, 5]));
+    let model = Model::new(&binds);
+    model.value("count", &count).list("steps", &steps);
+    model.function("word", |n: usize| ["none", "one", "two"][n]);
+    let counter = count.clone();
+    model.handler("add", move |n: u32| counter.update(|c| *c += n));
+    let root = doc.tree().root();
+    let errors = model.bind(&mut binds, &mut doc, root).errors;
+    assert!(errors.is_empty(), "{errors:?}");
+    doc.update(viewport);
+
+    let button = first_child(&doc, id(&doc, "handler"));
+    let at = center(&doc, button);
+    click(&mut doc, at);
+    binds.take_events(&doc, doc.events());
+    steps.set(vec![0, 2, 4]);
+    binds.flush(&mut doc);
+    doc.update(viewport);
+    let text = first_text(&doc, id(&doc, "text"));
+    assert_eq!(text, "two of 3");
+
+    let frame = doc.frame(viewport);
+    let cpu = doc.render(&frame, 1.0);
+    save(&out_dir().join("values-cpu.png"), &cpu);
+    let mut failures = Vec::new();
+    no_red(&doc, &cpu, "CPU", &mut failures);
+    let green = cpu.pixels.chunks(4).filter(|p| p[..3] == [0, 0xaa, 0]).count();
+    if green < 5 * 20 * 20 {
+        failures.push(format!("{green} green pixels, fewer than five boxes of them"));
+    }
+    report(failures);
+    if let Some(mut gpu) = common::gpu() {
+        common::compare("smoke-values", &mut doc, &mut gpu, viewport, 1.0);
+    }
+}
+
+#[cfg(feature = "bind")]
+fn first_text(doc: &Document, node: NodeId) -> String {
+    let tree = doc.tree();
+    tree.descendants(node).filter_map(|n| tree.get(n)?.text()).collect()
 }
 
 /// Every example page opens without a diagnostic and lays out and paints (not drawn: the nightly suite draws

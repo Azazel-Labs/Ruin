@@ -94,11 +94,41 @@ Its methods read and change the page's elements, by `id`:
 - Forms: `set_element_value` and `get_element_value`: text, a number, or a bool, by the control.
 - Focus and place: `focus_element`, `get_focused_element`, `activate_element`, `scroll_to_element`,
   `get_element_rect`, `get_element_at`.
+- What the page's markup reads and calls: `set_data`, `get_data`, `set_function` and `set_handler` ([below](#a-page-that-shows-the-games-values)).
 - The page: `load_html` shows markup from a string, `reload` opens the page again, `is_page_loaded` and
   `get_diagnostics` say how it went.
 
 Those that change an element return whether the page has it. Godot's help (F1) has them all. See
 [demo.gd](project/demo.gd) for a game's side.
+
+### A page that shows the game's values
+
+A page can say itself what it shows, and the game give it the values:
+
+```html
+<p>{{gold}} gold</p>
+<ul>
+  <li data-for="item in shop" data-class-dear="item.price > gold">{{item.name}}: {{money(item.price)}}
+    <button data-on-activated="buy(item)">Buy</button></li>
+</ul>
+<input type="range" data-value="volume">
+```
+
+```gdscript
+func _ready() -> void:
+	set_data("gold", 25)
+	set_data("shop", [{"name": "Lamp", "price": 12}, {"name": "Map", "price": 40}])
+	set_data("volume", 5)
+	set_function("money", func(n): return "%d g" % n)
+	set_handler("buy", func(item): set_data("gold", get_data("gold") - item.price))
+	value_changed.connect(func(_id, _value): print(get_data("volume")))
+```
+
+Set a value again whenever it may have changed: only what reads it is written to the page, and rows are added, removed
+and changed in place. A function works out what to show from its arguments, and a handler does something when an element
+is used. In C#, `page.SetList("shop", shop.Items, ("name", i => i.Name), ("price", i => i.Price))` makes
+the rows from your own objects. A name the page reads and the game never gave is a warning with its line.
+[docs/binding.md](../../docs/binding.md) has everything markup can say.
 
 A script that extends `RuinView` can have any of Godot's callbacks, `_ready`, `_process`, `_draw` and `_gui_input`
 included: none takes the place of one of Ruin's. What `_draw` draws goes over the page.

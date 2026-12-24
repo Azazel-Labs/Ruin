@@ -289,6 +289,41 @@ public partial class RuinPage
     public string GetDiagnostics() =>
         CallView(Native.GetDiagnostics).AsString();
 
+    /// <summary>
+    /// Gives the page's markup a value: <c>{{gold}}</c> shows it, <c>data-if="gold &amp;gt; 0"</c> tests it, and a field with
+    /// <c>data-value="gold"</c> edits it. An Array of Dictionaries is a list for <c>data-for="item in shop"</c>, whose rows show
+    /// <c>{{item.name}}</c>. It's on the page in the next frame, and the same value again costs next to nothing. Set what
+    /// the page needs in <c>_ready</c>: a page that was never given a value shows its braces as they're written. The values
+    /// stay when another page opens. False when no page can read this <paramref name="name"/>: it takes letters, digits and <c>_</c>.
+    /// </summary>
+    public bool SetData(string name, Variant value) =>
+        CallView(Native.SetData, name, value).AsBool();
+
+    /// <summary>
+    /// The value <see cref="SetData"/> gave this <paramref name="name"/>, or what the user made of it since, in a control bound to it. Its numbers
+    /// are floats. Null when it has none.
+    /// </summary>
+    public Variant GetData(string name) =>
+        CallView(Native.GetData, name);
+
+    /// <summary>
+    /// Gives the page's markup a function: <c>{{money(gold)}}</c> shows what it returns. Its numbers are floats. It works its
+    /// answer out from its arguments and changes nothing, this view included: it's called as the page is drawn, and
+    /// again only when an argument is different, or when it's set again. False when no page can call this <paramref name="name"/>: it
+    /// takes letters, digits and <c>_</c>, and <c>t</c>, <c>t_attr</c>, <c>fixed</c> and <c>round</c> are Ruin's own.
+    /// </summary>
+    public bool SetFunction(string name, Callable function) =>
+        CallView(Native.SetFunction, name, function).AsBool();
+
+    /// <summary>
+    /// Gives the page's markup a handler: <c>data-on-activated="buy(item.name)"</c> calls it when the element is activated,
+    /// <c>data-on-submitted</c> when Enter is pressed in it, with the values of its arguments then. Its numbers are floats. It
+    /// can do anything, <see cref="SetData"/> included, and is called before the view's signals. False for a <paramref name="name"/> that
+    /// <see cref="SetFunction"/> refuses.
+    /// </summary>
+    public bool SetHandler(string name, Callable handler) =>
+        CallView(Native.SetHandler, name, handler).AsBool();
+
     /// <summary>Takes the properties from the extension's node, when that's what this is a script on.</summary>
     private void TakeProperties()
     {
@@ -333,5 +368,9 @@ public partial class RuinPage
         public static readonly StringName ScrollToElement = "scroll_to_element";
         public static readonly StringName SetStylesheet = "set_stylesheet";
         public static readonly StringName GetDiagnostics = "get_diagnostics";
+        public static readonly StringName SetData = "set_data";
+        public static readonly StringName GetData = "get_data";
+        public static readonly StringName SetFunction = "set_function";
+        public static readonly StringName SetHandler = "set_handler";
     }
 }

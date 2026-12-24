@@ -14,6 +14,7 @@ use godot::global::MouseButton;
 use godot::prelude::*;
 use ruin::{Input, KeyboardMode, Pointer, User};
 
+use crate::data::PageData;
 use crate::elements;
 use crate::input;
 use crate::keyboard::Keyboard;
@@ -53,7 +54,8 @@ pub struct RuinView {
     keyboard: Keyboard,
     /// Markup given to `load_html` in place of the file, and the folder its links are read from.
     markup: Option<(String, String)>,
-    open: Option<Page>,
+    pub(crate) data: PageData,
+    pub(crate) open: Option<Page>,
     /// `page` or `markup` is to be opened before the page is next used.
     unopened: bool,
     /// A page opened since the last frame: that frame says so.
@@ -81,6 +83,7 @@ impl IControl for RuinView {
             on_screen_keyboard: false,
             keyboard: Keyboard::default(),
             markup: None,
+            data: PageData::default(),
             open: None,
             unopened: false,
             announce: false,
@@ -207,9 +210,13 @@ impl RuinView {
         if let Some(gpu) = page.gpu() {
             gpu.scene = scene;
         }
+        let wrong = self.data.flush(&mut page.doc);
         let drew = page.frame(pixels, scale, time);
         let cursor = input::cursor_shape(page.cursor());
         let happened = page.happened();
+        for e in wrong {
+            godot_warn!("Ruin: {}", e.message);
+        }
         self.show_page(size, host.get_self_modulate(), drew);
         if self.cursor != cursor {
             self.cursor = cursor;
@@ -316,6 +323,7 @@ impl RuinView {
 
     /// Emits the signals for what happened on the page.
     pub(crate) fn tell(&mut self, happened: Vec<Happened>) {
+        self.take_page_events();
         self.keyboard.submitted |= happened.iter().any(|h| matches!(h, Happened::Submitted(_)));
         for h in happened {
             // A handler before may have opened another page, or removed the element.
@@ -337,6 +345,7 @@ impl RuinView {
         if std::mem::take(&mut self.unopened) {
             // The old page's texture goes with it.
             self.open = None;
+            self.data.close();
             self.surface.draw(&[], Vector2::ZERO, Color::WHITE, true);
             let opened = match &self.markup {
                 Some((html, base)) => Ok(Page::from_markup(html, base, self.gpu)),

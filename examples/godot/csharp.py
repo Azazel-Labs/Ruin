@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 here = Path(__file__).resolve().parent
-sources = [here / "src" / name for name in ("view.rs", "elements.rs")]
+sources = [here / "src" / name for name in ("view.rs", "elements.rs", "data.rs")]
 output = here / "project" / "addons" / "ruin" / "RuinPage.g.cs"
 
 # Rust type: C# type, and what turns a Variant into it.
@@ -24,6 +24,7 @@ TYPES = {
     "bool": ("bool", ".AsBool()"),
     "f32": ("float", ".AsSingle()"),
     "Variant": ("Variant", ""),
+    "Callable": ("Callable", ".AsCallable()"),
     "Vector2": ("Vector2", ".AsVector2()"),
     "Rect2": ("Rect2", ".AsRect2()"),
     "Option<Gd<SubViewport>>": ("SubViewport?", ".As<SubViewport>()"),

@@ -8,7 +8,8 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
 
 - `Packages/com.azazel-labs.ruin`: an embedded package, `Ruin.Runtime` (unsafe code allowed).
   - `Runtime/RuinOverlay.cs`: the component. Its `Document` is the page; `PageEvent` hands over the page's event
-    log before each update (activations, presses, keys); `PointerTaken` and `KeyboardTaken` say whether the page
+    log before each update (activations, presses, keys); its `Model` gives the page's markup its values;
+    `PointerTaken` and `KeyboardTaken` say whether the page
     took the last input, so the game leaves it alone.
     `RuinOverlay.InputSystem.cs` reads Unity's Input System package, and `RuinOverlay.InputManager.cs` the old Input
     Manager.
@@ -49,6 +50,24 @@ overlay.PageEvent += e =>
     if (e.kind == RuinNative.RUIN_EVENT_ACTIVATED && e.node == overlay.Document.Element("play")) StartGame();
 };
 ```
+
+A page can say what it shows, and the game give it the values, lists included
+([docs/binding.md](../../docs/binding.md)):
+
+```html
+<p>{{gold}} gold</p>
+<li data-for="item in shop">{{item.name}}: {{item.price}}
+  <button data-on-activated="buy(item.name)">Buy</button></li>
+```
+```csharp
+overlay.Model.Set("gold", player.Gold);
+overlay.Model.SetList("shop", shop.Items, ("name", i => i.Name), ("price", i => i.Price));
+overlay.Model.Handler("buy", 1, args => shop.Buy(args[0].ToString()));
+```
+
+Give every value, function and handler the page names in the frame you first ask for `Model` (it's null until the page is
+open): the page is bound to them at the next update. After that, set the values whenever they may have changed: the same
+value again costs next to nothing.
 
 Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
 

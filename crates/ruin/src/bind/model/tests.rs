@@ -1,9 +1,10 @@
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use crate::document::{Button, Document, FocusFrom, Input, Pointer, User, Viewport};
+use crate::document::{Button, Document, FocusFrom, Input, Key, Pointer, User, Viewport};
 
 use super::expr::{self, Expr};
-use super::{Model, Record, Translation, Value};
+use super::{Data, Model, Record, Translation, Value};
 use crate::bind::Bindings;
 
 fn viewport() -> Viewport {
@@ -74,20 +75,42 @@ fn bind(model: &Model, binds: &mut Bindings, doc: &mut Document) {
 }
 
 fn eval(src: &str) -> String {
-    let e = expr::parse(src).unwrap_or_else(|e| panic!("`{src}`: {e}"));
-    let name = |n: &str, f: Option<&str>| match (n, f) {
-        ("score", None) => Value::Num(250.0),
-        ("item", Some("name")) => Value::from("Ada"),
-        _ => Value::from(""),
-    };
-    let translate = |request: Translation<'_>| {
+    let e = parse(src).unwrap_or_else(|e| panic!("`{src}`: {e}"));
+    expr::eval(&e, &Names).to_string()
+}
+
+fn parse(src: &str) -> Result<Expr, expr::ParseError> {
+    expr::parse(src, &Cell::new(0))
+}
+
+/// A few names, a translator, and a function that joins its arguments.
+struct Names;
+
+impl expr::Names for Names {
+    fn value(&self, name: &str, field: Option<&str>) -> Value {
+        match (name, field) {
+            ("score", None) => Value::Num(250.0),
+            ("item", Some("name")) => Value::from("Ada"),
+            _ => Value::from(""),
+        }
+    }
+
+    fn data(&self, name: &str, field: Option<&str>) -> Data {
+        self.value(name, field).into()
+    }
+
+    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value {
+        let args: Vec<String> = args.iter().map(|a| a.shown().to_string()).collect();
+        Value::from(format!("{name}{site}({})", args.join(",")))
+    }
+
+    fn translate(&self, request: Translation<'_>) -> String {
         if request.key == "points" {
             format!("{} points", request.arg("count").unwrap())
         } else {
             request.fallback()
         }
-    };
-    expr::eval(&e, &name, &translate).to_string()
+    }
 }
 
 #[test]
@@ -104,9 +127,12 @@ fn expressions_read_names_and_work_out_values() {
     assert_eq!(eval("round(2.5)"), "3");
     assert_eq!(eval("t('points', count: score)"), "250 points");
     assert_eq!(eval("\"a\" == 'a'"), "true");
-    assert!(matches!(expr::parse("item.name"), Ok(Expr::Name(n, Some(f))) if n == "item" && f == "name"));
-    for bad in ["1 +", "(1", "'open", "f(1)", "a ? b", "1 2", "fixed(1)"] {
-        assert!(expr::parse(bad).is_err(), "`{bad}` is refused");
+    assert_eq!(eval("add(1 + 1, item.name) + up(add())"), "add0(2,Ada)up2(add1())");
+    assert!(matches!(parse("item.name"), Ok(Expr::Name(n, Some(f))) if n == "item" && f == "name"));
+    for bad in [
+        "1 +", "(1", "'open", "f(1", "f(1 2)", "f(,)", "a ? b", "1 2", "fixed(1)", "round()",
+    ] {
+        assert!(parse(bad).is_err(), "`{bad}` is refused");
     }
 }
 
@@ -298,7 +324,7 @@ fn text_is_translated_and_follows_the_locale() {
     let mut doc = open("<h1 data-t=title>Title</h1><p>{{t('hello', name: name)}}</p><p data-t=missing></p>");
     let mut binds = Bindings::new();
     let name = binds.var("Ada".to_owned());
-    let french = Rc::new(std::cell::Cell::new(false));
+    let french = Rc::new(Cell::new(false));
     let model = Model::new(&binds);
     model.value("name", &name);
     let lang = french.clone();
@@ -367,4 +393,6 @@ fn a_select_takes_its_options_from_a_list() {
     assert_eq!(doc.value(select), Some("blue"));
 }
 
+mod calls;
+mod data;
 mod localization;

@@ -250,6 +250,51 @@ const SITE_MACROS: &str = "
 #define RUIN_UI_SITE(ui) ruin_ui_site((ui), RUIN_HERE)
 ";
 
+/// A string and a model's values from what C has, written once the header has `RuinModelValue`.
+const VALUE_HELPERS: &str = "
+// A view of a C string.
+static inline RuinStr ruin_str(const char *text) {
+    RuinStr s;
+    s.ptr = text;
+    s.len = text ? RUIN_NUL : 0;
+    return s;
+}
+
+// Whether a string is this C string.
+static inline bool ruin_str_is(RuinStr s, const char *text) {
+    size_t i;
+    for (i = 0; i < s.len; i++) {
+        if (text[i] == 0 || text[i] != s.ptr[i]) return false;
+    }
+    return text[i] == 0;
+}
+
+// Values for a model: `ruin_model_set(model, ruin_str(\"score\"), ruin_value_number(3));`. A text's bytes are borrowed
+// until the call it's given to returns, which copies them.
+static inline RuinModelValue ruin_value_bool(bool on) {
+    RuinModelValue v;
+    v.kind = RUIN_VALUE_BOOL;
+    v.boolean = on;
+    v.number = 0;
+    v.text = ruin_str(NULL);
+    return v;
+}
+
+static inline RuinModelValue ruin_value_number(double number) {
+    RuinModelValue v = ruin_value_bool(false);
+    v.kind = RUIN_VALUE_NUMBER;
+    v.number = number;
+    return v;
+}
+
+static inline RuinModelValue ruin_value_text(const char *text) {
+    RuinModelValue v = ruin_value_bool(false);
+    v.kind = RUIN_VALUE_STRING;
+    v.text = ruin_str(text);
+    return v;
+}
+";
+
 /// C++20's `std::source_location` as a `RuinSite`, with the column too.
 const SITE_CPP: &str = "
 #if defined(__cplusplus) && defined(__has_include)
@@ -287,6 +332,9 @@ impl Header {
         let sites = self.types.contains("RuinSite");
         if sites {
             self.out.push_str(SITE_MACROS);
+        }
+        if self.types.contains("RuinModelValue") {
+            self.out.push_str(VALUE_HELPERS);
         }
         self.out.push_str(CLOSE_EXTERN);
         if sites {

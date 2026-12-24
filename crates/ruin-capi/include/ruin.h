@@ -4487,9 +4487,10 @@ typedef struct RuinModelValue {
 
 #define RUIN_VALUE_STRING 2u
 
-// A page-thread model. It owns scalar values, reactive bindings and its translator, not its document.
-// Bind once; use a new model for a new/reloaded document or new markup. Scalars support text, attribute,
-// class, visibility and field bindings. Rust record/list registration is not exposed through this handle.
+// A page-thread model. It owns its values, lists and records, reactive bindings and its translator, not its
+// document. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,
+// class, visibility and field bindings; lists (`ruin_model_set_list`) are what `data-for` copies its element for; and
+// markup calls the host's own functions (`ruin_model_function`) and handlers (`ruin_model_handler`).
 typedef struct RuinModel RuinModel;
 
 // Creates a model for a document. No markup is changed until bind. Null on failure.
@@ -4525,8 +4526,9 @@ RuinStatus ruin_model_bind(RuinModel *model, RuinDocument *doc, RuinNode root);
 // Both handles are null or live and exclusive, on the model's owning thread. Translator callbacks obey their contract.
 RuinStatus ruin_model_flush(RuinModel *model, RuinDocument *doc);
 
-// Feeds the current document event log to two-way field bindings. Enable the document event log, call after
-// input and before flush/update (update clears events). Host event processing can read the same log.
+// Feeds the current document event log to two-way field bindings, then to the handlers the page's elements name,
+// whose calls `ruin_model_next_call` gives. Call it once a frame, after input and before flush/update (update clears
+// events). Bind turned the event log on if the page has either. Host event processing can read the same log.
 // Safety:
 // Both handles are null or live and exclusive, on the model's owning thread.
 RuinStatus ruin_model_take_events(RuinModel *model, RuinDocument *doc);
@@ -4540,6 +4542,143 @@ RuinStatus ruin_model_locale_changed(RuinModel *model);
 // Safety:
 // `model` is null or live and exclusive on its owning thread, outside callbacks.
 RuinStr ruin_model_problems(RuinModel *model);
+
+// model_calls ---------------------------------------------------------------------------------------------------------
+//
+// Functions and handlers of the host's that markup calls by name.
+//
+// A function works out what to show: `{{money(gold)}}` calls `money` with the value of `gold` and shows its answer.
+// Name it with `ruin_model_function` before `ruin_model_bind`. It's called during bind and flush, and again only when
+// an argument differs or `ruin_model_function_changed` says to.
+//
+// A handler is called by an event: `<button data-on-activated="buy(item.id)">`. Name it with `ruin_model_handler`,
+// then after `ruin_model_take_events` ask `ruin_model_next_call` for the calls the frame's events made, and do what
+// each says. No callback is running then, so anything can be called, `ruin_model_set` included.
+//
+// An argument is a boolean, a number or a string. A list is how many records it has, and a record is an empty string:
+// give a function the record's fields.
+
+// A call of a function or a handler: its name, and the values of its `arg_count` arguments, as many as it was named
+// with. The strings end with a NUL byte.
+typedef struct RuinCall {
+    RuinStr name;
+    const RuinModelValue *args;
+    size_t arg_count;
+} RuinCall;
+
+// Where a function puts its answer. It's valid only during its callback: never keep or free it.
+typedef struct RuinAnswer RuinAnswer;
+
+// A function markup calls. It gives its answer with `ruin_answer_set`, `ruin_answer_text` or `ruin_answer_fail`; one
+// that gives none has failed. `call` and what it points to are borrowed until the callback returns. It works an answer
+// out and changes nothing: do not call the model or the document from it, throw, or longjmp out of it.
+typedef void (*RuinFunction)(const RuinCall *call, RuinAnswer *answer, void *data);
+
+// Names a function that takes `arg_count` arguments, or replaces the one that has the name. `t`, `t_attr`, `fixed` and
+// `round` are Ruin's own, and `RUIN_ERROR_RANGE` here. `data` is given to each call: it stays the host's, and must be
+// valid until the function is replaced or the model is freed.
+// Safety:
+// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length. The
+// callback and `data` can be used by every later bind and flush, until they're replaced or the model is freed.
+RuinStatus ruin_model_function(RuinModel *model, RuinStr name, size_t arg_count, RuinFunction function, void *data);
+
+// Calls function `name` again wherever markup does, at the next flush: for one that goes by more than its arguments.
+// Safety:
+// `model` is null or live and exclusive on its owning thread, outside callbacks. `name` is readable for its length.
+RuinStatus ruin_model_function_changed(RuinModel *model, RuinStr name);
+
+// Answers a call with a value: `ruin_answer_set(answer, ruin_value_number(3))`. A string is copied. The last answer
+// given counts.
+// Safety:
+// `answer` is null or the running callback's. A string in `value` is readable for its length.
+RuinStatus ruin_answer_set(RuinAnswer *answer, RuinModelValue value);
+
+// Answers a call with `len` bytes of UTF-8 text (or `RUIN_NUL`), copied.
+// Safety:
+// `answer` is null or the running callback's. `text` is readable for `len` bytes, or to its NUL byte.
+RuinStatus ruin_answer_text(RuinAnswer *answer, const char *text, size_t len);
+
+// Says that a call can't be answered, and why: the page shows nothing for it, and the message is in
+// `ruin_model_take_problems` with the call's place in the page.
+// Safety:
+// `answer` is null or the running callback's. `message` is readable for `len` bytes, or to its NUL byte.
+RuinStatus ruin_answer_fail(RuinAnswer *answer, const char *message, size_t len);
+
+// Names a handler that takes `arg_count` arguments, for `data-on-activated="name(...)"` and the other events. Its calls
+// are read with `ruin_model_next_call`.
+// Safety:
+// `model` is null or live and exclusively used on its owning thread, and `name` is readable for its length.
+RuinStatus ruin_model_handler(RuinModel *model, RuinStr name, size_t arg_count);
+
+// The next handler call that events made, oldest first, or false when there are no more. Ask after
+// `ruin_model_take_events`, until it says false:
+//
+//     RuinCall call;
+//     while (ruin_model_next_call(model, &call)) {
+//         if (ruin_str_is(call.name, "buy")) buy(game, (int)call.args[0].number);
+//     }
+//
+// `call` and what it points to last until this is called again, or the model is freed.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; `call` is null or writable.
+bool ruin_model_next_call(RuinModel *model, RuinCall *call);
+
+// What went wrong while the page's bindings ran since this was last asked, a line for each: a function that failed, or a
+// handler. Each line starts with the place in the page. Empty when nothing did, and valid until the next model call.
+// What's wrong with the markup itself is in `ruin_model_problems`, from bind.
+// Safety:
+// `model` is null or live and exclusive on its owning thread, outside callbacks.
+RuinStr ruin_model_take_problems(RuinModel *model);
+
+// model_lists ---------------------------------------------------------------------------------------------------------
+//
+// Lists and records for markup: what `data-for="item in items"` copies its element for, and what `{{item.name}}`
+// reads. A list is given whole, as a table: the fields' names once, then each row's values in the fields' order.
+// Giving the same table again changes nothing, and only what differs is written to the page, so a host can hand its
+// list over whenever it may have changed. One value of a long list can be set on its own.
+//
+// As with `ruin_model_set`, name everything before `ruin_model_bind`, an empty list too, then flush after changes.
+
+// Names a list, or replaces the one that has the name: `row_count` records of `field_count` fields. `fields` is the
+// fields' names, and `values` has `row_count * field_count` values, a row at a time. With no fields, it's a list of
+// plain values, one for each row, which markup reads as `{{item}}`. Everything is copied. Rows no longer there are
+// taken off the page at its end, and new ones added.
+// Safety:
+// `model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their
+// counts (or null with a count of 0), and so are the strings in them for their lengths.
+RuinStatus ruin_model_set_list(
+    RuinModel *model,
+    RuinStr name,
+    const RuinStr *fields,
+    size_t field_count,
+    const RuinModelValue *values,
+    size_t row_count);
+
+// Sets one value of a list: `field` of row `row`, or the row itself for an empty `field`, in a list of plain values.
+// Safety:
+// `model` is null or live and exclusively used on its owning thread. Input strings are readable for their lengths.
+RuinStatus ruin_model_set_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue value);
+
+// Reads one value of a list, as `ruin_model_set_list_value` names it. A string view lasts until the next model call.
+// Safety:
+// `model` is null or live and exclusive on its owning thread; the names are readable; `out` is writable or null.
+RuinStatus ruin_model_get_list_value(RuinModel *model, RuinStr name, size_t row, RuinStr field, RuinModelValue *out);
+
+// How many rows a list has. 0 for a name that isn't a list, with the error in `ruin_last_error`.
+// Safety:
+// `model` is null or live and exclusive on its owning thread, and `name` is readable for its length.
+size_t ruin_model_list_len(RuinModel *model, RuinStr name);
+
+// Names a record, or replaces the one that has the name: a value for each of `field_count` fields, which markup reads
+// as `{{hero.name}}`. Everything is copied.
+// Safety:
+// As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
+RuinStatus ruin_model_set_record(
+    RuinModel *model,
+    RuinStr name,
+    const RuinStr *fields,
+    const RuinModelValue *values,
+    size_t field_count);
 
 // translation ---------------------------------------------------------------------------------------------------------
 //
@@ -6076,6 +6215,48 @@ RuinStr ruin_fx_shader_hlsl_bindings(void);
 
 // Says the next widget of `ui` is built here: `RUIN_UI_SITE(ui); ruin_ui_button(ui, ...);`.
 #define RUIN_UI_SITE(ui) ruin_ui_site((ui), RUIN_HERE)
+
+// A view of a C string.
+static inline RuinStr ruin_str(const char *text) {
+    RuinStr s;
+    s.ptr = text;
+    s.len = text ? RUIN_NUL : 0;
+    return s;
+}
+
+// Whether a string is this C string.
+static inline bool ruin_str_is(RuinStr s, const char *text) {
+    size_t i;
+    for (i = 0; i < s.len; i++) {
+        if (text[i] == 0 || text[i] != s.ptr[i]) return false;
+    }
+    return text[i] == 0;
+}
+
+// Values for a model: `ruin_model_set(model, ruin_str("score"), ruin_value_number(3));`. A text's bytes are borrowed
+// until the call it's given to returns, which copies them.
+static inline RuinModelValue ruin_value_bool(bool on) {
+    RuinModelValue v;
+    v.kind = RUIN_VALUE_BOOL;
+    v.boolean = on;
+    v.number = 0;
+    v.text = ruin_str(NULL);
+    return v;
+}
+
+static inline RuinModelValue ruin_value_number(double number) {
+    RuinModelValue v = ruin_value_bool(false);
+    v.kind = RUIN_VALUE_NUMBER;
+    v.number = number;
+    return v;
+}
+
+static inline RuinModelValue ruin_value_text(const char *text) {
+    RuinModelValue v = ruin_value_bool(false);
+    v.kind = RUIN_VALUE_STRING;
+    v.text = ruin_str(text);
+    return v;
+}
 
 #ifdef __cplusplus
 }

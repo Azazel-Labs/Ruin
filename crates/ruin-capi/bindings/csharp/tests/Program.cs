@@ -30,6 +30,8 @@ static unsafe class Program
         Run("a click on a button activates it", Click);
         Run("text set is read back", Text);
         Run("typing edits a text field", Typing);
+        Run("markup shows a model's values and lists", Markup);
+        Run("markup calls C# functions and handlers", MarkupCalls);
         Run("the CPU renderer draws the page", RenderCpu);
         Run("a C# effect paints through callbacks", Effect);
         Run("the render core prepares passes", Core);
@@ -210,6 +212,127 @@ input { width: 200px; }
         doc.Key("Backspace", "Backspace", false);
         Check(doc.Value(field) == "héll", doc.Value(field));
         doc.Update(400, 300, 1.0f);
+    }
+
+    sealed class Item
+    {
+        public string Name;
+        public int Price;
+        public bool Sold;
+    }
+
+    static void MarkupCalls()
+    {
+        using var doc = Document.FromHtml(
+            "<p id=gold>{{money(gold)}}</p><p id=bad>{{money(name)}}</p><p id=dear data-if='dear(gold, 5)'>Dear</p>"
+            + "<button id=buy data-on-activated='buy(name, gold - 1)'>Buy</button>");
+        using var model = new Model(doc);
+        int asked = 0;
+        string sign = "g";
+        model.Set("gold", 40);
+        model.Set("name", "Seil");
+        model.Function("money", 1, args =>
+        {
+            asked++;
+            return double.IsNaN(args[0].Number) ? throw new FormatException($"{args[0]}?") : $"{args[0]}{sign}";
+        });
+        model.Function("dear", 2, args => args[0].Number > args[1].Number);
+        string bought = "";
+        model.Handler("buy", 2, args =>
+        {
+            bought += $"{args[0]} {args[1]};";
+            model.Set("gold", args[1]);
+        });
+        model.Bind();
+        string Shown(string id) => doc.TextContent(doc.Element(id));
+        // A collection moves nothing Ruin has the address of.
+        GC.Collect();
+        Check(Shown("gold") == "40g" && Shown("bad") == "", Shown("gold") + Shown("bad"));
+        string problems = model.TakeProblems();
+        Check(problems.Contains("FormatException: Seil?") && problems.Contains("`money`"), problems);
+
+        doc.Update(400, 300, 1);
+        for (int i = 0; i < 2; i++)
+        {
+            var at = doc.ElementRect(doc.Element("buy"));
+            doc.PointerMove(at.x + 2, at.y + 2);
+            doc.PointerDown(at.x + 2, at.y + 2);
+            doc.PointerUp(at.x + 2, at.y + 2);
+            model.TakeEvents();
+            model.Flush();
+            doc.Update(400, 300, 1);
+        }
+        Check(bought == "Seil 39;Seil 38;", bought);
+        Check(Shown("gold") == "38g", Shown("gold"));
+        Check(asked == 4, $"asked {asked} times");
+        sign = "s";
+        model.FunctionChanged("money");
+        model.Flush();
+        Check(Shown("gold") == "38s", Shown("gold"));
+    }
+
+    static void Markup()
+    {
+        using var doc = Document.FromHtml(
+            "<p id=gold>{{gold}} {{hero.name}}</p><ul id=shop><li data-for='item, i in shop' data-class-sold='item.sold'>"
+            + "{{i + 1}} {{item.name}} {{item.price}};</li></ul><p id=tags><b data-for='t in tags'>{{t}} </b></p>"
+            + "<input id=name data-value=name>");
+        using var model = new Model(doc);
+        var shop = new System.Collections.Generic.List<Item>
+        {
+            new Item { Name = "Lamp", Price = 12 },
+            new Item { Name = "Seil für 世界", Price = 3, Sold = true },
+        };
+        void Give() =>
+            model.SetList("shop", shop, ("name", i => i.Name), ("price", i => i.Price), ("sold", i => i.Sold));
+        model.Set("gold", 40);
+        model.Set("name", "Ada");
+        model.SetRecord("hero", ("name", "Bo"), ("level", 3));
+        model.SetList("tags", new ModelValue[] { "new", 2, true });
+        Give();
+        model.Bind();
+        string Shown(string id) => doc.TextContent(doc.Element(id));
+        Check(Shown("gold") == "40 Bo", Shown("gold"));
+        Check(Shown("shop") == "1 Lamp 12;2 Seil für 世界 3;", Shown("shop"));
+        Check(Shown("tags") == "new 2 true ", Shown("tags"));
+
+        for (int i = 0; i < 40; i++)
+        {
+            shop.Add(new Item { Name = new string('x', i), Price = i });
+        }
+        Give();
+        model.SetListValue("tags", 1, null, 7.5);
+        model.Flush();
+        Check(Shown("shop").EndsWith("42 " + new string('x', 39) + " 39;"), Shown("shop"));
+        Check(Shown("tags") == "new 7.5 true ", Shown("tags"));
+        shop.Clear();
+        Give();
+        model.Flush();
+        Check(Shown("shop") == "", Shown("shop"));
+
+        doc.SetEventLog(true);
+        doc.Update(400, 300, 1.0f);
+        ulong field = doc.Element("name");
+        var (x, y) = Center(doc, field);
+        doc.PointerDown(x, y);
+        doc.PointerUp(x, y);
+        doc.Key("End", "End", true);
+        doc.Text("!");
+        model.TakeEvents();
+        Check(model.Get("name").ToString() == "Ada!", model.Get("name").ToString());
+
+        using var wrong = Document.FromHtml("<p>{{gold}}</p>\n<p>{{glod}}</p>");
+        using var other = new Model(wrong);
+        other.Set("gold", 1);
+        try
+        {
+            other.Bind();
+            throw new Exception("a name nobody gave is bound");
+        }
+        catch (RuinException e)
+        {
+            Check(e.Status == RuinStatus.ErrorFormat && e.Message.Contains("glod") && e.Message.Contains(":2:"), e.Message);
+        }
     }
 
     static void RenderCpu()

@@ -1,11 +1,12 @@
 //! The expressions markup binds: names and their fields (`score`, `item.name`), numbers, strings in quotes,
 //! `true` and `false`; `!` and `-`; `*`, `/`, `%`, `+` (which joins strings), `-`; comparisons; `&&` and `||`;
-//! `a ? b : c`; parentheses; and the functions `t(key, name: value, ...)` and `t_attr(key, attribute, ...)` (translations), `fixed(x, digits)` and
+//! `a ? b : c`; parentheses; calls of the app's functions (`money(gold)`); and the functions `t(key, name: value, ...)` and `t_attr(key, attribute, ...)` (translations), `fixed(x, digits)` and
 //! `round(x)`.
 
+use std::cell::Cell;
 use std::fmt;
 
-use super::{Translation, TranslationArg, Value};
+use super::{Data, Translation, TranslationArg, Value};
 
 /// A parsed expression.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +19,12 @@ pub(crate) enum Expr {
     Bin(Op, Box<Expr>, Box<Expr>),
     If(Box<Expr>, Box<Expr>, Box<Expr>),
     Call(Func, Vec<Expr>),
+    /// A function of the app's own, and a number no other call has.
+    App {
+        name: String,
+        site: u32,
+        args: Vec<Expr>,
+    },
     Translate {
         key: Box<Expr>,
         attribute: Option<Box<Expr>>,
@@ -61,8 +68,9 @@ impl fmt::Display for ParseError {
     }
 }
 
-pub(crate) fn parse(src: &str) -> Result<Expr, ParseError> {
-    let mut p = Parser { src, pos: 0 };
+/// Parses an expression. `sites` counts the calls of the app's functions, to number them.
+pub(crate) fn parse(src: &str, sites: &Cell<u32>) -> Result<Expr, ParseError> {
+    let mut p = Parser { src, pos: 0, sites };
     let e = p.ternary()?;
     p.space();
     if p.pos < src.len() {
@@ -74,6 +82,7 @@ pub(crate) fn parse(src: &str) -> Result<Expr, ParseError> {
 struct Parser<'a> {
     src: &'a str,
     pos: usize,
+    sites: &'a Cell<u32>,
 }
 
 impl Parser<'_> {
@@ -194,11 +203,6 @@ impl Parser<'_> {
             if name == "t" || name == "t_attr" {
                 return self.translation(name == "t_attr");
             }
-            let func = match name.as_str() {
-                "fixed" => Func::Fixed,
-                "round" => Func::Round,
-                _ => return Err(self.error(format!("no function `{name}`: there's t, t_attr, fixed and round"))),
-            };
             let mut args = Vec::new();
             if !self.eat(")") {
                 loop {
@@ -211,12 +215,17 @@ impl Parser<'_> {
                     }
                 }
             }
-            let want = match func {
-                Func::Fixed => 2..=2,
-                Func::Round => 1..=1,
+            let (func, want) = match name.as_str() {
+                "fixed" => (Func::Fixed, 2),
+                "round" => (Func::Round, 1),
+                _ => {
+                    let site = self.sites.replace(self.sites.get().wrapping_add(1));
+                    return Ok(Expr::App { name, site, args });
+                }
             };
-            if !want.contains(&args.len()) {
-                return Err(self.error(format!("`{name}` takes {} arguments, not {}", want.start(), args.len())));
+            if args.len() != want {
+                let s = if want == 1 { "" } else { "s" };
+                return Err(self.error(format!("`{name}` takes {want} argument{s}, not {}", args.len())));
             }
             return Ok(Expr::Call(func, args));
         }
@@ -274,42 +283,65 @@ impl Parser<'_> {
     }
 }
 
-/// The names an expression reads, each with the field read from it, if any.
-pub(crate) fn names<'a>(e: &'a Expr, out: &mut Vec<(&'a str, Option<&'a str>)>) {
+/// Calls `f` with each name (and its field) and each call of an app's function in `e`.
+pub(crate) fn walk<'a>(e: &'a Expr, f: &mut dyn FnMut(&'a Expr)) {
     match e {
         Expr::Lit(_) => {}
-        Expr::Name(n, f) => out.push((n, f.as_deref())),
-        Expr::Not(a) | Expr::Neg(a) => names(a, out),
+        Expr::Name(..) => f(e),
+        Expr::Not(a) | Expr::Neg(a) => walk(a, f),
         Expr::Bin(_, a, b) => {
-            names(a, out);
-            names(b, out);
+            walk(a, f);
+            walk(b, f);
         }
         Expr::If(a, b, c) => {
-            names(a, out);
-            names(b, out);
-            names(c, out);
+            walk(a, f);
+            walk(b, f);
+            walk(c, f);
         }
-        Expr::Call(_, args) => args.iter().for_each(|a| names(a, out)),
+        Expr::Call(_, args) => args.iter().for_each(|a| walk(a, f)),
+        Expr::App { args, .. } => {
+            f(e);
+            args.iter().for_each(|a| walk(a, f));
+        }
         Expr::Translate { key, attribute, args } => {
-            names(key, out);
+            walk(key, f);
             if let Some(attribute) = attribute {
-                names(attribute, out);
+                walk(attribute, f);
             }
-            args.iter().for_each(|(_, a)| names(a, out));
+            args.iter().for_each(|(_, a)| walk(a, f));
         }
     }
 }
 
-/// Evaluates `e`, reading names through `name` and translating through `translate`.
-pub(crate) fn eval(
-    e: &Expr,
-    name: &dyn Fn(&str, Option<&str>) -> Value,
-    translate: &dyn Fn(Translation<'_>) -> String,
-) -> Value {
-    let ev = |e: &Expr| eval(e, name, translate);
+/// What an expression reads.
+pub(crate) trait Names {
+    /// The value of a name, or of a field of it.
+    fn value(&self, name: &str, field: Option<&str>) -> Value;
+    /// The same with a list or a record whole, for a function's argument.
+    fn data(&self, name: &str, field: Option<&str>) -> Data;
+    /// What the app's function `name` answers, called from `site`.
+    fn call(&self, name: &str, site: u32, args: Vec<Data>) -> Value;
+    fn translate(&self, request: Translation<'_>) -> String;
+}
+
+/// What `e` gives a function it's an argument of: a name's list or record whole, else its value.
+pub(crate) fn argument(e: &Expr, names: &dyn Names) -> Data {
+    match e {
+        Expr::Name(n, f) => names.data(n, f.as_deref()),
+        e => eval(e, names).into(),
+    }
+}
+
+/// Evaluates `e`.
+pub(crate) fn eval(e: &Expr, names: &dyn Names) -> Value {
+    let ev = |e: &Expr| eval(e, names);
     match e {
         Expr::Lit(v) => v.clone(),
-        Expr::Name(n, f) => name(n, f.as_deref()),
+        Expr::Name(n, f) => names.value(n, f.as_deref()),
+        Expr::App { name, site, args } => {
+            let args = args.iter().map(|a| argument(a, names)).collect();
+            names.call(name, *site, args)
+        }
         Expr::Not(a) => Value::Bool(!ev(a).truthy()),
         Expr::Neg(a) => Value::Num(-ev(a).num()),
         Expr::Bin(Op::And, a, b) => {
@@ -363,14 +395,12 @@ pub(crate) fn eval(
                 .iter()
                 .map(|(name, value)| TranslationArg { name, value: ev(value) })
                 .collect();
-            Value::Str(
-                translate(Translation {
-                    key: &key,
-                    attribute: attribute.as_deref(),
-                    args: &args,
-                })
-                .into(),
-            )
+            let request = Translation {
+                key: &key,
+                attribute: attribute.as_deref(),
+                args: &args,
+            };
+            Value::Str(names.translate(request).into())
         }
         Expr::Call(Func::Fixed, args) => {
             let digits = ev(&args[1]).num().clamp(0.0, 20.0) as usize;

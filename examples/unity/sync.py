@@ -2,7 +2,7 @@
 """Builds ruin_capi and copies it, with Ruin's C# bindings and shaders, into the Unity sample's package.
 
 Run it from anywhere, before opening the project and after changing Ruin: `python examples/unity/sync.py`
-(`--debug` for a debug build). It copies the library into Runtime/Plugins, Ruin.g.cs and Ruin.cs into
+(`--debug` for a debug build). It copies the library into Runtime/Plugins, Ruin.g.cs, Ruin.cs and Model.cs into
 Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from Ruin's sources, so git ignores them.
 Close Unity first: the editor keeps a native library it has loaded open until it quits.
 """
@@ -31,7 +31,7 @@ shaders = runtime / "Shaders"
 for folder in (plugins, bindings, shaders):
     folder.mkdir(parents=True, exist_ok=True)
 shutil.copy2(built, plugins / library)
-for name in ("Ruin.g.cs", "Ruin.cs"):
+for name in ("Ruin.g.cs", "Ruin.cs", "Model.cs"):
     shutil.copy2(root / "crates" / "ruin-capi" / "bindings" / "csharp" / name, bindings / name)
 for name in ("ruin_paint.hlsl", "ruin_fx.hlsl"):
     shutil.copy2(root / "crates" / "ruin-capi" / "shaders" / name, shaders / name)

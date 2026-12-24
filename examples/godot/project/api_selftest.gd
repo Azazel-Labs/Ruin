@@ -16,6 +16,12 @@ class Hud extends RuinView:
 
 
 const PAGE := "res://pages/api-selftest.html"
+const BOUND := """<p id=gold>{{gold}} gold</p>
+	<div id=shop><i data-for="i in shop">{{i.name}} {{i.price}}{{i.price > gold ? '!' : ''}};</i></div>
+	<div id=tags><i data-for="t in tags">{{t}}</i></div>
+	<input id=sound type=checkbox data-checked=sound>"""
+const CALLS := """<p id=gold>{{money(gold)}}</p><p id=count>{{money(shop)}}</p>
+	<div data-for="i, at in shop"><button id=buy data-on-activated="buy(i, at + 1)">{{i.name}}</button></div>"""
 
 var checks := 0
 var failures := 0
@@ -38,6 +44,10 @@ func check(what: String, got: Variant, want: Variant) -> void:
 	if typeof(got) != typeof(want) or got != want:
 		failures += 1
 		print("FAILED: %s: got %s, want %s" % [what, var_to_str(got), var_to_str(want)])
+
+
+func money(value: Variant) -> String:
+	return "%d %s" % [value.size(), value[0].name] if value is Array else "%d g" % value
 
 
 func frames(n := 2) -> void:
@@ -158,6 +168,48 @@ func play() -> void:
 	view.set_stylesheet("game", "#bar { height: 25px }")
 	await frames()
 	check("style sheet", view.get_element_rect("bar").size.y, 25.0)
+
+	# What the page's markup reads.
+	view.load_html(BOUND)
+	check("a name no page can read", view.set_data("no good", 1), false)
+	check("set_data", view.set_data("gold", 25), true)
+	view.set_data("shop", [{"name": "Lamp", "price": 12}, {"name": &"Map", "price": 40.5}])
+	view.set_data("tags", PackedStringArray(["a", "b"]))
+	view.set_data("sound", false)
+	await frames()
+	check("a value", view.get_element_text("gold"), "25 gold")
+	check("a list", view.get_element_text("shop"), "Lamp 12;Map 40.5!;")
+	check("a list of texts", view.get_element_text("tags"), "ab")
+	heard.clear()
+	view.value_changed.connect(func(_id, _value): heard.append(view.get_data("sound")), CONNECT_ONE_SHOT)
+	view.activate_element("sound")
+	check("a control writes its value before the game hears of it", heard, [["value_changed", "sound", true], true])
+	view.set_data("shop", [{"name": "Rope", "price": 3}])
+	view.set_data("gold", 2)
+	await frames()
+	check("changed", [view.get_element_text("gold"), view.get_element_text("shop")], ["2 gold", "Rope 3!;"])
+	check("get_data", view.get_data("shop"), [{"name": "Rope", "price": 3.0}])
+	check("no such value", view.get_data("nothing"), null)
+	view.reload()
+	await frames()
+	check("the values stay", view.get_element_text("gold"), "2 gold")
+	view.load_html(CALLS)
+	check("set_function", view.set_function("money", money), true)
+	check("Ruin's own functions", view.set_function("round", money), false)
+	check("set_handler", view.set_handler("buy", func(item, n): heard.append([item, n, view.set_data("gold", 1)])), true)
+	await frames()
+	check("a function", view.get_element_text("gold"), "2 g")
+	check("a function of a list", view.get_element_text("count"), "1 Rope")
+	heard.clear()
+	view.activate_element("buy")
+	check("a handler, then the signal", heard, [[{"name": "Rope", "price": 3.0}, 1.0, true], ["activated", "buy"]])
+	await frames()
+	check("a handler's change", view.get_element_text("gold"), "1 g")
+	view.set_function("money", func(n): return "%d s" % n)
+	await frames()
+	check("another function", view.get_element_text("gold"), "1 s")
+	view.page = PAGE
+	await frames()
 
 	# A handler that calls back in, and opens another page while the first one's event is being told.
 	view.activated.connect(func(_id): view.load_html("<p id=other>Other</p>"), CONNECT_ONE_SHOT)

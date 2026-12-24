@@ -150,10 +150,14 @@ fn translation_argument_errors_are_reported_when_binding() {
         assert!(!model.bind(&mut binds, &mut doc, root).errors.is_empty(), "{bad}");
     }
     assert_eq!(eval("t('points', count: score > 1 ? 3 : 4)"), "3 points");
-    assert!(expr::parse("t('x', value: missing)").is_ok());
-    let e = expr::parse("t_attr(key, attr, value: missing)").unwrap();
+    assert!(parse("t('x', value: missing)").is_ok());
+    let e = parse("t_attr(key, attr, value: missing)").unwrap();
     let mut names = Vec::new();
-    expr::names(&e, &mut names);
+    expr::walk(&e, &mut |e| {
+        if let Expr::Name(n, f) = e {
+            names.push((n.as_str(), f.as_deref()));
+        }
+    });
     assert_eq!(names, [("key", None), ("attr", None), ("missing", None)]);
 }
 

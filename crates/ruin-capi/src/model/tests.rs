@@ -4,13 +4,13 @@ use crate::translation::*;
 use ruin::{Document, Viewport};
 use std::ffi::c_void;
 
-fn view(s: &str) -> RuinStr {
+pub(super) fn view(s: &str) -> RuinStr {
     RuinStr {
         ptr: s.as_ptr().cast(),
         len: s.len(),
     }
 }
-fn number(n: f64) -> RuinModelValue {
+pub(super) fn number(n: f64) -> RuinModelValue {
     RuinModelValue {
         kind: RUIN_VALUE_NUMBER,
         boolean: false,
@@ -18,14 +18,14 @@ fn number(n: f64) -> RuinModelValue {
         text: RuinStr::EMPTY,
     }
 }
-fn text(s: &str) -> RuinModelValue {
+pub(super) fn text(s: &str) -> RuinModelValue {
     RuinModelValue {
         kind: RUIN_VALUE_STRING,
         text: view(s),
         ..number(0.0)
     }
 }
-fn content(d: &RuinDocument, id: &str) -> String {
+pub(super) fn content(d: &RuinDocument, id: &str) -> String {
     d.doc
         .tree()
         .descendants(d.doc.element_by_id(id).unwrap())

@@ -42,6 +42,13 @@
 //! bubbling does, and [`Scripts::tick`] runs timers. Scripts change the page through the document's own setters,
 //! which only mark what changed, so any number of changes costs one update.
 //!
+//! **Values for markup.** A script can say what the page shows instead of changing it: a runtime gives a script's
+//! values their names with [`Cx::set`], and markup reads them as [`Model`](crate::bind::Model) has it
+//! (`{{count}}`, `data-for="item in items"`). What a user types in a control bound to one comes back through
+//! [`Runtime::edited`]. Markup can call a script's functions too: one that works out what to show, `{{money(gold)}}`,
+//! named with [`Cx::function`], and one that an event calls, `data-on-activated="buy(item.id)"`, named with
+//! [`Cx::handler`].
+//!
 //! **Hot reload.** [`Scripts::poll_files`] reloads a block whose `src` file changed, and [`Scripts::reload`]
 //! takes new code from a host's own watcher; neither touches the page. [`Scripts::reopen`] moves the scripts to a
 //! new document when the page itself was reloaded. Each asks the runtime to [`Runtime::save`] the block's state,
@@ -53,13 +60,17 @@
 mod blocks;
 #[cfg(test)]
 mod tests;
+mod values;
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::SystemTime;
 
-use crate::document::{Document, Event, EventKind, NodeId};
+use crate::document::{Document, Event, NodeId};
 
 pub use blocks::{is_data, normalize};
+use values::Values;
 
 /// One `script` element's code, as a runtime is given it.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,17 +98,8 @@ pub enum BlockKey {
     Nth { kind: String, n: usize },
 }
 
-/// A value a script keeps across a reload, or hands to and from the host: what JSON can say.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub enum Value {
-    #[default]
-    Null,
-    Bool(bool),
-    Num(f64),
-    Str(String),
-    List(Vec<Value>),
-    Map(Vec<(String, Value)>),
-}
+/// A value a script keeps across a reload, gives the page's markup, or hands to and from the host: what JSON can say.
+pub use crate::bind::Data as Value;
 
 /// Why a runtime couldn't take a block's code, at a line and column of it where it knows one (from 1).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,10 +128,10 @@ impl ScriptError {
 }
 
 /// Something wrong with a page's scripts: a type nothing runs, a `src` that can't be read, or code its runtime
-/// refused.
+/// refused, or markup that reads a value nothing gave it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
-    /// `script-no-runtime`, `script-src` or `script-error`.
+    /// `script-no-runtime`, `script-src`, `script-error` or `script-binding`.
     pub code: &'static str,
     pub key: Option<BlockKey>,
     pub node: Option<NodeId>,
@@ -207,17 +209,41 @@ pub trait Runtime {
         let _ = (block, state);
     }
 
+    /// The user changed a value the block gave the page's markup with [`Cx::set`], in a control bound to it
+    /// (`data-value=name`, `data-checked=name`): the script's own copy should be `value` from now on. It comes before
+    /// the frame's events do.
+    fn edited(&mut self, block: &Block, name: &str, value: &Value) {
+        let _ = (block, name, value);
+    }
+
+    /// Markup calls a function the block named with [`Cx::function`]: what does it answer? It's asked while the page is
+    /// brought up to date, so there's no page to change here, and only when an argument differs from last time or the
+    /// block has new code. A list or a record given with [`Cx::set`] is here whole. An error is a `script-binding`
+    /// [`Problem`] where the markup is.
+    fn call(&mut self, block: &Block, name: &str, args: &[Value]) -> Result<Value, ScriptError> {
+        let _ = (block, args);
+        Err(ScriptError::new(format!("the runtime has no function `{name}`")))
+    }
+
+    /// An event called a handler the block named with [`Cx::handler`], with the arguments its element gives. An error
+    /// is reported as [`Runtime::event`]'s is.
+    fn handle(&mut self, cx: &mut Cx<'_>, block: &Block, name: &str, args: &[Value]) -> Result<(), ScriptError> {
+        let _ = (cx, block, args);
+        Err(ScriptError::new(format!("the runtime has no handler `{name}`")))
+    }
+
     /// The block is going: its page closed, or its code is being replaced. Its listeners are dropped after.
     fn unload(&mut self, cx: &mut Cx<'_>, block: &Block) {
         let _ = (cx, block);
     }
 }
 
-/// What a runtime is given while it runs one block: the page, and the block's listeners.
+/// What a runtime is given while it runs one block: the page, the block's listeners, and the values it gives markup.
 pub struct Cx<'a> {
     pub doc: &'a mut Document,
     listeners: &'a mut Vec<Listener>,
     next: &'a mut u64,
+    values: &'a mut Values,
     slot: usize,
     generation: u32,
 }
@@ -253,60 +279,8 @@ impl Cx<'_> {
     }
 }
 
-/// The event names [`Cx::on`] takes, one for each kind of [`Event`].
-pub const EVENTS: &[&str] = &[
-    "activated",
-    "edited",
-    "submitted",
-    "focused",
-    "press",
-    "touch-adjusted",
-    "drag",
-    "release",
-    "drag-start",
-    "drag-enter",
-    "drag-leave",
-    "drop",
-    "drag-end",
-    "key",
-    "text",
-    "context-menu",
-    "wheel",
-    "scene",
-    "nav-blocked",
-];
-
-/// Whether a listener can listen for `name`: one of [`EVENTS`], or the name of an event of the app's own
-/// ([`Document::emit`]): one with a hyphen in it and no whitespace.
-pub fn is_event_name(name: &str) -> bool {
-    EVENTS.contains(&name) || (name.contains('-') && !name.chars().any(char::is_whitespace))
-}
-
-/// An event's name: one of [`EVENTS`], or the name an event of the app's own was raised with.
-pub fn event_name(kind: &EventKind) -> &str {
-    match kind {
-        EventKind::Custom { name, .. } => name,
-        EventKind::Activated => "activated",
-        EventKind::Edited => "edited",
-        EventKind::Submitted => "submitted",
-        EventKind::Focused => "focused",
-        EventKind::Press { .. } => "press",
-        EventKind::TouchAdjusted { .. } => "touch-adjusted",
-        EventKind::Drag { .. } => "drag",
-        EventKind::Release => "release",
-        EventKind::DragStart => "drag-start",
-        EventKind::DragEnter => "drag-enter",
-        EventKind::DragLeave => "drag-leave",
-        EventKind::Drop { .. } => "drop",
-        EventKind::DragEnd { .. } => "drag-end",
-        EventKind::Key { .. } => "key",
-        EventKind::Text { .. } => "text",
-        EventKind::ContextMenu { .. } => "context-menu",
-        EventKind::Wheel { .. } => "wheel",
-        EventKind::Scene { .. } => "scene",
-        EventKind::NavBlocked { .. } => "nav-blocked",
-    }
-}
+/// The event names [`Cx::on`] takes, one for each kind of [`Event`], whether it takes a name, and an event's name.
+pub use crate::document::{EVENTS, event_name, is_event_name};
 
 struct Listener {
     id: ListenerId,
@@ -318,7 +292,8 @@ struct Listener {
 
 struct Registered {
     types: Vec<String>,
-    runtime: Box<dyn Runtime>,
+    /// Shared with the functions markup calls, which run while the page's bindings do.
+    runtime: Rc<RefCell<dyn Runtime>>,
 }
 
 struct Slot {
@@ -341,6 +316,7 @@ pub struct Scripts {
     listeners: Vec<Listener>,
     next_listener: u64,
     problems: Vec<Problem>,
+    values: Values,
 }
 
 impl std::fmt::Debug for Scripts {
@@ -367,7 +343,7 @@ impl Scripts {
         }
         self.runtimes.push(Registered {
             types,
-            runtime: Box::new(runtime),
+            runtime: Rc::new(RefCell::new(runtime)),
         });
     }
 
@@ -439,6 +415,7 @@ impl Scripts {
                 self.load_slot(doc, self.slots.len() - 1);
             }
         }
+        self.flush(doc);
     }
 
     /// The page's blocks, in page order, data and blocks nothing runs included.
@@ -485,25 +462,29 @@ impl Scripts {
             doc,
             listeners: &mut self.listeners,
             next: &mut self.next_listener,
+            values: &mut self.values,
             slot: i,
             generation: slot.block.generation,
         };
-        let runtime = &mut self.runtimes[r].runtime;
+        let mut runtime = self.runtimes[r].runtime.borrow_mut();
         // The state goes in first, so the new code's top level sees it; it stays pending until a load works.
         if let Some(state) = slot.pending.clone() {
             runtime.restore(&slot.block, state);
         }
         let result = runtime.load(&mut cx, &slot.block);
+        drop(runtime);
         match result {
             Ok(()) => {
                 slot.loaded = true;
                 slot.pending = None;
+                self.values.loaded(i, slot.block.generation);
             }
             Err(e) => {
                 slot.loaded = false;
                 let gen_ = slot.block.generation;
                 // What the failed load added goes with it.
                 self.listeners.retain(|l| !(l.slot == i && l.generation == gen_));
+                self.values.failed(i, gen_);
                 let block = self.slots[i].block.clone();
                 self.problem("script-error", &block, e.message.clone(), Some(&e));
             }
@@ -517,10 +498,11 @@ impl Scripts {
                 doc,
                 listeners: &mut self.listeners,
                 next: &mut self.next_listener,
+                values: &mut self.values,
                 slot: i,
                 generation: slot.block.generation,
             };
-            self.runtimes[r].runtime.unload(&mut cx, &slot.block);
+            self.runtimes[r].runtime.borrow_mut().unload(&mut cx, &slot.block);
         }
         slot.loaded = false;
         self.listeners.retain(|l| l.slot != i);
@@ -529,7 +511,7 @@ impl Scripts {
     fn save_slot(&mut self, i: usize) -> Option<Value> {
         let slot = &mut self.slots[i];
         match (slot.runtime, slot.loaded) {
-            (Some(r), true) => self.runtimes[r].runtime.save(&slot.block),
+            (Some(r), true) => self.runtimes[r].runtime.borrow_mut().save(&slot.block),
             _ => slot.pending.take(),
         }
     }
@@ -543,7 +525,8 @@ impl Scripts {
         };
         let mut new = self.slots[i].block.clone();
         new.text = text;
-        if let Err(e) = self.runtimes[r].runtime.check(&new) {
+        let checked = self.runtimes[r].runtime.borrow_mut().check(&new);
+        if let Err(e) = checked {
             self.problem("script-error", &new, e.message.clone(), Some(&e));
             return false;
         }
@@ -552,6 +535,7 @@ impl Scripts {
         self.slots[i].block.text = new.text;
         self.slots[i].pending = state;
         self.load_slot(doc, i);
+        self.flush(doc);
         self.slots[i].loaded
     }
 
@@ -610,6 +594,7 @@ impl Scripts {
         }
         self.slots.clear();
         self.listeners.clear();
+        self.values.close();
         self.start_with(new, dir, saved);
     }
 
@@ -619,7 +604,7 @@ impl Scripts {
         (0..self.slots.len())
             .filter_map(|i| {
                 let state = match (self.slots[i].runtime, self.slots[i].loaded) {
-                    (Some(r), true) => self.runtimes[r].runtime.save(&self.slots[i].block),
+                    (Some(r), true) => self.runtimes[r].runtime.borrow_mut().save(&self.slots[i].block),
                     _ => self.slots[i].pending.clone(),
                 };
                 Some((self.slots[i].block.key.clone(), state?))
@@ -638,6 +623,7 @@ impl Scripts {
             self.slots[i].pending = Some(state);
             self.load_slot(doc, i);
         }
+        self.flush(doc);
     }
 
     /// Unloads every block: the page is closing.
@@ -646,11 +632,19 @@ impl Scripts {
             self.unload_slot(doc, i);
         }
         self.slots.clear();
+        self.values.close();
     }
 
     /// Gives this frame's [`Document::events`] to the listeners scripts added, looking up from each event's
-    /// element: a listener on a list hears its items. Call it between the frame's input and its update.
+    /// element: a listener on a list hears its items. Call it between the frame's input and its update. What was typed
+    /// or picked in a control bound to a script's value is written to the value first.
     pub fn dispatch(&mut self, doc: &mut Document) {
+        self.take_edits(doc);
+        self.give_events(doc);
+        self.flush(doc);
+    }
+
+    fn give_events(&mut self, doc: &mut Document) {
         if self.listeners.is_empty() {
             return;
         }
@@ -683,10 +677,15 @@ impl Scripts {
                     doc,
                     listeners: &mut self.listeners,
                     next: &mut self.next_listener,
+                    values: &mut self.values,
                     slot: i,
                     generation,
                 };
-                if let Err(e) = self.runtimes[r].runtime.event(&mut cx, &slot.block, id, event) {
+                if let Err(e) = self.runtimes[r]
+                    .runtime
+                    .borrow_mut()
+                    .event(&mut cx, &slot.block, id, event)
+                {
                     failed.push((i, e));
                 }
             }
@@ -712,14 +711,16 @@ impl Scripts {
                 doc,
                 listeners: &mut self.listeners,
                 next: &mut self.next_listener,
+                values: &mut self.values,
                 slot: i,
                 generation: slot.block.generation,
             };
-            if let Err(e) = self.runtimes[r].runtime.tick(&mut cx, &slot.block, dt) {
+            if let Err(e) = self.runtimes[r].runtime.borrow_mut().tick(&mut cx, &slot.block, dt) {
                 failed.push((i, e));
             }
         }
         self.failed(failed);
+        self.flush(doc);
     }
 }
 

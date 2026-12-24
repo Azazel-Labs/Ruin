@@ -229,6 +229,24 @@ public partial class CSharpSelftest : Node
         a.Remove();
         Check("html", (page["list"].Text, a.Exists, page["b"].Exists), ("B", false, true));
 
+        // What the page's markup reads.
+        page.LoadHtml("<p id=gold>{{gold}}</p><div id=shop><i data-for=\"i in shop\">{{i.name}} {{i.price}};</i></div>"
+            + "<p id=twice>{{twice(gold)}}</p><button id=buy data-on-activated=\"buy('Lamp', gold)\">Buy</button>");
+        page.SetData("gold", 25);
+        page.SetList("shop", new[] { (Name: "Lamp", Price: 12), (Name: "Rope", Price: 3) },
+            ("name", i => i.Name), ("price", i => i.Price));
+        await Frames();
+        Check("a list of the game's own", (page["gold"].Text, page["shop"].Text), ("25", "Lamp 12;Rope 3;"));
+        Check("set a function", page.SetFunction("twice", Callable.From((double n) => n * 2)), true);
+        string bought = "";
+        page.SetHandler("buy", Callable.From((string item, int n) => bought = $"{item} {n}"));
+        await Frames();
+        page["buy"].Activate();
+        Check("a function and a handler", (page["twice"].Text, bought), ("50", "Lamp 25"));
+        Check("a value back", page.GetData("gold").AsInt32(), 25);
+        page.Page = TestPage;
+        await Frames();
+
         // A handler that writes to the page and opens another one while the first one's event is being told.
         void OpenAnother(string id)
         {

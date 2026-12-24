@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -63,6 +64,27 @@ public partial class RuinPage : Control
 
     /// <summary>What a form control holds, as a <typeparamref name="T"/>: a string, a number or a bool.</summary>
     public T GetElementValue<[MustBeVariant] T>(string id) => GetElementValue(id).As<T>();
+
+    /// <summary>
+    /// Gives the page's markup a list of your own objects, for <c>data-for="item in shop"</c>: each field is a name its
+    /// rows read, and how to get it.
+    /// <code>page.SetList("shop", shop.Items, ("name", i => i.Name), ("price", i => i.Price));</code>
+    /// </summary>
+    /// <returns>False when no page can read this name.</returns>
+    public bool SetList<T>(string name, IEnumerable<T> rows, params (string Name, Func<T, Variant> Get)[] fields)
+    {
+        var list = new Godot.Collections.Array();
+        foreach (var row in rows)
+        {
+            var record = new Godot.Collections.Dictionary();
+            foreach (var (field, get) in fields)
+            {
+                record[field] = get(row);
+            }
+            list.Add(record);
+        }
+        return SetData(name, list);
+    }
 
     private Variant CallView(StringName method, params Variant[] args) =>
         _view is null ? default : _view.Call(method, args);

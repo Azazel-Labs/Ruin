@@ -47,8 +47,11 @@ use std::rc::Rc;
 
 /// The document bindings change: re-exported for [`bind!`].
 pub use crate::document::Document;
-use crate::document::{Event, EventKind, NodeId};
-pub use model::{BindError, Bound, Model, Record, ToValue, Translation, TranslationArg, Value};
+use crate::document::{Event, EventKind, NodeId, event_name};
+pub use model::{
+    Answer, Argument, BindError, Bound, Data, Function, Handler, Model, Outcome, Record, ToValue, Translation,
+    TranslationArg, Value,
+};
 
 /// Makes a binding's closure: clones each [`Var`] named before `=>` into it, then evaluates the expression after
 /// each time it runs. For a binding that's given something ([`Bindings::effect`] the document,
@@ -91,7 +94,19 @@ pub struct Bindings {
     running: Vec<u32>,
     /// Controls bound both ways.
     inputs: Vec<Writer>,
+    /// What events call, by markup's `data-on-EVENT`.
+    listeners: Vec<Listener>,
 }
+
+/// What an event of some elements calls: a call in a list's template has an element in each copy.
+struct Listener {
+    binding: u32,
+    event: Rc<str>,
+    /// Given each element the event reaches, from its own outwards.
+    heard: Box<Heard>,
+}
+
+type Heard = dyn FnMut(&Document, NodeId);
 
 /// A control bound both ways: what writes its edits to the value it's bound to.
 struct Writer {
@@ -134,23 +149,44 @@ struct State {
     queue: Vec<u32>,
     /// The binding running now: what's read is read by it.
     current: Option<u32>,
+    /// For each value, when it was last written, of the writes there have been.
+    stamps: Vec<u64>,
+    writes: u64,
+    /// The values read since [`Runtime::capture`] began.
+    captured: Option<Vec<u32>>,
+}
+
+impl State {
+    fn stamp(&mut self, var: u32) {
+        self.writes += 1;
+        self.stamps[var as usize] = self.writes;
+    }
 }
 
 impl Runtime {
     fn new_var(&self) -> u32 {
         let mut s = self.state.borrow_mut();
-        match s.free_vars.pop() {
+        let id = match s.free_vars.pop() {
             Some(id) => id,
             None => {
                 s.readers.push(Vec::new());
+                s.stamps.push(0);
                 (s.readers.len() - 1) as u32
             }
-        }
+        };
+        // Whoever read the value that had the number before didn't read this one.
+        s.stamp(id);
+        id
     }
 
     /// A value was read: the binding running now depends on it.
     fn read(&self, var: u32) {
         let Ok(mut s) = self.state.try_borrow_mut() else { return };
+        if let Some(captured) = &mut s.captured
+            && !captured.contains(&var)
+        {
+            captured.push(var);
+        }
         let Some(b) = s.current else { return };
         let reads = &mut s.reads[b as usize];
         if !reads.contains(&var) {
@@ -162,6 +198,7 @@ impl Runtime {
     /// A value changed: mark what read it.
     fn wrote(&self, var: u32) {
         let mut s = self.state.borrow_mut();
+        s.stamp(var);
         let State {
             readers, queued, queue, ..
         } = &mut *s;
@@ -181,6 +218,31 @@ impl Runtime {
             s.reads[b as usize].retain(|&v| v != var);
         }
         s.free_vars.push(var);
+    }
+
+    /// Runs `f`, and returns the values it read as well, each with its stamp.
+    fn capture<R>(&self, f: impl FnOnce() -> R) -> (R, Vec<(u32, u64)>) {
+        let outer = self.state.borrow_mut().captured.replace(Vec::new());
+        let r = f();
+        let mut s = self.state.borrow_mut();
+        let read = std::mem::replace(&mut s.captured, outer).unwrap_or_default();
+        if let Some(outer) = &mut s.captured {
+            outer.extend(&read);
+        }
+        let read = read.into_iter().map(|v| (v, s.stamps[v as usize])).collect();
+        (r, read)
+    }
+
+    /// Whether none of `reads` was written since [`Runtime::capture`]. If so, the binding running now reads them too.
+    fn read_again(&self, reads: &[(u32, u64)]) -> bool {
+        {
+            let s = self.state.borrow();
+            if reads.iter().any(|&(v, stamp)| s.stamps[v as usize] != stamp) {
+                return false;
+            }
+        }
+        reads.iter().for_each(|&(v, _)| self.read(v));
+        true
     }
 
     /// Forgets what binding `b` read, before it runs again or goes.
@@ -273,6 +335,20 @@ impl<T> Var<T> {
         self.0.version.get()
     }
 
+    fn runtime(&self) -> &Runtime {
+        &self.0.rt
+    }
+
+    /// Another value for the same bindings to follow.
+    fn sibling<U>(&self, value: U) -> Var<U> {
+        Var(Rc::new(VarCell {
+            id: self.0.rt.new_var(),
+            rt: Rc::clone(&self.0.rt),
+            value: RefCell::new(value),
+            version: Cell::new(0),
+        }))
+    }
+
     fn changed(&self) {
         self.0.version.set(self.0.version.get() + 1);
         self.0.rt.wrote(self.0.id);
@@ -290,6 +366,7 @@ impl fmt::Debug for Bindings {
         f.debug_struct("Bindings")
             .field("bindings", &self.len())
             .field("inputs", &self.inputs.len())
+            .field("listeners", &self.listeners.len())
             .finish()
     }
 }
@@ -303,6 +380,7 @@ impl Bindings {
             buf: String::new(),
             running: Vec::new(),
             inputs: Vec::new(),
+            listeners: Vec::new(),
         }
     }
 
@@ -463,6 +541,15 @@ impl Bindings {
         });
     }
 
+    /// Calls `heard` for each element an `event` reaches, until `binding` is removed.
+    fn add_listener(&mut self, event: Rc<str>, binding: Binding, heard: impl FnMut(&Document, NodeId) + 'static) {
+        self.listeners.push(Listener {
+            binding: binding.0,
+            event,
+            heard: Box::new(heard),
+        });
+    }
+
     /// Runs `effect` now and again whenever a value it read changes: for anything the other bindings don't
     /// cover (a translate, a style sheet, a virtual list's count).
     pub fn effect(&mut self, doc: &mut Document, mut effect: impl FnMut(&mut Document) + 'static) -> Binding {
@@ -477,6 +564,7 @@ impl Bindings {
         };
         let Some(entry) = slot.take() else { return };
         self.inputs.retain(|w| w.binding != b);
+        self.listeners.retain(|l| l.binding != b);
         {
             let mut s = self.rt.state.borrow_mut();
             Runtime::forget(&mut s, b);
@@ -490,20 +578,32 @@ impl Bindings {
     }
 
     /// Takes the document's events for the controls bound both ways (by [`Bindings::input`], or markup's
-    /// `data-value` and `data-checked`: see [`Model`]), writing what was typed or picked to their values. Give it the frame's [`Document::events`] (with the event log on: see
-    /// [`Document::set_event_log`]) before [`Bindings::flush`]; other events are passed over.
+    /// `data-value` and `data-checked`: see [`Model`]), writing what was typed or picked to their values, and for the
+    /// handlers markup names (`data-on-activated`: see [`Model::handler`]), calling them. Give it each of the frame's
+    /// [`Document::events`] once (with the event log on: see [`Document::set_event_log`]), before
+    /// [`Bindings::flush`].
+    ///
+    /// The log has what input did. When a host calls [`Document::activate`] itself, it gives what that returned as an
+    /// [`Event`] of its own.
     pub fn take_events(&mut self, doc: &Document, events: &[Event]) {
-        if self.inputs.is_empty() {
-            return;
-        }
         for e in events {
-            if e.kind != EventKind::Edited {
+            if e.kind == EventKind::Edited {
+                for w in &mut self.inputs {
+                    if w.any || w.node == e.node {
+                        (w.write)(doc, w.node);
+                    }
+                }
+            }
+            let name = event_name(&e.kind);
+            if !self.listeners.iter().any(|l| *l.event == *name) {
                 continue;
             }
-            for w in &mut self.inputs {
-                if w.any || w.node == e.node {
-                    (w.write)(doc, w.node);
+            let mut at = Some(e.node);
+            while let Some(node) = at {
+                for l in self.listeners.iter_mut().filter(|l| *l.event == *name) {
+                    (l.heard)(doc, node);
                 }
+                at = doc.tree().get(node).and_then(|n| n.parent());
             }
         }
     }

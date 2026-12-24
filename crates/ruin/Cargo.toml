@@ -62,8 +62,8 @@ im = ["components"]
 # Data binding: a page's text, classes and attributes kept in step with values in Rust (`ruin::bind`).
 bind = []
 # Script blocks in any language: `<script type="...">` run by runtimes the host registers, reloaded live
-# (`ruin::script`).
-script = []
+# (`ruin::script`), which can give the page's markup its values.
+script = ["bind"]
 # The markup and default theme of buttons, sliders, windows and the rest, for pages and builders of your own
 # (`ruin::components`), and `ruin::css!`, a style sheet written in Rust and checked as it compiles. Immediate mode
 # builds its widgets from them.

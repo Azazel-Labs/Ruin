@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+<head>
+<title>A shop whose values come from Rust, C or a script: docs/binding.md</title>
+<style>
+  body { margin: 0; padding: 24px; width: 320px; font: 16px sans-serif; background: #14161c; color: #e8eaf0 }
+  h1 { font-size: 22px; margin: 0 0 8px }
+  ul { list-style: none; margin: 8px 0; padding: 0 }
+  li { display: flex; align-items: center; gap: 12px; padding: 6px 10px; margin-bottom: 4px; border-radius: 6px;
+    background: #1d212b }
+  li span:first-child { flex: 1 }
+  .dear { color: #8b92a5 }
+</style>
+</head>
+<body>
+  <h1 id="title">{{name}}'s shop</h1>
+  <p id="gold">You have {{money(gold)}}</p>
+  <ul id="shop">
+    <li data-for="item, i in shop" data-class-dear="item.price > gold">
+      <span>{{i + 1}}. {{item.name}}</span>
+      <span>{{money(item.price)}}</span>
+      <button data-on-activated="buy(i)" data-attr-disabled="item.price > gold">Buy</button>
+    </li>
+  </ul>
+  <p id="empty" data-if="!shop">Sold out</p>
+  <input id="name" data-value="name" aria-label="Your name">
+</body>
+</html>

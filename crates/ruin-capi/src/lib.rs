@@ -112,6 +112,9 @@ pub mod browser;
 
 pub mod model;
 
+pub mod model_calls;
+pub mod model_lists;
+
 pub mod translation;
 
 pub mod effect_shapes;

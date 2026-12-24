@@ -8,8 +8,11 @@ use crate::ffi::{
     Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, free, keep,
     last_failure, utf8, with, with_status,
 };
-use ruin::bind::{Bindings, Model, Value, Var};
-use std::collections::HashMap;
+use crate::model_calls::Held;
+use ruin::bind::{Bindings, Data, Model, Value, Var};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 /// Boolean, number or string, selected by `kind`. Only the selected field is read. Input strings are copied;
 /// returned strings last until the next call on the model. All numbers use f64, as markup expressions do.
@@ -61,18 +64,24 @@ impl RuinModelValue {
     }
 }
 
-/// A page-thread model. It owns scalar values, reactive bindings and its translator, not its document.
-/// Bind once; use a new model for a new/reloaded document or new markup. Scalars support text, attribute,
-/// class, visibility and field bindings. Rust record/list registration is not exposed through this handle.
+/// A page-thread model. It owns its values, lists and records, reactive bindings and its translator, not its
+/// document. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,
+/// class, visibility and field bindings; lists (`ruin_model_set_list`) are what `data-for` copies its element for; and
+/// markup calls the host's own functions (`ruin_model_function`) and handlers (`ruin_model_handler`).
 pub struct RuinModel {
     pub(crate) model: Model,
-    binds: Bindings,
-    values: HashMap<String, Var<Value>>,
+    pub(crate) binds: Bindings,
+    pub(crate) values: HashMap<String, Var<Value>>,
+    pub(crate) data: HashMap<String, Var<Data>>,
+    pub(crate) functions: HashSet<String>,
+    /// The handler calls events made and the host hasn't read, and the one it read last.
+    pub(crate) calls: Rc<RefCell<VecDeque<Held>>>,
+    pub(crate) call: Held,
     document: u64,
-    bound: bool,
+    pub(crate) bound: bool,
     problems: String,
-    out: String,
-    pub(crate) translation_error: std::rc::Rc<std::cell::RefCell<Option<Fail>>>,
+    pub(crate) out: String,
+    pub(crate) translation_error: Rc<RefCell<Option<Fail>>>,
     poisoned: bool,
 }
 
@@ -96,6 +105,10 @@ pub unsafe extern "C" fn ruin_model_new(doc: *mut RuinDocument) -> *mut RuinMode
                 model: Model::new(&binds),
                 binds,
                 values: HashMap::new(),
+                data: HashMap::new(),
+                functions: HashSet::new(),
+                calls: Rc::default(),
+                call: Held::default(),
                 document: d.id,
                 bound: false,
                 problems: String::new(),
@@ -125,15 +138,11 @@ pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, va
     // SAFETY: the caller provides an exclusive handle and readable input views.
     unsafe {
         with_status(model, |m| {
-            let name = utf8(name.ptr, name.len, "model name")?;
-            if name.is_empty()
-                || name.starts_with(|c: char| c.is_ascii_digit())
-                || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
-                || matches!(name, "true" | "false")
-            {
-                return Err(Fail::range("model name must be a markup identifier"));
-            }
+            let name = model_name(name)?;
             let value = value.read()?;
+            if m.data.contains_key(name) {
+                return Err(Fail::new(RUIN_ERROR_STATE, format!("`{name}` is a list or a record")));
+            }
             if let Some(var) = m.values.get(name) {
                 var.set(value);
             } else {
@@ -220,8 +229,9 @@ pub unsafe extern "C" fn ruin_model_flush(model: *mut RuinModel, doc: *mut RuinD
     }
 }
 
-/// Feeds the current document event log to two-way field bindings. Enable the document event log, call after
-/// input and before flush/update (update clears events). Host event processing can read the same log.
+/// Feeds the current document event log to two-way field bindings, then to the handlers the page's elements name,
+/// whose calls `ruin_model_next_call` gives. Call it once a frame, after input and before flush/update (update clears
+/// events). Bind turned the event log on if the page has either. Host event processing can read the same log.
 /// # Safety
 /// Both handles are null or live and exclusive, on the model's owning thread.
 #[unsafe(no_mangle)]
@@ -258,6 +268,21 @@ pub unsafe extern "C" fn ruin_model_problems(model: *mut RuinModel) -> RuinStr {
     unsafe { with(model, RuinStr::EMPTY, |m| Ok(keep(&mut m.out, &m.problems))) }
 }
 
+/// A name markup can read.
+///
+/// # Safety
+///
+/// `name` is readable for its length, unchanged while the name is used.
+pub(crate) unsafe fn model_name<'a>(name: RuinStr) -> Result<&'a str, Fail> {
+    // SAFETY: passed on from the caller.
+    let name = unsafe { utf8(name.ptr, name.len, "model name") }?;
+    if Model::is_name(name) {
+        Ok(name)
+    } else {
+        Err(Fail::range("model name must be a markup identifier"))
+    }
+}
+
 unsafe fn on_document(
     model: *mut RuinModel,
     doc: *mut RuinDocument,
@@ -291,5 +316,9 @@ unsafe fn on_document(
     }
 }
 
+#[cfg(test)]
+mod calls_tests;
+#[cfg(test)]
+mod lists_tests;
 #[cfg(test)]
 mod tests;
