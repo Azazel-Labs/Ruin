@@ -3,8 +3,10 @@
 
 use std::sync::Arc;
 
-use crate::document::{Button, Document, NodeId};
+use crate::document::{Button, Document, NodeId, PadAxis, PadButton, PadKind, User};
 use winit::window::{CursorGrabMode, Fullscreen, Window};
+
+use crate::window::pads::{Held, PadEvent};
 
 /// What builds an app's UI each frame, from Rust: called with the page and the frame before each update, it
 /// handles what input did since the last frame (the document's events, and [`AppFrame::input`] for what the page
@@ -70,6 +72,23 @@ pub enum AppInput {
         y: f32,
         taken: bool,
     },
+    /// A button of `user`'s gamepad: a player from 1 to 8 (see [`Options::gamepads`](crate::window::Options::gamepads)).
+    PadButton {
+        user: User,
+        button: PadButton,
+        down: bool,
+        taken: bool,
+    },
+    /// A stick of `user`'s gamepad, from -1 to 1, right and down positive. `taken` when it moved the focus.
+    PadAxis {
+        user: User,
+        axis: PadAxis,
+        value: f32,
+        taken: bool,
+    },
+    /// `user` has a gamepad of this kind now, or none: it was plugged in or unplugged, or they picked up another.
+    /// What they held on the one before is let go of. A game pauses when a player's is gone.
+    PadChanged { user: User, kind: Option<PadKind> },
     /// The window got (`true`) or lost the keyboard. Losing it lets go of every key held.
     Focused(bool),
     /// The window's close button, or the system, asked it to close. With
@@ -146,6 +165,8 @@ pub(crate) struct AppState {
     pub(crate) pressed: [Option<bool>; 5],
     /// Whether each finger's touch was taken when it began, while it's down.
     pub(crate) touches: Vec<(u64, bool)>,
+    /// Each player's gamepad: what's held on it that the page didn't take.
+    pub(crate) pads: [Held; 8],
     pub(crate) focused: bool,
     /// The app hid the cursor, whatever the page's CSS asks for.
     pub(crate) cursor_hidden: bool,
@@ -264,6 +285,38 @@ impl AppState {
         self.push(AppInput::Touch { id, phase, x, y, taken });
     }
 
+    /// A button or stick of `user`'s gamepad moved, `taken` by the page or not.
+    pub(crate) fn pad(&mut self, user: User, event: PadEvent, taken: bool) {
+        let held = &mut self.pads[user.index()];
+        let input = match event {
+            PadEvent::Button { button, down } => {
+                let bit = 1 << button as u32;
+                if !down {
+                    held.buttons &= !bit;
+                } else if !taken {
+                    held.buttons |= bit;
+                }
+                AppInput::PadButton {
+                    user,
+                    button,
+                    down,
+                    taken,
+                }
+            }
+            PadEvent::Axis { axis, value } => {
+                held.axes[axis as usize] = value;
+                AppInput::PadAxis {
+                    user,
+                    axis,
+                    value,
+                    taken,
+                }
+            }
+            PadEvent::Now(kind) => AppInput::PadChanged { user, kind },
+        };
+        self.push(input);
+    }
+
     /// The window lost the keyboard: every key held lets go.
     pub(crate) fn blur(&mut self) {
         self.held.clear();
@@ -309,6 +362,22 @@ impl AppFrame<'_> {
     /// The codes of the keys held down whose presses the page didn't take.
     pub fn held(&self) -> impl Iterator<Item = &str> {
         self.state.held.iter().map(String::as_str)
+    }
+
+    /// The kind of `user`'s gamepad, while they have one.
+    pub fn pad(&self, user: User) -> Option<PadKind> {
+        self.state.pads[user.index()].kind
+    }
+
+    /// Whether `button` is held down on `user`'s gamepad, and the page didn't take its press.
+    pub fn is_pad_down(&self, user: User, button: PadButton) -> bool {
+        self.state.pads[user.index()].buttons & (1 << button as u32) != 0
+    }
+
+    /// Where the stick of `user`'s gamepad is along `axis`, from -1 to 1, right and down positive; 0 without one. The
+    /// left stick moves the focus too, where something on the page has it.
+    pub fn pad_axis(&self, user: User, axis: PadAxis) -> f32 {
+        self.state.pads[user.index()].axes[axis as usize]
     }
 
     /// Where the mouse is on the page, in CSS pixels, while it's over the window.

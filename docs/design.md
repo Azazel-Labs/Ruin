@@ -3290,9 +3290,12 @@ differences, not a claim of complete browser compatibility. The
   tree (the terminal's text is what a screen reader gets) and emoji that terminals disagree on the width of remain open.
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
-  window's device with textures bound to `Image::external` images. Gamepads in the native window, several OS
-  windows, an accessibility tree and a public winit adapter for hosts with event loops of their own remain open.
-  When the window loses its GPU, `AppFrame::gpu` gives the new device, for the app to make its textures on. Locking the cursor confines it where the system can't lock it (Windows, X11).
+  window's device with textures bound to `Image::external` images. `ruin::window::pads` reads gamepads with gilrs on a
+  thread of its own, which sleeps until one says something (on Windows gilrs itself looks at each pad 125 times a
+  second), and gives them to the page as input; nothing reads them on Android, iOS, musl or FreeBSD, where gilrs
+  doesn't. Several OS windows, an accessibility tree and a public winit adapter for hosts with event loops of their own
+  remain open. When the window loses its GPU, `AppFrame::gpu` gives the new device, for the app to make its textures
+  on. Locking the cursor confines it where the system can't lock it (Windows, X11).
 - **Reload** transfers selected state to a new document; it does not patch an existing DOM or preserve arbitrary
   host/script objects. The host re-registers effects and restores any extra application state.
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.

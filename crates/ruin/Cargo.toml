@@ -43,8 +43,12 @@ precompiled = ["dep:ruin-precompiled"]
 precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # A window that shows a page and reloads it live: `ruin::window`. Draws with the GPU renderer, and with Ruin's CPU
 # renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
-window = ["wgpu", "window-software"]
-# A window drawn only by the CPU renderer, with no GPU dependency.
+window = ["wgpu", "window-software", "gamepads"]
+# The window reads gamepads (`ruin::window::Gamepads`), with gilrs, on Windows, macOS and Linux with glibc. `window` has
+# it; add it to `window-software` for a device with one. Building it on Linux takes libudev's headers (Debian's
+# libudev-dev, Fedora's systemd-devel). It does nothing without a window feature, nor on other systems.
+gamepads = ["dep:gilrs"]
+# A window drawn only by the CPU renderer, with no GPU dependency: no gamepads either, unless `gamepads` is on.
 window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows", "dep:objc2-app-kit", "dep:zbus"]
 # The window's page straight on the screen where Linux has no window system (an installer, a kiosk, a Raspberry Pi's
 # screen): `ruin::window::Kms`. With one running it opens a window as ever. Building it takes the headers of libinput,
@@ -151,6 +155,10 @@ signal-hook = { workspace = true, optional = true }
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 arboard = { workspace = true, optional = true }
 
+# The systems whose gamepads gilrs reads. A static musl program has no libudev to link.
+[target.'cfg(any(windows, target_os = "macos", all(target_os = "linux", target_env = "gnu")))'.dependencies]
+gilrs = { workspace = true, optional = true }
+
 # What Android tells only its Java side: the clipboard, the text size, its bars and keyboard. winit has it already.
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { workspace = true, optional = true }
@@ -223,6 +231,11 @@ path = "tests/document/threads.rs"
 [[example]]
 name = "window_game"
 path = "examples/window/game.rs"
+required-features = ["window"]
+
+[[example]]
+name = "window_gamepads"
+path = "examples/window/gamepads.rs"
 required-features = ["window"]
 
 [[example]]

@@ -4,12 +4,13 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use crate::document::{Button, ColorScheme, EdgeInsets, ScreenDensity};
+use crate::document::{Button, ColorScheme, EdgeInsets, ScreenDensity, User};
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, ElementState as Press, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
 use winit::window::{ImePurpose, Theme, Window};
 
+use crate::window::pads::PadEvent;
 use crate::window::{density, system};
 
 /// Files the system drags over the window, or dropped on it, not yet told to the page in full.
@@ -57,6 +58,12 @@ pub(crate) enum Input {
         phase: TouchPhase,
         at: (f32, f32),
         force: Option<f32>,
+    },
+    /// News of a player's gamepad.
+    #[allow(dead_code, reason = "a build that reads no gamepads makes none")]
+    Pad {
+        user: User,
+        event: PadEvent,
     },
     /// A touchpad's gesture, in window pixels: a pan, a pinch's scale, a rotation clockwise in degrees.
     Gesture {

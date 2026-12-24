@@ -31,6 +31,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Its headers, which the window reads gamepads with.
+      - name: Install libudev
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       # The version Cargo.lock has: the tool and the crate must match.

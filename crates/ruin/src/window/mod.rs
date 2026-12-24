@@ -49,9 +49,9 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, Gesture, Input as PageInput, InputMode,
-    KeyEvent, KeyOutcome, KeyboardLayout, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Platform,
-    Pointer, ScaledList, ScreenDensity, Severity, User, Viewport,
+    Button, ColorScheme, Damage, Document, EdgeInsets, Gesture, Input as PageInput, InputMode, KeyEvent,
+    KeyboardLayout, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Platform, Pointer, ScaledList,
+    ScreenDensity, User, Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -65,6 +65,7 @@ pub use clipboard::SharedClipboard;
 pub use icon::Icon;
 #[cfg(feature = "linux-console-kms")]
 pub use kms::{KeyboardNames, Kms, KmsHost, ScreenMode};
+pub use pads::Gamepads;
 pub use repaint::RepaintHandle;
 #[cfg(feature = "script")]
 pub use scripts::ScriptSetup;
@@ -78,6 +79,7 @@ use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, ImePurpose, Window, WindowId};
 
 use clipboard::WindowClipboard;
+use files::{report, watch_list};
 use gfx::Gfx;
 pub use gfx::Renderer;
 use input::{FileDrag, Input};
@@ -108,6 +110,10 @@ pub struct Options {
     /// Type into text fields on Ruin's on-screen keyboard (see
     /// [`KeyboardMode::OnScreen`](crate::document::KeyboardMode::OnScreen)).
     pub on_screen_keyboard: bool,
+    /// Read the gamepads plugged in, where the system has them for the `gamepads` feature (part of `window`):
+    /// Windows, macOS and Linux. Each is a player of its own by default; a game for one player wants
+    /// [`Gamepads::OnePlayer`]. [`Gamepads::Off`] for an app that reads them itself.
+    pub gamepads: Gamepads,
     /// How that keyboard lays out its letters (see [`Document::set_keyboard_layout`]).
     pub keyboard_layout: KeyboardLayout,
     /// Run the page on a thread of its own and draw on another, leaving the window's thread only its events
@@ -231,6 +237,7 @@ impl Default for Options {
             size: (1000.0, 750.0),
             system_fonts: false,
             on_screen_keyboard: false,
+            gamepads: Gamepads::default(),
             keyboard_layout: KeyboardLayout::Qwerty,
             threads: true,
             event_driven: false,
@@ -305,6 +312,7 @@ fn run_page(page: Page) -> Result<(), String> {
     }
     let threads = page.options.threads;
     let event_loop = system::event_loop(&page.options)?;
+    pads::start(page.options.gamepads, event_loop.create_proxy());
     let repaint = page.options.repaint.clone();
     let _binding = repaint
         .as_ref()
@@ -345,35 +353,6 @@ fn run_page(page: Page) -> Result<(), String> {
         event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
         app.error.map_or(Ok(()), Err)
     }
-}
-
-/// Prints a document's diagnostics, and returns how many are errors.
-fn report(doc: &Document, page: &Path, what: &str) -> usize {
-    let diagnostics = doc.diagnostics();
-    let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
-    eprint!("{}", doc.render_diagnostics(&diagnostics));
-    let warnings = diagnostics.len() - errors;
-    eprintln!(
-        "{what} {}: {errors} error{}, {warnings} warning{}",
-        page.display(),
-        if errors == 1 { "" } else { "s" },
-        if warnings == 1 { "" } else { "s" },
-    );
-    errors
-}
-
-fn modified(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
-}
-
-fn watch_list(page: &Path, doc: &Document) -> Vec<(PathBuf, Option<SystemTime>)> {
-    std::iter::once(page.to_path_buf())
-        .chain(doc.linked_files().iter().cloned())
-        .map(|p| {
-            let t = modified(&p);
-            (p, t)
-        })
-        .collect()
 }
 
 /// The page and what the window's input did to it: everything but the window and the GPU, so it can run on a
@@ -560,91 +539,6 @@ impl Page {
         self.size.1 as f32 / self.scale
     }
 
-    /// Reads the page again if any of its files changed.
-    fn poll_files(&mut self) {
-        profiling::scope!("ruin check files");
-        #[cfg(feature = "script")]
-        self.poll_scripts();
-        if self.watched.is_empty() {
-            return;
-        }
-        let changed = self.watched.iter().any(|(p, t)| modified(p) != *t);
-        if !changed {
-            return;
-        }
-        match Document::open(&self.path) {
-            Ok(mut doc) => {
-                configure(&mut doc, &self.options);
-                let errors = report(&doc, &self.path, "reloaded");
-                // Watch what the new version links to, so fixing an error is noticed too.
-                self.watched = watch_list(&self.path, &doc);
-                if errors == 0 {
-                    // Scrolled places, focus, and what's been typed, checked and picked carry over.
-                    doc.keep_state_from(&self.doc);
-                    doc.set_clipboard(Some(Box::new(self.clipboard.clone())));
-                    doc.set_screen_density(self.doc.screen_density());
-                    #[cfg(feature = "script")]
-                    self.reopen_scripts(&mut doc);
-                    self.doc = doc;
-                    #[cfg(feature = "inspector")]
-                    if let Some(inspector) = &mut self.inspector {
-                        inspector.reset_selection(&mut self.doc);
-                    }
-                    self.printed = 0;
-                    self.started = Instant::now();
-                    self.reloaded = true;
-                    self.redraw = true;
-                } else {
-                    eprintln!("still showing the last version without errors");
-                }
-            }
-            Err(e) => {
-                // Editors often replace a file by deleting and renaming; the next poll sees the new one.
-                eprintln!("can't read {}: {e}", self.path.display());
-                for (p, t) in &mut self.watched {
-                    *t = modified(p);
-                }
-            }
-        }
-    }
-
-    /// Tells the page of the files the system drags over the window, or dropped on it, as they're known: the
-    /// system tells them one by one, so they're told together, before the next frame. A drop waits for the
-    /// first move of the pointer after it (where it is), or a tenth of a second, unless it's `now`.
-    fn tell_file_drag(&mut self, now: bool) {
-        let files =
-            |paths: &[PathBuf]| DragData::new(paths.iter().map(|p| DragItem::file(p.to_string_lossy())).collect());
-        let (x, y) = self.on_page(self.cursor.unwrap_or(self.last_cursor));
-        if !self.files.told && !self.files.hovered.is_empty() {
-            let data = files(&self.files.hovered);
-            let r = self.doc.input(User::FIRST, PageInput::DragEnter { data: &data, x, y });
-            self.files.told = true;
-            self.respond(r);
-        }
-        let waited = self
-            .files
-            .dropped_at
-            .is_some_and(|t| t.elapsed() >= Duration::from_millis(100));
-        if !self.files.dropped.is_empty() && (now || waited) {
-            let data = files(&self.files.dropped);
-            let r = self.doc.input(
-                User::FIRST,
-                PageInput::Drop {
-                    data: Some(&data),
-                    x,
-                    y,
-                },
-            );
-            if let KeyOutcome::Dropped(n) = r.outcome
-                && self.options.log_events
-            {
-                println!("dropped {} file(s) on {}", data.items.len(), self.doc.selector(n));
-            }
-            self.respond(r);
-            self.files = FileDrag::default();
-        }
-    }
-
     /// Brings the frame up to date for the window's size and the clock, and says what changed.
     fn update(&mut self, app: &mut Option<FrameFn>) -> Damage {
         profiling::scope!("ruin page");
@@ -774,6 +668,11 @@ impl Page {
                 self.app.push(AppInput::MouseMotion { dx, dy });
                 return;
             }
+            Input::Pad { user, event } => {
+                self.pad(user, event);
+                self.sync_window();
+                return;
+            }
             Input::Focused => {
                 self.app.focused = true;
                 self.app.push(AppInput::Focused(true));
@@ -900,14 +799,16 @@ impl Page {
                 self.respond(r);
             }
             Input::Blur => {
+                self.blur_pads();
                 self.app.blur();
                 self.composing = false;
                 let r = self.doc.input(User::FIRST, PageInput::Blur);
                 self.respond(r);
             }
             Input::Redraw => self.redraw = true,
-            Input::CloseRequested | Input::Motion(..) | Input::Focused => {}
+            Input::CloseRequested | Input::Motion(..) | Input::Focused | Input::Pad { .. } => {}
         }
+        self.back_to_keys();
         self.sync_window();
     }
 
@@ -1176,6 +1077,10 @@ impl ApplicationHandler<HostEvent> for App {
                 }
                 self.settle(event_loop);
             }
+            HostEvent::Input(input) => {
+                self.page.input(input);
+                self.settle(event_loop);
+            }
             // It's read when the events are done, in `about_to_wait`.
             HostEvent::News => {}
             // One thread asks itself in settle.
@@ -1313,6 +1218,7 @@ mod clipboard;
 mod density;
 #[cfg(target_os = "android")]
 mod dial;
+mod files;
 mod fps;
 mod gfx;
 #[cfg(feature = "window")]
@@ -1327,6 +1233,7 @@ mod kms;
 #[cfg(target_os = "android")]
 mod knob;
 mod overlay;
+mod pads;
 mod pipeline;
 #[cfg(feature = "window")]
 mod recover;

@@ -430,6 +430,9 @@ browsers and most engines share.
 - The right stick scrolls what's focused or pointed at.
 - Give each controller its own user and each player gets their own focus, carets and keyboard.
 
+Ruin's own window reads gamepads itself ([`Options::gamepads`](guide.md#gamepads-in-the-window)), so this is for a host
+that gives Ruin its input: an engine, or a window of your own.
+
 ### Pictures of the buttons
 
 An `img` names a button by its place, and shows what's printed there on whatever the player has in their hands:

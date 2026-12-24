@@ -25,6 +25,9 @@ pub(crate) enum HostEvent {
     Closed,
     Failed(String),
     Repaint,
+    /// Input another thread than the window's heard of: a gamepad's.
+    #[allow(dead_code, reason = "a build that reads no gamepads makes none")]
+    Input(Input),
     /// The system has news of the window that [`Heard`](crate::window::system::Heard) has yet to pass on.
     News,
     /// Which opening of a window of its own the inspector wants, if any: see
@@ -371,6 +374,11 @@ impl ApplicationHandler<HostEvent> for Piped {
                     repaint.acknowledge();
                 }
                 self.settle_repaint(event_loop);
+            }
+            HostEvent::Input(input) => {
+                if let Some(inbox) = &self.inbox {
+                    _ = inbox.send(ToPage::Input(input));
+                }
             }
             // It's read when the events are done, in `about_to_wait`.
             HostEvent::News => {}

@@ -188,6 +188,9 @@ ruin view menu.html    # opens it in a window, drawn again each time you save
 ruin check menu.html   # lists what Ruin can't use in it: the line, and what to write instead
 ```
 
+On Linux, install libudev's headers first (`apt install libudev-dev`, or `dnf install systemd-devel`): the window reads
+gamepads with it.
+
 Or edit a page [in your browser](https://azazel-labs.github.io/Ruin/), with nothing to install. In a Rust app, it's a line:
 
 ```rust

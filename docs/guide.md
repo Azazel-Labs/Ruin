@@ -12,6 +12,9 @@ It draws, checks and opens a page with no app around it. [Rust](https://rustup.r
 cargo install ruin --features cli,inspector
 ```
 
+On Linux it also needs libudev's headers, which reading gamepads takes: `apt install libudev-dev` on Debian and
+Ubuntu, `dnf install systemd-devel` on Fedora.
+
 That's the version on crates.io, which gets a new one often. This guide describes main, which has more: add
 `--git https://github.com/Azazel-Labs/Ruin` to install that instead.
 
@@ -1140,6 +1143,30 @@ The window's other options: `fullscreen`, `decorations`, `resizable`, `min_size`
 `transparent` (the desktop shows through where the page is see-through, on the GPU), `always_on_top`, and for a
 viewer `escape_closes` and `log_events`, which `ruin view` turns on. [`game.rs`](../crates/ruin/examples/window/game.rs)
 is a whole one: `cargo run -p ruin --features window --example window_game`.
+
+### Gamepads in the window
+
+The window reads the gamepads plugged in (with [gilrs](https://gitlab.com/gilrs-project/gilrs)) and gives them to the
+page, so a menu works from the couch with nothing to write. They move the focus, activate and scroll, a text field
+opens Ruin's on-screen keyboard for the player who chose it with one, and the page shows
+[that gamepad's buttons](input.md#pictures-of-the-buttons). `Options::gamepads` says whose they are:
+
+- `Gamepads::Players` (the default): the first is player 1's, along with the keyboard and mouse, the next player 2's,
+  and so on. One plugged in again gets its place back.
+- `Gamepads::OnePlayer`: all are player 1's.
+- `Gamepads::Off`: the window reads none, for an app that reads them itself.
+
+An app gets what the page didn't take, as with keys: `AppInput::PadButton`, `PadAxis` and `PadChanged` as they happen, and
+`frame.is_pad_down(user, PadButton::South)`, `frame.pad_axis(user, PadAxis::LeftX)` and `frame.pad(user)` for what's held.
+Gamepads don't play a window that isn't the active one.
+
+On a Steam Deck and through Steam's own controller settings, a game sees the gamepad Steam makes for it. Ruin asks Steam which
+one is really in the player's hands, and shows that one's buttons.
+
+It works on Windows, macOS and Linux with glibc: not yet on Android and iOS, which gilrs doesn't read. Building on Linux takes
+libudev's headers (`libudev-dev` on Debian and Ubuntu, `systemd-devel` on Fedora). Feature `gamepads` is the reading alone:
+`window` has it, and `window-software` takes it if you add it. In an engine, Ruin never reads gamepads: the engine does, and
+gives them to the page.
 
 ### A window something else made
 

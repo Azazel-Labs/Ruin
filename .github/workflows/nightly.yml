@@ -89,7 +89,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # The runners have no GPU: lavapipe (Linux) and WARP (Windows, built in) rasterize in software, so the
       # GPU renderer's comparison against the CPU reference runs too. The window checks run under Xvfb, where
-      # winit loads the X11 keyboard library.
+      # winit loads the X11 keyboard library; the window reads gamepads with libudev.
       - name: Install lavapipe
         if: runner.os == 'Linux'
         run: |
@@ -157,6 +157,15 @@ jobs:
             echo "$renderer: ended with $status"
             test "$status" = 143
           done
+      # Linux can make a gamepad that isn't there: the window must see it plugged in, used and unplugged, and sleep
+      # while nothing happens. The tests built the example it runs.
+      - name: Play the window with a gamepad
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: |
+          sudo apt-get install -y python3-evdev xdotool imagemagick
+          # Some of the runners' kernels have uinput in a package of its own.
+          sudo modprobe uinput || { sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uinput; }
+          sudo xvfb-run -a /usr/bin/python3 scripts/gamepad-linux.py target/debug/examples/window_gamepads
       # With the `ruin` command the tests built. The GPU doesn't render on Windows: each is a new process, which WARP
       # compiles the paint shader for again, and ruin::gpu's parity test has drawn every example on the GPU against
       # the CPU already.

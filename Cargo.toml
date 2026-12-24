@@ -71,6 +71,8 @@ winit = "0.30"
 # Screen readers (ruin, feature `access`): the platform accessibility APIs, and their bridge to the window.
 accesskit = "0.25"
 accesskit_winit = "0.34"
+# Gamepads in the window. On Linux it builds against libudev (Debian's libudev-dev).
+gilrs = "0.11.2"
 arboard = { version = "3.7", default-features = false }
 # The window on Android; the version its activity crate has.
 jni = { version = "0.22.4", default-features = false }
