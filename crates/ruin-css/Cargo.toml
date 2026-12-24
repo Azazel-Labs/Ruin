@@ -7,6 +7,8 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 readme = "README.md"
+# Tests aren't built from crates.io, so they aren't published.
+exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs"]
 keywords = ["ui", "gui", "css", "html", "gamedev"]
 categories = ["gui", "game-development"]
 

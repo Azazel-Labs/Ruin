@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use ruin::Viewport;
 
-use crate::sample_files::{self, FILES, content_type, samples_json};
+use crate::sample_files::{self, content_type, files, samples_json};
 use crate::samples::{self, effects, json_string};
 
 const PAGE: &str = include_str!("playground.html");
@@ -167,7 +167,7 @@ pub fn export(dir: &std::path::Path) -> Result<(), String> {
         ("ruin_host.js", HOST.as_bytes().to_vec()),
     ];
     files.extend(FONTS.iter().map(|(name, bytes)| (*name, bytes.to_vec())));
-    files.extend(FILES.iter().map(|(name, bytes)| (*name, bytes.to_vec())));
+    files.extend(sample_files::files().map(|(name, bytes)| (*name, bytes.to_vec())));
     for (name, bytes) in files {
         let path = dir.join(name);
         if let Some(parent) = path.parent() {
@@ -262,7 +262,7 @@ fn respond(request: &Request, state: &State) -> Reply {
 
 /// A font or a file pages name, by its path.
 fn asset(path: &str) -> Option<Reply> {
-    let (name, bytes) = FONTS.iter().chain(FILES).find(|(name, _)| *name == path)?;
+    let (name, bytes) = FONTS.iter().chain(files()).find(|(name, _)| *name == path)?;
     Some(Reply {
         status: 200,
         content_type: content_type(name),

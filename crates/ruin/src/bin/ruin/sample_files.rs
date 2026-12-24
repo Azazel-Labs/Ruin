@@ -25,6 +25,16 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("moba-icons.png", include_bytes!("../../../../../examples/moba-icons.png")),
     ("moba-ring.png", include_bytes!("../../../../../examples/moba-ring.png")),
     ("moba-slot.png", include_bytes!("../../../../../examples/moba-slot.png")),
+    // Kenney's, under CC0 (`examples/fonts/README.md`).
+    ("fonts/kenney-blocks.woff2", include_bytes!("../../../../../examples/fonts/kenney-blocks.woff2")),
+    ("fonts/kenney-space.ttf", include_bytes!("../../../../../examples/fonts/kenney-space.ttf")),
+];
+
+/// The visual novel's pictures, by the same names: 4 MB, so `scripts/publish.py` empties this list in the crate it
+/// publishes, and the `ruin` command installed from crates.io draws the visual novel without them. One built from the
+/// repository has them, as the playground on the web does.
+#[rustfmt::skip]
+pub const PICTURES: &[(&str, &[u8])] = &[
     ("novel/place-office.webp", include_bytes!("../../../../../examples/novel/place-office.webp")),
     ("novel/place-platform.webp", include_bytes!("../../../../../examples/novel/place-platform.webp")),
     ("novel/wren-neutral.webp", include_bytes!("../../../../../examples/novel/wren-neutral.webp")),
@@ -42,21 +52,26 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("novel/biscuit-sleepy.webp", include_bytes!("../../../../../examples/novel/biscuit-sleepy.webp")),
     ("novel/biscuit-happy.webp", include_bytes!("../../../../../examples/novel/biscuit-happy.webp")),
     ("novel/biscuit-sneeze.webp", include_bytes!("../../../../../examples/novel/biscuit-sneeze.webp")),
-    // Kenney's, under CC0 (`examples/fonts/README.md`).
-    ("fonts/kenney-blocks.woff2", include_bytes!("../../../../../examples/fonts/kenney-blocks.woff2")),
-    ("fonts/kenney-space.ttf", include_bytes!("../../../../../examples/fonts/kenney-space.ttf")),
 ];
+
+/// Every built-in file: [`FILES`] and [`PICTURES`].
+pub fn files() -> impl Iterator<Item = &'static (&'static str, &'static [u8])> {
+    FILES.iter().chain(PICTURES)
+}
 
 /// The built-in file pages call `name`.
 pub fn file(name: &str) -> Result<&'static [u8], String> {
-    FILES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, bytes)| *bytes)
-        .ok_or_else(|| {
-            let names: Vec<&str> = FILES.iter().map(|(n, _)| *n).collect();
-            format!("the playground has no file `{name}`; it has {}", names.join(", "))
-        })
+    files().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes).ok_or_else(|| {
+        if PICTURES.is_empty() && name.starts_with("novel/") {
+            return format!(
+                "`{name}` is one of the visual novel's pictures, which the `ruin` command from crates.io leaves out to \
+                 keep its download small: build it from https://github.com/Azazel-Labs/Ruin, or open the playground at \
+                 https://azazel-labs.github.io/Ruin/"
+            );
+        }
+        let names: Vec<&str> = files().map(|(n, _)| *n).collect();
+        format!("the playground has no file `{name}`; it has {}", names.join(", "))
+    })
 }
 
 /// [`file`], for a style sheet or an animation.

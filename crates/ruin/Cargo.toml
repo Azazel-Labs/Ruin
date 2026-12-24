@@ -8,6 +8,9 @@ rust-version.workspace = true
 repository.workspace = true
 # The repository's, with its links made whole by scripts/publish.py.
 readme = "../../README.md"
+# Tests aren't built from crates.io, so they aren't published, nor are the fonts only ruin-layout and the tests read.
+exclude = ["tests/", "src/**/tests/", "src/**/tests.rs", "src/**/*_tests.rs", "src/**/tests_*.rs", "src/**/*_test.rs",
+           "fonts/InterVariable*.ttf", "fonts/InterSubset*", "fonts/features/"]
 keywords = ["ui", "gui", "gamedev", "css", "wgpu"]
 categories = ["gui", "game-development", "rendering"]
 autotests = false

@@ -28,6 +28,9 @@ def run(*args, cwd=ROOT):
 
 # In the order they're published: each needs the ones before it.
 CRATES = ["ruin-css", "ruin-layout", "ruin-paint", "ruin-macros", "ruin"]
+# The most each may pack to, with room to grow: crates.io takes 10 MB, and every download of Ruin pays for what's here.
+# ruin was 7.7 MB with the visual novel's pictures and the tests in it, 2.5 MB without them.
+LIMIT = {"ruin-css": 1e6, "ruin-layout": 2e6, "ruin-paint": 1e6, "ruin-macros": 0.25e6, "ruin": 3.5e6}
 
 
 def version():
@@ -86,6 +89,11 @@ def bring_in(out, home):
             shutil.copytree(os.path.dirname(target), os.path.dirname(copy), dirs_exist_ok=True)
             return copy
         shutil.copyfile(target, copy)
+        # A font goes with its license, as the SIL Open Font License asks.
+        if target.endswith((".ttf", ".otf", ".woff2")):
+            for name in os.listdir(os.path.dirname(target)):
+                if re.search(r"OFL|LICENSE", name) and name.endswith(".txt"):
+                    shutil.copyfile(os.path.join(os.path.dirname(target), name), os.path.join(os.path.dirname(copy), name))
         if target.endswith(".rs"):
             src = open(target, encoding="utf-8").read()
             for m in OUTSIDE.finditer(src):
@@ -127,7 +135,7 @@ def unpin(out, pkg):
 
 
 # A link or picture in a readme: Markdown's `](...)`, or HTML's src, href or srcset.
-PICTURES = (".png", ".webp", ".svg", ".jpg", ".jpeg", ".gif")
+PICTURE_TYPES = (".png", ".webp", ".svg", ".jpg", ".jpeg", ".gif")
 LINK = re.compile(r'(\]\(|\b(?:src|href|srcset)=")([^)"\s]+)')
 
 
@@ -155,7 +163,7 @@ def readme(out, pkg, ver):
         there = os.path.relpath(os.path.normpath(os.path.join(home, file)), ROOT).replace("\\", "/")
         if there.startswith(".."):
             sys.exit(f"{pkg}'s readme links to {link}, outside the repository")
-        picture = m.group(1) in ('src="', 'srcset="') or file.lower().endswith(PICTURES)
+        picture = m.group(1) in ('src="', 'srcset="') or file.lower().endswith(PICTURE_TYPES)
         url = (f"https://raw.githubusercontent.com/{repo}/v{ver}/{there}" if picture
                else f"https://github.com/{repo}/blob/v{ver}/{there}")
         return m.group(1) + url + ("#" + anchor if anchor else "")
@@ -163,6 +171,17 @@ def readme(out, pkg, ver):
     new = LINK.sub(whole, text)
     if new != text:
         open(path, "w", encoding="utf-8", newline="").write(new)
+
+
+def leave_out_pictures(out):
+    """Empties `PICTURES`, the visual novel's 4 MB of pictures, in the `ruin` command's built-in files in `out`, so the
+    crate doesn't carry them: the command installed from crates.io says where to find them."""
+    path = os.path.join(out, "src", "bin", "ruin", "sample_files.rs")
+    src = open(path, encoding="utf-8").read()
+    new, n = re.subn(r"(pub const PICTURES: &\[\(&str, &\[u8\]\)\] = &\[)\n.*?^\];", r"\1];", src, flags=re.S | re.M)
+    if n != 1:
+        sys.exit("ruin's sample_files.rs has no PICTURES list to leave out")
+    open(path, "w", encoding="utf-8", newline="").write(new)
 
 
 def test_only(path, src, at):
@@ -185,6 +204,8 @@ def main():
         folders = {}
         for pkg in CRATES:
             folders[pkg] = unpack(pkg, ver, stage)
+            if pkg == "ruin":
+                leave_out_pictures(folders[pkg])
             bring_in(folders[pkg], os.path.join(ROOT, "crates", pkg))
             readme(folders[pkg], pkg, ver)
         publish = ["cargo", "publish", "--target-dir", target]
@@ -193,15 +214,22 @@ def main():
             patch = []
             for pkg in CRATES[:-1]:
                 run(*publish, "--dry-run", *patch, cwd=folders[pkg])
+                # Its dry run keeps no .crate to measure.
+                run("cargo", "package", "-q", "--no-verify", "--target-dir", target, *patch, cwd=folders[pkg])
                 patch += ["--config", f"patch.crates-io.{pkg}.path={folders[pkg]!r}".replace("'", '"')]
             # Its verify builds the library alone, so the command (`cli`, which brings in examples/) is built too.
             ruin = folders["ruin"]
             run("cargo", "check", "-q", "--target-dir", target, "--all-features", *patch, cwd=ruin)
             run("cargo", "package", "--no-verify", "--target-dir", target, *patch, cwd=ruin)
-            size = os.path.getsize(os.path.join(target, "package", f"ruin-{ver}.crate"))
-            print(f"ruin {ver} packs to {size / 1e6:.1f} MB (crates.io takes 10 MB)")
-            if size > 10e6:
-                sys.exit("ruin is too large to publish")
+            large = []
+            for pkg in CRATES:
+                size = os.path.getsize(os.path.join(target, "package", f"{pkg}-{ver}.crate"))
+                print(f"{pkg} {ver} packs to {size / 1e6:.2f} MB (at most {LIMIT[pkg] / 1e6:.1f} MB)")
+                if size > LIMIT[pkg]:
+                    large.append(pkg)
+            if large:
+                sys.exit(f"{', '.join(large)} packs larger than its limit: see what it carries with `tar tvzf` on "
+                         f"target/publish/package/<crate>-{ver}.crate, and leave out what crates.io's build doesn't need")
         else:
             for i, pkg in enumerate(CRATES):
                 if published(pkg, ver):

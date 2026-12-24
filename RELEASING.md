@@ -68,6 +68,10 @@ Each crate has a readme, its page on crates.io: ruin's is the repository's READM
 the script points at the repository at the release's tag, and the others' say to depend on ruin. A crate without one
 stops the script, and so the Nightly's `package` job.
 
+The crates leave out what a build from crates.io doesn't use: their tests (each crate's `exclude`), and the visual
+novel's 4 MB of pictures, which the script empties from the `ruin` command's `PICTURES` (that command says where to find
+them). Each crate has a size limit, `LIMIT` in the script, which the dry run checks.
+
 A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles
 ruin's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
 playground's pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside
