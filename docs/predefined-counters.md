@@ -81,5 +81,5 @@ standard result and retains the differing Chrome strings.
 
 Live style/direction changes match separately built serial and worker documents. C markup mutations and
 CPU/GPU parity cover script changes and directional markers. Browser fixtures assert generated strings,
-not font availability or glyph geometry. The data's [W3C license](../crates/ruin/src/style/counters/named/predefined/LICENSE-counter-styles)
+not font availability or glyph geometry. The data's [W3C license](../crates/ruin-css/src/style/counters/named/predefined/LICENSE-counter-styles)
 and source URLs are retained with the implementation.

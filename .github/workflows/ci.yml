@@ -57,7 +57,7 @@ jobs:
           c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/ruin-image-selectors"
           "$RUNNER_TEMP/ruin-image-selectors"
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      # Ruin is one crate: each feature must build on its own, and with none.
+      # Each of ruin's features must build on its own, and it must with none.
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked

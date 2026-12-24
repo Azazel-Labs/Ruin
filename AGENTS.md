@@ -6,7 +6,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 ## Keep the subset honest
 
 - **Only what runs fast.** Add a CSS feature when it can be computed, laid out and painted without a slow path. If
-  it can't, it goes in `UNSUPPORTED` (in `crates/ruin/src/style/props/table.rs`) with a reason.
+  it can't, it goes in `UNSUPPORTED` (in `crates/ruin-css/src/style/props/table.rs`) with a reason.
 - **Nothing is silently ignored.** Anything Ruin doesn't use is a diagnostic with a code, a span and, where there's
   one, a fix: unknown and invalid input is an error, planned features are warnings naming their milestone, and
   unsupported ones are warnings saying why. When support changes, update the property and element tables (which
@@ -46,15 +46,16 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   through Windows) allows it, item by item; `ruin-capi` is the C boundary. Each block says why it's sound.
   `crates/ruin-capi/include/ruin.h` is generated from that crate's sources: after changing its public items, run
   `cargo run -p ruin-capi-gen` and commit the header (a test and CI fail when it's stale).
-- **Ruin is one crate.** `ruin` has a module for each stage (`crates/ruin/src/<module>`, its tests in
+- **Users add one crate, `ruin`.** It has a module for each stage (`crates/ruin/src/<module>`, its tests in
   `tests/<module>` and examples in `examples/<module>`), and features add what not everyone needs: `wgpu` the GPU
   renderer, `window` the window, `im`, `widgets` and the rest the front ends, `cli` the `ruin` command (its binary,
   `src/bin/ruin`). With no features, nothing GPU- or window-specific is compiled: engines with renderers of their
   own read the display list or frame deltas, or draw the render core. Every feature must build on its own (CI
-  checks each). Beside it, `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part of the
-  crate it serves. They check what they're given with ruin's markup and CSS readers, compiled from ruin's own
-  `src/dom`, `src/style` and `src/hash`, so those three may name only each other inside the crate. The C API, the
-  web renderer, conformance and the bench depend on `ruin` alone, as a user would.
+  checks each). So that an edit compiles less, the stages under the document are moving to crates of their own that
+  `ruin` re-exports at the same paths: `ruin-css` has `dom`, `style` and `hash`. What another crate needs from one but
+  users don't is `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
+  of the crate it serves, and checks what it's given with `ruin-css`. The C API, the web renderer, conformance and the
+  bench depend on `ruin` alone, as a user would.
 - **The GPU renderer is a core and backends.** `ruin::render` holds everything that doesn't call a GPU API: records,
   builds and patches, atlas packing, passes, the shader. `ruin::gpu` only grows buffers and textures, copies the
   core's writes and replays its passes. New GPU work goes in the core unless it is a GPU call, so every backend
@@ -69,8 +70,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   `--smoke` run prints allocations and bytes, which don't depend on the machine, so it's fine to run locally.
 - Timing and profiling run on CI runners, never on a developer machine.
 - Ruin's stages are marked with `profiling::scope!("ruin ...")` (docs/profiling.md). A new stage, or a slow path one can
-  fall into, gets one, but not what runs for every box or glyph. `ruin::dom`, `ruin::style` and `ruin::hash` have none, as
-  `ruin-macros` compiles them too: mark where they're called.
+  fall into, gets one, but not what runs for every box or glyph. `ruin-css` has none, as
+  `ruin-macros` runs it too: mark where it's called.
 
 ## Releases
 

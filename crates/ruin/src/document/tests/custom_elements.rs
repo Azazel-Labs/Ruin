@@ -67,7 +67,7 @@ fn a_removed_element_takes_its_states_with_it() {
     let b = d.element_by_id("b").unwrap();
     step(&mut d, |d| assert!(d.set_custom_state(b, "open", true)));
     step(&mut d, |d| d.remove(b).unwrap());
-    assert!(d.tree.states.is_empty());
+    assert!(d.tree.custom_states(b).is_empty());
 }
 
 #[test]

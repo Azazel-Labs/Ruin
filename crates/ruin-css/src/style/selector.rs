@@ -108,7 +108,7 @@ pub enum Pseudo {
     /// The document's target element (`:target`).
     Target,
     /// An element with this custom state on, which the app sets (`:state(open)`): see
-    /// [`crate::document::Document::set_custom_state`].
+    /// `ruin::Document::set_custom_state`.
     State(Atom),
 }
 

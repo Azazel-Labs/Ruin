@@ -1273,6 +1273,7 @@ dependencies = [
  "png",
  "profiling",
  "rayon",
+ "ruin-css",
  "ruin-macros",
  "smallvec",
  "wgpu",
@@ -1295,11 +1296,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruin-css"
+version = "0.213.0"
+
+[[package]]
 name = "ruin-macros"
 version = "0.213.0"
 dependencies = [
  "proc-macro2",
  "quote",
+ "ruin-css",
  "syn 2.0.119",
 ]
 

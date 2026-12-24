@@ -1,4 +1,4 @@
-"""Writes crates/ruin/src/dom/entities.rs: HTML's named character references, from the WHATWG's list.
+"""Writes crates/ruin-css/src/dom/entities.rs: HTML's named character references, from the WHATWG's list.
 
     curl -sSL https://html.spec.whatwg.org/entities.json -o entities.json
     python scripts/gen-entities.py entities.json

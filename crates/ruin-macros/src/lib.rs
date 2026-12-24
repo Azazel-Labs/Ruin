@@ -18,18 +18,8 @@ mod css;
 mod scene;
 mod specs;
 
-// Ruin's markup and CSS readers, compiled from ruin's own files so the macros read a sheet as ruin will. A published
-// crate carries only its own folder: scripts/publish.py packs a copy of them, and of the scene's style reader, in.
-#[allow(dead_code, unused_imports, unreachable_pub)]
-#[path = "../../ruin/src/dom/mod.rs"]
-mod dom;
-#[allow(dead_code, unused_imports, unreachable_pub)]
-#[path = "../../ruin/src/hash/mod.rs"]
-mod hash;
-// Names that are ruin's public API, where clippy leaves them be, look private here.
-#[allow(dead_code, unused_imports, unreachable_pub, clippy::enum_variant_names)]
-#[path = "../../ruin/src/style/mod.rs"]
-mod style;
+// Ruin's markup and CSS readers, so the macros read a sheet as ruin will.
+use ruin_css::{dom, style};
 
 use specs::{TAGS, VOID, WIDGETS};
 

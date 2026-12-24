@@ -1722,6 +1722,7 @@ dependencies = [
  "image-webp",
  "png",
  "profiling",
+ "ruin-css",
  "smallvec",
  "softbuffer",
  "wgpu",
@@ -1729,6 +1730,10 @@ dependencies = [
  "winit",
  "zune-jpeg",
 ]
+
+[[package]]
+name = "ruin-css"
+version = "0.213.0"
 
 [[package]]
 name = "ruin-rhai"

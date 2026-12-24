@@ -717,7 +717,8 @@ impl Tree {
     }
 
     /// Records that the app defined elements named `tag`.
-    pub(crate) fn define(&mut self, tag: Atom) {
+    #[doc(hidden)]
+    pub fn define(&mut self, tag: Atom) {
         if !self.defined.contains(&tag) {
             self.defined.push(tag);
         }
@@ -730,7 +731,8 @@ impl Tree {
         !self.upgraded.is_empty() && self.upgraded.contains_key(&id)
     }
 
-    pub(crate) fn set_upgraded(&mut self, id: NodeId) {
+    #[doc(hidden)]
+    pub fn set_upgraded(&mut self, id: NodeId) {
         self.upgraded.insert(id, ());
     }
 

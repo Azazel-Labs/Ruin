@@ -55,15 +55,16 @@ notes can be gathered from them.
 
 ## crates.io
 
-Two crates are published together, at the one version: `ruin`, the one to depend on, and
-`ruin-macros`, its procedural macros, which can't be part of it. ruin depends on ruin-macros by path and version.
+Three crates are published together, at the one version: `ruin`, the one to depend on; `ruin-css`, its markup and CSS
+readers, a crate of its own so that ruin compiles in parts; and `ruin-macros`, its procedural macros, which can't be
+part of it. They depend on each other by path and version, and are published in the order `scripts/publish.py` lists.
 The rest of the workspace (the C API, the web renderer, conformance) is `publish = false`. The Release
-workflow's crates job publishes both, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN`
+workflow's crates job publishes them, with `python scripts/publish.py` and the repository's `CARGO_REGISTRY_TOKEN`
 secret, for the stable line's releases only (below); a version already on crates.io is skipped, so rerunning the
 workflow publishes only what's missing. `python scripts/publish.py --dry-run` packs them and builds them as crates.io will, publishing
 nothing.
 
-A published crate holds only its own folder, and both compile files from outside theirs: ruin-macros compiles
-ruin's markup and CSS readers so its macros read a sheet as ruin will, and the `ruin` command builds in the
+A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles
+ruin's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
 playground's pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside
 the checkout, and publishes from there; the repository never holds the copies.

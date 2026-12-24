@@ -34,12 +34,12 @@ function compatibilityRows(spec, data) {
         row.accepted = prop.status === "supported" ? prop.values : `Planned syntax (not accepted): ${prop.values}`;
         row.group = prop.group;
       }
-      row.evidence = "crates/ruin/src/style/props/table.rs";
+      row.evidence = "crates/ruin-css/src/style/props/table.rs";
       if (data.audit.notes[row.name]) row.note += " " + data.audit.notes[row.name];
     } else if (row.kind === "selector" && pseudos.has(row.name)) {
       row.status = "subset";
       row.note = "Implemented for Ruin's element and host interaction model; see behavior differences.";
-      row.evidence = "crates/ruin/src/style/selector.rs";
+      row.evidence = "crates/ruin-css/src/style/selector.rs";
     } else if (row.kind === "grammar") {
       row.status = "reference";
       row.note = "Reference production, not a support claim. Read it with the accepted syntax of the property/function that uses it.";
@@ -50,7 +50,7 @@ function compatibilityRows(spec, data) {
       else row.note = "Not a media feature Ruin recognizes; a query that uses it is reported and doesn't match.";
     } else if (row.kind === "descriptor") {
       row.note = `${row.context} descriptors are not implemented; property support does not imply descriptor support.`;
-      row.evidence = "crates/ruin/src/style/sheet.rs";
+      row.evidence = "crates/ruin-css/src/style/sheet.rs";
     }
     if (rule) Object.assign(row, {status: rule.status, note: rule.note, evidence: rule.evidence});
     return row;
@@ -62,7 +62,7 @@ function compatibilityRows(spec, data) {
       note: name.startsWith("[")
         ? "All six value operators support ASCII-insensitive i and exact s flags. HTML default value casing is respected; SVG defaults stay sensitive. Namespace selector syntax is not implemented."
         : "Basic selector syntax; namespace selector syntax is not implemented.",
-      evidence: "crates/ruin/src/style/selector.rs", definitions: []});
+      evidence: "crates/ruin-css/src/style/selector.rs", definitions: []});
   }
   for (const group of groups.filter(g => g.kind === "unit")) for (const name of group.names) {
     rows.push({...group, name, definitions: [{href: "https://drafts.csswg.org/css-values-4/#units"}]});
@@ -82,17 +82,17 @@ function compatibilityRows(spec, data) {
   }
   rows.push({kind: "property", name: "--* (custom properties)", status: "subset", accepted: spec.custom_properties,
     note: "Unregistered inherited token values; @property registration is missing.",
-    evidence: "crates/ruin/src/style/sheet.rs", definitions: [{href: "https://drafts.csswg.org/css-variables-1/#defining-variables"}]});
+    evidence: "crates/ruin-css/src/style/sheet.rs", definitions: [{href: "https://drafts.csswg.org/css-variables-1/#defining-variables"}]});
   rows.push({kind: "syntax", name: "!important", status: "subset", note: "Per-longhand priority, including custom properties and reversed author/user/user-agent origins; overrides keyframes but not transitions. Invalid inside keyframes.",
-    evidence: "crates/ruin/src/style/sheet.rs", definitions: []});
+    evidence: "crates/ruin-css/src/style/sheet.rs", definitions: []});
   rows.push({kind: "syntax", name: "inherit / initial / unset / revert", status: "subset",
     note: "CSS-wide keywords work on supported properties; revert rolls back the current origin, including author and user sheets.",
-    evidence: "crates/ruin/src/style/cascade/rollback.rs", definitions: []});
+    evidence: "crates/ruin-css/src/style/cascade/rollback.rs", definitions: []});
   rows.push({kind: "syntax", name: "revert-layer", status: "subset", note: "Layer rollback on supported properties, including custom properties, shorthands, variables, inline importance and keyframes.",
-    evidence: "crates/ruin/src/style/props/decl.rs", definitions: []});
+    evidence: "crates/ruin-css/src/style/props/decl.rs", definitions: []});
   rows.push({kind: "syntax", name: "CSS escapes", status: "subset",
     note: "Simple/hex escapes in supported selectors, names, keywords, functions, units, strings and URLs. Unicode replacement and string continuations; source spans are preserved. This does not imply all CSS Syntax recovery rules are implemented.",
-    evidence: "crates/ruin/src/style/token/escape.rs", definitions: [{href: "https://www.w3.org/TR/css-syntax-3/#escaping"}]});
+    evidence: "crates/ruin-css/src/style/token/escape.rs", definitions: [{href: "https://www.w3.org/TR/css-syntax-3/#escaping"}]});
   for (const row of rows) {
     row.baseline = ships(row.kind, row.name, row.context) ||
       (row.kind === "media-feature" ? ships("descriptor", row.name, "@media") : undefined);

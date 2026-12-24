@@ -671,7 +671,7 @@ standard features, Ruin additions and differences. Keep these sources together w
 The parser accepts HTML-shaped elements, attributes, text and comments. Prefer explicit closing tags and
 quoted attributes. It reports malformed input, but also performs limited recovery, including optional end tags;
 it is neither a strict XML parser nor the full browser HTML parser. The
-[element registry](../crates/ruin/src/dom/markup.rs) is the complete list.
+[element registry](../crates/ruin-css/src/dom/markup.rs) is the complete list.
 
 | Elements | Current behavior |
 |---|---|
@@ -1139,7 +1139,7 @@ Length syntax needs a separate qualification: `ex`/`ch` are approximated as 0.5e
 Container units are of the nearest query container's content box on their axis, from the last layout (see
 Container queries), and of the viewport on an axis with none, as in CSS. Logical viewport and container axes map
 to width/height: accepting their names does not implement multiple viewport sizes or writing-mode-aware axes. See
-[the length parser](../crates/ruin/src/style/values.rs).
+[the length parser](../crates/ruin-css/src/style/values.rs).
 
 Math functions fold at parse to a plain length when they have one unit, and otherwise to an interned program. Units
 that aren't percentages resolve when the style is converted for layout. One with a percentage goes to `ruin::flow` as a

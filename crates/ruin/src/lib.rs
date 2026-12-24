@@ -51,7 +51,7 @@ pub mod document;
 #[doc(hidden)]
 pub mod flow;
 #[doc(hidden)]
-pub mod hash;
+pub use ruin_css::hash;
 #[doc(hidden)]
 pub mod image;
 #[cfg(feature = "screen")]
@@ -68,12 +68,14 @@ pub use accesskit;
 use accesskit_winit as _;
 pub use document::*;
 
-pub mod dom;
+#[doc(inline)]
+pub use ruin_css::dom;
 pub mod jobs;
 pub mod layout;
 pub mod paint;
 pub mod render;
-pub mod style;
+#[doc(inline)]
+pub use ruin_css::style;
 pub mod test;
 pub mod text;
 

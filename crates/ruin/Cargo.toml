@@ -58,7 +58,7 @@ widgets = ["components", "bind"]
 # Bounded development event observers without a widget or window dependency.
 event-trace = []
 # On-demand cascade and live motion reports without widgets or a window.
-inspect = []
+inspect = ["ruin-css/inspect"]
 # The inspector: a page's outline, each element's box, attributes, computed style and problems, as data and as a
 # panel (`ruin::reflector`).
 reflector = ["widgets", "event-trace", "inspect"]
@@ -77,6 +77,7 @@ tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
 cli = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets", "web"]
 
 [dependencies]
+ruin-css.workspace = true
 ruin-macros = { workspace = true, optional = true }
 profiling.workspace = true
 tracy-client = { workspace = true, optional = true }

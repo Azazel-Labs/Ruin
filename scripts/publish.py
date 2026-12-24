@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Publish Ruin to crates.io: ruin-macros, then ruin, at the version in Cargo.toml.
+"""Publish Ruin to crates.io: ruin-css, ruin-macros, then ruin, at the version in Cargo.toml.
 
-    python scripts/publish.py --dry-run   # pack both and build them as crates.io will, publishing nothing
+    python scripts/publish.py --dry-run   # pack them and build them as crates.io will, publishing nothing
     python scripts/publish.py             # publish (needs `cargo login` or CARGO_REGISTRY_TOKEN)
 
 The Release workflow runs it for each release. A crate already on crates.io at this version is left as it is, so a
 retry publishes only what's missing.
 
-A published crate carries only the files in its own folder, and both crates compile files from outside theirs:
-ruin-macros compiles ruin's markup and CSS readers (`ruin::dom`, `ruin::style`, `ruin::hash`) and the scene's style
-reader so its macros read a sheet as ruin will, and the `ruin` command builds in the playground's pages from
-examples/. So each crate is packed as cargo packs it, unpacked into a folder outside the checkout, given copies of
-those files with its paths pointed at them, and published from there. The folder is deleted after; the repository
-never holds the copies.
+A published crate carries only the files in its own folder, and some compile files from outside theirs: ruin-macros
+compiles ruin's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
+playground's pages from examples/. So each crate is packed as cargo packs it, unpacked into a folder outside the
+checkout, given copies of those files with its paths pointed at them, and published from there. The folder is deleted
+after; the repository never holds the copies.
 """
 import argparse, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
 
@@ -24,6 +23,10 @@ OUTSIDE = re.compile(r'(include_(?:str|bytes)!\(\s*|#\[path\s*=\s*)' + LIT)
 def run(*args, cwd=ROOT):
     print("+", " ".join(args), flush=True)
     subprocess.run(args, cwd=cwd, check=True)
+
+
+# In the order they're published: each needs the ones before it.
+CRATES = ["ruin-css", "ruin-macros", "ruin"]
 
 
 def version():
@@ -45,8 +48,8 @@ def published(pkg, ver):
 
 
 def pack(pkgs, allow_dirty):
-    """Packs `pkgs` as cargo would publish them: together, so ruin finds the ruin-macros beside it before crates.io
-    has it."""
+    """Packs `pkgs` as cargo would publish them: together, so each finds the ones it needs beside it before crates.io
+    has them."""
     args = ["cargo", "package", "-q", "--no-verify"] + [a for p in pkgs for a in ("-p", p)]
     if allow_dirty:
         args.append("--allow-dirty")
@@ -130,25 +133,28 @@ def test_only(path, src, at):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--dry-run", action="store_true", help="pack and build both crates, and publish nothing")
+    ap.add_argument("--dry-run", action="store_true", help="pack and build the crates, and publish nothing")
     ap.add_argument("--allow-dirty", action="store_true", help="pack uncommitted changes too")
     args = ap.parse_args()
     ver = version()
     stage = tempfile.mkdtemp(prefix="ruin-publish-")
-    # One target folder for both, kept in the checkout's (ignored) target/ so a second run builds less.
+    # One target folder for all, kept in the checkout's (ignored) target/ so a second run builds less.
     target = os.path.join(ROOT, "target", "publish")
     try:
-        pack(["ruin-macros", "ruin"], args.allow_dirty)
-        macros = unpack("ruin-macros", ver, stage)
-        bring_in(macros, os.path.join(ROOT, "crates", "ruin-macros"))
-        ruin = unpack("ruin", ver, stage)
-        bring_in(ruin, os.path.join(ROOT, "crates", "ruin"))
+        pack(CRATES, args.allow_dirty)
+        folders = {}
+        for pkg in CRATES:
+            folders[pkg] = unpack(pkg, ver, stage)
+            bring_in(folders[pkg], os.path.join(ROOT, "crates", pkg))
         publish = ["cargo", "publish", "--target-dir", target]
         if args.dry_run:
-            run(*publish, "--dry-run", cwd=macros)
-            # ruin needs this ruin-macros, which crates.io doesn't have yet: build against the packed one. Its
-            # verify builds the library alone, so the command (`cli`, which brings in examples/) is built too.
-            patch = ["--config", f"patch.crates-io.ruin-macros.path={macros!r}".replace("'", '"')]
+            # Each needs the ones before it, which crates.io doesn't have yet: build against the packed ones.
+            patch = []
+            for pkg in CRATES[:-1]:
+                run(*publish, "--dry-run", *patch, cwd=folders[pkg])
+                patch += ["--config", f"patch.crates-io.{pkg}.path={folders[pkg]!r}".replace("'", '"')]
+            # Its verify builds the library alone, so the command (`cli`, which brings in examples/) is built too.
+            ruin = folders["ruin"]
             run("cargo", "check", "-q", "--target-dir", target, "--all-features", *patch, cwd=ruin)
             run("cargo", "package", "--no-verify", "--target-dir", target, *patch, cwd=ruin)
             size = os.path.getsize(os.path.join(target, "package", f"ruin-{ver}.crate"))
@@ -156,13 +162,13 @@ def main():
             if size > 10e6:
                 sys.exit("ruin is too large to publish")
         else:
-            for pkg, folder in (("ruin-macros", macros), ("ruin", ruin)):
+            for i, pkg in enumerate(CRATES):
                 if published(pkg, ver):
                     print(f"{pkg} {ver} is on crates.io already")
                 else:
-                    if pkg == "ruin":
-                        unpin(folder, "ruin-macros")
-                    run(*publish, cwd=folder)
+                    for needed in CRATES[:i]:
+                        unpin(folders[pkg], needed)
+                    run(*publish, cwd=folders[pkg])
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
