@@ -5,6 +5,7 @@
 use godot::init::InitStage;
 use godot::prelude::*;
 
+mod baked;
 mod elements;
 mod gpu;
 mod input;

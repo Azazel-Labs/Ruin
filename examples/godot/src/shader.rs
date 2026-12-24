@@ -1,83 +1,67 @@
-//! Ruin's shaders as SPIR-V for RenderingDevice: their math (the WGSL the wgpu renderer runs) with Godot's
-//! bindings (paint_godot.wgsl, fx_godot.wgsl), translated by naga. Each stage is a module of its own whose entry
-//! point is `main`, as RenderingDevice's drivers look it up.
+//! Ruin's shaders as SPIR-V for RenderingDevice: build.rs translates them as the extension builds.
 
-/// A shader's two stages, as SPIR-V words.
-pub struct Spirv {
-    pub vertex: Vec<u32>,
-    pub fragment: Vec<u32>,
+/// A shader's two stages, as SPIR-V.
+pub struct Shader {
+    pub name: &'static str,
+    pub vertex: &'static [u8],
+    pub fragment: &'static [u8],
 }
 
-/// Ruin's paint shader for RenderingDevice.
-pub fn paint() -> Result<Spirv, String> {
-    translate(ruin::render::SHADER_CORE, include_str!("paint_godot.wgsl"))
+macro_rules! shader {
+    ($name:literal) => {
+        Shader {
+            name: $name,
+            vertex: include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".vert.spv")),
+            fragment: include_bytes!(concat!(env!("OUT_DIR"), "/", $name, ".frag.spv")),
+        }
+    };
 }
 
-/// Ruin's effect shader for RenderingDevice.
-pub fn effects() -> Result<Spirv, String> {
-    translate(ruin::fx::SHADER_CORE, include_str!("fx_godot.wgsl"))
-}
-
+/// Ruin's paint shader.
+pub const PAINT: Shader = shader!("paint");
+/// Its effects' shader.
+pub const EFFECTS: Shader = shader!("effects");
 /// The blit that copies a scene into the root target, opaque.
-pub fn scene() -> Result<Spirv, String> {
-    translate("", include_str!("scene_godot.wgsl"))
-}
+pub const SCENE: Shader = shader!("scene");
 
-/// The shader made of `math` and `bindings` (WGSL), whose entry points are `vs` and `fs`.
-fn translate(math: &str, bindings: &str) -> Result<Spirv, String> {
-    let source = format!("{math}\n{bindings}");
-    let module = naga::front::wgsl::parse_str(&source).map_err(|e| e.emit_to_string(&source))?;
-    Ok(Spirv {
-        vertex: stage(&module, "vs", naga::ShaderStage::Vertex)?,
-        fragment: stage(&module, "fs", naga::ShaderStage::Fragment)?,
-    })
-}
+/// Every shader the pages are drawn with.
+pub const SHADERS: [Shader; 3] = [PAINT, EFFECTS, SCENE];
 
-/// Entry point `name` of `module` alone, renamed `main`, as SPIR-V.
-fn stage(module: &naga::Module, name: &str, stage: naga::ShaderStage) -> Result<Vec<u32>, String> {
-    let mut module = module.clone();
-    module.entry_points.retain(|e| e.name == name && e.stage == stage);
-    let Some(entry) = module.entry_points.first_mut() else {
-        return Err(format!("the shader has no {stage:?} entry point `{name}`"));
-    };
-    entry.name = "main".to_owned();
-    let info = naga::valid::Validator::new(
-        naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::IMMEDIATES,
-    )
-    .validate(&module)
-    .map_err(|e| e.emit_to_string(""))?;
-    let options = naga::back::spv::Options {
-        // Godot's drivers take SPIR-V 1.0 to 1.3.
-        lang_version: (1, 3),
-        flags: naga::back::spv::WriterFlags::empty(),
-        ..Default::default()
-    };
-    let pipeline = naga::back::spv::PipelineOptions {
-        shader_stage: stage,
-        entry_point: "main".to_owned(),
-    };
-    naga::back::spv::write_vec(&module, &info, &options, Some(&pipeline)).map_err(|e| format!("{e}"))
-}
+/// Changes when any of [`SHADERS`] does.
+pub const HASH: &str = env!("RUIN_SHADERS_HASH");
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn the_shaders_translate() {
-        for spirv in [super::paint(), super::effects(), super::scene()] {
-            let spirv = spirv.expect("the shader translates");
-            // SPIR-V's magic number heads both stages.
-            assert_eq!(spirv.vertex[0], 0x0723_0203);
-            assert_eq!(spirv.fragment[0], 0x0723_0203);
+    fn every_stage_is_spirv() {
+        for shader in SHADERS {
+            for stage in [shader.vertex, shader.fragment] {
+                // SPIR-V's magic number.
+                assert_eq!(stage[..4], [0x03, 0x02, 0x23, 0x07], "{}", shader.name);
+                assert_eq!(stage.len() % 4, 0, "{}", shader.name);
+            }
         }
+    }
+
+    #[test]
+    fn the_shaders_are_made_of_this_ruins_math() {
+        let paint = include_str!(concat!(env!("OUT_DIR"), "/paint.math.wgsl"));
+        let effects = include_str!(concat!(env!("OUT_DIR"), "/effects.math.wgsl"));
+        assert!(
+            paint == ruin::render::SHADER_CORE,
+            "build.rs reads other files than ruin::render::SHADER_CORE"
+        );
+        assert!(
+            effects == ruin::fx::SHADER_CORE,
+            "build.rs reads other files than ruin::fx::SHADER_CORE"
+        );
     }
 
     /// The size of the struct `name` in the shader of `math` and `bindings`, as a storage buffer lays it out.
     fn size_of_struct(math: &str, bindings: &str, name: &str) -> u32 {
-        let source = format!(
-            "{math}
-{bindings}"
-        );
+        let source = format!("{math}\n{bindings}");
         let module = naga::front::wgsl::parse_str(&source).expect("it parses");
         let (_, ty) = module
             .types
