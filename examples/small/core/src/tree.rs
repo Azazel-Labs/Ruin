@@ -75,13 +75,19 @@ impl Face {
 
 /// Whether what's in an element can't change its width, and its height, given whether that's so of what it's in.
 fn is_fixed<P: Compiled>(node: &Node, parent: &Node, parent_fixed: [bool; 2]) -> [bool; 2] {
-    if node.text != NONE || node.flag != NONE {
+    if node.text != NONE {
         return [false; 2];
     }
-    let (s, p) = (
-        &P::STYLES[node.styles[0] as usize],
-        &P::STYLES[parent.styles[0] as usize],
-    );
+    // Plain, and with the second classes, which mustn't make a difference to it.
+    let [s, s2] = [0, 2].map(|i| &P::STYLES[node.styles[i] as usize]);
+    let [p, p2] = [0, 2].map(|i| &P::STYLES[parent.styles[i] as usize]);
+    let same = (s.size, s.margin, s.pad, s.border, s.border_box)
+        == (s2.size, s2.margin, s2.pad, s2.border, s2.border_box)
+        && (s.grow, s.shrink) == (s2.grow, s2.shrink)
+        && (p.row, p.items) == (p2.row, p2.items);
+    if !same {
+        return [false; 2];
+    }
     [0, 1].map(|axis| {
         let main = p.row == (axis == 0);
         // A size of its own, which a row or column doesn't stretch or squeeze; or one that fills what it's in.
@@ -332,16 +338,13 @@ impl<P: Compiled> Page<P> {
         self.changed(P::NODES[i].first as usize);
     }
 
-    /// Has the next layout work out a node and what it's in again, up to an element whose size that can't change, and
-    /// keep the rest.
+    /// Has the next layout work out a node and what it's in again, up to an element whose size that can't change, which
+    /// may be the node itself, and keep the rest.
     pub fn changed(&mut self, mut i: usize) {
         self.caches[i].clear(&mut self.spill);
-        while i != 0 {
+        while i != 0 && !self.walls[i] {
             i = self.owner[i] as usize;
             self.caches[i].clear(&mut self.spill);
-            if self.walls[i] {
-                break;
-            }
         }
         if !self.todo.contains(&(i as u8)) {
             self.todo.push(i as u8);
