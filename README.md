@@ -1,4 +1,4 @@
-<img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games and apps, on the GPU and changed only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="docs/readme/hero.png" width="100%">
+<img alt="A poster drawn by Ruin: the word Ruin in heavy black type on cream under 'Leave a mark', the line 'UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way:' over three tiles, HTML and CSS, immediate mode like ImGui, and declarative like Slate; on the right, on big tomato, cobalt, mustard and mint shapes, a pile of every kind of UI: a player's health bars, an inventory grid, a minimap, tabs, a chat bubble, a download ring, a frame-time stat, sliders and switches, a search field, a pause menu, a dropdown, a play button, a tooltip and an achievement toast, with a frosted glass PAUSED panel blurring what's under it and charts out of focus at the bottom of the pile" src="docs/readme/hero.png" width="100%">
 
 <p align="center">
   <!-- Try it, and the proof -->
@@ -21,7 +21,7 @@
   <a href="https://discord.gg/DCkpByRua"><img alt="Chat on Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
-<h3 align="center">Games and App UI.  Write like the web or imgui or Slate(ish), threadable on the CPU (off main thread) - drawn on the GPU - fast as hell.</h3>
+<h3 align="center">Games and App UI.  Write like the web or imgui or Slate(ish), threadable on the CPU (off main thread) - drawn on the GPU, or the CPU if that's all you've got - fast as hell.</h3>
 
 <p align="center">
   <a href="https://azazel-labs.github.io/Ruin/"><b>Try it in your browser</b></a> ·
