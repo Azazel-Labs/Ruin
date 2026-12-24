@@ -30,6 +30,8 @@ pub enum FontSizeValue {
     Px(f32),
     Smaller,
     Larger,
+    /// `math`: by the element's `math-depth`.
+    Math,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -269,6 +271,9 @@ pub enum Decl {
     RubyPosition(RubyPosition),
     RubyAlign(RubyAlign),
     RubyMerge(RubyMerge),
+    MathStyle(MathStyle),
+    MathShift(MathShift),
+    MathDepth(MathDepth),
     TextBoxTrim(TextBoxTrim),
     TextBoxEdge(TextBoxEdge),
     TouchAction(TouchAction),

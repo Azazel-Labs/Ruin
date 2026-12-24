@@ -505,7 +505,10 @@ pub(super) fn apply(
             s.color_set = !inherit;
         }
         "font-family" => copy!(font_family),
-        "font-size" => copy!(font_size),
+        "font-size" => {
+            s.math.set_sized(false);
+            copy!(font_size);
+        }
         "font-weight" => copy!(font_weight),
         "font-style" => copy!(font_style),
         "line-height" => copy!(line_height),
@@ -583,6 +586,9 @@ pub(super) fn apply(
         "ruby-position" => s.ruby.position = p.ruby.position,
         "ruby-align" => s.ruby.align = p.ruby.align,
         "ruby-merge" => s.ruby.merge = p.ruby.merge,
+        "math-style" => s.math.set_style(p.math.style()),
+        "math-shift" => s.math.set_shift(p.math.shift()),
+        "math-depth" => math::set_depth(s, parent, p.math.depth().into()),
         "text-box-trim" => s.text_box.trim = p.text_box.trim,
         "text-box-edge" => s.text_box.edge = p.text_box.edge,
         "touch-action" => copy!(touch_action),

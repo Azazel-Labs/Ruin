@@ -13,9 +13,12 @@ autoexamples = false
 autobins = false
 
 [features]
-# The document, the CPU renderer and threads by default: an engine with a renderer of its own (a console's, a
+# The document, the CPU renderer, threads and math by default: an engine with a renderer of its own (a console's, a
 # commercial engine's) compiles no GPU or windowing code.
-default = ["threads", "system-clipboard"]
+default = ["threads", "system-clipboard", "math"]
+# MathML: `<math>` in a page laid out and drawn as a formula, with the STIX Two Math font built in (400 KB). Without
+# it, neither is in what you ship, and `<math>` is a diagnostic.
+math = ["ruin-layout/math", "ruin-paint/math"]
 # Big batches of work (a thousand texts changing at once, a first layout) split across rayon's global thread pool.
 # Without it, they run on the thread that updates the document, unless you give it a job system of your own
 # (`Document::set_jobs`).
@@ -75,7 +78,7 @@ tracy = ["tracy-lan", "tracy-client?/only-localhost"]
 tracy-lan = ["dep:tracy-client", "profiling/profile-with-tracy"]
 # The `ruin` command (`cargo install ruin --features cli`): render pages to PNG, check them, record clips, dump their
 # layout, serve the playground. Add `inspector` for the window's inspector.
-cli = ["threads", "wgpu", "window", "system-clipboard", "im", "widgets", "web"]
+cli = ["threads", "wgpu", "window", "system-clipboard", "math", "im", "widgets", "web", "dep:katex-rs"]
 
 [dependencies]
 ruin-css.workspace = true
@@ -93,6 +96,8 @@ winit = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }
 accesskit_winit = { workspace = true, optional = true }
+# The notebook sample reads LaTeX with it: only the `ruin` command has the samples.
+katex-rs = { workspace = true, optional = true }
 
 # Native GPU renderers hand their devices shaders parsed once in the process (`ShaderSource::Naga`); the web hands
 # the browser the text.

@@ -1,6 +1,7 @@
 //! Changing the tree from code: elements, classes, states, attributes and text.
 
 use super::*;
+use crate::dom::Namespace;
 
 impl Document {
     /// Appends a copy of `template` and its subtree to `parent`. The next update takes it in.
@@ -202,6 +203,15 @@ impl Document {
             } else {
                 self.texts_changed.push(node);
             }
+        }
+        if self
+            .tree
+            .element(node)
+            .is_some_and(|e| e.namespace == Namespace::MathMl)
+        {
+            // Its style and its layout read them, and what's over or under it is styled by whether it's an accent.
+            self.queue_restyle(node, matches!(name, "accent" | "accentunder"));
+            self.texts_changed.push(node);
         }
         if let Some(svg) = svg_root(&self.tree, &self.atoms, node) {
             self.svgs_changed.push(svg);

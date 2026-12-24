@@ -561,5 +561,13 @@ my-tag u { display: inline-block; width: 16px; height: 20px; background: #00aa00
 </style>
 <div class="t" id="defined-el"><my-tag id="tag" data-size="40 20" data-color="4 10 #0000ff; 24 10 #00aa00"><u></u></my-tag></div>
 <!-- extensibility: end -->
+<!-- mathml: start -->
+<style>
+#mathml math { display: block math; font-size: 20px; }
+#mathml mfrac { color: #00aa00; }
+</style>
+<div class="t" id="mathml"><math><mfrac linethickness="8px" data-color="c #00aa00"><mspace width="40px" height="10px" depth="0px" mathbackground="#0000ff" data-size="40 10" data-color="c #0000ff"></mspace><mspace width="40px" height="10px" depth="0px" mathbackground="#0000ff"></mspace></mfrac></math>
+  <math><msqrt data-ink><mi>x</mi></msqrt><mo>=</mo><msup><mi>y</mi><mn data-ink>2</mn></msup></math></div>
+<!-- mathml: end -->
 </body>
 </html>

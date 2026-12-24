@@ -19,6 +19,8 @@ mod library_tests;
 mod loot_tests;
 #[cfg(test)]
 mod map_frames_tests;
+#[cfg(test)]
+mod notebook_tests;
 mod orbit3d;
 #[cfg(test)]
 mod orbits_scene_tests;

@@ -30,6 +30,14 @@ const FONTS: &[(&str, &[u8])] = &[
     ("fonts/Inter-OFL.txt", include_bytes!("../../../fonts/Inter-OFL.txt")),
     samples::FONTS[0],
     samples::FONTS[1],
+    (
+        "fonts/STIXTwoMath.woff2",
+        include_bytes!("../../../fonts/STIXTwoMath.woff2"),
+    ),
+    (
+        "fonts/STIXTwoMath-OFL.txt",
+        include_bytes!("../../../fonts/STIXTwoMath-OFL.txt"),
+    ),
     samples::FALLBACK_FONTS[0],
     samples::FALLBACK_FONTS[1],
     ("fonts/Noto-OFL.txt", include_bytes!("../../../fonts/Noto-OFL.txt")),

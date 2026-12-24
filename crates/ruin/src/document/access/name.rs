@@ -123,12 +123,16 @@ impl Document {
     }
 
     /// The name HTML gives `node` itself: an `img`'s `alt`, a field's `<label>`s, a button input's `value`, a
-    /// `fieldset`'s `legend`, a `figure`'s `figcaption`.
+    /// `fieldset`'s `legend`, a `figure`'s `figcaption`, a `math`'s `alttext` or what it says.
     fn host_name(&self, node: NodeId, depth: u8) -> Option<String> {
         let tag = self.tag_name(node)?;
         let kind = self.attr(node, "type").unwrap_or("").to_ascii_lowercase();
         let named = match tag {
             "img" => self.attr(node, "alt").map(collapse),
+            "math" => {
+                let alt = self.attr(node, "alttext").map(collapse).filter(|a| !a.is_empty());
+                alt.or_else(|| Some(self.content_text(node, depth, false)))
+            }
             "input" if matches!(kind.as_str(), "button" | "submit" | "reset") => {
                 let v = self.attr(node, "value").map(collapse).filter(|v| !v.is_empty());
                 v.or_else(|| match kind.as_str() {

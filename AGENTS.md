@@ -25,7 +25,8 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`ruin::image`'s decoders, and `ruin record`'s built-in encoder), wgpu, bytemuck, winit (the host), smallvec (`ruin::flow`'s grids), brotli-decompressor (WOFF2 fonts), rayon
   (`ruin::jobs`' default pool, feature `threads`), ureq (the browser component's web fetcher, feature `web`), accesskit with accesskit_winit (screen readers, feature
   `access`), profiling (the markers in Ruin's stages, nothing without a profiler) and tracy-client (Tracy's GPU zones,
-  feature `tracy`). Ask before adding another. Work split across threads goes through
+  feature `tracy`). katex-rs is the samples' alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have
+  it, the library never does. Ask before adding another. Work split across threads goes through
   `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test
   it on a pool of several threads against a fresh frame. `ruin::flow`, the box layout, is Ruin's own: it began as a copy of taffy and keeps
   taffy's MIT license and notice (`crates/ruin-layout/src/flow/LICENSE`).

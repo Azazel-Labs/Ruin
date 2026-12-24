@@ -6,6 +6,9 @@
 //! in it, measured from its containing block with its edges rounded to whole pixels. Ruin loads each page with
 //! its base style sheet and the Ahem font the pages' text is set in (every glyph a 1em square), in an 800x600
 //! viewport like headless Chrome's, and measures the same boxes the same way.
+//!
+//! The pages in `math/` are Ruin's own: formulas, in the font Ruin sets them in, as `scripts/measure-math.mjs` had
+//! Chrome lay them out. They come in the first variant only.
 #![warn(missing_docs)]
 
 mod compatibility;
@@ -33,6 +36,9 @@ const VIEWPORT: Viewport = Viewport {
     height: 600.0,
     auto_height: false,
 };
+
+/// Where the pages are, each with its `test_fixtures` and what Chrome made of them in `expected`.
+const SUITES: [&str; 2] = ["taffy", "math"];
 
 /// The suite's own directory: the pages, what they should look like, and the passing list.
 pub fn home() -> PathBuf {
@@ -144,15 +150,19 @@ impl Case {
     }
 }
 
-/// Reads every case in `taffy/expected`.
+/// Reads every case in the suites' `expected`.
 pub fn load(home: &Path) -> Result<Vec<Case>, String> {
-    let dir = home.join("taffy").join("expected");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|x| x == "txt"))
-        .collect();
-    files.sort();
+    let mut files: Vec<PathBuf> = Vec::new();
+    for suite in SUITES {
+        let dir = home.join(suite).join("expected");
+        let mut of: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .map_err(|e| format!("{}: {e}", dir.display()))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "txt"))
+            .collect();
+        of.sort();
+        files.append(&mut of);
+    }
     let mut cases = Vec::new();
     for file in files {
         let group = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -176,6 +186,12 @@ pub fn load(home: &Path) -> Result<Vec<Case>, String> {
         }
     }
     Ok(cases)
+}
+
+/// Where the pages of `group` are.
+fn fixtures(home: &Path, group: &str) -> PathBuf {
+    let suite = if group == "math" { "math" } else { "taffy" };
+    home.join(suite).join("test_fixtures").join(group)
 }
 
 /// How a case came out.
@@ -226,11 +242,10 @@ pub fn ahem(home: &Path) -> Result<Vec<u8>, String> {
 
 /// Runs `cases` on every core, each in a fresh document, returning their results in the same order.
 pub fn run(home: &Path, cases: &[Case], font: &[u8]) -> Result<Vec<CaseResult>, String> {
-    let fixtures = home.join("taffy").join("test_fixtures");
     let mut pages: HashMap<(&str, &str), String> = HashMap::new();
     for c in cases {
         if !pages.contains_key(&(c.group.as_str(), c.test.as_str())) {
-            let p = fixtures.join(&c.group).join(format!("{}.html", c.test));
+            let p = fixtures(home, &c.group).join(format!("{}.html", c.test));
             let html = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
             pages.insert((&c.group, &c.test), html);
         }
@@ -248,7 +263,7 @@ pub fn run(home: &Path, cases: &[Case], font: &[u8]) -> Result<Vec<CaseResult>, 
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(case) = cases.get(i) else { break };
                     let html = &pages[&(case.group.as_str(), case.test.as_str())];
-                    let dir = fixtures.join(&case.group);
+                    let dir = fixtures(home, &case.group);
                     let r = panic::catch_unwind(AssertUnwindSafe(|| run_case(&dir, case, html, font))).unwrap_or_else(
                         |p| CaseResult {
                             outcome: Outcome::Crash,
@@ -313,7 +328,14 @@ fn run_case(dir: &Path, case: &Case, html: &str, font: &[u8]) -> CaseResult {
     let body_rect = body.and_then(|b| frame.layout.box_of(b)).map_or(ZERO, |b| b.rect);
     let actual = measure(&doc, &frame, root, body_rect, case.rounded);
     let worst = case.expected.worst_difference(&actual);
-    let outcome = if worst < if case.rounded { 0.01 } else { 0.1 } {
+    // A formula's letters are as tall as their ink, which Chrome measures in whole pixels of the screen, up to two too
+    // many at each end: the pages were measured with six to a CSS pixel.
+    let close = match case.rounded {
+        true => 0.01,
+        false if case.group == "math" => 0.7,
+        false => 0.1,
+    };
+    let outcome = if worst < close {
         Outcome::Pass
     } else if worst <= 1.0 {
         Outcome::Near

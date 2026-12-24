@@ -5,7 +5,7 @@
 //! (once a user edits it, as HTML has it); a number field's value being a number, and its `min`, `max` and
 //! `step`. `pattern` isn't checked.
 
-use crate::dom::{ElementState, NodeId};
+use crate::dom::{ElementState, Namespace, NodeId};
 use crate::style::cascade::Feature;
 
 use crate::document::Document;
@@ -52,9 +52,16 @@ impl Document {
         }
     }
 
-    /// Restyles `parent` when a child was added or removed: for `:empty`, and its form when selectors test what's
-    /// in forms.
+    /// Restyles `parent` when a child was added or removed: for `:empty`, its form when selectors test what's
+    /// in forms, and in a formula its children, a script being one by its place.
     pub(crate) fn children_changed(&mut self, parent: NodeId) {
+        if self
+            .tree
+            .element(parent)
+            .is_some_and(|e| e.namespace == Namespace::MathMl)
+        {
+            self.queue_restyle(parent, true);
+        }
         self.emptiness_changed(parent);
         self.form_changed(parent, true);
     }

@@ -389,6 +389,7 @@ pub(crate) fn native(tag: &str, attr: &dyn Fn(&str) -> Option<String>, list_sele
         "form" => Role::Form,
         "figure" => Role::Figure,
         "hr" => Role::Separator,
+        "math" => Role::Math,
         "label" => Role::Label,
         "code" | "kbd" | "samp" => Role::Code,
         "blockquote" => Role::Blockquote,

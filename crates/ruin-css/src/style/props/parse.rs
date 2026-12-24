@@ -1003,7 +1003,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 kw!("xx-small" => FontSizeValue::Px(9.0), "x-small" => FontSizeValue::Px(10.0), "small" => FontSizeValue::Px(13.0),
                     "medium" => FontSizeValue::Px(16.0), "large" => FontSizeValue::Px(18.0), "x-large" => FontSizeValue::Px(24.0),
                     "xx-large" => FontSizeValue::Px(32.0), "xxx-large" => FontSizeValue::Px(48.0),
-                    "smaller" => FontSizeValue::Smaller, "larger" => FontSizeValue::Larger)
+                    "smaller" => FontSizeValue::Smaller, "larger" => FontSizeValue::Larger, "math" => FontSizeValue::Math)
             };
             push(out, Decl::FontSize(v));
         }
@@ -1233,6 +1233,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "font-variant-east-asian"
         | "font-variant-alternates" => font_features::parse(name, i, out)?,
         "ruby-position" | "ruby-align" | "ruby-merge" => ruby::parse(name, i, out)?,
+        "math-style" | "math-shift" | "math-depth" => math::parse(name, i, out)?,
         "text-box" | "text-box-trim" | "text-box-edge" => text_box::parse(name, i, out)?,
         "text-underline-offset"
         | "text-underline-position"
@@ -1244,17 +1245,18 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "caret-color" => decor::parse(name, i, out)?,
         "text-transform" => {
             if let Some(Tok::Ident(v)) = i.peek()
-                && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana" | "math-auto")
+                && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana")
             {
                 return Err(Some(DeclError::UnsupportedValue {
-                    reason: "Ruin's text transforms are none, uppercase, lowercase and capitalize",
+                    reason: "Ruin's text transforms are none, uppercase, lowercase, capitalize and math-auto",
                 }));
             }
             push(
                 out,
                 Decl::TextTransform(
                     kw!("none" => TextTransform::None, "uppercase" => TextTransform::Uppercase,
-                "lowercase" => TextTransform::Lowercase, "capitalize" => TextTransform::Capitalize),
+                "lowercase" => TextTransform::Lowercase, "capitalize" => TextTransform::Capitalize,
+                "math-auto" => TextTransform::MathAuto),
                 ),
             );
         }

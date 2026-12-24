@@ -12,6 +12,8 @@ categories = ["gui", "game-development"]
 [features]
 # Big batches of work split across rayon's global thread pool: ruin's feature `threads`.
 threads = ["dep:rayon"]
+# MathML's layout and its font: ruin's feature `math`.
+math = []
 
 [dependencies]
 ruin-css.workspace = true

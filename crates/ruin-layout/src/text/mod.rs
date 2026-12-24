@@ -29,6 +29,8 @@ mod field;
 mod fonts;
 mod glyphs;
 mod ink;
+#[cfg(feature = "math")]
+mod math;
 mod shaping;
 mod system;
 mod trim;
@@ -42,6 +44,8 @@ pub use field::{
 pub use glyphs::{GlyphFont, GlyphSource, Glyphs};
 pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandling, VerticalAlign};
 pub use ink::{Crossings, crossings};
+#[cfg(feature = "math")]
+pub(crate) use math::{MathConstants, MathShape};
 pub use system::describe_font;
 pub use trim::{FontEdges, LineTrim, TrimEdge};
 pub use woff2::font_file;
@@ -851,6 +855,9 @@ pub struct TextEngine {
     inks: FastMap<(FontId, u32), [f32; 2]>,
     /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
     ink: FastMap<(FontId, u32, i32, i32), Crossings>,
+    /// What each font says of setting math, as it's asked for (see [`TextEngine::font_math`]).
+    #[cfg(feature = "math")]
+    maths: FastMap<FontId, Arc<math::FontMath>>,
 }
 
 /// A [`TextEngine::choose`] call and what it chose.
@@ -1191,6 +1198,8 @@ impl TextEngine {
             edges: FastMap::default(),
             inks: FastMap::default(),
             ink: FastMap::default(),
+            #[cfg(feature = "math")]
+            maths: FastMap::default(),
         };
         // Every engine shares the built-in fonts' bytes, copied once.
         static BUILTIN: OnceLock<[Arc<Vec<u8>>; 2]> = OnceLock::new();

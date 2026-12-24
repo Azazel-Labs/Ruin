@@ -6,7 +6,7 @@ use ruin::{Button, Damage, Document, Input, NodeId, Pointer, User, Viewport};
 
 use crate::samples::{self, App};
 
-const VIEW: Viewport = Viewport {
+pub(crate) const VIEW: Viewport = Viewport {
     width: 1280.0,
     height: 720.0,
     auto_height: false,

@@ -105,6 +105,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.font_variant_numeric != b.font_variant_numeric
         || a.text_fit != b.text_fit
         || a.ruby != b.ruby
+        || a.math != b.math
         || a.spacing != b.spacing
         || a.text_box != b.text_box
         || a.multicol != b.multicol

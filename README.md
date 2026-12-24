@@ -301,6 +301,7 @@ it. It's rebuilt from `main` on every push, next to the layout conformance resul
 ## License
 
 [MIT-0](LICENSE): use it for anything, no attribution required. The built-in Inter font is under the SIL Open
-Font License ([`crates/ruin/fonts/Inter-OFL.txt`](crates/ruin/fonts/Inter-OFL.txt)). The
+Font License ([`crates/ruin/fonts/Inter-OFL.txt`](crates/ruin/fonts/Inter-OFL.txt)), as is STIX Two Math, which
+formulas are set in ([`crates/ruin/fonts/STIXTwoMath-OFL.txt`](crates/ruin/fonts/STIXTwoMath-OFL.txt)). The
 conformance pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
 their Ahem font is in the public domain ([`conform/fonts/COPYING`](conform/fonts/COPYING)).

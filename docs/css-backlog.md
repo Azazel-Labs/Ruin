@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 89% of the 432 every major browser ships are supported, 87% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 89% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -33,7 +33,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
 - **SVG:** `color-interpolation`, `shape-rendering`, `text-rendering`, `d`
 - **Overflow:** `overflow-block`, `overflow-inline`, `scrollbar-gutter`
-- **MathML:** `math-depth`, `math-shift`, `math-style`
 - **Values:** `inherit()`, `random()`, `cross-origin()`, `ident()`, `referrer-policy()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
@@ -356,12 +355,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `overflow-clip-margin-top`: property
 - `fade()`: function
 - `::nth-fragment()`: selector
-
-### MathML (3, 3 everywhere, 0 most, 0 half)
-
-- `math-depth`: property, **everywhere**
-- `math-shift`: property, **everywhere**
-- `math-style`: property, **everywhere**
 
 ### Values (18, 2 everywhere, 3 most, 3 half)
 

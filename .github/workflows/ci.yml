@@ -64,7 +64,7 @@ jobs:
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
-          for feature in threads wgpu window window-software system-clipboard screen im bind components browser web \
+          for feature in threads wgpu window window-software system-clipboard math screen im bind components browser web \
             widgets event-trace inspect reflector inspector script access tracy tracy-lan cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
@@ -193,7 +193,7 @@ jobs:
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
-      FEATURES: ruin/threads,ruin/window-software,ruin/im,ruin/widgets
+      FEATURES: ruin/threads,ruin/math,ruin/window-software,ruin/im,ruin/widgets
     steps:
       - uses: actions/checkout@v7
         with:

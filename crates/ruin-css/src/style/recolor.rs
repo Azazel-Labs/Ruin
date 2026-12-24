@@ -151,6 +151,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         navigation_inherit,
         user_select,
         ruby,
+        math,
         spacing,
         text_box,
         touch_action,
@@ -305,6 +306,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *navigation_inherit == b.navigation_inherit
         && *user_select == b.user_select
         && *ruby == b.ruby
+        && *math == b.math
         && *spacing == b.spacing
         && *text_box == b.text_box
         && *touch_action == b.touch_action

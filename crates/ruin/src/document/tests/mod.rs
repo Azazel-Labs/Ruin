@@ -68,6 +68,10 @@ mod logical;
 mod markers;
 mod mask_hits;
 mod mask_layers;
+#[cfg(feature = "math")]
+mod mathml;
+#[cfg(feature = "math")]
+mod mathml_layout;
 mod media;
 mod media_queries;
 mod motion_path;

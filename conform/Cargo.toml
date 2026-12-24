@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 # `inspect` tells which elements are positioned, for measuring each box from its offset parent.
-ruin = { workspace = true, features = ["threads", "inspect"] }
+ruin = { workspace = true, features = ["threads", "inspect", "math"] }
 # Reads and writes the Lottie suite's reference images.
 png.workspace = true
 

@@ -1520,12 +1520,13 @@ let lastDiagnostics = [];
 
 // The browser pane shows the markup as it is, but for fonts: the family names Ruin draws with its built-in Inter
 // name Inter here too (generic families by rewriting them, the rest with @font-face), so the two drawings
-// differ by what each engine does, not by which fonts the machine has.
+// differ by what each engine does, not by which fonts the machine has. Formulas are in the font Ruin sets them in.
 const ALIASES = ["Inter", "Segoe UI", "-apple-system", "BlinkMacSystemFont", "Helvetica", "Helvetica Neue", "Arial", "Roboto"];
 const FONT_CSS = ALIASES.flatMap((name) => [
   `@font-face{font-family:"${name}";src:url(fonts/InterVariable.ttf);font-weight:100 900;font-style:normal}`,
   `@font-face{font-family:"${name}";src:url(fonts/InterVariable-Italic.ttf);font-weight:100 900;font-style:italic}`,
-]).join("\n") + "\nhtml{font-family:Inter}";
+]).join("\n") + "\nhtml{font-family:Inter}" +
+  '\n@font-face{font-family:"STIX Two Math";src:url(fonts/STIXTwoMath.woff2)}\nmath{font-family:"STIX Two Math",math}';
 const GENERIC = /(^|[\s,])(sans-serif|serif|monospace|system-ui|ui-sans-serif|ui-serif|ui-monospace)(?=\s*(,|!|$))/gi;
 
 function browserDocument(html) {

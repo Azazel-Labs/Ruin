@@ -169,6 +169,10 @@ impl PaintIndex {
         if a.border != b.border || a.padding != b.padding {
             return true;
         }
+        #[cfg(feature = "math")]
+        if !old.same_marks(i, new, j) {
+            return true;
+        }
         let Some(bc) = self.boxes.get(i) else {
             return a.rect != b.rect;
         };

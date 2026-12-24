@@ -170,7 +170,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     ("charset", "Encoding of a meta element (always UTF-8)"),
     ("content", "Value of a meta element"),
-    ("xmlns", "XML namespace of an svg; ignored"),
+    ("xmlns", "XML namespace of an svg or math; ignored"),
     ("version", "SVG version; ignored"),
     (
         "viewbox",
@@ -182,11 +182,11 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "width",
-        "Width of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, or a mask's region",
+        "Width of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, an `mspace` or an `mpadded`",
     ),
     (
         "height",
-        "Height of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, or a mask's region",
+        "Height of an svg or lottie (when CSS leaves it auto), an svg rect, a nested svg, a use's symbol viewport, a mask's region, or how far an `mspace` or `mpadded` reaches above its line",
     ),
     (
         "fill",
@@ -336,6 +336,100 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     (
         "xlink:href",
         "An svg gradient whose stops and attributes this one starts from",
+    ),
+    (
+        "display",
+        "`block` sets a `math` on a line of its own, in display style; `inline`, as when it's left out, in its line of text",
+    ),
+    (
+        "alttext",
+        "What a `math` is read as by a screen reader, in place of its content",
+    ),
+    (
+        "mathvariant",
+        "`normal` keeps an `mi` of one letter upright; other letter styles are characters of their own (𝐱, 𝔸)",
+    ),
+    (
+        "mathsize",
+        "Size of a formula's element: a length, or a percentage of its parent's",
+    ),
+    ("mathcolor", "Color of a formula's element"),
+    ("mathbackground", "Color behind a formula's element"),
+    (
+        "displaystyle",
+        "`true` sets a formula's element as on a line of its own (big sums, limits over and under), `false` as in text",
+    ),
+    (
+        "scriptlevel",
+        "How deep in scripts a formula's element is, which sizes it: a number, or with a sign that much deeper",
+    ),
+    (
+        "linethickness",
+        "Thickness of an `mfrac`'s bar: a length, or a percentage of the font's; `0` for none",
+    ),
+    (
+        "form",
+        "Where an `mo` stands: `prefix`, `infix` or `postfix`; its place in its row says when it's left out",
+    ),
+    (
+        "stretchy",
+        "`true` or `false`: whether an `mo` grows to what it's beside, over or under",
+    ),
+    (
+        "symmetric",
+        "`true` or `false`: whether an `mo` that grows is centered on the line fractions' bars are on",
+    ),
+    (
+        "largeop",
+        "`true` or `false`: whether an `mo` is drawn bigger in display style, as a sum is",
+    ),
+    (
+        "movablelimits",
+        "`true` or `false`: whether what's under and over an `mo` goes beside it in text, as a sum's limits do",
+    ),
+    ("fence", "Marks an `mo` as a bracket: for readers, it changes nothing"),
+    (
+        "separator",
+        "Marks an `mo` as a separator: for readers, it changes nothing",
+    ),
+    (
+        "lspace",
+        "Space before an `mo`, or how far right an `mpadded`'s content starts",
+    ),
+    ("rspace", "Space after an `mo`"),
+    (
+        "minsize",
+        "Least size of an `mo` that grows: a length, or a percentage of its own",
+    ),
+    (
+        "maxsize",
+        "Greatest size of an `mo` that grows: a length, or a percentage of its own",
+    ),
+    (
+        "accent",
+        "`true`: what's over a `mover`'s base is an accent, set close and full size",
+    ),
+    (
+        "accentunder",
+        "`true`: what's under a `munder`'s base is an accent, set close and full size",
+    ),
+    ("depth", "How far an `mspace` or `mpadded` reaches below its line"),
+    ("voffset", "How far an `mpadded`'s content is raised"),
+    ("columnspan", "How many columns an `mtd` covers"),
+    ("rowspan", "How many rows an `mtd` covers"),
+    ("encoding", "Language of an `annotation`; ignored"),
+    (
+        "intent",
+        "What a formula's element means, for readers that say it; ignored",
+    ),
+    ("arg", "Name a formula's element has in an `intent`; ignored"),
+    (
+        "actiontype",
+        "Kind of a `maction`; ignored, as its first child is shown",
+    ),
+    (
+        "selection",
+        "Which child a `maction` shows; ignored, as its first child is shown",
     ),
     (
         "role",

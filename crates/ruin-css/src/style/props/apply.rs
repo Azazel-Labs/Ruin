@@ -2,14 +2,16 @@
 
 use super::*;
 
-/// Whether a declaration resolves before the others: font size (other lengths' `em` depends on it), custom
+/// Whether a declaration resolves before the others: font size (other lengths' `em` depends on it) and the
+/// `math-depth` it may be by, custom
 /// properties, `direction` and `writing-mode` (flow-relative properties map by them) and `accent-color` (the user
 /// agent's controls are drawn in it).
 pub fn is_early(d: &Decl) -> bool {
     matches!(
         d,
         Decl::FontSize(_)
-            | Decl::Wide("font-size" | "direction" | "writing-mode", _)
+            | Decl::MathDepth(_)
+            | Decl::Wide("font-size" | "math-depth" | "direction" | "writing-mode", _)
             | Decl::Direction(_)
             | Decl::WritingMode(_)
             | Decl::ColorAdjust(ColorAdjustDecl::AccentColor(_))
@@ -31,6 +33,7 @@ pub fn font_size(
         FontSizeValue::Px(px) => px,
         FontSizeValue::Smaller => base / 1.2,
         FontSizeValue::Larger => base * 1.2,
+        FontSizeValue::Math => Math::size(base, parent.math.depth(), s.math.depth()),
         FontSizeValue::Length(l) => {
             // `em`, `lh` and percentages are of the parent's font size and line height here.
             let ctx = LengthCtx {
@@ -275,7 +278,10 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
             s.color_set = matches!(v, ColorValue::Color(_));
         }
         Decl::FontFamily(v) => s.font_family = v.clone(),
-        Decl::FontSize(v) => s.font_size = font_size(v, s, parent, root, viewport),
+        Decl::FontSize(v) => {
+            s.math.set_sized(matches!(v, FontSizeValue::Math));
+            s.font_size = font_size(v, s, parent, root, viewport);
+        }
         Decl::FontWeight(v) => {
             let w = parent.font_weight;
             s.font_weight = match *v {
@@ -382,6 +388,9 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::RubyPosition(v) => s.ruby.position = *v,
         Decl::RubyAlign(v) => s.ruby.align = *v,
         Decl::RubyMerge(v) => s.ruby.merge = *v,
+        Decl::MathStyle(v) => s.math.set_style(*v),
+        Decl::MathShift(v) => s.math.set_shift(*v),
+        Decl::MathDepth(v) => v.apply(s, parent),
         Decl::TextBoxTrim(v) => s.text_box.trim = *v,
         Decl::TextBoxEdge(v) => s.text_box.edge = *v,
         Decl::UserSelect(v) => {

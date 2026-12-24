@@ -201,7 +201,7 @@ const EMBEDDED = /*RESULTS*/null;
 const COLORS = { pass: "var(--pass)", near: "var(--near)", fail: "var(--fail)", crash: "var(--crash)" };
 const LABELS = { pass: "Pass", near: "Within a pixel", fail: "Fail", crash: "Crash" };
 const ORDER = ["pass", "near", "fail", "crash"];
-const REPO = "https://github.com/Azazel-Labs/Ruin/blob/main/conform/taffy/test_fixtures/";
+const REPO = "https://github.com/Azazel-Labs/Ruin/blob/main/conform/";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const pct = (n, d) => d ? (100 * n / d) : 0;
@@ -316,7 +316,7 @@ function render(R) {
       if (c.n) body += `<p class="muted">${esc(c.n)}</p>`;
     } else body += `<p class="muted">Every box is where Chrome put it.</p>`;
     if (c.d && c.d.length) body += `<div class="diags"><div class="eyebrow" style="background:none;padding:0">Ruin's warnings</div>${c.d.map((d) => `<div>${esc(R.diagnostics[d])}</div>`).join("")}</div>`;
-    body += `<a href="${REPO}${encodeURIComponent(c.g)}/${encodeURIComponent(c.t)}.html" target="_blank" rel="noopener">Open the test page's source</a>`;
+    body += `<a href="${REPO}${c.g === "math" ? "math" : "taffy"}/test_fixtures/${encodeURIComponent(c.g)}/${encodeURIComponent(c.t)}.html" target="_blank" rel="noopener">Open the test page's source</a>`;
     $("detail").innerHTML = body;
   }
   draw();

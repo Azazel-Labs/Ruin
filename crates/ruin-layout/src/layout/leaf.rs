@@ -113,6 +113,9 @@ pub(crate) struct Leaf {
     /// Where floats beside it narrow its lines, as the last pass laid it out: then it's laid out afresh, past
     /// what's kept of it, each time.
     pub(crate) bands: Option<Arc<[Band]>>,
+    /// Whether `unwrapped` is its character drawn at another size, as a formula stretches an operator.
+    #[cfg(feature = "math")]
+    pub(crate) stretched: bool,
 }
 
 /// Where a pass put a leaf's text: at `index` in its texts, laid out in `rect`. [`Walked::NONE`] for text placed by
@@ -375,6 +378,10 @@ impl Leaf {
         self.fresh = true;
         self.cached = false;
         self.cache = Measures::NONE;
+        #[cfg(feature = "math")]
+        {
+            self.stretched = false;
+        }
     }
 
     /// Takes the sizes of the inline boxes in its text, in the text's order, dropping what was measured if they
@@ -550,6 +557,75 @@ impl Leaf {
         let w = min_content_width(engine, &self.content, self.metrics, self.words, self.base_rtl);
         self.min_content = Some(w);
         w
+    }
+}
+
+#[cfg(feature = "math")]
+impl Leaf {
+    /// Its text as a formula has it, unwrapped: as it is, or its one character drawn at size `to` when the font has
+    /// a way to, which is how it's then laid out until it's asked again.
+    pub(crate) fn math_token(&mut self, engine: &mut TextEngine, to: Option<boxes::Stretched>) -> boxes::Token {
+        // From its own shape, whatever it was stretched to before.
+        let before = std::mem::take(&mut self.stretched)
+            .then(|| self.unwrapped.take())
+            .flatten();
+        self.min_content = None;
+        self.cache = Measures::NONE;
+        let plain = match self.fitting(engine, None) {
+            Some(p) => p.clone(),
+            // Text the engine keeps no unwrapped paragraph of (right to left, or changed).
+            None => {
+                let params = self.params(None, crate::text::TextAlign::Left);
+                let (p, _) = engine.layout_unaligned(&self.content.text, &self.content.runs, &params);
+                self.hold(p.clone());
+                p
+            }
+        };
+        let one = match &plain.glyphs[..] {
+            &[g] if g.glyph != crate::text::INLINE_BOX => Some(g),
+            _ => None,
+        };
+        let baseline = plain.lines.first().map_or(0.0, |l| l.baseline);
+        // A thin space in an `mtext` is there to be seen: it isn't left out as one at the end of a line is.
+        let ends = plain.glyphs.iter().map(|g| g.x + g.advance);
+        let mut token = boxes::Token {
+            width: ends.fold(plain.content_width, f32::max),
+            ascent: baseline,
+            descent: plain.height - baseline,
+            ..boxes::Token::default()
+        };
+        let Some(g) = one else { return token };
+        let math = engine.glyph_math(g.font, g.glyph);
+        (token.italic, token.accent) = (math.italic * g.size, math.accent.map(|a| a * g.size));
+        let Some(to) = to else { return token };
+        let Some(shape) = engine.stretch_glyph(g.font, g.glyph, g.size, to.target, to.vertical) else {
+            return token;
+        };
+        let drop = to
+            .lean
+            .map_or(0.0, |lean| 0.5 * ((shape.ascent - shape.descent) - lean));
+        let p = shape.paragraph(g.font, g.size, g.style, self.content.text.len(), drop);
+        // The same shape as before keeps its paragraph, so that nothing after layout takes it for another.
+        let p = match before {
+            Some(Some((_, old))) if old.glyphs == p.glyphs && old.height == p.height => old,
+            _ => Arc::new(p),
+        };
+        self.hold(p);
+        self.stretched = true;
+        boxes::Token {
+            width: shape.width,
+            ascent: shape.ascent - drop,
+            descent: shape.descent + drop,
+            italic: shape.italic,
+            // In the middle of a character as wide as something else is.
+            accent: token.accent.filter(|_| to.vertical),
+        }
+    }
+
+    /// Lays its text out unwrapped as `p`, made for it alone.
+    fn hold(&mut self, p: Arc<Paragraph>) {
+        self.unwrapped_size = (p.content_width, p.height, p.lines.len());
+        self.unwrapped = Some(Some((None, p)));
     }
 }
 
