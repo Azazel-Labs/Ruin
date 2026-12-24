@@ -133,3 +133,64 @@ fn the_world_map_fits_a_phone_turned_on_its_side_at_once() {
     page.steps(90);
     assert_eq!(turned, land(&page, None));
 }
+
+/// Where the elements with class `class`, or the id after a `#`, are drawn, those the page shows.
+fn drawn(page: &mut Page, class: &str) -> Vec<Rect> {
+    if let Some(id) = class.strip_prefix('#') {
+        return page.doc.drawn_rect(page.id(id)).into_iter().collect();
+    }
+    let class = page.doc.class(class).unwrap();
+    let tree = page.doc.tree();
+    let all: Vec<_> = tree
+        .descendants(tree.root())
+        .filter(|&n| tree.element(n).is_some() && page.doc.has_class_id(n, class).unwrap_or(false))
+        .collect();
+    all.into_iter()
+        .filter(|&n| page.doc.element_rect(n).is_some_and(|r| r.w > 0.0 && r.h > 0.0))
+        .filter_map(|n| page.doc.drawn_rect(n))
+        .collect()
+}
+
+/// The panels of a sample, by class or `#id`: none of them reaches past the window's sides, `h` pixels down either if it's
+/// given, or over another.
+#[track_caller]
+fn panels_fit(page: &mut Page, name: &str, h: Option<f32>, classes: &[&str]) {
+    let w = page.view.width;
+    let mut all: Vec<(&str, Rect)> = Vec::new();
+    for &class in classes {
+        for r in drawn(page, class) {
+            // Half a pixel's grace: some are scaled.
+            assert!(
+                r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= w + 0.5 && h.is_none_or(|h| r.y + r.h <= h + 0.5),
+                "{name}, {w} wide: {class} is cut off: {r:?}"
+            );
+            let b = [r.x + 0.5, r.y + 0.5, r.x + r.w - 0.5, r.y + r.h - 0.5];
+            if let Some((other, o)) = all.iter().find(|(_, o)| !apart(b, *o)) {
+                panic!("{name}, {w} wide: {class} at {r:?} is over {other} at {o:?}");
+            }
+            all.push((class, r));
+        }
+    }
+    assert!(!all.is_empty(), "{name} has none of {classes:?}");
+}
+
+/// The server list shows two-line rows on an upright phone and one-line rows on its side, one after another both ways
+/// as it's turned, and the picked server's bar and its Join button.
+#[test]
+fn the_server_list_fits_a_phone() {
+    for (w, h) in PHONES {
+        let mut page = Page::open_in("servers.rs", window((w, h)));
+        for size @ (w, h) in [(w, h), (h, w), (w, h)] {
+            page.view = window(size);
+            page.steps(4);
+            panels_fit(&mut page, "servers.rs", Some(h), &["tools", "table", "details"]);
+            let mut rows = drawn(&mut page, "row");
+            rows.sort_by(|a, b| a.y.total_cmp(&b.y));
+            for pair in rows.windows(2) {
+                assert_eq!(pair[0].y + pair[0].h, pair[1].y, "{size:?}");
+            }
+            assert_eq!(rows[0].h, if w <= 600.0 { 54.0 } else { 38.0 }, "{size:?}");
+            assert_eq!(rect(&page, "join").is_some(), w <= 600.0 || w > 820.0, "{size:?}");
+        }
+    }
+}

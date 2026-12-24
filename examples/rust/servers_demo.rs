@@ -36,6 +36,11 @@ const WORDS: [&str; 16] = [
 ];
 const PLACES: [&str; 8] = ["Keep", "Hold", "Watch", "Reach", "Haven", "Forge", "Crossing", "Spire"];
 
+/// How tall a row is in a wide window, and in one as narrow as a phone's (`NARROW` pixels at most), as the style
+/// sheet has it.
+const ROWS: [f32; 2] = [38.0, 54.0];
+const NARROW: f32 = 600.0;
+
 /// What a column sorts by.
 #[derive(Clone, Copy, PartialEq)]
 enum Key {
@@ -231,7 +236,40 @@ h2 { margin: 4px 0 0; font-size: 16px }
 .join { width: 100%; margin-top: auto; height: 40px; justify-content: center; border: 0; border-radius: 9px; font-size: 14px; font-weight: bold;
   letter-spacing: 3px; color: oklch(20% 0.04 150); background: oklch(80% 0.17 150); transition: background-color 150ms }
 .join:hover { background: oklch(86% 0.17 150) }
-@media (max-width: 820px) { .details { display: none } .regions .region:nth-child(n+5) { display: none } }
+@media (min-width: 601px) and (max-width: 820px) { .details, .regions .region:nth-child(n+5) { display: none } }
+/* A phone on its side: the list takes the height there is. */
+@media (max-height: 480px) {
+  .browser { gap: 10px; padding: 10px 12px }
+  header, footer, .art { display: none }
+}
+/* A phone upright: each server has two lines (`ROWS` tall), and the one picked is a bar under the list. */
+@media (max-width: 600px) {
+  .browser { gap: 10px; padding: 14px 12px }
+  header { justify-content: space-between; gap: 8px }
+  h1 { font-size: 15px; letter-spacing: 3px; white-space: nowrap }
+  .online { font-size: 12px; white-space: nowrap }
+  .tools { flex-wrap: wrap; gap: 10px 12px }
+  input#search { flex: 1; width: 0; height: 40px }
+  .regions { order: 1; width: 100%; box-sizing: border-box }
+  .region { flex: 1; height: 34px; padding: 0; justify-content: center }
+  .body { flex-direction: column; gap: 10px }
+  .table { min-height: 0 }
+  .head { display: flex; justify-content: space-between; padding: 0 4px }
+  .head button { height: 40px; padding: 0 8px; letter-spacing: 0.5px }
+  .list { padding: 0 4px }
+  .row { height: 54px; grid-template-columns: auto minmax(0, 1fr) 76px 66px; grid-template-rows: 22px 18px; align-content: center }
+  .row > .name { grid-area: 1 / 1 / 2 / 3; padding: 0 0 0 8px; font-size: 14px }
+  .name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+  .row > .mode { grid-area: 2 / 1; padding: 0 0 0 26px; font-size: 12px }
+  .row > .map { grid-area: 2 / 2; padding: 0 0 0 3px; font-size: 12px }
+  .map::before { content: "· " }
+  .row > .players { grid-area: 1 / 3 / 3 / 4; padding: 0 8px 0 0; flex-direction: column-reverse; align-items: flex-end; gap: 6px }
+  .row > .ping { grid-area: 1 / 4 / 3 / 5; padding: 0 0 0 8px }
+  .hint, .art, .facts { display: none }
+  .details { width: auto; display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 2px 12px; padding: 10px 12px }
+  h2 { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  .join { grid-area: 1 / 2 / 3 / 3; height: 44px; margin: 0 }
+}
 "#;
 
 pub struct ServersDemo {
@@ -252,6 +290,7 @@ pub struct ServersDemo {
     tick: u64,
     online: u32,
     text: String,
+    body: NodeId,
     list_node: NodeId,
     /// The sorting headings and the region buttons, with what each picks.
     headings: Vec<(NodeId, Key)>,
@@ -295,6 +334,7 @@ impl ServersDemo {
             online: servers.iter().map(|s| s.players).sum(),
             servers,
             text: String::new(),
+            body,
             list_node: id(doc, "list"),
             headings: HEADINGS.iter().map(|&(h, key)| (id(doc, h), key)).collect(),
             regions: std::iter::once((id(doc, "r-all"), None))
@@ -479,6 +519,9 @@ impl super::App for ServersDemo {
             }
         }
         self.live(doc, time);
+        let width = doc.element_rect(self.body).map_or(f32::MAX, |r| r.w);
+        let list = self.list.as_mut().expect("made above");
+        list.set_row_height(doc, ROWS[usize::from(width <= NARROW)]);
         let Self {
             list,
             shown,
