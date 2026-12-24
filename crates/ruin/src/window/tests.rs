@@ -843,6 +843,69 @@ fn the_page_hears_only_what_changed_about_the_system() {
 }
 
 #[test]
+fn modifiers_are_told_from_their_keys() {
+    let key = |key: &str, down| Input::Key {
+        key: key.to_owned(),
+        code: String::new(),
+        text: None,
+        down,
+        repeat: false,
+    };
+    let mut held = ModifiersState::empty();
+    for (input, now) in [
+        (key("Control", true), Some(ModifiersState::CONTROL)),
+        (key("Control", true), None),
+        (key("a", true), None),
+        (
+            key("Shift", true),
+            Some(ModifiersState::CONTROL | ModifiersState::SHIFT),
+        ),
+        (key("Control", false), Some(ModifiersState::SHIFT)),
+        (Input::Blur, Some(ModifiersState::empty())),
+        (Input::Blur, None),
+    ] {
+        assert_eq!(input.modifiers(held), now);
+        held = now.unwrap_or(held);
+    }
+}
+
+#[test]
+fn a_tap_on_a_field_asks_for_the_keyboard_again() {
+    let html = "<style>* { margin: 0 } input, p { display: block; width: 200px; height: 40px }</style><input><p>Hi</p>";
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", html),
+    );
+    page.input(Input::Resized {
+        size: SIZE,
+        scale: 1.0,
+        density: ScreenDensity::UNKNOWN,
+    });
+    page.update(&mut None);
+    let mut touch = |from: (f32, f32), to: (f32, f32)| {
+        for (phase, at) in [
+            (TouchPhase::Started, from),
+            (TouchPhase::Moved, to),
+            (TouchPhase::Ended, to),
+        ] {
+            page.input(Input::Touch {
+                id: 1,
+                phase,
+                at,
+                force: None,
+            });
+        }
+        std::mem::take(&mut page.tapped_field)
+    };
+    let field = (20.0, 20.0);
+    assert!(touch(field, field));
+    assert!(touch(field, field), "the one being typed into, too");
+    assert!(!touch((20.0, 60.0), (20.0, 60.0)), "not a paragraph");
+    assert!(!touch(field, (20.0, 90.0)), "nor a drag");
+}
+
+#[test]
 fn the_page_keeps_clear_of_the_systems_bars() {
     let html = "<style>div { padding-top: env(safe-area-inset-top) } p { margin: 0 }</style><div><p id=p>Hi</p></div>";
     let mut page = Page::new(

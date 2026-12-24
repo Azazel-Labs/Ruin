@@ -440,6 +440,8 @@ struct Page {
     /// What the window was last asked of its input method: its purpose (off for a password) and where the caret
     /// is, while a field's being typed into.
     asked_ime: Option<(ImePurpose, (i32, i32, u32, u32))>,
+    /// A finger tapped a text field since the window last heard what the page wants of it.
+    tapped_field: bool,
     /// The cursor the window shows.
     shown_cursor: String,
     /// An input method is composing: the keys it takes type nothing of their own.
@@ -524,6 +526,7 @@ impl Page {
             modifiers: ModifiersState::empty(),
             window: None,
             asked_ime: None,
+            tapped_field: false,
             shown_cursor: "default".to_owned(),
             composing: false,
             touch_scroll: None,
@@ -759,6 +762,12 @@ impl Page {
     }
 
     fn input(&mut self, input: Input) {
+        // winit says which modifiers are held everywhere else.
+        if cfg!(target_os = "android")
+            && let Some(held) = input.modifiers(self.modifiers)
+        {
+            self.input(Input::Modifiers(held));
+        }
         // Even an event the document ignores may be handled by the application's next callback.
         self.redraw = true;
         // Input can arrive after an idle window has stopped drawing. Timed interactions use
@@ -969,6 +978,9 @@ impl Page {
         };
         let ui = self.ui_at(x, y).1;
         self.app.touch(id, app_phase, (x, y), ui);
+        if phase == TouchPhase::Ended {
+            self.tapped_field = self.doc.text_input_under_tap(User::FIRST).is_some();
+        }
         let r = match phase {
             TouchPhase::Started => self.doc.input(User::FIRST, PageInput::PointerDown { pointer, button }),
             TouchPhase::Moved => self.doc.input(User::FIRST, PageInput::PointerMove(pointer)),
@@ -1130,6 +1142,11 @@ impl Page {
             .and_then(|i| i.cursor(&self.inspector_input))
             .unwrap_or(cursor);
         let Some(window) = &self.window else { return };
+        let tapped = std::mem::take(&mut self.tapped_field);
+        if PHONE && tapped && typing.is_some() && self.asked_ime.is_some() {
+            // The user may have put the keyboard away since it was asked for.
+            window.set_ime_allowed(true);
+        }
         if typing != self.asked_ime {
             let (was, now) = (self.asked_ime.map(|t| t.0), typing.map(|t| t.0));
             if was != now {

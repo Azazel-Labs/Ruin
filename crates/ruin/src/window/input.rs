@@ -161,6 +161,27 @@ impl Input {
         })
     }
 
+    /// The modifiers held after this input when `held` were before it, if it changes them: what a phone's keyboard
+    /// tells only through the keys themselves.
+    pub(crate) fn modifiers(&self, held: ModifiersState) -> Option<ModifiersState> {
+        let now = match self {
+            Input::Key { key, down, .. } => {
+                let which = match key.as_str() {
+                    "Shift" => ModifiersState::SHIFT,
+                    "Control" => ModifiersState::CONTROL,
+                    "Alt" => ModifiersState::ALT,
+                    "Meta" => ModifiersState::SUPER,
+                    _ => return None,
+                };
+                if *down { held | which } else { held & !which }
+            }
+            // Their keys are let go of elsewhere.
+            Input::Blur => ModifiersState::empty(),
+            _ => return None,
+        };
+        (now != held).then_some(now)
+    }
+
     /// What a device's own event tells the app, if anything: how far the mouse moved.
     pub(crate) fn of_device(event: &DeviceEvent) -> Option<Input> {
         match event {
