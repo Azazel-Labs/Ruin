@@ -260,3 +260,32 @@ fn path_keys_tell_paths_apart() {
     }
     assert_eq!(keys.len(), n);
 }
+
+#[test]
+fn what_perspective_shows_is_the_same_far_down_a_page() {
+    // A plane tilted away from an eye 300 px off, its near edge at y = 0.
+    let (sin, cos) = 0.8f32.sin_cos();
+    let tilt = [1.0, 0.0, 0.0, cos, 0.0, 0.0, 0.0, -sin / 300.0, 1.0];
+    let r = [-150.0, -400.0, 150.0, 100.0];
+    let shown = |down: f32| {
+        let moved = concat_projective(&projective_of(&[1.0, 0.0, 0.0, 1.0, 0.0, down]), &tilt);
+        // Through its inverse and back, as both renderers take it.
+        let inv = invert_projective(&moved).unwrap();
+        let fwd = invert_projective(&inv).unwrap();
+        let near = project(&fwd, [0.0, 100.0]).map(|p| p[1] - down);
+        let b = projective_bounds(&fwd, r).unwrap();
+        (
+            near,
+            [b[0], b[1] - down, b[2], b[3] - down],
+            projective_reach(&fwd, &inv, r),
+        )
+    };
+    let (near, bounds, reach) = shown(0.0);
+    for down in [3000.0, 20_000.0] {
+        let (n, b, q) = shown(down);
+        let close = |a: f32, b: f32| (a - b).abs() < 0.5;
+        assert!(close(n.unwrap(), near.unwrap()), "{down}: {n:?} {near:?}");
+        assert!((0..4).all(|i| close(b[i], bounds[i])), "{down}: {b:?} {bounds:?}");
+        assert!((q - reach).abs() < 0.05 * reach, "{down}: {q} {reach}");
+    }
+}

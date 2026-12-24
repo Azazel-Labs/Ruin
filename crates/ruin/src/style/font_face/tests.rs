@@ -97,3 +97,25 @@ fn font_faces_keep_their_media() {
     assert!(diags.is_empty(), "{diags:?}");
     assert!(f[0].media.is_some());
 }
+
+#[test]
+fn escapes_in_a_font_face_mean_the_characters_they_stand_for() {
+    let (f, diags) = faces(
+        r#"@font-face {
+            \66 ont-family: \47 rand Hotel;
+            src: \75 rl(\66 onts/a\)b.woff2) \66 ormat("\77 off2"), url("say \"hi\"\2e ttf");
+            font-weight: \62 old;
+        }"#,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    let [f] = &f[..] else { panic!("{f:?}") };
+    assert_eq!(&*f.family, "Grand Hotel");
+    assert_eq!(
+        f.sources,
+        [
+            FontSource::Url("fonts/a)b.woff2".into()),
+            FontSource::Url("say \"hi\".ttf".into()),
+        ]
+    );
+    assert_eq!(f.weight, Some((700, 700)));
+}

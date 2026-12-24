@@ -78,8 +78,16 @@ pub fn max_scale(t: &Transform) -> f32 {
 pub type Projective = crate::style::transform3d::Projective;
 
 /// How near the eye a point may come before it's taken as behind it: what a projective map would put at
-/// w <= this isn't drawn.
+/// w <= this isn't drawn, for a map whose w is 1 at its origin (see [`near_w`]).
 pub const NEAR_W: f32 = 1e-4;
+
+/// [`NEAR_W`] for map `m`, whose w may be at any scale: an inverted map's entries are divided by the largest, which
+/// for one far down a page is how far down it is, and its w's then are as many times smaller. Both renderers use it
+/// (paint.wgsl `near_w`).
+#[inline]
+pub fn near_w(m: &Projective) -> f32 {
+    NEAR_W * m[6].abs().max(m[7].abs()).max(m[8].abs())
+}
 
 /// Where a page pixel reads what a projection `h` holds ([`crate::paint::Cmd::PushProjection`]), drawn through transform
 /// `fwd` (whose inverse is `inv`): page to the projection's outside coordinates, back through `h`, and to the
@@ -94,7 +102,7 @@ pub fn projection_from_page(fwd: &Transform, inv: &Transform, h: &Projective) ->
 pub fn project(m: &Projective, p: Point) -> Option<Point> {
     let [a, b, c, d, e, f, g, h, i] = *m;
     let w = g * p[0] + h * p[1] + i;
-    (w > NEAR_W).then(|| [(a * p[0] + c * p[1] + e) / w, (b * p[0] + d * p[1] + f) / w])
+    (w > near_w(m)).then(|| [(a * p[0] + c * p[1] + e) / w, (b * p[0] + d * p[1] + f) / w])
 }
 
 /// `inner`, then `outer`.
@@ -180,10 +188,11 @@ pub const MAX_PROJECTIVE_REACH: f32 = 4096.0;
 /// it, so both renderers grow a draw by the same. Edges antialias within that of where they are.
 pub fn projective_reach(fwd: &Projective, inv: &Projective, r: [f32; 4]) -> f32 {
     let [a, b, c, d, e, f, g, h, i] = *fwd;
+    let near = near_w(fwd);
     let mut reach = 0.0f32;
     for [x, y] in [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]] {
         let w = g * x + h * y + i;
-        if w > NEAR_W {
+        if w > near {
             let p = [(a * x + c * y + e) / w, (b * x + d * y + f) / w];
             if let Some((_, j)) = projective_frame(inv, p) {
                 reach = reach.max((j[0] * j[0] + j[1] * j[1] + j[2] * j[2] + j[3] * j[3]).sqrt());
@@ -194,10 +203,11 @@ pub fn projective_reach(fwd: &Projective, inv: &Projective, r: [f32; 4]) -> f32 
 }
 
 /// The bounds of the rectangle `x0, y0, x1, y1` through `m`, of the part of it in front of the eye (its edges
-/// cut where they cross [`NEAR_W`]): `None` when none of it is.
+/// cut where they cross [`near_w`]): `None` when none of it is.
 pub fn projective_bounds(m: &Projective, r: [f32; 4]) -> Option<[f32; 4]> {
     let [a, b, c, d, e, f, g, h, i] = *m;
     let corners = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
+    let near = near_w(m);
     let w = |p: Point| g * p[0] + h * p[1] + i;
     let to = |p: Point, w: f32| [(a * p[0] + c * p[1] + e) / w, (b * p[0] + d * p[1] + f) / w];
     let mut out = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
@@ -205,14 +215,14 @@ pub fn projective_bounds(m: &Projective, r: [f32; 4]) -> Option<[f32; 4]> {
     for k in 0..4 {
         let (p, q) = (corners[k], corners[(k + 1) % 4]);
         let (wp, wq) = (w(p), w(q));
-        if wp > NEAR_W {
+        if wp > near {
             add(to(p, wp));
         }
         // An edge crossing the near limit adds where it crosses.
-        if (wp > NEAR_W) != (wq > NEAR_W) {
-            let t = (NEAR_W - wp) / (wq - wp);
+        if (wp > near) != (wq > near) {
+            let t = (near - wp) / (wq - wp);
             let x = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-            add(to(x, NEAR_W));
+            add(to(x, near));
         }
     }
     (out[0] <= out[2] && out[1] <= out[3]).then_some(out)

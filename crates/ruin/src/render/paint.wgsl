@@ -81,6 +81,12 @@ const LAYER_PROJECT: u32 = 4u;
 const LAYER_GROW: u32 = 8u;
 // How near the eye a point may come before it's taken as behind it (vector.rs NEAR_W).
 const NEAR_W: f32 = 0.0001;
+
+// NEAR_W for a map whose w's row is r, at any scale (vector.rs `near_w`).
+fn near_w(r: vec3<f32>) -> f32 {
+    return NEAR_W * max(max(abs(r.x), abs(r.y)), abs(r.z));
+}
+
 // A transform record's t.w when it's seen in perspective (lib.rs `PROJECTIVE`), and the most its quad grows past
 // what it draws, in local units (vector.rs `MAX_PROJECTIVE_REACH`). A pixel behind the eye is at BEHIND.
 const PROJECTIVE: f32 = 2.0;
@@ -294,7 +300,7 @@ fn forward(f: Xform) -> Rows {
 // the size of a device pixel there, if p is in front of the eye (vector.rs `projective_reach`).
 fn corner_reach(f: Xform, m: Rows, p: vec2<f32>) -> f32 {
     let w = m.r2.x * p.x + m.r2.y * p.y + m.r2.z;
-    if w > NEAR_W {
+    if w > near_w(m.r2) {
         let d = vec2((m.r0.x * p.x + m.r0.y * p.y + m.r0.z) / w, (m.r1.x * p.x + m.r1.y * p.y + m.r1.z) / w);
         let fr = frame(f, d);
         if fr.w > 0.0 {
@@ -1838,8 +1844,9 @@ fn image_texel(base: vec2<i32>, size: vec2<i32>, flags: u32, i: vec2<i32>, sourc
 // transparent; nothing past the horizon. `corner` is the pass's corner in its texture. As paint's cpu/projection.rs `sample`.
 fn projected_layer(p: vec2<f32>, corner: vec2<f32>, record: u32, source: u32) -> vec4<f32> {
     let c = ruin_cold(record);
-    let w = c.aux0.z * p.x + c.aux0.w * p.y + bitcast<f32>(c.aux1.x);
-    if w <= NEAR_W {
+    let r = vec3(c.aux0.z, c.aux0.w, bitcast<f32>(c.aux1.x));
+    let w = r.x * p.x + r.y * p.y + r.z;
+    if w <= near_w(r) {
         return vec4(0.0);
     }
     let q = vec2((c.radii.x * p.x + c.radii.z * p.y + c.aux0.x) / w, (c.radii.y * p.x + c.radii.w * p.y + c.aux0.y) / w);

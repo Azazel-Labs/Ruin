@@ -305,8 +305,13 @@ fn hovering_every_element_of_the_examples_matches_a_fresh_frame() {
     let pages: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        // The stress page's thousands of tiles are all alike, and a fresh frame for each would take minutes.
-        .filter(|path| path.extension().is_some_and(|e| e == "html") && !path.ends_with("stress.html"))
+        // The stress page's thousands of tiles are all alike, and a fresh frame for each would take minutes; so
+        // would the text showcase's, whose hundreds of elements are mostly letters, with nothing to hover.
+        .filter(|path| {
+            path.extension().is_some_and(|e| e == "html")
+                && !path.ends_with("stress.html")
+                && !path.ends_with("text-showcase.html")
+        })
         .collect();
     // A fresh frame for every element of every page is the longest of these tests: the pages share the processors.
     let next = AtomicUsize::new(0);

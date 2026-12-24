@@ -171,12 +171,12 @@ body { margin: 0; padding: 10px; font-family: inter, sans-serif; color: #f4efe6 
 /* Outlines drawn on by their dashes, then the fill rising inside them. */
 .draw { --c: 4; --r: 3; background: #06302b }
 .draw svg { width: 100%; height: 88% }
-.draw text { font-family: space, inter; font-size: 88px; text-anchor: middle }
+.draw text { font-family: space, inter; font-size: 66px; text-anchor: middle }
 .draw .pen { fill: none; stroke: #7dffcf; stroke-width: 1.6; stroke-dasharray: 330; animation: pen 6s ease-in-out infinite alternate }
 .draw .water { fill: url(#water) }
 .draw .level { animation: level 6s ease-in-out infinite alternate }
 @keyframes pen { from { stroke-dashoffset: 330 } 60%, to { stroke-dashoffset: 0 } }
-@keyframes level { from, 45% { transform: translateY(100px) } to { transform: translateY(0) } }
+@keyframes level { from, 45% { transform: translateY(80px) } to { transform: translateY(0) } }
 
 /* Mixed with whatever passes behind. */
 .blend { --c: 4; --r: 3; background: #f4efe6 }
@@ -188,7 +188,7 @@ body { margin: 0; padding: 10px; font-family: inter, sans-serif; color: #f4efe6 
 
 /* The same words twice more in two colors, each knocked out of place. */
 .glitch { --c: 4; --r: 3; background: #050507 }
-.glitch .word { position: relative; font-family: space, inter; font-size: 19cqi; line-height: 1; white-space: pre; isolation: isolate; color: #1cff6b }
+.glitch .word { position: relative; font-family: space, inter; font-size: 13.5cqi; line-height: 1.55; white-space: pre; isolation: isolate; color: #1cff6b }
 .glitch .word i { position: absolute; left: 0; top: 0; font-style: normal; mix-blend-mode: screen; animation: knock 2.4s steps(1) infinite }
 .glitch .r { color: #ff1048 }
 .glitch .b { color: #2a5bff; animation-direction: reverse }
@@ -215,7 +215,7 @@ body { margin: 0; padding: 10px; font-family: inter, sans-serif; color: #f4efe6 
   .crawl { --c: 8 } .market { --c: 4 }
   .pairs { grid-template-columns: minmax(0, 1fr) } .features { --r: 7 } .pair { font-size: 7.4cqi }
   .news { --r: 7 } .news .story { columns: 2 } .news h2 { font-size: 8.4cqi }
-  .type input { font-size: 44px }
+  .type input { font-size: 32px }
 }
 @media (prefers-reduced-motion: reduce) { .tile * { animation: none } }
 </style>
@@ -335,8 +335,8 @@ body { margin: 0; padding: 10px; font-family: inter, sans-serif; color: #f4efe6 
         <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffcf"/><stop offset="1" stop-color="#0fa3b1"/></linearGradient>
         <clipPath id="tide"><rect class="level" x="0" y="36" width="320" height="110"/></clipPath>
       </defs>
-      <g clip-path="url(#tide)"><text class="water" x="160" y="112">Drawn</text></g>
-      <text class="pen" x="160" y="112">Drawn</text>
+      <g clip-path="url(#tide)"><text class="water" x="160" y="110">Rise</text></g>
+      <text class="pen" x="160" y="110">Rise</text>
     </svg>
     <div class="how">SVG text: dashes, a gradient, a clip path</div>
   </div>

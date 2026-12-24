@@ -1,7 +1,8 @@
 //! `@font-face`: a font file for a family, at a weight and style, for some characters.
 
 use crate::dom::{Diagnostic, SourceId, Span};
-use crate::style::token::{Tok, Token, lowercase};
+use crate::style::token::{Tok, Token, lowercase, name_value, tokenize, unescape};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// An `@font-face` rule.
@@ -133,6 +134,7 @@ pub(crate) fn rule(
         })
         .trim();
         let value = value.strip_suffix("!important").map_or(value, str::trim_end);
+        let value = &*unescaped(value);
         let parsed: Result<(), String> = match name.as_ref() {
             "font-family" => family(value).map(|f| face.family = f),
             "src" => {
@@ -191,6 +193,48 @@ pub(crate) fn rule(
         return None;
     }
     Some(face)
+}
+
+/// `v` with its escapes decoded, for the readers below, which take plain text: an escaped name in the letters it
+/// stands for, and a string or `url()` as a string whose only escapes are of quotes and backslashes.
+fn unescaped(v: &str) -> Cow<'_, str> {
+    if !v.contains('\\') {
+        return Cow::Borrowed(v);
+    }
+    let mut out = String::new();
+    let quoted = |out: &mut String, s: &str| {
+        out.push('"');
+        for c in unescape(s).chars() {
+            if matches!(c, '"' | '\\') {
+                out.push('\\');
+            }
+            out.push(c);
+        }
+        out.push('"');
+    };
+    // A name that's still not one once decoded (`a\,b`) keeps its spelling, and is refused as it's read.
+    let name = |out: &mut String, s: &str| {
+        let plain = name_value(s);
+        let whole = plain.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_');
+        out.push_str(if whole { &plain } else { s });
+    };
+    for t in tokenize(v) {
+        match t.tok {
+            Tok::Ident(s) => name(&mut out, s),
+            Tok::Function(s) => {
+                name(&mut out, s);
+                out.push('(');
+            }
+            Tok::Str(s) => quoted(&mut out, s),
+            Tok::Url(s) => {
+                out.push_str("url(");
+                quoted(&mut out, s);
+                out.push(')');
+            }
+            _ => out.push_str(&v[t.span.start as usize..t.span.end as usize]),
+        }
+    }
+    Cow::Owned(out)
 }
 
 /// A family name: a string, or words.
