@@ -5,12 +5,13 @@ name: Size experiment
 on:
   push:
     branches: [size-64k]
+    paths: [size/probes/**, size/probes.sh, size/parts.py]
 
 permissions:
   contents: read
 
 concurrency:
-  group: size-64k
+  group: size-probes
   cancel-in-progress: true
 
 env:
@@ -18,35 +19,6 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
-  tiny:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install the tools
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq qemu-user-static upx-ucl
-          rustup toolchain install stable nightly --profile minimal
-          rustup component add rust-src llvm-tools --toolchain nightly
-          rustup target add --toolchain stable aarch64-unknown-linux-gnu thumbv7neon-unknown-linux-gnueabihf \
-            thumbv7em-none-eabihf thumbv6m-none-eabi riscv32imc-unknown-none-elf
-          dirname "$(find ~/.rustup/toolchains/nightly* -name llvm-nm)" >> "$GITHUB_PATH"
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: size/bake
-      - run: bash size/tiny.sh | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: tiny
-          path: |
-            size/out
-            size/tiny/src/page.rs
-          if-no-files-found: ignore
-
   probes:
     strategy:
       fail-fast: false

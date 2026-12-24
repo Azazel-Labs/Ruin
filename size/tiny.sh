@@ -49,8 +49,8 @@ for opt in z s; do
       run=
       case $target in
         x86_64*) run= ;;
-        aarch64*) run=qemu-aarch64-static ;;
-        thumbv7neon*) run=qemu-arm-static ;;
+        aarch64*) run=qemu-aarch64 ;;
+        thumbv7neon*) run=qemu-arm ;;
         *) continue ;;
       esac
       if $run "$out/$name" > "$out/$name.ppm"; then
