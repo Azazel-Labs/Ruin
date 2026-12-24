@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.218.0
+
+**Pages run on small devices.** Ruin compiles a page ahead of time, and its own flexbox layout with a small painter
+shows it, on devices with no room for the whole of Ruin ([`examples/small`](examples/small/README.md)):
+
+- [`examples/playdate`](examples/playdate/README.md): a game's menu on Panic's Playdate that the crank scrolls, in
+  62 KB. It's played in Panic's simulator every night, and hasn't run on a Playdate yet.
+- [`examples/gba`](examples/gba/README.md): a game's menu on the Game Boy Advance, at 60 frames a second in a 100 KB
+  cartridge. An emulator plays it every night. It hasn't run on a real console yet.
+- [`examples/esp32`](examples/esp32/README.md): a touchscreen thermostat on the ESP32-C3, a chip with 400 KB of memory
+  and no operating system, in about 114 KB. The nightly runs it in the Wokwi simulator, touches it, and compares its
+  display with the pictures drawn on a computer. It hasn't run on a real board yet.
+- [`examples/pebble`](examples/pebble/README.md): a watch's app on the Pebble Time 2 with steps, heart rate, water and
+  a tea timer, used by touch or buttons, in 53 KB. The nightly uses it in Pebble's emulator and compares its screens,
+  pixel for pixel, with the ones its tests draw. It hasn't run on a watch yet.
+
+Small devices can start from a layout worked out as the program is built, and turning a switch on lays out only the
+switch.
+
+**Ruin runs in an iOS app.** It keeps clear of the phone's bars and keyboard, follows dark mode and the user's text
+size, uses the phone's fonts and clipboard, and stops drawing while it's hidden. `cargo xtask ios --run` opens the
+sample in the simulator.
+
+**Shaders compiled as you build, for Direct3D 12.** New features `precompiled` and `precompiled-linear` compile Ruin's
+shaders for Direct3D 12 as your program builds, with DXC from the Windows SDK, in a new crate, `ruin-precompiled`. On
+one PC with an Intel Arc GPU, a first launch of Ruin's window on Direct3D 12 handed over to the GPU 1.5 to 2.6 seconds
+after it opened, instead of 46 with the compiler that comes with Windows. They change nothing on Vulkan, Metal or the
+web. The Bevy crate has a `precompiled` feature that turns them on.
+
+- The web playground works again after a phone put its tab away.
+- An installed font that has optical sizes is drawn for text, not for headings.
+- The server list, HUD, city map, widget demos and editor samples fit a phone.
+
 ## 0.217.0
 
 **Emoji are drawn in color.** They come from a color font the page or the host brought, or with system fonts on, from
