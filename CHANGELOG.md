@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.213.0
+
+**Three text samples.** Text showcase, Newspaper and Combat text show what Ruin's text can do: columns, fitted and
+trimmed headlines, text in perspective, and floating combat numbers, with two Kenney typefaces (CC0) in
+examples/fonts.
+
+- Plain paragraphs split across columns, rather than staying whole in the first.
+- A headline fitted to its box is trimmed at its fitted size, not the size it was before fitting.
+- Text in perspective keeps every line far down a tall page. What a tilted plane shows was cut off at a fixed
+  distance from the eye, so whole lines went missing; the cutoff now follows the map's scale, on the CPU and the GPU.
+- Values in `@font-face` decode CSS escapes, as other rules' do.
+- CI builds and tests Ruin without a GPU on 64-bit ARM Linux, and the nightly runs the whole suite there and
+  compiles Ruin once for its tests.
+
 ## 0.212.0
 
 **Zooming a map hitches less.** A zoomed transform's paths are cut for the middle of the range their programs hold,
