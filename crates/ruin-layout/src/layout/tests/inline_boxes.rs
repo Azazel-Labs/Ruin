@@ -269,3 +269,61 @@ fn replaced_elements_can_be_inline_boxes() {
     assert!(close(s.bottom(), places[0].1) && close(i.bottom(), places[1].1));
     assert!(close(s.x, places[0].0) && close(i.x, places[1].0));
 }
+
+/// Buttons and fields are part of the line they're written in, as in Chrome: side by side, their text on its
+/// baseline, whatever their height, empty or not; what has no text sits on its bottom edge.
+#[test]
+fn form_controls_share_a_line_of_text() {
+    let p = page(
+        r#"<div id="d">Text <button id="b">Yes</button> <button id="tall" style="height: 40px; align-items: center">No</button>
+            <input id="i" value="abc"><input id="e"><input id="big" style="height: 40px" value="x"></div>
+        <div id="o">Text <input id="r" type="range"><input id="c" type="checkbox"><textarea id="t"></textarea></div>
+        <div id="w" style="width: 120px"><button id="long">A long label that wraps in it</button></div>
+        <button id="own" style="display: block">Mine</button>"#,
+        "body { margin: 0; font-size: 16px }",
+        fixed(1200.0, 800.0),
+    );
+    let rect = |id: &str| p.by_id(id).rect;
+    let line = ["b", "tall", "i", "e", "big"];
+    for pair in line.windows(2) {
+        let (a, b) = (rect(pair[0]), rect(pair[1]));
+        assert!(b.x >= a.x + a.w, "{} is right of {}: {b:?} {a:?}", pair[1], pair[0]);
+    }
+    let near = |a: f32, b: f32| (a - b).abs() < 0.6;
+    // All the same font, and each one's text is in its middle: so are their middles on one line.
+    let middle = |id: &str| rect(id).y + rect(id).h / 2.0;
+    for id in line {
+        assert!(near(middle(id), middle("b")), "{id}: {} {}", middle(id), middle("b"));
+    }
+    assert_eq!(rect("d").h, 46.0);
+    // The slider's and the checkbox's border edges, and the textarea's margin edge, are on the baseline.
+    let bottom = |id: &str| rect(id).y + rect(id).h;
+    assert!(near(bottom("r"), bottom("c")) && near(bottom("r"), bottom("t")));
+    // A label that wraps leaves its button as wide as the room it had.
+    assert_eq!(rect("long").w, 120.0);
+    assert_eq!(rect("own").x, 0.0);
+}
+
+/// What's positioned in an inline box, against a box further out, is placed there: it used to be left out.
+#[test]
+fn positioned_boxes_in_an_inline_box_are_placed() {
+    let css =
+        "body { margin: 0 } i, u, s { width: 9px; height: 9px } i, s { position: absolute; left: 20px; top: 30px }
+        u { position: fixed; left: 5px; top: 6px } span { display: inline-block }";
+    let html = r#"<p style="margin: 50px 0 0">before</p>
+        <div style="position: relative; border: 2px solid; height: 90px">text <span><span>x<i id="i"></i></span><u id="u"></u></span></div>
+        <div style="border: 2px solid">text <span>y<s id="s"></s></span><span>z<i id="here" style="left: auto; top: auto"></i></span></div>"#;
+    let p = page(html, css, fixed(400.0, 300.0));
+    let at = |id: &str| {
+        let r = p.by_id(id).rect;
+        (r.x, r.y)
+    };
+    let top = p.by_id("i").rect.y - 32.0;
+    assert!(top > 50.0, "{top}");
+    assert_eq!(at("i").0, 22.0);
+    assert_eq!(at("u"), (5.0, 6.0));
+    // No box around it is positioned: the page is.
+    assert_eq!(at("s"), (20.0, 30.0));
+    // With no insets it stays where it's written, under the inline box's text.
+    assert!(at("here").0 > 30.0 && at("here").1 > top + 90.0, "{:?}", at("here"));
+}

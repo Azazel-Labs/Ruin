@@ -2739,7 +2739,8 @@ differences, not a claim of complete browser compatibility. The
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds.
 - **Defaults:** fragments do not acquire a body or its margin. Images, SVG, Lottie and canvas default to block
   display; use inline display to put replaced content in text. Canvas defaults to 300×150 and uses CSS sizing,
-  not HTML canvas width/height attributes.
+  not HTML canvas width/height attributes. Buttons, fields, textareas, selects and sliders are inline boxes, as in
+  browsers.
 - **Scrolling:** content is culled in 32-pixel CPU chunks. Most scrolls update transforms and thumbs; changed
   visibility can splice rows, while complex clips/layers/canvases can rebuild. Shrinking content clamps offsets
   at layout. `overflow: auto` uses the scroll-container path.

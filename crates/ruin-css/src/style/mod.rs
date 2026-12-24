@@ -94,7 +94,7 @@ canvas { display: block; width: 300px; height: 150px }
 svg, lottie { display: block; overflow: hidden }
 img { display: block }
 button {
-  display: flex; box-sizing: border-box; align-items: center; justify-content: center;
+  display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center;
   padding: 1px 6px; border: 1px solid #767676; border-radius: 3px; background-color: #efefef;
   font-size: 13.333px; cursor: default;
 }
@@ -102,13 +102,13 @@ button:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4
 a[href] { color: #0000ee; text-decoration: underline }
 a:focus-visible, button:focus-visible { outline: 2px solid #2f6fdf; outline-offset: 1px }
 input {
-  display: block; overflow: hidden; padding: 2px 3px; border: 1px solid #767676; border-radius: 2px;
+  display: inline-block; overflow: hidden; padding: 2px 3px; border: 1px solid #767676; border-radius: 2px;
   background-color: #fff; color: #000; font-size: 13.333px; line-height: 1.2; cursor: text;
 }
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
 textarea {
-  display: block; height: 2.4em; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
+  display: inline-block; height: 2.4em; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
   border: 1px solid #767676; border-radius: 2px; background-color: #fff; color: #000; font-size: 13.333px;
   line-height: 1.2; cursor: text;
 }
@@ -144,7 +144,7 @@ input[type="checkbox"]:indeterminate > ruin-check {
   visibility: visible; width: 60%; height: 0; margin-top: 0; border-width: 0 0 2px 0; transform: none;
 }
 input[type="range"] {
-  display: flex; align-items: center; box-sizing: border-box; height: 16px; margin: 2px;
+  display: inline-flex; align-items: center; box-sizing: border-box; height: 16px; margin: 2px;
   padding: 0 7px; border: none; background-color: transparent; cursor: default; overflow: visible;
 }
 ruin-track {
@@ -164,7 +164,7 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[t
   outline: 2px solid #2f6fdf; outline-offset: 1px;
 }
 select {
-  display: flex; box-sizing: border-box; min-width: 4em; align-items: center;
+  display: inline-flex; box-sizing: border-box; min-width: 4em; align-items: center;
   padding: 1px 6px; border: 1px solid #767676; border-radius: 3px; background-color: #fff; color: #000;
   font-size: 13.333px; line-height: 1.2; cursor: default;
 }

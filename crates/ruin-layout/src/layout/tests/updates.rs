@@ -192,7 +192,8 @@ fn resized_blocks_stretch_as_laid_out_afresh() {
     let html = format!(r#"<div class="grid">{cards}</div>"#);
     let base = ".grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px }
         .card { border: 1px solid; padding: 8px } .label { margin: 0; font-size: 11px }
-        .value { margin: 2px 0 6px; font-size: 18px } button { padding: 2px 8px; border: 1px solid }
+        .value { margin: 2px 0 6px; font-size: 18px }
+        button { display: flex; padding: 2px 8px; border: 1px solid }
         .nest { margin: 4px 2px; padding: 3px }";
     let fixtures = [
         ("cards", ""),

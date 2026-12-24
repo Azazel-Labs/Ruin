@@ -59,6 +59,19 @@ impl<T> CheapCloneStr for T where
 {
 }
 
+/// What of an inline box sits on the baseline of the line it's in.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum LineBaseline {
+    /// Its content's baseline, or its bottom margin edge when it has none or clips it.
+    #[default]
+    Content,
+    /// A point this far below the middle of its content box: a text field's, whose one line is centered in it, with
+    /// text or not, though it clips.
+    BelowMiddle(f32),
+    /// Its bottom border edge: a checkbox's, radio button's or slider's, which have no text.
+    BorderBottom,
+}
+
 /// The core set of styles that are shared between all CSS layout nodes
 ///
 /// Note that all methods come with a default implementation which simply returns the default value for that style property

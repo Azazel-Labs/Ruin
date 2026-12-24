@@ -157,6 +157,32 @@ impl Replaced {
         }
     }
 
+    /// Says where a form control sits on a line of text, as in browsers: a text field on its text's baseline, with
+    /// text or not, and a checkbox, radio button or slider on its bottom border. The rest do as their boxes do: a
+    /// button or a select on its label, a textarea on its bottom margin edge.
+    pub(crate) fn control_baseline(
+        &self,
+        tree: &Tree,
+        node: NodeId,
+        style: &ComputedStyle,
+        engine: &mut TextEngine,
+        t: &mut crate::flow::Style,
+    ) {
+        if !style.display.is_inline_box() || !self.is_input(tree, node) {
+            return;
+        }
+        let kind = self.type_attr.and_then(|a| tree.element(node)?.attr(a));
+        let slider = kind.is_some_and(|t| t.value.eq_ignore_ascii_case("range"));
+        t.line_baseline = if slider || self.is_toggle(tree, node) {
+            crate::flow::LineBaseline::BorderBottom
+        } else {
+            let italic = style.font_style == FontStyle::Italic;
+            let font = engine.choose(&style.font_family, style.font_weight, italic).font;
+            let (ascent, descent, _) = engine.metrics(font);
+            crate::flow::LineBaseline::BelowMiddle((ascent - descent) / 2.0 * style.font_size)
+        };
+    }
+
     /// Whether `node`'s box is styled apart from others with the same computed style (see [`Builder::like`]).
     pub(crate) fn own_style(&self, tree: &Tree, node: NodeId) -> bool {
         self.sized_by_attributes(tree, node)
@@ -408,12 +434,13 @@ impl Builder<'_> {
                 }
             };
             let n = self.new_leaf(node, run, c, styled, |leaf| Kind::TextBox(node, leaf));
+            if let Some(leaf) = self.built.leaves.last_mut() {
+                leaf.place = place;
+            }
+            // Its inline boxes add leaves of their own after it.
             self.objects(n);
             if let Some(style) = key {
                 self.remember(style, n);
-            }
-            if let Some(leaf) = self.built.leaves.last_mut() {
-                leaf.place = place;
             }
             if let Some(info) = self.built.info.get_mut(node.index()) {
                 info.flow = Some(n);
@@ -446,6 +473,8 @@ impl Builder<'_> {
                 .node_like(like, Kind::Element(node), &self.kids[base..]),
             None => {
                 let mut ts = self.replaced.style(self.tree, node, self.styles, style, &ctx, &mut rel);
+                self.replaced
+                    .control_baseline(self.tree, node, style, self.engine, &mut ts);
                 if strut {
                     markers::empty_strut(style, self.engine, &mut ts);
                 }

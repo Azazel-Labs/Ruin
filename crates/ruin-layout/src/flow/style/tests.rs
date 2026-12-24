@@ -13,6 +13,7 @@ fn defaults_match() {
         item_is_replaced: false,
         item_is_compressible_replaced: false,
         item_stretches_auto_width: false,
+        line_baseline: Default::default(),
         box_sizing: Default::default(),
         direction: Default::default(),
         overflow: Default::default(),
@@ -138,11 +139,11 @@ fn style_sizes() {
     assert_type_size::<GridTemplateComponent<String>>(56);
     assert_type_size::<GridPlacement<String>>(32);
     assert_type_size::<Line<GridPlacement<String>>>(64);
-    assert_type_size::<Style<String>>(560);
+    assert_type_size::<Style<String>>(568);
 
     // String-type dependent (Arc<str>)
     assert_type_size::<GridTemplateComponent<Arc<str>>>(56);
     assert_type_size::<GridPlacement<Arc<str>>>(24);
     assert_type_size::<Line<GridPlacement<Arc<str>>>>(48);
-    assert_type_size::<Style<Arc<str>>>(528);
+    assert_type_size::<Style<Arc<str>>>(536);
 }

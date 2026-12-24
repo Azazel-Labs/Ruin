@@ -55,7 +55,7 @@ pub(super) fn has_class(doc: &Document, node: NodeId, class: &str) -> bool {
 
 const FORM: &str = r#"<html><head><style>
     body { margin: 0; font-size: 14px }
-    input { margin: 4px }
+    input { display: block; margin: 4px }
 </style></head><body>
     <input id="a" value="hi">
     <input id="b" placeholder="Name">

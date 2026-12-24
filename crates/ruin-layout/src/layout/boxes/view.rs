@@ -189,6 +189,9 @@ pub(crate) trait Measure {
     /// for a leaf with no lines.
     fn baselines(&mut self, kind: Kind, width: f32, bands: Option<&[crate::text::Band]>) -> Option<(f32, f32)>;
 
+    /// How far down leaf `kind`'s text is moved in a content box `room` big: a button's label is centered in it.
+    fn lowered(&mut self, kind: Kind, room: Size<f32>) -> f32;
+
     /// The top and bottom of each of leaf `kind`'s lines laid out `width` wide, from its content box's top, into
     /// `out`.
     fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>);

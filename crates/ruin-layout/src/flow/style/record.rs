@@ -35,6 +35,8 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
     /// Is its width a form control's own, standing in for `auto` (see
     /// [`CoreStyle::stretches_auto_width`])?
     pub item_stretches_auto_width: bool,
+    /// Where it sits on a line of text as an inline box
+    pub line_baseline: LineBaseline,
     /// Should size styles apply to the content box or the border box of the node
     pub box_sizing: BoxSizing,
     /// Sets the direction of text, table and grid columns, and horizontal overflow.
@@ -164,6 +166,7 @@ impl<S: CheapCloneStr> Style<S> {
         item_is_replaced: false,
         item_is_compressible_replaced: false,
         item_stretches_auto_width: false,
+        line_baseline: LineBaseline::Content,
         box_sizing: BoxSizing::BorderBox,
         direction: Direction::Ltr,
         overflow: Point {

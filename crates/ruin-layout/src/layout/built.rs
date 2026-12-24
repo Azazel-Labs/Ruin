@@ -371,6 +371,7 @@ impl Built {
                 let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                 rel.calcs.clear();
                 let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
+                replaced.control_baseline(tree, n, style, engine, &mut ts);
                 if self.info[n.index()].marker.is_some()
                     && matches!(self.boxes.kind(t), Kind::Element(_))
                     && self.boxes.kids_of(t).is_empty()
@@ -443,7 +444,9 @@ impl Built {
                     if let Some(t) = info.flow {
                         let ctx = style.length_ctx(styles.root, (viewport.width, viewport.height));
                         let mut rel = Relative::default();
-                        let mut ts = Replaced::new(atoms, self.scrollbar).style(tree, n, styles, style, &ctx, &mut rel);
+                        let replaced = Replaced::new(atoms, self.scrollbar);
+                        let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
+                        replaced.control_baseline(tree, n, style, engine, &mut ts);
                         if info.marker.is_some()
                             && matches!(self.boxes.kind(t), Kind::Element(_))
                             && self.boxes.kids_of(t).is_empty()
@@ -861,6 +864,18 @@ impl boxes::Measure for Measurer<'_> {
             return Some((p.lines.first()?.baseline, p.lines.last()?.baseline));
         }
         leaf.baselines(engine, width)
+    }
+
+    fn lowered(&mut self, kind: Kind, room: crate::flow::Size<f32>) -> f32 {
+        let Some((leaf, engine)) = self.of(kind) else {
+            return 0.0;
+        };
+        let Some(share) = leaf.place.and_then(|p| p.align).filter(|a| *a != 0.0) else {
+            return 0.0;
+        };
+        let mut lines = Vec::new();
+        leaf.lines(engine, room.width, &mut lines);
+        share * (room.height - lines.last().map_or(0.0, |l| l.1))
     }
 
     fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>) {

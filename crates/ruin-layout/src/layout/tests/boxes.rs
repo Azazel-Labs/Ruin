@@ -251,7 +251,7 @@ fn buttons_fit_their_label() {
     let p = page(r#"<button id="b">OK</button>"#, "", fixed(400.0, 300.0));
     let b = p.by_id("b");
     assert!(b.rect.w > 20.0 && b.rect.w < 60.0, "{:?}", b.rect);
-    let label = &p.result.texts[0];
+    let label = p.result.texts.iter().find(|t| t.content.text == "OK").unwrap();
     // Centered in the content box.
     let c = b.content_box();
     assert!((label.rect.x - c.x - (c.w - label.rect.w) / 2.0).abs() < 0.5);
@@ -337,7 +337,7 @@ fn relative_units_resolve() {
 fn blocks_in_inline_elements_are_laid_out_between_their_lines() {
     let p = page(
         r#"<label id="l">Name <input id="n"></label>"#,
-        "body { margin: 0 }",
+        "body { margin: 0 } input { display: block }",
         fixed(400.0, 300.0),
     );
     let (l, n) = (p.by_id("l").rect, p.by_id("n").rect);
