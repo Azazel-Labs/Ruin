@@ -1,11 +1,13 @@
 [package]
 name = "ruin"
-description = "Ruin, a fast UI system for games and apps, styled with HTML and CSS conventions and built for agents to write"
+description = "UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed. Write it your way: HTML and CSS, immediate mode like ImGui, or declarative like Slate."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
+# The repository's, with its links made whole by scripts/publish.py.
+readme = "../../README.md"
 keywords = ["ui", "gui", "gamedev", "css", "wgpu"]
 categories = ["gui", "game-development", "rendering"]
 autotests = false

@@ -64,6 +64,10 @@ tagged at the commit it passed on, if its release didn't; a version already on c
 workflow publishes only what's missing. `python scripts/publish.py --dry-run` packs them and builds them as crates.io
 will, publishing nothing.
 
+Each crate has a readme, its page on crates.io: ruin's is the repository's README, whose relative links and pictures
+the script points at the repository at the release's tag, and the others' say to depend on ruin. A crate without one
+stops the script, and so the Nightly's `package` job.
+
 A published crate holds only its own folder, and some compile files from outside theirs: ruin-macros compiles
 ruin's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
 playground's pages from `examples/`. The script packs each crate, adds copies of those files in a folder outside

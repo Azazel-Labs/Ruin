@@ -331,7 +331,7 @@ jobs:
         run: cargo check -p ruin --no-default-features --features wgpu,web --locked
 
   # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release that goes there can't
-  # stop partway through: crates.io keeps every version it takes.
+  # stop partway through: crates.io keeps every version it takes. A crate without a readme fails it.
   package:
     needs: changed
     if: needs.changed.outputs.run == 'true'

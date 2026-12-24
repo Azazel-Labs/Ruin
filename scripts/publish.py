@@ -11,7 +11,8 @@ A published crate carries only the files in its own folder, and some compile fil
 compiles ruin-paint's reader of a scene's styles so its macros read one as ruin will, and the `ruin` command builds in the
 playground's pages from examples/. So each crate is packed as cargo packs it, unpacked into a folder outside the
 checkout, given copies of those files with its paths pointed at them, and published from there. The folder is deleted
-after; the repository never holds the copies.
+after; the repository never holds the copies. Each crate needs a readme for its page on crates.io, and the relative links
+in ruin's, the repository's README, are pointed at the repository at the release's tag.
 """
 import argparse, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
 
@@ -125,6 +126,45 @@ def unpin(out, pkg):
     open(path, "w", encoding="utf-8", newline="").write(new)
 
 
+# A link or picture in a readme: Markdown's `](...)`, or HTML's src, href or srcset.
+PICTURES = (".png", ".webp", ".svg", ".jpg", ".jpeg", ".gif")
+LINK = re.compile(r'(\]\(|\b(?:src|href|srcset)=")([^)"\s]+)')
+
+
+def readme(out, pkg, ver):
+    """Checks that `pkg`, unpacked in `out`, has a readme for crates.io's page, and makes its links whole. Its relative
+    links and pictures name files in the checkout, which crates.io would look for in the crate's own folder: they go to
+    the repository at this release's tag, pictures as raw files."""
+    toml = open(os.path.join(out, "Cargo.toml"), encoding="utf-8").read()
+    named = re.search(r'^readme = "([^"]+)"', toml, re.M)
+    if not named or not os.path.exists(os.path.join(out, named.group(1))):
+        sys.exit(f"{pkg} has no readme: give it one in its Cargo.toml, for its page on crates.io")
+    repo = re.search(r'^repository = "https://github.com/([^"]+)"', toml, re.M).group(1)
+    # Where the readme is in the checkout, which its links are relative to.
+    original = re.search(r'^readme = "([^"]+)"', open(os.path.join(ROOT, "crates", pkg, "Cargo.toml"),
+                                                       encoding="utf-8").read(), re.M).group(1)
+    home = os.path.dirname(os.path.normpath(os.path.join(ROOT, "crates", pkg, original)))
+    path = os.path.join(out, named.group(1))
+    text = open(path, encoding="utf-8").read()
+
+    def whole(m):
+        link = m.group(2)
+        if re.match(r"[a-z][a-z0-9+.-]*:|#|/", link, re.I):
+            return m.group(0)
+        file, _, anchor = link.partition("#")
+        there = os.path.relpath(os.path.normpath(os.path.join(home, file)), ROOT).replace("\\", "/")
+        if there.startswith(".."):
+            sys.exit(f"{pkg}'s readme links to {link}, outside the repository")
+        picture = m.group(1) in ('src="', 'srcset="') or file.lower().endswith(PICTURES)
+        url = (f"https://raw.githubusercontent.com/{repo}/v{ver}/{there}" if picture
+               else f"https://github.com/{repo}/blob/v{ver}/{there}")
+        return m.group(1) + url + ("#" + anchor if anchor else "")
+
+    new = LINK.sub(whole, text)
+    if new != text:
+        open(path, "w", encoding="utf-8", newline="").write(new)
+
+
 def test_only(path, src, at):
     """Whether position `at` of the file at `path` is test code: a test module's own file, or after `#[cfg(test)]`."""
     parts = os.path.normpath(path).split(os.sep)
@@ -146,6 +186,7 @@ def main():
         for pkg in CRATES:
             folders[pkg] = unpack(pkg, ver, stage)
             bring_in(folders[pkg], os.path.join(ROOT, "crates", pkg))
+            readme(folders[pkg], pkg, ver)
         publish = ["cargo", "publish", "--target-dir", target]
         if args.dry_run:
             # Each needs the ones before it, which crates.io doesn't have yet: build against the packed ones.
