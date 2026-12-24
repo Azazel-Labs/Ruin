@@ -207,6 +207,89 @@ pub(crate) fn copied(text: &str) -> bool {
     .unwrap_or(false)
 }
 
+/// Asks a car's knob service to tell the window's view of the knob, or, not `on`, to move its focus itself again.
+/// Without the service, or before the knob is first used, nothing comes of it.
+pub(crate) fn take_knob(app: &AndroidApp, on: bool) {
+    // android.R.id.content, and AccessibilityEvent's TYPE_VIEW_ACCESSIBILITY_FOCUSED and _FOCUS_CLEARED.
+    const CONTENT: i32 = 0x0102_0002;
+    const FOCUSED: i32 = 0x8000;
+    const FOCUS_CLEARED: i32 = 0x1_0000;
+    ask_main(app, "take the car's knob", move |env| {
+        let decor = decor(env)?;
+        if decor.is_null() {
+            return Ok(());
+        }
+        let content = env
+            .call_method(
+                &decor,
+                jni_str!("findViewById"),
+                jni_sig!("(I)Landroid/view/View;"),
+                &[JValue::from(CONTENT)],
+            )?
+            .l()?;
+        let manager = service(env, &decor, "accessibility")?;
+        if content.is_null() || manager.is_null() {
+            return Ok(());
+        }
+        // The activity's own view, which its keyboard types into.
+        let view = env
+            .call_method(
+                &content,
+                jni_str!("getChildAt"),
+                jni_sig!("(I)Landroid/view/View;"),
+                &[JValue::from(0)],
+            )?
+            .l()?;
+        if view.is_null() {
+            return Ok(());
+        }
+        // The service only talks to a view with the focus, and one that loses it to a touch confuses it: the knob's next
+        // press would go to the car's own bar.
+        env.call_method(
+            &view,
+            jni_str!("setFocusableInTouchMode"),
+            jni_sig!("(Z)V"),
+            &[JValue::from(true)],
+        )?;
+        env.call_method(&view, jni_str!("requestFocus"), jni_sig!("()Z"), &[])?;
+        if !env
+            .call_method(&manager, jni_str!("isEnabled"), jni_sig!("()Z"), &[])?
+            .z()?
+        {
+            return Ok(());
+        }
+        let event = env
+            .call_static_method(
+                jni_str!("android/view/accessibility/AccessibilityEvent"),
+                jni_str!("obtain"),
+                jni_sig!("(I)Landroid/view/accessibility/AccessibilityEvent;"),
+                &[JValue::from(if on { FOCUSED } else { FOCUS_CLEARED })],
+            )?
+            .l()?;
+        // What Google's car-ui-lib sends, whose name it goes by.
+        let name = env.new_string("com.android.car.ui.utils.DIRECT_MANIPULATION")?;
+        env.call_method(
+            &event,
+            jni_str!("setClassName"),
+            jni_sig!("(Ljava/lang/CharSequence;)V"),
+            &[JValue::from(&name)],
+        )?;
+        env.call_method(
+            &event,
+            jni_str!("setSource"),
+            jni_sig!("(Landroid/view/View;)V"),
+            &[JValue::from(&view)],
+        )?;
+        env.call_method(
+            &manager,
+            jni_str!("sendAccessibilityEvent"),
+            jni_sig!("(Landroid/view/accessibility/AccessibilityEvent;)V"),
+            &[JValue::from(&event)],
+        )?;
+        Ok(())
+    });
+}
+
 /// Makes the icons on the system's bars dark, for a light page, or light.
 pub(crate) fn dark_bar_icons(dark: bool) {
     // WindowInsetsController's APPEARANCE_LIGHT_STATUS_BARS and APPEARANCE_LIGHT_NAVIGATION_BARS, and the flags of

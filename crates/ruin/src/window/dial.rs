@@ -1,4 +1,5 @@
-//! A dial the user turns to scroll: a watch's crown or bezel, on Wear OS. Android tells an app of it as a scroll of a
+//! A dial the user turns: a watch's crown or bezel, on Wear OS, which scrolls, or a car's control
+//! [`knob`](crate::window::knob), which goes from control to control. Android tells an app of it as a scroll of a
 //! rotary encoder, which winit takes in and drops, so where there's a dial the window reads the app's input itself, ahead
 //! of winit: the dial, and with it the fingers and keys that come in the same queue.
 
@@ -9,8 +10,8 @@ use winit::platform::android::activity::input::{
 };
 use winit::platform::android::activity::{AndroidApp, InputStatus};
 
-use crate::window::android;
 use crate::window::input::Input;
+use crate::window::{android, knob};
 
 /// How far a whole step of a dial scrolls, in CSS pixels: what Android's own lists do.
 const STEP: f32 = 64.0;
@@ -19,7 +20,7 @@ const STEP: f32 = 64.0;
 /// there. On the window's thread, before winit reads the queue.
 pub(crate) fn input() -> Vec<Input> {
     let mut heard = Vec::new();
-    let Some(app) = android::app().filter(android::is_watch) else {
+    let Some(app) = android::app().filter(|app| android::is_watch(app) || knob::is_car(app)) else {
         return heard;
     };
     // There's no queue while the app has no window.
@@ -28,7 +29,7 @@ pub(crate) fn input() -> Vec<Input> {
     };
     while events.next(|event| match event {
         InputEvent::MotionEvent(motion) => {
-            moved(motion, &mut heard);
+            moved(&app, motion, &mut heard);
             InputStatus::Handled
         }
         InputEvent::KeyEvent(key) => pressed(&app, key, &mut heard),
@@ -37,15 +38,22 @@ pub(crate) fn input() -> Vec<Input> {
     heard
 }
 
-fn moved(motion: &MotionEvent<'_>, heard: &mut Vec<Input>) {
+fn moved(app: &AndroidApp, motion: &MotionEvent<'_>, heard: &mut Vec<Input>) {
     let phase = match motion.action() {
         MotionAction::Scroll if motion.source() == Source::RotaryEncoder => {
-            // Positive turned away from the user, which scrolls up.
+            // Positive turned away from the user, which scrolls up, or clockwise, which goes on.
             let steps: f32 = motion.pointers().map(|p| p.axis_value(Axis::Scroll)).sum();
-            heard.push(Input::Dial(-steps * STEP));
+            if knob::is_car(app) {
+                knob::turned(steps.round() as i32, heard);
+            } else {
+                heard.push(Input::Dial(-steps * STEP));
+            }
             return;
         }
-        MotionAction::Down | MotionAction::PointerDown => TouchPhase::Started,
+        MotionAction::Down | MotionAction::PointerDown => {
+            knob::touched();
+            TouchPhase::Started
+        }
         MotionAction::Up | MotionAction::PointerUp => TouchPhase::Ended,
         MotionAction::Move => TouchPhase::Moved,
         MotionAction::Cancel => TouchPhase::Cancelled,
@@ -72,6 +80,11 @@ fn pressed(app: &AndroidApp, event: &KeyEvent<'_>, heard: &mut Vec<Input>) -> In
         KeyAction::Up => false,
         _ => return InputStatus::Unhandled,
     };
+    if knob::is_car(app)
+        && let Some(taken) = knob::key(app, event.key_code(), down, heard)
+    {
+        return taken;
+    }
     let (key, code) = match event.key_code() {
         Keycode::Back => ("BrowserBack", "BrowserBack"),
         Keycode::Enter | Keycode::DpadCenter => ("Enter", "Enter"),

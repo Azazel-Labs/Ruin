@@ -438,6 +438,8 @@ impl ApplicationHandler<HostEvent> for Piped {
             return;
         }
         let _ = id;
+        #[cfg(target_os = "android")]
+        crate::window::knob::heard(&event);
         #[cfg(feature = "access")]
         if let Some(access) = &mut self.access {
             access.event(window, &event);

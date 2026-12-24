@@ -72,6 +72,9 @@ pub(crate) enum Input {
     Blur,
     /// The window got the keyboard.
     Focused,
+    /// A car's control knob left the page: nothing on it has the focus.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Unfocus,
     /// The system's light or dark setting, as the window opened or since it changed.
     Scheme(ColorScheme),
     /// How far in from each edge of the window the system's bars and cutouts reach, in device pixels.

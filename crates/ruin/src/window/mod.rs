@@ -814,6 +814,7 @@ impl Page {
             Input::Settings(now) => self.hear_settings(now),
             Input::Screen { round, dimmed } => self.follow_screen(round, dimmed),
             Input::Modifiers(m) => self.modifiers = m,
+            Input::Unfocus => _ = self.doc.focus(User::FIRST, None, crate::document::FocusFrom::Script),
             Input::Key {
                 key,
                 code,
@@ -1274,6 +1275,8 @@ impl ApplicationHandler<HostEvent> for App {
             return;
         }
         let _ = id;
+        #[cfg(target_os = "android")]
+        knob::heard(&event);
         let Some(g) = &self.gfx else { return };
         #[cfg(feature = "access")]
         if let Some(access) = &mut self.access {
@@ -1321,6 +1324,8 @@ mod input;
 mod inspector;
 #[cfg(feature = "linux-console-kms")]
 mod kms;
+#[cfg(target_os = "android")]
+mod knob;
 mod overlay;
 mod pipeline;
 #[cfg(feature = "window")]

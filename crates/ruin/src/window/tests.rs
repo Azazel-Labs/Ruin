@@ -1126,6 +1126,34 @@ fn a_watchs_crown_scrolls_the_list_in_the_middle_of_the_screen_or_else_the_page(
 }
 
 #[test]
+fn a_cars_knob_goes_from_control_to_control_and_leaves_the_page() {
+    let mut page = Page::new(
+        PathBuf::from("no-such-page"),
+        Options::default(),
+        Document::from_html("page.html", "<button id=a>A</button><button id=b>B</button>"),
+    );
+    page.update(&mut None);
+    let at = |page: &Page, id: &str| page.doc.focused(User::FIRST) == page.doc.element_by_id(id);
+    let press = |page: &mut Page, key: &str| {
+        for down in [true, false] {
+            page.input(Input::Key {
+                key: key.to_owned(),
+                code: key.to_owned(),
+                text: None,
+                down,
+                repeat: false,
+            });
+        }
+    };
+    press(&mut page, "Tab");
+    assert!(at(&page, "a"));
+    press(&mut page, "Tab");
+    assert!(at(&page, "b"));
+    page.input(Input::Unfocus);
+    assert_eq!(page.doc.focused(User::FIRST), None);
+}
+
+#[test]
 fn the_page_hears_the_users_text_size() {
     let mut page = Page::new(
         PathBuf::from("no-such-page"),

@@ -1108,8 +1108,10 @@ default), the screen's size, which `device-*` queries read (the viewport's when 
 (`update`) and whether it's round (`shape`). On Android the window sets the last two itself: `update` is slow while the
 display dozes, as a watch's does when nobody uses it.
 
-**A dial.** winit drops the scroll of a rotary encoder, which is what a watch's crown is on Wear OS, so on a watch
-`window/dial.rs` reads the app's input before winit does: the crown, and the touches and keys in the same queue.
+**A dial.** winit drops the scroll of a rotary encoder, which is what a watch's crown is on Wear OS and
+a car's control knob on Android Automotive OS, so on both `window/dial.rs` reads the app's input before winit does: the
+dial, and the touches and keys in the same queue. A car tells an app of its knob only once a view asks for it
+(`window/knob.rs`).
 
 **The accent color.** `Document::set_system_accent(Some(SystemAccent { light, dark }))` says which color the user
 picked in the system, in the shade it has on light pages and on dark ones; `None`, the default, is the usual one of the
