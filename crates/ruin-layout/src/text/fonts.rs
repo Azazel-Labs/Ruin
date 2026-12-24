@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// The size installed fonts that draw each size its own way are drawn for, at any size: the body text of a phone's
+/// apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
+const OPTICAL_SIZE: f32 = 17.0;
+
 impl TextEngine {
     /// Registers a font file under a family name. Returns its face index, or `None` if it isn't a font.
     pub fn add_face(&mut self, family: &str, data: Vec<u8>, info: FaceInfo) -> Option<usize> {
@@ -385,10 +389,13 @@ impl TextEngine {
         let f = &self.faces[face];
         let mut font = ShapingFont::new(id.0, f.data.clone(), f.index).expect("checked when added");
         let wght = f.info.variable_weight.map(|_| f32::from(weight));
-        if let Some(w) = wght {
-            font = font.with_variations(id.0, &[("wght", w)]);
+        let opsz = f.system.then_some(OPTICAL_SIZE);
+        let axes = [("wght", wght), ("opsz", opsz)];
+        let axes: Vec<_> = axes.into_iter().filter_map(|(tag, v)| Some((tag, v?))).collect();
+        if !axes.is_empty() {
+            font = font.with_variations(id.0, &axes);
         }
-        self.glyphs.push(GlyphFont::new(f.data.clone(), f.index, wght));
+        self.glyphs.push(GlyphFont::new(f.data.clone(), f.index, wght, opsz));
         self.fonts.push(font);
         self.ranges.push(f.ranges.clone());
         self.own_way.push(f.ranges.is_some());

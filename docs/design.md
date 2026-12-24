@@ -988,6 +988,8 @@ font's own. A family's faces with `unicode-range`s form one font, newest first, 
 characters, then the built-in and the fallbacks: so a family split into script subsets, as font services serve
 them, draws whole. Descriptors Ruin doesn't take yet (`font-stretch`, `font-feature-settings`,
 `font-variation-settings`, `size-adjust`, the metric overrides) are warnings.
+`font-optical-sizing` isn't there either: an installed font with an `opsz` axis is drawn for text of 17 pixels
+at any size, and a page's own font at the size its file starts out with.
 
 **Media queries.** `@media` implements screen/all media types, viewport `width`, `height`, `aspect-ratio`
 and `orientation`, host preferences `prefers-color-scheme`, `prefers-reduced-motion`, `prefers-contrast` and
