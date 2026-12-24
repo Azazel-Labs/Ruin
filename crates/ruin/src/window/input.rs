@@ -4,11 +4,11 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use crate::document::{Button, ScreenDensity};
+use crate::document::{Button, ColorScheme, ScreenDensity};
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, ElementState as Press, Ime, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey, SmolStr};
-use winit::window::Window;
+use winit::window::{Theme, Window};
 
 use crate::window::density;
 
@@ -72,6 +72,8 @@ pub(crate) enum Input {
     Blur,
     /// The window got the keyboard.
     Focused,
+    /// The system's light or dark setting, as the window opened or since it changed.
+    Scheme(ColorScheme),
     /// The window's close button, or the system, asked it to close.
     CloseRequested,
     /// How far the mouse itself moved, in the system's units, whatever the cursor did.
@@ -138,6 +140,7 @@ impl Input {
             WindowEvent::PanGesture { delta, .. } => gesture((delta.x, delta.y), 1.0, 0.0),
             WindowEvent::Focused(false) => Input::Blur,
             WindowEvent::Focused(true) => Input::Focused,
+            WindowEvent::ThemeChanged(theme) => Input::scheme(*theme),
             WindowEvent::CloseRequested => Input::CloseRequested,
             WindowEvent::HoveredFile(path) => Input::HoveredFile(path.clone()),
             WindowEvent::DroppedFile(path) => Input::DroppedFile(path.clone()),
@@ -149,6 +152,13 @@ impl Input {
 }
 
 impl Input {
+    pub(crate) fn scheme(theme: Theme) -> Input {
+        Input::Scheme(match theme {
+            Theme::Light => ColorScheme::Light,
+            Theme::Dark => ColorScheme::Dark,
+        })
+    }
+
     /// What a device's own event tells the app, if anything: how far the mouse moved.
     pub(crate) fn of_device(event: &DeviceEvent) -> Option<Input> {
         match event {

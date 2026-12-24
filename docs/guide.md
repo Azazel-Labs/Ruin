@@ -37,6 +37,9 @@ ruin dump   page.html [--json]                                        the laid-o
 ruin playground [--port N] [--no-open]                                edit a page in a browser and see it drawn as you type
                                                                        (--export DIR: as a static site, drawn in the browser)
 ruin spec                                                             the supported subset, as JSON
+                                                                       (--platform ios and --color-scheme dark, on
+                                                                       any command that draws a page, preview the
+                                                                       native style as another system has it)
 ```
 
 `ruin view --renderer software --event-driven page.html` draws and presents CPU pixels without creating a
@@ -708,7 +711,8 @@ API once the answer comes.
   Query changes restyle the page, update layer order and animation lookup, and trigger transitions; resizes
   within the same query results reuse the rule index. `<style media>` and stylesheet `<link media>` use
   the same queries, including runtime attribute changes. Repeated links retain their conditions and order.
-  `prefers-color-scheme` and `prefers-reduced-motion` read explicit host preferences through Rust or C;
+  `prefers-color-scheme` and `prefers-reduced-motion` read explicit host preferences through Rust or C
+  (a window follows the system's light or dark for a page with [the native style](#the-native-style));
   changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
@@ -946,6 +950,41 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](transition-events.md).
+
+### The native style
+
+An app that should look at home on the system it runs on links one style sheet, `ruin:native`:
+
+```html
+<link rel="stylesheet" href="ruin:native">
+```
+
+The page is the same everywhere; the sheet under it is the system's: iOS on iPhones and iPads, Material on Android.
+Windows, macOS and Linux don't have their own yet and share a plain desktop look, as the web does. A page made
+without a link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the
+system is, on Windows and macOS; another host says so with `Document::set_media_preferences`.
+
+The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a
+sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings need nothing. For the rest:
+
+| Class | On |
+| --- | --- |
+| `native-bar` | a `<header>`: an optional `native-back` button, the page's `<h1>`, an optional `native-actions` |
+| `native-group` | rows that belong together, with an `<h2>` before it and a `native-hint` after it if it needs them |
+| `native-row` | a `<label>`, `<a>`, `<button>` or `<div>`: an optional icon, a `native-label`, a value or a control |
+| `native-label`, `native-value` | a row's words (a `<small>` in them is a second line), and what it's set to |
+| `native-choice` | `<label>`s each holding a radio button, joined into one control |
+| `native-primary` | the page's main `<button>` |
+| `native-tabs` | a `<nav>` of `<a>`s, each an `<svg>` and a name; `aria-current="page"` marks the one shown |
+
+A switch is `<input type="checkbox" role="switch">`. The style is in a cascade layer (`ruin-native`), so any rule of
+the page's own wins, and its colors are custom properties: `:root { --native-accent: #c2410c }` is a brand's accent on
+every system. Its sizes are in `rem`, so the root's font size is the user's text size.
+
+An app never picks a look. To see another system's while making one, `ruin view page.html --platform ios` (or
+`android`, `windows`, `macos`, `linux`), with `--color-scheme dark` for the dark one; `render`, `check` and the
+others take both, and `Options::platform` and `Document::set_platform` are the same from Rust.
+[`native.html`](../examples/native.html) is a settings page to try it on.
 
 ### A window an app owns
 

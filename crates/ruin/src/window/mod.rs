@@ -49,9 +49,9 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, Damage, Document, DragData, DragItem, Gesture, Input as PageInput, KeyEvent, KeyOutcome, KeyboardLayout,
-    KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Pointer, PointerKind, Response,
-    ScaledList, ScreenDensity, Severity, User, Viewport,
+    Button, ColorScheme, Damage, Document, DragData, DragItem, Gesture, Input as PageInput, KeyEvent, KeyOutcome,
+    KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Platform, Pointer,
+    PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -154,9 +154,14 @@ pub struct Options {
     /// system says how big it is (a monitor's EDID on Windows and Linux, the display's size on macOS), and
     /// guesses CSS's inch where it doesn't.
     pub screen_density: Option<ScreenDensity>,
-    /// Explicit initial media preferences. None preserves the document's values; no OS preference polling.
+    /// Explicit initial media preferences. None preserves the document's values, except that a page with the
+    /// native style ([`crate::document::NATIVE_STYLE`]) follows the system's light or dark setting, where the
+    /// system tells its windows (Windows and macOS). Nothing else is read from the system.
     /// Apps can change them through `Document::set_media_preferences` on the page thread.
     pub media_preferences: Option<MediaPreferences>,
+    /// The system whose look the native style has, to preview another's while making an app (see
+    /// [`Document::set_platform`]). `None` (the default) is the system the app runs on.
+    pub platform: Option<Platform>,
     /// Explicit pointing capabilities; None preserves document values. No input-device inference.
     pub media_input: Option<MediaInput>,
     /// Override media-query resolution; None uses the window output scale.
@@ -253,6 +258,7 @@ impl Default for Options {
             gpu_passes: false,
             screen_density: None,
             media_preferences: None,
+            platform: None,
             media_input: None,
             media_resolution: None,
             canvases: None,
@@ -280,6 +286,9 @@ impl Default for Options {
 fn configure(doc: &mut Document, options: &Options) {
     if let Some(preferences) = options.media_preferences {
         doc.set_media_preferences(preferences);
+    }
+    if options.platform.is_some() {
+        doc.set_platform(options.platform);
     }
     if let Some(input) = options.media_input {
         doc.set_media_input(input);
@@ -437,6 +446,8 @@ struct Page {
     redraw: bool,
     /// The page asked for the window to close.
     exit: bool,
+    /// The system's light or dark setting, not yet told to the page: it waits for a page with the native style.
+    scheme: Option<ColorScheme>,
     /// The page was read again since the last frame: its text engine numbers its fonts afresh.
     reloaded: bool,
     /// Makes the app that builds the page from Rust, until it's made on the page's thread.
@@ -510,6 +521,7 @@ impl Page {
             started: Instant::now(),
             redraw: true,
             exit: false,
+            scheme: None,
             reloaded: false,
             make: None,
             #[cfg(feature = "access")]
@@ -673,6 +685,7 @@ impl Page {
             self.scroll += dy;
             self.redraw = true;
         }
+        self.follow_scheme();
         self.doc.set_media_resolution(
             self.options
                 .media_resolution
@@ -729,6 +742,20 @@ impl Page {
         }
     }
 
+    /// A page with the native style is light or dark as the system is, unless the options say.
+    fn follow_scheme(&mut self) {
+        if self.scheme.is_none() || self.options.media_preferences.is_some() || !self.doc.has_native_style() {
+            return;
+        }
+        if let Some(color_scheme) = self.scheme.take() {
+            let preferences = self.doc.media_preferences();
+            self.doc.set_media_preferences(MediaPreferences {
+                color_scheme,
+                ..preferences
+            });
+        }
+    }
+
     fn input(&mut self, input: Input) {
         // Even an event the document ignores may be handled by the application's next callback.
         self.redraw = true;
@@ -777,6 +804,7 @@ impl Page {
                 self.set_density(density);
             }
             Input::Density(density) => self.set_density(density),
+            Input::Scheme(scheme) => self.scheme = Some(scheme),
             Input::Modifiers(m) => self.modifiers = m,
             Input::Key {
                 key,
@@ -1304,6 +1332,9 @@ impl ApplicationHandler<HostEvent> for App {
                     self.page.app.gpu = g.gpu_context();
                 }
                 self.page.input(g.opened());
+                if let Some(scheme) = g.scheme() {
+                    self.page.input(scheme);
+                }
                 #[cfg(feature = "inspector")]
                 {
                     self.surfaces = Some(g.surface_maker());

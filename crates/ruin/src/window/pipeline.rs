@@ -139,6 +139,7 @@ impl Piped {
         let (frames, render_frames) = mpsc::channel();
         let window = gfx.window.clone();
         let opened = gfx.opened();
+        let scheme = gfx.scheme();
         #[cfg(feature = "window")]
         let gpu = gfx.gpu_context();
         #[cfg(feature = "inspector")]
@@ -193,6 +194,9 @@ impl Piped {
                 #[cfg(feature = "access")]
                 page.access.send_to(access);
                 page.input(opened);
+                if let Some(scheme) = scheme {
+                    page.input(scheme);
+                }
                 // The inspector's own window opens and closes on the window's thread.
                 let wish = move |_wish: Option<u64>| {
                     #[cfg(feature = "inspector")]

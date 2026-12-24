@@ -125,6 +125,11 @@ impl Gfx {
         }
     }
 
+    /// The system's light or dark setting, where it tells its windows (Windows and macOS).
+    pub(crate) fn scheme(&self) -> Option<Input> {
+        self.window.theme().map(Input::scheme)
+    }
+
     /// The GPU the window draws with, for the app, when it's drawn on one.
     #[cfg(feature = "window")]
     pub(crate) fn gpu_context(&self) -> Option<crate::window::GpuContext> {

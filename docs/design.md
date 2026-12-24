@@ -1025,7 +1025,8 @@ The application supplies platform settings or its own overrides on the document-
 does not poll the OS, infer preferences from the page's colors, recolor controls, or suppress animation
 globally. CSS chooses the response, for example `@media (prefers-reduced-motion: reduce) { .pulse { animation: none } }`.
 `keep_state_from` preserves preferences across reload; unchanged effective query results keep the rule index.
-`window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them.
+`window::Options::media_preferences` optionally overrides initial document preferences; `None` preserves them,
+except that the window tells a page with the native style (below) the system's light or dark setting.
 The preferences also carry `contrast` (`prefers-contrast`, no preference by default) and `forced_colors`
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default) and the screen's size, which `device-*` queries read (the viewport's when it's `None`).
@@ -2341,6 +2342,21 @@ reads its colors, type and sizes from the tokens, and a page can set any token i
 `ruin view editor.rs` runs an editor built from them: menus, a toolbar, a hierarchy, a viewport, an inspector,
 a log and a status bar, with a flavor picker in the toolbar. `ruin view gallery.rs` shows every control, with the
 same picker.
+
+## The native style
+
+`<link rel="stylesheet" href="ruin:native">` is one style sheet with the look of the system the page is on. It isn't a
+flavor to pick: flavors are looks of Ruin's own for tools and games, and the native style is whatever the system's is.
+`Document::platform` starts as the system the program was built for, and `set_platform` swaps the sheet in place under
+the same name, so the link's order and conditions stay. Every look is `native/base.css` (where things go, and the
+classes a page names its parts with) followed by the system's own sheet, all in the layer `ruin-native`.
+
+- iOS and Android have looks. Windows, macOS, Linux and the web share a plain one until they get theirs.
+- Each look follows its system's latest release; the version isn't read.
+- Light and dark come from winit, which knows them on Windows, macOS and the web. iOS, Android and Linux (its XDG
+  settings portal) need calls of their own, as do text size, contrast and reduced motion everywhere.
+- The safe areas are read through `env()`, which the host sets.
+- The widgets of `ruin::im` and `ruin::widgets` keep their flavors.
 
 ## Frame capture
 

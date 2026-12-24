@@ -299,7 +299,7 @@ fn the_page_thread_waits_for_the_render_thread() {
 #[test]
 fn host_options_preserve_or_explicitly_override_document_media_preferences() {
     let preferences = MediaPreferences {
-        color_scheme: crate::document::ColorScheme::Dark,
+        color_scheme: ColorScheme::Dark,
         reduced_motion: true,
         ..MediaPreferences::default()
     };
@@ -320,6 +320,42 @@ fn host_options_preserve_or_explicitly_override_document_media_preferences() {
     doc.set_media_preferences(preferences);
     replacement.keep_state_from(&doc);
     assert_eq!(replacement.media_preferences(), preferences);
+}
+
+#[test]
+fn a_page_with_the_native_style_follows_the_systems_light_or_dark() {
+    let native = "<link rel='stylesheet' href='ruin:native'><p>Hi</p>";
+    let page = |html: &str, options: Options| {
+        let mut doc = Document::from_html("page.html", html);
+        doc.load_links_with(|href| Err(href.to_owned()));
+        configure(&mut doc, &options);
+        Page::new(PathBuf::from("no-such-page"), options, doc)
+    };
+    let told = |page: &mut Page, scheme| {
+        page.input(Input::Scheme(scheme));
+        page.update(&mut None);
+        page.doc.media_preferences().color_scheme
+    };
+    let mut follows = page(native, Options::default());
+    assert_eq!(told(&mut follows, ColorScheme::Dark), ColorScheme::Dark);
+    assert_eq!(told(&mut follows, ColorScheme::Light), ColorScheme::Light);
+    // Any other page stays as its host set it, until it takes the native style.
+    let mut other = page("<p>Hi</p>", Options::default());
+    assert_eq!(told(&mut other, ColorScheme::Dark), ColorScheme::Light);
+    other.doc.use_native_style();
+    other.update(&mut None);
+    assert_eq!(other.doc.media_preferences().color_scheme, ColorScheme::Dark);
+    // The options' own preferences and platform win.
+    let mut fixed = page(
+        native,
+        Options {
+            media_preferences: Some(MediaPreferences::default()),
+            platform: Some(Platform::Ios),
+            ..Options::default()
+        },
+    );
+    assert_eq!(told(&mut fixed, ColorScheme::Dark), ColorScheme::Light);
+    assert_eq!(fixed.doc.platform(), Some(Platform::Ios));
 }
 
 #[test]

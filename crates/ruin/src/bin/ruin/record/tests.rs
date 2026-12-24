@@ -99,6 +99,7 @@ input{position:absolute;left:20px;top:100px;width:200px}</style>
         keyboard_layout: None,
         gpu: false,
         encoder,
+        look: Default::default(),
     };
     run(&options).unwrap();
     let file = std::fs::read(&out).unwrap();
@@ -201,6 +202,7 @@ fn a_resized_page_lays_out_again_inside_the_clip() {
         keyboard_layout: None,
         gpu: false,
         encoder: Encoder::Builtin,
+        look: Default::default(),
     };
     run(&options).unwrap();
     let last = png::Decoder::new(std::io::BufReader::new(

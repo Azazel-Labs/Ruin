@@ -60,6 +60,8 @@ pub struct Options {
     /// Draw with the GPU renderer instead of the CPU's.
     pub gpu: bool,
     pub encoder: Encoder,
+    /// The system and color scheme the page is drawn for.
+    pub look: crate::Look,
 }
 
 /// What writes an animated WebP.
@@ -765,6 +767,7 @@ pub fn run(o: &Options) -> Result<(), String> {
         Document::open(&o.page).map_err(|e| format!("can't read {}: {e}", o.page.display()))?
     };
     doc.set_system_fonts(o.system_fonts);
+    o.look.apply(&mut doc);
     samples::add_fallback_fonts(&mut doc);
     doc.set_effects(samples::effects());
     doc.set_layouts(samples::layouts());

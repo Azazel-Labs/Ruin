@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 
-use ruin::{Document, Severity, Viewport};
+use ruin::{ColorScheme, Document, MediaPreferences, Platform, Severity, Viewport};
 
 mod canvases;
 mod capture;
@@ -50,6 +50,7 @@ usage:
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
+  (render, view, record, capture, check and dump also take --platform NAME and --color-scheme light|dark)
 
 render   draws the page with the CPU reference renderer and writes a PNG (default: next to the page); a
          sample built from Rust runs a few frames first
@@ -96,6 +97,10 @@ spec     prints the supported HTML and CSS subset as JSON
          page the same way, with the built-in Inter
 --browser  (experimental) read a page written for browsers, or an http(s) address, as ruin::components::browser::Browser does:
          with what it links to, its scripts not run, and the page scrolling in the viewport
+--platform  draw a page that links to `ruin:native` as another system would, to preview it: ios, android,
+         windows, macos or linux; without it the page has this system's look
+--color-scheme  light or dark, for `prefers-color-scheme` and `light-dark()`; without it view follows this
+         system for a page that links to `ruin:native`, and everything else is light
 --on-screen-keyboard  type into text fields on Ruin's own on-screen keyboard, opened by Enter or a click
          on a field, instead of this machine's keyboard
 --keyboard-layout  how that keyboard lays out its letters: qwerty, azerty, qwertz, spanish, nordic, danish,
@@ -163,6 +168,32 @@ struct Args {
     cursor: bool,
     encoder: record::Encoder,
     capture: capture::CaptureArgs,
+    look: Look,
+}
+
+/// Another system's look, to see on this one: `--platform` and `--color-scheme`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Look {
+    platform: Option<Platform>,
+    color_scheme: Option<ColorScheme>,
+}
+
+impl Look {
+    fn preferences(self) -> Option<MediaPreferences> {
+        self.color_scheme.map(|color_scheme| MediaPreferences {
+            color_scheme,
+            ..MediaPreferences::default()
+        })
+    }
+
+    fn apply(self, doc: &mut Document) {
+        if self.platform.is_some() {
+            doc.set_platform(self.platform);
+        }
+        if let Some(preferences) = self.preferences() {
+            doc.set_media_preferences(preferences);
+        }
+    }
 }
 
 fn parse_size(s: &str) -> Option<Viewport> {
@@ -225,6 +256,7 @@ fn parse_args() -> Result<Args, String> {
             top: 10,
             ..Default::default()
         },
+        look: Look::default(),
     };
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -369,6 +401,21 @@ fn parse_args() -> Result<Args, String> {
                         .ok_or_else(|| format!("no keyboard layout `{name}`; there are {}", names.join(", ")))?,
                 );
             }
+            "--platform" => {
+                let name = it.next().ok_or("--platform needs a system's name")?;
+                let names: Vec<&str> = Platform::ALL.iter().map(|p| p.name()).collect();
+                args.look.platform = Some(
+                    Platform::from_name(&name)
+                        .ok_or_else(|| format!("no platform `{name}`; there are {}", names.join(", ")))?,
+                );
+            }
+            "--color-scheme" => {
+                args.look.color_scheme = match it.next().as_deref() {
+                    Some("light") => Some(ColorScheme::Light),
+                    Some("dark") => Some(ColorScheme::Dark),
+                    _ => return Err("--color-scheme needs light or dark".into()),
+                };
+            }
             "--one-thread" => args.one_thread = true,
             "--inspector-in-page" => args.inspector_in_page = true,
             "--event-driven" => args.event_driven = true,
@@ -454,6 +501,8 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.inspector_window = !args.inspector_in_page;
             options.event_driven = args.event_driven;
             options.renderer = args.renderer;
+            options.platform = args.look.platform;
+            options.media_preferences = args.look.preferences();
             options.effects = samples::effects();
             options.layouts = samples::layouts();
             options.fallback_fonts = samples::fallback_fonts().to_vec();
@@ -524,6 +573,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 keyboard_layout: args.keyboard_layout,
                 gpu: args.gpu,
                 encoder: args.encoder,
+                look: args.look,
             })?;
             Ok(ExitCode::SUCCESS)
         }
@@ -562,6 +612,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 (None, None) => unreachable!("a page or a browser"),
             };
             doc.set_system_fonts(args.system_fonts);
+            args.look.apply(doc);
             samples::add_fallback_fonts(doc);
             doc.set_effects(samples::effects());
             doc.set_layouts(samples::layouts());
