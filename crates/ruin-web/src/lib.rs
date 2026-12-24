@@ -235,7 +235,8 @@ impl Page {
     /// Hands `input` to user `user` (1 to 8) and says what it did, as JSON on one line: whether the page took
     /// it, what it did (`outcome`, on `target`, with `value` the field's value after an edit), what scrolled past
     /// what's on the page (`unscrolled`, for the pane to scroll by) and a pinch the page left to the host
-    /// (`gesture`); then what the browser shows for the user: the pointer's `cursor`, and `typing`, the field the
+    /// (`gesture`); then what the browser shows for the user: the pointer's `cursor`, the `control` a press
+    /// would act on where it hovers ([`Document::hovered_control`]) or `null`, and `typing`, the field the
     /// user types into on the browser's keyboard (its box, caret and kind) or `null`.
     pub fn input(&mut self, user: u8, input: Input<'_>) -> String {
         let user = User::new(user).unwrap_or(User::FIRST);
@@ -369,13 +370,14 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
     );
     format!(
         "{{\"taken\":{},\"outcome\":\"{outcome}\",\"target\":{},\"value\":{},\"unscrolled\":[{},{}],\
-         \"gesture\":{gesture},\"cursor\":\"{}\",\"typing\":{typing}}}",
+         \"gesture\":{gesture},\"cursor\":\"{}\",\"control\":{},\"typing\":{typing}}}",
         r.taken,
         string(target.map(|n| doc.selector(n))),
         string(target.and_then(|n| doc.value(n)).map(str::to_string)),
         r.unscrolled.0,
         r.unscrolled.1,
         doc.cursor(doc.acting_as(user)),
+        string(doc.hovered_control(doc.acting_as(user)).map(|n| doc.selector(n))),
     )
 }
 

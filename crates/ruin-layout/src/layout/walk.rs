@@ -62,9 +62,12 @@ pub(crate) struct Top {
 
 /// Whether element `dom`, `depth` boxes deep, keeps what's in it from reaching an automatic page's bottom: it
 /// clips its overflow, as a scroll container does (a box that clips one way scrolls the other), or by paint
-/// containment. The root element and its body, at depth 0 and 1, don't: their overflow is the viewport's.
+/// containment. The root element and its body, at depth 0 and 1, don't: their overflow is the viewport's. An absolute
+/// or fixed box there is neither: it's read under the page as nothing nearer is positioned.
 pub(crate) fn clips_page(styles: &Styles, dom: NodeId, depth: u32) -> bool {
-    depth >= 2 && styles.get(dom).is_some_and(ComputedStyle::clips)
+    styles
+        .get(dom)
+        .is_some_and(|s| (depth >= 2 || matches!(s.position, Position::Absolute | Position::Fixed)) && s.clips())
 }
 
 impl Walk<'_> {

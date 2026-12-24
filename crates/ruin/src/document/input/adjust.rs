@@ -156,6 +156,14 @@ impl Document {
         None
     }
 
+    /// What a press by `user` would act on where their pointer hovers: the button, link with an `href`, field, select,
+    /// option, `<label>` for a checkbox or radio button, draggable, or anything else that takes the focus, that the
+    /// pointer is on or inside. `None` over anything else. A host with a cursor of its own (a laser pointer's dot in a
+    /// headset, a controller that ticks as the pointer moves onto a button) shows it by this.
+    pub fn hovered_control(&self, user: User) -> Option<NodeId> {
+        self.tap_target_of(user, self.hovered(user), &self.tags())
+    }
+
     /// Whether a tap means something to element `node` itself: it can take `user`'s focus (a button, a link with
     /// an `href`, a field, a select, anything with a `tabindex`), it's a `<label>` for a checkbox or radio
     /// button, an open select's option, or `draggable`. A drop zone doesn't: it takes drags, not taps.

@@ -287,6 +287,29 @@ and Down, Backspace, Delete, and Ctrl or Cmd with A, Z or Y) and leaves the brow
 drag's drop effect as the previous answer said, and puts copied text on the clipboard with the async clipboard
 API once the answer comes.
 
+### In a headset
+
+The site has a page for WebXR headsets, `vr.html`: the samples on a panel in the room, drawn by Ruin and used with
+controllers, hands or a turn of the head. Open the [published one](https://azazel-labs.github.io/Ruin/vr.html) in the
+headset's browser and press Enter VR. Without a headset it shows the room in the window, with the mouse for a laser,
+and "No headset? Pretend one" loads Meta's emulator of a Quest 3. (`navigator.xr` needs HTTPS or localhost.)
+
+- **From afar** a controller or a hand points with a laser: a trigger or a pinch presses, dragging scrolls, and so does
+  the thumbstick. One laser points at a time, the last to press. **Up close** a fingertip or a controller's tip touches
+  the panel and its laser goes. The bar under the panel, or a grip, moves it.
+- Hovering is a mouse to Ruin and a press is a touch, so `:hover` styles show, drags scroll lists and a press just beside
+  a button takes it ([touch adjustment](input.md)). A field opens Ruin's own on-screen keyboard.
+- Quest 3 doesn't follow the eyes. "Point by turning your head" presses what's looked at for 0.9 seconds. Headsets that
+  do follow them, such as Vision Pro, tell a page only what was pinched.
+- `?page=NAME` picks a sample, `?layers=0` draws the panel in the room rather than as a WebXR layer of its own (which the
+  headset samples once, so text is sharper), `?cpu` draws it with the CPU renderer and `?scale=N` sets how many pixels
+  a CSS pixel gets.
+
+For a panel in a scene of your own, start `ruin_host.js` in a worker and post it `{ handOver: true }`. It draws a frame
+for each `{ type: "tick" }` and posts back `picture`, an `ImageBitmap` from the GPU or pixels from the CPU, when the page
+changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin/vr.js) is an example.
+`node scripts/web-vr.mjs --site DIR` checks an exported site's page in a pretended headset.
+
 ## What it supports
 
 - **Markup:** an HTML-shaped document with lowercase tags, closed elements and quoted attributes. It's stricter than
