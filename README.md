@@ -13,6 +13,7 @@
   <a href="examples/unity/README.md"><img alt="Unity 6" src="https://img.shields.io/badge/Unity-6-222c37?logo=unity&logoColor=white"></a>
   <a href="examples/godot/README.md"><img alt="Godot 4" src="https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white"></a>
   <a href="examples/bevy/README.md"><img alt="Bevy 0.20" src="https://img.shields.io/badge/Bevy-0.20-232326?logo=bevy&logoColor=white"></a>
+  <a href="examples/macroquad/README.md"><img alt="macroquad 0.4" src="https://img.shields.io/badge/macroquad-0.4-3f5fbf"></a>
   <a href="https://azazel-labs.github.io/Ruin/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>
   <br>
   <!-- The project -->
@@ -226,6 +227,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   ([example](examples/bevy/README.md)).
 - **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by
   Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
+- **macroquad 0.4:** a `RuinPage` you update and draw in your game loop, on computers, in browsers and on phones
+  ([example](examples/macroquad/README.md)).
 - **Embedded devices:** on Linux with X11 or Wayland, the `window-software` feature opens a window drawn by the CPU
   alone, with no wgpu in the build. Without a window system, draw into memory with `ruin::paint::cpu::Renderer` and
   copy the RGBA8 pixels to your screen. It needs Rust's standard library, so it's for boards that run an operating
