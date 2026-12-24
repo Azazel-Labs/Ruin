@@ -1,8 +1,8 @@
 // A Ruin page over the game: a component that owns a document loaded from StreamingAssets, sends it Unity's input,
 // updates it each frame and draws it.
 //
-// It draws with Ruin's CPU renderer into a Texture2D, redrawn only when the page changed, and shows the texture over
-// the screen with IMGUI. That's the first step that works in every render pipeline; the README lays out the GPU path.
+// The page is drawn into a texture, only when it changed, and the texture over the screen with IMGUI, which works in
+// every render pipeline. RuinPainter draws it on the GPU; where the GPU can't, Ruin's CPU renderer does.
 
 using System;
 using System.Collections;
@@ -27,6 +27,9 @@ namespace Ruin.Unity
         [Tooltip("IMGUI depth of the page's texture: lower draws over higher.")]
         public int guiDepth = -1000;
 
+        [Tooltip("Draw the page with Ruin's CPU renderer, even where the GPU can: much slower, and the reference for how it looks.")]
+        public bool drawOnCpu = false;
+
         [Tooltip("Send a gamepad's buttons and sticks to the page.")]
         [UnityEngine.Serialization.FormerlySerializedAs("gamepadButtons")]
         public bool gamepad = true;
@@ -48,9 +51,16 @@ namespace Ruin.Unity
         /// <summary>Whether the page took the last key or text: a field has the focus, or the key moved it.</summary>
         public bool KeyboardTaken { get; private set; }
 
+        /// <summary>Whether the last frame was drawn on the GPU.</summary>
+        public bool DrawnOnGpu { get; private set; }
+
+        RuinPainter painter;
+        bool noPainter;
+        // The CPU's frame.
         Texture2D texture;
         byte[] pixels;
         bool redraw;
+        uint drawnWidth, drawnHeight;
         Vector2 lastPointer = new Vector2(float.NaN, float.NaN);
         readonly float[] axes = new float[4];
         char highSurrogate;
@@ -71,6 +81,8 @@ namespace Ruin.Unity
         void Start()
         {
             Document.CheckVersion();
+            // OnGUI lays nothing out, so Unity needn't call it twice.
+            useGUILayout = false;
             StartInput();
             string path = Path.Combine(Application.streamingAssetsPath, page);
             if (path.Contains("://"))
@@ -116,10 +128,19 @@ namespace Ruin.Unity
             StopInput();
             Document?.Dispose();
             Document = null;
+            painter?.Dispose();
+            painter = null;
+            FreeTexture();
+        }
+
+        void FreeTexture()
+        {
             if (texture != null)
             {
                 Destroy(texture);
             }
+            texture = null;
+            pixels = null;
         }
 
         void OnApplicationFocus(bool focused)
@@ -152,16 +173,57 @@ namespace Ruin.Unity
                 PageEvent?.Invoke(e);
             }
             var damage = doc.Update(width, height, Scale);
-            // A running transition can move with the clock alone, which a GPU core draws from its records; the CPU
-            // renderer draws it again.
-            if (damage != RuinDamage.None || doc.IsAnimating || redraw || texture == null
-                || texture.width != width || texture.height != height)
+            bool canGpu = HasPainter();
+            // A running transition can move with the clock alone.
+            bool changed = damage != RuinDamage.None || doc.IsAnimating || redraw
+                || width != drawnWidth || height != drawnHeight;
+            if (changed || canGpu != DrawnOnGpu)
             {
-                Draw(doc, width, height);
+                // The CPU draws while the editor compiles a shader the page needs.
+                bool gpu = canGpu && painter.Draw(doc);
+                if (gpu)
+                {
+                    FreeTexture();
+                }
+                else if (changed || DrawnOnGpu)
+                {
+                    DrawCpu(doc);
+                }
+                DrawnOnGpu = gpu;
+                drawnWidth = width;
+                drawnHeight = height;
+                redraw = false;
             }
         }
 
-        void Draw(Document doc, uint width, uint height)
+        // Whether there's a painter to draw with, making one where the GPU can.
+        bool HasPainter()
+        {
+            if (painter != null && (drawOnCpu || !painter.IsIntact))
+            {
+                painter.Dispose();
+                painter = null;
+                redraw = true;
+            }
+            if (drawOnCpu || noPainter)
+            {
+                return false;
+            }
+            if (painter == null)
+            {
+                painter = RuinPainter.Create();
+                if (painter == null)
+                {
+                    noPainter = true;
+                    RuinPainter.IsSupported(out string why);
+                    Debug.Log($"Ruin draws its pages on the CPU here: {why}");
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void DrawCpu(Document doc)
         {
             pixels = doc.RenderCpu(out uint w, out uint h, pixels);
             if (texture == null || texture.width != w || texture.height != h)
@@ -181,7 +243,6 @@ namespace Ruin.Unity
             }
             texture.LoadRawTextureData(pixels);
             texture.Apply(false);
-            redraw = false;
         }
 
         void OnGUI()
@@ -196,12 +257,19 @@ namespace Ruin.Unity
             {
                 ReadKey(doc, e);
             }
-            else if (e.type == EventType.Repaint && texture != null)
+            else if (e.type == EventType.Repaint)
             {
                 GUI.depth = guiDepth;
-                // Ruin's rows run top to bottom, a texture's bottom to top: draw it flipped.
-                GUI.DrawTextureWithTexCoords(
-                    new Rect(0, 0, Screen.width, Screen.height), texture, new Rect(0, 1, 1, -1), true);
+                var screen = new Rect(0, 0, Screen.width, Screen.height);
+                if (DrawnOnGpu && painter != null)
+                {
+                    painter.Show(screen);
+                }
+                else if (texture != null)
+                {
+                    // Ruin's rows run top to bottom, a texture's bottom to top: draw it flipped.
+                    GUI.DrawTextureWithTexCoords(screen, texture, new Rect(0, 1, 1, -1), true);
+                }
             }
         }
 

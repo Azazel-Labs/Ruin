@@ -200,6 +200,12 @@ RuinStatus ruin_last_status(void);
 //   layer accessor also annotates non-uniform indexing. Neither selector changes
 //   pass order, target offsets or when a late backdrop pass is rendered.
 //
+// `ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A
+// backend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,
+// `ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and
+// `ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the
+// runs `ruin_core_runs` cuts them into, each with the pipeline its `RuinRun` names. The frame is the same.
+//
 // Every texel is read whole, at an integer position inside its texture: no sampler, no filtering.
 //
 // The wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a
@@ -903,6 +909,41 @@ typedef struct RuinTrim {
 } RuinTrim;
 
 RUIN_STATIC_ASSERT(sizeof(RuinTrim) == 20, RuinTrim_is_20_bytes);
+
+// The paint fragment function a run of instances can be drawn with (`RuinRun`): `ruin_plain_fragment`, the
+// smallest. Four vertices from 0 do.
+#define RUIN_SHADING_PLAIN 0u
+
+// `ruin_plain_fragment` too, for shapes with a clear part to go around: draw `RUIN_RING_VERTICES` vertices from
+// `RUIN_RING_FIRST_VERTEX`.
+#define RUIN_SHADING_SHAPED 1u
+
+// `ruin_page_fragment`: most of what isn't plain.
+#define RUIN_SHADING_PAGE 2u
+
+// `ruin_path_fragment`: paths.
+#define RUIN_SHADING_PATH 3u
+
+// `ruin_filter_fragment`: a filter's passes.
+#define RUIN_SHADING_FILTER 4u
+
+// `ruin_clipped_fragment`: what `ruin_page_fragment` draws, in a `clip-path` that curves.
+#define RUIN_SHADING_CLIPPED 5u
+
+// `ruin_clipped_filter_fragment`: a filter's passes, in a `clip-path` that curves.
+#define RUIN_SHADING_CLIPPED_FILTER 6u
+
+// A run of instances and the fragment function to draw it with (`ruin_core_runs`).
+typedef struct RuinRun {
+    // The first instance.
+    uint32_t first;
+    // One past the last.
+    uint32_t end;
+    // `RUIN_SHADING_PLAIN` and the rest.
+    uint32_t shading;
+} RuinRun;
+
+RUIN_STATIC_ASSERT(sizeof(RuinRun) == 12, RuinRun_is_12_bytes);
 
 // One external image's opaque texture key, indexed by its global paint instance.
 // Other image instances sample the image atlas. The host resolves these keys to
@@ -5418,8 +5459,8 @@ RuinStatus ruin_scene_clear(RuinDocument *doc, RuinNode view);
 // The render core: a document's draw data, for a backend to upload and draw (see `records` for
 // the contract).
 //
-// Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
-// it (`ruin_core_update`, `ruin_core_apply_frame`, `ruin_core_clear_writes`, `ruin_core_set_view`, `ruin_core_set_time`,
+// Arrays a core returns (writes, atlas writes, targets, a pass' items, runs) stay valid until the next call that
+// changes it (`ruin_core_update`, `ruin_core_apply_frame`, `ruin_core_clear_writes`, `ruin_core_set_view`, `ruin_core_set_time`,
 // `ruin_core_forget_glyphs` and the budgets' setters) or the next call of the same function, and the bytes
 // they point to as long. The ordinary, trimmed and batched pass-item getters share scratch storage;
 // calling any invalidates the array returned by any pass-item getter.
@@ -5727,6 +5768,19 @@ const RuinPassItem *ruin_core_pass_items_trimmed(RuinCore *core, uint32_t pass, 
 // Safety:
 // `core` is null or a live core; `count` is null or writable.
 const RuinTrim *ruin_core_pass_trims(RuinCore *core, uint32_t pass, size_t *count);
+
+// Instances `first` to `end` (one past the last) cut into runs, in order, each with the fragment function that draws
+// it (`RUIN_SHADING_PLAIN` and the rest), and their count at `count`. For a backend with a pipeline for each
+// rather than one of `ruin_fragment`: ask for each pass item's instances, a composite's one too, and draw the
+// runs as the item says. Plain instances come as a run of their own only when there's enough of them to be worth
+// changing pipelines. The array stays valid until the core changes or this is called again.
+//
+// Fails with `RUIN_ERROR_RANGE` when `end` is past
+// `ruin_core_instance_count` or before `first`.
+//
+// Safety:
+// `core` is null or a live core; `count` is null or writable.
+const RuinRun *ruin_core_runs(RuinCore *core, uint32_t first, uint32_t end, size_t *count);
 
 // The current instance address space, including unused reserved slots. A per-instance
 // texture-selector buffer needs this many entries, independently of retained buffer capacity.

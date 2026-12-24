@@ -575,6 +575,28 @@ namespace Ruin
     }
 
     /// <summary>
+    /// A run of instances and the fragment function to draw it with (`ruin_core_runs`).
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinRun
+    {
+        /// <summary>
+        /// The first instance.
+        /// </summary>
+        public uint first;
+
+        /// <summary>
+        /// One past the last.
+        /// </summary>
+        public uint end;
+
+        /// <summary>
+        /// `RUIN_SHADING_PLAIN` and the rest.
+        /// </summary>
+        public uint shading;
+    }
+
+    /// <summary>
     /// One external image's opaque texture key, indexed by its global paint instance.
     /// Other image instances sample the image atlas. The host resolves these keys to
     /// its own texture descriptors; Ruin never treats a key as a descriptor index.
@@ -624,6 +646,7 @@ namespace Ruin
         public const int RuinFxGlobals = 32;
         public const int RuinPassItem = 32;
         public const int RuinTrim = 20;
+        public const int RuinRun = 12;
         public const int RuinImageSource = 16;
         public const int RuinTextureSource = 16;
     }
@@ -2612,6 +2635,12 @@ namespace Ruin
         //   layer accessor also annotates non-uniform indexing. Neither selector changes
         //   pass order, target offsets or when a late backdrop pass is rendered.
         //
+        // `ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A
+        // backend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,
+        // `ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and
+        // `ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the
+        // runs `ruin_core_runs` cuts them into, each with the pipeline its `RuinRun` names. The frame is the same.
+        //
         // Every texel is read whole, at an integer position inside its texture: no sampler, no filtering.
         //
         // The wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a
@@ -3282,6 +3311,43 @@ namespace Ruin
         /// No pass: a masked composite whose mask drew nothing.
         /// </summary>
         public const uint RUIN_NO_PASS = 0xFFFFFFFF;
+
+        /// <summary>
+        /// The paint fragment function a run of instances can be drawn with (`RuinRun`): `ruin_plain_fragment`, the
+        /// smallest. Four vertices from 0 do.
+        /// </summary>
+        public const uint RUIN_SHADING_PLAIN = 0;
+
+        /// <summary>
+        /// `ruin_plain_fragment` too, for shapes with a clear part to go around: draw `RUIN_RING_VERTICES` vertices from
+        /// `RUIN_RING_FIRST_VERTEX`.
+        /// </summary>
+        public const uint RUIN_SHADING_SHAPED = 1;
+
+        /// <summary>
+        /// `ruin_page_fragment`: most of what isn't plain.
+        /// </summary>
+        public const uint RUIN_SHADING_PAGE = 2;
+
+        /// <summary>
+        /// `ruin_path_fragment`: paths.
+        /// </summary>
+        public const uint RUIN_SHADING_PATH = 3;
+
+        /// <summary>
+        /// `ruin_filter_fragment`: a filter's passes.
+        /// </summary>
+        public const uint RUIN_SHADING_FILTER = 4;
+
+        /// <summary>
+        /// `ruin_clipped_fragment`: what `ruin_page_fragment` draws, in a `clip-path` that curves.
+        /// </summary>
+        public const uint RUIN_SHADING_CLIPPED = 5;
+
+        /// <summary>
+        /// `ruin_clipped_filter_fragment`: a filter's passes, in a `clip-path` that curves.
+        /// </summary>
+        public const uint RUIN_SHADING_CLIPPED_FILTER = 6;
 
         // document ------------------------------------------------------------------------------------------------
         //
@@ -8359,8 +8425,8 @@ namespace Ruin
         // The render core: a document's draw data, for a backend to upload and draw (see `records` for
         // the contract).
         //
-        // Arrays a core returns (writes, atlas writes, targets, a pass' items) stay valid until the next call that changes
-        // it (`ruin_core_update`, `ruin_core_apply_frame`, `ruin_core_clear_writes`, `ruin_core_set_view`, `ruin_core_set_time`,
+        // Arrays a core returns (writes, atlas writes, targets, a pass' items, runs) stay valid until the next call that
+        // changes it (`ruin_core_update`, `ruin_core_apply_frame`, `ruin_core_clear_writes`, `ruin_core_set_view`, `ruin_core_set_time`,
         // `ruin_core_forget_glyphs` and the budgets' setters) or the next call of the same function, and the bytes
         // they point to as long. The ordinary, trimmed and batched pass-item getters share scratch storage;
         // calling any invalidates the array returned by any pass-item getter.
@@ -8572,6 +8638,22 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinTrim* ruin_core_pass_trims(RuinCore* core, uint pass, nuint* count);
+
+        /// <summary>
+        /// Instances `first` to `end` (one past the last) cut into runs, in order, each with the fragment function that draws
+        /// it (`RUIN_SHADING_PLAIN` and the rest), and their count at `count`. For a backend with a pipeline for each
+        /// rather than one of `ruin_fragment`: ask for each pass item's instances, a composite's one too, and draw the
+        /// runs as the item says. Plain instances come as a run of their own only when there's enough of them to be worth
+        /// changing pipelines. The array stays valid until the core changes or this is called again.
+        ///
+        /// Fails with `RUIN_ERROR_RANGE` when `end` is past
+        /// `ruin_core_instance_count` or before `first`.
+        ///
+        /// Safety:
+        /// `core` is null or a live core; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinRun* ruin_core_runs(RuinCore* core, uint first, uint end, nuint* count);
 
         /// <summary>
         /// The current instance address space, including unused reserved slots. A per-instance
