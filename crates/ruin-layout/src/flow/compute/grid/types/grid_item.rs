@@ -42,6 +42,9 @@ pub(in super::super) struct GridItem {
     pub is_compressible_replaced: bool,
     /// Whether the item is a replaced element. Such items are not stretched by `normal` alignment.
     pub is_replaced: bool,
+    /// Whether its width is a form control's own, stretched as `auto` would be (see
+    /// [`CoreStyle::stretches_auto_width`](crate::flow::style::CoreStyle::stretches_auto_width))
+    pub stretches_auto_width: bool,
     /// The item's overflow style
     pub overflow: Point<Overflow>,
     /// The item's box_sizing style
@@ -131,6 +134,7 @@ impl GridItem {
             column: UNPLACED,
             is_compressible_replaced: style.is_compressible_replaced(),
             is_replaced: style.is_replaced(),
+            stretches_auto_width: style.stretches_auto_width(),
             overflow: style.overflow(),
             box_sizing: style.box_sizing(),
             size: style.size(),
@@ -393,9 +397,17 @@ impl GridItem {
 
         let grid_area_minus_item_margins_size = grid_area_size.maybe_sub(margins).maybe_max(Size::ZERO);
 
+        // A form control's own width gives way to its grid area's, where that is known, as an `auto` one would.
+        let control_stretch = (self.stretches_auto_width
+            && !self.margin.left.is_auto()
+            && !self.margin.right.is_auto()
+            && self.is_stretch_aligned(self.justify_self))
+        .then_some(grid_area_minus_item_margins_size.width)
+        .flatten();
+
         // If node is absolutely positioned and width is not set explicitly, then deduce it
         // from left, right and container_content_box if both are set.
-        let width = inherent_size.width.or_else(|| {
+        let width = control_stretch.or(inherent_size.width).or_else(|| {
             // A width that is a sizing keyword is not auto, so it does not stretch. The stretch
             // keyword resolves to an exact width; the others resolve during content measurement.
             if self.size.width.is_sizing_keyword() {

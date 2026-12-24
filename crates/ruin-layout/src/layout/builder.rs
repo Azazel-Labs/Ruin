@@ -50,6 +50,9 @@ pub(crate) struct Replaced {
     pub(crate) height: Option<Atom>,
     pub(crate) viewbox: Option<Atom>,
     pub(crate) type_attr: Option<Atom>,
+    pub(crate) textarea: Option<Atom>,
+    pub(crate) button: Option<Atom>,
+    pub(crate) select: Option<Atom>,
     /// The width of a classic scrollbar, which `overflow: scroll` boxes keep room for (see
     /// [`Layouter::set_scrollbar_width`](crate::layout::Layouter::set_scrollbar_width)).
     pub(crate) scrollbar: f32,
@@ -67,6 +70,9 @@ impl Replaced {
             height: atoms.get("height"),
             viewbox: atoms.get("viewbox"),
             type_attr: atoms.get("type"),
+            textarea: atoms.get("textarea"),
+            button: atoms.get("button"),
+            select: atoms.get("select"),
             scrollbar,
         }
     }
@@ -107,9 +113,53 @@ impl Replaced {
             })
     }
 
+    /// The width a form control takes where its `width` is `auto`, as in browsers: a text field's 150px, a
+    /// textarea's 180px, a slider's 129px, a button's or a select's content. Like an `auto` width, it gives way
+    /// where it would be stretched: in a column flex container or a grid (`item_stretches_auto_width`).
+    /// A checkbox's or radio button's is its style's 13px, which it keeps.
+    pub(crate) fn control_width(&self, tree: &Tree, node: NodeId) -> Option<crate::flow::Dimension> {
+        let e = tree.element(node)?;
+        let tag = Some(e.tag);
+        if tag == self.button || tag == self.select {
+            Some(crate::flow::Dimension::fit_content())
+        } else if tag == self.textarea {
+            Some(crate::flow::Dimension::length(180.0))
+        } else if self.is_input(tree, node) {
+            let kind = self
+                .type_attr
+                .and_then(|a| e.attr(a))
+                .map(|t| t.value.as_str())
+                .unwrap_or("");
+            if kind.eq_ignore_ascii_case("checkbox") || kind.eq_ignore_ascii_case("radio") {
+                Some(crate::flow::Dimension::length(13.0))
+            } else if kind.eq_ignore_ascii_case("range") {
+                Some(crate::flow::Dimension::length(129.0))
+            } else {
+                Some(crate::flow::Dimension::length(150.0))
+            }
+        } else {
+            None
+        }
+    }
+
+    /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
+    /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
+    pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, t: &mut crate::flow::Style) {
+        if t.size.width.is_auto()
+            && let Some(width) = self.control_width(tree, node)
+        {
+            t.size.width = width;
+            // A checkbox or radio button keeps its 13px; any other control stretches as an `auto` width would.
+            t.item_stretches_auto_width = !self.is_toggle(tree, node);
+        }
+    }
+
     /// Whether `node`'s box is styled apart from others with the same computed style (see [`Builder::like`]).
     pub(crate) fn own_style(&self, tree: &Tree, node: NodeId) -> bool {
-        self.sized_by_attributes(tree, node) || self.is_input(tree, node) || self.is_img(tree, node)
+        self.sized_by_attributes(tree, node)
+            || self.is_input(tree, node)
+            || self.is_img(tree, node)
+            || self.control_width(tree, node).is_some()
     }
 
     pub(crate) fn is(&self, tree: &Tree, node: NodeId) -> bool {
@@ -142,6 +192,7 @@ impl Replaced {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
         }
+        self.control_size(tree, node, &mut t);
         if self.is_input(tree, node)
             && matches!(t.display, crate::flow::Display::Block | crate::flow::Display::FlowRoot)
         {
@@ -318,11 +369,14 @@ impl Builder<'_> {
         {
             // A box whose layout is animated has a style of its own, shared with none.
             let samples = self.styles.layout_samples.of(node);
-            let (styled, key) = match self.liked(style).filter(|_| samples.is_empty()) {
+            // So has a form control's, whose width is its element's.
+            let control = self.replaced.control_width(self.tree, node).is_some();
+            let (styled, key) = match self.liked(style).filter(|_| samples.is_empty() && !control) {
                 Some(like) => (Styled::Like(like), None),
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
                     ts.scrollbar_width = self.replaced.gutter(style);
+                    self.replaced.control_size(self.tree, node, &mut ts);
                     let tries = tries_of(style, &ts, &ctx, node, &mut rel);
                     self.built
                         .boxes
@@ -331,7 +385,8 @@ impl Builder<'_> {
                     if rel.viewport {
                         self.built.uses_viewport(node);
                     }
-                    let alone = absolute(&rel) && samples.is_empty() && style.position_try_fallbacks().is_empty();
+                    let alone =
+                        absolute(&rel) && samples.is_empty() && !control && style.position_try_fallbacks().is_empty();
                     (Styled::Own(ts), alone.then_some(style))
                 }
             };

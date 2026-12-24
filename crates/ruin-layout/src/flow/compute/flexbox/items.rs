@@ -297,6 +297,7 @@ pub(crate) fn generate_anonymous_flex_items(
                     .maybe_resolve(percent_resolution_size, |val, basis| tree.calc(val, basis))
                     .maybe_add(box_sizing_adjustment),
                 aspect_ratio,
+                stretches_auto_width: child_style.stretches_auto_width(),
 
                 relative_inset: if child_style.position() == Position::Relative {
                     let inset = child_style.inset().zip_size(constants.node_inner_size, |p, s| {
@@ -477,9 +478,10 @@ pub(crate) fn determine_flex_base_size(
             if child.align_self == AlignSelf::STRETCH
                 && !child.margin_is_auto.cross_start(constants.dir)
                 && !child.margin_is_auto.cross_end(constants.dir)
-                && ckd.cross(dir).is_none()
+                && (ckd.cross(dir).is_none() || (child.stretches_auto_width && dir.is_column()))
             {
-                ckd.set_cross(dir, cross_axis_available_space.into_option());
+                // A form control's own width gives way to the line's, where that is known.
+                ckd.set_cross(dir, cross_axis_available_space.into_option().or(ckd.cross(dir)));
                 // The cross size of a stretched item is definite if the container has a definite
                 // cross size (https://www.w3.org/TR/css-flexbox-1/#definite-sizes)
                 child_cross_size_is_definite =

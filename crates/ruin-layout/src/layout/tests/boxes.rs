@@ -362,3 +362,52 @@ fn blocks_in_inline_elements_are_laid_out_between_their_lines() {
     );
     assert_eq!(p.by_id("a").rect.w, 7.0);
 }
+
+/// A form control's width stands in for `auto`, as in Chrome: a column flex container's `stretch` items and a grid's
+/// fill their line or area, while block flow, other alignment, auto margins and a set width keep the control's own.
+#[test]
+fn form_controls_stretch_as_auto_widths_do() {
+    let p = page(
+        r#"<div class="col"><button id="b">Go</button><input id="i"><textarea id="t"></textarea><select id="s"></select>
+            <input id="r" type="range"><input id="c" type="checkbox"><input id="m" style="margin-left: auto">
+            <input id="a" style="align-self: center"><input id="w" style="width: 80px"></div>
+        <div class="col" style="align-items: center"><button id="bc">Go</button></div>
+        <div class="grid"><input id="gi"><button id="gb">Go</button><input id="gs" style="justify-self: start"></div>
+        <div style="width: 300px"><input id="bi"><button id="bb">Go</button></div>
+        <div style="display: flex; width: 300px"><input id="ri"></div>
+        <div style="display: inline-block"><div class="col" style="width: auto" id="fit"><input id="fi"></div></div>"#,
+        "body { margin: 0 } .col { display: flex; flex-direction: column; width: 300px } \
+         .grid { display: grid; width: 300px }",
+        fixed(600.0, 800.0),
+    );
+    let w = |id: &str| p.by_id(id).rect.w;
+    // Every width at once, so that a failure shows them all.
+    let ids = [
+        "b", "i", "t", "s", "gi", "gb", "r", "c", "m", "a", "gs", "bi", "ri", "fi", "fit", "w",
+    ];
+    let got: Vec<(&str, f32)> = ids.iter().map(|&id| (id, w(id))).collect();
+    let mut want: Vec<(&str, f32)> = ids.iter().map(|&id| (id, 158.0)).collect();
+    // The stretched fill their line or area; a slider inside its 2px margins; a checkbox keeps its 13px, a set
+    // width its own.
+    for (id, width) in [
+        ("b", 300.0),
+        ("i", 300.0),
+        ("t", 300.0),
+        ("s", 300.0),
+        ("gi", 300.0),
+        ("gb", 300.0),
+    ]
+    .into_iter()
+    .chain([("r", 296.0), ("c", 13.0), ("w", 88.0)])
+    {
+        want.iter_mut().find(|(i, _)| *i == id).unwrap().1 = width;
+    }
+    assert_eq!(got, want);
+    // Unstretched buttons fit their text.
+    assert!(
+        w("bc") < 100.0 && w("bb") < 100.0 && w("bc") == w("bb"),
+        "{} {}",
+        w("bc"),
+        w("bb")
+    );
+}

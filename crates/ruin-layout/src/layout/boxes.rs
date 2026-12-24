@@ -543,7 +543,8 @@ pub(crate) fn fixed_edges(style: &Style) -> Option<(f32, f32)> {
 }
 
 /// Whether a box is a leaf as wide as its content however wide the box holding it is, while that has room
-/// (`fit-content`, as buttons are) or regardless (`max-content`): so it neither stretches nor moves with it.
+/// (`fit-content`, as buttons are in the block flow this asks about) or regardless (`max-content`): so it neither
+/// stretches nor moves with it.
 fn holds_width(style: &Style, leaf: bool) -> bool {
     leaf && (style.size.width == crate::flow::Dimension::fit_content()
         || style.size.width == crate::flow::Dimension::max_content())
