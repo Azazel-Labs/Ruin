@@ -111,8 +111,12 @@ void URuinDemo::Tick(float DeltaTime)
 		}
 		if (Frames == 22)
 		{
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), true, false, 0);
-			bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), false, false, 0);
+			// It opens picking: the first Escape stops that, the second closes it.
+			for (int32 Press = 0; Press < 2; ++Press)
+			{
+				bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), true, false, 0);
+				bInspectorShortcutPassed &= View->KeyInput(TEXT("Escape"), TEXT(""), false, false, 0);
+			}
 			bInspectorShortcutPassed &= View->GetTarget(1) == nullptr;
 		}
 	}
