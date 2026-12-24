@@ -199,7 +199,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_BUILD_TARGET: armv7-unknown-linux-gnueabihf
       CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-      FEATURES: ruin/threads,ruin/window-software,ruin/im,ruin/widgets
+      FEATURES: ruin/threads,ruin/math,ruin/window-software,ruin/im,ruin/widgets
     steps:
       - uses: actions/checkout@v7
         with:
@@ -258,7 +258,7 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_BUILD_TARGET: ${{ matrix.target }}
-      FEATURES: ruin/threads,ruin/window-software,ruin/im,ruin/widgets
+      FEATURES: ruin/threads,ruin/math,ruin/window-software,ruin/im,ruin/widgets
     steps:
       - uses: actions/checkout@v7
         with:
