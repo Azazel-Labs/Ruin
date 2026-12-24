@@ -90,6 +90,7 @@ impl Plugin for RuinPlugin {
             // Bevy's window and input plugins add these; an app without a window has none.
             .add_message::<WindowEvent>()
             .add_message::<bevy::window::RequestRedraw>()
+            .add_message::<bevy::input::touch::TouchInput>()
             .add_message::<bevy::input::gamepad::GamepadButtonStateChangedEvent>()
             .add_message::<bevy::input::gamepad::GamepadAxisChangedEvent>()
             .configure_sets(PreUpdate, RuinSystems::Input.after(InputSystems))
