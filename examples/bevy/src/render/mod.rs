@@ -1,13 +1,13 @@
 //! Drawing pages in Bevy's render world, with [`ruin::gpu::Renderer`] on Bevy's device.
 //!
 //! Each frame the main world hands over what changed of each page (a [`FrameDelta`]), which is applied to a copy kept
-//! here (a [`Mirror`]), so the game's next frame goes on while this one is drawn. A page is drawn into a texture of its
-//! own, again only when it changed, and that goes over its camera's picture, after the camera's post-processing. The
-//! last page goes over it in the pass that writes the picture to the window, in place of Bevy's own (`upscaling`).
+//! here (a [`Mirror`]), so the game's next frame goes on while this one is drawn. A camera's pages are drawn into one
+//! texture, from the lowest up, again only when one of them changed, and that goes over the camera's picture, after its
+//! post-processing, in the pass that writes the picture to the window, in place of Bevy's own (`upscaling`).
 
 mod composite;
 
-use bevy::camera::{CameraOutputMode, CompositingSpace, MsaaWriteback};
+use bevy::camera::{CameraOutputMode, MsaaWriteback};
 use bevy::core_pipeline::schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems};
 use bevy::core_pipeline::upscaling::upscaling;
 use bevy::ecs::entity::EntityHashMap;
@@ -37,7 +37,7 @@ fn format(blend: Blend) -> wgpu::TextureFormat {
     }
 }
 
-/// What a page that reads an HDR camera's picture is drawn in: the scene goes through its texture, so that holds what's
+/// What pages are drawn in when one of them reads an HDR camera's picture: the scene goes through their texture, so that holds what's
 /// brighter than white.
 const DEEP_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
@@ -47,7 +47,7 @@ const STORAGE_BUFFERS: u32 = 4;
 /// When pages are drawn, in the `Core2d` and `Core3d` schedules: after post-processing (and Bevy's own UI, with the
 /// `bevy_ui` feature), before the camera's picture goes to its target.
 ///
-/// The camera's last page and its picture go to the target together, here, and Bevy's `upscaling` then does nothing. So a
+/// The camera's pages and its picture go to the target together, here, and Bevy's `upscaling` then does nothing. So a
 /// pass that draws into the camera's picture has to come before this set: after it, what it draws may not be seen.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DrawPages;
@@ -103,22 +103,33 @@ struct Page {
     rect: URect,
     animating: bool,
     renderer: Option<Renderer>,
-    target: Option<Target>,
-    /// Its renderer and texture are [`DEEP_FORMAT`]'s.
+    /// Its renderer is [`DEEP_FORMAT`]'s.
     deep: bool,
-    /// Its texture isn't what the renderer would draw now.
+    /// Its camera's texture doesn't have what the renderer would draw now.
     dirty: bool,
 }
 
-/// What drawing pages needs to know of this frame's cameras, by their main world entities.
+/// This frame's cameras, by their main world entities.
 #[derive(Resource, Default)]
-struct Cameras(EntityHashMap<CameraFacts>);
+struct Cameras(EntityHashMap<CameraPages>);
 
-struct CameraFacts {
+/// A camera's pages, and the texture they share: they cover the same viewport, and blend with each other as they do with
+/// the scene.
+#[derive(Default)]
+struct CameraPages {
     /// Its picture holds colors brighter than white.
     hdr: bool,
     /// Nothing drawn later shows what it leaves in its picture ([`shows_last`]).
     last: bool,
+    /// The pages shown, by their order, from the lowest up.
+    shown: Vec<(i32, Entity)>,
+    /// One of them reads what's under it, so the scene goes into the texture first and all of them are drawn every frame.
+    glass: bool,
+    /// The texture and the pages' renderers are [`DEEP_FORMAT`]'s.
+    deep: bool,
+    target: Option<Target>,
+    /// The pages the texture has.
+    drawn: Vec<(i32, Entity)>,
 }
 
 /// Whether no camera drawn after `camera` shows what's in the part of the picture `camera` draws. Cameras of one target
@@ -192,8 +203,9 @@ impl Gpu {
         if deep { DEEP_FORMAT } else { format(self.blend) }
     }
 
-    /// A renderer for a page, for [`DEEP_FORMAT`] when it's `deep`: none while the shaders compile.
-    fn renderer(&mut self, deep: bool, device: &RenderDevice, adapter: &RenderAdapter) -> Option<Renderer> {
+    /// The first of a format's renderers, [`DEEP_FORMAT`]'s when it's `deep`, for a page's to be a sibling of: none while
+    /// the shaders compile.
+    fn first(&mut self, deep: bool, device: &RenderDevice, adapter: &RenderAdapter) -> Option<&Renderer> {
         let (format, blend) = (self.format(deep), self.blend);
         let first = match deep {
             true => self.first_deep.get(),
@@ -226,7 +238,7 @@ impl Gpu {
             *first = First::Made(Box::new(renderer));
         }
         match first {
-            First::Made(renderer) => Some(renderer.sibling()),
+            First::Made(renderer) => Some(renderer),
             _ => None,
         }
     }
@@ -234,11 +246,11 @@ impl Gpu {
 
 /// Bevy has a new device, at the start or after losing one: what was on the last goes, and pages are drawn anew from
 /// their mirrors.
-fn forget_device(mut gpu: ResMut<Gpu>, mut pages: ResMut<Pages>) {
+fn forget_device(mut gpu: ResMut<Gpu>, mut cameras: ResMut<Cameras>, mut pages: ResMut<Pages>) {
     *gpu = Gpu::new(gpu.blend);
+    cameras.0.clear();
     for page in pages.0.get().values_mut() {
         page.renderer = None;
-        page.target = None;
     }
 }
 
@@ -291,23 +303,26 @@ fn prepare(
     queue: Res<RenderQueue>,
     adapter: Res<RenderAdapter>,
 ) {
-    cameras.0.clear();
-    cameras.0.extend(views.iter().map(|(entity, camera, view)| {
-        let facts = CameraFacts {
-            hdr: holds_hdr(view.target_format),
-            last: shows_last(camera, views.iter().map(|(_, c, _)| c)),
-        };
-        (entity.id(), facts)
-    }));
+    cameras
+        .0
+        .retain(|camera, _| views.iter().any(|(entity, ..)| entity.id() == *camera));
+    for (entity, camera, view) in &views {
+        let known = cameras.0.entry(entity.id()).or_default();
+        known.hdr = holds_hdr(view.target_format);
+        known.last = shows_last(camera, views.iter().map(|(_, c, _)| c));
+        known.shown.clear();
+        known.glass = false;
+    }
     let wgpu_device = device.wgpu_device();
-    for page in pages.0.get().values_mut() {
+    let pages = pages.0.get();
+    for (entity, page) in pages.iter_mut() {
         let pending = std::mem::take(&mut page.pending);
         let canvas = page.mirror.list.canvas;
         if pending {
             page.mirror.apply(&page.delta);
         }
         if page.renderer.is_none() {
-            page.renderer = gpu.renderer(false, &device, &adapter);
+            page.renderer = gpu.first(false, &device, &adapter).map(Renderer::sibling);
             page.deep = false;
             page.stale = true;
         }
@@ -335,31 +350,65 @@ fn prepare(
         if !page.shown {
             continue;
         }
-        // A page that has read an HDR picture stays deep on that camera, so glass that comes and goes (on hover, say)
-        // doesn't start it over. Until the shaders have compiled for that format too, it's drawn as it was.
-        let hdr = page.camera.and_then(|c| cameras.0.get(&c)).is_some_and(|c| c.hdr);
-        let deep = hdr && (page.deep || reads_under(renderer));
-        if deep != page.deep
-            && let Some(mut other) = gpu.renderer(deep, &device, &adapter)
-        {
-            other.prepare(wgpu_device, &queue, list, glyphs);
-            *renderer = other;
-            page.deep = deep;
-            page.target = None;
+        if let Some(camera) = page.camera.and_then(|c| cameras.0.get_mut(&c)) {
+            camera.shown.push((page.order, *entity));
+            camera.glass |= reads_under(renderer);
         }
-        let (size, origin) = (page.rect.size(), page.rect.min);
-        let (size, origin) = ((size.x, size.y), (origin.x, origin.y));
-        let kept = page
-            .target
-            .as_ref()
-            .is_some_and(|t| t.size == size && t.origin == origin);
-        if !kept {
-            let format = gpu.format(page.deep);
-            let composite = gpu.composite.get_or_insert_with(|| Composite::new(wgpu_device));
-            page.target = Some(composite.target(wgpu_device, format, size, origin));
-            renderer.set_view(size, (0.0, 0.0));
+    }
+    for camera in cameras.0.values_mut() {
+        share_texture(camera, pages, &mut gpu, &device, &queue, &adapter);
+    }
+}
+
+/// Makes `camera`'s texture and its pages' renderers ones that go together.
+fn share_texture(
+    camera: &mut CameraPages,
+    pages: &mut EntityHashMap<Page>,
+    gpu: &mut Gpu,
+    device: &RenderDevice,
+    queue: &RenderQueue,
+    adapter: &RenderAdapter,
+) {
+    camera.shown.sort_unstable();
+    // The camera's viewport, which every page of it covers.
+    let rect = camera.shown.first().and_then(|(_, p)| pages.get(p)).map(|p| p.rect);
+    let Some(rect) = rect else {
+        camera.target = None;
+        camera.deep = false;
+        return;
+    };
+    // Pages that have read an HDR picture stay deep, so glass that comes and goes (on hover, say) doesn't start them over.
+    // Until the shaders have compiled for that format too, they're drawn as they were.
+    let deep = camera.hdr && (camera.deep || camera.glass);
+    camera.deep = deep && gpu.first(true, device, adapter).is_some();
+    let (size, origin) = (rect.size(), rect.min);
+    let (size, origin) = ((size.x, size.y), (origin.x, origin.y));
+    for (_, entity) in &camera.shown {
+        let Some(page) = pages.get_mut(entity) else { continue };
+        if page.deep != camera.deep
+            && let Some(first) = gpu.first(camera.deep, device, adapter)
+        {
+            let mut renderer = first.sibling();
+            let Mirror { list, glyphs } = &mut page.mirror;
+            renderer.prepare(device.wgpu_device(), queue, list, glyphs);
+            page.renderer = Some(renderer);
+            page.deep = camera.deep;
             page.dirty = true;
         }
+        if let Some(renderer) = &mut page.renderer {
+            renderer.set_view(size, (0.0, 0.0));
+        }
+    }
+    let format = gpu.format(camera.deep);
+    let kept = camera
+        .target
+        .as_ref()
+        .is_some_and(|t| t.size == size && t.origin == origin && t.format == format);
+    if !kept {
+        let wgpu_device = device.wgpu_device();
+        let composite = gpu.composite.get_or_insert_with(|| Composite::new(wgpu_device));
+        camera.target = Some(composite.target(wgpu_device, format, size, origin));
+        camera.drawn.clear();
     }
 }
 
@@ -370,101 +419,78 @@ type CameraView = (
     &'static mut ExtractedCamera,
 );
 
-/// Draws a camera's pages over its picture, from the lowest up, and the last one over it on the camera's target.
+/// Draws a camera's pages over its picture, on the camera's target when nothing later draws over that.
 fn draw(
     view: ViewQuery<CameraView>,
     clear: Res<ClearColor>,
-    cameras: Res<Cameras>,
+    mut cameras: ResMut<Cameras>,
     mut pages: ResMut<Pages>,
     mut gpu: ResMut<Gpu>,
     mut context: RenderContext,
 ) {
     let (picture, entity, space, mut camera) = view.into_inner();
     let space = ResolvedCompositingSpace::space(space);
-    let pages = pages.0.get();
-    let mut shown: Vec<(i32, Entity)> = pages
-        .iter()
-        .filter(|(_, p)| p.shown && p.camera == Some(entity.id()) && p.renderer.is_some() && p.target.is_some())
-        .map(|(page, p)| (p.order, *page))
-        .collect();
-    shown.sort_unstable();
-    let Some(composite) = &mut gpu.composite else { return };
-    let last = cameras.0.get(&entity.id()).is_some_and(|c| c.last);
+    let mix = gpu.blend;
+    let (Some(shared), Some(composite)) = (cameras.0.get_mut(&entity.id()), &mut gpu.composite) else {
+        return;
+    };
+    let Some(target) = &shared.target else { return };
     let device = context.render_device().clone();
-    for (k, (_, page)) in shown.iter().enumerate() {
-        let Some(page) = pages.get_mut(page) else { continue };
-        let (Some(renderer), Some(target)) = (&mut page.renderer, &page.target) else {
-            continue;
-        };
-        let dirty = std::mem::take(&mut page.dirty);
-        let encoder = context.command_encoder();
-        let step = draw_page(
-            device.wgpu_device(),
-            encoder,
-            composite,
-            (renderer, target),
-            dirty,
-            picture,
-            space,
-        );
-        let output = match last && k + 1 == shown.len() {
-            true => output(picture, &camera, clear.0),
-            false => None,
-        };
-        let written = output.is_some();
-        let (from, into) = match output {
-            Some(into) => (picture.main_texture_view(), into),
-            None => {
-                let write = picture.post_process_write();
-                let into = Dest::whole(write.destination, picture.main_texture_format(), space);
-                (write.source, into)
-            }
-        };
-        let pass = Pass {
-            step,
-            picture: from,
-            space,
-            mix: renderer.blend(),
-            into,
-        };
-        composite.draw(device.wgpu_device(), encoder, target, pass);
-        if written {
-            // Bevy's pass from the picture to the target, `upscaling`, leaves out a camera that skips its output. The
-            // next frame's camera comes from the main world again.
-            camera.output_mode = CameraOutputMode::Skip;
+    let device = device.wgpu_device();
+    let encoder = context.command_encoder();
+    let pages = pages.0.get();
+    let mut stale = shared.glass || shared.drawn != shared.shown;
+    for (_, page) in &shared.shown {
+        stale |= pages.get_mut(page).is_some_and(|p| std::mem::take(&mut p.dirty));
+    }
+    if stale {
+        if shared.glass {
+            let under = Pass {
+                step: Step::Under,
+                picture: picture.main_texture_view(),
+                space,
+                mix,
+                // It's written as the pages mix, whatever this says.
+                into: Dest::whole(&target.view, target.format, None),
+            };
+            composite.draw(device, encoder, target, under);
         }
+        // The first page clears the texture, unless the scene is in it, and each of the others is drawn over what's there.
+        let mut backdrop = (!shared.glass).then_some(wgpu::Color::TRANSPARENT);
+        for (_, page) in &shared.shown {
+            if let Some(renderer) = pages.get_mut(page).and_then(|p| p.renderer.as_mut()) {
+                renderer.set_backdrop(backdrop.take());
+                renderer.render(encoder, &target.view);
+            }
+        }
+        shared.drawn.clone_from(&shared.shown);
     }
-}
-
-/// Draws a page into its texture, if that isn't what it shows, and gives how it goes over the picture.
-fn draw_page(
-    device: &wgpu::Device,
-    encoder: &mut wgpu::CommandEncoder,
-    composite: &mut Composite,
-    (renderer, target): (&mut Renderer, &Target),
-    dirty: bool,
-    picture: &ViewTarget,
-    space: Option<CompositingSpace>,
-) -> Step {
-    if reads_under(renderer) {
-        let under = Pass {
-            step: Step::Under,
-            picture: picture.main_texture_view(),
-            space,
-            mix: renderer.blend(),
-            // It's written as the page mixes, whatever this says.
-            into: Dest::whole(&target.view, target.format, None),
-        };
-        composite.draw(device, encoder, target, under);
-        renderer.set_backdrop(None);
-        renderer.render(encoder, &target.view);
-        return Step::Instead;
+    let output = match shared.last {
+        true => output(picture, &camera, clear.0),
+        false => None,
+    };
+    let written = output.is_some();
+    let (from, into) = match output {
+        Some(into) => (picture.main_texture_view(), into),
+        None => {
+            let write = picture.post_process_write();
+            let into = Dest::whole(write.destination, picture.main_texture_format(), space);
+            (write.source, into)
+        }
+    };
+    let pass = Pass {
+        step: if shared.glass { Step::Instead } else { Step::Over },
+        picture: from,
+        space,
+        mix,
+        into,
+    };
+    composite.draw(device, encoder, target, pass);
+    if written {
+        // Bevy's pass from the picture to the target, `upscaling`, leaves out a camera that skips its output. The next
+        // frame's camera comes from the main world again.
+        camera.output_mode = CameraOutputMode::Skip;
     }
-    if dirty {
-        renderer.set_backdrop(Some(wgpu::Color::TRANSPARENT));
-        renderer.render(encoder, &target.view);
-    }
-    Step::Over
 }
 
 /// Where `camera`'s picture goes when it's done, written as Bevy's `upscaling` writes it: none for a camera that skips it,

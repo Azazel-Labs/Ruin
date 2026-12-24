@@ -238,6 +238,70 @@ fn pages_of_one_camera_stack() {
     assert!(scene.wrote_with_a_page(camera));
 }
 
+/// Pages of one camera share a texture: a change to one, a page that hides and one that moves up show, and the others
+/// stay as they were.
+#[test]
+fn a_change_to_one_page_leaves_the_others() {
+    let mut scene = scene("<div id=\"solid\"></div>");
+    let camera = scene.camera;
+    let page = |id: &str, order: i32| {
+        let body = format!("<div id=\"{id}\"></div>");
+        RuinPage::from_html(id, &html(&body))
+            .on_camera(camera)
+            .with_order(order)
+    };
+    let half = scene.app.world_mut().spawn(page("half", 1)).id();
+    let mut other = page("solid", -1);
+    other.set_class("solid", "other", true);
+    let other = scene.app.world_mut().spawn(other).id();
+    scene.expect(&[
+        ((14, 14), [255, 128, 0]),
+        ((46, 14), [153, 179, 230]),
+        ((46, 46), SCENE),
+    ]);
+
+    let mut pages = scene.app.world_mut().query::<&mut RuinPage>();
+    pages.get_mut(scene.app.world_mut(), other).expect("the page").order = 2;
+    scene.expect(&[((14, 14), [0, 200, 100]), ((46, 14), [153, 179, 230])]);
+
+    pages.get_mut(scene.app.world_mut(), half).expect("the page").visible = false;
+    scene.expect(&[((14, 14), [0, 200, 100]), ((46, 14), SCENE)]);
+
+    let mut top = pages.get_mut(scene.app.world_mut(), other).expect("the page");
+    top.set_class("solid", "other", false);
+    scene.expect(&[((14, 14), [255, 128, 0]), ((46, 14), SCENE), ((46, 46), SCENE)]);
+    assert!(scene.wrote_with_a_page(camera));
+}
+
+/// Glass sees the pages under it and the scene, and a page over it is as it would be alone.
+#[test]
+fn glass_sees_the_pages_under_it() {
+    let mut scene = scene("<div id=\"solid\"></div>");
+    let camera = scene.camera;
+    let page = |body: &str, order: i32| {
+        RuinPage::from_html("over", &html(body))
+            .on_camera(camera)
+            .with_order(order)
+    };
+    let glass = "<div style=\"left: 4px; top: 4px; height: 56px; backdrop-filter: invert(1)\"></div>";
+    let glass = scene.app.world_mut().spawn(page(glass, 1)).id();
+    scene.app.world_mut().spawn(page("<div id=\"half\"></div>", 2));
+    let beside = [((46, 14), [153, 179, 230]), ((46, 46), SCENE)];
+    scene.expect(&[
+        ((14, 14), [0, 127, 255]),
+        ((14, 46), [204, 153, 51]),
+        beside[0],
+        beside[1],
+    ]);
+
+    // Without it, the page under it is as it was, and the scene isn't left in their texture.
+    scene.app.world_mut().despawn(glass);
+    scene.expect(&[((14, 14), [255, 128, 0]), ((14, 46), SCENE), beside[0], beside[1]]);
+    let mut moved = scene.app.world_mut().get_mut::<Camera>(camera).expect("the camera");
+    moved.clear_color = Color::srgb_u8(0, 0, 0).into();
+    scene.expect(&[((14, 46), [0, 0, 0]), ((46, 46), [0, 0, 0]), ((14, 14), [255, 128, 0])]);
+}
+
 #[test]
 fn a_camera_over_another_keeps_its_pages() {
     let mut scene = scene("<div id=\"solid\"></div>");
@@ -292,8 +356,11 @@ fn split_screen_shows_each_half_with_its_page() {
 #[test]
 fn glass_keeps_an_hdr_scene_bright() {
     let glass = "<div style=\"left: 4px; top: 4px; backdrop-filter: blur(2px)\"></div>";
-    let mut scene = scene_in(TextureFormat::Rgba16Float, &format!("{glass}<div id=\"half\"></div>"));
+    let mut scene = scene_in(TextureFormat::Rgba16Float, glass);
     let camera = scene.camera;
+    // A page beside it, in the same texture.
+    let beside = RuinPage::from_html("beside", &html("<div id=\"half\"></div>"));
+    scene.app.world_mut().spawn(beside.on_camera(camera));
     let mut entity = scene.app.world_mut().entity_mut(camera);
     entity.insert(Hdr);
     entity.get_mut::<Camera>().expect("the camera").clear_color = Color::linear_rgb(4.0, 1.0, 0.25).into();

@@ -125,8 +125,8 @@ clipboard only reaches the system's with Bevy's `system_clipboard` feature.
 
 Pages are drawn in `Core2d` and `Core3d` after post-processing and before the camera's picture goes to the window, in
 the `DrawPages` set, so tonemapping and bloom don't touch them. With the `bevy_ui` feature (on by default) they're
-over Bevy's own UI. Each page has a texture and is drawn into it again only when it changes; a page whose
-`backdrop-filter` or blend mode reads the scene is drawn every frame.
+over Bevy's own UI. A camera's pages share one texture and are drawn into it one after another, only when one of them
+changes. If a `backdrop-filter` or blend mode of one reads the scene, they're all drawn every frame.
 
 Colors blend in sRGB, as in a browser, whichever space the camera composites in. To blend in linear light instead, as
 Bevy blends its scene, ask for it:
@@ -138,14 +138,14 @@ app.add_plugins(RuinPlugin { blend: Blend::Linear, ..default() });
 Colors that cover what's under them are the same either way. What's see-through and the edges of light text come out
 lighter, so a page made in a browser won't look quite as it did there.
 
-A camera's last page goes onto the window in the same pass as the camera's picture, in place of Bevy's own last pass, so
-one page adds no full-screen pass. Each page under it adds one, and so does the last page of a camera that another
-draws over. A render pass of your own that draws into the camera's picture has to run before `DrawPages`: what it draws
+That texture goes onto the window in the same pass as the camera's picture, in place of Bevy's own last pass, so a
+camera's pages add no full-screen pass, however many there are. They add one when another camera draws over this one's
+picture, and one more when a page reads the scene, which is copied into the texture first. A render pass of your own that draws into the camera's picture has to run before `DrawPages`: what it draws
 after that may not be seen.
 
-On an HDR camera, a page with glass is drawn in 16-bit color, so the scene behind it stays as bright as it was. Blurs keep
+On an HDR camera, a page with glass and those beside it are drawn in 16-bit color, so the scene behind it stays as bright as it was. Blurs keep
 that brightness; filters that change colors, such as `brightness()`, and blend modes stop at white, as they do in CSS. The
-first such page compiles Ruin's shaders once more, for that format, and shows in 8-bit color until that's done.
+first such page compiles Ruin's shaders once more, for that format, and they show in 8-bit color until that's done.
 
 The first page appears once Ruin's shaders have compiled, on another thread, and the log says how long that took. It can
 take tens of seconds the first time a graphics driver sees them, and next to nothing after that where the driver keeps them,

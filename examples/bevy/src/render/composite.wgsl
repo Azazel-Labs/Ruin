@@ -1,18 +1,19 @@
-// Puts a page on a camera's picture. Ruin draws into a texture of its own and blends in sRGB, as CSS says, or in linear
-// light if the game asks; Bevy's picture is linear light, or in the space its cameras composite in. A camera's last page goes straight onto the window
-// with the picture, in linear light, which the window's sRGB format encodes. Each pass covers its target with a triangle.
+// Puts a camera's pages on its picture. Ruin draws them into a texture of their own and blends in sRGB, as CSS says, or
+// in linear light if the game asks; Bevy's picture is linear light, or in the space its cameras composite in. The pages go
+// straight onto the window with the picture, in linear light, which the window's sRGB format encodes. Each pass covers its
+// target with a triangle.
 
 // The space Bevy's picture is in: 0 linear, 1 sRGB, 2 Oklab.
 override SPACE: u32 = 0u;
 
-// The space the page is in and mixes with the picture in: 0 linear, 1 sRGB.
+// The space the pages are in and mix with the picture in: 0 linear, 1 sRGB.
 override MIX: u32 = 1u;
 
 // The space `over` and `instead` write in: the picture's own, or 0 for linear.
 override INTO: u32 = 0u;
 
 struct Place {
-    // Where the page is in the picture, in pixels, and how big.
+    // Where the pages are in the picture, in pixels, and how big.
     origin: vec2<u32>,
     size: vec2<u32>,
 }
@@ -61,7 +62,7 @@ fn linear_to_oklab(c: vec3<f32>) -> vec3<f32> {
     );
 }
 
-// A color of the picture, in the space the page mixes in.
+// A color of the picture, in the space the pages mix in.
 fn to_mix(c: vec3<f32>) -> vec3<f32> {
     if SPACE == MIX {
         return c;
@@ -107,7 +108,7 @@ fn passed(c: vec4<f32>) -> vec4<f32> {
     return vec4(oklab_to_linear(c.rgb), c.a);
 }
 
-// Into the page's texture: what's under the page, premultiplied, for the page to be drawn over.
+// Into the pages' texture: what's under them, premultiplied, for them to be drawn over.
 @fragment
 fn under(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureLoad(picture, vec2<u32>(at.xy) + place.origin, 0);
@@ -119,7 +120,7 @@ fn on_page(at: vec4<f32>) -> bool {
     return all(p >= place.origin) && all(p < place.origin + place.size);
 }
 
-// Into the picture's other texture, or the window: the picture, and the page over it.
+// Into the picture's other texture, or the window: the picture, and the pages over it.
 @fragment
 fn over(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureLoad(picture, vec2<u32>(at.xy), 0);
@@ -134,7 +135,7 @@ fn over(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4(from_mix(sum.rgb / max(sum.a, 1.0e-5)), sum.a);
 }
 
-// The same, when what was under the page is in its texture already.
+// The same, when what was under the pages is in their texture already.
 @fragment
 fn instead(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let c = textureLoad(picture, vec2<u32>(at.xy), 0);

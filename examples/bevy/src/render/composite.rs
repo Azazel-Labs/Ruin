@@ -1,4 +1,4 @@
-//! The passes between a camera's picture and a page's texture.
+//! The passes between a camera's picture and the texture its pages are in.
 
 use std::collections::HashMap;
 
@@ -9,11 +9,11 @@ use wgpu::util::DeviceExt;
 /// Which of the shader's fragments a pipeline runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Step {
-    /// What's under the page, into its texture.
+    /// What's under the pages, into their texture.
     Under,
-    /// The page over the picture.
+    /// The pages over the picture.
     Over,
-    /// The page, drawn over what was under it already, in place of the picture.
+    /// The pages, drawn over what was under them already, in place of the picture.
     Instead,
 }
 
@@ -38,7 +38,7 @@ struct Key {
     blend: Option<wgpu::BlendState>,
 }
 
-/// A page's own texture, and where it goes.
+/// The texture of a camera's pages, and where it goes.
 pub(super) struct Target {
     pub size: (u32, u32),
     pub origin: (u32, u32),
@@ -54,7 +54,7 @@ pub(super) struct Pass<'a> {
     pub picture: &'a wgpu::TextureView,
     /// The space the picture's colors are in.
     pub space: Option<CompositingSpace>,
-    /// How the page was blended, which is how it goes over the picture.
+    /// How the pages were blended, which is how they go over the picture.
     pub mix: Blend,
     pub into: Dest<'a>,
 }
@@ -153,7 +153,7 @@ impl Composite {
         }
     }
 
-    /// A texture for a page `size` big that goes at `origin` of its camera's picture.
+    /// A texture for pages `size` big that goes at `origin` of its camera's picture.
     pub fn target(
         &self,
         device: &wgpu::Device,
@@ -206,7 +206,7 @@ impl Composite {
         }
     }
 
-    /// Records one pass for the page in `target`.
+    /// Records one pass for the pages in `target`.
     pub fn draw(&mut self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, target: &Target, pass: Pass<'_>) {
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ruin composite: picture"),
