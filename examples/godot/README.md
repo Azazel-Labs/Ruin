@@ -1,13 +1,13 @@
 # Ruin in Godot
 
 Ruin pages in Godot 4, through [godot-rust](https://github.com/godot-rust/gdext). It's a GDExtension
-(a `cdylib`) with one node, `RuinView`, a `Control` that owns a Ruin `Document`. The node loads an HTML file
-and its CSS, forwards Godot's input to it and shows the page. Godot's own `RenderingDevice` draws it with
-Ruin's paint and effect shaders into a `Texture2DRD`. No wgpu.
+(a `cdylib`) with one node, `RuinView`, a `Control` that owns a Ruin `Document`, and a C# node for it,
+[`RuinPage`](#c). The node loads an HTML file and its CSS, forwards Godot's input to it and shows the page. Godot's
+own `RenderingDevice` draws it with Ruin's paint and effect shaders into a `Texture2DRD`. No wgpu.
 
 The example project draws a page over a 3D scene: a sky, a light and a spinning cube, rendered in a
 SubViewport the page is drawn over, so the page's glass (`backdrop-filter`) blurs the scene too. The page's
-buttons are wired to GDScript through the `activated` signal.
+buttons are wired to GDScript through the `activated` signal. The same scene in C# is `csharp.tscn`.
 
 ## Building and running
 
@@ -26,6 +26,16 @@ the default (`--rendering-driver d3d12` works too on Windows).
 This crate is outside Ruin's workspace, like `bench/`: it has its own `Cargo.lock`, and `cargo build` at the
 repository root doesn't build it.
 
+## Adding it to your project
+
+```sh
+python examples/godot/install.py path/to/your/project
+```
+
+It builds the extension for your computer and puts it in the project's `addons/ruin`, with the C# node. Run it again
+to update, with Godot closed. For the other systems you ship on, run it there too: each adds its library to
+`addons/ruin/bin`. There's no NuGet package to add: Godot compiles the C# in `addons/ruin` with your own.
+
 ## Using the node
 
 Add a `RuinView` to a scene and set its properties:
@@ -37,12 +47,105 @@ Add a `RuinView` to a scene and set its properties:
 | `zoom` | CSS pixels to device pixels. The page is laid out at the node's size divided by it. |
 | `scene` | Optional: a SubViewport the page is drawn over. The node keeps it the node's size. On the GPU its picture is copied into the page's texture first (opaque), so `backdrop-filter` sees it. It's a frame behind, because the node draws before the viewport renders. |
 
-From GDScript: `reload()`, `set_element_text(id, text)` and `set_element_class(id, class, on)`. The
-`activated(id)` signal fires when an element with an `id` is clicked or a form is submitted. See
-[demo.gd](project/demo.gd).
+Its signals say what the user did, each with the element's `id`:
 
-The node takes the mouse, the wheel and keys while it has focus. It shows the page's CSS cursor, uses Godot's
-clipboard and gets the screen density from `DisplayServer.screen_get_dpi`.
+| Signal | When |
+|---|---|
+| `activated(id)` | A button or link was clicked, or activated by a key or a gamepad. |
+| `value_changed(id, value)` | A field, slider, checkbox, radio button or select changed. |
+| `submitted(id, value)` | Enter in a text field. |
+| `element_focused(id)` | The page's focus moved. |
+| `page_loaded()` | The page opened, or opened again: write the game's state into it here. |
+
+Its methods read and change the page's elements, by `id`:
+
+- Text and markup: `set_element_text`, `get_element_text`, `set_element_html`, `append_element_html`,
+  `remove_element`, `has_element`.
+- Looks: `set_element_class`, `has_element_class`, `set_element_style`, `set_stylesheet`.
+- Attributes: `set_element_attribute`, `get_element_attribute`, `has_element_attribute`, `remove_element_attribute`.
+- Forms: `set_element_value` and `get_element_value`: text, a number, or a bool, by the control.
+- Focus and place: `focus_element`, `get_focused_element`, `activate_element`, `scroll_to_element`,
+  `get_element_rect`, `get_element_at`.
+- The page: `load_html` shows markup from a string, `reload` opens the page again, `is_page_loaded` and
+  `get_diagnostics` say how it went.
+
+Those that change an element return whether the page has it. Godot's help (F1) has them all. See
+[demo.gd](project/demo.gd) for a game's side.
+
+A script that extends `RuinView` can have any of Godot's callbacks, `_ready`, `_process`, `_draw` and `_gui_input`
+included: none takes the place of one of Ruin's. What `_draw` draws goes over the page.
+
+The node takes the mouse, the wheel, and keys and gamepads while it has focus. It shows the page's CSS cursor, uses
+Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi`. For a page that only shows things,
+set `mouse_filter` to Ignore.
+
+## C#
+
+In a .NET project the node is `RuinPage`, a Godot C# class like one of your own:
+
+```csharp
+using Ruin;
+
+public partial class Hud : RuinPage
+{
+    private int _presses;
+
+    public override void _Ready()
+    {
+        Activated += OnActivated;
+    }
+
+    private void OnActivated(string id)
+    {
+        if (id == "press")
+        {
+            this["count"].Text = $"Pressed {++_presses} times";
+        }
+    }
+}
+```
+
+- It's in the Add Node dialog and has the same properties in the inspector. `new RuinPage { Page = "res://hud.html" }`
+  and `GetNode<RuinPage>("Hud")` work too.
+- Its signals are C# events, and its methods are typed, with their docs in your editor.
+- You can inherit it and override any callback, with no `base` call to remember.
+- `page["count"]` is an element, with `Text`, `Value`, `Checked`, `Rect`, `SetClass`, `SetStyle` and the rest. A wrong
+  `id` throws. The methods are there as well: `SetElementText("count", "3")` returns false.
+- In the inspector, and to GDScript, its names are C#'s: `Page`, `Activated`, `SetElementText`.
+
+See [Demo.cs](project/Demo.cs) and `csharp.tscn`.
+
+### "Godot doesn't generate C# for a GDExtension's classes"
+
+It doesn't: Godot makes its C# classes when the engine is built, so an extension's aren't among them, and to C# an
+extension's node is its nearest built-in class. `RuinView` is a `Control`. The usual way around that is a generated
+wrapper that calls it by name, which you can't inherit, make with `new` or get from `GetNode<T>`.
+
+`RuinPage` isn't a wrapper around a node somewhere else. It's a C# class that inherits `Control`, which Godot supports
+in full, and the extension has a node inside it (an internal child, which `GetChildren` leaves out) that draws on it and
+takes its input. So there's no glue for you to write.
+
+What to know about it:
+
+- It's `RuinPage` and not `RuinView`, because Godot can't tell two classes of one name apart in its dialogs. In a .NET
+  project both are in the Add Node dialog. Take `RuinPage` for C#.
+- To use a `RuinView` that's already in a scene from C#, put a script that inherits `RuinPage` on it.
+- [RuinPage.g.cs](project/addons/ruin/RuinPage.g.cs) is generated from the extension's source by
+  [csharp.py](csharp.py). CI fails when it's out of date, and the C# self-test compares it with what Godot says the
+  extension registered.
+- A call goes through Godot's `Call`, as any C# call to an extension does. That's cheap for a UI's text and classes, and
+  nothing goes through it for a frame or for input.
+- The page doesn't run in the editor, as `RuinView`'s doesn't.
+
+To build the demo's C#, use Godot's .NET build:
+
+```sh
+cd examples/godot
+cargo build
+dotnet build project/RuinInGodot.sln
+godot --headless --path project --import  # once
+godot --path project res://csharp.tscn
+```
 
 ## Development inspector
 
@@ -59,6 +162,8 @@ inspector widgets from a shipping extension with:
 cargo build --release --no-default-features
 ```
 
+That leaves out the self-test nodes too (the `selftest` feature). `install.py` builds it that way.
+
 Features are additive: another dependency enabling `ruin/reflector` or `ruin/widgets` still includes those
 libraries. The feature-disabled sample itself requires neither.
 
@@ -69,7 +174,16 @@ and close/reopen behavior:
 godot --path project res://inspector-selftest.tscn
 ```
 
-## The self-test
+## The self-tests
+
+Two play a page through the node's API and as a user, in each language, and need no window:
+
+```sh
+godot --headless --path project res://api-selftest.tscn
+godot --headless --path project res://csharp-selftest.tscn  # Godot's .NET build, after dotnet build
+```
+
+The third checks the drawing:
 
 ```sh
 godot --path project res://selftest.tscn [--rendering-driver d3d12] [-- --ruin-save]
@@ -92,7 +206,9 @@ layer), an image, inline SVG, a dashed border and styled text.
 
 | File | Does |
 |---|---|
-| [view.rs](src/view.rs) | `RuinView`: properties, the frame loop, input, the signal |
+| [view.rs](src/view.rs) | `RuinView`: properties, the frame loop, input, the signals |
+| [elements.rs](src/elements.rs) | `RuinView`'s methods on the page's elements |
+| [surface.rs](src/surface.rs) | The canvas item the page is drawn in, under the control's own drawing |
 | [page.rs](src/page.rs) | Opens a document from Godot's file system, runs a frame, the CPU fallback |
 | [sync.rs](src/sync.rs) | Keeps a `RenderCore` in step with the document through `ruin::ScaledList`: a time step, a patch, a splice or a full build |
 | [gpu.rs](src/gpu.rs) | The `RenderingDevice` backend: buffers, atlases, layer targets, pipelines and passes |
@@ -103,6 +219,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
 | [inspector.rs](src/inspector.rs) | Optional inspector surface; uses the C API's shared input router |
 | [selftest.rs](src/selftest.rs) | `RuinSelftest` |
+| [addons/ruin](project/addons/ruin) | The C# node, and [csharp.py](csharp.py), which generates its API |
 
 `RenderingDevice` has no dynamic uniform offsets and no base instance, so the bindings read every record from
 storage buffers, and each draw gets a 16-byte push constant with its first instance and its pass's globals
@@ -112,8 +229,8 @@ contiguous buffer writes go in one `buffer_update`, and atlas writes are packed 
 copied into place. A backdrop closes the target's draw list, copies the region under the box with
 `texture_copy`, draws its filter passes, and opens the list again over what it holds.
 
-The node renders on the main thread, through the main `RenderingDevice`, in `_process`. That works with
-Godot's default thread model. With the render thread separate, the calls would have to move to
+The node renders on the main thread, through the main `RenderingDevice`, once every node's `_process` is done. That
+works with Godot's default thread model. With the render thread separate, the calls would have to move to
 `RenderingServer.call_on_render_thread`.
 
 ## Not done yet

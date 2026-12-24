@@ -14,14 +14,17 @@ publish = false
 crate-type = ["cdylib"]
 
 [features]
-default = ["inspector"]
+default = ["inspector", "selftest"]
 inspector = ["ruin/reflector"]
+# The nodes that check the extension inside Godot (selftest.tscn, inspector-selftest.tscn).
+selftest = []
 
 [dependencies]
 # Ruin as one library, as a user takes it: the document, the CPU renderer and the render core, no GPU API.
 ruin = { path = "../../crates/ruin" }
 # godot-rust, built against Godot 4.4's API: the first with RenderingDevice's draw flags, and it runs on any later 4.x.
-godot = { version = "0.5.6", features = ["api-4-4"] }
+# `register-docs` puts the classes' doc comments in Godot's own help (F1), and in its inspector's tooltips.
+godot = { version = "0.5.6", features = ["api-4-4", "register-docs"] }
 # Ruin's paint shader, translated from WGSL to SPIR-V for RenderingDevice: the naga Ruin's own crates use.
 naga = { version = "30.0.2", features = ["wgsl-in", "spv-out"] }
 

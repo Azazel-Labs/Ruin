@@ -1,15 +1,20 @@
-//! Godot's input events as Ruin's: the mouse, the wheel, keys and the text they type, and the cursor shape and
-//! clipboard back.
+//! Godot's input events as Ruin's: the mouse, the wheel, keys and the text they type, and gamepads, and the cursor
+//! shape and clipboard back.
 
 use godot::classes::control::CursorShape;
-use godot::classes::{DisplayServer, InputEvent, InputEventKey, InputEventMouseButton, InputEventMouseMotion};
-use godot::global::{Key, MouseButton};
+use godot::classes::{
+    DisplayServer, InputEvent, InputEventJoypadButton, InputEventJoypadMotion, InputEventKey, InputEventMouseButton,
+    InputEventMouseMotion,
+};
+use godot::global::{JoyAxis, JoyButton, Key, MouseButton};
 use godot::obj::EngineEnum;
 use godot::prelude::*;
-use ruin::{Button, Input, KeyEvent, Modifiers, Pointer, WHEEL_LINE};
+use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, WHEEL_LINE};
 
 pub struct InputResult {
     pub taken: bool,
+    /// What the inspector's self-test checks.
+    #[cfg_attr(not(feature = "inspector"), allow(dead_code))]
     pub outcome: ruin::KeyOutcome,
 }
 
@@ -86,7 +91,52 @@ pub fn forward(doc: &mut crate::page::Page, event: &Gd<InputEvent>, scale: f32) 
         }
         return out;
     }
+    if let Ok(b) = event.clone().try_cast::<InputEventJoypadButton>() {
+        let down = b.is_pressed();
+        return pad_button(b.get_button_index())
+            .map(|button| doc.input(Input::Pad { button, down }))
+            .into_iter()
+            .collect();
+    }
+    if let Ok(m) = event.clone().try_cast::<InputEventJoypadMotion>() {
+        let value = m.get_axis_value();
+        return pad_axis(m.get_axis())
+            .map(|axis| doc.input(Input::Axis { axis, value }))
+            .into_iter()
+            .collect();
+    }
     Vec::new()
+}
+
+fn pad_button(button: JoyButton) -> Option<PadButton> {
+    Some(match button {
+        JoyButton::A => PadButton::South,
+        JoyButton::B => PadButton::East,
+        JoyButton::X => PadButton::West,
+        JoyButton::Y => PadButton::North,
+        JoyButton::LEFT_SHOULDER => PadButton::LeftBumper,
+        JoyButton::RIGHT_SHOULDER => PadButton::RightBumper,
+        JoyButton::BACK => PadButton::Select,
+        JoyButton::START => PadButton::Start,
+        JoyButton::GUIDE => PadButton::Home,
+        JoyButton::LEFT_STICK => PadButton::LeftStick,
+        JoyButton::RIGHT_STICK => PadButton::RightStick,
+        JoyButton::DPAD_UP => PadButton::Up,
+        JoyButton::DPAD_DOWN => PadButton::Down,
+        JoyButton::DPAD_LEFT => PadButton::Left,
+        JoyButton::DPAD_RIGHT => PadButton::Right,
+        _ => return None,
+    })
+}
+
+fn pad_axis(axis: JoyAxis) -> Option<PadAxis> {
+    Some(match axis {
+        JoyAxis::LEFT_X => PadAxis::LeftX,
+        JoyAxis::LEFT_Y => PadAxis::LeftY,
+        JoyAxis::RIGHT_X => PadAxis::RightX,
+        JoyAxis::RIGHT_Y => PadAxis::RightY,
+        _ => return None,
+    })
 }
 
 /// What a key means, as the UI Events spec names it: the character it types, or the key's name.
@@ -235,6 +285,15 @@ mod tests {
         assert_eq!(code_name(Key::Q), "KeyQ");
         assert_eq!(code_name(Key::KEY_7), "Digit7");
         assert_eq!(code_name(Key::SPACE), "Space");
+    }
+
+    #[test]
+    fn pads_map_to_the_standard_layout() {
+        assert_eq!(pad_button(JoyButton::A), Some(PadButton::South));
+        assert_eq!(pad_button(JoyButton::DPAD_LEFT), Some(PadButton::Left));
+        assert_eq!(pad_button(JoyButton::PADDLE1), None);
+        assert_eq!(pad_axis(JoyAxis::LEFT_Y), Some(PadAxis::LeftY));
+        assert_eq!(pad_axis(JoyAxis::TRIGGER_LEFT), None);
     }
 
     #[test]

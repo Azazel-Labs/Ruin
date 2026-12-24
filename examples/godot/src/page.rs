@@ -4,7 +4,7 @@
 use godot::classes::image::Format;
 use godot::classes::{FileAccess, Image, ImageTexture, Texture2D};
 use godot::prelude::*;
-use ruin::{Damage, Document, ScreenDensity, Viewport};
+use ruin::{Damage, Document, EventCursor, EventKind, NodeId, ScreenDensity, Viewport};
 
 use crate::gpu::Gpu;
 use crate::input::GodotClipboard;
@@ -23,8 +23,19 @@ enum Renderer {
     },
 }
 
+/// What a user did to an element that the game may act on: [`crate::view::RuinView`]'s signals.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Happened {
+    Activated(NodeId),
+    Changed(NodeId),
+    Submitted(NodeId),
+    Focused(NodeId),
+}
+
 pub struct Page {
     pub doc: Document,
+    /// Where [`Page::happened`] got to in the document's event log.
+    seen: EventCursor,
     #[cfg(feature = "inspector")]
     pub inspector: crate::inspector::Inspector,
     renderer: Renderer,
@@ -32,6 +43,7 @@ pub struct Page {
     size: (u32, u32),
     scale: f32,
     /// The kind of damage the last frame's update had: "none", "paint", "splice" or "full".
+    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
     pub damage: &'static str,
 }
 
@@ -41,6 +53,17 @@ impl Page {
     pub fn open(path: &str, gpu: bool) -> Result<Page, String> {
         let doc = open_document(path)?;
         Ok(Self::from_document(doc, gpu))
+    }
+
+    /// Opens `html` as [`Page::open`] does a file's, with what it links to read from folder `base`.
+    pub fn from_markup(html: &str, base: &str, gpu: bool) -> Page {
+        let slash = if base.is_empty() || base.ends_with('/') {
+            ""
+        } else {
+            "/"
+        };
+        let doc = open_markup("markup", html, &format!("{base}{slash}"));
+        Self::from_document(doc, gpu)
     }
 
     pub fn from_document(doc: Document, gpu: bool) -> Page {
@@ -65,6 +88,7 @@ impl Page {
             #[cfg(feature = "inspector")]
             inspector: Default::default(),
             doc,
+            seen: EventCursor::default(),
             renderer,
             size: (0, 0),
             scale: 1.0,
@@ -88,6 +112,22 @@ impl Page {
             taken: r.taken,
             outcome: r.outcome,
         }
+    }
+
+    /// What users did since this was last asked: ask after each input, and after each frame (a held key repeats in
+    /// one). Empty for a document whose event log is off.
+    pub fn happened(&mut self) -> Vec<Happened> {
+        let events = self.seen.read(&self.doc);
+        events
+            .iter()
+            .filter_map(|e| match e.kind {
+                EventKind::Activated => Some(Happened::Activated(e.node)),
+                EventKind::Edited => Some(Happened::Changed(e.node)),
+                EventKind::Submitted => Some(Happened::Submitted(e.node)),
+                EventKind::Focused => Some(Happened::Focused(e.node)),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn cursor(&self) -> &str {
@@ -152,6 +192,7 @@ impl Page {
     }
 
     /// The page drawn by Ruin's CPU renderer at `scale`: straight-alpha RGBA, the size of its display list.
+    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
     pub fn cpu_image(&mut self, scale: f32) -> Option<ruin::Image> {
         cpu_image(&mut self.doc, scale)
     }
@@ -191,8 +232,13 @@ fn draw_image(texture: &mut Option<Gd<ImageTexture>>, mut image: ruin::Image) {
 /// The document of the HTML file at `path`, with what it links to read from beside it.
 pub fn open_document(path: &str) -> Result<Document, String> {
     let html = read_text(path)?;
-    let mut doc = Document::from_html(path, &html);
-    let dir = path.rfind('/').map_or("", |i| &path[..=i]).to_owned();
+    Ok(open_markup(path, &html, path.rfind('/').map_or("", |i| &path[..=i])))
+}
+
+/// The document of `html`, which diagnostics call `name`, with what it links to read from folder `dir` (with its
+/// slash).
+fn open_markup(name: &str, html: &str, dir: &str) -> Document {
+    let mut doc = Document::from_html(name, html);
     let near = |href: &str| {
         if href.contains("://") || href.starts_with('/') {
             href.to_owned()
@@ -208,12 +254,13 @@ pub fn open_document(path: &str) -> Result<Document, String> {
     doc.load_fonts_with(|src| read_bytes(&near(src)));
     doc.load_animations_with(|src| read_text(&near(src)));
     doc.set_clipboard(Some(Box::new(GodotClipboard)));
+    doc.set_event_log(true);
     // Godot's DPI is the system's guess, as Ruin's density API calls it.
     let dpi = godot::classes::DisplayServer::singleton().screen_get_dpi();
     if dpi > 0 {
         doc.set_screen_density(ScreenDensity::guessed(dpi as f32));
     }
-    Ok(doc)
+    doc
 }
 
 fn read_bytes(path: &str) -> Result<Vec<u8>, String> {

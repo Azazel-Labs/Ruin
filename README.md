@@ -220,8 +220,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   would Dear ImGui. [`ruin.h`](crates/ruin-capi/include/ruin.h) is generated and checked in CI.
 - **C# and Unity:** P/Invoke bindings of the whole C API, generated with the header and tested in CI
   ([docs](docs/csharp.md)), and a Unity component that shows a page ([example](examples/unity/README.md)).
-- **Godot 4:** a `RuinView` node drawn by Godot's own `RenderingDevice`, over your 3D scene
-  ([example](examples/godot/README.md)).
+- **Godot 4:** a `RuinView` node drawn by Godot's own `RenderingDevice`, over your 3D scene, and
+  `RuinPage`, the same in C# ([example](examples/godot/README.md)).
 - **Bevy 0.20:** a `RuinPage` component, drawn on Bevy's own GPU device, with clicks as Bevy events
   ([example](examples/bevy/README.md)).
 - **Unreal Engine 5:** a `URuinView` written in Rust with [Ferreal](https://github.com/Azazel-Labs/Ferreal), drawn by

@@ -1,5 +1,6 @@
 //! Optional inspector overlay, using the same renderer as the inspected page.
 use crate::page::Page;
+#[cfg(feature = "selftest")]
 mod selftest;
 use godot::classes::Texture2D;
 use godot::prelude::*;

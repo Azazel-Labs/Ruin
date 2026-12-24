@@ -51,3 +51,4 @@ page = "res://pages/demo.html"
 scene = NodePath("../../Scene")
 
 [connection signal="activated" from="UI/Page" to="UI/Page" method="_on_activated"]
+[connection signal="value_changed" from="UI/Page" to="UI/Page" method="_on_value_changed"]

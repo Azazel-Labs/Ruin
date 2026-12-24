@@ -1,0 +1,192 @@
+extends Node
+## Plays pages/api-selftest.html through RuinView's properties, methods and signals, and as a user through input
+## events, then quits with a pass or fail line and exit code. It draws nothing itself, so it runs with --headless.
+## CSharpSelftest.cs is the same for C#.
+
+
+## A game's own view: each of these callbacks used to take the place of Ruin's.
+class Hud extends RuinView:
+	var calls := {}
+
+	func _ready() -> void: calls["ready"] = true
+	func _process(_delta: float) -> void: calls["process"] = true
+	func _draw() -> void: calls["draw"] = true
+	func _gui_input(_event: InputEvent) -> void: calls["gui_input"] = true
+	func _notification(what: int) -> void: calls[what] = true
+
+
+const PAGE := "res://pages/api-selftest.html"
+
+var checks := 0
+var failures := 0
+var heard := []
+
+
+func _ready() -> void:
+	# The window has no size with --headless, and Godot drops a mouse move outside it.
+	get_window().size = Vector2i(1280, 720)
+	await play()
+	if failures == 0:
+		print("RUIN API SELFTEST PASSED: %d checks" % checks)
+	else:
+		print("RUIN API SELFTEST FAILED: %d of %d checks" % [failures, checks])
+	get_tree().quit(1 if failures else 0)
+
+
+func check(what: String, got: Variant, want: Variant) -> void:
+	checks += 1
+	if typeof(got) != typeof(want) or got != want:
+		failures += 1
+		print("FAILED: %s: got %s, want %s" % [what, var_to_str(got), var_to_str(want)])
+
+
+func frames(n := 2) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func click(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	get_viewport().push_input(move)
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = at
+		get_viewport().push_input(event)
+
+
+func key(code: Key, unicode := 0) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.unicode = unicode if down else 0
+		event.pressed = down
+		get_viewport().push_input(event)
+
+
+func play() -> void:
+	var view := Hud.new()
+	view.gpu = false
+	view.page = PAGE
+	# Before it's in the tree.
+	check("it opens when it's first used", view.set_element_text("count", "Early"), true)
+	view.activated.connect(func(id): heard.append(["activated", id]))
+	view.value_changed.connect(func(id, value): heard.append(["value_changed", id, value]))
+	view.submitted.connect(func(id, value): heard.append(["submitted", id, value]))
+	view.element_focused.connect(func(id): heard.append(["element_focused", id]))
+	view.page_loaded.connect(func(): heard.append(["page_loaded"]))
+	add_child(view)
+	view.position = Vector2(100, 50)
+	view.size = Vector2(600, 500)
+	await frames(3)
+	check("page_loaded", heard, [["page_loaded"]])
+	check("diagnostics", view.get_diagnostics(), "")
+	check("its place", view.get_element_rect("go"), Rect2(10, 10, 200, 30))
+	check("no place", view.get_element_rect("nothing"), Rect2())
+
+	check("text", view.get_element_text("count"), "Early")
+	check("text among elements", view.get_element_text("go"), "Go now")
+	check("text into an empty element", view.set_element_text("empty", "1 < 2 &amp;"), true)
+	check("text as it was given", view.get_element_text("empty"), "1 < 2 &amp;")
+	check("the same text again", view.set_element_text("empty", "1 < 2 &amp;"), true)
+	check("no element", view.set_element_text("nothing", "x"), false)
+	check("has_element", [view.has_element("go"), view.has_element("nothing")], [true, false])
+	check("class", [view.has_element_class("go", "big"), view.has_element_class("go", "bi")], [true, false])
+	view.set_element_class("go", "on", true)
+	view.set_element_class("go", "big", false)
+	check("classes", [view.has_element_class("go", "big"), view.has_element_class("go", "on")], [false, true])
+	check("attribute", view.get_element_attribute("count", "data-n"), "1")
+	view.set_element_attribute("count", "data-n", "2")
+	check("set attribute", view.get_element_attribute("count", "data-n"), "2")
+	view.remove_element_attribute("count", "data-n")
+	check("no attribute", view.has_element_attribute("count", "data-n"), false)
+	view.set_element_style("bar", "width", "120px")
+	check("style", view.get_element_attribute("bar", "style"), "color: red; width: 120px")
+
+	check("a field's value", view.get_element_value("name"), "Ada")
+	check("a checkbox's", view.get_element_value("sound"), false)
+	check("a slider's", view.get_element_value("volume"), 5.0)
+	check("a select's", view.get_element_value("class"), "mage")
+	check("no value", view.get_element_value("count"), null)
+	view.set_element_value("name", "Grace")
+	view.set_element_value("sound", true)
+	view.set_element_value("volume", 7.5)
+	view.set_element_value("class", "rogue")
+	check("values", ["name", "sound", "volume", "class"].map(view.get_element_value), ["Grace", true, 7.5, "rogue"])
+	check("a value where there's none", view.set_element_value("count", "x"), false)
+	view.set_element_value("sound", false)
+	await frames()
+	check("style is laid out", view.get_element_rect("bar").size.x, 120.0)
+	check("the game's changes aren't the user's", heard, [["page_loaded"]])
+
+	heard.clear()
+	click(view.position + Vector2(20, 20))
+	await frames()
+	check("a click", heard.has(["activated", "go"]), true)
+	check("Godot's focus follows it", view.has_focus(), true)
+	heard.clear()
+	click(view.position + Vector2(20, 185))
+	check("a checkbox", heard.has(["value_changed", "sound", true]), true)
+	click(view.position + Vector2(150, 145))
+	await frames()
+	check("the field has the focus", view.get_focused_element(), "name")
+	heard.clear()
+	key(KEY_END)
+	key(KEY_X, "x".unicode_at(0))
+	key(KEY_ENTER)
+	check("typing and Enter", heard, [["value_changed", "name", "Gracex"], ["submitted", "name", "Gracex"]])
+	check("hit", view.get_element_at(Vector2(20, 20)), "go")
+	check("hit nothing", view.get_element_at(Vector2(500, 450)), "")
+
+	heard.clear()
+	check("activate", view.activate_element("go"), true)
+	check("activated", heard, [["activated", "go"]])
+	check("activate text", view.activate_element("count"), false)
+	check("focus", [view.focus_element("volume"), view.get_focused_element()], [true, "volume"])
+	check("focus text", view.focus_element("count"), false)
+	view.scroll_to_element("last")
+	await frames()
+	check("scrolled", view.get_element_rect("last"), Rect2(10, 320, view.get_element_rect("last").size.x, 30))
+
+	view.set_element_html("list", "<div id=a>A</div>")
+	view.append_element_html("list", "<div id=b>B</div>")
+	check("html", view.get_element_text("list"), "AB")
+	check("remove", [view.remove_element("a"), view.has_element("a"), view.has_element("b")], [true, false, true])
+	view.set_stylesheet("game", "#bar { height: 25px }")
+	await frames()
+	check("style sheet", view.get_element_rect("bar").size.y, 25.0)
+
+	# A handler that calls back in, and opens another page while the first one's event is being told.
+	view.activated.connect(func(_id): view.load_html("<p id=other>Other</p>"), CONNECT_ONE_SHOT)
+	click(view.position + Vector2(20, 20))
+	check("load_html", view.get_element_text("other"), "Other")
+	await frames()
+	check("reload keeps the markup", [view.reload(), view.has_element("other")], [true, true])
+	view.page = PAGE
+	check("the file again", view.has_element("go"), true)
+
+	# Over nothing: the first one still leaves what was under the mouse, which is the page's.
+	for x in [500, 510]:
+		var move := InputEventMouseMotion.new()
+		move.position = view.position + Vector2(x, 450)
+		get_viewport().push_input(move)
+	view.zoom = 2.0
+	await frames()
+	check("zoom", view.get_element_rect("go"), Rect2(20, 20, 400, 60))
+	await frames()
+	for call in ["ready", "process", "draw", "gui_input", NOTIFICATION_READY, Control.NOTIFICATION_RESIZED]:
+		check("the script's own %s" % call, view.calls.has(call), true)
+	check("nothing of Ruin's among the children", view.get_child_count(), 0)
+	view.queue_free()
+
+	# What the scene chose stays.
+	var still := RuinView.new()
+	still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(still)
+	check("mouse_filter", still.mouse_filter, Control.MOUSE_FILTER_IGNORE)
+	check("no page", [still.is_page_loaded(), still.reload(), still.has_element("go")], [false, false, false])
+	await frames()
+	still.free()

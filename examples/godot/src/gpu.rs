@@ -560,6 +560,7 @@ impl Gpu {
 
     /// The root target's pixels (premultiplied RGBA8, rows tightly packed), read back from the GPU: slow, for
     /// tests.
+    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
     pub fn read_root(&mut self) -> Option<(u32, u32, Vec<u8>)> {
         let root = self.root.as_ref()?;
         let (w, h, texture) = (root.size.0, root.size.1, root.texture);
@@ -672,9 +673,7 @@ fn make_shader(rd: &mut Gd<RenderingDevice>, spirv: shader::Spirv, name: &str) -
     if rid.is_valid() {
         Ok(rid)
     } else {
-        Err(format!(
-            "Godot didn't take Ruin's {name} shader (its errors are above)"
-        ))
+        Err(format!("Godot didn't take Ruin's {name} shader (its errors are above)"))
     }
 }
 

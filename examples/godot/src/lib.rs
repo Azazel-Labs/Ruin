@@ -4,13 +4,16 @@
 
 use godot::prelude::*;
 
+mod elements;
 mod gpu;
 mod input;
 #[cfg(feature = "inspector")]
 mod inspector;
 mod page;
+#[cfg(feature = "selftest")]
 mod selftest;
 mod shader;
+mod surface;
 mod sync;
 mod view;
 

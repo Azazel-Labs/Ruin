@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<title>What api_selftest.gd and CSharpSelftest.cs play</title>
+<style>
+  body { margin: 0; font-family: sans-serif; font-size: 16px; }
+  button, input, select, p { position: absolute; left: 10px; width: 200px; height: 30px; margin: 0; box-sizing: border-box; }
+  #go { top: 10px; } #count { top: 50px; } #empty { top: 90px; } #name { top: 130px; }
+  #sound { top: 170px; width: 30px; } #volume { top: 210px; } #class { top: 250px; }
+  #list { position: absolute; left: 10px; top: 290px; width: 200px; height: 60px; overflow: auto; }
+  #list div { height: 30px; }
+  #bar { position: absolute; left: 10px; top: 360px; height: 10px; width: 50px; background: #c33; }
+</style>
+</head>
+<body>
+  <button id="go" class="big">Go <b>now</b></button>
+  <p id="count" data-n="1">None</p>
+  <p id="empty"></p>
+  <input id="name" value="Ada">
+  <input id="sound" type="checkbox">
+  <input id="volume" type="range" min="0" max="10" step="0.5" value="5">
+  <select id="class"><option value="mage">Mage</option><option value="rogue">Rogue</option></select>
+  <div id="list"><div>1</div><div>2</div><div>3</div><div id="last">4</div></div>
+  <div id="bar" style="color: red"></div>
+</body>
+</html>
