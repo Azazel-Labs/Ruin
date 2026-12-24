@@ -287,6 +287,11 @@ few times a second, or at once when the page must act on one; the GPU's time amo
 queries on the worker's own device. The keyboard leaving the canvas for the rest of the page is `Blur`, which
 hides the text box over a field, and its return is `Focus`, which puts it back.
 
+A phone's browser may take the GPU device from a tab put away, stop its frames, or end its worker, all without saying
+so, and the network may not be back when the tab is. So when the tab comes back or a sample is chosen, the page asks
+the worker for a sign of life, and the worker the GPU; a worker that doesn't answer is replaced as above, from what the
+first one downloaded, and again until one starts. A timer draws when no frame has come for two seconds in view.
+
 The files a page names (style sheets, animations, images, fonts) aren't compiled into `ruin-web`. The `Session` says
 which ones the page wants (`files_to_fetch`, after a load and after each frame, as an edit or an app may name more),
 the host script fetches them from beside itself, and each goes back as bytes (`file_fetched`, or `file_failed` with
@@ -294,11 +299,11 @@ why, an error where the page names it). The page draws from its first frame with
 another, so they cascade in the page's order. The session keeps what the page shown has, images decoded, for the next
 page loaded: the playground loads the page again at every edit. The host hands over a few milliseconds' worth a frame.
 
-When the browser takes the GPU device away, the worker loads `ruin-web` afresh on a new one, with the page and
-settings it had. It draws into new canvases, which it asks the page for: a canvas handed to a worker shows its
-frames through a connection to the browser's GPU process, and once that process has ended Chrome makes another for
-WebGL only, so what WebGPU draws into the old canvas never shows. The page swaps the new canvas in, with the
-keyboard's focus, at the first frame drawn into it.
+When the browser takes the GPU device away, the page ends the worker and starts a new one, with the page and settings
+it had, and with new canvases. A canvas handed to a worker shows its frames through a connection to the browser's GPU
+process, and once that process has ended Chrome makes another for WebGL only, so what WebGPU draws into the old canvas
+never shows; and Safari, before a fix of November 2026, gave a worker whose GPU process ended no WebGPU again. The page
+swaps the new canvas in, with the keyboard's focus, at the first frame drawn into it.
 
 Where a browser can't hand a worker a canvas (no `OffscreenCanvas`, `transferControlToOffscreen` or module
 workers), the same host script runs in the page, and `?main-thread` forces that for comparison. Both modes give

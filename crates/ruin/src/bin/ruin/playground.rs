@@ -828,9 +828,9 @@ Host: 127.0.0.1:8642
         let index = std::fs::read_to_string(dir.join("index.html")).unwrap();
         assert!(index.contains("const BACKEND = \"wasm\";"));
         assert!(!index.contains("/*SAMPLES*/"));
-        assert!(index.contains("new Worker(\"ruin_host.js\", { type: \"module\" })"));
+        assert!(index.contains("new Worker(copy ?? \"ruin_host.js\", { type: \"module\" })"));
         let host = std::fs::read_to_string(dir.join("ruin_host.js")).unwrap();
-        assert!(host.contains("import(\"./ruin_web.js\""));
+        assert!(host.contains("\"./ruin_web.js\""));
         for name in [
             "ruin_host.js",
             "vr.html",

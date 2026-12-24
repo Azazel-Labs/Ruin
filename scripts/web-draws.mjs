@@ -193,21 +193,28 @@ async function devtools(url) {
     } else if (m.method === "Target.attachedToTarget") {
       // A worker, held before its first line: the canvases it draws into with WebGPU are noted.
       const { sessionId, targetInfo } = m.params;
-      if (targetInfo.type === "worker" && targetInfo.url.endsWith("ruin_host.js")) workers.push(sessionId);
+      if (targetInfo.type === "worker" && /ruin_host\.js$|^blob:/.test(targetInfo.url)) workers.push(sessionId);
       evaluate(`(${noteCanvases})()`, sessionId).catch(() => {});
       call("Runtime.enable", {}, sessionId).catch(() => {});
       call("Runtime.runIfWaitingForDebugger", {}, sessionId).catch(() => {});
+    } else if (m.method === "Target.detachedFromTarget") {
+      // The page replaced its worker, which answers nothing more.
+      const { sessionId } = m.params;
+      if (workers.includes(sessionId)) workers.splice(workers.indexOf(sessionId), 1);
+      for (const answer of [...pending.values()]) if (answer.sessionId === sessionId) answer({ error: { message: "the worker ended" } });
     }
   };
   // A browser busy compiling shaders answers nothing for a while.
   const call = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
     const id = ++next;
     const timer = setTimeout(() => (pending.delete(id), reject(new Error(`no answer to ${method}`))), secs * 1000);
-    pending.set(id, (m) => {
+    const answer = (m) => {
       clearTimeout(timer);
       if (m.error) reject(new Error(`${method}: ${m.error.message}`));
       else resolve(m.result);
-    });
+    };
+    answer.sessionId = sessionId;
+    pending.set(id, answer);
     socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
   const evaluate = async (expression, sessionId = undefined) => {
@@ -287,6 +294,7 @@ async function drawn(page, name, renderers, after = "") {
     }
     const data = software
       ? page.workers.length && await page.evaluate(`(${readCanvas})(${JSON.stringify(BEHIND)})`, page.workers.at(-1))
+        .catch((e) => (e.message.includes("the worker ended") ? null : Promise.reject(e)))
       : (await page.call("Page.captureScreenshot", { format: "png", clip: now.clip })).data;
     if (!data) {
       why = `its worker draws no frames into a canvas (${now.status})`;

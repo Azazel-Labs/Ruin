@@ -5,8 +5,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use ruin::gpu::wgpu;
 use wasm_bindgen::prelude::*;
@@ -22,6 +22,9 @@ type Starting = Rc<RefCell<Option<Result<Gpu, String>>>>;
 
 /// The frames in a row the canvas may have nothing to draw into before drawing fails: a second's worth.
 const MISSED_FRAMES: u32 = 60;
+
+/// What the GPU is given to give back (see [`Playground::ask_gpu`]).
+const SIGN_OF_LIFE: [u8; 4] = *b"ruin";
 
 /// Ruin on the playground's canvas.
 #[wasm_bindgen]
@@ -157,6 +160,34 @@ impl Playground {
         if let Ok(gpu) = &self.gpu {
             gpu.device.destroy();
         }
+    }
+
+    /// Asks the GPU for a sign of life, for [`Playground::gpu_answer`] to tell: a browser may lose it with a tab put
+    /// away and not say so. False when the CPU draws.
+    pub fn ask_gpu(&mut self) -> bool {
+        let Ok(gpu) = &mut self.gpu else { return false };
+        // What's written has to come back: a browser that lost the GPU may still call any work done.
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ruin sign of life"),
+            size: 4,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        gpu.queue.write_buffer(&buffer, 0, &SIGN_OF_LIFE);
+        let mapped = Arc::new(OnceLock::new());
+        let answer = mapped.clone();
+        buffer.map_async(wgpu::MapMode::Read, .., move |r| {
+            let _ = answer.set(r.is_ok());
+        });
+        gpu.asked = Some((buffer, mapped));
+        true
+    }
+
+    /// Whether the GPU answered [`Playground::ask_gpu`]: `None` until it does, false when it's gone.
+    pub fn gpu_answer(&self) -> Option<bool> {
+        let (buffer, mapped) = self.gpu.as_ref().ok()?.asked.as_ref()?;
+        let came_back = || buffer.get_mapped_range(..).is_ok_and(|bytes| bytes[..] == SIGN_OF_LIFE);
+        mapped.get().map(|mapped| *mapped && came_back())
     }
 
     /// Adds `data`, a font file, for characters no font a page chose nor the built-in Inter has, to this page and
@@ -427,6 +458,8 @@ struct Gpu {
     /// Without them, the milliseconds from submitting the last frame finished to the GPU saying it's done, as
     /// `f64` bits; NaN before the first.
     latency: Arc<AtomicU64>,
+    /// What [`Playground::ask_gpu`] asked last: the buffer, and whether it could be mapped, once that's known.
+    asked: Option<(wgpu::Buffer, Arc<OnceLock<bool>>)>,
 }
 
 impl Gpu {
@@ -548,6 +581,7 @@ impl Gpu {
             stale: true,
             timestamps,
             latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
+            asked: None,
         })
     }
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Uses the exported playground as people do, in headless Chrome, and fails when a tap, a swipe, a click, the wheel or
 // typing doesn't do what it should: once on a phone's screen with a finger, once more with Ruin in the page instead of
-// a worker, and once in a window with a mouse and a keyboard. Ruin's own tests can't see what goes wrong between the
+// a worker, and once in a window with a mouse and a keyboard. Then it puts the tab away, takes from Ruin what a phone's
+// browser may take meanwhile (the GPU, the network, the frames, the worker), and brings it back. Ruin's own tests can't see what goes wrong between the
 // browser's events and Ruin's: an iPhone's touches, numbered below zero, that never got through; a fling of a page at its
 // end that ate the next tap; a text box focused too late for an iPhone to show its keyboard. CI runs it, and Pages before
 // it publishes the site.
@@ -11,7 +12,7 @@
 //
 // Ruin draws on the CPU here, as a runner has no GPU and input goes the same way whatever draws. --switch, on a machine
 // with a GPU, checks instead that a press and typing carry on as the GPU takes over from the CPU, which draws until the
-// browser has compiled Ruin's shaders. Options: --secs 60 (how long the page may take to start). Needs Chrome (CHROME
+// browser has compiled Ruin's shaders, and that a tab put away comes back drawn on the GPU. Options: --secs 60 (how long the page may take to start). Needs Chrome (CHROME
 // names it, if it's not in the usual place).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -53,7 +54,13 @@ const BESIDE = 300;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css",
   ".json": "application/json", ".ttf": "font/ttf", ".png": "image/png" };
+// Whether the site can't be reached, as from a phone that just woke.
+let offline = false;
 const server = http.createServer((req, res) => {
+  if (offline) {
+    req.socket.destroy();
+    return;
+  }
   const name = decodeURIComponent(new URL(req.url, "http://x").pathname);
   const file = path.join(site, name === "/" ? "index.html" : name);
   if (!file.startsWith(site) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -83,7 +90,7 @@ const browser = spawn(chrome, ["--headless=new", "--no-first-run",
 async function devtools(url) {
   const socket = new WebSocket(url);
   await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  const pending = new Map(), errors = [];
+  const pending = new Map(), errors = [], workers = [];
   let next = 0;
   socket.onmessage = (e) => {
     const m = JSON.parse(e.data);
@@ -94,9 +101,11 @@ async function devtools(url) {
       errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     } else if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
       errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
+    } else if (m.method === "Target.attachedToTarget" && /ruin_host\.js$|^blob:/.test(m.params.targetInfo.url)) {
+      workers.push(m.params.sessionId);
     }
   };
-  const call = (method, params = {}) => new Promise((resolve, reject) => {
+  const call = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
     const id = ++next;
     const timer = setTimeout(() => (pending.delete(id), reject(new Error(`no answer to ${method}`))), secs * 1000);
     pending.set(id, (m) => {
@@ -104,14 +113,14 @@ async function devtools(url) {
       if (m.error) reject(new Error(`${method}: ${m.error.message}`));
       else resolve(m.result);
     });
-    socket.send(JSON.stringify({ id, method, params }));
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
   });
   const evaluate = async (expression) => {
     const r = await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
     return r.result.value;
   };
-  return { call, evaluate, errors };
+  return { call, evaluate, errors, workers };
 }
 
 // In a page, before its scripts: numbers touches as an iPhone does, up from anywhere, here from far below zero, and
@@ -162,6 +171,7 @@ async function open(whole, port, name, { phone, query = "" }) {
   const { call, evaluate, errors } = page;
   await call("Runtime.enable");
   await call("Page.enable");
+  await call("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   await call("Emulation.setFocusEmulationEnabled", { enabled: true });
   if (phone) {
     await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 700, deviceScaleFactor: 1, mobile: true });
@@ -405,6 +415,65 @@ async function byMouse(p) {
   });
 }
 
+// A phone's browser puts a tab away: it may take the GPU device, stop the frames, or end the worker, and the network may
+// not be back when the tab is. Whatever it did, a page chosen after draws, and answers a tap.
+async function putAway(p, onGpu = false) {
+  const worker = await p.evaluate(`ruin.mode === "worker"`);
+  const away = (hidden) => p.evaluate(`Object.defineProperty(document, "hidden", { configurable: true, value: ${hidden} });
+    document.dispatchEvent(new Event("visibilitychange")); void 0`);
+  // In the worker, without waiting for it to be done.
+  const inWorker = (expression) => { p.call("Runtime.evaluate", { expression }, p.workers.at(-1)).catch(() => {}); };
+  await p.evaluate(`window.framesDrawn = 0; { const before = drew; drew = (f) => { framesDrawn += f.length; before(f); }; } void 0`);
+  let pages = 0;
+  const works = async (ms) => {
+    await p.evaluate(`framesDrawn = 0; markup = ${JSON.stringify(PAGE)} + "<!-- ${++pages} -->"; syncRuin(); void 0`);
+    await p.until("a page chosen after isn't drawn", ms, "framesDrawn > 30 && !status.classList.contains('failed')");
+    await p.press(GO);
+    await p.did("activated button#go", "a tap after did nothing");
+    if (onGpu) await p.until("the GPU doesn't draw after", secs * 1000, ON_GPU);
+  };
+  const checks = {
+    "nothing": () => {},
+    "the GPU device": () => p.evaluate(`ruin.send({ type: "lose-gpu" }); void 0`),
+    ...(!published && { "the GPU device, and the network for a while": async () => {
+      offline = true;
+      await p.evaluate(`ruin.send({ type: "lose-gpu" }); void 0`);
+      await sleep(4000);
+      setTimeout(() => (offline = false), 1000);
+    } }),
+    ...(worker && onGpu && {
+      // As Safari before a fix of November 2026: a worker whose GPU process ended gets no WebGPU again.
+      "the GPU device for good": async () => {
+        inWorker("navigator.gpu.requestAdapter = async () => null");
+        await p.evaluate(`ruin.send({ type: "lose-gpu" }); void 0`);
+      },
+      "the GPU, unsaid": () => {
+        inWorker("GPUBuffer.prototype.mapAsync = () => new Promise(() => {})");
+        return () => p.until("nothing noticed", 30000, "gpuLosses === 1");
+      },
+    }),
+    ...(worker && {
+      "its frames": () => inWorker("requestAnimationFrame = () => 0"),
+      "its worker": () => inWorker("for (;;);"),
+    }),
+  };
+  for (const [lost, lose] of Object.entries(checks)) {
+    await p.check(`a tab put away that lost ${lost} works again`, async () => {
+      // Each on its own: the page gives up on a GPU lost again and again.
+      await p.evaluate(`if (typeof gpuLosses !== "undefined") gpuLosses = 0`);
+      await away(true);
+      const noticed = await lose();
+      await sleep(500);
+      await away(false);
+      if (noticed) {
+        await works(30000);
+        await noticed();
+      }
+      await works(30000);
+    });
+  }
+}
+
 const ON_CPU = "compiling && drawn() === cpuCanvas", ON_GPU = "!compiling && gpuShows && drawn() === gpuCanvas";
 
 async function heldAcross(p) {
@@ -438,6 +507,12 @@ async function typedAcross(p) {
   });
 }
 
+async function putAwayOnGpu(p) {
+  if (await p.evaluate(`ruin.mode !== "worker"`)) await p.evaluate("letCompile()");
+  await p.until("the GPU didn't take over", secs * 1000, ON_GPU);
+  await putAway(p, true);
+}
+
 let whole = null;
 try {
   const portFile = path.join(profile, "DevToolsActivePort");
@@ -452,10 +527,14 @@ try {
     ["a phone", { phone: true, query: "&main-thread" }, typedAcross],
     ["a window", { phone: false, query: "&main-thread" }, heldAcross],
     ["a window", { phone: false, query: "&main-thread" }, typedAcross],
+    ["a phone, on the GPU", { phone: true }, putAwayOnGpu],
+    ["a phone, on the GPU, with Ruin in the page", { phone: true, query: "&main-thread" }, putAwayOnGpu],
   ] : [
     ["a phone", { phone: true }, byFinger],
     ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, byFinger],
     ["a window", { phone: false }, byMouse],
+    ["a phone", { phone: true }, putAway],
+    ["a phone, with Ruin in the page", { phone: true, query: "&main-thread" }, putAway],
   ]) {
     const p = await open(whole, port, name, how);
     await what(p);
@@ -469,6 +548,11 @@ try {
 await Promise.race([whole?.call("Browser.close").catch(() => {}), sleep(5000)]);
 browser.kill();
 server.close();
-fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+// Windows may keep a file of it open a while: that says nothing of the input.
+try {
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+} catch (e) {
+  console.warn(`left behind: ${e.message}`);
+}
 console.log(failures.length ? `input is broken in the web build:\n  ${failures.join("\n  ")}` : "the web build takes input");
 process.exit(failures.length ? 1 : 0);

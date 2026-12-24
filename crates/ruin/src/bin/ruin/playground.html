@@ -664,40 +664,122 @@ function startRuin() {
   else startInPage();
 }
 
+// The seconds in view a worker has to answer after the page came back, or a sample was chosen. Drawing a big page on the
+// CPU of a slow phone keeps it from answering for some.
+const ANSWER_S = 8;
+// The waits before a new worker when the one before ended soon after it started, or never did, in milliseconds: the last
+// one is kept to from there on. The page shown again, or a sample chosen, ends the wait.
+const AGAIN_MS = [1000, 2000, 5000, 15000];
+// A worker whose Ruin ran this long had started well, in milliseconds.
+const LASTED_MS = 10000;
+// The workers in a row that lost the GPU, after which Ruin draws on the CPU until the page is next shown again.
+const LOSSES = 3;
+// What the first worker downloaded, for a new one to start from: a phone that wakes often has no network yet.
+let kept = {};
+let workersFailed = 0, gpuLosses = 0;
+
+// Runs Ruin in a worker with canvases of its own, and in a new one, with new canvases, once that one lost the GPU, ended
+// or doesn't answer (see `lost` in ruin_host.js).
 function startWorker() {
-  const worker = new Worker("ruin_host.js", { type: "module" });
+  // Whether this worker has said anything, and when its Ruin started.
+  let heard = false, upAt = null, asking = 0;
+  const copy = kept.host ? URL.createObjectURL(kept.host) : null;
+  const worker = new Worker(copy ?? "ruin_host.js", { type: "module" });
+  const end = () => {
+    clearInterval(asking);
+    worker.terminate();
+    if (copy) URL.revokeObjectURL(copy);
+  };
   // A worker that can't start (the browser has no WebGPU or 2D canvas off the page, say) hands over to this page.
   const fallBack = (why) => {
-    worker.terminate();
+    end();
     console.warn("Ruin runs in this page: the worker couldn't start:", why);
     fallbackNote = why;
     startInPage();
   };
+  const replace = (why) => {
+    end();
+    workersFailed = upAt !== null && performance.now() - upAt > LASTED_MS ? 0 : workersFailed + 1;
+    if (!workersFailed) gpuLosses = Math.min(gpuLosses, 1);
+    inputStatus = why + ": Ruin starts afresh";
+    console.warn(inputStatus);
+    if (workersFailed > 1) fail(why);
+    // What's sent meanwhile is moot: the new worker is told the page and the settings.
+    let waiting = 0;
+    const now = () => {
+      clearTimeout(waiting);
+      waiting = setTimeout(startWorker);
+    };
+    ruin = { mode: "worker", send: () => {}, hidden: () => {}, shown: now, check: now };
+    waiting = setTimeout(startWorker, workersFailed ? AGAIN_MS[Math.min(workersFailed, AGAIN_MS.length) - 1] : 0);
+  };
+  const failedToStart = (why) => {
+    if (!ready) return fallBack(why);
+    // Where a site's rules don't let a worker be made from a copy, it's loaded again.
+    kept.host = null;
+    replace("Ruin's worker couldn't start: " + why);
+  };
   worker.addEventListener("error", (e) => {
-    if (ready) return;
+    if (upAt !== null) return;
     e.preventDefault();
-    fallBack(e.message || "the worker didn't load");
+    failedToStart(e.message || "the worker didn't load");
   });
   worker.addEventListener("message", (e) => {
-    if (e.data.type === "failed" && !ready) fallBack(e.data.message);
-    else fromRuin(e.data);
+    const m = e.data;
+    heard = true;
+    if (m.type === "ready") upAt ??= performance.now();
+    if (m.type === "pong") clearInterval(asking);
+    else if (m.type === "failed" && upAt === null) failedToStart(m.message);
+    else if (m.type === "kept") keep(m);
+    else if (m.type === "lost") {
+      gpuLosses++;
+      replace("the browser took the GPU device away");
+    } else fromRuin(m);
   });
-  // Hands the worker canvases of its own: to start with, and new ones (`type` is `canvases`) when it asks, as what's
-  // drawn into the ones it had no longer shows once the browser's GPU process ended.
-  const handCanvases = (type) => {
-    newCanvases();
-    const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
-    const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
-    worker.postMessage({ type, gpu, cpu, overlay, overlayPixels }, [gpu, cpu, overlay, overlayPixels]);
+  // A browser may end a worker of a tab it put away and say nothing: one that doesn't answer is replaced.
+  const ask = () => {
+    clearInterval(asking);
+    // Still downloading.
+    if (!heard) return;
+    let waited = 0;
+    asking = setInterval(() => {
+      if (!document.hidden && ++waited >= ANSWER_S) replace("Ruin's worker stopped answering");
+    }, 1000);
+    worker.postMessage({ type: "ping" });
   };
-  handCanvases();
+  newCanvases();
+  const gpu = gpuCanvas.transferControlToOffscreen(), cpu = cpuCanvas.transferControlToOffscreen();
+  const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
+  const canvases = { gpu, cpu, overlay, overlayPixels };
+  const { wasm, code } = kept, noGpu = gpuLosses >= LOSSES;
+  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, noGpu },
+    Object.values(canvases));
   ruin = {
     mode: "worker",
-    renewCanvases: () => handCanvases("canvases"),
     send: (message) => { worker.postMessage(message); },
-    shown: () => { worker.postMessage({ type: "shown" }); },
+    hidden: () => { worker.postMessage({ type: "hidden" }); },
+    shown: () => {
+      if (noGpu) {
+        gpuLosses = 0;
+        replace("the browser may have a GPU again");
+        return;
+      }
+      worker.postMessage({ type: "shown" });
+      ask();
+    },
+    check: ask,
   };
+  if (document.hidden) ruin.hidden();
   greet();
+}
+
+// Keeps what a worker downloaded, and its own script.
+async function keep({ wasm, code }) {
+  Object.assign(kept, { wasm, code });
+  try {
+    const response = await fetch("ruin_host.js");
+    if (response.ok) kept.host = new Blob([await response.text()], { type: "text/javascript" });
+  } catch {}
 }
 
 async function startInPage() {
@@ -711,7 +793,9 @@ async function startInPage() {
       const json = host.receive(message);
       return json ? fromReply(json) : null;
     },
-    shown: () => host?.reshow(),
+    hidden: () => host?.receive({ type: "hidden" }),
+    shown: () => host?.receive({ type: "shown" }),
+    check: () => {},
   };
   greet();
   try {
@@ -746,6 +830,7 @@ function syncRuin() {
   if (key === loaded) return;
   loaded = key;
   send(enc("load", name, html));
+  ruin.check();
   animationStatus = "";
   resetTimings();
   setTyping(null);
@@ -793,9 +878,8 @@ function fromRuin(m) {
       fromReply(m.json);
       break;
     case "lost":
-      inputStatus = "the browser took the GPU device away: Ruin starts afresh on a new one";
-      console.warn("Ruin: " + inputStatus);
-      if (m.canvases) ruin.renewCanvases();
+      inputStatus = "the browser took the GPU device away: Ruin starts afresh";
+      console.warn(inputStatus);
       break;
     case "panic":
       panicNote = "Ruin panicked: " + m.message;
@@ -1423,6 +1507,7 @@ function pollPads() {
 function letGo() {
   touches.clear();
   touchScroll = null;
+  ruin?.hidden();
   if (!ready) return;
   send(enc("blur", USER));
   for (const [index, was] of pads) {

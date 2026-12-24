@@ -169,7 +169,7 @@ const track = () => {
 };
 // Each worker the page starts waits until it's watched.
 onWorker = async ({ sessionId, targetInfo }) => {
-  if (targetInfo.type === "worker" && targetInfo.url.endsWith("ruin_host.js")) {
+  if (targetInfo.type === "worker" && /ruin_host\.js$|^blob:/.test(targetInfo.url)) {
     await evaluate(`(${track})()`, sessionId).catch((e) => console.error("worker:", e.message));
     workers.push(sessionId);
   }
