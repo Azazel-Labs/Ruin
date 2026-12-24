@@ -1,35 +1,45 @@
-//! Substituting `env()` and `light-dark()` in a value whose `var()`s are already substituted: the host's
-//! environment variables, and the branch for the element's used color scheme. Both resolve at computed-value
-//! time, as `var()` does, so a host's change restyles what reads them.
+//! Substituting `env()`, `light-dark()` and the system's accent color in a value whose `var()`s are already
+//! substituted: the host's environment variables, the branch for the element's used color scheme, and
+//! `AccentColor` with `AccentColorText`. They resolve at computed-value time, as `var()` does, so a host's change
+//! restyles what reads them.
 
-use crate::style::media::Variables;
+use crate::style::media::{SystemAccent, Variables};
 use crate::style::token::{Tok, name_eq, name_value, tokenize};
+use crate::style::values::{Color, contrast_color};
 use std::borrow::Cow;
 
-/// What `env()` and `light-dark()` resolve against.
+/// What `env()`, `light-dark()` and `AccentColor` resolve against.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Against<'a> {
     pub(crate) variables: &'a Variables,
     /// Whether the element's used color scheme is dark.
     pub(crate) dark: bool,
+    pub(crate) accent: SystemAccent,
 }
 
-/// Whether `value` has an `env()` or `light-dark()` to substitute. A byte check for ordinary values; escaped
-/// function names need tokenizing.
+/// Whether `tok` is one of the system's accent colors, which `value`s are substituted for.
+pub(crate) fn is_accent(tok: Tok<'_>) -> bool {
+    matches!(tok, Tok::Ident(name) if name_eq(name, "accentcolor") || name_eq(name, "accentcolortext"))
+}
+
+/// Whether `value` has an `env()`, `light-dark()` or `AccentColor` to substitute. A byte check for ordinary values;
+/// escaped names need tokenizing.
 pub(crate) fn reads_environment(value: &str) -> bool {
     if value.contains('\\') {
-        return tokenize(value)
-            .iter()
-            .any(|t| matches!(t.tok, Tok::Function(f) if name_eq(f, "env") || name_eq(f, "light-dark")));
+        return tokenize(value).iter().any(|t| {
+            is_accent(t.tok) || matches!(t.tok, Tok::Function(f) if name_eq(f, "env") || name_eq(f, "light-dark"))
+        });
     }
     let b = value.as_bytes();
     b.windows(4).any(|s| s.eq_ignore_ascii_case(b"env("))
-        || b.windows(11).any(|s| s.eq_ignore_ascii_case(b"light-dark("))
+        || b.windows(11)
+            .any(|s| s.eq_ignore_ascii_case(b"light-dark(") || s.eq_ignore_ascii_case(b"accentcolor"))
 }
 
-/// `value` with each `env(name, fallback)` replaced by its variable in pixels (or its fallback) and each
-/// `light-dark(a, b)` by `a` or `b`. `None` when a variable isn't defined and has no fallback, or a `light-dark()`
-/// doesn't have two arguments: the declaration is then invalid at computed-value time.
+/// `value` with each `env(name, fallback)` replaced by its variable in pixels (or its fallback), each
+/// `light-dark(a, b)` by `a` or `b`, and the system's accent color by what it is. `None` when a variable isn't
+/// defined and has no fallback, or a `light-dark()` doesn't have two arguments: the declaration is then invalid at
+/// computed-value time.
 pub(crate) fn substitute<'v>(value: &'v str, against: Against<'_>) -> Option<Cow<'v, str>> {
     if !reads_environment(value) {
         return Some(Cow::Borrowed(value));
@@ -47,6 +57,13 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
     let mut last = 0usize;
     let mut i = 0;
     while i < toks.len() {
+        if let Tok::Ident(name) = toks[i].tok
+            && is_accent(toks[i].tok)
+        {
+            out.push_str(&value[last..toks[i].span.start as usize]);
+            out.push_str(&against.accent_color(name_eq(name, "accentcolortext")).to_hex());
+            last = toks[i].span.end as usize;
+        }
         let Tok::Function(f) = toks[i].tok else {
             i += 1;
             continue;
@@ -118,6 +135,12 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
 }
 
 impl<'a> Against<'a> {
+    /// `AccentColor`, or `AccentColorText` for what's `written` on it.
+    fn accent_color(&self, written: bool) -> Color {
+        let accent = if self.dark { self.accent.dark } else { self.accent.light };
+        if written { contrast_color(accent) } else { accent }
+    }
+
     /// What `style`'s values resolve against in `environment`.
     pub(crate) fn of(style: &crate::style::ComputedStyle, environment: &'a crate::style::media::Environment) -> Self {
         Against {
@@ -126,6 +149,7 @@ impl<'a> Against<'a> {
                 .color_adjust()
                 .color_scheme
                 .dark(environment.preferences.color_scheme),
+            accent: environment.accent,
         }
     }
 }
@@ -157,6 +181,7 @@ pub(crate) fn check_light_dark(name: &str, value: &str) -> Result<(), crate::sty
             Against {
                 variables: &variables,
                 dark,
+                accent: SystemAccent::default(),
             },
         )
         .ok_or(crate::style::props::DeclError::Invalid {
@@ -196,6 +221,7 @@ mod tests {
         let a = Against {
             variables: &v,
             dark: false,
+            accent: SystemAccent::default(),
         };
         let s = |t| substitute(t, a).map(|c| c.into_owned());
         assert_eq!(s("env(safe-area-inset-top)").as_deref(), Some("44px"));
@@ -228,6 +254,7 @@ mod tests {
         let light = Against {
             variables: &v,
             dark: false,
+            accent: SystemAccent::default(),
         };
         let dark = Against { dark: true, ..light };
         let text = "0 0 2px light-dark(rgb(1, 2, 3), light-dark(blue, #000))";

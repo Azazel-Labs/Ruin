@@ -153,6 +153,7 @@ impl Document {
         if self.page_scroll != (x, y) {
             self.page_scroll = (x, y);
             self.follow_page();
+            self.use_page_bar();
         }
     }
 

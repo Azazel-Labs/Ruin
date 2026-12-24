@@ -8,7 +8,7 @@ mod resolution;
 pub use env::{EdgeInsets, EnvRect, Value as EnvValue, Variables};
 pub use environment::{
     ColorScheme, Contrast, DisplayMode, Environment, InputCapabilities, PointerAccuracy, Preferences, Resolution,
-    Screen,
+    Screen, SystemAccent,
 };
 #[cfg(test)]
 mod device_tests;

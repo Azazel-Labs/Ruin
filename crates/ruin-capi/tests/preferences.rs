@@ -75,6 +75,27 @@ fn c_preferences_restyle_validate_and_survive_reload() {
 }
 
 #[test]
+fn c_system_accent_restyles_validates_and_survives_reload() {
+    // SAFETY: documents remain live until freed; all C literals are valid.
+    unsafe {
+        let html = c"<style>#c {width:10px;height:10px;background:AccentColor}</style><div id='c'></div>";
+        let d = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let next = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        ruin_document_update(d, 100, 100, 1.0);
+        assert_eq!(ruin_document_set_system_accent(d, 0x11_2233, 0x44_5566), RUIN_OK);
+        assert!(ruin_document_update(d, 100, 100, 1.0) != RUIN_DAMAGE_NONE);
+        assert_eq!(ruin_document_set_system_accent(d, 0x100_0000, 0), RUIN_ERROR_RANGE);
+        assert_eq!(
+            ruin_document_set_system_accent(std::ptr::null_mut(), 0, 0),
+            RUIN_ERROR_NULL
+        );
+        assert_eq!(ruin_document_keep_state_from(next, d), RUIN_OK);
+        ruin_document_free(d);
+        ruin_document_free(next);
+    }
+}
+
+#[test]
 fn c_screen_and_env_variables_restyle_validate_and_survive_reload() {
     use ruin_capi::environment::*;
     // SAFETY: documents remain live until freed; all C literals and output rectangles are valid.

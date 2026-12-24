@@ -243,9 +243,7 @@ impl<'a> Builder<'a> {
                 if let Some(index) = &mut self.index {
                     index.boxes[i].bars = cmd_index(self.cmds.len());
                 }
-                let range = self.media.scroll_range.get(&b.node).copied().unwrap_or_default();
-                let offset = self.media.scroll_offset(b.node);
-                scrollbar_cmds(&mut self.cmds, b.padding_box(), offset, range, style);
+                scrollbar_cmds(&mut self.cmds, b.node, b.padding_box(), self.media, style);
             }
         }
         if clip {

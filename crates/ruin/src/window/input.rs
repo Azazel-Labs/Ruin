@@ -78,6 +78,8 @@ pub(crate) enum Input {
     SafeArea(EdgeInsets),
     /// The text size the user asks the system for, over its usual size.
     TextScale(f32),
+    /// The rest of the system's settings, as the window opened or since one changed.
+    Settings(crate::window::settings::Settings),
     /// The window's close button, or the system, asked it to close.
     CloseRequested,
     /// How far the mouse itself moved, in the system's units, whatever the cursor did.

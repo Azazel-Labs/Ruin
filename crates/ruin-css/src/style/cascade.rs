@@ -85,10 +85,10 @@ pub struct RuleIndex {
     generation: u64,
 }
 
-/// Whether what `env()` and `light-dark()` read differs between two environments: the variables, or the preferred
-/// color scheme.
+/// Whether what `env()`, `light-dark()` and `AccentColor` read differs between two environments: the variables, the
+/// preferred color scheme or the system's accent color.
 pub fn environment_differs(a: &crate::style::media::Environment, b: &crate::style::media::Environment) -> bool {
-    a.variables != b.variables || a.preferences.color_scheme != b.preferences.color_scheme
+    a.variables != b.variables || a.preferences.color_scheme != b.preferences.color_scheme || a.accent != b.accent
 }
 
 /// The next [`RuleIndex::generation`]: never 0, and never one before, in any index.
@@ -434,6 +434,8 @@ struct Scratch {
     vars: FastMap<VarKey, Resolved>,
     /// The `env()` variables `vars` were resolved with.
     variables: crate::style::media::Variables,
+    /// The system's accent color they were resolved with.
+    accent: crate::style::media::SystemAccent,
     /// Every set of custom properties an element has had, so an element that's back to a set it had (a theme
     /// toggled back) shares it, and its `var()`s are already resolved for it.
     customs: FastSet<CustomProperties>,

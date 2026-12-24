@@ -49,9 +49,9 @@ use std::time::{Duration, Instant, SystemTime};
 /// What a clipboard given in [`Options::clipboard`] implements.
 pub use crate::document::Clipboard;
 use crate::document::{
-    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, EnvVariables, Gesture, Input as PageInput,
-    InputMode, KeyEvent, KeyOutcome, KeyboardLayout, KeyboardMode, MediaInput, MediaPreferences, MediaResolution,
-    Modifiers, NodeId, Platform, Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
+    Button, ColorScheme, Damage, Document, DragData, DragItem, EdgeInsets, Gesture, Input as PageInput, InputMode,
+    KeyEvent, KeyOutcome, KeyboardLayout, MediaInput, MediaPreferences, MediaResolution, Modifiers, NodeId, Platform,
+    Pointer, PointerKind, Response, ScaledList, ScreenDensity, Severity, User, Viewport,
 };
 use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
@@ -79,6 +79,7 @@ use gfx::Gfx;
 pub use gfx::Renderer;
 use input::{FileDrag, Input};
 use pipeline::{HostEvent, Piped};
+use setup::configure;
 
 /// Whether this is a phone, which has no other keyboard than its input method's.
 const PHONE: bool = cfg!(any(target_os = "android", target_os = "ios"));
@@ -101,7 +102,8 @@ pub struct Options {
     pub size: (f32, f32),
     /// Look for font families among the installed fonts (see [`Document::set_system_fonts`]).
     pub system_fonts: bool,
-    /// Type into text fields on Ruin's on-screen keyboard (see [`KeyboardMode::OnScreen`]).
+    /// Type into text fields on Ruin's on-screen keyboard (see
+    /// [`KeyboardMode::OnScreen`](crate::document::KeyboardMode::OnScreen)).
     pub on_screen_keyboard: bool,
     /// How that keyboard lays out its letters (see [`Document::set_keyboard_layout`]).
     pub keyboard_layout: KeyboardLayout,
@@ -290,29 +292,6 @@ impl Default for Options {
     }
 }
 
-/// Sets a newly read document up as the options say.
-fn configure(doc: &mut Document, options: &Options) {
-    if let Some(preferences) = options.media_preferences {
-        doc.set_media_preferences(preferences);
-    }
-    if options.platform.is_some() {
-        doc.set_platform(options.platform);
-    }
-    if let Some(input) = options.media_input {
-        doc.set_media_input(input);
-    }
-    doc.set_system_fonts(options.system_fonts);
-    for font in &options.fallback_fonts {
-        doc.add_fallback_font(font);
-    }
-    doc.set_effects(options.effects.clone());
-    doc.set_layouts(options.layouts.clone());
-    if options.on_screen_keyboard {
-        doc.set_keyboard_mode(User::FIRST, KeyboardMode::OnScreen);
-    }
-    doc.set_keyboard_layout(User::FIRST, options.keyboard_layout);
-}
-
 /// Opens `page` in a window and runs until it's closed.
 pub fn run(page: &Path, options: Options) -> Result<(), String> {
     let mut doc = Document::open(page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
@@ -462,6 +441,10 @@ struct Page {
     exit: bool,
     /// The system's light or dark setting, not yet told to the page: it waits for a page with the native style.
     scheme: Option<ColorScheme>,
+    /// The system's animations are off (or on), not yet told to the page, as with `scheme`.
+    still: Option<bool>,
+    /// Whether the user asked the system for more contrast, likewise.
+    more_contrast: Option<bool>,
     /// How far in the system's bars and cutouts reach, in device pixels, not yet told to the page.
     safe_area: Option<EdgeInsets>,
     /// The scheme the icons on the system's bars were last colored for.
@@ -544,6 +527,8 @@ impl Page {
             redraw: true,
             exit: false,
             scheme: None,
+            still: None,
+            more_contrast: None,
             safe_area: None,
             #[cfg(target_os = "android")]
             bars: None,
@@ -834,13 +819,11 @@ impl Page {
             Input::Density(density) => self.set_density(density),
             Input::Scheme(scheme) => self.scheme = Some(scheme),
             Input::SafeArea(covered) => self.safe_area = Some(covered),
-            Input::TextScale(text_scale) => {
-                let variables = self.doc.env_variables();
-                self.doc.set_env_variables(EnvVariables {
-                    text_scale,
-                    ..variables
-                });
-            }
+            Input::TextScale(scale) => self.hear_settings(settings::Settings {
+                text_scale: Some(scale),
+                ..Default::default()
+            }),
+            Input::Settings(now) => self.hear_settings(now),
             Input::Modifiers(m) => self.modifiers = m,
             Input::Key {
                 key,
@@ -1344,7 +1327,6 @@ impl ApplicationHandler<HostEvent> for App {
                 self.settle(event_loop);
             }
             // It's read when the events are done, in `about_to_wait`.
-            #[cfg(target_os = "android")]
             HostEvent::News => {}
             // One thread asks itself in settle.
             #[cfg(feature = "inspector")]
@@ -1486,6 +1468,8 @@ mod repaint;
 #[cfg(feature = "script")]
 mod scripts;
 mod scroll;
+mod settings;
+mod setup;
 mod software;
 #[cfg(feature = "window")]
 mod start;

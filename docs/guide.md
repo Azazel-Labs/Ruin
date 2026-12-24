@@ -1029,10 +1029,15 @@ An app that should look at home on the system it runs on links one style sheet, 
 <link rel="stylesheet" href="ruin:native">
 ```
 
-The page is the same everywhere; the sheet under it is the system's: iOS on iPhones and iPads, Material on Android.
-Windows, macOS and Linux don't have their own yet and share a plain desktop look, as the web does. A page made
-without a link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the
-system is, on Windows, macOS, Android and iOS; another host says so with `Document::set_media_preferences`.
+The page is the same everywhere; the sheet under it is the system's: iOS on iPhones and iPads, Material on Android,
+Windows 11 on Windows. macOS and Linux don't have their own yet and have a plain look, as the web
+does unless the host says which it's on (`Document::set_platform`). A page made without a
+link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is, on
+Windows, macOS, Android and iOS; another host says so with `Document::set_media_preferences`. On Windows it also
+follows the accent color, the text size and the animation setting the user picked, while the app is
+open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
+scrollbars are the system's too: they show while something scrolls, and on Windows while the mouse is about,
+wider once it's on them.
 
 The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a
 sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings need nothing. For the rest:
@@ -1050,6 +1055,9 @@ sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings ne
 A switch is `<input type="checkbox" role="switch">`. The style is in a cascade layer (`ruin-native`), so any rule of
 the page's own wins, and its colors are custom properties: `:root { --native-accent: #c2410c }` is a brand's accent on
 every system. Its sizes are in `rem`, so the root's font size is the user's text size.
+
+The accent the user picked is the CSS color `AccentColor`, and what's drawn over it `AccentColorText`, in any page:
+`background: AccentColor; color: AccentColorText`. They have the shade that shows on the element's color scheme.
 
 An app never picks a look. To see another system's while making one, `ruin view page.html --platform ios` (or
 `android`, `windows`, `macos`, `linux`), with `--color-scheme dark` for the dark one; `render`, `check` and the

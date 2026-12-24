@@ -41,7 +41,7 @@ precompiled-linear = ["precompiled", "ruin-precompiled?/linear"]
 # renderer where there's no GPU or only a CPU standing in for one (WARP, lavapipe, llvmpipe).
 window = ["wgpu", "window-software"]
 # A window drawn only by the CPU renderer, with no GPU dependency.
-window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs"]
+window-software = ["screen", "dep:softbuffer", "dep:winit", "dep:arboard", "dep:jni", "dep:objc2", "dep:objc2-ui-kit", "dep:clipboard-rs", "dep:windows"]
 # The window copies and pastes through the system's clipboard, with arboard, or on phones JNI (Android) and
 # clipboard-rs (iOS). Without it the window keeps a clipboard of its own, unless you give it yours
 # (`ruin::window::Options::clipboard`). Does nothing without a window feature.
@@ -137,6 +137,8 @@ clipboard-rs = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 ruin-precompiled = { workspace = true, optional = true }
+# What the user set in Windows: the accent color, the text size, whether things move. wgpu has it already.
+windows = { workspace = true, optional = true }
 windows-sys = { version = "0.52", optional = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

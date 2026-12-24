@@ -1907,6 +1907,16 @@ RuinStatus ruin_document_set_media_preferences(RuinDocument *doc, RuinMediaPrefe
 // `doc` is null or a live document.
 RuinMediaPreferences ruin_document_media_preferences(RuinDocument *doc);
 
+// Says which accent color the user picked in the system, as `0xRRGGBB`: the shade it has on light pages and the one
+// on dark pages (the same one twice where the system has one). CSS reads it as `AccentColor`, and the native style's
+// desktop looks draw their controls with it. A page that wasn't told has the system's usual one. The next update
+// restyles what reads it, and `ruin_document_keep_state_from` carries it over. A color over `0xFFFFFF` is
+// `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_system_accent(RuinDocument *doc, uint32_t light, uint32_t dark);
+
 // media ---------------------------------------------------------------------------------------------------------------
 //
 // ## Input capabilities and output resolution for CSS media queries

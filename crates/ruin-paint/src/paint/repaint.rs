@@ -240,8 +240,7 @@ fn scroll_in_place(
                 return Err(Fallback::ScrollbarsChanged);
             };
             let start = bars.len();
-            let range = media.scroll_range.get(&node).copied().unwrap_or_default();
-            scrollbar_cmds(&mut bars, clip.rect, media.scroll_offset(node), range, style);
+            scrollbar_cmds(&mut bars, node, clip.rect, media, style);
             if !same_bars(&list.cmds, at, bars.len() - start) {
                 index.work.bars = bars;
                 return Err(Fallback::ScrollbarsChanged);
@@ -593,14 +592,7 @@ pub(crate) fn patch_with(
         edits.push(Edit::new(bc.content().range(), at));
         if let Some(bars) = bc.bars() {
             let at = b.cmds.len();
-            let range = b.media.scroll_range.get(&node).copied().unwrap_or_default();
-            scrollbar_cmds(
-                &mut b.cmds,
-                inner.padding_box(),
-                b.media.scroll_offset(node),
-                range,
-                style,
-            );
+            scrollbar_cmds(&mut b.cmds, node, inner.padding_box(), b.media, style);
             let n = b.cmds.len() - at;
             if !same_bars(&list.cmds, bars, n) {
                 return Err(Fallback::ScrollbarsChanged);

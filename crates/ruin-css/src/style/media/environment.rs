@@ -1,5 +1,7 @@
 //! Host media state, independent of the page's styling and rendering backend.
 
+use crate::style::values::Color;
+
 /// Preferred page color scheme. Light also represents no expressed color-scheme preference in CSS.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ColorScheme {
@@ -29,6 +31,32 @@ pub struct Preferences {
     pub reduced_motion: bool,
     pub contrast: Contrast,
     pub forced_colors: bool,
+}
+
+/// The color the user picked for the system's controls, as CSS reads it: `AccentColor`, what a control in that color
+/// is filled with, in a light and in a dark color scheme (some systems have the same for both). What's written on it,
+/// `AccentColorText`, is black or white, whichever stands out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SystemAccent {
+    pub light: Color,
+    pub dark: Color,
+}
+
+impl SystemAccent {
+    /// The same color in either color scheme.
+    pub const fn both(color: Color) -> SystemAccent {
+        SystemAccent {
+            light: color,
+            dark: color,
+        }
+    }
+}
+
+impl Default for SystemAccent {
+    /// Ruin's own blue, which its controls have where no system says otherwise.
+    fn default() -> Self {
+        SystemAccent::both(Color::rgba(47.0 / 255.0, 111.0 / 255.0, 223.0 / 255.0, 1.0))
+    }
 }
 
 /// How the application is shown, for `display-mode`.
@@ -107,6 +135,8 @@ pub struct Environment {
     pub screen: Screen,
     /// The values of `env()`'s variables. They don't change what queries match; the cascade reads them.
     pub variables: super::env::Variables,
+    /// What `AccentColor` and `AccentColorText` read. The cascade reads it too, not the queries.
+    pub accent: SystemAccent,
 }
 
 impl From<(f32, f32)> for Environment {

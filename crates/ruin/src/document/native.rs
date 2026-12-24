@@ -1,6 +1,7 @@
 //! The native style: one style sheet a page links to as `ruin:native`, which has the look of the system the page is
 //! on. The page's markup is the same everywhere; the sheet under it is the system's.
 use super::*;
+use crate::style::values::Color;
 
 /// What a page links to for the native style: `<link rel="stylesheet" href="ruin:native">`.
 pub const NATIVE_STYLE: &str = "ruin:native";
@@ -59,19 +60,35 @@ impl Platform {
         }
     }
 
+    /// What `AccentColor` is there until the host says which one the user picked: the one the system comes with.
+    pub(super) fn accent(self) -> SystemAccent {
+        let (light, dark) = match self {
+            Platform::Ios => (0x0088ff, 0x0091ff),
+            Platform::Android => (0x6750a4, 0xd0bcff),
+            Platform::Windows => (0x0067c0, 0x4cc2ff),
+            Platform::MacOs => (0x0088ff, 0x0091ff),
+            Platform::Linux => (0x3584e4, 0x3584e4),
+        };
+        SystemAccent {
+            light: Color::from_hex(light),
+            dark: Color::from_hex(dark),
+        }
+    }
+
     /// The system named `name`.
     pub fn from_name(name: &str) -> Option<Platform> {
         Platform::ALL.into_iter().find(|p| p.name() == name)
     }
 }
 
-/// The native style's sheet on `platform`: where things go, then the system's look. Systems whose own look isn't
-/// drawn yet share a neutral one.
+/// The native style's sheet on `platform`: where things go, then the system's look, or a neutral one
+/// where Ruin can't tell the system.
 fn sheet(platform: Option<Platform>) -> &'static str {
     match platform {
         Some(Platform::Ios) => concat!(include_str!("native/base.css"), include_str!("native/ios.css")),
         Some(Platform::Android) => concat!(include_str!("native/base.css"), include_str!("native/material.css")),
-        Some(Platform::Windows | Platform::MacOs | Platform::Linux) | None => {
+        Some(Platform::Windows) => concat!(include_str!("native/base.css"), include_str!("native/windows.css")),
+        Some(Platform::MacOs | Platform::Linux) | None => {
             concat!(include_str!("native/base.css"), include_str!("native/plain.css"))
         }
     }

@@ -4481,6 +4481,19 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinMediaPreferences ruin_document_media_preferences(RuinDocument* doc);
 
+        /// <summary>
+        /// Says which accent color the user picked in the system, as `0xRRGGBB`: the shade it has on light pages and the one
+        /// on dark pages (the same one twice where the system has one). CSS reads it as `AccentColor`, and the native style's
+        /// desktop looks draw their controls with it. A page that wasn't told has the system's usual one. The next update
+        /// restyles what reads it, and `ruin_document_keep_state_from` carries it over. A color over `0xFFFFFF` is
+        /// `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_system_accent(RuinDocument* doc, uint light, uint dark);
+
         // media ---------------------------------------------------------------------------------------------------
         //
         // ## Input capabilities and output resolution for CSS media queries

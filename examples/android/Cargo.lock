@@ -1784,6 +1784,7 @@ dependencies = [
  "ruin-paint",
  "softbuffer",
  "wgpu",
+ "windows",
  "windows-sys 0.52.0",
  "winit",
 ]

@@ -82,12 +82,14 @@ impl<'a> Cascader<'a> {
         scratch.fixing = None;
         scratch.siblings.clear();
         let environment = index.media.environment();
-        // Resolved `env()`s are of the variables they were resolved with.
+        // Resolved `env()`s are of the variables they were resolved with, and `AccentColor`s of the accent.
         if scratch.vars.len() > SCRATCH_VARS
             || scratch.customs.len() > SCRATCH_CUSTOMS
             || scratch.variables != environment.variables
+            || scratch.accent != environment.accent
         {
             scratch.variables = environment.variables;
+            scratch.accent = environment.accent;
             scratch.vars.clear();
             scratch.customs.clear();
         }

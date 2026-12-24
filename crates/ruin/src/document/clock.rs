@@ -111,6 +111,7 @@ impl Document {
             || !self.media.properties.is_empty()
             || self.animating.custom_moving(time)
             || self.input.moving()
+            || self.bars.moving()
             || self.draws_effects()
     }
 

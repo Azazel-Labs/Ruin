@@ -4,13 +4,14 @@
 
 use std::sync::Arc;
 
-use crate::document::{ColorScheme, EdgeInsets, EnvVariables, MediaPreferences, User};
+use crate::document::{ColorScheme, Contrast, EdgeInsets, EnvVariables, MediaPreferences, Platform, User};
 use winit::dpi::PhysicalSize;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::Window;
 
 use crate::window::input::Input;
 use crate::window::pipeline::HostEvent;
+use crate::window::settings::Settings;
 use crate::window::{Options, Page, density};
 
 /// How far the field being typed in stays from what covers the page above and below it, in CSS pixels.
@@ -170,6 +171,7 @@ pub(crate) struct Heard {
     told: Option<Now>,
     #[cfg(target_os = "android")]
     watch: Option<crate::window::android::Watch>,
+    settings: Option<crate::window::settings::Watch>,
 }
 
 impl Heard {
@@ -181,12 +183,16 @@ impl Heard {
             Heard {
                 told: None,
                 watch: crate::window::android::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
+                settings: None,
             }
         }
         #[cfg(not(target_os = "android"))]
         {
-            let _ = proxy;
-            Heard::default()
+            let proxy = proxy.clone();
+            Heard {
+                told: None,
+                settings: crate::window::settings::Watch::new(move || _ = proxy.send_event(HostEvent::News)),
+            }
         }
     }
 
@@ -198,10 +204,12 @@ impl Heard {
         let now = now(window);
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let now = None;
+        let settings = self.settings.as_ref().and_then(|s| s.news());
         now.map(|now| self.changes(now, density::of_window(window)))
             .into_iter()
             .flatten()
             .flatten()
+            .chain(settings.map(Input::Settings))
     }
 
     /// The inputs that bring the page from what it was last told to `now`.
@@ -226,10 +234,29 @@ impl Heard {
 }
 
 impl Page {
-    /// A page with the native style is light or dark as the system is, unless the options say, and the icons on a
-    /// phone's bars, which are over the page, are dark on a light one.
+    /// What the system's settings are now. CSS that asks for the accent color or the text size has them at once.
+    pub(super) fn hear_settings(&mut self, now: Settings) {
+        // A preview of another system's look has that system's accent.
+        if now.accent.is_some() && self.doc.platform() == Platform::current() {
+            self.doc.set_system_accent(now.accent);
+        }
+        if let Some(text_scale) = now.text_scale {
+            let variables = self.doc.env_variables();
+            self.doc.set_env_variables(EnvVariables {
+                text_scale,
+                ..variables
+            });
+        }
+        self.still = now.reduced_motion.or(self.still);
+        self.scheme = now.scheme.or(self.scheme);
+        self.more_contrast = now.more_contrast.or(self.more_contrast);
+        self.redraw = true;
+    }
+
+    /// A page with the native style is light or dark, and still or moving, as the system is, unless the options say,
+    /// and the icons on a phone's bars, which are over the page, are dark on a light one.
     pub(super) fn follow_scheme(&mut self) {
-        self.take_scheme();
+        self.take_preferences();
         #[cfg(target_os = "android")]
         if self.doc.has_native_style() {
             let scheme = self.doc.media_preferences().color_scheme;
@@ -239,17 +266,24 @@ impl Page {
         }
     }
 
-    fn take_scheme(&mut self) {
-        if self.scheme.is_none() || self.options.media_preferences.is_some() || !self.doc.has_native_style() {
+    fn take_preferences(&mut self) {
+        if (self.scheme.is_none() && self.still.is_none() && self.more_contrast.is_none())
+            || self.options.media_preferences.is_some()
+            || !self.doc.has_native_style()
+        {
             return;
         }
-        if let Some(color_scheme) = self.scheme.take() {
-            let preferences = self.doc.media_preferences();
-            self.doc.set_media_preferences(MediaPreferences {
-                color_scheme,
-                ..preferences
-            });
-        }
+        let preferences = self.doc.media_preferences();
+        self.doc.set_media_preferences(MediaPreferences {
+            color_scheme: self.scheme.take().unwrap_or(preferences.color_scheme),
+            reduced_motion: self.still.take().unwrap_or(preferences.reduced_motion),
+            contrast: match self.more_contrast.take() {
+                Some(true) => Contrast::More,
+                Some(false) => Contrast::NoPreference,
+                None => preferences.contrast,
+            },
+            ..preferences
+        });
     }
 
     /// Scrolls the page when the field the user types in is out of sight, as when a phone's keyboard comes up over it:

@@ -3,7 +3,7 @@
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 
-use crate::document::Mirror;
+use crate::document::{Contrast, Mirror};
 
 use super::*;
 use crate::window::gfx::View;
@@ -855,6 +855,65 @@ fn the_page_hears_only_what_changed_about_the_system() {
 }
 
 #[test]
+fn a_page_follows_the_users_settings() {
+    use crate::document::SystemAccent;
+    use crate::style::values::Color;
+    use crate::window::settings::Settings;
+    let page = |html: &str, options| Page::new(PathBuf::from("no-such-page"), options, Document::from_html("p", html));
+    let native = "<link rel='stylesheet' href='ruin:native'><p>Hi</p>";
+    let accent = SystemAccent::both(Color::from_hex(0x7a3b00));
+    let now = Settings {
+        accent: Some(accent),
+        text_scale: Some(1.25),
+        reduced_motion: Some(true),
+        scheme: Some(ColorScheme::Dark),
+        more_contrast: Some(true),
+    };
+    for (html, options, still) in [
+        (native, Options::default(), true),
+        ("<p>Hi</p>", Options::default(), false),
+        (
+            native,
+            Options {
+                media_preferences: Some(MediaPreferences::default()),
+                ..Options::default()
+            },
+            false,
+        ),
+    ] {
+        let mut page = page(html, options);
+        page.doc.load_links_with(|_| Err(String::new()));
+        page.input(Input::Settings(now));
+        page.follow_scheme();
+        assert_eq!(page.doc.system_accent(), accent);
+        assert_eq!(page.doc.env_variables().text_scale, 1.25);
+        let follows = page.doc.media_preferences();
+        assert_eq!(follows.reduced_motion, still, "{html}");
+        assert_eq!(follows.color_scheme == ColorScheme::Dark, still, "{html}");
+        assert_eq!(follows.contrast == Contrast::More, still, "{html}");
+    }
+    // A preview of another system keeps that system's accent.
+    let mut other = page(native, Options::default());
+    let platform = Platform::ALL.into_iter().find(|p| Some(*p) != Platform::current());
+    other.doc.set_platform(platform);
+    let usual = other.doc.system_accent();
+    other.input(Input::Settings(now));
+    assert_eq!(other.doc.system_accent(), usual);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_tells_its_settings_once_until_one_changes() {
+    let watch = settings::Watch::new(|| ()).expect("every Windows Ruin runs on has them");
+    let now = watch.news().expect("not read yet");
+    assert!(now.accent.is_some());
+    assert!(now.text_scale.is_some_and(|s| (1.0..=2.25).contains(&s)));
+    assert!(now.reduced_motion.is_some());
+    assert_eq!(watch.news(), None);
+}
+
+/// A Mac's are read as the window opens, and again once it's back in front.
+#[test]
 fn modifiers_are_told_from_their_keys() {
     let key = |key: &str, down| Input::Key {
         key: key.to_owned(),
@@ -1021,4 +1080,34 @@ fn the_page_keeps_clear_of_the_systems_bars() {
     assert_eq!(top(2.0, 60.0), 30.0);
     assert_eq!(top(3.0, 60.0), 20.0);
     assert_eq!(top(3.0, 0.0), 0.0);
+}
+
+/// A window's page that's taller than it has a scrollbar along the window's edge, which the mouse drags.
+#[test]
+fn a_windows_page_scrolls_by_its_scrollbar() {
+    let options = Options::default();
+    let mut doc = Document::from_html("tall.html", "<div style='height: 2000px'></div>");
+    configure(&mut doc, &options);
+    let mut page = Page::new(PathBuf::from("tall.html"), options, doc);
+    (page.size, page.scale) = (SIZE, SCALE);
+    page.update(&mut None);
+    let (x, range) = (SIZE.0 as f32 - 6.0 * SCALE, page.page_height - page.height());
+    page.input(Input::Cursor(Some((x, 6.0 * SCALE))));
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: true,
+    });
+    // Down past the window's end, and back up.
+    for (y, to) in [(SIZE.1 as f32 + 50.0, range), (0.0, 0.0)] {
+        page.input(Input::Cursor(Some((x, y))));
+        page.update(&mut None);
+        assert!((page.scroll - to).abs() < 1.0, "{} for {to}", page.scroll);
+    }
+    page.input(Input::Button {
+        button: Button::Primary,
+        down: false,
+    });
+    page.input(Input::Cursor(Some((x, 50.0))));
+    page.update(&mut None);
+    assert_eq!(page.scroll, 0.0, "let go of");
 }

@@ -322,6 +322,11 @@ impl Document {
         }
         self.users[user.index()].pointer = Some((p.x, p.y));
         let mut r = self.hover_pointer(user);
+        let dragged = match t.drag {
+            Drag::Thumb(node, vertical) => Some((node, vertical)),
+            _ => None,
+        };
+        self.mouse_near_bars(user, Some((p.x, p.y)), self.hovered(user), dragged);
         if t.list.is_some() && t.down {
             let far = (p.x - t.start.0).hypot(p.y - t.start.1) > self.density.drag_px;
             if t.list_started || far {
@@ -336,7 +341,11 @@ impl Document {
             r.taken = true;
         }
         if let Drag::Thumb(node, vertical) = t.drag {
-            self.drag_thumb(node, vertical, (p.x, p.y), t.grab);
+            if self.is_page(node) {
+                r.unscrolled.1 = self.drag_page_thumb(p.y, t.grab);
+            } else {
+                self.drag_thumb(node, vertical, (p.x, p.y), t.grab);
+            }
             r.taken = true;
         }
         if let Drag::Range(node) = t.drag {
@@ -377,27 +386,8 @@ impl Document {
         r
     }
 
-    /// The scrollbar at `at`, page coordinates, of the scroll containers `origin` is in, innermost first (itself
-    /// first): the container, and the bar where it is on the page.
-    fn scrollbar_at(&self, origin: Option<NodeId>, at: (f32, f32)) -> Option<(NodeId, crate::paint::Scrollbar)> {
-        let mut next = origin;
-        while let Some(n) = next {
-            next = self.tree.node(n).parent();
-            let Some(bar) = self
-                .scrollbars_of(n)
-                .into_iter()
-                .flatten()
-                .find(|b| b.lane.contains(at.0, at.1))
-            else {
-                continue;
-            };
-            return Some((n, bar));
-        }
-        None
-    }
-
     /// Scroll container `node`'s scrollbars where they are on the page, as [`ruin::paint::scrollbars`] has them.
-    fn scrollbars_of(&self, node: NodeId) -> [Option<crate::paint::Scrollbar>; 2] {
+    pub(crate) fn scrollbars_of(&self, node: NodeId) -> [Option<crate::paint::Scrollbar>; 2] {
         let Some(&range) = self.media.scroll_range.get(&node) else {
             return [None, None];
         };
@@ -432,6 +422,14 @@ impl Document {
             let t = &mut self.input.pointers.tracks[i];
             t.drag = Drag::Thumb(node, bar.vertical);
             t.grab = p - start;
+            self.use_bar(node);
+        } else if self.is_page(node) {
+            self.input.pointers.tracks[i].drag = Drag::Done;
+            let page = PAGE * bar.lane.h * if p < start { -1.0 } else { 1.0 };
+            return Response {
+                unscrolled: (0.0, page),
+                ..Response::over(true)
+            };
         } else if let Some((frame, _)) = self.current.as_ref()
             && let Some(b) = frame.layout.box_of(node)
         {
@@ -800,7 +798,7 @@ impl Document {
         self.users[u].pointer = Some(at);
         self.hover_pointer(user);
         self.drop_touch_tools(user);
-        if let Some((node, bar)) = self.scrollbar_at(origin, at) {
+        if let Some((node, bar)) = self.bar_at(origin, at) {
             return self.press_scrollbar(i, node, bar, at);
         }
         let time = self.event_time(&p);
@@ -874,7 +872,9 @@ impl Document {
         if let Drag::Behavior(node) = t.drag {
             self.behavior_release(user, node);
         }
-        if let Drag::Thumb(node, _) = t.drag {
+        if let Drag::Thumb(node, _) = t.drag
+            && !self.is_page(node)
+        {
             // A dropped thumb snaps where it's let go.
             let at = self.media.scroll_offset(node);
             self.scroll_snapped(node, at, SnapIntent::Nearest);
@@ -1115,6 +1115,7 @@ impl Document {
             self.input.pointers.latest[u] = None;
             self.users[u].pointer = None;
             self.set_hovered(user, None);
+            self.mouse_near_bars(user, None, None, None);
         }
         Response::IGNORED
     }

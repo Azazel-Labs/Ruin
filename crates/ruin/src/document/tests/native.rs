@@ -1,6 +1,7 @@
 //! The native style: one link, the look of the system the page is on.
 
 use super::*;
+use crate::style::values::Color;
 
 const PAGE: &str = "<html><head><link rel='stylesheet' href='ruin:native'></head><body>\
     <label class='native-row' id='row'><span class='native-label'>Skip silence</span>\
@@ -47,7 +48,7 @@ fn the_link_gets_the_look_of_the_system_without_reading_a_file() {
 fn another_systems_look_takes_its_place_on_a_live_page() {
     let mut doc = open(PAGE, Some(Platform::Ios));
     assert_eq!(switch(&mut doc), (64.0, 28.0));
-    for platform in [Platform::Android, Platform::Windows, Platform::Linux, Platform::Ios] {
+    for platform in Platform::ALL.into_iter().rev() {
         doc.set_platform(Some(platform));
         let live = switch(&mut doc);
         assert_eq!(live, switch(&mut open(PAGE, Some(platform))), "{platform:?}");
@@ -58,7 +59,7 @@ fn another_systems_look_takes_its_place_on_a_live_page() {
 
 #[test]
 fn text_is_the_size_the_user_asks_the_system_for() {
-    for platform in [Some(Platform::Ios), Some(Platform::Android), None] {
+    for platform in Platform::ALL.map(Some).into_iter().chain([None]) {
         let mut doc = open(PAGE, platform);
         let mut sizes = |text_scale| {
             let variables = EnvVariables {
@@ -134,6 +135,40 @@ fn it_is_light_or_dark_with_the_systems_setting() {
     let dark = doc.current().unwrap().display_list.clone();
     assert_ne!(light, dark);
     assert_eq!(dark, doc.frame(viewport()).display_list);
+}
+
+#[test]
+fn a_desktops_controls_have_the_accent_color_the_user_picked() {
+    let html = PAGE.replace("id='s'", "id='s' checked");
+    let mut doc = open(&html, Some(Platform::Windows));
+    let fill = |doc: &mut Document| {
+        doc.update(viewport());
+        // The switch's color comes over in a moment.
+        doc.set_time(doc.time() + 1.0);
+        doc.update(viewport());
+        let live = doc.current().unwrap().display_list.clone();
+        assert_eq!(live, doc.frame(viewport()).display_list);
+        let switch = doc.element_by_id("s").unwrap();
+        doc.current().unwrap().styles.get(switch).unwrap().background_color
+    };
+    let solid = |hex| crate::style::values::ColorValue::Color(Color::from_hex(hex));
+    assert_eq!(fill(&mut doc), solid(0x0067c0), "Windows' own blue until the host says");
+    let picked = SystemAccent {
+        light: Color::from_hex(0x7a3b00),
+        dark: Color::from_hex(0xffc28a),
+    };
+    doc.set_system_accent(Some(picked));
+    assert_eq!(fill(&mut doc), solid(0x7a3b00));
+    doc.set_media_preferences(MediaPreferences {
+        color_scheme: ColorScheme::Dark,
+        ..MediaPreferences::default()
+    });
+    assert_eq!(fill(&mut doc), solid(0xffc28a));
+    // A brand's own accent still wins.
+    let own = html.replace("</head>", "<style>:root { --native-accent: #c2410c }</style></head>");
+    let mut doc = open(&own, Some(Platform::Windows));
+    doc.set_system_accent(Some(picked));
+    assert_eq!(fill(&mut doc), solid(0xc2410c));
 }
 
 #[test]

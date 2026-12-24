@@ -1,5 +1,5 @@
-/* The look where a system's own isn't drawn yet (Windows, macOS, Linux, the web): neutral, sized for a mouse, with the
-   tabs down the side. It claims to be no system's. */
+/* The look where Ruin can't tell the system (the web, unless the host says): neutral, sized for a mouse, with the tabs
+   down the side. It claims to be no system's. */
 @layer ruin-native {
   :root {
     --native-accent: light-dark(#2563eb, #6ea0ff);

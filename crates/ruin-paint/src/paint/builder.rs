@@ -289,6 +289,7 @@ pub fn rebuild(
     for &item in layout.root() {
         b.item(item);
     }
+    page_bar_cmds(&mut b.cmds, root_element(tree), styles, media);
     *index = b.index.take().unwrap_or_default();
     // What wasn't moved from the old list is emptied to fill again, and its buffers kept for the next build.
     let mut prev = b.prev.take().unwrap_or_default();

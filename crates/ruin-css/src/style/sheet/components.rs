@@ -1,5 +1,6 @@
 //! Structural validation shared by declarations and feature queries.
 
+use crate::style::cascade::functions::is_accent;
 use crate::style::token::{Tok, Token, name_eq, name_value};
 
 /// Matching component ends, with each ordinary token pointing at itself. No recursion.
@@ -27,7 +28,7 @@ pub(crate) fn ends(toks: &[Token<'_>]) -> Option<Vec<usize>> {
 
 /// Validate a declaration value after removing !important, including every var() argument and that
 /// `sibling-index()` and `sibling-count()` have none. The result says whether substitution is needed: of `var()`,
-/// `env()`, `light-dark()`, `sibling-index()` or `sibling-count()`. Custom properties may have empty values.
+/// `env()`, `light-dark()`, `AccentColor`, `sibling-index()` or `sibling-count()`. Custom properties may have empty values.
 pub(super) fn value(toks: &[Token<'_>]) -> Option<bool> {
     // Ordinary values need neither a stack nor an index allocation.
     if !toks
@@ -40,7 +41,7 @@ pub(super) fn value(toks: &[Token<'_>]) -> Option<bool> {
                 Tok::RParen | Tok::RBracket | Tok::RBrace | Tok::BadString | Tok::Semicolon | Tok::Delim('!')
             )
         }))
-        .then_some(false);
+        .then(|| toks.iter().any(|t| is_accent(t.tok)));
     }
     let ends = ends(toks)?;
     let mut i = 0;
@@ -57,6 +58,7 @@ pub(super) fn value(toks: &[Token<'_>]) -> Option<bool> {
         {
             uses_var = true;
         }
+        uses_var |= is_accent(t.tok);
         if let Tok::Function(f) = t.tok
             && name_eq(f, "env")
         {

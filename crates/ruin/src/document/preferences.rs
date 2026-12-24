@@ -57,6 +57,21 @@ impl Document {
         self.env_variables = variables;
     }
 
+    /// The color CSS reads as `AccentColor`: what the host said, or else the usual one of the system the page is on
+    /// ([`Document::platform`]).
+    pub fn system_accent(&self) -> SystemAccent {
+        self.accent
+            .or_else(|| self.platform.map(Platform::accent))
+            .unwrap_or_default()
+    }
+
+    /// Says which accent color the user picked in the system, for `AccentColor` and `AccentColorText`, which the
+    /// native style's desktop looks draw their controls with. `None` for the system's usual one. The next update
+    /// restyles what reads it. Ruin's window says it by itself, on Windows.
+    pub fn set_system_accent(&mut self, accent: Option<SystemAccent>) {
+        self.accent = accent;
+    }
+
     pub(crate) fn media_environment(&self, viewport: Viewport) -> MediaEnvironment {
         MediaEnvironment {
             viewport: (viewport.width, viewport.height),
@@ -65,6 +80,7 @@ impl Document {
             resolution: self.media_resolution,
             screen: self.media_screen,
             variables: self.env_variables,
+            accent: self.system_accent(),
         }
     }
 }

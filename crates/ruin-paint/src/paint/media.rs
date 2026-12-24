@@ -72,6 +72,14 @@ pub struct Media {
     /// How far each scroll container whose content overflows can be scrolled, `(x, y)`: what its scrollbars
     /// show (see [`scrollbars`]). Those missing have none. Kept up to date by whoever lays the page out.
     pub scroll_range: FastMap<NodeId, (f32, f32)>,
+    /// How the scrollbars are drawn where they come and go, as the native style's do. `None` for those that always
+    /// show.
+    pub bars: Option<ScrollbarLook>,
+    /// How much of the scrollbars that come and go shows, the vertical one's and the horizontal one's, by scroll
+    /// container; by the root element for the page's own. Those missing don't show.
+    pub bars_shown: FastMap<NodeId, [ScrollbarShown; 2]>,
+    /// The page's own scrollbar, where the host scrolls its view of the page and has Ruin draw one.
+    pub page_bar: Option<PageBar>,
     /// Boxes the host moves, by a translate before their `transform` (see [`element_transform`]).
     pub translate: FastMap<NodeId, Translate>,
     /// Anchored boxes moved with the scroll containers their default anchors are in and they aren't (see

@@ -329,6 +329,23 @@ fn hovering_every_element_of_the_examples_matches_a_fresh_frame() {
 
 fn hover_every_element(path: &Path) {
     let mut doc = Document::open(path).unwrap();
+    if !doc.has_native_style() {
+        let patched = patched_hovers(doc);
+        assert!(patched > 0, "{}: no hover was a paint-only update", path.display());
+        return;
+    }
+    // One with the native style, in every look. Some have nothing that changes under the mouse.
+    for platform in Platform::ALL {
+        doc.set_platform(Some(platform));
+        let patched = patched_hovers(doc);
+        let still = matches!(platform, Platform::Ios | Platform::Android | Platform::MacOs);
+        assert!(patched > 0 || still, "{} on {}", path.display(), platform.name());
+        doc = Document::open(path).unwrap();
+    }
+}
+
+/// How many of the page's elements only repaint when they're hovered. Every frame is compared with a fresh one.
+fn patched_hovers(mut doc: Document) -> usize {
     doc.update(viewport());
     let elements: Vec<NodeId> = doc
         .tree()
@@ -343,7 +360,7 @@ fn hover_every_element(path: &Path) {
         step(&mut doc, |d| _ = d.set_state(n, ElementState::ACTIVE, true));
         step(&mut doc, |d| _ = d.set_state(n, ElementState::ACTIVE, false));
     }
-    assert!(patched > 0, "{}: no hover was a paint-only update", path.display());
+    patched
 }
 
 #[test]

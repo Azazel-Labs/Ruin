@@ -38,6 +38,7 @@ mod redraw;
 mod repaint;
 mod resize;
 mod scene;
+mod scrollbar;
 mod seam;
 mod shadow;
 mod splice;
@@ -95,6 +96,7 @@ pub use repaint::*;
 #[doc(inline)]
 pub use ruin_layout::blend::Blend;
 pub use scene::*;
+pub use scrollbar::*;
 pub use seam::SeamUnderlay;
 pub use shadow::AnimatedShadow;
 use text::*;

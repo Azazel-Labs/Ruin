@@ -1051,6 +1051,13 @@ The preferences also carry `contrast` (`prefers-contrast`, no preference by defa
 (`forced-colors`, off). `Document::set_media_screen(MediaScreen)` supplies the `display-mode` (standalone by
 default) and the screen's size, which `device-*` queries read (the viewport's when it's `None`).
 
+**The accent color.** `Document::set_system_accent(Some(SystemAccent { light, dark }))` says which color the user
+picked in the system, in the shade it has on light pages and on dark ones; `None`, the default, is the usual one of the
+system the page is on. `AccentColor` is the one for the element's used color scheme and `AccentColorText` black or
+white, whichever reads better on it. They're substituted at computed-value time like `light-dark()` below, so they work
+in custom properties, `color-mix()` and gradients. C has `ruin_document_set_system_accent`, and `keep_state_from`
+carries it over.
+
 **Environment variables and color schemes.** `Document::set_env_variables(EnvVariables)` supplies what `env()`
 reads, in CSS pixels: `safe-area-inset-*` and `safe-area-max-inset-*` (`EdgeInsets`), `titlebar-area-*` (an
 `EnvRect`, undefined when `None`, so a fallback is used) and the virtual keyboard's rect, which gives
@@ -2416,11 +2423,17 @@ flavor to pick: flavors are looks of Ruin's own for tools and games, and the nat
 the same name, so the link's order and conditions stay. Every look is `native/base.css` (where things go, and the
 classes a page names its parts with) followed by the system's own sheet, all in the layer `ruin-native`.
 
-- iOS and Android have looks. Windows, macOS, Linux and the web share a plain one until they get theirs.
+- iOS, Android and Windows have looks. macOS, Linux and the web share a plain one until they get theirs.
+- The Windows look's sizes and colors are those of WinUI's published sources. Where the controls go is its own
+  Settings app's: cards for rows, and a sidebar that shrinks to its icons in a narrow window.
 - Each look follows its system's latest release; the version isn't read.
 - Light and dark come from winit on Windows, macOS and the web, and from the system itself on Android and iOS, as the
-  text size does. Linux (its XDG settings portal) needs a call of its own, as do the text size elsewhere, and contrast
-  and reduced motion everywhere.
+  text size does. Linux (its XDG settings portal) needs a call of its own, as do its text size, contrast and reduced
+  motion.
+- On Windows the window reads the accent color, the text size and whether animations are on from
+  `Windows.UI.ViewManagement.UISettings` (`window/settings.rs`), through the `windows` crate, whose calls to it are
+  safe. Windows tells of a change on a thread of its own, which wakes the window's. What an app set itself
+  (`Options::media_preferences`) stays.
 - The safe areas are read through `env()`, which the host sets.
 - The widgets of `ruin::im` and `ruin::widgets` keep their flavors.
 
@@ -2809,6 +2822,16 @@ differences, not a claim of complete browser compatibility. The
   element's own, not the animations below it (only the last animation of a property plays), and discrete values,
   filters, shadows and box-relative radii replace rather than add. A paused scroll-driven animation holds where it
   was; one paused before its timeline was first followed starts where the timeline is.
+- **Scrollbars that come and go:** a page with the native style has its system's (`document/bars.rs`): on Windows 11 a
+  2-pixel line while the mouse is about or something scrolls, 6 pixels with a track once the mouse has been on it for
+  0.4 seconds, and gone 2 seconds after; on iOS and Android a thin one while something scrolls. `scrollbar-color`
+  colors them, the track showing only on a wide one. While they don't show they're commands that draw nothing, so
+  they come and go by changing two commands in place. Other pages' always show.
+- **The page's scrollbar:** a host that scrolls its view of the page has Ruin draw one with
+  `Document::set_page_scrollbar(true)`, as Ruin's window does: the last two commands of the list, over the page at
+  the view's right edge, coming and going whatever the page's style. Dragging it answers `Response::unscrolled`, as a
+  wheel the page didn't take does, so the host scrolls. The root element's `scrollbar-color` and `scrollbar-width`
+  style it; `scrollbar-width: none` leaves it out.
 - **Scrollbars:** overlay content by default instead of reserving a classic scrollbar gutter. Standard/thin
   thumbs use 8/4-pixel widths in 12/8-pixel lanes, with a minimum 24-pixel length. With classic scrollbars
   (`Document::set_scrollbar_width`, which conformance runs with at Chrome's 15 pixels), `overflow: scroll`

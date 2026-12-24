@@ -5,6 +5,8 @@
 
 use crate::document::RuinDocument;
 use crate::ffi::{Fail, RuinStatus, with, with_status};
+use ruin::document::SystemAccent;
+use ruin::style::values::Color;
 use ruin::{ColorScheme, Contrast, MediaPreferences};
 
 /// Preferred color scheme for `prefers-color-scheme` queries.
@@ -100,6 +102,31 @@ pub unsafe extern "C" fn ruin_document_media_preferences(doc: *mut RuinDocument)
                 },
                 forced_colors: preferences.forced_colors,
             })
+        })
+    }
+}
+
+/// Says which accent color the user picked in the system, as `0xRRGGBB`: the shade it has on light pages and the one
+/// on dark pages (the same one twice where the system has one). CSS reads it as `AccentColor`, and the native style's
+/// desktop looks draw their controls with it. A page that wasn't told has the system's usual one. The next update
+/// restyles what reads it, and `ruin_document_keep_state_from` carries it over. A color over `0xFFFFFF` is
+/// `RUIN_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_system_accent(doc: *mut RuinDocument, light: u32, dark: u32) -> RuinStatus {
+    // SAFETY: the caller promises doc is null or live.
+    unsafe {
+        with_status(doc, |d| {
+            if light.max(dark) > 0xff_ffff {
+                return Err(Fail::range("an accent color is 0xRRGGBB"));
+            }
+            d.doc.set_system_accent(Some(SystemAccent {
+                light: Color::from_hex(light),
+                dark: Color::from_hex(dark),
+            }));
+            Ok(())
         })
     }
 }

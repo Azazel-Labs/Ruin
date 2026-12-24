@@ -1,7 +1,7 @@
 //! `color-scheme`, `light-dark()`, `env()`, `accent-color` and the color adjusting properties.
 use super::*;
 use crate::style::computed::{ColorSchemes, ForcedColorAdjust};
-use crate::style::media::{ColorScheme, EnvRect, Environment, Preferences, Variables};
+use crate::style::media::{ColorScheme, EnvRect, Environment, Preferences, SystemAccent, Variables};
 
 fn rgb(r: f32, g: f32, b: f32) -> Color {
     Color::rgba(r, g, b, 1.0)
@@ -110,6 +110,8 @@ fn malformed_color_schemes_and_light_dark_are_reported() {
         "color: light-dark(#f00, #0f0, #00f)",
         "width: light-dark(calc(sibling-index() * 1px), #f00)",
         "accent-color: 3px",
+        "width: AccentColor",
+        "color: AccentColor 3px",
         "print-color-adjust: auto",
         "forced-color-adjust: exact",
         "background-color: -ruin-accent-color",
@@ -123,6 +125,37 @@ fn malformed_color_schemes_and_light_dark_are_reported() {
             background-image: light-dark(none, linear-gradient(#f00, #00f)) }",
     );
     assert!(d.diags.is_empty(), "{:?}", d.diags);
+}
+
+#[test]
+fn the_systems_accent_color_is_the_hosts_and_follows_the_scheme() {
+    let html = r#"<div id="both"><p id="fill">a</p><p id="text">b</p><p id="var">c</p><p id="mix">d</p>
+        <p id="light">e</p></div>"#;
+    let css = "#both { color-scheme: light dark } #fill { color: AccentColor } #text { color: accentcolortext }
+        #var { --c: ACCENTCOLOR; color: var(--c) } #mix { color: color-mix(in srgb, AccentColor 100%, red) }
+        #light { color-scheme: light; color: AccentColor }";
+    let mut d = doc(html, css);
+    assert!(d.diags.is_empty(), "{:?}", d.diags);
+    assert!(d.styles.reads_environment);
+    let (navy, sky) = (Color::from_hex(0x003366), Color::from_hex(0x99ccff));
+    let accent = SystemAccent { light: navy, dark: sky };
+    for (environment, filled, written) in [
+        (Environment::from((800.0, 600.0)), navy, Color::WHITE),
+        (dark(), sky, Color::BLACK),
+    ] {
+        set_environment(&mut d, Environment { accent, ..environment });
+        for id in ["fill", "var", "mix"] {
+            assert_eq!(color(&d, id).to_hex(), filled.to_hex(), "{id}");
+        }
+        assert_eq!(color(&d, "text"), written);
+        assert_eq!(color(&d, "light").to_hex(), navy.to_hex());
+    }
+    // Another one picked, with nothing else changed.
+    let accent = SystemAccent::both(Color::from_hex(0x7a3b00));
+    set_environment(&mut d, Environment { accent, ..dark() });
+    for id in ["fill", "var", "mix", "light"] {
+        assert_eq!(color(&d, id).to_hex(), "#7a3b00", "{id}");
+    }
 }
 
 #[test]

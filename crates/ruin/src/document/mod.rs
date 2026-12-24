@@ -55,7 +55,7 @@ pub use crate::paint::{Cmd, DisplayList, Fallback, FrameDelta, Mirror, RRect, Sp
 pub use crate::style::media::{
     ColorScheme, Contrast, DisplayMode, EdgeInsets, EnvRect, Environment as MediaEnvironment,
     InputCapabilities as MediaInput, PointerAccuracy, Preferences as MediaPreferences, Resolution as MediaResolution,
-    Screen as MediaScreen, Variables as EnvVariables,
+    Screen as MediaScreen, SystemAccent, Variables as EnvVariables,
 };
 pub use crate::style::{ComputedStyle, Origin, Styles, spec_json};
 pub use crate::text::{FaceInfo, FallbackFont, GlyphSource, Glyphs, TextEngine};
@@ -94,6 +94,7 @@ pub use access::{
 pub use access::{accesskit_id, from_accesskit_id, kit_role};
 mod anchored;
 mod animate;
+mod bars;
 mod capture;
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
 pub(crate) use capture::{read_record, write_record};
@@ -205,6 +206,8 @@ pub struct Document {
     media_resolution: MediaResolution,
     media_screen: MediaScreen,
     env_variables: EnvVariables,
+    /// The system's accent color, if the host said: see [`Document::set_system_accent`].
+    accent: Option<SystemAccent>,
     /// The system whose look the native style has; see [`Document::set_platform`].
     platform: Option<Platform>,
     sources: Sources,
@@ -252,6 +255,8 @@ pub struct Document {
     /// The boxes that follow an anchor or hold their place as the page scrolls, as the live frame's layout placed them
     /// (see [`anchored`]).
     movers: anchored::Movers,
+    /// The scrollbars that come and go.
+    bars: bars::Bars,
     /// What each scroll container's content reaches in the live frame's layout, kept to take in a layout
     /// changed in place, and for their scrollbars.
     extents: Vec<Extent>,

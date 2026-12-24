@@ -25,7 +25,6 @@ pub(crate) enum HostEvent {
     Failed(String),
     Repaint,
     /// The system has news of the window that [`Heard`](crate::window::system::Heard) has yet to pass on.
-    #[cfg(target_os = "android")]
     News,
     /// Which opening of a window of its own the inspector wants, if any: see
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
@@ -338,7 +337,6 @@ impl ApplicationHandler<HostEvent> for Piped {
                 self.settle_repaint(event_loop);
             }
             // It's read when the events are done, in `about_to_wait`.
-            #[cfg(target_os = "android")]
             HostEvent::News => {}
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(wish) => {

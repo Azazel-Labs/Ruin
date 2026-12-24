@@ -109,6 +109,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         let against = Against {
             variables: &environment.variables,
             dark: false,
+            accent: environment.accent,
         };
         for (src, d, _, scope) in matched().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
             let decls = match &d.decl {

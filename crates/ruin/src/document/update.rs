@@ -40,6 +40,7 @@ impl Document {
         self.sync_scene_hover();
         self.sync_scenes();
         self.sync_fits();
+        self.sync_bars();
         let mut damage = self.update_pass(viewport);
         // `@container` queries answer from the last layout: what's in a container whose answers it changed is
         // styled and laid out again.
@@ -68,6 +69,7 @@ impl Document {
         if marks || pickers || tools || pins || scenes || fits {
             damage = field::join(damage, self.update_pass(viewport));
         }
+        damage = field::join(damage, self.paint_page_bar(viewport));
         self.sync_transition_events();
         if self.timing.on {
             self.timing.last.total = total.elapsed();
@@ -137,7 +139,7 @@ impl Document {
             tied: _,
         } = work;
         let environment = self.media_environment(viewport);
-        // `env()` and `light-dark()` read the variables and the preferred color scheme.
+        // `env()`, `light-dark()` and `AccentColor` read the variables, the preferred color scheme and the accent.
         let environment_changed = self
             .index
             .as_ref()

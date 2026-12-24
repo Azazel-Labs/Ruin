@@ -79,6 +79,8 @@ objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
     "objc2-core-foundation",
 ] }
 clipboard-rs = { version = "0.3.6", default-features = false }
+# The user's settings on Windows; the version wgpu has.
+windows = { version = "0.62.2", default-features = false, features = ["std", "Foundation", "UI_ViewManagement"] }
 # The HLSL ruin-capi-gen translates from the WGSL; the version wgpu uses.
 naga = { version = "30.0.2", features = ["wgsl-in", "hlsl-out"] }
 # The notebook sample's LaTeX reader (the `ruin` command and the web playground). Not a dependency of the library.

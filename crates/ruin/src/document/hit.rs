@@ -304,6 +304,7 @@ impl Document {
         if !self.scrolled.contains(&node) {
             self.scrolled.push(node);
         }
+        self.use_bar(node);
         true
     }
 
