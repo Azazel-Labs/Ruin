@@ -2,7 +2,8 @@
 //! the engine's shaders and materials, so the extension brings its own).
 //!
 //! Direct3D 12 needs it: there Godot translates SPIR-V to DXIL each time a shader is made, which takes seconds for
-//! Ruin's paint shader. [`make`] looks for the compiled shader in two places, and compiles it when neither has it:
+//! Ruin's paint shader. [`crate::gpu::programs`] looks for the compiled shader in two places ([`Key::find`]), and compiles
+//! it when neither has it:
 //!
 //! - `res://.godot/ruin`, where exporting the game puts it ([`export`]). A project that's run before it's
 //!   exported keeps what it compiled there too, so only its first run waits.
@@ -18,6 +19,7 @@ use godot::classes::{DirAccess, Engine, FileAccess, Os, RdShaderSpirv, Rendering
 use godot::global::Error;
 use godot::prelude::*;
 
+use crate::background::Job;
 use crate::shader::{self, Shader};
 
 pub mod export;
@@ -28,67 +30,32 @@ const USER: &str = "user://ruin_shaders";
 /// The drivers whose compiled shaders work on every PC. Metal's are for one Mac's GPU and system.
 const DRIVERS: [&str; 2] = ["d3d12", "vulkan"];
 
-/// `shader` on Godot's RenderingDevice.
-pub fn make(rd: &mut Gd<RenderingDevice>, shader: &Shader) -> Result<Rid, String> {
-    let Some(key) = Key::of_this_run() else {
-        return check(
-            rd.shader_create_from_spirv_ex(&spirv(shader)).name(shader.name).done(),
-            shader,
-        );
-    };
-    for root in [PROJECT, USER] {
-        let path = key.path(root, shader);
-        if FileAccess::file_exists(&path) {
-            let rid = rd.shader_create_from_bytecode(&FileAccess::get_file_as_bytes(&path));
-            if rid.is_valid() {
-                return Ok(rid);
-            }
-        }
-    }
-    let compiled = compile(rd, shader);
-    let rid = check(rd.shader_create_from_bytecode(&compiled), shader)?;
-    // When neither can be written, the next run compiles it again.
-    let in_project = FileAccess::file_exists("res://project.godot") && key.keep(PROJECT, shader, &compiled);
-    if !in_project {
-        key.keep(USER, shader, &compiled);
-    }
-    Ok(rid)
-}
+/// Where [`Key::find`] looks, in order.
+const ROOTS: [&str; 2] = [PROJECT, USER];
 
-fn check(rid: Rid, shader: &Shader) -> Result<Rid, String> {
-    if rid.is_valid() {
-        Ok(rid)
-    } else {
-        Err(format!(
-            "Godot didn't take Ruin's {} shader (its errors are above)",
-            shader.name
-        ))
-    }
-}
-
-/// `shader` compiled for `rd`'s driver; empty when Godot can't.
-fn compile(rd: &mut Gd<RenderingDevice>, shader: &Shader) -> PackedByteArray {
-    rd.shader_compile_binary_from_spirv_ex(&spirv(shader))
-        .name(shader.name)
-        .done()
-}
-
-fn spirv(shader: &Shader) -> Gd<RdShaderSpirv> {
+/// `shader` as RenderingDevice takes it, to compile.
+pub fn spirv(shader: &Shader) -> Gd<RdShaderSpirv> {
     let mut spirv = RdShaderSpirv::new_gd();
     spirv.set_stage_bytecode(ShaderStage::VERTEX, &PackedByteArray::from(shader.vertex));
     spirv.set_stage_bytecode(ShaderStage::FRAGMENT, &PackedByteArray::from(shader.fragment));
     spirv
 }
 
+/// Compiles `shader` for `rd`'s driver: the job returns the bytes, none when Godot can't.
+pub fn compile(rd: &Gd<RenderingDevice>, shader: &Shader) -> Job {
+    let args = [spirv(shader).to_variant(), shader.name.to_variant()];
+    Job::start(rd, "shader_compile_binary_from_spirv", &args)
+}
+
 /// What a compiled shader is good for: its folder's name, `<driver>-<Godot's build>-<Ruin's shaders>`.
-struct Key {
+pub struct Key {
     driver: String,
     folder: String,
 }
 
 impl Key {
     /// This run's, or None when its driver's shaders are for this computer alone, or there's no RenderingDevice.
-    fn of_this_run() -> Option<Key> {
+    pub fn of_this_run() -> Option<Key> {
         let driver = RenderingServer::singleton()
             .get_current_rendering_driver_name()
             .to_string();
@@ -115,13 +82,30 @@ impl Key {
         }
     }
 
+    /// `shader` compiled, from the first of the places it may be kept in, after skipping `skip` of them, and how many
+    /// to skip to look past it.
+    pub fn find(&self, shader: &Shader, skip: usize) -> Option<(PackedByteArray, usize)> {
+        ROOTS.iter().enumerate().skip(skip).find_map(|(i, root)| {
+            let path = self.path(root, shader);
+            FileAccess::file_exists(&path).then(|| (FileAccess::get_file_as_bytes(&path), i + 1))
+        })
+    }
+
+    /// Keeps `compiled` for the next run. When it can't be written, that one compiles it again.
+    pub fn keep(&self, shader: &Shader, compiled: &PackedByteArray) {
+        let in_project = FileAccess::file_exists("res://project.godot") && self.keep_in(PROJECT, shader, compiled);
+        if !in_project {
+            self.keep_in(USER, shader, compiled);
+        }
+    }
+
     fn path(&self, root: &str, shader: &Shader) -> String {
         format!("{root}/{}/{}.shader", self.folder, shader.name)
     }
 
     /// Keeps `compiled` in `root`, in place of what other versions of Godot or Ruin compiled for the driver.
     /// Whether it could.
-    fn keep(&self, root: &str, shader: &Shader, compiled: &PackedByteArray) -> bool {
+    fn keep_in(&self, root: &str, shader: &Shader, compiled: &PackedByteArray) -> bool {
         DirAccess::make_dir_recursive_absolute(&format!("{root}/{}", self.folder));
         for old in DirAccess::get_directories_at(root).as_slice() {
             let old = old.to_string();
@@ -163,8 +147,8 @@ mod tests {
         let key = Key::new("d3d12", "4.7.2-stable (official)");
         assert_eq!(key.folder, format!("d3d12-4.7.2_stable__official_-{}", shader::HASH));
         assert_eq!(
-            key.path(USER, &shader::PAINT),
-            format!("user://ruin_shaders/{}/paint.shader", key.folder)
+            key.path(USER, &shader::SHADERS[0]),
+            format!("user://ruin_shaders/{}/paint_plain.shader", key.folder)
         );
     }
 

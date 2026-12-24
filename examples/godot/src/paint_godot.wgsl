@@ -19,12 +19,13 @@ struct InstanceRecord {
     head: vec4<u32>,
 }
 
-// What each draw sets: its first instance, and its pass's globals (globals_offset / 256).
+// What each draw sets: its first instance, its pass's globals (globals_offset / 256), and its first vertex: 0 for a
+// quad's four, 4 for the ten of a ring around what's hollow.
 struct Draw {
     first: u32,
     globals: u32,
-    pad0: u32,
-    pad1: u32,
+    vertex: u32,
+    pad: u32,
 }
 
 @group(0) @binding(0) var<storage, read> globals: array<GlobalsSlot>;
@@ -90,13 +91,55 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Varyi
     inst.rect = record.rect;
     inst.head = record.head;
     inst.color = colors[k];
-    var v = ruin_vertex(vi, inst);
+    var v = ruin_vertex(draw.vertex + vi, inst);
     // Ruin's clip space has +y up; RenderingDevice's, Vulkan's, has +y down (Godot's other drivers follow it).
     v.position.y = -v.position.y;
     return v;
 }
 
+// Each part of the paint shader is a shader of its own (src/gpu/programs.rs).
+
 @fragment
-fn fs(v: Varyings) -> @location(0) vec4<f32> {
-    return ruin_fragment(v);
+fn fs_plain(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_plain_fragment(v);
+}
+
+@fragment
+fn fs_path(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_path_fragment(v);
+}
+
+@fragment
+fn fs_filter(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_filter_fragment(v);
+}
+
+@fragment
+fn fs_boxes(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_boxes_fragment(v);
+}
+
+@fragment
+fn fs_gradients(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_gradients_fragment(v);
+}
+
+@fragment
+fn fs_pictures(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_pictures_fragment(v);
+}
+
+@fragment
+fn fs_page(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_page_fragment(v);
+}
+
+@fragment
+fn fs_clipped(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_clipped_fragment(v);
+}
+
+@fragment
+fn fs_clipped_filter(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_clipped_filter_fragment(v);
 }

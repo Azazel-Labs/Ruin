@@ -66,13 +66,7 @@ impl IEditorExportPlugin for RuinShaderExport {
         let mut has_direct3d = false;
         for driver in DRIVERS.into_iter().filter(|driver| runs_on(driver, &has)) {
             let Some(key) = Key::of(driver) else { continue };
-            let compiled: Vec<_> = shader::SHADERS
-                .iter()
-                .map_while(|shader| compiled(&key, shader))
-                .collect();
-            if compiled.len() < shader::SHADERS.len() {
-                continue;
-            }
+            let Some(compiled) = compiled(&key) else { continue };
             for (shader, compiled) in shader::SHADERS.iter().zip(&compiled) {
                 self.base_mut().add_file(&key.path(PROJECT, shader), compiled, false);
             }
@@ -109,26 +103,41 @@ impl RuinShaderExport {
     }
 }
 
-/// `shader` compiled for `key`'s driver: what the project keeps of it, or compiled now when the editor runs on that
-/// driver.
-fn compiled(key: &Key, shader: &Shader) -> Option<PackedByteArray> {
-    let path = key.path(PROJECT, shader);
-    if FileAccess::file_exists(&path) {
-        let kept = FileAccess::get_file_as_bytes(&path);
-        if !kept.is_empty() {
-            return Some(kept);
-        }
-    }
+/// The shaders compiled for `key`'s driver: what the project keeps of them, and the rest compiled now, when the editor
+/// runs on that driver.
+fn compiled(key: &Key) -> Option<Vec<PackedByteArray>> {
+    let kept = shader::SHADERS.map(|shader| {
+        let path = key.path(PROJECT, &shader);
+        let exists = FileAccess::file_exists(&path);
+        exists
+            .then(|| FileAccess::get_file_as_bytes(&path))
+            .filter(|kept| !kept.is_empty())
+    });
     let server = RenderingServer::singleton();
-    if server.get_current_rendering_driver_name().to_string() != key.driver {
+    let rd = server
+        .get_rendering_device()
+        .filter(|_| server.get_current_rendering_driver_name().to_string() == key.driver);
+    if rd.is_none() && kept.iter().any(Option::is_none) {
         return None;
     }
-    let compiled = compile(&mut server.get_rendering_device()?, shader);
-    if compiled.is_empty() {
-        return None;
-    }
-    key.keep(PROJECT, shader, &compiled);
-    Some(compiled)
+    // All at once: each takes seconds on Direct3D 12.
+    let jobs: Vec<Option<Job>> = kept
+        .iter()
+        .zip(&shader::SHADERS)
+        .map(|(kept, shader)| rd.as_ref().filter(|_| kept.is_none()).map(|rd| compile(rd, shader)))
+        .collect();
+    let all: Vec<_> = kept
+        .into_iter()
+        .zip(jobs)
+        .zip(&shader::SHADERS)
+        .map(|((kept, job), shader)| {
+            let Some(job) = job else { return kept };
+            let compiled = job.wait().try_to::<PackedByteArray>().ok().filter(|c| !c.is_empty())?;
+            key.keep_in(PROJECT, shader, &compiled);
+            Some(compiled)
+        })
+        .collect();
+    all.into_iter().collect()
 }
 
 /// Whether a game with these features can run on `driver`.
