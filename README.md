@@ -246,6 +246,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **Playdate:** a console too small for the whole of Ruin, so [the page is compiled ahead of time](examples/small/README.md),
   and Ruin's flexbox layout and a small painter show it in 62 KB. It runs in Panic's simulator, and hasn't run on a
   Playdate yet ([example](examples/playdate/README.md)).
+- **Game Boy Advance:** the same way, in 100 KB, at 60 frames a second. An emulator plays it every night, and it hasn't run
+  on the console itself yet ([example](examples/gba/README.md)).
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
   compiles. [An Android app](docs/guide.md#an-android-app) can be drawn by Ruin whole.

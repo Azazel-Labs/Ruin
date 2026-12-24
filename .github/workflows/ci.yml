@@ -3,9 +3,9 @@ name: CI
 # Formatting, clippy, the API docs, the dependencies' licenses and known security holes, breaking changes the changelog
 # doesn't mention, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
 # drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, that it compiles for the platforms with no runner here (Macs,
-# phones, other Linuxes, FreeBSD), the Playdate example, the C API and its example, the HLSL shaders and the minimum Rust
-# version Cargo.toml declares: a few minutes. Auto release runs after this passes on main. The whole test suite, on Linux, Windows and macOS,
-# runs nightly (nightly.yml).
+# phones, other Linuxes, FreeBSD), the Playdate and Game Boy Advance examples, the C API and its example, the HLSL
+# shaders and the minimum Rust version Cargo.toml declares: a few minutes. Auto release runs after this passes on main.
+# The whole test suite, on Linux, Windows and macOS, runs nightly (nightly.yml).
 
 on:
   push:
@@ -377,6 +377,38 @@ jobs:
           name: playdate-screens
           path: examples/playdate/target/tmp/*.pbm
           if-no-files-found: ignore
+
+  # The Game Boy Advance example: its page compiled by Ruin, its drawing checked in a pretend console, and the cartridge
+  # built. An emulator plays that each night (nightly.yml).
+  gba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/gba
+    env:
+      # agb uses features Rust hasn't finished, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools,clippy,rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/gba
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --lib --test run --examples --locked -- -D warnings
+          ./build.sh clippy
+      - run: cargo test --locked
+      - name: Build the cartridge
+        run: ./build.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lantern-bay
+          path: examples/gba/out/lantern-bay.gba
 
   # The C API: the committed ruin.h (and Ruin.g.cs) must be what ruin-capi-gen writes, it must compile as C99 and
   # C++, the C example, linked against the static library, must draw every frame as Ruin's CPU renderer does, and

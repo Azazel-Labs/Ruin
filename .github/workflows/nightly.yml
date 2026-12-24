@@ -4,7 +4,8 @@ name: Nightly
 # crate's tests (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and
 # every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on each
 # push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the tests that
-# need no GPU, and iOS, Android and RISC-V Linux a build of the C library. It runs only when main has moved since the
+# need no GPU, iOS, Android and RISC-V Linux a build of the C library, and the Game Boy Advance example a run in an
+# emulator. It runs only when main has moved since the
 # last nightly that passed. A release tagged at the commit it passes on goes to crates.io (the crates job). Run it by
 # hand (Actions → Nightly → Run workflow) on each night's release branch before it's pushed, or to check a branch.
 
@@ -383,6 +384,46 @@ jobs:
         run: cargo build -p ruin-capi --locked
       - name: Check Ruin with the browser component's web fetcher
         run: cargo check -p ruin --no-default-features --features wgpu,web --locked
+
+  # The Game Boy Advance example's cartridge, played in the mGBA emulator with no window: every picture must be the one
+  # its tests' pretend console shows, and on time.
+  gba:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: examples/gba
+    env:
+      # agb uses features Rust hasn't finished, which a new Rust may change.
+      RUSTUP_TOOLCHAIN: 1.100.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src,llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/gba
+      - id: mgba
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/mgba
+          key: mgba-${{ runner.os }}-${{ hashFiles('examples/gba/mgba.sh') }}
+      - name: Build mGBA
+        if: steps.mgba.outputs.cache-hit != 'true'
+        run: MGBA="$RUNNER_TEMP/mgba" ./mgba.sh
+      - run: ./build.sh
+      - name: Play it
+        run: MGBA="$RUNNER_TEMP/mgba" ./play.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: gba
+          path: examples/gba/out
+          if-no-files-found: ignore
 
   # The crates pack and build as crates.io will (scripts/publish.py --dry-run), so a release that goes there can't
   # stop partway through: crates.io keeps every version it takes. A crate without a readme fails it.
