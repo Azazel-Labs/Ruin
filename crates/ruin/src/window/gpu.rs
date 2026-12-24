@@ -5,8 +5,10 @@ use std::sync::Arc;
 use crate::gpu::{Renderer, block_on, wgpu};
 use winit::window::Window;
 
+use crate::document::{DisplayList, GlyphSource, ListChange};
 use crate::window::Options;
 use crate::window::gfx::View;
+use crate::window::start::{self, Start};
 
 pub(crate) struct Gpu {
     pub(crate) window: Arc<Window>,
@@ -24,6 +26,8 @@ pub(crate) struct Gpu {
     /// The format Ruin draws in: the surface's, without sRGB encoding.
     pub(crate) view_format: wgpu::TextureFormat,
     pub(crate) renderer: Renderer,
+    /// What draws the page until the renderer's shaders have compiled; the renderer has no list till then.
+    start: Option<Start>,
     canvases: Option<crate::window::SharedCanvases>,
     /// The perf overlay and the inspector over the page, each drawn by a renderer of its own.
     pub(crate) perf: Option<OverlayGpu>,
@@ -36,6 +40,8 @@ pub(crate) struct Gpu {
 pub(crate) struct OverlayGpu {
     mirror: crate::document::Mirror,
     pub(crate) renderer: Renderer,
+    /// The renderer hasn't taken the mirror's list in, as its shaders were compiling: the first draw does.
+    behind: bool,
 }
 
 impl OverlayGpu {
@@ -58,10 +64,15 @@ impl OverlayGpu {
             *slot = Some(OverlayGpu {
                 mirror: crate::document::Mirror::new(),
                 renderer,
+                behind: false,
             });
         }
         let overlay = slot.as_mut().expect("just made");
         overlay.mirror.apply(delta);
+        if overlay.behind || !page.ready() {
+            overlay.behind = true;
+            return;
+        }
         let crate::document::Mirror { list, glyphs, .. } = &mut overlay.mirror;
         let r = &mut overlay.renderer;
         if delta.is_full() {
@@ -75,7 +86,18 @@ impl OverlayGpu {
     }
 
     /// Draws it over what's on `target`, `size` device pixels.
-    pub(crate) fn render(&mut self, size: (u32, u32), encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
+    pub(crate) fn render(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        size: (u32, u32),
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+    ) {
+        if std::mem::take(&mut self.behind) {
+            let crate::document::Mirror { list, glyphs, .. } = &mut self.mirror;
+            self.renderer.prepare(device, queue, list, glyphs);
+            self.renderer.set_time(list.time);
+        }
         self.renderer.set_view(size, (0.0, 0.0));
         self.renderer.render(encoder, target);
     }
@@ -141,7 +163,15 @@ impl Gpu {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
-        let mut renderer = Renderer::new(&device, view_format);
+        // The CPU renderer draws the page till the shaders have compiled; then a frame is asked for, which the GPU
+        // draws. Where it can't, the first frame waits for them.
+        let start = Start::new(&config, !options.transparent, options.canvases.clone());
+        let ask = Arc::downgrade(&window);
+        let mut renderer = Renderer::new_in_background(&device, view_format, move || {
+            if let Some(window) = ask.upgrade() {
+                window.request_redraw();
+            }
+        });
         renderer.set_samples3d_supported(crate::gpu::samples3d_supported(&adapter, &device));
         // Nothing's under the page in a window of its own: it's on white, as in a browser, or on nothing for the
         // desktop to show through.
@@ -168,6 +198,7 @@ impl Gpu {
             suboptimal: false,
             view_format,
             renderer,
+            start,
             canvases: options.canvases.clone(),
             perf: None,
             #[cfg(feature = "inspector")]
@@ -195,10 +226,28 @@ impl Gpu {
         Ok(())
     }
 
-    /// Draws what's prepared at `view` and presents it, the canvases as the page is at `time`. Returns false when
-    /// the surface had to be configured again and nothing was drawn: the caller tries again. Without a surface
-    /// there's nothing to draw on, now or on another try.
-    pub(crate) fn present(&mut self, view: View, time: f64) -> bool {
+    /// Takes in a frame's change to the display list.
+    pub(crate) fn prepare(&mut self, change: ListChange<'_>, glyphs: &mut dyn GlyphSource) {
+        let gpu = (&self.device, &self.queue);
+        start::prepare(&mut self.start, &mut self.renderer, gpu, change, glyphs);
+    }
+
+    pub(crate) fn forget_glyphs(&mut self) {
+        if let Some(start) = &mut self.start {
+            start.forget_glyphs();
+        }
+        self.renderer.forget_glyphs();
+    }
+
+    /// Draws `list`, the one last prepared, at `view` and presents it, the canvases as the page is at its time.
+    /// Returns false when the surface had to be configured again and nothing was drawn: the caller tries again.
+    /// Without a surface there's nothing to draw on, now or on another try.
+    pub(crate) fn present(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View) -> bool {
+        let time = list.time;
+        if self.start.is_some() && self.renderer.ready() {
+            let gpu = (&self.device, &self.queue);
+            start::take_over(&mut self.start, &mut self.renderer, gpu, list, glyphs);
+        }
         let Some(surface) = &self.surface else { return true };
         if view.0 != (self.config.width, self.config.height) || self.suboptimal {
             (self.config.width, self.config.height) = view.0;
@@ -222,6 +271,14 @@ impl Gpu {
             }
             _ => return true,
         };
+        if let Some(start) = &mut self.start {
+            let scale = self.window.scale_factor() as f32;
+            start.draw(&self.queue, &texture.texture, (list, glyphs), view, scale);
+            self.queue.submit([]);
+            self.window.pre_present_notify();
+            self.queue.present(texture);
+            return true;
+        }
         let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.view_format),
             ..Default::default()
@@ -257,11 +314,11 @@ impl Gpu {
             None => self.renderer.render(&mut encoder, &target),
         }
         if let Some(perf) = &mut self.perf {
-            perf.render(view.0, &mut encoder, &target);
+            perf.render((&self.device, &self.queue), view.0, &mut encoder, &target);
         }
         #[cfg(feature = "inspector")]
         if let Some(inspector) = &mut self.inspector {
-            inspector.render(view.0, &mut encoder, &target);
+            inspector.render((&self.device, &self.queue), view.0, &mut encoder, &target);
         }
         {
             profiling::scope!("ruin submit");

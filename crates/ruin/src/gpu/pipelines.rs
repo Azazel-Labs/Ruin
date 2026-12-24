@@ -1,5 +1,6 @@
 //! The compiled pipelines, shared by a renderer and its siblings.
 
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use std::ops::Range;
@@ -7,7 +8,7 @@ use std::ops::Range;
 use crate::paint::Blend;
 use crate::render::{GLOBALS_SIZE, INSTANCE_STRIDE, Shading};
 
-use crate::gpu::fx::fx_pipeline;
+use crate::gpu::fx::{fx_layout, fx_pipeline};
 
 /// What a renderer draws with that costs a shader compile, and the layouts its bind groups are made from:
 /// compiled once and shared by a renderer's siblings ([`crate::gpu::Renderer::sibling`]), since compiling the paint
@@ -16,6 +17,22 @@ use crate::gpu::fx::fx_pipeline;
 /// They're not found again by device: wgpu tells devices apart only within one instance, so a device from another
 /// instance can look like this one, and drawing with pipelines from another device panics.
 pub(crate) struct Pipelines {
+    /// The pipelines, once they're compiled: `None` inside when compiling them panicked.
+    compiled: OnceLock<Option<Compiled>>,
+    pub layout0: wgpu::BindGroupLayout,
+    pub layout1: wgpu::BindGroupLayout,
+    /// The layout of the effects' uniforms.
+    pub fx_layout: wgpu::BindGroupLayout,
+    /// How the targets they draw into blend.
+    pub blend: Blend,
+    /// What draws 3D views, made the first time a page has one.
+    pub view3d: OnceLock<crate::gpu::view3d::Shared3d>,
+    /// The sample counts 3D views may be drawn with on the device, a bit each (1 << n for n samples).
+    pub samples3d: std::sync::atomic::AtomicU32,
+}
+
+/// The pipelines, one for each [`Shading`] and one for the effects.
+pub(crate) struct Compiled {
     /// What draws most of a page ([`Shading::Page`]): anything but paths, a filter's passes and what's in clip
     /// paths covered from their edges.
     pub page: wgpu::RenderPipeline,
@@ -30,17 +47,8 @@ pub(crate) struct Pipelines {
     /// covers paths, and what draws as `filter` does there ([`Shading::ClippedFilter`]).
     pub clipped: wgpu::RenderPipeline,
     pub clipped_filter: wgpu::RenderPipeline,
-    pub layout0: wgpu::BindGroupLayout,
-    pub layout1: wgpu::BindGroupLayout,
-    /// What draws the effects' shapes, and its uniforms' layout.
-    pub fx_pipeline: wgpu::RenderPipeline,
-    pub fx_layout: wgpu::BindGroupLayout,
-    /// What draws 3D views, made the first time a page has one.
-    pub view3d: std::sync::OnceLock<crate::gpu::view3d::Shared3d>,
-    /// How the targets they draw into blend.
-    pub blend: Blend,
-    /// The sample counts 3D views may be drawn with on the device, a bit each (1 << n for n samples).
-    pub samples3d: std::sync::atomic::AtomicU32,
+    /// What draws the effects' shapes.
+    pub fx: wgpu::RenderPipeline,
 }
 
 /// How many times this process compiled the paint shader.
@@ -50,20 +58,53 @@ static COMPILES: AtomicUsize = AtomicUsize::new(0);
 const MANY_COMPILES: usize = 8;
 
 impl Pipelines {
-    /// Compiles the pipelines that draw into `format` targets, which blend as `blend` says, on `device`.
+    /// The pipelines that draw into `format` targets, which blend as `blend` says, on `device`, compiled.
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Pipelines {
-        profiling::scope!("ruin create pipelines");
-        if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
-            eprintln!(
-                "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
-                 some drivers; make further renderers with Renderer::sibling (or crate::gpu::headless_renderer) to share one compile"
-            );
-        }
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("ruin paint"),
-            // Parsed by the first renderer in the process; translated and compiled for each device.
-            source: crate::gpu::parsed::paint(blend).source(),
+        let pipelines = Pipelines::uncompiled(device, blend);
+        _ = pipelines.compiled.set(Some(pipelines.compile(device, format)));
+        pipelines
+    }
+
+    /// The same, compiled on a thread of their own, which calls `done` after: until then
+    /// [`Pipelines::ready`] is false, and whatever draws with them waits.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn in_background(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        blend: Blend,
+        done: impl FnOnce() + Send + 'static,
+    ) -> std::sync::Arc<Pipelines> {
+        let pipelines = std::sync::Arc::new(Pipelines::uncompiled(device, blend));
+        let (shared, on) = (pipelines.clone(), device.clone());
+        let thread = std::thread::Builder::new().name("ruin shaders".into()).spawn(move || {
+            // A panic is told to whoever draws, who would wait forever otherwise.
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| shared.compile(&on, format)));
+            _ = shared.compiled.set(made.ok());
+            drop((shared, on));
+            done();
         });
+        if thread.is_err() {
+            _ = pipelines.compiled.set(Some(pipelines.compile(device, format)));
+        }
+        pipelines
+    }
+
+    /// Whether the pipelines are compiled, so drawing doesn't wait for them.
+    pub fn ready(&self) -> bool {
+        self.compiled.get().is_some()
+    }
+
+    /// The pipelines, after waiting for them to compile if they haven't.
+    pub fn compiled(&self) -> &Compiled {
+        #[cfg(not(target_arch = "wasm32"))]
+        let compiled = self.compiled.wait();
+        #[cfg(target_arch = "wasm32")]
+        let compiled = self.compiled.get().expect("compiled when made");
+        compiled.as_ref().expect("Ruin's shaders didn't compile")
+    }
+
+    /// The layouts, with no pipelines yet.
+    fn uncompiled(device: &wgpu::Device, blend: Blend) -> Pipelines {
         let storage = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -109,9 +150,34 @@ impl Pipelines {
             label: Some("ruin layer"),
             entries: &[texture(0), texture(1)],
         });
+        Pipelines {
+            compiled: OnceLock::new(),
+            layout0,
+            layout1,
+            fx_layout: fx_layout(device),
+            blend,
+            view3d: OnceLock::new(),
+            samples3d: std::sync::atomic::AtomicU32::new(crate::render::BASE_SAMPLES),
+        }
+    }
+
+    /// Compiles the pipelines.
+    fn compile(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> Compiled {
+        profiling::scope!("ruin create pipelines");
+        if COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
+            eprintln!(
+                "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
+                 some drivers; make further renderers with Renderer::sibling (or crate::gpu::headless_renderer) to share one compile"
+            );
+        }
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("ruin paint"),
+            // Parsed by the first renderer in the process; translated and compiled for each device.
+            source: crate::gpu::parsed::paint(self.blend).source(),
+        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ruin paint"),
-            bind_group_layouts: &[Some(&layout0), Some(&layout1)],
+            bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1)],
             immediate_size: 0,
         });
         let attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Uint32x4];
@@ -169,18 +235,17 @@ impl Pipelines {
         // Each pipeline's shader translation and driver compile take a while and share nothing, so they're made
         // at once, one thread each, where there are threads.
         #[cfg(not(target_arch = "wasm32"))]
-        let ([clipped, clipped_filter, path, page, plain, filter], (fx_pipeline, fx_layout)) =
-            std::thread::scope(|s| {
-                let paint = &paint;
-                let fx = s.spawn(|| fx_pipeline(device, format, blend));
-                let rest = ["fs_clipped_filter", "fs_path", "fs_page", "fs_plain", "fs_filter"]
-                    .map(|f| s.spawn(move || paint(f)));
-                let clipped = paint("fs_clipped");
-                let [clipped_filter, path, page, plain, filter] = rest.map(join);
-                ([clipped, clipped_filter, path, page, plain, filter], join(fx))
-            });
+        let ([clipped, clipped_filter, path, page, plain, filter], fx) = std::thread::scope(|s| {
+            let paint = &paint;
+            let effects = s.spawn(|| fx_pipeline(device, format, self.blend, &self.fx_layout));
+            let rest =
+                ["fs_clipped_filter", "fs_path", "fs_page", "fs_plain", "fs_filter"].map(|f| s.spawn(move || paint(f)));
+            let clipped = paint("fs_clipped");
+            let [clipped_filter, path, page, plain, filter] = rest.map(join);
+            ([clipped, clipped_filter, path, page, plain, filter], join(effects))
+        });
         #[cfg(target_arch = "wasm32")]
-        let ([clipped, clipped_filter, path, page, plain, filter], (fx_pipeline, fx_layout)) = (
+        let ([clipped, clipped_filter, path, page, plain, filter], fx) = (
             [
                 "fs_clipped",
                 "fs_clipped_filter",
@@ -190,22 +255,16 @@ impl Pipelines {
                 "fs_filter",
             ]
             .map(paint),
-            fx_pipeline(device, format, blend),
+            fx_pipeline(device, format, self.blend, &self.fx_layout),
         );
-        Pipelines {
+        Compiled {
             page,
             path,
             plain,
             filter,
             clipped,
             clipped_filter,
-            layout0,
-            layout1,
-            fx_pipeline,
-            fx_layout,
-            view3d: std::sync::OnceLock::new(),
-            blend,
-            samples3d: std::sync::atomic::AtomicU32::new(crate::render::BASE_SAMPLES),
+            fx,
         }
     }
 }
@@ -219,13 +278,14 @@ fn join<T>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
 impl Pipelines {
     /// The pipeline that draws with `shading`.
     pub fn of(&self, shading: Shading) -> &wgpu::RenderPipeline {
+        let compiled = self.compiled();
         match shading {
-            Shading::Plain | Shading::Shaped => &self.plain,
-            Shading::Page => &self.page,
-            Shading::Path => &self.path,
-            Shading::Filter => &self.filter,
-            Shading::Clipped => &self.clipped,
-            Shading::ClippedFilter => &self.clipped_filter,
+            Shading::Plain | Shading::Shaped => &compiled.plain,
+            Shading::Page => &compiled.page,
+            Shading::Path => &compiled.path,
+            Shading::Filter => &compiled.filter,
+            Shading::Clipped => &compiled.clipped,
+            Shading::ClippedFilter => &compiled.clipped_filter,
         }
     }
 

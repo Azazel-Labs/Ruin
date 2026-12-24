@@ -3,18 +3,9 @@
 /// The bytes of an effect draw's uniforms ([`ruin::fx::SHADER`]'s `Globals`).
 pub(crate) const FX_GLOBALS_SIZE: u64 = 32;
 
-/// The pipeline that draws effects' shapes into Ruin's targets, and its uniforms' layout (one binding, at a
-/// dynamic offset for each draw).
-pub(crate) fn fx_pipeline(
-    device: &wgpu::Device,
-    format: wgpu::TextureFormat,
-    blend: crate::paint::Blend,
-) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("ruin fx"),
-        source: crate::gpu::parsed::fx(blend).source(),
-    });
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+/// The layout of its uniforms: one binding, at a dynamic offset for each draw.
+pub(crate) fn fx_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("ruin fx"),
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
@@ -26,16 +17,29 @@ pub(crate) fn fx_pipeline(
             },
             count: None,
         }],
+    })
+}
+
+/// The pipeline that draws effects' shapes into Ruin's targets, its uniforms laid out as `layout`.
+pub(crate) fn fx_pipeline(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    blend: crate::paint::Blend,
+    layout: &wgpu::BindGroupLayout,
+) -> wgpu::RenderPipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("ruin fx"),
+        source: crate::gpu::parsed::fx(blend).source(),
     });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("ruin fx"),
-        bind_group_layouts: &[Some(&layout)],
+        bind_group_layouts: &[Some(layout)],
         immediate_size: 0,
     });
     let attributes = wgpu::vertex_attr_array![
         0 => Uint32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
     ];
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("ruin fx"),
         layout: Some(&pipeline_layout),
         vertex: wgpu::VertexState {
@@ -63,6 +67,5 @@ pub(crate) fn fx_pipeline(
         }),
         multiview_mask: None,
         cache: None,
-    });
-    (pipeline, layout)
+    })
 }

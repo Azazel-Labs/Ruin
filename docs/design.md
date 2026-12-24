@@ -2182,6 +2182,12 @@ adapter, device or surface initialization returns an error, or the only adapter 
 failure. The CLI includes both and accepts `--renderer auto|gpu|software`. This is startup fallback; switching
 an already running window after device loss remains unfinished.
 
+**A GPU window starts on the CPU.** A driver takes seconds to compile the paint shaders the first time a machine
+runs them, so `Renderer::new_in_background` compiles them on a thread, and until `Renderer::ready` the CPU renderer
+draws the page and its pixels are copied into the window's surface, which takes no shader (`window/start.rs`). The
+thread then asks for a frame, and the GPU renderer takes the whole list in and draws it. Surfaces that can't be
+copied into, and pages with an app's textures, wait for the shaders instead.
+
 Both renderers use the same input, focus, editing/IME, clipboard, reload, scroll and optional inspector paths,
 with single-thread or window/page/render ownership. Event-driven scheduling sleeps when settled. The CPU
 renderer retains raster caches and collects damage across queued deltas before presentation. Its

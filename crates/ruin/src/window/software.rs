@@ -43,7 +43,7 @@ pub(super) struct Scene {
 }
 
 impl Scene {
-    fn new(opaque: bool, canvases: Option<crate::window::SharedCanvases>) -> Self {
+    pub(super) fn new(opaque: bool, canvases: Option<crate::window::SharedCanvases>) -> Self {
         let mut renderer = cpu::Renderer::new();
         if opaque {
             renderer.set_backdrop(Color::WHITE);
@@ -59,7 +59,7 @@ impl Scene {
         }
     }
 
-    fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
+    pub(super) fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
         let hosted = self.canvases.is_some();
         match change {
             ListChange::Time(_) => {}
@@ -80,7 +80,7 @@ impl Scene {
         Ok(())
     }
 
-    fn draw(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View, scale: f32) -> &Image {
+    pub(super) fn draw(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View, scale: f32) -> &Image {
         if self.hosts
             && let Some(canvases) = &self.canvases
         {

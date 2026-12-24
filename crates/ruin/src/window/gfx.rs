@@ -16,6 +16,11 @@ pub enum Renderer {
     /// Try the GPU when compiled in, falling back to Ruin's CPU renderer if initialization fails. An adapter that
     /// is a CPU standing in for a GPU (WARP, lavapipe, llvmpipe) is turned down for the CPU renderer too: it draws
     /// from its first frame, where the stand-in first spends seconds to minutes translating the paint shader.
+    ///
+    /// On a GPU, the CPU renderer still draws the first frames: a driver new to Ruin's shaders takes seconds to
+    /// compile them, which it does in the background, and the GPU takes over at the next frame after.
+    /// A page with an app's textures ([`AppFrame::set_texture`](crate::window::AppFrame::set_texture)) waits for the
+    /// shaders instead, and a canvas shows what [`Canvases::paint`](crate::window::Canvases::paint) draws till then.
     /// Canvas nodes and external textures need [`Renderer::Gpu`] there.
     #[default]
     Auto,
@@ -209,7 +214,7 @@ impl Gfx {
     pub(crate) fn forget_glyphs(&mut self) {
         match &mut self.backend {
             #[cfg(feature = "window")]
-            Backend::Gpu(gpu) => gpu.renderer.forget_glyphs(),
+            Backend::Gpu(gpu) => gpu.forget_glyphs(),
             Backend::Software(cpu) => cpu.forget(),
         }
     }
@@ -243,18 +248,7 @@ impl Gfx {
         match &mut self.backend {
             #[cfg(feature = "window")]
             Backend::Gpu(g) => {
-                match change {
-                    ListChange::Time(t) => g.renderer.set_time(t),
-                    ListChange::Full(list) => g.renderer.prepare(&g.device, &g.queue, list, glyphs),
-                    ListChange::Patch(list, ranges) => {
-                        g.renderer.patch(&g.device, &g.queue, list, ranges, glyphs);
-                        g.renderer.set_time(list.time);
-                    }
-                    ListChange::Splice(list, edit) => {
-                        g.renderer.splice(&g.device, &g.queue, list, edit, glyphs);
-                        g.renderer.set_time(list.time);
-                    }
-                }
+                g.prepare(change, glyphs);
                 Ok(())
             }
             Backend::Software(cpu) => {
@@ -316,10 +310,7 @@ impl Gfx {
         profiling::scope!("ruin present");
         let shown = match &mut self.backend {
             #[cfg(feature = "window")]
-            Backend::Gpu(gpu) => {
-                let _ = glyphs;
-                gpu.present(view, list.time)
-            }
+            Backend::Gpu(gpu) => gpu.present(list, glyphs, view),
             Backend::Software(cpu) => {
                 cpu.present(list, glyphs, view)?;
                 true
