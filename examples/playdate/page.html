@@ -1,0 +1,77 @@
+<style>
+  body { margin: 0; width: 400px; height: 240px; display: flex; flex-direction: column; background: #fff; color: #000;
+    font: 600 16px/20px Inter; font-kerning: none; font-feature-settings: "calt" 0, "liga" 0 }
+  .top { display: flex; justify-content: space-between; align-items: center; height: 32px; padding: 0 12px;
+    background: #000; color: #fff; flex-shrink: 0 }
+  .name { font: 700 20px/24px Inter }
+  .save { font: 600 13px/16px Inter }
+  .list { display: flex; flex-direction: column; flex-grow: 1; gap: 2px; padding: 6px 14px 8px 8px; overflow-y: scroll;
+    scrollbar-width: none }
+  .head { flex-shrink: 0; margin: 10px 10px 2px 10px; font: 700 13px/16px Inter }
+  .row { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; height: 32px;
+    padding: 0 10px; border-radius: 9px }
+  .row:focus { background: #000; color: #fff }
+  .big { height: 68px; background: #fff; border: 2px solid #000; padding: 0 12px; gap: 12px }
+  .big:focus { background: #000 }
+  .about { display: flex; flex-direction: column; gap: 1px }
+  .chapter { font: 700 20px/24px Inter }
+  .place { font: 600 13px/16px Inter }
+  .done { display: flex; align-items: center; width: 112px; height: 16px; box-sizing: border-box; border: 2px solid #000;
+    border-radius: 8px; padding: 0 2px; background: #ccc }
+  .done div { width: 64px; height: 8px; border-radius: 4px; background: #000 }
+  .row:focus .done { border-color: #fff; background: #000 }
+  .row:focus .done div { background: #fff }
+  .value { display: flex; align-items: center; gap: 8px }
+  .pips { display: flex; align-items: center; gap: 3px }
+  .pip { width: 8px; height: 14px; border-radius: 2px; background: #bbb }
+  .full { background: #000 }
+  .row:focus .pip { background: #555 }
+  .row:focus .full { background: #fff }
+  .switch { display: flex; align-items: center; justify-content: flex-start; box-sizing: border-box; width: 38px; height: 20px;
+    border: 2px solid #000; border-radius: 10px; padding: 0 3px; background: #fff }
+  .knob { width: 10px; height: 10px; border-radius: 5px; background: #000 }
+  .on { justify-content: flex-end; background: #000 }
+  .on .knob { background: #fff }
+  .row:focus .switch { border-color: #fff; background: #000 }
+  .row:focus .knob { background: #fff }
+  .row:focus .on { background: #fff }
+  .row:focus .on .knob { background: #000 }
+  .foot { display: flex; justify-content: space-between; align-items: center; height: 26px; padding: 0 12px; flex-shrink: 0;
+    border-top: 2px solid #000; font: 600 13px/16px Inter }
+  .hint { display: flex; align-items: center; gap: 6px }
+  .key { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 9px;
+    background: #000; color: #fff; font: 700 13px/16px Inter }
+</style>
+<body>
+  <div class="top"><div class="name">Lantern Bay</div><div class="save">Saved 2 min ago</div></div>
+  <div class="list" id="list">
+    <div class="row big" tabindex="0" id="continue">
+      <div class="about"><div class="chapter">Continue</div><div class="place">Chapter 3 · The Salt Road</div></div>
+      <div class="done"><div></div></div>
+    </div>
+    <div class="row" tabindex="0" id="new"><div>New game</div></div>
+    <div class="row" tabindex="0" id="load"><div>Load a save</div><div>4</div></div>
+    <div class="head">GAME</div>
+    <div class="row" tabindex="0" id="difficulty"><div>Difficulty</div><div class="value"><div>‹</div><div id="level" data-also="EasyHard">Normal</div><div>›</div></div></div>
+    <div class="row" tabindex="0" id="tips"><div>Show tips</div><div class="switch" data-alt="switch on"><div class="knob"></div></div></div>
+    <div class="row" tabindex="0" id="shake"><div>Screen shake</div><div class="switch" data-alt="switch on"><div class="knob"></div></div></div>
+    <div class="head">SOUND</div>
+    <div class="row" tabindex="0" id="music"><div>Music</div><div class="pips">
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+    </div></div>
+    <div class="row" tabindex="0" id="effects"><div>Effects</div><div class="pips">
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+      <div class="pip" data-alt="pip full"></div><div class="pip" data-alt="pip full"></div>
+    </div></div>
+    <div class="head">CRANK</div>
+    <div class="row" tabindex="0" id="reverse"><div>Reverse the crank</div><div class="switch" data-alt="switch on"><div class="knob"></div></div></div>
+    <div class="row" tabindex="0" id="invert"><div>White on black</div><div class="switch" data-alt="switch on"><div class="knob"></div></div></div>
+    <div class="row" tabindex="0" id="credits"><div>Credits</div></div>
+  </div>
+  <div class="foot"><div class="hint"><div class="key">A</div><div id="hint" data-also="StartOpenChangeTurn on or off">Continue</div></div><div id="right_side" data-also="0123456789. ms">Crank to scroll</div></div>
+</body>

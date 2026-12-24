@@ -3,8 +3,8 @@ name: CI
 # Formatting, clippy, the API docs, the dependencies' licenses and known security holes, breaking changes the changelog
 # doesn't mention, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
 # drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, that it compiles for the platforms with no runner here (Macs,
-# phones, other Linuxes, FreeBSD), the C API and its example, the HLSL shaders and the minimum Rust version Cargo.toml
-# declares: a few minutes. Auto release runs after this passes on main. The whole test suite, on Linux, Windows and macOS,
+# phones, other Linuxes, FreeBSD), the Playdate example, the C API and its example, the HLSL shaders and the minimum Rust
+# version Cargo.toml declares: a few minutes. Auto release runs after this passes on main. The whole test suite, on Linux, Windows and macOS,
 # runs nightly (nightly.yml).
 
 on:
@@ -329,6 +329,53 @@ jobs:
         with:
           name: web-drawings
           path: ${{ runner.temp }}/web-draws/*.png
+          if-no-files-found: ignore
+
+  # The Playdate example, all but Panic's SDK, which only packs the game and simulates the console: its page compiled by
+  # Ruin and its screens checked, the simulator's library in a stand-in for the Playdate, and the program for the
+  # Playdate's chip. That last one also keeps ruin-layout's `flow` building without an operating system. First, what the
+  # examples for small devices share (examples/small).
+  playdate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/playdate
+    env:
+      # crankstart, Panic's API as safe Rust, uses features Rust hasn't finished.
+      RUSTC_BOOTSTRAP: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add rust-src llvm-tools
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/playdate
+            examples/small
+      - name: Check what small devices share
+        working-directory: examples/small
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --lib --tests --locked -- -D warnings
+          cargo test --locked
+      - run: cargo fmt --all --check
+      - run: |
+          cargo clippy --workspace --lib --locked -- -D warnings
+          cargo clippy --test run --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Play it in a stand-in for the Playdate
+        run: cargo build --release -p lantern_bay --locked && python3 stand_in.py
+      - name: Build it for the Playdate's chip
+        run: ./device.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: playdate-screens
+          path: examples/playdate/target/tmp/*.pbm
           if-no-files-found: ignore
 
   # The C API: the committed ruin.h (and Ruin.g.cs) must be what ruin-capi-gen writes, it must compile as C99 and

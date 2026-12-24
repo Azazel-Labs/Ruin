@@ -1,0 +1,26 @@
+[package]
+name = "lantern_bay"
+description = "The menu as a Playdate game"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+[lib]
+# The Playdate's program, and the simulator's library.
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+menu = { path = ".." }
+anyhow = { version = "1", default-features = false }
+crankstart-sys = { git = "https://github.com/pd-rs/crankstart", rev = "6abaa7b04eaf584a92ca8c5a2c8be84942b2ca28" }
+
+# Panic's API as safe Rust. By commit, as what's on crates.io is from 2023. On the Playdate it brings the memory
+# allocator and what happens on a panic too; in the simulator those are Rust's own.
+[target.'cfg(target_os = "none")'.dependencies]
+crankstart = { git = "https://github.com/pd-rs/crankstart", rev = "6abaa7b04eaf584a92ca8c5a2c8be84942b2ca28" }
+[target.'cfg(not(target_os = "none"))'.dependencies]
+crankstart = { git = "https://github.com/pd-rs/crankstart", rev = "6abaa7b04eaf584a92ca8c5a2c8be84942b2ca28", features = ["host-test"] }
+
+[lints]
+workspace = true
