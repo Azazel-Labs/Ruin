@@ -350,3 +350,61 @@ fn boxes_hidden_emptied_or_scrolled_away_and_back_draw_as_a_build_does() {
     let steps: &[&[&str]] = &[&["v1"], &["e1"], &["e2", "v2"], &["s1"], &["s2"], &["v1", "e1", "s1"]];
     cycle_sets(&html, "on", steps, 2);
 }
+
+/// A box with a backdrop filter, a filter or a mask that shows and hides by an opacity transition (a hover card)
+/// stays drawn at opacity 0 and keeps its fade at 1: its fade starting, playing and ending patches its opacity, each
+/// frame as a fresh one draws it, where drawing it again or no more would have a renderer take the whole list.
+#[test]
+fn a_card_with_a_backdrop_that_fades_in_and_out_patches_its_opacity() {
+    for opens in [
+        "backdrop-filter: blur(4px)",
+        "filter: blur(1px)",
+        "mask-image: linear-gradient(black, transparent)",
+    ] {
+        let html = page(
+            &format!(
+                "#card {{ width: 80px; height: 40px; background: rgba(0, 0, 0, 0.3); {opens}; opacity: 0; \
+                 transition: opacity 100ms linear }} #card.on {{ opacity: 1 }}"
+            ),
+            "<div class='box'>Under</div><div id='card'><b>Card</b></div><div class='box'>After</div>",
+        );
+        let mut doc = Document::from_html("card.html", &html);
+        redrawn(&mut doc, |_| {});
+        let card = doc.element_by_id("card").unwrap();
+        let mut t = 0.0;
+        for on in [true, false, true, false] {
+            let (kind, built) = redrawn(&mut doc, |d| _ = d.set_class(card, "on", on));
+            let mut kinds = vec![kind];
+            assert!(!built, "{opens}: {kinds:?}");
+            for _ in 0..7 {
+                t += 0.02;
+                let (kind, built) = redrawn(&mut doc, |d| d.set_time(t));
+                kinds.push(kind);
+                assert!(!built, "{opens}: {kinds:?}");
+                let r = doc.frame_history().last().copied().unwrap();
+                assert!(r.path <= PaintPath::Patch, "{opens}, at {t}: {r:?}");
+            }
+            assert!(
+                kinds.iter().all(|k| matches!(*k, "none" | "paint")),
+                "{opens}: {kinds:?}"
+            );
+        }
+    }
+}
+
+/// A box that opens a backdrop but doesn't transition its opacity isn't drawn at 0, as any box isn't.
+#[test]
+fn a_still_backdrop_at_opacity_0_isnt_drawn() {
+    let html = page(
+        "#card { width: 80px; height: 40px; backdrop-filter: blur(4px); opacity: 0 }",
+        "<div id='card'></div>",
+    );
+    let mut doc = Document::from_html("card.html", &html);
+    redrawn(&mut doc, |_| {});
+    let list = &doc.current().unwrap().display_list;
+    assert!(
+        !list.cmds.iter().any(|c| matches!(c, Cmd::Backdrop { .. })),
+        "{:?}",
+        list.cmds
+    );
+}

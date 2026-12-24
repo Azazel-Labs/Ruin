@@ -130,51 +130,72 @@ fn map_zoom_timing() {
 
 /// A zone opened, and the continent again: the map and its markers ease there over a second, the markers fading
 /// in and out as they do, and the renderer builds whole only for the zoom (when it passes what the paths' programs
-/// were cut for), never for a marker it moves.
+/// were cut for), never for a marker it moves; and it's handed a list to prepare afresh only where the page's
+/// stacking changes (a marker's z-indexed tip moving between the marker's stacking and the page's as a fade starts
+/// or ends) or the hover card is laid out again for a zone it shows first, never for the card fading out.
 #[test]
 fn opening_a_zone_patches_the_frames_that_ease_the_map_and_its_markers_there() {
     let mut page = Page::open("map.html");
     let mut drawn = Drawn::new();
     let frames = zone_frames(&mut page, &mut drawn);
-    let built: Vec<String> = frames
+    let whole: Vec<String> = frames
         .iter()
         .enumerate()
-        .filter(|(_, f)| f.0 == RenderPath::Rebuilt)
-        .map(|(i, f)| format!("{i}: {:?} {}", f.1, f.2))
+        .filter(|(_, f)| matches!(f.0, RenderPath::Rebuilt | RenderPath::Prepare))
+        .map(|(i, f)| format!("{i}: {:?} {:?} {}", f.0, f.1, f.2))
         .collect();
     eprintln!(
         "{} frames, built whole {}:\n{}",
         frames.len(),
-        built.len(),
-        built.join("\n")
+        whole.len(),
+        whole.join("\n")
     );
+    let built = frames.iter().filter(|f| f.0 == RenderPath::Rebuilt).count();
     // Built whole for a zoom only (and now and then to compact the gradient stops patches append, or the instances
     // markers faded out left): a marker moved, with its mask, patches.
     let zoomed = frames
         .iter()
         .filter(|f| f.1 == Some(RenderFallback::TransformZoomed))
         .count();
+    // The card shown for another zone moves there with its backdrop's pass in it, which a renderer can't move: built
+    // whole (once), as its being drawn again was before it kept its fade.
+    let card_moved = |f: &&Frame| f.1 == Some(RenderFallback::TransformHoldsPass) && f.2.contains("#card");
     let moved = frames
         .iter()
         .filter(|f| {
             use RenderFallback::{DeadInstances, StopsGrown, TransformZoomed};
-            f.0 == RenderPath::Rebuilt && !matches!(f.1, Some(TransformZoomed | StopsGrown | DeadInstances))
+            f.0 == RenderPath::Rebuilt
+                && !matches!(f.1, Some(TransformZoomed | StopsGrown | DeadInstances))
+                && !card_moved(f)
         })
         .count();
+    assert!(frames.iter().filter(card_moved).count() <= 1, "{}", whole.join("\n"));
     // 0.208.0 built 12 of them whole, 5 for the player's marker; 0.211.0 built 9, 8 for the zoom, its paths' programs
-    // made for a power of two's scales. Now the zoom builds whole only the two frames that learn it's zoomed: the
-    // map's cut, picked for where its ease is going, holds from the continent to a zone and back.
+    // made for a power of two's scales. Now the card's fading patches, and the zoom builds whole only the two frames
+    // that learn it's zoomed: the map's cut, picked for where its ease is going, holds from the continent to a zone
+    // and back. The rest are the card moving to another zone and two compactions.
     assert!(
-        built.len() <= 4 && zoomed <= 2,
-        "{} frames built whole:\n{}",
-        built.len(),
-        built.join("\n")
+        built <= 5 && zoomed <= 2,
+        "{built} frames built whole:\n{}",
+        whole.join("\n")
     );
     assert_eq!(
         moved,
         0,
         "frames built whole for more than the zoom:\n{}",
-        built.join("\n")
+        whole.join("\n")
+    );
+    // Prepared afresh: 0.212.0 did 7, 4 for the hover card, which now keeps its fade drawn: fading out patches. It's
+    // laid out again for the first zone it shows, with its backdrop in it (1). The other 3 open or close a zone,
+    // where markers' fades move their z-indexed tips between their own stacking and the page's: the page is drawn
+    // again whole, and in it the player's masked cone.
+    let prepared: Vec<_> = frames.iter().filter(|f| f.0 == RenderPath::Prepare).collect();
+    let card = prepared.iter().filter(|f| f.2.contains("#card")).count();
+    assert!(
+        prepared.len() <= 4 && card <= 1,
+        "{} frames prepared afresh:\n{}",
+        prepared.len(),
+        whole.join("\n")
     );
 }
 

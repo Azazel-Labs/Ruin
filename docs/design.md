@@ -1900,6 +1900,10 @@ background going to `transparent` is still a fill. A track ends when its time is
 without a transition, when `transition-property` stops covering it, or when the element is no longer styled; the
 element then repaints once with its style's value. Reversing a running transition to where it started shortens it
 by how far it got (CSS's reversing shortening, from the eased progress), and a negative delay is shortened with it.
+A box that transitions its opacity and opens what a renderer can't splice into a list it drew (a backdrop filter, a
+filter, a mask, a blend mode or `isolation: isolate`: a hover card, say) keeps its fade drawn between tracks too, at
+opacity 0 and 1, so a fade starting or ending patches its opacity rather than drawing the box again; faded out, the
+renderers draw nothing of it, its backdrop included.
 
 **Border colors.** Each side has its own clock, delay, easing, reversal and keyframe track. `border-color`,
 `border` and side shorthands select the supported color longhands without expanding the timing lists: the

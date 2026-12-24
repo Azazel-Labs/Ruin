@@ -130,3 +130,76 @@ fn backdrop_tracks_match_cpu_and_fresh_gpu_through_clock_ticks_and_retargeting()
         assert!(clocks >= 5);
     }
 }
+
+/// A hover card with a backdrop filter, kept drawn at opacity 0 for its fade: fading in and out patches it, and
+/// each frame the GPU draws what the CPU does; faded out, both draw the page as it is without the card.
+#[test]
+fn a_backdrop_card_fading_in_and_out_matches_cpu_and_draws_nothing_at_0() {
+    let Some(mut gpu) = gpu() else {
+        assert!(std::env::var_os("RUIN_REQUIRE_GPU").is_none(), "GPU required");
+        return;
+    };
+    let viewport = Viewport {
+        width: 180.0,
+        height: 150.0,
+        auto_height: false,
+    };
+    let page = r##"<style>
+body {margin:0;background:white}
+#under {position:absolute;width:180px;height:150px;background:repeating-linear-gradient(90deg,#e64 0px,#39e 9px,#e64 18px)}
+</style><body><div id="under"></div></body>"##;
+    let card = "#card {position:absolute;left:30px;top:25px;width:110px;height:80px;border-radius:10px;\
+        background:#fff3;backdrop-filter:blur(4px) brightness(0.8);opacity:0;transition:opacity 0.4s linear}\
+        #card.on {opacity:1}</style>";
+    let html = page
+        .replace("</style>", card)
+        .replace("</body>", "<div id=\"card\"></div></body>");
+    let mut bare = Document::from_html("no-card.html", page);
+    let bare = {
+        let frame = bare.frame(viewport);
+        bare.render(&frame, 1.0)
+    };
+    let mut doc = Document::from_html("backdrop-card.html", &html);
+    doc.set_time(0.0);
+    doc.update(viewport);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let card = doc.element_by_id("card").unwrap();
+    let list = doc.current().unwrap().display_list.clone();
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    for (time, on) in [
+        (0.0, None),
+        (0.1, Some(true)),
+        (0.3, None),
+        (0.6, None),
+        (0.7, Some(false)),
+        (0.9, None),
+        (1.2, None),
+    ] {
+        doc.set_time(time);
+        if let Some(on) = on {
+            doc.set_class(card, "on", on);
+        }
+        let damage = doc.update(viewport);
+        let frame = doc.current().unwrap().clone();
+        assert_eq!(frame.display_list, doc.frame(viewport).display_list);
+        match damage {
+            Damage::None => gpu.renderer.set_time(time),
+            Damage::Paint(ranges) => {
+                gpu.renderer
+                    .patch(&gpu.device, &gpu.queue, &frame.display_list, &ranges, doc.engine_mut());
+            }
+            other => panic!("at {time}, the card's fade took {other:?}"),
+        }
+        let image = gpu.renderer.capture(&gpu.device, &gpu.queue, (180, 150));
+        let cpu = doc.render(&frame, 1.0);
+        check(&format!("backdrop-card-{time}"), &cpu, &image, 1.0);
+        // At rest faded out (before it shows, and once it's gone), it draws nothing: not its backdrop either.
+        if time == 0.0 || time >= 1.2 {
+            assert!(
+                cpu == bare,
+                "faded out at {time}, the CPU draws the page without the card"
+            );
+            check(&format!("backdrop-card-gone-{time}"), &bare, &image, 1.0);
+        }
+    }
+}

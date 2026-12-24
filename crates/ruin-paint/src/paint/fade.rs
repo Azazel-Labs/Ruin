@@ -108,7 +108,7 @@ impl Builder<'_> {
     /// [`Builder::box_fade`], and whether box `node`'s parent has a box (or it has no parent), which leaves
     /// nothing around it to look at (see [`BoxCmds::BOXED_PARENT`]).
     pub(crate) fn fade_around(&self, node: NodeId, style: &ComputedStyle) -> (f32, bool, bool) {
-        let (mut opacity, mut fades, mut boxed) = (style.opacity, self.fades(node), true);
+        let (mut opacity, mut fades, mut boxed) = (style.opacity, self.fades(node) || keeps_fade(style), true);
         let parent = |n: NodeId| self.tree.get(n).and_then(|n| n.parent());
         let mut at = parent(node);
         while let Some(n) = at.filter(|&n| self.layout.box_index(n).is_none()) {
@@ -139,6 +139,23 @@ impl Builder<'_> {
         );
         (style.opacity, fades)
     }
+}
+
+/// Whether a box with `style` keeps its fade drawn at any opacity, 0 and 1 included, as while its opacity
+/// animates: it transitions its opacity and opens what a renderer can't splice into a list it drew (a backdrop,
+/// a filter, a mask, a blend or an isolated layer). A fade of it that starts at 0 or ends at 1 then patches its
+/// opacity, where drawing it again (or no more) would have a renderer take the whole list.
+pub(crate) fn keeps_fade(style: &ComputedStyle) -> bool {
+    let opens = !style.backdrop_filter.is_empty()
+        || !style.filter.is_empty()
+        || !matches!(style.mask, MaskValue::None)
+        || style.mix_blend_mode != BlendMode::Normal
+        || style.isolation == Isolation::Isolate;
+    opens
+        && style
+            .transitions
+            .as_ref()
+            .is_some_and(|t| t.of(Animatable::Opacity).is_some())
 }
 
 /// The boxes in inline element `node` that aren't in another box of its (inline-blocks, positioned boxes), their

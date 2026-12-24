@@ -35,7 +35,7 @@ impl<'a> Builder<'a> {
         let Some(style) = self.styles.get(layout.boxes[i].node) else {
             return;
         };
-        let fades = self.fades(layout.boxes[i].node);
+        let fades = self.fades(layout.boxes[i].node) || fade::keeps_fade(style);
         if (style.opacity <= 0.0 && !fades) || self.media.hides(layout.boxes[i].node) {
             return;
         }
