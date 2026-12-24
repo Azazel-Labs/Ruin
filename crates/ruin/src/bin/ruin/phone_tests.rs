@@ -194,3 +194,24 @@ fn the_server_list_fits_a_phone() {
         }
     }
 }
+
+/// The HUD's parts keep apart on a phone, whichever way it's held.
+#[test]
+fn the_hud_fits_a_phone() {
+    for size @ (_, h) in PHONES {
+        let mut page = Page::open_in("hud.rs", window(size));
+        page.steps(3);
+        let parts = ["player", "radar", "#boss", "member", "slots", "perf", "menu-button"];
+        panels_fit(&mut page, "hud.rs", Some(h), &parts);
+        // Once there have been kills, and an objective done.
+        for _ in 0..12 {
+            page.steps(60);
+            let banner = ["player", "radar", "#boss", "member", "toast", "feed", "slots", "perf"];
+            panels_fit(&mut page, "hud.rs", Some(h), &banner);
+        }
+        page.click(page.middle("open-menu"));
+        page.steps(60);
+        panels_fit(&mut page, "hud.rs", Some(h), &["sheet"]);
+        panels_fit(&mut page, "hud.rs", None, &["nav", "tab"]);
+    }
+}
