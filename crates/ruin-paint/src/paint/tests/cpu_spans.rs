@@ -1,5 +1,6 @@
 //! The CPU renderer's runs of pixels covered whole ([`cpu::Renderer`]) draw what it draws pixel by pixel.
 
+use super::cpu_redrawn::assert_told;
 use super::*;
 use crate::paint::cpu::Region;
 
@@ -598,9 +599,11 @@ fn changes_apart_draw_as_fresh() {
                 }
                 changed.push(i..i + 1);
             }
+            let before = renderer.image().clone();
             let actual = renderer.render(&list, &mut engine, Some(&changed)).clone();
             let expected = cpu::render(&list, &mut engine);
             assert_same(&expected, &actual, &format!("round {round}, step {step}"));
+            assert_told(&before, &renderer, &format!("round {round}, step {step}"));
         }
     }
 }
@@ -701,9 +704,11 @@ fn layers_in_kept_memory_draw_as_fresh() {
                     changed.push(i..i + 1);
                 }
             }
+            let before = renderer.image().clone();
             let actual = renderer.render(&list, &mut engine, Some(&changed)).clone();
             let expected = cpu::render(&list, &mut engine);
             assert_same(&expected, &actual, &format!("round {round}, step {step}"));
+            assert_told(&before, &renderer, &format!("round {round}, step {step}"));
         }
     }
 }

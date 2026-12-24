@@ -204,6 +204,8 @@ pub struct Renderer {
     open: Vec<bool>,
     /// Where what changed was and is, to draw again ([`disjoint`]).
     rects: Vec<Region>,
+    /// Where the last drawing wrote the image ([`Renderer::redrawn`]).
+    written: Vec<Region>,
     /// The threads big drawings are split across ([`band`]), and the rasters drawing their bands.
     jobs: crate::jobs::Pool,
     workers: band::Workers,
@@ -309,6 +311,14 @@ impl Renderer {
         &self.image
     }
 
+    /// The parts of [`Renderer::image`] the last drawing wrote, each `(x, y, width, height)` in pixels: the image is
+    /// as it was everywhere else. For a host that keeps a copy of it, a texture say, and copies only those. They
+    /// don't overlap; there are none when nothing showed a change, and one of the whole image when it was drawn whole.
+    pub fn redrawn(&self) -> impl ExactSizeIterator<Item = (u32, u32, u32, u32)> + '_ {
+        let of = |r: &Region| (r.x0 as u32, r.y0 as u32, (r.x1 - r.x0) as u32, (r.y1 - r.y0) as u32);
+        self.written.iter().map(of)
+    }
+
     /// Draws `list`. `changed` is the commands that changed in place since the list drawn last, which had as many
     /// (a patch's ranges, empty when only the clock moved), or `None` when the list is new: it's drawn whole then,
     /// as it is when its size, viewport origin or canvas color changed.
@@ -350,6 +360,7 @@ impl Renderer {
         }
         self.drawing = self.drawing.wrapping_add(1);
         let drawing = self.drawing;
+        self.written.clear();
         // What transforms move is noted only where they're all drawn as the list has them ([`scroll`]).
         let bandable = !self.kinds.any(kinds::UNBANDABLE);
         if r.glyphs.len() > KEPT_MASKS {
@@ -365,6 +376,7 @@ impl Renderer {
         let grouped = std::mem::take(&mut self.grouped);
         match changed.filter(|_| same) {
             None => {
+                self.written.push(Region::all(w, h));
                 self.bounds.clear();
                 self.bounds.resize(list.cmds.len(), None);
                 self.covers.clear();
@@ -653,6 +665,11 @@ impl Renderer {
                         }
                     }
                     disjoint(&mut self.rects);
+                    self.written.extend(self.rects.iter().filter(|r| r.area() > 0));
+                    if let Some((to, _)) = moving {
+                        self.written.push(to);
+                        disjoint(&mut self.written);
+                    }
                     // Much to draw again is drawn in bands on several threads; a little, on this one, in pieces
                     // of their own, which stay in the cache as they're drawn, rather than in the page's pixels.
                     let area: usize = self.rects.iter().map(|r| r.area()).sum();
@@ -718,6 +735,7 @@ impl Renderer {
                     });
                     r.finish();
                     r.store(&mut self.image, dirty);
+                    self.written.push(dirty);
                 }
             }
         }

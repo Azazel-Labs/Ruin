@@ -3,6 +3,7 @@ use crate::dom::{SourceId, parse};
 use crate::layout::Viewport;
 
 mod cpu_occlusion;
+mod cpu_redrawn;
 mod cpu_scroll;
 mod cpu_spans;
 mod fields;

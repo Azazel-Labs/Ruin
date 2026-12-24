@@ -1,6 +1,7 @@
 //! Scrolling by moving pixels ([`cpu::Renderer`]): what a transform holds, moved by whole pixels, is moved in the
 //! last drawing, and each drawing is the same as a fresh one.
 
+use super::cpu_redrawn::assert_told;
 use super::cpu_spans::{assert_same, banded};
 use super::*;
 use crate::paint::cpu::Region;
@@ -96,7 +97,9 @@ fn scroll_through(
         changed.sort_by_key(|r| r.start);
         let expected = cpu::render(list, engine);
         for (k, r) in renderers.iter_mut().enumerate() {
+            let before = r.image().clone();
             let actual = r.render(list, engine, Some(&changed)).clone();
+            assert_told(&before, r, &format!("{what}, step {step}, renderer {k}"));
             assert_same(
                 &expected,
                 &actual,
