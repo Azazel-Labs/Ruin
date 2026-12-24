@@ -2659,14 +2659,36 @@ fn ruin_fragment(v: Varyings) -> vec4<f32> {
 // What `ruin_fragment` draws for anything but a path and what `ruin_filtered` says: what `ruin_page_fragment` does,
 // in a clip path covered from its edges too.
 fn ruin_clipped_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v, true) * v.alpha;
+    return shade(v, true, WHOLE) * v.alpha;
 }
 
 // What `ruin_fragment` draws for anything but what `ruin_filtered` says, and not a path nor in a clip path
 // covered from its edges (`RenderCore::shading`): the wgpu renderer's main pipeline, kept free of a filter's blur
 // loops and of the code that covers paths, which take registers the rest of the shader then can't have.
 fn ruin_page_fragment(v: Varyings) -> vec4<f32> {
-    return shade(v, false) * v.alpha;
+    return shade(v, false, WHOLE) * v.alpha;
+}
+
+// What `shade` draws of a page: all of it, or the kinds of item in one of its three parts.
+const WHOLE: u32 = 0u;
+const BOXES: u32 = 1u;
+const GRADIENTS: u32 = 2u;
+const PICTURES: u32 = 3u;
+
+// What `ruin_page_fragment` draws, in three shaders that each compile in about half its time: gradients; images,
+// layers and masks; and everything else (`RenderCore::set_page_parts`). They draw a page until that one has
+// compiled, not after: a page that goes back and forth between them switches shaders each time, which costs a GPU
+// more than they save it.
+fn ruin_boxes_fragment(v: Varyings) -> vec4<f32> {
+    return shade(v, false, BOXES) * v.alpha;
+}
+
+fn ruin_gradients_fragment(v: Varyings) -> vec4<f32> {
+    return shade(v, false, GRADIENTS) * v.alpha;
+}
+
+fn ruin_pictures_fragment(v: Varyings) -> vec4<f32> {
+    return shade(v, false, PICTURES) * v.alpha;
 }
 
 // What `ruin_fragment` draws for a plain item (`RenderCore::plain`): a fill, a glyph, or a gradient sampled once a
@@ -2748,9 +2770,9 @@ fn ruin_path_fragment(v: Varyings) -> vec4<f32> {
 }
 
 // The premultiplied color of the fragment v covers, before the fades it's in (a path's is `ruin_path_fragment`);
-// clip paths' parts covered from their edges only when `paths` is (a constant at each call, so each entry point
-// has only the code it uses).
-fn shade(v: Varyings, paths: bool) -> vec4<f32> {
+// clip paths' parts covered from their edges only when `paths` is, and only the kinds of item in `part` of the page
+// (both constants at each call, so each entry point has only the code it uses).
+fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
     // The page pixel this fragment covers, by its top-left corner (cpu.rs works in whole pixels).
     let p = floor(v.position.xy) + ruin_globals().origin;
     let center = p + 0.5;
@@ -2783,10 +2805,12 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
     var cov = 0.0;
     switch kind {
         case FILL: {
+            if part != WHOLE && part != BOXES { break; }
             cov = fill_coverage(v.rect, v.radii, v.aux1.x, x, p, lc);
             src = premul(color);
         }
         case LINEAR, RADIAL, CONIC: {
+            if part != WHOLE && part != GRADIENTS { break; }
             // A gradient with a ramp, sampled once at the pixel's center (not spaced tiles' nine samples, nor a
             // repeating linear gradient's pixel-wide filter): its t, once. Where every stop it would mix is
             // transparent it draws nothing, with no coverage, tile or clip to work out; most of a field of small
@@ -2808,6 +2832,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             }
         }
         case BORDER: {
+            if part != WHOLE && part != BOXES { break; }
             let w = v.aux0;
             let inner = vec4(v.rect.xy + w.wx, max(v.rect.zw - w.yz - w.wx, vec2(0.0)));
             cov = coverage_x(v.rect, v.radii, x, p) - coverage_x(inner, inset_radii(v.radii, w), x, p);
@@ -2860,6 +2885,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             src = premul(select(v.aux1[side], v.head.x, (v.tail.w & ONE_COLOR) != 0u));
         }
         case SHADOW: {
+            if part != WHOLE && part != BOXES { break; }
             let outside = 1.0 - coverage_x(v.aux0, bitcast<vec4<f32>>(v.aux1), x, p);
             if outside > 0.0 {
                 cov = shadow_value(v.rect, v.radii, param, x, p) * outside;
@@ -2867,6 +2893,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             src = premul(color);
         }
         case INSET: {
+            if part != WHOLE && part != BOXES { break; }
             let inside = coverage_x(v.rect, v.radii, x, p);
             if inside > 0.0 {
                 // Less than INSET_CLEAR is none (cpu.rs `inset_shadow`), so the hole's middle, its ring's hollow,
@@ -2877,6 +2904,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             src = premul(color);
         }
         case GLYPH: {
+            if part != WHOLE && part != BOXES { break; }
             if x == 0u {
                 let texel = vec2<i32>(v.aux0.xy + (p - v.rect.xy));
                 cov = ruin_atlas(texel);
@@ -2913,6 +2941,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             }
         }
         case FIELD: {
+            if part != WHOLE && part != BOXES { break; }
             // A glyph drawn from its multi-channel distance field in the image atlas (`ruin::text`
             // `field_coverage`): the field's top-left texel in aux1.x and size in aux1.y (16 bits each), its
             // texels to a unit in aux0.z. Sampled bilinearly, clamped to its edge texels; the median of red, green
@@ -2933,6 +2962,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             src = premul(color);
         }
         case LAYER: {
+            if part != WHOLE && part != PICTURES { break; }
             // The layer's top-left corner is at rect.xy on the page, and at radii.xy in its texture, which it may
             // share with others.
             let texel = vec2<i32>(p - v.rect.xy + v.radii.xy);
@@ -2945,6 +2975,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             src = toned(v, src);
         }
         case BLUR: {
+            if part != WHOLE { break; }
             // The wgpu renderer draws these with `ruin_filter_fragment`, as `ruin_fragment` does. The case stays:
             // without it, this shader compiles to code that's slower for everything else on some GPUs.
             cov = 1.0;
@@ -2955,6 +2986,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             }
         }
         case MASKED: {
+            if part != WHOLE && part != PICTURES { break; }
             if (v.tail.w & MASKED_BLEND) != 0u {
                 // A layer (its corner at rect.xy on the page, radii.xy in its texture) mixed with the copy of what's
                 // under it, over the same page pixels (its corner at radii.zw in its texture).
@@ -2987,6 +3019,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             }
         }
         case IMAGE: {
+            if part != WHOLE && part != PICTURES { break; }
             // Times its tint, sRGB with straight alpha in aux1.w's bytes, red lowest (cpu.rs `tint_factors`).
             cov = joined_coverage(v.rect, v.radii, (v.aux1.z / IMAGE_JOIN_TOP) & 15u, x, p, lc);
             // A non-repeating tile ends inside its rounded area. Shared edges are
@@ -3003,6 +3036,7 @@ fn shade(v: Varyings, paths: bool) -> vec4<f32> {
             src = image_color(v, lc) * vec4(t.rgb * t.a, t.a);
         }
         case HOST: {
+            if part != WHOLE && part != BOXES { break; }
             // A canvas the host drew into a texture whose top-left corner is page pixel aux0.xy.
             let texel = vec2<i32>(p - v.aux0.xy);
             cov = coverage(v.rect, v.radii, p);

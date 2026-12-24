@@ -94,3 +94,18 @@ fn fs_page(v: Varyings) -> @location(0) vec4<f32> {
 fn fs_path(v: Varyings) -> @location(0) vec4<f32> {
     return ruin_path_fragment(v);
 }
+
+@fragment
+fn fs_boxes(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_boxes_fragment(v);
+}
+
+@fragment
+fn fs_gradients(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_gradients_fragment(v);
+}
+
+@fragment
+fn fs_pictures(v: Varyings) -> @location(0) vec4<f32> {
+    return ruin_pictures_fragment(v);
+}

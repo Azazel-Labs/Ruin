@@ -26,8 +26,10 @@ pub(crate) struct Gpu {
     /// The format Ruin draws in: the surface's, without sRGB encoding.
     pub(crate) view_format: wgpu::TextureFormat,
     pub(crate) renderer: Renderer,
-    /// What draws the page until the renderer's shaders have compiled; the renderer has no list till then.
+    /// What draws the page until the shaders it needs have compiled; the renderer's list is behind meanwhile.
     start: Option<Start>,
+    /// Whether nothing shows through the window.
+    opaque: bool,
     canvases: Option<crate::window::SharedCanvases>,
     /// The perf overlay and the inspector over the page, each drawn by a renderer of its own.
     pub(crate) perf: Option<OverlayGpu>,
@@ -69,7 +71,7 @@ impl OverlayGpu {
         }
         let overlay = slot.as_mut().expect("just made");
         overlay.mirror.apply(delta);
-        if overlay.behind || !page.ready() {
+        if overlay.behind || !page.ready_for(&overlay.mirror.list) {
             overlay.behind = true;
             return;
         }
@@ -199,6 +201,7 @@ impl Gpu {
             view_format,
             renderer,
             start,
+            opaque: !options.transparent,
             canvases: options.canvases.clone(),
             perf: None,
             #[cfg(feature = "inspector")]
@@ -244,10 +247,10 @@ impl Gpu {
     /// Without a surface there's nothing to draw on, now or on another try.
     pub(crate) fn present(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View) -> bool {
         let time = list.time;
-        if self.start.is_some() && self.renderer.ready() {
-            let gpu = (&self.device, &self.queue);
-            start::take_over(&mut self.start, &mut self.renderer, gpu, list, glyphs);
-        }
+        let ready = self.renderer.ready_for(list);
+        let gpu = (&self.device, &self.queue);
+        let again = || Start::new(&self.config, self.opaque, self.canvases.clone());
+        start::hand_over(&mut self.start, &mut self.renderer, gpu, (list, glyphs), ready, again);
         let Some(surface) = &self.surface else { return true };
         if view.0 != (self.config.width, self.config.height) || self.suboptimal {
             (self.config.width, self.config.height) = view.0;

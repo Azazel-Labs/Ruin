@@ -273,7 +273,7 @@ mod gpu {
 
         pub(super) fn present(&mut self, gpu: &Gpu) {
             // Nothing to draw with while the page's first frames are the CPU's.
-            if !self.renderer.ready() {
+            if !self.renderer.ready_for(&self.mirror.list) {
                 return;
             }
             let size = (self.config.width, self.config.height);

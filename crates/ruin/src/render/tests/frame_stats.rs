@@ -201,6 +201,58 @@ fn clip_paths_covered_from_their_edges_draw_with_shaders_of_their_own() {
     );
 }
 
+/// With the page shader's parts in its place, each run draws with the part that has its items' kinds, in order and
+/// joined; what other shaders draw, and long plain runs, stay as they are.
+#[test]
+fn page_parts_draw_the_page_shaders_runs() {
+    let mut core = prepared(
+        r#"<html><head><style>
+        body { margin: 0; background: white }
+        div { position: absolute; width: 40px; height: 40px; left: 10px; top: 10px }
+        #big { width: 200px; height: 100px; background: #abc }
+        .b { border: 1px solid red }
+        .g { background: repeating-linear-gradient(red, blue 5px) }
+        #l { opacity: 0.5; isolation: isolate; background: red }
+        #blur { filter: blur(12px); background: red }
+        </style></head><body><div id="big"></div><div class="b"></div><div class="b"></div><div class="g"></div>
+        <div class="b"></div><div id="l"><div class="b"></div></div><div id="blur"></div></body></html>"#,
+    );
+    let n = core.instance_count();
+    let cut = |core: &RenderCore| {
+        let mut runs = Vec::new();
+        core.runs(0..n, &mut runs);
+        assert!(
+            runs.windows(2).all(|w| w[0].0.end == w[1].0.start && w[0].1 != w[1].1),
+            "{runs:?}"
+        );
+        assert_eq!((runs[0].0.start, runs.last().unwrap().0.end), (0, n), "{runs:?}");
+        runs
+    };
+    let whole = cut(&core);
+    core.set_page_parts(true);
+    let parts = cut(&core);
+    let of = |runs: &[(Range<u32>, Shading)], k: u32| runs.iter().find(|r| r.0.contains(&k)).unwrap().1;
+    let mut seen = Vec::new();
+    for k in 0..n {
+        match (of(&whole, k), of(&parts, k)) {
+            (Shading::Page, part) => {
+                assert_eq!(part, core.shading(k as usize), "instance {k} alone");
+                seen.push(part);
+            }
+            (other, same) => assert_eq!(other, same, "instance {k}"),
+        }
+    }
+    for part in [Shading::Boxes, Shading::Gradients, Shading::Pictures] {
+        assert!(seen.contains(&part), "{part:?} in {parts:?}");
+    }
+    assert!(
+        parts.iter().any(|r| r.1 == Shading::Plain) && parts.iter().any(|r| r.1 == Shading::Filter),
+        "{parts:?}"
+    );
+    core.set_page_parts(false);
+    assert_eq!(cut(&core), whole);
+}
+
 #[test]
 fn gradients_sampled_once_are_plain() {
     // Linear, radial and conic gradients, tiled or not, and repeating radial ones are plain, sampled once a pixel; a repeating

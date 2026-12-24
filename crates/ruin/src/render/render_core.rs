@@ -23,6 +23,8 @@ pub struct RenderCore {
     pub(crate) layer_budget: u64,
     /// The fragments a run of plain instances shades at least to draw plain (see [`RenderCore::set_plain_run`]).
     pub(crate) plain_run: u64,
+    /// Whether the page shader's three parts draw in its place (see [`RenderCore::set_page_parts`]).
+    pub(crate) page_parts: bool,
     pub(crate) hosts: Vec<HostSlot>,
     /// The effects' shapes, every effect slot's in turn, and the time they were made for.
     pub(crate) fx: crate::fx::Fx,
@@ -192,6 +194,7 @@ impl RenderCore {
             order: Vec::new(),
             layer_budget: LAYER_BUDGET,
             plain_run: PLAIN_RUN,
+            page_parts: false,
             hosts: Vec::new(),
             fx: crate::fx::Fx::new(),
             effects_time: f64::NAN,
@@ -425,6 +428,14 @@ impl RenderCore {
     /// every fragment and nothing much for a switch, so 0 there draws every plain run plain.
     pub fn set_plain_run(&mut self, fragments: u64) {
         self.plain_run = fragments;
+    }
+
+    /// Sets whether three smaller shaders draw what the page shader does ([`Shading::Boxes`],
+    /// [`Shading::Gradients`] and [`Shading::Pictures`] for [`Shading::Page`]), which it doesn't to begin with: for a
+    /// renderer whose page shader is still compiling, as they compile in about half its time. A page that goes back
+    /// and forth between them draws slower than with the one.
+    pub fn set_page_parts(&mut self, parts: bool) {
+        self.page_parts = parts;
     }
 
     /// Caps the texels a frame's layers may have, [`LAYER_BUDGET`] to begin with. Once the `isolation: isolate`
