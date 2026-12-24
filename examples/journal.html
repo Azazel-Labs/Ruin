@@ -32,13 +32,13 @@
   /* The quest list. */
   .quests { width: 250px; flex: none; display: flex; flex-direction: column; gap: 6px }
   .quests h1 { margin: 2px 0 10px 6px; font-size: 18px; letter-spacing: 5px; color: var(--gold) }
-  .quests h2 { margin: 14px 0 4px 6px; font-size: 11px; letter-spacing: 3px; color: oklch(70% 0.04 70) }
+  .quests h2 { margin: 14px 0 4px 6px; font-size: 12px; letter-spacing: 3px; color: oklch(70% 0.04 70) }
   .quest {
     position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 10px 16px;
     border-radius: 8px; border: 1px solid transparent; transition: background-color 160ms, border-color 160ms;
     input { position: absolute; opacity: 0; margin: 0 }
     b { font-size: 14px; color: oklch(92% 0.03 80) }
-    small { font-size: 11px; color: oklch(70% 0.04 70) }
+    small { font-size: 12px; color: oklch(70% 0.04 70) }
     &::before {
       content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 2px;
       background: var(--gold); scale: 1 0; transition: scale 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -47,7 +47,7 @@
     &:has(input:checked) { background: oklch(72% 0.13 75 / 0.14); border-color: oklch(72% 0.13 75 / 0.35) }
     &:has(input:checked)::before { scale: 1 1 }
   }
-  .quest.main b::after { content: " ◆"; font-size: 10px; color: var(--gold) }
+  .quest.main b::after { content: " ◆"; font-size: 12px; color: var(--gold) }
   .quest.done b { color: oklch(65% 0.03 75); text-decoration: line-through; text-decoration-color: oklch(65% 0.03 75 / 0.6) }
 
   /* The open page. */
@@ -68,7 +68,7 @@
   .entry header { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid oklch(40% 0.05 60 / 0.25); padding-bottom: 8px; margin-bottom: 12px }
   .entry h2 { margin: 0; font-size: 26px; letter-spacing: 1px; color: oklch(26% 0.05 50) }
   .entry .region { font-size: 12px; letter-spacing: 2px; color: var(--faded) }
-  .entry .level { margin-left: auto; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; color: var(--page); background: oklch(42% 0.08 55) }
+  .entry .level { margin-left: auto; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: bold; color: var(--page); background: oklch(42% 0.08 55) }
 
   .sketch {
     float: right; width: 200px; height: 150px; margin: 2px 0 8px 18px; border-radius: 4px;
@@ -80,7 +80,7 @@
   .story { margin: 0 0 10px; font-size: 14px; line-height: 1.55 }
   q { font-style: italic; color: oklch(36% 0.09 40) }
 
-  h3 { clear: both; margin: 14px 0 6px; font-size: 11px; letter-spacing: 3px; color: var(--faded) }
+  h3 { clear: both; margin: 14px 0 6px; font-size: 12px; letter-spacing: 3px; color: var(--faded) }
   ol { margin: 0; padding-left: 44px; list-style: chapter; font-size: 14px; line-height: 1.5 }
   li { padding: 2px 0 }
   li::marker { color: oklch(48% 0.12 55); font-weight: bold }
@@ -107,7 +107,7 @@
 
   /* The player's notes, in the margin at the foot of the page. */
   .notes { display: flex; gap: 14px; align-items: flex-start; padding: 12px 34px 18px 40px; border-top: 1px dashed oklch(40% 0.05 60 / 0.3) }
-  .notes label { padding-top: 6px; font-size: 11px; letter-spacing: 3px; color: var(--faded) }
+  .notes label { padding-top: 6px; font-size: 12px; letter-spacing: 3px; color: var(--faded) }
   textarea {
     flex: 1; height: 54px; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.45; color: oklch(32% 0.06 260);
     background: oklch(96% 0.025 85 / 0.7); border: 1px solid oklch(40% 0.05 60 / 0.25);
@@ -134,7 +134,7 @@
   }
 </style>
 </head>
-<body>
+<body navkeys="dpad">
 <nav class="quests">
   <h1>JOURNAL</h1>
   <h2>MAIN STORY</h2>
@@ -154,7 +154,7 @@
       <path d="M30 140 Q70 112 100 118 T170 104" fill="none" stroke="oklch(48% 0.15 30)" stroke-width="2" stroke-dasharray="6 5"/>
       <path d="M164 96 l12 12 M176 96 l-12 12" stroke="oklch(48% 0.15 30)" stroke-width="3" stroke-linecap="round"/>
       <circle cx="30" cy="140" r="4" fill="oklch(35% 0.05 55)"/>
-      <text x="58" y="138" font-size="10" fill="oklch(40% 0.05 55)" font-style="italic">the old road</text>
+      <text x="58" y="138" font-size="12" fill="oklch(40% 0.05 55)" font-style="italic">the old road</text>
     </svg></div>
     <p class="story">The mountain has been warm for a month. The miners of Cinderhollow say the deep shafts hum at
       night, and that the last crew to go down came back speaking of a door that wasn't there before. Warden Ysolde

@@ -32,7 +32,7 @@
   .list {
     width: 380px; display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 14px;
     background: var(--panel); border: 1px solid var(--line);
-    h2 { margin: 6px 10px 6px; font-size: 10px; letter-spacing: 3px; color: var(--gold) }
+    h2 { margin: 6px 10px 6px; font-size: 12px; letter-spacing: 3px; color: var(--gold) }
   }
   .row {
     display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px;
@@ -113,7 +113,7 @@
     i:nth-child(1) { left: 22px; top: 30px } i:nth-child(2) { left: 50px; top: 26px } i:nth-child(3) { left: 36px; top: 48px; background: oklch(80% 0.15 200) }
   }
   .badge {
-    position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 6px; font-size: 11px;
+    position: absolute; left: 12px; top: 12px; padding: 4px 10px; border-radius: 6px; font-size: 12px;
     font-weight: bold; letter-spacing: 2px; background: oklch(10% 0.02 260 / 0.7);
     span { display: none }
   }
@@ -130,7 +130,7 @@
   body:has(#hard:checked) .badge { color: oklch(72% 0.2 25) }
   body:not(:has(#subs:checked)) .subs { opacity: 0 }
   body:has(#large:checked) .subs { font-size: 16px }
-  body:has(#small:checked) .subs { font-size: 11px }
+  body:has(#small:checked) .subs { font-size: 12px }
   body:not(:has(#minimap:checked)) .map { opacity: 0 }
   body:has(#protan:checked) .scene { --foe: oklch(75% 0.17 85) }
   body:has(#tritan:checked) .scene { --foe: oklch(68% 0.25 340) }

@@ -64,16 +64,16 @@
     position: absolute; left: -110px; top: -17px; width: 220px; text-align: center;
     text-shadow: 0 1px 3px oklch(0% 0 0 / 0.9), 0 0 10px oklch(0% 0 0 / 0.7);
     b { display: block; font-size: 13px; letter-spacing: 4px }
-    small { display: block; margin-top: 2px; font-size: 11px; font-weight: bold; letter-spacing: 1px; color: var(--d) }
+    small { display: block; margin-top: 2px; font-size: 12px; font-weight: bold; letter-spacing: 1px; color: var(--d) }
   }
   .zl.lost b { color: var(--dim) }
   /* A part of a zone, named when the map is in it. */
   .sub {
-    position: absolute; left: -90px; top: -8px; width: 180px; text-align: center; font-size: 11px;
+    position: absolute; left: -90px; top: -8px; width: 180px; text-align: center; font-size: 12px;
     letter-spacing: 3px; color: oklch(93% 0.03 85 / 0.85); text-shadow: 0 1px 3px oklch(0% 0 0 / 0.9);
   }
   .town {
-    position: absolute; left: -80px; top: 9px; width: 160px; text-align: center; font-size: 11px; font-weight: bold;
+    position: absolute; left: -80px; top: 9px; width: 160px; text-align: center; font-size: 12px; font-weight: bold;
     letter-spacing: 1px; text-shadow: 0 1px 3px oklch(0% 0 0 / 0.95), 0 0 6px oklch(0% 0 0 / 0.8);
   }
   .capital .town { color: var(--gold); font-size: 12px; letter-spacing: 3px }
@@ -105,10 +105,10 @@
     border-radius: 9px; background: oklch(14% 0.02 250 / 0.94); border: 1px solid var(--edge);
     box-shadow: 0 10px 24px oklch(0% 0 0 / 0.5);
     opacity: 0; translate: -6px 0; transition: opacity 150ms, translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-    small { display: block; font-size: 9px; letter-spacing: 2px; font-weight: bold; color: var(--dim) }
+    small { display: block; font-size: 12px; letter-spacing: 2px; font-weight: bold; color: var(--dim) }
     b { display: block; margin-top: 3px; font-size: 13px }
-    p { margin: 4px 0 0; font-size: 11px; line-height: 1.4; color: var(--dim) }
-    em { display: block; margin-top: 5px; font-style: normal; font-size: 11px; font-weight: bold; color: var(--d, var(--gold)) }
+    p { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--dim) }
+    em { display: block; margin-top: 5px; font-style: normal; font-size: 12px; font-weight: bold; color: var(--d, var(--gold)) }
   }
   .pin:hover .tip { opacity: 1; translate: 0 0 }
 
@@ -127,15 +127,15 @@
     background: var(--glass); border: 1px solid var(--edge); box-shadow: 0 14px 30px oklch(0% 0 0 / 0.55);
     backdrop-filter: blur(10px);
     opacity: 0; transition: opacity 140ms;
-    small { display: block; font-size: 9px; letter-spacing: 2px; font-weight: bold; color: var(--dim) }
+    small { display: block; font-size: 12px; letter-spacing: 2px; font-weight: bold; color: var(--dim) }
     b { display: block; margin-top: 3px; font-size: 16px; letter-spacing: 1px }
     .lv { margin-top: 3px; font-size: 12px; font-weight: bold; color: var(--d, var(--gold)) }
-    dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 9px 0 0; font-size: 11px }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 9px 0 0; font-size: 12px }
     dt { color: var(--dim) }
     dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
     .bar { height: 4px; margin-top: 8px; border-radius: 2px; background: oklch(100% 0 0 / 0.12) }
     .bar div { width: 0%; height: 100%; border-radius: 2px; background: var(--gold) }
-    .go { margin-top: 9px; font-size: 10px; letter-spacing: 2px; color: var(--gold) }
+    .go { margin-top: 9px; font-size: 12px; letter-spacing: 2px; color: var(--gold) }
   }
   .card.on { opacity: 1 }
 
@@ -148,7 +148,7 @@
     #where { font-weight: bold; color: var(--d, var(--dim)) }
   }
   .crumbs {
-    display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 2px; color: var(--dim); pointer-events: auto;
+    display: flex; align-items: center; gap: 6px; font-size: 12px; letter-spacing: 2px; color: var(--dim); pointer-events: auto;
     button {
       padding: 3px 8px; border-radius: 6px; border: 1px solid var(--edge); background: oklch(15% 0.02 250 / 0.6);
       color: var(--gold); font: inherit; font-weight: bold; letter-spacing: 2px; transition: background-color 150ms;
@@ -162,7 +162,7 @@
   .log {
     position: absolute; right: 24px; top: 20px; width: 290px; padding: 14px; border-radius: 14px;
     background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(14px) saturate(1.2);
-    h2 { display: flex; margin: 0 0 8px; font-size: 11px; letter-spacing: 3px; color: var(--gold) }
+    h2 { display: flex; margin: 0 0 8px; font-size: 12px; letter-spacing: 3px; color: var(--gold) }
     h2 span { flex: 1 }
     h2 em { font-style: normal; color: var(--dim) }
   }
@@ -176,8 +176,8 @@
     }
     span { flex: 1; min-width: 0 }
     b { display: block; font-size: 13px; color: var(--d) }
-    small { display: block; margin-top: 1px; font-size: 10px; letter-spacing: 1px; color: var(--dim) }
-    em { display: block; margin-top: 4px; font-style: normal; font-size: 11px }
+    small { display: block; margin-top: 1px; font-size: 12px; letter-spacing: 1px; color: var(--dim) }
+    em { display: block; margin-top: 4px; font-style: normal; font-size: 12px }
     .bar { height: 3px; margin-top: 5px; border-radius: 2px; background: oklch(100% 0 0 / 0.1) }
     .bar div { height: 100%; border-radius: 2px; background: var(--d) }
   }
@@ -188,7 +188,7 @@
   .filters {
     position: absolute; right: 24px; bottom: 52px; width: 290px; padding: 12px 14px; border-radius: 14px;
     background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(14px);
-    h2 { margin: 0 0 6px; font-size: 10px; letter-spacing: 3px; color: var(--gold) }
+    h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 3px; color: var(--gold) }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px }
     label { display: flex; align-items: center; gap: 9px; padding: 5px 6px; border-radius: 7px; font-size: 12px; transition: background-color 150ms }
     label:hover { background: oklch(100% 0 0 / 0.08) }
@@ -197,7 +197,7 @@
     label:has(input:not(:checked)) i { opacity: 0.3 }
     input { margin: 0 }
     hr { height: 1px; margin: 8px 0; border: 0; background: oklch(100% 0 0 / 0.12) }
-    .progress { display: flex; font-size: 11px; color: var(--dim) }
+    .progress { display: flex; font-size: 12px; color: var(--dim) }
     .progress span { flex: 1 }
     .bar { height: 4px; margin-top: 6px; border-radius: 2px; background: oklch(100% 0 0 / 0.12) }
     .bar div { width: 41%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--gold), oklch(90% 0.1 95)) }
@@ -212,7 +212,7 @@
     .keys { flex: 1; display: flex; gap: 16px; justify-content: flex-end }
   }
   kbd {
-    display: inline-block; padding: 1px 6px; margin-right: 6px; border-radius: 4px; font-size: 11px; color: var(--ink);
+    display: inline-block; padding: 1px 6px; margin-right: 6px; border-radius: 4px; font-size: 12px; color: var(--ink);
     border: 1px solid oklch(100% 0 0 / 0.3); border-bottom-width: 2px;
   }
   /* The pointer picks a zone by its ground's outline; what's drawn over the ground lets it through. */

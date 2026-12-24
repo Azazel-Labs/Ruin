@@ -70,7 +70,7 @@
   .hero:hover .figure { transform: translateX(-50%) scale(1.06) }
   .name { position: relative; margin: 0; font-size: clamp(15px, 11cqi, 44px); font-weight: bold; letter-spacing: 1px }
   .role {
-    position: relative; font-size: clamp(10px, 4.5cqi, 14px); letter-spacing: 3px; text-transform: uppercase;
+    position: relative; font-size: clamp(12px, 4.5cqi, 14px); letter-spacing: 2px; text-transform: uppercase;
     color: var(--tint);
   }
   .stats, .lore { position: relative; display: none }
@@ -112,7 +112,7 @@
   body:has(.hero input:checked) .hint { display: none }
 </style>
 </head>
-<body>
+<body navkeys="dpad">
 <header><h1>CHOOSE YOUR HERO</h1><p>Act II · The Ember Road</p></header>
 <div class="strip">
   <label class="hero" id="kael"><input type="radio" name="hero"><div class="sigil"></div>

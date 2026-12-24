@@ -17,7 +17,7 @@ usage:
   ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
                [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
-  ruin check  <page.html> [--json] [--access] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin check  <page.html> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
@@ -53,7 +53,8 @@ capture  runs the page (a sample with its app) for --frames updates (default 30)
          --orbit-change keeps the cameras still and instead changes the first view's shapes each frame: records
          them again unchanged, moves or recolors one, or adds one
 check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
-         screen reader or a finger can't use: controls with no name, faint text, small targets
+         screen reader or a finger can't use: controls with no name, faint text, small targets. --deck lays the page out
+         on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there
 dump     prints the laid-out boxes and text with their positions
 playground  serves a page on this machine to edit markup in and see Ruin draw it as you type
 spec     prints the supported HTML and CSS subset as JSON

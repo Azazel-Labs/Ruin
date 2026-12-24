@@ -90,28 +90,28 @@
       svg { width: 96px; height: 96px; filter: drop-shadow(0 0 var(--glow) oklch(from var(--tone) l c h / 0.85)) }
     }
     .text { display: flex; flex-direction: column; gap: 3px }
-    .tier { font-size: 9px; letter-spacing: 2px; font-weight: bold; color: var(--tone) }
+    .tier { font-size: 12px; letter-spacing: 2px; font-weight: bold; color: var(--tone) }
     h3 { font-size: 15px; letter-spacing: 0.5px }
     .desc { font-size: 12px; line-height: 1.4; color: var(--dim) }
     .buy {
       display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 8px 12px; border-radius: 9px;
       background: oklch(100% 0 0 / 0.08); border: 1px solid var(--line); transition: background-color 150ms;
       &:hover { background: oklch(100% 0 0 / 0.16) }
-      .was { font-size: 11px; color: var(--dim); text-decoration: line-through }
+      .was { font-size: 12px; color: var(--dim); text-decoration: line-through }
       .price { margin-left: auto; font-size: 14px; font-weight: bold; font-variant-numeric: tabular-nums; color: var(--gold) }
     }
     .offer .buy .price { color: var(--gold) }
     .offer .buy .price.gem { color: var(--gem) }
     .contents { display: none; gap: 8px; margin: 6px 0 2px; flex-wrap: wrap }
-    .contents span { padding: 3px 9px; border-radius: 12px; font-size: 11px; background: oklch(100% 0 0 / 0.08); color: var(--ink) }
+    .contents span { padding: 3px 9px; border-radius: 12px; font-size: 12px; background: oklch(100% 0 0 / 0.08); color: var(--ink) }
     .off {
-      position: absolute; right: 12px; top: 12px; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: bold;
+      position: absolute; right: 12px; top: 12px; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: bold;
       color: oklch(20% 0.05 30); background: oklch(78% 0.17 45); animation: nudge 2.4s ease-in-out infinite;
     }
     @keyframes nudge { 0%, 70%, 100% { rotate: 0deg } 80% { rotate: -6deg } 90% { rotate: 5deg } }
 
     /* A countdown ring: --left runs from 100% to 0% and the conic gradient follows it. */
-    .timer { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums }
+    .timer { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums }
     .ring {
       width: 18px; height: 18px; border-radius: 50%; animation: count 40s linear infinite;
       background:

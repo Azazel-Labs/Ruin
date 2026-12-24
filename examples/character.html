@@ -117,8 +117,8 @@
     box-shadow: 0 10px 22px oklch(0% 0 0 / 0.5);
     opacity: 0; translate: -6px 0; transition: opacity 150ms, translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
     b { display: block; font-size: 13px; color: var(--r) }
-    small { display: block; margin-top: 2px; font-size: 10px; letter-spacing: 1.5px; color: var(--dim) }
-    span { display: block; margin-top: 6px; font-size: 11px; color: var(--ink); font-variant-numeric: tabular-nums }
+    small { display: block; margin-top: 2px; font-size: 12px; letter-spacing: 1.5px; color: var(--dim) }
+    span { display: block; margin-top: 6px; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums }
   }
   .right .item { left: auto; right: 74px; translate: 6px 0 }
   .slot:hover .item, .slot:focus-visible .item { opacity: 1; translate: 0 0 }
@@ -137,14 +137,14 @@
 
   /* The radar chart. */
   .radar { grid-area: radar; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0 }
-  .radar h2, .attrs h2 { margin: 0 0 6px; font-size: 11px; letter-spacing: 3px; color: var(--dim); font-weight: bold }
+  .radar h2, .attrs h2 { margin: 0 0 6px; font-size: 12px; letter-spacing: 3px; color: var(--dim); font-weight: bold }
   .radar svg { width: 100%; max-width: 380px; height: 300px }
   .grid { fill: none; stroke: oklch(100% 0 0 / 0.1) }
   .shape { animation: glow 3s ease-in-out infinite alternate }
   @keyframes glow { from { opacity: 0.8 } to { opacity: 1 } }
   .axis line { stroke: oklch(100% 0 0 / 0.12) }
   .axis circle { fill: var(--gold); stroke: oklch(20% 0.03 50); stroke-width: 2 }
-  .axis text { fill: var(--dim); font-size: 11px; font-weight: bold; letter-spacing: 2px }
+  .axis text { fill: var(--dim); font-size: 12px; font-weight: bold; letter-spacing: 2px }
   .axis:hover line { stroke: var(--gold) }
   .axis:hover text { fill: var(--gold) }
   .points { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--dim) }
@@ -165,12 +165,12 @@
     .meter { height: 6px; border-radius: 3px; background: oklch(100% 0 0 / 0.08) }
     .meter i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, oklch(58% 0.12 60), var(--gold)) }
     b { text-align: right; font-size: 16px }
-    em { font-style: normal; font-size: 11px; color: oklch(78% 0.15 150) }
+    em { font-style: normal; font-size: 12px; color: oklch(78% 0.15 150) }
   }
   .derived { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
   .derived div {
     padding: 8px 10px; border-radius: 8px; background: oklch(100% 0 0 / 0.04); border: 1px solid var(--line);
-    font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums;
+    font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums;
     b { display: block; margin-top: 2px; font-size: 17px; color: var(--ink) }
   }
   .hp b { color: oklch(72% 0.17 25) }

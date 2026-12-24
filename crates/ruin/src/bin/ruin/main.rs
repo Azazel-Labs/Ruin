@@ -15,6 +15,8 @@ mod capture;
 mod carousel_tests;
 #[cfg(test)]
 mod combat_tests;
+#[cfg(test)]
+mod deck_tests;
 mod gpu_time;
 mod help;
 #[cfg(test)]
@@ -52,6 +54,8 @@ struct Args {
     json: bool,
     /// `ruin check --access`: the accessibility lints too.
     access: bool,
+    /// `ruin check --deck`: laid out on a Steam Deck's screen, with text too small to read there.
+    deck: bool,
     gpu: bool,
     overdraw: bool,
     browser: bool,
@@ -172,6 +176,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         scale: 1.0,
         json: false,
         access: false,
+        deck: false,
         gpu: false,
         overdraw: false,
         browser: false,
@@ -335,6 +340,7 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
             "--json" => args.json = true,
             "--access" => args.access = true,
+            "--deck" => args.deck = true,
             "--gpu" => args.gpu = true,
             "--overdraw" => args.overdraw = true,
             "--browser" => args.browser = true,
@@ -405,6 +411,17 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             _ if args.page.is_none() => args.page = Some(a.into()),
             _ => return Err(help::mistake(&args.command, &format!("unexpected argument `{a}`"))),
         }
+    }
+    if args.deck {
+        if !args.size_given {
+            let (width, height) = ruin::DECK_SCREEN;
+            args.viewport = Viewport {
+                width: width / args.scale,
+                height: height / args.scale,
+                auto_height: false,
+            };
+        }
+        args.look.pad.get_or_insert(PadKind::SteamDeck);
     }
     Ok(args)
 }
@@ -616,6 +633,10 @@ fn run(args: Args) -> Result<ExitCode, String> {
             if args.access {
                 doc.update(args.viewport);
                 diagnostics.extend(doc.access_lints(User::FIRST));
+            }
+            if args.deck {
+                doc.update(args.viewport);
+                diagnostics.extend(doc.small_text_lints(ruin::DECK_TEXT_HEIGHT / args.scale));
             }
             let errors = diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
             match args.command.as_str() {

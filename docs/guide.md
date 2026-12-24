@@ -826,6 +826,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`
   with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
+- **Text on a Steam Deck:** `ruin check --deck` lays the page out on a Deck's screen, 1280 by 800, and warns about text whose
+  capital letters are under 9 pixels high there (`small-text`), the least Valve's review of a game for the Deck takes: 12px
+  text, in Inter. It counts transforms and zoom, and says which size would do. `--scale 1.5` checks the page as a game that
+  draws its UI half as big again there. From Rust, `Document::small_text_lints` does it for any height.
 - **Testing a page:** `ruin::test::Page` opens a page and drives it as a user would: `click`, `type_text`,
   `press`, `tab`, `advance` time, then finds controls by role and name (`get_by_role`), by label
   (`get_by_label`) or by text (`get_by_text`), reads their state, and compares the tree to a snapshot as text
