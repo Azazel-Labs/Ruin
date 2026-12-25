@@ -2,10 +2,12 @@
 //! with [`VIEW3D_SHADER`], from geometry it keeps on the GPU, rather than uploading the pixels the CPU would draw
 //! for it. A backend that doesn't draw 3D uploads the image's pixels instead.
 //!
+//! [`Passes3d`](super::Passes3d) keeps all of it and lists what to draw, so a backend only makes the GPU's calls.
+//!
 //! What the GPU keeps:
 //!
 //! - Shared unit meshes, the same for every view: a capsule at each of [`LODS`] (a sphere is a capsule whose ends
-//!   meet) and a cube ([`unit_meshes`]).
+//!   meet) and a cube ([`unit_capsule`], [`unit_cube`]).
 //! - For each view, a [`Scene3d`]: instance buffers a slot a shape, in the order the view draws its shapes (as a
 //!   fresh view's are, so solids at the same depth draw alike however the view came to them), so an unchanged
 //!   shape writes nothing and a changed one only its own slot ([`Slots::writes`]); and its flat shapes' chunks
@@ -71,19 +73,30 @@ pub const MESH_STRIDE: u64 = (MESH_WORDS * 4) as u64;
 /// The capsules' levels of detail: points round each.
 pub const LODS: [u32; 5] = [8, 16, 32, 64, 128];
 
+/// The unit capsule at level of detail `lod` of [`LODS`]: its vertices ([`CAPSULE_VERTEX_STRIDE`] bytes each) and indices.
+pub fn unit_capsule(lod: usize) -> (Vec<[f32; 4]>, Vec<u32>) {
+    let n = LODS[lod.min(LODS.len() - 1)];
+    capsule_mesh(n, n / 4)
+}
+
+/// The unit cube: its vertices ([`CUBE_VERTEX_STRIDE`] bytes each) and indices.
+pub fn unit_cube() -> (Vec<[f32; 6]>, Vec<u32>) {
+    cube_mesh()
+}
+
 /// The shared unit meshes, uploaded once per device.
 pub struct UnitMeshes {
-    /// A capsule at each of [`LODS`]: its vertices ([`CAPSULE_VERTEX_STRIDE`] bytes each) and indices.
+    /// [`unit_capsule`] at each of [`LODS`].
     pub capsules: Vec<(Vec<[f32; 4]>, Vec<u32>)>,
-    /// The cube: its vertices ([`CUBE_VERTEX_STRIDE`] bytes each) and indices.
+    /// [`unit_cube`].
     pub cube: (Vec<[f32; 6]>, Vec<u32>),
 }
 
-/// The shared unit meshes.
+/// The shared unit meshes, all at once.
 pub fn unit_meshes() -> UnitMeshes {
     UnitMeshes {
-        capsules: LODS.iter().map(|&n| capsule_mesh(n, n / 4)).collect(),
-        cube: cube_mesh(),
+        capsules: (0..LODS.len()).map(unit_capsule).collect(),
+        cube: unit_cube(),
     }
 }
 
