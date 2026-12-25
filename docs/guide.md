@@ -780,9 +780,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `dynamic-range`, `overflow-block`, `overflow-inline` and `scripting` (`enabled`) answer as one does.
   The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
   (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`
-  (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`. In Rust, the
-  first also says how often the screen updates, for `update` (`fast` unless set), and whether it's round, for `shape`
-  (`rect` unless set), as [a watch](#a-watch-app)'s window does by itself.
+  (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`. The first
+  and `ruin_document_set_screen_kind` also say how often the screen updates, for `update` (`fast` unless set), and
+  whether it's round, for `shape` (`rect` unless set), as [a watch](#a-watch-app)'s window does by itself.
 - `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
   that sets one, `titlebar-area-*` (`Document::set_env_variables`, `ruin_document_set_env_variables`), with
   a fallback as `var()` takes one: `padding-top: env(safe-area-inset-top, 12px)`. All are 0 until the host
@@ -1263,6 +1263,11 @@ round screen. `cargo xtask android --run examples/wear` opens it on the watch or
 - A swipe to the right goes back, as the back button does: it's the key `BrowserBack`.
 
 It has run in Google's emulator, but not on a real watch yet.
+
+**On Apple Watch**, [the same page](../examples/apple-watch) runs in a small SwiftUI app. Apple Watch gives apps no
+Metal, so Ruin's CPU renderer draws the page into an image, only when it changed. The sample's `RuinPage.swift`, which
+calls the C API, is the part to copy. It's for 64-bit watches (Series 9, Ultra 2 and later), as Rust has no ready-made
+library for the older ones, and it has run in Apple's simulator only.
 
 ### Keyboards a field asks for
 

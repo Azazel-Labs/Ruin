@@ -1996,6 +1996,18 @@ typedef uint32_t RuinDisplayMode;
 // A window whose content goes under the title bar, beside the window controls.
 #define RUIN_DISPLAY_MODE_WINDOW_CONTROLS_OVERLAY 5u
 
+// How often the screen can change what it shows, for `update` queries.
+typedef uint32_t RuinUpdateRate;
+
+// As often as a monitor or a phone does (the default).
+#define RUIN_UPDATE_FAST 0u
+
+// Seldom, as the dimmed screen of a watch nobody is using, or electronic paper.
+#define RUIN_UPDATE_SLOW 1u
+
+// Never, as paper.
+#define RUIN_UPDATE_NONE 2u
+
 // The screen media queries describe.
 typedef struct RuinMediaScreen {
     // One of the `RUIN_DISPLAY_MODE_*` constants.
@@ -2041,6 +2053,13 @@ RuinStatus ruin_document_set_media_screen(RuinDocument *doc, RuinMediaScreen scr
 // Safety:
 // `doc` is null or a live document.
 RuinMediaScreen ruin_document_media_screen(RuinDocument *doc);
+
+// Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and whether it's
+// round, for `shape`. An unknown rate returns `RUIN_ERROR_RANGE` and changes nothing.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_screen_kind(RuinDocument *doc, RuinUpdateRate update, bool round);
 
 // Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
 // isn't finite returns `RUIN_ERROR_RANGE` and changes nothing.

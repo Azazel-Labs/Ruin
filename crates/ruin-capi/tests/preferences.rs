@@ -3,6 +3,32 @@
 use ruin_capi::{document::*, ffi::*, preferences::*};
 
 #[test]
+fn a_page_can_tell_a_round_screen_and_one_thats_seldom_drawn() {
+    use ruin_capi::environment::*;
+    let html = b"<style>p { width: 10px } @media (shape: round) { p { width: 20px } }
+        @media (update: slow) { p { width: 30px } }</style><p id=p>Hi</p>";
+    // SAFETY: the document is live until it's freed, and the strings are as long as they say.
+    unsafe {
+        let d = ruin_document_from_html(html.as_ptr().cast(), html.len());
+        let p = ruin_document_element(d, c"p".as_ptr(), RUIN_NUL);
+        let width = |update, round| {
+            assert_eq!(ruin_document_set_screen_kind(d, update, round), RUIN_OK);
+            ruin_document_update(d, 200, 200, 1.0);
+            let mut rect = RuinRect::default();
+            assert_eq!(ruin_document_element_rect(d, p, &mut rect), RUIN_OK);
+            rect.width
+        };
+        assert_eq!(width(RUIN_UPDATE_FAST, false), 10.0);
+        assert_eq!(width(RUIN_UPDATE_FAST, true), 20.0);
+        assert_eq!(width(RUIN_UPDATE_SLOW, true), 30.0);
+        assert_eq!(ruin_document_set_screen_kind(d, 9, true), RUIN_ERROR_RANGE);
+        // The rest of the screen is as it was.
+        assert_eq!(ruin_document_media_screen(d), RuinMediaScreen::default());
+        ruin_document_free(d);
+    }
+}
+
+#[test]
 fn c_preferences_restyle_validate_and_survive_reload() {
     // SAFETY: documents remain live until freed; all C literals and output rectangles are valid.
     unsafe {

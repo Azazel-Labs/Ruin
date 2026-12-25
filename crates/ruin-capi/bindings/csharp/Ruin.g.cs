@@ -1022,6 +1022,27 @@ namespace Ruin
     }
 
     /// <summary>
+    /// How often the screen can change what it shows, for `update` queries.
+    /// </summary>
+    public enum RuinUpdateRate : uint
+    {
+        /// <summary>
+        /// As often as a monitor or a phone does (the default).
+        /// </summary>
+        Fast = 0,
+
+        /// <summary>
+        /// Seldom, as the dimmed screen of a watch nobody is using, or electronic paper.
+        /// </summary>
+        Slow = 1,
+
+        /// <summary>
+        /// Never, as paper.
+        /// </summary>
+        None = 2,
+    }
+
+    /// <summary>
     /// The screen media queries describe.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -4649,6 +4670,21 @@ namespace Ruin
         public const RuinDisplayMode RUIN_DISPLAY_MODE_WINDOW_CONTROLS_OVERLAY = RuinDisplayMode.WindowControlsOverlay;
 
         /// <summary>
+        /// As often as a monitor or a phone does (the default).
+        /// </summary>
+        public const RuinUpdateRate RUIN_UPDATE_FAST = RuinUpdateRate.Fast;
+
+        /// <summary>
+        /// Seldom, as the dimmed screen of a watch nobody is using, or electronic paper.
+        /// </summary>
+        public const RuinUpdateRate RUIN_UPDATE_SLOW = RuinUpdateRate.Slow;
+
+        /// <summary>
+        /// Never, as paper.
+        /// </summary>
+        public const RuinUpdateRate RUIN_UPDATE_NONE = RuinUpdateRate.None;
+
+        /// <summary>
         /// Supplies the screen for the next update. An unknown display mode, or a size that isn't finite and positive
         /// (or both zero), returns `RUIN_ERROR_RANGE` and changes nothing.
         ///
@@ -4666,6 +4702,16 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinMediaScreen ruin_document_media_screen(RuinDocument* doc);
+
+        /// <summary>
+        /// Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and whether it's
+        /// round, for `shape`. An unknown rate returns `RUIN_ERROR_RANGE` and changes nothing.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_screen_kind(RuinDocument* doc, RuinUpdateRate update, [MarshalAs(UnmanagedType.U1)] bool round);
 
         /// <summary>
         /// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that

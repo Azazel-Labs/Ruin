@@ -5,7 +5,7 @@
 
 use crate::document::{RuinDocument, RuinRect};
 use crate::ffi::{Fail, RuinStatus, with, with_status};
-use ruin::{DisplayMode, EdgeInsets, EnvRect, EnvVariables, MediaScreen};
+use ruin::{DisplayMode, EdgeInsets, EnvRect, EnvVariables, MediaScreen, UpdateRate};
 
 /// How the app is displayed, for `display-mode` queries.
 pub type RuinDisplayMode = u32;
@@ -21,6 +21,15 @@ pub const RUIN_DISPLAY_MODE_FULLSCREEN: RuinDisplayMode = 3;
 pub const RUIN_DISPLAY_MODE_PICTURE_IN_PICTURE: RuinDisplayMode = 4;
 /// A window whose content goes under the title bar, beside the window controls.
 pub const RUIN_DISPLAY_MODE_WINDOW_CONTROLS_OVERLAY: RuinDisplayMode = 5;
+
+/// How often the screen can change what it shows, for `update` queries.
+pub type RuinUpdateRate = u32;
+/// As often as a monitor or a phone does (the default).
+pub const RUIN_UPDATE_FAST: RuinUpdateRate = 0;
+/// Seldom, as the dimmed screen of a watch nobody is using, or electronic paper.
+pub const RUIN_UPDATE_SLOW: RuinUpdateRate = 1;
+/// Never, as paper.
+pub const RUIN_UPDATE_NONE: RuinUpdateRate = 2;
 
 /// The screen media queries describe.
 #[repr(C)]
@@ -118,6 +127,36 @@ pub unsafe extern "C" fn ruin_document_media_screen(doc: *mut RuinDocument) -> R
                 width,
                 height,
             })
+        })
+    }
+}
+
+/// Says how often the screen updates (one of the `RUIN_UPDATE_*` constants), for `update` queries, and whether it's
+/// round, for `shape`. An unknown rate returns `RUIN_ERROR_RANGE` and changes nothing.
+///
+/// # Safety
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_screen_kind(
+    doc: *mut RuinDocument,
+    update: RuinUpdateRate,
+    round: bool,
+) -> RuinStatus {
+    // SAFETY: the caller promises doc is null or live.
+    unsafe {
+        with_status(doc, |d| {
+            let update = match update {
+                RUIN_UPDATE_FAST => UpdateRate::Fast,
+                RUIN_UPDATE_SLOW => UpdateRate::Slow,
+                RUIN_UPDATE_NONE => UpdateRate::None,
+                _ => return Err(Fail::range("unknown update rate")),
+            };
+            d.doc.set_media_screen(MediaScreen {
+                update,
+                round,
+                ..d.doc.media_screen()
+            });
+            Ok(())
         })
     }
 }
