@@ -599,8 +599,8 @@ Per-attribute runtime provenance remains missing; inline diagnostics after edits
 sources are retained for the document lifetime, like stylesheet sources; reuse templates for repeated instances.
 Escape closes the inspector before it can close the app. Both one-thread and page/render hosts use ordered, recycled deltas for it. Closing
 releases its document and GPU renderer. No overlay document or GPU scene is constructed while it is closed. Inspection currently
-shows box bounds, not exact transformed outlines. A page on another device can't be inspected from here yet:
-[Remote inspection](#remote-inspection-planned) is the plan.
+shows box bounds, not exact transformed outlines. A page on another
+device is inspected from a window of its own: [Remote inspection](#remote-inspection).
 The collapsed Cascade section now explains the base cascade on demand using the rendering cascader itself.
 It records expanded longhands, resolved variables, selected/overridden declarations and rollback selection,
 with origin, importance, matching specificity, layer names and original stylesheet spans. Inline styles and
@@ -669,35 +669,42 @@ costs, frame capture, Close and the clicked source line work the same in every h
 connect. The C API is the same behind `ruin_document_enable_inspector`, with `ruin_document_open_inspector` for a debug
 menu or a device without a keyboard; `ruin_core_update` reports the drawing by itself.
 
-### Remote inspection (planned)
+### Remote inspection
 
 Capture and inspect a frame of a page that runs somewhere else, from the computer you develop on: a console's
 development kit, a phone, a headset, a car's screen, a watch, or a Playdate on its USB cable. A panel over the page is
-no use there: there's no room for it, no keyboard to open it, or no `reflector` in the build. Not started.
+no use there: there's no room for it, no keyboard to open it, or no `reflector` in the build. Two desktop programs do it
+over TCP ([how to](inspector.md#a-page-on-another-device)): steps 1 to 3 below, and 4 but for the cascade, events and
+motion. Not tried yet on a phone, a console or a serial port, whose bytes that get lost only tests have.
 
-**The device's side** is a debug module, compiled in only when a build asks for it (a feature of its own, off by default,
-and a shipping build's dependency graph is checked for it as for the inspector). It listens to a **link the host gives
-it**: bytes in, bytes out, polled once a frame after the update, never blocking. Every platform has a different one, so
-Ruin has the protocol and not the sockets: TCP for a desktop, a phone or a development kit, WebSocket for the web, the
-serial port for the Playdate and the ESP32, the platform's own debug channel for a console, whose SDK can't be in this
-repository. Messages are framed and checked, for links that drop bytes, and a big one goes out in pieces over many
-frames so that the game keeps running.
+**The device's side** is a debug module, `ruin::remote::Device`, compiled in only when a build asks for it (the feature
+`remote`, off by default, and a shipping build's dependency graph is checked for it as for the inspector). It listens to a
+**link the host gives it** (`ruin::remote::Link`): bytes in, bytes out, polled once a frame after the update, never
+blocking. Every platform has a different one, so Ruin has the protocol, and TCP for a desktop, a phone or a development
+kit; a host brings the rest: WebSocket for the web, the serial port for the Playdate and the ESP32, the platform's own debug channel for a console, whose SDK can't be in this
+repository. Messages are framed and checked, and sent again on a link that drops bytes, and a big one goes out in pieces over
+many frames so that the game keeps running. It sends the page's side of a capture alone; the draws are worked out from
+that on the computer. Both ends need the same version of the protocol, which says so rather than guess.
 
-**The computer's side** is `ruin inspect <link>`: the inspector's own panel, in its own window, on a page that isn't here.
+**The computer's side** is `ruin inspect <address>`: the inspector's own panel, in its own window, on a page that isn't here
+(`ruin::reflector::RemoteInspector`, over a `ruin::remote::Viewer`).
 
 What goes over the link, in the order to build it:
 
-1. **Hello:** Ruin's version, the platform, the pages there are, their sizes and scales, and what this build can do. A
+1. **Hello** (done): Ruin's version, the platform, the pages there are, their sizes and scales, and what this build can do. A
    viewer shows only that.
-2. **One frame.** The device captures its next frame and sends it, and everything in the Draw section works on it.
+2. **One frame** (done). The device captures its next frame and sends it, and everything in the Draw section works on it.
    `FrameCapture` was made for this: it holds the frame by value, points at nothing in the page, and `save` and `load` are
    bytes already (`.ruincap`). A renderer adds what it did with the frame, as it does for the panel now.
-3. **The recording.** Each frame's report (`Document::frame_history`) as it happens, for the Cost section: tens of bytes a
-   frame, small enough for a serial port.
-4. **The tree.** The outline, an element's details, styles and cascade, asked for one at a time, and picking by a point in
-   the last captured frame. The panel reads a `Document` for these today, so this needs a page model it can read from
-   either a document or a link, and is the large piece.
-5. **Pointing back:** outline an element on the device, and set a property or a class there to try it.
+3. **The recording** (done). Each frame's record (`Document::frame_history`) as it happens, for the Cost section: some 180
+   bytes a frame, 11 KB a second. A viewer whose link is too slow for that is told how many it missed. What a frame cost,
+   element by element, is counted on the device for one frame in twenty, as if drawn afresh: a renderer's own counts,
+   which know what it kept, aren't sent.
+4. **The tree** (in part). The outline, the page's problems and the picked element's details, sent again as they change,
+   and picking by a point in the last captured frame, which finds what's there now. The panel shows them as values, so it
+   needed no page model to read either a document or a link through. Left: the cascade, events and motion, whose sections
+   still read a `Document` and are left out of the window; and following the pointer while Pick is on.
+5. **Pointing back** (not started): outline an element on the device, and set a property or a class there to try it.
 
 **Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Pebble)
 have no `Document`, so no `FrameCapture` either. They get a small one of their own: the boxes the page laid out, which of them
@@ -708,9 +715,12 @@ is a budget to set first. The same viewer opens both.
 
 **Safety.** A link lets whoever is on it read the page and, from step 5, change it. It's never in a build by default, a
 network one listens on this device alone unless the host says otherwise, and then takes a code shown on the device.
+Five wrong codes lock it until it makes another. What's sent isn't encrypted, the code included, so a network has to be one
+you trust. The other way round, the viewer opens only files that are on the computer, and refuses a frame with shapes at no
+place or of endless size, but a device that means harm can still send one that takes all its time or memory to draw.
 
-The first piece worth shipping is steps 1 and 2 over TCP between two desktop programs, with a phone and the Playdate next:
-one has all of Ruin, the other none of it, and between them they show whether the split above is right.
+A phone and the Playdate are next: one has all of Ruin, the other none of it, and between them they show whether the split
+above is right.
 
 ### Standards policy and remaining audit
 
@@ -2747,7 +2757,7 @@ incremental path must match a fresh frame.
 | G22 | Planned | Touch game controls: virtual sticks, buttons, d-pads and gesture areas, each a modular piece an app places, resizes and themes, for phone and tablet games. |
 | G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. Once those exist, HDR sources (float engine textures, `rec2100-*` and `hdr-color()` colors, HDR images) and CSS `dynamic-range-limit` on top, staged in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom). |
 | G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are drawn through its camera with depth on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), from Rust and C. |
-| G25 | Planned | [Remote inspection](#remote-inspection-planned): capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
+| G25 | Partial | [Remote inspection](#remote-inspection) works between desktop programs over TCP: capture, recording, elements and details. Left: the cascade, events and motion, changing the page from the viewer, and trying it on devices. Capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, the C API, and the Bevy, Godot, Lumina, macroquad, Unity and Unreal samples;
@@ -3380,7 +3390,7 @@ differences, not a claim of complete browser compatibility. The
   Unity and Unreal samples. It shows selected tree/style/box information, on-demand base cascade provenance, live motion
   with keyframe sources, a recording of what frames cost and why, and captures of what one draws.
   Opt-in transition history preserves applied before/after declarations and interrupted endpoints. Inherited motion
-  consumers, exact transformed picking outlines and [inspecting a page on another device](#remote-inspection-planned)
+  consumers, exact transformed picking outlines and [more of a page on another device](#remote-inspection)
   remain missing.
 - **Unreal rendering** draws registered effects through the shared effect shader, including typed inputs and
   clock-driven geometry. Native GPU/CPU tests cover transformed/clipped/filtered effects, backdrop ordering,
