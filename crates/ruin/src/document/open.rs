@@ -158,6 +158,7 @@ impl Document {
             doc.find_fields(doc.tree.root(), true);
         }
         doc.check_drop_actions(doc.tree.root());
+        doc.check_touch_controls(doc.tree.root());
         let mut found = Vec::new();
         field::hint_problems(&doc.tree, &doc.atoms, doc.tree.root(), doc.page, &mut found);
         doc.parse_diagnostics.extend(found);

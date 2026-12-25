@@ -236,6 +236,9 @@ ruin-handle[data-user="5"] { color: #9b4dd6 }
 ruin-handle[data-user="6"] { color: #e06a1b }
 ruin-handle[data-user="7"] { color: #1aa3b3 }
 ruin-handle[data-user="8"] { color: #d6458f }
+[touch-control] {
+  touch-action: none; user-select: none; --touch-x: 0; --touch-y: 0; --touch-origin-x: 0px; --touch-origin-y: 0px;
+}
 ruin-edit-menu {
   display: flex; position: absolute; left: 0; top: 0; z-index: 2147483647; box-sizing: border-box; padding: 4px;
   border-radius: 8px; background-color: #26282c; color: #fff; font-size: 14px; line-height: 20px; white-space: nowrap;
