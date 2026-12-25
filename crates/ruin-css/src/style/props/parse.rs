@@ -87,7 +87,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
     if form_box::parse(name, i, out)? {
         return Ok(());
     }
-    if timeline::parse(name, i, out)? {
+    if timeline::parse(name, i, out)? || trigger::parse(name, i, out)? {
         return Ok(());
     }
     match name {

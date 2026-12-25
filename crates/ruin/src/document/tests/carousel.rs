@@ -309,3 +309,13 @@ fn a_page_drawn_once_shows_where_it_is_scrolled() {
     assert_eq!(fresh.update(viewport()), Damage::Full);
     assert_eq!(doc.update(viewport()), Damage::None);
 }
+
+#[test]
+fn markers_first_show_as_they_are_and_change_with_their_transitions() {
+    let mut doc = page(".slide::scroll-marker { transition: background-color 1s linear }");
+    assert_eq!(doc.transitions(), &[], "the current one didn't become so");
+    let marks = markers(&doc);
+    click(&mut doc, marks[2]);
+    let turning: Vec<_> = doc.transitions().iter().map(|t| t.node).collect();
+    assert!(turning.len() == 2 && turning.contains(&marks[0]) && turning.contains(&marks[2]));
+}

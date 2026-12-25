@@ -8,7 +8,8 @@
      a group that says it holds tabs; News is a carousel whose arrows are its ::scroll-button()s and whose dots are
      its slides' markers; the menu beside Challenges is a scroll-target-group of plain links; and Rewards starts at
      the level reached, its scroll-initial-target. :target-current styles what's showing and :disabled an arrow
-     with nowhere left to go. Use a mouse, Tab and the arrow keys, or a gamepad: they all press the same buttons. */
+     with nowhere left to go. A story's words slide in and a challenge's bar fills as they come into view, played by
+     their timeline-triggers. Use a mouse, Tab and the arrow keys, or a gamepad: they all press the same buttons. */
   :root { --ink: #f2f4ff; --dim: #a3a9c9; --line: #ffffff1c; --panel: #1b1f36; --gold: #ffcf5c; --hot: #ff6a5c }
   * { box-sizing: border-box }
   body { margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; color: var(--ink);
@@ -50,6 +51,11 @@
   .story h2 { font-size: 44px; line-height: 1.1 }
   .story p { max-width: 560px; font-size: 18px; color: #ffffffd0 }
   .story b { color: var(--gold); letter-spacing: 2px; font-size: 14px }
+  .story { timeline-trigger: --story view(x) contain -20% contain 120%; trigger-scope: --story }
+  .story > * { animation: arrive 500ms cubic-bezier(0.2, 0.8, 0.3, 1) both; animation-trigger: --story play reset }
+  .story h2 { animation-delay: 70ms }
+  .story p { animation-delay: 140ms }
+  @keyframes arrive { from { opacity: 0; translate: 60px 0 } }
   .story::scroll-marker { content: "" / attr(data-name); width: 12px; height: 12px; border-radius: 6px;
     background: #ffffff45; transition: width 250ms, background-color 250ms }
   .story::scroll-marker:hover { background: #ffffffa0 }
@@ -69,7 +75,12 @@
   .task { display: flex; align-items: center; gap: 18px; padding: 15px 20px; margin-bottom: 8px; border-radius: 12px;
     background: var(--panel); border: 1px solid var(--line) }
   .task span { flex: 1 }
-  .task u { width: 170px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--gold) var(--done), #ffffff20 0) }
+  .task u { width: 170px; height: 8px; border-radius: 4px }
+  .task { timeline-trigger: --task view(); trigger-scope: --task }
+  .task u { overflow: hidden; background: #ffffff20 }
+  .task u::before { content: ""; display: block; height: 100%; border-radius: 4px; background: var(--gold); width: var(--done);
+    transform-origin: 0 0; animation: fill 700ms ease-out both; animation-trigger: --task play-once }
+  @keyframes fill { from { transform: scaleX(0) } }
   .task i { width: 74px; text-align: right; font-style: normal; color: var(--gold); font-variant-numeric: tabular-nums }
 
   /* Rewards: a strip that starts at the level reached. */
