@@ -52,6 +52,15 @@ i { display: block; }
 #cq { container-type: inline-size; }
 .cq { width: 50cqw; height: 20cqw; background: #f00; }
 @container (min-width: 100px) { .cq { background: #00aa00; } }
+@function --half(--of <length>, --plus: 0px) returns <length> { result: calc(var(--of) / 2 + var(--plus)); }
+#calls { --step: 30px; --tone: go; background: #f00; }
+#calls i { --step: calc(inherit(--step) * 2); width: --half(var(--step), 26px); height: --half(192px);
+           background: if(style(--tone: go): #00aa00; else: #f00); }
+#calls i + i { background: if(media(width < 1px): #f00; supports(display: grid): #0000ff); }
+#calls { display: flex; }
+@scope (#scoped .in) to (.out) { :scope { background: #00aa00; } i { background: #00aa00; } }
+@scope (#scoped) { i { background: #f00; } .out i { background: #0000ff; } }
+#scoped .in, #scoped .out { height: 32px; } #scoped i { height: 32px; }
 #inline { text-align: center; line-height: 30px; }
 #rtl > i { width: 30px; height: 30px; margin-inline-start: 10px; }
 #anchor .anchor { anchor-name: --smoke; position: absolute; left: 10px; top: 10px; width: 30px; height: 20px; }
@@ -308,6 +317,9 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="vars"><i class="one" data-color="c #00aa00"></i><i class="two" data-color="c #00aa00"></i><i class="three" data-color="c #00aa00"></i><i class="four" data-size="104 30"></i></div>
 <div class="t" id="layers-tile"><i id="layered" data-color="c #00aa00"></i></div>
 <div class="t" id="checked"><input type="checkbox" checked><i data-color="c #00aa00"></i></div>
+
+<div class="t" id="calls"><i data-size="56 96" data-color="c #00aa00"></i><i data-size="56 96" data-color="c #0000ff"></i></div>
+<div class="t" id="scoped"><div class="in"><i data-color="c #00aa00"></i><div class="out"><i data-color="c #0000ff"></i></div></div></div>
 
 <!-- Time -->
 <div class="t" id="anim"><i data-color="c #00aa00"></i></div>
