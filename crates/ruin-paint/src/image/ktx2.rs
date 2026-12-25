@@ -52,10 +52,11 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
         137 | 138 => Pixels::Blocks(Format::Bc3),
         139 => Pixels::Blocks(Format::Bc4),
         141 => Pixels::Blocks(Format::Bc5),
+        143 => Pixels::Blocks(Format::Bc6h),
         145 | 146 => Pixels::Blocks(Format::Bc7),
+        144 => return Err(Error::Unsupported("signed BC6H KTX2")),
         0 => return Err(Error::Unsupported("KTX2 of no Vulkan format")),
         140 | 142 => return Err(Error::Unsupported("signed BC4 or BC5 KTX2")),
-        143 | 144 => return Err(Error::Unsupported("BC6H KTX2")),
         _ => return Err(Error::Unsupported("KTX2 of that Vulkan format")),
     };
     // The level index follows the 80-byte header: each level's offset, length and uncompressed length.

@@ -1,5 +1,6 @@
 //! Pictures brighter than white: PNGs whose cICP chunk says their colors are BT.2100's PQ or HLG, and the half and
-//! full floats of DDS and KTX2 files, which are linear light.
+//! full floats of DDS and KTX2 files, which are linear light. BC6H's blocks
+//! are too, and stay blocks on a GPU that reads them.
 //!
 //! Such an image keeps its pixels as half floats, premultiplied and sRGB-encoded like any other's, going on past 1 along
 //! sRGB's curve: up to white they're what its 8-bit pixels are. A renderer that keeps light uploads those
@@ -8,7 +9,7 @@
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
-use super::{Bytes, Error, Image, Source, check, orient};
+use super::{Bytes, Error, Format, Image, Source, bc6, check, orient};
 use crate::style::values::{Space, convert, hlg_scene, hlg_shown, pq_to_linear};
 
 /// The bytes of a pixel: four half floats.
@@ -95,6 +96,32 @@ pub(super) fn clipped(pixels: &[u8]) -> Box<[u8]> {
     out.into_boxed_slice()
 }
 
+/// A texel of BC6H, linear half floats, as RGBA8.
+pub(super) fn texel(c: [u16; 3]) -> [u8; 4] {
+    let [r, g, b] = c.map(|c| (encode(from_half(c)).min(1.0) * 255.0 + 0.5) as u8);
+    [r, g, b, 255]
+}
+
+/// A `width` by `height` level of BC6H blocks as this module's pixels.
+fn unblock(blocks: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let (w, h) = (width as usize, height as usize);
+    let mut out = vec![0; w * h * PIXEL];
+    let pixels = out.as_chunks_mut::<PIXEL>().0;
+    for (i, block) in blocks.as_chunks::<16>().0.iter().enumerate() {
+        let (bx, by) = (i % w.div_ceil(4) * 4, i / w.div_ceil(4) * 4);
+        for (k, [r, g, b]) in bc6::block(block).into_iter().enumerate() {
+            let (x, y) = (bx + k % 4, by + k / 4);
+            if x < w && y < h {
+                let c = [encode(from_half(r)), encode(from_half(g)), encode(from_half(b)), 1.0];
+                for (to, c) in pixels[y * w + x].as_chunks_mut::<2>().0.iter_mut().zip(c) {
+                    *to = half(c).to_ne_bytes();
+                }
+            }
+        }
+    }
+    out
+}
+
 /// A level half the size, as [`super::halve`] makes one.
 fn halve(src: &[u8], w: u32, h: u32) -> Vec<u8> {
     let (nw, nh) = ((w / 2).max(1) as usize, (h / 2).max(1) as usize);
@@ -129,20 +156,28 @@ impl Image {
         image(width, height, pixels.iter().copied())
     }
 
-    /// Whether it has pixels brighter than white, which [`Image::light`] keeps.
+    /// Whether it has pixels brighter than white, which [`Image::light`] keeps, or may have: BC6H's aren't looked at.
     pub fn has_light(&self) -> bool {
-        matches!(self.source, Source::Light(_))
+        matches!(self.source, Source::Light(_)) || self.format().is_some_and(Format::is_light)
     }
 
     /// Mip level `level` (past the last, the last) of an image with pixels brighter than white, as half floats
     /// (RGBA16F, in the machine's byte order), rows top to bottom: premultiplied and sRGB-encoded as [`Image::rgba`] has
-    /// them, on past 1 along the curve. `None` for any other image. A level past the first is made each time.
+    /// them, on past 1 along the curve. `None` for any other image. All but the first of one that isn't BC6H are made each
+    /// time.
     pub fn light(&self, level: u32) -> Option<Cow<'_, [u8]>> {
-        let Source::Light(pixels) = &self.source else {
-            return None;
+        let level = level.min(self.levels() - 1);
+        // From the nearest level the file had.
+        let (from, mut px) = match &self.source {
+            Source::Light(pixels) => (0, Cow::Borrowed(&pixels[..])),
+            Source::Blocks { format, levels, .. } if format.is_light() => {
+                let from = level.min(levels.len() as u32 - 1);
+                let (w, h) = self.level_size(from);
+                (from, Cow::Owned(unblock(&levels[from as usize], w, h)))
+            }
+            _ => return None,
         };
-        let mut px = Cow::Borrowed(&pixels[..]);
-        for l in 0..level.min(self.levels() - 1) {
+        for l in from..level {
             let (w, h) = self.level_size(l);
             px = Cow::Owned(halve(&px, w, h));
         }
@@ -454,5 +489,53 @@ mod tests {
                 .unwrap()
                 .has_light()
         );
+    }
+
+    /// BC6H stays blocks for a GPU that reads them, and is half floats or clipped bytes for what doesn't, from the levels
+    /// its file has.
+    #[test]
+    fn a_bc6h_dds_is_light() {
+        // Mode 11's endpoints are as they are, 10 bits each: both the same, so its texels all are.
+        let block = |rgb: [u128; 3]| {
+            let mut bits = 3u128;
+            for (k, v) in rgb.iter().chain(&rgb).enumerate() {
+                bits |= v << (5 + 10 * k);
+            }
+            bits.to_le_bytes()
+        };
+        // 8 by 4 pixels in two blocks, and a level of 4 by 2 in one, all of other colors.
+        let (bright, dim, small) = (block([600, 300, 0]), block([400, 400, 400]), block([500, 0, 0]));
+        let mut dds = vec![0; 148];
+        for (at, v) in [
+            (0, u32::from_le_bytes(*b"DDS ")),
+            (4, 124),
+            (12, 4),
+            (16, 8),
+            (28, 2),
+            (80, 4),
+        ] {
+            dds[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        dds[84..88].copy_from_slice(b"DX10");
+        dds[128] = 95;
+        dds.extend([bright, dim, small].concat());
+        let image = Image::decode(&dds).unwrap();
+        assert!(image.has_light());
+        assert_eq!(
+            (image.format(), image.blocks_at(1)),
+            (Some(Format::Bc6h), Some(&small[..]))
+        );
+        // An endpoint of n bits is this half float, once it's widened and scaled to 31 parts of 64.
+        let light = |v: u32| encode(from_half(((((v << 16) + 0x8000) >> 10) * 31 / 64) as u16));
+        assert!(light(600) > 1.0 && light(400) < 1.0, "{} {}", light(600), light(400));
+        near(at(&image, 0, 0), [light(600), light(300), 0.0, 1.0]);
+        near(at(&image, 0, 7), [light(400), light(400), light(400), 1.0]);
+        near(at(&image, 1, 0), [light(500), 0.0, 0.0, 1.0]);
+        near(at(&image, 2, 0), at(&image, 1, 0));
+        let byte = |v: u32| (light(v).min(1.0) * 255.0 + 0.5) as u8;
+        assert_eq!(image.rgba(0)[..4], [255, byte(300), 0, 255]);
+        assert_eq!(image.rgba(0)[28..32], [byte(400), byte(400), byte(400), 255]);
+        let texels = image.texels();
+        assert!(texels.linear && texels.opaque && !texels.straight);
     }
 }

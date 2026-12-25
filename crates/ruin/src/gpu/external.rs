@@ -98,6 +98,7 @@ fn block_format(f: Format) -> wgpu::TextureFormat {
         Format::Bc3 => wgpu::TextureFormat::Bc3RgbaUnorm,
         Format::Bc4 => wgpu::TextureFormat::Bc4RUnorm,
         Format::Bc5 => wgpu::TextureFormat::Bc5RgUnorm,
+        Format::Bc6h => wgpu::TextureFormat::Bc6hRgbUfloat,
         Format::Bc7 => wgpu::TextureFormat::Bc7RgbaUnorm,
     }
 }
@@ -211,7 +212,8 @@ impl Renderer {
                 (texture, true)
             } else {
                 // One brighter than white keeps its light, when this renderer draws it.
-                let light = (key.is_none() && self.is_hdr()).then(|| image.light(level)).flatten();
+                let halves = key.is_none() && format.is_none() && self.is_hdr();
+                let light = halves.then(|| image.light(level)).flatten();
                 // Whole blocks, for a picture made of them.
                 let (size, texel, row, rows) = match format {
                     _ if light.is_some() => ((width, height), wgpu::TextureFormat::Rgba16Float, width * 8, height),

@@ -141,6 +141,7 @@ fn run(node: &mut Gd<Node>, failures: &mut Vec<String>) -> Result<(), String> {
         ("BC3", Format::Bc3),
         ("BC4", Format::Bc4),
         ("BC5", Format::Bc5),
+        ("BC6H", Format::Bc6h),
         ("BC7", Format::Bc7),
     ];
     let plain = Image::from_rgba8(SIDE, SIDE, squares(0)).ok();

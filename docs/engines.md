@@ -41,8 +41,9 @@ There's [Lua](lua.md) too, [Python](python.md) for apps, and [a JSON description
    Only pictures of 64 texels or less a side share the image atlas. Any other has a texture of its own: free those
    `ruin_core_texture_drops` names once the GPU is done with them, then make one for each of `ruin_core_texture_writes`, of
    its size and format, and fill it with its pixels. Keep them by their ids. A write with a `key` is one of the engine's own
-   textures ([below](#engine-textures-as-images)). When the GPU reads BC1 to BC5 and BC7, say so with
-   `ruin_core_set_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size.
+   textures ([below](#engine-textures-as-images)). When the GPU reads BC1 to BC7, say so with
+   `ruin_core_set_blocks`, and DDS and KTX2 files of them stay compressed there, an eighth or a quarter of the size. BC6H is
+   the kind with no colors below 0.
 2. **Copy.** Copy the buffer writes, the atlas writes (each into its `layer`) and the image writes, then call
    `ruin_core_clear_writes`.
    With frames in flight, the GPU may still be reading last frame's records, so stage the bytes and copy them on

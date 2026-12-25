@@ -87,6 +87,7 @@ pub fn run(base: &impl ViewBase, slot: i32) -> Vec<Outcome> {
         ("bc3", Format::Bc3),
         ("bc4", Format::Bc4),
         ("bc5", Format::Bc5),
+        ("bc6h", Format::Bc6h),
         ("bc7", Format::Bc7),
     ];
     let plain = || Image::from_rgba8(SIDE, SIDE, squares()).ok();

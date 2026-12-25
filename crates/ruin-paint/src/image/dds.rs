@@ -69,12 +69,13 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
                     77 | 78 => Ok(Pixels::Blocks(Format::Bc3, premultiplied)),
                     80 => blocks(Format::Bc4),
                     83 => blocks(Format::Bc5),
+                    95 => blocks(Format::Bc6h),
                     98 | 99 => Ok(Pixels::Blocks(Format::Bc7, premultiplied)),
                     28 | 29 => masks(rgba),
                     87 | 91 => masks(bgra),
                     88 | 93 => masks([bgra[0], bgra[1], bgra[2], 0]),
+                    94 | 96 => Err(Error::Unsupported("signed BC6H DDS")),
                     81 | 84 => Err(Error::Unsupported("signed BC4 or BC5 DDS")),
-                    94..=96 => Err(Error::Unsupported("BC6H DDS")),
                     _ => Err(Error::Unsupported("DDS of that DXGI format")),
                 }
             }

@@ -183,6 +183,7 @@ fn block_format(format: Format) -> i32 {
         Format::Bc3 => 3,
         Format::Bc4 => 4,
         Format::Bc5 => 5,
+        Format::Bc6h => 6,
         Format::Bc7 => 7,
     }
 }

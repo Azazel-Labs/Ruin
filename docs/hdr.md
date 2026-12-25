@@ -23,7 +23,7 @@ A color of `color()` may be brighter than white, whose channels are 1:
 ```
 
 A picture may be brighter than white too: a PNG whose colors are BT.2100's PQ or HLG (its cICP chunk says so), a DDS or
-KTX2 of half or full floats, which are linear light, or `Image::from_light`, an app's own. It's drawn as it is, and glows
+KTX2 of half or full floats or of BC6H blocks, which are linear light, or `Image::from_light`, an app's own. It's drawn as it is, and glows
 like a color.
 
 There's no glow property: what's past white where it shows is what glows. So a lamp that's covered, clipped away or
@@ -60,7 +60,8 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
 - **A picture brighter than white** keeps its pixels as half floats: premultiplied and sRGB-encoded as an ordinary
   one's 8 bits are, on past 1. An HDR renderer gives it a float texture, never a place in the 8-bit atlas, and the shader
   reads it as it reads any other. Any other renderer gets 8 bits, clipped to white and made when it asks. A file that says
-  it's HDR but has nothing past white becomes an ordinary picture as it's read.
+  it's HDR but has nothing past white becomes an ordinary picture as it's read. BC6H stays blocks on a GPU that reads
+  them, whichever renderer it is, at a byte a pixel.
 - **Blend modes** keep light where CSS's math has a meaning for it: `multiply`, `darken`, `lighten` and `difference`
   work past white as they do below, and the rest mix colors clipped to white, then give the result the brighter one's
   light. `screen` and the others that lighten were made for 0 to 1, and past it would turn brightness around.
@@ -111,7 +112,7 @@ The rest of the GPU suite passes there too.
 - 3D views, tinted images (`image-tint`) and Lottie clip to white. For an icon that glows, use it as a `mask` over a box
   with a lit `background` instead of tinting it. Filters keep light but never make any: `brightness(4)` of a white box is
   white.
-- BC6H textures (DDS and KTX2) aren't read, nor gain-map JPEGs, AVIF or JPEG XL. A PNG's cICP is used for PQ and HLG
+- Gain-map JPEGs, AVIF and JPEG XL aren't read as HDR, nor the kind of BC6H with colors below 0. A PNG's cICP is used for PQ and HLG
   alone: one that says Display P3 or BT.2020 with an ordinary curve is still read as sRGB. A captured frame keeps its
   pictures in 8 bits.
 - An HDR picture isn't tone mapped for an ordinary renderer: what's past white is clipped by channel, as colors are, so a
@@ -133,8 +134,7 @@ The rest of the GPU suite passes there too.
    it's a choice: draw pages with light before Bevy's bloom, which then blooms and tone maps the whole page, or keep them
    where they are, with a bloom of their own from `HdrOutput`'s passes. The first looks best in a world, the second on a
    HUD, so it's likely a setting of the page's.
-4. **More HDR pictures:** BC6H, which the GPU can read as it is, and gain-map JPEGs, which phones take. Then a gentler
-   way down to SDR than clipping, for pictures.
+4. **Pictures:** gain-map JPEGs, which phones take, and a gentler way down to SDR than clipping.
 5. **`dynamic-range-limit` and `hdr-color()`:** both depend on the display's headroom, so the palette is where to
    apply them: each entry limited as it's written. `:root { dynamic-range-limit: standard }` would be a page's own switch.
 6. **Tints and 3D views past white,** and a precompiled HDR shader for Direct3D 12.

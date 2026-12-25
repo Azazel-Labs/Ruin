@@ -121,6 +121,7 @@ static EPixelFormat PictureFormat(int32 Format)
 	case 3: return PF_DXT5;
 	case 4: return PF_BC4;
 	case 5: return PF_BC5;
+	case 6: return PF_BC6H;
 	case 7: return PF_BC7;
 	default: return PF_Unknown;
 	}
@@ -142,7 +143,7 @@ void URuinViewBase::DropPictures(TConstArrayView<uint32> Ids)
 
 bool URuinViewBase::ReadsBlocks()
 {
-	for (const int32 Format : { 1, 2, 3, 4, 5, 7 })
+	for (const int32 Format : { 1, 2, 3, 4, 5, 6, 7 })
 	{
 		if (!GPixelFormats[PictureFormat(Format)].Supported) { return false; }
 	}

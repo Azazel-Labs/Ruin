@@ -28,6 +28,7 @@
 //! ```
 
 mod bc;
+mod bc6;
 mod bmp;
 mod dds;
 mod gif;
@@ -67,6 +68,8 @@ pub enum Format {
     Bc4,
     /// Two channels, 16 bytes a block, drawn as red and green.
     Bc5,
+    /// Half-float colors in linear light, none below 0, 16 bytes a block: a picture brighter than white.
+    Bc6h,
     /// Colors and alpha in eight modes, 16 bytes a block.
     Bc7,
 }
@@ -76,8 +79,13 @@ impl Format {
     pub fn block_bytes(self) -> usize {
         match self {
             Format::Bc1 | Format::Bc1Opaque | Format::Bc4 => 8,
-            Format::Bc2 | Format::Bc3 | Format::Bc5 | Format::Bc7 => 16,
+            Format::Bc2 | Format::Bc3 | Format::Bc5 | Format::Bc6h | Format::Bc7 => 16,
         }
+    }
+
+    /// Whether it holds light, which may be past white.
+    pub fn is_light(self) -> bool {
+        self == Format::Bc6h
     }
 
     /// The bytes of a `width` by `height` level in this format.
@@ -267,9 +275,9 @@ impl Image {
                 ..
             } if self.texture.is_none() => Texels {
                 levels: self.levels(),
-                linear: *linear,
-                straight: !*premultiplied,
-                opaque: matches!(format, Format::Bc1Opaque | Format::Bc4 | Format::Bc5),
+                linear: *linear || format.is_light(),
+                straight: !*premultiplied && !format.is_light(),
+                opaque: matches!(format, Format::Bc1Opaque | Format::Bc4 | Format::Bc5) || format.is_light(),
             },
             _ => self.texels,
         }
@@ -585,7 +593,7 @@ impl Image {
         {
             let mut out = vec![0; w as usize * h as usize * 4];
             decode_blocks(*format, blocks, w, h, &mut out);
-            if *linear {
+            if *linear && !format.is_light() {
                 encode_srgb(&mut out);
             }
             if !*premultiplied {

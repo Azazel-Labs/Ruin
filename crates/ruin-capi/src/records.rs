@@ -439,6 +439,8 @@ pub const RUIN_TEXEL_BC3: u32 = 3;
 pub const RUIN_TEXEL_BC4: u32 = 4;
 /// BC5 blocks, 16 bytes each: two channels, red and green.
 pub const RUIN_TEXEL_BC5: u32 = 5;
+/// BC6H blocks, 16 bytes each: half-float light, none below 0.
+pub const RUIN_TEXEL_BC6H: u32 = 6;
 /// BC7 blocks, 16 bytes each.
 pub const RUIN_TEXEL_BC7: u32 = 7;
 /// RGBA16F, half floats, 8 bytes each: a picture brighter than white, premultiplied and sRGB-encoded on past 1. Only a

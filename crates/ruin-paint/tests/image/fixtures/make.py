@@ -3,7 +3,8 @@
 #
 #   python crates/ruin-paint/tests/image/fixtures/make.py
 #
-# Needs Pillow 11 or later. The BC files are written by hand (random blocks, seeded), and Pillow decodes them.
+# Needs Pillow 11 or later. The BC files are written by hand (random blocks, seeded), and Pillow decodes them; but
+# bc6h.bin, which imagecodecs does (that's bcdec), as Pillow makes 8 bits of its half floats. Without it, it's left alone.
 import os
 import random
 import struct
@@ -171,3 +172,21 @@ exif = Image.Exif()
 exif[0x0112] = 6
 smooth.save(out("orient6.jpg"), quality=95, exif=exif.tobytes())
 expect("orient6.jpg", ImageOps.exif_transpose(Image.open(out("orient6.jpg"))))
+
+# Six random blocks in each of BC6H's modes and in a code that's none, then their halves.
+try:
+    import imagecodecs
+except ImportError:
+    print("bc6h.bin is as it was: imagecodecs isn't installed")
+else:
+    blocks = b""
+    for mode in [0, 1, 2, 6, 10, 14, 18, 22, 26, 30, 3, 7, 11, 15, 19]:
+        for _ in range(6):
+            block = bytearray(rng.randbytes(16))
+            block[0] = block[0] & (0xFC if mode < 2 else 0xE0) | mode
+            blocks += block
+    count = len(blocks) // 16
+    rows = imagecodecs.bcn_decode(blocks, 6, shape=(4, 4 * count, 3))
+    halves = rows.reshape(4, count, 4, 3).transpose(1, 0, 2, 3).astype("<f2").tobytes()
+    with open(out("bc6h.bin"), "wb") as f:
+        f.write(blocks + halves)

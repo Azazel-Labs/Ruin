@@ -401,7 +401,7 @@ namespace Ruin.Unity
             // A card that reads DXT5 reads BC2 too, which TextureFormat has no name for.
             return SystemInfo.SupportsTextureFormat(TextureFormat.DXT1) && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)
                 && SystemInfo.SupportsTextureFormat(TextureFormat.BC4) && SystemInfo.SupportsTextureFormat(TextureFormat.BC5)
-                && SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
+                && SystemInfo.SupportsTextureFormat(TextureFormat.BC6H) && SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
         }
 
         static GraphicsFormat FormatOf(uint texels) => texels switch
@@ -411,6 +411,7 @@ namespace Ruin.Unity
             RuinNative.RUIN_TEXEL_BC3 => GraphicsFormat.RGBA_DXT5_UNorm,
             RuinNative.RUIN_TEXEL_BC4 => GraphicsFormat.R_BC4_UNorm,
             RuinNative.RUIN_TEXEL_BC5 => GraphicsFormat.RG_BC5_UNorm,
+            RuinNative.RUIN_TEXEL_BC6H => GraphicsFormat.RGB_BC6H_UFloat,
             RuinNative.RUIN_TEXEL_BC7 => GraphicsFormat.RGBA_BC7_UNorm,
             _ => GraphicsFormat.R8G8B8A8_UNorm,
         };

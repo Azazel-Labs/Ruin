@@ -71,6 +71,7 @@ fn block_compressed_pictures_stay_compressed_and_draw_what_decoding_them_does() 
         Format::Bc3,
         Format::Bc4,
         Format::Bc5,
+        Format::Bc6h,
         Format::Bc7,
     ] {
         let mut doc = page();

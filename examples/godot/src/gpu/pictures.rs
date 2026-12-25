@@ -79,6 +79,7 @@ fn block_format(format: Format) -> DataFormat {
         Format::Bc3 => DataFormat::BC3_UNORM_BLOCK,
         Format::Bc4 => DataFormat::BC4_UNORM_BLOCK,
         Format::Bc5 => DataFormat::BC5_UNORM_BLOCK,
+        Format::Bc6h => DataFormat::BC6H_UFLOAT_BLOCK,
         Format::Bc7 => DataFormat::BC7_UNORM_BLOCK,
     }
 }
@@ -93,6 +94,7 @@ pub fn reads_blocks(rd: &Gd<RenderingDevice>) -> bool {
         Format::Bc3,
         Format::Bc4,
         Format::Bc5,
+        Format::Bc6h,
         Format::Bc7,
     ]
     .into_iter()

@@ -1,10 +1,10 @@
-//! BC1 to BC7 blocks decoded to straight RGBA8, as GPUs decode them.
+//! BC1 to BC7 blocks decoded to straight RGBA8, as GPUs decode them, and BC6H's to it as an 8-bit image has them.
 
-use crate::image::Format;
+use crate::image::{Format, bc6, light};
 
 /// Decodes a `width` by `height` level of `format` blocks into straight-alpha RGBA8 (`width * height * 4`
 /// bytes in `out`, rows top to bottom). `blocks` holds [`Format::level_bytes`] of them, a row of blocks at a
-/// time.
+/// time. BC6H's linear light comes sRGB-encoded, and clipped to white.
 pub fn decode_blocks(format: Format, blocks: &[u8], width: u32, height: u32, out: &mut [u8]) {
     let (w, h) = (width as usize, height as usize);
     let bw = w.div_ceil(4);
@@ -42,6 +42,11 @@ pub fn decode_blocks(format: Format, blocks: &[u8], width: u32, height: u32, out
                 channel_block(&block[8..], &mut g);
                 for k in 0..16 {
                     texels[k] = [r[k], g[k], 0, 255];
+                }
+            }
+            Format::Bc6h => {
+                for (t, c) in texels.iter_mut().zip(bc6::block(block)) {
+                    *t = light::texel(c);
                 }
             }
             Format::Bc7 => bc7_block(block, &mut texels),
@@ -133,13 +138,21 @@ fn channel_block(b: &[u8], out: &mut [u8; 16]) {
 }
 
 /// Reads a BC7 block's fields, lowest bit first.
-struct Bits {
+pub(super) struct Bits {
     v: u128,
     at: u32,
 }
 
 impl Bits {
-    fn take(&mut self, n: u32) -> u32 {
+    /// The bits of a 16-byte block, from its lowest.
+    pub(super) fn new(block: &[u8]) -> Bits {
+        Bits {
+            v: u128::from_le_bytes(block.try_into().expect("a 16-byte block")),
+            at: 0,
+        }
+    }
+
+    pub(super) fn take(&mut self, n: u32) -> u32 {
         let v = (self.v >> self.at) as u32 & ((1u64 << n) - 1) as u32;
         self.at += n;
         v
@@ -160,8 +173,8 @@ const MODES: [[u32; 10]; 8] = [
 ];
 
 const WEIGHTS2: [u32; 4] = [0, 21, 43, 64];
-const WEIGHTS3: [u32; 8] = [0, 9, 18, 27, 37, 46, 55, 64];
-const WEIGHTS4: [u32; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
+pub(super) const WEIGHTS3: [u32; 8] = [0, 9, 18, 27, 37, 46, 55, 64];
+pub(super) const WEIGHTS4: [u32; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 
 fn weights(bits: u32) -> &'static [u32] {
     match bits {
@@ -172,7 +185,7 @@ fn weights(bits: u32) -> &'static [u32] {
 }
 
 /// Each two-subset partition's subset of each texel, a bit each, texel 0 lowest.
-const PARTITIONS2: [u16; 64] = [
+pub(super) const PARTITIONS2: [u16; 64] = [
     0xcccc, 0x8888, 0xeeee, 0xecc8, 0xc880, 0xfeec, 0xfec8, 0xec80, 0xc800, 0xffec, 0xfe80, 0xe800, 0xffe8, 0xff00,
     0xfff0, 0xf000, 0xf710, 0x008e, 0x7100, 0x08ce, 0x008c, 0x7310, 0x3100, 0x8cce, 0x088c, 0x3110, 0x6666, 0x366c,
     0x17e8, 0x0ff0, 0x718e, 0x399c, 0xaaaa, 0xf0f0, 0x5a5a, 0x33cc, 0x3c3c, 0x55aa, 0x9696, 0xa55a, 0x73ce, 0x13c8,
@@ -262,7 +275,7 @@ const PARTITIONS3: [u32; 64] = {
 };
 
 /// The texel whose index has a bit less, for the second subset of each two-subset partition.
-const ANCHORS2: [u8; 64] = [
+pub(super) const ANCHORS2: [u8; 64] = [
     15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 2, 8, 2, 2, 8, 8, 15, 2, 8, 2, 2, 8, 8, 2, 2,
     15, 15, 6, 8, 2, 8, 15, 15, 2, 8, 2, 2, 2, 15, 15, 6, 6, 2, 6, 8, 15, 15, 2, 2, 15, 15, 15, 15, 15, 2, 2, 15,
 ];
@@ -280,10 +293,7 @@ const ANCHORS3B: [u8; 64] = [
 ];
 
 fn bc7_block(b: &[u8], out: &mut [[u8; 4]; 16]) {
-    let mut bits = Bits {
-        v: u128::from_le_bytes(b.try_into().expect("a 16-byte block")),
-        at: 0,
-    };
+    let mut bits = Bits::new(b);
     let Some(mode) = (0..8).find(|_| bits.take(1) == 1) else {
         // No mode: a reserved block, transparent black.
         *out = [[0; 4]; 16];

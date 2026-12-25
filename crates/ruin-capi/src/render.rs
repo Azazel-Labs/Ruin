@@ -23,8 +23,8 @@ use crate::records::{
     RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RUIN_SHADING_CLIPPED,
     RUIN_SHADING_CLIPPED_FILTER, RUIN_SHADING_FILTER, RUIN_SHADING_PAGE, RUIN_SHADING_PATH, RUIN_SHADING_PLAIN,
     RUIN_SHADING_SHAPED, RUIN_TEXEL_BC1, RUIN_TEXEL_BC2, RUIN_TEXEL_BC3, RUIN_TEXEL_BC4, RUIN_TEXEL_BC5,
-    RUIN_TEXEL_BC7, RUIN_TEXEL_RGBA8, RUIN_TEXEL_RGBA16F, RuinBuffer, RuinImageSource, RuinPassItem, RuinRun,
-    RuinTextureSource, RuinTrim, buffer_number, buffer_of,
+    RUIN_TEXEL_BC6H, RUIN_TEXEL_BC7, RUIN_TEXEL_RGBA8, RUIN_TEXEL_RGBA16F, RuinBuffer, RuinImageSource, RuinPassItem,
+    RuinRun, RuinTextureSource, RuinTrim, buffer_number, buffer_of,
 };
 
 /// The render core: the draw data of a document's frames, kept up to date by [`ruin_core_update`]. It owns no GPU
@@ -599,6 +599,7 @@ pub unsafe extern "C" fn ruin_core_texture_writes(core: *mut RuinCore, count: *m
                         Some(Format::Bc3) => RUIN_TEXEL_BC3,
                         Some(Format::Bc4) => RUIN_TEXEL_BC4,
                         Some(Format::Bc5) => RUIN_TEXEL_BC5,
+                        Some(Format::Bc6h) => RUIN_TEXEL_BC6H,
                         Some(Format::Bc7) => RUIN_TEXEL_BC7,
                     },
                     key: w.key.unwrap_or(0),

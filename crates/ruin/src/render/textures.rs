@@ -5,7 +5,7 @@
 //! stays bound beside it), so a picture is an instance like any other: it's patched, spliced, hidden and kept as the
 //! rest are. Only when a pass is drawn are its runs cut where the texture they need changes ([`PassItem::Textured`]).
 //!
-//! A picture of GPU blocks (BC1 to BC7) keeps them on a GPU that reads them ([`RenderCore::set_blocks`]), and the shader
+//! A picture of GPU blocks (BC1 to BC7, BC6H's light among them) keeps them on a GPU that reads them ([`RenderCore::set_blocks`]), and the shader
 //! does what decoding them would have. One with pixels brighter than white has them as half floats, for a core that keeps
 //! light ([`RenderCore::keep_light`]).
 //!
@@ -61,7 +61,7 @@ struct Held {
     size: (u32, u32),
     /// The bytes it takes: none, for a host's.
     bytes: u64,
-    /// Whether it's of half floats, with pixels brighter than white.
+    /// Whether its picture has pixels brighter than white.
     light: bool,
     picture: Picture,
     /// The last look at which something drew it ([`Textures::sweep`]).
@@ -246,14 +246,15 @@ impl Textures {
         }
     }
 
-    /// Whether `image`'s texture is of half floats: it has pixels brighter than white, and the backend draws them.
-    pub(crate) fn light(&self, image: &Image) -> bool {
-        self.light && image.has_light() && image.texture_key().is_none()
+    /// Whether the texture of `image`'s level `level` is of half floats: it has pixels brighter than white, the backend
+    /// draws them, and it can't read the blocks they're in, if they are.
+    pub(crate) fn halves(&self, image: &Image, level: u32) -> bool {
+        self.light && image.has_light() && image.texture_key().is_none() && self.blocks(image, level).is_none()
     }
 
     /// Whether `image`'s level `level` has a texture of its own however small it is: its texels aren't the atlas's kind.
     pub(crate) fn apart(&self, image: &Image, level: u32) -> bool {
-        self.light(image) || self.blocks(image, level).is_some()
+        self.halves(image, level) || self.blocks(image, level).is_some()
     }
 
     /// The bytes a texture of `image`'s level `level` takes.
@@ -261,7 +262,7 @@ impl Textures {
         let (w, h) = image.level_size(level);
         match self.blocks(image, level) {
             Some(f) => f.level_bytes(w, h) as u64,
-            None => u64::from(w) * u64::from(h) * if self.light(image) { 8 } else { 4 },
+            None => u64::from(w) * u64::from(h) * if self.halves(image, level) { 8 } else { 4 },
         }
     }
 
@@ -310,7 +311,7 @@ impl Textures {
             return id;
         }
         let host = matches!(key, Key::Host(..));
-        let light = self.light(image);
+        let light = image.has_light() && image.texture_key().is_none();
         let id = self.name() | if host { HOST_TEXTURE } else { 0 };
         self.ids.insert(key, id);
         self.held.insert(
@@ -419,7 +420,7 @@ impl Textures {
         self.over = false;
     }
 
-    /// Whether a picture that's drawn has pixels brighter than white, in half floats.
+    /// Whether a picture that's drawn has pixels brighter than white, which the backend draws.
     pub(crate) fn has_light(&self) -> bool {
         self.light && self.held.values().any(|h| h.light && h.drawn == self.look)
     }
@@ -538,7 +539,7 @@ impl RenderCore {
                 width,
                 height,
                 format: (self.atlas.textures.blocks(image, *level)).filter(|_| image.texture_key().is_none()),
-                light: self.atlas.textures.light(image),
+                light: self.atlas.textures.halves(image, *level),
                 key: image.texture_key(),
                 image,
                 level: *level,

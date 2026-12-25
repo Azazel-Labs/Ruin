@@ -3626,6 +3626,11 @@ namespace Ruin
         public const uint RUIN_TEXEL_BC5 = 5;
 
         /// <summary>
+        /// BC6H blocks, 16 bytes each: half-float light, none below 0.
+        /// </summary>
+        public const uint RUIN_TEXEL_BC6H = 6;
+
+        /// <summary>
         /// BC7 blocks, 16 bytes each.
         /// </summary>
         public const uint RUIN_TEXEL_BC7 = 7;

@@ -661,6 +661,9 @@ typedef uint32_t RuinBuffer;
 // BC5 blocks, 16 bytes each: two channels, red and green.
 #define RUIN_TEXEL_BC5 5u
 
+// BC6H blocks, 16 bytes each: half-float light, none below 0.
+#define RUIN_TEXEL_BC6H 6u
+
 // BC7 blocks, 16 bytes each.
 #define RUIN_TEXEL_BC7 7u
 

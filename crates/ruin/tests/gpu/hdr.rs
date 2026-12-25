@@ -10,7 +10,7 @@ use ruin::fx::{Fill, Fx, Stroke};
 use ruin::gpu::{
     Blend, Bloom, Display, Encoding, HdrOutput, HostDraw, Renderer, headless_renderer_hdr, texture_image, wgpu,
 };
-use ruin::image::Image as Picture;
+use ruin::image::{Format, Image as Picture};
 use ruin::style::values::Color;
 
 use crate::common::*;
@@ -769,4 +769,31 @@ fn a_picture_keeps_its_light() {
     assert_eq!(at(&on_gpu, 40, 20), [255, 255, 188]);
     let stats = gpu.renderer.core().image_stats();
     assert_eq!((stats.textures, stats.bytes), (1, 80 * 40 * 4));
+}
+
+/// A picture of BC6H blocks, which the GPU reads as they are, is as bright as the same one decoded.
+#[test]
+fn a_bc6h_picture_keeps_its_light() {
+    let Some(mut gpu) = hdr(Blend::Srgb) else { return };
+    // Mode 11 has its endpoints as they are, 10 bits each: both the same, so the whole picture is one color.
+    let mut block = 3u128;
+    for (k, v) in [600, 540, 300, 600, 540, 300].into_iter().enumerate() {
+        block |= v << (5 + 10 * k);
+    }
+    let blocks = block.to_le_bytes().repeat(20 * 10);
+    let picture = Picture::from_blocks(80, 40, Format::Bc6h, vec![blocks], false).unwrap();
+    let texels = picture.light(0).unwrap().into_owned();
+    let channel = |k: usize| half(u16::from_ne_bytes([texels[k * 2], texels[k * 2 + 1]]));
+    let want = [channel(0), channel(1), channel(2), 1.0];
+    assert!(want[0] > 1.5 && want[2] < 1.0, "{want:?}");
+    let mut doc = Document::from_html(
+        "blocks.html",
+        r#"<style>body { margin: 0; background: #000 } img { display: block }</style><body><img src="sky">
+        <img src="sky" style="width: 20px; height: 10px">"#,
+    );
+    doc.set_image("sky", Arc::new(picture));
+    let got = light_in(&mut gpu, &mut doc);
+    near(got.at(40, 20), want, "from its blocks");
+    near(got.at(10, 45), want, "smaller than any level its file has");
+    assert!(gpu.renderer.has_light());
 }
