@@ -6,6 +6,7 @@
 use super::resolve::push_apart;
 use crate::style::media::{SystemAccent, Variables};
 use crate::style::token::{Tok, name_eq, name_value, tokenize};
+use crate::style::told;
 use crate::style::values::{Color, contrast_color};
 use std::borrow::Cow;
 
@@ -166,6 +167,11 @@ pub(crate) fn substitute_all(
     environment: &crate::style::media::Environment,
 ) -> Option<String> {
     let text = crate::style::cascade::substitute(value, style, 0)?;
+    // What an attribute told gives and chooses no URL.
+    if told::by(&text).is_some() && told::has_url(&text) {
+        return None;
+    }
+    let text = told::bare(&text);
     substitute(&text, Against::of(style, environment)).map(Cow::into_owned)
 }
 

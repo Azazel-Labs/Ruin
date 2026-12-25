@@ -356,7 +356,7 @@ pub(crate) fn ramp_inputs(
                 .iter()
                 .rev()
                 .find(|(n, _)| &**n == property)
-                .map(|(_, v)| &**v);
+                .map(|(_, v)| crate::style::told::plain(v));
             let after = style.custom_property(property);
             if before == after {
                 continue;

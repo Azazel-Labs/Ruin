@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use crate::dom::NodeId;
 use crate::style::animation::{Animation, Keyframes, Timing};
-use crate::style::property::{Item, Registry, Value, keyframe_value};
+use crate::style::property::{Item, Registry, Value, keyframe_told, keyframe_value};
 use crate::style::props::{Decl, FontSizeValue};
 use crate::style::transition::Easing;
 use crate::style::values::LengthCtx;
@@ -30,6 +30,8 @@ pub(crate) struct CustomTrack {
     /// Offset, value and easing, in order of offset: `None` where the element has no value of its own (an
     /// unregistered property it doesn't set), which leaves it unset.
     stops: Arc<[(f32, Option<Value>, Easing)]>,
+    /// The attribute that told one of them, if one did, so that what it comes to on the way gives no URL.
+    pub told: Option<Arc<str>>,
 }
 
 impl CustomTrack {
@@ -62,6 +64,7 @@ impl CustomTrack {
         for property in names {
             let registration = registry.get(property).map(|r| &**r);
             let mut stops: Vec<(f32, Option<Value>, Easing)> = Vec::new();
+            let mut told = None;
             for frame in &keyframes.frames {
                 let set = frame.declarations.iter().rev().find_map(|d| match &d.decl {
                     Decl::Custom(n, v) if !d.important && n == property => Some(v),
@@ -70,6 +73,7 @@ impl CustomTrack {
                 let Some(value) = set.and_then(|text| keyframe_value(registration, text, custom, ctx)) else {
                     continue;
                 };
+                told = told.or_else(|| keyframe_told(set?, custom));
                 stops.push((
                     frame.offset,
                     Some(value),
@@ -79,12 +83,10 @@ impl CustomTrack {
             if stops.is_empty() {
                 continue;
             }
-            let own = custom
-                .iter()
-                .rev()
-                .find(|(n, _)| n == property)
-                .and_then(|(_, text)| keyframe_value(registration, text, &[], ctx));
-            Self::push(node, property.clone(), name, timing, timeline, stops, own, out);
+            let own = custom.iter().rev().find(|(n, _)| n == property).map(|(_, text)| text);
+            told = told.or_else(|| keyframe_told(own?, &[]));
+            let own = own.and_then(|text| keyframe_value(registration, text, &[], ctx));
+            Self::push(node, property.clone(), name, timing, timeline, stops, own, told, out);
         }
     }
 
@@ -119,7 +121,7 @@ impl CustomTrack {
             .collect();
         if !stops.is_empty() {
             let property = Arc::from(crate::document::property::FONT_SIZE);
-            Self::push(node, property, name, timing, timeline, stops, Some(px(own)), out);
+            Self::push(node, property, name, timing, timeline, stops, Some(px(own)), None, out);
         }
     }
 
@@ -133,6 +135,7 @@ impl CustomTrack {
         timeline: &Timeline,
         mut stops: Vec<(f32, Option<Value>, Easing)>,
         own: Option<Value>,
+        told: Option<Arc<str>>,
         out: &mut Vec<CustomTrack>,
     ) {
         // In order, a later keyframe at the same offset winning; missing ends are the element's own value.
@@ -163,6 +166,7 @@ impl CustomTrack {
             start: timeline.start,
             duration: timing.duration,
             stops: stops.into(),
+            told,
         });
     }
 

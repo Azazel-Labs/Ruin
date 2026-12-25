@@ -8,6 +8,7 @@
 use super::*;
 use crate::style::StyleChange;
 use crate::style::property::{Item, Registry, Sample, Samples, Track as PropertyTrack, Value};
+use crate::style::told;
 
 /// The values at the clock's time of the running transitions of registered properties (`media.properties`) and
 /// of the keyframe animations of custom properties, by element (or generated box). An animation of a property
@@ -23,7 +24,7 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples 
     for t in tracks.iter().filter(|t| time < t.end()) {
         by_node.entry(t.node).or_default().push(Sample {
             name: t.name.clone(),
-            value: Arc::from(t.at(time).to_css()),
+            value: said(t.told.as_deref(), t.at(time)),
             transition: true,
         });
     }
@@ -34,7 +35,7 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples 
         list.retain(|s| s.name != t.name);
         list.push(Sample {
             name: t.name.clone(),
-            value: Arc::from(value.to_css()),
+            value: said(t.told.as_deref(), value),
             transition: false,
         });
     }
@@ -48,6 +49,15 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples 
             .map(|(node, list)| (node, Arc::from(list)))
             .collect(),
     )
+}
+
+/// `value` as a custom property's text, saying which attribute told it, if one did.
+fn said(told: Option<&str>, value: Value) -> Arc<str> {
+    let text = value.to_css();
+    Arc::from(match told {
+        Some(by) => told::mark(by, &text),
+        None => text,
+    })
 }
 
 /// Where to restyle from for samples that changed from `old` to `new`: each element whose samples changed, or
@@ -210,6 +220,16 @@ pub(crate) fn transition(
                 let to = value_in(r, after, &ctx);
                 // From where it is: a running transition's value now, or the value the element had (drawn).
                 let start = running.map(|t| t.at(time)).or_else(|| value_in(r, &was.custom, &ctx));
+                // What it passes through is of all three.
+                let drawn = was.custom.iter().rev().find(|(n, _)| *n == r.name).map(|(_, v)| v);
+                let told = running.and_then(|t| t.told.clone()).or_else(|| {
+                    drawn
+                        .into_iter()
+                        .chain(old)
+                        .chain(new)
+                        .find_map(|v| told::by(v))
+                        .map(Arc::from)
+                });
                 let timing = style.transitions.as_ref().and_then(|t| t.of_custom(&r.name));
                 let track = match (timing, start, to) {
                     (Some(tm), Some(start), Some(to)) if start != to => {
@@ -230,6 +250,7 @@ pub(crate) fn transition(
                                 start: time + f64::from(delay),
                                 duration: tm.duration * factor,
                                 easing: tm.easing,
+                                told,
                             }
                         })
                     }
@@ -300,6 +321,7 @@ fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &Comp
                 start: time + f64::from(delay),
                 duration: tm.duration * factor,
                 easing: tm.easing,
+                told: None,
             }
         });
     match (at, track) {

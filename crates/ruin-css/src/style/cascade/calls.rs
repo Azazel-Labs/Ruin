@@ -27,6 +27,7 @@ use crate::style::property::{Invalid, Item, Registry, Syntax, Value, string};
 use crate::style::props::{CssWide, Decl};
 use crate::style::sheet::components;
 use crate::style::token::{Tok, Token, name_eq, name_value, tokenize};
+use crate::style::told;
 use crate::style::values::Root;
 
 /// How deep values may nest in each other: calls in calls, and custom properties in custom properties.
@@ -78,7 +79,7 @@ pub(crate) enum Failure {
 impl Failure {
     /// What to tell the author of a declaration of `name` at `span` that came to nothing for this.
     pub(crate) fn diagnostic(&self, name: &str, functions: &Functions, source: SourceId, span: Span) -> Diagnostic {
-        let error = |code, message| Diagnostic::error(code, source, span, message);
+        let error = |code, message: String| Diagnostic::error(code, source, span, told::bare(&message).into_owned());
         match self {
             Failure::Undefined(v) => error(
                 "undefined-variable",
@@ -189,6 +190,9 @@ pub(crate) struct Resolver<'a, 's, 't> {
     pub(crate) failure: Option<Failure>,
     /// An attribute that what's being put in place now was worked out with, whether it gave it or chose it.
     told: Option<String>,
+    /// Whether it's for what's drawn, where an attribute gives no URL. A custom property may have one, which is then
+    /// no use to what reads it.
+    drawn: bool,
     /// Whether what came out is this element's alone: it read the parent, or lengths of the element.
     pub(crate) own: bool,
     /// Whether it asked a media query, compared lengths of the viewport's size, or read `env()` or `light-dark()`.
@@ -273,6 +277,7 @@ pub(crate) fn customs<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, S
         },
         &mut ctx.siblings,
     );
+    r.drawn = false;
     for &name in &names {
         r.steps = 0;
         r.failure = None;
@@ -295,7 +300,7 @@ pub(crate) fn customs<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, S
             Some(_) if !names.contains(&&name) => {}
             Some(value) => {
                 custom.retain(|(n, _)| *n != name);
-                custom.push((name, value.into()));
+                custom.push((name, told::settled(value).into()));
             }
             None => custom.retain(|(n, _)| *n != name),
         }
@@ -328,6 +333,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             steps: 0,
             failure: None,
             told: None,
+            drawn: true,
             own: false,
             media: false,
             viewport: false,
@@ -335,8 +341,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         }
     }
 
-    /// `text` with its calls worked out, as the element has them.
-    pub(crate) fn work_out(&mut self, text: &str) -> Option<String> {
+    /// `text`, custom property or other property `name`'s, with its calls worked out as the element has them.
+    pub(crate) fn work_out(&mut self, name: &str, text: &str) -> Option<String> {
+        self.drawn = !name.starts_with("--");
         self.substitute(text, 0)
     }
 
@@ -408,27 +415,34 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             let inside = i + 1..close;
             let told = self.told.take();
             let replacement = if name_eq(f, "var") || name_eq(f, "inherit") {
-                self.reference(text, &toks, &ends, inside, name_eq(f, "inherit"), frame)?
+                self.reference(text, &toks, &ends, inside, name_eq(f, "inherit"), frame)
             } else if name_eq(f, "if") {
-                self.condition(text, &toks, &ends, inside, frame)?
+                self.condition(text, &toks, &ends, inside, frame)
             } else if name_eq(f, "attr") {
-                self.attribute(text, &toks, &ends, inside, frame)?
+                self.attribute(text, &toks, &ends, inside, frame)
             } else if name_eq(f, "random-item") {
-                self.item(text, &toks, &ends, inside, frame)?
+                self.item(text, &toks, &ends, inside, frame)
             } else if dashed(f) {
-                self.call(&name_value(f), text, &toks, &ends, inside, frame)?
+                self.call(&name_value(f), text, &toks, &ends, inside, frame)
             } else {
+                self.told = told;
                 i += 1;
                 continue;
             };
-            if let Some(a) = &self.told
-                && has_url(&replacement)
-            {
-                let a = a.clone();
-                self.failure = Some(Failure::Url(a));
-                return None;
+            self.hear(replacement.as_deref());
+            let by = self.told.take();
+            self.told = by.clone().or(told);
+            let mut replacement = replacement?;
+            if let Some(a) = by {
+                let within = |(k, t): (usize, &Token<'_>)| {
+                    ends[k] > i && matches!(t.tok, Tok::Function(f) if told::takes_url(f))
+                };
+                if self.drawn && (told::has_url(&replacement) || toks[..i].iter().enumerate().any(within)) {
+                    self.failure = Some(Failure::Url(a));
+                    return None;
+                }
+                replacement = told::mark(&a, &replacement);
             }
-            self.told = self.told.take().or(told);
             push_apart(&mut out, &text[last..toks[i].span.start as usize]);
             push_apart(&mut out, &replacement);
             if out.len() > LENGTH {
@@ -440,6 +454,13 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         }
         push_apart(&mut out, &text[last..]);
         Some(out)
+    }
+
+    /// Remembers which attribute told `found`, if one did, for what it's put in or decides.
+    fn hear(&mut self, found: Option<&str>) {
+        if self.told.is_none() {
+            self.told = found.and_then(told::by).map(str::to_owned);
+        }
     }
 
     /// `var(--name, fallback)` or `inherit(--name, fallback)`.
@@ -585,11 +606,15 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
     fn lookup(&mut self, name: &str, mut frame: usize) -> Option<String> {
         while frame > 0 {
             if let Some(v) = self.frames[frame - 1].variables.iter().rposition(|v| v.name == name) {
-                return self.variable(frame, v);
+                let found = self.variable(frame, v);
+                self.hear(found.as_deref());
+                return found;
             }
             frame = self.frames[frame - 1].caller;
         }
-        self.own_property(name)
+        let found = self.own_property(name);
+        self.hear(found.as_deref());
+        found
     }
 
     /// The type of the `--name` that [`Resolver::lookup`] finds.
@@ -611,7 +636,9 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             return self.lookup(name, caller);
         }
         self.own = true;
-        self.parent(name)
+        let found = self.parent(name);
+        self.hear(found.as_deref());
+        found
     }
 
     fn parent(&self, name: &str) -> Option<String> {
@@ -742,7 +769,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             text
         };
         match syntax.compute(&text, None) {
-            Ok(v) => Some(v.to_css()),
+            Ok(v) => Some(told::kept(&text, v.to_css())),
             Err(Invalid::Dependent) => Some(text),
             Err(Invalid::NoMatch) => None,
         }
@@ -1032,7 +1059,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         if let (Some(name), 1) = (&name, inside.len()) {
             let found = self.lookup(name, frame);
             let initial = self.registered_initial(name, frame);
-            return truth(found.is_some_and(|v| Some(v) != initial));
+            return truth(found.is_some_and(|v| Some(told::plain(&v)) != initial.as_deref()));
         }
         if let Some(colon) = top_level(toks, ends, a, b, Tok::Colon) {
             let (Some(name), [_]) = (&name, trim(&toks[a..colon])) else {
@@ -1207,16 +1234,6 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             }
         })
     }
-}
-
-/// Whether `text` has a URL in it. What an element says of itself may be secret, and one that depends on it would
-/// tell it to whoever is at the address.
-fn has_url(text: &str) -> bool {
-    tokenize(text).iter().any(|t| match t.tok {
-        Tok::Url(_) => true,
-        Tok::Function(f) => ["url", "src", "image", "image-set"].iter().any(|n| name_eq(f, n)),
-        _ => false,
-    })
 }
 
 /// What `attr()` wants of an attribute, for an error.

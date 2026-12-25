@@ -3,6 +3,7 @@
 use super::functions::Against;
 use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
+use crate::style::told;
 use calls::Around;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
@@ -52,7 +53,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         for (name, value) in style.custom.iter() {
             if contains_var(value) {
                 if let Some(value) = substitute(value, parent, 0) {
-                    custom.push((name.clone(), value.into()));
+                    custom.push((name.clone(), told::settled(value).into()));
                 }
             } else {
                 custom.push((name.clone(), value.clone()));
@@ -96,7 +97,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                         if !contains_var(inherited) {
                             custom.push((name.clone(), inherited.clone()));
                         } else if let Some(value) = substitute(inherited, parent, 0) {
-                            custom.push((name.clone(), value.into()));
+                            custom.push((name.clone(), told::settled(value).into()));
                         }
                     }
                 }
@@ -308,9 +309,16 @@ pub(crate) fn resolve_var(
     let substituted = if crate::style::function::calls(value) {
         calls::value(value, style, around, ctx, &mut failure)
     } else {
-        substitute(value, style, 0)
+        match substitute(value, style, 0) {
+            // An attribute told some of it: whether that's a URL is seen as each `var()` is put in place.
+            Some(text) if told::by(&text).is_some() => calls::value(value, style, around, ctx, &mut failure),
+            text => text,
+        }
     };
-    let substituted = substituted.map(|text| ctx.siblings.replace(&text).unwrap_or(text));
+    let substituted = substituted.map(|text| {
+        let text = told::bare(&text);
+        ctx.siblings.replace(&text).unwrap_or_else(|| text.into_owned())
+    });
     if substituted.as_deref().is_some_and(functions::reads_environment) {
         ctx.reads_environment = true;
     }

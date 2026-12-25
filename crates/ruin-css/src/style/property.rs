@@ -89,6 +89,16 @@ pub fn keyframe_value(
     }
 }
 
+/// The attribute that told [`keyframe_value`]'s value, if one did ([`crate::style::told`]).
+#[doc(hidden)]
+pub fn keyframe_told(text: &str, custom: &[(Arc<str>, Arc<str>)]) -> Option<Arc<str>> {
+    if crate::style::cascade::contains_var(text) {
+        let text = crate::style::cascade::substitute_in(text, custom, 0)?;
+        return crate::style::told::by(&text).map(Arc::from);
+    }
+    crate::style::told::by(text).map(Arc::from)
+}
+
 /// An `@property` rule of a sheet.
 #[derive(Clone, Debug)]
 pub struct Rule {
@@ -197,6 +207,8 @@ pub struct Track {
     pub start: f64,
     pub duration: f32,
     pub easing: Easing,
+    /// The attribute that told either value, if one did: neither its value on the way gives a URL.
+    pub told: Option<Arc<str>>,
 }
 
 impl Track {

@@ -4,6 +4,7 @@
 use super::rollback::{Scope, ScopedDecl};
 use super::*;
 use crate::style::property::{Invalid, Registration, Registry, Sample};
+use crate::style::told;
 
 /// What registered properties leave for the end of an element's cascade: values with relative lengths (computed
 /// once its font size and line height are), and its values before samples, if it has any.
@@ -55,7 +56,7 @@ fn report<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope)>>(
         .last();
     let Some((src, d, _, _)) = declared else { return };
     let to = if r.inherits { "inherited" } else { "initial" };
-    let message = match text {
+    let message = match text.map(told::bare) {
         Some(text) => format!(
             "`{}: {text}` doesn't match its registered syntax `{}`; it computes to its {to} value",
             r.name, r.syntax
@@ -105,10 +106,10 @@ pub(crate) fn fix<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Scope
                 ctx.siblings.start(&r.name);
                 let text = text.map(|t| ctx.siblings.replace(&t).unwrap_or(t));
                 let value = match text.as_deref().map(|t| r.syntax.compute(t, None)) {
-                    Some(Ok(v)) => Some(Arc::from(v.to_css())),
+                    Some(Ok(v)) => Some(Arc::from(told::kept(text.as_deref().unwrap_or_default(), v.to_css()))),
                     Some(Err(Invalid::Dependent)) => {
                         // Written as is for now: the element's own declarations read it the same.
-                        let text: Arc<str> = Arc::from(text.expect("a substituted value"));
+                        let text: Arc<str> = Arc::from(told::settled(text.expect("a substituted value")));
                         late.relative.push((r.clone(), text.clone()));
                         Some(text)
                     }
@@ -206,7 +207,7 @@ pub(crate) fn finish<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Sc
                     if r.syntax.compute(text, Some(&elsewhere)).ok().as_ref() != Some(&v) {
                         work.ctx.viewport_dependent = true;
                     }
-                    Some(Arc::from(v.to_css()))
+                    Some(Arc::from(told::kept(text, v.to_css())))
                 }
                 Err(_) => {
                     report(r, Some(text), matched, work.ctx);

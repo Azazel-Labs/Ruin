@@ -1342,6 +1342,10 @@ impl ComputedStyle {
     }
 
     pub fn custom_property(&self, name: &str) -> Option<&str> {
-        self.custom.iter().rev().find(|(n, _)| &**n == name).map(|(_, v)| &**v)
+        self.custom
+            .iter()
+            .rev()
+            .find(|(n, _)| &**n == name)
+            .map(|(_, v)| super::told::plain(v))
     }
 }

@@ -195,3 +195,108 @@ fn attributes_give_values_of_a_type() {
     assert_eq!((width(&d, "a"), width(&d, "b")), (1.0, 2.0));
     assert_eq!(d.by_id("a").content, d.by_id("b").content);
 }
+
+/// A value that an attribute told stays told through custom properties, registered or not, what inherits them, functions
+/// and conditions: no URL is of it, or is chosen by it. What isn't a URL can be, and so can a URL beside it.
+#[test]
+fn no_url_is_told_by_an_attribute() {
+    let html = "<div id='p' data-n='7' data-u='url(a.png)'><div id='a' data-n='7' data-u='url(a.png)' data-s='a.png'></div></div>";
+    let common = "@property --r { syntax: '<number>'; inherits: false; initial-value: 0 }
+         @property --deep { syntax: '<number>'; inherits: true; initial-value: 0 }
+         @property --l { syntax: '<length>'; inherits: true; initial-value: 0px }
+         @function --pick(--v) { result: if(style(--v: 7): url(a.png); else: none) }
+         @function --told() { --v: attr(data-n number); result: var(--v) }";
+    for (refused, css) in [
+        (true, "--u: attr(data-u type(*)); background-image: var(--u)"),
+        (
+            true,
+            "--u: attr(data-u type(*)); --v: var(--u); background-image: var(--v)",
+        ),
+        (true, "--u: url(a.png) attr(data-n px); background: var(--u)"),
+        (
+            true,
+            "--n: attr(data-n number); background-image: if(style(--n: 7): url(a.png); else: none)",
+        ),
+        (
+            true,
+            "--n: attr(data-n number); background-image: if(style(--n: 8): none; else: url(a.png))",
+        ),
+        (
+            true,
+            "--n: attr(data-n number); --m: var(--n); background-image: if(style(--m): url(a.png); else: none)",
+        ),
+        (
+            true,
+            "--r: attr(data-n type(<number>)); background-image: if(style(--r > 6): url(a.png); else: none)",
+        ),
+        (
+            true,
+            "--r: min(attr(data-n type(<number>)), 7); background-image: if(style(--r = 7): url(a.png); else: none)",
+        ),
+        (
+            true,
+            "--l: calc(1em * attr(data-n number)); background-image: if(style(--l > 1px): url(a.png); else: none)",
+        ),
+        (
+            true,
+            "--b: if(style(--n: attr(data-n number)): 1; else: 2); background-image: if(style(--b: 2): url(a.png); else: none)",
+        ),
+        (true, "--n: attr(data-n number); background-image: --pick(var(--n))"),
+        (true, "background-image: --pick(--told())"),
+        (
+            true,
+            "--n: --told(); background-image: var(--n, none) if(style(--n: 7): url(a.png))",
+        ),
+        (
+            true,
+            "--i: random-item(fixed calc(attr(data-n number) / 7), none, url(a.png)); background-image: var(--i)",
+        ),
+        (true, "background-image: if(style(--deep: 7): url(a.png); else: none)"),
+        (true, "background-image: if(style(--plain: 7): url(a.png); else: none)"),
+        (true, "background-image: if(style(--lazy: 7): url(a.png); else: none)"),
+        (
+            true,
+            "background-image: if(style(--x: inherit(--gone)): none; else: url(a.png))",
+        ),
+        // The element's own value isn't its parent's.
+        (
+            false,
+            "--deep: 7; background-image: if(style(--deep: 7): url(a.png); else: none)",
+        ),
+        (
+            false,
+            "--r: 7; background-image: if(style(--r: 7): url(a.png); else: none)",
+        ),
+        (
+            false,
+            "--n: attr(data-n number); background: url(a.png) calc(var(--n) * 1px) 0",
+        ),
+        (
+            false,
+            "--n: attr(data-n number); width: calc(var(--n) * 1px); background-image: url(a.png)",
+        ),
+        (
+            false,
+            "--n: attr(data-none number, 7); background-image: if(style(--n: 7): url(a.png); else: none)",
+        ),
+    ] {
+        let css = format!(
+            "{common} #p {{ --deep: attr(data-n type(<number>)); --plain: attr(data-n number); --lazy: var(--plain);
+                --gone: attr(data-n number); --x: 1 }} #a {{ {css} }}"
+        );
+        let d = doc(html, &css);
+        let said = d.diags.iter().any(|d| d.code == "attribute-url");
+        let a = d.by_id("a");
+        let drawn = a.background_image.is_some();
+        assert_eq!((said, drawn), (refused, !refused), "{css}: {:?}", d.diags);
+        assert!(d.diags.iter().all(|d| !d.message.contains('\u{1}')), "{:?}", d.diags);
+    }
+    // What reads a custom property sees no more than its value.
+    let d = doc(
+        html,
+        "#p { --n: attr(data-n px); --m: 1px var(--n) } #a { --o: calc(var(--n) * 2) }",
+    );
+    let a = d.by_id("a");
+    assert_eq!(a.custom_property("--n"), Some("7px"));
+    assert_eq!(a.custom_property("--m"), Some("1px 7px"));
+}

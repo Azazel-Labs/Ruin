@@ -99,7 +99,7 @@ impl RuleIndex {
                 declares: None,
                 against: Some(around.against),
             };
-            let text = Resolver::new(element, &mut siblings).work_out(value)?;
+            let text = Resolver::new(element, &mut siblings).work_out(name, value)?;
             // A custom property that isn't registered keeps its `random()`s for what reads it, as in a rule.
             let typed = !name.starts_with("--") || self.properties.get(name).is_some();
             let known = typed.then(|| siblings.replace(&text)).flatten();
