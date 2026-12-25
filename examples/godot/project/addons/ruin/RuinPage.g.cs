@@ -178,6 +178,13 @@ public partial class RuinPage
     public delegate void PinchedEventHandler(string id, Vector2 pan, float scale, float degrees);
 
     /// <summary>
+    /// A node of the 3D scene in an element was clicked: <paramref name="node"/> is its name, or that of the nearest group around it that
+    /// has one.
+    /// </summary>
+    [Signal]
+    public delegate void SceneClickedEventHandler(string id, string node);
+
+    /// <summary>
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
     /// </summary>
@@ -373,6 +380,40 @@ public partial class RuinPage
         CallView(Native.GetDiagnostics).AsString();
 
     /// <summary>
+    /// Shows a 3D scene in an element, in place of the one it had. <paramref name="markup"/> is a <c>&lt;scene&gt;</c> of shapes, as Ruin's guide
+    /// describes, and what's wrong in it is in <see cref="GetDiagnostics"/>. With no markup the scene is taken away.
+    /// </summary>
+    public bool SetElementScene(string id, string markup) =>
+        CallView(Native.SetElementScene, id, markup).AsBool();
+
+    /// <summary>
+    /// Looks at an element's scene from <paramref name="eye"/> toward <paramref name="target"/>, <paramref name="fov"/> degrees of it from the view's top to its bottom.
+    /// </summary>
+    public bool SetElementCamera(string id, Vector3 eye, Vector3 target, float fov = 45.0f) =>
+        CallView(Native.SetElementCamera, id, eye, target, fov).AsBool();
+
+    /// <summary>
+    /// Sets a property of a node of an element's scene, as in its markup: <c>fill</c>, <c>stroke</c>, <c>opacity</c>. A property or
+    /// value that isn't one is a warning.
+    /// </summary>
+    public bool SetSceneProperty(string id, string node, string property, string value) =>
+        CallView(Native.SetSceneProperty, id, node, property, value).AsBool();
+
+    /// <summary>
+    /// Places a node of an element's scene in its group: moved, turned and scaled as a Node3D would be. A Transform3D that's
+    /// sheared loses that.
+    /// </summary>
+    public bool SetSceneTransform(string id, string node, Transform3D transform) =>
+        CallView(Native.SetSceneTransform, id, node, transform).AsBool();
+
+    /// <summary>
+    /// The name of the node drawn at a place in the view, of an element's scene, or of the nearest group around it that has
+    /// one. Empty for none.
+    /// </summary>
+    public string GetSceneNodeAt(string id, Vector2 position) =>
+        CallView(Native.GetSceneNodeAt, id, position).AsString();
+
+    /// <summary>
     /// Gives the page's markup a value: <c>{{gold}}</c> shows it, <c>data-if="gold &amp;gt; 0"</c> tests it, and a field with
     /// <c>data-value="gold"</c> edits it. An Array of Dictionaries is a list for <c>data-for="item in shop"</c>, whose rows show
     /// <c>{{item.name}}</c>. It's on the page in the next frame, and the same value again costs next to nothing. Set what
@@ -458,6 +499,11 @@ public partial class RuinPage
         public static readonly StringName ScrollToElement = "scroll_to_element";
         public static readonly StringName SetStylesheet = "set_stylesheet";
         public static readonly StringName GetDiagnostics = "get_diagnostics";
+        public static readonly StringName SetElementScene = "set_element_scene";
+        public static readonly StringName SetElementCamera = "set_element_camera";
+        public static readonly StringName SetSceneProperty = "set_scene_property";
+        public static readonly StringName SetSceneTransform = "set_scene_transform";
+        public static readonly StringName GetSceneNodeAt = "get_scene_node_at";
         public static readonly StringName SetData = "set_data";
         public static readonly StringName GetData = "get_data";
         public static readonly StringName SetFunction = "set_function";

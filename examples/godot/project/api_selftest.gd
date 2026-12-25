@@ -26,12 +26,15 @@ const CALLS := """<p id=gold>{{money(gold)}}</p><p id=count>{{money(shop)}}</p>
 var checks := 0
 var failures := 0
 var heard := []
+var played := false
 
 
 func _ready() -> void:
 	# The window has no size with --headless, and Godot drops a mouse move outside it.
 	get_window().size = Vector2i(1280, 720)
 	await play()
+	# A script error stops it halfway, with no check that fails.
+	check("it played to its end", played, true)
 	if failures == 0:
 		print("RUIN API SELFTEST PASSED: %d checks" % checks)
 	else:
@@ -87,6 +90,7 @@ func play() -> void:
 	view.value_changed.connect(func(id, value): heard.append(["value_changed", id, value]))
 	view.submitted.connect(func(id, value): heard.append(["submitted", id, value]))
 	view.element_focused.connect(func(id): heard.append(["element_focused", id]))
+	view.scene_clicked.connect(func(id, node): heard.append(["scene_clicked", id, node]))
 	view.page_loaded.connect(func(): heard.append(["page_loaded"]))
 	add_child(view)
 	view.position = Vector2(100, 50)
@@ -115,6 +119,29 @@ func play() -> void:
 	check("no attribute", view.has_element_attribute("count", "data-n"), false)
 	view.set_element_style("bar", "width", "120px")
 	check("style", view.get_element_attribute("bar", "style"), "color: red; width: 120px")
+
+	var ball := "<scene><camera eye='0 0 6'/><group name='pair'><sphere name='ball' center='0 0 0' radius='1' fill='red'/>" \
+			+ "<sphere center='5 0 0' radius='0.4' fill='white'/></group></scene>"
+	check("a scene", [view.set_element_scene("stage", ball), view.set_element_scene("nothing", ball)], [true, false])
+	check("a scene without problems", view.get_diagnostics(), "")
+	await frames()
+	var middle := Vector2(270, 60)
+	check("its node at a place", view.get_scene_node_at("stage", middle), "ball")
+	check("none at another", view.get_scene_node_at("stage", Vector2(225, 15)), "")
+	check("a node's property", [view.set_scene_property("stage", "ball", "fill", "blue"),
+			view.set_scene_property("stage", "nothing", "fill", "blue")], [true, false])
+	check("a node's place", view.set_scene_transform("stage", "ball", Transform3D(Basis.IDENTITY, Vector3(-5, 0, 0))), true)
+	await frames()
+	check("a node that moved", view.get_scene_node_at("stage", middle), "")
+	check("a camera", view.set_element_camera("stage", Vector3(5, 0, 6), Vector3(5, 0, 0)), true)
+	await frames()
+	check("a node without a name is its group's", view.get_scene_node_at("stage", middle), "pair")
+	heard.clear()
+	click(view.position + middle)
+	check("a click on it", heard, [["scene_clicked", "stage", "pair"]])
+	heard = [["page_loaded"]]
+	check("no scene", view.set_element_scene("stage", ""), true)
+	check("none there any more", view.get_scene_node_at("stage", middle), "")
 
 	check("a field's value", view.get_element_value("name"), "Ada")
 	check("a checkbox's", view.get_element_value("sound"), false)
@@ -258,6 +285,7 @@ func play() -> void:
 	await frames()
 	still.free()
 	await touch()
+	played = true
 
 
 ## A finger, as the system gives it to Godot, which makes a mouse of the first one too.

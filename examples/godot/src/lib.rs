@@ -17,6 +17,7 @@ mod inspector;
 mod jobs;
 mod keyboard;
 mod page;
+mod scenes;
 #[cfg(feature = "selftest")]
 mod selftest;
 mod shader;

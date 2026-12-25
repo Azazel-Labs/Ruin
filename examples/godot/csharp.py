@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 here = Path(__file__).resolve().parent
-sources = [here / "src" / name for name in ("view.rs", "elements.rs", "data.rs")]
+sources = [here / "src" / name for name in ("view.rs", "elements.rs", "scenes.rs", "data.rs")]
 output = here / "project" / "addons" / "ruin" / "RuinPage.g.cs"
 
 # Rust type: C# type, and what turns a Variant into it.
@@ -27,7 +27,9 @@ TYPES = {
     "Variant": ("Variant", ""),
     "Callable": ("Callable", ".AsCallable()"),
     "Vector2": ("Vector2", ".AsVector2()"),
+    "Vector3": ("Vector3", ".AsVector3()"),
     "Rect2": ("Rect2", ".AsRect2()"),
+    "Transform3D": ("Transform3D", ".AsTransform3D()"),
     "Option<Gd<Texture2D>>": ("Texture2D?", ".As<Texture2D>()"),
     "Option<Gd<SubViewport>>": ("SubViewport?", ".As<SubViewport>()"),
 }
@@ -146,6 +148,13 @@ def summary(item, items, indent):
     return [f"{indent}/// <summary>", *body, f"{indent}/// </summary>"]
 
 
+def default_of(param, where):
+    """A parameter's default, as C# writes it after its name."""
+    if not param.default:
+        return ""
+    return f" = {param.default}{'f' if cs_type(param.type, where)[0] == 'float' else ''}"
+
+
 def generate():
     items = [item for path in sources for item in read(path)]
     properties = [i for i in items if i.kind == "property"]
@@ -196,7 +205,7 @@ def generate():
         out += summary(m, items, "    ")
         cs, convert = cs_type(m.type, m.name) if m.type else ("void", "")
         params = ", ".join(
-            f"{cs_type(p.type, m.name)[0]} {camel(p.name)}" + (f" = {p.default}" if p.default else "") for p in m.params
+            f"{cs_type(p.type, m.name)[0]} {camel(p.name)}" + default_of(p, m.name) for p in m.params
         )
         # Godot's conversion to a Variant takes a null, and says it doesn't.
         args = "".join(f", {camel(p.name)}{'!' * cs_type(p.type, p.name)[0].endswith('?')}" for p in m.params)

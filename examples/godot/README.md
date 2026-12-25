@@ -7,7 +7,8 @@ own `RenderingDevice` draws it with Ruin's paint and effect shaders into a `Text
 
 The example project draws a page over a 3D scene: a sky, a light and a spinning cube, rendered in a
 SubViewport the page is drawn over, so the page's glass (`backdrop-filter`) blurs the scene too. The page's
-buttons are wired to GDScript through the `activated` signal. The same scene in C# is `csharp.tscn`.
+buttons are wired to GDScript through the `activated` signal. The same scene in C# is `csharp.tscn`, and `scene3d.tscn` is
+a page with [a 3D scene of its own](#3d-scenes-in-a-page).
 
 ## Building and running
 
@@ -104,6 +105,7 @@ Its signals say what the user did, each with the element's `id`:
 | `submitted(id, value)` | Enter in a text field. |
 | `element_focused(id)` | The page's focus moved. |
 | `tapped(id, at, count)`, `long_pressed(id, at)`, `swiped(id, speed)`, `pinched(id, pan, scale, degrees)` | What fingers did on a touch control that takes `gestures`. |
+| `scene_clicked(id, node)` | A node of the 3D scene in an element was clicked: its name, or that of the nearest group around it that has one. |
 | `page_loaded()` | The page opened, or opened again: write the game's state into it here. |
 
 Its methods read and change the page's elements, by `id`:
@@ -117,6 +119,8 @@ Its methods read and change the page's elements, by `id`:
   `get_element_rect`, `get_element_at`.
 - What the page's markup reads and calls: `set_data`, `get_data`, `set_function` and `set_handler` ([below](#a-page-that-shows-the-games-values)).
 - The game's textures as pictures on the page: `set_image_texture` ([below](#the-games-textures-on-a-page)).
+- 3D scenes in elements: `set_element_scene`, `set_element_camera`, `set_scene_property`, `set_scene_transform` and
+  `get_scene_node_at` ([below](#3d-scenes-in-a-page)).
 - The page: `load_html` shows markup from a string, `reload` opens the page again, `is_page_loaded` and
   `get_diagnostics` say how it went.
 
@@ -134,6 +138,28 @@ set_image_texture("minimap", $MinimapViewport.get_texture())  # <img src="minima
 The page draws from the texture itself, which is never copied, so what the camera draws shows each frame, with the page's
 corners, fits, masks and filters. Say `true` after it for a viewport whose background is transparent. It stays for the pages opened after
 this one, and `null` takes it back.
+
+### 3D scenes in a page
+
+<img src="scene3d.webp" width="100%" alt="A page in Godot: a planet with a ring, two moons on their orbits with their names over them, one with a station, and a card that says what was clicked">
+
+An element can show a 3D scene: spheres, blocks, lines, rings and text, lit and with depth, for a map, a model of a ship or
+a diagram. It's a `<scene>`, written as [Ruin's guide](../../docs/guide.md) shows, and it takes the page's CSS variables:
+
+```gdscript
+func _on_page_loaded() -> void:
+	set_element_scene("system", FileAccess.get_file_as_string("res://pages/system.scene"))
+	set_scene_property("system", "Lumen", "fill", "gold")
+
+func _process(_delta: float) -> void:
+	set_scene_transform("system", "inner", Transform3D(Basis(Vector3.UP, time), Vector3.ZERO))
+	set_element_camera("system", camera_position, Vector3.ZERO, 38)
+```
+
+Its nodes go by their `name`, and `scene_clicked` says which was clicked. The GPU draws it with the samples a pixel that Project
+Settings has under Anti Aliasing, MSAA 3D, none by default. These are Ruin's own shapes, not Godot's nodes: to show Godot's
+own 3D in a page, give it [a SubViewport's texture](#the-games-textures-on-a-page). For a scene file in an exported game, add
+`*.scene` to the files the preset takes. `scene3d.tscn` is the example in the picture.
 
 ### A page that shows the game's values
 
@@ -317,7 +343,9 @@ paint-only and nothing-changed paths. It prints one line a check and exits by it
 `RUIN SELFTEST PASSED` (exit code 0) or `FAILED` (exit code 1). A check fails if the frames differ by more
 than 3 in a channel, or more than 1 pixel in 1,000 differs by more than 2. With `-- --ruin-save`, or when a
 check fails, it writes both frames as PNGs to `user://ruin-selftest/`.
-Last, it checks that a page is drawn again after a resize, a zoom, a hover, a lost texture, an animation, a moving
+Then it draws two 3D views, and compares them as their cameras move, a model fades, one changes size, goes and comes back:
+the CPU smooths edges with its samples in other places than a graphics card, so up to 1.8 pixels in 100 may differ there.
+It also checks that a page is drawn again after a resize, a zoom, a hover, a lost texture, an animation, a moving
 `scene`, and when the GPU takes over from the CPU, and isn't drawn while nothing on it changes.
 
 [selftest.html](project/pages/selftest.html) covers gradients (linear, radial, conic), an isolated layer
@@ -331,6 +359,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 |---|---|
 | [view.rs](src/view.rs) | `RuinView`: properties, the frame loop, input, the signals |
 | [elements.rs](src/elements.rs) | `RuinView`'s methods on the page's elements |
+| [scenes.rs](src/scenes.rs) | Its methods on the 3D scenes in them |
 | [surface.rs](src/surface.rs) | The canvas item the page is drawn in, under the control's own drawing |
 | [jobs.rs](src/jobs.rs) | The threads big batches of work are split across, which end before Godot unloads the library |
 | [page.rs](src/page.rs) | Opens a document from Godot's file system, runs a frame, the CPU's drawing: the fallback, and while the shaders compile |
@@ -338,11 +367,13 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [gpu.rs](src/gpu.rs) | The `RenderingDevice` backend: buffers, atlases, layer targets and passes |
 | [gpu/programs.rs](src/gpu/programs.rs) | The shaders and their pipelines, made once for every page, in the background |
 | [background.rs](src/background.rs) | Slow calls to Godot, on Godot's own threads |
+| [gpu/views.rs](src/gpu/views.rs) | 3D views: their geometry's buffers, and a draw list with depth and samples for each, into the texture the page draws it from |
+| [gpu/views/programs.rs](src/gpu/views/programs.rs) | Their pipelines, made the first time a page has a view |
 | [gpu/backdrop.rs](src/gpu/backdrop.rs) | `backdrop-filter`: the copy of what's under the box, and the filter passes after it |
 | [build.rs](build.rs), [shader.rs](src/shader.rs) | The shaders, translated to SPIR-V with naga as the extension builds, one module a stage |
 | [baked.rs](src/baked.rs) | The shaders compiled for Godot's driver: read from the game, or compiled once and kept |
 | [baked/export.rs](src/baked/export.rs) | The export plugin that puts them in the game |
-| [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
+| [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl), [view3d_godot.wgsl](src/view3d_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [touch.rs](src/touch.rs) | The page's touch controls as a gamepad of Godot's |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
@@ -358,6 +389,10 @@ bindings are written here, so the two can't drift. Each frame copies only what R
 contiguous buffer writes go in one `buffer_update`, and atlas writes are packed into one staging texture and
 copied into place. A backdrop closes the target's draw list, copies the region under the box with
 `texture_copy`, draws its filter passes, and opens the list again over what it holds.
+
+A 3D view is drawn when what's in it, its camera or its size changes, before the page is, from what
+`ruin::render::Passes3d` lists. A camera that moves writes its place and nothing else. Until its pipelines are made, which
+starts with the first view a page has, its picture is the CPU's.
 
 The node renders on the main thread, through the main `RenderingDevice`, once every node's `_process` is done. That
 works with Godot's default thread model. With the render thread separate, the calls would have to move to

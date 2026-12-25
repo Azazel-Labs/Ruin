@@ -20,6 +20,7 @@ use crate::elements;
 use crate::input;
 use crate::keyboard::Keyboard;
 use crate::page::{Happened, Page};
+use crate::scenes;
 use crate::surface::Surface;
 use crate::textures::Textures;
 
@@ -167,6 +168,11 @@ impl RuinView {
     /// times as far apart they are, and how many degrees they turned.
     #[signal]
     fn pinched(id: GString, pan: Vector2, scale: f32, degrees: f32);
+
+    /// A node of the 3D scene in an element was clicked: `node` is its name, or that of the nearest group around it that
+    /// has one.
+    #[signal]
+    fn scene_clicked(id: GString, node: GString);
 
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
@@ -491,6 +497,10 @@ impl RuinView {
                 Happened::Changed(n) => ("value_changed", vec![id(n), elements::value_of(doc, n)]),
                 Happened::Submitted(n) => ("submitted", vec![id(n), elements::value_of(doc, n)]),
                 Happened::Focused(n) => ("element_focused", vec![id(n)]),
+                Happened::ClickedScene(view, n) => {
+                    let name = scenes::name_of(doc, view, n).unwrap_or_default();
+                    ("scene_clicked", vec![id(view), name.to_variant()])
+                }
             };
             self.emit(signal, &args);
         }
