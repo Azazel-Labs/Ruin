@@ -10388,6 +10388,32 @@
     },
     {
      "kind": "function",
+     "name": "ruin_scene_load",
+     "docs": "Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its\ncamera where the file's `<camera>` is, if it has one:\n\n```xml\n<scene>\n  <camera eye=\"0 0 6\" />\n  <text name=\"score\" at=\"0 1 0\" size=\"0.6\" fill=\"white\">3 : 1</text>\n  <arc name=\"clock\" center=\"0 0 0\" radius=\"1\" from=\"90\" sweep=\"270\" normal=\"0 0 1\" stroke=\"gold\" />\n</scene>\n```\n\nIts nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under\n`name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for\n`RUIN_NUL`.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "view", "type": "RuinNode"},
+      {
+       "name": "name",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "name_len",
+       "null": "empty"
+      },
+      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
+      {
+       "name": "markup",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "markup_len",
+       "null": "empty"
+      },
+      {"name": "markup_len", "type": "usize", "is": "count", "of": ["markup"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_scene_add",
      "docs": "Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after\nwhat's there, and writes it to `out_node`. Kinds, orientations and units out of range, and parents not in the\nscene, return `RUIN_ERROR_RANGE`.\n\n# Safety\n`doc` is null or live; `shape` points to a shape whose points and text are readable as it says; `out_node` is\nnull or writable.",
      "params": [

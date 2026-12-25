@@ -836,13 +836,16 @@ impl Document {
         &mut self.engine
     }
 
-    /// Problems in the markup and style sheets.
+    /// Problems in the markup, the style sheets and the scene files.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         let mut all = self.parse_diagnostics.clone();
         for s in &self.sheet_info {
             all.extend(s.diagnostics.iter().cloned());
             all.extend(s.media_diagnostics.iter().cloned());
         }
+        let mut scenes: Vec<Diagnostic> = self.scenes.values().flat_map(|s| &s.diagnostics).cloned().collect();
+        scenes.sort_by_key(|d| (d.source.0, d.span.start));
+        all.extend(scenes);
         all
     }
 

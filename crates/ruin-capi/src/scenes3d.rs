@@ -239,6 +239,44 @@ unsafe fn text<'a>(ptr: *const c_char, len: usize, what: &str) -> Result<Option<
     Ok(Some(unsafe { utf8(ptr, len, what) }?).filter(|t| !t.is_empty()))
 }
 
+/// Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its
+/// camera where the file's `<camera>` is, if it has one:
+///
+/// ```xml
+/// <scene>
+///   <camera eye="0 0 6" />
+///   <text name="score" at="0 1 0" size="0.6" fill="white">3 : 1</text>
+///   <arc name="clock" center="0 0 0" radius="1" from="90" sweep="270" normal="0 0 1" stroke="gold" />
+/// </scene>
+/// ```
+///
+/// Its nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under
+/// `name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.
+///
+/// # Safety
+/// `doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for
+/// `RUIN_NUL`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_scene_load(
+    doc: *mut RuinDocument,
+    view: RuinNode,
+    name: *const c_char,
+    name_len: usize,
+    markup: *const c_char,
+    markup_len: usize,
+) -> RuinStatus {
+    // SAFETY: the caller promises a live/null document and readable strings.
+    unsafe {
+        with_status(doc, |d| {
+            let (name, markup) = (utf8(name, name_len, "name")?, utf8(markup, markup_len, "markup")?);
+            let loaded = NodeId::from_bits(view).is_some_and(|n| d.doc.load_scene3d(n, name, markup));
+            loaded
+                .then_some(())
+                .ok_or_else(|| Fail::range("the view isn't an element"))
+        })
+    }
+}
+
 /// Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
 /// what's there, and writes it to `out_node`. Kinds, orientations and units out of range, and parents not in the
 /// scene, return `RUIN_ERROR_RANGE`.
