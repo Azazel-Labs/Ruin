@@ -110,6 +110,7 @@ impl Document {
             || !self.media.ramps.is_empty()
             || !self.media.properties.is_empty()
             || self.animating.custom_moving(time)
+            || self.animating.overlap_pending(time)
             || self.input.moving()
             || self.bars.moving()
             || self.draws_effects()

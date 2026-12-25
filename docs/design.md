@@ -2081,7 +2081,9 @@ track's `from` and `to` are both the element's own value, drawn while the animat
 without a backwards fill, after its end without a forwards one). The GPU keeps the stops as records after the
 tracks', up to 16 a property (the ones in between go past that), and the shader works out the iteration, the
 direction and the segment from the time. An animation is drawn over a transition of the same property; when
-several animations set one property, the last named wins. A restyle that still names an animation keeps its start;
+several animations set one property, the last named of those with an effect at the time wins, so one still in its
+delay, or over, leaves the property to those before it unless it fills. The document notes the times that changes
+at, and puts the other's track in place at the first update past one. A restyle that still names an animation keeps its start;
 one that finished without a fill isn't started again until its name goes away and comes back. A paused animation
 is held where it was. The caret blinks this way: `ruin-caret.on` plays the user agent's `ruin-caret-blink` (half
 a second shown, half hidden, forever), and the document restarts it from now each time the caret moves, so it
@@ -2842,7 +2844,7 @@ differences, not a claim of complete browser compatibility. The
   from that corner too; `block` and `inline` do follow the scroll container's writing mode (vertical: `block` is
   `x`). A view timeline's scrollport is the padding box, classic scrollbars' room included. Names under
   `::before` and `::after` aren't found by a `timeline-scope` search. Composition's value underneath is the
-  element's own, not the animations below it (only the last animation of a property plays), and discrete values,
+  element's own, not the animations below it (only the last with an effect plays), and discrete values,
   filters, shadows and box-relative radii replace rather than add. A paused scroll-driven animation holds where it
   was; one paused before its timeline was first followed starts where the timeline is.
 - **Scrollbars that come and go:** a page with the native style has its system's (`document/bars.rs`): on Windows 11 a

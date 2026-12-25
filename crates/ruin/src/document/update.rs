@@ -10,12 +10,46 @@ impl Document {
         self.sync_areas();
         self.sync_scenes();
         self.sync_fits();
-        let frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        let live = self.catch_up_animations();
+        let mut frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
         // Cameras that keep something in view are placed for the size this layout gave their boxes.
         if self.fit_views(&frame.layout) {
-            return self.run(viewport, false, &mut Stopwatch::start(false)).0;
+            frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        }
+        if let Some((tracks, animating)) = live {
+            (self.media.tracks, self.animating) = (tracks, animating);
         }
         frame
+    }
+
+    /// Where the clock was moved past the start or end of one of several animations of a property and there has been
+    /// no update since, puts the tracks drawn now in place, and returns the live ones, which the next update still
+    /// has to change.
+    fn catch_up_animations(&mut self) -> Option<(Vec<Track>, animate::Animating)> {
+        if !self.animating.overlap_due(self.media.time) {
+            return None;
+        }
+        let (frame, _) = self.current.as_ref()?;
+        let index = self.index.as_ref()?;
+        let live = (self.media.tracks.clone(), self.animating.clone());
+        self.animating.sync_overlaps(
+            &mut self.media,
+            &animate::Ctx {
+                styles: &frame.styles,
+                sheets: &self.sheets,
+                index,
+                tree: &self.tree,
+                #[cfg(feature = "event-trace")]
+                atoms: &self.atoms,
+                #[cfg(feature = "event-trace")]
+                frame: self.events.frame,
+                viewport: (frame.viewport.width, frame.viewport.height),
+                layout: &frame.layout,
+            },
+            &[],
+            &mut Vec::new(),
+        );
+        Some(live)
     }
 
     /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns

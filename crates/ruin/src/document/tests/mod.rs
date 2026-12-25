@@ -24,6 +24,7 @@ mod radius_longhands;
 
 mod animation;
 mod animation_breadth;
+mod animation_overlap;
 mod attribute_case;
 mod backdrop_animation;
 mod bidi;

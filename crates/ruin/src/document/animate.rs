@@ -17,11 +17,13 @@ use crate::style::selector::PseudoElement;
 use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track};
 use crate::style::{ComputedStyle, StyleSheet, Styles};
 pub(crate) use custom::CustomTrack;
+use overlap::{Overlap, Wanted};
 use timeline::Timeline;
 
 use crate::document::AnimationEvent;
 mod reporter;
 pub(crate) use reporter::Reporter;
+mod overlap;
 mod scroll;
 #[cfg(feature = "event-trace")]
 mod trace;
@@ -33,6 +35,9 @@ pub(crate) struct Animating {
     timelines: Vec<Timeline>,
     /// Keyframe animations of custom properties, in order of element: not drawn, but sampled into the styles.
     custom: Vec<CustomTrack>,
+    /// The elements that have several animations of one property, in order: which of them is drawn changes as they
+    /// start and end.
+    overlaps: Vec<Overlap>,
     /// Elements whose animations start again from now at the next update (a caret that moved).
     pub restart: Vec<NodeId>,
     reporter: Reporter,
@@ -117,6 +122,7 @@ impl Animating {
             return false;
         }
         self.restart.is_empty()
+            && self.overlaps.is_empty()
             && !media
                 .tracks
                 .iter()
@@ -183,6 +189,11 @@ impl Animating {
                 continue;
             }
             t.held = Some(held);
+            // Moving it may start or end it, which changes the one that's drawn.
+            if overlap::find(&self.overlaps, t.node).is_ok() {
+                resync.push(t.node);
+                continue;
+            }
             let first = media.tracks.partition_point(|k| k.node < t.node);
             for k in media.tracks[first..].iter_mut().take_while(|k| k.node == t.node) {
                 if let Some(a) = &mut k.animation
@@ -234,6 +245,7 @@ impl Animating {
         self.trace_retain(media.time, tree, trace.0, trace.1);
         self.timelines.retain(|t| tree.get(t.node).is_some());
         self.custom.retain(|t| tree.get(t.node).is_some());
+        self.overlaps.retain(|o| tree.get(o.node).is_some());
     }
 
     /// The keyframe animations of custom properties, in order of element.
@@ -244,6 +256,11 @@ impl Animating {
     /// Whether a keyframe animation of a custom property still changes with the clock.
     pub fn custom_moving(&self, time: f64) -> bool {
         self.custom.iter().any(|t| t.moving(time))
+    }
+
+    /// Whether an animation the clock has yet to start or end will change which of several of a property is drawn.
+    pub fn overlap_pending(&self, time: f64) -> bool {
+        self.overlaps.iter().any(|o| o.pending(time))
     }
 
     /// The application's animation-event subscription, independent of development observers.
@@ -269,7 +286,8 @@ impl Animating {
         #[cfg(feature = "event-trace")]
         self.trace_sample(time);
         let before = repaint.len();
-        for node in std::mem::take(&mut self.restart) {
+        let restarted = std::mem::take(&mut self.restart);
+        for &node in &restarted {
             for t in media.tracks.iter_mut().filter(|t| t.node == node) {
                 if self.scroll_driven(t) {
                     continue;
@@ -301,6 +319,7 @@ impl Animating {
             }
             !over
         });
+        self.sync_overlaps(media, cx, &restarted, repaint);
         for node in nodes {
             self.sync_node(media, cx, node, repaint);
         }
@@ -309,6 +328,26 @@ impl Animating {
         #[cfg(feature = "event-trace")]
         self.trace_sync(time, cx);
         repaint.len() > before
+    }
+
+    /// Whether one of several animations of a property started or ended since the last sync, so that another is drawn.
+    pub fn overlap_due(&self, time: f64) -> bool {
+        self.overlaps.iter().any(|o| !o.holds(time))
+    }
+
+    /// Puts the right animations' tracks in place where [`Animating::overlap_due`], and for the elements in
+    /// `restarted` that have several, pushing to `repaint` each element whose drawing that changes.
+    pub fn sync_overlaps(&mut self, media: &mut Media, cx: &Ctx<'_>, restarted: &[NodeId], repaint: &mut Vec<NodeId>) {
+        let time = media.time;
+        let due: Vec<NodeId> = self
+            .overlaps
+            .iter()
+            .filter(|o| !o.holds(time) || restarted.contains(&o.node))
+            .map(|o| o.node)
+            .collect();
+        for node in due {
+            self.sync_node(media, cx, node, repaint);
+        }
     }
 
     /// Works out again the transform animations whose keyframes are of their element's size (percentages), for
@@ -331,6 +370,9 @@ impl Animating {
 
     fn sync_node(&mut self, media: &mut Media, cx: &Ctx<'_>, node: NodeId, repaint: &mut Vec<NodeId>) {
         let time = media.time;
+        if let Ok(k) = overlap::find(&self.overlaps, node) {
+            self.overlaps.remove(k);
+        }
         // Styles use slot indices; a removed generated box's slot may already belong to a new one.
         let style = cx.tree.get(node).and_then(|_| cx.styles.get(node));
         let named = style.and_then(|s| s.animations.as_ref());
@@ -375,8 +417,8 @@ impl Animating {
         }
         let count = timelines.len();
         self.timelines.splice(lo..hi, timelines);
-        // What the style asks for: each property's track from the last animation that animates it.
-        let mut wanted: Vec<Track> = Vec::new();
+        // What the style asks for: each property's track from the last animation of it that has an effect now.
+        let mut wanted = Wanted::new(node, time);
         let mut custom: Vec<CustomTrack> = Vec::new();
         if let (Some(style), Some(named)) = (style, named) {
             let parent = cx.tree.node(node).parent().and_then(|p| cx.styles.get(p));
@@ -428,7 +470,11 @@ impl Animating {
                     |v| crate::style::props::font_size(v, style, parent, cx.styles.root, cx.viewport),
                     &mut custom,
                 );
+                let span = timeline.span(time);
                 for p in animation::properties(keyframes).filter(|p| p.applies_to(style)) {
+                    if !wanted.takes(p, span) {
+                        continue;
+                    }
                     let ctx = style.length_ctx(cx.styles.root, cx.viewport);
                     let value = own
                         .resolved(p, size, &ctx)
@@ -471,14 +517,16 @@ impl Animating {
                             size: relative.then_some(size),
                         })),
                     };
-                    match wanted.iter_mut().find(|t| t.property == p) {
-                        Some(t) => *t = track,
-                        None => wanted.push(track),
-                    }
+                    wanted.put(track, span);
                 }
             }
         }
         self.custom.splice(first_custom..custom_end, custom);
+        let (mut wanted, overlap) = wanted.done();
+        if let Some(o) = overlap {
+            let at = self.overlaps.partition_point(|o| o.node < node);
+            self.overlaps.insert(at, o);
+        }
         for p in Animatable::ALL {
             let k = media.track(node, p);
             let running = k.filter(|&k| media.tracks[k].animation.is_some());

@@ -27,6 +27,7 @@ pub(crate) fn samples(media: &Media, animating: &animate::Animating) -> Samples 
             transition: true,
         });
     }
+    // In the order they're named: of several animations of a property, the last with a value now stays.
     for t in custom {
         let Some(value) = t.at(time) else { continue };
         let list = by_node.entry(t.node).or_default();

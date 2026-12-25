@@ -91,11 +91,7 @@ impl Timeline {
             return (Phase::Waiting, 0.0);
         }
         let elapsed = self.held.map_or(time - self.start, f64::from);
-        let length = if self.timing.duration > 0.0 {
-            f64::from(self.timing.duration) * f64::from(self.timing.iterations)
-        } else {
-            0.0
-        };
+        let length = self.length();
         if elapsed < 0.0 {
             (Phase::Waiting, 0.0)
         } else if elapsed >= length {
@@ -106,6 +102,45 @@ impl Timeline {
                 elapsed,
             )
         }
+    }
+
+    /// How long it plays, in seconds: infinity for one that doesn't end.
+    fn length(&self) -> f64 {
+        if self.timing.duration > 0.0 {
+            f64::from(self.timing.duration) * f64::from(self.timing.iterations)
+        } else {
+            0.0
+        }
+    }
+
+    /// When it has an effect, from and until: its fills reach back and on forever, and one that's held (paused, or
+    /// following scrolling) always has one or never has, as it's in where it's held at `time`.
+    pub fn span(&self, time: f64) -> (f64, f64) {
+        let fill = self.timing.fill;
+        if self.held.is_some() {
+            let effect = match self.phase(time).0 {
+                Phase::Waiting => fill.backwards(),
+                Phase::Playing(_) => true,
+                Phase::Ended => fill.forwards(),
+            };
+            return if effect {
+                (f64::NEG_INFINITY, f64::INFINITY)
+            } else {
+                (f64::INFINITY, f64::INFINITY)
+            };
+        }
+        (
+            if fill.backwards() {
+                f64::NEG_INFINITY
+            } else {
+                self.start
+            },
+            if fill.forwards() {
+                f64::INFINITY
+            } else {
+                self.start + self.length()
+            },
+        )
     }
 
     pub fn user_agent(&self) -> bool {

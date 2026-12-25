@@ -34,7 +34,8 @@ pub(crate) struct CustomTrack {
 
 impl CustomTrack {
     /// The tracks `keyframes` (named `name`, played with `timing` on `timeline`) gives `node`, one per custom
-    /// property they set, appended to `out` (replacing one of the same property an earlier animation gave).
+    /// property they set, appended to `out`, after those
+    /// earlier animations gave: the last with a value is the one sampled.
     /// `custom` is the element's custom properties without samples, `ctx` its lengths.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn of(
@@ -122,8 +123,7 @@ impl CustomTrack {
         }
     }
 
-    /// Puts `stops` (`own` at the ends they leave out) in order and the track in `out`, in place of one of the
-    /// same property an earlier animation gave.
+    /// Puts `stops` (`own` at the ends they leave out) in order and the track in `out`.
     #[allow(clippy::too_many_arguments)]
     fn push(
         node: NodeId,
@@ -146,7 +146,7 @@ impl CustomTrack {
         if stops[stops.len() - 1].0 < 1.0 {
             stops.push((1.0, own, timing.easing.clone()));
         }
-        let track = CustomTrack {
+        out.push(CustomTrack {
             node,
             name: property,
             animation: name.clone(),
@@ -163,11 +163,7 @@ impl CustomTrack {
             start: timeline.start,
             duration: timing.duration,
             stops: stops.into(),
-        };
-        match out.iter_mut().find(|t| t.node == node && t.name == track.name) {
-            Some(t) => *t = track,
-            None => out.push(track),
-        }
+        });
     }
 
     /// Its value at `time`: `None` when it has no effect then (before its start without a backwards fill, after
