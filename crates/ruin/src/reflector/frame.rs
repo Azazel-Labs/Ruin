@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use crate::document::image::Image;
-use crate::document::{Document, NodeId, Rect};
+use crate::document::{Document, NodeId, Rect, RenderNote};
+use crate::render::Saves;
 use crate::render::capture::FrameCapture;
 use crate::widgets::{Ui, Var, ui};
 
@@ -57,6 +58,7 @@ pub(crate) struct FrameView {
     pixel: Option<(u32, u32)>,
     pixel_shown: Option<(u32, u32)>,
     generation: u64,
+    pub(crate) saves: Saves,
 }
 
 impl std::fmt::Debug for FrameView {
@@ -155,6 +157,7 @@ impl FrameView {
             pixel: None,
             pixel_shown: None,
             generation: 0,
+            saves: Saves::default(),
         }
     }
 
@@ -196,6 +199,23 @@ impl FrameView {
         self.draw.set(None);
         self.scrub.set(1.0);
         self.scrubbed = 1.0;
+    }
+
+    /// Adds what the renderer did with the page's update `frame` to the capture of it shown, when it was captured
+    /// before the renderer said. Returns whether it did.
+    pub(crate) fn note_render(&mut self, frame: u64, note: RenderNote) -> bool {
+        let Some(c) = &mut self.capture else { return false };
+        let Some(record) = c
+            .page
+            .history
+            .last_mut()
+            .filter(|r| r.frame == frame && r.render.is_none())
+        else {
+            return false;
+        };
+        record.render = Some(note);
+        self.summary.set(c.summary());
+        true
     }
 
     pub(crate) fn capture(&self) -> Option<&FrameCapture> {
@@ -301,16 +321,15 @@ impl FrameView {
         let save = self.save.peek();
         if save != self.saved {
             self.saved = save;
-            let dir = std::env::var_os("RUIN_CAPTURE_DIR").map_or_else(|| std::path::PathBuf::from("."), Into::into);
             let frame = c.page.record().map_or(0, |r| r.frame);
-            let path = dir.join(format!("ruin-frame-{frame}.ruincap"));
-            self.status.set(match c.write_file(&path) {
-                Ok(()) => format!(
+            let name = format!("ruin-frame-{frame}.ruincap");
+            self.status.set(match self.saves.save(name, c.save()) {
+                Ok(path) => format!(
                     "Saved to {} (open it with `ruin capture {}`)",
                     path.display(),
                     path.display()
                 ),
-                Err(e) => format!("Couldn't save to {}: {e}", path.display()),
+                Err(e) => e.to_string(),
             });
             changed = true;
         }

@@ -631,7 +631,8 @@ pub fn render_json(doc: &Document, changed: bool) -> String {
 /// its size in device pixels, whether the inspector is open (`open`) and the perf overlay shown (`perf`), whether
 /// it changed (`changed`, for the CPU's pixels to be copied), and the code site the panel asked to open
 /// since the last drawing (`opened`: `{"file":…,"line":…,"column":…,"site":…}`, or `null`), which the page shows
-/// as it can: a browser opens no editor; and why it couldn't be drawn, if it couldn't (`error`, else `null`).
+/// as it can: a browser opens no editor; the captures saved since then (`saved`: `[{"name":…,"data":…}]`, their
+/// bytes as base64), which the page downloads; and why it couldn't be drawn, if it couldn't (`error`, else `null`).
 pub fn inspector_json(
     overlay: Option<(&Canvas, bool)>,
     error: Option<&str>,
@@ -649,9 +650,21 @@ pub fn inspector_json(
             )
         },
     );
+    let saved: Vec<String> = inspector
+        .take_saves()
+        .iter()
+        .map(|s| {
+            format!(
+                "{{\"name\":{},\"data\":\"{}\"}}",
+                samples::json_string(&s.name),
+                base64(&s.bytes)
+            )
+        })
+        .collect();
+    let saved = saved.join(",");
     match overlay {
         Some((c, changed)) => format!(
-            "{{\"width\":{},\"height\":{},\"open\":{},\"perf\":{},\"changed\":{changed},\"opened\":{opened},\"error\":{}}}",
+            "{{\"width\":{},\"height\":{},\"open\":{},\"perf\":{},\"changed\":{changed},\"opened\":{opened},\"saved\":[{saved}],\"error\":{}}}",
             c.width,
             c.height,
             inspector.is_open(),
@@ -660,6 +673,24 @@ pub fn inspector_json(
         ),
         None => "null".to_string(),
     }
+}
+
+/// `bytes` as base64, padded, as a browser's `atob` reads it.
+fn base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let at = |i: usize| u32::from(three.get(i).copied().unwrap_or(0));
+        let n = at(0) << 16 | at(1) << 8 | at(2);
+        for i in 0..4 {
+            out.push(if i > three.len() {
+                '='
+            } else {
+                char::from(DIGITS[(n >> (18 - 6 * i) & 63) as usize])
+            });
+        }
+    }
+    out
 }
 
 /// Draws `page`'s live frame on the CPU on `canvas`: `None` before its first update. `damage` is what its last

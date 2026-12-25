@@ -78,3 +78,32 @@ fn painted_at_counts_boxes_the_pointer_passes_through() {
     assert_eq!(d.hit_test(60.0, 10.0), id("under"));
     assert_eq!(d.painted_at(60.0, 10.0), id("under"), "hidden isn't painted");
 }
+
+/// A shape in an svg has no box: it's drawn where its fill and its stroke are, through its own transform, the svg's
+/// and the scroll of what holds it, and a group of shapes is around them all.
+#[test]
+fn an_svg_shape_is_drawn_where_its_paint_is() {
+    let mut doc = Document::from_html(
+        "map.html",
+        r#"<style>body { margin: 0 } #list { width: 300px; height: 200px; overflow: auto } svg { display: block; margin: 20px 0 0 10px }
+        .tall { height: 400px }</style>
+        <div id="list"><svg width="200" height="100" viewBox="0 0 100 50"><defs><path id="off" d="M0 0h5v5z"/></defs><g id="group">
+            <rect id="box" x="10" y="5" width="20" height="10"/>
+            <path id="line" d="M0 0H10" transform="translate(50 20)" fill="none" stroke="red" stroke-width="2"/>
+        </g></svg><div class="tall"></div></div>"#,
+    );
+    doc.update(viewport());
+    let rect = |doc: &Document, s: &str| {
+        let r = doc.drawn_rect(doc.element_by_id(s).unwrap())?;
+        Some([r.x, r.y, r.w, r.h])
+    };
+    // The svg draws at twice its units, 10 in and 20 down.
+    assert_eq!(rect(&doc, "box"), Some([30.0, 30.0, 40.0, 20.0]));
+    assert_eq!(rect(&doc, "line"), Some([108.0, 58.0, 24.0, 4.0]));
+    assert_eq!(rect(&doc, "group"), Some([30.0, 30.0, 102.0, 32.0]));
+    assert_eq!(rect(&doc, "off"), None, "in <defs>, it isn't drawn");
+    let list = doc.element_by_id("list").unwrap();
+    assert!(doc.scroll_by(list, (0.0, 15.0)));
+    doc.update(viewport());
+    assert_eq!(rect(&doc, "box"), Some([30.0, 15.0, 40.0, 20.0]));
+}

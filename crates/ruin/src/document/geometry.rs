@@ -35,9 +35,28 @@ impl Document {
     /// in and by the transforms it's drawn through, its own and those of the boxes holding it (a host's
     /// translates, running transitions): the box around its corners. A window placed with a translate has its
     /// fields here. A fixed box in it isn't moved by it, as it isn't drawn in it: the window's translate, unlike
-    /// a CSS transform, doesn't hold fixed boxes.
+    /// a CSS transform, doesn't hold fixed boxes. A shape in an `svg`, which has no box of its own, is where its
+    /// fill and its stroke are drawn, and a group of them is around all of theirs.
     pub fn drawn_rect(&self, node: NodeId) -> Option<Rect> {
-        self.drawn_from(node, self.laid_out_rect(node)?)
+        match self.laid_out_rect(node) {
+            Some(rect) => self.drawn_from(node, rect),
+            None => {
+                let (svg, rect) = self.shapes_rect(node)?;
+                self.drawn_from(svg, rect)
+            }
+        }
+    }
+
+    /// The svg that draws `node`, a shape or a group of them in it, and the box around what `node` draws, laid out
+    /// with the svg's box.
+    fn shapes_rect(&self, node: NodeId) -> Option<(NodeId, Rect)> {
+        let (frame, index) = self.current.as_ref()?;
+        let (svg, i) = self
+            .tree
+            .ancestors(node)
+            .find_map(|a| Some((a, frame.layout.box_index(a)?)))?;
+        let rect = index.svg_shapes_rect(&frame.display_list, i, svg, |n| self.tree.is_inside(n, node))?;
+        Some((svg, rect))
     }
 
     /// Where `rect`, laid out with element `node`'s box (a part of it, say), is drawn: as [`Document::drawn_rect`]

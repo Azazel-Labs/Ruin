@@ -72,6 +72,17 @@ pub(crate) struct Frame {
     pub(crate) asks: crate::window::kms::Asks,
 }
 
+impl Frame {
+    /// Whether the perf overlay or the inspector is open, to be told what the renderer did with the frame.
+    fn is_watched(&self) -> bool {
+        #[cfg(feature = "inspector")]
+        if self.inspector.visible {
+            return true;
+        }
+        self.perf.visible
+    }
+}
+
 /// What the render thread hears: a frame from the page's thread, or news of the window's surface.
 pub(crate) enum ToRender {
     Frame(Box<Frame>),
@@ -589,7 +600,8 @@ fn take_in(gfx: &mut Gfx, mirror: &mut Mirror, frame: &mut Frame, back: &Sender<
     let change = change_of(&mirror.list, &frame.delta);
     gfx.prepare(change, &mut mirror.glyphs, &mut frame.textures)?;
     // The perf overlay hears what the renderer did with the frame, after it recorded the frame.
-    if frame.perf.visible
+    // The inspector does too.
+    if frame.is_watched()
         && let (Some(page_frame), Some(note)) = (frame.page_frame, gfx.render_note())
         && back.send(ToPage::Rendered(page_frame, note)).is_err()
     {

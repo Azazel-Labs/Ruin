@@ -349,3 +349,22 @@ fn stepping_to_a_rebuild_it_does_not_keep_says_so() {
     lay_out(&mut overlay);
     assert_eq!(text(&overlay, "status"), "Frozen on 3 of 4: click a bar for another");
 }
+
+#[test]
+fn a_host_with_no_files_takes_what_is_saved() {
+    let mut page = Document::from_html("game.html", "<body><p>0</p></body>");
+    let mut overlay = PerfOverlay::new();
+    overlay.set_saves_to_host(true);
+    overlay.show(true);
+    page.update(Viewport {
+        width: 640.0,
+        height: 360.0,
+        auto_height: false,
+    });
+    overlay.sync(&page, None, false);
+    let path = overlay.save().unwrap();
+    let saved = overlay.take_save().expect("the host's to keep");
+    assert_eq!(path.to_str(), Some(saved.name.as_str()));
+    assert_eq!(Recording::load(&saved.bytes).unwrap().frames.len(), 1);
+    assert_eq!(overlay.take_save(), None);
+}

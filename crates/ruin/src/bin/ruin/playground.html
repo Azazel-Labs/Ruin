@@ -1004,11 +1004,21 @@ function drewInspector(frames, r) {
   for (const f of frames) {
     const i = f.r.inspector;
     if (i?.opened) showSite(i.opened);
+    for (const file of i?.saved ?? []) download(file);
     if (i?.error && i.error !== inspectorError) console.error("Ruin's inspector:", i.error);
     if (i) inspectorError = i.error;
   }
 }
 let inspectorError = null;
+
+// A capture or a recording the inspector or the perf overlay saved: a browser keeps it as a download.
+function download({ name, data }) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
 
 function showSite(site) {
   const file = site.file.split(/[\\/]/).pop();

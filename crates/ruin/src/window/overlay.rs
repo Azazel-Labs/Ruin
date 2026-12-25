@@ -86,6 +86,15 @@ impl Page {
 
     /// What the renderer on another thread did with the page's update `frame`.
     pub(crate) fn perf_rendered(&mut self, frame: u64, note: RenderNote) {
+        let Some(note) = self.doc.note_render_of(frame, note) else {
+            return;
+        };
+        #[cfg(feature = "inspector")]
+        if let Some(inspector) = &mut self.inspector
+            && inspector.note_render(&self.doc, frame, note)
+        {
+            self.redraw = true;
+        }
         if self.app.perf.overlay.note_render(&self.doc, frame, note) {
             self.redraw = true;
         }

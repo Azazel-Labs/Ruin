@@ -5,8 +5,8 @@
 
 use std::collections::VecDeque;
 
-use crate::document::{Document, NodeId};
-use crate::render::{FrameRecorder, FrameReport, Recording};
+use crate::document::{Document, NodeId, RenderNote};
+use crate::render::{FrameRecorder, FrameReport, Recording, Saves};
 use crate::widgets::{Ui, Var, ui};
 
 #[cfg(test)]
@@ -63,6 +63,7 @@ pub(crate) struct RecordView {
     since: usize,
     /// Whether the frames are from a file: their element ids name another page's.
     opened: bool,
+    pub(crate) saves: Saves,
 }
 
 impl RecordView {
@@ -116,6 +117,7 @@ impl RecordView {
             bars,
             since: 0,
             opened: false,
+            saves: Saves::default(),
         }
     }
 
@@ -133,6 +135,21 @@ impl RecordView {
         self.recorder.push(report);
         self.since += 1;
         if self.since >= EVERY {
+            self.read();
+        }
+    }
+
+    /// Adds what the renderer did with the page's update `frame`, when it's one recorded.
+    pub(crate) fn note_render(&mut self, page: &Document, frame: u64, note: RenderNote) {
+        if self.opened {
+            return;
+        }
+        let Some(report) = self.recorder.frame_mut(frame) else {
+            return;
+        };
+        report.note_render(page, note);
+        // The strip was drawn when the recording stopped: the last frames' notes come after it.
+        if report.rebuilt.is_some() && !self.recorder.is_recording() {
             self.read();
         }
     }
@@ -263,15 +280,14 @@ impl RecordView {
         let (Some(first), Some(last)) = (frames.front(), frames.back()) else {
             return;
         };
-        let dir = std::env::var_os("RUIN_CAPTURE_DIR").map_or_else(|| std::path::PathBuf::from("."), Into::into);
-        let path = dir.join(format!("ruin-recording-{}-{}.ruincap", first.frame, last.frame));
-        let said = match self.recorder.recording().write_file(&path) {
-            Ok(()) => format!(
+        let name = format!("ruin-recording-{}-{}.ruincap", first.frame, last.frame);
+        let said = match self.saves.save(name, self.recorder.recording().save()) {
+            Ok(path) => format!(
                 "Saved {} frames to {} (drop it on the page's window with the inspector open to step through it again)",
                 frames.len(),
                 path.display()
             ),
-            Err(e) => format!("Couldn't save to {}: {e}", path.display()),
+            Err(e) => e.to_string(),
         };
         self.status.set(said);
     }

@@ -25,7 +25,8 @@ Under the graph are its controls:
 - **<** and **>** step back and forward one frame. **<<** and **>>** jump to the previous or next frame that was
   built again.
 - **Live** resumes recording.
-- **Save** writes the frames to a `.ruincap` file, in the folder `RUIN_CAPTURE_DIR` names or the working folder.
+- **Save** writes the frames to a `.ruincap` file, in the folder `RUIN_CAPTURE_DIR` names or the working folder. In a
+  browser it downloads the file.
   `ruin capture` and the inspector open the file, so a hitch seen in a shipped build can be stepped through later
   on a developer's machine.
 

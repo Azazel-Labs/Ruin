@@ -191,6 +191,7 @@ pub struct PerfOverlay {
     rebuilt: Option<(u64, f64, String)>,
     /// What Save said, until the next frame is shown.
     said: Option<String>,
+    saves: Saves,
     /// Whether the pointer is over the overlay, and whether a press began on it.
     over: bool,
     pressed: bool,
@@ -231,6 +232,7 @@ impl PerfOverlay {
             window: Window::default(),
             rebuilt: None,
             said: None,
+            saves: Saves::default(),
             over: false,
             pressed: false,
         }
@@ -410,24 +412,22 @@ impl PerfOverlay {
         let Some(report) = self.recorder.frame_mut(frame) else {
             return false;
         };
-        let Some(record) = &mut report.record else { return false };
+        let Some(time) = report.record.as_ref().map(|r| r.time) else {
+            return false;
+        };
         // The page's list is the frame's while it's the newest: then the command names its element.
         let newest = page.frame_history().last().is_some_and(|r| r.frame == frame);
         if note.element.is_none() && newest {
             note.element = note.cmd.and_then(|c| page.command_owner(c as usize));
         }
-        record.render = Some(note);
         let was = report.rebuilt.is_some();
-        report.rebuilt = why_rebuilt(record).map(|r| Rebuild {
-            element: r.node.and_then(|n| page.captured_elements(&[n]).into_iter().next()),
-            ..r
-        });
+        report.note_render(page, note);
         let Some(why) = &report.rebuilt else { return false };
         if !was {
             view.mark_rebuilt(view.slot_of(i, len));
         }
         if self.rebuilt.as_ref().is_none_or(|(f, ..)| *f <= frame) {
-            self.rebuilt = Some((frame, record.time, view::rebuild_text(why)));
+            self.rebuilt = Some((frame, time, view::rebuild_text(why)));
         }
         true
     }
@@ -533,25 +533,37 @@ impl PerfOverlay {
     }
 
     /// Saves its frames in a `.ruincap` file in `RUIN_CAPTURE_DIR`, or else the current directory, as its Save
-    /// button does, and says where (or why it couldn't) on the overlay. Returns the file's path.
+    /// button does, and says where (or why it couldn't) on the overlay. Returns the file's path. A host that keeps
+    /// the files itself ([`PerfOverlay::set_saves_to_host`]) has it from [`PerfOverlay::take_save`], and the path is
+    /// the file's name.
     pub fn save(&mut self) -> std::io::Result<std::path::PathBuf> {
         let frames = self.recorder.frames();
         let (first, last) = (
             frames.front().map_or(0, |f| f.frame),
             frames.back().map_or(0, |f| f.frame),
         );
-        let dir = std::env::var_os("RUIN_CAPTURE_DIR").map_or_else(|| std::path::PathBuf::from("."), Into::into);
-        let path = dir.join(format!("ruin-frames-{first}-{last}.ruincap"));
-        let result = self.recording().write_file(&path);
+        let (n, bytes) = (frames.len(), self.recording().save());
+        let result = self.saves.save(format!("ruin-frames-{first}-{last}.ruincap"), bytes);
         self.said = Some(match &result {
-            Ok(()) => format!("Saved {} frames to {}", frames.len(), path.display()),
-            Err(e) => format!("Couldn't save to {}: {e}", path.display()),
+            Ok(path) => format!("Saved {n} frames to {}", path.display()),
+            Err(e) => e.to_string(),
         });
         if let Some(view) = &mut self.view {
             view.dirty = true;
         }
         self.show_pinned();
-        result.map(|()| path)
+        result.map_err(|e| e.error)
+    }
+
+    /// Gives what Save saves to the host, from [`PerfOverlay::take_save`], rather than writing it to a file: for a
+    /// host with no files, as in a browser. Off by default.
+    pub fn set_saves_to_host(&mut self, on: bool) {
+        self.saves.set_to_host(on);
+    }
+
+    /// The oldest save the host hasn't had, when it keeps them ([`PerfOverlay::set_saves_to_host`]).
+    pub fn take_save(&mut self) -> Option<SavedCapture> {
+        self.saves.take()
     }
 
     /// Stops on the newest frame, to step back from: the recording waits until it's live again.

@@ -274,6 +274,49 @@ impl PaintIndex {
         hit
     }
 
+    /// The box around what svg element `node`, whose box is layout box `i`, draws for the elements `of` keeps: their
+    /// fills and strokes, whether or not a clip or a mask hides some of them, in the coordinates the box is drawn in
+    /// (its layout rectangle's). A shape drawn through a `use` is the outermost `use`'s. `None` where they draw no
+    /// shape, and for a box that isn't an svg.
+    pub fn svg_shapes_rect(
+        &self,
+        list: &DisplayList,
+        i: usize,
+        node: NodeId,
+        of: impl Fn(NodeId) -> bool,
+    ) -> Option<crate::paint::Rect> {
+        let start = self.boxes.get(i)?.content().start as usize;
+        let mut b = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        let mut lines = Polylines::default();
+        for &(at, owner) in self.svg_shapes.get(&node)? {
+            let Some(Cmd::Path {
+                path, transform, style, ..
+            }) = list.cmds.get(start + at as usize)
+            else {
+                continue;
+            };
+            if !of(owner) {
+                continue;
+            }
+            let reach = match style {
+                PathStyle::Fill(_) => 0.0,
+                PathStyle::Stroke(s) => s.width / 2.0 * vector::max_scale(transform),
+            };
+            lines.clear();
+            vector::flatten(path, transform, &vector::IDENTITY, &mut lines);
+            for p in lines.iter().flat_map(|(line, _)| line) {
+                let [x, y] = vector::apply(transform, *p);
+                b = [
+                    b[0].min(x - reach),
+                    b[1].min(y - reach),
+                    b[2].max(x + reach),
+                    b[3].max(y + reach),
+                ];
+            }
+        }
+        (b[0] <= b[2] && b[1] <= b[3]).then(|| crate::paint::Rect::new(b[0], b[1], b[2] - b[0], b[3] - b[1]))
+    }
+
     /// Whether box `i`'s `clip-path` and `mask` let what it draws, and what it holds, show at `p` (in the
     /// coordinates its decor is drawn in): where they don't, none of it is hit. True for a box with neither.
     pub fn box_shows(&self, list: &DisplayList, i: usize, p: Point) -> bool {

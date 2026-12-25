@@ -225,6 +225,12 @@ impl InspectorPanel {
         self.reflector.show_costs(page, costs, drawn);
     }
 
+    /// Adds what a renderer on another thread did with `page`'s update `frame`: see
+    /// [`crate::reflector::Reflector::note_render`]. Returns whether the panel has something new to show.
+    pub fn note_render(&mut self, page: &Document, frame: u64, note: crate::document::RenderNote) -> bool {
+        self.reflector.note_render(page, frame, note)
+    }
+
     /// Opens a recording in the Cost section: see [`crate::reflector::Reflector::show_recording`].
     pub fn show_recording(&mut self, recording: crate::render::Recording) {
         self.reflector.show_recording(recording);
@@ -235,6 +241,17 @@ impl InspectorPanel {
     pub fn record_frames(&mut self, on: bool) {
         self.reflector.record_frames(on);
         self.dirty = true;
+    }
+
+    /// Gives what the Save buttons save to the host rather than writing it to a file: see
+    /// [`crate::reflector::Reflector::set_saves_to_host`].
+    pub fn set_saves_to_host(&mut self, on: bool) {
+        self.reflector.set_saves_to_host(on);
+    }
+
+    /// The oldest save the host hasn't had: see [`crate::reflector::Reflector::take_save`].
+    pub fn take_save(&mut self) -> Option<crate::render::SavedCapture> {
+        self.reflector.take_save()
     }
 
     /// The Cost section's recorder: see [`crate::reflector::Reflector::recorder`].

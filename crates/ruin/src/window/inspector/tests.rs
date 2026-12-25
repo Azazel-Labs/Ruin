@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::{ElementState, EventKind, Mirror};
+use crate::document::{ElementState, EventKind, Mirror, RenderNote};
 
 /// A page whose inspector docks in its window.
 fn page() -> Page {
@@ -453,4 +453,58 @@ fn picking_follows_the_pointer_and_escape_stops_it_without_closing() {
     key(&mut page, "Escape", "Escape", true, false);
     key(&mut page, "Escape", "Escape", false, false);
     assert!(page.inspector.is_none());
+}
+
+/// The renderer on another thread says what it did with a frame after the inspector took the frame in: the Cost
+/// section says why it was built again all the same, a recording keeps it, and a capture has the renderer's side.
+#[test]
+fn a_renderer_on_another_thread_says_why_it_built_a_frame_again() {
+    let mut page = page();
+    let (mut out, mut mirror) = (InspectorFrame::default(), Mirror::new());
+    toggle(&mut page);
+    let panel = &mut page.inspector.as_mut().unwrap().panel;
+    panel.show_section("Cost");
+    panel.record_frames(true);
+    for _ in 0..3 {
+        page.started -= Duration::from_millis(16);
+        frame(&mut page, &mut out, &mut mirror);
+    }
+    let last = page.doc.frame_history().last().unwrap().frame;
+    let target = page.doc.element_by_id("target").unwrap();
+    let cmd = page
+        .doc
+        .command_owners()
+        .iter()
+        .position(|o| *o == Some(target))
+        .unwrap();
+    let note = RenderNote {
+        path: crate::render::RenderPath::Rebuilt.name(),
+        fallback: Some(crate::render::RenderFallback::TransformZoomed.name()),
+        cmd: Some(cmd as u32),
+        ..Default::default()
+    };
+    // The page has moved on by then, its list's commands where they were.
+    frame(&mut page, &mut out, &mut mirror);
+    page.redraw = false;
+    page.perf_rendered(last, note);
+    assert!(page.redraw, "what it's told of is drawn");
+    let inspector = page.inspector.as_ref().unwrap();
+    let frames = inspector.panel.recorder().frames();
+    let recorded = frames.iter().find(|f| f.frame == last).unwrap();
+    let why = recorded
+        .rebuilt
+        .as_ref()
+        .expect("the recording says it was built again");
+    assert_eq!(why.element.as_ref().unwrap().label, "button#target");
+    frame(&mut page, &mut out, &mut mirror);
+    let tree = page.inspector.as_ref().unwrap().doc.tree();
+    let text: String = tree
+        .descendants(tree.root())
+        .filter_map(|n| tree.get(n)?.text())
+        .collect();
+    assert!(text.contains("transform-zoomed · button#target"), "{text}");
+    // One the history no longer has is nothing to say.
+    page.redraw = false;
+    page.perf_rendered(last + 1000, note);
+    assert!(!page.redraw);
 }

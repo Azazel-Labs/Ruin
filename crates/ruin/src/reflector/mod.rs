@@ -770,6 +770,15 @@ impl Reflector {
         self.cost.take(page, report);
     }
 
+    /// Adds what the renderer did with `page`'s update `frame` ([`crate::document::RenderNote`]), for a renderer on
+    /// another thread, which says so after the panel took the frame in: the Cost section says why it was built
+    /// again, and a capture of it what the renderer did. `note` is as [`Document::note_render_of`] returns it, with
+    /// its element. Returns whether the panel shows something new.
+    pub fn note_render(&mut self, page: &Document, frame: u64, note: crate::document::RenderNote) -> bool {
+        let captured = self.frame.note_render(frame, note);
+        self.cost.note_render(page, frame, note) || captured
+    }
+
     /// Starts recording the page's frames (or stops), as the Cost section's Record button does: from then on
     /// [`Reflector::costs_wanted`] asks for each frame's costs, and the recorder keeps their reports.
     pub fn record_frames(&mut self, on: bool) {
@@ -779,6 +788,18 @@ impl Reflector {
     /// Keeps the last `frames` frames recorded ([`crate::render::RECORDED_FRAMES`] until told).
     pub fn set_recorded_frames(&mut self, frames: usize) {
         self.cost.set_recorded_frames(frames);
+    }
+
+    /// Gives what the Draw and Cost sections' Save buttons save to the host, from [`Reflector::take_save`], rather
+    /// than writing it to a file: for a host with no files, as in a browser. Off by default.
+    pub fn set_saves_to_host(&mut self, on: bool) {
+        self.frame.saves.set_to_host(on);
+        self.cost.saves().set_to_host(on);
+    }
+
+    /// The oldest save the host hasn't had, when it keeps them ([`Reflector::set_saves_to_host`]).
+    pub fn take_save(&mut self) -> Option<crate::render::SavedCapture> {
+        self.frame.saves.take().or_else(|| self.cost.saves().take())
     }
 
     /// The Cost section's recorder, with the frames it recorded.

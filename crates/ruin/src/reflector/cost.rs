@@ -5,8 +5,8 @@
 //! frame history, which the host fills in with [`Document::note_render`]. Its recorder ([`record`]) keeps the
 //! reports of many frames, to step back through them and show each here as it was.
 
-use crate::document::{Document, FrameRecord, NodeId, Rect};
-use crate::render::{FrameRecorder, FrameReport, Rebuild, Recording, ReportedElement, why_rebuilt};
+use crate::document::{Document, FrameRecord, NodeId, Rect, RenderNote};
+use crate::render::{FrameRecorder, FrameReport, Rebuild, Recording, ReportedElement, Saves, why_rebuilt};
 use crate::widgets::{Ui, Var, ui};
 
 mod record;
@@ -158,6 +158,11 @@ impl CostView {
         }
     }
 
+    /// Where its recorder's Save puts recordings.
+    pub(crate) fn saves(&mut self) -> &mut Saves {
+        &mut self.record.saves
+    }
+
     /// The recorder.
     pub(crate) fn recorder(&self) -> &FrameRecorder {
         self.record.recorder()
@@ -243,6 +248,18 @@ impl CostView {
     /// Whether the section is shown.
     pub(crate) fn is_open(&self) -> bool {
         self.open.peek()
+    }
+
+    /// Adds what the renderer did with `page`'s update `frame`, for a renderer that says so after the frame was
+    /// counted, as `page`'s history now has it. Returns whether the section shows something new for it.
+    pub(crate) fn note_render(&mut self, page: &Document, frame: u64, note: RenderNote) -> bool {
+        self.record.note_render(page, frame, note);
+        if !self.is_open() {
+            return false;
+        }
+        let before = (self.rebuilt.peek(), self.rebuilds.peek());
+        self.read_history(page);
+        before != (self.rebuilt.peek(), self.rebuilds.peek())
     }
 
     /// Shows `report`, of `page`'s live frame or of one kept from before, and keeps it.

@@ -143,7 +143,8 @@ is captured. The capture is the frame by value: its display list with glyph outl
 command draws for (its `tag#id.class` label, path, the line that made it, and the declarations that styled what
 it draws, with their sites), the frame history, and every instance the GPU renderer draws, in order. Nothing in it
 points into the page, so it explains the frame after the page has moved on, and **Save** writes it to a
-`.ruincap` file (in `RUIN_CAPTURE_DIR`, or the working folder) to open later with `ruin capture`.
+`.ruincap` file (in `RUIN_CAPTURE_DIR`, or the working folder; a browser downloads it) to open later with
+`ruin capture`. A host with no files to write takes it itself (`InspectorPanel::set_saves_to_host`, `take_save`).
 
 The section shows, top down:
 

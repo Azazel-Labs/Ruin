@@ -81,6 +81,7 @@ mod records;
 mod render_core;
 mod report;
 mod reuse;
+mod saves;
 pub mod shaders;
 mod stats;
 mod strip;
@@ -108,6 +109,8 @@ use records::*;
 pub use render_core::*;
 pub use report::*;
 use reuse::Reuse;
+pub use saves::SavedCapture;
+pub(crate) use saves::Saves;
 pub use stats::*;
 pub use view3d::*;
 

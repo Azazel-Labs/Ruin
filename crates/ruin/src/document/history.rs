@@ -295,6 +295,20 @@ impl Document {
         }
     }
 
+    /// [`Document::note_render`] for a renderer on another thread, which says what it did with update `frame` after
+    /// the page may have moved on. Returns the note as the history has it, with its element found while the page's
+    /// list still has that update's commands where they were; `None` when the history no longer has the update.
+    pub fn note_render_of(&mut self, frame: u64, mut note: RenderNote) -> Option<RenderNote> {
+        let in_place = |p: PaintPath| matches!(p, PaintPath::None | PaintPath::Scroll | PaintPath::Patch);
+        let same_commands = self.history.records().all(|r| r.frame <= frame || in_place(r.path));
+        if note.element.is_none() && same_commands {
+            note.element = note.cmd.and_then(|c| self.command_owner(c as usize));
+        }
+        let record = self.history.ring.iter_mut().find(|r| r.frame == frame)?;
+        record.render = Some(note);
+        Some(note)
+    }
+
     /// Notes how long the last update took as the host measured it, for [`Document::frame_history`] to have it
     /// where the document can't read a clock itself (in a web page its updates' times are otherwise zero). Its
     /// stages' times stay as they were.

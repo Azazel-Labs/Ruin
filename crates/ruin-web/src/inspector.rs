@@ -96,7 +96,9 @@ impl Inspector {
         self.open = match self.open.take() {
             Some(_) => None,
             None => {
-                let (doc, panel) = InspectorPanel::create(page);
+                let (doc, mut panel) = InspectorPanel::create(page);
+                // A browser has no files to write: the page downloads what's saved.
+                panel.set_saves_to_host(true);
                 self.copied = doc.copied().to_string();
                 Some(Open {
                     doc,
@@ -118,6 +120,17 @@ impl Inspector {
     /// The code site the panel asked to open since this was last asked.
     pub fn take_opened(&mut self) -> Option<CodeSite> {
         self.opened.take()
+    }
+
+    /// What the panel's and the perf overlay's Save buttons saved since this was last asked, for the page to download.
+    pub fn take_saves(&mut self) -> Vec<ruin::render::SavedCapture> {
+        let panel = self
+            .open
+            .iter_mut()
+            .flat_map(|o| std::iter::from_fn(|| o.panel.take_save()));
+        let mut saves: Vec<_> = panel.collect();
+        saves.extend(std::iter::from_fn(|| self.perf.take_save()));
+        saves
     }
 
     /// Routes `input`, in page pixels, of user 1 between the panel and `page`, opening or closing the inspector
@@ -151,6 +164,7 @@ impl Inspector {
     /// Shows the perf overlay (`true`) or hides it, as the toolbar's button does.
     pub fn set_perf(&mut self, on: bool) {
         if on != self.perf.is_shown() {
+            self.perf.set_saves_to_host(true);
             self.perf.show(on);
         }
     }

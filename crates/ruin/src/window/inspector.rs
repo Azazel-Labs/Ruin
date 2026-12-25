@@ -1,7 +1,7 @@
 //! An optional, separate document over the page, or in a window of its own. Its fonts and deltas never enter the
 //! inspected document.
 
-use crate::document::FrameDelta;
+use crate::document::{FrameDelta, RenderNote};
 use crate::reflector::{InspectorPanel, PageHighlight, PanelPlace};
 
 use crate::window::overlay::record_overlay;
@@ -118,6 +118,12 @@ impl Inspector {
     pub(crate) fn reset_selection(&mut self, page: &mut Document) {
         // A reloaded document can reuse node indices; they do not name the same elements.
         self.panel.observe(page);
+    }
+
+    /// Tells the panel what the renderer on another thread did with `page`'s update `frame`. Returns whether it has
+    /// something new to show.
+    pub(crate) fn note_render(&mut self, page: &Document, frame: u64, note: RenderNote) -> bool {
+        self.panel.note_render(page, frame, note)
     }
 
     /// Which opening of a window of its own the panel wants, numbering a new one from `count` when it starts

@@ -226,7 +226,7 @@ fn the_overlay_says_how_big_it_is() {
     let json = crate::inspector_json(Some((&canvas, true)), None, &mut s.inspector);
     assert_eq!(
         json,
-        "{\"width\":1200,\"height\":600,\"open\":true,\"perf\":false,\"changed\":true,\"opened\":null,\"error\":null}"
+        "{\"width\":1200,\"height\":600,\"open\":true,\"perf\":false,\"changed\":true,\"opened\":null,\"saved\":[],\"error\":null}"
     );
     assert_eq!(crate::inspector_json(None, None, &mut s.inspector), "null");
     // The perf overlay alone draws over the page too.
@@ -235,4 +235,39 @@ fn the_overlay_says_how_big_it_is() {
     frame(&mut s, 0.0);
     let json = crate::inspector_json(Some((&canvas, true)), None, &mut s.inspector);
     assert!(json.contains("\"open\":false,\"perf\":true"), "{json}");
+}
+
+/// A browser has no files to write: what Save saves goes to the page once, to download.
+#[test]
+fn what_is_saved_goes_to_the_page() {
+    let mut s = session();
+    s.message(&Message::PerfOverlay(true), 0.0);
+    frame(&mut s, 0.0);
+    let path = s.inspector.perf.save().expect("nothing is written");
+    let name = path.display().to_string();
+    assert!(name.starts_with("ruin-frames-"), "{name}");
+    let canvas = Canvas::new(600.0, (600.0, 300.0), 300.0, 2.0, crate::CPU_MAX_SIDE);
+    let mut json = || crate::inspector_json(Some((&canvas, true)), None, &mut s.inspector);
+    let first = json();
+    let start = crate::base64(b"RUIN");
+    let start = &start[..5];
+    assert!(
+        first.contains(&format!("\"saved\":[{{\"name\":\"{name}\",\"data\":\"{start}")),
+        "{first}"
+    );
+    assert!(json().contains("\"saved\":[]"), "told once");
+}
+
+#[test]
+fn base64_pads_what_is_left_over() {
+    for (bytes, text) in [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+    ] {
+        assert_eq!(crate::base64(bytes.as_bytes()), text);
+    }
+    assert_eq!(crate::base64(&[0xfb, 0xff, 0xfe]), "+//+");
 }

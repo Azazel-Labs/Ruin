@@ -1,7 +1,9 @@
 //! Frame reports ([`FrameReport`]).
 
 use super::*;
-use crate::document::{CapturedDeclaration, CapturedElement, Document, Fallback, FrameRecord, NodeId, PaintPath};
+use crate::document::{
+    CapturedDeclaration, CapturedElement, Document, Fallback, FrameRecord, NodeId, PaintPath, RenderNote,
+};
 
 /// A frame's report, kept by value: what its costliest elements cost the GPU, with the CSS that draws it, why the
 /// frame was built again and what its update took. It holds no reference into the page, so it stays readable
@@ -117,6 +119,17 @@ impl FrameReport {
                 ..r
             }),
         }
+    }
+
+    /// Adds what the renderer did with the frame, learned after it was reported (from a renderer on another
+    /// thread), and why it was built again, if it was. `page` names the element.
+    pub(crate) fn note_render(&mut self, page: &Document, note: RenderNote) {
+        let Some(record) = &mut self.record else { return };
+        record.render = Some(note);
+        self.rebuilt = why_rebuilt(record).map(|r| Rebuild {
+            element: r.node.and_then(|n| page.captured_elements(&[n]).into_iter().next()),
+            ..r
+        });
     }
 
     /// The element drawn at page point (`x`, `y`) among those reported: the smallest whose drawn box holds it.
