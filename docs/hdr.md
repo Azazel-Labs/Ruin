@@ -71,6 +71,9 @@ clock is what a fresh one is; light blooms only where it shows; and each encodin
 white and what's past it where it should be. The window has been open on a virtual screen (Xvfb), with the glow alone; how
 it reads what Windows and macOS say of a display has a test of its own.
 
+The rest of the suite passes there but for `parity::examples_match_the_cpu_reference`, on `blend.html`, which fails on
+lavapipe in the same 893 pixels without any of this.
+
 ## What needs a real machine
 
 - **An HDR display.** Whether the window gets one at all: it takes an scRGB surface (`Rgba16Float`, linear) when the
