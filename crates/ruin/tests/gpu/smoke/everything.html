@@ -729,5 +729,26 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="touch-controls"><div id="touch-stick" touch-control="left-stick" data-color="50 30 #0000ff; 10 30 #00aa00"><i></i></div><div id="touch-button" touch-control="south" data-color="c #00aa00"></div></div>
 <!-- touch controls: end -->
+<!-- @starting-style, transition: layout, plus-lighter and view transitions: start (each held at its start; smoke.rs moves two) -->
+<style>
+html { view-transition-name: none; }
+#enters { background: #f00; transition: background-color 1000s step-end; }
+@starting-style { #enters { background: #0000ff; } }
+#glides b { position: absolute; left: 10px; top: 20px; width: 30px; height: 40px; background: #f00; }
+#glides i { position: absolute; left: 10px; top: 20px; width: 30px; height: 40px; background: #00aa00;
+            transition: layout 1000s step-end; }
+#glides.moved i { left: 60px; width: 40px; }
+#lighter { background: #550033; }
+#lighter i { position: absolute; inset: 20px; background: #0055aa; mix-blend-mode: plus-lighter; opacity: 0.4; }
+#travels i { width: 30px; height: 40px; background: #00aa00; view-transition-name: travels; }
+#travels.moved i { margin: 30px 0 0 50px; background: #f00; }
+::view-transition-group(travels), ::view-transition-old(travels), ::view-transition-new(travels) {
+  animation-duration: 1000s; animation-timing-function: step-end; }
+</style>
+<div class="t" id="enters" data-color="c #0000ff"></div>
+<div class="t" id="glides" data-color="25 40 #00aa00; 80 40 #ffffff"><b></b><i></i></div>
+<div class="t" id="lighter" data-color="4 4 #550033; c #552277"><i></i></div>
+<div class="t" id="travels" data-color="15 20 #00aa00; 65 50 #ffffff"><i></i></div>
+<!-- @starting-style, transition: layout, plus-lighter and view transitions: end -->
 </body>
 </html>

@@ -221,6 +221,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         }
         Decl::Opacity(v) => s.opacity = *v,
         Decl::Isolation(v) => s.isolation = *v,
+        Decl::ViewTransitionName(n) => s.set_view_transition(|v| v.name = n.clone()),
+        Decl::ViewTransitionClass(c) => s.set_view_transition(|v| v.classes = c.clone()),
         Decl::AnchorName(v) => s.set_anchoring(|a| a.names = v.clone()),
         Decl::PositionAnchor(v) => s.set_anchoring(|a| a.default = *v),
         Decl::AnchorScope(v) => s.set_anchoring(|a| a.scope = v.clone()),

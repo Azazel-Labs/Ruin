@@ -62,6 +62,11 @@ pub const PSEUDO_ELEMENTS: &[&str] = &[
     "::picker(select)",
     "::picker-icon",
     "::file-selector-button",
+    "::view-transition",
+    "::view-transition-group()",
+    "::view-transition-image-pair()",
+    "::view-transition-old()",
+    "::view-transition-new()",
 ];
 
 /// Reads the part named at `toks[at]`, after its two colons: the boxes to it, and where what follows it starts.

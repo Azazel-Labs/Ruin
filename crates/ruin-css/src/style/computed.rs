@@ -786,6 +786,8 @@ pub struct ComputedStyle {
     pub motion: Option<Arc<MotionPath>>,
     /// CSS Anchor Positioning's properties; `None` when all are initial. See [`Anchoring`].
     pub anchoring: Option<Arc<Anchoring>>,
+    /// CSS View Transitions' names; `None` when they're initial. See [`ComputedStyle::view_transition_name`].
+    pub view_transition: Option<Arc<crate::style::view_transition::ViewTransitionNames>>,
     /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
     pub scroll_snap: Option<Arc<ScrollSnap>>,
     /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
@@ -1150,6 +1152,7 @@ impl ComputedStyle {
             individual_transforms: None,
             motion: None,
             anchoring: None,
+            view_transition: None,
             scroll_snap: None,
             timelines: None,
             multicol: None,

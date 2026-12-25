@@ -23,8 +23,8 @@ pub enum BlendMode {
     Saturation = 13,
     Color = 14,
     Luminosity = 15,
-    /// The two added, colors and alpha alike: what cross-fades two images. `mix-blend-mode` has it, and
-    /// `background-blend-mode` doesn't.
+    /// Not a mix but a sum, `plus-lighter`: what's under it and the layer added up, alpha too, to white at most. Two
+    /// pictures of a page, one as it fades out and the other in, add up to one, not a dip between them.
     PlusLighter = 16,
 }
 

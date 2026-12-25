@@ -524,6 +524,16 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
   inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
   not listed here, in `transition-property` or a keyframe is a warning.
+  `layout` is a property of Ruin's own to transition: `.row { transition: layout 0.25s ease }` draws a box from where it
+  was, and as big as it was, to where a change laid it out, whatever the change was: rows sorted, filtered, inserted
+  or removed, a row moved to another list (`Document::move_node`), a sibling that grew, a class that turned a row into
+  a column, a text that changed. The page is laid out once, at its end, and each frame moves only the boxes on their
+  way. Each goes from where it's *seen*, so one turned back on its way goes from there, one in something else on its
+  way only makes up its own difference, and scrolling starts nothing. A box on its way to another size draws its
+  background, border, shadow and clip at the size it has now, and what it holds as it's laid out at the end: give what
+  it holds `layout` too, or `overflow: hidden`. Input meets boxes where they're drawn. `all` doesn't take it in, and
+  frames the clock lays out (a `width` transition beside it) or a new viewport start none. Browsers know no such property,
+  so there it does nothing and the rest of the `transition` holds.
   Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,
   percentages, numbers, integers, angles, times, resolutions and colors interpolate (lists item by item), and
   every declaration that reads one with `var()` follows, a gradient's stops and angle included. Each update
@@ -825,8 +835,26 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
-  to the parent, and `@media`, `@container`, `@supports` and named `@layer` blocks inside a rule applying to it. Nesting is
+  to the parent, and `@media`, `@container`, `@supports`, `@starting-style` and named `@layer` blocks inside a rule
+  applying to it. Nesting is
   flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
+  `@starting-style` says what an element that wasn't drawn before transitions from: `.toast { transition: opacity 0.2s,
+  transform 0.2s; @starting-style { opacity: 0; transform: translateY(100%) } }` slides a toast in when it's added, when
+  it stops being `display: none`, and on the page's first frame, with no class to set a frame later. Its rules cascade
+  with the others by specificity and order, so write them after what they change, and percentages are of the box the
+  element is laid out in.
+  View transitions show one page becoming another: call `Document::start_view_transition(&[])`, change the page, and update
+  as ever, and the page as it was fades into what it is. An element with a `view-transition-name` travels apart from the
+  page, from where the element with its name was, and as big, to where the one with it is, the same element or not (a
+  card's picture into its screen's). `match-element` names an element by itself. `::view-transition-group(name)`,
+  `::view-transition-image-pair()`, `::view-transition-old()` and `::view-transition-new()` style and animate the way, by
+  a name, `*` or a `view-transition-class` (`::view-transition-group(.card)`), and
+  `html:active-view-transition-type(back)` tells apart the kinds of change the call names (`&["back"]`).
+  `html { view-transition-name: none }` leaves the page as it is under what travels. The page is what it has become from
+  the first frame: input goes to it, and one transition interrupts another from where everything is seen. What was is kept
+  as the commands that drew it, not as a picture of pixels, so it's sharp at any size. `Document::skip_view_transition`
+  ends one (`cargo run -p ruin --release --example armory` writes the frames of one, and [view transitions](view-transitions.md)
+  has the design).
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.

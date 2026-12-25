@@ -449,6 +449,8 @@ pub const PROPERTIES: &[PropSpec] = &[
         "box",
         "<'position-try-order'>? <'position-try-fallbacks'>",
     ),
+    p("view-transition-name", "paint", "none | match-element | <custom-ident>"),
+    p("view-transition-class", "paint", "none | <custom-ident>+"),
     p(
         "mix-blend-mode",
         "paint",

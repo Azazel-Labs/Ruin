@@ -121,8 +121,6 @@ pub const NOT_YET: &[&str] = &[
     "timeline-trigger-source",
     "trigger-scope",
     "unicode-bidi",
-    "view-transition-class",
-    "view-transition-name",
     "view-transition-scope",
     "will-change",
     "window-drag",

@@ -1,0 +1,61 @@
+/* The app changes the page at once; all that moves is said here. */
+html, body { margin: 0; height: 100%; }
+body { background: linear-gradient(150deg, #1a2233, #0b0e16 70%); color: #dfe6f2; font-family: inter; font-size: 14px;
+       overflow: hidden; user-select: none; }
+h1, h2, p { margin: 0; }
+.screen { position: absolute; inset: 0; padding: 34px 44px; display: flex; flex-direction: column; gap: 22px; }
+body:not(.one) #detail, body.one #list { display: none; }
+
+/* The list. */
+header { display: flex; align-items: center; gap: 10px; height: 40px; }
+header h1 { font-size: 26px; flex: 1; letter-spacing: 1px; }
+.pill { padding: 7px 14px; border-radius: 99px; background: rgb(255 255 255 / 0.07); color: #93a1b8;
+        transition: background-color 0.2s, color 0.2s; }
+.pill.on { background: #f3b53f; color: #241703; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.card { height: 172px; border-radius: 14px; background: #1f2838; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+        display: flex; flex-direction: column; overflow: hidden;
+        /* One: a card goes from where it was to wherever the grid has it, however it came to be there. */
+        transition: layout 0.45s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.35s calc(var(--i) * 45ms), transform 0.35s calc(var(--i) * 45ms) ease-out;
+        /* Two: one that wasn't there comes in from this. */
+        @starting-style { opacity: 0; transform: translateY(26px) scale(0.94); } }
+.grid.common-off .common { display: none; }
+.art { height: 112px; border-radius: 14px; background: linear-gradient(160deg, var(--a), var(--b)); display: flex;
+       align-items: center; justify-content: center; }
+.art svg { width: 100px; height: 100px; }
+.card .name { font-size: 15px; margin: 12px 0 0 14px; align-self: flex-start; }
+.card .power { color: #93a1b8; margin: 2px 0 0 14px; font-size: 13px; }
+/* Three: what has the same name on both screens is one thing, and travels between them. */
+.art { view-transition-name: var(--art); view-transition-class: art; }
+.name { view-transition-name: var(--name); view-transition-class: name; }
+
+/* One of them. */
+#detail { flex-direction: row; gap: 40px; padding: 0 44px 0 0; }
+#detail .art { width: 470px; height: 540px; border-radius: 0 40px 40px 0; }
+#detail .art svg { width: 400px; height: 400px; }
+#detail .side { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+#detail .name { font-size: 46px; align-self: flex-start; }
+#detail p { color: #93a1b8; font-size: 16px; line-height: 24px; }
+.stat { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 12px; color: #93a1b8; }
+.bar { height: 8px; border-radius: 4px; background: rgb(255 255 255 / 0.09); }
+.bar i { display: block; height: 8px; border-radius: 4px; background: #f3b53f; width: var(--v);
+         transition: width 0.6s 0.25s ease-out; @starting-style { width: 0; } }
+.go { align-self: flex-start; padding: 13px 30px; border-radius: 10px; background: #f3b53f; color: #241703; font-size: 17px; }
+
+/* A toast, there only while it's in the page. */
+.toast { position: absolute; right: 24px; top: 24px; padding: 13px 20px; border-radius: 10px; background: #2c7a4b; color: #fff;
+         view-transition-name: toast;
+         transition: opacity 0.25s, transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+         @starting-style { opacity: 0; transform: translateX(60px); } }
+
+/* Back from a weapon, the cards are in the picture that fades in: they don't come in again by themselves. */
+html:active-view-transition .card { transition: none; }
+
+/* How the screens change: what travels takes a little longer, and the rest slides the way it goes. */
+::view-transition-group(.art), ::view-transition-group(.name) { animation-duration: 0.5s;
+  animation-timing-function: cubic-bezier(0.3, 0.9, 0.3, 1); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.3s; }
+html:active-view-transition-type(into)::view-transition-new(root) { animation-name: -ua-view-transition-fade-in, rise; }
+html:active-view-transition-type(back)::view-transition-old(root) { animation-name: -ua-view-transition-fade-out, sink; }
+@keyframes rise { from { transform: translateX(50px); } }
+@keyframes sink { to { transform: translateX(50px); } }

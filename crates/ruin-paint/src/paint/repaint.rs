@@ -81,6 +81,7 @@ pub fn patch(
         space: NO_CMD,
         unit: NO_CMD,
         plane: None,
+        showing: None,
     };
     let mut work = std::mem::take(&mut index.work);
     // A child's change may change what its parent's border lays under its edges: the parent is patched too.

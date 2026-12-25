@@ -39,7 +39,10 @@ impl Document {
     /// fill and its stroke are drawn, and a group of them is around all of theirs.
     pub fn drawn_rect(&self, node: NodeId) -> Option<Rect> {
         match self.laid_out_rect(node) {
-            Some(rect) => self.drawn_from(node, rect),
+            Some(rect) => {
+                let b = self.current()?.layout.box_of(node);
+                self.drawn_from(node, b.map_or(rect, |b| self.media.drawn_size(b)))
+            }
             None => {
                 let (svg, rect) = self.shapes_rect(node)?;
                 self.drawn_from(svg, rect)
@@ -62,6 +65,15 @@ impl Document {
     /// Where `rect`, laid out with element `node`'s box (a part of it, say), is drawn: as [`Document::drawn_rect`]
     /// has the box itself.
     pub(crate) fn drawn_from(&self, node: NodeId, rect: Rect) -> Option<Rect> {
+        self.drawn_through(node, rect, true)
+    }
+
+    /// [`Document::drawn_from`], but for `node`'s own transforms.
+    pub(crate) fn drawn_around(&self, node: NodeId, rect: Rect) -> Option<Rect> {
+        self.drawn_through(node, rect, false)
+    }
+
+    fn drawn_through(&self, node: NodeId, rect: Rect, own: bool) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
         let mut corners = [
             [rect.x, rect.y],
@@ -79,7 +91,7 @@ impl Document {
                     c[1] -= sy;
                 }
             }
-            match placement {
+            match placement.filter(|_| own || a != node) {
                 Some(Placement::Flat(t)) => {
                     for c in &mut corners {
                         *c = crate::paint::vector::apply(&t, *c);

@@ -692,6 +692,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::Isolation(kw!("auto" => Isolation::Auto, "isolate" => Isolation::Isolate)),
         ),
+        "view-transition-name" => push(out, Decl::ViewTransitionName(crate::style::view_transition::name(i)?)),
+        "view-transition-class" => push(
+            out,
+            Decl::ViewTransitionClass(crate::style::view_transition::classes(i)?),
+        ),
         "mix-blend-mode" => {
             let mode = i.ident().map(lowercase);
             match mode.as_deref() {

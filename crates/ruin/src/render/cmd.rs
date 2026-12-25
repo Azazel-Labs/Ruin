@@ -409,6 +409,10 @@ impl Build {
                 self.cut_transform(&mut info, k, t);
                 self.xf_info.push(info);
                 self.xform = k as u32;
+                // What a transition moves in a layer can come to be anywhere in its clips.
+                if self.moving && self.open.len() > 1 {
+                    self.grow_drawn(self.clip_bounds());
+                }
             }
             Cmd::PopTransform => {
                 let k = self.xform as usize;

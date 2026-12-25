@@ -96,13 +96,15 @@ pub(crate) fn rendered(tree: &Tree, styles: &Styles, node: NodeId) -> bool {
 }
 
 /// Starts, turns and stops transitions after restyling. `from` is consumed; `repaint` receives changed targets.
-/// Transform lengths resolve against the previous layout. Returns whether any targets were added.
+/// Transform lengths resolve against the previous layout; what `@starting-style` starts that has no box in it goes in
+/// `entering`, for [`enter`]. Returns whether any targets were added.
 pub(crate) fn transition(
     media: &mut Media,
     cx: TransitionCtx<'_>,
     from: &mut Vec<(NodeId, AnimatedValues)>,
     restyled: bool,
     repaint: &mut Vec<NodeId>,
+    entering: &mut Vec<(NodeId, Arc<[crate::style::values::TransformFn]>)>,
 ) -> bool {
     profiling::scope!("ruin transitions");
     let TransitionCtx {
@@ -121,7 +123,9 @@ pub(crate) fn transition(
             (r.w, r.h)
         }
         (Some(b), None) => (b.rect.w, b.rect.h),
-        _ => (0.0, 0.0),
+        // Not laid out yet: of any size, so that two transforms that differ in percentages alone differ, until
+        // [`enter`] knows the box.
+        _ => (1.0, 1.0),
     };
     // New tracks and the indices of those that stop wait to the end, to be put in and taken out in one pass: one
     // at a time, each moved every track after it, which made a theme switch's thousands of tracks quadratic. In
@@ -248,6 +252,9 @@ pub(crate) fn transition(
                     animation: None,
                 }
             });
+            if track.is_some() && p == Animatable::Transform && layout.box_of(node).is_none() {
+                entering.push((node, was.transform.clone()));
+            }
             match (running, track) {
                 (Some(Slot::Kept(k)), Some(t)) => media.tracks[k] = t,
                 (Some(Slot::Added(j)), Some(t)) => added[j] = t,
@@ -271,13 +278,24 @@ pub(crate) fn transition(
     let mut index = 0;
     let sort = !added.is_empty();
     media.tracks.append(&mut added);
+    let view = media.view_transition.clone();
     media.tracks.retain(|t| {
         index += 1;
         if gone.next_if_eq(&(index - 1)).is_some() {
             return false;
         }
         let stays = t.animation.is_some()
-            || time < t.end()
+            // Those of a view transition's boxes are its own.
+            || view.as_ref().is_some_and(|v| time < t.end() && v.drives(t.node))
+            // A box's way to where it's laid out is started and turned by the layout (see [`glide`]).
+            || t.property == Animatable::Place
+                && time < t.end()
+                && styles
+                    .get(t.node)
+                    .is_some_and(|s| s.transitions.as_ref().is_some_and(|tr| tr.covers(t.property)))
+                && (!restyled || rendered(tree, styles, t.node))
+            || t.property != Animatable::Place
+                && time < t.end()
                 && (!restyled
                     || styles.get(t.node).is_some_and(|s| {
                         let (_, values, shown) = match &mut element {
@@ -325,6 +343,33 @@ pub(crate) fn transition(
         stays
     });
     repaint.len() > before
+}
+
+/// Works out again the transform transitions of `entering`, elements that had no box when they started, whose
+/// percentages are of the boxes `layout` gave them: a toast that comes in from `translateY(100%)`, say.
+pub(crate) fn enter(
+    media: &mut Media,
+    styles: &Styles,
+    layout: &LayoutResult,
+    viewport: (f32, f32),
+    entering: &mut Vec<(NodeId, Arc<[crate::style::values::TransformFn]>)>,
+) {
+    for (node, from) in entering.drain(..) {
+        let (Some(b), Some(style)) = (layout.box_of(node), styles.get(node)) else {
+            continue;
+        };
+        let Some(k) = media.track(node, Animatable::Transform) else {
+            continue;
+        };
+        let r = crate::paint::transform_rect(style, b);
+        let ctx = style.length_ctx(styles.root, viewport);
+        let to = Ops::of(&style.transforms(), (r.w, r.h), &ctx);
+        let (from, to) = transform_pair(&Ops::of(&from, (r.w, r.h), &ctx), &to);
+        let t = &mut media.tracks[k];
+        if t.animation.is_none() {
+            (t.from, t.to) = (AnimatedValue::Transform(from), AnimatedValue::Transform(to));
+        }
+    }
 }
 
 /// Starts, turns and stops transitions of the inputs of `node`'s effects after a restyle: those whose custom

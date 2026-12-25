@@ -84,6 +84,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         individual_transforms,
         motion,
         anchoring,
+        view_transition,
         scroll_snap,
         timelines,
         multicol,
@@ -254,6 +255,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *individual_transforms == b.individual_transforms
         && *motion == b.motion
         && *anchoring == b.anchoring
+        && *view_transition == b.view_transition
         && *scroll_snap == b.scroll_snap
         && *timelines == b.timelines
         && *multicol == b.multicol

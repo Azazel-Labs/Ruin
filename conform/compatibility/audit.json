@@ -496,6 +496,38 @@
       "evidence": "crates/ruin-css/src/style/layers.rs"
     },
     {
+      "kind": "selector",
+      "names": [
+        "::view-transition",
+        "::view-transition-group()",
+        "::view-transition-image-pair()",
+        "::view-transition-old()",
+        "::view-transition-new()"
+      ],
+      "status": "subset",
+      "note": "The boxes of a transition Document::start_view_transition starts, by a name, * and classes, with CSS's specificities and the user agent rules and keyframes of the standard (named -ua-view-transition-*). Old pictures are the drawing commands of the page as it was, sharp at any size; new ones are the live elements. They're the size of the element at the transition's end and scale with their group: a width, a height or object-fit on them doesn't resize the picture. Input goes to the page, not to these boxes.",
+      "evidence": "crates/ruin/src/document/tests/view_transition.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":active-view-transition",
+        ":active-view-transition-type()"
+      ],
+      "status": "subset",
+      "note": "Matches the root element while a view transition runs, from the update that shows it on. Types are what the host passes to Document::start_view_transition.",
+      "evidence": "crates/ruin/src/document/tests/view_transition.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@starting-style"
+      ],
+      "status": "supported",
+      "note": "At the top level, in groups and nested in style rules. An element first drawn (the page's first frame, added, or shown with what it's in) transitions from its style with these rules too, cascaded by the usual order; ::before and ::after boxes that appear do as well. Percentages in a transform are of the box it's laid out in.",
+      "evidence": "crates/ruin/src/document/tests/starting_style.rs"
+    },
+    {
       "kind": "at-rule",
       "names": [
         "@container"
@@ -1867,7 +1899,7 @@
     },
     {
       "name": "Blend modes",
-      "note": "mix-blend-mode supports all sixteen separable and non-separable modes on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-lighter works; plus-darker is missing. background-blend-mode mixes each background layer with the layers and color under it, within the element's background alone.",
+      "note": "mix-blend-mode supports all sixteen separable and non-separable modes and plus-lighter on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-darker is missing. background-blend-mode mixes each background layer with the layers and color under it, within the element's background alone.",
       "evidence": "docs/design.md"
     },
     {

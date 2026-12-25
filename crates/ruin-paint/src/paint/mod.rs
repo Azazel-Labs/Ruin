@@ -54,6 +54,7 @@ mod tile;
 mod transform;
 pub mod vector;
 pub mod view3d;
+mod view_transition;
 mod windows;
 
 pub use crate::dom::NodeId;
@@ -110,6 +111,8 @@ pub use shadow::AnimatedShadow;
 use text::*;
 pub use tile::Tile;
 pub use transform::*;
+#[doc(hidden)]
+pub use view_transition::{Snapshot, ViewPicture, ViewTransition};
 pub use windows::*;
 
 #[cfg(test)]

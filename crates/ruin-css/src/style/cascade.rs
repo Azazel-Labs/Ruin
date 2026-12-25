@@ -69,6 +69,8 @@ pub struct RuleIndex {
     /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
     /// author's rule gives such a box.
     parts: Vec<Entry>,
+    /// The rules in `@starting-style`, matched only for an element that wasn't drawn before.
+    starting: Vec<Entry>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -126,6 +128,7 @@ impl Default for RuleIndex {
             universal: Vec::new(),
             highlight_names: Vec::new(),
             parts: Vec::new(),
+            starting: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -325,6 +328,12 @@ impl RuleIndex {
                         index.parts.push(e);
                         continue;
                     }
+                    // What an element starts from is worked out once, as it's first drawn: no change after that
+                    // restyles it, whatever its selectors test.
+                    if rule.starting {
+                        index.starting.push(e);
+                        continue;
+                    }
                     index.selector_dependencies(sel);
                     let s = sel.subject();
                     keys.clear();
@@ -416,8 +425,11 @@ pub struct Styles {
     pub tree_counting: bool,
     /// What restyles changed of elements that have transitions (before or after): each element and its
     /// animatable values before, for the caller to start transitions from. Restyles add to it; the caller takes
-    /// them.
+    /// them. One that wasn't drawn before is here with what `@starting-style` has it start from, if that says so.
     pub transition_from: Vec<(NodeId, crate::style::transition::AnimatedValues)>,
+    /// As `transition_from`, for `::before` (0) and `::after` (1) boxes that weren't there before, by the element
+    /// they're of: what makes the boxes takes them.
+    pub generated_from: Vec<(NodeId, usize, crate::style::transition::AnimatedValues)>,
     /// The values of the elements' running layout transitions and animations at the document's time, which layout
     /// reads in place of these styles' (see [`crate::style::transition::LayoutSamples`]). Restyles leave them; the
     /// document samples them again before each layout.

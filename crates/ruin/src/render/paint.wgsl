@@ -1097,7 +1097,8 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                         out.tail.w |= LAYER_TINT;
                     }
                 }
-            } else if kind == LAYER {
+            } else if kind == LAYER || kind == MASKED {
+                // How opaque a layer is, a blended one's too (`MASKED_BLEND`).
                 let a = bitcast<f32>(tr.a.x);
                 out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
             } else if kind == BORDER {
@@ -3240,8 +3241,14 @@ fn shade(v: Varyings, paths: bool, part: u32) -> vec4<f32> {
                 let k = p - v.rect.xy;
                 let b = encoded(ruin_mask_layer(vec2<i32>(k + v.radii.zw)));
                 cov = param;
-                let s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
-                src = ink(blend_mixed(v.tail.w >> MASKED_BLEND_SHIFT, b, s));
+                var s = encoded(ruin_layer(vec2<i32>(k + v.radii.xy), v.tail.z));
+                let mode = v.tail.w >> MASKED_BLEND_SHIFT;
+                // A sum is of the layer as faded as it is, not a sum that's faded.
+                if mode == 16u {
+                    s *= param;
+                    cov = 1.0;
+                }
+                src = ink(blend_mixed(mode, b, s));
             } else {
                 // What a mask masks, its layer's top-left corner at rect.xy, shown as much as the mask's layer (at
                 // aux0.xy, aux0.zw in size) says: by its alpha, or by its luminance (flag 1), inverted (flag 2).

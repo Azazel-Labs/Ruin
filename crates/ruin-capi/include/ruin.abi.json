@@ -10832,6 +10832,37 @@
    ]
   },
   {
+   "name": "view_transition",
+   "docs": "View transitions: one page becoming another.",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_document_start_view_transition",
+     "docs": "Shows what the host changes in the page next as a view transition: call it, change the page (put another screen in it,\nsort a list, set a class), and update as ever. The page as it's drawn now fades into the page as the update has it, and\nelements with a `view-transition-name` travel to where the one with their name is then. The page's rules for\n`::view-transition-group()` and the rest say how. `types` are names with spaces between them for\n`:active-view-transition-type()` to tell one kind of change from another (`\"back\"`), or empty.\n\nThe page is what it has become from the next update on: input goes to it as it is, and nothing waits for the transition's\nend. One started while another runs goes on from what's drawn then. Returns `false`, with nothing started, before the\nfirst update: there's nothing to go from.\n\n# Safety\n\n`doc` is null or a live document; `types` points to `len` readable bytes (or is NUL-terminated for `RUIN_NUL`).",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "types", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["types"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_skip_view_transition",
+     "docs": "Ends the view transition that's starting or running: the page is drawn as it is from the next update on. Returns\nwhether there was one.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_in_view_transition",
+     "docs": "Whether a view transition is starting or running.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [{"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "bool", "failure": false}
+    }
+   ]
+  },
+  {
    "name": "views3d",
    "docs": "3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,\nsectors, grids, arrows, and spheres, capsules and blocks shaded by one light each frame, projected exactly onto the page (a radar, a minimap, a gizmo). Set a\ncamera with `ruin_view3d_set_camera`, then record a frame's shapes between `ruin_view3d_begin` and\n`ruin_view3d_end`, each taking the style last given to `ruin_view3d_style`. A frame recorded the same as the\nlast repaints nothing. What doesn't change from frame to frame is kept as a model instead (`ruin_model3d_begin`),\nand terrain is a mesh (`ruin_mesh3d_new`) or voxels (`ruin_voxels_new`).",
    "items": [

@@ -105,6 +105,7 @@ pub(crate) fn sync(
     (context.letters, context.lines) = (lettered, lined);
     owners.clear();
     styles.generated = owners;
+    styles.generated_from.clear();
 }
 
 struct Sync<'a, 'b> {
@@ -125,9 +126,18 @@ impl Sync<'_, '_> {
         want: Option<&ComputedStyle>,
     ) -> Option<NodeId> {
         let have = self.tree.generated(owner)[which];
-        self.put(have, origin, part, want, owner, TAGS[which], |tree, node| {
+        let made = self.put(have, origin, part, want, owner, TAGS[which], |tree, node| {
             tree.set_generated(owner, which, node)
-        })
+        });
+        // What it starts from, if `@starting-style` says (a marker inside a box has none).
+        if owner == origin
+            && let Some(node) = made.filter(|_| have.is_none())
+            && let Some(k) = (self.styles.generated_from.iter()).position(|(n, w, _)| (*n, *w) == (owner, which))
+        {
+            let (_, _, from) = self.styles.generated_from.swap_remove(k);
+            self.styles.transition_from.push((node, from));
+        }
+        made
     }
 
     /// Makes, restyles or takes away one generated box, `have` until now, so it's as `want`: `origin`'s, its

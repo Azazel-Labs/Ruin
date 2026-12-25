@@ -108,6 +108,7 @@ mod containers;
 mod controls;
 mod cues;
 mod define;
+mod deltas;
 pub use define::{Behavior, DefineError, ElementDef, Handled, Pointed};
 mod density;
 mod discrete;
@@ -130,6 +131,7 @@ mod field;
 mod focus;
 mod fragment;
 mod generated;
+mod glide;
 mod highlight;
 mod history;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
@@ -179,6 +181,7 @@ mod transition;
 mod tree;
 mod typeahead;
 mod update;
+mod view_transition;
 mod views3d;
 mod virtual_list;
 mod web_fonts;
@@ -341,6 +344,10 @@ pub struct Document {
     density: density::Density,
     /// The controls the app draws: see [`Document::claim_look`].
     looks: looks::Looks,
+    /// The elements with a transition of `layout`.
+    gliders: glide::Gliders,
+    /// The view transition that's starting or running: see [`Document::start_view_transition`].
+    view_transition: Option<view_transition::View>,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).
@@ -380,6 +387,9 @@ pub(crate) struct UpdateWork {
     changes: Vec<crate::style::StyleChange>,
     /// For [`svg_roots`].
     path: Vec<(NodeId, Option<NodeId>)>,
+    /// The elements whose transforms transition from where `@starting-style` puts them, with those transforms: their
+    /// percentages are of boxes the coming layout makes.
+    entering: Vec<(NodeId, Arc<[crate::style::values::TransformFn]>)>,
     /// For [`Document::set_time`]: which of the display list's tracks a painted command draws with.
     tied: Vec<bool>,
 }
@@ -398,6 +408,7 @@ impl UpdateWork {
         self.recolored.clear();
         self.only_moved.clear();
         self.texts.clear();
+        self.entering.clear();
     }
 }
 

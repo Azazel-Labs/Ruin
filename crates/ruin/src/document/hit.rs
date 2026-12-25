@@ -169,7 +169,8 @@ impl Document {
             // What its overflow clips is hit only inside its padding box, and a scroll container's content
             // where it's scrolled to.
             let axes = style.map_or([false; 2], ComputedStyle::clip_axes);
-            if axes == [false; 2] || crate::paint::clip_window(b.padding_box(), axes).contains(x, y) {
+            let drawn = media.drawn_size(b);
+            if axes == [false; 2] || crate::paint::clip_window(drawn.inset(b.border), axes).contains(x, y) {
                 let (sx, sy) = media.scroll_offset(b.node);
                 let children = frame.layout.children(b);
                 let found = if planes {
@@ -187,7 +188,7 @@ impl Document {
                 }
             }
             let style = style?;
-            if !b.rect.contains(x, y) {
+            if !drawn.contains(x, y) {
                 return None;
             }
             // An svg's shapes are hit where they're drawn, the topmost first, and the svg itself elsewhere in

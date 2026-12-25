@@ -48,7 +48,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Namespaces:** `@namespace`
 - **Scroll anchoring:** `overflow-anchor`
 - **Syntax:** `@charset`
-- **Transitions:** `@starting-style`
 - **Viewport:** `zoom`
 - **Will change:** `will-change`
 - **Masking:** `clip`, `rect()`
@@ -434,10 +433,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 ### Syntax (1, 1 everywhere, 0 most, 0 half)
 
 - `@charset`: at-rule, **everywhere**
-
-### Transitions (1, 1 everywhere, 0 most, 0 half)
-
-- `@starting-style`: at-rule, **everywhere**
 
 ### Viewport (1, 1 everywhere, 0 most, 0 half)
 

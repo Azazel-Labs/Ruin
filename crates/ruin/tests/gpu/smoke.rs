@@ -627,6 +627,20 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     if next != Some(second) || doc.focused(USER) != Some(second) {
         fail(format!("#first: Tab went to {next:?}, not #second"));
     }
+
+    // A box laid out elsewhere is drawn where it was as it sets off to glide there, and so is what a view transition
+    // carries, which it shows as it was (checked on the drawing).
+    let (glides, travels) = (id(doc, "glides"), id(doc, "travels"));
+    doc.set_class(glides, "moved", true);
+    tick(doc, t);
+    if !doc.start_view_transition(&[]) {
+        fail("#travels: no view transition started".into());
+    }
+    doc.set_class(travels, "moved", true);
+    tick(doc, t);
+    if !doc.in_view_transition() {
+        fail("#travels: the view transition isn't running".into());
+    }
 }
 
 /// The attributes that are checks: see the comment at the top of the page.

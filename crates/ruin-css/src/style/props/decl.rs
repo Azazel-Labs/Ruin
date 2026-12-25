@@ -90,6 +90,8 @@ pub enum Decl {
     Contain(Contain),
     ContainerType(crate::style::container::ContainerKind),
     ContainerName(crate::style::container::Names),
+    ViewTransitionName(crate::style::view_transition::ViewName),
+    ViewTransitionClass(Arc<[Arc<str>]>),
     OverflowX(Overflow),
     OverflowY(Overflow),
     Margin(usize, LengthAuto),
