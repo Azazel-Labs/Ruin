@@ -125,7 +125,8 @@ parser.add_argument("--skip", type=int, default=0, help="frames to leave out at 
 parser.add_argument("--size", help="the clip's size, like 960x540: the frames' own unless given")
 parser.add_argument("--scale", type=int, default=1, help="how many pixels wide and high each pixel becomes")
 parser.add_argument("--finger", type=int, help="a finger's radius, and draws it grey, to show on a phone's white page")
-parser.add_argument("--round", action="store_true", help="cuts it to the circle of a round watch's screen")
+parser.add_argument("--round", type=int, nargs="?", const=0, metavar="RADIUS",
+                    help="rounds its corners, as a watch's screen has them: a circle without a radius")  # fmt: skip
 parser.add_argument("--steady", type=int, default=0, metavar="N",
                     help="keeps each pixel until it changes by more than N of 255: takes out a video recording's noise")  # fmt: skip
 args = parser.parse_args()
@@ -161,15 +162,15 @@ if fingers.exists():
         at, x, y = map(int, line.split())
         frames[at].paste(dot, (x * args.scale - r, y * args.scale - r), dot)
 frames = frames[args.skip :]
-if args.round:
+if args.round is not None:
     w, h = frames[0].size
-    circle = Image.new("L", (w * 4, h * 4))
-    ImageDraw.Draw(circle).ellipse((0, 0, w * 4 - 1, h * 4 - 1), 255)
-    circle = circle.resize((w, h), Image.Resampling.LANCZOS)
+    screen = Image.new("L", (w * 4, h * 4))
+    ImageDraw.Draw(screen).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), (args.round or min(w, h) / 2) * 4, 255)
+    screen = screen.resize((w, h), Image.Resampling.LANCZOS)
     for frame in frames:
-        frame.putalpha(circle)
+        frame.putalpha(screen)
 # `lossy` uses transparency for what a frame leaves as it was, so a clip with see-through corners isn't for it.
-if args.lossless or args.round:
+if args.lossless or args.round is not None:
     frames[0].save(
         args.out,
         save_all=True,
