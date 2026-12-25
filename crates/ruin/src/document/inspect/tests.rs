@@ -124,6 +124,22 @@ fn a_style_the_program_set_says_so() {
 }
 
 #[test]
+fn a_font_the_page_has_not_drawn_yet_is_measured_for_a_replay() {
+    let mut page = Document::from_html(
+        "cascade.html",
+        "<style>#item{width:10ch; height:2ex}</style><body><div id=item></div></body>",
+    );
+    let node = page.element_by_id("item").unwrap();
+    // Before the first update, and after a change to a weight nothing has.
+    for style in ["", "font-weight:900"] {
+        page.set_attr(node, "style", Some(style));
+        let report = page.inspect_cascade(node, viewport()).unwrap();
+        page.update(viewport());
+        assert_eq!(report.style, *page.current().unwrap().styles.get(node).unwrap());
+    }
+}
+
+#[test]
 fn media_live_edits_and_worker_updates_agree_with_independent_replays() {
     for jobs in [Pool::serial(), Pool::new(crate::jobs::Scoped(4))] {
         let mut page = Document::from_html(
