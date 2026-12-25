@@ -245,6 +245,8 @@ const measure = async (png, behind) => {
 // it's a canvas seen before the GPU process was ended, which `crashed` says it was.
 const look = (color, crashed) => {
   const status = document.getElementById("status");
+  // On a busy machine, the page may not be there yet.
+  if (!status) return { status: "the page is loading", problems: [] };
   const now = { status: status.innerText.replace(/\s+/g, " "), failed: status.classList.contains("failed") };
   now.problems = [...document.querySelectorAll("#problems .error")].map((e) => e.innerText.replace(/\s+/g, " "));
   const canvas = [...document.querySelectorAll('canvas[aria-label="The page as Ruin draws it"]')]
