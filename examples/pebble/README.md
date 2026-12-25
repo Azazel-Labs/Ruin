@@ -9,7 +9,7 @@ buzzes after four minutes. It runs in Pebble's emulator, and hasn't run on a wat
 
 An app has 128 KB for its code and its memory, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the watch is Ruin's own flexbox layout with a small
-painter: 53 KB, and it allocates 44 KB more. It lays out and draws only when something changed, and has no timer running
+painter: 57 KB, and it allocates 44 KB more. It lays out and draws only when something changed, and has no timer running
 while nothing moves, so that the watch can sleep.
 
 ## Running it

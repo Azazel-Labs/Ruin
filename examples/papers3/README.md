@@ -66,7 +66,7 @@ The animation is `cargo test -- --ignored`, then
 ## How it's made
 
 The page is compiled ahead of time, as [Ruin on small devices](../small/README.md) says. The program is
-about 235 KB, and needs 0.9 MB of memory, most of it to know where each dot of ink is. [`src/app.rs`](src/app.rs) is what
+about 240 KB, and needs 0.9 MB of memory, most of it to know where each dot of ink is. [`src/app.rs`](src/app.rs) is what
 the list does, [`src/paint.rs`](src/paint.rs) draws it, [`src/epd.rs`](src/epd.rs) works the panel's wires through
 [embedded-hal](https://github.com/rust-embedded/embedded-hal), and [`board`](board/src/main.rs) connects them to the chip
 with [esp-hal](https://github.com/esp-rs/esp-hal), so there's no `unsafe` code here.

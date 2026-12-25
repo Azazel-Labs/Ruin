@@ -70,7 +70,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
-| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Pebble](examples/pebble/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 53 to 235 KB |
+| 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Pebble](examples/pebble/README.md) and electronic paper, [asleep on a battery](examples/epaper/README.md) or [under a finger](examples/papers3/README.md): the page is compiled ahead of time, and the whole program is 57 to 240 KB |
 
 The phone apps, watches, cars, headsets and tiny things have only run in emulators and simulators so far, and nobody has
 tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://discord.gg/DCkpByRua).
@@ -295,11 +295,11 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **A terminal:** the same page drawn in text, borders and block characters, with the mouse, over SSH too, or in real
   pixels where the terminal shows images ([example](examples/terminal/README.md), [how](docs/guide.md#in-a-terminal)).
 - **Playdate:** a console too small for the whole of Ruin, so [the page is compiled ahead of time](examples/small/README.md),
-  and Ruin's flexbox layout and a small painter show it in 62 KB. It runs in Panic's simulator, and hasn't run on a
+  and Ruin's flexbox layout and a small painter show it in 66 KB. It runs in Panic's simulator, and hasn't run on a
   Playdate yet ([example](examples/playdate/README.md)).
-- **Game Boy Advance:** the same way, in 100 KB, at 60 frames a second. An emulator plays it every night, and it hasn't run
+- **Game Boy Advance:** the same way, in 116 KB, at 60 frames a second. An emulator plays it every night, and it hasn't run
   on the console itself yet ([example](examples/gba/README.md)).
-- **ESP32-C3:** a touchscreen on a chip with 400 KB of memory and no operating system, made the same way in about 114 KB.
+- **ESP32-C3:** a touchscreen on a chip with 400 KB of memory and no operating system, made the same way in about 125 KB.
   It runs in the Wokwi simulator every night, and hasn't run on a real board yet ([example](examples/esp32/README.md)).
 - **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps
   between refreshes. Ruin draws with the panel's few inks and refreshes only what changed. It runs in a simulator, and
@@ -307,7 +307,7 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **Electronic paper that moves:** a shopping list for the M5Stack PaperS3 that scrolls under a finger and glides on. The
   program works the bare panel itself, and each dot of ink turns round wherever it is, with no refresh to wait for. It
   runs on a simulated panel, and hasn't run on a real one yet ([example](examples/papers3/README.md)).
-- **Pebble Time 2:** the same way, a watch's app with touch in 53 KB. It runs in Pebble's emulator, and hasn't run on a
+- **Pebble Time 2:** the same way, a watch's app with touch in 57 KB. It runs in Pebble's emulator, and hasn't run on a
   watch yet ([example](examples/pebble/README.md)).
 - **Apple Watch:** a page in a SwiftUI app, drawn by the CPU, as Apple Watch gives apps no Metal, and scrolled by the
   crown. It has run in Apple's simulator, but not on a watch yet ([example](examples/apple-watch/README.md)).

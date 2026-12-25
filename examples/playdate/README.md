@@ -8,7 +8,7 @@ changes settings, and A picks. It runs in Panic's simulator, and hasn't run on a
 
 The whole of Ruin doesn't fit a console like this, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the Playdate is Ruin's own flexbox layout with a small
-painter that draws grays as dots, 62 KB with everything in it. It lays out and draws only what changed.
+painter that draws grays as dots, 66 KB with everything in it. It lays out and draws only what changed.
 
 ## Running it
 

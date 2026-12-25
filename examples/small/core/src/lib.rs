@@ -23,7 +23,7 @@ mod tree;
 
 pub use area::Area;
 pub use flow::{AlignContent, AlignItems};
-pub use tree::{AUTO, Face, NONE, Node, Page, Picture, St, lines};
+pub use tree::{AUTO, Face, NONE, Node, PARTS, Page, Picture, St, lines};
 
 /// A page, as the page compiler writes it: `Ui` in the file it makes.
 pub trait Compiled: 'static {

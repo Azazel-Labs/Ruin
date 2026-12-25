@@ -14,6 +14,8 @@ use std::fmt::Write;
 use std::path::Path;
 
 const NONE: u8 = 255;
+/// `ruin_small::PARTS`, the parts of a pixel text is measured in.
+const PARTS: f32 = 16.0;
 
 /// The kinds of color a screen can have. `CLEAR`, in the compiled page, is none.
 #[derive(Clone, Copy, PartialEq)]
@@ -86,12 +88,20 @@ struct Baked {
     styles: Vec<String>,
     texts: Vec<String>,
     ids: Vec<(String, usize)>,
-    /// Each size and weight of text, and the letters it may show.
-    faces: Vec<(u16, u16, BTreeSet<char>)>,
+    /// Each kind of text, and the letters it may show.
+    faces: Vec<(FaceKey, BTreeSet<char>)>,
     /// The files of the page's pictures, with their sizes.
     pictures: Vec<(String, [i16; 2])>,
     /// The corners the page's boxes and the insides of their borders have.
     radii: BTreeSet<i16>,
+}
+
+/// A size and weight of text, and whether its letters are kerned.
+#[derive(Clone, Copy, PartialEq)]
+struct FaceKey {
+    size: u16,
+    weight: u16,
+    kerned: bool,
 }
 
 struct Node {
@@ -168,12 +178,16 @@ impl Baked {
         let (mut face, mut text_line, mut ink) = (0, 0, "CLEAR".to_string());
         if let Some(letters) = letters {
             (text_line, ink) = (line.round() as i16, color(s.color));
-            let key = (s.font_size.round() as u16, s.font_weight);
-            face = self.faces.iter().position(|f| (f.0, f.1) == key).unwrap_or_else(|| {
-                self.faces.push((key.0, key.1, BTreeSet::new()));
+            let key = FaceKey {
+                size: s.font_size.round() as u16,
+                weight: s.font_weight,
+                kerned: s.font_kerning != FontKerning::None,
+            };
+            face = self.faces.iter().position(|f| f.0 == key).unwrap_or_else(|| {
+                self.faces.push((key, BTreeSet::new()));
                 self.faces.len() - 1
             });
-            self.faces[face].2.extend(letters.chars());
+            self.faces[face].1.extend(letters.chars());
         }
         let made = format!(
             "St {{ row: {row}, border_box: {}, scrolls: {}, items: AlignItems::{items}, justify: AlignContent::{justify}, \
@@ -345,22 +359,33 @@ fn coverage(lines: &[Line], w: usize, h: usize) -> Vec<f32> {
     out
 }
 
-/// A size and weight's letters as pictures of how much of each pixel they cover: heights fitted to whole pixels, and
-/// each letter moved across by the part of a pixel that leaves the fewest half-covered ones.
-fn face(size: u16, weight: u16, chars: &BTreeSet<char>, format: Format, bits: &mut Vec<u8>) -> String {
-    let depth = format.depth();
-    // The Playdate's painter takes a letter's row as one number.
-    let widest = if format == Format::Dots { 24 } else { usize::MAX };
-    // Two more, to measure by.
-    let all: Vec<char> = chars.iter().copied().chain(['x', 'H']).collect();
-    let mut html = String::from("<body>");
-    for c in &all {
-        write!(
-            html,
-            "<p style='font: {weight} 100px Inter; white-space: pre'>&#{};</p>",
-            *c as u32
-        )
-        .unwrap();
+/// What letters are drawn with, for [`face`].
+struct Letters {
+    /// In em, as are their advances.
+    outlines: Vec<Vec<Line>>,
+    advances: Vec<f32>,
+    /// How much further the pen moves from each letter to each other one.
+    kerns: Vec<Vec<f32>>,
+    ascent: f32,
+    descent: f32,
+}
+
+/// Has Ruin set the letters, alone and before each other.
+fn letters(weight: u16, kerned: bool, all: &[char]) -> Letters {
+    let kerning = if kerned { "normal" } else { "none" };
+    let mut html = format!(
+        "<style>p {{ font: {weight} 100px Inter; font-kerning: {kerning}; font-feature-settings: 'calt' 0, 'liga' 0; \
+         white-space: pre }}</style><body>"
+    );
+    for c in all {
+        write!(html, "<p>&#{};</p>", *c as u32).unwrap();
+    }
+    for a in all {
+        html.push_str("<p>");
+        for b in all {
+            write!(html, "&#{};&#{};", *a as u32, *b as u32).unwrap();
+        }
+        html.push_str("</p>");
     }
     let mut doc = Document::from_html("font.html", &html);
     let frame = doc.frame(Viewport {
@@ -368,14 +393,25 @@ fn face(size: u16, weight: u16, chars: &BTreeSet<char>, format: Format, bits: &m
         height: 400.0,
         auto_height: false,
     });
-    let found: Vec<_> = frame.layout.texts.iter().map(|t| t.paragraph.glyphs[0]).collect();
-    assert_eq!(found.len(), all.len());
-    let size = size as f32;
-    let metrics = doc.engine_mut().metrics(found[0].font);
+    let texts: Vec<_> = frame.layout.texts.iter().map(|t| &t.paragraph.glyphs).collect();
+    assert_eq!(texts.len(), all.len() * 2);
+    let (alone, pairs) = texts.split_at(all.len());
+    let advances: Vec<f32> = alone.iter().map(|g| g[0].advance / 100.0).collect();
+    let kerns = pairs.iter().zip(&advances).map(|(glyphs, advance)| {
+        assert_eq!(glyphs.len(), all.len() * 2);
+        glyphs
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[a, b]| (b.x - a.x) / 100.0 - advance)
+            .collect()
+    });
+    let kerns = kerns.collect();
+    let metrics = doc.engine_mut().metrics(alone[0][0].font);
     let mut outlines = Vec::new();
-    for g in &found {
+    for g in alone {
         let mut lines: Vec<Line> = Vec::new();
-        for contour in doc.engine_mut().outline(g.font, g.glyph).iter() {
+        for contour in doc.engine_mut().outline(g[0].font, g[0].glyph).iter() {
             for s in contour.iter() {
                 match s {
                     OutlineSegment::Line(p) => lines.push([p[0], p[1]]),
@@ -393,7 +429,31 @@ fn face(size: u16, weight: u16, chars: &BTreeSet<char>, format: Format, bits: &m
         }
         outlines.push(lines);
     }
-    let top = |i: usize| outlines[i].iter().flatten().map(|p| p[1]).fold(0.0, f32::max);
+    Letters {
+        outlines,
+        advances,
+        kerns,
+        ascent: metrics.0,
+        descent: metrics.1,
+    }
+}
+
+/// A size and weight's letters as pictures of how much of each pixel they cover, their heights fitted to whole pixels.
+///
+/// Small ones are drawn at each quarter of a pixel where a screen has the colors for edges that soft, so that the spaces
+/// between them are as even as the font's own. Others are on whole pixels, each moved across by the part of one that leaves the fewest half-covered, and the whole
+/// number of pixels to the next is what comes closest to the font's own space between those two.
+fn face(key: FaceKey, chars: &BTreeSet<char>, format: Format, bits: &mut Vec<u8>) -> String {
+    let FaceKey { size, weight, kerned } = key;
+    let depth = format.depth();
+    // The Playdate's painter takes a letter's row as one number.
+    let widest = if format == Format::Dots { 24 } else { usize::MAX };
+    let fine = if depth == 4 && size < 24 { 2 } else { 0 };
+    // Two more, to measure by.
+    let all: Vec<char> = chars.iter().copied().chain(['x', 'H']).collect();
+    let font = letters(weight, kerned, &all);
+    let size = size as f32;
+    let top = |i: usize| font.outlines[i].iter().flatten().map(|p| p[1]).fold(0.0, f32::max);
     let (small, tall) = (top(all.len() - 2), top(all.len() - 1));
     let (small_px, tall_px) = ((small * size).round(), (tall * size).round());
     let height = |y: f32| {
@@ -406,63 +466,83 @@ fn face(size: u16, weight: u16, chars: &BTreeSet<char>, format: Format, bits: &m
         }
     };
     let most = ((1 << depth) - 1) as f32;
-    let (mut advances, mut starts) = (Vec::new(), Vec::new());
-    for (lines, g) in outlines.iter().zip(&found).take(chars.len()) {
-        let advance = g.advance / 100.0 * size;
-        // Spaces are rounded up, as a part of a pixel less between words shows most.
-        advances.push(if lines.is_empty() {
-            advance.ceil()
-        } else {
-            advance.round()
-        } as u8);
-        starts.push(u16::try_from(bits.len()).expect("more than 64 KB of letters"));
-        let (w, h) = (size as usize * 2 + 4, size as usize * 2);
-        let base = (size * 1.25).round();
-        let place = |shift: f32| -> Vec<Line> {
-            lines
+    let (w, h) = (size as usize * 2 + 4, size as usize * 2);
+    let base = (size * 1.25).round();
+    // How far each letter was moved across, and where its pictures start.
+    let (mut shifts, mut starts) = (Vec::new(), Vec::new());
+    for lines in font.outlines.iter().take(chars.len()) {
+        let draw = |shift: f32| {
+            let placed: Vec<Line> = lines
                 .iter()
                 .map(|l| l.map(|p| [p[0] * size + 2.0 + shift, base - height(p[1])]))
-                .collect()
+                .collect();
+            coverage(&placed, w, h)
         };
-        let best = (-4..=4)
-            .map(|i| coverage(&place(i as f32 / 8.0), w, h))
-            .min_by(|a, b| {
-                let gray = |c: &Vec<f32>| c.iter().map(|c| c.min(1.0 - c)).sum::<f32>();
-                gray(a).total_cmp(&gray(b))
-            })
-            .unwrap();
-        let level = |x: usize, y: usize| (best[y * w + x] * most).round() as u8;
-        let rows: Vec<usize> = (0..h).filter(|&y| (0..w).any(|x| level(x, y) > 0)).collect();
-        let cols: Vec<usize> = (0..w).filter(|&x| (0..h).any(|y| level(x, y) > 0)).collect();
-        let (Some(&y0), Some(&y1), Some(&x0), Some(&x1)) = (rows.first(), rows.last(), cols.first(), cols.last())
-        else {
-            bits.extend([0; 4]);
-            continue;
+        let pictures: Vec<Vec<f32>> = if fine > 0 {
+            shifts.push(0.0);
+            (0..1 << fine).map(|i| draw(i as f32 / (1 << fine) as f32)).collect()
+        } else {
+            let gray = |c: &Vec<f32>| c.iter().map(|c| c.min(1.0 - c)).sum::<f32>();
+            let (shift, best) = (-4..=4)
+                .map(|i| i as f32 / 8.0)
+                .map(|shift| (shift, draw(shift)))
+                .min_by(|a, b| gray(&a.1).total_cmp(&gray(&b.1)))
+                .unwrap();
+            shifts.push(if lines.is_empty() { 0.0 } else { shift });
+            vec![best]
         };
-        let (gw, gh) = (x1 - x0 + 1, y1 - y0 + 1);
-        assert!(depth > 1 || gw <= widest, "a letter too wide to draw");
-        bits.extend([
-            (x0 as i8 - 2) as u8,
-            (y0 as i32 - base as i32) as i8 as u8,
-            gw as u8,
-            gh as u8,
-        ]);
-        let per = 8 / depth;
-        for y in y0..=y1 {
-            for from in (0..gw).step_by(per) {
-                bits.push(
-                    (0..per)
-                        .filter(|i| from + i < gw)
-                        .map(|i| level(x0 + from + i, y) << (8 - depth * (i + 1)))
-                        .sum(),
-                );
+        for picture in pictures {
+            starts.push(u16::try_from(bits.len()).expect("more than 64 KB of letters"));
+            let level = |x: usize, y: usize| (picture[y * w + x] * most).round() as u8;
+            let rows: Vec<usize> = (0..h).filter(|&y| (0..w).any(|x| level(x, y) > 0)).collect();
+            let cols: Vec<usize> = (0..w).filter(|&x| (0..h).any(|y| level(x, y) > 0)).collect();
+            let (Some(&y0), Some(&y1), Some(&x0), Some(&x1)) = (rows.first(), rows.last(), cols.first(), cols.last())
+            else {
+                bits.extend([0; 4]);
+                continue;
+            };
+            let (gw, gh) = (x1 - x0 + 1, y1 - y0 + 1);
+            assert!(depth > 1 || gw <= widest, "a letter too wide to draw");
+            bits.extend([
+                (x0 as i8 - 2) as u8,
+                (y0 as i32 - base as i32) as i8 as u8,
+                gw as u8,
+                gh as u8,
+            ]);
+            let per = 8 / depth;
+            for y in y0..=y1 {
+                for from in (0..gw).step_by(per) {
+                    bits.push(
+                        (0..per)
+                            .filter(|i| from + i < gw)
+                            .map(|i| level(x0 + from + i, y) << (8 - depth * (i + 1)))
+                            .sum(),
+                    );
+                }
             }
         }
     }
+    let advances: Vec<i16> = font.advances[..chars.len()]
+        .iter()
+        .map(|a| (a * size * PARTS).round() as i16)
+        .collect();
+    let mut kerns = Vec::new();
+    for a in 0..chars.len() {
+        for b in 0..chars.len() {
+            let mut step = (font.advances[a] + font.kerns[a][b]) * size + shifts[a] - shifts[b];
+            // A space has no edges, so what's left over there goes on to the letter after it.
+            if fine == 0 && all[a] != ' ' && all[b] != ' ' {
+                step = step.round();
+            }
+            // More than 8 pixels, which only the largest letters have, is as many as there's room for.
+            kerns.push(((step * PARTS).round() - advances[a] as f32) as i8);
+        }
+    }
     format!(
-        "Face {{ ascent: {}, descent: {}, letters: &{:?}, advances: &{advances:?}, starts: &{starts:?} }}",
-        (metrics.0 * size).round(),
-        (metrics.1 * size).round(),
+        "Face {{ ascent: {}, descent: {}, letters: &{:?}, advances: &{advances:?}, kerns: &{kerns:?}, fine: {fine}, \
+         starts: &{starts:?} }}",
+        (font.ascent * size).round(),
+        (font.descent * size).round(),
         chars.iter().collect::<Vec<_>>(),
     )
 }
@@ -552,7 +632,7 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
     let faces: Vec<String> = b
         .faces
         .iter()
-        .map(|(size, weight, chars)| face(*size, *weight, chars, format, &mut bits))
+        .map(|(key, chars)| face(*key, chars, format, &mut bits))
         .collect();
     let most = b.radii.last().copied().unwrap_or(0);
     let corners: Vec<Vec<u8>> = (0..=most)

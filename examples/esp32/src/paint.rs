@@ -1,7 +1,7 @@
 //! Draws the page in the display's colors, five bits of red, six of green and five of blue, a strip at a time. It uses
 //! whole numbers only, as the ESP32-C3 has no floating point of its own.
 use crate::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, Ui};
-use ruin_small::{Area, Compiled, Face, Page, St, lines};
+use ruin_small::{Area, Compiled, Page, St, lines};
 
 pub const W: i32 = Ui::WIDTH;
 pub const H: i32 = Ui::HEIGHT;
@@ -66,8 +66,8 @@ fn rect(pixels: &mut [u16], strip: Area, area: Area, st: &St<Color>) {
     }
 }
 
-fn letter(pixels: &mut [u16], strip: Area, face: &Face, letter: usize, x: i32, base: i32, color: Color) {
-    let start = face.starts[letter] as usize;
+/// Draws the letter whose picture starts at `start`.
+fn letter(pixels: &mut [u16], strip: Area, start: usize, x: i32, base: i32, color: Color) {
     let [left, top, w, h] = [0, 1, 2, 3].map(|i| GLYPHS[start + i]);
     let (x, y) = (x + left as i8 as i32, base + top as i8 as i32);
     let (w, h, bytes) = (w as i32, h as i32, (w as usize).div_ceil(2));
@@ -108,10 +108,8 @@ fn draw(page: &Page<Ui>, pixels: &mut [u16], strip: Area) {
         let (ascent, descent, line) = (face.ascent as i32, face.descent as i32, st.line as i32);
         let mut base = t + (line - ascent - descent) / 2 + ascent;
         lines::<Ui>(page.text(i), st, r - l, |text, _| {
-            let mut x = l;
-            for at in text.chars().filter_map(|c| face.index(c)) {
-                letter(pixels, strip, face, at, x, base, st.color);
-                x += face.advances[at] as i32;
+            for (start, x) in face.place(text.chars().filter_map(|c| face.index(c))) {
+                letter(pixels, strip, start, l + x, base, st.color);
             }
             base += line;
         });

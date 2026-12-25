@@ -68,7 +68,7 @@ fn drawing_only_what_changed_matches_drawing_it_all() {
     assert!(app.colors() < 256, "the page needs more colors than the console shows");
 }
 
-/// Ruin draws the same page the same way, but for the edges of letters, which it puts between pixels.
+/// Ruin draws the same page the same way, but for the edges of letters, which it puts anywhere between pixels.
 #[test]
 fn it_looks_like_ruins_own_picture() {
     let (mut app, mut console, mut band) = (App::new(), Console::new(), band());
@@ -91,7 +91,7 @@ fn it_looks_like_ruins_own_picture() {
     }
     let part = f64::from(off) / ours.len() as f64;
     assert!(
-        part < 0.08,
+        part < 0.04,
         "{:.1}% of the pixels are another color than Ruin's",
         part * 100.0
     );

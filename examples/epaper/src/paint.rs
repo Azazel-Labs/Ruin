@@ -1,7 +1,7 @@
 //! Draws the page on a sheet of black and white dots. A gray is a pattern of them, the same one Ruin itself makes.
 use crate::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, PICTURES, Ui};
 use ruin_small::epaper::{Inks, Mix, Sheet, is_lit};
-use ruin_small::{Area, Compiled, Face, NONE, Page, Picture, St, lines};
+use ruin_small::{Area, Compiled, NONE, Page, Picture, St, lines};
 
 const SCREEN: Area = Area([0, 0, Ui::WIDTH, Ui::HEIGHT]);
 
@@ -68,8 +68,8 @@ fn dots(rows: &[u8], [x, y]: [i32; 2], [w, h]: [i32; 2], mut f: impl FnMut(i32, 
     }
 }
 
-fn letter(sheet: &mut Sheet, face: &Face, letter: usize, x: i32, base: i32, color: Color) {
-    let start = face.starts[letter] as usize;
+/// Draws the letter whose picture starts at `start`.
+fn letter(sheet: &mut Sheet, start: usize, x: i32, base: i32, color: Color) {
     let [left, top, w, h] = [0, 1, 2, 3].map(|i| GLYPHS[start + i]);
     let at = [x + left as i8 as i32, base + top as i8 as i32];
     dots(&GLYPHS[start + 4..], at, [w as i32, h as i32], |x, y, on| {
@@ -105,10 +105,8 @@ pub fn draw(page: &Page<Ui>, sheet: &mut Sheet) {
         // The half of a dot that's left over goes above the letters, which is where Ruin's own rounding puts it.
         let mut base = t + (line - ascent - descent + 1).div_euclid(2) + ascent;
         lines::<Ui>(page.text(i), st, r - l, |text, _| {
-            let mut x = l;
-            for at in text.chars().filter_map(|c| face.index(c)) {
-                letter(sheet, face, at, x, base, st.color);
-                x += face.advances[at] as i32;
+            for (start, x) in face.place(text.chars().filter_map(|c| face.index(c))) {
+                letter(sheet, start, l + x, base, st.color);
             }
             base += line;
         });

@@ -5,7 +5,7 @@ use crate::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, Ui};
 use alloc::vec;
 use alloc::vec::Vec;
 use ruin_small::epaper::is_lit;
-use ruin_small::{Area, Compiled, Face, Page, St, lines};
+use ruin_small::{Area, Compiled, Page, St, lines};
 
 pub const SCREEN: Area = Area([0, 0, Ui::WIDTH, Ui::HEIGHT]);
 
@@ -126,8 +126,8 @@ fn rect(sheet: &mut Sheet, area: Area, clip: Area, st: &St<Color>) {
     }
 }
 
-fn letter(sheet: &mut Sheet, face: &Face, letter: usize, [x, base]: [i32; 2], clip: Area, color: Color) {
-    let start = face.starts[letter] as usize;
+/// Draws the letter whose picture starts at `start`.
+fn letter(sheet: &mut Sheet, start: usize, [x, base]: [i32; 2], clip: Area, color: Color) {
     let [left, top, w, h] = [0, 1, 2, 3].map(|i| GLYPHS[start + i]);
     let (x, y) = (x + left as i8 as i32, base + top as i8 as i32);
     let wide = (w as usize).div_ceil(8);
@@ -168,10 +168,8 @@ pub fn draw(page: &Page<Ui>, sheet: &mut Sheet, part: Area, shaped: impl Fn(usiz
         // The half of a dot that's left over goes above the letters, which is where Ruin's own rounding puts it.
         let mut base = t + (line - ascent - descent + 1).div_euclid(2) + ascent;
         lines::<Ui>(page.text(i), st, r - l, |text, _| {
-            let mut x = l;
-            for at in text.chars().filter_map(|c| face.index(c)) {
-                letter(sheet, face, at, [x, base], clip, st.color);
-                x += face.advances[at] as i32;
+            for (start, x) in face.place(text.chars().filter_map(|c| face.index(c))) {
+                letter(sheet, start, [l + x, base], clip, st.color);
             }
             base += line;
         });

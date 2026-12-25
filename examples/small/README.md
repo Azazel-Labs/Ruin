@@ -2,7 +2,7 @@
 
 What the examples for devices with no room for the whole of Ruin share. The page is still HTML and CSS. Ruin itself reads
 it and works out its styles, but on the computer that builds the program, and the device gets tables, a layout and a
-painter: about 60 KB in all on the [Playdate](../playdate/README.md).
+painter: about 66 KB in all on the [Playdate](../playdate/README.md).
 
 | | |
 |---|---|
@@ -18,7 +18,8 @@ them: a crate that wraps the device's own API does that part.
 
 - Flexbox in whole pixels: rows and columns, `gap`, `padding`, `margin`, `flex-grow`, `flex-shrink`, `align-items` and
   `justify-content`.
-- Borders in one color, one radius for all corners, plain colors, and text in Ruin's built-in font.
+- Borders in one color, one radius for all corners, plain colors, and text in Ruin's built-in font, kerned. Small letters on
+  a screen with many colors are drawn at each quarter of a pixel, so that they're evenly spaced; others go on whole pixels.
 - The element with the id `list` scrolls. Elements with a `tabindex` can have the focus, with `:focus` styles.
 - `data-alt` is a second set of classes an element can switch to: a switch that's on, say.
 - `data-also` lists the letters an element may show later, for text that changes.

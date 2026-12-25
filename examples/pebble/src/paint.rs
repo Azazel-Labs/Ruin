@@ -1,7 +1,7 @@
 //! Draws the page in the Pebble Time 2's 64 colors, straight into the screen's memory: a byte a pixel, two bits each of
 //! alpha, red, green and blue. Edges and letters are softened in the three steps those colors allow.
 use crate::page::{CLEAR, CORNERS, Color, FACES, GLYPHS, NODES, Ui};
-use ruin_small::{Area, Compiled, Face, Page, St, lines};
+use ruin_small::{Area, Compiled, Page, St, lines};
 
 pub const W: i32 = Ui::WIDTH;
 pub const H: i32 = Ui::HEIGHT;
@@ -87,9 +87,8 @@ fn rect(screen: &mut Screen<'_>, clip: Area, Area([l, t, r, b]): Area, st: &St<C
     }
 }
 
-fn letter(screen: &mut Screen<'_>, clip: Area, face: &Face, c: char, x: i32, base: i32, ink: Color) {
-    let Some(i) = face.index(c) else { return };
-    let at = face.starts[i] as usize;
+/// Draws the letter whose picture starts at `at`.
+fn letter(screen: &mut Screen<'_>, clip: Area, at: usize, x: i32, base: i32, ink: Color) {
     let [left, top, w, h] = [GLYPHS[at], GLYPHS[at + 1], GLYPHS[at + 2], GLYPHS[at + 3]];
     let (x, y) = (x + (left as i8) as i32, base + (top as i8) as i32);
     let (w, h, bytes) = (w as i32, h as i32, (w as usize).div_ceil(4));
@@ -126,10 +125,8 @@ pub fn draw(page: &Page<Ui>, pixels: &mut [u8], stride: usize, bar: bool) {
         let (ascent, descent, line) = (face.ascent as i32, face.descent as i32, st.line as i32);
         let mut base = area.0[1] + (line - ascent - descent) / 2 + ascent;
         lines::<Ui>(page.text(i), st, area.0[2] - area.0[0], |text, _| {
-            let mut x = area.0[0];
-            for c in text.chars() {
-                letter(&mut screen, clip, face, c, x, base, st.color);
-                x += face.advance(c);
+            for (at, x) in face.place(text.chars().filter_map(|c| face.index(c))) {
+                letter(&mut screen, clip, at, area.0[0] + x, base, st.color);
             }
             base += line;
         });

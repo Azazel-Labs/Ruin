@@ -9,7 +9,7 @@ repeat when held, and the buttons below pick one. There's no sensor or heater: t
 
 The whole of Ruin doesn't fit a chip like this, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the chip is Ruin's own flexbox layout with a small
-painter, about 114 KB with everything in it. It lays out, draws and sends to the display only what changed.
+painter, about 125 KB with everything in it. It lays out, draws and sends to the display only what changed.
 
 ## Running it
 

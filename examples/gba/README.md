@@ -8,7 +8,7 @@ go to the ends of the list. It runs in the [mGBA](https://mgba.io) emulator, and
 
 The whole of Ruin doesn't fit a console like this, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the cartridge is Ruin's own flexbox layout with a small
-painter, 100 KB with everything in it. It shows every frame on time, 60 a second, and starts in a tenth of a second.
+painter, 116 KB with everything in it. It shows every frame on time, 60 a second, and starts in a tenth of a second.
 
 ## Running it
 

@@ -64,7 +64,7 @@ The animation is `cargo test -- --ignored`, then
 ## How it's made
 
 The whole of Ruin doesn't fit a chip like this, so the page is compiled ahead of time, as
-[Ruin on small devices](../small/README.md) says. The program is about 130 KB, and needs 176 KB of memory for two pages of
+[Ruin on small devices](../small/README.md) says. The program is about 140 KB, and needs 176 KB of memory for two pages of
 dots and their layout. [`src/dashboard.rs`](src/dashboard.rs) fills the page in, [`src/paint.rs`](src/paint.rs) draws it,
 [`src/uc8179.rs`](src/uc8179.rs) talks to the panel through [embedded-hal](https://github.com/rust-embedded/embedded-hal),
 and [`board`](board/src/main.rs) connects them to the chip with [esp-hal](https://github.com/esp-rs/esp-hal), so there's no

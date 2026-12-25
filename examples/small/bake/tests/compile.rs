@@ -62,3 +62,33 @@ fn electronic_paper_has_pictures_and_its_own_styles() {
     let full = rows(sheet(PICTURES, 32, 8, &[("sky", "tests/full.svg")]));
     assert_eq!(full[..8], [0, 0, 255, 255, 0, 0, 255, 255]);
 }
+
+#[test]
+fn letters_are_kerned_unless_the_page_says_not_to() {
+    let page = |css: &str| {
+        format!(
+            "<style>body {{ font: 12px/16px Inter; font-feature-settings: 'calt' 0; {css} }}</style><body>AVA</body>"
+        )
+    };
+    // In sixteenths of a pixel: how far each letter moves the pen, and how much further before each other.
+    let made = |css: &str, format| {
+        let made = compile(&page(css), 200, 100, format);
+        let table = |name: &str| -> Vec<i32> {
+            let from = made.split(name).nth(1).expect(name);
+            let numbers = from.split(']').next().unwrap().split(", ");
+            numbers.map(|n| n.parse().unwrap()).collect()
+        };
+        (table("advances: &["), table("kerns: &["), made.contains("fine: 2"))
+    };
+    // AA, AV, VA and VV.
+    let (_, kerns, fine) = made("", Format::Bgr555);
+    assert!(fine && kerns[1] < -4 && kerns[2] < -4, "{kerns:?}");
+    assert_eq!(made("font-kerning: none", Format::Bgr555).1, [0; 4]);
+    // A screen with few colors has its letters on whole pixels, and a whole number of them apart.
+    let (advances, kerns, fine) = made("", Format::Dots);
+    let steps: Vec<i32> = (0..4).map(|i| advances[i / 2] + kerns[i]).collect();
+    assert!(
+        !fine && steps.iter().all(|s| s % 16 == 0) && steps[1] < steps[0],
+        "{steps:?}"
+    );
+}

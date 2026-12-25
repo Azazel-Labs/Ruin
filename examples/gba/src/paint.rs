@@ -261,16 +261,14 @@ impl Target<'_> {
         });
     }
 
-    fn line(&mut self, text: &str, style: usize, mut x: i32, base: i32) {
+    fn line(&mut self, text: &str, style: usize, left: i32, base: i32) {
         let face = STYLES[style].face as usize;
         let color = self.palette.styles[style][2];
         let mut brush = Brush::new(self.palette, color);
-        for c in text.chars() {
-            let Some(n) = letter(face, c) else { continue };
-            let glyph = &GLYPHS[FACES[face].starts[n] as usize..];
-            let (gx, gy) = (x + glyph[0] as i8 as i32, base + glyph[1] as i8 as i32);
+        for (start, x) in FACES[face].place(text.chars().filter_map(|c| letter(face, c))) {
+            let glyph = &GLYPHS[start..];
+            let (gx, gy) = (left + x + glyph[0] as i8 as i32, base + glyph[1] as i8 as i32);
             let (w, h) = (glyph[2] as i32, glyph[3] as i32);
-            x += FACES[face].advances[n] as i32;
             let (from, to) = (gy.max(self.top), (gy + h).min(self.bottom));
             if from >= to || w == 0 || gx < 0 || gx + w > W {
                 continue;

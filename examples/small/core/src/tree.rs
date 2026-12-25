@@ -64,11 +64,20 @@ pub struct Face {
     pub descent: i8,
     /// The letters it has, in order.
     pub letters: &'static [char],
-    pub advances: &'static [u8],
-    /// Where each letter starts in the page's `GLYPHS`: its left and top from the pen, its size, then its rows, each
-    /// starting on a byte.
+    /// How far each letter moves the pen, in [`PARTS`] of a pixel.
+    pub advances: &'static [i16],
+    /// How much further it moves before each other letter, a row of them for each letter, in the same parts. With letters
+    /// on whole pixels, that makes it a whole number of pixels from one to the next.
+    pub kerns: &'static [i8],
+    /// Letters are drawn ahead of time at `1 << fine` places in a pixel: 2 for quarters of one, 0 for whole pixels.
+    pub fine: u8,
+    /// Where each letter's pictures start in the page's `GLYPHS`, one for each of those places. Each has its left and top
+    /// from the pen, its size, then its rows, each starting on a byte.
     pub starts: &'static [u16],
 }
+
+/// How many parts of a pixel text is measured in.
+pub const PARTS: i32 = 16;
 
 impl Face {
     /// The place of a letter in the tables. One that isn't there is a question mark, or nothing without one of those.
@@ -77,9 +86,26 @@ impl Face {
         place(c).or_else(|_| place('?')).ok()
     }
 
-    /// How far a letter moves the pen, in pixels.
-    pub fn advance(&self, c: char) -> i32 {
-        self.index(c).map_or(0, |i| self.advances[i] as i32)
+    /// How far the pen moves from one letter to the next, by their places in the tables, in [`PARTS`] of a pixel.
+    fn step(&self, letter: usize, next: usize) -> i32 {
+        self.advances[letter] as i32 + self.kerns[letter * self.letters.len() + next] as i32
+    }
+
+    /// Where to draw the letters of a line, given their places in the tables: where the picture of each starts in the
+    /// page's `GLYPHS`, and its pen, in pixels from the line's start.
+    #[inline]
+    pub fn place(&self, letters: impl Iterator<Item = usize>) -> impl Iterator<Item = (usize, i32)> {
+        let (mut pen, mut last) = (0, None);
+        letters.map(move |i| {
+            if let Some(last) = last.replace(i) {
+                pen += self.step(last, i);
+            }
+            // The nearest place there's a picture for. Shifts, as some of these chips can't divide.
+            let bits = PARTS.trailing_zeros() - self.fine as u32;
+            let at = (pen + (1 << bits >> 1)) >> bits;
+            let picture = (i << self.fine) + (at as usize & ((1 << self.fine) - 1));
+            (self.starts[picture] as usize, at >> self.fine)
+        })
     }
 }
 
@@ -488,27 +514,40 @@ impl<P: Compiled> Page<P> {
     }
 }
 
-/// Breaks text into lines at its spaces, giving each and its width. All in whole pixels, as each letter's width is,
-/// which is quicker on a chip with no floating point.
+/// Breaks text into lines at its spaces, giving each and its width in pixels. All in whole numbers, which are quicker on a
+/// chip with no floating point.
 pub fn lines<P: Compiled>(text: &str, st: &St<P::Color>, most: i32, mut line: impl FnMut(&str, i32)) {
     let face = &P::FACES[st.face as usize];
-    let (mut start, mut width) = (0, 0);
-    // The last space, and how wide the line is before and after it.
+    let whole = |width: i32| (width + PARTS - 1) / PARTS;
+    // Where the pen is at the last letter, and how wide the line is with it.
+    let (mut start, mut pen, mut width) = (0, 0, 0);
+    let mut last = None;
+    // The last space, how wide the line is before it, and where the pen is after it.
     let mut space: Option<(usize, i32, i32)> = None;
     for (at, c) in text.char_indices() {
-        let a = face.advance(c);
+        let Some(i) = face.index(c) else { continue };
+        if let Some(last) = last.replace(i) {
+            pen += face.step(last, i);
+            if let Some((s, _, after)) = &mut space
+                && *s + 1 == at
+            {
+                *after = pen;
+            }
+        }
+        let before = width;
+        width = pen + face.advances[i] as i32;
         if c == ' ' {
-            space = Some((at, width, width + a));
-        } else if width + a > most
+            space = Some((at, before, width));
+        } else if whole(width) > most
             && let Some((s, before, after)) = space.take()
         {
-            line(&text[start..s], before);
+            line(&text[start..s], whole(before));
             start = s + 1;
+            pen -= after;
             width -= after;
         }
-        width += a;
     }
-    line(&text[start..], width);
+    line(&text[start..], whole(width));
 }
 
 pub struct Children<P>(u8, PhantomData<P>);
