@@ -3179,7 +3179,7 @@ differences, not a claim of complete browser compatibility. The
   the next one, and a button that becomes `:disabled` keeps it. The page's own scrolling is the host's, so the root
   element makes no buttons or group. The `prev` and `next` buttons, `::column::scroll-marker`, and pseudo-elements
   inside a button or marker are unsupported. Counters are empty in a button's `content` and in alternative text.
-  A button or marker has no anchor of its own: name its scroll container with `anchor-name`. The buttons
+  In a virtual list, only the rows that are there have markers. A button or marker has no anchor of its own: name its scroll container with `anchor-name`. The buttons
   are laid out after their scroll container and take Tab after its markers, as in Chrome; the draft puts them before
   it. `scroll-initial-target` moves the nearest scroll container only.
 - **Animation triggers:** `event-trigger` and the `timeline-trigger-range` shorthand are unsupported, and a trigger has

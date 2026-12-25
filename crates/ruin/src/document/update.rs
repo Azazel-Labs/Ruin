@@ -751,6 +751,7 @@ impl Document {
                     );
                     self.extents_stale = false;
                     (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
+                    self.carousels.laid_out();
                     // Rows added to a scroll container or taken out of it, and children added to or taken out of
                     // other boxes, are spliced into the list, with where they went, and what moved patched after.
                     if !patchable && !viewing {
@@ -807,6 +808,7 @@ impl Document {
                     nodes.extend(held);
                     self.extents_stale = false;
                     (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
+                    self.carousels.laid_out();
                 }
                 None => (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes),
             }
@@ -1433,6 +1435,7 @@ impl Document {
                 None,
             );
             self.extents_stale = false;
+            self.carousels.laid_out();
             // Scroll-driven animations follow their timelines as this layout has them.
             self.animating.follow(
                 &mut self.media,
