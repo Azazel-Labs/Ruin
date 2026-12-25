@@ -32,7 +32,7 @@
 //!    blended over, each model's in its place among them ([`steps`]).
 //!
 //! Depth is reversed (1 at the near plane, toward 0 far away), compared `Greater` and written by solids; back
-//! faces of capsules are culled, blocks' aren't (their axes may turn them inside out). Flat vertices are
+//! faces of capsules are culled, blocks' by the shader (their axes may turn them inside out). Flat vertices are
 //! [`FLAT_STRIDE`] bytes: nine `Float32x4` attributes at locations 0 to 8 and a `Uint32x4` at 9, entry points
 //! `vs_flat`, `vs_hidden` and `fs_flat`. Mesh vertices are [`MESH_STRIDE`] bytes: a `Float32x3`, a `Unorm8x4` and
 //! two `Snorm8x4` at locations 0 to 3, drawn from both sides.
