@@ -19,8 +19,25 @@ unsafe_code = "forbid"
 test = false
 doctest = false
 
+[features]
+# Lets `ruin-small-inspect` on a computer look into the menu: for builds that aren't shipped.
+inspect = ["ruin-small/inspect"]
+
 [dependencies]
 ruin-small = { path = "../small/core" }
+
+[dev-dependencies]
+ruin-small-inspect = { path = "../small/inspect" }
+ruin = { path = "../../crates/ruin", default-features = false }
+ruin-small-bake = { path = "../small/bake" }
+
+[[test]]
+name = "inspect"
+required-features = ["inspect"]
+
+[[example]]
+name = "inspected"
+required-features = ["inspect"]
 
 [build-dependencies]
 ruin-small-bake = { path = "../small/bake" }

@@ -371,6 +371,15 @@ impl<P: Compiled> Page<P> {
         &self.texts[P::NODES[i].text as usize]
     }
 
+    /// The page's texts that aren't what they were compiled as, with their places among them.
+    #[cfg(feature = "inspect")]
+    pub(crate) fn changed_texts(&self) -> impl Iterator<Item = (usize, &str)> {
+        self.texts.iter().enumerate().filter_map(|(i, t)| match t {
+            Cow::Owned(t) => Some((i, t.as_str())),
+            Cow::Borrowed(_) => None,
+        })
+    }
+
     /// Changes the text in element `i`.
     pub fn set_text(&mut self, i: usize, text: String) {
         let t = P::NODES[P::NODES[i].first as usize].text;

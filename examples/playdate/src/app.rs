@@ -3,6 +3,8 @@
 use crate::page::*;
 use crate::paint::{ALL, Screen, draw};
 use alloc::string::String;
+#[cfg(feature = "inspect")]
+pub use ruin_small::inspect::Inspect;
 use ruin_small::{Area, NONE, Page};
 
 pub const LEFT: u32 = 1;
@@ -27,6 +29,11 @@ pub struct App {
     stats: bool,
     /// How many times the page has been laid out.
     pub layouts: u32,
+    /// What was drawn last, and how many layouts there were when that was told.
+    #[cfg(feature = "inspect")]
+    drawn: Area,
+    #[cfg(feature = "inspect")]
+    told: u32,
 }
 
 impl App {
@@ -43,6 +50,10 @@ impl App {
             stale: ALL,
             stats: false,
             layouts: 0,
+            #[cfg(feature = "inspect")]
+            drawn: Area::EMPTY,
+            #[cfg(feature = "inspect")]
+            told: 0,
         };
         for row in [TIPS, SHAKE] {
             app.page.alt[value(row)] = true;
@@ -259,6 +270,10 @@ impl App {
     pub fn draw(&mut self, screen: &mut Screen) -> Option<(i32, i32)> {
         let stale = self.stale.and(ALL);
         self.stale = Area::EMPTY;
+        #[cfg(feature = "inspect")]
+        {
+            self.drawn = stale;
+        }
         if stale.is_empty() {
             return None;
         }
@@ -266,9 +281,32 @@ impl App {
         Some((stale.0[1], stale.0[3]))
     }
 
+    /// Tells `inspect` what the last frame did, and that its input, its drawing and all of it `took` so many microseconds:
+    /// once a frame, after drawing.
+    #[cfg(feature = "inspect")]
+    pub fn tell(&mut self, inspect: &mut Inspect, took: [u32; 3], screen: &Screen) {
+        let did = ruin_small::inspect::Did {
+            drawn: self.drawn,
+            laid_out: self.layouts != self.told,
+            took,
+        };
+        self.told = self.layouts;
+        let inverted = self.inverted();
+        inspect.frame(&self.page, did, || ruin_small::inspect::Screen {
+            bytes: screen,
+            inverted,
+        });
+    }
+
     pub fn draw_all(&self, screen: &mut Screen) {
         draw(&self.page, screen, ALL);
     }
+}
+
+/// The menu's end of `ruin-small-inspect`, which knows the page by its `SUM`.
+#[cfg(feature = "inspect")]
+pub fn inspect() -> Inspect {
+    Inspect::new(SUM)
 }
 
 impl Default for App {

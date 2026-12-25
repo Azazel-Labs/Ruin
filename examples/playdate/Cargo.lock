@@ -330,8 +330,10 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 name = "menu"
 version = "0.0.0"
 dependencies = [
+ "ruin",
  "ruin-small",
  "ruin-small-bake",
+ "ruin-small-inspect",
 ]
 
 [[package]]
@@ -494,6 +496,14 @@ name = "ruin-small-bake"
 version = "0.0.0"
 dependencies = [
  "ruin",
+]
+
+[[package]]
+name = "ruin-small-inspect"
+version = "0.0.0"
+dependencies = [
+ "ruin",
+ "ruin-small-bake",
 ]
 
 [[package]]
