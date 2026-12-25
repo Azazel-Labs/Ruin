@@ -2391,7 +2391,7 @@ namespace Ruin
         public uint height;
 
         /// <summary>
-        /// `RUIN_TEXEL_RGBA8`, premultiplied and sRGB-encoded, or the blocks it's made of.
+        /// `RUIN_TEXEL_RGBA8` or `RUIN_TEXEL_RGBA16F`, premultiplied and sRGB-encoded, or the blocks it's made of.
         /// </summary>
         public uint format;
 
@@ -3631,6 +3631,12 @@ namespace Ruin
         public const uint RUIN_TEXEL_BC7 = 7;
 
         /// <summary>
+        /// RGBA16F, half floats, 8 bytes each: a picture brighter than white, premultiplied and sRGB-encoded on past 1. Only a
+        /// core that keeps light (`ruin_core_keep_light`) has one.
+        /// </summary>
+        public const uint RUIN_TEXEL_RGBA16F = 16;
+
+        /// <summary>
         /// A sharp shadow's flag in `flags`: fills a child's seam against its parent's border.
         /// Its radius binding stores the parent's inner bound rectangle in `to` and the
         /// child's unconstrained corner radii in `extra_from`, both as f32 bits.
@@ -3962,7 +3968,7 @@ namespace Ruin
         public static extern RuinStatus ruin_document_set_stylesheet_origin(RuinDocument* doc, byte* name, nuint name_len, byte* css, nuint css_len, uint origin);
 
         /// <summary>
-        /// Decodes an image file's `len` bytes (PNG, QOI, BMP, TGA, DDS or KTX2, told apart by their first bytes) and
+        /// Decodes an image file's `len` bytes (PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2, told apart by their first bytes) and
         /// shows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with
         /// `RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it
         /// returns.

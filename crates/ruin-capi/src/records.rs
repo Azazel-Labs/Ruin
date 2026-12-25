@@ -441,6 +441,9 @@ pub const RUIN_TEXEL_BC4: u32 = 4;
 pub const RUIN_TEXEL_BC5: u32 = 5;
 /// BC7 blocks, 16 bytes each.
 pub const RUIN_TEXEL_BC7: u32 = 7;
+/// RGBA16F, half floats, 8 bytes each: a picture brighter than white, premultiplied and sRGB-encoded on past 1. Only a
+/// core that keeps light (`ruin_core_keep_light`) has one.
+pub const RUIN_TEXEL_RGBA16F: u32 = 16;
 /// A sharp shadow's flag in `flags`: fills a child's seam against its parent's border.
 /// Its radius binding stores the parent's inner bound rectangle in `to` and the
 /// child's unconstrained corner radii in `extra_from`, both as f32 bits.

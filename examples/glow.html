@@ -13,7 +13,9 @@
     --glow: color(from var(--c) srgb-linear calc(r * var(--lit)) calc(g * var(--lit)) calc(b * var(--lit)));
   }
   h1 { margin: 0; font-size: 64px; font-weight: 700; letter-spacing: 6px; color: var(--glow) }
-  h1 + p { margin: 4px 0 30px; letter-spacing: 1px }
+  h1 + p { margin: 4px 190px 30px 0; letter-spacing: 1px }
+  /* An HDR picture: a PNG whose colors are BT.2100's PQ, up to ten times white. An ordinary renderer clips it. */
+  .star { position: absolute; top: 14px; right: 40px; width: 176px; height: 176px }
   h2 { margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: 2px; color: #6e7ca6 }
   .row { display: flex; gap: 24px }
   .panel { flex: 1; padding: 20px 22px; border-radius: 12px; background: #0d1222; border: 1px solid #1b2440 }
@@ -44,6 +46,7 @@
 </style>
 </head>
 <body>
+  <img class="star" src="glow-star.png" alt="An orange star">
   <h1 class="cyan">NIGHTFALL</h1>
   <p>Only what's lit is brighter than white. The panels and the text aren't, and don't glow.</p>
   <div class="row">

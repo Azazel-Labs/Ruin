@@ -259,6 +259,29 @@ fn a_core_that_keeps_light_has_a_palette() {
         ruin_core_free(core);
         ruin_document_free(doc);
     }
+
+    // A picture brighter than white comes as half floats, and as 8 bits where light isn't kept.
+    const STAR: &[u8] = include_bytes!("../../../examples/glow-star.png");
+    for (keep, format, texel) in [(true, RUIN_TEXEL_RGBA16F, 8), (false, RUIN_TEXEL_RGBA8, 4)] {
+        // SAFETY: as above.
+        unsafe {
+            let doc = page("<body><img src='star.png'>");
+            let name = "star.png";
+            let load = ruin_document_load_image(doc, name.as_ptr().cast(), name.len(), STAR.as_ptr(), STAR.len());
+            assert_eq!(load, RUIN_OK);
+            let core = ruin_core_new(8192);
+            assert_eq!(ruin_core_keep_light(core, keep), RUIN_OK);
+            ruin_document_update(doc, 200, 200, 1.0);
+            assert_eq!(ruin_core_update(core, doc), RUIN_OK);
+            assert_eq!(ruin_core_has_light(core), keep);
+            let write = *ruin_core_texture_writes(core, &mut count);
+            assert_eq!((count, write.format, write.width, write.height), (1, format, 176, 176));
+            assert_eq!(write.len, 176 * 176 * texel);
+            assert!(!write.pixels.is_null());
+            ruin_core_free(core);
+            ruin_document_free(doc);
+        }
+    }
     assert!(text(ruin_shader_wgsl_hdr()).contains("var lights: texture_2d<f32>"));
     assert!(text(ruin_fx_shader_wgsl_hdr()).contains("const HDR: bool = true;"));
     assert!(text(ruin_shader_hlsl_bindings()).contains("float4 ruin_light(uint i)"));

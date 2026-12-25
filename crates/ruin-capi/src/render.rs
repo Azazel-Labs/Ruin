@@ -23,8 +23,8 @@ use crate::records::{
     RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RUIN_SHADING_CLIPPED,
     RUIN_SHADING_CLIPPED_FILTER, RUIN_SHADING_FILTER, RUIN_SHADING_PAGE, RUIN_SHADING_PATH, RUIN_SHADING_PLAIN,
     RUIN_SHADING_SHAPED, RUIN_TEXEL_BC1, RUIN_TEXEL_BC2, RUIN_TEXEL_BC3, RUIN_TEXEL_BC4, RUIN_TEXEL_BC5,
-    RUIN_TEXEL_BC7, RUIN_TEXEL_RGBA8, RuinBuffer, RuinImageSource, RuinPassItem, RuinRun, RuinTextureSource, RuinTrim,
-    buffer_number, buffer_of,
+    RUIN_TEXEL_BC7, RUIN_TEXEL_RGBA8, RUIN_TEXEL_RGBA16F, RuinBuffer, RuinImageSource, RuinPassItem, RuinRun,
+    RuinTextureSource, RuinTrim, buffer_number, buffer_of,
 };
 
 /// The render core: the draw data of a document's frames, kept up to date by [`ruin_core_update`]. It owns no GPU
@@ -122,7 +122,7 @@ pub struct RuinTextureWrite {
     /// Its size in texels. A texture of blocks has whole ones, so its size is these rounded up to fours.
     pub width: u32,
     pub height: u32,
-    /// [`RUIN_TEXEL_RGBA8`], premultiplied and sRGB-encoded, or the blocks it's made of.
+    /// [`RUIN_TEXEL_RGBA8`] or [`RUIN_TEXEL_RGBA16F`], premultiplied and sRGB-encoded, or the blocks it's made of.
     #[cfg_attr(abi, values(RuinTexelFormat))]
     pub format: u32,
     /// The host's key for a texture of its own (`ruin_document_set_image_texture`), else 0: draw from the host's
@@ -592,6 +592,7 @@ pub unsafe extern "C" fn ruin_core_texture_writes(core: *mut RuinCore, count: *m
                     width: w.width,
                     height: w.height,
                     format: match w.format {
+                        _ if w.light => RUIN_TEXEL_RGBA16F,
                         None => RUIN_TEXEL_RGBA8,
                         Some(Format::Bc1 | Format::Bc1Opaque) => RUIN_TEXEL_BC1,
                         Some(Format::Bc2) => RUIN_TEXEL_BC2,

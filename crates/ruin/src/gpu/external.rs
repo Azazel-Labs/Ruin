@@ -210,8 +210,11 @@ impl Renderer {
                 );
                 (texture, true)
             } else {
+                // One brighter than white keeps its light, when this renderer draws it.
+                let light = (key.is_none() && self.is_hdr()).then(|| image.light(level)).flatten();
                 // Whole blocks, for a picture made of them.
                 let (size, texel, row, rows) = match format {
+                    _ if light.is_some() => ((width, height), wgpu::TextureFormat::Rgba16Float, width * 8, height),
                     Some(f) => (
                         (width.next_multiple_of(4), height.next_multiple_of(4)),
                         block_format(f),
@@ -222,6 +225,7 @@ impl Renderer {
                 };
                 // A host's image whose texture isn't there is read as it says that one is, so it's written so.
                 let (bytes, texel) = match format {
+                    _ if light.is_some() => (light.unwrap_or_default(), texel),
                     Some(_) => (image.blocks_at(level).unwrap_or_default().into(), texel),
                     None if key.is_some() => reference(&image, level),
                     None => (image.pixels(level), texel),

@@ -134,7 +134,7 @@ fn linear_to_srgb(c: f64) -> f64 {
 const WHITE_NITS: f64 = 203.0;
 
 /// PQ (SMPTE ST 2084) signal to linear light, 1 being SDR's white, and back.
-fn pq_to_linear(v: f64) -> f64 {
+pub fn pq_to_linear(v: f64) -> f64 {
     let p = v.clamp(0.0, 1.0).powf(1.0 / PQ_M2);
     ((p - PQ_C1).max(0.0) / (PQ_C2 - PQ_C3 * p)).powf(1.0 / PQ_M1) * 10_000.0 / WHITE_NITS
 }
@@ -162,16 +162,18 @@ fn luma2020(c: V3) -> f64 {
     0.2627 * c[0] + 0.678 * c[1] + 0.0593 * c[2]
 }
 
-/// HLG signal to linear light, 1 being SDR's white, and back.
-fn hlg_to_linear(c: V3) -> V3 {
-    let scene = c.map(|v| {
-        let v = v.clamp(0.0, 1.0);
-        if v <= 0.5 {
-            v * v / 3.0
-        } else {
-            (((v - HLG_C) / HLG_A).exp() + HLG_B) / 12.0
-        }
-    });
+/// An HLG channel as the scene's light, up to 1.
+pub fn hlg_scene(v: f64) -> f64 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.5 {
+        v * v / 3.0
+    } else {
+        (((v - HLG_C) / HLG_A).exp() + HLG_B) / 12.0
+    }
+}
+
+/// The scene's light as the display shows it, 1 being SDR's white: what it does to one channel goes by all three.
+pub fn hlg_shown(scene: V3) -> V3 {
     let y = luma2020(scene);
     let k = if y > 0.0 {
         y.powf(HLG_GAMMA - 1.0) * HLG_NITS / WHITE_NITS
@@ -179,6 +181,11 @@ fn hlg_to_linear(c: V3) -> V3 {
         0.0
     };
     scene.map(|v| v * k)
+}
+
+/// HLG signal to linear light, 1 being SDR's white, and back.
+fn hlg_to_linear(c: V3) -> V3 {
+    hlg_shown(c.map(hlg_scene))
 }
 
 fn linear_to_hlg(c: V3) -> V3 {

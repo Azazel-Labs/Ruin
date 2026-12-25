@@ -10,6 +10,7 @@ use ruin::fx::{Fill, Fx, Stroke};
 use ruin::gpu::{
     Blend, Bloom, Display, Encoding, HdrOutput, HostDraw, Renderer, headless_renderer_hdr, texture_image, wgpu,
 };
+use ruin::image::Image as Picture;
 use ruin::style::values::Color;
 
 use crate::common::*;
@@ -674,4 +675,98 @@ fn an_engines_float_texture_keeps_its_light() {
     near(got, [encoded(6.0), encoded(3.0), 0.0, 1.0], "the texture");
     assert!(gpu.renderer.has_light());
     assert!(!gpu.renderer.core().has_light(), "no color of the page's is");
+}
+
+/// A picture of `size`, 4, 2 and half times white, with `alpha`.
+fn bright((width, height): (u32, u32), alpha: f32) -> Arc<Picture> {
+    let pixels = vec![[4.0, 2.0, 0.5, alpha]; (width * height) as usize];
+    Arc::new(Picture::from_light(width, height, &pixels).unwrap())
+}
+
+/// An ordinary picture of `size`.
+fn plain((width, height): (u32, u32)) -> Arc<Picture> {
+    let pixels = [100, 150, 200, 255].repeat((width * height) as usize);
+    Arc::new(Picture::from_rgba8(width, height, pixels).unwrap())
+}
+
+/// A picture brighter than white is drawn as bright as it is, however small, faded, filtered or blended, from any mip
+/// level, and beside ordinary ones; it says there's something to bloom while it's drawn, and no longer.
+#[test]
+fn a_picture_keeps_its_light() {
+    const PAGE: &str = r#"<html><head><style>body { margin: 0; background: #000 } img { position: absolute; top: 0 }
+        #big { left: 0; width: 80px; height: 40px } #small { left: 100px; width: 8px; height: 8px }
+        #half { left: 120px; width: 20px; height: 20px } #faded { left: 150px; width: 20px; height: 20px; opacity: 0.5 }
+        #back { position: absolute; left: 0; top: 50px; width: 40px; height: 40px; background: url(big) 0 0 / 80px 40px }
+        #plain { left: 60px; top: 50px; width: 20px; height: 20px }
+        </style></head><body><img id="big" src="big"><img id="small" src="small"><img id="half" src="half">
+        <img id="faded" src="small"><div id="back"></div><img id="plain" src="plain"></body></html>"#;
+    let linear = [4.0, 2.0, 0.5];
+    let page = |light: bool| {
+        let mut doc = Document::from_html("pictures.html", PAGE);
+        doc.set_image(
+            "big",
+            if light {
+                bright((320, 160), 1.0)
+            } else {
+                plain((320, 160))
+            },
+        );
+        doc.set_image("small", if light { bright((8, 8), 1.0) } else { plain((8, 8)) });
+        doc.set_image("half", if light { bright((20, 20), 0.5) } else { plain((20, 20)) });
+        doc.set_image("plain", plain((20, 20)));
+        doc
+    };
+    let lit = linear.map(encoded);
+    for blend in [Blend::Srgb, Blend::Linear] {
+        let Some(mut gpu) = hdr(blend) else { return };
+        let got = light_in(&mut gpu, &mut page(true));
+        let is = |v: [f32; 3]| match blend {
+            Blend::Srgb => [v[0], v[1], v[2], 1.0],
+            Blend::Linear => {
+                let light = |v: f32| {
+                    if v <= 0.04045 {
+                        v / 12.92
+                    } else {
+                        ((v + 0.055) / 1.055).powf(2.4)
+                    }
+                };
+                [light(v[0]), light(v[1]), light(v[2]), 1.0]
+            }
+        };
+        near(got.at(40, 20), is(lit), "a big one, drawn from a smaller mip level");
+        near(got.at(104, 4), is(lit), "one as small as an icon");
+        near(got.at(20, 70), is(lit), "a background");
+        near(
+            got.at(70, 60),
+            is([100.0, 150.0, 200.0].map(|v| v / 255.0)),
+            "an ordinary one",
+        );
+        if blend == Blend::Srgb {
+            near(got.at(130, 10), is(lit.map(|v| v * 0.5)), "half transparent");
+            near(got.at(160, 10), is(lit.map(|v| v * 0.5)), "faded");
+        }
+        let core = gpu.renderer.core();
+        assert!(gpu.renderer.has_light() && core.has_light());
+        // The ordinary one is an icon in the atlas; the others have textures, of 8 bytes a texel.
+        let stats = core.image_stats();
+        assert_eq!((stats.textures, stats.bytes), (3, (80 * 40 + 8 * 8 + 20 * 20) * 8));
+
+        // The pictures swapped for ordinary ones, in the page as it is.
+        light_in(&mut gpu, &mut page(false));
+        assert!(!gpu.renderer.has_light(), "nothing's bright any more");
+    }
+
+    // Any other renderer clips it, and has nothing more to upload than for an ordinary one.
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = page(true);
+    let frame = doc.frame(VIEW);
+    let (list, renderer) = (&frame.display_list, &mut gpu.renderer);
+    let on_gpu = renderer.render_image(&gpu.device, &gpu.queue, list, doc.engine_mut());
+    let on_cpu = doc.render(&frame, 1.0);
+    for (x, y) in [(40, 20), (104, 4), (20, 70), (130, 10), (70, 60)] {
+        assert_eq!(at(&on_gpu, x, y), at(&on_cpu, x, y), "at {x}, {y}");
+    }
+    assert_eq!(at(&on_gpu, 40, 20), [255, 255, 188]);
+    let stats = gpu.renderer.core().image_stats();
+    assert_eq!((stats.textures, stats.bytes), (1, 80 * 40 * 4));
 }

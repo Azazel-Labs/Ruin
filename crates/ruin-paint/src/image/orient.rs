@@ -38,19 +38,20 @@ pub(crate) fn orientation(exif: &[u8]) -> Option<u16> {
     })
 }
 
-/// `pixels` (`width` by `height`, 4 bytes each) as orientation `o` shows them, with their new width and height.
+/// `pixels` (`width` by `height`, of any number of bytes each) as orientation `o` shows them, with their new width and height.
 pub(crate) fn apply(o: u16, width: u32, height: u32, pixels: Vec<u8>) -> (u32, u32, Vec<u8>) {
     if o <= 1 || o > 8 {
         return (width, height, pixels);
     }
     let (w, h) = (width as usize, height as usize);
     let (ow, oh) = if o >= 5 { (h, w) } else { (w, h) };
+    let n = pixels.len() / (w * h);
     let mut out = vec![0; pixels.len()];
     for y in 0..oh {
         for x in 0..ow {
             let (sx, sy) = stored_at(o, w as u32, h as u32, x as u32, y as u32);
-            let (from, to) = ((sy as usize * w + sx as usize) * 4, (y * ow + x) * 4);
-            out[to..to + 4].copy_from_slice(&pixels[from..from + 4]);
+            let (from, to) = ((sy as usize * w + sx as usize) * n, (y * ow + x) * n);
+            out[to..to + n].copy_from_slice(&pixels[from..from + n]);
         }
     }
     (ow as u32, oh as u32, out)

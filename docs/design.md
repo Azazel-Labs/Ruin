@@ -89,7 +89,7 @@ Keep SDR a first-class fast path. **A first version is in, off unless an app ask
 keeps colors past white, an output step that blooms them and encodes them for a display, a window and the web
 playground with both, and the C API's parts of it ([hdr.md](hdr.md) says how, what's tested and what isn't). It has no emissive buffer beside the color: what's past white where it shows is what
 glows, so hidden, clipped or faded content leaks no light by construction. What follows is the whole plan; the engine
-integrations and HDR images are still to come, and none of it has been on an HDR display.
+integrations are still to come, and none of it has been on an HDR display.
 
 - Define an explicit working/output color contract: primaries, transfer functions, reference white, exposure,
   alpha and texture metadata. Ordinary CSS colors remain authored as sRGB. The HDR path converts inputs at
@@ -116,14 +116,14 @@ integrations and HDR images are still to come, and none of it has been on an HDR
 - CSS Color HDR's `dynamic-range-limit` (`standard | constrained | no-limit | dynamic-range-limit-mix()`,
   inherited) caps how far an element's HDR content may go above SDR white. Today Ruin has nothing for it to
   cap by default: targets are 8-bit unorm with sRGB-encoded blending, paint colors are `Rgba8`, images
-  decode to 8-bit sRGB (16-bit PNGs reduced, no ICC/cICP, gain maps, AVIF, JXL or video), external textures
-  are RGBA8/BGRA8 only and hosts pick 8-bit swap chains. It lands last, in this order:
+  decode to 8-bit sRGB (but PQ and HLG PNGs and float DDS and KTX2; no ICC, gain maps, AVIF, JXL or video) and hosts
+  pick 8-bit swap chains. It lands last, in this order:
   1. Float pipeline (done but for blend modes, effects and 3D views; the CPU renderer stays SDR): opt-in `RGBA16F` targets, layers and retained textures, shaders and paint colors that
      keep values above one; the CPU renderer gains a float path or stays SDR with SDR parity tests.
   2. HDR output: an `rgba16float` canvas with extended tone mapping on the web; scRGB or HDR10 swap chains
      natively, with the display's headroom from the OS (DXGI on Windows) where wgpu allows it.
   3. HDR sources: float engine textures first (game UI over an HDR scene), then `color(rec2100-pq | rec2100-hlg
-     | rec2100-linear ...)` (done) and `hdr-color()`, 16-bit PNG with cICP, and gain-map JPEGs; AVIF or JXL only
+     | rec2100-linear ...)` (done) and `hdr-color()`, 16-bit PNG with cICP (done), and gain-map JPEGs; AVIF or JXL only
      after their crates are approved.
   4. The property: parse it (`@media (dynamic-range)` is done), compute the mix as stops of headroom, and limit each
      image or HDR color draw to min(element limit, display headroom) in the shader, clamped or soft-knee

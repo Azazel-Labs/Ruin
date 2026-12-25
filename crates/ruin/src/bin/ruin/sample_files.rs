@@ -18,6 +18,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     ("loader.json", include_bytes!("../../../../../examples/loader.json")),
     ("reveal.json", include_bytes!("../../../../../examples/reveal.json")),
     ("starfold.json", include_bytes!("../../../../../examples/starfold.json")),
+    ("glow-star.png", include_bytes!("../../../../../examples/glow-star.png")),
     ("hero-button.png", include_bytes!("../../../../../examples/hero-button.png")),
     ("hero-frame.png", include_bytes!("../../../../../examples/hero-frame.png")),
     ("moba-face.png", include_bytes!("../../../../../examples/moba-face.png")),

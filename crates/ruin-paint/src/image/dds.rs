@@ -1,7 +1,7 @@
-//! DDS: BC1 to BC7 blocks, or uncompressed pixels by their bit masks, with their mip levels. Of an array or a
+//! DDS: BC1 to BC7 blocks, or uncompressed pixels by their bit masks or as floats, with their mip levels. Of an array or a
 //! cube map, the first image.
 
-use crate::image::{Bytes, Error, Format, Image, masked};
+use crate::image::{Bytes, Error, Format, Image, light, masked};
 
 /// What a DDS's pixels are.
 enum Pixels {
@@ -12,6 +12,8 @@ enum Pixels {
         masks: [u32; 4],
         luminance: bool,
     },
+    /// Four floats a pixel, of this many bytes, in linear light.
+    Floats(usize, bool),
 }
 
 const ALPHA_PIXELS: u32 = 0x1;
@@ -60,6 +62,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
                 let rgba = [0xff, 0xff00, 0xff_0000, 0xff00_0000];
                 let bgra = [0xff_0000, 0xff00, 0xff, 0xff00_0000];
                 match dxgi {
+                    2 => Ok(Pixels::Floats(4, premultiplied)),
+                    10 => Ok(Pixels::Floats(2, premultiplied)),
                     71 | 72 => Ok(Pixels::Blocks(Format::Bc1, premultiplied)),
                     74 | 75 => Ok(Pixels::Blocks(Format::Bc2, premultiplied)),
                     77 | 78 => Ok(Pixels::Blocks(Format::Bc3, premultiplied)),
@@ -74,6 +78,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
                     _ => Err(Error::Unsupported("DDS of that DXGI format")),
                 }
             }
+            // Direct3D 9's own numbers for A16B16G16R16F and A32B32G32R32F.
+            113 => Ok(Pixels::Floats(2, false)),
+            116 => Ok(Pixels::Floats(4, false)),
             _ => Err(Error::Unsupported("DDS of that four-character code")),
         }?
     } else {
@@ -109,6 +116,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
             }
             Image::from_blocks(width, height, format, levels, premultiplied)
         }
+        Pixels::Floats(bytes, premultiplied) => light::floats(&r, data_at, (width, height), bytes, premultiplied),
         Pixels::Masks { bits, masks, luminance } => {
             let n = bits as usize / 8;
             let (w, h) = (width as usize, height as usize);

@@ -628,7 +628,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   neither, a value the spec doesn't define, a feature not drawn, or a file made for a newer spec version.
 - **Images:** `<img src="logo.png">` draws a PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2 file (block-compressed BC1–BC5
   and BC7 included, decoded on load; a camera's EXIF orientation turned upright, as browsers show it, unless
-  `image-orientation: none` asks for the pixels as the file stores them; an
+  `image-orientation: none` asks for the pixels as the file stores them; one [brighter than white](hdr.md), such as a PQ PNG, clipped to it unless the renderer keeps light; an
   animation's first frame, with an `animated-image` warning), sized by its `width` and `height` attributes, its CSS size or the image's own,
   keeping the image's shape when only one is given. `object-fit` (`fill`, `contain`, `cover`, `none`,
   `scale-down`, and `cover scale-down`, which covers at most at the image's own size), `object-position`

@@ -8,6 +8,9 @@ mod parse;
 pub use color_fns::{Hue, Mixing};
 pub(crate) use color_fns::{contrast_color, older_form};
 pub use color_spaces::Space;
+// For the pictures of ruin-paint.
+#[doc(hidden)]
+pub use color_spaces::{convert, hlg_scene, hlg_shown, pq_to_linear};
 pub use colors::*;
 pub use input::*;
 pub use parse::*;

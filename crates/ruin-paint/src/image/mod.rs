@@ -11,6 +11,10 @@
 //! (Ruin blends in sRGB). An image is the same image as another only if it's the same `Image`: equality and
 //! hashing go by [`Image::id`], never by its pixels.
 //!
+//! A picture may have pixels brighter than white ([`Image::has_light`]): a PNG whose cICP chunk says PQ or HLG, a DDS or
+//! KTX2 of floats, or the host's own ([`Image::from_light`]). It keeps them for a renderer that draws light
+//! ([`Image::light`]); [`Image::rgba`] has them clipped to white.
+//!
 //! ```
 //! # extern crate ruin_paint as ruin;
 //! use ruin::image::Image;
@@ -29,6 +33,7 @@ mod dds;
 mod gif;
 mod jpeg;
 mod ktx2;
+mod light;
 mod orient;
 mod qoi;
 mod tga;
@@ -108,6 +113,8 @@ impl std::error::Error for Error {}
 enum Source {
     /// Premultiplied RGBA8, in the first of [`Image::cache`].
     Rgba,
+    /// Pixels some of which are brighter than white: premultiplied half floats (see [`Image::light`]).
+    Light(Box<[u8]>),
     /// No CPU pixels: a texture supplied by the rendering host.
     External,
     /// Pixels drawn the first time they're asked for, by what a GPU renderer may draw itself instead.
@@ -415,15 +422,24 @@ impl Image {
     /// ([`Image::orientation`] is 1), or else an image of its own (made the first time it's asked for, then kept),
     /// for CSS's `image-orientation: none`.
     pub fn as_encoded(self: &Arc<Image>) -> Arc<Image> {
-        if self.orientation == 1 || !matches!(self.source, Source::Rgba) {
+        if self.orientation == 1 || !matches!(self.source, Source::Rgba | Source::Light(_)) {
             return Arc::clone(self);
         }
         Arc::clone(self.encoded.get_or_init(|| {
-            let o = u16::from(self.orientation);
-            let (w, h, pixels) = orient::apply(orient::inverse(o), self.width, self.height, self.rgba(0).to_vec());
-            let image = Image::from_premultiplied_rgba8(w, h, pixels).expect("the same pixels, turned");
-            Arc::new(image.with_animated(self.animated))
+            let image = self.turned(orient::inverse(u16::from(self.orientation)));
+            Arc::new(image.expect("the same pixels, turned").with_animated(self.animated))
         }))
+    }
+
+    /// An image of its pixels as orientation `o` shows them.
+    fn turned(&self, o: u16) -> Result<Image, Error> {
+        let turn = |pixels: &[u8]| orient::apply(o, self.width, self.height, pixels.to_vec());
+        if let Source::Light(pixels) = &self.source {
+            let (w, h, pixels) = turn(pixels);
+            return Ok(Image::new(w, h, Source::Light(pixels.into_boxed_slice())));
+        }
+        let (w, h, pixels) = turn(self.rgba(0));
+        Image::from_premultiplied_rgba8(w, h, pixels)
     }
 
     /// Where region `r` (x, y, width, height) of its upright pixels is in [`Image::as_encoded`]'s: the same
@@ -484,7 +500,7 @@ impl Image {
     /// Its block format, for one made of blocks.
     pub fn format(&self) -> Option<Format> {
         match &self.source {
-            Source::Rgba | Source::External | Source::Drawn(_) => None,
+            Source::Rgba | Source::Light(_) | Source::External | Source::Drawn(_) => None,
             Source::Blocks { format, .. } => Some(*format),
         }
     }
@@ -493,7 +509,7 @@ impl Image {
     /// them compressed on the GPU.
     pub fn blocks_at(&self, level: u32) -> Option<&[u8]> {
         match &self.source {
-            Source::Rgba | Source::External | Source::Drawn(_) => None,
+            Source::Rgba | Source::Light(_) | Source::External | Source::Drawn(_) => None,
             Source::Blocks { levels, .. } => levels.get(level as usize).map(|l| &l[..]),
         }
     }
@@ -545,6 +561,11 @@ impl Image {
         let (w, h) = self.level_size(level);
         if matches!(self.source, Source::External) {
             return vec![0; w as usize * h as usize * 4].into_boxed_slice();
+        }
+        if let Source::Light(pixels) = &self.source
+            && level == 0
+        {
+            return light::clipped(pixels);
         }
         if let Source::Drawn(by) = &self.source
             && level == 0
@@ -648,6 +669,9 @@ fn decode_png(bytes: &[u8]) -> Result<Image, Error> {
         (info.width, info.height)
     };
     check(width, height)?;
+    if let Some(image) = light::decode_png(bytes, reader.info()) {
+        return image;
+    }
     let mut buf = vec![0; reader.output_buffer_size().ok_or(Error::Size(width, height))?];
     let frame = reader.next_frame(&mut buf).map_err(bad)?;
     let (w, h) = (frame.width as usize, frame.height as usize);

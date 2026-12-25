@@ -22,6 +22,10 @@ A color of `color()` may be brighter than white, whose channels are 1:
 @media (dynamic-range: high) { :root { --lit: 4 } }     /* only where it shows */
 ```
 
+A picture may be brighter than white too: a PNG whose colors are BT.2100's PQ or HLG (its cICP chunk says so), a DDS or
+KTX2 of half or full floats, which are linear light, or `Image::from_light`, an app's own. It's drawn as it is, and glows
+like a color.
+
 There's no glow property: what's past white where it shows is what glows. So a lamp that's covered, clipped away or
 faded out gives no light, with nothing to keep in step, and the same page is right on an HDR display, which needs less
 glow or none.
@@ -53,6 +57,10 @@ four times its light is yellow. Say what else to draw with `dynamic-range`, as t
   linear light instead, for an engine.
 - **The shader is the ordinary one's text,** with `HDR` true and `lights.wgsl` after it, put together when an HDR
   renderer is made. In the ordinary shader `HDR` is a false constant, whose branches compile to nothing.
+- **A picture brighter than white** keeps its pixels as half floats: premultiplied and sRGB-encoded as an ordinary
+  one's 8 bits are, on past 1. An HDR renderer gives it a float texture, never a place in the 8-bit atlas, and the shader
+  reads it as it reads any other. Any other renderer gets 8 bits, clipped to white and made when it asks. A file that says
+  it's HDR but has nothing past white becomes an ordinary picture as it's read.
 - **Blend modes** keep light where CSS's math has a meaning for it: `multiply`, `darken`, `lighten` and `difference`
   work past white as they do below, and the rest mix colors clipped to white, then give the result the brighter one's
   light. `screen` and the others that lighten were made for 0 to 1, and past it would turn brightness around.
@@ -76,7 +84,7 @@ that takes CI's bench.
 
 On the CPU standing in for a GPU (lavapipe), in `crates/ruin/tests/gpu/hdr.rs`, reading back floats: an ordinary page
 is the same through the HDR renderer; every kind of drawing, blend mode and effect keeps its light, and so does an
-engine's float texture; a frame patched, spliced or moved by the clock is what a fresh one is; light blooms only where it
+engine's float texture and a picture, at any mip level; a frame patched, spliced or moved by the clock is what a fresh one is; light blooms only where it
 shows; and each encoding (sRGB, extended sRGB, scRGB, PQ) puts white and what's past it where it should be. The window
 has been open on a virtual screen (Xvfb), with the glow alone; how it reads what Windows and macOS say of a display has a
 test of its own.
@@ -103,8 +111,11 @@ The rest of the GPU suite passes there too.
 - 3D views, tinted images (`image-tint`) and Lottie clip to white. For an icon that glows, use it as a `mask` over a box
   with a lit `background` instead of tinting it. Filters keep light but never make any: `brightness(4)` of a white box is
   white.
-- Images are 8-bit. An engine's own texture may be `Rgba16Float`, and a canvas the host draws can be past white already,
-  as it draws into the target.
+- BC6H textures (DDS and KTX2) aren't read, nor gain-map JPEGs, AVIF or JPEG XL. A PNG's cICP is used for PQ and HLG
+  alone: one that says Display P3 or BT.2020 with an ordinary curve is still read as sRGB. A captured frame keeps its
+  pictures in 8 bits.
+- An HDR picture isn't tone mapped for an ordinary renderer: what's past white is clipped by channel, as colors are, so a
+  photograph loses its highlights. A browser eases them off.
 - The CPU renderer, a terminal and e-paper draw SDR.
 - A window on Linux glows but never goes past white, as wgpu can't ask the display there. A see-through window with
   `Options::hdr` hasn't been tried, and one whose GPU is lost while it's open says `dynamic-range: high` while the CPU
@@ -122,7 +133,8 @@ The rest of the GPU suite passes there too.
    it's a choice: draw pages with light before Bevy's bloom, which then blooms and tone maps the whole page, or keep them
    where they are, with a bloom of their own from `HdrOutput`'s passes. The first looks best in a world, the second on a
    HUD, so it's likely a setting of the page's.
-4. **HDR images:** PNG with cICP, and gain-map JPEGs.
+4. **More HDR pictures:** BC6H, which the GPU can read as it is, and gain-map JPEGs, which phones take. Then a gentler
+   way down to SDR than clipping, for pictures.
 5. **`dynamic-range-limit` and `hdr-color()`:** both depend on the display's headroom, so the palette is where to
    apply them: each entry limited as it's written. `:root { dynamic-range-limit: standard }` would be a page's own switch.
 6. **Tints and 3D views past white,** and a precompiled HDR shader for Direct3D 12.

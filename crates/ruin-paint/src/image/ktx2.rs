@@ -1,13 +1,15 @@
-//! KTX2: uncompressed 8-bit pixels or BC1 to BC7 blocks, with their mip levels, not supercompressed. Of an array
+//! KTX2: uncompressed pixels, of 8 bits or floats, or BC1 to BC7 blocks, with their mip levels, not supercompressed. Of an array
 //! or a cube map, the first image.
 
-use crate::image::{Bytes, Error, Format, Image};
+use crate::image::{Bytes, Error, Format, Image, light};
 
 /// What a KTX2's pixels are, by their Vulkan format.
 enum Pixels {
     Blocks(Format),
     /// 8-bit channels: how many, and whether they're blue, green, red.
     Bytes(usize, bool),
+    /// Red, green, blue and alpha as floats of this many bytes, in linear light.
+    Floats(usize),
 }
 
 pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
@@ -42,6 +44,8 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
         30 | 36 => Pixels::Bytes(3, true),
         37 | 43 => Pixels::Bytes(4, false),
         44 | 50 => Pixels::Bytes(4, true),
+        97 => Pixels::Floats(2),
+        109 => Pixels::Floats(4),
         131 | 132 => Pixels::Blocks(Format::Bc1Opaque),
         133 | 134 => Pixels::Blocks(Format::Bc1),
         135 | 136 => Pixels::Blocks(Format::Bc2),
@@ -79,6 +83,9 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Image, Error> {
                 out.push(data[..n].to_vec());
             }
             Image::blocks(width, height, format, out, premultiplied, linear)
+        }
+        Pixels::Floats(bytes) => {
+            light::floats(&Bytes::new(level(0)?, "KTX2"), 0, (width, height), bytes, premultiplied)
         }
         Pixels::Bytes(n, bgr) => {
             let (w, h) = (width as usize, height as usize);

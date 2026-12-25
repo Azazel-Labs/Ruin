@@ -592,10 +592,13 @@ impl Build {
             s = level_sampling(image, region, tile, level, false);
         }
         // An icon shares the image atlas; any other picture has a texture of its own, its corner at texel 0, and so has
-        // one of blocks the GPU reads, however small: they aren't the atlas's kind of texel.
+        // one of blocks the GPU reads or of light past white, however small: they aren't the atlas's kind of texel.
         let blocks = !host && atlas.textures.blocks(image, s.level).is_some();
         let read = if host || blocks { textures::read_flags(image) } else { 0 };
-        let shared = match !host && !blocks && atlas.images.takes(image.level_size(s.level), atlas.textures.icon) {
+        let shared = match !host
+            && !atlas.textures.apart(image, s.level)
+            && atlas.images.takes(image.level_size(s.level), atlas.textures.icon)
+        {
             true => self.image_room(atlas, image, s.level),
             false => Ok(None),
         };

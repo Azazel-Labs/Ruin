@@ -157,9 +157,11 @@ fn is_light(t: &Track) -> bool {
 impl RenderCore {
     /// Whether colors brighter than white (`color(srgb-linear 4 2 1)`) are kept as they are, for a float target,
     /// rather than clipped to it: off at first. The shader that draws them is [`shaders::hdr`]'s, with the palette
-    /// ([`RenderCore::lights`]) bound. Set it before anything is prepared.
+    /// ([`RenderCore::lights`]) bound. Pictures brighter than white come as half floats
+    /// ([`TextureWrite::light`](crate::render::TextureWrite::light)). Set it before anything is prepared.
     pub fn keep_light(&mut self, on: bool) {
         self.fx.keep_light(on);
+        self.atlas.textures.keep_light(on);
         self.lights = Lights {
             on,
             ..Lights::default()
@@ -172,10 +174,10 @@ impl RenderCore {
         &self.lights.colors
     }
 
-    /// Whether anything prepared is brighter than white: with nothing, an HDR page has nothing to bloom. (A canvas or
+    /// Whether anything prepared is brighter than white, a color or a picture: with nothing, an HDR page has nothing to bloom. (A canvas or
     /// a texture of the host's may be all the same.)
     pub fn has_light(&self) -> bool {
-        !self.lights.colors.is_empty() || self.lights.effects
+        !self.lights.colors.is_empty() || self.lights.effects || self.atlas.textures.has_light()
     }
 
     /// The first color of the palette that changed since [`RenderCore::clear_writes`], if any did: a backend copies it

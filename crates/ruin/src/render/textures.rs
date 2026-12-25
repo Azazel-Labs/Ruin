@@ -6,7 +6,8 @@
 //! rest are. Only when a pass is drawn are its runs cut where the texture they need changes ([`PassItem::Textured`]).
 //!
 //! A picture of GPU blocks (BC1 to BC7) keeps them on a GPU that reads them ([`RenderCore::set_blocks`]), and the shader
-//! does what decoding them would have.
+//! does what decoding them would have. One with pixels brighter than white has them as half floats, for a core that keeps
+//! light ([`RenderCore::keep_light`]).
 //!
 //! A texture nothing draws is let go of at the next change to the page: at once when its picture is gone, or when
 //! it's a host's; one whose picture is still around may stay a while, among the last few drawn, so that going back
@@ -60,18 +61,11 @@ struct Held {
     size: (u32, u32),
     /// The bytes it takes: none, for a host's.
     bytes: u64,
+    /// Whether it's of half floats, with pixels brighter than white.
+    light: bool,
     picture: Picture,
     /// The last look at which something drew it ([`Textures::sweep`]).
     drawn: u64,
-}
-
-/// The bytes a texture of `image`'s level `level` takes, in blocks of `format` or as RGBA8.
-fn level_bytes(image: &Image, level: u32, format: Option<Format>) -> u64 {
-    let (w, h) = image.level_size(level);
-    match format {
-        Some(f) => f.level_bytes(w, h) as u64,
-        None => u64::from(w) * u64::from(h) * 4,
-    }
 }
 
 /// An image's flags for reading its texels on the GPU as they are there, a host's or its blocks'.
@@ -95,8 +89,11 @@ pub struct TextureWrite<'a> {
     /// Its size in texels: a texture of blocks has whole ones, so its size is these rounded up to fours.
     pub width: u32,
     pub height: u32,
-    /// The GPU blocks it's made of, read as they are (unorm, not sRGB); `None` for RGBA8 unorm.
+    /// The GPU blocks it's made of, read as they are (unorm, not sRGB); `None` for RGBA8 unorm, or half floats.
     pub format: Option<Format>,
+    /// Whether it's of half floats (RGBA16F), for a picture brighter than white ([`Image::light`]) in a core that keeps
+    /// it ([`RenderCore::keep_light`]).
+    pub light: bool,
     /// The host's key for a texture of its own ([`Image::texture_key`]): one it bound to that key is drawn from as it
     /// is, from mip level `level` alone, and the bytes are only for when it bound none.
     pub key: Option<u64>,
@@ -106,9 +103,14 @@ pub struct TextureWrite<'a> {
 }
 
 impl<'a> TextureWrite<'a> {
-    /// What to fill it with, rows top to bottom: its blocks, or RGBA8 texels, premultiplied and sRGB-encoded, which are
-    /// made when asked for and not kept.
+    /// What to fill it with, rows top to bottom: its blocks, or RGBA8 or half-float texels, premultiplied and
+    /// sRGB-encoded, which are made when asked for and not kept.
     pub fn bytes(&self) -> Cow<'a, [u8]> {
+        if self.light
+            && let Some(texels) = self.image.light(self.level)
+        {
+            return texels;
+        }
         match self.format {
             Some(_) => Cow::Borrowed(self.image.blocks_at(self.level).unwrap_or_default()),
             None => self.image.pixels(self.level),
@@ -169,6 +171,8 @@ pub(crate) struct Textures {
     pub(crate) halvings: u32,
     /// Whether the backend's GPU reads blocks (see [`RenderCore::set_blocks`]).
     blocks: bool,
+    /// Whether the backend draws pictures brighter than white as they are (see [`RenderCore::keep_light`]).
+    light: bool,
     /// The longest side of a picture that shares the image atlas ([`ICON_SIDE`]).
     pub(crate) icon: u32,
     /// Whether a full build is being made, which draws every picture there is; and the pictures and levels it would draw
@@ -195,6 +199,7 @@ impl Textures {
             max,
             halvings: 0,
             blocks: false,
+            light: false,
             icon: ICON_SIDE,
             building: false,
             wanted: FastMap::default(),
@@ -222,7 +227,7 @@ impl Textures {
     /// Notes that a full build draws `image`, from `level` if nothing were halved.
     pub(crate) fn want(&mut self, image: &Arc<Image>, level: u32) {
         let (w, h) = image.level_size(level);
-        if self.building && (w.max(h) > self.icon || self.blocks(image, level).is_some()) {
+        if self.building && (w.max(h) > self.icon || self.apart(image, level)) {
             let wanted = self.wanted.entry((image.id(), level));
             wanted.or_insert_with(|| image.clone());
         }
@@ -232,6 +237,32 @@ impl Textures {
     /// has none that small, so it's decoded.
     pub(crate) fn blocks(&self, image: &Image, level: u32) -> Option<Format> {
         (image.format()).filter(|_| self.blocks && image.blocks_at(level).is_some())
+    }
+
+    /// Keeps pictures brighter than white as they are, or not. Those there are now are let go of when that's news.
+    pub(crate) fn keep_light(&mut self, on: bool) {
+        if std::mem::replace(&mut self.light, on) != on {
+            self.clear();
+        }
+    }
+
+    /// Whether `image`'s texture is of half floats: it has pixels brighter than white, and the backend draws them.
+    pub(crate) fn light(&self, image: &Image) -> bool {
+        self.light && image.has_light() && image.texture_key().is_none()
+    }
+
+    /// Whether `image`'s level `level` has a texture of its own however small it is: its texels aren't the atlas's kind.
+    pub(crate) fn apart(&self, image: &Image, level: u32) -> bool {
+        self.light(image) || self.blocks(image, level).is_some()
+    }
+
+    /// The bytes a texture of `image`'s level `level` takes.
+    fn level_bytes(&self, image: &Image, level: u32) -> u64 {
+        let (w, h) = image.level_size(level);
+        match self.blocks(image, level) {
+            Some(f) => f.level_bytes(w, h) as u64,
+            None => u64::from(w) * u64::from(h) * if self.light(image) { 8 } else { 4 },
+        }
     }
 
     /// Halves the longest side as often as the pictures of the build just made need to fit the budget beside `sheet`
@@ -244,7 +275,7 @@ impl Textures {
                     w.max(h) > side && level + 1 < image.levels()
                 };
                 let level = (level..).find(|&l| !big(l)).unwrap_or(level);
-                level_bytes(image, level, self.blocks(image, level))
+                self.level_bytes(image, level)
             };
             self.wanted.iter().map(size).sum()
         };
@@ -260,7 +291,7 @@ impl Textures {
         let (key, bytes) = match image.texture_key() {
             Some(key) => (Key::Host(key, image.size(), level), 0),
             None => {
-                let bytes = level_bytes(image, level, self.blocks(image, level));
+                let bytes = self.level_bytes(image, level);
                 (Key::Level(image.id(), level), bytes)
             }
         };
@@ -279,6 +310,7 @@ impl Textures {
             return id;
         }
         let host = matches!(key, Key::Host(..));
+        let light = self.light(image);
         let id = self.name() | if host { HOST_TEXTURE } else { 0 };
         self.ids.insert(key, id);
         self.held.insert(
@@ -287,6 +319,7 @@ impl Textures {
                 key,
                 size: image.level_size(level),
                 bytes,
+                light,
                 picture: match host {
                     true => Picture::Host(image.clone()),
                     false => Picture::Weak(Arc::downgrade(image)),
@@ -384,6 +417,11 @@ impl Textures {
         self.wanted.clear();
         self.halvings = 0;
         self.over = false;
+    }
+
+    /// Whether a picture that's drawn has pixels brighter than white, in half floats.
+    pub(crate) fn has_light(&self) -> bool {
+        self.light && self.held.values().any(|h| h.light && h.drawn == self.look)
     }
 
     fn stats(&self, sheet: u64) -> ImageStats {
@@ -500,6 +538,7 @@ impl RenderCore {
                 width,
                 height,
                 format: (self.atlas.textures.blocks(image, *level)).filter(|_| image.texture_key().is_none()),
+                light: self.atlas.textures.light(image),
                 key: image.texture_key(),
                 image,
                 level: *level,
@@ -544,10 +583,11 @@ impl RenderCore {
         !self.textured.is_empty() && self.texture_of(k).is_some_and(|t| t & HOST_TEXTURE != 0)
     }
 
-    /// Caps the bytes of GPU memory pictures may take, [`IMAGE_BUDGET`] to begin with, at four a texel: the textures of
-    /// their own, each just the size of the mip level it draws from, and the image atlas, which pictures drawn at 64
-    /// texels a side or less share (it takes at most half of this). Where a page's pictures don't fit, the biggest are
-    /// drawn from smaller mip levels, softer, until they do. A host's own textures don't count.
+    /// Caps the bytes of GPU memory pictures may take, [`IMAGE_BUDGET`] to begin with, at four a texel, or eight
+    /// for one brighter than white in a core that keeps light: the textures of their own, each just the size of the mip
+    /// level it draws from, and the image atlas, which pictures drawn at 64 texels a side or less share (it takes at most
+    /// half of this). Where a page's pictures don't fit, the biggest are drawn from smaller mip levels, softer, until they
+    /// do. A host's own textures don't count.
     ///
     /// It takes effect with the next [`RenderCore::prepare`], which the next draw makes when it has to.
     pub fn set_image_budget(&mut self, bytes: u64) {

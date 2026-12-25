@@ -920,6 +920,13 @@
     {"kind": "constant", "name": "RUIN_TEXEL_BC7", "type": "u32", "value": 7, "docs": "BC7 blocks, 16 bytes each."},
     {
      "kind": "constant",
+     "name": "RUIN_TEXEL_RGBA16F",
+     "type": "u32",
+     "value": 16,
+     "docs": "RGBA16F, half floats, 8 bytes each: a picture brighter than white, premultiplied and sRGB-encoded on past 1. Only a\ncore that keeps light (`ruin_core_keep_light`) has one."
+    },
+    {
+     "kind": "constant",
      "name": "RUIN_SHADOW_SEAM_UNDERLAY",
      "type": "u32",
      "value": 1,
@@ -1611,7 +1618,8 @@
       "RUIN_TEXEL_BC3",
       "RUIN_TEXEL_BC4",
       "RUIN_TEXEL_BC5",
-      "RUIN_TEXEL_BC7"
+      "RUIN_TEXEL_BC7",
+      "RUIN_TEXEL_RGBA16F"
      ]
     },
     {
@@ -1996,7 +2004,7 @@
     {
      "kind": "function",
      "name": "ruin_document_load_image",
-     "docs": "Decodes an image file's `len` bytes (PNG, QOI, BMP, TGA, DDS or KTX2, told apart by their first bytes) and\nshows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it\nreturns.\n\n# Safety\n\n`doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.",
+     "docs": "Decodes an image file's `len` bytes (PNG, JPEG, GIF, WebP, QOI, BMP, TGA, DDS or KTX2, told apart by their first bytes) and\nshows it in every `img` whose `src` is `src`, replacing one given before under that name. Fails with\n`RUIN_ERROR_FORMAT` when the bytes aren't an image it reads. The bytes are copied (or decoded) before it\nreturns.\n\n# Safety\n\n`doc` is null or a live document; `src` and `bytes` point to as many readable bytes as their lengths say.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "src", "type": {"pointer": "char", "const": true}, "is": "string", "count": "src_len", "null": "empty"},
@@ -10751,7 +10759,7 @@
        "type": "u32",
        "values": "RuinTexelFormat",
        "offset": {"64": 12, "32": 12},
-       "docs": "`RUIN_TEXEL_RGBA8`, premultiplied and sRGB-encoded, or the blocks it's made of."
+       "docs": "`RUIN_TEXEL_RGBA8` or `RUIN_TEXEL_RGBA16F`, premultiplied and sRGB-encoded, or the blocks it's made of."
       },
       {
        "name": "key",
