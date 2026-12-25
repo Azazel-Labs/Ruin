@@ -47,6 +47,7 @@ impl<'a> Letters<'a> {
             wrap_style: Default::default(),
         };
         let run = TextRun {
+            emoji: Default::default(),
             features: Default::default(),
             line_height: None,
             range: 0..text.len(),

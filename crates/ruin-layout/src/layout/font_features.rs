@@ -1,12 +1,12 @@
 //! Resolve CSS feature precedence once when collecting HTML or SVG text runs.
 
 use crate::style::computed::*;
-use crate::text::FontFeatures;
+use crate::text::{FontFeatures, FontId, TextEngine};
 
-/// Variant properties and kerning first, explicit feature settings last (CSS Fonts 4 §7.2).
-/// The ordinary style has no settings and allocates nothing.
-pub fn font_features(style: &ComputedStyle) -> FontFeatures {
-    let mut settings = Vec::new();
+/// What an `@font-face` rule sets for `font`, the one the style chooses, then variant properties and kerning, and
+/// explicit feature settings last (CSS Fonts 4 §7.2). The ordinary style has no settings and allocates nothing.
+pub fn font_features(style: &ComputedStyle, font: FontId, engine: &TextEngine) -> FontFeatures {
+    let mut settings = engine.face_features(font).to_vec();
     match style.font_kerning {
         FontKerning::Auto => {}
         FontKerning::Normal => settings.push((*b"kern", 1)),
@@ -31,16 +31,7 @@ pub fn font_features(style: &ComputedStyle) -> FontFeatures {
             settings.extend(tags.iter().map(|&tag| (tag, u32::from(bits == 1))));
         }
     }
-    use FontVariantCaps as C;
-    let caps: &[[u8; 4]] = match style.font_variant_caps {
-        C::SMALL => &[*b"smcp"],
-        C::ALL_SMALL => &[*b"smcp", *b"c2sc"],
-        C::PETITE => &[*b"pcap"],
-        C::ALL_PETITE => &[*b"pcap", *b"c2pc"],
-        C::UNICASE => &[*b"unic"],
-        C::TITLING => &[*b"titl"],
-        _ => &[],
-    };
+    let (caps, _) = super::small_caps(style, font, engine);
     settings.extend(caps.iter().map(|&tag| (tag, 1)));
     match style.font_variant_position {
         FontVariantPosition::SUB => settings.push((*b"subs", 1)),
@@ -57,11 +48,9 @@ pub fn font_features(style: &ComputedStyle) -> FontFeatures {
             settings.push((tag, 1));
         }
     }
-    if style
-        .font_variant_alternates
-        .contains(FontVariantAlternates::HISTORICAL)
-    {
-        settings.push((*b"hist", 1));
+    if let Some(c) = &style.font_control {
+        c.alternates
+            .features(engine.family(font), |tag, value| settings.push((tag, value)));
     }
     if let Some(explicit) = &style.font_feature_settings {
         settings.extend(explicit.iter().copied());

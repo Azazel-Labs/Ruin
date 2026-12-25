@@ -227,7 +227,18 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-variant-position",
             "font-variant-east-asian",
             "font-variant-alternates",
+            "font-variant-emoji",
             "font-variant-numeric",
+            "font-width",
+            "font-variation-settings",
+            "font-optical-sizing",
+            "font-size-adjust",
+            "font-palette",
+        ],
+        "font-synthesis" => &[
+            "font-synthesis-weight",
+            "font-synthesis-style",
+            "font-synthesis-small-caps",
         ],
         "font-variant" => &[
             "font-variant-ligatures",
@@ -235,6 +246,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "font-variant-position",
             "font-variant-east-asian",
             "font-variant-alternates",
+            "font-variant-emoji",
             "font-variant-numeric",
         ],
         "text-decoration" => &[
@@ -544,7 +556,6 @@ pub(super) fn apply(
         "font-variant-caps" => copy!(font_variant_caps),
         "font-variant-position" => copy!(font_variant_position),
         "font-variant-east-asian" => copy!(font_variant_east_asian),
-        "font-variant-alternates" => copy!(font_variant_alternates),
         "font-variant-numeric" => copy!(font_variant_numeric),
         "letter-spacing" => copy!(letter_spacing),
         "content" => copy!(content),
@@ -730,6 +741,7 @@ pub(super) fn apply(
             }
         }
         _ if text_spacing::copy(name, s, p) => {}
+        _ if font_controls::copy(name, s, p) => {}
         _ => unreachable!("CSS-wide keyword on an unexpanded or unsupported property: {name}"),
     }
 }

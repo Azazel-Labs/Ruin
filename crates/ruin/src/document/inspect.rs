@@ -33,7 +33,11 @@ impl Document {
     /// What the live frame found the units of the font `style` chooses to be.
     pub(crate) fn measured(&self, style: &ComputedStyle) -> FontUnits {
         let same = |s: &&ComputedStyle| {
-            s.font_family == style.font_family && s.font_weight == style.font_weight && s.font_style == style.font_style
+            s.font_family == style.font_family
+                && s.font_weight == style.font_weight
+                && s.font_style == style.font_style
+                && s.font_size == style.font_size
+                && s.font_control == style.font_control
         };
         let Some((frame, _)) = &self.current else {
             return FontUnits::DEFAULT;

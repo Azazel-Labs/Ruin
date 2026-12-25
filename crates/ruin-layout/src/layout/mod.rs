@@ -23,8 +23,8 @@ use crate::jobs::{Jobs, Pool};
 use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
-    FontStyle, GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
-    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
+    GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection, TextTransform,
+    VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
 };
 use crate::style::corner;
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
@@ -47,6 +47,7 @@ mod layouter;
 mod leaf;
 mod markers;
 mod sizing;
+mod small_caps;
 mod spacing;
 mod text_box;
 mod vertical;
@@ -66,6 +67,7 @@ pub use frame::Frame;
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
+pub use small_caps::{MadeCaps, SMALL_CAPS, small_caps};
 pub use walk::*;
 
 pub use crate::dom::SmallString;
@@ -217,6 +219,7 @@ pub struct RunStyle {
     pub synthetic_italic: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,
+    pub emoji: crate::style::computed::FontVariantEmoji,
     /// Its resolved OpenType feature settings.
     pub features: crate::text::FontFeatures,
     /// In pixels; `None` for `normal`, the natural height of each font its text is drawn in.

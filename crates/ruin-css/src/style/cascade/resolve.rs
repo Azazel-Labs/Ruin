@@ -254,7 +254,10 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         && (style.measured.is_none()
             || style.font_weight != parent.font_weight
             || style.font_style != parent.font_style
-            || style.font_family != parent.font_family)
+            || style.font_family != parent.font_family
+            // A font may be drawn for its size, and at another.
+            || style.font_size != parent.font_size
+            || style.font_control != parent.font_control)
     {
         let units = measure(style);
         if style.measured.as_deref() != Some(&units) {

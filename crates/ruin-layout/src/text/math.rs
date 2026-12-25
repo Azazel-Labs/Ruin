@@ -395,14 +395,8 @@ impl TextEngine {
         static BYTES: OnceLock<Option<Arc<Vec<u8>>>> = OnceLock::new();
         let bytes = BYTES.get_or_init(|| font_file(STIX).ok().map(|b| Arc::new(b.into_owned())));
         if let Some(data) = bytes {
-            self.faces.push(Face {
-                family: MATH_FAMILY.into(),
-                data: data.clone(),
-                index: 0,
-                info: FaceInfo::default(),
-                system: false,
-                ranges: None,
-            });
+            self.faces
+                .push(Face::new(MATH_FAMILY, data.clone(), 0, FaceInfo::default()));
         }
     }
 

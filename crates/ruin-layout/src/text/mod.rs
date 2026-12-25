@@ -16,6 +16,8 @@ use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 
 use crate::hash::{FastHasher, FastMap};
+use crate::style::computed::{FontControls, FontStyle, FontVariantEmoji};
+use crate::style::font_face::FaceSettings;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -24,6 +26,8 @@ pub use glyphux_gpu::paragraph::{Band, LineStrut};
 use glyphux_gpu::text::Align;
 use glyphux_gpu::{Shaper, ShapingFont};
 
+mod axes;
+mod bolder;
 mod cells;
 mod emoji;
 mod features;
@@ -33,11 +37,14 @@ mod glyphs;
 mod ink;
 #[cfg(feature = "math")]
 mod math;
+mod patch;
 mod shaping;
 mod system;
 mod trim;
 mod woff2;
 
+pub use axes::FontAsk;
+use axes::{Look, Traits, Want};
 pub use cells::{CellChar, cells_of};
 pub use features::FontFeatures;
 pub use field::{
@@ -170,6 +177,27 @@ struct Face {
     system: bool,
     /// The characters it draws (CSS `unicode-range`), inclusive ranges in order; every one it has when `None`.
     ranges: Option<Ranges>,
+    /// What its file has: axes, features and palettes.
+    traits: Arc<Traits>,
+    /// What an `@font-face` rule says of how it's drawn.
+    settings: FaceSettings,
+}
+
+impl Face {
+    /// A face of `family`, in any case, that draws face `index` of the font file `data` as it is.
+    fn new(family: &str, data: Arc<Vec<u8>>, index: u32, info: FaceInfo) -> Face {
+        let traits = Traits::of(&data, index);
+        Face {
+            family: family.trim().to_ascii_lowercase(),
+            data,
+            index,
+            info,
+            system: false,
+            ranges: None,
+            traits,
+            settings: FaceSettings::default(),
+        }
+    }
 }
 
 /// Inclusive ranges of characters, in order.
@@ -217,10 +245,22 @@ pub struct TextRun {
     pub edges: [f32; 2],
     /// Whether preserved spaces hang, retain their width or wrap individually.
     pub spaces: SpaceHandling,
+    /// Which characters are drawn as emoji where the text doesn't say (CSS `font-variant-emoji`).
+    pub emoji: FontVariantEmoji,
     /// OpenType features it enables, disables or selects beyond the font's defaults.
     pub features: FontFeatures,
     /// How its words and tabs are spaced, and what a line broken at one of its soft hyphens ends with.
     pub spacing: RunSpacing,
+}
+
+impl TextRun {
+    /// The size its line is set for ([`RunSpacing::line_size`]).
+    fn line_size(&self) -> f32 {
+        match self.spacing.line_size {
+            0.0 => self.size,
+            size => size,
+        }
+    }
 }
 
 /// Physical alignment; the layout caller resolves CSS start/end using the containing block.
@@ -534,6 +574,10 @@ fn ascii_line(
     if run.spaces != SpaceHandling::Hang && text.ends_with(' ') {
         return false;
     }
+    // Digits may be emoji, or be drawn as text in a font that has them in color.
+    if run.emoji != FontVariantEmoji::Normal {
+        return false;
+    }
     // The built-in font is made the first time the general way lays out with it.
     let Some(font) = fonts.get(run.font.0 as usize) else {
         return false;
@@ -542,8 +586,9 @@ fn ascii_line(
     let height = run
         .line_height
         .or(metrics.height)
-        .unwrap_or(fm.line_height as f32 * run.size);
-    let own = LineStrut::new(fm.ascender as f32 * run.size, -fm.descender as f32 * run.size, height);
+        .unwrap_or(fm.line_height as f32 * run.line_size());
+    let line_size = run.line_size();
+    let own = LineStrut::new(fm.ascender as f32 * line_size, -fm.descender as f32 * line_size, height);
     let strut = metrics.strut.unwrap_or(own);
     let metrics = LineStrut {
         above: own.above.max(strut.above),
@@ -770,7 +815,7 @@ impl SharedFonts<'_> {
             trim(out);
             return true;
         }
-        if emoji::emoji(text).next().is_some() {
+        if emoji::emoji(text, |_| run.emoji).next().is_some() {
             return false;
         }
         // The general way, as the engine's, which also measures the pairs of characters the shortcut lacked.
@@ -792,7 +837,7 @@ impl SharedFonts<'_> {
             edges: run.edges,
             spaces: run.spaces,
             line_height,
-            line_box: Some(line_box(font, run.size, line_height)),
+            line_box: Some(line_box(font, run.line_size(), line_height)),
         }];
         let pair = [font, builtin];
         let list = &pair[..if run.font == self.fallback { 1 } else { 2 }];
@@ -823,7 +868,12 @@ impl SharedFonts<'_> {
 pub struct TextEngine {
     faces: Vec<Face>,
     fonts: Vec<ShapingFont>,
-    instances: FastMap<(usize, u16), FontId>,
+    /// Font instances by their face, weight and what else they're drawn by: its place in `looks`.
+    instances: FastMap<(usize, u16, u32), FontId>,
+    /// How instances are drawn beyond their weights, the first as fonts come.
+    looks: Vec<Look>,
+    /// Whether any face has an axis for the size it's drawn at, so that sizes choose apart.
+    sized: bool,
     /// Each font instance's face and weight, in `fonts`' order.
     instance_of: Vec<(usize, u16)>,
     /// Each font instance's face's characters (CSS `unicode-range`), in `fonts`' order.
@@ -887,6 +937,8 @@ pub struct TextEngine {
     /// Each font's edges for trimming lines, and each glyph's ink from its baseline (NaNs for none), as they're
     /// asked for (see [`TextEngine::font_edges`] and [`TextEngine::glyph_ink`]).
     edges: FastMap<FontId, FontEdges>,
+    /// What the fonts' own units are, once asked for.
+    units: FastMap<FontId, crate::style::values::FontUnits>,
     inks: FastMap<(FontId, u32), [f32; 2]>,
     /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
     ink: FastMap<(FontId, u32, i32, i32), Crossings>,
@@ -899,7 +951,10 @@ pub struct TextEngine {
 struct Chosen {
     families: Box<[Arc<str>]>,
     weight: u16,
-    italic: bool,
+    style: FontStyle,
+    /// The size asked for, to a whole pixel, where it tells: 0 where it doesn't.
+    size: u32,
+    controls: FontControls,
     choice: FontChoice,
 }
 
@@ -1137,7 +1192,7 @@ fn shaped_key(text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Optio
             [b.width, b.ascent, b.descent].map(f32::to_bits).hash(&mut h);
         }
         r.edges.map(f32::to_bits).hash(&mut h);
-        r.spaces.hash(&mut h);
+        (r.spaces, r.emoji).hash(&mut h);
         r.features.hash(&mut h);
         r.spacing.hash_into(&mut h);
         match r.vertical_align {
@@ -1250,6 +1305,8 @@ impl TextEngine {
             faces: Vec::new(),
             fonts: Vec::new(),
             instances: FastMap::default(),
+            looks: vec![Look::default()],
+            sized: false,
             instance_of: Vec::new(),
             ranges: Vec::new(),
             segments: FastMap::default(),
@@ -1280,6 +1337,7 @@ impl TextEngine {
             fallbacks_tried: 0,
             installed: None,
             edges: FastMap::default(),
+            units: FastMap::default(),
             inks: FastMap::default(),
             ink: FastMap::default(),
             #[cfg(feature = "math")]
@@ -1288,17 +1346,13 @@ impl TextEngine {
         // Every engine shares the built-in fonts' bytes, copied once.
         static BUILTIN: OnceLock<[Arc<Vec<u8>>; 2]> = OnceLock::new();
         let [upright, italic] = BUILTIN.get_or_init(|| [Arc::new(INTER.to_vec()), Arc::new(INTER_ITALIC.to_vec())]);
-        let face = |data: &Arc<Vec<u8>>, italic| Face {
-            family: "inter".into(),
-            data: data.clone(),
-            index: 0,
-            info: FaceInfo {
+        let face = |data: &Arc<Vec<u8>>, italic| {
+            let info = FaceInfo {
                 italic,
                 variable_weight: Some((100, 900)),
                 ..FaceInfo::default()
-            },
-            system: false,
-            ranges: None,
+            };
+            Face::new("inter", data.clone(), 0, info)
         };
         e.faces.push(face(upright, false));
         e.faces.push(face(italic, true));

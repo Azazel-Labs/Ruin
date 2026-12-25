@@ -660,7 +660,15 @@ impl<'a> Builder<'a> {
                 .filter(|s| s.visibility == Visibility::Visible && decorated(s))
                 .map(|s| s.decorations.clone());
             if let Some(d) = &decorations {
-                let by = *placed_by.get_or_insert((first.font, first.size));
+                let by = *placed_by.get_or_insert_with(|| {
+                    let small = run.is_some_and(|r| r.spacing.line_size != 0.0);
+                    let size = if small {
+                        first.size / crate::layout::SMALL_CAPS
+                    } else {
+                        first.size
+                    };
+                    (first.font, size)
+                });
                 self.decoration(t, i..j, by, [d.underline.clone(), d.overline.clone(), None], &cuts);
             }
             if let Some(run) = run {
@@ -870,6 +878,7 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let run = [crate::text::TextRun {
+                emoji: Default::default(),
                 features: Default::default(),
                 line_height: None,
                 range: 0..ELLIPSIS.len(),
@@ -927,10 +936,15 @@ impl<'a> Builder<'a> {
             .glyphs
             .iter()
             .find(|g| span.range.contains(&(g.cluster as usize)))
-            .map(|g| g.font);
-        let (ascent, descent) = font.map_or((0.8, 0.2), |f| {
+            .map(|g| (g.font, g.size));
+        let (ascent, descent) = font.map_or((0.8, 0.2), |(f, size)| {
             let (a, d, _) = self.engine.metrics(f);
-            (a, d)
+            // Of the font size, which text of an adjusted size isn't drawn at.
+            let drawn = match style.font_controls().size_adjust {
+                crate::style::computed::FontSizeAdjust::To(..) if style.font_size > 0.0 => size / style.font_size,
+                _ => 1.0,
+            };
+            (a * drawn, d * drawn)
         });
         // Its running padding transitions, as its text was laid out with them.
         use crate::style::transition::layout::PADDINGS;

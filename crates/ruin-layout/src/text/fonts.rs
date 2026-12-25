@@ -1,10 +1,12 @@
 //! Fonts: registered and system faces, choosing one for a family, fallbacks, instances and metrics.
 
 use super::*;
+use crate::style::ComputedStyle;
+use crate::style::computed::{FontMetric, FontSizeAdjust};
 
-/// The size installed fonts that draw each size its own way are drawn for, at any size: the body text of a phone's
-/// apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
-const OPTICAL_SIZE: f32 = 17.0;
+/// The size installed fonts that draw each size its own way are drawn for where the size of their text isn't known, as
+/// for those that stand in for a character: the body text of a phone's apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
+pub(super) const OPTICAL_SIZE: f32 = 17.0;
 
 impl TextEngine {
     /// Registers a font file under a family name. Returns its face index, or `None` if it isn't a font.
@@ -22,6 +24,24 @@ impl TextEngine {
         info: FaceInfo,
         ranges: &[(u32, u32)],
     ) -> Option<usize> {
+        self.add_face_with(family, data, info, ranges, &FaceSettings::default())
+    }
+
+    /// [`TextEngine::add_face_for`], drawn as `settings` say: the rest of an `@font-face` rule's descriptors.
+    pub fn add_face_with(
+        &mut self,
+        family: &str,
+        mut data: Vec<u8>,
+        info: FaceInfo,
+        ranges: &[(u32, u32)],
+        settings: &FaceSettings,
+    ) -> Option<usize> {
+        if settings.ascent.is_some() || settings.descent.is_some() || settings.line_gap.is_some() {
+            patch::metrics(&mut data, settings.ascent, settings.descent, settings.line_gap);
+        }
+        if let Some(scale) = settings.size_adjust {
+            patch::scale(&mut data, scale);
+        }
         let data = Arc::new(data);
         // Check it parses before keeping it.
         ShapingFont::new(u32::MAX, data.clone(), 0)?;
@@ -39,13 +59,10 @@ impl TextEngine {
         });
         // A family may now have a better face, and what was shaped in it other characters.
         self.forget_shaped();
-        self.faces.push(Face {
-            family: family.trim().to_ascii_lowercase(),
-            data,
-            index: 0,
-            info,
-            system: false,
+        self.push_face(Face {
             ranges,
+            settings: settings.clone(),
+            ..Face::new(family, data, 0, info)
         });
         Some(self.faces.len() - 1)
     }
@@ -61,19 +78,17 @@ impl TextEngine {
         if self.faces.iter().any(added) || ShapingFont::new(u32::MAX, font.data.clone(), 0).is_none() {
             return false;
         }
-        self.faces.push(Face {
-            family: String::new(),
-            data: font.data.clone(),
-            index: 0,
-            info: font.info,
-            system: false,
-            ranges: None,
-        });
+        self.push_face(Face::new("", font.data.clone(), 0, font.info));
         let font = self.instance(self.faces.len() - 1, 400);
         self.added_fallbacks.push(font);
         // What was shaped may have had characters no font had.
         self.forget_shaped();
         true
+    }
+
+    fn push_face(&mut self, face: Face) {
+        self.sized |= face.traits.axis(b"opsz").is_some();
+        self.faces.push(face);
     }
 
     /// Whether characters no font of a run has are looked for in fallback fonts: the host's, or the platform's.
@@ -121,25 +136,52 @@ impl TextEngine {
     /// The font for the first family in `families` that's registered (generic names fall back to the built-in),
     /// at the nearest weight, italic if asked and available.
     pub fn choose(&mut self, families: &[Arc<str>], weight: u16, italic: bool) -> FontChoice {
+        self.choose_as(families, &FontAsk::plain(weight, italic))
+    }
+
+    /// The font text of `style` is drawn in: [`TextEngine::choose`] with all it says of its font, a variable font's
+    /// axes and size among it.
+    pub fn choose_for(&mut self, style: &ComputedStyle) -> FontChoice {
+        let ask = FontAsk::of(style);
+        let choice = self.choose_as(&style.font_family, &ask);
+        if !matches!(ask.controls.size_adjust, FontSizeAdjust::To(..)) || !self.sized {
+            return choice;
+        }
+        // The size it's drawn at is what a font with an axis for it is drawn for, and known once there's a font.
+        let size = Some(self.drawn_size(choice.font, style));
+        self.choose_as(&style.font_family, &FontAsk { size, ..ask })
+    }
+
+    /// [`TextEngine::choose`] with all a style may ask of a font.
+    pub fn choose_as(&mut self, families: &[Arc<str>], ask: &FontAsk<'_>) -> FontChoice {
         let same = |k: &[Arc<str>]| {
             k.len() == families.len() && k.iter().zip(families).all(|(a, b)| Arc::ptr_eq(a, b) || a == b)
         };
-        if let Some(c) = self
-            .chosen
-            .iter()
-            .rev()
-            .find(|c| c.weight == weight && c.italic == italic && same(&c.families))
-        {
+        // Sizes choose apart where a font is drawn for its size, or thickened as it needs at it.
+        let size = match ask.size {
+            Some(s) if self.sized => 1 + s.round() as u32,
+            Some(s) if ask.weight >= axes::BOLD => u32::from(axes::bolder(s)),
+            _ => 0,
+        };
+        if let Some(c) = self.chosen.iter().rev().find(|c| {
+            c.weight == ask.weight
+                && c.style == ask.style
+                && c.size == size
+                && same(&c.families)
+                && c.controls == *ask.controls
+        }) {
             return c.choice;
         }
-        let choice = self.choose_uncached(families, weight, italic);
+        let choice = self.choose_uncached(families, ask);
         if self.chosen.len() == CHOSEN_KEPT {
             self.chosen.remove(0);
         }
         self.chosen.push(Chosen {
             families: families.into(),
-            weight,
-            italic,
+            weight: ask.weight,
+            style: ask.style,
+            size,
+            controls: ask.controls.clone(),
             choice,
         });
         choice
@@ -151,12 +193,13 @@ impl TextEngine {
         families.iter().map(|f| f.trim()).any(|f| {
             SANS.iter().any(|s| s.eq_ignore_ascii_case(f))
                 || (cfg!(feature = "math") && f.eq_ignore_ascii_case("math"))
-                || self.registered_face(f, 400, false).is_some()
-                || (self.system_fonts && self.system_face(f, 400, false).is_some())
+                || self.registered_face(f, Want::plain(400, false)).is_some()
+                || (self.system_fonts && self.system_face(f, Want::plain(400, false)).is_some())
         })
     }
 
-    pub(crate) fn choose_uncached(&mut self, families: &[Arc<str>], weight: u16, italic: bool) -> FontChoice {
+    pub(crate) fn choose_uncached(&mut self, families: &[Arc<str>], ask: &FontAsk<'_>) -> FontChoice {
+        let want = ask.want();
         #[cfg(feature = "math")]
         if families
             .iter()
@@ -169,38 +212,37 @@ impl TextEngine {
                 .iter()
                 .find_map(|f| {
                     let f = f.trim();
-                    self.registered_face(f, weight, italic)
-                        .or_else(|| self.system_face(f, weight, italic))
+                    self.registered_face(f, want).or_else(|| self.system_face(f, want))
                 })
-                .or_else(|| self.registered_face("inter", weight, italic))
+                .or_else(|| self.registered_face("inter", want))
         } else {
             families
                 .iter()
-                .find_map(|f| self.best_face(f.trim(), weight, italic))
-                .or_else(|| self.best_face("inter", weight, italic))
+                .find_map(|f| self.best_face(f.trim(), want))
+                .or_else(|| self.best_face("inter", want))
         };
         let face = face.unwrap_or(self.builtin);
-        let synthetic_italic = italic && !self.faces[face].info.italic;
-        let w = match self.faces[face].info.variable_weight {
-            Some((lo, hi)) => weight.clamp(lo, hi),
-            None => self.faces[face].info.weight,
-        };
+        let (weight, look, synthetic_italic) = self.faces[face].look(ask);
+        let look = self.look(look);
         // The faces of its family alike to it, newest first, if any draws only some characters: one font.
         let chosen = &self.faces[face];
         let alike: Vec<usize> = if self.faces.iter().any(|f| f.ranges.is_some()) {
             (0..self.faces.len())
                 .rev()
-                .filter(|&i| {
-                    let f = &self.faces[i];
-                    f.system == chosen.system && f.info == chosen.info && f.family == chosen.family
-                })
+                .filter(|&i| self.faces[i].alike(chosen))
                 .collect()
         } else {
             Vec::new()
         };
         if alike.len() > 1 || chosen.ranges.is_some() {
-            let font = self.instance(alike[0], w);
-            let rest: Vec<FontId> = alike[1..].iter().map(|&f| self.instance(f, w)).collect();
+            // Each at its own look: they're different files, whose axes may differ.
+            let mut alike = alike.iter().map(|&f| {
+                let (weight, look, _) = self.faces[f].look(ask);
+                let look = self.look(look);
+                self.instance_at(f, weight, look)
+            });
+            let font = alike.next().expect("the chosen face is alike to itself");
+            let rest: Vec<FontId> = alike.collect();
             self.own_way[font.0 as usize] = true;
             if !rest.is_empty() {
                 self.segments.insert(font, rest.into());
@@ -208,7 +250,7 @@ impl TextEngine {
             return FontChoice { font, synthetic_italic };
         }
         FontChoice {
-            font: self.instance(face, w),
+            font: self.instance_at(face, weight, look),
             synthetic_italic,
         }
     }
@@ -227,48 +269,41 @@ impl TextEngine {
 
     /// The best face of `family` (any case: names are stored lowercase), generic names standing for the built-in
     /// font when no face of theirs was added.
-    pub(crate) fn best_face(&self, family: &str, weight: u16, italic: bool) -> Option<usize> {
+    pub(crate) fn best_face(&self, family: &str, want: Want) -> Option<usize> {
         let generic = GENERIC.iter().any(|g| g.eq_ignore_ascii_case(family));
-        let family = if generic && self.registered_face(family, weight, italic).is_none() {
+        let family = if generic && self.registered_face(family, want).is_none() {
             "inter"
         } else {
             family
         };
-        self.registered_face(family, weight, italic)
+        self.registered_face(family, want)
     }
 
-    /// The best face of `family` the engine has, by style and then weight: added or built in, or, when it has
+    /// The best face of `family` the engine has, by width, style and then weight: added or built in, or, when it has
     /// none of those and installed fonts are used, installed. As a page's own fonts hide a browser's installed
     /// ones of the same name, a family the host added faces to is those faces alone.
-    pub(crate) fn registered_face(&self, family: &str, weight: u16, italic: bool) -> Option<usize> {
+    pub(crate) fn registered_face(&self, family: &str, want: Want) -> Option<usize> {
         let best = |system: bool| {
             self.faces
                 .iter()
                 .enumerate()
                 .filter(|(_, f)| f.system == system && !f.family.is_empty() && f.family.eq_ignore_ascii_case(family))
-                .min_by_key(|(_, f)| {
-                    let w = match f.info.variable_weight {
-                        Some((lo, hi)) => weight.clamp(lo, hi),
-                        None => f.info.weight,
-                    };
-                    (u32::from(f.info.italic != italic) * 10_000) + u32::from(w.abs_diff(weight))
-                })
+                .min_by_key(|(_, f)| want.distance(f))
                 .map(|(i, _)| i)
         };
         best(false).or_else(|| if self.system_fonts { best(true) } else { None })
     }
 
     /// The best installed face of `family`, or of the platform's fonts for it when it's a generic family.
-    pub(crate) fn system_face(&mut self, family: &str, weight: u16, italic: bool) -> Option<usize> {
+    pub(crate) fn system_face(&mut self, family: &str, want: Want) -> Option<usize> {
         let family = family.to_lowercase();
         let names = match platform_families(&family) {
             Some(names) => names,
             None => &[family.as_str()][..],
         };
-        names.iter().find_map(|name| {
-            self.load_system(name)
-                .then(|| self.registered_face(name, weight, italic))?
-        })
+        names
+            .iter()
+            .find_map(|name| self.load_system(name).then(|| self.registered_face(name, want))?)
     }
 
     /// Adds the installed faces of `family` (lowercase), once; whether it has any.
@@ -292,13 +327,9 @@ impl TextEngine {
             if ShapingFont::new(u32::MAX, data.clone(), face.index).is_none() {
                 continue;
             }
-            self.faces.push(Face {
-                family: family.to_string(),
-                data,
-                index: face.index,
-                info: face.info,
+            self.push_face(Face {
                 system: true,
-                ranges: None,
+                ..Face::new(family, data, face.index, face.info)
             });
             found = true;
         }
@@ -371,7 +402,7 @@ impl TextEngine {
         while let Some(name) = families.get(self.fallbacks_tried) {
             self.fallbacks_tried += 1;
             if self.load_system(name)
-                && let Some(face) = self.registered_face(name, 400, false)
+                && let Some(face) = self.registered_face(name, Want::plain(400, false))
             {
                 let font = self.instance(face, 400);
                 self.fallback_fonts.push(font);
@@ -381,28 +412,100 @@ impl TextEngine {
         None
     }
 
+    /// Face `face` at `weight`, with nothing else asked of it.
     pub(crate) fn instance(&mut self, face: usize, weight: u16) -> FontId {
-        if let Some(&id) = self.instances.get(&(face, weight)) {
+        let f = &self.faces[face];
+        let look = if f.system && f.traits.axis(b"opsz").is_some() {
+            let (_, look, _) = f.look(&FontAsk::plain(400, f.info.italic));
+            self.look(look)
+        } else {
+            0
+        };
+        self.instance_at(face, weight, look)
+    }
+
+    /// The place of `look` among the engine's.
+    fn look(&mut self, look: Look) -> u32 {
+        let known = self.looks.iter().position(|l| *l == look);
+        known.unwrap_or_else(|| {
+            self.looks.push(look);
+            self.looks.len() - 1
+        }) as u32
+    }
+
+    fn instance_at(&mut self, face: usize, weight: u16, look: u32) -> FontId {
+        if let Some(&id) = self.instances.get(&(face, weight, look)) {
             return id;
         }
         let id = FontId(self.fonts.len() as u32);
         let f = &self.faces[face];
+        let drawn = &self.looks[look as usize];
         let mut font = ShapingFont::new(id.0, f.data.clone(), f.index).expect("checked when added");
-        let wght = f.info.variable_weight.map(|_| f32::from(weight));
-        let opsz = f.system.then_some(OPTICAL_SIZE);
-        let axes = [("wght", wght), ("opsz", opsz)];
-        let axes: Vec<_> = axes.into_iter().filter_map(|(tag, v)| Some((tag, v?))).collect();
-        if !axes.is_empty() {
-            font = font.with_variations(id.0, &axes);
+        let mut axes: Vec<([u8; 4], f32)> = drawn.axes().collect();
+        if f.info.variable_weight.is_some() && !axes.iter().any(|(tag, _)| tag == b"wght") {
+            axes.push((*b"wght", f32::from(weight)));
         }
-        let glyphs = GlyphFont::new(f.data.clone(), f.index, wght, opsz).lowered(emoji::lowered(&f.family, f.system));
+        if !axes.is_empty() {
+            let named: Vec<(&str, f32)> = axes
+                .iter()
+                .filter_map(|(tag, v)| Some((std::str::from_utf8(tag).ok()?, *v)))
+                .collect();
+            font = font.with_variations(id.0, &named);
+        }
+        let lowered = emoji::lowered(&f.family, f.system);
+        let glyphs = GlyphFont::new(f.data.clone(), f.index, axes, drawn).lowered(lowered);
         self.glyphs.push(glyphs);
         self.fonts.push(font);
         self.ranges.push(f.ranges.clone());
         self.own_way.push(f.ranges.is_some());
-        self.instances.insert((face, weight), id);
+        self.instances.insert((face, weight, look), id);
         self.instance_of.push((face, weight));
         id
+    }
+
+    /// The feature settings an `@font-face` rule gives `font`, under its text's own.
+    pub fn face_features(&self, font: FontId) -> &[([u8; 4], u32)] {
+        let (face, _) = self.instance_of[font.0 as usize];
+        self.faces[face].settings.features.as_deref().unwrap_or_default()
+    }
+
+    /// The family `font` is of, as it was added or installed.
+    pub fn family(&self, font: FontId) -> &str {
+        let (face, _) = self.instance_of[font.0 as usize];
+        &self.faces[face].family
+    }
+
+    /// Whether `font` has substitution feature `tag`, in any script.
+    pub fn has_feature(&self, font: FontId, tag: &[u8; 4]) -> bool {
+        let (face, _) = self.instance_of[font.0 as usize];
+        self.faces[face].traits.has_feature(tag)
+    }
+
+    /// The size text of `style` is drawn at in `font`, the one it chooses: its `font-size`, or what makes the metric
+    /// its `font-size-adjust` names the share of that it asks for.
+    pub fn drawn_size(&mut self, font: FontId, style: &ComputedStyle) -> f32 {
+        let FontSizeAdjust::To(metric, share) = style.font_controls().size_adjust else {
+            return style.font_size;
+        };
+        let has = match metric {
+            FontMetric::ExHeight => self.font_edges(font).x_height,
+            FontMetric::CapHeight => self.font_edges(font).cap_height,
+            FontMetric::ChWidth => self.advance(font, '0').unwrap_or(0.5),
+            FontMetric::IcWidth => self.advance(font, '水').unwrap_or(1.0),
+            FontMetric::IcHeight => 1.0,
+        };
+        if has > 0.0 {
+            style.font_size * share / has
+        } else {
+            style.font_size
+        }
+    }
+
+    /// How far on a line goes after `c` alone in `font`, in em; `None` where it hasn't got it.
+    pub(super) fn advance(&mut self, font: FontId, c: char) -> Option<f32> {
+        let face = &self.fonts[font.0 as usize];
+        face.glyph(c)?;
+        Some(self.shaper.shape_line(face, c.encode_utf8(&mut [0; 4])).width)
     }
 
     /// Ascender, descender (positive, below the baseline) and line height, in em.

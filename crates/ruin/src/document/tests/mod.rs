@@ -53,6 +53,7 @@ mod filter_animation;
 mod filtered_nth;
 mod float_metrics;
 mod flow;
+mod font_controls;
 mod font_features;
 mod font_features_rendering;
 mod font_size_animation;

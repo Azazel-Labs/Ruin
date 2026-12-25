@@ -15,6 +15,7 @@ pub fn is_early(d: &Decl) -> bool {
             | Decl::FontFamily(_)
             | Decl::FontWeight(_)
             | Decl::FontStyle(_)
+            | Decl::FontControl(_)
             | Decl::Wide(
                 "font-size"
                     | "font-family"
@@ -30,7 +31,7 @@ pub fn is_early(d: &Decl) -> bool {
             | Decl::ColorAdjust(ColorAdjustDecl::AccentColor(_))
             | Decl::Wide("accent-color", _)
             | Decl::Custom(..)
-    )
+    ) || matches!(d, Decl::Wide(name, _) if font_controls::names(name))
 }
 
 /// The size in pixels font size `v` computes to on element `s`, whose parent is `parent`.
@@ -262,7 +263,6 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::FontVariantCaps(v) => s.font_variant_caps = *v,
         Decl::FontVariantPosition(v) => s.font_variant_position = *v,
         Decl::FontVariantEastAsian(v) => s.font_variant_east_asian = *v,
-        Decl::FontVariantAlternates(v) => s.font_variant_alternates = *v,
         Decl::FontVariantNumeric(v) => s.font_variant_numeric = *v,
         Decl::Translate(v) => s.set_individual_transform(|i| &mut i.translate, v.clone()),
         Decl::Rotate(v) => s.set_individual_transform(|i| &mut i.rotate, v.clone()),
@@ -333,6 +333,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextCombine(v) => s.text_combine = *v,
         Decl::WhiteSpaceCollapse(v) => s.white_space.collapse = *v,
         Decl::TextWrapMode(v) => s.white_space.wrap = *v,
+        Decl::FontControl(v) => v.apply(s),
         Decl::Spacing(v) => v.apply(s, s.font_size, &s.length_ctx(root, viewport)),
         Decl::OverflowWrap(v) => s.overflow_wrap = *v,
         Decl::WordBreak(v) => s.word_break = *v,

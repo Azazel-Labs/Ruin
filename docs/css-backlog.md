@@ -19,7 +19,6 @@ those engines, and the standard spelling of each is listed instead. The report s
 
 The gaps that ship in every major browser or in most of them, in one place: what to support next.
 
-- **Fonts:** `font-optical-sizing`, `font-palette`, `font-size-adjust`, `font-stretch`, `font-synthesis`, `font-synthesis-small-caps`, `font-synthesis-style`, `font-synthesis-weight`, `font-variation-settings`, `@font-feature-values`, `@font-palette-values`, `base-palette` (@font-palette-values), `font-display` (@font-face), `font-family` (@font-palette-values), `font-feature-settings` (@font-face), `override-colors` (@font-palette-values), `size-adjust` (@font-face), `font-language-override`, `font-variant-emoji`, `ascent-override` (@font-face), `descent-override` (@font-face), `font-variation-settings` (@font-face), `font-width` (@font-face), `line-gap-override` (@font-face)
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
@@ -37,6 +36,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
 - **Images:** `image-set()`, `image()`
+- **Fonts:** `font-display` (@font-face), `font-language-override`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
 - **Text:** `text-autospace`
@@ -64,7 +64,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 The gaps only 2 of the four major browsers ship, almost all of them Chromium's (Chrome and Edge): next after
 the ones above, as Chromium alone is most of the browsers in use.
 
-- **Fonts:** `font-width` (Firefox and Safari)
 - **View transitions:** `view-transition-scope`
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Pseudo:** `::interest-button`
@@ -95,56 +94,6 @@ the ones above, as Chromium alone is most of the browsers in use.
 ## By module
 
 Modules with the most gaps every browser ships come first, then most browsers, then half.
-
-### Fonts (47, 17 everywhere, 7 most, 1 half)
-
-- `font-optical-sizing`: property, **everywhere**
-- `font-palette`: property, **everywhere**
-- `font-size-adjust`: property, **everywhere**
-- `font-stretch`: property, **everywhere**
-- `font-synthesis`: property, **everywhere**
-- `font-synthesis-small-caps`: property, **everywhere**
-- `font-synthesis-style`: property, **everywhere**
-- `font-synthesis-weight`: property, **everywhere**
-- `font-variation-settings`: property, **everywhere**
-- `@font-feature-values`: at-rule, **everywhere**
-- `@font-palette-values`: at-rule, **everywhere**
-- `base-palette`: descriptor in @font-palette-values, **everywhere**
-- `font-display`: descriptor in @font-face, **everywhere**, differs
-- `font-family`: descriptor in @font-palette-values, **everywhere**
-- `font-feature-settings`: descriptor in @font-face, **everywhere**, planned
-- `override-colors`: descriptor in @font-palette-values, **everywhere**
-- `size-adjust`: descriptor in @font-face, **everywhere**, planned
-- `font-language-override`: property, **most** (not Safari)
-- `font-variant-emoji`: property, **most** (not Safari)
-- `ascent-override`: descriptor in @font-face, **most** (not Safari), planned
-- `descent-override`: descriptor in @font-face, **most** (not Safari), planned
-- `font-variation-settings`: descriptor in @font-face, **most** (not Safari), planned
-- `font-width`: descriptor in @font-face, **most** (not Firefox), planned
-- `line-gap-override`: descriptor in @font-face, **most** (not Safari), planned
-- `font-width`: property, **half** (Firefox and Safari)
-- `font-synthesis-position`: property
-- `annotation()`: function, planned
-- `character-variant()`: function, planned
-- `ornaments()`: function, planned
-- `palette-mix()`: function
-- `styleset()`: function, planned
-- `stylistic()`: function, planned
-- `swash()`: function, planned
-- `@annotation`: at-rule
-- `@character-variant`: at-rule
-- `@ornaments`: at-rule
-- `@styleset`: at-rule
-- `@stylistic`: at-rule
-- `@swash`: at-rule
-- `font-display`: descriptor in @font-feature-values
-- `font-language-override`: descriptor in @font-face, planned
-- `font-named-instance`: descriptor in @font-face, planned
-- `font-size`: descriptor in @font-face
-- `subscript-position-override`: descriptor in @font-face
-- `subscript-size-override`: descriptor in @font-face
-- `superscript-position-override`: descriptor in @font-face
-- `superscript-size-override`: descriptor in @font-face
 
 ### View transitions (15, 10 everywhere, 0 most, 1 half)
 
@@ -405,6 +354,19 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `element()`: function
 - `image-resolution`: property
 - `stripes()`: function
+
+### Fonts (10, 1 everywhere, 1 most, 0 half)
+
+- `font-display`: descriptor in @font-face, **everywhere**, differs
+- `font-language-override`: property, **most** (not Safari)
+- `font-synthesis-position`: property
+- `font-display`: descriptor in @font-feature-values
+- `font-language-override`: descriptor in @font-face, planned
+- `font-size`: descriptor in @font-face
+- `subscript-position-override`: descriptor in @font-face
+- `subscript-size-override`: descriptor in @font-face
+- `superscript-position-override`: descriptor in @font-face
+- `superscript-size-override`: descriptor in @font-face
 
 ### Counter styles (2, 1 everywhere, 1 most, 0 half)
 
@@ -982,4 +944,5 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `@import` (at-rule): Load sheets with <link rel="stylesheet" href="..."> instead.
 - `||` (selector): Column combinators are not implemented.
 - `box-decoration-break` (property): an inline element's lines are sliced, each fragment drawing its background in its own box; clone would need line layout to give every fragment its own border and padding
+- `palette-mix()` (function): Palettes aren't mixed: name one of the font's, or an @font-palette-values rule.
 - `table-layout` (property): tables aren't supported; use display: grid

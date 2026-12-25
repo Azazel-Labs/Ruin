@@ -82,6 +82,7 @@ pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
             // Without dictionaries, `auto` breaks only where `manual` does.
             Hyphens::Manual | Hyphens::Auto => Some(spacing.hyphenate_character.unwrap_or('\u{2010}')),
         },
+        line_size: 0.0,
     }
 }
 

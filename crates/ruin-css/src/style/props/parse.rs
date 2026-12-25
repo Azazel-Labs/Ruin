@@ -1060,38 +1060,33 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::FontWeight(v));
         }
-        "font-style" => push(
-            out,
-            Decl::FontStyle(
-                kw!("normal" => FontStyle::Normal, "italic" => FontStyle::Italic, "oblique" => FontStyle::Italic),
-            ),
-        ),
+        "font-style" => push(out, Decl::FontStyle(font_controls::style(i).ok_or(None)?)),
         "font" => {
-            // Style and weight in either order, or `normal`s, then the size, line height and family. What
-            // isn't given is reset, as CSS has it.
-            let (mut style, mut weight, mut caps) = (None, None, None);
+            // Style, weight, small caps and width in any order, or `normal`s, then the size, line height and
+            // family. What isn't given is reset, as CSS has it.
+            let (mut style, mut weight, mut caps, mut width) = (None, None, None, None);
             for _ in 0..4 {
                 match i.peek() {
                     Some(Tok::Ident(v)) => {
                         match lowercase(v).as_str() {
                             "normal" => {}
-                            "italic" | "oblique" if style.is_none() => style = Some(FontStyle::Italic),
+                            "italic" | "oblique" if style.is_none() => {
+                                style = Some(font_controls::style(i).ok_or(None)?);
+                                continue;
+                            }
                             "bold" if weight.is_none() => weight = Some(FontWeightValue::Absolute(700)),
                             "bolder" if weight.is_none() => weight = Some(FontWeightValue::Bolder),
                             "lighter" if weight.is_none() => weight = Some(FontWeightValue::Lighter),
                             "small-caps" if caps.is_none() => caps = Some(FontVariantCaps::SMALL),
-                            "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed"
-                            | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" => {
-                                return Err(Some(DeclError::UnsupportedValue {
-                                    reason: "Ruin doesn't stretch fonts; name a condensed or expanded family instead",
-                                }));
-                            }
                             "caption" | "icon" | "menu" | "message-box" | "small-caption" | "status-bar" => {
                                 return Err(Some(DeclError::UnsupportedValue {
                                     reason: "system fonts aren't read; give a size and a family",
                                 }));
                             }
-                            _ => break,
+                            k => match width_keyword(k) {
+                                Some(w) if width.is_none() => width = Some(w),
+                                _ => break,
+                            },
                         }
                         i.next();
                     }
@@ -1118,6 +1113,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             }
             parse_into("font-family", i, out)?;
             font_features::reset(caps.unwrap_or_default(), out);
+            font_controls::reset(width.unwrap_or(100.0), out);
         }
         "line-height" => {
             let v = if i.eat_ident("normal") {
@@ -1272,7 +1268,18 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "font-variant-caps"
         | "font-variant-position"
         | "font-variant-east-asian"
-        | "font-variant-alternates" => font_features::parse(name, i, out)?,
+        | "font-variant-alternates"
+        | "font-variant-emoji" => font_features::parse(name, i, out)?,
+        "font-variation-settings"
+        | "font-width"
+        | "font-stretch"
+        | "font-optical-sizing"
+        | "font-synthesis"
+        | "font-synthesis-weight"
+        | "font-synthesis-style"
+        | "font-synthesis-small-caps"
+        | "font-size-adjust"
+        | "font-palette" => font_controls::parse(name, i, out)?,
         "ruby-position" | "ruby-align" | "ruby-merge" => ruby::parse(name, i, out)?,
         "math-style" | "math-shift" | "math-depth" => math::parse(name, i, out)?,
         "text-box" | "text-box-trim" | "text-box-edge" => text_box::parse(name, i, out)?,

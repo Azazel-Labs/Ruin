@@ -1,6 +1,7 @@
 //! SVG text: segments, glyphs placed along a line, text anchors, and paint through a `<use>`.
 
 use super::*;
+use crate::layout::SMALL_CAPS;
 use crate::paint::Rgba8;
 use crate::paint::cpu::Emoji;
 use crate::text::GlyphSource;
@@ -302,11 +303,8 @@ impl Builder<'_> {
                 anchor: style.svg.text_anchor,
             });
         }
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
+        let size = self.engine.drawn_size(choice.font, style);
         let index = s.styles.len() as u32;
         s.styles.push((node, choice.synthetic_italic));
         let tspan = self.atoms.get("tspan");
@@ -334,28 +332,45 @@ impl Builder<'_> {
                             *space = false;
                         }
                     }
-                    let end = s.text.len();
-                    if end == start {
+                    if s.text.len() == start {
                         continue;
                     }
-                    let (a, b) = (start - seg.text, end - seg.text);
-                    let in_segment = s.runs.len() > seg.runs;
-                    match s.runs.last_mut() {
-                        Some(r) if in_segment && r.style == index && r.range.end == a => r.range.end = b,
-                        _ => s.runs.push(TextRun {
-                            features: crate::layout::font_features(style),
-                            line_height: None,
-                            range: a..b,
-                            font: choice.font,
-                            size: style.font_size,
-                            style: index,
-                            letter_spacing: style.letter_spacing,
-                            inline_box: None,
-                            vertical_align: crate::text::VerticalAlign::default(),
-                            edges: [0.0; 2],
-                            spaces: Default::default(),
-                            spacing: Default::default(),
-                        }),
+                    let (_, made) = crate::layout::small_caps(style, choice.font, self.engine);
+                    let pieces = match made {
+                        None => vec![(s.text.len() - start, false)],
+                        Some(made) => {
+                            let (text, pieces) = made.pieces(&s.text[start..]);
+                            s.text.truncate(start);
+                            s.text.push_str(&text);
+                            pieces
+                        }
+                    };
+                    let mut a = start - seg.text;
+                    for (end, small) in pieces {
+                        let b = start + end - seg.text;
+                        let size = if small { size * SMALL_CAPS } else { size };
+                        let in_segment = s.runs.len() > seg.runs;
+                        match s.runs.last_mut() {
+                            Some(r) if in_segment && r.style == index && r.size == size && r.range.end == a => {
+                                r.range.end = b;
+                            }
+                            _ => s.runs.push(TextRun {
+                                emoji: style.font_controls().emoji,
+                                features: crate::layout::font_features(style, choice.font, self.engine),
+                                line_height: None,
+                                range: a..b,
+                                font: choice.font,
+                                size,
+                                style: index,
+                                letter_spacing: style.letter_spacing,
+                                inline_box: None,
+                                vertical_align: crate::text::VerticalAlign::default(),
+                                edges: [0.0; 2],
+                                spaces: Default::default(),
+                                spacing: Default::default(),
+                            }),
+                        }
+                        a = b;
                     }
                 }
                 NodeKind::Element(e) if Some(e.tag) == tspan => {

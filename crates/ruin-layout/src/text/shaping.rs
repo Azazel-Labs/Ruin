@@ -500,11 +500,11 @@ impl TextEngine {
                 line_box: self
                     .fonts
                     .get(r.font.0 as usize)
-                    .map(|f| line_box(f, r.size, line_height)),
+                    .map(|f| line_box(f, r.line_size(), line_height)),
             };
             self.push_spans(&mut spans, text, r, span);
         }
-        self.split_emoji(text, &mut ids, &mut spans);
+        self.split_emoji(text, runs, &mut ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.
         for r in runs {

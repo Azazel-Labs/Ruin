@@ -246,24 +246,30 @@ fn weight_axis(fvar: &[u8]) -> Option<(u16, u16)> {
 /// language given, so that `Segoe UI` finds Segoe UI Semibold as well as `Segoe UI Semibold` does.
 fn family_names(name: &[u8]) -> Vec<String> {
     let mut names = Vec::new();
-    let (Some(count), Some(strings)) = (u16_at(name, 2), u16_at(name, 4)) else {
-        return names;
-    };
-    for i in 0..usize::from(count) {
+    for (id, text) in names_in(name) {
+        let text = text.trim().to_lowercase();
+        if (id == 1 || id == 16) && !text.is_empty() && !names.contains(&text) {
+            names.push(text);
+        }
+    }
+    names
+}
+
+/// The first name numbered `id` in a `name` table.
+pub(super) fn name(table: &[u8], id: u16) -> Option<String> {
+    names_in(table).find(|(i, _)| *i == id).map(|(_, text)| text)
+}
+
+/// The names in a `name` table that are in an encoding read here, each with its number.
+fn names_in(name: &[u8]) -> impl Iterator<Item = (u16, String)> + '_ {
+    let count = u16_at(name, 2).unwrap_or(0);
+    let strings = usize::from(u16_at(name, 4).unwrap_or(0));
+    (0..usize::from(count)).filter_map(move |i| {
         let r = 6 + i * 12;
         let field = |k: usize| u16_at(name, r + k * 2);
-        let (Some(platform), Some(encoding), Some(id), Some(len), Some(at)) =
-            (field(0), field(1), field(3), field(4), field(5))
-        else {
-            break;
-        };
-        if id != 1 && id != 16 {
-            continue;
-        }
-        let start = usize::from(strings) + usize::from(at);
-        let Some(bytes) = name.get(start..start + usize::from(len)) else {
-            continue;
-        };
+        let (platform, encoding, id) = (field(0)?, field(1)?, field(3)?);
+        let start = strings + usize::from(field(5)?);
+        let bytes = name.get(start..start + usize::from(field(4)?))?;
         let text = match (platform, encoding) {
             // Unicode, or Windows' Unicode encodings: UTF-16, big-endian.
             (0, _) | (3, 0 | 1 | 10) => {
@@ -277,14 +283,10 @@ fn family_names(name: &[u8]) -> Vec<String> {
             }
             // Mac Roman: its ASCII half, which is what family names use.
             (1, 0) if bytes.is_ascii() => bytes.iter().map(|&b| b as char).collect(),
-            _ => continue,
+            _ => return None,
         };
-        let text = text.trim().to_lowercase();
-        if !text.is_empty() && !names.contains(&text) {
-            names.push(text);
-        }
-    }
-    names
+        Some((id, text))
+    })
 }
 
 #[cfg(test)]

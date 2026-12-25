@@ -17,6 +17,7 @@ pub mod corner;
 pub mod counters;
 pub mod font_face;
 pub mod inline;
+pub mod font_values;
 mod layers;
 pub mod lists;
 #[doc(hidden)]
@@ -414,7 +415,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\", \"@font-palette-values\", \"@font-feature-values\"]\n}\n";
     out
 }
 
@@ -455,7 +456,9 @@ mod tests {
     // 1512: corners' radii down, apart from those across, in one group.
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
     // 1528: `corner-shape`'s four corners, in one group.
-    const SIZE_BOUND: usize = 1528;
+    // 1544: axes, width, optical size, synthesis, size adjustment and palette, all in one inherited group, and the
+    // angle of an `oblique`.
+    const SIZE_BOUND: usize = 1544;
 
     #[test]
     fn user_agent_sheet_is_clean() {

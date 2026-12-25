@@ -622,9 +622,28 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }
 #emoji { font-size: 20px; line-height: 30px; padding: 4px; color: #f00; }
 #emoji span { display: inline-block; width: 20px; }
+#emoji .text { font-variant-emoji: text; color: #00aa00; }
 </style>
-<div class="t" id="emoji"><span data-color="8 16 #00aa00">😀</span> <span data-color="8 16 #0000ff">❤️</span> <span data-color="8 16 #00aa00">👩‍🚀</span><br><span data-color="8 16 #00aa00">🇫🇷</span> <span data-color="8 16 #00aa00">1️⃣</span> <span data-color="8 16 #00aa00">👍🏽</span></div>
+<div class="t" id="emoji"><span data-color="8 16 #00aa00">😀</span> <span data-color="8 16 #0000ff">❤️</span> <span data-color="8 16 #00aa00">👩‍🚀</span><br><span data-color="8 16 #00aa00">🇫🇷</span> <span data-color="8 16 #00aa00">1️⃣</span> <span data-color="8 16 #00aa00">👍🏽</span> <span class="text" data-color="8 16 #00aa00">❤</span></div>
 <!-- emoji: end -->
+<!-- font controls: start (fonts whose letters are boxes: a variable one, thickened, widened and made taller over red,
+     its made small capital half the width, one of its named forms, its size adjusted, and a palette with its red gone) -->
+<style>
+@font-face { font-family: smoke-axes; src: url(../../../fonts/axes/Axes.ttf); }
+@font-face { font-family: smoke-palettes; src: url(../../../fonts/palettes/Palettes.ttf); size-adjust: 50%; }
+@font-palette-values --smoke { font-family: smoke-palettes; base-palette: 1; override-colors: 1 #00aa00; }
+@font-feature-values smoke-axes { @styleset { low: 1; } }
+#axes { padding: 4px; color: #00aa00; font: 20px/40px smoke-axes; font-optical-sizing: none; }
+#axes span { display: inline-block; vertical-align: top; }
+#axes .all { width: 40px; font-size: 40px; font-weight: 900; font-stretch: 200%; font-variation-settings: 'TALL' 100;
+             background: linear-gradient(#f00, #f00) no-repeat 4px 2px / 32px 28px; }
+#axes .caps { font-size: 40px; font-variant-caps: small-caps; }
+#axes .low { font-size: 40px; font-variant-alternates: styleset(low); }
+#axes .big { font-size-adjust: 1; line-height: 40px; }
+#axes .palette { font: 80px/40px smoke-palettes; font-palette: --smoke; }
+</style>
+<div class="t" id="axes"><span class="all" data-size="40 40" data-color="c #00aa00">A</span> <span class="caps" data-size="14 40" data-color="4 16 #00aa00; 4 9 #ffffff">a</span> <span class="low" data-size="20 40" data-color="10 24 #00aa00; 10 16 #ffffff">a</span><br><span class="big" data-size="20 40" data-color="10 20 #00aa00">a</span> <span class="palette" data-size="40 40" data-color="10 20 #0000ff; 30 20 #00aa00">a</span></div>
+<!-- font controls: end -->
 <!-- drawn by the app: start (smoke.rs claims the look and clicks it by name) -->
 <style>
 #host-drawn input { appearance: host(smoke-switch); display: block; margin: 0; width: 112px; height: 40px;

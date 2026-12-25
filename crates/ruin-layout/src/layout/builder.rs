@@ -183,10 +183,9 @@ impl Replaced {
         t.line_baseline = if slider || self.is_toggle(tree, node) {
             crate::flow::LineBaseline::BorderBottom
         } else {
-            let italic = style.font_style == FontStyle::Italic;
-            let font = engine.choose(&style.font_family, style.font_weight, italic).font;
+            let font = engine.choose_for(style).font;
             let (ascent, descent, _) = engine.metrics(font);
-            crate::flow::LineBaseline::BelowMiddle((ascent - descent) / 2.0 * style.font_size)
+            crate::flow::LineBaseline::BelowMiddle((ascent - descent) / 2.0 * engine.drawn_size(font, style))
         };
     }
 
@@ -705,13 +704,10 @@ impl Builder<'_> {
             self.built.spare.push_front(content);
             return None;
         }
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
         let (ascent, descent, natural) = self.engine.metrics(choice.font);
-        let height = style.line_height_px(natural);
+        let size = self.engine.drawn_size(choice.font, style);
+        let height = style.line_height_at(natural, size);
         let trim = if token {
             // A formula's parts are as tall as their ink, which MathML spaces them by.
             let ink = Some(crate::text::TrimEdge::Ink { fallback: 0.0 });
@@ -731,11 +727,7 @@ impl Builder<'_> {
             metrics: crate::text::LineMetrics {
                 // Each run has its own, or its fonts' for `normal`.
                 height: None,
-                strut: Some(crate::text::LineStrut::new(
-                    ascent * style.font_size,
-                    descent * style.font_size,
-                    height,
-                )),
+                strut: Some(crate::text::LineStrut::new(ascent * size, descent * size, height)),
                 trim,
             },
             base_rtl: style.direction == TextDirection::Rtl,
@@ -783,9 +775,11 @@ impl Builder<'_> {
         }
         let (run, style) = (old.runs[0].clone(), old.run_styles[0].clone());
         // Text drawn in another case, or with its spaces discarded, is made by reading it again.
-        if self.styles.get(style.node).is_none_or(|s| {
-            s.text_transform != TextTransform::None || s.white_space.collapse == WhiteSpaceCollapse::Discard
-        }) {
+        if self
+            .styles
+            .get(style.node)
+            .is_none_or(|s| small_caps::rewrites(s) || s.white_space.collapse == WhiteSpaceCollapse::Discard)
+        {
             return None;
         }
         let (wrap, words, align, metrics, base_rtl, max_lines, fit, wrap_style) = (
@@ -863,7 +857,8 @@ impl Builder<'_> {
                 let style = self.styles.get(parent).expect("parent style");
                 let mut s = self.run_style(parent, style);
                 s.0.align = b.align;
-                b.text(t, style.white_space, style.text_transform, s);
+                let (_, made) = small_caps(style, s.0.font, self.engine);
+                b.text(t, style.white_space, style.text_transform, made, s);
             }
             NodeKind::Element(e) => {
                 let Some(style) = self.styles.get(node) else { return };
@@ -912,11 +907,8 @@ impl Builder<'_> {
     }
 
     pub(crate) fn run_style(&mut self, node: NodeId, style: &ComputedStyle) -> (RunStyle, f32) {
-        let choice = self.engine.choose(
-            &style.font_family,
-            style.font_weight,
-            style.font_style == FontStyle::Italic,
-        );
+        let choice = self.engine.choose_for(style);
+        let size = self.engine.drawn_size(choice.font, style);
         let run = RunStyle {
             node,
             font: choice.font,
@@ -931,14 +923,15 @@ impl Builder<'_> {
             },
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
-            features: font_features(style),
+            emoji: style.font_controls().emoji,
+            features: font_features(style, choice.font, self.engine),
             line_height: match style.line_height {
                 crate::style::computed::LineHeight::Normal => None,
                 _ => Some(style.lh()),
             },
             align: RunAlign::default(),
         };
-        (run, style.font_size)
+        (run, size)
     }
 
     /// What an inline element (`style`) puts before and after its text, in logical order: its margin, border and
@@ -967,10 +960,10 @@ impl Builder<'_> {
 
     /// The ascent, descent and line height of `s`'s text, in pixels.
     fn line_metrics(&mut self, s: &ComputedStyle) -> (f32, f32, f32) {
-        let italic = s.font_style == FontStyle::Italic;
-        let font = self.engine.choose(&s.font_family, s.font_weight, italic).font;
+        let font = self.engine.choose_for(s).font;
         let (ascent, descent, line) = self.engine.metrics(font);
-        (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
+        let size = self.engine.drawn_size(font, s);
+        (ascent * size, descent * size, s.line_height_at(line, size))
     }
 
     /// An element's own `vertical-align` (`style`), against its parent's baseline and font (`parent`): for an
@@ -987,9 +980,8 @@ impl Builder<'_> {
             VerticalAlign::Percent(p) => a.raise = p / 100.0 * self.line_metrics(style).2,
             // Half an x-height of the parent's font above the baseline.
             VerticalAlign::Middle => {
-                let italic = parent.font_style == FontStyle::Italic;
-                let font = self.engine.choose(&parent.font_family, parent.font_weight, italic).font;
-                a.raise = self.engine.font_edges(font).x_height / 2.0 * size;
+                let font = self.engine.choose_for(parent).font;
+                a.raise = self.engine.font_edges(font).x_height / 2.0 * self.engine.drawn_size(font, parent);
                 a.ascent = -0.5;
                 a.descent = 0.5;
             }
@@ -1088,12 +1080,47 @@ impl InlineBuilder {
         }
     }
 
-    pub(crate) fn text(&mut self, t: &str, ws: WhiteSpace, case: TextTransform, style: (RunStyle, f32)) {
+    /// Appends text `t` of `style`, in the letters `case` makes of it, those `made` says as small capitals.
+    pub(crate) fn text(
+        &mut self,
+        t: &str,
+        ws: WhiteSpace,
+        case: TextTransform,
+        made: Option<MadeCaps>,
+        style: (RunStyle, f32),
+    ) {
         // With `hyphens: none` a soft hyphen is no break: a combining grapheme joiner, as long and as invisible.
         let soft_hyphens = style.0.spacing.hyphen.is_some();
-        let letter = |b: &mut InlineBuilder, c: char| match c {
-            '\u{ad}' if !soft_hyphens => b.text.push('\u{34f}'),
-            c => case.push(c, &mut b.in_word, &mut b.text),
+        // A letter at a time, in runs of its own where some are made small capitals.
+        let mut changed = String::new();
+        let mut is_small = None;
+        let sized = |b: &mut InlineBuilder, small: bool, now: &mut Option<bool>| {
+            if now.replace(small) != Some(small) {
+                let (mut s, mut size) = style.clone();
+                if small {
+                    // Its lines are still the text's.
+                    s.spacing.line_size = size;
+                    size *= SMALL_CAPS;
+                }
+                b.begin((s, size));
+            }
+        };
+        let mut letter = |b: &mut InlineBuilder, c: char, now: &mut Option<bool>| match (c, made) {
+            ('\u{ad}', _) if !soft_hyphens => b.text.push('\u{34f}'),
+            (c, None) => case.push(c, &mut b.in_word, &mut b.text),
+            (c, Some(made)) => {
+                case.push(c, &mut b.in_word, &mut changed);
+                for c in changed.drain(..) {
+                    let small = made.small(c).or(*now).unwrap_or(false);
+                    sized(b, small, now);
+                    made.push(c, small, &mut b.text);
+                }
+            }
+        };
+        let space = |b: &mut InlineBuilder, now: &mut Option<bool>| {
+            if let Some(made) = made {
+                sized(b, made.small(' ') == Some(true), now);
+            }
         };
         self.begin(style.clone());
         match ws.collapse {
@@ -1101,6 +1128,7 @@ impl InlineBuilder {
                 for c in t.chars() {
                     if c == '\n' && ws.collapse == WhiteSpaceCollapse::PreserveBreaks {
                         self.line_break(style.clone());
+                        is_small = None;
                     } else if matches!(c, ' ' | '\t' | '\n' | '\r') {
                         self.in_word = false;
                         if ws.collapse != WhiteSpaceCollapse::Discard
@@ -1108,11 +1136,12 @@ impl InlineBuilder {
                             && !self.text.ends_with('\n')
                             && !self.collapsible_tail
                         {
+                            space(self, &mut is_small);
                             self.text.push(' ');
                             self.collapsible_tail = true;
                         }
                     } else {
-                        letter(self, c);
+                        letter(self, c, &mut is_small);
                         self.collapsible_tail = false;
                     }
                 }
@@ -1137,14 +1166,16 @@ impl InlineBuilder {
                         // A space that is a run of its own, as wide as its tab stops are apart (see `finish_into`).
                         '\t' => {
                             self.in_word = false;
+                            space(self, &mut is_small);
                             self.tabs.push(self.text.len());
                             self.text.push(' ');
                         }
                         c if c.is_whitespace() => {
                             self.in_word = false;
+                            space(self, &mut is_small);
                             self.text.push(c);
                         }
-                        c => letter(self, c),
+                        c => letter(self, c, &mut is_small),
                     }
                     self.collapsible_tail = false;
                 }
@@ -1237,6 +1268,7 @@ impl InlineBuilder {
             if start < end {
                 let s = &self.styles[style as usize];
                 let run = |range: Range<usize>, inline_box, tab: bool| TextRun {
+                    emoji: s.emoji,
                     features: s.features.clone(),
                     line_height: s.line_height,
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
