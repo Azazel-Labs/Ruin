@@ -14,13 +14,14 @@ const STYLE: &str = "body { margin: 0; font-size: 14px } td, th { padding: 2px 4
     .cell { display: table-cell } .noempty { empty-cells: hide } .rel { position: relative; top: 2px }
     .clip { overflow: hidden } .faded { opacity: 0.5 } .half { width: 50% } .padded { padding: 9px }
     .outlined { outline: 2px solid green } .rtl { direction: rtl } .abs { position: absolute } .float { float: left }
-    .fill { background: linear-gradient(red, blue) }";
+    .fill { background: linear-gradient(red, blue) } .turned { writing-mode: vertical-rl } .sized { contain: size }
+    .stands { text-orientation: upright } .columns { columns: 2; width: 300px }";
 
 fn page(body: &str) -> String {
     format!("<html><head><style>{STYLE}</style></head><body><p>Above</p>{body}<p>Below</p></body></html>")
 }
 
-const PAGES: [&str; 5] = [
+const PAGES: [&str; 6] = [
     "<table><caption>What it's about</caption><colgroup><col><col class='red'><col></colgroup><thead><tr><th>One</th>\
      <th>Two</th><th>Three</th></tr></thead><tbody><tr><td>a</td><td>some more words</td><td></td></tr><tr>\
      <td rowspan='2'>b</td><td colspan='2'>c d e f</td></tr><tr><td>g</td><td>h</td></tr></tbody></table>",
@@ -33,12 +34,15 @@ const PAGES: [&str; 5] = [
      </table>",
     "<table class='fixed collapse'><col class='half'><tr><td><div>a</div></td><td>b</td><td>c</td></tr>loose words<tr>\
      <td>d</td></tr></table>",
+    "<div class='columns'><p>some words before</p><table class='collapse'><tr><td>a</td><td class='turned tall'>b c</td></tr>\
+     <tr class='red'><td>d</td><td>e</td></tr></table><p>and some after</p></div><table class='turned'><tr class='red'><td>f\
+     </td><td>g h</td></tr><tr><td colspan='2'>i</td></tr></table>",
 ];
 
-const CLASSES: [&str; 34] = [
+const CLASSES: [&str; 38] = [
     "collapse", "loose", "fixed", "wide", "tall", "under", "thick", "dash", "hidden", "red", "blue", "big", "middle",
     "bottom", "base", "gone", "none", "block", "row", "cell", "noempty", "rel", "clip", "faded", "half", "padded",
-    "outlined", "rtl", "abs", "float", "fill", "red", "blue", "shown",
+    "outlined", "rtl", "abs", "float", "fill", "red", "blue", "shown", "turned", "sized", "stands", "columns",
 ];
 
 /// Every element in the body.

@@ -47,6 +47,21 @@ impl Frame {
         }
     }
 
+    /// What a step along `outer`'s blocks is along this frame's lines, and along its blocks: 1, -1 or 0.
+    pub fn along_blocks_of(self, outer: Frame) -> (f32, f32) {
+        // Which way on the page lines run and blocks stack.
+        let axes = |f: Frame| match f {
+            Frame::Page => ((1.0, 0.0), (0.0, 1.0)),
+            Frame::Lr => ((0.0, 1.0), (1.0, 0.0)),
+            Frame::Rl => ((0.0, 1.0), (-1.0, 0.0)),
+            Frame::Up => ((0.0, -1.0), (1.0, 0.0)),
+        };
+        let dot = |a: (f32, f32), b: (f32, f32)| a.0 * b.0 + a.1 * b.1;
+        let (_, step) = axes(outer);
+        let (lines, blocks) = axes(self);
+        (dot(step, lines), dot(step, blocks))
+    }
+
     /// Sides on the page, as this frame has them.
     pub fn sides_in<T: Copy>(self, r: Rect<T>) -> Rect<T> {
         let page = [r.top, r.right, r.bottom, r.left];

@@ -9,11 +9,10 @@ use crate::style::computed::BorderStyle;
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum TableMark {
-    /// A table: how much of its box its captions take over and under what its background and border are drawn around,
-    /// and whether its cells share borders, with those it draws for them all.
+    /// A table: how much of its box its captions take at each side (top first) of what its background and border are
+    /// drawn around, and whether its cells share borders, with those it draws for them all.
     Table {
-        over: f32,
-        under: f32,
+        captions: [f32; 4],
         collapsed: bool,
         lines: Option<TableLines>,
     },
@@ -45,6 +44,54 @@ pub struct TableLine {
     pub style: BorderStyle,
     /// Whether it goes down, between columns, and not across.
     pub down: bool,
+}
+
+impl TableMark {
+    /// The mark of a box `size` big in the frame `frame` its table's rows are laid out in, on the page.
+    pub(crate) fn on_page(&self, frame: Frame, size: crate::flow::Size<f32>) -> TableMark {
+        if frame == Frame::Page {
+            return self.clone();
+        }
+        let turn = |r: &Rect| {
+            let at = crate::flow::Point { x: r.x, y: r.y };
+            let own = crate::flow::Size {
+                width: r.w,
+                height: r.h,
+            };
+            let (at, turned) = frame.place(at, own, size);
+            Rect::new(at.x, at.y, turned.width, turned.height)
+        };
+        match self {
+            TableMark::Table {
+                captions: [top, right, bottom, left],
+                collapsed,
+                lines,
+            } => {
+                let page = frame.sides_out(crate::flow::Rect {
+                    top: *top,
+                    right: *right,
+                    bottom: *bottom,
+                    left: *left,
+                });
+                TableMark::Table {
+                    captions: [page.top, page.right, page.bottom, page.left],
+                    collapsed: *collapsed,
+                    lines: lines.as_ref().map(|l| {
+                        let turned = l.0.iter().map(|l| TableLine {
+                            rect: turn(&l.rect),
+                            down: !l.down,
+                            ..*l
+                        });
+                        TableLines(turned.collect())
+                    }),
+                }
+            }
+            TableMark::Part { cells: Some(cells) } => TableMark::Part {
+                cells: Some(cells.iter().map(turn).collect()),
+            },
+            mark => mark.clone(),
+        }
+    }
 }
 
 impl LayoutResult {

@@ -588,8 +588,7 @@ impl<M: Measure> View<'_, M> {
         self.boxes.mark_table(
             n,
             (over > 0.0 || under > 0.0 || collapsed).then_some(TableMark::Table {
-                over,
-                under,
+                captions: [over, 0.0, under, 0.0],
                 lines,
                 collapsed,
             }),

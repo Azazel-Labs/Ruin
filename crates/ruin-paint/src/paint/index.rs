@@ -623,6 +623,9 @@ pub(crate) struct TextKey {
     pub(crate) align: TextAlign,
     /// The width the lines are aligned in, as bits; 0 for start-aligned text, which doesn't move.
     pub(crate) width: u32,
+    /// Which way its lines run, and in vertical ones, which of its glyphs stand upright and where, as a hash.
+    pub(crate) frame: crate::layout::Frame,
+    pub(crate) upright: u64,
 }
 
 /// The key of no text.
@@ -630,6 +633,8 @@ pub(crate) const NO_KEY: TextKey = TextKey {
     paragraph: 0,
     align: TextAlign::Left,
     width: 0,
+    frame: crate::layout::Frame::Page,
+    upright: 0,
 };
 
 impl TextKey {
@@ -644,7 +649,11 @@ impl TextKey {
                 t.align_width.to_bits()
             }
         };
-        Held::ptr_eq(&a.paragraph, &b.paragraph) && a.align == b.align && width(a) == width(b)
+        Held::ptr_eq(&a.paragraph, &b.paragraph)
+            && a.align == b.align
+            && width(a) == width(b)
+            && a.frame == b.frame
+            && a.upright == b.upright
     }
 
     pub(crate) fn of(t: &TextLayout) -> TextKey {
@@ -656,6 +665,11 @@ impl TextKey {
             } else {
                 t.align_width.to_bits()
             },
+            frame: t.frame,
+            upright: t.upright.iter().fold(0, |h: u64, u| {
+                let at = u64::from(u.glyph) << 32 | u64::from(u.x.to_bits() ^ u.y.to_bits().rotate_left(16));
+                (h.rotate_left(5) ^ at).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            }),
         }
     }
 }

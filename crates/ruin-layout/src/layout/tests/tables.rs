@@ -317,3 +317,63 @@ fn a_tables_height_is_shared_among_its_rows() {
         ],
     );
 }
+
+/// A page with a row that's vertical and clips and a cell that's `contain: size`: none of the three applies there.
+#[test]
+fn rows_and_cells_leave_out_what_doesnt_apply_to_them() {
+    let p = table(
+        &format!(
+            "<table><tr id='r'><td id='a'>{}</td><td id='b'>{}</td></tr></table>",
+            block(30, 10),
+            block(40, 20)
+        ),
+        "tr { writing-mode: vertical-rl; overflow: hidden } td { writing-mode: horizontal-tb; contain: size }",
+    );
+    at(
+        &p,
+        &[
+            ("r", [0.0, 0.0, 70.0, 20.0]),
+            ("a", [0.0, 0.0, 30.0, 20.0]),
+            ("b", [30.0, 0.0, 40.0, 20.0]),
+        ],
+    );
+}
+
+#[test]
+fn a_vertical_tables_columns_go_down_and_an_upright_ones_never_up() {
+    let cells = format!(
+        "<tr><td id='a'>{}</td><td id='b'>{}</td></tr>",
+        block(10, 30),
+        block(10, 40)
+    );
+    let css = "table { writing-mode: vertical-lr; direction: rtl }";
+    let p = table(&format!("<table>{cells}</table>"), css);
+    at(&p, &[("b", [0.0, 0.0, 10.0, 40.0]), ("a", [0.0, 40.0, 10.0, 30.0])]);
+    let p = table(
+        &format!("<table style='text-orientation: upright'>{cells}</table>"),
+        css,
+    );
+    at(&p, &[("a", [0.0, 0.0, 10.0, 30.0]), ("b", [0.0, 30.0, 10.0, 40.0])]);
+}
+
+#[test]
+fn a_table_isnt_broken_across_columns() {
+    let row = |id: &str| format!("<tr><td id='{id}'>{}</td></tr>", block(20, 30));
+    let p = table(
+        &format!(
+            "<div>{}<table id='t'>{}{}</table></div>",
+            block(20, 50),
+            row("a"),
+            row("b")
+        ),
+        "div { columns: 2; column-gap: 0; width: 200px; height: 80px; column-fill: auto }",
+    );
+    at(
+        &p,
+        &[
+            ("t", [100.0, 0.0, 20.0, 60.0]),
+            ("a", [100.0, 0.0, 20.0, 30.0]),
+            ("b", [100.0, 30.0, 20.0, 30.0]),
+        ],
+    );
+}

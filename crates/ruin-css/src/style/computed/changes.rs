@@ -85,6 +85,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.text_overflow != b.text_overflow
         || a.line_clamp != b.line_clamp
         || a.overflow_y != b.overflow_y
+        || a.scrollbar_width != b.scrollbar_width
         || a.margin != b.margin
         || a.padding != b.padding
         || a.row_gap != b.row_gap
@@ -120,6 +121,9 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.line_height != b.line_height
         || a.text_align != b.text_align
         || a.direction != b.direction
+        || a.writing_mode != b.writing_mode
+        || a.text_orientation != b.text_orientation
+        || a.text_combine != b.text_combine
         || a.white_space != b.white_space
         || a.overflow_wrap != b.overflow_wrap
         || a.word_break != b.word_break

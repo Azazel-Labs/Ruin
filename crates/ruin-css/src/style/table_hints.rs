@@ -9,7 +9,7 @@ use super::token::tokenize;
 use super::values::{Color, ColorValue, Length, LengthAuto, Size};
 use crate::dom::{Atom, Atoms, Attr, Element, Namespace, NodeId, Span, Tree};
 
-/// The attributes, in the order [`Attribute`] has them.
+/// The attributes, in the order `Attribute` has them.
 pub const ATTRIBUTES: [&str; 9] = [
     "align",
     "bgcolor",

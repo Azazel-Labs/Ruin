@@ -22,6 +22,12 @@ impl Boxes {
         node.frame.vertical() != node.outer.vertical()
     }
 
+    /// How far a step down in the frame box `n` is laid out in is across its own, and down it.
+    pub(crate) fn down_in(&self, n: NodeId) -> (f32, f32) {
+        let node = &self.nodes[index(n)];
+        node.frame.along_blocks_of(node.outer)
+    }
+
     /// Puts box `n` in frame `outer`, its holder's, laying its own content out in `frame`: its style, made on the
     /// page, is kept and turned into each (see [`Frame::style`]). A box already in them stays as it is. The
     /// document's box is in its own frame, the root element's.
@@ -48,6 +54,14 @@ impl Boxes {
         let old = std::mem::replace(&mut self.nodes[index(n)].page, s);
         self.release(old);
         self.turn(n);
+    }
+
+    /// Box `n`'s style as it was made, on the page.
+    pub(crate) fn page_style(&self, n: NodeId) -> &Style {
+        match self.nodes[index(n)].page {
+            NONE => self.style(n),
+            s => &self.styles[s as usize],
+        }
     }
 
     /// Turns box `n`'s page style into its frames. A block-level box whose lines run across its block container's

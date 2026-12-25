@@ -129,9 +129,12 @@ impl Collapsed {
             }
         }
         // What's asked in turn: the first asked wins what's alike.
+        let sides = boxes.frame(n).sides().map(|s| s as u8);
         let ask = |won: &mut Winner, node: Option<NodeId>, side: u8| {
             let Some(node) = node else { return };
             let Some(t) = boxes.table(node) else { return };
+            // A style's sides are the page's.
+            let side = sides[side as usize];
             let edge = t.edges[side as usize];
             if edge.over(&won.edge) {
                 let owner = match boxes.kind(node) {
@@ -410,6 +413,14 @@ impl Boxes {
                 half[end as usize] = after / 2.0;
                 half
             };
+            let frame = self.frame(n);
+            let page = |own: [f32; 4]| {
+                let mut page = own;
+                for (k, &s) in frame.sides().iter().enumerate() {
+                    page[s] = own[k];
+                }
+                page
+            };
             for cell in &grid.cells {
                 let (cols, rows) = (cell.col..cell.col + cell.across, cell.row..cell.row + cell.down);
                 let half = sides(
@@ -418,7 +429,7 @@ impl Boxes {
                     c.widest_down(cols.start, rows.clone()),
                     c.widest_down(cols.end, rows),
                 );
-                self.set_border(cell.node, half);
+                self.set_border(cell.node, page(half));
             }
             // The table's own: the widest at each side of it.
             let half = sides(
@@ -427,7 +438,7 @@ impl Boxes {
                 c.widest_down(0, 0..c.rows),
                 c.widest_down(c.columns, 0..c.rows),
             );
-            self.set_border(n, half);
+            self.set_border(n, page(half));
             if self.collapsed.get(&n).is_none_or(|old| **old != c) {
                 self.collapsed.insert(n, Arc::new(c));
                 self.mark_dirty(n);
@@ -435,7 +446,7 @@ impl Boxes {
         }
     }
 
-    /// Sets box `n`'s border widths, in pixels from the top around, if they aren't those already.
+    /// Sets box `n`'s border widths on the page, in pixels from the top around, if they aren't those already.
     fn set_border(&mut self, n: NodeId, width: [f32; 4]) {
         let [top, right, bottom, left] = width.map(crate::flow::LengthPercentage::length);
         let border = crate::flow::Rect {
@@ -444,8 +455,8 @@ impl Boxes {
             top,
             bottom,
         };
-        if self.style(n).border != border {
-            let mut style = self.style(n).clone();
+        if self.page_style(n).border != border {
+            let mut style = self.page_style(n).clone();
             style.border = border;
             self.set_style(n, style);
         }

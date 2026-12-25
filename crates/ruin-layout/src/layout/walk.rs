@@ -328,7 +328,8 @@ impl Walk<'_> {
                         self.out.math.push((index as u32, marks.clone()));
                     }
                     if let Some(mark) = boxes.table_mark(child) {
-                        self.out.tables.push((index as u32, mark.clone()));
+                        let mark = mark.on_page(boxes.frame(child), boxes.own_size(child));
+                        self.out.tables.push((index as u32, mark));
                     }
                     let mut holds_page = false;
                     let items = if let Kind::TextBox(_, leaf) = kind {
@@ -616,8 +617,13 @@ impl Walk<'_> {
                 }
                 match (boxes.table_mark(node), self.out.table_mark_mut(index)) {
                     (Some(new), Some(old)) => {
-                        if !check && old != new {
-                            *old = new.clone();
+                        let frame = boxes.frame(node);
+                        if check || (frame == Frame::Page && old == new) {
+                            // It's as it was, or that isn't asked.
+                        } else if let new = new.on_page(frame, boxes.own_size(node))
+                            && *old != new
+                        {
+                            *old = new;
                             if moved.last() != Some(&dom) {
                                 moved.push(dom);
                             }

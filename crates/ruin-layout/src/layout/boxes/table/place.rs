@@ -428,6 +428,10 @@ impl<M: Measure> View<'_, M> {
         if matches!(self.boxes.kind(k), Kind::TextBox(..)) {
             // Its text is its own, not a child's.
             padding.top += shift;
+            if self.boxes.turned(k) {
+                // And its lines are as long as they need to be, not as the cell is tall.
+                padding.bottom += (room - shift).max(0.0);
+            }
         }
         let moved = self.moved(k, place.percents);
         let location = Point {
@@ -486,11 +490,14 @@ impl<M: Measure> View<'_, M> {
         } else {
             self.boxes.shifts.insert(k, shift);
         }
+        // What's in it is placed in its own writing mode's frame.
+        let (across, down) = self.boxes.down_in(k);
         for i in 0..self.boxes.kids_of(k).len() {
             let c = self.boxes.kids_of(k)[i];
             if !self.boxes.out_of_flow(c) {
                 let mut layout = *self.boxes.layout(c);
-                layout.location.y += by;
+                layout.location.x += by * across;
+                layout.location.y += by * down;
                 self.set_unrounded_layout(c, &layout);
             }
         }

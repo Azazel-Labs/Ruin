@@ -131,8 +131,8 @@ impl Built {
         }
         let kids = std::mem::take(&mut b.kids);
         built.boxes.set_children(doc, &kids);
-        built.boxes.collapse_tables();
         built.frames(styles);
+        built.boxes.collapse_tables();
         built
     }
 
@@ -149,13 +149,7 @@ impl Built {
                 let k = self.boxes.kids_of(n)[i];
                 let own = match self.boxes.kind(k) {
                     // Rows, columns and groups of them go as their table does.
-                    _ if self
-                        .boxes
-                        .part(k)
-                        .is_some_and(crate::layout::boxes::Part::goes_as_its_table) =>
-                    {
-                        f
-                    }
+                    _ if self.boxes.part(k).is_some_and(Part::goes_as_its_table) => f,
                     Kind::Element(e) | Kind::TextBox(e, _) => styles.get(e).map_or(f, |s| Frame::of(s.writing_mode)),
                     Kind::Text(_) | Kind::Document | Kind::Anon => f,
                 };
@@ -344,8 +338,8 @@ impl Built {
         self.splice_parents = parents;
         self.moved = true;
         self.restyled = true;
-        self.boxes.collapse_tables();
         self.frames(styles);
+        self.boxes.collapse_tables();
         ok
     }
 
@@ -437,7 +431,7 @@ impl Built {
                     if info.marker_position != style.marker
                         || info
                             .flow
-                            .filter(|&t| !self.boxes.part(t).is_some_and(crate::layout::boxes::Part::goes_as_its_table))
+                            .filter(|&t| !self.boxes.part(t).is_some_and(Part::goes_as_its_table))
                             .is_some_and(|t| self.boxes.frame(t) != Frame::of(style.writing_mode))
                         || (!self.vertical && style.writing_mode.is_vertical())
                         // In columns or not, its text is a leaf of its own or its child.

@@ -23,9 +23,9 @@ impl<'a> Builder<'a> {
         match self.table_mark(b.node) {
             None => RRect::new(b.rect, radii(style, b.rect, ctx)),
             Some(&TableMark::Table {
-                over, under, collapsed, ..
+                captions, collapsed, ..
             }) => {
-                let rect = b.rect.inset([over, 0.0, under, 0.0]);
+                let rect = b.rect.inset(captions);
                 let corners = if collapsed { [0.0; 4] } else { radii(style, rect, ctx) };
                 RRect::new(rect, corners)
             }
