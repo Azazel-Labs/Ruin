@@ -5,6 +5,7 @@ use std::sync::Arc;
 pub(crate) mod components;
 mod layers;
 mod nesting;
+mod pseudo;
 mod shared;
 mod supports;
 
@@ -448,7 +449,8 @@ fn parse_any_sheet(
                     Ok(selectors) => {
                         parse_block_into(text, body, source, base, diags, &mut decls, &mut block);
                         // Moved into a list of their exact size; `block` keeps its memory for the next rule.
-                        let declarations = block.drain(..).collect();
+                        let declarations: Arc<[Declaration]> = block.drain(..).collect();
+                        pseudo::check(&selectors, &declarations, text, source, base, diags);
                         rules.push(Rule {
                             media,
                             container,

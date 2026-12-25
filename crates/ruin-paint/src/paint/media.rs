@@ -95,7 +95,7 @@ pub struct Media {
     /// evaluate them, and paint keeps what they change drawn (a box fading in from `opacity: 0`, a background
     /// fading to transparent) while they run.
     pub tracks: Vec<Track>,
-    /// The selected text, drawn under its glyphs, in order of text. Kept up to date with the layout by whoever
+    /// The highlighted text, in order of text and then from the lowest to the topmost. Kept up to date with the layout by whoever
     /// keeps the selection.
     pub highlights: Vec<Highlight>,
     /// The effects elements can name with `effect`, registered by the host.
@@ -129,15 +129,15 @@ pub struct ParamRamp {
     pub ramp: crate::fx::effect::Ramp,
 }
 
-/// Text selected on the page: bytes of one of the layout's texts, drawn under in a color. Only the glyphs of
-/// elements whose `user-select` is `text` are covered.
+/// Text highlighted on the page (selected, found, misspelled): bytes of one of the layout's texts, and how
+/// they're drawn over how the text is. Where highlights overlap, the later is on top.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Highlight {
     /// The text, an index into the layout's texts.
     pub text: u32,
-    /// The bytes selected.
+    /// The bytes highlighted.
     pub range: Range<u32>,
-    pub color: Color,
+    pub style: HighlightStyle,
 }
 
 /// An image, or the region of one that an address's `#xywh=` fragment names: a sprite on a sheet. Drawn, it's as

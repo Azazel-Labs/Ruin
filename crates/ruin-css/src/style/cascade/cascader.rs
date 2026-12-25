@@ -397,7 +397,8 @@ impl<'a> Cascader<'a> {
             // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
-            let rule = e.rule | (sel.element as u32) << KIND_SHIFT;
+            let kind = index.kind(sel.element);
+            let rule = e.rule | kind << KIND_SHIFT;
             let duplicate = last_rule == Some((e.sheet, rule));
             if duplicate {
                 #[cfg(feature = "inspect")]
@@ -423,7 +424,7 @@ impl<'a> Cascader<'a> {
             {
                 #[cfg(feature = "inspect")]
                 if let Some(trace) = self.trace.as_mut() {
-                    trace.matched(e.sheet, e.rule, sel.element as u32, sel.specificity);
+                    trace.matched(e.sheet, e.rule, kind, sel.specificity);
                 }
                 last_rule = Some((e.sheet, rule));
                 if !duplicate {
@@ -496,11 +497,11 @@ impl<'a> Cascader<'a> {
         let generated_of = |owner: NodeId, kind: u32| -> Option<NodeId> {
             let g = tree.generated(owner);
             match kind {
-                k if k == PseudoElement::Before as u32 => g[0],
-                k if k == PseudoElement::After as u32 => g[1],
-                k if k == PseudoElement::Marker as u32 => g[2],
-                k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
-                k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
+                k if k == PseudoElement::Before.code() => g[0],
+                k if k == PseudoElement::After.code() => g[1],
+                k if k == PseudoElement::Marker.code() => g[2],
+                k if k == PseudoElement::BeforeMarker.code() => g[0].and_then(|b| tree.generated(b)[2]),
+                k if k == PseudoElement::AfterMarker.code() => g[1].and_then(|a| tree.generated(a)[2]),
                 _ => None,
             }
         };
@@ -811,15 +812,15 @@ impl<'a> Cascader<'a> {
                     && pseudo.display != Display::None)
                     .then_some(pseudo)
             };
-            let mut before = generate(PseudoElement::Before as u32, &style, false);
-            let mut after = generate(PseudoElement::After as u32, &style, false);
-            let marker = generate(PseudoElement::Marker as u32, &style, true);
+            let mut before = generate(PseudoElement::Before.code(), &style, false);
+            let mut after = generate(PseudoElement::After.code(), &style, false);
+            let marker = generate(PseudoElement::Marker.code(), &style, true);
             for (pseudo, kind) in [
                 (&mut before, PseudoElement::BeforeMarker),
                 (&mut after, PseudoElement::AfterMarker),
             ] {
                 if let Some(pseudo) = pseudo
-                    && let Some(marker) = generate(kind as u32, pseudo, true)
+                    && let Some(marker) = generate(kind.code(), pseudo, true)
                 {
                     pseudo.generated = Some(Arc::new(Generated {
                         before: None,
@@ -831,6 +832,21 @@ impl<'a> Cascader<'a> {
             if before.is_some() || after.is_some() || marker.is_some() {
                 style.generated = Some(Arc::new(Generated { before, after, marker }));
             }
+        }
+        if matched
+            .iter()
+            .any(|&(_, r)| r >> KIND_SHIFT >= PseudoElement::Selection.code())
+        {
+            work.samples = None;
+            highlights::cascade(
+                &mut style,
+                matched,
+                &self.index.highlight_names,
+                decls_of,
+                style_root,
+                self.viewport,
+                &mut work,
+            );
         }
         // Svg text doesn't draw decoration lines: one an svg element declares is reported.
         let none = DecorationLines::default();

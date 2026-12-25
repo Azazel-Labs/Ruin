@@ -840,17 +840,14 @@ impl Document {
             }
             why = paint_index.take_fallback().or(scroll_why);
         }
-        // Selected text is highlighted where it's laid out now: the texts whose highlights changed are drawn
+        // Highlighted text is where it's laid out now: the texts whose highlights changed are drawn
         // again, and every text when the layout was made again (their indices may have moved).
-        if self.selections.stale || (relayout && (self.selections.any() || !self.media.highlights.is_empty())) {
+        // Restyled, they may be drawn another way.
+        let lit = self.selections.any() || !self.marks.is_empty() || !self.media.highlights.is_empty();
+        if self.selections.stale || (lit && (relayout || restyled)) {
             self.selections.stale = false;
-            let changed = select::highlights(
-                &self.selections,
-                &frame.layout,
-                &frame.styles,
-                &mut self.media.highlights,
-                texts,
-            );
+            let now = highlight::highlights(&self.selections, &self.marks, &self.tree, &frame.layout, &frame.styles);
+            let changed = highlight::replace(now, &mut self.media.highlights, texts);
             if replaced && (changed || !self.media.highlights.is_empty()) {
                 patchable = false;
                 why = Some(Fallback::HighlightsMoved);
@@ -1378,8 +1375,7 @@ impl Document {
             );
         }
         // Selected text is highlighted; aside, afresh, the live highlights kept.
-        let mut lit = Vec::new();
-        select::highlights(&self.selections, &layout, &styles, &mut lit, &mut Vec::new());
+        let lit = highlight::highlights(&self.selections, &self.marks, &self.tree, &layout, &styles);
         let kept_lit = if live {
             self.selections.stale = false;
             self.media.highlights = lit;

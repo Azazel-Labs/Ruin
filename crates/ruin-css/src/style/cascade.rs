@@ -2,6 +2,7 @@
 mod cascader;
 pub(crate) mod functions;
 mod has;
+mod highlights;
 mod inline_checks;
 mod siblings;
 pub use siblings::SiblingRestyle;
@@ -23,14 +24,16 @@ use crate::dom::{Atom, Atoms, Diagnostic, Namespace, NodeId, NodeKind, SourceId,
 
 use crate::style::computed::{ComputedStyle, Content, DecorationLines, Display, Float, Generated, affects_layout};
 use crate::style::props::{self, Decl};
-use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
+use crate::style::selector::{HIGHLIGHTS, MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
 use crate::style::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
 use crate::style::token::{Tok, tokenize};
 use crate::style::values::Root;
 
-/// A matched rule's index keeps the [`PseudoElement`] its selector styles above this bit.
-const KIND_SHIFT: u32 = 29;
+/// A matched rule's index keeps the [`PseudoElement`] its selector styles above this bit: a sheet has up to four
+/// million rules, and a page a thousand names for `::highlight()`.
+const KIND_SHIFT: u32 = 22;
 const RULE_BITS: u32 = (1 << KIND_SHIFT) - 1;
+const HIGHLIGHT_NAMES: usize = (1 << (32 - KIND_SHIFT)) - HIGHLIGHTS as usize;
 
 /// Where a rule's selector is, plus what orders it.
 #[derive(Clone, Copy, Debug)]
@@ -57,6 +60,8 @@ pub struct RuleIndex {
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,
+    /// The names given to `::highlight()`: a name's place here tells its rules apart.
+    highlight_names: Vec<Atom>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -111,6 +116,7 @@ impl Default for RuleIndex {
             by_class: FastMap::default(),
             by_tag: FastMap::default(),
             universal: Vec::new(),
+            highlight_names: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -140,6 +146,17 @@ pub enum Feature {
 }
 
 impl RuleIndex {
+    /// The kind a matched rule for `element` is kept as.
+    fn kind(&self, element: PseudoElement) -> u32 {
+        match element {
+            PseudoElement::Highlight(name) => {
+                let at = self.highlight_names.iter().position(|&n| n == name);
+                HIGHLIGHTS + at.expect("an indexed name") as u32
+            }
+            e => e.code(),
+        }
+    }
+
     /// The winning named keyframes, using the sheets this index was built from.
     pub fn keyframes<'a>(
         &self,
@@ -279,6 +296,15 @@ impl RuleIndex {
                 index.container_queries |= rule.container.is_some();
                 index.container_units |= sheet.container_units;
                 for (xi, sel) in rule.selectors.iter().enumerate() {
+                    if let PseudoElement::Highlight(name) = sel.element
+                        && !index.highlight_names.contains(&name)
+                    {
+                        // Past the names there's room to tell apart, none matches.
+                        if index.highlight_names.len() >= HIGHLIGHT_NAMES {
+                            continue;
+                        }
+                        index.highlight_names.push(name);
+                    }
                     let e = Entry {
                         sheet: si as u32,
                         rule: ri as u32,

@@ -1,0 +1,481 @@
+//! Stretches of a page's text, named by the document's own text nodes: found by what they say, and placed in what's
+//! laid out, whose white space is collapsed and whose letters `text-transform` may have changed.
+
+use std::ops::Range;
+
+use crate::dom::{NodeId, NodeKind, Tree};
+use crate::hash::FastMap;
+use crate::layout::{LayoutResult, Rect, TextLayout};
+use crate::style::Styles;
+use crate::style::computed::{Display, Visibility};
+
+use crate::document::Document;
+
+#[cfg(test)]
+mod tests;
+
+/// The character an inline box takes in the text it's in.
+const OBJECT: char = '\u{fffc}';
+
+/// A place in a document's text: `at` bytes into text node `node`, or into the text of all that's in element
+/// `node`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextPosition {
+    pub node: NodeId,
+    pub at: usize,
+}
+
+/// A stretch of a document's text, from one place to another after it, as a DOM `Range` is. It's of the text as the
+/// document has it, before white space collapses or `text-transform` applies, and keeps its places in its nodes as
+/// their text changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextRange {
+    pub start: TextPosition,
+    pub end: TextPosition,
+}
+
+impl TextRange {
+    /// Bytes `range` of the text of `node`: a text node, or an element (all the text in it, in order).
+    pub fn new(node: NodeId, range: Range<usize>) -> TextRange {
+        TextRange {
+            start: TextPosition { node, at: range.start },
+            end: TextPosition { node, at: range.end },
+        }
+    }
+}
+
+/// A stretch of a text node and where it's laid out: byte for byte when both are as long, or else one character
+/// drawn as others.
+#[derive(Clone, Debug, PartialEq)]
+struct Piece {
+    node: NodeId,
+    from: Range<usize>,
+    /// The layout's text it's in, and where.
+    text: usize,
+    to: Range<usize>,
+}
+
+impl Piece {
+    fn exact(&self) -> bool {
+        self.from.len() == self.to.len()
+    }
+}
+
+/// Where the text nodes flowing in one box are in its laid-out texts.
+#[derive(Debug, Default)]
+struct Flow {
+    /// In order of both the document and the layout.
+    pieces: Vec<Piece>,
+    /// Each text node's.
+    of: FastMap<NodeId, Range<usize>>,
+}
+
+impl Flow {
+    /// Matches the text nodes in box `owner` to `texts`, its laid-out texts, in order.
+    fn new(tree: &Tree, layout: &LayoutResult, styles: &Styles, owner: NodeId, texts: &[u32]) -> Flow {
+        let mut flow = Flow::default();
+        let mut at = Cursor {
+            layout,
+            texts,
+            k: 0,
+            at: 0,
+        };
+        let mut stack: Vec<NodeId> = tree.rendered(owner).collect();
+        stack.reverse();
+        while let Some(n) = stack.pop() {
+            match &tree.node(n).kind {
+                NodeKind::Text(t) => {
+                    let first = flow.pieces.len();
+                    at.text(n, t, &mut flow.pieces);
+                    flow.of.insert(n, first..flow.pieces.len());
+                }
+                // What has a box of its own has its own texts.
+                NodeKind::Element(_) => {
+                    let shown = styles.get(n).is_some_and(|s| s.display != Display::None);
+                    if shown && layout.box_of(n).is_none() {
+                        let from = stack.len();
+                        stack.extend(tree.rendered(n));
+                        stack[from..].reverse();
+                    }
+                }
+                NodeKind::Document => {}
+            }
+        }
+        flow
+    }
+
+    /// Where byte `at` of text node `node` starts something: the text and the byte, or the next laid out after it.
+    fn start(&self, node: NodeId, at: usize) -> Option<(usize, usize)> {
+        let own = self.of.get(&node)?;
+        let mut i = own.start;
+        while i < own.end && self.pieces[i].from.end <= at {
+            i += 1;
+        }
+        let Some(p) = self.pieces.get(i) else {
+            return self.pieces.last().map(|p| (p.text, p.to.end));
+        };
+        let into = if i < own.end && p.exact() {
+            at.saturating_sub(p.from.start)
+        } else {
+            0
+        };
+        Some((p.text, p.to.start + into))
+    }
+
+    /// Where byte `at` of text node `node` ends something: the text and the byte, or the end of the last laid out
+    /// before it.
+    fn end(&self, node: NodeId, at: usize) -> Option<(usize, usize)> {
+        let own = self.of.get(&node)?;
+        let mut i = own.end;
+        while i > own.start && self.pieces[i - 1].from.start >= at {
+            i -= 1;
+        }
+        let p = &self.pieces[i.checked_sub(1)?];
+        let to = if i > own.start && p.exact() {
+            p.to.start + (at - p.from.start).min(p.to.len())
+        } else {
+            p.to.end
+        };
+        Some((p.text, to))
+    }
+
+    /// The document's places that bytes `range` of laid-out text `text` come from; `None` when nothing in the
+    /// document does.
+    fn source(&self, text: usize, range: Range<usize>) -> Option<TextRange> {
+        let within = |p: &&Piece| p.text == text && p.to.start < range.end && p.to.end > range.start;
+        let (a, b) = (self.pieces.iter().find(within)?, self.pieces.iter().rfind(within)?);
+        Some(TextRange {
+            start: TextPosition {
+                node: a.node,
+                at: a.from.start
+                    + if a.exact() {
+                        range.start.saturating_sub(a.to.start)
+                    } else {
+                        0
+                    },
+            },
+            end: TextPosition {
+                node: b.node,
+                at: if b.exact() {
+                    b.from.start + (range.end - b.to.start).min(b.from.len())
+                } else {
+                    b.from.end
+                },
+            },
+        })
+    }
+}
+
+/// Where matching text nodes to laid-out texts has come to.
+struct Cursor<'a> {
+    layout: &'a LayoutResult,
+    texts: &'a [u32],
+    k: usize,
+    at: usize,
+}
+
+impl Cursor<'_> {
+    /// What's laid out from here on, of the text this is in.
+    fn rest(&self) -> Option<&str> {
+        self.layout.texts[*self.texts.get(self.k)? as usize]
+            .content
+            .text
+            .get(self.at..)
+    }
+
+    /// Matches text node `node`'s text `t`, adding what's laid out of it to `pieces`.
+    fn text(&mut self, node: NodeId, t: &str, pieces: &mut Vec<Piece>) {
+        let first = pieces.len();
+        for (from, c) in t.char_indices() {
+            let space = c.is_whitespace();
+            let len = loop {
+                let Some(rest) = self.rest() else { return };
+                match rest.chars().next() {
+                    // White space at the end of a line of text isn't laid out; a letter starts the next text.
+                    None if space => break 0,
+                    None => {
+                        self.k += 1;
+                        self.at = 0;
+                    }
+                    Some(OBJECT) if c != OBJECT => self.at += OBJECT.len_utf8(),
+                    Some(l) if space => break if l.is_whitespace() { l.len_utf8() } else { 0 },
+                    // A line break's, or a space the document doesn't have.
+                    Some(l) if l.is_whitespace() => self.at += l.len_utf8(),
+                    Some(l) => break drawn(c, l, rest),
+                }
+            };
+            if len == 0 {
+                continue;
+            }
+            let (from, to) = (from..from + c.len_utf8(), self.at..self.at + len);
+            self.at = to.end;
+            let text = self.texts[self.k] as usize;
+            match pieces[first..].last_mut() {
+                Some(p)
+                    if p.exact()
+                        && from.len() == len
+                        && (p.text, p.from.end, p.to.end) == (text, from.start, to.start) =>
+                {
+                    p.from.end = from.end;
+                    p.to.end = to.end;
+                }
+                _ => pieces.push(Piece { node, from, text, to }),
+            }
+        }
+    }
+}
+
+/// How many bytes of `rest`, which starts with `l`, letter `c` is drawn as: itself, itself in the other case (which
+/// may be several letters), or one that stands for it.
+fn drawn(c: char, l: char, rest: &str) -> usize {
+    if c == l {
+        return c.len_utf8();
+    }
+    let cased = |case: &mut dyn Iterator<Item = char>| {
+        let s: String = case.collect();
+        (rest.starts_with(&s)).then_some(s.len())
+    };
+    cased(&mut c.to_uppercase())
+        .or_else(|| cased(&mut c.to_lowercase()))
+        .unwrap_or(l.len_utf8())
+}
+
+/// Places [`TextRange`]s in a layout, keeping what it worked out of each box's text for the next.
+pub(crate) struct Placer<'a> {
+    tree: &'a Tree,
+    layout: &'a LayoutResult,
+    styles: &'a Styles,
+    /// Each box's laid-out texts.
+    texts: FastMap<NodeId, Vec<u32>>,
+    flows: FastMap<NodeId, Flow>,
+}
+
+impl<'a> Placer<'a> {
+    pub(crate) fn new(tree: &'a Tree, layout: &'a LayoutResult, styles: &'a Styles) -> Placer<'a> {
+        let mut texts: FastMap<NodeId, Vec<u32>> = FastMap::default();
+        for (i, t) in layout.texts.iter().enumerate() {
+            texts.entry(t.owner).or_default().push(i as u32);
+        }
+        Placer {
+            tree,
+            layout,
+            styles,
+            texts,
+            flows: FastMap::default(),
+        }
+    }
+
+    fn flow(&mut self, owner: NodeId) -> &Flow {
+        let (tree, layout, styles) = (self.tree, self.layout, self.styles);
+        let texts = self.texts.get(&owner).map_or(&[][..], |t| t);
+        self.flows
+            .entry(owner)
+            .or_insert_with(|| Flow::new(tree, layout, styles, owner, texts))
+    }
+
+    /// The text node place `p` is in, the byte there, and the box its text flows in. The `end` of a stretch in an
+    /// element is where a text node ends rather than where the next starts.
+    fn find(&self, p: TextPosition, end: bool) -> Option<(NodeId, usize, NodeId)> {
+        self.tree.get(p.node)?;
+        let (mut node, mut at) = (None, p.at);
+        for n in self.tree.descendants(p.node) {
+            let NodeKind::Text(t) = &self.tree.node(n).kind else {
+                continue;
+            };
+            node = Some((n, at.min(t.len())));
+            if at < t.len() || end && at == t.len() {
+                break;
+            }
+            at -= t.len().min(at);
+        }
+        let (node, mut at) = node?;
+        if let NodeKind::Text(t) = &self.tree.node(node).kind {
+            while !t.is_char_boundary(at) {
+                at -= 1;
+            }
+        }
+        let owner = self.tree.ancestors(node).find(|&n| self.layout.box_of(n).is_some())?;
+        Some((node, at, owner))
+    }
+
+    /// Where `r` starts and ends: the laid-out texts and the bytes in them.
+    fn ends(&mut self, r: &TextRange) -> Option<[(usize, usize); 2]> {
+        let (node, at, owner) = self.find(r.start, false)?;
+        let from = self.flow(owner).start(node, at)?;
+        let (node, at, owner) = self.find(r.end, true)?;
+        Some([from, self.flow(owner).end(node, at)?])
+    }
+
+    /// The bytes of each laid-out text that `r` covers, in order; none when either end isn't laid out.
+    pub(crate) fn place(&mut self, r: &TextRange) -> Vec<(usize, Range<usize>)> {
+        let Some([(i, from), (j, to)]) = self.ends(r) else {
+            return Vec::new();
+        };
+        if i > j {
+            return Vec::new();
+        }
+        (i..=j)
+            .map(|k| {
+                let start = if k == i { from } else { 0 };
+                let end = if k == j {
+                    to
+                } else {
+                    self.layout.texts[k].content.text.len()
+                };
+                (k, start..end)
+            })
+            .filter(|(_, r)| r.start < r.end)
+            .collect()
+    }
+
+    /// The document's places that bytes `range` of laid-out text `text` come from, when it's the document's own
+    /// text rather than generated.
+    fn source(&mut self, text: usize, range: Range<usize>) -> Option<TextRange> {
+        let owner = self.layout.texts[text].owner;
+        let r = self.flow(owner).source(text, range)?;
+        let own = |n| self.tree.outside_generated(n) == n;
+        (own(r.start.node) && own(r.end.node)).then_some(r)
+    }
+}
+
+/// Text to look in: its letters folded to one case and each run of white space one space, with the byte each came
+/// from.
+pub(crate) struct Folded {
+    chars: Vec<char>,
+    at: Vec<usize>,
+}
+
+impl Folded {
+    pub(crate) fn new(text: &str) -> Folded {
+        let mut f = Folded {
+            chars: Vec::new(),
+            at: Vec::new(),
+        };
+        for (i, c) in text.char_indices() {
+            if c.is_whitespace() {
+                if f.chars.last() != Some(&' ') {
+                    f.chars.push(' ');
+                    f.at.push(i);
+                }
+                continue;
+            }
+            // What isn't drawn (a soft hyphen, and what stands for one that doesn't break) isn't looked for.
+            if matches!(c, '\u{ad}' | '\u{34f}' | '\u{200b}') {
+                continue;
+            }
+            for l in c.to_lowercase() {
+                f.chars.push(l);
+                f.at.push(i);
+            }
+        }
+        f.at.push(text.len());
+        f
+    }
+
+    /// The query's: without white space around it.
+    pub(crate) fn query(text: &str) -> Folded {
+        Folded::new(text.trim())
+    }
+
+    /// Where `query` is, in order and not overlapping, from character `from` on: whole words alone when `words`.
+    pub(crate) fn matches(&self, query: &Folded, from: usize, words: bool) -> Vec<Range<usize>> {
+        let (n, q) = (self.chars.len(), &query.chars[..]);
+        let mut out = Vec::new();
+        if q.is_empty() {
+            return out;
+        }
+        let word = |i: usize| self.chars.get(i).is_some_and(|c| c.is_alphanumeric());
+        let mut i = from;
+        while i + q.len() <= n {
+            let end = i + q.len();
+            let bounded = |k: usize| k == 0 || !(word(k - 1) && word(k));
+            if self.chars[i..end] == *q && (!words || bounded(i) && bounded(end)) {
+                out.push(i..end);
+                i = end;
+            } else {
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// The bytes characters `range` came from.
+    pub(crate) fn bytes(&self, range: &Range<usize>) -> Range<usize> {
+        self.at[range.start]..self.at[range.end]
+    }
+}
+
+/// Whether the user can see any of text `t`.
+fn visible(styles: &Styles, t: &TextLayout) -> bool {
+    t.content
+        .run_styles
+        .iter()
+        .any(|r| styles.get(r.node).is_some_and(|s| s.visibility == Visibility::Visible))
+}
+
+impl Document {
+    /// Where `text` is on the page as last laid out, in order, for [`Document::highlight`] to show: in any case, its
+    /// white space matching any, across inline elements but not from one block to the next. Text that isn't laid
+    /// out (`display: none`), is hidden or is generated isn't found.
+    pub fn find_text(&self, text: &str) -> Vec<TextRange> {
+        let query = Folded::query(text);
+        let Some((frame, _)) = self.current.as_ref() else {
+            return Vec::new();
+        };
+        let mut placer = Placer::new(&self.tree, &frame.layout, &frame.styles);
+        let mut out = Vec::new();
+        for (i, t) in frame.layout.texts.iter().enumerate() {
+            if !visible(&frame.styles, t) {
+                continue;
+            }
+            let folded = Folded::new(&t.content.text);
+            for m in folded.matches(&query, 0, false) {
+                out.extend(placer.source(i, folded.bytes(&m)));
+            }
+        }
+        out
+    }
+
+    /// Where `range` is on the page: a rectangle for each line it's on, scrolled where its scroll containers are, as
+    /// [`Document::element_rect`] has boxes. None when it isn't laid out.
+    pub fn text_rects(&self, range: &TextRange) -> Vec<Rect> {
+        let Some((frame, _)) = self.current.as_ref() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (i, r) in Placer::new(&self.tree, &frame.layout, &frame.styles).place(range) {
+            let t = &frame.layout.texts[i];
+            let at = self.text_rect(t);
+            for line in &t.paragraph.lines {
+                let shift = t.shift(line);
+                let (mut x0, mut x1) = (f32::INFINITY, f32::NEG_INFINITY);
+                for g in &t.paragraph.glyphs[line.glyphs.clone()] {
+                    if r.contains(&(g.cluster as usize)) {
+                        x0 = x0.min(g.x + shift);
+                        x1 = x1.max(g.x + shift + g.advance);
+                    }
+                }
+                if x0 < x1 {
+                    let r = t.rect_to_page(Rect::new(x0, line.top, x1 - x0, line.height));
+                    out.push(Rect::new(at.x + r.x, at.y + r.y, r.w, r.h));
+                }
+            }
+        }
+        out
+    }
+
+    /// The text of `range`, as the page shows it: its white space collapsed, each block's on a line of its own.
+    pub fn range_text(&self, range: &TextRange) -> String {
+        let Some((frame, _)) = self.current.as_ref() else {
+            return String::new();
+        };
+        let mut out = String::new();
+        for (i, r) in Placer::new(&self.tree, &frame.layout, &frame.styles).place(range) {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&frame.layout.texts[i].content.text[r]);
+        }
+        out
+    }
+}

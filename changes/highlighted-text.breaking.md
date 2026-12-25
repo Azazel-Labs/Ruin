@@ -1,0 +1,1 @@
+Breaking: `Highlight` has a `style` (a `HighlightStyle`) in place of its `color`, which is now `style.background`. `PseudoElement` gains `Selection`, `TargetText`, `SpellingError`, `GrammarError` and `Highlight`, and `TextDecor` gains `highlights`. Code that matches on every `PseudoElement`, or makes a `Highlight` itself, needs them.

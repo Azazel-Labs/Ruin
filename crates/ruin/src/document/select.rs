@@ -10,10 +10,8 @@
 
 use crate::dom::USERS;
 use crate::layout::{LayoutResult, Rect, TextLayout};
-use crate::paint::Highlight;
 use crate::style::Styles;
 use crate::style::computed::{ComputedStyle, UserSelect, Visibility};
-use crate::style::values::Color;
 
 use crate::document::field::word_at;
 use crate::document::focus::User;
@@ -23,7 +21,7 @@ use crate::document::{Document, NodeId};
 mod tests;
 
 /// Each user's selection color, as their selection in a text field has it.
-const COLORS: [u32; USERS as usize] = [
+pub(crate) const COLORS: [u32; USERS as usize] = [
     0x2f6fdf, 0xd93a3a, 0x2e9e4f, 0xd9a400, 0x9b4dd6, 0xe06a1b, 0x1aa3b3, 0xd6458f,
 ];
 
@@ -68,6 +66,14 @@ impl Selections {
         self.users[user.index()]
     }
 
+    /// Every selection, with its user's index.
+    pub(crate) fn each(&self) -> impl Iterator<Item = (usize, &PageSelection)> {
+        self.users
+            .iter()
+            .enumerate()
+            .filter_map(|(u, s)| Some((u, s.as_ref()?)))
+    }
+
     /// Makes `s` `user`'s selection.
     pub(crate) fn put(&mut self, user: User, s: PageSelection) {
         self.set(user, Some(s));
@@ -85,7 +91,7 @@ impl Selections {
 }
 
 /// Whether the user can select what's styled `s` and drawn.
-fn selectable_style(s: &ComputedStyle) -> bool {
+pub(crate) fn selectable_style(s: &ComputedStyle) -> bool {
     s.user_select == UserSelect::Text && s.visibility == Visibility::Visible
 }
 
@@ -137,7 +143,7 @@ fn span(layout: &LayoutResult, s: &PageSelection) -> Option<((usize, u32), (usiz
 
 /// The selected bytes of each text a selection covers, in order: those of its ends' texts from and to them, and
 /// all of those between that the user can select.
-fn ranges<'a>(
+pub(crate) fn ranges<'a>(
     layout: &'a LayoutResult,
     styles: &'a Styles,
     s: &PageSelection,
@@ -151,50 +157,6 @@ fn ranges<'a>(
         let to = if i == b { to } else { t.content.text.len() as u32 };
         (from < to && selectable(styles, t)).then_some((i, from..to))
     })
-}
-
-/// Works out what the selections highlight in `layout` into `out`, in order of text, and pushes onto `changed`
-/// each text whose highlights aren't what they were. Returns whether any changed.
-pub(crate) fn highlights(
-    sel: &Selections,
-    layout: &LayoutResult,
-    styles: &Styles,
-    out: &mut Vec<Highlight>,
-    changed: &mut Vec<usize>,
-) -> bool {
-    let mut now = Vec::new();
-    for (u, s) in sel.users.iter().enumerate() {
-        let Some(s) = s else { continue };
-        let color = Color::from_hex(COLORS[u]).with_alpha(0.35);
-        now.extend(ranges(layout, styles, s).map(|(i, range)| Highlight {
-            text: i as u32,
-            range,
-            color,
-        }));
-    }
-    // In order of text, each text's in order of user.
-    now.sort_by_key(|h| h.text);
-    if now == *out {
-        return false;
-    }
-    let (mut i, mut j) = (0, 0);
-    while i < out.len() || j < now.len() {
-        let t = match (out.get(i), now.get(j)) {
-            (Some(a), Some(b)) => a.text.min(b.text),
-            (Some(a), None) => a.text,
-            (None, Some(b)) => b.text,
-            (None, None) => break,
-        };
-        let a = out[i..].iter().take_while(|h| h.text == t).count();
-        let b = now[j..].iter().take_while(|h| h.text == t).count();
-        if out[i..i + a] != now[j..j + b] {
-            changed.push(t as usize);
-        }
-        i += a;
-        j += b;
-    }
-    *out = now;
-    true
 }
 
 /// The byte of text `t` nearest `(x, y)`, which is in the text's own coordinates: on the nearest line, the
@@ -269,7 +231,7 @@ fn over_glyphs(t: &TextLayout, x: f32, y: f32) -> bool {
 impl Document {
     /// Text `t`'s box on the page, scrolled where its scroll containers are, as [`Document::element_rect`] has
     /// boxes.
-    fn text_rect(&self, t: &TextLayout) -> Rect {
+    pub(crate) fn text_rect(&self, t: &TextLayout) -> Rect {
         let mut rect = t.rect;
         for a in std::iter::once(t.owner).chain(self.tree.ancestors(t.owner)) {
             let (sx, sy) = self.media.scroll_offset(a);

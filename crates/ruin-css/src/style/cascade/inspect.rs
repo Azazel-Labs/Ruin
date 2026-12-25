@@ -72,10 +72,12 @@ pub(crate) struct Trace {
     sites: FastMap<usize, (DeclarationSite, (u32, u32))>,
     matches: FastMap<(u32, u32, u32), u32>,
     records: Vec<CascadeDeclaration>,
+    /// The names given to `::highlight()`.
+    names: Vec<Atom>,
 }
 
 impl Trace {
-    fn new(node: NodeId, sheets: &[StyleSheet]) -> Self {
+    fn new(node: NodeId, sheets: &[StyleSheet], names: Vec<Atom>) -> Self {
         let mut sites = FastMap::default();
         for (si, sheet) in sheets.iter().enumerate() {
             for (ri, rule) in sheet.rules.iter().enumerate() {
@@ -109,6 +111,7 @@ impl Trace {
             sites,
             matches: FastMap::default(),
             records: Vec::new(),
+            names,
         }
     }
 
@@ -132,7 +135,7 @@ impl Trace {
         let id = self.records.len();
         self.records.push(CascadeDeclaration {
             node: self.node,
-            pseudo: pseudo(self.kind),
+            pseudo: PseudoElement::of_code(self.kind, &self.names),
             site,
             origin: scope.origin,
             important: d.important,
@@ -173,14 +176,7 @@ impl Trace {
 }
 
 fn pseudo(kind: u32) -> PseudoElement {
-    match kind {
-        1 => PseudoElement::Before,
-        2 => PseudoElement::After,
-        3 => PseudoElement::Marker,
-        4 => PseudoElement::BeforeMarker,
-        5 => PseudoElement::AfterMarker,
-        _ => PseudoElement::None,
-    }
+    PseudoElement::of_code(kind, &[])
 }
 
 fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
@@ -228,7 +224,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
     {
         ancestry.push(CascadeTarget { node: owner, pseudo });
     }
-    let trace = Trace::new(owner, input.sheets);
+    let trace = Trace::new(owner, input.sheets, input.index.highlight_names.clone());
     let mut c = Cascader::new(
         input,
         Scratch {
@@ -280,6 +276,8 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
             .as_ref()?
             .marker
             .as_ref()?,
+        // The rest have no box to inspect.
+        _ => return None,
     }
     .clone();
     Some(CascadeReport {

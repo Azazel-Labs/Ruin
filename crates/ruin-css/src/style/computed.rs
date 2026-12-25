@@ -7,6 +7,7 @@ mod color_adjust;
 mod custom_layout;
 mod decor;
 mod font_features;
+mod highlight;
 mod image;
 mod look;
 mod mask;
@@ -27,6 +28,7 @@ pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdj
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
 pub use font_features::*;
+pub use highlight::{HighlightStyle, Highlights};
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
@@ -816,8 +818,8 @@ pub struct ComputedStyle {
     pub text_decoration_thickness: DecorationThickness,
     /// The lines drawn through the element's text, set by [`ComputedStyle::finish_decorations`].
     pub decorations: Decorations,
-    /// The inherited underline placement, ink skipping, emphasis and caret properties: `None` while all are
-    /// initial (see [`ComputedStyle::decor`]).
+    /// The inherited underline placement, ink skipping, emphasis and caret properties, and the text's highlights:
+    /// `None` while all are initial (see [`ComputedStyle::decor`]).
     pub text_decor: Option<Arc<TextDecor>>,
     /// How an image fills its content box, and where it goes in it (both not inherited).
     pub object_fit: ObjectFit,
