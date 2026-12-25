@@ -642,7 +642,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "content",
         "text",
-        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+",
+        "normal | none | [<string> | attr(<name>) | open-quote | close-quote | no-open-quote | no-close-quote | counter(<name> [, <style>]?) | counters(<name>, <string> [, <style>]?)]+ [/ [<string> | attr(<name>)]+]?",
     ),
     p(
         "counter-reset",

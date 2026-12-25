@@ -2,6 +2,7 @@
 //! Scroll Snap 2): carousels and tabs with no code.
 
 use super::*;
+use crate::document::access::{AccessStates, Role};
 use crate::document::{Button, FocusFrom, Input, Key, KeyOutcome, PadButton, Pointer, User};
 use crate::dom::{ElementState, Side};
 
@@ -9,10 +10,17 @@ const U: User = User::FIRST;
 
 /// Five slides of 200 pixels in a scroll container 200 wide, with a button at each side and a marker for each.
 fn page(css: &str) -> Document {
+    let mut doc = Document::from_html("carousel.html", &html(css));
+    assert_eq!(doc.diagnostics(), &[], "{css}");
+    doc.update(viewport());
+    doc
+}
+
+fn html(css: &str) -> String {
     let slides: String = (0..5)
         .map(|i| format!(r#"<div class="slide" id="s{i}">Slide {i}</div>"#))
         .collect();
-    let html = format!(
+    format!(
         r#"<html><head><style>body {{ margin: 0 }}
         #c {{ display: flex; width: 200px; height: 60px; overflow-x: auto; scroll-snap-type: x mandatory;
             scroll-marker-group: after; scrollbar-width: none }}
@@ -25,11 +33,7 @@ fn page(css: &str) -> Document {
         .slide::scroll-marker {{ content: ""; width: 10px; height: 10px; background: #ccc }}
         .slide::scroll-marker:target-current {{ background: #f00 }} {css}</style></head>
         <body><p id="before">before</p><div id="c">{slides}</div><p id="after">after</p></body></html>"#
-    );
-    let mut doc = Document::from_html("carousel.html", &html);
-    assert_eq!(doc.diagnostics(), &[], "{css}");
-    doc.update(viewport());
-    doc
+    )
 }
 
 fn id(doc: &Document, id: &str) -> NodeId {
@@ -266,4 +270,42 @@ fn links_of_a_target_group_scroll_and_show_which_is_current() {
     let one = id(&doc, "one");
     step(&mut doc, |d| _ = d.set_text(one, "changed"));
     assert_eq!(doc.scroll_offset(list).1, 100.0);
+}
+
+#[test]
+fn a_screen_reader_has_buttons_links_and_tabs() {
+    let css = r#"#c::scroll-button(right) { content: ">" / "Next slide" }
+        .slide::scroll-marker { content: "" / "Go to " attr(id) }"#;
+    let doc = page(css);
+    let tree = doc.access_tree(U);
+    let next = tree.find(Role::Button, "Next slide").unwrap();
+    assert!(!next.states.contains(AccessStates::DISABLED));
+    assert!(
+        tree.find(Role::Button, "<")
+            .unwrap()
+            .states
+            .contains(AccessStates::DISABLED)
+    );
+    let first = tree.find(Role::Link, "Go to s0").unwrap();
+    assert_eq!(first.current.as_deref(), Some("true"));
+    assert_eq!(tree.get(first.parent.unwrap()).unwrap().role, Role::Navigation);
+    let doc = page(&format!("{css} #c {{ scroll-marker-group: before tabs }}"));
+    let tree = doc.access_tree(U);
+    let tabs: Vec<_> = tree
+        .with_role(Role::Tab)
+        .map(|t| (t.name.as_str(), t.selected))
+        .collect();
+    assert_eq!(tabs[..2], [("Go to s0", Some(true)), ("Go to s1", Some(false))]);
+    assert_eq!(tree.with_role(Role::TabList).count(), 1);
+}
+
+#[test]
+fn a_page_drawn_once_shows_where_it_is_scrolled() {
+    let mut doc = page("");
+    let live = doc.current().unwrap().display_list.clone();
+    let mut fresh = Document::from_html("carousel.html", &html(""));
+    assert_eq!(fresh.frame(viewport()).display_list, live);
+    // And it's still the first update that draws everything.
+    assert_eq!(fresh.update(viewport()), Damage::Full);
+    assert_eq!(doc.update(viewport()), Damage::None);
 }

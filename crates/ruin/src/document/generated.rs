@@ -205,16 +205,30 @@ impl Sync<'_, '_> {
     }
 }
 
-/// The text `content` makes for element `owner`: its strings, and the attributes it names (nothing for one the
+/// The text `content` shows for element `owner`: its strings, and the attributes it names (nothing for one the
 /// element doesn't have).
 fn content_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) -> String {
+    let Content::Parts(parts) = content else {
+        return String::new();
+    };
+    let shown = parts.iter().position(|p| *p == ContentPart::Alt).unwrap_or(parts.len());
+    parts_text(tree, atoms, owner, &parts[..shown])
+}
+
+/// What a screen reader says for `content` of element `owner` in place of what's shown, if that was given.
+pub(crate) fn alt_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) -> Option<String> {
+    let Content::Parts(parts) = content else { return None };
+    let at = parts.iter().position(|p| *p == ContentPart::Alt)?;
+    Some(parts_text(tree, atoms, owner, &parts[at + 1..]))
+}
+
+fn parts_text(tree: &Tree, atoms: &Atoms, owner: NodeId, parts: &[ContentPart]) -> String {
     let mut out = String::new();
-    let Content::Parts(parts) = content else { return out };
-    for part in parts.iter() {
+    for part in parts {
         match part {
             ContentPart::Text(s) => out.push_str(s),
             // Resolved in document order (see `context`), but for a scroll button's, which has no place in it.
-            ContentPart::Quote(_) | ContentPart::Counter(_) | ContentPart::Alt(_) => {}
+            ContentPart::Quote(_) | ContentPart::Counter(_) | ContentPart::Alt => {}
             ContentPart::Attr(name) => {
                 if let Some(a) = atoms.get(name)
                     && let Some(v) = tree.element(owner).and_then(|e| e.attr(a))

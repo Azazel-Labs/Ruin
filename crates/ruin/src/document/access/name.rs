@@ -213,6 +213,9 @@ impl Document {
         if let NodeKind::Text(t) = &self.tree.node(node).kind {
             return (collapse(t), false);
         }
+        if let Some(n) = self.scroll_part_name(node) {
+            return (n, false);
+        }
         if let Some(n) = self.explicit_name(node, DEPTH).or_else(|| self.host_name(node, DEPTH)) {
             return (n, false);
         }

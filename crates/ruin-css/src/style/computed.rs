@@ -399,8 +399,9 @@ pub enum VerticalAlign {
 /// A part of `content`: a string, an attribute lookup, a quotation instruction, or a counter reference.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ContentPart {
-    /// What a screen reader says in place of the parts before it: `"→" / "Next"`.
-    Alt(Arc<str>),
+    /// The `/` in `"→" / "Next"`: the parts after it aren't shown, but what a screen reader says in place of those
+    /// before it.
+    Alt,
     Quote(crate::style::quotes::Quote),
     Counter(crate::style::counters::Reference),
     Text(Arc<str>),
