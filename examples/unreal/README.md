@@ -33,6 +33,7 @@ The project lives outside Ruin's cargo workspace, as `bench/` does: its crate ha
       copies into the same buffer.
     - `src/data.rs` has the game's values for the page's markup, and the handlers it calls.
     - `src/keys.rs` maps `FKey` names to UI Events names.
+    - `src/touch.rs` has the fingers, and what the page's touch controls hold.
     - `src/effects.rs` registers the sample's custom orbit effect and its typed inputs.
     - `src/selftest.rs` holds the selftest.
 - `Source/RuinUnrealGame`: the demo. `URuinDemo` is a world subsystem. It spins a cube and puts `Pages/demo.html`
@@ -87,6 +88,28 @@ screen, or a ray you give it (a motion controller's, say), with nothing in the w
 Value)` take Unreal's own names, so the d-pad and the left stick move the focus, the right stick scrolls and the bottom
 button presses. Meanwhile the mouse's `URuinPointerComponent` points at nothing, until the mouse moves; hide Unreal's own
 cursor too (`bShowMouseCursor`).
+
+## Touch controls
+
+[Sticks, buttons and d-pads](../../docs/touch-controls.md) on a page in the viewport are a gamepad to the game, so Enhanced
+Input's mappings hear them as they are: `Gamepad_LeftX`, `Gamepad_FaceButton_Bottom`, the triggers as buttons and as axes.
+Each finger is its own, and what a finger does beside the controls stays the game's. `Page->SetTouchGamepad(false)` leaves
+them out, for a game that reads the page itself.
+
+```cpp
+const FVector2D Moved = Page->TakeLook();   // the right thumb's `look`: a distance, not a stick
+AddControllerYawInput(Moved.X * 0.15f);
+AddControllerPitchInput(Moved.Y * 0.15f);
+if (Page->TakeTouchTick()) { PlayerController->ClientPlayForceFeedback(Tick); }  // a control was pressed
+```
+
+Set **Default Touch Interface** to None in the project's input settings, or Unreal's own sticks show as well. In the editor,
+**Use Mouse for Touch** there tries it with the mouse, one finger at a time.
+
+**This is new and hasn't run in Unreal yet.** The widget's and the gamepad's C++ were compiled and run over a small stand-in for
+Slate, written from how the API is used and not from the engine's source, and the Rust has a test. These take Unreal: that the
+C++ compiles there, that a finger reaches `SRuinView` and stays its own as it leaves the widget, and that the game hears the
+buttons when the page has the focus and when nothing has. A phone's keyboard doesn't open for a page's text field yet.
 
 ## Controls the game draws
 

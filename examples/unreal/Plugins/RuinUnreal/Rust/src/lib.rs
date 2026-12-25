@@ -30,6 +30,7 @@ mod inspector;
 pub mod keys;
 pub mod selftest;
 mod textures;
+mod touch;
 
 use controls::Controls;
 use data::PageData;
@@ -399,6 +400,46 @@ impl RuinView {
         page.act(response);
         self.page = Some(page);
         response.is_none_or(|r| r.taken)
+    }
+
+    /// A finger, by its number: `phase` 0 moved, 1 went down, 2 lifted, 3 was taken away; at (`x`, `y`) as in
+    /// `pointer_input`, pressing as hard as `force`, from 0 to 1 (0 when the screen can't tell). Each is its own, so two
+    /// thumbs can hold two controls. Returns whether the page took it.
+    #[uoverride]
+    fn touch_input(&mut self, phase: i32, finger: i32, x: f32, y: f32, force: f32) -> bool {
+        let Some(mut page) = self.page.take() else { return false };
+        let response = page.input(self, touch::finger(phase, finger, x, y, force));
+        page.act(response);
+        self.page = Some(page);
+        response.is_none_or(|r| r.taken)
+    }
+
+    /// What the page's touch controls hold, as a gamepad's state: see [`touch::held`]. Empty with no page.
+    #[uoverride]
+    fn touch_pad(&self) -> Vec<f32> {
+        self.page.as_ref().map_or_else(Vec::new, |p| touch::held(&p.doc).into())
+    }
+
+    /// How far fingers moved on the page's `look` controls since the last call, right and down, in CSS pixels.
+    #[uoverride]
+    fn looked_around(&mut self) -> Vec<f32> {
+        self.page
+            .as_mut()
+            .map_or_else(Vec::new, |p| <[f32; 2]>::from(p.doc.take_look(User::FIRST)).into())
+    }
+
+    /// Whether a finger pressed a touch control since the last call: for the phone's motor.
+    #[uoverride]
+    fn take_touch_tick(&mut self) -> bool {
+        self.page.as_mut().is_some_and(|p| p.doc.take_touch_tick())
+    }
+
+    /// Whether the page types into a text field, and so wants the keyboard.
+    #[uoverride]
+    fn wants_keys(&self) -> bool {
+        self.page
+            .as_ref()
+            .is_some_and(|p| p.doc.text_input(User::FIRST).is_some())
     }
 
     /// The wheel, in notches (lines): positive `dy` scrolls down.

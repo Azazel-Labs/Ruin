@@ -128,6 +128,7 @@ gives the document its touches with `ruin_document_pointer_event`, as it does al
 - **[Godot](../examples/godot/README.md)** plays the project's input actions with them.
 - **[Bevy](../examples/bevy/README.md)** has them as a `Gamepad`, with a `RuinTouchPad` on its entity.
 - **[Unity](../examples/unity/README.md)** has them as a gamepad of the Input System's.
+- **[Unreal](../examples/unreal/README.md#touch-controls)** has them as the player's gamepad, which Enhanced Input maps.
 
 ## Players arranging them
 
@@ -190,7 +191,7 @@ most of it: `ruin view examples/touch-controls.html` plays it with a mouse, one 
 | Godot | Done: they play the project's own input actions. Its self-tests run it in Godot 4.7.2 |
 | Bevy | Done: a `Gamepad` with a `RuinTouchPad`. A test runs it in a Bevy app with no window |
 | Unity | Written, and compiled against stand-ins for Unity's types: a gamepad of the Input System's. **Not run in Unity.** `HudTests.TouchControlsAreAGamepad` is its test |
-| Unreal | [Worked out](#unreal), not written |
+| Unreal | Written: a gamepad through Slate, as the engine's own virtual joystick is. The C++ ran over a small stand-in for Slate, and the Rust has a test. **Not compiled or run in Unreal.** [What's left to see](../examples/unreal/README.md#touch-controls) |
 | Lumina | Not looked at |
 
 **Not tried:**
@@ -204,20 +205,6 @@ most of it: `ruin view examples/touch-controls.html` plays it with a mouse, one 
 
 1. Play the new parts on a phone: is `touch-curve="1.4"` better than none, does the run lock when it shouldn't, and is a
    tick for each press too many?
-2. Run the Unity test in Unity, and write Unreal's.
+2. Run Unity's test in Unity, and build Unreal's in Unreal. Then a phone build of each.
 3. Turn the camera from a phone's gyroscope. Several games offer it beside `look`. Android has it through `jni`, which Ruin
    uses already; iOS needs Core Motion's crate, a new dependency to agree on first. Browsers ask the player for it.
-
-### Unreal
-
-The page is a Slate widget (`SRuinView`), and it's sent a finger as if it were the mouse's left button, so two thumbs are
-one pointer to it. It takes three steps, none of them tried:
-
-1. **Fingers.** Override `OnTouchStarted`, `OnTouchMoved` and `OnTouchEnded` in `SRuinView`, and pass
-   `FPointerEvent::GetPointerIndex()` on through a new `URuinViewBase::TouchInput(Phase, Finger, X, Y)`, which the Rust side
-   gives the document as a touch pointer. Slate captures each pointer by itself, so `CaptureMouse` in each reply stays.
-2. **The game.** After the page's update, send what changed in `touch_pad` to `FSlateApplication`'s `OnControllerAnalog` and
-   `OnControllerButtonPressed` and `Released`, the way in that a real gamepad has, so Enhanced Input's mappings hear it. A
-   page with the focus would hear it too, so it has to leave out what it sent itself.
-3. **Looking around.** `take_look` is a distance, not an axis: give it to Blueprints and C++ as `TakeLook()`, for the game to
-   add to its controller's rotation, as Unity's is.
