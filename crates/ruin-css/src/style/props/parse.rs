@@ -1238,15 +1238,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                         // What a screen reader says in place of what came before.
                         Tok::Delim('/') if !parts.is_empty() => {
                             i.pos += 1;
-                            let (mut alt, start) = (String::new(), i.pos);
-                            while let Some(Tok::Str(s)) = i.peek() {
-                                i.pos += 1;
-                                alt += &unescape(s);
-                            }
-                            if i.pos == start || !i.at_end() {
+                            if parts.contains(&ContentPart::Alt) || i.at_end() {
                                 return Err(None);
                             }
-                            parts.push(ContentPart::Alt(alt.as_str().into()));
+                            parts.push(ContentPart::Alt);
                         }
                         Tok::Function(f) if crate::style::token::name_eq(f, "attr") => {
                             i.pos += 1;
@@ -1257,7 +1252,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                             }
                             parts.push(ContentPart::Attr(lowercase(name).as_str().into()));
                         }
-                        Tok::Ident(q) => {
+                        Tok::Ident(q) if !parts.contains(&ContentPart::Alt) => {
                             use crate::style::quotes::Quote;
                             let q = match lowercase(q).as_str() {
                                 "open-quote" => Quote::Open,

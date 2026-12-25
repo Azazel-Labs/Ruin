@@ -232,6 +232,17 @@ impl Tree {
         }
     }
 
+    /// Element `id`'s children, each with the boxes beside it: what's [`Tree::rendered`] in it but for its own
+    /// generated boxes.
+    pub fn children_beside(&self, id: NodeId) -> Rendered<'_> {
+        Rendered {
+            first: [None; 2],
+            last: [None; 2],
+            letter: None,
+            ..self.rendered(id)
+        }
+    }
+
     /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
     /// generated boxes first and last, and scroll containers' boxes beside them.
     #[inline]

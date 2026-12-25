@@ -23,7 +23,7 @@ impl Owned {
     /// The nodes in `node` as assistive technology has them: those in it that nothing else owns, then those it owns.
     pub(super) fn children<'a>(&'a self, doc: &'a Document, node: NodeId) -> impl Iterator<Item = NodeId> + 'a {
         doc.tree
-            .children(node)
+            .children_beside(node)
             .filter(|c| self.owner.is_empty() || !self.owner.contains_key(c))
             .chain(self.owns.get(&node).into_iter().flatten().copied())
     }

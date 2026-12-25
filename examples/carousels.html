@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Carousels, tabs and menus</title>
+<style>
+  /* A game's season page, with nothing but styles behind it. The tabs at the top are each panel's ::scroll-marker, in
+     a group that says it holds tabs; News is a carousel whose arrows are its ::scroll-button()s and whose dots are
+     its slides' markers; the menu beside Challenges is a scroll-target-group of plain links; and Rewards starts at
+     the level reached, its scroll-initial-target. :target-current styles what's showing and :disabled an arrow
+     with nowhere left to go. Use a mouse, Tab and the arrow keys, or a gamepad: they all press the same buttons. */
+  :root { --ink: #f2f4ff; --dim: #a3a9c9; --line: #ffffff1c; --panel: #1b1f36; --gold: #ffcf5c; --hot: #ff6a5c }
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; overflow: hidden; display: flex; flex-direction: column; color: var(--ink);
+    font: 16px/1.45 Inter, sans-serif; user-select: none;
+    background: radial-gradient(ellipse 60% 70% at 15% 0%, #3a2a6a, transparent 70%),
+      radial-gradient(ellipse 60% 60% at 100% 100%, #17405a, transparent 70%), #0e1020 }
+  header { display: flex; align-items: baseline; gap: 14px; padding: 22px 40px 0 }
+  h1, h2, h3, p { margin: 0 }
+  h1 { font-size: 26px }
+  header p { color: var(--dim) }
+  a { color: inherit; text-decoration: none }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 3px }
+
+  /* The tabs: a panel each, one showing at a time. */
+  .tabs { flex: 1; min-height: 0; display: flex; overflow-x: auto; scrollbar-width: none;
+    scroll-snap-type: x mandatory; scroll-behavior: smooth; scroll-marker-group: before tabs }
+  .tabs::scroll-marker-group { display: flex; gap: 8px; padding: 0 40px; margin: 18px 0 22px; height: 46px }
+  .panel { position: relative; flex: 0 0 100%; min-width: 0; padding: 0 40px 32px; min-height: 0; scroll-snap-align: start }
+  .panel::scroll-marker { content: attr(data-tab); padding: 10px 22px; border-radius: 23px; font-weight: 600;
+    text-decoration: none; color: var(--dim); background: #ffffff0f; transition: background-color 150ms, color 150ms }
+  .panel::scroll-marker:hover { color: var(--ink); background: #ffffff20 }
+  .panel::scroll-marker:target-current { color: #1c1530; background: var(--gold) }
+
+  /* News: a carousel, its arrows over its edges and its dots below. */
+  .news { anchor-name: --news; height: calc(100% - 44px); display: flex; gap: 20px; overflow-x: auto;
+    scrollbar-width: none; border-radius: 22px; scroll-snap-type: x mandatory; scroll-behavior: smooth;
+    scroll-marker-group: after }
+  .news::scroll-button(*) { position: absolute; position-anchor: --news; width: 56px; height: 56px; margin: 0 18px;
+    border: 0; border-radius: 28px; font-size: 26px; line-height: 56px; padding: 0; color: #fff; background: #0009;
+    transition: background-color 150ms, opacity 150ms }
+  .news::scroll-button(left) { content: "\2039" / "Previous story"; position-area: center span-right; justify-self: start }
+  .news::scroll-button(right) { content: "\203a" / "Next story"; position-area: center span-left; justify-self: end }
+  .news::scroll-button(*):hover { background: #000d }
+  .news::scroll-button(*):active { background: var(--gold); color: #1c1530 }
+  .news::scroll-button(*):disabled { opacity: 0.25 }
+  .news::scroll-marker-group { display: flex; justify-content: center; align-items: center; gap: 12px; height: 44px }
+  .story { flex: 0 0 100%; scroll-snap-align: start; border-radius: 22px; padding: 44px 96px; display: flex;
+    flex-direction: column; justify-content: flex-end; gap: 8px; background: var(--art) }
+  .story h2 { font-size: 44px; line-height: 1.1 }
+  .story p { max-width: 560px; font-size: 18px; color: #ffffffd0 }
+  .story b { color: var(--gold); letter-spacing: 2px; font-size: 14px }
+  .story::scroll-marker { content: "" / attr(data-name); width: 12px; height: 12px; border-radius: 6px;
+    background: #ffffff45; transition: width 250ms, background-color 250ms }
+  .story::scroll-marker:hover { background: #ffffffa0 }
+  .story::scroll-marker:target-current { width: 36px; background: var(--gold) }
+
+  /* Challenges: a menu that follows the list beside it. */
+  .challenges { display: grid; grid-template-columns: 240px 1fr; gap: 28px }
+  .menu { scroll-target-group: auto; display: flex; flex-direction: column; gap: 6px }
+  .menu a { padding: 13px 18px; border-radius: 12px; color: var(--dim); border-left: 4px solid transparent }
+  .menu a:hover { background: #ffffff12 }
+  .menu a:target-before { color: #cfd4f0 }
+  .menu a:target-current { color: var(--ink); background: #ffffff1c; border-left-color: var(--gold) }
+  .list { overflow-y: auto; min-height: 0; scroll-behavior: smooth; scrollbar-color: #ffffff40 transparent;
+    padding-right: 14px }
+  .list section { padding-bottom: 26px }
+  .list h3 { margin-bottom: 10px; font-size: 20px }
+  .task { display: flex; align-items: center; gap: 18px; padding: 15px 20px; margin-bottom: 8px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--line) }
+  .task span { flex: 1 }
+  .task u { width: 170px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--gold) var(--done), #ffffff20 0) }
+  .task i { width: 74px; text-align: right; font-style: normal; color: var(--gold); font-variant-numeric: tabular-nums }
+
+  /* Rewards: a strip that starts at the level reached. */
+  .rewards { display: flex; flex-wrap: wrap; align-content: center; justify-content: space-between; gap: 18px 0 }
+  .rewards h2 { flex: 0 0 100%; font-size: 26px }
+  .strip { flex: 0 0 100%; display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; padding: 8px 0;
+    scroll-snap-type: x proximity; scroll-behavior: smooth }
+  .strip::scroll-button(*) { order: 1; margin: 0; padding: 13px 26px; border-radius: 12px; font: 600 16px Inter, sans-serif;
+    color: var(--ink); background: #ffffff14; border: 1px solid var(--line) }
+  .strip::scroll-button(left) { content: "Earlier levels" }
+  .strip::scroll-button(right) { content: "Later levels" }
+  .strip::scroll-button(*):hover { background: #ffffff28 }
+  .strip::scroll-button(*):disabled { color: #ffffff50; background: none }
+  .level { flex: 0 0 172px; height: 250px; border-radius: 16px; padding: 18px; scroll-snap-align: center; display: flex;
+    flex-direction: column; justify-content: space-between; background: var(--panel); border: 1px solid var(--line) }
+  .level b { font-size: 32px }
+  .level span { color: var(--dim) }
+  .level.done { background: #26304e }
+  .level.now { background: linear-gradient(160deg, #6a4bd8, #b04a9a); border-color: var(--gold);
+    scroll-initial-target: nearest }
+  .level.now span { color: #fff }
+</style>
+</head>
+<body>
+  <header><h1>Season of Embers</h1><p>24 days left</p></header>
+  <main class="tabs">
+    <section class="panel" data-tab="News">
+      <div class="news">
+        <article class="story" data-name="The Cinder Gate opens" style="--art: radial-gradient(circle at 75% 30%, #ffb45c, #c2413a 35%, #4a1838 75%)"><b>NEW RAID</b><h2>The Cinder Gate opens</h2><p>Six players, four wardens, and a door that has been shut for a thousand years.</p></article>
+        <article class="story" data-name="Ranked, reforged" style="--art: radial-gradient(circle at 70% 35%, #8ff0e0, #2a7f9e 35%, #14284e 75%)"><b>PLAYLIST</b><h2>Ranked, reforged</h2><p>Placement takes five matches, and a loss with a full team costs half as much.</p></article>
+        <article class="story" data-name="Photo mode" style="--art: radial-gradient(circle at 72% 32%, #ffd9f2, #a25bd0 35%, #2b1a5e 75%)"><b>FEATURE</b><h2>Photo mode</h2><p>Stop time, fly the camera anywhere, and keep what you see.</p></article>
+        <article class="story" data-name="Ember armor" style="--art: radial-gradient(circle at 74% 34%, #f7f2b0, #7fae3e 35%, #16402c 75%)"><b>REWARDS</b><h2>Ember armor</h2><p>Reach level 20 for the full set, and level 30 for the one that burns.</p></article>
+      </div>
+    </section>
+    <section class="panel challenges" data-tab="Challenges">
+      <nav class="menu"><a href="#daily">Daily</a><a href="#weekly">Weekly</a><a href="#raid">Raid</a><a href="#season">Season</a></nav>
+      <div class="list">
+        <section id="daily"><h3>Daily</h3>
+          <div class="task"><span>Win two matches</span><u style="--done: calc(100% * 1 / 2)"></u><i>200 XP</i></div>
+          <div class="task"><span>Revive three teammates</span><u style="--done: calc(100% * 2 / 3)"></u><i>150 XP</i></div>
+          <div class="task"><span>Open a supply crate</span><u style="--done: calc(100% * 0 / 1)"></u><i>100 XP</i></div>
+          <div class="task"><span>Travel five kilometers on foot</span><u style="--done: calc(100% * 3.6 / 5)"></u><i>150 XP</i></div></section>
+        <section id="weekly"><h3>Weekly</h3>
+          <div class="task"><span>Win ten matches</span><u style="--done: calc(100% * 6 / 10)"></u><i>1,000 XP</i></div>
+          <div class="task"><span>Finish in the top three with a friend</span><u style="--done: calc(100% * 3 / 5)"></u><i>800 XP</i></div>
+          <div class="task"><span>Deal 20,000 damage with fire</span><u style="--done: calc(100% * 12400 / 20000)"></u><i>800 XP</i></div>
+          <div class="task"><span>Craft four legendary parts</span><u style="--done: calc(100% * 1 / 4)"></u><i>900 XP</i></div></section>
+        <section id="raid"><h3>Raid</h3>
+          <div class="task"><span>Open the Cinder Gate</span><u style="--done: calc(100% * 1 / 1)"></u><i>1,500 XP</i></div>
+          <div class="task"><span>Beat a warden without a revive</span><u style="--done: calc(100% * 0 / 1)"></u><i>2,000 XP</i></div>
+          <div class="task"><span>Light all twelve braziers</span><u style="--done: calc(100% * 7 / 12)"></u><i>1,200 XP</i></div>
+          <div class="task"><span>Finish the raid in under an hour</span><u style="--done: calc(100% * 0 / 1)"></u><i>2,500 XP</i></div></section>
+        <section id="season"><h3>Season</h3>
+          <div class="task"><span>Reach level 30</span><u style="--done: calc(100% * 17 / 30)"></u><i>Armor</i></div>
+          <div class="task"><span>Complete every weekly challenge</span><u style="--done: calc(100% * 9 / 40)"></u><i>Banner</i></div></section>
+      </div>
+    </section>
+    <section class="panel rewards" data-tab="Rewards">
+      <h2>Level 17</h2>
+      <div class="strip">
+        <div class="level done"><b>11</b><span>500 coins</span></div><div class="level done"><b>12</b><span>Charm</span></div>
+        <div class="level done"><b>13</b><span>Ember dye</span></div><div class="level done"><b>14</b><span>Boots</span></div>
+        <div class="level done"><b>15</b><span>Emote: Toast</span></div><div class="level done"><b>16</b><span>500 coins</span></div>
+        <div class="level now"><b>17</b><span>Gauntlets, in 1,200 XP</span></div><div class="level"><b>18</b><span>Spray</span></div>
+        <div class="level"><b>19</b><span>Weapon skin</span></div><div class="level"><b>20</b><span>Helm</span></div>
+        <div class="level"><b>21</b><span>500 coins</span></div><div class="level"><b>22</b><span>Emote: Bow</span></div>
+        <div class="level"><b>23</b><span>Banner</span></div><div class="level"><b>24</b><span>Cloak</span></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

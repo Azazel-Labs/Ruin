@@ -12,6 +12,20 @@ impl Document {
         self.sync_fits();
         let live = self.catch_up_animations();
         let mut frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+        // The first frame of a page never updated: its scroll buttons and markers show where it's scrolled too.
+        if self.current.is_none() && (self.tree.has_beside() || self.carousels.any()) {
+            self.carousels
+                .styled(&self.tree, &frame.styles, self.tree.descendants(self.tree.root()));
+            for _ in 0..carousel::PASSES {
+                self.current = Some((frame, PaintIndex::default()));
+                let changed = self.sync_carousels();
+                frame = self.current.take().expect("the frame just put there").0;
+                if !changed {
+                    break;
+                }
+                frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;
+            }
+        }
         // Cameras that keep something in view are placed for the size this layout gave their boxes.
         if self.fit_views(&frame.layout) {
             frame = self.run(viewport, false, &mut Stopwatch::start(false)).0;

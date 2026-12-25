@@ -16,7 +16,7 @@
 
 use std::fmt::Write as _;
 
-use crate::dom::{NodeId, NodeKind};
+use crate::dom::{ElementState, NodeId, NodeKind};
 use crate::hash::FastMap;
 use crate::layout::Rect;
 use crate::style::computed::{ContentVisibility, Visibility};
@@ -566,6 +566,9 @@ impl Document {
     /// An element's role, or `None` when it's nothing but its content: a `div` or `span` with nothing to keep it
     /// (no name, no focus, no action), `role="none"`, the `html` and `body` elements.
     fn element_role(&self, node: NodeId, tag: &str) -> Option<Role> {
+        if let Some(role) = self.scroll_part_role(node) {
+            return Some(role);
+        }
         let focusable = self.is_focusable(node);
         let mut presentation = false;
         if let Some(r) = self.attr(node, "role") {
@@ -701,6 +704,10 @@ impl Document {
         n.selected = self
             .option_selected(node)
             .or_else(|| aria("aria-selected").and_then(|v| toggled(v).map(|t| t == Toggled::True)));
+        let scrolled_to = self.tree.node(node).state.contains(ElementState::TARGET_CURRENT);
+        if role == Role::Tab && self.tree.scroll_part_of(node).is_some() {
+            n.selected = Some(scrolled_to);
+        }
 
         // States.
         let s = &mut n.states;
@@ -709,6 +716,7 @@ impl Document {
         s.set(AccessStates::FOCUSED, walk.focused == Some(node));
         let disabled = self.is_disabled(node)
             || self.is_disabled_option(node)
+            || self.tree.node(node).state.contains(ElementState::DISABLED)
             || std::iter::once(node).chain(self.tree.ancestors(node)).any(|a| {
                 self.attr(a, "aria-disabled")
                     .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
@@ -718,12 +726,8 @@ impl Document {
             AccessStates::REQUIRED,
             self.attr(node, "required").is_some() || aria_true("aria-required"),
         );
-        let invalid = self.tree.node(node).state.contains(crate::dom::ElementState::INVALID)
-            && self
-                .tree
-                .node(node)
-                .state
-                .contains(crate::dom::ElementState::USER_INTERACTED);
+        let invalid = self.tree.node(node).state.contains(ElementState::INVALID)
+            && self.tree.node(node).state.contains(ElementState::USER_INTERACTED);
         let aria_invalid = aria("aria-invalid").is_some_and(|v| !v.is_empty() && !v.eq_ignore_ascii_case("false"));
         s.set(AccessStates::INVALID, invalid || aria_invalid);
         s.set(
@@ -760,6 +764,9 @@ impl Document {
             .filter(|v| !v.is_empty());
         n.key_shortcuts = aria("aria-keyshortcuts").map(name::collapse).filter(|v| !v.is_empty());
         n.current = token("aria-current").filter(|v| v != "false");
+        if n.current.is_none() && scrolled_to && role == Role::Link {
+            n.current = Some("true".to_owned());
+        }
         n.has_popup = token("aria-haspopup").filter(|v| v != "false");
         n.orientation = token("aria-orientation");
         if n.placeholder.is_none() {

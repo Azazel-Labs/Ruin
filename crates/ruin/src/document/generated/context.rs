@@ -297,7 +297,7 @@ fn render(
                     out.push_str(value)
                 }
             }
-            ContentPart::Alt(_) => {}
+            ContentPart::Alt => break,
             ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level, emit)),
             ContentPart::Quote(kind) => match kind {
                 Quote::Open | Quote::NoOpen => {

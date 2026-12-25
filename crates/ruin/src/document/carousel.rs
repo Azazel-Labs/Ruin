@@ -8,6 +8,7 @@
 //! chosen.
 
 use super::*;
+use crate::document::access::Role;
 use crate::document::snap::pick;
 use crate::dom::{ElementState, Side};
 use crate::style::computed::SnapAlign;
@@ -54,12 +55,19 @@ impl Carousels {
     }
 }
 
+impl Carousels {
+    /// Whether any element groups links or is an initial target.
+    pub(crate) fn any(&self) -> bool {
+        !self.link_groups.is_empty() || !self.initial.is_empty()
+    }
+}
+
 impl Document {
     /// Works out which scroll buttons are disabled and which markers are current from the live frame, and puts scroll
     /// containers at their initial targets. Returns whether any state changed, for the update to style again.
     pub(crate) fn sync_carousels(&mut self) -> bool {
         self.carousels.stale = false;
-        if !self.tree.has_beside() && self.carousels.link_groups.is_empty() && self.carousels.initial.is_empty() {
+        if !self.tree.has_beside() && !self.carousels.any() {
             return false;
         }
         profiling::scope!("ruin scroll navigation");
@@ -363,6 +371,27 @@ impl Document {
             .is_some_and(|owner| self.tree.beside(owner).is_none_or(|b| b.group != Some(node)))
     }
 
+    /// What a scroll button, marker or group is to a screen reader; `None` for any other node.
+    pub(crate) fn scroll_part_role(&self, node: NodeId) -> Option<Role> {
+        let owner = self.tree.scroll_part_of(node)?;
+        let marker = self.tree.marker_scroller(node);
+        let b = self.tree.beside(marker.unwrap_or(owner))?;
+        Some(match (marker.is_some(), b.group == Some(node), b.tabs) {
+            (true, _, true) => Role::Tab,
+            (true, _, false) => Role::Link,
+            (false, true, true) => Role::TabList,
+            (false, true, false) => Role::Navigation,
+            (false, false, _) => Role::Button,
+        })
+    }
+
+    /// The name a scroll button's or marker's `content` gives it in place of its text: `"" / "Second slide"`.
+    pub(crate) fn scroll_part_name(&self, node: NodeId) -> Option<String> {
+        let owner = self.tree.scroll_part_of(node)?;
+        let style = self.current.as_ref().and_then(|(f, _)| f.styles.get(node))?;
+        generated::alt_text(&self.tree, &self.atoms, owner, &style.content)
+    }
+
     /// The tab index of a scroll button, marker or group, `None` when it can't be focused; the outer `None` for any
     /// other node. A button that comes to its end keeps the focus it has, so a pad's user isn't left without any.
     pub(crate) fn scroll_part_tab(&self, node: NodeId) -> Option<Option<i32>> {
@@ -483,31 +512,25 @@ impl Document {
         let mut moved = false;
         let mut seen = Vec::new();
         for n in self.in_document_order(&initial) {
-            let mut rep = n;
-            let ancestors: Vec<NodeId> = self.tree.ancestors(n).collect();
-            for s in ancestors {
-                let Some((w, h)) = self.kept_scroll_range(s) else {
-                    continue;
-                };
-                if seen.contains(&s) {
-                    break;
-                }
-                seen.push(s);
-                let at = self.media.scroll_offset(s);
-                let ours = match self.carousels.started.iter().find(|(o, _)| *o == s) {
-                    Some(&(_, was)) => was == Some(at),
-                    None => at == (0.0, 0.0),
-                };
-                self.carousels.started.retain(|(o, _)| *o != s);
-                let mut put = None;
-                if ours && let Some([x, y]) = self.target_offset(s, rep) {
-                    let to = (x.clamp(0.0, w), y.clamp(0.0, h));
-                    moved |= self.scroll_set(s, to);
-                    put = Some(self.media.scroll_offset(s));
-                }
-                self.carousels.started.push((s, put));
-                rep = s;
+            // Its nearest scroll container alone, and that for the first of its targets.
+            let around = self.tree.ancestors(n).find(|&a| self.scroll_range(a).is_some());
+            let Some(s) = around else { continue };
+            if seen.contains(&s) {
+                continue;
             }
+            seen.push(s);
+            let at = self.media.scroll_offset(s);
+            let ours = match self.carousels.started.iter().find(|(o, _)| *o == s) {
+                Some(&(_, was)) => was == Some(at),
+                None => at == (0.0, 0.0),
+            };
+            self.carousels.started.retain(|(o, _)| *o != s);
+            let mut put = None;
+            if ours && let Some([x, y]) = self.target_offset(s, n) {
+                moved |= self.scroll_set(s, (x, y));
+                put = Some(self.media.scroll_offset(s));
+            }
+            self.carousels.started.push((s, put));
         }
         self.carousels.initial = initial;
         moved

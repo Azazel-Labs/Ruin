@@ -53,7 +53,7 @@ impl Sync<'_, '_> {
                 NO_PART,
                 want.group.as_ref(),
                 holder,
-                "::scroll-marker-group",
+                GROUP,
                 |tree, node| tree.put_beside(owner, 4, node),
             );
             regroup |= group != have.group;
