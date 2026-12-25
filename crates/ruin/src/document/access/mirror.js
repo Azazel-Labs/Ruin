@@ -52,8 +52,18 @@ export class AccessMirror {
       style.textContent = STYLE;
       document.head.append(style);
     }
-    for (const type of ["pointerdown", "pointerup"]) {
-      addEventListener(type, () => { this.pressed = performance.now(); }, { capture: true, signal });
+    // Chrome has a reader's click come as a mouse's press first, in the middle of the element, where something else may
+    // be. A mouse's own press has a pressure (0.5), and this one none: it's kept from the host, and the click counts.
+    let simulated = false;
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+      addEventListener(type, (e) => {
+        if (type === "pointerdown") {
+          simulated = e.pointerType === "mouse" && e.pressure === 0 && this.has(e.target);
+          if (simulated) this.pressed = -Infinity;
+        }
+        if (simulated) e.stopImmediatePropagation();
+        else this.pressed = performance.now();
+      }, { capture: true, signal });
     }
     layer.addEventListener("focusin", (e) => {
       const node = this.node(e.target);
@@ -62,7 +72,7 @@ export class AccessMirror {
     // A browser steps a slider for a reader by pressing arrows on it, whatever has the focus.
     layer.addEventListener("keydown", (e) => {
       const node = this.node(e.target);
-      if (!node || node === this.focused || !/^(slider|spinbutton)$/.test(e.target.getAttribute("role"))) return;
+      if (!node || e.target === document.activeElement || !/^(slider|spinbutton)$/.test(e.target.getAttribute("role"))) return;
       const step = { ArrowUp: "increment", ArrowRight: "increment", ArrowDown: "decrement", ArrowLeft: "decrement" }[e.key];
       if (!step) return;
       e.preventDefault();
