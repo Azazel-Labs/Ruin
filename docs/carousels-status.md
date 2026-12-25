@@ -10,7 +10,7 @@ the guide, the design and the change notes say what stays true.
 2. **`scroll-target-group` and `scroll-initial-target`** (built): a menu of links that follows its page, and a scroll
    container that starts at an item.
 3. **Animation triggers** (built): `timeline-trigger`, `animation-trigger` and `trigger-scope`.
-4. **`event-trigger`** (next): `click()`, `pointerenter()` and the rest start animations from input. Chrome 159 doesn't
+4. **`event-trigger`** (being tried on a branch of its own): `click()`, `pointerenter()` and the rest start animations from input. Chrome 159 doesn't
    have it yet, so there's nothing to compare with but the draft. For a game's menus it would be the most useful of all.
 5. **`:snapped`** and scroll-state queries (later): style the item that's snapped to, rather than its marker.
 
@@ -53,9 +53,3 @@ the guide, the design and the change notes say what stays true.
 - The whole GPU comparison suite: only the smoke test was drawn on a (software) GPU here. No drawing code changed.
 - macOS and Windows, and how fast it is. A page with no carousel or trigger should cost one empty check an update.
 - Hundreds of markers in one group, and virtual lists with markers.
-
-## Found on the way, not fixed
-
-- An absolutely positioned box, anchored to something inside a scroll container that isn't positioned and that it's
-  inside of itself, doesn't follow as that scrolls. `position: relative` on the scroll container gets around it.
-
