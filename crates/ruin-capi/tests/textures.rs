@@ -197,7 +197,11 @@ fn mixed_image_batches_follow_source_replacement_and_keep_draw_order() {
                 assert_eq!(expand(&items), expand(&batches));
             }
             // One texture beside the atlas needs no cut: only two of them do.
-            assert!(if step < 2 { batch_count < ordinary_count } else { batch_count <= ordinary_count });
+            assert!(if step < 2 {
+                batch_count < ordinary_count
+            } else {
+                batch_count <= ordinary_count
+            });
             ruin_core_free(fresh);
         }
         ruin_core_free(core);
