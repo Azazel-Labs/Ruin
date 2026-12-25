@@ -26,7 +26,7 @@ use crate::ffi::{RuinStr, guard};
 
 /// Paint shader sources, each with a NUL byte after it.
 static SHADER: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::render::SHADER));
-static SHADER_HDR: LazyLock<String> = LazyLock::new(|| format!("{}\0", hdr(Blend::Srgb)));
+static SHADER_HDR: LazyLock<String> = LazyLock::new(|| format!("{}\0", hdr(Blend::Srgb, false)));
 static SHADER_CORE: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::render::SHADER_CORE));
 const SHADER_HLSL: &str = concat!(include_str!("../shaders/ruin_paint.hlsl"), "\0");
 const SHADER_HLSL_BINDINGS: &str = concat!(include_str!("../shaders/ruin_paint_bindings.hlsl"), "\0");
