@@ -10,8 +10,8 @@ the guide, the design and the change notes say what stays true.
 2. **`scroll-target-group` and `scroll-initial-target`** (built): a menu of links that follows its page, and a scroll
    container that starts at an item.
 3. **Animation triggers** (built): `timeline-trigger`, `animation-trigger` and `trigger-scope`.
-4. **`event-trigger`** (being tried on a branch of its own): `click()`, `pointerenter()` and the rest start animations from input. Chrome 159 doesn't
-   have it yet, so there's nothing to compare with but the draft. For a game's menus it would be the most useful of all.
+4. **`event-trigger`** (built on `claude/project-thread-o2bl1b`, see [its note](event-triggers-status.md)): `click()`,
+   `pointerenter()` and the rest start animations from input.
 5. **`:snapped`** and scroll-state queries (later): style the item that's snapped to, rather than its marker.
 
 ## What works
@@ -33,7 +33,7 @@ the guide, the design and the change notes say what stays true.
 - **A button that runs out of room keeps the focus** while it's `:disabled`, so pressing on doesn't lose the place.
 - **A button scrolls 87.5% of the view,** as Page Down does. A smooth scroll counts as being where it's going.
 - **Nothing on the page's own scrolling:** the host scrolls the page, so `html` gets no buttons or markers. A `view()`
-  trigger there counts as in view, so what waits to appear shows rather than staying hidden for good.
+  trigger there follows what the host says of its scrolling.
 - **`scroll-initial-target` moves the nearest scroll container only,** as Chrome does, and stays put until it's scrolled.
 - **`overflow: hidden` gets no buttons or markers,** as it isn't a scroll container in Ruin. In a browser it is one, and
   carousels there often use it. Write `overflow: auto; scrollbar-width: none`. It does nothing without saying so today: a
@@ -43,7 +43,7 @@ the guide, the design and the change notes say what stays true.
 ## Not built
 
 - `::scroll-button(prev)` and `(next)`, `::column::scroll-marker`, pseudo-elements inside a button or a marker, counters
-  in a button's `content`, more than one timeline for a trigger, and `timeline-trigger-range`. Each is a diagnostic or
+  in a button's `content`, and more than one timeline for a trigger. Each is a diagnostic or
   listed in design.md's Status.
 - Parts have no implicit anchor. Give the scroll container an `anchor-name` and the button a `position-anchor`.
 

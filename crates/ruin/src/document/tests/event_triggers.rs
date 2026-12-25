@@ -2,7 +2,7 @@
 //! frame does. What Chrome measured of `timeline-trigger` is in `triggers.rs`.
 
 use super::*;
-use crate::document::{Button, Input, KeyEvent, Pointer};
+use crate::document::{Button, Input, KeyEvent, PadButton, Pointer};
 use crate::style::transition::AnimatedValue;
 
 /// A list 100 pixels tall of 500 pixels of content (it scrolls 400), with `body` in it after the content's first 300
@@ -400,4 +400,34 @@ fn a_key_with_nothing_focused_is_the_bodys() {
     key(&mut doc, "x");
     at(&mut doc, 0.75);
     assert_eq!(both(&doc), [0.5, 0.25]);
+}
+
+/// Enter and a gamepad's button click what's focused, once each.
+#[test]
+fn keys_and_a_gamepad_click() {
+    let css = "#b { event-trigger: --t click() / click() }
+        #s { animation: show 1s linear both; animation-trigger: --t play pause }";
+    let mut doc = page(css, r#"<i id="s">1</i>"#);
+    let b = id(&doc, "b");
+    step(&mut doc, |d| _ = d.focus(User::FIRST, Some(b), FocusFrom::Keyboard));
+    let pad = |down| Input::Pad {
+        button: PadButton::South,
+        down,
+    };
+    let enter = |down| {
+        Input::Key(KeyEvent {
+            down,
+            ..KeyEvent::down("Enter", "Enter")
+        })
+    };
+    let mut both = |down: Input<'_>, up: Input<'_>, time, want| {
+        step(&mut doc, |d| _ = d.input(User::FIRST, down));
+        step(&mut doc, |d| _ = d.input(User::FIRST, up));
+        at(&mut doc, time);
+        assert_eq!(opacity(&doc, "s"), Some(want));
+    };
+    both(pad(true), pad(false), 0.25, 0.25);
+    both(pad(true), pad(false), 0.5, 0.25);
+    both(enter(true), enter(false), 0.75, 0.5);
+    both(enter(true), enter(false), 1.0, 0.5);
 }
