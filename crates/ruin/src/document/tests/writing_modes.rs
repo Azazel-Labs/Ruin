@@ -65,3 +65,25 @@ fn vertical_text_is_hit_where_it_is_drawn() {
     assert!(r.h > r.w, "{r:?}");
     assert_eq!(doc.hit_test(r.x + r.w / 2.0, r.y + r.h / 2.0), Some(s));
 }
+
+/// A writing mode, or an orientation, that changes with nothing else about the box.
+#[test]
+fn a_writing_mode_changes_by_itself() {
+    let html = "<html><body><p id='p'>words 縦書き</p><p>after</p></body></html>";
+    let mut doc = Document::from_html("vertical", html);
+    doc.update(viewport());
+    let p = doc.element_by_id("p").unwrap();
+    let wide = doc.drawn_rect(p).unwrap().w;
+    for style in [
+        "writing-mode: vertical-rl",
+        "writing-mode: vertical-rl; text-orientation: upright",
+        "writing-mode: sideways-rl",
+        "writing-mode: vertical-lr",
+        "",
+    ] {
+        step(&mut doc, |d| {
+            d.set_attr(p, "style", Some(style));
+        });
+        assert_eq!(doc.drawn_rect(p).unwrap().w == wide, style.is_empty(), "{style}");
+    }
+}

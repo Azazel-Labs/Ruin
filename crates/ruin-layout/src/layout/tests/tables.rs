@@ -377,3 +377,38 @@ fn a_table_isnt_broken_across_columns() {
         ],
     );
 }
+
+/// Two rows of a `vertical-rl` table: the first is on the right, and the borders between them are the cells' left and
+/// right ones on the page.
+#[test]
+fn a_vertical_tables_cells_share_the_borders_the_page_has_between_them() {
+    let p = table(
+        &format!(
+            "<table id='t'><tr><td id='a'>{}</td></tr><tr><td id='b'>{}</td></tr></table>",
+            block(20, 30),
+            block(20, 30)
+        ),
+        "table { border-collapse: collapse; writing-mode: vertical-rl } #a { border-left: 6px solid red }
+         #b { border-right: 2px solid blue }",
+    );
+    at(
+        &p,
+        &[
+            ("t", [0.0, 0.0, 46.0, 30.0]),
+            ("a", [23.0, 0.0, 23.0, 30.0]),
+            ("b", [0.0, 0.0, 23.0, 30.0]),
+        ],
+    );
+    assert_eq!(p.by_id("a").border, [0.0, 0.0, 0.0, 3.0]);
+    assert_eq!(p.by_id("b").border, [0.0, 3.0, 0.0, 0.0]);
+    let Some(TableMark::Table { lines: Some(lines), .. }) =
+        p.result.table_mark(p.result.box_index(p.by_id("t").node).unwrap())
+    else {
+        panic!("a table that draws its cells' borders");
+    };
+    let [line] = &*lines.0 else {
+        panic!("one line, not {:?}", lines.0)
+    };
+    assert_eq!((line.rect, line.down), (Rect::new(20.0, 0.0, 6.0, 30.0), true));
+    assert_eq!((line.owner, line.side), (p.by_id("a").node, 3));
+}

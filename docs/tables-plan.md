@@ -24,29 +24,37 @@ then HTML's attributes.
 ## What works
 
 Everything in [tables.md](tables.md), and a page changed while it's open lays out and draws as a fresh one does. Of the
-standard's own tests, `css/css-tables` went from 46 to 115 passing of 146, and `css/CSS2/tables` from 64 to 163 of 250.
-In all, some 610 more pass and 27 fewer. The pages Chrome measured pass as they did. (Main was last merged on December
+standard's own tests, `css/css-tables` went from 46 to 117 passing of 146, and `css/CSS2/tables` from 64 to 163 of 250.
+Of all 21,317 CSS tests, 11,099 pass, up from 10,348: 785 more, and 34 that passed before and don't now. The pages Chrome measured pass as they did. (Main was last merged on December
 25, after 0.219.0. It made the stand-in for `monospace` wider, so `table-anonymous-objects-081` to `084`, which don't
 wrap, no longer match their reference, which does.)
+
+Tables in vertical writing modes share borders and color rows like others, and rows, columns and groups of them leave
+out what doesn't apply to them (`overflow`, `writing-mode`, most of `contain`). On the way, `writing-mode`,
+`text-orientation` and `text-combine-upright` began to take effect when they change on an open page: nothing had noted
+that they change the layout, tables or not.
 
 Screen readers get each cell's row and column (`document/access/table.rs`), from HTML's tables and from ARIA's grids.
 AccessKit's own adapters for Windows, macOS and Linux don't pass a table's rows and columns on to the screen reader yet.
 
-`document::tests::tables` makes random changes to five pages and compares them with fresh ones: `RUIN_TABLES=80 cargo
+`document::tests::tables` makes random changes to six pages and compares them with fresh ones: `RUIN_TABLES=80 cargo
 test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), and says the fewest changes that fail.
 `layout::tests::tables` has sizes worked out by hand, and the smoke test has two tiles.
 
 ## What fails, and why
 
 - 52 `fixed-table-layout-003*` and 27 `table-anonymous-objects-*` tests have every box in its place, and differ
-  from their references by a few pixels at the edges of letters. 13 of the 23 tests that passed before and don't now are
+  from their references by a few pixels at the edges of letters. 17 of the tests that passed before and don't now are
   these.
 - Shared borders are drawn over the cells' content (`collapsed-borders-painting-order-*`,
   `collapsed-border-paint-phase-001`). The standard has them under it. Ruin draws a box and all it holds before the
   next, so this needs a change to `Builder` for tables alone: see Next.
 - `rules` and `frame` (`rules-groups`), a caption outside its table's `overflow` (`overflow-hidden-table`), and
   `display: contents` in a table (Ruin has none).
-- Shared borders and column backgrounds in vertical writing modes (`collapsed-border-overflow-005`, `col-paint-vrl-rtl`).
+- Seven of `css-break`'s table tests that passed and don't: a table isn't broken across columns, as its borders and its
+  rows' backgrounds are drawn as one. It's moved whole, like a grid.
+- `t422-rgba-values-meaning-b`, `t425-hsla-values-b` and `position-sticky-table-pixel-rounding`: columns that end between
+  pixels.
 - Widths that browsers round to whole pixels (`subpixel-*`, `table-cell-width-0-*`).
 
 ## Untested
@@ -56,12 +64,11 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
 - **Speed.** Nothing was measured. A table lays each cell out once to size its columns and once for its rows, and most
   cells need no third time. A change in one cell measures its whole table again. With no tables on a page the added
   checks are an empty map's, but the benches should say so.
-- Windows, macOS, and the C API's own tests. `cargo semver-checks` for the breaking note (`changes/tables.breaking.md`).
-- Tables inside multi-column boxes, and broken across columns.
+- Windows and macOS: CI only compiles for them. The whole suite there is the Nightly's.
 
 ## Next
 
-1. Run CI on this branch, with the GPU parity test and the speed checks.
+1. Run the GPU parity test and the speed checks. CI itself has run on this branch.
 2. Draw shared borders under content. A way that fits how Ruin draws:
    - Each cell draws, after its background and before its content, the lines beside it that no later cell also touches,
      so no later cell's background covers half a line. `lines()` in `collapse.rs` ends its runs at the corners of cells
@@ -75,7 +82,8 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
 
    It would also redraw less when one cell of a large table changes.
 3. `rules` and `frame`, then captions outside `overflow`.
-4. `examples/tables.html` in the playground.
+4. Break a table between its rows across columns: `TableMark`'s lines and cells would be cut at each column's end.
+5. `examples/tables.html` in the playground.
 
 ## Choices made on the way, all easy to change
 

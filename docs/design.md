@@ -3073,7 +3073,7 @@ differences, not a claim of complete browser compatibility. The
   [Tables](tables.md) for how. Borders that cells share are drawn over what's in the cells, not under it, and a
   transition of one's color jumps to its end. A table with no element of its own (cells put straight in a block) never
   shares borders. A caption is clipped with its table's `overflow`, and corners aren't rounded on a table whose borders
-  collapse. Tables in vertical writing modes are little tested, and their shared borders are drawn in the wrong places.
+  collapse. A table in a multi-column box is moved whole into a column, like a grid, and not broken between its rows.
   HTML's `rules` and `frame` attributes aren't taken.
 - **Web fonts:** `@font-face` URLs are relative to the page, not to the sheet that names them. `local()`
   sources are passed over, as on a machine without the font. `font-display` is read, but every value draws the

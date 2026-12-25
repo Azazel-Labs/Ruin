@@ -348,8 +348,8 @@ impl Builder<'_> {
         self.around(kids, &stray, &|b, run| b.anonymous_part(style, Part::Table, &run))
     }
 
-    /// `kids` with `wrap` put around each run of those that `needs` picks. Boxes out of flow go in with what's around
-    /// them, and make no run by themselves.
+    /// `kids` with `wrap` put around each run of those that `needs` picks. Boxes out of flow go in with what's on both
+    /// sides of them, and make no run by themselves.
     #[allow(clippy::type_complexity)]
     fn around(
         &mut self,
@@ -372,7 +372,8 @@ impl Builder<'_> {
         };
         for k in kids {
             if self.built.boxes.out_of_flow(k) {
-                run.push(k);
+                // One before a run stays before it.
+                if held == 0 { &mut out } else { &mut run }.push(k);
             } else if needs(self, k) {
                 run.push(k);
                 held = run.len();
