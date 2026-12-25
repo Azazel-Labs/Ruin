@@ -28,6 +28,7 @@ mod animation_overlap;
 mod attribute_case;
 mod backdrop_animation;
 mod bidi;
+mod carousel;
 mod children_splice;
 mod classes;
 mod clip_path_animation;

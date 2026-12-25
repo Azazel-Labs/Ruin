@@ -15,6 +15,8 @@ use edit::Splices;
 
 /// Generated slots, in storage order: before, after, marker. Render order puts the marker first.
 const TAGS: [&str; 3] = ["::before", "::after", "::marker"];
+/// A scroll container's marker group, which has markers in it (see [`scroll`]) and no content of its own.
+const GROUP: &str = "::scroll-marker-group";
 
 /// What making generated boxes changed, for an update to take in. A fresh frame needs none of it.
 pub(crate) struct Changed<'a> {
@@ -163,7 +165,9 @@ impl Sync<'_, '_> {
                     recolor,
                 });
             }
-            children::sync(tree, atoms, styles, n, text, image.as_ref(), changed);
+            if tag != GROUP {
+                children::sync(tree, atoms, styles, n, text, image.as_ref(), changed);
+            }
             return Some(n);
         }
         if let Some(n) = have {
@@ -182,7 +186,9 @@ impl Sync<'_, '_> {
         }
         if let (Some(style), Some(text)) = (want, text) {
             let e = tree.create(NodeKind::Element(Element::new(atoms.intern(tag))), Span::default());
-            children::sync(tree, atoms, styles, e, &text, image.as_ref(), changed);
+            if tag != GROUP {
+                children::sync(tree, atoms, styles, e, &text, image.as_ref(), changed);
+            }
             place(tree, e);
             styles.set_own(e, style);
             if let Some(c) = changed.as_mut() {

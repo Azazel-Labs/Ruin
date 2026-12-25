@@ -1,0 +1,269 @@
+//! Scroll buttons, scroll markers, groups of links to scrolled targets, and initial targets (CSS Overflow 5, CSS
+//! Scroll Snap 2): carousels and tabs with no code.
+
+use super::*;
+use crate::document::{Button, FocusFrom, Input, Key, KeyOutcome, PadButton, Pointer, User};
+use crate::dom::{ElementState, Side};
+
+const U: User = User::FIRST;
+
+/// Five slides of 200 pixels in a scroll container 200 wide, with a button at each side and a marker for each.
+fn page(css: &str) -> Document {
+    let slides: String = (0..5)
+        .map(|i| format!(r#"<div class="slide" id="s{i}">Slide {i}</div>"#))
+        .collect();
+    let html = format!(
+        r#"<html><head><style>body {{ margin: 0 }}
+        #c {{ display: flex; width: 200px; height: 60px; overflow-x: auto; scroll-snap-type: x mandatory;
+            scroll-marker-group: after; scrollbar-width: none }}
+        #c::scroll-button(*) {{ border: 0; padding: 0; width: 20px; height: 20px; background: #048 }}
+        #c::scroll-button(left) {{ content: "<" }}
+        #c::scroll-button(right) {{ content: ">" }}
+        #c::scroll-button(right):disabled {{ background: #888 }}
+        #c::scroll-marker-group {{ display: flex; gap: 10px; height: 10px }}
+        .slide {{ flex: 0 0 200px; scroll-snap-align: start }}
+        .slide::scroll-marker {{ content: ""; width: 10px; height: 10px; background: #ccc }}
+        .slide::scroll-marker:target-current {{ background: #f00 }} {css}</style></head>
+        <body><p id="before">before</p><div id="c">{slides}</div><p id="after">after</p></body></html>"#
+    );
+    let mut doc = Document::from_html("carousel.html", &html);
+    assert_eq!(doc.diagnostics(), &[], "{css}");
+    doc.update(viewport());
+    doc
+}
+
+fn id(doc: &Document, id: &str) -> NodeId {
+    doc.element_by_id(id).unwrap()
+}
+
+/// The left and right buttons.
+fn buttons(doc: &Document) -> [NodeId; 2] {
+    let b = doc.tree().beside(id(doc, "c")).unwrap();
+    let side = |s| b.buttons.iter().zip(b.sides).find(|(b, at)| b.is_some() && *at == s);
+    [Side::Left, Side::Right].map(|s| side(s).unwrap().0.unwrap())
+}
+
+/// The markers in their group, in order.
+fn markers(doc: &Document) -> Vec<NodeId> {
+    let group = doc.tree().beside(id(doc, "c")).unwrap().group.unwrap();
+    doc.tree().children(group).collect()
+}
+
+fn has(doc: &Document, node: NodeId, state: ElementState) -> bool {
+    doc.tree().node(node).state.contains(state)
+}
+
+fn current(doc: &Document) -> Vec<usize> {
+    let marks = markers(doc).into_iter().enumerate();
+    marks
+        .filter(|&(_, m)| has(doc, m, ElementState::TARGET_CURRENT))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+fn x(doc: &Document) -> f32 {
+    doc.scroll_offset(id(doc, "c")).0
+}
+
+fn rect(doc: &Document, node: NodeId) -> (f32, f32, f32, f32) {
+    let r = doc.current().unwrap().layout.box_of(node).unwrap().rect;
+    (r.x, r.y, r.w, r.h)
+}
+
+fn click(doc: &mut Document, node: NodeId) {
+    let (x, y, w, h) = rect(doc, node);
+    let pointer = Pointer::mouse(x + w / 2.0, y + h / 2.0);
+    let button = Button::Primary;
+    step(doc, |d| _ = d.input(U, Input::PointerMove(pointer)));
+    step(doc, |d| _ = d.input(U, Input::PointerDown { pointer, button }));
+    step(doc, |d| _ = d.input(U, Input::PointerUp { pointer, button }));
+}
+
+fn press(doc: &mut Document, button: PadButton) {
+    step(doc, |d| _ = d.input(U, Input::Pad { button, down: true }));
+    step(doc, |d| _ = d.input(U, Input::Pad { button, down: false }));
+}
+
+#[test]
+fn buttons_and_markers_are_boxes_beside_the_scroll_container() {
+    let doc = page("");
+    let c = id(&doc, "c");
+    let [left, right] = buttons(&doc);
+    let marks = markers(&doc);
+    assert_eq!(marks.len(), 5);
+    // The buttons come before the container on a line, the group after it.
+    let (cy, ch) = (rect(&doc, c).1, rect(&doc, c).3);
+    assert!(rect(&doc, left).1 < cy && rect(&doc, left).0 < rect(&doc, right).0);
+    assert_eq!(rect(&doc, marks[0]), (0.0, cy + ch, 10.0, 10.0));
+    assert_eq!(rect(&doc, marks[1]).0, 20.0);
+    // They're no one's children, and the document says which element each is of.
+    let body = doc.tree().node(c).parent().unwrap();
+    assert_eq!(
+        doc.tree()
+            .children(body)
+            .filter(|n| doc.tree().element(*n).is_some())
+            .count(),
+        3
+    );
+    assert_eq!(doc.tree().scroll_part_of(right), Some(c));
+    assert_eq!(doc.tree().scroll_part_of(marks[2]), Some(id(&doc, "s2")));
+}
+
+#[test]
+fn a_button_scrolls_a_page_and_is_disabled_at_its_end() {
+    let mut doc = page("");
+    let [left, right] = buttons(&doc);
+    assert!(has(&doc, left, ElementState::DISABLED) && !has(&doc, right, ElementState::DISABLED));
+    assert_eq!(current(&doc), [0]);
+    click(&mut doc, left);
+    assert_eq!(x(&doc), 0.0);
+    click(&mut doc, right);
+    assert_eq!(x(&doc), 200.0);
+    assert_eq!(current(&doc), [1]);
+    assert!(!has(&doc, left, ElementState::DISABLED));
+    for _ in 0..3 {
+        click(&mut doc, right);
+    }
+    assert_eq!(x(&doc), 800.0);
+    assert!(has(&doc, right, ElementState::DISABLED));
+    assert_eq!(current(&doc), [4]);
+    // Styled so: the rule for the disabled one applies.
+    let styles = &doc.current().unwrap().styles;
+    assert_ne!(
+        styles.get(right).unwrap().background_color,
+        styles.get(left).unwrap().background_color
+    );
+}
+
+#[test]
+fn a_marker_scrolls_to_its_element_and_is_current() {
+    let mut doc = page("");
+    let marks = markers(&doc);
+    click(&mut doc, marks[3]);
+    assert_eq!((x(&doc), current(&doc)), (600.0, vec![3]));
+    assert!(has(&doc, marks[2], ElementState::TARGET_BEFORE) && has(&doc, marks[4], ElementState::TARGET_AFTER));
+    // Scrolling otherwise moves which is current.
+    let c = id(&doc, "c");
+    step(&mut doc, |d| _ = d.scroll_to(c, (180.0, 0.0)));
+    assert_eq!((x(&doc), current(&doc)), (200.0, vec![1]));
+}
+
+#[test]
+fn tab_a_pad_and_enter_use_them() {
+    let mut doc = page("");
+    let ([_, right], marks) = (buttons(&doc), markers(&doc));
+    // Tab skips the disabled button, and goes to the group's markers after the container.
+    step(&mut doc, |d| assert_eq!(d.focus_next(U, false), Some(right)));
+    step(&mut doc, |d| {
+        assert!(matches!(d.key_down(U, Key::Enter, false), KeyOutcome::Scrolled(_)))
+    });
+    assert_eq!(x(&doc), 200.0);
+    // A pad moves down from the button to a marker, over to the next, and presses it.
+    press(&mut doc, PadButton::Down);
+    let on = doc.focused(U).unwrap();
+    assert!(
+        marks.contains(&on) || on == id(&doc, "c"),
+        "{:?}",
+        doc.tree().element(on)
+    );
+    step(&mut doc, |d| _ = d.focus(U, Some(marks[1]), FocusFrom::Keyboard));
+    press(&mut doc, PadButton::Right);
+    assert_eq!(doc.focused(U), Some(marks[2]));
+    press(&mut doc, PadButton::South);
+    assert_eq!((x(&doc), current(&doc)), (400.0, vec![2]));
+    // A button pressed to the end keeps the focus, for the pad to go on from.
+    step(&mut doc, |d| _ = d.focus(U, Some(right), FocusFrom::Keyboard));
+    press(&mut doc, PadButton::South);
+    press(&mut doc, PadButton::South);
+    assert!(has(&doc, right, ElementState::DISABLED));
+    assert_eq!(doc.focused(U), Some(right));
+}
+
+#[test]
+fn tabs_take_one_tab_stop_and_the_arrow_keys() {
+    let mut doc = page("#c { scroll-marker-group: after tabs }");
+    let marks = markers(&doc);
+    step(&mut doc, |d| _ = d.focus(U, Some(marks[0]), FocusFrom::Keyboard));
+    step(&mut doc, |d| _ = d.key_down(U, Key::Right, false));
+    assert_eq!(doc.focused(U), Some(marks[1]));
+    assert_eq!((x(&doc), current(&doc)), (200.0, vec![1]));
+    step(&mut doc, |d| _ = d.key_down(U, Key::End, false));
+    assert_eq!((x(&doc), current(&doc)), (800.0, vec![4]));
+    // Nothing else in the group takes Tab.
+    step(&mut doc, |d| assert!(!marks.contains(&d.focus_next(U, false).unwrap())));
+}
+
+#[test]
+fn slides_and_styles_that_come_and_go_match_a_fresh_frame() {
+    let mut doc = page(
+        "#c.none { scroll-marker-group: none } #c.none::scroll-button(left), #c.none::scroll-button(right) { content: none } .slide.plain::scroll-marker { content: none }",
+    );
+    let c = id(&doc, "c");
+    step(&mut doc, |d| {
+        _ = d
+            .insert_html(c, None, r#"<div class="slide" id="s5">Slide 5</div>"#)
+            .unwrap()
+    });
+    assert_eq!(markers(&doc).len(), 6);
+    let (s1, s3) = (id(&doc, "s1"), id(&doc, "s3"));
+    step(&mut doc, |d| _ = d.remove(s1));
+    assert_eq!(markers(&doc).len(), 5);
+    // A slide taken out of the middle and one that loses its marker leave the rest in order.
+    step(&mut doc, |d| _ = d.set_class(s3, "plain", true));
+    let of: Vec<_> = markers(&doc)
+        .iter()
+        .map(|&m| doc.tree().scroll_part_of(m).unwrap())
+        .collect();
+    assert_eq!(of, ["s0", "s2", "s4", "s5"].map(|i| id(&doc, i)));
+    step(&mut doc, |d| _ = d.set_class(s3, "plain", false));
+    let of: Vec<_> = markers(&doc)
+        .iter()
+        .map(|&m| doc.tree().scroll_part_of(m).unwrap())
+        .collect();
+    assert_eq!(of, ["s0", "s2", "s3", "s4", "s5"].map(|i| id(&doc, i)));
+    // Moved to the front, its marker goes with it.
+    let (s0, s5) = (id(&doc, "s0"), id(&doc, "s5"));
+    step(&mut doc, |d| d.move_node(s5, c, Some(s0)).unwrap());
+    assert_eq!(doc.tree().scroll_part_of(markers(&doc)[0]), Some(s5));
+    // All the boxes go with a class, and come back.
+    step(&mut doc, |d| _ = d.set_class(c, "none", true));
+    assert!(!doc.tree().has_beside());
+    step(&mut doc, |d| _ = d.set_class(c, "none", false));
+    assert_eq!(markers(&doc).len(), 5);
+    // And with the container itself.
+    let right = buttons(&doc)[1];
+    step(&mut doc, |d| _ = d.focus(U, Some(right), FocusFrom::Keyboard));
+    step(&mut doc, |d| _ = d.remove(c));
+    assert!(doc.tree().get(right).is_none() && !doc.tree().has_beside());
+    assert_eq!(doc.focused(U), None);
+}
+
+const LINKS: &str = r##"<html><head><style>body { margin: 0 }
+    nav { scroll-target-group: auto; height: 40px }
+    a { color: #000 } a:target-current { color: #f00 }
+    #list { height: 100px; overflow-y: auto; scrollbar-width: none }
+    section { height: 100px } #three { scroll-initial-target: nearest }</style></head><body>
+    <nav><a id="a1" href="#one">One</a> <a id="a2" href="#two">Two</a> <a id="a3" href="#three">Three</a></nav>
+    <div id="list"><section id="one">1</section><section id="two">2</section><section id="three">3</section></div>
+    </body></html>"##;
+
+#[test]
+fn links_of_a_target_group_scroll_and_show_which_is_current() {
+    let mut doc = Document::from_html("links.html", LINKS);
+    assert_eq!(doc.diagnostics(), &[]);
+    doc.update(viewport());
+    let list = id(&doc, "list");
+    // It starts at its initial target.
+    assert_eq!(doc.scroll_offset(list).1, 200.0);
+    let links = ["a1", "a2", "a3"].map(|i| id(&doc, i));
+    let on = |doc: &Document| links.map(|l| has(doc, l, ElementState::TARGET_CURRENT));
+    assert_eq!(on(&doc), [false, false, true]);
+    step(&mut doc, |d| _ = d.focus(U, Some(links[1]), FocusFrom::Keyboard));
+    step(&mut doc, |d| _ = d.key_down(U, Key::Enter, false));
+    assert_eq!(doc.scroll_offset(list).1, 100.0);
+    assert_eq!(on(&doc), [false, true, false]);
+    // Once scrolled, it's no longer put back.
+    let one = id(&doc, "one");
+    step(&mut doc, |d| _ = d.set_text(one, "changed"));
+    assert_eq!(doc.scroll_offset(list).1, 100.0);
+}
