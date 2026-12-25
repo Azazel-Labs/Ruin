@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 76% of the 552 at least half of them ship, and 56% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -80,9 +80,9 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Gaps:** `column-rule-break`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-visibility-items`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`
-- **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
 - **Mixins:** `type()`, `@function`, `result` (@function)
+- **Borders:** `border-shape`, `superellipse()`
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
 - **Scroll snap:** `scroll-initial-target`
@@ -602,26 +602,48 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `grid-row-gap`: property
 - `repeat()`: function
 
-### Borders (61, 0 everywhere, 0 most, 19 half)
+### Animation triggers (26, 0 everywhere, 0 most, 11 half)
+
+- `animation-trigger`: property, **half** (Chrome and Edge), planned
+- `timeline-trigger`: property, **half** (Chrome and Edge)
+- `timeline-trigger-activation-range`: property, **half** (Chrome and Edge)
+- `timeline-trigger-activation-range-end`: property, **half** (Chrome and Edge)
+- `timeline-trigger-activation-range-start`: property, **half** (Chrome and Edge)
+- `timeline-trigger-active-range`: property, **half** (Chrome and Edge)
+- `timeline-trigger-active-range-end`: property, **half** (Chrome and Edge)
+- `timeline-trigger-active-range-start`: property, **half** (Chrome and Edge)
+- `timeline-trigger-name`: property, **half** (Chrome and Edge)
+- `timeline-trigger-source`: property, **half** (Chrome and Edge)
+- `trigger-scope`: property, **half** (Chrome and Edge)
+- `event-trigger`: property
+- `event-trigger-name`: property
+- `event-trigger-source`: property
+- `timeline-trigger-range`: property
+- `change()`: function
+- `click()`: function
+- `dblclick()`: function
+- `focusin()`: function
+- `focusout()`: function
+- `input()`: function
+- `keypress()`: function
+- `pointerdown()`: function
+- `pointerenter()`: function
+- `pointerleave()`: function
+- `pointerup()`: function
+
+### Mixins (7, 0 everywhere, 0 most, 3 half)
+
+- `type()`: function, **half** (Chrome and Edge)
+- `@function`: at-rule, **half** (Chrome and Edge)
+- `result`: descriptor in @function, **half** (Chrome and Edge)
+- `@apply`: at-rule
+- `@contents`: at-rule
+- `@mixin`: at-rule
+- `@private`: at-rule
+
+### Borders (44, 0 everywhere, 0 most, 2 half)
 
 - `border-shape`: property, **half** (Chrome and Edge)
-- `corner-block-end-shape`: property, **half** (Chrome and Edge)
-- `corner-block-start-shape`: property, **half** (Chrome and Edge)
-- `corner-bottom-left-shape`: property, **half** (Chrome and Edge)
-- `corner-bottom-right-shape`: property, **half** (Chrome and Edge)
-- `corner-bottom-shape`: property, **half** (Chrome and Edge)
-- `corner-end-end-shape`: property, **half** (Chrome and Edge)
-- `corner-end-start-shape`: property, **half** (Chrome and Edge)
-- `corner-inline-end-shape`: property, **half** (Chrome and Edge)
-- `corner-inline-start-shape`: property, **half** (Chrome and Edge)
-- `corner-left-shape`: property, **half** (Chrome and Edge)
-- `corner-right-shape`: property, **half** (Chrome and Edge)
-- `corner-shape`: property, **half** (Chrome and Edge)
-- `corner-start-end-shape`: property, **half** (Chrome and Edge)
-- `corner-start-start-shape`: property, **half** (Chrome and Edge)
-- `corner-top-left-shape`: property, **half** (Chrome and Edge)
-- `corner-top-right-shape`: property, **half** (Chrome and Edge)
-- `corner-top-shape`: property, **half** (Chrome and Edge)
 - `superellipse()`: function, **half** (Chrome and Edge)
 - `corner`: property
 - `corner-block-end`: property
@@ -665,45 +687,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `box-shadow-offset`: property
 - `box-shadow-position`: property
 - `box-shadow-spread`: property
-
-### Animation triggers (26, 0 everywhere, 0 most, 11 half)
-
-- `animation-trigger`: property, **half** (Chrome and Edge), planned
-- `timeline-trigger`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range-end`: property, **half** (Chrome and Edge)
-- `timeline-trigger-activation-range-start`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range-end`: property, **half** (Chrome and Edge)
-- `timeline-trigger-active-range-start`: property, **half** (Chrome and Edge)
-- `timeline-trigger-name`: property, **half** (Chrome and Edge)
-- `timeline-trigger-source`: property, **half** (Chrome and Edge)
-- `trigger-scope`: property, **half** (Chrome and Edge)
-- `event-trigger`: property
-- `event-trigger-name`: property
-- `event-trigger-source`: property
-- `timeline-trigger-range`: property
-- `change()`: function
-- `click()`: function
-- `dblclick()`: function
-- `focusin()`: function
-- `focusout()`: function
-- `input()`: function
-- `keypress()`: function
-- `pointerdown()`: function
-- `pointerenter()`: function
-- `pointerleave()`: function
-- `pointerup()`: function
-
-### Mixins (7, 0 everywhere, 0 most, 3 half)
-
-- `type()`: function, **half** (Chrome and Edge)
-- `@function`: at-rule, **half** (Chrome and Edge)
-- `result`: descriptor in @function, **half** (Chrome and Edge)
-- `@apply`: at-rule
-- `@contents`: at-rule
-- `@mixin`: at-rule
-- `@private`: at-rule
 
 ### Display (3, 0 everywhere, 0 most, 2 half)
 
@@ -984,7 +967,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - **Select and menu type-ahead.** Committed text searches labels with Unicode lowercase matching and a one-second host-clock timeout. Repeated letters cycle; open pickers highlight until committed. Rust immediate, retained and C immediate menus search their label slots, skip disabled/hidden items, and preserve queued text/key order. Menu Space still activates. Context Menu and Shift+F10 invoke context menus at the focused control; keyboard requests restore the invoker, while native OS editing menus are not supplied. Multiple lists replace the selection like unmodified arrows. No full Unicode case folding, locale-specific collation, accent folding or Unicode normalization.
 - **List-box range selection.** Mouse/pen range drags use per-user anchors, captured Shift/Ctrl/Command modifiers and edge autoscroll on the host clock. Disabled options/groups and hidden rows are skipped. Clicks commit on release; a drag starts beyond the configured threshold and does not click again on release. Cancellation keeps the last selection. Shared selected values follow input order. These are Ruin gestures and Edited events, not identical native-browser gesture/event timing. Touch keeps tap selection and scrolling.
 - **Control state.** The host supplies interaction state. :enabled means the disabled attribute is absent, including on non-form elements; it does not use the browser's form-control applicability rules. Validity (:valid, :invalid, :in-range and the rest) is the document's, from the constraints it checks: see those selectors.
-- **Animation coverage.** Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; gradient/image interpolation and CSS animation timelines are missing. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.
+- **Animation coverage.** Transitions and keyframes animate a selected set of properties. Recognizing a property does not mean it can interpolate; background-image interpolates as CSS Images 4 says, where browsers switch halfway; mask-image, border-image-source and list-style-image don't animate. Layout properties (width/height and their min/max, insets, margins, padding, gaps, flex-basis/grow/shrink) animate by laying out again each frame; lengths and percentages mix as a linear calc(), em/rem/viewport units resolve when the value changes. font-size animates by restyling the element and what inherits from it each frame it moves; letter-spacing does not animate. In transition-property, inline-side logical names (padding-inline-start, …) select both left and right longhands, where browsers select the one the direction picks.
 - **Resource loading.** Images, fonts, sheets and URLs use the host's resource APIs. There is no browser networking, document navigation, or web origin model behind CSS URLs.
 - **Whitespace modes.** pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Tabs still expand to eight spaces; tab stops, conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.
 - **Media device environment.** Hosts explicitly report primary/aggregate pointing capabilities; the core defaults to no pointer. C/window/web use output scale for resolution; core defaults 1dppx. OS capability detection is not automatic. Negative resolution queries and infinite follow Media Queries 4; checked Chrome rejects their syntax.
@@ -992,7 +975,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - **Predefined counter ranges and glyphs.** Chrome 158 extends Armenian, Hebrew and some longhand CJK styles beyond Ruin's published-standard ranges. Ruin uses the standard square string and selects an RTL disclosure glyph; Chrome captures differ. 322 of 5066 captured strings document these cases; the other 4744 match. Five further captures show Chrome keeps built-in aliases/fallbacks pinned while Ruin follows their live standard definition graph.
 - **Registered custom property animation.** Transitions and keyframe animations of @property values restyle each animated element (and what inherits from it) every update instead of running as GPU tracks; nothing restyles once they stop. A length and a percentage switch halfway rather than mixing as calc(). Registered relative lengths resolve after the element's font size, so font-size: var(--x) with --x: 2em uses the parent's font size where browsers detect a cycle. Unregistered custom properties animate with keyframes (switching halfway) but transition only as effect inputs, even with allow-discrete.
 - **Motion paths and transform animations.** While transform transitions or animates on a box on a motion path, the path's move goes before the whole running value (translate, rotate and scale included) where CSS puts it after those three, and the box is painted again each frame instead of moved by a GPU track.
-- **Blend modes.** mix-blend-mode supports all sixteen separable and non-separable modes on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-lighter and plus-darker are missing. background-blend-mode mixes each background layer with the layers and color under it, within the element's background alone.
+- **Blend modes.** mix-blend-mode supports all sixteen separable and non-separable modes on the CPU and GPU, mixing sRGB-encoded 8-bit values. A blended element mixes with the nearest layer below it (an isolated, masked or filtered ancestor) or the page, not the nearest stacking context: z-index and transforms don't isolate it. Inline elements aren't blended. plus-lighter works; plus-darker is missing. background-blend-mode mixes each background layer with the layers and color under it, within the element's background alone.
 - **Color schemes and forced colors.** color-scheme chooses light-dark()'s branch, but the user agent's own colors (canvas, controls, scrollbars) stay light. forced-colors answers queries as the host says, but Ruin never forces colors, and the scripting media feature answers enabled.
 
 ## Deliberately unsupported

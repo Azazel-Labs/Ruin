@@ -536,8 +536,9 @@ fn contour(outer: &RRect, shapes: CornerShapes, rect: Rect, inset: [f32; 4]) -> 
                 corner_at[1] + back[1] * u + on[1] * v,
             ]
         };
+        let points = cut.points.into_iter().map(place).collect();
         out.halves[k] = place(cut.half);
-        cut.points.into_iter().map(place).collect()
+        points
     });
     if !(rect.w > 0.0 && rect.h > 0.0) {
         return out;

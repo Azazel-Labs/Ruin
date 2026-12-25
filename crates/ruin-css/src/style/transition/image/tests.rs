@@ -23,7 +23,7 @@ fn images(css: &str) -> Arc<ImagesValue> {
 /// The one gradient there is `e` of the way from `a` to `b`, in a box `w` by `h`.
 fn between(a: &str, b: &str, e: f32, (w, h): (f32, f32)) -> Gradient {
     let v = images(a).mix(&images(b), e);
-    let [layer] = &v.layers()[..] else { panic!("{v:?}") };
+    let [layer] = v.layers() else { panic!("{v:?}") };
     let [one] = &layer[..] else { panic!("{v:?}") };
     let ImageValue::Gradient(g) = &one.image else {
         panic!("{v:?}")

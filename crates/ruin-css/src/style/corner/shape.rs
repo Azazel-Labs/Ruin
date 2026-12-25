@@ -4,7 +4,7 @@
 //! that `border-radius` draws, 2 a squircle, 0 a straight cut, infinity a square corner. Below 0 is the same curve
 //! turned inwards, as far as a square notch.
 
-use crate::style::token::{Tok, name_eq};
+use crate::style::token::{Tok, lowercase, name_eq};
 use crate::style::values::Input;
 
 /// A corner's curve, by its `superellipse()` parameter.
@@ -51,7 +51,7 @@ impl CornerShape {
             let mut args = i.args()?;
             let k = match args.number() {
                 Some(k) => k,
-                None => match &*args.ident()?.to_ascii_lowercase() {
+                None => match &*lowercase(args.ident()?) {
                     "infinity" => f32::INFINITY,
                     "-infinity" => f32::NEG_INFINITY,
                     _ => return None,
@@ -60,7 +60,7 @@ impl CornerShape {
             return args.at_end().then_some(CornerShape(k)).filter(|s| !s.0.is_nan());
         }
         *i = save;
-        CornerShape::named(&i.ident()?.to_ascii_lowercase())
+        CornerShape::named(&lowercase(i.ident()?))
     }
 
     /// Whether it's the ellipse `border-radius` draws by itself.
@@ -117,6 +117,7 @@ mod tests {
             ("superellipse(-0.25)", -0.25),
             ("superellipse(calc(1 + 2))", 3.0),
             ("SUPERELLIPSE(Infinity)", f32::INFINITY),
+            ("superellipse(\\69 nfinity)", f32::INFINITY),
             ("superellipse(-infinity)", f32::NEG_INFINITY),
         ] {
             assert_eq!(parse(s), Some(CornerShape(k)), "{s}");

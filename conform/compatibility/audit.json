@@ -326,6 +326,15 @@
     {
       "kind": "function",
       "names": [
+        "superellipse()"
+      ],
+      "status": "supported",
+      "note": "In corner-shape and its longhands and shorthands, with a number, calc(), infinity or -infinity. Shapes interpolate by where their curves cross the corner's diagonal.",
+      "evidence": "crates/ruin-css/src/style/corner/shape.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
         "ray()"
       ],
       "status": "subset",
