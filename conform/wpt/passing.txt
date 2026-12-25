@@ -9994,6 +9994,8 @@ css/css-writing-modes/text-combine-upright-gen-con-001.html
 css/css-writing-modes/text-combine-upright-generated-content-001.html
 css/css-writing-modes/text-combine-upright-inherit-all-001.html
 css/css-writing-modes/text-combine-upright-inherit-all-002.html
+css/css-writing-modes/text-combine-upright-layout-rules-001.html
+css/css-writing-modes/text-combine-upright-letter-spacing-001.html
 css/css-writing-modes/text-combine-upright-rtl-002.html
 css/css-writing-modes/text-combine-upright-sideways-001.html
 css/css-writing-modes/text-combine-upright-sideways-002.html
