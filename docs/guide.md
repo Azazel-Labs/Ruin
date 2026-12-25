@@ -370,8 +370,11 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
   `:read-only`, `:read-write`, `:default`, `:checked` and `:indeterminate` (`Document::set_indeterminate`), and
   `:valid`, `:invalid`, `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range` by the constraints Ruin
-  checks: `required`, `type="email"` and `"url"`, a number field's `min`, `max` and `step`, and `minlength` once a
-  user edits (not `pattern`). `form:invalid` matches while one of its controls is invalid.
+  checks: `required`, `type="email"` and `"url"`, `pattern`, a number or date field's `min`, `max` and `step`,
+  `minlength` once a user edits, and what the app says (`Document::set_custom_validity`). `form:invalid` matches while
+  one of its controls is invalid. The parts of a control are `::placeholder`, `::checkmark` (a checkbox's or radio
+  button's mark), `::picker(select)`, `::picker-icon` and `::file-selector-button`; `:modal`, `:popover-open`, `:open`
+  and `::backdrop` are for [dialogs and popovers](#dialogs-and-popovers).
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
   `::before` and `::after`
@@ -595,11 +598,28 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   matches, and the marks are elements (`ruin-check`, `ruin-track`, `ruin-fill`, `ruin-thumb`) a page
   restyles. A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
   browsers, but with its background and border, which browsers leave out: write a text field's look as
-  `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
+  `input:not([type="checkbox"], [type="radio"], [type="range"])`, and the buttons too on a page that has them as inputs. A switch keeps its knob off its ends with a `margin`
   on `ruin-check`.
 - **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
   as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
-  other, as Ruin sends no forms, so ask before the app acts on it.
+  other, as Ruin sends no forms, so ask before the app acts on it. `Document::report_validity` asks and shows the user:
+  every control that isn't filled in matches `:user-invalid`, and the first takes the focus. `Document::why_invalid` says
+  what's wrong with one (`Invalid::PatternMismatch`), for the app to say in its own words, and
+  `Document::set_custom_validity` adds what no attribute can ask. `pattern` takes classes, groups, alternatives, repeats,
+  `\d`, `\w`, `\s`, `\b` and `\p{L}`; a pattern with a lookahead or a backreference is a warning and checks nothing. A
+  `type="reset"` button, or `Document::reset_form`, puts a form back to what the page says.
+- **Buttons, files and dates as inputs:** `type="submit"`, `"reset"`, `"button"` and `"image"` are buttons, with their
+  `value` or `src` in them, and `KeyOutcome::Activated` as a `<button>` is. `type="file"` is a button too, with the
+  names of what's chosen: the app opens its own file dialog when it's activated and answers with
+  `Document::choose_files`, which `Document::files` reads. `type="date"`, `"time"`, `"month"`, `"week"` and
+  `"datetime-local"` are text fields that take a date as HTML writes it (`2026-12-25`, `09:30`), with `min`, `max` and
+  `step`. There's no calendar, and `type="color"` is a text field with a warning until it's built.
+- **Fieldsets:** `<fieldset disabled>` disables every control in it but those in its first `<legend>`. The legend is
+  drawn inside the border, not across it.
+- **Fields and boxes that fit:** `field-sizing: content` makes a text field as wide as its text (or its placeholder), and
+  a text area as tall too, between their `min-` and `max-` sizes. `resize` gives a scroll container or text area a grip
+  for the mouse or a pen to drag, which writes `width` and `height` into its `style`. `scrollbar-gutter: stable` keeps the
+  room of a scrollbar that takes some (`Document::set_scrollbar_width`).
 - **Drop-down lists:** `<select>` with `<option>`s (`value`, `label`, `selected`, `disabled`) and `<optgroup>`s.
   A click, Space or Enter opens its list (`:open`) under it, or over it when there's no room below, above
   everything and outside its scroll containers' clips; a click on an option, or Enter, chooses it, and Escape,
@@ -1186,6 +1206,41 @@ doc.transition_events(); // TransitionEvent { node, pseudo, property, kind: Run 
 
 Transition notifications include delays, cancellation and interrupted reversals, and also appear in the
 optional inspector history. Rust and C readers share the same state; see [contracts and differences](transition-events.md).
+
+### Dialogs and popovers
+
+A `<dialog>` or an element with `popover` is hidden until it's opened. Open, it's drawn over the whole page, whatever
+clips, moves or fades the element it's in, and `z-index` can't put anything over it. Most need no code:
+
+```html
+<button popovertarget="more">More</button>
+<div id="more" popover>...</div>
+
+<button commandfor="sure" command="show-modal">Delete</button>
+<dialog id="sure" closedby="any">
+  <form method="dialog">
+    <p>Delete the save?</p>
+    <button value="no" autofocus>Keep it</button>
+    <button value="yes">Delete</button>
+  </form>
+</dialog>
+```
+
+From code, `Document::show_modal`, `show_dialog`, `close_dialog`, `show_popover`, `hide_popover` and `toggle_popover` take
+the user it's for, and the same functions are in the C API. `Document::dialog_return_value` has the `value` of the button
+that closed a dialog. With the event log on, `EventKind::Toggle`, `Cancel` and `Close` say what happened.
+
+- **Focus.** What's opened takes the user's focus (to `autofocus`, or the first thing in it that can have it) and gives it
+  back when it closes. A modal dialog takes every user's, as none can reach the page under it, and gives each their own back.
+- **Closing.** Escape closes the last one opened: a popover unless it's `popover="manual"`, and a dialog unless it's
+  `closedby="none"`. A press outside closes popovers, and a dialog with `closedby="any"`.
+- **Forms.** A submit button in a `form method="dialog"` closes the dialog, unless the form isn't filled in: then its
+  first invalid control takes the focus.
+- **Looks.** `::backdrop` is the box between a dialog or popover and the page: `dialog::backdrop { background: rgb(0 0 0 / 40%) }`.
+  `:modal`, `:popover-open` and `:open` match while they're open. Place a popover by what opened it with
+  [anchors](anchor.md).
+
+What differs from browsers is under Status in [design.md](design.md#status).
 
 ### The native style
 

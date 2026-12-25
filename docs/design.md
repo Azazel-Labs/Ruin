@@ -811,7 +811,7 @@ features should be reported; known implementation differences remain listed unde
 ### Selectors
 
 Type, `.class`, `#id`, `*`, `[attr]` and `[attr=value]`, compound selectors (`button.primary`), descendant (`a b`) and
-child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:placeholder-shown`, `:root`, `:scope`,
+child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combinators, selector lists, and the pseudo-classes `:hover`, `:active`, `:focus`, `:focus-visible`, `:focus-within`, their per-user forms `:hover-by(n)`, `:active-by(n)`, `:focus-by(n)`, `:focus-visible-by(n)` and `:focus-within-by(n)`, `:disabled`, `:enabled`, `:checked`, `:open`, `:modal`, `:popover-open`, `:placeholder-shown`, `:root`, `:scope`,
 `:empty`, `:any-link`, `:link`, `:visited`, `:defined`, `:state()`, `:target`, `:dir()`, the form states `:required`, `:optional`,
 `:read-only`, `:read-write`, `:default`, `:indeterminate`, `:valid`, `:invalid`, `:user-valid`, `:user-invalid`,
 `:in-range` and `:out-of-range`,
@@ -925,11 +925,14 @@ What attributes say is read as selectors match: `:required` and `:optional` on t
 submit button. What values say is kept by the document in element states, updated as values change:
 constraint validation of `required` (an empty text field, an unchecked checkbox, a radio group with none checked,
 a select with nothing or its placeholder option chosen), `type="email"` (and `multiple` lists) and `type="url"`
-syntax, a number field's value being a number within `min`, `max` and `step`, and `minlength` when a user made the
-value. Disabled, `readonly`, and reset or plain buttons aren't candidates. A form is `:valid` or `:invalid` by the
+syntax, `pattern`, a number, date or time field's value being one within `min`, `max` and `step`, and `minlength` when a
+user made the value; and what the app says with `Document::set_custom_validity`. Disabled controls (by a `fieldset` too),
+`readonly` ones, and reset or plain buttons aren't candidates. `pattern` is matched by an engine of Ruin's own
+(`field/pattern.rs`) that steps through every way it could match at once, so its time is the value's length times the
+pattern's, whatever they are; lookaround and backreferences, which that rules out, are a diagnostic. A form is `:valid` or `:invalid` by the
 controls it owns (its descendants, but those of a nested form), which `Document::is_valid` tells the app. `:user-valid` and `:user-invalid` add that a user
 changed the control: a checkbox, radio button, slider or select at once, a text field when the focus leaves it.
-`:in-range` and `:out-of-range` hold for number fields with a numeric `min` or `max`, and sliders (always in range).
+`:in-range` and `:out-of-range` hold for number and date fields with a `min` or `max` that reads as one, and sliders (always in range).
 `:indeterminate` is a checkbox the host made so (`Document::set_indeterminate`), until a user toggles it, or a radio
 button whose group has none checked. While rules test `:default`, `:valid` or `:invalid`, changes to a form's
 controls (one added, removed, made valid or invalid, disabled or retyped) restyle the form and what it holds.
@@ -2844,7 +2847,7 @@ incremental path must match a fresh frame.
 | G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
 | G4 | Implemented with limits | Filters and backdrop filters, including retained transitions/keyframes. Filter color clamping and backdrop-root differences remain below. |
 | G5 | Implemented | Nine-slice URL and procedural gradient border images, sprite fragments and image tinting. |
-| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select and textarea. Per-user label type-ahead and mouse/pen list range selection with edge autoscroll work. Native validation/input types and touch range-selection gestures remain. |
+| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select, textarea, buttons, files, and dates as text; dialogs and popovers; validation with `pattern` and the app's own messages, form reset and disabled fieldsets. Per-user label type-ahead and mouse/pen list range selection with edge autoscroll work. A calendar and a color picker, the `form` attribute and touch range-selection gestures remain. |
 | G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript, that calls functions and handlers of the app's ([binding.md](binding.md)). |
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
@@ -3128,8 +3131,11 @@ differences, not a claim of complete browser compatibility. The
   thumbs use 8/4-pixel widths in 12/8-pixel lanes, with a minimum 24-pixel length. With classic scrollbars
   (`Document::set_scrollbar_width`, which conformance runs with at Chrome's 15 pixels), `overflow: scroll`
   keeps that room on each axis (none with `scrollbar-width: none`, the same for `thin`), but `overflow: auto`
-  takes none even once its content overflows, where a browser lays the box out again with the bar's room.
-  `scrollbar-gutter` and browser-specific scrollbar pseudo-elements are unsupported.
+  takes none even once its content overflows, where a browser lays the box out again with the bar's room;
+  `scrollbar-gutter: stable` keeps it from the start. `both-edges` is room in the start padding, so only for a `padding`
+  and `width` in pixels. Browser-specific scrollbar pseudo-elements are unsupported.
+- **Resizing by hand:** `resize` takes the mouse and pens, not a touch. A text area's is `none` unless the page says
+  otherwise, where browsers give it `both`. The grip ignores the box's transform, as a scrollbar's thumb does.
 - **Overscroll:** Ruin draws no bounce, stretch or glow at a scroll container's edge, so `overscroll-behavior:
   contain` and `none` both just keep the scroll; a host that draws its own effect reads the value. On the root
   it's the viewport's, which is the host's: Ruin's hosts pass nothing on past the page anyway. Only
@@ -3265,11 +3271,25 @@ differences, not a claim of complete browser compatibility. The
 - **Checkboxes and radio buttons:** a page's background and border show on them, which browsers leave out while
   `appearance` is `auto`; `padding` does nothing on either, as in browsers. `appearance: none`, which would let a page
   pad them and take their mark away, is a warning. `ruin check` warns when the page's own colors hide the mark.
-- **Form validity:** `pattern` isn't checked (there's no regular expression engine), nor `maxlength`'s too-long
-  state, custom validity, `fieldset`, the `form` attribute, or date and time inputs. `type="url"` checks a scheme,
-  and a host for the schemes of the web, not every rule of URL parsing. A number field's text that isn't a number is
-  invalid, where browsers keep such text out of the field. With no form submission or reset, `:user-valid` and
-  `:user-invalid` start only from a user's change, and nothing clears them.
+- **Form validity:** a `pattern` with lookaround, a backreference or a Unicode script isn't checked, and is a warning.
+  `maxlength`'s too-long state and the `form` attribute aren't read. `type="url"` checks a scheme,
+  and a host for the schemes of the web, not every rule of URL parsing. A number or date field's text that isn't one is
+  invalid, where browsers keep such text out of the field. Ruin submits no forms, so `:user-valid` and `:user-invalid`
+  start from a user's change or `Document::report_validity`, and a reset clears them.
+- **Input types:** the date and time types are text fields that take the value HTML has (`2026-12-25`), with no calendar or
+  spinner, and `color` is a text field with a warning. A file input opens no dialog of its own: the host does. A
+  `type="image"` button is its picture alone, and doesn't say where it was clicked.
+- **Text areas and fields:** a text area without a `height` is as tall as its `rows` says; `cols`, and `size` on a text
+  field, aren't read, so their widths are the ones browsers have without them.
+- **Fieldsets:** a `legend` is a block inside the border, where browsers draw it across the top border.
+- **Dialogs and popovers:** a press outside closes a popover as the button goes down, where browsers wait for it to come
+  up. `cancel` can't be prevented: use `closedby="none"`. A closed one is gone at once, as `overlay` and `display` don't
+  transition, and a popover isn't anchored to its button until the page's CSS says so. The top layer is in the root
+  element, so a page that fades `html` itself fades its dialogs too. A modal dialog holds all of the users, those of a
+  split screen's other parts too.
+- **Parts of controls:** `::placeholder`, `::checkmark`, `::picker()`, `::picker-icon` and `::file-selector-button` select
+  Ruin's own boxes, so every property applies to them, and a select's are there whatever its `appearance`. An option has
+  no `::checkmark`.
 - **Directions and links:** `:dir()` doesn't resolve `dir="auto"` from the text (it's left to the parent), and
   `:visited` never matches, as there's no history. `:scope` is always the root element, and `:defined` matches
   a custom element name only once the app has defined it (`Document::define_element`).

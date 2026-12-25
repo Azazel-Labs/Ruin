@@ -393,6 +393,12 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
     tick(doc, t);
 
+    // A popover, over the tile that would clip it.
+    let pop = id(doc, "pop");
+    if !doc.show_popover(User::new(8).unwrap(), pop, None) {
+        fail("#pop: the popover didn't open".into());
+    }
+
     // An element of the app's own raises its own event, and a custom state restyles it (`:state(open)`).
     let dial = id(doc, "dial");
     if !doc.emit(USER, dial, "dial-turn", "1")

@@ -842,7 +842,7 @@ mod tests {
             .insert_html(
                 l0,
                 None,
-                r#"<li><input id="f" value="hi"></li><style>li { color: red }</style><li><input type="date"></li>"#,
+                r#"<li><input id="f" value="hi"></li><style>li { color: red }</style><li><input type="color"></li>"#,
             )
             .unwrap();
         assert_eq!(made.len(), 3);
