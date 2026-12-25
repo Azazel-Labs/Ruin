@@ -235,6 +235,14 @@ mod tests {
                 eprintln!("no GPU adapter: skipping the comparison");
                 return None;
             };
+            // WARP, Direct3D's CPU stand-in, crashes in its own pixel shader compiler on these pages (FXC's code) or
+            // takes most of an hour (DXC's). Ruin's window turns WARP down for its CPU renderer unless an app asks
+            // for the GPU, and lavapipe runs these comparisons on a CPU already.
+            let info = device.adapter_info();
+            if info.backend == wgpu::Backend::Dx12 && info.device_type == wgpu::DeviceType::Cpu {
+                eprintln!("{} is WARP: skipping the comparison", info.name);
+                return None;
+            }
             renderer.set_backdrop(Some(wgpu::Color::WHITE));
             renderer.set_retained(true);
             let surface = device.create_texture(&wgpu::TextureDescriptor {
