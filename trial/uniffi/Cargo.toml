@@ -1,0 +1,19 @@
+[package]
+name = "ruin-app"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "ruin_app"
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "bindgen.rs"
+
+[dependencies]
+ruin = { path = "../../crates/ruin", features = ["bind"] }
+uniffi = { version = "0.33", features = ["cli"] }
+
+[workspace]

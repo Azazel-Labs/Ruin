@@ -1,0 +1,74 @@
+name: Wrapper trial
+on:
+  push:
+    branches: [any-language-trial]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LTO: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            trial/uniffi
+      - run: sudo apt-get update && sudo apt-get install -y luajit libluajit-5.1-dev lua5.4 liblua5.4-dev
+      - name: Build both libraries
+        run: |
+          cargo build --release -p ruin-capi
+          cargo build --release --manifest-path trial/uniffi/Cargo.toml --bins --lib
+          cd trial/uniffi && cargo build --release --example bench
+      - name: Generate with UniFFI
+        run: |
+          cd trial/uniffi
+          for l in python kotlin swift ruby; do
+            cargo run --release --bin uniffi-bindgen generate target/release/libruin_app.so --language $l --out-dir ../out/$l --no-format
+          done
+          cp target/release/libruin_app.so ../out/python/
+          wc -l ../out/*/*
+      - name: Sizes
+        run: |
+          for f in target/release/libruin_capi.so trial/uniffi/target/release/libruin_app.so; do
+            strip -o /tmp/s.so $f; echo "$f $(stat -c %s /tmp/s.so) bytes stripped, $(gzip -c /tmp/s.so | wc -c) gzipped"
+          done
+      - name: Rust alone
+        run: trial/uniffi/target/release/examples/bench
+      - name: Python over UniFFI
+        if: always()
+        run: PYTHONPATH=trial/python/uniffi:trial/out/python python3 trial/python/counter.py UniFFI
+      - name: Python over the JSON
+        if: always()
+        run: |
+          python3 trial/json/generate.py crates/ruin-capi/include/ruin.abi.json trial/python/json/_native.py
+          RUIN_CAPI_LIB=target/release/libruin_capi.so PYTHONPATH=trial/python/json python3 trial/python/counter.py JSON
+      - name: LuaJIT over the JSON
+        if: always()
+        run: |
+          python3 trial/json/generate.py crates/ruin-capi/include/ruin.abi.json trial/lua/ruin_native.lua
+          RUIN_CAPI_LIB=target/release/libruin_capi.so LUA_PATH="trial/lua/?.lua" luajit trial/lua/counter.lua json_ruin "LuaJIT, JSON"
+      - name: Lua over UniFFI
+        if: always()
+        run: |
+          cargo install uniffi-bindgen-lua --version 0.2.2 --locked
+          uniffi-bindgen-lua generate trial/uniffi/target/release/libruin_app.so --out-dir trial/out/lua
+          wc -l trial/out/lua/*
+          for v in luajit-2.1 lua5.4; do
+            mkdir -p trial/out/$v
+            cc -O2 -std=c11 -shared -fPIC -Itrial/out/lua -I/usr/include/$v trial/out/lua/ruin_app.c -Ltrial/uniffi/target/release -lruin_app -Wl,-rpath,$PWD/trial/uniffi/target/release -o trial/out/$v/ruin_app.so
+          done
+          export LUA_PATH="trial/lua/?.lua"
+          LUA_CPATH="trial/out/luajit-2.1/?.so" luajit trial/lua/counter.lua uniffi_ruin "LuaJIT, UniFFI"
+          LUA_CPATH="trial/out/lua5.4/?.so" lua5.4 trial/lua/counter.lua uniffi_ruin "Lua 5.4, UniFFI"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: generated
+          path: trial/out

@@ -17,3 +17,5 @@ __pycache__/
 /conform/lottie/thorvg/subprojects/*/
 /conform/lottie/thorvg/subprojects/.wraplock
 /examples/wear/target
+trial/out/
+trial/uniffi/target/
