@@ -8,7 +8,7 @@
 use godot::classes::control::{CursorShape, FocusMode, MouseFilter};
 use godot::classes::node::InternalMode;
 use godot::classes::notify::ControlNotification;
-use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventMouseButton};
+use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventMouseButton, InputEventScreenTouch};
 use godot::classes::{RenderingServer, SubViewport, Texture2D};
 use godot::global::MouseButton;
 use godot::prelude::*;
@@ -46,6 +46,13 @@ pub struct RuinView {
     /// backdrop, so `backdrop-filter` blurs it too. It's a frame behind: the view draws before the viewport does.
     #[export]
     scene: Option<Gd<SubViewport>>,
+    /// The gamepad that the page's touch controls (its `touch-control` elements) play as: the device of the joypad events
+    /// they send, which the game's input actions and `Input.get_joy_axis` hear of. -1 for none.
+    #[export]
+    touch_device: i32,
+    /// Tick a phone's motor as a finger presses a touch control. An Android export needs the VIBRATE permission for it.
+    #[export]
+    touch_haptics: bool,
     /// Type into the page's text fields on Ruin's on-screen keyboard, which opens on the page and a gamepad can type
     /// on: for a console or a TV. Off, a field opens the system's keyboard where Godot has one, as on a phone or a
     /// tablet.
@@ -53,6 +60,7 @@ pub struct RuinView {
     #[export]
     on_screen_keyboard: bool,
     keyboard: Keyboard,
+    pub(crate) touch: crate::touch::Touch,
     /// Markup given to `load_html` in place of the file, and the folder its links are read from.
     markup: Option<(String, String)>,
     pub(crate) data: PageData,
@@ -82,8 +90,11 @@ impl IControl for RuinView {
             gpu: true,
             zoom: 1.0,
             scene: None,
+            touch_device: 0,
+            touch_haptics: true,
             on_screen_keyboard: false,
             keyboard: Keyboard::default(),
+            touch: Default::default(),
             markup: None,
             data: PageData::default(),
             textures: Textures::default(),
@@ -134,6 +145,23 @@ impl RuinView {
     /// The page's focus moved to an element.
     #[signal]
     fn element_focused(id: GString);
+
+    /// A finger tapped a touch control that takes `gestures`, `at` a point of the view: the `count`th time in a row.
+    #[signal]
+    fn tapped(id: GString, at: Vector2, count: i32);
+
+    /// A finger lay still for half a second on a touch control that takes `gestures`.
+    #[signal]
+    fn long_pressed(id: GString, at: Vector2);
+
+    /// A finger flicked across a touch control that takes `gestures`, by `speed` pixels a second.
+    #[signal]
+    fn swiped(id: GString, speed: Vector2);
+
+    /// Two fingers moved on a touch control that takes `gestures`: how far they panned since the last of these, how many
+    /// times as far apart they are, and how many degrees they turned.
+    #[signal]
+    fn pinched(id: GString, pan: Vector2, scale: f32, degrees: f32);
 
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
@@ -193,6 +221,15 @@ impl RuinView {
     #[func]
     pub fn is_page_loaded(&mut self) -> bool {
         self.page_mut().is_some()
+    }
+
+    /// How far fingers moved on the page's `look` controls since this was last asked, in the view's pixels: what a camera
+    /// turns by.
+    #[func]
+    pub fn take_look(&mut self) -> Vector2 {
+        let scale = self.scale();
+        let look = self.page_mut().map(|page| page.doc.take_look(User::FIRST));
+        look.map_or(Vector2::ZERO, |(x, y)| Vector2::new(x, y) * scale)
     }
 
     /// Draws `texture` wherever the page draws the picture `src`: an `<img src>`, or a `url()` in its styles. Any
@@ -255,6 +292,7 @@ impl RuinView {
             self.emit("page_loaded", &[]);
         }
         self.tell(happened);
+        self.play_touch();
         self.sync_keyboard();
     }
 
@@ -262,15 +300,25 @@ impl RuinView {
     fn host_input(&mut self, event: Gd<InputEvent>) {
         let scale = self.scale();
         let Some(page) = self.open.as_mut() else { return };
+        if input::is_emulated(&event) {
+            // The other half of a touch, or of the mouse, that the page gets as it is. It's the page's where that was.
+            if input::is_over_ui(page, &event, scale) {
+                self.with_host(|host| host.accept_event());
+            }
+            return;
+        }
         if let Ok(m) = event.clone().try_cast::<InputEventMouse>() {
             let p = m.get_position();
             self.mouse = (p.x / scale, p.y / scale);
         }
         let taken = input::forward(page, &event, scale).iter().any(|r| r.taken);
         let happened = page.happened();
-        let button = event.try_cast::<InputEventMouseButton>().ok();
-        let pressed = button.as_ref().is_some_and(|b| b.is_pressed());
-        self.keyboard.tapped |= button.is_some_and(|b| b.get_button_index() == MouseButton::LEFT && !b.is_pressed());
+        let button = event.clone().try_cast::<InputEventMouseButton>().ok();
+        let finger = event.try_cast::<InputEventScreenTouch>().ok();
+        let pressed =
+            button.as_ref().is_some_and(|b| b.is_pressed()) || finger.as_ref().is_some_and(|f| f.is_pressed());
+        self.keyboard.tapped |= button.is_some_and(|b| b.get_button_index() == MouseButton::LEFT && !b.is_pressed())
+            || finger.is_some_and(|f| !f.is_pressed());
         if taken {
             self.with_host(|host| {
                 if pressed && host.get_focus_mode() != FocusMode::NONE && !host.has_focus() {
@@ -280,6 +328,16 @@ impl RuinView {
             });
         }
         self.tell(happened);
+        self.play_touch();
+    }
+
+    /// All of the window's input, for what the player plays with: a page without Godot's focus has none of its own, and
+    /// a HUD's touch controls hide while they play with a gamepad.
+    #[func(rename = _window_input)]
+    fn window_input(&mut self, event: Gd<InputEvent>) {
+        if let Some(page) = self.open.as_mut() {
+            input::follow(page, &event);
+        }
     }
 
     #[func(rename = _host_blurred)]
@@ -310,6 +368,11 @@ impl RuinView {
     /// The control the page is on.
     fn host(&self) -> Gd<Control> {
         self.host.clone().unwrap_or_else(|| self.to_gd().upcast())
+    }
+
+    /// `touch_device` and `touch_haptics`.
+    pub(crate) fn touch_settings(&self) -> (i32, bool) {
+        (self.touch_device, self.touch_haptics)
     }
 
     fn keyboard_mode(&self) -> KeyboardMode {
@@ -344,7 +407,7 @@ impl RuinView {
 
     /// Emits signal `name` on the host: as it is when that's this node, and by its PascalCase name when a C# script
     /// declares it.
-    fn emit(&mut self, name: &str, args: &[Variant]) {
+    pub(crate) fn emit(&mut self, name: &str, args: &[Variant]) {
         let hosted = self.host.is_some();
         let pascal = StringName::from(pascal_case(name).as_str());
         self.with_host(|host| {
@@ -424,7 +487,18 @@ impl RuinView {
             host.get_canvas_item()
         });
         self.surface.show_in(canvas);
+        self.follow_window();
         self.base_mut().set_process_internal(true);
+    }
+
+    /// Listens to the window the host is in now.
+    fn follow_window(&mut self) {
+        let hears = self.to_gd().callable("_window_input");
+        if let Some(mut window) = self.host().get_window()
+            && !window.is_connected("window_input", &hears)
+        {
+            window.connect("window_input", &hears);
+        }
     }
 
     fn show_page(&mut self, size: Vector2, modulate: Color, drew: bool) {

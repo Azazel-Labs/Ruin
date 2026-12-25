@@ -2,7 +2,7 @@
 //! screen again.
 
 use crate::document::input::Input;
-use crate::document::{Document, NodeId, User};
+use crate::document::{Document, User};
 
 /// The state of the page's root (`:root:state(touch-away)`) meanwhile.
 const AWAY: &str = "touch-away";
@@ -22,7 +22,9 @@ impl Document {
     /// Shows on the page whether the controls are put away.
     pub(crate) fn show_touch_away(&mut self) {
         let away = self.touch_away();
-        if let Some(root) = self.root_element() {
+        // A page written without an `<html>` has several roots.
+        let top = self.tree.children(self.tree.root());
+        for root in top.collect::<Vec<_>>() {
             self.set_custom_state(root, AWAY, away);
         }
         if away {
@@ -33,11 +35,6 @@ impl Document {
             }
             self.settle_touch_controls();
         }
-    }
-
-    fn root_element(&self) -> Option<NodeId> {
-        let mut top = self.tree.children(self.tree.root());
-        top.find(|&n| self.tree.element(n).is_some())
     }
 
     /// Whether `user` has a finger on a touch control now.

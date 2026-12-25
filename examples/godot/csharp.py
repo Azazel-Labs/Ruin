@@ -23,6 +23,7 @@ TYPES = {
     "GString": ("string", ".AsString()"),
     "bool": ("bool", ".AsBool()"),
     "f32": ("float", ".AsSingle()"),
+    "i32": ("int", ".AsInt32()"),
     "Variant": ("Variant", ""),
     "Callable": ("Callable", ".AsCallable()"),
     "Vector2": ("Vector2", ".AsVector2()"),

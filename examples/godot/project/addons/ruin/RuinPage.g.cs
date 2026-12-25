@@ -75,6 +75,39 @@ public partial class RuinPage
         }
     }
 
+    private int _touchDevice = 0;
+
+    /// <summary>
+    /// The gamepad that the page's touch controls (its <c>touch-control</c> elements) play as: the device of the joypad events
+    /// they send, which the game's input actions and <c>Input.get_joy_axis</c> hear of. -1 for none.
+    /// </summary>
+    [Export]
+    public int TouchDevice
+    {
+        get => _touchDevice;
+        set
+        {
+            _touchDevice = value;
+            _view?.Set(Native.TouchDevice, _touchDevice);
+        }
+    }
+
+    private bool _touchHaptics = true;
+
+    /// <summary>
+    /// Tick a phone's motor as a finger presses a touch control. An Android export needs the VIBRATE permission for it.
+    /// </summary>
+    [Export]
+    public bool TouchHaptics
+    {
+        get => _touchHaptics;
+        set
+        {
+            _touchHaptics = value;
+            _view?.Set(Native.TouchHaptics, _touchHaptics);
+        }
+    }
+
     private bool _onScreenKeyboard = false;
 
     /// <summary>
@@ -120,6 +153,31 @@ public partial class RuinPage
     public delegate void ElementFocusedEventHandler(string id);
 
     /// <summary>
+    /// A finger tapped a touch control that takes <c>gestures</c>, <paramref name="at"/> a point of the view: the <paramref name="count"/>th time in a row.
+    /// </summary>
+    [Signal]
+    public delegate void TappedEventHandler(string id, Vector2 at, int count);
+
+    /// <summary>
+    /// A finger lay still for half a second on a touch control that takes <c>gestures</c>.
+    /// </summary>
+    [Signal]
+    public delegate void LongPressedEventHandler(string id, Vector2 at);
+
+    /// <summary>
+    /// A finger flicked across a touch control that takes <c>gestures</c>, by <paramref name="speed"/> pixels a second.
+    /// </summary>
+    [Signal]
+    public delegate void SwipedEventHandler(string id, Vector2 speed);
+
+    /// <summary>
+    /// Two fingers moved on a touch control that takes <c>gestures</c>: how far they panned since the last of these, how many
+    /// times as far apart they are, and how many degrees they turned.
+    /// </summary>
+    [Signal]
+    public delegate void PinchedEventHandler(string id, Vector2 pan, float scale, float degrees);
+
+    /// <summary>
     /// The page opened, or opened again, and its first frame is laid out: what the game writes into the page goes
     /// here, so it's written again after a reload.
     /// </summary>
@@ -151,6 +209,13 @@ public partial class RuinPage
     /// </summary>
     public bool IsPageLoaded() =>
         CallView(Native.IsPageLoaded).AsBool();
+
+    /// <summary>
+    /// How far fingers moved on the page's <c>look</c> controls since this was last asked, in the view's pixels: what a camera
+    /// turns by.
+    /// </summary>
+    public Vector2 TakeLook() =>
+        CallView(Native.TakeLook).AsVector2();
 
     /// <summary>
     /// Draws <paramref name="texture"/> wherever the page draws the picture <paramref name="src"/>: an <c>&lt;img src&gt;</c>, or a <c>url()</c> in its styles. Any
@@ -349,6 +414,8 @@ public partial class RuinPage
         _gpu = _view!.Get(Native.Gpu).AsBool();
         _zoom = _view!.Get(Native.Zoom).AsSingle();
         _scene = _view!.Get(Native.Scene).As<SubViewport>();
+        _touchDevice = _view!.Get(Native.TouchDevice).AsInt32();
+        _touchHaptics = _view!.Get(Native.TouchHaptics).AsBool();
         _onScreenKeyboard = _view!.Get(Native.OnScreenKeyboard).AsBool();
     }
 
@@ -359,11 +426,14 @@ public partial class RuinPage
         public static readonly StringName Gpu = "gpu";
         public static readonly StringName Zoom = "zoom";
         public static readonly StringName Scene = "scene";
+        public static readonly StringName TouchDevice = "touch_device";
+        public static readonly StringName TouchHaptics = "touch_haptics";
         public static readonly StringName OnScreenKeyboard = "on_screen_keyboard";
         public static readonly StringName Reload = "reload";
         public static readonly StringName ShowInspector = "show_inspector";
         public static readonly StringName LoadHtml = "load_html";
         public static readonly StringName IsPageLoaded = "is_page_loaded";
+        public static readonly StringName TakeLook = "take_look";
         public static readonly StringName SetImageTexture = "set_image_texture";
         public static readonly StringName HasElement = "has_element";
         public static readonly StringName SetElementText = "set_element_text";
