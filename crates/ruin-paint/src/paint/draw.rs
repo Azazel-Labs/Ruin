@@ -47,6 +47,8 @@ impl<'a> Builder<'a> {
         }
         let outer = self.local(&layout.boxes[i]);
         let b = &outer;
+        let sampled = self.sampled(b.node, style, (b.rect.w, b.rect.h));
+        let style = sampled.as_deref().unwrap_or(style);
         let transform = if plane { None } else { self.placement(style, b) };
         let transform_at = self.cmds.len();
         let projected = match transform {
@@ -158,8 +160,8 @@ impl<'a> Builder<'a> {
                 );
                 bc.set(BoxCmds::CLIP, true);
             }
-            let shape = self.clip_shape(b, style);
-            self.cmds.push(Cmd::PushClip(shape));
+            let clip = self.overflow_clip(b, style);
+            self.cmds.push(clip);
         }
         let content = self.cmds.len();
         self.content(b, style);
@@ -306,13 +308,15 @@ impl<'a> Builder<'a> {
             return;
         };
         let ctx = self.ctx(style);
-        let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
-            .inset(b.border)
-            .inset(b.padding);
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let content = shape.inset(b.border).inset(b.padding);
         if !(content.rect.w > 0.0 && content.rect.h > 0.0) {
             return;
         }
-        self.cmds.push(Cmd::PushClip(content));
+        self.cmds.push(match Shaped::of(style, shape) {
+            Some(s) => s.clip(content.rect),
+            None => Cmd::PushClip(content),
+        });
         let samples = match self.media.samples3d {
             0 => view3d::SAMPLES,
             n => n,
@@ -332,9 +336,8 @@ impl<'a> Builder<'a> {
         };
         let sprite = sprite.clone().oriented(style.image_orientation);
         let ctx = self.ctx(style);
-        let content = RRect::new(b.rect, radii(style, b.rect, &ctx))
-            .inset(b.border)
-            .inset(b.padding);
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let content = shape.inset(b.border).inset(b.padding);
         let c = content.rect;
         let (iw, ih) = sprite.natural_size();
         if !(c.w > 0.0 && c.h > 0.0) {
@@ -363,8 +366,19 @@ impl<'a> Builder<'a> {
         if bounds.w <= 0.0 || bounds.h <= 0.0 {
             return;
         }
+        // Along the content edge of a box with shaped corners, it's clipped to it.
+        let shaped = Shaped::of(style, shape);
+        let content = match &shaped {
+            Some(s) => {
+                self.cmds.push(s.clip(c));
+                RRect::new(c, [0.0; 4])
+            }
+            None => content,
+        };
+        let close = shaped.map(|_| Cmd::PopClip);
         if let Some(picture) = &sprite.picture {
             picture.draw(tile, content, &mut self.cmds);
+            self.cmds.extend(close);
             return;
         }
         self.cmds.push(Cmd::Image {
@@ -376,6 +390,7 @@ impl<'a> Builder<'a> {
             filter,
             joins: [false; 4],
         });
+        self.cmds.extend(close);
     }
 
     /// A `lottie` element's animation, at the media's time, fitted into its content box and centered. It plays
@@ -473,14 +488,19 @@ impl<'a> Builder<'a> {
     }
 
     /// What a box's overflow clips its contents to: its padding box.
-    pub(crate) fn clip_shape(&self, b: &BoxLayout, style: &ComputedStyle) -> RRect {
+    pub(crate) fn overflow_clip(&self, b: &BoxLayout, style: &ComputedStyle) -> Cmd {
         let axes = style.clip_axes();
         if axes != [true; 2] {
             // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
-            return RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]);
+            return Cmd::PushClip(RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]));
         }
         let ctx = self.ctx(style);
-        RRect::new(b.rect, radii(style, b.rect, &ctx)).inset(b.border)
+        let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+        let inner = shape.inset(b.border);
+        match Shaped::of(style, shape) {
+            Some(s) if inner.rect.w > 0.0 && inner.rect.h > 0.0 => s.clip(inner.rect),
+            _ => Cmd::PushClip(inner),
+        }
     }
 
     /// A box's shadows, background and border, if it's visible, and a canvas's host slot. Returns whether its
@@ -497,12 +517,20 @@ impl<'a> Builder<'a> {
             }
             let ctx = self.ctx(style);
             let shape = RRect::new(b.rect, radii(style, b.rect, &ctx));
+            let shaped = Shaped::of(style, shape);
             if let Some(backdrop) = self.box_backdrop(b.node, style, b.rect) {
                 // What's under the border box, filtered, cut to its rounded shape, under all it draws.
                 self.cmds.extend([Cmd::PushClip(shape), backdrop, Cmd::PopClip]);
             }
             radius_end = self.decorate(b.node, style, &ctx, shape, b.border, &BgEdges::of(b));
-            seamed = self.seam_underlays(b, style, shape);
+            if let Some(shaped) = &shaped {
+                let after = self.cmds.split_off(radius_end);
+                self.reshape(start, shaped);
+                radius_end = self.cmds.len();
+                self.cmds.extend(after);
+            } else {
+                seamed = self.seam_underlays(b, style, shape);
+            }
             if self.canvas_tag.is_some() && self.tree.element(b.node).map(|e| e.tag) == self.canvas_tag {
                 // The host draws in the content box, rounded as the padding edge's corners continue inward.
                 let content = shape.inset(b.border).inset(b.padding);
@@ -976,7 +1004,11 @@ impl<'a> Builder<'a> {
             return;
         };
         let outer = shape.outset(px(style.outline_offset, ctx) + width);
+        let start = self.cmds.len();
         self.border(outer, [width; 4], [color; 4], [style.outline_style; 4], false);
+        if let Some(shaped) = Shaped::of(style, shape) {
+            self.reshape(start, &shaped);
+        }
     }
 
     /// A border inside `shape`, of `widths`, `colors` and `styles` per side (top, right, bottom, left): one ring,

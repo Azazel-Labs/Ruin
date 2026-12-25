@@ -33,6 +33,12 @@ const fn inh(name: &'static str, group: &'static str, syntax: &'static str) -> P
 pub(crate) const LEN: &str = "<length> | <percentage>";
 /// A corner's radius, or its two: across, then down.
 pub(crate) const RADIUS: &str = "[<length> | <percentage>]{1,2}";
+pub(crate) const CORNER_SHAPE: &str =
+    "round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)";
+pub(crate) const CORNER_SHAPES: &str =
+    "[round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)]{1,4}";
+pub(crate) const CORNER_SHAPE_PAIR: &str =
+    "[round | squircle | square | bevel | scoop | notch | superellipse(<number> | infinity | -infinity)]{1,2}";
 pub(crate) const LEN_AUTO: &str = "<length> | <percentage> | auto";
 pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | stretch";
 pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content | max-content | fit-content | stretch";
@@ -341,6 +347,23 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("border-top-right-radius", "paint", RADIUS),
     p("border-bottom-right-radius", "paint", RADIUS),
     p("border-bottom-left-radius", "paint", RADIUS),
+    p("corner-shape", "paint", CORNER_SHAPES),
+    p("corner-top-left-shape", "paint", CORNER_SHAPE),
+    p("corner-top-right-shape", "paint", CORNER_SHAPE),
+    p("corner-bottom-right-shape", "paint", CORNER_SHAPE),
+    p("corner-bottom-left-shape", "paint", CORNER_SHAPE),
+    p("corner-start-start-shape", "paint", CORNER_SHAPE),
+    p("corner-start-end-shape", "paint", CORNER_SHAPE),
+    p("corner-end-end-shape", "paint", CORNER_SHAPE),
+    p("corner-end-start-shape", "paint", CORNER_SHAPE),
+    p("corner-top-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-right-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-bottom-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-left-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-block-start-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-block-end-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-inline-start-shape", "paint", CORNER_SHAPE_PAIR),
+    p("corner-inline-end-shape", "paint", CORNER_SHAPE_PAIR),
     p("border-block", "paint", BORDER),
     p("border-inline", "paint", BORDER),
     p("border-block-start", "paint", BORDER),

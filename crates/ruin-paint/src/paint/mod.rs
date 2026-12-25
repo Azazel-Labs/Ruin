@@ -16,6 +16,7 @@ pub mod capture;
 #[cfg(feature = "terminal")]
 pub mod cells;
 mod clip;
+mod corners;
 pub mod cpu;
 mod decor;
 mod delta;
@@ -83,6 +84,8 @@ use fade::Fades;
 pub use animation::{animated, animated_tracks};
 use background::*;
 pub use builder::*;
+pub use corners::samples_corners;
+use corners::{Shaped, constrain};
 pub use decor::*;
 pub use fallback::Fallback;
 use fallback::index_mismatch;

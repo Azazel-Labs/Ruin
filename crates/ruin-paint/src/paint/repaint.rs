@@ -476,6 +476,8 @@ pub(crate) fn patch_with(
         }
         b.origin = origins.of(layout, bc.space);
         let outer = b.local(&layout.boxes[i]);
+        let sampled = b.sampled(node, style, (outer.rect.w, outer.rect.h));
+        let style = sampled.as_deref().unwrap_or(style);
         let transform = b.placement(style, &outer);
         let projected = matches!(transform, Some(Placement::Projected(_)));
         // One turned away now is drawn no more, and a perspective its children are seen through (or were) is
@@ -552,9 +554,19 @@ pub(crate) fn patch_with(
         // One that changed what clips it is drawn again whole, but for a clip path that only changed its shape.
         if !b.patch_clip_path(list, bc, &outer, style, edits)
             || bc.clip().is_some() != style.clips()
-            || bc
-                .clip()
-                .is_some_and(|c| list.cmds.get(c) != Some(&Cmd::PushClip(b.clip_shape(&outer, style))))
+            || bc.clip().is_some_and(|c| {
+                // Along shaped corners that move, it's clipped to where they are now.
+                let clip = b.overflow_clip(&outer, style);
+                match (list.cmds.get(c), &clip) {
+                    (Some(was), clip) if was == clip => false,
+                    (Some(Cmd::PushClipPath(_)), Cmd::PushClipPath(_)) => {
+                        edits.push(Edit::new(c..c + 1, b.cmds.len()));
+                        b.cmds.push(clip);
+                        false
+                    }
+                    _ => true,
+                }
+            })
         {
             redraw::queue(redraws, index, layout, i)?;
             continue;

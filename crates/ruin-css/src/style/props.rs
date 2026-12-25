@@ -54,6 +54,7 @@ use crate::dom::Status;
 
 use crate::style::animation::{Animations, Direction, Fill};
 use crate::style::computed::*;
+use crate::style::corner::CornerShape;
 use crate::style::token::{Tok, Token, lowercase, unescape};
 use crate::style::transition::{Animatable, Easing, StepPosition, TransitionBehavior, TransitionProperty, Transitions};
 use crate::style::values::*;

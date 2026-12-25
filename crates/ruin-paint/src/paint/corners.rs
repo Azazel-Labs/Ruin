@@ -1,0 +1,725 @@
+//! Boxes whose corners aren't round (`corner-shape`): squircles, bevels, scoops, notches and what's between them.
+//!
+//! What such a box draws is made as any rounded box's is, then drawn again along its contour
+//! ([`Builder::reshape`]): fills and borders as paths, images and clips through clip paths. So the renderers' rounded
+//! boxes stay as they are, and other boxes pay nothing for it.
+//!
+//! A box's contour at any distance inside or outside its border box is CSS Borders 4's: each corner's curve moves
+//! along its own normals by the widths beside it, so a border is as thick around a corner as along the sides.
+
+use super::vector::{FillRule, LineCap, LineJoin, Path, PathBuilder, PathStyle, Point, Stroke, Transform};
+use super::*;
+use crate::style::corner::{CornerShape, CornerShapes};
+use crate::style::transition::AnimatedValue;
+use crate::style::values::ColorValue;
+
+const IDENTITY: Transform = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+/// The animations that paint draws at their values now for a box with shaped corners, rather than the renderers.
+const SAMPLED: [Animatable; 14] = [
+    Animatable::BackgroundColor,
+    Animatable::BorderTopColor,
+    Animatable::BorderRightColor,
+    Animatable::BorderBottomColor,
+    Animatable::BorderLeftColor,
+    Animatable::BorderTopLeftRadius,
+    Animatable::BorderTopRightRadius,
+    Animatable::BorderBottomRightRadius,
+    Animatable::BorderBottomLeftRadius,
+    Animatable::BoxShadow,
+    Animatable::CornerTopLeftShape,
+    Animatable::CornerTopRightShape,
+    Animatable::CornerBottomRightShape,
+    Animatable::CornerBottomLeftShape,
+];
+
+/// Whether animation `p` of element `node` is one that paint draws itself: of what a box with shaped corners draws
+/// (it's painted again as they move), or of the shapes.
+#[doc(hidden)]
+pub fn samples_corners(style: &ComputedStyle, media: &Media, node: NodeId, p: Animatable) -> bool {
+    SAMPLED.contains(&p)
+        && (p.shape_corner().is_some()
+            || style.corner_shape.is_some()
+            || Animatable::CORNER_SHAPES
+                .iter()
+                .any(|&p| media.track(node, p).is_some()))
+}
+
+/// The shapes of a border box's corners, when any isn't round.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Shaped {
+    outer: RRect,
+    shapes: CornerShapes,
+}
+
+impl Shaped {
+    /// Border box `shape` in `style`; `None` when all its corners are drawn as [`RRect`] has them.
+    pub(crate) fn of(style: &ComputedStyle, shape: RRect) -> Option<Shaped> {
+        let shapes = **style.corner_shape.as_ref()?;
+        let shaped = |k: usize| shape.radii[k] != 0.0 && !shapes[k].is_round();
+        (0..4).any(shaped).then_some(Shaped { outer: shape, shapes })
+    }
+
+    /// The box's outline `rect` draws, inside its border box or around it, clockwise.
+    pub(crate) fn contour(&self, rect: Rect) -> Vec<Point> {
+        let o = self.outer.rect;
+        let inset = [
+            rect.y - o.y,
+            o.right() - rect.right(),
+            o.bottom() - rect.bottom(),
+            rect.x - o.x,
+        ];
+        contour(&self.outer, self.shapes, rect, inset)
+    }
+
+    /// The contour of `rect` as a path.
+    pub(crate) fn path(&self, rect: Rect) -> Path {
+        closed([&self.contour(rect)[..]])
+    }
+
+    /// Clips to the contour of `rect`.
+    pub(crate) fn clip(&self, rect: Rect) -> Cmd {
+        clip([part(&self.contour(rect), ClipOp::Union)])
+    }
+
+    /// Everything a pixel or more within `reach` of the contour of `rect`, but for what's in it.
+    fn clip_around(&self, rect: Rect, reach: [f32; 4]) -> Cmd {
+        let [x0, y0, x1, y1] = reach;
+        let all = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        clip([part(&all, ClipOp::Union), part(&self.contour(rect), ClipOp::Subtract)])
+    }
+}
+
+/// A clip to `parts`, combined in order.
+fn clip<const N: usize>(parts: [ClipPart; N]) -> Cmd {
+    Cmd::PushClipPath(ClipPath {
+        parts: Arc::from(parts),
+        transform: IDENTITY,
+    })
+}
+
+/// The shape through `points`, combined with those before it by `op`; covered from its edges when it has few.
+fn part(points: &[Point], op: ClipOp) -> ClipPart {
+    let path = if points.len() <= cpu::MAX_EXACT_EDGES {
+        ClipPart::exact(ExactShape::Polygon(Arc::from(points)), FillRule::NonZero)
+    } else {
+        ClipPart::new(Arc::new(closed([points])), FillRule::NonZero)
+    };
+    ClipPart { op, ..path }
+}
+
+/// A path through each of `shapes`' points, closed.
+fn closed<const N: usize>(shapes: [&[Point]; N]) -> Path {
+    let mut b = PathBuilder::new();
+    for points in shapes {
+        if points.len() > 2 {
+            b.polyline(points, true);
+        }
+    }
+    b.finish()
+}
+
+fn path(path: Path, style: PathStyle, color: Color) -> Cmd {
+    Cmd::Path {
+        path: Arc::new(path),
+        transform: IDENTITY,
+        style,
+        brush: Brush::Solid(color),
+    }
+}
+
+fn filled(p: Path, color: Color) -> Cmd {
+    path(p, PathStyle::Fill(FillRule::EvenOdd), color)
+}
+
+impl Builder<'_> {
+    /// `style` with what animates of what a box `w` by `h` with shaped corners draws at its values now; `None` when
+    /// nothing of it does. ([`Builder::track`] finds none of those animations.)
+    pub(crate) fn sampled(&self, node: NodeId, style: &ComputedStyle, size: (f32, f32)) -> Option<Box<ComputedStyle>> {
+        if !self.has_tracks(node) {
+            return None;
+        }
+        let mut out = None;
+        for p in SAMPLED {
+            let Some(k) = self.media.track(node, p) else { continue };
+            if !samples_corners(style, self.media, node, p) {
+                continue;
+            }
+            let s: &mut Box<ComputedStyle> = out.get_or_insert_with(|| Box::new(style.clone()));
+            let set_radii = |s: &mut ComputedStyle, r: [f32; 4]| {
+                if let Some(c) = p.radius_corner() {
+                    s.set_corner(c, corner::radii(r[c]).map(Length::Px));
+                }
+            };
+            match self.media.tracks[k].at(self.media.time) {
+                AnimatedValue::Colors(c) => match p.border_side() {
+                    Some(side) => s.border_color[side] = ColorValue::Color(c[0]),
+                    None => s.background_color = ColorValue::Color(c[0]),
+                },
+                AnimatedValue::Radii(r) => set_radii(s, r),
+                AnimatedValue::RadiusLengths(r) => set_radii(s, r.resolve(size)),
+                AnimatedValue::CornerShape(half) => {
+                    if let Some(c) = p.shape_corner() {
+                        s.set_corner_shape(c, CornerShape::of_half(half));
+                    }
+                }
+                AnimatedValue::Shadows(shadows) => {
+                    s.box_shadow = shadows
+                        .iter()
+                        .map(|v| crate::style::values::Shadow {
+                            inset: v.inset,
+                            x: Length::Px(v.x),
+                            y: Length::Px(v.y),
+                            blur: Length::Px(v.blur),
+                            spread: Length::Px(v.spread),
+                            color: ColorValue::Color(v.color),
+                        })
+                        .collect();
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Draws the commands from `from` on, those of a box with corners `shaped`, along its contours instead of the
+    /// rounded rectangles they have.
+    pub(crate) fn reshape(&mut self, from: usize, shaped: &Shaped) {
+        let cmds: Vec<Cmd> = self.cmds.drain(from..).collect();
+        for c in cmds {
+            match c {
+                Cmd::PushClip(s) => self.cmds.push(shaped.clip(s.rect)),
+                Cmd::Fill {
+                    shape,
+                    paint: Paint::Solid(color),
+                    ..
+                } => self.cmds.push(filled(shaped.path(shape.rect), color)),
+                Cmd::Fill { shape, paint, joins } => {
+                    // Its own edges are a pixel past the clip's, which is antialiased.
+                    let around = RRect::new(shape.rect, [0.0; 4]).outset(1.0);
+                    let fill = Cmd::Fill {
+                        shape: around,
+                        paint,
+                        joins,
+                    };
+                    self.cmds.extend([shaped.clip(shape.rect), fill, Cmd::PopClip]);
+                }
+                Cmd::Image { shape, .. } => {
+                    let mut image = c;
+                    if let Cmd::Image { shape, .. } = &mut image {
+                        shape.radii = [0.0; 4];
+                    }
+                    self.cmds.extend([shaped.clip(shape.rect), image, Cmd::PopClip]);
+                }
+                Cmd::Border {
+                    outer,
+                    widths,
+                    colors,
+                    dash,
+                } => self.shaped_border(shaped, outer.rect, widths, colors, dash),
+                Cmd::Shadow {
+                    shape,
+                    color,
+                    sigma,
+                    clip_out,
+                } => {
+                    let (from, r) = (shaped.outer.rect, shape.rect);
+                    if r.w <= 0.0 || r.h <= 0.0 {
+                        continue;
+                    }
+                    // The box grown by the spread, moved by the offset.
+                    let grown = shaped.outer.outset((r.w - from.w) * 0.5).rect;
+                    let (dx, dy) = (r.x - grown.x, r.y - grown.y);
+                    let mut points = shaped.contour(grown);
+                    points.iter_mut().for_each(|p| *p = [p[0] + dx, p[1] + dy]);
+                    let pad = 3.0 * sigma + 1.0;
+                    let reach = [r.x - pad, r.y - pad, r.right() + pad, r.bottom() + pad];
+                    self.cmds.push(shaped.clip_around(clip_out.rect, reach));
+                    self.blurred(filled(closed([&points]), color), sigma);
+                    self.cmds.push(Cmd::PopClip);
+                }
+                Cmd::InsetShadow {
+                    shape,
+                    hole,
+                    color,
+                    sigma,
+                } => {
+                    let r = shape.rect;
+                    let spread = (r.w - hole.rect.w) * 0.5;
+                    let grown = RRect::new(r, [0.0; 4]).outset(-spread).rect;
+                    let (dx, dy) = (hole.rect.x - grown.x, hole.rect.y - grown.y);
+                    let mut points = shaped.contour(grown);
+                    points.iter_mut().for_each(|p| *p = [p[0] + dx, p[1] + dy]);
+                    let pad = 3.0 * sigma + 1.0;
+                    let (x0, y0, x1, y1) = (r.x - pad, r.y - pad, r.right() + pad, r.bottom() + pad);
+                    let around = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+                    self.cmds.push(shaped.clip(r));
+                    self.blurred(filled(closed([&around, &points]), color), sigma);
+                    self.cmds.push(Cmd::PopClip);
+                }
+                c => self.cmds.push(c),
+            }
+        }
+    }
+
+    /// `cmd` blurred by `sigma`.
+    fn blurred(&mut self, cmd: Cmd, sigma: f32) {
+        if sigma > 0.0 {
+            self.cmds.extend([
+                Cmd::PushFilter(Arc::from([FilterStep::Blur(sigma)])),
+                cmd,
+                Cmd::PopFilter,
+            ]);
+        } else {
+            self.cmds.push(cmd);
+        }
+    }
+
+    /// The ring between the contours of `outer` and of `outer` inset by `widths`, each side in its color and dashes.
+    fn shaped_border(&mut self, shaped: &Shaped, outer: Rect, widths: [f32; 4], colors: [Rgba8; 4], dash: [Dash; 4]) {
+        let outside = shaped.contour(outer);
+        let hole = outer.inset(widths);
+        let inside = if hole.w > 0.0 && hole.h > 0.0 {
+            shaped.contour(hole)
+        } else {
+            Vec::new()
+        };
+        // The sides drawn, each with the others that look as it does.
+        let shown = |k: usize| widths[k] > 0.0 && !colors[k].is_transparent();
+        let alike = |a: usize, b: usize| {
+            colors[a] == colors[b] && dash[a] == dash[b] && (dash[a] == Dash::Solid || widths[a] == widths[b])
+        };
+        let Some(first) = (0..4).find(|&k| shown(k)) else {
+            return;
+        };
+        let same = |k: usize| widths[k] <= 0.0 || alike(k, first);
+        let whole = (0..4).all(same);
+        if whole && dash[first] == Dash::Solid {
+            let ring = closed([&outside, &inside]);
+            self.cmds.push(filled(ring, colors[first].color()));
+            return;
+        }
+        let mut parts = vec![part(&outside, ClipOp::Union)];
+        if !inside.is_empty() {
+            parts.push(part(&inside, ClipOp::Subtract));
+        }
+        self.cmds.push(Cmd::PushClipPath(ClipPath {
+            parts: Arc::from(parts),
+            transform: IDENTITY,
+        }));
+        let all = [
+            [outer.x - 1.0, outer.y - 1.0],
+            [outer.right() + 1.0, outer.y - 1.0],
+            [outer.right() + 1.0, outer.bottom() + 1.0],
+            [outer.x - 1.0, outer.bottom() + 1.0],
+        ];
+        let solid = (0..4).all(|k| !shown(k) || dash[k] == Dash::Solid);
+        // Solid sides that hide what's under them are drawn over the first's color, so no seam shows between two.
+        let under = solid && (0..4).all(|k| widths[k] <= 0.0 || colors[k].0 >> 24 == 255);
+        if whole || under {
+            self.side(
+                shaped,
+                outer,
+                widths,
+                first,
+                closed([&all]),
+                colors[first].color(),
+                dash[first],
+            );
+        }
+        if !whole {
+            let wedges = wedges(outer, widths);
+            for k in 0..4 {
+                if !shown(k) || (under && same(k)) {
+                    continue;
+                }
+                let color = colors[k].color();
+                if dash[k] == Dash::Solid {
+                    self.cmds.push(filled(closed([&wedges[k]]), color));
+                } else {
+                    self.cmds.push(clip([part(&wedges[k], ClipOp::Union)]));
+                    self.side(shaped, outer, widths, k, closed([&all]), color, dash[k]);
+                    self.cmds.push(Cmd::PopClip);
+                }
+            }
+        }
+        self.cmds.push(Cmd::PopClip);
+    }
+
+    /// What side `k` of a border is drawn with, inside a clip to it: `all` filled, or its dashes along the middle of the
+    /// ring.
+    #[allow(clippy::too_many_arguments)]
+    fn side(&mut self, shaped: &Shaped, outer: Rect, widths: [f32; 4], k: usize, all: Path, color: Color, dash: Dash) {
+        if dash == Dash::Solid {
+            self.cmds.push(filled(all, color));
+            return;
+        }
+        let w = widths[k];
+        let middle = shaped.contour(outer.inset(widths.map(|w| w * 0.5)));
+        let length: f32 = (0..middle.len())
+            .map(|i| {
+                let (a, b) = (middle[i], middle[(i + 1) % middle.len()]);
+                (b[0] - a[0]).hypot(b[1] - a[1])
+            })
+            .sum();
+        // A whole number of dashes around, as near their lengths as that allows.
+        let (on, step, cap) = match dash {
+            Dash::Dotted => (0.0, 2.0 * w, LineCap::Round),
+            _ => (0.5, 6.0 * w.max(1.0), LineCap::Butt),
+        };
+        let step = length / (length / step).round().max(1.0);
+        let stroke = Stroke {
+            width: w,
+            cap,
+            join: LineJoin::Miter,
+            miter_limit: 4.0,
+            dash: vector::Dash::new(&[on * step, (1.0 - on) * step], 0.0).map(Arc::new),
+        };
+        self.cmds
+            .push(path(closed([&middle]), PathStyle::Stroke(stroke), color));
+    }
+}
+
+/// The part of a border box each side of its border takes: its corners are split from the outer corner through the
+/// inner one, and what's inside where the lines meet.
+fn wedges(r: Rect, [t, rt, b, l]: [f32; 4]) -> [[Point; 4]; 4] {
+    let (tl, tr) = ([r.x, r.y], [r.right(), r.y]);
+    let (bl, br) = ([r.x, r.bottom()], [r.right(), r.bottom()]);
+    // How far along the lines from both ends of a side meet: across the box, and down it.
+    let far = |side: f32, sum: f32| if sum > 0.0 { side / sum } else { f32::INFINITY };
+    let k = far(r.w, l + rt).min(far(r.h, t + b));
+    let k = if k.is_finite() { k } else { 0.0 };
+    let meet = [
+        [r.x + l * k, r.y + t * k],
+        [r.right() - rt * k, r.y + t * k],
+        [r.right() - rt * k, r.bottom() - b * k],
+        [r.x + l * k, r.bottom() - b * k],
+    ];
+    [
+        [tl, tr, meet[1], meet[0]],
+        [tr, br, meet[2], meet[1]],
+        [br, bl, meet[3], meet[2]],
+        [bl, tl, meet[0], meet[3]],
+    ]
+}
+
+/// A box's radii, already fitted to its sides ([`corner::fit`]), reduced further where corners turned inwards would
+/// meet the ones across from them, and none for corners that are square.
+pub(crate) fn constrain(mut radii: [f32; 4], shapes: &CornerShapes, (w, h): (f32, f32)) -> [f32; 4] {
+    for (r, s) in radii.iter_mut().zip(shapes) {
+        if *s == CornerShape::SQUARE {
+            *r = 0.0;
+        }
+    }
+    if !shapes.iter().any(|s| s.0 < 0.0) {
+        return radii;
+    }
+    // What a corner cuts off, about its own corner of the box, as a convex polygon: `s` times as big.
+    let hull = |k: usize, s: f32| -> Vec<Point> {
+        let [rx, ry] = corner::radii(radii[k]).map(|r| r * s);
+        let (x, y, sx, sy) = match k {
+            0 => (0.0, 0.0, 1.0, 1.0),
+            1 => (w, 0.0, -1.0, 1.0),
+            2 => (w, h, -1.0, -1.0),
+            _ => (0.0, h, 1.0, -1.0),
+        };
+        let mut points = vec![[0.0, 0.0], [1.0, 0.0]];
+        if shapes[k].0 < 0.0 {
+            // Up to its tangent halfway, which is as far in as it goes.
+            let m = (1.0 - 2.0 * shapes[k].half()).clamp(0.0, 1.0);
+            points.extend([[1.0, m], [m, 1.0]]);
+        }
+        points.push([0.0, 1.0]);
+        points
+            .into_iter()
+            .map(|[u, v]| [x + sx * rx * u, y + sy * ry * v])
+            .collect()
+    };
+    let mut scale: f32 = 1.0;
+    for (a, b) in [(0, 2), (1, 3)] {
+        if radii[a] == 0.0 || radii[b] == 0.0 {
+            continue;
+        }
+        let meet = |s: f32| overlap(&hull(a, s), &hull(b, s));
+        if !meet(scale) {
+            continue;
+        }
+        let (mut lo, mut hi) = (0.0, scale);
+        for _ in 0..20 {
+            let mid = 0.5 * (lo + hi);
+            if meet(mid) {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        scale = lo;
+    }
+    if scale < 1.0 {
+        radii = radii.map(|r| corner::scale(r, scale));
+    }
+    radii
+}
+
+/// Whether two convex polygons overlap, by more than an edge.
+fn overlap(a: &[Point], b: &[Point]) -> bool {
+    let apart = |p: &[Point], q: &[Point]| {
+        (0..p.len()).any(|i| {
+            let (s, e) = (p[i], p[(i + 1) % p.len()]);
+            let n = [e[1] - s[1], s[0] - e[0]];
+            if n[0].hypot(n[1]) < 1e-6 {
+                return false;
+            }
+            let along = |pts: &[Point]| {
+                pts.iter()
+                    .map(|v| v[0] * n[0] + v[1] * n[1])
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)))
+            };
+            let ((a0, a1), (b0, b1)) = (along(p), along(q));
+            let slack = 1e-3 * n[0].hypot(n[1]);
+            a1 <= b0 + slack || b1 <= a0 + slack
+        })
+    };
+    !apart(a, b) && !apart(b, a)
+}
+
+/// Radius `r` of a side `coverage` of which its corner takes, grown by `by` with the box's: less for a small radius,
+/// whose corner would no longer look like itself (CSS's outset-adjusted border radius).
+fn grown(r: f32, by: f32, coverage: f32) -> f32 {
+    if r > by || coverage > 1.0 {
+        return r + by;
+    }
+    r + by * (1.0 - (1.0 - r / by).powi(3) * (1.0 - coverage.powi(3)))
+}
+
+/// The outline of the box with border box `outer` and corners `shapes` at `rect`, which is it inset by `inset` (top,
+/// right, bottom, left; less than nothing outside it), clockwise from the top right corner. CSS Borders 4's border
+/// contour path.
+fn contour(outer: &RRect, shapes: CornerShapes, rect: Rect, inset: [f32; 4]) -> Vec<Point> {
+    if !(rect.w > 0.0 && rect.h > 0.0) {
+        return Vec::new();
+    }
+    // Each corner from the side before it, clockwise, to the one after: which it is, its point, the ways along those
+    // sides away from it, and whether the first is across.
+    let (x0, y0, x1, y1) = (rect.x, rect.y, rect.right(), rect.bottom());
+    let at: [(usize, Point, Point, Point, bool); 4] = [
+        (1, [x1, y0], [-1.0, 0.0], [0.0, 1.0], true),
+        (2, [x1, y1], [0.0, -1.0], [-1.0, 0.0], false),
+        (3, [x0, y1], [1.0, 0.0], [0.0, -1.0], true),
+        (0, [x0, y0], [0.0, 1.0], [1.0, 0.0], false),
+    ];
+    let mut runs: [Vec<Point>; 4] = at.map(|(k, corner_at, back, on, across)| {
+        let [rx, ry] = corner::radii(outer.radii[k]);
+        // The insets of the sides it's between, across and down.
+        let (ix, iy) = (
+            inset[if k == 1 || k == 2 { 1 } else { 3 }],
+            inset[if k < 2 { 0 } else { 2 }],
+        );
+        let coverage = 2.0 * (rx / outer.rect.w).min(ry / outer.rect.h);
+        let (dx, dy) = (rx - grown(rx, -ix, coverage), ry - grown(ry, -iy, coverage));
+        let ([a, b], [i, j]) = if across {
+            ([rx, ry], [dy, dx])
+        } else {
+            ([ry, rx], [dx, dy])
+        };
+        let Some(cut) = cut(shapes[k].0, [a, b], [i, j]) else {
+            return vec![corner_at];
+        };
+        cut.into_iter()
+            .map(|[u, v]| {
+                let (u, v) = (u - j, v - i);
+                [
+                    corner_at[0] + back[0] * u + on[0] * v,
+                    corner_at[1] + back[1] * u + on[1] * v,
+                ]
+            })
+            .collect()
+    });
+    // Two corners that meet are cut where they cross.
+    for k in 0..4 {
+        let n = (k + 1) % 4;
+        let on = at[k].3;
+        let (Some(&end), Some(&start)) = (runs[k].last(), runs[n].first()) else {
+            continue;
+        };
+        if (start[0] - end[0]) * on[0] + (start[1] - end[1]) * on[1] >= 0.0 {
+            continue;
+        }
+        let crossing = (1..runs[k].len()).rev().find_map(|i| {
+            (1..runs[n].len())
+                .find_map(|j| crossing([runs[k][i - 1], runs[k][i]], [runs[n][j - 1], runs[n][j]]).map(|p| (i, j, p)))
+        });
+        if let Some((i, j, p)) = crossing {
+            runs[k].truncate(i);
+            runs[k].push(p);
+            runs[n].drain(..j);
+        }
+    }
+    let mut points = runs.concat();
+    // What's left of a corner past the sides is cut along them.
+    for (axis, limit, less) in [(0, x0, false), (0, x1, true), (1, y0, false), (1, y1, true)] {
+        points = cut_along(&points, axis, limit, less);
+    }
+    points.dedup_by(|a, b| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4);
+    points
+}
+
+/// Where segments `a` and `b` cross.
+fn crossing(a: [Point; 2], b: [Point; 2]) -> Option<Point> {
+    let (d, e) = (
+        [a[1][0] - a[0][0], a[1][1] - a[0][1]],
+        [b[1][0] - b[0][0], b[1][1] - b[0][1]],
+    );
+    let det = d[0] * e[1] - d[1] * e[0];
+    if det.abs() < 1e-9 {
+        return None;
+    }
+    let o = [b[0][0] - a[0][0], b[0][1] - a[0][1]];
+    let (s, t) = ((o[0] * e[1] - o[1] * e[0]) / det, (o[0] * d[1] - o[1] * d[0]) / det);
+    let on = -1e-4..=1.0 + 1e-4;
+    (on.contains(&s) && on.contains(&t)).then(|| [a[0][0] + d[0] * s, a[0][1] + d[1] * s])
+}
+
+/// Polygon `points` cut to where its coordinate `axis` is no `less` than, or no more than, `limit`.
+fn cut_along(points: &[Point], axis: usize, limit: f32, less: bool) -> Vec<Point> {
+    let inside = |p: Point| if less { p[axis] <= limit } else { p[axis] >= limit };
+    let mut out = Vec::with_capacity(points.len() + 4);
+    for (i, &p) in points.iter().enumerate() {
+        let next = points[(i + 1) % points.len()];
+        if inside(p) {
+            out.push(p);
+        }
+        if inside(p) != inside(next) {
+            let t = (limit - p[axis]) / (next[axis] - p[axis]);
+            let mut q = [p[0] + (next[0] - p[0]) * t, p[1] + (next[1] - p[1]) * t];
+            q[axis] = limit;
+            out.push(q);
+        }
+    }
+    out
+}
+
+/// How far a curve's points may be from it between them, in pixels.
+const TOLERANCE: f32 = 0.02;
+
+/// The curve a corner is cut along, in from its border box's corner: `u` back along the side it starts on and `v`
+/// along the one it ends on. `k` is its shape, `[a, b]` how long it is along them, and it's moved in by `i` from the
+/// first side and `j` from the second. `None` when nothing of the corner is cut.
+fn cut(k: f32, [a, b]: [f32; 2], [i, j]: [f32; 2]) -> Option<Vec<Point>> {
+    if !(a > 0.0 && b > 0.0) || k == f32::INFINITY {
+        return None;
+    }
+    // Where the curve's control points are, from 0 for a notch's to 1 for an ellipse's and rounder: what its normals at
+    // its ends come from.
+    let half = CornerShape(k).half();
+    let c = (half / (std::f32::consts::SQRT_2 - 1.0) - std::f32::consts::FRAC_1_SQRT_2).clamp(0.0, 1.0);
+    let diff = (j - i).clamp(-b, a);
+    if k <= 0.0 && (diff == -b || diff == a) {
+        return None;
+    }
+    let (mut c0, mut c1) = (c, c);
+    if diff != 0.0 {
+        let root = (a * a + b * b - diff * diff).max(0.0).sqrt();
+        let (nx, ny) = (a * diff + b * root, -b * diff + a * root);
+        let bevel = b * ny / (b * ny + a * nx);
+        c0 = if k < 0.0 {
+            bevel * 2.0 * c
+        } else {
+            1.0 - (1.0 - bevel) * 2.0 * (1.0 - c)
+        };
+        c1 = 2.0 * c - c0;
+    }
+    let unit = |x: f32, y: f32| {
+        let l = x.hypot(y);
+        if l > 0.0 { [x / l, y / l] } else { [x, y] }
+    };
+    let (n0, n1) = (unit((1.0 - c0) * b, c0 * a), unit(c1 * b, (1.0 - c1) * a));
+    let mut start = [a + n0[0] * i, n0[1] * i];
+    let mut end = [n1[0] * j, b + n1[1] * j];
+    let (mut miter0, mut miter1) = (start, end);
+    // Grown outwards, the curve goes on along its tangents to the sides.
+    if i < 0.0 {
+        if n0[0].abs() > 1e-6 {
+            miter0 = [start[0] - (i - start[1]) * n0[1] / n0[0], i];
+        }
+        if k >= 0.0 {
+            start = miter0;
+        }
+    }
+    if j < 0.0 {
+        if n1[1].abs() > 1e-6 {
+            miter1 = [j, end[1] - (j - end[0]) * n1[0] / n1[1]];
+        }
+        if k >= 0.0 {
+            end = miter1;
+        }
+    }
+    if k > 0.0 && !(start[0] > end[0] && end[1] > start[1]) {
+        // The sides beside it are wider than it is.
+        return None;
+    }
+    let steps = {
+        let r = (start[0] - end[0]).abs().max((end[1] - start[1]).abs());
+        ((std::f32::consts::FRAC_PI_2 * (r / (8.0 * TOLERANCE)).sqrt()).ceil()).clamp(6.0, 96.0) as usize
+    };
+    // From the point `from`, `x` of the way to the end and `y` to the start.
+    let map = |from: Point, x: f32, y: f32| {
+        [
+            from[0] + (end[0] - from[0]) * x + (start[0] - from[0]) * y,
+            from[1] + (end[1] - from[1]) * x + (start[1] - from[1]) * y,
+        ]
+    };
+    let mut out = vec![miter0];
+    let line = |p: Point, d: Point, q: Point, e: Point| {
+        let det = d[0] * e[1] - d[1] * e[0];
+        (det.abs() > 1e-9).then(|| {
+            let s = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / det;
+            ([p[0] + d[0] * s, p[1] + d[1] * s], s)
+        })
+    };
+    // Ends that grew past each other are cut where they cross.
+    let cross = (k < 0.0 && i < 0.0 && j < 0.0)
+        .then(|| {
+            let d0 = [start[0] - miter0[0], start[1] - miter0[1]];
+            let d1 = [end[0] - miter1[0], end[1] - miter1[1]];
+            let within = |(p, s): (Point, f32)| (0.0..=1.0).contains(&s).then_some(p);
+            let one = (-j >= b)
+                .then(|| line(miter0, d0, miter1, d1).and_then(within))
+                .flatten();
+            one.or_else(|| {
+                (-i >= a)
+                    .then(|| line(miter1, d1, miter0, d0).and_then(within))
+                    .flatten()
+            })
+        })
+        .flatten();
+    let inner = [start[0], end[1]];
+    if let Some(p) = cross {
+        out.push(p);
+    } else if k == f32::NEG_INFINITY {
+        out.extend([start, inner, end]);
+    } else if k > 0.0 || k <= -1.0 {
+        let n = CornerShape(k).exponent();
+        let from = if k < 0.0 { [end[0], start[1]] } else { inner };
+        for s in 0..=steps {
+            let (sin, cos) = (std::f32::consts::FRAC_PI_2 * s as f32 / steps as f32).sin_cos();
+            out.push(map(from, sin.max(0.0).powf(2.0 / n), cos.max(0.0).powf(2.0 / n)));
+        }
+    } else if k < 0.0 {
+        let tangents = ([-n0[1], n0[0]], [-n1[1], n1[0]]);
+        let from = line(start, tangents.0, end, tangents.1).map_or(start, |(p, _)| p);
+        for s in 0..=steps {
+            // An ellipse's quarter between the two tangents.
+            let (sin, cos) = (std::f32::consts::FRAC_PI_2 * s as f32 / steps as f32).sin_cos();
+            out.push(map(from, 1.0 - cos, 1.0 - sin));
+        }
+    } else {
+        out.extend([start, end]);
+    }
+    out.push(miter1);
+    out.dedup_by(|a, b| (a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5);
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests;

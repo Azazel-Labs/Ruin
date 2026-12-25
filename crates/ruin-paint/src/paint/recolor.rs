@@ -33,6 +33,10 @@ impl Builder<'_> {
             || !style.backdrop_filter.is_empty()
             || !style.filter.is_empty()
             || style.effect.is_some()
+            || style.corner_shape.is_some()
+            || Animatable::CORNER_SHAPES
+                .iter()
+                .any(|&p| self.media.track(b.node, p).is_some())
             || !matches!(style.mask, MaskValue::None)
             || bc.transform().is_some()
             || self.media.translated(b.node)

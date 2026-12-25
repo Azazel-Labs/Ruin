@@ -146,7 +146,11 @@ pub fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
         return [0.0; 4];
     }
     let size = (rect.w, rect.h);
-    corner::fit(style.corners(size, ctx), size)
+    let radii = corner::fit(style.corners(size, ctx), size);
+    match &style.corner_shape {
+        Some(shapes) => constrain(radii, shapes, size),
+        None => radii,
+    }
 }
 
 /// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping an

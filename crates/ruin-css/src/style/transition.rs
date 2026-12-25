@@ -79,6 +79,12 @@ pub enum Animatable {
     /// `background-image`: gradients mixed part by part, other images faded across ([`image::ImagesValue`]). Paint
     /// samples it each frame.
     BackgroundImage,
+    /// The `corner-*-shape` longhands, from one curve to another by where they cross the corner's diagonal
+    /// ([`corner::CornerShape::half`]). Paint samples them each frame.
+    CornerTopLeftShape,
+    CornerTopRightShape,
+    CornerBottomRightShape,
+    CornerBottomLeftShape,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -106,7 +112,7 @@ pub enum Animatable {
 }
 
 impl Animatable {
-    pub const ALL: [Animatable; 58] = [
+    pub const ALL: [Animatable; 62] = [
         Animatable::Color,
         Animatable::BackgroundColor,
         Animatable::BorderTopColor,
@@ -142,6 +148,10 @@ impl Animatable {
         Animatable::OffsetRotate,
         Animatable::ClipPath,
         Animatable::BackgroundImage,
+        Animatable::CornerTopLeftShape,
+        Animatable::CornerTopRightShape,
+        Animatable::CornerBottomRightShape,
+        Animatable::CornerBottomLeftShape,
         Animatable::Width,
         Animatable::Height,
         Animatable::MinWidth,
@@ -246,10 +256,26 @@ impl Animatable {
         Self::RADII.iter().position(|p| *p == self)
     }
 
+    pub const CORNER_SHAPES: [Self; 4] = [
+        Self::CornerTopLeftShape,
+        Self::CornerTopRightShape,
+        Self::CornerBottomRightShape,
+        Self::CornerBottomLeftShape,
+    ];
+
+    pub fn shape_corner(self) -> Option<usize> {
+        Self::CORNER_SHAPES.iter().position(|p| *p == self)
+    }
+
     /// Supported animated longhands affected by a shorthand, in one timing-list slot.
     pub fn shorthand(name: &str) -> &'static [Self] {
         match name {
             "border-radius" => &Self::RADII,
+            "corner-shape" => &Self::CORNER_SHAPES,
+            "corner-top-shape" => &[Self::CornerTopLeftShape, Self::CornerTopRightShape],
+            "corner-right-shape" => &[Self::CornerTopRightShape, Self::CornerBottomRightShape],
+            "corner-bottom-shape" => &[Self::CornerBottomLeftShape, Self::CornerBottomRightShape],
+            "corner-left-shape" => &[Self::CornerTopLeftShape, Self::CornerBottomLeftShape],
             "background" => &[Self::BackgroundColor, Self::BackgroundImage],
             "border" | "border-color" => &Self::BORDER_COLORS,
             "border-top" => &[Self::BorderTopColor],
@@ -289,6 +315,7 @@ impl Animatable {
             Decl::Opacity(_) => Some(Animatable::Opacity),
             Decl::Transform(_) | Decl::Translate(_) | Decl::Rotate(_) | Decl::Scale(_) => Some(Animatable::Transform),
             Decl::BorderRadius(corner, _) => Self::RADII.get(*corner).copied(),
+            Decl::CornerShape(corner, _) => Self::CORNER_SHAPES.get(*corner).copied(),
             Decl::BoxShadow(_) => Some(Animatable::BoxShadow),
             Decl::TextShadow(_) => Some(Animatable::TextShadow),
             Decl::Filter(_) => Some(Animatable::Filter),
@@ -343,6 +370,10 @@ impl Animatable {
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
             "border-bottom-left-radius" => Animatable::BorderBottomLeftRadius,
+            "corner-top-left-shape" => Animatable::CornerTopLeftShape,
+            "corner-top-right-shape" => Animatable::CornerTopRightShape,
+            "corner-bottom-right-shape" => Animatable::CornerBottomRightShape,
+            "corner-bottom-left-shape" => Animatable::CornerBottomLeftShape,
             name => return layout::from_name(name),
         })
     }
@@ -377,6 +408,10 @@ impl Animatable {
             Animatable::OffsetRotate => "offset-rotate",
             Animatable::ClipPath => "clip-path",
             Animatable::BackgroundImage => "background-image",
+            Animatable::CornerTopLeftShape => "corner-top-left-shape",
+            Animatable::CornerTopRightShape => "corner-top-right-shape",
+            Animatable::CornerBottomRightShape => "corner-bottom-right-shape",
+            Animatable::CornerBottomLeftShape => "corner-bottom-left-shape",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -670,6 +705,8 @@ pub enum AnimatedValue {
     OffsetDistance(LayoutValue),
     /// `offset-rotate`: see [`OffsetRotate::mix`](crate::style::computed::OffsetRotate::mix).
     OffsetRotate(crate::style::computed::OffsetRotate),
+    /// A corner's curve, by where it crosses the corner's diagonal ([`corner::CornerShape::half`]).
+    CornerShape(f32),
     /// `clip-path`, its percentages left for paint, which knows the box.
     ClipPath(Arc<clip::ClipValue>),
     /// `background-image`, its percentages left for paint, which knows each layer's tile.
@@ -730,6 +767,9 @@ impl AnimatedValue {
             }
             (AnimatedValue::OffsetRotate(a), AnimatedValue::OffsetRotate(b)) => {
                 AnimatedValue::OffsetRotate(a.mix(b, e))
+            }
+            (AnimatedValue::CornerShape(a), AnimatedValue::CornerShape(b)) => {
+                AnimatedValue::CornerShape((a + (b - a) * e).clamp(0.0, 1.0))
             }
             (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(a.mix(b, e)),
             (AnimatedValue::Images(a), AnimatedValue::Images(b)) => AnimatedValue::Images(a.mix(b, e)),
@@ -939,6 +979,7 @@ pub struct AnimatedValues {
     pub transform: Arc<[TransformFn]>,
     /// Each corner's radii, across and down.
     pub border_radius: [[Length; 2]; 4],
+    pub corner_shape: corner::CornerShapes,
     pub box_shadow: Arc<[crate::style::values::Shadow]>,
     pub text_shadow: Arc<[crate::style::values::Shadow]>,
     pub filter: Arc<[crate::style::values::FilterFn]>,
@@ -987,6 +1028,7 @@ impl AnimatedValues {
                 std::borrow::Cow::Owned(all) => Arc::from(all),
             },
             border_radius: std::array::from_fn(|k| style.corner(k)),
+            corner_shape: style.corner_shapes(),
             box_shadow: style.box_shadow.clone(),
             text_shadow: style.text_shadow.clone(),
             filter: style.filter.clone(),
@@ -1021,6 +1063,12 @@ impl AnimatedValues {
             | Animatable::BorderLeftColor => AnimatedValue::Colors([self.border_color[p.border_side().unwrap()]; 4]),
             Animatable::Opacity => AnimatedValue::Opacity(self.opacity),
             Animatable::OffsetRotate => AnimatedValue::OffsetRotate(self.offset_rotate),
+            Animatable::CornerTopLeftShape
+            | Animatable::CornerTopRightShape
+            | Animatable::CornerBottomRightShape
+            | Animatable::CornerBottomLeftShape => {
+                AnimatedValue::CornerShape(self.corner_shape[p.shape_corner()?].half())
+            }
             Animatable::Transform
             | Animatable::BorderTopLeftRadius
             | Animatable::BorderTopRightRadius

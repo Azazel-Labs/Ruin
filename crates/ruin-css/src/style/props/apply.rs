@@ -180,6 +180,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::OutlineColor(v) => s.outline_color = *v,
         Decl::OutlineOffset(v) => s.outline_offset = *v,
         Decl::BorderRadius(i, v) => s.set_corner(*i, *v),
+        Decl::CornerShape(i, v) => s.set_corner_shape(*i, *v),
         Decl::BoxShadow(v) => s.box_shadow = v.clone(),
         Decl::TextShadow(v) => {
             s.text_shadow_set = true;

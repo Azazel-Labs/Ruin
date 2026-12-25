@@ -490,6 +490,10 @@ pub(crate) fn attach_tracks(
             continue;
         }
         let Some(style) = styles.get(t.node) else { continue };
+        // Drawn at its value now, and again as the clock moves.
+        if samples_corners(style, media, t.node, t.property) {
+            continue;
+        }
         let bc = layout
             .box_index(t.node)
             .and_then(|i| index.boxes.get(i))

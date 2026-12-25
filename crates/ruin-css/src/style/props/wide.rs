@@ -201,6 +201,11 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "border-bottom-right-radius",
             "border-bottom-left-radius",
         ],
+        "corner-shape" => &SHAPED_CORNERS,
+        "corner-top-shape" => &["corner-top-left-shape", "corner-top-right-shape"],
+        "corner-right-shape" => &["corner-top-right-shape", "corner-bottom-right-shape"],
+        "corner-bottom-shape" => &["corner-bottom-left-shape", "corner-bottom-right-shape"],
+        "corner-left-shape" => &["corner-top-left-shape", "corner-bottom-left-shape"],
         "border-image" => &[
             "border-image-source",
             "border-image-slice",
@@ -436,6 +441,13 @@ pub(super) fn apply(
         "border-top-right-radius" => s.set_corner(1, value!(p.corner(1))),
         "border-bottom-right-radius" => s.set_corner(2, value!(p.corner(2))),
         "border-bottom-left-radius" => s.set_corner(3, value!(p.corner(3))),
+        "corner-top-left-shape"
+        | "corner-top-right-shape"
+        | "corner-bottom-right-shape"
+        | "corner-bottom-left-shape" => {
+            let k = SHAPED_CORNERS.iter().position(|n| *n == name).unwrap_or(0);
+            s.set_corner_shape(k, p.corner_shapes()[k]);
+        }
         "outline-width" => resolved!(outline_width),
         "outline-style" => copy!(outline_style),
         "outline-color" => resolved!(outline_color),

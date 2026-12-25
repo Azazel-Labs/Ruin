@@ -119,7 +119,13 @@ impl Builder<'_> {
     #[inline]
     pub(crate) fn track(&self, node: NodeId, p: Animatable) -> Option<usize> {
         if self.animates(p) {
-            self.running.find(node, p)
+            // What paint draws at its value now isn't the renderers' to play ([`Builder::sampled`]).
+            self.running.find(node, p).filter(|_| {
+                !self
+                    .styles
+                    .get(node)
+                    .is_some_and(|s| samples_corners(s, self.media, node, p))
+            })
         } else {
             None
         }
