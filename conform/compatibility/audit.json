@@ -1292,6 +1292,36 @@
     {
       "kind": "selector",
       "names": [
+        ":interest-source",
+        ":interest-target"
+      ],
+      "status": "subset",
+      "note": "A button or link with interestfor that a user points at or has the focus on from a keyboard, once interest-delay-start has passed, and the element it names. The events are interest-start and interest-end in the event log, and can't be prevented.",
+      "evidence": "crates/ruin/src/document/interest.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":unchecked"
+      ],
+      "status": "supported",
+      "evidence": "crates/ruin-css/src/style/selector/forms.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::slider-track",
+        "::slider-fill",
+        "::slider-thumb",
+        "::color-swatch"
+      ],
+      "status": "subset",
+      "note": "The parts of a range and a color input. Every property applies, where the draft limits them, and they're there whatever the input's appearance.",
+      "evidence": "crates/ruin-css/src/style/selector/parts.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         ":modal",
         ":popover-open"
       ],

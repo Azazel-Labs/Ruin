@@ -137,6 +137,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "popover",
         "Makes the element a popover, hidden until it's shown over everything (`:popover-open`): `auto` (Escape, a press outside and another popover close it), `hint` (it leaves `auto` ones open) or `manual` (only the app and its buttons close it)",
     ),
+    (
+        "interestfor",
+        "The `id` of what a button or link shows while it's pointed at or has the focus: a popover, after `interest-delay`",
+    ),
     ("popovertarget", "The `id` of the popover a button shows and hides"),
     (
         "popovertargetaction",

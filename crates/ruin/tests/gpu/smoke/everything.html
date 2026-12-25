@@ -679,6 +679,13 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 #picked input { display: block; box-sizing: border-box; width: 60px; height: 40px; padding: 0; border: none; background: #f00; }
 #linked button { display: block; box-sizing: border-box; width: 60px; height: 40px; padding: 0; border: none; background: #f00; }
 #linked button:default { background: #00aa00; }
+#slid input { display: block; box-sizing: border-box; width: 100px; height: 20px; margin: 4px 0; padding: 0; }
+#slid ::slider-track { height: 20px; border-radius: 0; background: #f00; }
+#slid ::slider-fill { height: 20px; border-radius: 0; background: #00aa00; }
+#slid ::slider-thumb { width: 20px; height: 20px; border: none; border-radius: 0; box-shadow: none; background: #0000ff; }
+#slid :unchecked { width: 20px; border: none; background: #00aa00; }
+#slid ::color-swatch { box-shadow: none; background: #00aa00 !important; }
+#slid [type="color"] { border: none; background: #f00; }
 #sized { font-size: 13px; }
 #sized i { width: 60px; height: 40px; margin: 4px; overflow: auto; resize: both; }
 #sized input { field-sizing: content; box-sizing: content-box; height: 20px; margin: 4px; padding: 0 10px; border: none; border-radius: 0; background: #00aa00; }
@@ -689,6 +696,7 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <div class="t" id="asked"><fieldset disabled><input data-color="c #00aa00"></fieldset><input pattern="[a-z]+" value="A1" data-color="c #00aa00"><input type="date" max="2026-01-01" value="2026-12-25" data-color="c #00aa00"></div>
 <div class="t" id="picked"><input type="color" value="#00aa00" data-size="60 40" data-color="c #00aa00; 4 4 #00aa00"></div>
 <div class="t" id="linked"><form id="far"></form><button form="far" data-size="60 40" data-color="c #00aa00"></button></div>
+<div class="t" id="slid"><input type="range" value="100" data-color="10 10 #00aa00; 97 10 #0000ff"><input type="checkbox" data-color="c #00aa00"><input type="color" data-color="c #00aa00"></div>
 <div class="t" id="sized"><i data-size="60 40" data-ink></i><input data-size="20 20"></div>
 <!-- dialogs, popovers and the parts of controls: end -->
 </body>

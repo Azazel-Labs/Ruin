@@ -394,6 +394,14 @@ pub(super) fn matches(p: Pseudo, tree: &Tree, node: NodeId, e: &Element, fa: &Fo
             Some(Control::Button { submits: true } | Control::Input(Input::Submit)) => default_button(tree, node, fa),
             _ => html && e.tag == fa.option && e.attr(fa.selected).is_some(),
         },
+        Pseudo::Unchecked => {
+            let off = !state.contains(ElementState::CHECKED);
+            match control(e, fa) {
+                Some(Control::Input(Input::Check)) => off && !state.contains(ElementState::INDETERMINATE),
+                Some(Control::Input(Input::Radio)) => off,
+                _ => off && html && e.tag == fa.option,
+            }
+        }
         Pseudo::Indeterminate => {
             matches!(control(e, fa), Some(Control::Input(Input::Check | Input::Radio)))
                 && state.contains(ElementState::INDETERMINATE)

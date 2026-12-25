@@ -3112,7 +3112,9 @@ differences, not a claim of complete browser compatibility. The
   transition. What opened a popover is its default anchor even with `position-anchor: none`. The top layer is in the root
   element, so a page that fades `html` itself fades its dialogs too. A modal dialog holds all of the users, those of a
   split screen's other parts too.
-- **Parts of controls:** `::placeholder`, `::checkmark`, `::picker()`, `::picker-icon` and `::file-selector-button` select
+- **Interest:** `interestfor`'s events are named `interest-start` and `interest-end`, as an app's events have a dash, and
+  nothing prevents them. The focus shows interest only when it's shown itself (`:focus-visible`), a finger by staying down.
+- **Parts of controls:** `::placeholder`, `::checkmark`, `::picker()`, `::picker-icon`, `::file-selector-button`, the `::slider-` parts and `::color-swatch` select
   Ruin's own boxes, so every property applies to them, and a select's are there whatever its `appearance`. An option has
   no `::checkmark`.
 - **Directions and links:** `:dir()` doesn't resolve `dir="auto"` from the text (it's left to the parent), and

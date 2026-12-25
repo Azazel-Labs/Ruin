@@ -173,6 +173,10 @@ impl ElementState {
     pub const MODAL: ElementState = ElementState(1 << 20);
     /// A popover that's shown (`:popover-open`).
     pub const POPOVER_OPEN: ElementState = ElementState(1 << 21);
+    /// A button or link that a user points at and that shows something (`:interest-source`), and what it shows
+    /// (`:interest-target`): see `interestfor`.
+    pub const INTEREST_SOURCE: ElementState = ElementState(1 << 22);
+    pub const INTEREST_TARGET: ElementState = ElementState(1 << 23);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {

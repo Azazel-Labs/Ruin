@@ -112,6 +112,7 @@ impl Document {
             || self.animating.custom_moving(time)
             || self.animating.overlap_pending(time)
             || self.input.moving()
+            || self.interests.waiting()
             || self.bars.moving()
             || self.draws_effects()
     }

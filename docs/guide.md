@@ -343,7 +343,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   checks: `required`, `type="email"` and `"url"`, `pattern`, a number or date field's `min`, `max` and `step`,
   `minlength` once a user edits, and what the app says (`Document::set_custom_validity`). `form:invalid` matches while
   one of its controls is invalid. The parts of a control are `::placeholder`, `::checkmark` (a checkbox's or radio
-  button's mark), `::picker(select)`, `::picker-icon` and `::file-selector-button`; `:modal`, `:popover-open`, `:open`
+  button's mark), `::picker(select)`, `::picker-icon`, `::file-selector-button`, a slider's `::slider-track`,
+  `::slider-fill` and `::slider-thumb` (one of another width takes a `margin` of minus half of it on each side), and a
+  color input's `::color-swatch`; `:modal`, `:popover-open`, `:open`
   and `::backdrop` are for [dialogs and popovers](#dialogs-and-popovers).
   All six attribute value operators accept ASCII-insensitive `i` and exact `s` flags. Unflagged values follow
   HTML defaults (including `dir`, `lang` and `type`); SVG defaults are case-sensitive.
@@ -1119,6 +1121,19 @@ that closed a dialog. With the event log on, `EventKind::Toggle`, `Cancel` and `
 - **Looks.** `::backdrop` is the box between a dialog or popover and the page: `dialog::backdrop { background: rgb(0 0 0 / 40%) }`.
   `:modal`, `:popover-open` and `:open` match while they're open. A popover goes beside the button that opened it, without a name for either, when
   its style is placed by an [anchor](anchor.md): `#more { inset: auto; margin: 0; position-area: bottom span-right }`.
+
+**Tooltips.** `interestfor="id"` on a button or a link shows the popover it names while it's pointed at, or has the focus
+from a keyboard or gamepad:
+
+```html
+<button interestfor="tip">Save</button>
+<div id="tip" popover="hint">Saves a copy too</div>
+```
+
+It opens after half a second and stays while the pointer is on either of them. `interest-delay: 200ms 100ms` says how long
+before it opens and after it's left. `:interest-source` and `:interest-target` match the two meanwhile, a screen reader
+reads a hint as the button's description, and the event log has `interest-start` and `interest-end` on what's shown,
+whether or not it's a popover.
 
 What differs from browsers is under Status in [design.md](design.md#status).
 

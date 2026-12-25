@@ -465,7 +465,11 @@ impl Document {
             None => false,
         };
         // The popover pressed in, or the one whose button is: that and those under it stay.
-        let opened_by = |n: NodeId| self.invoked(n).map(|(node, _)| node).or_else(|| self.open_panel_of(n));
+        let opened_by = |n: NodeId| {
+            (self.invoked(n).map(|(node, _)| node))
+                .or_else(|| self.open_panel_of(n))
+                .or_else(|| self.interests.shown_by(n))
+        };
         let of_button = target.and_then(|t| {
             std::iter::once(t)
                 .chain(self.tree.ancestors(t))

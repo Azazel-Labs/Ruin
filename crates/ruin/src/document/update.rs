@@ -68,6 +68,7 @@ impl Document {
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();
+        self.sync_interests();
         self.sync_selects();
         self.sync_areas();
         self.sync_touch_tools();
