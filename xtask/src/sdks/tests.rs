@@ -119,7 +119,9 @@ fn the_workflows_use_the_same_versions() {
 /// A new sample with a folder of its own is a platform in the list, or is named here as needing only Rust.
 #[test]
 fn every_sample_with_a_folder_is_in_the_list() {
-    let only_rust = ["binding", "c", "fonts", "lua", "lumina", "novel", "rhai", "rust", "small"];
+    let only_rust = [
+        "binding", "c", "fonts", "lua", "lumina", "novel", "rhai", "rust", "small",
+    ];
     let missing: Vec<_> = std::fs::read_dir(root().join("examples"))
         .unwrap()
         .map(|e| e.unwrap())
