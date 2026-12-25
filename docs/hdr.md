@@ -85,10 +85,13 @@ that takes CI's bench.
 
 On the CPU standing in for a GPU (lavapipe), in `crates/ruin/tests/gpu/hdr.rs`, reading back floats: an ordinary page
 is the same through the HDR renderer; every kind of drawing, blend mode and effect keeps its light, and so does an
-engine's float texture and a picture, at any mip level; a frame patched, spliced or moved by the clock is what a fresh one is; light blooms only where it
-shows; and each encoding (sRGB, extended sRGB, scRGB, PQ) puts white and what's past it where it should be. The window
+engine's float texture and a picture, at any mip level; a frame patched, spliced or moved by the clock is what a fresh
+one is; light blooms only where it shows; and each encoding (sRGB, extended sRGB, scRGB, PQ) puts white and what's past it where it should be. The window
 has been open on a virtual screen (Xvfb), with the glow alone; how it reads what Windows and macOS say of a display has a
 test of its own.
+
+A PNG's colors are checked against what `color()` makes of the same numbers, and BC6H's to the bit, in each of its modes,
+against bcdec, another decoder.
 
 The playground has drawn the sample in headless Chrome on SwiftShader each way, its frames read back from the canvas
 (`node scripts/web-draws.mjs --software --query hdr=screen glow.html`): that says the browser takes the float canvas and
@@ -112,9 +115,9 @@ The rest of the GPU suite passes there too.
 - 3D views, tinted images (`image-tint`) and Lottie clip to white. For an icon that glows, use it as a `mask` over a box
   with a lit `background` instead of tinting it. Filters keep light but never make any: `brightness(4)` of a white box is
   white.
-- Gain-map JPEGs, AVIF and JPEG XL aren't read as HDR, nor the kind of BC6H with colors below 0. A PNG's cICP is used for PQ and HLG
-  alone: one that says Display P3 or BT.2020 with an ordinary curve is still read as sRGB. A captured frame keeps its
-  pictures in 8 bits.
+- Gain-map JPEGs, AVIF and JPEG XL aren't read as HDR, nor the kind of BC6H with colors below 0. A PNG's cICP is used
+  for PQ and HLG alone: one that says Display P3 or BT.2020 with an ordinary curve is still read as sRGB. A captured
+  frame keeps its pictures in 8 bits.
 - An HDR picture isn't tone mapped for an ordinary renderer: what's past white is clipped by channel, as colors are, so a
   photograph loses its highlights. A browser eases them off.
 - The CPU renderer, a terminal and e-paper draw SDR.
@@ -136,7 +139,8 @@ The rest of the GPU suite passes there too.
    HUD, so it's likely a setting of the page's.
 4. **Pictures:** gain-map JPEGs, which phones take, and a gentler way down to SDR than clipping.
 5. **`dynamic-range-limit` and `hdr-color()`:** both depend on the display's headroom, so the palette is where to
-   apply them: each entry limited as it's written. `:root { dynamic-range-limit: standard }` would be a page's own switch.
+   apply them: each entry limited as it's written. A picture would need its limit in the shader, or its 8-bit self for
+   `standard`. `:root { dynamic-range-limit: standard }` would be a page's own switch.
 6. **Tints and 3D views past white,** and a precompiled HDR shader for Direct3D 12.
 
 ## Choices made on the way, all easy to change
