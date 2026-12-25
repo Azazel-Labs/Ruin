@@ -114,6 +114,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         font_family,
         font_size,
         font_size_base: _,
+        font_axes_base: _,
         font_weight,
         font_style,
         line_height,

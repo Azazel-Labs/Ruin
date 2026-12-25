@@ -4,6 +4,7 @@ ones.
 
 - `@font-face` takes `font-width`, `font-named-instance`, `font-variation-settings`, `font-feature-settings`, `size-adjust`,
   `ascent-override`, `descent-override` and `line-gap-override`.
+- `font-weight`, `font-style`, `font-width` and `font-variation-settings` transition and animate.
 - `font-size-adjust` draws a font at the size that makes its lowercase, capitals or digits as big as you ask.
 - Bold text is thickened in a family with no bold, and small capitals are made for a font with none, as browsers do.
   `font-synthesis` turns either off, and made italics too.

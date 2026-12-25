@@ -3,6 +3,7 @@
 use super::functions::Against;
 use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
+use crate::style::transition::{AnimatedFont, FontAxes};
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.
@@ -234,18 +235,23 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     for d in resolved.iter().filter(|d| props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
     }
-    // A running transition or animation of the font size puts its size of the time in place of the element's
-    // own, before anything measured in `em` is resolved; an animation doesn't override `!important`.
-    if let Some(s) = samples.and_then(|s| s.iter().find(|s| &*s.name == "font-size"))
-        && (s.transition
-            || !resolved
-                .iter()
-                .any(|d| d.important && matches!(d.decl, Decl::FontSize(_) | Decl::Wide("font-size", _))))
-        && let Some(px) = s.value.strip_suffix("px").and_then(|v| v.parse::<f32>().ok())
-        && px.is_finite()
-    {
-        style.font_size_base = Some(style.font_size).filter(|&own| own != px.max(0.0));
-        style.font_size = px.max(0.0);
+    // A running transition or animation of the font's size, or of what else chooses the font, puts its value of the
+    // time in place of the element's own, before anything measured in `em` is resolved; an animation doesn't override
+    // `!important`.
+    if let Some(samples) = samples {
+        let own = samples.iter().any(|s| AnimatedFont::named(&s.name).is_some());
+        let own = own.then(|| (style.font_size, FontAxes::of(style)));
+        for s in samples.iter() {
+            if let Some(f) = AnimatedFont::named(&s.name)
+                && (s.transition || !resolved.iter().any(|d| d.important && f.is_set_by(&d.decl)))
+            {
+                f.put(&s.value, style);
+            }
+        }
+        if let Some((size, axes)) = own {
+            style.font_size_base = Some(size).filter(|&own| own != style.font_size);
+            style.font_axes_base = (axes != FontAxes::of(style)).then(|| Arc::new(axes));
+        }
     }
     if environment.screen.grid {
         // All text is in cells here, half an em wide: what `ch` is with no font measured.

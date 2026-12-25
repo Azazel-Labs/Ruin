@@ -148,3 +148,7 @@ unicode-range:U+41,U+30 | font-family:F,I;font-size-adjust:ch-width from-font | 
 unicode-range:U+41,U+78 | font-family:I,F;font-size-adjust:from-font | An => 128.08 121 | 3 24 120 97 | 2651
 unicode-range:U+41,U+78,U+30;size-adjust:50% | font-family:F,I;font-size-adjust:0.25;font-optical-sizing:none | An => 52.06 55 | 3 9 49 44 | 833
  | font-size-adjust:from-font | Aa => 100 100 | 20 10 95 70 | 2500
+# A font with no subscripts or superscripts keeps its letters as they are; Inter has both.
+ | font-variant-position:super;font-optical-sizing:none | aAa => 150 100 | 5 10 145 70 | 5600
+ | font-family:I;font-variant-position:super | aA1 => 139.56 121 | 3 14 134 97 | 2551
+ | font-family:I;font-variant-position:sub | aA1 => 139.56 121 | 3 24 134 112 | 2553

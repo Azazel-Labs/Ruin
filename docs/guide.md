@@ -547,9 +547,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   …). Each frame they move, the page lays out again at the sampled values, so parents and siblings follow (`examples/leaderboard.html` slides rows to new places with `top`).
   Lengths and percentages mix as a linear `calc()` (a percentage keeps following its container); `em`, `rem`
   and viewport units resolve when the value changes; `auto` and other keywords switch halfway, in transitions
-  only with `allow-discrete`. `font-size` transitions and animates too: each
-  frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
-  inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
+  only with `allow-discrete`. `font-size`, `font-weight`, `font-style`, `font-width` and
+  `font-variation-settings` transition and animate too: each frame restyles the element with its font of the time,
+  so its `em` lengths, its text and what its children inherit follow, and the page lays out again. A font's
+  axes move in at most 64 steps on the way, as each place on them has glyphs of its own. `letter-spacing` doesn't animate; naming it, or any other property
   not listed here, in `transition-property` or a keyframe is a warning.
   `layout` is a property of Ruin's own to transition: `.row { transition: layout 0.25s ease }` draws a box from where it
   was, and as big as it was, to where a change laid it out, whatever the change was: rows sorted, filtered, inserted

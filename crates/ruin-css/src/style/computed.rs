@@ -921,6 +921,8 @@ pub struct ComputedStyle {
     /// While a transition or animation of `font-size` gives the element a size of the time (in `font_size`):
     /// what it has without one, which a transition heads for (not inherited).
     pub font_size_base: Option<f32>,
+    /// The same of its weight, slant, width and axes.
+    pub font_axes_base: Option<Arc<crate::style::transition::FontAxes>>,
     pub font_weight: u16,
     pub font_style: FontStyle,
     pub line_height: LineHeight,
@@ -1286,6 +1288,7 @@ impl ComputedStyle {
             measured: None,
             font_size: 16.0,
             font_size_base: None,
+            font_axes_base: None,
             font_weight: 400,
             font_style: FontStyle::Normal,
             line_height: LineHeight::Normal,
@@ -1369,6 +1372,7 @@ impl ComputedStyle {
             measured: parent.measured.clone(),
             font_size: parent.font_size,
             font_size_base: None,
+            font_axes_base: None,
             font_weight: parent.font_weight,
             font_style: parent.font_style,
             line_height: parent.line_height,

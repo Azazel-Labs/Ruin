@@ -57,6 +57,7 @@ mod first_letter;
 mod first_line;
 mod float_metrics;
 mod flow;
+mod font_axes_animation;
 mod font_controls;
 mod font_features;
 mod font_features_rendering;

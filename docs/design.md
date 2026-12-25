@@ -2410,7 +2410,10 @@ so a sample would have to restyle every descendant's text and `em` length each f
 pixel sizes, sampled each update into `Styles::custom_samples` under the name `font-size`; the cascade puts the
 sample in place of the element's own size (kept in `font_size_base`, which transitions head for) before anything
 in `em` resolves, and the element and what inherits from it are restyled and laid out again. An animation doesn't
-override `!important`; a transition does. `letter-spacing` doesn't animate.
+override `!important`; a transition does. `font-weight`, `font-style`, `font-width` and `font-variation-settings` run
+the same way (`style::transition::AnimatedFont`; their own values stay in `font_axes_base`), except that their eased
+progress is rounded to a 64th: each place on a font's axes is a font of its own to shape with and to keep glyphs of, so
+a transition makes at most 65, and the way back uses them again. `letter-spacing` doesn't animate.
 
 **The CPU evaluator.** Tracks are deterministic, so the CPU can compute any animated value at any time without
 asking the GPU. A clock-only animation does not restyle, lay out or repaint the page. The renderer still samples
@@ -3214,9 +3217,9 @@ differences, not a claim of complete browser compatibility. The
   angle, for those of 14 degrees and over, as in Chrome. A bold made for a font without one thickens its outlines by a
   64th to a 48th of an em each side, without widening its letters. `font-size-adjust` sizes a run by the font chosen for it:
   a character another font draws, named in `font-family` or not, is drawn at that font's own adjusted size. Chrome takes
-  `from-font` of the first font before its `size-adjust` descriptor, so the two together differ. Axes, widths and
-  palettes change at once: they don't transition, and `palette-mix()` isn't
-  taken. A line's `normal` height is of the adjusted size. A character in a later font of the list has the
+  `from-font` of the first font before its `size-adjust` descriptor, so the two together differ. Weights, widths,
+  slants and axes transition in 64 steps, and slants in whole degrees, where Chrome's have no steps. Palettes change at
+  once, and `palette-mix()` isn't taken. A line's `normal` height is of the adjusted size. A character in a later font of the list has the
   OpenType features and slant chosen for the first. Lottie text takes only the weight and slant it names. An installed font with an `opsz` axis is drawn for 17
   pixels where the size of the text isn't known, as in a fallback font.
 
@@ -3524,7 +3527,7 @@ differences, not a claim of complete browser compatibility. The
   `background-image` moves between gradients, where browsers switch, and `mask-image` and `border-image-source` do too.
   `list-style-image`, `background-repeat` and the like, and the rest of a border image and a mask don't animate.
   `animation-composition: add` replaces images, as in browsers. Layout properties animate by laying out again each frame they
-  move; `font-size` animates by restyling the element and its descendants each frame it moves, and
+  move; `font-size` and the font's axes animate by restyling the element and its descendants each frame it moves, and
   `letter-spacing` and other inherited text metrics don't animate. In `transition-property`,
   the inline-side logical names (`padding-inline-start`, `margin-inline-end`, `inset-inline-start`, …) select both
   the left and right longhands, since the side depends on each element's `direction`; browsers select one.
