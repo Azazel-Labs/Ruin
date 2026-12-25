@@ -1,5 +1,133 @@
 # Changelog
 
+## 0.219.0
+
+**Ruin runs on Apple Watch.** The new sample `examples/apple-watch` is a world clock in a small SwiftUI app, for Series
+9, Ultra 2 and later. Apple Watch gives apps no Metal, so Ruin's CPU renderer draws the page, only when it changed. It
+has run in Apple's simulator, but not on a real watch yet.
+
+**Every kind of color font is drawn.** Fonts with only `SVG ` glyphs work, on the CPU and the GPU: gradients, masks, strokes, style sheets and the text's own color. So do the iPhone's own emoji, which are in a format of Apple's, and the Mac's emoji that face the other way.
+
+**Ruin over games you know.** Each engine's example now puts a page over one of the engine's own demos, and its README
+shows it playing: a fighting game's HUD over [Unreal's Third Person template](examples/unreal/README.md), a race's over
+[Unity's Boat Attack](examples/unity/README.md), a shooter's over
+[Godot's Third Person Shooter](examples/godot/README.md), and a score, a minimap and a cake that's going stale over
+[Bevy's Alien Cake Addict](examples/bevy/README.md).
+
+**Pages run on Linux without a desktop.** With the new feature `linux-console-kms`, `ruin::window::run` and `run_app` need no X11 or Wayland: the page goes straight on the screen, drawn by the CPU, and Ruin reads the keyboard, mouse, touchpad and touch screen itself, with every keyboard layout and its accents. It's for installers, kiosks and control panels. An ordinary user can run it, Ctrl+Alt+F2 still shows another console, and the same program opens a window where there's a desktop. `examples/installer` is a whole one, and the guide's "On Linux without a desktop" says how.
+
+**A property grid worth building an inspector on**: every row parts at one divider you drag, however deep it is, and the
+stripes follow the rows shown, through groups and nested rows. Rows can span the grid, open to show rows of their own, go
+back to their default with an arrow, be turned on by a checkbox, and edit several objects at once. Lists are added to,
+reordered and trimmed, a search finds a property by name, and a filter leaves only what's changed.
+[Property grids](docs/properties.md) has all of it.
+
+**A page's markup calls your program by name.** `{{money(gold)}}` shows what a function of yours answers, and
+`<button data-on-activated="buy(item.id)">` calls a handler of yours, in Rust, C, C#, Godot or a script. A function is
+asked again only when an argument, or a value it read, is different. In Rust they're `Model::function` and
+`Model::handler`. One that's missing, given the wrong number of arguments, or fails is a problem with its place in the
+page, never a crash.
+
+**Lists and records from every language.** `data-for="item in shop"` and `{{hero.name}}` read lists and records given
+from C (`ruin_model_set_list`, `ruin_model_set_record`), C# (`Model` in `Model.cs`, and in Unity the overlay's `Model`)
+and Godot (`set_data`), as they do from Rust. In C a function is `ruin_model_function`, and a handler's calls are read
+with `ruin_model_next_call`.
+
+**A script's values show in the page.** A runtime in a script block gives markup values, lists, functions and handlers
+with `Cx::set`, `Cx::function` and `Cx::handler`. The Rhai sample does: `state.count += 1` changes `{{count}}`, and it has
+a new shopping list page.
+
+**Ruin runs on watches.** The new sample `examples/wear` is a world clock for Wear OS: made for a round screen, scrolled
+by the crown, dimmed while nobody looks, and drawn once a minute with nothing in between. The guide's "A watch app" says
+how to make one. It has run in Google's emulator, but not on a real watch yet.
+
+**Ruin draws with wgpu 31.** Its window no longer crashes as it opens on phones with a PowerVR GPU, NXP's i.MX 8 chips
+and Google's newest Android emulators, the car's among them: wgpu 31 has the fixes. It was seen to work in the car
+emulator only.
+
+- Breaking: the C ABI is 22. The mask atlas is a texture array: `RuinAtlasWrite` has a `layer`,
+  `ruin_core_atlas_layers` says how many there are, and `RuinAtlasStats` has `layers` and `max_layers`. When only the
+  number of layers grew, a host makes a bigger array and copies the old layers over (docs/engines.md).
+- Breaking: in Rust, `AtlasWrite` has a `layer`, and `AtlasStats` has `layers` and `max_layers`. A renderer of your own
+  writes each `AtlasWrite` to its layer. `ATLAS_BUDGET` is 64 MiB, and was 16.
+- Breaking: `RunStyle::line_height` in `ruin-layout` is an `Option<f32>`, `None` for `line-height: normal`. Code that
+  reads it takes the font's own line height for `None`.
+- Breaking: with the new feature `linux-console-kms` on, `ruin::window::Options` has another field, `kms`. Code that
+  turns the feature on and writes out every field of `Options` adds `kms: Kms::default()`, or ends in
+  `..Options::default()`, as the guide's examples do. Without the feature nothing changes.
+- Breaking: `MediaScreen`, which is `Screen` in ruin-css, gains `update` and `round`. Code that writes out every field
+  adds `..MediaScreen::default()`.
+- Breaking: `ruin::script::Cx` is no longer `Send`, as it has the page's values. It's only ever lent to a runtime
+  while a block runs, so this matters only to code that hands it to another thread.
+- Breaking: `ruin::gpu` takes wgpu 31's devices. An app whose engine still makes them with wgpu 30, as Bevy 0.20 does,
+  turns on `wgpu-30` in place of `wgpu`. The features `precompiled` and `precompiled-linear` no longer turn on `wgpu`:
+  name it, or `window` or `wgpu-30`, beside them.
+- Breaking: `Environment` in ruin-css gains `accent`, and `Media` in ruin-paint gains `bars`, `bars_shown` and
+  `page_bar`. A renderer or host in Rust that builds either one field by field has to name them too.
+- `cargo xtask android --abi armeabi-v7a` builds an app for 32-bit ARM, which many watches are.
+- [Values in markup](docs/binding.md) is a guide to all of it: every operator, what counts as true, when things run
+  again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
+- C and C# programs say whether the screen is round and how often it's redrawn, for `@media (shape)` and `(update)`,
+  with `ruin_document_set_screen_kind`.
+- `ruin:native` looks like macOS 26 on a Mac, GNOME on Linux, and KDE's Breeze in Plasma, light and dark.
+- Ruin's window follows the accent color, Reduce Motion and Increase Contrast on a Mac, and the accent color, light or dark, text size, contrast and animation setting on Linux.
+- `Platform::here()` tells which system and Linux desktop a page is on, `Platform::Kde` is new, and `--platform kde` tries it anywhere.
+- With `ruin:native` on Windows and the Mac, a drop-down's menu opens with the chosen option where the field shows it.
+- In Unreal, `URuinView` changes a page by its elements' ids: `SetElementText`, `SetElementClass` and
+  `SetElementAttribute`.
+- In C#, `Document` has `SetClass` and `SetAttribute`.
+- Coding agents that build with Ruin have an index to start from,
+  [llms.txt](https://azazel-labs.github.io/Ruin/llms.txt): how to check a page, and links to the guide, the samples
+  and each engine's integration. The `ruin` crate has a copy whose links are to its own version. What `ruin spec`
+  prints is also [on the web](https://azazel-labs.github.io/Ruin/spec.json).
+- `#[derive(Inspect)]` builds the rows from a struct's fields and a picker from an enum's variants, with ranges, sliders,
+  colors, groups and tooltips from attributes and doc comments.
+- The retained widgets have `props_with`, `props_bar`, `prop_or`, `prop_when`, `prop_wide` and `prop_node`, and C has
+  `ruin_ui_props_view`, `ruin_ui_props_bar`, `ruin_ui_prop_row`, `ruin_ui_prop_node`, `ruin_ui_prop_wide` and
+  `ruin_ui_prop_group_closed`.
+- A page can style itself for a round screen with `@media (shape: round)`, and for the dimmed screen a watch shows
+  while nobody uses it with `@media (update: slow)`. A program that draws Ruin itself says which with `MediaScreen`.
+- `Model::data` names a value whose shape is only known as the program runs, `Data`: a list, a record or a plain value.
+- `Model::bind` turns the document's event log on when the page has two-way fields or handlers.
+- `ruin::document::EVENTS` has the names of events, for markup and scripts alike.
+- A `BindError`'s message starts with the line and column of the markup it's about.
+- The feature `script` brings `bind` with it.
+- On Android, a watch's crown, or the bezel that turns, scrolls the list in the middle of the screen, or else the
+  page. An app hears of it as `AppInput::Wheel`.
+- `ruin:native` looks like Windows 11 on Windows, light and dark, with its hover, focus and menus.
+- `AccentColor` and `AccentColorText` are the accent color the user picked. Ruin's window follows it, the text size and the animation setting on Windows, while the app is open. Other hosts set it with `Document::set_system_accent`, or `ruin_document_set_system_accent` in C.
+- Scrollbars on a page with the native style come and go as the system's do, on Windows, iOS and Android.
+- A window whose page scrolls now has a scrollbar. Hosts that scroll their own view ask for one with `Document::set_page_scrollbar`.
+- A page keeps its text, icons and shapes however many it has: the GPU renderer's atlas grows a layer at a time, up to
+  64 MB, without moving what's drawn, and shrinks again after a big page. An ordinary page's atlas still takes 4 MB on
+  Direct3D 12 and Vulkan, and takes 8 MB on Macs, iPhones, in browsers and on OpenGL.
+- Bevy's `RuinPage::set_text` puts text in an element that was empty, where it said it had and changed nothing.
+- A page with buttons or fields between its blocks resizes about as fast as before they sat in text (0.217.0 had made
+  it nearly twice as slow): resizing allocates nothing again, and a grid of cards with a button in each lays each card
+  out once and widens it in place.
+- On iPhones and iPads, emoji sit in a line of text where iOS puts them.
+- A line with a set `line-height` keeps it when it has emoji or other characters from a fallback font, as in browsers;
+  it used to grow a pixel or more. With `line-height: normal`, a line is as tall as each font it uses needs, so text
+  in a taller font such as Noto Sans Arabic gets more room than before.
+- A window on a machine with only OpenGL no longer crashes when its shaders take a second or more to compile. They
+  compile one after another there, on the thread that draws.
+- A page with more pictures than the image atlas has room for (64 MB) shows them all, the biggest softer, where the
+  last ones were left out before.
+- In Unity and Unreal, a page's animations keep the game's pace in a recording that takes its frames slower than it
+  plays them: with Unity's `Time.captureFramerate` or Recorder, or Unreal's fixed time step.
+- In a browser, Save in the inspector and in the performance overlay downloads the recording or the frame. It said the
+  operation wasn't supported.
+- The inspector outlines a shape picked in an SVG, and says how big it is and where. It said `not drawn`.
+  `Document::drawn_rect` finds such a shape, or a group of them, too.
+- A text field with uneven padding sat a pixel off its line until the next layout.
+- In a window, the inspector's Cost tab says why a frame was built again and for which element, as it did in the
+  browser, and a captured frame says what the renderer did. An engine that draws on another thread can do the same
+  with `Document::note_render_of` and `InspectorPanel::note_render`.
+- A window comes back when its GPU is lost, as when the driver crashes or is updated, instead of freezing. It opens
+  the GPU again at once, or draws the page on the CPU until the GPU is back. An app with textures of its own makes
+  them again on the device `AppFrame::gpu` then gives. One with canvases does so when `Canvases::gpu_lost` is called,
+  and returns true; without that, the page stays on the CPU.
+
 ## 0.218.1
 
 - The Bevy example runs again in an app without Bevy's input plugin, such as a test or a server.

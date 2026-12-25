@@ -2741,7 +2741,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -2779,7 +2779,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "ruin",
  "ruin-capi-gen",
@@ -2787,7 +2787,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-capi-gen"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "naga 31.0.1",
  "proc-macro2",
@@ -2797,7 +2797,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-conform"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "png",
  "ruin",
@@ -2805,11 +2805,11 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.218.1"
+version = "0.219.0"
 
 [[package]]
 name = "ruin-layout"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -2822,7 +2822,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-macros"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2832,7 +2832,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "gif",
  "image-webp",
@@ -2846,7 +2846,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-precompiled"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "naga 31.0.1",
  "wgpu 30.0.2",
@@ -2857,7 +2857,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-web"
-version = "0.218.1"
+version = "0.219.0"
 dependencies = [
  "katex-rs",
  "ruin",
@@ -4663,7 +4663,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.218.1"
+version = "0.219.0"
 
 [[package]]
 name = "yoke"
