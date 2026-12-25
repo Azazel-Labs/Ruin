@@ -242,7 +242,7 @@ fn engine_image_sources_cross_c_without_uploading_pixels() {
         let items = ruin_core_pass_items(core, 0, &mut count);
         let items = std::slice::from_raw_parts(items, count);
         let image = items.iter().find(|i| i.kind == RUIN_ITEM_IMAGE).unwrap();
-        assert!((image.first..image.end).len() >= 1);
+        assert!(!(image.first..image.end).is_empty());
         let id = image.texture;
         let writes = ruin_core_texture_writes(core, &mut count);
         let writes = std::slice::from_raw_parts(writes, count);

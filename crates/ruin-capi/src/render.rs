@@ -114,7 +114,7 @@ pub struct RuinTextureWrite {
     /// Its size in texels. A texture of blocks has whole ones, so its size is these rounded up to fours.
     pub width: u32,
     pub height: u32,
-    /// [`RUIN_TEXEL_RGBA8`](crate::records::RUIN_TEXEL_RGBA8), premultiplied and sRGB-encoded, or the blocks it's made of.
+    /// [`RUIN_TEXEL_RGBA8`], premultiplied and sRGB-encoded, or the blocks it's made of.
     #[cfg_attr(abi, values(RuinTexelFormat))]
     pub format: u32,
     /// The host's key for a texture of its own (`ruin_document_set_image_texture`), else 0: draw from the host's
