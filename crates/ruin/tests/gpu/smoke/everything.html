@@ -61,12 +61,19 @@ i { display: block; }
 #lines div { line-height: 20px; }
 #clamp div { line-clamp: 2; overflow: hidden; line-height: 20px; }
 #float i { float: right; width: 40px; height: 40px; }
+#float-shape { line-height: 16px; }
+#float-shape i { float: left; width: 80px; height: 80px; shape-outside: polygon(0 0, 100% 0, 0 100%); clip-path: polygon(0 0, 100% 0, 0 100%); }
+#float-shape b { display: inline-block; vertical-align: top; width: 24px; height: 16px; background: #0000ff; }
 #minmax { display: flex; }
 #minmax i { flex: 1; min-width: 70px; max-height: 50px; height: 80px; }
 #margins i { margin: 10px auto; width: 50px; height: 20px; }
 
 /* Paint */
 #clip i { position: absolute; inset: 0; clip-path: circle(40%); }
+#clip-shape i { position: absolute; left: 16px; top: 8px; width: 80px; height: 80px; background: #f00;
+                clip-path: polygon(0 0, 100% 0, 100% 50%, 0 50%); }
+#clip-shape i + i { background: #00aa00;
+                    clip-path: shape(from 0 0, hline to 100%, vline to 50%, curve to 0 50% with 50% 150%, close); }
 #radius .r { position: absolute; inset: 8px; border-radius: 30px; overflow: hidden; }
 #radius .r i { height: 100%; }
 #linear { background: linear-gradient(90deg, #0000ff 50%, #00aa00 50%); }
@@ -199,6 +206,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="lines"><div data-size="112 60">one<br>two<br>three</div></div>
 <div class="t" id="clamp"><div data-size="112 40">one<br>two<br>three<br>four</div></div>
 <div class="t" id="float"><i class="g" data-at="72 0"></i>Text flows beside the float on the right.</div>
+<div class="t" id="float-shape"><i class="g"></i><b data-at="80 0"></b><br><b data-at="64 16"></b><br><b data-at="48 32"></b><br><b data-at="32 48"></b><br><b data-at="16 64"></b></div>
 <div class="t" id="minmax"><i class="g" data-size="70 50"></i><i class="u" data-size="70 50"></i></div>
 <div class="t" id="margins"><i class="g" data-at="31 10"></i><i class="u" data-at="31 40"></i></div>
 <div class="t" id="calc">
@@ -209,6 +217,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 
 <!-- Paint -->
 <div class="t" id="clip"><i class="g" data-color="c #00aa00; 3 3 #ffffff"></i></div>
+<div class="t" id="clip-shape" data-color="20 12 #00aa00; 92 44 #00aa00; 56 64 #00aa00; 24 80 #ffffff; 88 80 #ffffff"><i></i><i></i></div>
 <div class="t" id="radius"><div class="r" data-color="2 2 #ffffff; c #00aa00"><i class="g"></i></div></div>
 <div class="t" id="linear" data-color="20 48 #0000ff; 92 48 #00aa00"></div>
 <div class="t" id="radial" data-color="c #00aa00; 4 4 #0000ff"></div>

@@ -45,7 +45,12 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>) -> Result<ShapeDecl, Opti
 fn outside(i: &mut Input<'_, '_>) -> Result<ShapeOutside, Option<DeclError>> {
     match take_image(i)? {
         Some(None) => return Ok(ShapeOutside::None),
-        Some(Some(image)) => return Ok(ShapeOutside::Image(Arc::new(image))),
+        Some(Some(image @ BgImage::Gradient(_))) => return Ok(ShapeOutside::Image(Arc::new(image))),
+        Some(Some(_)) => {
+            return Err(Some(DeclError::UnsupportedValue {
+                reason: "an image's own shape isn't read yet: use a gradient, or draw the shape with polygon() or shape()",
+            }));
+        }
         None => {}
     }
     let (mut shape, mut place) = (None, None);
