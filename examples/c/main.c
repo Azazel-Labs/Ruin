@@ -1507,8 +1507,9 @@ static unsigned draw_pass(RuinCore *core, uint32_t p, long target) {
             items = ruin_core_pass_items_trimmed(core, p, &count);
         } else {
             /* RUIN_ITEM_MASKED binds a mask's texture too; RUIN_ITEM_EFFECT switches to the effect pipeline
-             * (ruin_core_effect_place). This page has neither. */
-            skip("a masked composite or effect item");
+             * (ruin_core_effect_place); RUIN_ITEM_TEXTURED binds a picture's texture (ruin_core_texture_writes) and
+             * draws its instances. This page has none of them. */
+            skip("a masked composite, effect or picture item");
         }
         drawn++;
     }

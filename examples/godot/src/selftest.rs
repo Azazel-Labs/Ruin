@@ -13,6 +13,7 @@ use ruin::{Input, Pointer, User, WHEEL_LINE};
 use crate::gpu::Gpu;
 use crate::page::Page;
 
+mod pictures;
 mod still;
 
 /// The phases of a page's check: its first frame, then the changes, in order (see [`RuinSelftest::change`]).
@@ -190,31 +191,15 @@ impl RuinSelftest {
             return self.fail(&name, "no root target");
         };
         let (cw, ch) = (cpu.width, cpu.height);
-        let mut want = vec![0u8; ours.len()];
-        let (mut worst, mut off) = (0u32, 0u64);
-        for y in 0..h.min(ch) as usize {
-            for x in 0..w.min(cw) as usize {
-                let r = &cpu.pixels[(y * cw as usize + x) * 4..][..4];
-                let at = (y * w as usize + x) * 4;
-                let mut pixel = 0u32;
-                for k in 0..4 {
-                    let v = if k < 3 {
-                        (u32::from(r[k]) * u32::from(r[3]) + 127) / 255
-                    } else {
-                        u32::from(r[3])
-                    };
-                    want[at + k] = v as u8;
-                    pixel = pixel.max(v.abs_diff(u32::from(ours[at + k])));
-                }
-                worst = worst.max(pixel);
-                off += u64::from(pixel > 2);
-            }
-        }
         let total = u64::from(w) * u64::from(h);
         let sized = (w, h) == (cw, ch);
-        // A frame both renderers left empty would match too: the GPU's must show something.
-        let drawn = ours.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count() as u64;
-        let same = sized && drawn > 0 && worst <= MAX_DIFFERENCE && off * 1_000_000 <= total * PAST_TWO_PER_MILLION;
+        let Compared {
+            worst,
+            off,
+            drawn,
+            same,
+            want,
+        } = compare(&cpu, (w, h), &ours);
         let mut line = format!(
             "ruin selftest: {name} ({phase}, {damage}): max difference {worst}, {off} of {total} pixels past 2, {drawn} drawn: {}",
             if same { "match" } else { "DIFFER" }
@@ -261,6 +246,16 @@ impl RuinSelftest {
             godot_print!("ruin selftest: {why}");
             self.failures.push(why);
         }
+        self.checks += 1;
+        let pictures = pictures::check(&mut self.to_gd().upcast());
+        godot_print!(
+            "ruin selftest: pictures are drawn from textures of their own and of the game's: {}",
+            if pictures.is_empty() { "yes" } else { "NO" }
+        );
+        for why in pictures {
+            godot_print!("ruin selftest: {why}");
+            self.failures.push(why);
+        }
         let code = if self.failures.is_empty() {
             godot_print!(
                 "RUIN SELFTEST PASSED: {} checks of {} pages",
@@ -280,6 +275,55 @@ impl RuinSelftest {
         };
         self.done = true;
         self.base().get_tree().quit_ex().exit_code(code).done();
+    }
+}
+
+/// A frame of the GPU's beside the CPU's.
+struct Compared {
+    /// The biggest difference in a channel, and the pixels where one is past 2.
+    worst: u32,
+    off: u64,
+    /// The pixels the GPU drew something in.
+    drawn: u64,
+    same: bool,
+    /// The CPU's pixels as the GPU's should be, premultiplied.
+    want: Vec<u8>,
+}
+
+/// Compares the GPU's `size` premultiplied pixels `ours` with the CPU's.
+fn compare(cpu: &ruin::Image, size: (u32, u32), ours: &[u8]) -> Compared {
+    let ((w, h), (cw, ch)) = (size, (cpu.width, cpu.height));
+    let mut want = vec![0u8; ours.len()];
+    let (mut worst, mut off) = (0u32, 0u64);
+    for y in 0..h.min(ch) as usize {
+        for x in 0..w.min(cw) as usize {
+            let r = &cpu.pixels[(y * cw as usize + x) * 4..][..4];
+            let at = (y * w as usize + x) * 4;
+            let mut pixel = 0u32;
+            for k in 0..4 {
+                let v = if k < 3 {
+                    (u32::from(r[k]) * u32::from(r[3]) + 127) / 255
+                } else {
+                    u32::from(r[3])
+                };
+                want[at + k] = v as u8;
+                pixel = pixel.max(v.abs_diff(u32::from(ours[at + k])));
+            }
+            worst = worst.max(pixel);
+            off += u64::from(pixel > 2);
+        }
+    }
+    let total = u64::from(w) * u64::from(h);
+    // A frame both renderers left empty would match too: the GPU's must show something.
+    let drawn = ours.as_chunks::<4>().0.iter().filter(|p| p[3] > 0).count() as u64;
+    let same =
+        (w, h) == (cw, ch) && drawn > 0 && worst <= MAX_DIFFERENCE && off * 1_000_000 <= total * PAST_TWO_PER_MILLION;
+    Compared {
+        worst,
+        off,
+        drawn,
+        same,
+        want,
     }
 }
 
