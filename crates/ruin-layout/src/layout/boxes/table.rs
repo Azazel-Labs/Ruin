@@ -188,7 +188,8 @@ impl TableBox {
             align: CellAlign::Baseline,
             gone: false,
             edges: [Edge::NONE; 4],
-            collapse: t.collapse,
+            // Without a box, an anonymous table can't draw the borders its cells would share: they draw their own.
+            collapse: false,
             spacing: if t.collapse { [0.0; 2] } else { t.spacing },
             fixed: false,
             under: false,

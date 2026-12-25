@@ -45,6 +45,7 @@ mod seam;
 mod shadow;
 mod splice;
 mod svg;
+mod tables;
 mod text;
 mod text_decor;
 mod text_shadow;

@@ -19,6 +19,8 @@ use crate::style::computed::{BackgroundLayers, BgAttachment, BgBox, BgClip};
 pub(crate) struct BgEdges {
     pub(crate) padding: [f32; 4],
     pub(crate) glyphs: Option<SpanGlyphs>,
+    /// Whether it draws its border: a table's cells that share theirs don't.
+    pub(crate) bordered: bool,
 }
 
 /// An inline element's glyphs on one line of a text: see [`BgEdges`].
@@ -35,6 +37,7 @@ impl BgEdges {
         BgEdges {
             padding: b.padding,
             glyphs: None,
+            bordered: true,
         }
     }
 }
