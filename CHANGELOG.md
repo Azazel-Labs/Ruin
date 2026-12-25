@@ -11,6 +11,11 @@ for a program to read: what each pointer holds, how long it lasts, who frees it 
 9, Ultra 2 and later. Apple Watch gives apps no Metal, so Ruin's CPU renderer draws the page, only when it changed. It
 has run in Apple's simulator, but not on a real watch yet.
 
+**Ruin in audio plugins.** A page can be the window of a VST3 or CLAP plugin, inside the music app that opens it: knobs
+tied to the plugin's parameters, which follow the song's automation, values you can type, and the keyboard left to the
+music app. [The example](https://github.com/Azazel-Labs/Ruin/blob/main/examples/audio-plugin/README.md) is a synthesizer
+that plays, with a scope and a meter, and an editor for nice-plug to take for a plugin of yours.
+
 **HTML and CSS on a car's own screen.** A Ruin app runs on Android Automotive OS, the Android that's built into cars.
 [Rest Stop](examples/car) is one, a game of pairs for a parked car, and the guide's new section, [A car's
 screen](docs/guide.md#a-cars-screen), says what Google asks of such an app. It has been
@@ -38,6 +43,11 @@ shows it playing: a fighting game's HUD over [Unreal's Third Person template](ex
 [Godot's Third Person Shooter](examples/godot/README.md), and a score, a minimap and a cake that's going stale over
 [Bevy's Alien Cake Addict](examples/bevy/README.md).
 
+**Pictures of the buttons in the player's hands.** `<img src="pad:south">` is A on an Xbox controller or a Steam Deck,
+Cross on a PlayStation's, B on a Switch's and Enter on a keyboard, and changes as the player picks up another. It works
+the same in Bevy, Godot, Unity, Unreal, the web and C
+([docs/input.md](https://github.com/Azazel-Labs/Ruin/blob/main/docs/input.md#pictures-of-the-buttons)).
+
 **The inspector works in every engine.** Ctrl+Shift+W opens it over a game's page in Unity, Bevy and macroquad too, and in
 Godot and Unreal it now records what frames cost and captures what one draws, as it does in Ruin's own window. A game
 can open it from a debug menu: `RuinPage::show_inspector` in Bevy and macroquad, `RuinOverlay.InspectorShown` in Unity,
@@ -51,6 +61,8 @@ stripes follow the rows shown, through groups and nested rows. Rows can span the
 back to their default with an arrow, be turned on by a checkbox, and edit several objects at once. Lists are added to,
 reordered and trimmed, a search finds a property by name, and a filter leaves only what's changed.
 [Property grids](docs/properties.md) has all of it.
+
+**Pages run in a terminal,** over SSH too. With the new feature `terminal`, `ruin::terminal::run` and `run_app` lay a page out on the terminal's grid and draw it in text, box-drawing borders and block characters, with the mouse, the keyboard, animations and scrolling as in a window. Terminals that show images, such as Kitty and Windows Terminal, can have it in real pixels instead. The terminal is put back as it was when the page closes, and when the program crashes. `examples/terminal` is a noodle counter that takes orders, and the guide's "In a terminal" says how it works.
 
 **Pages in an Unreal level**: `URuinPanelComponent` is a page on a panel in the world, flat or curved, drawn as a hologram
 that glows, has scan lines and is hidden by what's in front of it. `URuinPointerComponent` points at it with the mouse, the
@@ -79,6 +91,11 @@ how to make one. It has run in Google's emulator, but not on a real watch yet.
 and Google's newest Android emulators, the car's among them: wgpu 31 has the fixes. It was seen to work in the car
 emulator only.
 
+**Ruin's own window reads gamepads.** Plug one in and the d-pad and sticks move through the page, on Windows, macOS and
+Linux, for up to eight players. An app hears what the page didn't take, with `AppInput::PadButton`, `frame.is_pad_down`
+and `frame.pad_axis`. `Options::gamepads` makes them all one player's, or turns them off. In an engine nothing changes:
+the engine reads them.
+
 - Breaking: the C ABI is 22. The mask atlas is a texture array: `RuinAtlasWrite` has a `layer`,
   `ruin_core_atlas_layers` says how many there are, and `RuinAtlasStats` has `layers` and `max_layers`. When only the
   number of layers grew, a host makes a bigger array and copies the old layers over (docs/engines.md).
@@ -95,6 +112,9 @@ emulator only.
 - Breaking: the inner edge of a rounded border whose sides differ in width curves as CSS says, with two radii, and a corner longer than half its box isn't cut short when its neighbors leave it room.
 - Breaking: `RRect::radii` and the C API's `RuinCold` and `RuinClip` `radii` can hold a negative number, an ellipse's two radii, which `ruin::style::corner::radii` and `ruin.h` say how to read. A renderer of your own that reads them needs it to draw such corners, and tells a clip path by a `radii[3]` of exactly -1 or -2, not by one below 0. `RUIN_ABI_VERSION` is 23. The renderers Ruin comes with, and its HLSL, are done.
 - Breaking: `ComputedStyle::border_radius` is the radii across; `ComputedStyle::border_radius_down` has the ones down where they differ. `BasicShape::Inset` has two lengths a corner in `radii`, and `Decl::BorderRadius` two.
+- Breaking: `MediaScreen` has another field, `grid`, which says the screen is a grid of characters, as a terminal is,
+  for `@media (grid)`. Code that writes out every field of `MediaScreen` adds `grid: false`, or ends in
+  `..MediaScreen::default()`.
 - Breaking: `RunStyle::line_height` in `ruin-layout` is an `Option<f32>`, `None` for `line-height: normal`. Code that
   reads it takes the font's own line height for `None`.
 - Breaking: with the new feature `linux-console-kms` on, `ruin::window::Options` has another field, `kms`. Code that
@@ -107,6 +127,10 @@ emulator only.
 - Breaking: `ruin::gpu` takes wgpu 31's devices. An app whose engine still makes them with wgpu 30, as Bevy 0.20 does,
   turns on `wgpu-30` in place of `wgpu`. The features `precompiled` and `precompiled-linear` no longer turn on `wgpu`:
   name it, or `window` or `wgpu-30`, beside them.
+- Breaking: `Options` gains `gamepads`. Code that writes out every field needs it, or `..Options::default()`. An app
+  that reads gamepads itself in Ruin's window sets it to `Gamepads::Off`, or the page hears each press twice.
+- Breaking: building the `window` feature on Linux takes libudev's headers: `apt install libudev-dev` on Debian and
+  Ubuntu, `dnf install systemd-devel` on Fedora. `window-software` alone doesn't.
 - Breaking: `Environment` in ruin-css gains `accent`, and `Media` in ruin-paint gains `bars`, `bars_shown` and
   `page_bar`. A renderer or host in Rust that builds either one field by field has to name them too.
 - Breaking: a box with `z-index: 0` is drawn among the positioned boxes around it in the order they're in the markup,
@@ -115,6 +139,8 @@ emulator only.
   boxes with a higher `z-index`. A page that counted on the old order can give the box that goes on top a higher
   `z-index`.
 - `cargo xtask android --abi armeabi-v7a` builds an app for 32-bit ARM, which many watches are.
+- `ruin::surface`, with the feature `surface`, draws a page into a window something else made, from its
+  `raw-window-handle`: an audio plugin's, or one of SDL's, GLFW's or your own.
 - [Values in markup](docs/binding.md) is a guide to all of it: every operator, what counts as true, when things run
   again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
 - C and C# programs say whether the screen is round and how often it's redrawn, for `@media (shape)` and `(update)`,
@@ -143,6 +169,13 @@ emulator only.
 - In Unreal, `URuinView` changes a page by its elements' ids: `SetElementText`, `SetElementClass` and
   `SetElementAttribute`.
 - In C#, `Document` has `SetClass` and `SetAttribute`.
+- Blank buttons to fill in: `pad:blank/button?label=P1`, in seven shapes, and `pad:mouse/4` for a mouse's extra buttons.
+- `doc.set_image("pad:playstation/south", image)` shows a picture of your own in place of Ruin's, such as a console
+  maker's.
+- `ruin render`, `check` and the others take `--pad xbox` (or `playstation`, `switch`, `steam-deck`, `generic`), to see a
+  page as that player does.
+- The C API has `ruin_pad_identify`, `ruin_document_set_pad`, `ruin_document_playing_with` and
+  `ruin_document_set_playing_with`.
 - An engine of your own connects it with one type, `ruin::reflector::PageInspector`.
 - A keyframe's `animation-timing-function` can be a variable (`var(--ease)`) or a keyword such as `inherit`, worked
   out for each element. It was ignored before, without a word. Browsers ignore a variable there, so set it on the
@@ -161,10 +194,15 @@ emulator only.
 - `cargo xtask sdks`, in a checkout of Ruin, says which SDKs and tools the platform samples and engine integrations
   need, and which of them are on your machine. `cargo xtask sdks install` gets what's missing from the vendors, into a
   folder you choose, for everything or for one platform.
+- `ruin check --deck` lays a page out on a Steam Deck's screen and warns about text under the 9 pixels high that
+  Valve's review asks for, saying which size would do. From Rust it's `Document::small_text_lints`.
 - In Unreal, a page's slider can be a lever in the world, its button one a hand presses, and its gauge a needle or a
   row of lights: `URuinControlComponent` ([Controls the game
   draws](examples/unreal/README.md#controls-the-game-draws)). The page keeps the value, the focus, the gamepad and the
   handlers, and meshes, bones, materials and Level Sequences follow it, at the speed the CSS says.
+- In Unreal, [a gamepad works a panel in the world](examples/unreal/README.md#controls-the-game-draws) without a
+  cursor. The d-pad goes from the page to the levers and buttons the game draws and back, the bottom button presses,
+  and the left stick pulls a lever by how far it's pushed. The mouse's pointer steps aside until the mouse moves.
 - In Unreal, a game gives a page its values by name and hears what's pressed, as in [values in
   markup](docs/binding.md): `SetNumber`, `SetText`, `SetList` for an array of any `USTRUCT`, and `SetHandler`.
 - An Unreal view takes a gamepad: the d-pad and left stick move the focus, the right stick scrolls, and the bottom
@@ -185,6 +223,16 @@ emulator only.
   64 MB, without moving what's drawn, and shrinks again after a big page. An ordinary page's atlas still takes 4 MB on
   Direct3D 12 and Vulkan, and takes 8 MB on Macs, iPhones, in browsers and on OpenGL.
 - Bevy's `RuinPage::set_text` puts text in an element that was empty, where it said it had and changed nothing.
+- On Linux with X11, a window that Ruin draws on the CPU and that sleeps while nothing happens
+  (`Options::event_driven`, `ruin view --event-driven`) shows its page at once. It stayed black until the page
+  changed.
+- An absolute or fixed box fades with a faded box it's in that isn't positioned, and disappears with one at `opacity:
+  0`, as in browsers, where it was drawn at full strength. The same goes for a `clip-path`, a mask and
+  `mix-blend-mode`.
+- The first click into a text field no longer lays the whole page out and draws all of it again: it adds the caret and
+  changes the rest in place.
+- The CPU renderer can draw only what changed when things come and go on a page (`Renderer::render_spliced`), instead of
+  the whole page.
 - A page with buttons or fields between its blocks resizes about as fast as before they sat in text (0.217.0 had made
   it nearly twice as slow): resizing allocates nothing again, and a grid of cards with a button in each lays each card
   out once and widens it in place.
@@ -192,6 +240,9 @@ emulator only.
   the insets leave of it.
 - The inspector's Close button and its links to source lines work in Godot and Unreal, where they did nothing.
 - On iPhones and iPads, emoji sit in a line of text where iOS puts them.
+- An app on an iPhone or iPad fades with the system as it goes from light to dark or back. Most times the new look
+  flashed up for a moment before the fade. An app that draws canvases of its own on the GPU (`Options::canvases`) can
+  still flash.
 - An app opens in Apple's simulators with wgpu 31, where it closed as it started. Ruin draws on the CPU there until
   wgpu's own fix is released, so `Renderer::Gpu` finds no GPU in a simulator. iPhones and iPads draw on their GPUs as
   before.
@@ -210,6 +261,8 @@ emulator only.
   several animations of one property, the last with an effect at the time is drawn, as in browsers.
 - A page with more pictures than the image atlas has room for (64 MB) shows them all, the biggest softer, where the
   last ones were left out before.
+- Tab stops once in a group of radio buttons, at the checked one, as in browsers: with none checked, at the first, or
+  at the last going back. It stopped at each of them.
 - In Unity and Unreal, a page's animations keep the game's pace in a recording that takes its frames slower than it
   plays them: with Unity's `Time.captureFramerate` or Recorder, or Unreal's fixed time step.
 - In a browser, Save in the inspector and in the performance overlay downloads the recording or the frame. It said the
