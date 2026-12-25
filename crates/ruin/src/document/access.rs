@@ -86,6 +86,12 @@ macro_rules! flags {
                 self.0 & other.0 == other.0
             }
 
+            /// The flags as a number, the first declared its lowest bit.
+            #[inline]
+            pub const fn bits(self) -> u16 {
+                self.0
+            }
+
             /// These flags and `other`'s.
             #[inline]
             pub const fn or(self, other: $name) -> $name {
@@ -394,6 +400,20 @@ impl AccessTree {
     }
 }
 
+/// When a document's accessibility tree was last seen: see [`Document::access_revision`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AccessRevision {
+    document: u64,
+    at: u64,
+}
+
+impl AccessRevision {
+    /// Whether both are the same document's.
+    pub fn same_document(self, other: AccessRevision) -> bool {
+        self.document == other.document
+    }
+}
+
 /// What building the tree carries down it.
 struct Walk {
     focused: Option<NodeId>,
@@ -404,6 +424,16 @@ struct Walk {
 }
 
 impl Document {
+    /// Stays the same while nothing changed that [`Document::access_tree`] shows, so a host that gives a screen reader
+    /// each change builds the tree again only when this differs from the last time. It may change when the tree
+    /// doesn't. An `aria-label` set on an element changes it, though nothing is drawn again for one.
+    pub fn access_revision(&self) -> AccessRevision {
+        AccessRevision {
+            document: self.handle_scope,
+            at: self.access_edits,
+        }
+    }
+
     /// The page as assistive technology sees it, as of the live frame: see [`AccessTree`]. `user`'s focus is the
     /// tree's.
     pub fn access_tree(&self, user: User) -> AccessTree {
@@ -880,6 +910,7 @@ impl Document {
             _ => KeyOutcome::Ignored,
         };
         self.user_changed(out);
+        self.access_edits += u64::from(out != KeyOutcome::Ignored);
         let kind = match out {
             KeyOutcome::Activated(_) => Some(crate::document::EventKind::Activated),
             KeyOutcome::Edited(_) => Some(crate::document::EventKind::Edited),

@@ -1180,6 +1180,218 @@ namespace Ruin
         public const int RuinClass = 16;
     }
 
+    // access ------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// One node of the page as assistive technology sees it: an element, or a run of text. Its strings are the
+    /// document's, as the array it's in is; one with a null `ptr` isn't there.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinAccessNode
+    {
+        /// <summary>
+        /// The element or text node it is, the same for as long as it's on the page.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// The node it's in: `RUIN_NO_NODE` for the first, the page. With `aria-owns` it isn't always the element's
+        /// parent.
+        /// </summary>
+        public ulong parent;
+
+        /// <summary>
+        /// Where that is in `ruin_document_access_nodes`; 0 for the page too.
+        /// </summary>
+        public uint parent_index;
+
+        /// <summary>
+        /// How many nodes are right in it. They come after it in `ruin_document_access_nodes`, in reading order.
+        /// </summary>
+        public uint child_count;
+        public uint role;
+
+        /// <summary>
+        /// `RUIN_ACCESS_STATE_*` flags.
+        /// </summary>
+        public uint states;
+
+        /// <summary>
+        /// What `ruin_document_access_action` can do to it: `RUIN_ACCESS_CAN_*` flags.
+        /// </summary>
+        public uint actions;
+
+        /// <summary>
+        /// A heading's level, 1 to 6 as in HTML; 0 for none.
+        /// </summary>
+        public uint level;
+
+        /// <summary>
+        /// A checkbox's, a radio button's or a switch's state.
+        /// </summary>
+        public uint @checked;
+
+        /// <summary>
+        /// A toggle button's.
+        /// </summary>
+        public uint pressed;
+
+        /// <summary>
+        /// Whether what it controls is shown: an open select.
+        /// </summary>
+        public uint expanded;
+
+        /// <summary>
+        /// An option's, a tab's, a row's.
+        /// </summary>
+        public uint selected;
+
+        /// <summary>
+        /// How changes in it are announced. A host that takes `ruin_document_access_announcements` needn't read it.
+        /// </summary>
+        public uint live;
+
+        /// <summary>
+        /// Its place in its set, from 1, and the set's size, when not all of the set is on the page; else 0.
+        /// </summary>
+        public uint position;
+        public uint set_size;
+
+        /// <summary>
+        /// Where it's drawn, in target pixels; all 0 when it isn't drawn.
+        /// </summary>
+        public float x;
+        public float y;
+        public float width;
+        public float height;
+
+        /// <summary>
+        /// A slider's, a number field's or a progress bar's number; NaN for a node that has none.
+        /// </summary>
+        public double number;
+
+        /// <summary>
+        /// The least and the most it can be; NaN when nothing says.
+        /// </summary>
+        public double min;
+        public double max;
+
+        /// <summary>
+        /// What a step moves it by; 0 when it moves to any number.
+        /// </summary>
+        public double step;
+
+        /// <summary>
+        /// The item a composite widget's focus is on (`aria-activedescendant`), or `RUIN_NO_NODE`.
+        /// </summary>
+        public ulong active_descendant;
+
+        /// <summary>
+        /// What it's called: its label, its text, its `alt`.
+        /// </summary>
+        public RuinStr name;
+
+        /// <summary>
+        /// What else is said about it.
+        /// </summary>
+        public RuinStr description;
+
+        /// <summary>
+        /// Its value as text: a text field's, a select's choice, a slider's number. A password's is dots.
+        /// </summary>
+        public RuinStr value;
+
+        /// <summary>
+        /// A text field's hint while it's empty.
+        /// </summary>
+        public RuinStr placeholder;
+
+        /// <summary>
+        /// What it's called in place of its role's name.
+        /// </summary>
+        public RuinStr role_description;
+
+        /// <summary>
+        /// The keys that act on it, as `Control+S`.
+        /// </summary>
+        public RuinStr key_shortcuts;
+
+        /// <summary>
+        /// Which of a set is the current one: `page`, `step`, `location`, `date`, `time` or `true`.
+        /// </summary>
+        public RuinStr current;
+
+        /// <summary>
+        /// What it opens: `menu`, `listbox`, `tree`, `grid`, `dialog` or `true`.
+        /// </summary>
+        public RuinStr has_popup;
+
+        /// <summary>
+        /// `horizontal` or `vertical`.
+        /// </summary>
+        public RuinStr orientation;
+    }
+
+    /// <summary>
+    /// What a live region (`aria-live`, `role="status"`, `alert` or `log`) says of a change.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinAnnouncement
+    {
+        /// <summary>
+        /// The live region.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// `RUIN_LIVE_ASSERTIVE` interrupts what's being said, `RUIN_LIVE_POLITE` waits for it to end.
+        /// </summary>
+        public uint live;
+
+        /// <summary>
+        /// The text went, in a region that announces that.
+        /// </summary>
+        public byte removed;
+        public RuinStr text;
+    }
+
+    /// <summary>
+    /// How much `ruin_document_access_update` found.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinAccessUpdate
+    {
+        /// <summary>
+        /// How many nodes the tree has.
+        /// </summary>
+        public nuint nodes;
+
+        /// <summary>
+        /// How many are new or differ: all of them the first time.
+        /// </summary>
+        public nuint changed;
+
+        /// <summary>
+        /// How many went.
+        /// </summary>
+        public nuint removed;
+
+        /// <summary>
+        /// How many announcements the live regions make.
+        /// </summary>
+        public nuint announcements;
+
+        /// <summary>
+        /// The node with the user's focus, or `RUIN_NO_NODE`.
+        /// </summary>
+        public ulong focus;
+
+        /// <summary>
+        /// Whether that's another than the last time.
+        /// </summary>
+        public byte focus_moved;
+    }
+
     // domain ------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -5534,6 +5746,661 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_document_set_target(RuinDocument* doc, ulong node);
+
+        // access --------------------------------------------------------------------------------------------------
+        //
+        // The page as assistive technology sees it, for an engine to hand to its platform's screen reader (or its own voice):
+        // a tree of nodes, each with a role, a name, a value, its states and where it's drawn.
+        //
+        // While a screen reader is on, call `ruin_document_access_update` after each `ruin_document_update`. It says how
+        // much changed since the last call: the nodes that are new or differ (`ruin_document_access_changed`), those that
+        // went (`ruin_document_access_removed`), and what the page's live regions announce
+        // (`ruin_document_access_announcements`). When nothing changed the tree isn't built again, so calling it each frame
+        // costs little. `ruin_document_access_nodes` is the whole tree. What the screen reader asks for goes to
+        // `ruin_document_access_action`. `ruin_document_access_stop` lets go of it all once the reader is off.
+        //
+        // Each user of a split screen (1 to 8) has a tree of their own, which differs in the focus.
+
+        /// <summary>
+        /// The page itself: the first node.
+        /// </summary>
+        public const uint RUIN_ROLE_DOCUMENT = 0;
+
+        /// <summary>
+        /// An element that means nothing more than its content, kept because it has a name, the focus or an action.
+        /// </summary>
+        public const uint RUIN_ROLE_GENERIC = 1;
+
+        /// <summary>
+        /// A run of text: its `name`.
+        /// </summary>
+        public const uint RUIN_ROLE_STATIC_TEXT = 2;
+
+        /// <summary>
+        /// ARIA's `paragraph`.
+        /// </summary>
+        public const uint RUIN_ROLE_PARAGRAPH = 3;
+
+        /// <summary>
+        /// ARIA's `heading`.
+        /// </summary>
+        public const uint RUIN_ROLE_HEADING = 4;
+
+        /// <summary>
+        /// ARIA's `link`.
+        /// </summary>
+        public const uint RUIN_ROLE_LINK = 5;
+
+        /// <summary>
+        /// ARIA's `button`.
+        /// </summary>
+        public const uint RUIN_ROLE_BUTTON = 6;
+
+        /// <summary>
+        /// ARIA's `checkbox`.
+        /// </summary>
+        public const uint RUIN_ROLE_CHECK_BOX = 7;
+
+        /// <summary>
+        /// ARIA's `switch`.
+        /// </summary>
+        public const uint RUIN_ROLE_SWITCH = 8;
+
+        /// <summary>
+        /// ARIA's `radio`.
+        /// </summary>
+        public const uint RUIN_ROLE_RADIO_BUTTON = 9;
+
+        /// <summary>
+        /// ARIA's `radiogroup`.
+        /// </summary>
+        public const uint RUIN_ROLE_RADIO_GROUP = 10;
+
+        /// <summary>
+        /// ARIA's `slider`.
+        /// </summary>
+        public const uint RUIN_ROLE_SLIDER = 11;
+
+        /// <summary>
+        /// ARIA's `spinbutton`.
+        /// </summary>
+        public const uint RUIN_ROLE_SPIN_BUTTON = 12;
+
+        /// <summary>
+        /// A one-line text field.
+        /// </summary>
+        public const uint RUIN_ROLE_TEXT_INPUT = 13;
+
+        /// <summary>
+        /// A text area.
+        /// </summary>
+        public const uint RUIN_ROLE_MULTILINE_TEXT_INPUT = 14;
+
+        /// <summary>
+        /// ARIA's `searchbox`.
+        /// </summary>
+        public const uint RUIN_ROLE_SEARCH_INPUT = 15;
+
+        /// <summary>
+        /// A password field: its value is dots.
+        /// </summary>
+        public const uint RUIN_ROLE_PASSWORD_INPUT = 16;
+
+        /// <summary>
+        /// An `input type="email"`.
+        /// </summary>
+        public const uint RUIN_ROLE_EMAIL_INPUT = 17;
+
+        /// <summary>
+        /// An `input type="url"`.
+        /// </summary>
+        public const uint RUIN_ROLE_URL_INPUT = 18;
+
+        /// <summary>
+        /// An `input type="tel"`.
+        /// </summary>
+        public const uint RUIN_ROLE_PHONE_NUMBER_INPUT = 19;
+
+        /// <summary>
+        /// A closed `select`, or `role="combobox"`.
+        /// </summary>
+        public const uint RUIN_ROLE_COMBO_BOX = 20;
+
+        /// <summary>
+        /// A `select` showing its options as a list, or `role="listbox"`.
+        /// </summary>
+        public const uint RUIN_ROLE_LIST_BOX = 21;
+
+        /// <summary>
+        /// An option of a `RUIN_ROLE_LIST_BOX` or a `RUIN_ROLE_COMBO_BOX`.
+        /// </summary>
+        public const uint RUIN_ROLE_LIST_BOX_OPTION = 22;
+
+        /// <summary>
+        /// ARIA's `img`.
+        /// </summary>
+        public const uint RUIN_ROLE_IMAGE = 23;
+
+        /// <summary>
+        /// ARIA's `list`.
+        /// </summary>
+        public const uint RUIN_ROLE_LIST = 24;
+
+        /// <summary>
+        /// ARIA's `listitem`.
+        /// </summary>
+        public const uint RUIN_ROLE_LIST_ITEM = 25;
+
+        /// <summary>
+        /// ARIA's `table`.
+        /// </summary>
+        public const uint RUIN_ROLE_TABLE = 26;
+
+        /// <summary>
+        /// ARIA's `row`.
+        /// </summary>
+        public const uint RUIN_ROLE_ROW = 27;
+
+        /// <summary>
+        /// ARIA's `cell`.
+        /// </summary>
+        public const uint RUIN_ROLE_CELL = 28;
+
+        /// <summary>
+        /// ARIA's `columnheader`.
+        /// </summary>
+        public const uint RUIN_ROLE_COLUMN_HEADER = 29;
+
+        /// <summary>
+        /// ARIA's `rowheader`.
+        /// </summary>
+        public const uint RUIN_ROLE_ROW_HEADER = 30;
+
+        /// <summary>
+        /// ARIA's `grid`.
+        /// </summary>
+        public const uint RUIN_ROLE_GRID = 31;
+
+        /// <summary>
+        /// ARIA's `gridcell`.
+        /// </summary>
+        public const uint RUIN_ROLE_GRID_CELL = 32;
+
+        /// <summary>
+        /// ARIA's `dialog`.
+        /// </summary>
+        public const uint RUIN_ROLE_DIALOG = 33;
+
+        /// <summary>
+        /// ARIA's `alertdialog`.
+        /// </summary>
+        public const uint RUIN_ROLE_ALERT_DIALOG = 34;
+
+        /// <summary>
+        /// ARIA's `alert`.
+        /// </summary>
+        public const uint RUIN_ROLE_ALERT = 35;
+
+        /// <summary>
+        /// ARIA's `status`.
+        /// </summary>
+        public const uint RUIN_ROLE_STATUS = 36;
+
+        /// <summary>
+        /// ARIA's `log`.
+        /// </summary>
+        public const uint RUIN_ROLE_LOG = 37;
+
+        /// <summary>
+        /// ARIA's `marquee`.
+        /// </summary>
+        public const uint RUIN_ROLE_MARQUEE = 38;
+
+        /// <summary>
+        /// ARIA's `timer`.
+        /// </summary>
+        public const uint RUIN_ROLE_TIMER = 39;
+
+        /// <summary>
+        /// ARIA's `tooltip`.
+        /// </summary>
+        public const uint RUIN_ROLE_TOOLTIP = 40;
+
+        /// <summary>
+        /// ARIA's `navigation`.
+        /// </summary>
+        public const uint RUIN_ROLE_NAVIGATION = 41;
+
+        /// <summary>
+        /// ARIA's `main`.
+        /// </summary>
+        public const uint RUIN_ROLE_MAIN = 42;
+
+        /// <summary>
+        /// ARIA's `banner`.
+        /// </summary>
+        public const uint RUIN_ROLE_BANNER = 43;
+
+        /// <summary>
+        /// ARIA's `contentinfo`.
+        /// </summary>
+        public const uint RUIN_ROLE_CONTENT_INFO = 44;
+
+        /// <summary>
+        /// ARIA's `complementary`.
+        /// </summary>
+        public const uint RUIN_ROLE_COMPLEMENTARY = 45;
+
+        /// <summary>
+        /// ARIA's `region`.
+        /// </summary>
+        public const uint RUIN_ROLE_REGION = 46;
+
+        /// <summary>
+        /// ARIA's `form`.
+        /// </summary>
+        public const uint RUIN_ROLE_FORM = 47;
+
+        /// <summary>
+        /// ARIA's `search`.
+        /// </summary>
+        public const uint RUIN_ROLE_SEARCH = 48;
+
+        /// <summary>
+        /// ARIA's `article`.
+        /// </summary>
+        public const uint RUIN_ROLE_ARTICLE = 49;
+
+        /// <summary>
+        /// ARIA's `group`.
+        /// </summary>
+        public const uint RUIN_ROLE_GROUP = 50;
+
+        /// <summary>
+        /// ARIA's `separator`.
+        /// </summary>
+        public const uint RUIN_ROLE_SEPARATOR = 51;
+
+        /// <summary>
+        /// ARIA's `progressbar`.
+        /// </summary>
+        public const uint RUIN_ROLE_PROGRESS_BAR = 52;
+
+        /// <summary>
+        /// ARIA's `meter`.
+        /// </summary>
+        public const uint RUIN_ROLE_METER = 53;
+
+        /// <summary>
+        /// ARIA's `scrollbar`.
+        /// </summary>
+        public const uint RUIN_ROLE_SCROLLBAR = 54;
+
+        /// <summary>
+        /// ARIA's `tab`.
+        /// </summary>
+        public const uint RUIN_ROLE_TAB = 55;
+
+        /// <summary>
+        /// ARIA's `tablist`.
+        /// </summary>
+        public const uint RUIN_ROLE_TAB_LIST = 56;
+
+        /// <summary>
+        /// ARIA's `tabpanel`.
+        /// </summary>
+        public const uint RUIN_ROLE_TAB_PANEL = 57;
+
+        /// <summary>
+        /// ARIA's `menu`.
+        /// </summary>
+        public const uint RUIN_ROLE_MENU = 58;
+
+        /// <summary>
+        /// ARIA's `menubar`.
+        /// </summary>
+        public const uint RUIN_ROLE_MENU_BAR = 59;
+
+        /// <summary>
+        /// ARIA's `menuitem`.
+        /// </summary>
+        public const uint RUIN_ROLE_MENU_ITEM = 60;
+
+        /// <summary>
+        /// ARIA's `menuitemcheckbox`.
+        /// </summary>
+        public const uint RUIN_ROLE_MENU_ITEM_CHECK_BOX = 61;
+
+        /// <summary>
+        /// ARIA's `menuitemradio`.
+        /// </summary>
+        public const uint RUIN_ROLE_MENU_ITEM_RADIO = 62;
+
+        /// <summary>
+        /// ARIA's `toolbar`.
+        /// </summary>
+        public const uint RUIN_ROLE_TOOLBAR = 63;
+
+        /// <summary>
+        /// ARIA's `tree`.
+        /// </summary>
+        public const uint RUIN_ROLE_TREE = 64;
+
+        /// <summary>
+        /// ARIA's `treeitem`.
+        /// </summary>
+        public const uint RUIN_ROLE_TREE_ITEM = 65;
+
+        /// <summary>
+        /// ARIA's `treegrid`.
+        /// </summary>
+        public const uint RUIN_ROLE_TREE_GRID = 66;
+
+        /// <summary>
+        /// A `&lt;label&gt;`.
+        /// </summary>
+        public const uint RUIN_ROLE_LABEL = 67;
+
+        /// <summary>
+        /// ARIA's `figure`.
+        /// </summary>
+        public const uint RUIN_ROLE_FIGURE = 68;
+
+        /// <summary>
+        /// What the page's host, a 3D view or an animation draws.
+        /// </summary>
+        public const uint RUIN_ROLE_CANVAS = 69;
+
+        /// <summary>
+        /// ARIA's `code`.
+        /// </summary>
+        public const uint RUIN_ROLE_CODE = 70;
+
+        /// <summary>
+        /// ARIA's `blockquote`.
+        /// </summary>
+        public const uint RUIN_ROLE_BLOCKQUOTE = 71;
+
+        /// <summary>
+        /// ARIA's `emphasis`.
+        /// </summary>
+        public const uint RUIN_ROLE_EMPHASIS = 72;
+
+        /// <summary>
+        /// ARIA's `strong`.
+        /// </summary>
+        public const uint RUIN_ROLE_STRONG = 73;
+
+        /// <summary>
+        /// ARIA's `note`.
+        /// </summary>
+        public const uint RUIN_ROLE_NOTE = 74;
+
+        /// <summary>
+        /// ARIA's `term`.
+        /// </summary>
+        public const uint RUIN_ROLE_TERM = 75;
+
+        /// <summary>
+        /// ARIA's `definition`.
+        /// </summary>
+        public const uint RUIN_ROLE_DEFINITION = 76;
+
+        /// <summary>
+        /// ARIA's `feed`.
+        /// </summary>
+        public const uint RUIN_ROLE_FEED = 77;
+
+        /// <summary>
+        /// ARIA's `math`.
+        /// </summary>
+        public const uint RUIN_ROLE_MATH = 78;
+
+        /// <summary>
+        /// ARIA's `application`.
+        /// </summary>
+        public const uint RUIN_ROLE_APPLICATION = 79;
+
+        /// <summary>
+        /// A role newer than this header.
+        /// </summary>
+        public const uint RUIN_ROLE_OTHER = 255;
+
+        /// <summary>
+        /// The node has no such state.
+        /// </summary>
+        public const uint RUIN_TRISTATE_NONE = 0;
+
+        public const uint RUIN_TRISTATE_FALSE = 1;
+
+        public const uint RUIN_TRISTATE_TRUE = 2;
+
+        /// <summary>
+        /// Some of what it stands for is on and some off: an indeterminate checkbox.
+        /// </summary>
+        public const uint RUIN_TRISTATE_MIXED = 3;
+
+        /// <summary>
+        /// Not said of the node itself: what it's in says.
+        /// </summary>
+        public const uint RUIN_LIVE_NONE = 0;
+
+        /// <summary>
+        /// Changes in it aren't announced.
+        /// </summary>
+        public const uint RUIN_LIVE_OFF = 1;
+
+        /// <summary>
+        /// Changes in it are announced once what's being said has ended.
+        /// </summary>
+        public const uint RUIN_LIVE_POLITE = 2;
+
+        /// <summary>
+        /// Changes in it are announced at once, interrupting.
+        /// </summary>
+        public const uint RUIN_LIVE_ASSERTIVE = 3;
+
+        /// <summary>
+        /// It can take the focus.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_FOCUSABLE = 1;
+
+        /// <summary>
+        /// It has the user's focus.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_FOCUSED = 2;
+
+        public const uint RUIN_ACCESS_STATE_DISABLED = 4;
+
+        /// <summary>
+        /// It has to be filled in.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_REQUIRED = 8;
+
+        /// <summary>
+        /// Its value breaks a constraint.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_INVALID = 16;
+
+        public const uint RUIN_ACCESS_STATE_READ_ONLY = 32;
+
+        /// <summary>
+        /// Any number of its items can be chosen.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_MULTISELECTABLE = 64;
+
+        /// <summary>
+        /// A dialog that keeps the user in it.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_MODAL = 128;
+
+        /// <summary>
+        /// Its content is changing, to be read once it's done.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_BUSY = 256;
+
+        /// <summary>
+        /// A password field.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_PROTECTED = 512;
+
+        /// <summary>
+        /// It's on the page, but outside its scroll containers' view or the page's.
+        /// </summary>
+        public const uint RUIN_ACCESS_STATE_OFFSCREEN = 1024;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_FOCUS`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_FOCUS = 1;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_CLICK`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_CLICK = 2;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_SET_VALUE`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_SET_VALUE = 4;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_INCREMENT`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_INCREMENT = 8;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_DECREMENT`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_DECREMENT = 16;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_SCROLL_INTO_VIEW = 32;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_EXPAND`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_EXPAND = 64;
+
+        /// <summary>
+        /// The node takes `RUIN_ACCESS_ACTION_COLLAPSE`.
+        /// </summary>
+        public const uint RUIN_ACCESS_CAN_COLLAPSE = 128;
+
+        /// <summary>
+        /// Moves the user's focus to the node, shown as a keyboard's is.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_FOCUS = 0;
+
+        /// <summary>
+        /// Activates the node as a click does.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_CLICK = 1;
+
+        /// <summary>
+        /// Gives a text field its text, or a slider its number written as text: the action's `value`.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_SET_VALUE = 2;
+
+        /// <summary>
+        /// Moves a slider or a number field a step up.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_INCREMENT = 3;
+
+        /// <summary>
+        /// Moves a slider or a number field a step down.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_DECREMENT = 4;
+
+        /// <summary>
+        /// Scrolls what the node is in to show it.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW = 5;
+
+        /// <summary>
+        /// Opens a select.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_EXPAND = 6;
+
+        /// <summary>
+        /// Closes a select.
+        /// </summary>
+        public const uint RUIN_ACCESS_ACTION_COLLAPSE = 7;
+
+        /// <summary>
+        /// Brings `user`'s (1 to 8) accessibility tree up to date with the page's last `ruin_document_update`, and writes to
+        /// `out` how much changed since the last call: the first time every node, and no announcements. What changed is there
+        /// until the next call. When the page didn't change, the tree isn't built again.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_access_update(RuinDocument* doc, uint user, RuinAccessUpdate* @out);
+
+        /// <summary>
+        /// `user`'s whole tree as of their last `ruin_document_access_update`, and how many nodes it has at `count`: the
+        /// page first, each node after the one it's in, in reading order.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinAccessNode* ruin_document_access_nodes(RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, or what's
+        /// in them), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern uint* ruin_document_access_changed(RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// The nodes that `user`'s last `ruin_document_access_update` found gone from the tree, and how many at `count`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern ulong* ruin_document_access_removed(RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// What the page's live regions said with `user`'s last `ruin_document_access_update`, in the page's order, and how
+        /// many announcements at `count`: for the platform's announcement call, or a voice of the engine's own. A platform
+        /// that follows live regions itself (Windows, given each node's `live`) says them without this.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinAnnouncement* ruin_document_access_announcements(RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the `len`
+        /// bytes at `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input
+        /// from a user has, which the event log has too: a button clicked this way is acted on as any other. It's
+        /// `RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `value` points to `len` readable bytes (it may be null when `len` is 0).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern uint ruin_document_access_action(RuinDocument* doc, uint user, ulong node, uint action, byte* value, nuint len);
+
+        /// <summary>
+        /// Lets go of `user`'s tree: their screen reader is off. The next `ruin_document_access_update` starts afresh, with
+        /// every node.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_access_stop(RuinDocument* doc, uint user);
 
         // domain --------------------------------------------------------------------------------------------------
         //

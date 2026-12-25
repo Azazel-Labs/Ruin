@@ -624,7 +624,7 @@ impl Page {
         self.sync_window();
         #[cfg(feature = "access")]
         {
-            self.access_update = self.access.update(&self.doc, &damage, self.scale, self.scroll);
+            self.access_update = self.access.update(&self.doc, self.scale, self.scroll);
         }
         #[cfg(target_os = "ios")]
         self.tell_controls(&damage);

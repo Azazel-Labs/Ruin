@@ -48,6 +48,8 @@ pub struct RuinDocument {
     pub(crate) perf: Option<Box<crate::perf::Perf>>,
     /// A 3D view's frame being recorded (`ruin_view3d_begin`).
     pub(crate) drawing3d: Option<Box<crate::views3d::Drawing3d>>,
+    /// Each user's accessibility tree, as the host was last given it.
+    pub(crate) access: [Option<Box<crate::access::Feed>>; 8],
     poisoned: bool,
 }
 
@@ -81,6 +83,7 @@ impl RuinDocument {
             look_changes: Default::default(),
             perf: None,
             drawing3d: None,
+            access: Default::default(),
             poisoned: false,
         }
     }
@@ -258,7 +261,7 @@ pub const RUIN_OUTCOME_BLOCKED: u32 = 12;
 pub const RUIN_OUTCOME_OTHER: u32 = 255;
 
 /// An outcome's number, and the node it names.
-fn outcome(o: KeyOutcome) -> (u32, Option<NodeId>) {
+pub(crate) fn outcome(o: KeyOutcome) -> (u32, Option<NodeId>) {
     match o {
         KeyOutcome::Ignored => (RUIN_OUTCOME_IGNORED, None),
         KeyOutcome::Focused(n) => (RUIN_OUTCOME_FOCUSED, Some(n)),

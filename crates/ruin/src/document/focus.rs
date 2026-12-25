@@ -457,6 +457,7 @@ impl Document {
             self.set_user_state(n, user, ElementState::FOCUS_VISIBLE, visible);
         }
         self.users[user.index()].focused = node;
+        self.access_edits += 1;
         self.trails[user.index()].follow(node);
         if old != node {
             self.navigation_focus &= !(1 << user.index());

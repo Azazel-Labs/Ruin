@@ -104,6 +104,7 @@ impl Document {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
         damage = self.joined(damage, Self::paint_page_bar, viewport);
+        self.access_edits += u64::from(!matches!(damage, Damage::None));
         self.sync_look_warnings();
         self.sync_transition_events();
         if self.timing.on {

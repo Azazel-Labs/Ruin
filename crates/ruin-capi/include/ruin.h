@@ -2586,6 +2586,515 @@ RuinNode ruin_document_target(RuinDocument *doc);
 // `doc` is null or a live document.
 bool ruin_document_set_target(RuinDocument *doc, RuinNode node);
 
+// access --------------------------------------------------------------------------------------------------------------
+//
+// The page as assistive technology sees it, for an engine to hand to its platform's screen reader (or its own voice):
+// a tree of nodes, each with a role, a name, a value, its states and where it's drawn.
+//
+// While a screen reader is on, call `ruin_document_access_update` after each `ruin_document_update`. It says how
+// much changed since the last call: the nodes that are new or differ (`ruin_document_access_changed`), those that
+// went (`ruin_document_access_removed`), and what the page's live regions announce
+// (`ruin_document_access_announcements`). When nothing changed the tree isn't built again, so calling it each frame
+// costs little. `ruin_document_access_nodes` is the whole tree. What the screen reader asks for goes to
+// `ruin_document_access_action`. `ruin_document_access_stop` lets go of it all once the reader is off.
+//
+// Each user of a split screen (1 to 8) has a tree of their own, which differs in the focus.
+
+// The page itself: the first node.
+#define RUIN_ROLE_DOCUMENT 0u
+
+// An element that means nothing more than its content, kept because it has a name, the focus or an action.
+#define RUIN_ROLE_GENERIC 1u
+
+// A run of text: its `name`.
+#define RUIN_ROLE_STATIC_TEXT 2u
+
+// ARIA's `paragraph`.
+#define RUIN_ROLE_PARAGRAPH 3u
+
+// ARIA's `heading`.
+#define RUIN_ROLE_HEADING 4u
+
+// ARIA's `link`.
+#define RUIN_ROLE_LINK 5u
+
+// ARIA's `button`.
+#define RUIN_ROLE_BUTTON 6u
+
+// ARIA's `checkbox`.
+#define RUIN_ROLE_CHECK_BOX 7u
+
+// ARIA's `switch`.
+#define RUIN_ROLE_SWITCH 8u
+
+// ARIA's `radio`.
+#define RUIN_ROLE_RADIO_BUTTON 9u
+
+// ARIA's `radiogroup`.
+#define RUIN_ROLE_RADIO_GROUP 10u
+
+// ARIA's `slider`.
+#define RUIN_ROLE_SLIDER 11u
+
+// ARIA's `spinbutton`.
+#define RUIN_ROLE_SPIN_BUTTON 12u
+
+// A one-line text field.
+#define RUIN_ROLE_TEXT_INPUT 13u
+
+// A text area.
+#define RUIN_ROLE_MULTILINE_TEXT_INPUT 14u
+
+// ARIA's `searchbox`.
+#define RUIN_ROLE_SEARCH_INPUT 15u
+
+// A password field: its value is dots.
+#define RUIN_ROLE_PASSWORD_INPUT 16u
+
+// An `input type="email"`.
+#define RUIN_ROLE_EMAIL_INPUT 17u
+
+// An `input type="url"`.
+#define RUIN_ROLE_URL_INPUT 18u
+
+// An `input type="tel"`.
+#define RUIN_ROLE_PHONE_NUMBER_INPUT 19u
+
+// A closed `select`, or `role="combobox"`.
+#define RUIN_ROLE_COMBO_BOX 20u
+
+// A `select` showing its options as a list, or `role="listbox"`.
+#define RUIN_ROLE_LIST_BOX 21u
+
+// An option of a `RUIN_ROLE_LIST_BOX` or a `RUIN_ROLE_COMBO_BOX`.
+#define RUIN_ROLE_LIST_BOX_OPTION 22u
+
+// ARIA's `img`.
+#define RUIN_ROLE_IMAGE 23u
+
+// ARIA's `list`.
+#define RUIN_ROLE_LIST 24u
+
+// ARIA's `listitem`.
+#define RUIN_ROLE_LIST_ITEM 25u
+
+// ARIA's `table`.
+#define RUIN_ROLE_TABLE 26u
+
+// ARIA's `row`.
+#define RUIN_ROLE_ROW 27u
+
+// ARIA's `cell`.
+#define RUIN_ROLE_CELL 28u
+
+// ARIA's `columnheader`.
+#define RUIN_ROLE_COLUMN_HEADER 29u
+
+// ARIA's `rowheader`.
+#define RUIN_ROLE_ROW_HEADER 30u
+
+// ARIA's `grid`.
+#define RUIN_ROLE_GRID 31u
+
+// ARIA's `gridcell`.
+#define RUIN_ROLE_GRID_CELL 32u
+
+// ARIA's `dialog`.
+#define RUIN_ROLE_DIALOG 33u
+
+// ARIA's `alertdialog`.
+#define RUIN_ROLE_ALERT_DIALOG 34u
+
+// ARIA's `alert`.
+#define RUIN_ROLE_ALERT 35u
+
+// ARIA's `status`.
+#define RUIN_ROLE_STATUS 36u
+
+// ARIA's `log`.
+#define RUIN_ROLE_LOG 37u
+
+// ARIA's `marquee`.
+#define RUIN_ROLE_MARQUEE 38u
+
+// ARIA's `timer`.
+#define RUIN_ROLE_TIMER 39u
+
+// ARIA's `tooltip`.
+#define RUIN_ROLE_TOOLTIP 40u
+
+// ARIA's `navigation`.
+#define RUIN_ROLE_NAVIGATION 41u
+
+// ARIA's `main`.
+#define RUIN_ROLE_MAIN 42u
+
+// ARIA's `banner`.
+#define RUIN_ROLE_BANNER 43u
+
+// ARIA's `contentinfo`.
+#define RUIN_ROLE_CONTENT_INFO 44u
+
+// ARIA's `complementary`.
+#define RUIN_ROLE_COMPLEMENTARY 45u
+
+// ARIA's `region`.
+#define RUIN_ROLE_REGION 46u
+
+// ARIA's `form`.
+#define RUIN_ROLE_FORM 47u
+
+// ARIA's `search`.
+#define RUIN_ROLE_SEARCH 48u
+
+// ARIA's `article`.
+#define RUIN_ROLE_ARTICLE 49u
+
+// ARIA's `group`.
+#define RUIN_ROLE_GROUP 50u
+
+// ARIA's `separator`.
+#define RUIN_ROLE_SEPARATOR 51u
+
+// ARIA's `progressbar`.
+#define RUIN_ROLE_PROGRESS_BAR 52u
+
+// ARIA's `meter`.
+#define RUIN_ROLE_METER 53u
+
+// ARIA's `scrollbar`.
+#define RUIN_ROLE_SCROLLBAR 54u
+
+// ARIA's `tab`.
+#define RUIN_ROLE_TAB 55u
+
+// ARIA's `tablist`.
+#define RUIN_ROLE_TAB_LIST 56u
+
+// ARIA's `tabpanel`.
+#define RUIN_ROLE_TAB_PANEL 57u
+
+// ARIA's `menu`.
+#define RUIN_ROLE_MENU 58u
+
+// ARIA's `menubar`.
+#define RUIN_ROLE_MENU_BAR 59u
+
+// ARIA's `menuitem`.
+#define RUIN_ROLE_MENU_ITEM 60u
+
+// ARIA's `menuitemcheckbox`.
+#define RUIN_ROLE_MENU_ITEM_CHECK_BOX 61u
+
+// ARIA's `menuitemradio`.
+#define RUIN_ROLE_MENU_ITEM_RADIO 62u
+
+// ARIA's `toolbar`.
+#define RUIN_ROLE_TOOLBAR 63u
+
+// ARIA's `tree`.
+#define RUIN_ROLE_TREE 64u
+
+// ARIA's `treeitem`.
+#define RUIN_ROLE_TREE_ITEM 65u
+
+// ARIA's `treegrid`.
+#define RUIN_ROLE_TREE_GRID 66u
+
+// A `<label>`.
+#define RUIN_ROLE_LABEL 67u
+
+// ARIA's `figure`.
+#define RUIN_ROLE_FIGURE 68u
+
+// What the page's host, a 3D view or an animation draws.
+#define RUIN_ROLE_CANVAS 69u
+
+// ARIA's `code`.
+#define RUIN_ROLE_CODE 70u
+
+// ARIA's `blockquote`.
+#define RUIN_ROLE_BLOCKQUOTE 71u
+
+// ARIA's `emphasis`.
+#define RUIN_ROLE_EMPHASIS 72u
+
+// ARIA's `strong`.
+#define RUIN_ROLE_STRONG 73u
+
+// ARIA's `note`.
+#define RUIN_ROLE_NOTE 74u
+
+// ARIA's `term`.
+#define RUIN_ROLE_TERM 75u
+
+// ARIA's `definition`.
+#define RUIN_ROLE_DEFINITION 76u
+
+// ARIA's `feed`.
+#define RUIN_ROLE_FEED 77u
+
+// ARIA's `math`.
+#define RUIN_ROLE_MATH 78u
+
+// ARIA's `application`.
+#define RUIN_ROLE_APPLICATION 79u
+
+// A role newer than this header.
+#define RUIN_ROLE_OTHER 255u
+
+// The node has no such state.
+#define RUIN_TRISTATE_NONE 0u
+
+#define RUIN_TRISTATE_FALSE 1u
+
+#define RUIN_TRISTATE_TRUE 2u
+
+// Some of what it stands for is on and some off: an indeterminate checkbox.
+#define RUIN_TRISTATE_MIXED 3u
+
+// Not said of the node itself: what it's in says.
+#define RUIN_LIVE_NONE 0u
+
+// Changes in it aren't announced.
+#define RUIN_LIVE_OFF 1u
+
+// Changes in it are announced once what's being said has ended.
+#define RUIN_LIVE_POLITE 2u
+
+// Changes in it are announced at once, interrupting.
+#define RUIN_LIVE_ASSERTIVE 3u
+
+// It can take the focus.
+#define RUIN_ACCESS_STATE_FOCUSABLE 1u
+
+// It has the user's focus.
+#define RUIN_ACCESS_STATE_FOCUSED 2u
+
+#define RUIN_ACCESS_STATE_DISABLED 4u
+
+// It has to be filled in.
+#define RUIN_ACCESS_STATE_REQUIRED 8u
+
+// Its value breaks a constraint.
+#define RUIN_ACCESS_STATE_INVALID 16u
+
+#define RUIN_ACCESS_STATE_READ_ONLY 32u
+
+// Any number of its items can be chosen.
+#define RUIN_ACCESS_STATE_MULTISELECTABLE 64u
+
+// A dialog that keeps the user in it.
+#define RUIN_ACCESS_STATE_MODAL 128u
+
+// Its content is changing, to be read once it's done.
+#define RUIN_ACCESS_STATE_BUSY 256u
+
+// A password field.
+#define RUIN_ACCESS_STATE_PROTECTED 512u
+
+// It's on the page, but outside its scroll containers' view or the page's.
+#define RUIN_ACCESS_STATE_OFFSCREEN 1024u
+
+// The node takes `RUIN_ACCESS_ACTION_FOCUS`.
+#define RUIN_ACCESS_CAN_FOCUS 1u
+
+// The node takes `RUIN_ACCESS_ACTION_CLICK`.
+#define RUIN_ACCESS_CAN_CLICK 2u
+
+// The node takes `RUIN_ACCESS_ACTION_SET_VALUE`.
+#define RUIN_ACCESS_CAN_SET_VALUE 4u
+
+// The node takes `RUIN_ACCESS_ACTION_INCREMENT`.
+#define RUIN_ACCESS_CAN_INCREMENT 8u
+
+// The node takes `RUIN_ACCESS_ACTION_DECREMENT`.
+#define RUIN_ACCESS_CAN_DECREMENT 16u
+
+// The node takes `RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW`.
+#define RUIN_ACCESS_CAN_SCROLL_INTO_VIEW 32u
+
+// The node takes `RUIN_ACCESS_ACTION_EXPAND`.
+#define RUIN_ACCESS_CAN_EXPAND 64u
+
+// The node takes `RUIN_ACCESS_ACTION_COLLAPSE`.
+#define RUIN_ACCESS_CAN_COLLAPSE 128u
+
+// Moves the user's focus to the node, shown as a keyboard's is.
+#define RUIN_ACCESS_ACTION_FOCUS 0u
+
+// Activates the node as a click does.
+#define RUIN_ACCESS_ACTION_CLICK 1u
+
+// Gives a text field its text, or a slider its number written as text: the action's `value`.
+#define RUIN_ACCESS_ACTION_SET_VALUE 2u
+
+// Moves a slider or a number field a step up.
+#define RUIN_ACCESS_ACTION_INCREMENT 3u
+
+// Moves a slider or a number field a step down.
+#define RUIN_ACCESS_ACTION_DECREMENT 4u
+
+// Scrolls what the node is in to show it.
+#define RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW 5u
+
+// Opens a select.
+#define RUIN_ACCESS_ACTION_EXPAND 6u
+
+// Closes a select.
+#define RUIN_ACCESS_ACTION_COLLAPSE 7u
+
+// One node of the page as assistive technology sees it: an element, or a run of text. Its strings are the
+// document's, as the array it's in is; one with a null `ptr` isn't there.
+typedef struct RuinAccessNode {
+    // The element or text node it is, the same for as long as it's on the page.
+    RuinNode node;
+    // The node it's in: `RUIN_NO_NODE` for the first, the page. With `aria-owns` it isn't always the element's
+    // parent.
+    RuinNode parent;
+    // Where that is in `ruin_document_access_nodes`; 0 for the page too.
+    uint32_t parent_index;
+    // How many nodes are right in it. They come after it in `ruin_document_access_nodes`, in reading order.
+    uint32_t child_count;
+    uint32_t role;
+    // `RUIN_ACCESS_STATE_*` flags.
+    uint32_t states;
+    // What `ruin_document_access_action` can do to it: `RUIN_ACCESS_CAN_*` flags.
+    uint32_t actions;
+    // A heading's level, 1 to 6 as in HTML; 0 for none.
+    uint32_t level;
+    // A checkbox's, a radio button's or a switch's state.
+    uint32_t checked;
+    // A toggle button's.
+    uint32_t pressed;
+    // Whether what it controls is shown: an open select.
+    uint32_t expanded;
+    // An option's, a tab's, a row's.
+    uint32_t selected;
+    // How changes in it are announced. A host that takes `ruin_document_access_announcements` needn't read it.
+    uint32_t live;
+    // Its place in its set, from 1, and the set's size, when not all of the set is on the page; else 0.
+    uint32_t position;
+    uint32_t set_size;
+    // Where it's drawn, in target pixels; all 0 when it isn't drawn.
+    float x;
+    float y;
+    float width;
+    float height;
+    // A slider's, a number field's or a progress bar's number; NaN for a node that has none.
+    double number;
+    // The least and the most it can be; NaN when nothing says.
+    double min;
+    double max;
+    // What a step moves it by; 0 when it moves to any number.
+    double step;
+    // The item a composite widget's focus is on (`aria-activedescendant`), or `RUIN_NO_NODE`.
+    RuinNode active_descendant;
+    // What it's called: its label, its text, its `alt`.
+    RuinStr name;
+    // What else is said about it.
+    RuinStr description;
+    // Its value as text: a text field's, a select's choice, a slider's number. A password's is dots.
+    RuinStr value;
+    // A text field's hint while it's empty.
+    RuinStr placeholder;
+    // What it's called in place of its role's name.
+    RuinStr role_description;
+    // The keys that act on it, as `Control+S`.
+    RuinStr key_shortcuts;
+    // Which of a set is the current one: `page`, `step`, `location`, `date`, `time` or `true`.
+    RuinStr current;
+    // What it opens: `menu`, `listbox`, `tree`, `grid`, `dialog` or `true`.
+    RuinStr has_popup;
+    // `horizontal` or `vertical`.
+    RuinStr orientation;
+} RuinAccessNode;
+
+// What a live region (`aria-live`, `role="status"`, `alert` or `log`) says of a change.
+typedef struct RuinAnnouncement {
+    // The live region.
+    RuinNode node;
+    // `RUIN_LIVE_ASSERTIVE` interrupts what's being said, `RUIN_LIVE_POLITE` waits for it to end.
+    uint32_t live;
+    // The text went, in a region that announces that.
+    bool removed;
+    RuinStr text;
+} RuinAnnouncement;
+
+// How much `ruin_document_access_update` found.
+typedef struct RuinAccessUpdate {
+    // How many nodes the tree has.
+    size_t nodes;
+    // How many are new or differ: all of them the first time.
+    size_t changed;
+    // How many went.
+    size_t removed;
+    // How many announcements the live regions make.
+    size_t announcements;
+    // The node with the user's focus, or `RUIN_NO_NODE`.
+    RuinNode focus;
+    // Whether that's another than the last time.
+    bool focus_moved;
+} RuinAccessUpdate;
+
+// Brings `user`'s (1 to 8) accessibility tree up to date with the page's last `ruin_document_update`, and writes to
+// `out` how much changed since the last call: the first time every node, and no announcements. What changed is there
+// until the next call. When the page didn't change, the tree isn't built again.
+//
+// Safety:
+// `doc` is null or a live document; `out` is null or writable.
+RuinStatus ruin_document_access_update(RuinDocument *doc, uint32_t user, RuinAccessUpdate *out);
+
+// `user`'s whole tree as of their last `ruin_document_access_update`, and how many nodes it has at `count`: the
+// page first, each node after the one it's in, in reading order.
+//
+// Safety:
+// `doc` is null or a live document; `count` is null or writable.
+const RuinAccessNode *ruin_document_access_nodes(RuinDocument *doc, uint32_t user, size_t *count);
+
+// The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, or what's
+// in them), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.
+//
+// Safety:
+// `doc` is null or a live document; `count` is null or writable.
+const uint32_t *ruin_document_access_changed(RuinDocument *doc, uint32_t user, size_t *count);
+
+// The nodes that `user`'s last `ruin_document_access_update` found gone from the tree, and how many at `count`.
+//
+// Safety:
+// `doc` is null or a live document; `count` is null or writable.
+const RuinNode *ruin_document_access_removed(RuinDocument *doc, uint32_t user, size_t *count);
+
+// What the page's live regions said with `user`'s last `ruin_document_access_update`, in the page's order, and how
+// many announcements at `count`: for the platform's announcement call, or a voice of the engine's own. A platform
+// that follows live regions itself (Windows, given each node's `live`) says them without this.
+//
+// Safety:
+// `doc` is null or a live document; `count` is null or writable.
+const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, uint32_t user, size_t *count);
+
+// Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the `len`
+// bytes at `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input
+// from a user has, which the event log has too: a button clicked this way is acted on as any other. It's
+// `RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone.
+//
+// Safety:
+// `doc` is null or a live document; `value` points to `len` readable bytes (it may be null when `len` is 0).
+uint32_t ruin_document_access_action(
+    RuinDocument *doc,
+    uint32_t user,
+    RuinNode node,
+    uint32_t action,
+    const char *value,
+    size_t len);
+
+// Lets go of `user`'s tree: their screen reader is off. The next `ruin_document_access_update` starts afresh, with
+// every node.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
+
 // domain --------------------------------------------------------------------------------------------------------------
 //
 // Each user's focus, and focus domains: documents that share it, apart from those that keep their own.

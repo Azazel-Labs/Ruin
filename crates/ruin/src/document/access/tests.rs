@@ -340,3 +340,41 @@ fn what_isnt_displayed_isnt_in_the_tree() {
     d.update(viewport());
     assert!(!d.access_tree(User::FIRST).snapshot().contains('A'));
 }
+
+#[test]
+fn the_revision_changes_with_the_tree() {
+    let mut d = doc(
+        r#"<body><button id=a aria-describedby=hint>A</button><p id=hint style="display: none">x</p>
+        <input type=checkbox id=c aria-label=C style="appearance: none"></body>"#,
+    );
+    let (a, c, hint) = (
+        d.element_by_id("a").unwrap(),
+        d.element_by_id("c").unwrap(),
+        d.element_by_id("hint").unwrap(),
+    );
+    let mut at = d.access_revision();
+    let mut tree = d.access_tree(User::FIRST);
+    d.update(viewport());
+    assert_eq!(d.access_revision(), at);
+    let edits: [&dyn Fn(&mut Document); 5] = [
+        // Neither of these two draws anything again.
+        &|d| assert!(d.set_attr(a, "aria-label", Some("B"))),
+        &|d| assert!(d.set_text(hint, "y")),
+        &|d| assert!(d.set_checked(c, true)),
+        &|d| assert!(d.set_indeterminate(c, true)),
+        &|d| assert!(d.focus(User::FIRST, Some(a), crate::document::FocusFrom::Pointer)),
+    ];
+    for (i, edit) in edits.iter().enumerate() {
+        edit(&mut d);
+        d.update(viewport());
+        let now = d.access_tree(User::FIRST);
+        assert!(!now.changes(&tree).is_empty(), "edit {i} changes the tree");
+        assert_ne!(d.access_revision(), at, "edit {i}");
+        (at, tree) = (d.access_revision(), now);
+    }
+    // Another document's never matches.
+    assert_ne!(
+        doc("<body></body>").access_revision(),
+        doc("<body></body>").access_revision()
+    );
+}
