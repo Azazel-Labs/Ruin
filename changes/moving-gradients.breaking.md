@@ -1,0 +1,3 @@
+- Breaking: `Animatable` and `AnimatedValue` gain `BackgroundImage`, and `AnimatedValues` gains `background_image`. A `match` on every one needs an arm for it: a renderer that reads tracks can ignore it, as the display list already has its value.
+- Breaking: `GradientKind::Linear` has another field, `keyword`, which says its direction was written as sides (`to left`). Code that makes one adds `keyword: false`.
+- Breaking: `BlendMode` gains `PlusLighter`, which adds the layer to what's under it. A renderer of your own that matches on every mode needs an arm for it.
