@@ -125,6 +125,7 @@ pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, Trace
 mod extent;
 mod field;
 mod focus;
+mod font_axes;
 mod generated;
 mod history;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};

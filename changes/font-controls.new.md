@@ -4,6 +4,8 @@ ones.
 
 - `@font-face` takes `font-width`, `font-named-instance`, `font-variation-settings`, `font-feature-settings`, `size-adjust`,
   `ascent-override`, `descent-override` and `line-gap-override`.
+- `ruin check` warns about an axis in `font-variation-settings` that no font of its text has, and says which there are. An
+  app asks with `Document::font_axis_lints`.
 - `font-weight`, `font-style`, `font-width` and `font-variation-settings` transition and animate.
 - `font-size-adjust` draws a font at the size that makes its lowercase, capitals or digits as big as you ask.
 - Bold text is thickened in a family with no bold, and small capitals are made for a font with none, as browsers do.

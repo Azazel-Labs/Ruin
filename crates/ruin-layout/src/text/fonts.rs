@@ -515,6 +515,30 @@ impl TextEngine {
         &self.faces[face].family
     }
 
+    /// The axes of the fonts text of `style` may be drawn in, by their names, with the least and most each goes to: of
+    /// every family of its list that's here, or of the font it has instead.
+    #[doc(hidden)]
+    pub fn list_axes(&mut self, style: &ComputedStyle) -> Vec<([u8; 4], [f32; 2])> {
+        let ask = FontAsk::of(style);
+        let mut fonts = vec![self.choose_as(&style.font_family, &ask).font];
+        for family in style.font_family.iter() {
+            let family = std::slice::from_ref(family);
+            if self.has_family(family) {
+                fonts.push(self.choose_as(family, &ask).font);
+            }
+        }
+        let mut axes: Vec<([u8; 4], [f32; 2])> = Vec::new();
+        for font in fonts {
+            let (face, _) = self.instance_of[font.0 as usize];
+            for a in &self.faces[face].traits.axes {
+                if axes.iter().all(|&(tag, _)| tag != a.tag) {
+                    axes.push((a.tag, [a.min, a.max]));
+                }
+            }
+        }
+        axes
+    }
+
     /// Whether `font` has substitution feature `tag`, in any script.
     pub fn has_feature(&self, font: FontId, tag: &[u8; 4]) -> bool {
         let (face, _) = self.instance_of[font.0 as usize];
