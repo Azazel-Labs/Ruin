@@ -1356,6 +1356,23 @@ namespace Ruin
     }
 
     /// <summary>
+    /// A node that changes another, by its `aria-controls`: a select's its open list, for one.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinAccessControl
+    {
+        /// <summary>
+        /// The one that a user works.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// The one it changes, which is in the tree too.
+        /// </summary>
+        public ulong controls;
+    }
+
+    /// <summary>
     /// How much `ruin_document_access_update` found.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -6351,8 +6368,8 @@ namespace Ruin
         public static extern RuinAccessNode* ruin_document_access_nodes(RuinDocument* doc, uint user, nuint* count);
 
         /// <summary>
-        /// The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, or what's
-        /// in them), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.
+        /// The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, what's
+        /// in them, or where a text field's caret is), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.
         ///
         /// Safety:
         /// `doc` is null or a live document; `count` is null or writable.
@@ -6368,6 +6385,17 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern ulong* ruin_document_access_removed(RuinDocument* doc, uint user, nuint* count);
+
+        /// <summary>
+        /// Which nodes change which others in `user`'s tree as of their last `ruin_document_access_update` (`aria-controls`, and
+        /// a select's open list), in the order of `ruin_document_access_nodes`, and how many such pairs at `count`: one for each
+        /// node changed. A reader can offer to go there. When a node's differ, `ruin_document_access_changed` has the node.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `count` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinAccessControl* ruin_document_access_controls(RuinDocument* doc, uint user, nuint* count);
 
         /// <summary>
         /// What the page's live regions said with `user`'s last `ruin_document_access_update`, in the page's order, and how

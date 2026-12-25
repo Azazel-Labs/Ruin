@@ -1,5 +1,5 @@
 use crate::document::{
-    AccessAction, Actions, Document, EventKind, FocusFrom, Key, KeyOutcome, Role, Toggled, User, Viewport,
+    AccessAction, AccessNode, Actions, Document, EventKind, FocusFrom, Key, KeyOutcome, Role, Toggled, User, Viewport,
 };
 
 fn viewport() -> Viewport {
@@ -424,4 +424,61 @@ fn the_revision_changes_with_the_tree() {
         doc("<body></body>").access_revision(),
         doc("<body></body>").access_revision()
     );
+}
+
+#[test]
+fn a_fields_text_is_its_lines_and_the_caret() {
+    let mut d = doc(
+        r#"<style>input, textarea { font-size: 16px } textarea { width: 200px; height: 100px }</style><body>
+        <input id=f aria-label=Name value="Añn Lee"><input id=e aria-label=Empty placeholder="Hint">
+        <input id=p type=password aria-label=Pin value="123">
+        <textarea id=t aria-label=Notes>One two&#10;&#10;three&#10;</textarea><input id=c type=checkbox></body>"#,
+    );
+    let u = User::FIRST;
+    let id = |d: &Document, s: &str| d.element_by_id(s).unwrap();
+    let node = |d: &Document, s: &str| -> AccessNode { d.access_tree(u).get(id(d, s)).unwrap().clone() };
+    let lines =
+        |d: &Document, s: &str| -> Vec<String> { node(d, s).text.unwrap().lines.into_iter().map(|l| l.text).collect() };
+    assert_eq!(lines(&d, "f"), ["Añn Lee"]);
+    assert_eq!(lines(&d, "e"), [""], "a hint isn't its text");
+    assert_eq!(lines(&d, "p"), ["•••"]);
+    assert_eq!(lines(&d, "t"), ["One two\n", "\n", "three\n", ""]);
+    assert_eq!(node(&d, "c").text, None);
+
+    // Its characters are inside it, one after another.
+    let name = node(&d, "f");
+    let text = name.text.unwrap();
+    assert_eq!(text.selection, None, "nobody edits it");
+    let (line, field) = (&text.lines[0], name.bounds.unwrap());
+    let drawn = line.bounds.unwrap();
+    assert!(drawn.x > field.x && drawn.right() < field.right() && drawn.w > 20.0);
+    assert_eq!(line.edges.len(), 8);
+    assert!(line.edges.is_sorted_by(|a, b| a < b));
+    assert_eq!((line.edges[0], line.edges[7]), (0.0, drawn.w));
+
+    // The caret, where a user moves it.
+    let (f, t) = (id(&d, "f"), id(&d, "t"));
+    d.focus(u, Some(f), FocusFrom::Keyboard);
+    d.key_down(u, Key::Home, false);
+    let before = d.access_revision();
+    d.key_down(u, Key::Right, false);
+    d.key_down(u, Key::Right, false);
+    d.update(viewport());
+    assert_ne!(d.access_revision(), before);
+    assert_eq!(node(&d, "f").text.unwrap().selection, Some([(0, 2); 2]));
+
+    // And where a reader does, which gives the field the focus.
+    let select = |d: &mut Document, n, to| d.access_action(u, n, AccessAction::Select(to));
+    assert_eq!(select(&mut d, t, [(2, 1), (0, 4)]), KeyOutcome::Caret(t));
+    assert_eq!(d.focused(u), Some(t));
+    assert_eq!(node(&d, "t").text.unwrap().selection, Some([(2, 1), (0, 4)]));
+    assert_eq!(d.selected_text(u), Some("two\n\nt"));
+    assert_eq!(select(&mut d, t, [(3, 0); 2]), KeyOutcome::Caret(t));
+    assert_eq!(node(&d, "t").text.unwrap().selection, Some([(3, 0); 2]));
+    // There's no such place, and a check box has none.
+    select(&mut d, t, [(9, 0); 2]);
+    select(&mut d, t, [(0, 99); 2]);
+    assert_eq!(node(&d, "t").text.unwrap().selection, Some([(3, 0); 2]));
+    let c = id(&d, "c");
+    assert_eq!(select(&mut d, c, [(0, 0); 2]), KeyOutcome::Ignored);
 }

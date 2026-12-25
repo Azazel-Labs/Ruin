@@ -75,6 +75,11 @@ impl<'a> Rows<'a> {
         })
     }
 
+    /// The text on the lines: what the field shows, a placeholder too.
+    pub fn shown(&self) -> &'a str {
+        self.shown
+    }
+
     /// How many lines there are; one, empty, without text.
     pub fn count(&self) -> usize {
         self.text
@@ -128,19 +133,24 @@ impl<'a> Rows<'a> {
     pub fn caret(&self, at: usize) -> (f32, f32, f32) {
         let i = self.row_of(at);
         let row = self.get(i);
+        (self.caret_in(i, at), row.top, row.height)
+    }
+
+    /// A caret's x at byte `at` of line `i`, or at its end.
+    pub fn caret_in(&self, i: usize, at: usize) -> f32 {
         let (shift, glyphs) = self.glyphs(i);
         let end = self.row_end(i);
         let mut last = None::<f32>;
         for g in glyphs {
             let c = g.cluster as usize;
             if at < end && c >= at {
-                return (g.x + shift, row.top, row.height);
+                return g.x + shift;
             }
             if c < end {
                 last = Some(last.map_or(g.x + shift + g.advance, |e| e.max(g.x + shift + g.advance)));
             }
         }
-        (last.unwrap_or(row.left), row.top, row.height)
+        last.unwrap_or_else(|| self.get(i).left)
     }
 
     /// The byte of line `i` nearest `x` pixels from the box's padding edge: at a character's start, or the

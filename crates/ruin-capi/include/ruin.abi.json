@@ -4875,6 +4875,22 @@
     },
     {
      "kind": "struct",
+     "name": "RuinAccessControl",
+     "docs": "A node that changes another, by its `aria-controls`: a select's its open list, for one.",
+     "size": {"64": 16, "32": 16},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "node", "type": "RuinNode", "offset": {"64": 0, "32": 0}, "docs": "The one that a user works."},
+      {
+       "name": "controls",
+       "type": "RuinNode",
+       "offset": {"64": 8, "32": 8},
+       "docs": "The one it changes, which is in the tree too."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
      "name": "RuinAccessUpdate",
      "docs": "How much `ruin_document_access_update` found.",
      "size": {"64": 48, "32": 32},
@@ -4939,7 +4955,7 @@
     {
      "kind": "function",
      "name": "ruin_document_access_changed",
-     "docs": "The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, or what's\nin them), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
+     "docs": "The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, what's\nin them, or where a text field's caret is), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "user", "type": "u32"},
@@ -4964,6 +4980,23 @@
      ],
      "returns": {
       "type": {"pointer": "RuinNode", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_controls",
+     "docs": "Which nodes change which others in `user`'s tree as of their last `ruin_document_access_update` (`aria-controls`, and\na select's open list), in the order of `ruin_document_access_nodes`, and how many such pairs at `count`: one for each\nnode changed. A reader can offer to go there. When a node's differ, `ruin_document_access_changed` has the node.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinAccessControl", "const": true},
       "is": "array",
       "count": "count",
       "valid": {"until": "next_call", "on": "doc"},

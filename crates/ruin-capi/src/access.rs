@@ -240,6 +240,9 @@ pub const RUIN_ACCESS_CAN_EXPAND: u32 = 64;
 /// The node takes [`RUIN_ACCESS_ACTION_COLLAPSE`].
 pub const RUIN_ACCESS_CAN_COLLAPSE: u32 = 128;
 
+/// Every `RUIN_ACCESS_CAN_*`. Ruin has a reader move a text field's caret too, by lines that a host here isn't given.
+const CAN: u32 = 255;
+
 /// Moves the user's focus to the node, shown as a keyboard's is.
 pub const RUIN_ACCESS_ACTION_FOCUS: u32 = 0;
 /// Activates the node as a click does.
@@ -347,6 +350,16 @@ pub struct RuinAnnouncement {
     pub text: RuinStr,
 }
 
+/// A node that changes another, by its `aria-controls`: a select's its open list, for one.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuinAccessControl {
+    /// The one that a user works.
+    pub node: RuinNode,
+    /// The one it changes, which is in the tree too.
+    pub controls: RuinNode,
+}
+
 /// How much [`ruin_document_access_update`] found.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -374,6 +387,7 @@ pub(crate) struct Feed {
     changed: Vec<u32>,
     removed: Vec<RuinNode>,
     announcements: Vec<RuinAnnouncement>,
+    controls: Vec<RuinAccessControl>,
     /// The nodes' strings, and the announcements', a NUL byte after each.
     text: String,
     said: String,
@@ -449,8 +463,14 @@ impl Feed {
         let mut strings = strings.done();
         let mut at: FastMap<NodeId, u32> = FastMap::default();
         self.nodes.clear();
+        self.controls.clear();
         for (i, n) in tree.iter().enumerate() {
             at.insert(n.node, i as u32);
+            let controls = n.controls.iter().filter(|&&c| tree.get(c).is_some());
+            self.controls.extend(controls.map(|&c| RuinAccessControl {
+                node: handle_of(n.node),
+                controls: handle_of(c),
+            }));
             let r = n.range;
             let b = n.bounds.unwrap_or_default();
             let (position, set_size) = n.position.unwrap_or_default();
@@ -472,7 +492,7 @@ impl Feed {
                 child_count: n.children.len() as u32,
                 role: role_code(n.role),
                 states: n.states.bits().into(),
-                actions: n.actions.bits().into(),
+                actions: u32::from(n.actions.bits()) & CAN,
                 level: n.level.unwrap_or(0),
                 checked: toggled(n.checked),
                 pressed: toggled(n.pressed),
@@ -741,8 +761,8 @@ pub unsafe extern "C" fn ruin_document_access_nodes(
     }
 }
 
-/// The nodes that `user`'s last [`ruin_document_access_update`] found new or different (in name, state, place, or what's
-/// in them), as indexes into [`ruin_document_access_nodes`], in its order, and how many at `count`.
+/// The nodes that `user`'s last [`ruin_document_access_update`] found new or different (in name, state, place, what's
+/// in them, or where a text field's caret is), as indexes into [`ruin_document_access_nodes`], in its order, and how many at `count`.
 ///
 /// # Safety
 ///
@@ -775,6 +795,26 @@ pub unsafe extern "C" fn ruin_document_access_removed(
     unsafe {
         put(count, 0);
         with(doc, std::ptr::null(), |d| d.access_array(user, count, |f| &f.removed))
+    }
+}
+
+/// Which nodes change which others in `user`'s tree as of their last [`ruin_document_access_update`] (`aria-controls`, and
+/// a select's open list), in the order of [`ruin_document_access_nodes`], and how many such pairs at `count`: one for each
+/// node changed. A reader can offer to go there. When a node's differ, [`ruin_document_access_changed`] has the node.
+///
+/// # Safety
+///
+/// `doc` is null or a live document; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_access_controls(
+    doc: *mut RuinDocument,
+    user: u32,
+    count: *mut usize,
+) -> *const RuinAccessControl {
+    // SAFETY: the caller promises `doc` is null or live, and `count` null or writable.
+    unsafe {
+        put(count, 0);
+        with(doc, std::ptr::null(), |d| d.access_array(user, count, |f| &f.controls))
     }
 }
 
@@ -904,5 +944,6 @@ mod tests {
             (Actions::COLLAPSE, RUIN_ACCESS_CAN_COLLAPSE),
         ];
         assert!(actions.iter().all(|(r, c)| u32::from(r.bits()) == *c));
+        assert_eq!(actions.iter().fold(0, |all, (_, c)| all | c), CAN);
     }
 }

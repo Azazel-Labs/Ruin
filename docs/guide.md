@@ -856,7 +856,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `-checked`, `-expanded`, `-live`, `-owns`, `-valuenow`...); the rest are warned as planned, and a role Ruin doesn't
   know is a warning. What `display: none` leaves out isn't in the tree, and what an element `aria-owns` is among its
   children there. `AccessTree::changes` says what differs between two trees and
-  `Document::access_action` does what a screen reader asks (click, focus, set a value, step a slider, open a list).
+  `Document::access_action` does what a screen reader asks (click, focus, set a value, step a slider, open a list, move a
+  field's caret). A text field has its text by lines and characters, with the caret (`AccessNode::text`), so a reader says each
+  letter, word and line that the arrow keys come to.
   With the `access` feature, the window speaks it to the platform's screen reader through AccessKit (Narrator and
   NVDA on Windows, VoiceOver on macOS, Orca on Linux), in both window modes, and `AccessTree::to_accesskit` gives
   the updates to a host of your own. A page on the web is read through elements an `AccessMirror` keeps over the canvas

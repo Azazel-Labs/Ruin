@@ -51,6 +51,7 @@ typedef uint64_t RuinTemplate;
 typedef struct RuinClass RuinClass;
 typedef struct RuinAccessNode RuinAccessNode;
 typedef struct RuinAnnouncement RuinAnnouncement;
+typedef struct RuinAccessControl RuinAccessControl;
 typedef struct RuinAccessUpdate RuinAccessUpdate;
 typedef struct RuinFocusDomain RuinFocusDomain;
 typedef struct RuinEvent RuinEvent;
@@ -504,6 +505,10 @@ struct RuinAnnouncement {
     bool removed;
     RuinStr text;
 };
+struct RuinAccessControl {
+    RuinNode node;
+    RuinNode controls;
+};
 struct RuinAccessUpdate {
     size_t nodes;
     size_t changed;
@@ -516,6 +521,7 @@ RuinStatus ruin_document_access_update(RuinDocument *doc, uint32_t user, RuinAcc
 const RuinAccessNode *ruin_document_access_nodes(RuinDocument *doc, uint32_t user, size_t *count);
 const uint32_t *ruin_document_access_changed(RuinDocument *doc, uint32_t user, size_t *count);
 const RuinNode *ruin_document_access_removed(RuinDocument *doc, uint32_t user, size_t *count);
+const RuinAccessControl *ruin_document_access_controls(RuinDocument *doc, uint32_t user, size_t *count);
 const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, uint32_t user, size_t *count);
 uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode node, uint32_t action, const char *value, size_t len);
 RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
@@ -1860,6 +1866,7 @@ return {
         RuinClass = { 16, 16 },
         RuinAccessNode = { 272, 200 },
         RuinAnnouncement = { 32, 24 },
+        RuinAccessControl = { 16, 16 },
         RuinAccessUpdate = { 48, 32 },
         RuinEvent = { 104, 88 },
         RuinTransitionEvent = { 40, 32 },

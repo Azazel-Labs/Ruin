@@ -21,6 +21,8 @@ release.
   compiled by Unity.
 - **Bevy**: `bevy_ruin` makes an entity with Bevy's `AccessibilityNode` for each thing on the page (`examples/bevy/src/access/`), in
   a feature that's on unless turned off.
+- **Text fields in Ruin's window**: the caret is told, so Orca says each letter, word and line that the arrow keys come to, in
+  a field of one line and of several, and what's selected. Before, it said nothing as the caret moved, nor what was in a field.
 - **A select's options**: a reader couldn't choose one, in any host. Pressing an option closed the list with nothing chosen,
   as the option itself isn't what's drawn. Now it's chosen, it's where it's drawn, and the arrow keys' place in the list is
   told. The Unity tests found it.
@@ -62,11 +64,14 @@ release.
 
 ## Known gaps
 
-- A field that's typed into isn't read letter by letter on the web, and nothing has character bounds anywhere.
+- A field that's typed into isn't read letter by letter on the web, in Unity or in Godot. The C API doesn't have the caret: none
+  of the engines it serves takes one that isn't of its own text layout.
+- With the caret told, AccessKit also gives the page itself the text of its fields, and Orca says the first field's as the
+  window opens ("Player document frame Ann"). NVDA and Narrator are to be heard on that.
+- Text that isn't in a field has no places for its characters.
 - A reader's cursor doesn't scroll a list that scrolls to what it reads.
 - With Ruin in a worker, Tab never leaves the page for the rest of the site: Ruin answers too late to let go of the key.
   That was so before.
-- `aria-controls` isn't in the C API.
 - On Linux, AccessKit gives something with an `aria-roledescription` no role that Orca can read, in Ruin's window and in Godot.
   That's to be fixed in AccessKit.
 - Godot has no headings or landmarks: they're panels, named in words on Windows and macOS.
@@ -75,7 +80,7 @@ release.
 ## Next
 
 1. Hand the tree to Unreal, whose support is experimental.
-2. A person who uses a screen reader reads `scripts/orca/*.txt`: they're what Orca says now, approved by nobody but me. Once
+2. A person who uses a screen reader reads `scripts/orca/*.txt`: they're what Orca says now, and nobody has approved them yet. Once
    the nightly's job has passed for a while, take its `continue-on-error` away.
 3. An engine's web build (Unity's, Godot's) could read the page through `ruin_access.js`, given a C function that returns
    `AccessMirror::update`'s JSON. None of the samples builds for the web with the C library yet, so there's nothing to try it in.

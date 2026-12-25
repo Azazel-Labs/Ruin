@@ -170,6 +170,7 @@ flags! {
         SCROLL_INTO_VIEW = 5,
         EXPAND = 6,
         COLLAPSE = 7,
+        SELECT = 8,
     }
 }
 
@@ -190,6 +191,32 @@ pub enum AccessAction<'a> {
     /// Opens or closes a select.
     Expand,
     Collapse,
+    /// Moves the caret in a text field, and what's selected: from the first place to the caret at the second, each a line
+    /// of the node's [`AccessText`] and a character of that line. The field takes the focus if it hasn't it.
+    Select([(usize, usize); 2]),
+}
+
+/// What's written in a text field, as its lines are drawn: a reader reads it by the character, the word and the line.
+/// A password's is dots, and a placeholder isn't in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AccessText {
+    /// Its lines: one at least, however little is in it.
+    pub lines: Vec<AccessLine>,
+    /// Where the user's selection starts, and where their caret is (the same place when nothing is selected), each a line
+    /// and a character of that line. `None` when they aren't editing it.
+    pub selection: Option<[(usize, usize); 2]>,
+}
+
+/// A line of an [`AccessText`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AccessLine {
+    /// Its characters, the line break or the space it ends in among them.
+    pub text: String,
+    /// Where it's drawn, in CSS pixels from the page's top left, if it is.
+    pub bounds: Option<Rect>,
+    /// Where each character starts from the left of that, and where the last ends. Empty when they don't run from left to
+    /// right.
+    pub edges: Vec<f32>,
 }
 
 /// One node of an [`AccessTree`]: an element, or a run of text, as assistive technology sees it.
@@ -206,6 +233,8 @@ pub struct AccessNode {
     pub value: Option<String>,
     /// A text field's `placeholder`.
     pub placeholder: Option<String>,
+    /// A text field's text, by its lines.
+    pub text: Option<AccessText>,
     /// Its numeric value, for a slider, a number field, a progress bar or `aria-valuenow`.
     pub range: Option<AccessRange>,
     /// A heading's level (`h3` is 3), or `aria-level`.
@@ -462,6 +491,7 @@ impl AccessRevision {
 
 /// What building the tree carries down it.
 struct Walk {
+    user: User,
     focused: Option<NodeId>,
     /// The viewport, for [`AccessStates::OFFSCREEN`].
     view: Rect,
@@ -490,6 +520,7 @@ impl Document {
             h: f.viewport.height,
         });
         let walk = Walk {
+            user,
             focused: self.focused(user),
             view,
             owned: self.owned(),
@@ -504,6 +535,7 @@ impl Document {
             description: String::new(),
             value: None,
             placeholder: None,
+            text: None,
             range: None,
             level: None,
             checked: None,
@@ -652,6 +684,7 @@ impl Document {
             description: String::new(),
             value: None,
             placeholder: None,
+            text: None,
             range: None,
             level: None,
             checked: None,
@@ -695,6 +728,7 @@ impl Document {
                 v
             });
             n.placeholder = self.attr(node, "placeholder").map(name::collapse);
+            n.text = self.access_text(node, walk.user);
         } else if matches!(role, Role::ComboBox | Role::ListBox) {
             n.value = self
                 .selected_option(node)
@@ -835,6 +869,7 @@ impl Document {
                 (role.is_control() && !role.is_text_input() && !matches!(role, Role::Slider | Role::SpinButton))
                     || role == Role::Label;
             a.set(Actions::CLICK, clicks);
+            a.set(Actions::SELECT, n.text.is_some());
             let editable = !n.states.contains(AccessStates::READ_ONLY)
                 && (role.is_text_input() || matches!(role, Role::Slider | Role::SpinButton));
             a.set(Actions::SET_VALUE, editable && self.value(node).is_some());
@@ -956,6 +991,16 @@ impl Document {
                     None => KeyOutcome::Pressed,
                 }
             }
+            AccessAction::Select(to) if can(Actions::SELECT) => {
+                if self.focused(user) != Some(node) {
+                    self.focus(user, Some(node), FocusFrom::Keyboard);
+                }
+                if self.select_spoken(user, node, to) {
+                    KeyOutcome::Caret(node)
+                } else {
+                    KeyOutcome::Pressed
+                }
+            }
             AccessAction::Expand | AccessAction::Collapse => {
                 let open = action == AccessAction::Expand;
                 match self.is_open(node) {
@@ -989,6 +1034,7 @@ impl Document {
         }
         let role = self.element_role(node, tag).unwrap_or(Role::Generic);
         let walk = Walk {
+            user,
             focused: self.focused(user),
             view: Rect::default(),
             owned: self.owned(),

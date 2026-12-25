@@ -18,7 +18,7 @@ case $host in
   chrome) site=(--site "${1:?the exported playground}"); shift ;;
   *) echo "window or chrome, not $host" >&2; exit 2 ;;
 esac
-keys=(Tab Tab Tab Up Tab space Tab space Down Return Tab Tab)
+keys=(Tab Tab Left Left Right Tab Up Tab space Tab space Down Return Tab Tab)
 # In Chrome Orca also reads on by itself, from where the focus is.
 [ "$host" = window ] || keys+=(Up Up Down)
 

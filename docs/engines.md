@@ -381,7 +381,8 @@ speak it with a voice of your own. While a reader is on:
 2. `ruin_document_access_changed` gives the nodes that are new or differ, as indexes into `ruin_document_access_nodes`, and
    `ruin_document_access_removed` those that went. Each `RuinAccessNode` has its `role` (`RUIN_ROLE_*`), name, description,
    value, states, range, the box it's drawn in and the actions it takes. A node keeps its id while it lives, so your
-   engine's object for it stays the same one. Move the boxes to where you draw the page.
+   engine's object for it stays the same one. Move the boxes to where you draw the page. `ruin_document_access_controls` says
+   which nodes change which others (`aria-controls`, and a select's open list).
 3. `ruin_document_access_announcements` is what live regions say (`aria-live`, `role="status"`...). Pass each on to the
    platform's announcement, unless the platform follows live regions by itself.
 4. What the reader asks for goes to `ruin_document_access_action`: a click, the focus, a slider's step, a field's value.

@@ -497,8 +497,8 @@ jobs:
           name: terminal
           path: examples/terminal/target/check
 
-  # A page read by Orca, a real screen reader, in Ruin's window and in Chrome: it must say what a person has approved
-  # (scripts/orca). It's new, and nobody knows yet how steady it is on these machines, so it holds up nothing when it fails.
+  # A page read by Orca, a real screen reader, in Ruin's window and in Chrome: it must say what's written
+  # down in scripts/orca. It's new, and nobody knows yet how steady it is on these machines, so it holds up nothing when it fails.
   orca:
     needs: changed
     if: needs.changed.outputs.run == 'true'

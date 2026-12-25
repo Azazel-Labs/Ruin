@@ -2639,10 +2639,16 @@ is what browsers announce. It has these rules, each for a reason that isn't obvi
 The C API has the tree as an array of plain nodes, what changed and what went as indexes and ids into it, and the
 announcements ([engines.md](engines.md#screen-readers)).
 
-What it leaves out: text runs are whole nodes, with no character bounds for a screen reader's caret, and on the web a
-field that's typed into isn't read letter by letter, as the text box over it is emptied after each word. A reader's cursor
+A text field has its text by its lines as drawn (`AccessNode::text`), with where each character starts and the user's
+selection, all worked out from the layout that places the caret. AccessKit gets a node for each run of a line, 200 characters
+at most, as it counts a word's place in a byte; their ids are the field's index with the top bit set, which no node's id
+has. A place in them that a reader asks for comes back as a line and a character.
+
+What it leaves out: only text fields have places for their characters, not a paragraph. On the web a
+field that's typed into isn't read letter by letter, as the text box over it is emptied after each word, and the C API gives a
+field's text whole, without the caret. A reader's cursor
 doesn't scroll what it reads into view in a list that scrolls. Of the engine samples, Bevy's, Godot's and Unity's hand the tree to
-their engines. `aria-controls` isn't in the C API.
+their engines.
 
 ## Agent tooling
 

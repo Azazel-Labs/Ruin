@@ -3021,6 +3021,14 @@ typedef struct RuinAnnouncement {
     RuinStr text;
 } RuinAnnouncement;
 
+// A node that changes another, by its `aria-controls`: a select's its open list, for one.
+typedef struct RuinAccessControl {
+    // The one that a user works.
+    RuinNode node;
+    // The one it changes, which is in the tree too.
+    RuinNode controls;
+} RuinAccessControl;
+
 // How much `ruin_document_access_update` found.
 typedef struct RuinAccessUpdate {
     // How many nodes the tree has.
@@ -3052,8 +3060,8 @@ RuinStatus ruin_document_access_update(RuinDocument *doc, uint32_t user, RuinAcc
 // `doc` is null or a live document; `count` is null or writable.
 const RuinAccessNode *ruin_document_access_nodes(RuinDocument *doc, uint32_t user, size_t *count);
 
-// The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, or what's
-// in them), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.
+// The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, what's
+// in them, or where a text field's caret is), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.
 //
 // Safety:
 // `doc` is null or a live document; `count` is null or writable.
@@ -3064,6 +3072,14 @@ const uint32_t *ruin_document_access_changed(RuinDocument *doc, uint32_t user, s
 // Safety:
 // `doc` is null or a live document; `count` is null or writable.
 const RuinNode *ruin_document_access_removed(RuinDocument *doc, uint32_t user, size_t *count);
+
+// Which nodes change which others in `user`'s tree as of their last `ruin_document_access_update` (`aria-controls`, and
+// a select's open list), in the order of `ruin_document_access_nodes`, and how many such pairs at `count`: one for each
+// node changed. A reader can offer to go there. When a node's differ, `ruin_document_access_changed` has the node.
+//
+// Safety:
+// `doc` is null or a live document; `count` is null or writable.
+const RuinAccessControl *ruin_document_access_controls(RuinDocument *doc, uint32_t user, size_t *count);
 
 // What the page's live regions said with `user`'s last `ruin_document_access_update`, in the page's order, and how
 // many announcements at `count`: for the platform's announcement call, or a voice of the engine's own. A platform
