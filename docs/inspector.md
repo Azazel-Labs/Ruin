@@ -15,8 +15,9 @@ picked, so Tab and the arrow keys can be watched walking the page. A pick in bet
 (`Reflector::set_follow_focus`).
 
 Under the element's size, the details say what it is right now, in words: `focused` or `focusable`, `hovered`,
-`disabled`, `hidden` or `not displayed`, `clips`, and `passes the pointer` for `pointer-events: none`
-(`Details::state`).
+`disabled`, `hidden` or `not displayed`, `clips`, `passes the pointer` for `pointer-events: none`, and
+`drawn by the app` for a control whose `appearance: host(<name>)` the app claimed (`Details::state`). Its computed
+properties then have the look's name and the value the app is told; where no app draws the look, they say that.
 
 The outline is a tree. A row's arrow closes and opens what's in it, and picking an element opens the rows it's
 in. The arrow keys walk it: Up and Down move the selection, Left closes a row or goes out to the one it's in,

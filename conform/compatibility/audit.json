@@ -1595,6 +1595,7 @@
     "-webkit-text-stroke-color": "Inherited HTML outline color; currentColor, CSS-wide resets, transitions and keyframes. Independent of fill and shadows; SVG text uses SVG stroke.",
     "background-position": "Physical one/two-value positions and three/four-value edge offsets, including relative units and calc/min/max/clamp. Logical position keywords are not supported.",
     "object-position": "Standard physical one/two/four-value positions with edge offsets. Three-value positions belong only to background-position; logical keywords are not supported.",
+    "appearance": "auto and the compat-auto keywords that mean it, and Ruin's own host(<name>), a look the app draws. none, base-select and the compat-special keywords are not supported.",
     "accent-color": "Tints checked checkboxes and radio buttons and range sliders' fill and thumb, with check marks in black or white, whichever stands out on it. auto is Ruin's blue."
   },
   "additions": [
@@ -1642,6 +1643,11 @@
     }
   ],
   "differences": [
+    {
+      "name": "appearance",
+      "note": "Has auto and Ruin's own host(<name>), a look the app draws. none is a warning: a control keeps Ruin's look until the page styles it, property by property.",
+      "evidence": "crates/ruin-css/src/style/props/appearance.rs"
+    },
     {
       "name": "Overlay scrollbars",
       "note": "Scrollbars are drawn over the content by default, as on macOS and phones, and reserve no space. Document::set_scrollbar_width keeps room for classic ones (Windows, Linux) beside overflow: scroll, but overflow: auto takes none even once its content overflows, and scrollbar-gutter is unsupported.",

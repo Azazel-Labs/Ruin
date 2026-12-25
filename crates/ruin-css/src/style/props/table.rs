@@ -405,6 +405,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     // Both filter lists share the Animatable registry and Filter Effects interpolation.
     p("backdrop-filter", "paint", "none | <filter-function>+"),
     p("effect", "paint", "none | <custom-ident>#"),
+    p("appearance", "paint", "auto | host(<custom-ident>)"),
     p(
         "transform",
         "paint",

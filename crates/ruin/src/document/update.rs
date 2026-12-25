@@ -104,6 +104,7 @@ impl Document {
             damage = field::join(damage, self.update_pass(viewport));
         }
         damage = field::join(damage, self.paint_page_bar(viewport));
+        self.sync_look_warnings();
         self.sync_transition_events();
         if self.timing.on {
             self.timing.last.total = total.elapsed();
@@ -565,6 +566,8 @@ impl Document {
         let size = (viewport.width, viewport.height);
         // What paint has to redo: the restyled elements, and what moved.
         nodes.extend(changes.iter().map(|c| c.node));
+        self.looks
+            .sync(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
         // What's drawn in an svg is painted with the svg's box (in a document with one).
         if self.has_svg
             && let Some(svg) = self.atoms.get("svg")
@@ -625,6 +628,7 @@ impl Document {
             && anchored::follow(
                 &self.movers,
                 self.page_scroll,
+                &self.looks.placed,
                 &frame.layout,
                 &mut self.media,
                 nodes,
@@ -754,6 +758,7 @@ impl Document {
                 anchored::follow(
                     &self.movers,
                     self.page_scroll,
+                    &self.looks.placed,
                     &frame.layout,
                     &mut self.media,
                     nodes,
@@ -1396,6 +1401,7 @@ impl Document {
         anchored::follow(
             &movers,
             self.page_scroll,
+            &self.looks.placed,
             &layout,
             &mut self.media,
             &mut nodes,
@@ -1424,6 +1430,11 @@ impl Document {
             (self.media.follow, self.media.hidden) = (follow, hidden);
         }
         self.layout_diagnostics(if live { &self.layouter } else { &aside }, &styles, &mut diagnostics);
+        let looks = looks::Looks::find(&self.tree, &styles);
+        self.look_diagnostics(&looks, &styles, &mut diagnostics);
+        if live {
+            self.looks.set_nodes(looks);
+        }
         let frame = Frame {
             viewport,
             styles,

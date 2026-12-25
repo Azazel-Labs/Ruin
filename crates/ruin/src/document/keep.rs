@@ -104,6 +104,11 @@ impl Document {
         }
         self.let_go_of_domain(old);
 
+        // The app draws the looks it did.
+        for look in old.claimed_looks() {
+            self.claim_look(look);
+        }
+
         // Host values follow matching elements where the new document has a compatible registration.
         for (&n, entries) in &old.media.effect_inputs {
             if let Some(to) = find(n) {

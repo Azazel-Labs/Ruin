@@ -5173,6 +5173,179 @@ RuinStatus ruin_document_define_radial_layout(RuinDocument *doc, const char *nam
 // `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
 bool ruin_document_remove_layout(RuinDocument *doc, const char *name, size_t len);
 
+// looks ---------------------------------------------------------------------------------------------------------------
+//
+// Controls the host draws itself, in its own world with its own renderer: an element styled `appearance:
+// host(name)`, for a name the host claimed. The page keeps its layout, value, states, focus, keys and
+// accessibility; the host draws it from what `ruin_document_take_look_change` says after each update, and says
+// what its own pointer is on with `ruin_document_point_on`. See `ruin::Document::claim_look`.
+
+// A user's pointer is on the control (`:hover`).
+#define RUIN_CONTROL_HOVER 1u
+
+// It's pressed (`:active`).
+#define RUIN_CONTROL_ACTIVE 2u
+
+// It has the focus (`:focus`).
+#define RUIN_CONTROL_FOCUS 4u
+
+// It has the focus and should look it: the user came by keyboard or gamepad (`:focus-visible`).
+#define RUIN_CONTROL_FOCUS_VISIBLE 8u
+
+// A checkbox or radio button that's checked (`:checked`).
+#define RUIN_CONTROL_CHECKED 16u
+
+// It's neither checked nor unchecked (`:indeterminate`).
+#define RUIN_CONTROL_INDETERMINATE 32u
+
+// It takes no input (`:disabled`).
+#define RUIN_CONTROL_DISABLED 64u
+
+// An arrow or the stick just found nowhere to go from it (`:nav-blocked`).
+#define RUIN_CONTROL_NAV_BLOCKED 128u
+
+// The control is new, or something of it changed.
+#define RUIN_LOOK_DRAWN 0u
+
+// The control isn't the host's to draw any more (removed, `display: none`, another look): `node` alone says which.
+#define RUIN_LOOK_GONE 1u
+
+// A control the host draws, as the last update has it.
+typedef struct RuinControl {
+    RuinNode node;
+    // The look the page asks for, until the next call on the document.
+    RuinStr look;
+    // `RUIN_LOOK_DRAWN` or `RUIN_LOOK_GONE`.
+    uint32_t change;
+    // How it's being used: `RUIN_CONTROL_*`, added together.
+    uint32_t state;
+    // Its value, from 0 at its lowest to 1 at its highest: a slider's, a gauge's `aria-valuenow`, 0 or 1 for a
+    // checkbox; -1 for one that has none.
+    float value;
+    // Whether any of it is to be seen, not scrolled out or hidden: `shown` has which part.
+    bool visible;
+    // Where it is on the page, in target pixels.
+    RuinRect rect;
+    // The part of `rect` that scrolling and clipping leave; empty when `visible` is false.
+    RuinRect shown;
+} RuinControl;
+
+// Says the host draws the look `name` (`on`), or gives it back: elements styled `appearance: host(name)` are laid out
+// and Ruin paints nothing of them, from the next update. An element that asks for a look nobody claims is drawn as any
+// other, with a warning that names the look.
+//
+// Safety:
+// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+RuinStatus ruin_document_claim_look(RuinDocument *doc, const char *name, size_t len, bool on);
+
+// Takes into `out` a change to the controls the host draws: one that's new, that changed (its state, its value,
+// where it is, a custom property it may read), or that's gone. False when none is left, which is at once while nothing
+// changes: a host calls it after each update until it's false. Changes wait until they're taken, and a control that
+// changed twice meanwhile comes once, as it is now.
+//
+// Safety:
+// `doc` is null or a live document, and `out` null or writable.
+bool ruin_document_take_look_change(RuinDocument *doc, RuinControl *out);
+
+// Reads control `node` into `out` as the last update has it: false when the host doesn't draw it.
+//
+// Safety:
+// `doc` is null or a live document, and `out` null or writable.
+bool ruin_document_host_control(RuinDocument *doc, RuinNode node, RuinControl *out);
+
+// The mouse of the current input user is on element `node`, wherever the page has it: what a host that finds what
+// its pointer is on in its own world (a line trace) sends in place of `ruin_document_pointer_move` and the rest.
+// `node` is 0 on nothing. `across` and `down` are how far along the element it is, from 0 to 1: a slider takes the
+// first as its value; on a button neither matters. `phase` is `RUIN_PHASE_MOVE`, `RUIN_PHASE_DOWN`,
+// `RUIN_PHASE_UP`, `RUIN_PHASE_LEAVE` or `RUIN_PHASE_CANCEL`, and `button` which button went down or up. The
+// element is hovered, pressed, focused, dragged and clicked as the mouse would. Send a held control's moves with its
+// own node until the button comes up: a click is a button that comes up on what it went down on. A hidden element,
+// or one behind an open `aria-modal` dialog, takes nothing.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinResponse ruin_document_point_on(
+    RuinDocument *doc,
+    RuinNode node,
+    float across,
+    float down,
+    uint32_t phase,
+    uint32_t button);
+
+// Says where element `node` is seen, in target pixels, when that isn't where it's laid out: a control the host draws in
+// its world. The arrow keys and the gamepad then go to it and from it by where it's seen, a box anchored to it
+// (`position-anchor`) is beside it there, and a screen reader finds it there. Null puts it back. Say so again whenever
+// the camera or the control moves.
+//
+// Safety:
+// `doc` is null or a live document; `rect` is null or readable.
+RuinStatus ruin_document_place_control(RuinDocument *doc, RuinNode node, const RuinRect *rect);
+
+// Reads custom property `name` (`--` and all) of an element as a number, a length in CSS pixels, as the last update
+// computed it: part way through a transition, for one that's registered (`@property`) and transitions. False when it
+// isn't set or isn't a number.
+//
+// Safety:
+// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+bool ruin_document_custom_number(RuinDocument *doc, RuinNode node, const char *name, size_t len, float *out);
+
+// Reads custom property `name` (`--` and all) of an element as a color, straight RGBA8 with red in the low byte: see
+// `ruin_document_custom_number`. False when it isn't set or isn't a color.
+//
+// Safety:
+// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+bool ruin_document_custom_color(RuinDocument *doc, RuinNode node, const char *name, size_t len, uint32_t *out);
+
+// Straight, from `origin` to `first`: a fader.
+#define RUIN_TRACK_LINE 0u
+
+// About a hinge at `origin`: a lever, a dial. `first` is the axis, `second` goes from the hinge to the handle at 0, and
+// it turns `degrees` about the axis to where it is at 1, the way `second` turns toward `first` × `second`.
+#define RUIN_TRACK_ARC 1u
+
+// Over a flat face whose top left corner is `origin`: a pad, a joystick. `first` is its top edge from there, and
+// `second` its left edge.
+#define RUIN_TRACK_PAD 2u
+
+// The path a control's handle takes, in the host's own units and axes.
+typedef struct RuinControlTrack {
+    // `RUIN_TRACK_LINE`, `RUIN_TRACK_ARC` or `RUIN_TRACK_PAD`.
+    uint32_t kind;
+    // Zero.
+    uint32_t reserved;
+    double origin[3];
+    double first[3];
+    double second[3];
+    double degrees;
+} RuinControlTrack;
+
+// Where a ray lands along a track.
+typedef struct RuinTrackPoint {
+    // How far along it, from 0 to 1, as `ruin_document_point_on` takes them; `down` is 0.5 but for a pad.
+    float across;
+    float down;
+} RuinTrackPoint;
+
+// Where along `track` a ray from `origin` along `dir` points (three numbers each), into `at`: the place on the track
+// seen nearest the ray, so a drag past an end stays at it. `at` holds where the control is now going in, which decides
+// when a track is seen edge on, and stays when the ray can't say.
+//
+// Safety:
+// `track` is null or readable, `origin` and `dir` are each null or readable for three numbers, and `at` is null or
+// writable and initialized.
+RuinStatus ruin_control_track_at(
+    const RuinControlTrack *track,
+    const double *origin,
+    const double *dir,
+    RuinTrackPoint *at);
+
+// Where a control's handle is at a place along its track, into `out` (three numbers): what a host that moves a mesh
+// along the track itself draws it at.
+//
+// Safety:
+// `track` is null or readable, and `out` is null or writable for three numbers.
+RuinStatus ruin_control_track_point(const RuinControlTrack *track, RuinTrackPoint at, double *out);
+
 // views3d -------------------------------------------------------------------------------------------------------------
 //
 // 3D views: an element's content box with a camera of its own, where the host draws lines, rings, discs,

@@ -119,6 +119,7 @@ impl Decl {
             Self::Filter(..) => "filter",
             Self::BackdropFilter(..) => "backdrop-filter",
             Self::Effect(..) => "effect",
+            Self::Appearance(..) => "appearance",
             Self::TransitionProperty(..) => "transition-property",
             Self::TransitionDuration(..) => "transition-duration",
             Self::TransitionDelay(..) => "transition-delay",

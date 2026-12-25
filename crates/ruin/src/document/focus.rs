@@ -166,6 +166,8 @@ pub(crate) struct UserInput {
     space_pressed: Option<NodeId>,
     /// Where the user's pointer is on the page, while it's on it (see [`Document::input`]).
     pub(crate) pointer: Option<(f32, f32)>,
+    /// What the pointer is aimed at, when the host said the element ([`Document::point_on`]) and not the point.
+    pub(crate) aim: Option<crate::document::looks::Aim>,
     /// What the user's primary button went down on, while it's down: a click when it comes up there too.
     pub(crate) press_target: Option<NodeId>,
     pub(crate) button_down: bool,
@@ -608,7 +610,8 @@ impl Document {
             }
             return Some(target);
         }
-        let at = self.element_rect(from)?;
+        let seen = |doc: &Document, n: NodeId| doc.seen_rect(n, || doc.element_rect(n));
+        let at = seen(self, from)?;
         let t = self.tags();
         let center = |r: &Rect| (r.x + 0.5 * r.w, r.y + 0.5 * r.h);
         let (cx, cy) = center(&at);
@@ -632,7 +635,7 @@ impl Document {
                 && scope.is_none_or(|s| doc.tree.is_inside(n, s))
         };
         if let Some(back) = self.trail_back(user, from, toward, |doc, n| {
-            can(doc, n) && doc.element_rect(n).is_some_and(|r| lies(&r))
+            can(doc, n) && seen(doc, n).is_some_and(|r| lies(&r))
         }) {
             self.focus(user, Some(back), FocusFrom::Keyboard);
             self.scroll_into_view(back);
@@ -643,7 +646,7 @@ impl Document {
             if n == from || !can(self, n) {
                 continue;
             }
-            let Some(r) = self.element_rect(n) else { continue };
+            let Some(r) = seen(self, n) else { continue };
             let (x, y) = center(&r);
             // How far it is that way (from edge to edge, 0 when they overlap), and how far off to the side.
             let gap = |a0: f32, a1: f32, b0: f32, b1: f32| (b0 - a1).max(a0 - b1).max(0.0);
@@ -671,7 +674,11 @@ impl Document {
 
     /// What [`Document::focus_at`] would focus.
     pub(crate) fn focusable_at(&self, user: User, x: f32, y: f32) -> Option<NodeId> {
-        let mut at = self.hit_test(x, y);
+        self.focusable_from(user, self.hit_test(x, y))
+    }
+
+    /// The nearest element from `at` up that `user` can focus.
+    fn focusable_from(&self, user: User, mut at: Option<NodeId>) -> Option<NodeId> {
         while let Some(n) = at {
             if self.is_focusable(n) && self.may_focus(user, n) {
                 break;
@@ -686,7 +693,13 @@ impl Document {
     /// focus isn't shown (no `:focus-visible`). In a text field, it puts the user's caret by the point, and opens
     /// their on-screen keyboard if they type on it. Returns the focused element.
     pub fn focus_at(&mut self, user: User, x: f32, y: f32) -> Option<NodeId> {
-        let at = self.focusable_at(user, x, y);
+        let hit = self.hit_test(x, y);
+        self.focus_from(user, hit, x, y)
+    }
+
+    /// [`Document::focus_at`], of `hit` and what it's in.
+    pub(crate) fn focus_from(&mut self, user: User, hit: Option<NodeId>, x: f32, y: f32) -> Option<NodeId> {
+        let at = self.focusable_from(user, hit);
         self.focus(user, at, FocusFrom::Pointer);
         if let Some(n) = at.filter(|&n| self.focused(user) == Some(n) && self.is_text_field(n)) {
             self.pointer_in_field(user, n, x, y);

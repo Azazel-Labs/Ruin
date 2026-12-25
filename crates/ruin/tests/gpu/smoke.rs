@@ -18,7 +18,7 @@ use std::path::Path;
 
 use ruin::document::{
     Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, NodeId, PadButton, Pointer, Rect, User, Viewport,
+    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadButton, Pointer, Pointing, Rect, User, Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -40,6 +40,7 @@ fn everything() {
         .template("<b></b><slot></slot>")
         .css("my-tag { display: flex; width: 40px; height: 20px } my-tag b { width: 20px; height: 20px; background: #0000ff }");
     doc.define_element("my-tag", tag).unwrap();
+    doc.claim_look("smoke-switch");
     let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
     for file in ["NotoSansArabic.ttf", "NotoSansHebrew.ttf"] {
         let bytes = std::fs::read(fonts.join(file)).unwrap();
@@ -401,6 +402,27 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
         fail("#dial: Document::emit logged no Custom event".into());
     }
     doc.set_custom_state(dial, "open", true);
+
+    // A control the app draws: it's told of it, and its own pointer clicks it by name.
+    let switch = id(doc, "host-switch");
+    let told = |doc: &mut Document| {
+        let changes = doc.take_look_changes().into_iter();
+        let mut drawn = changes.filter_map(|c| match c {
+            LookChange::Drawn(c) if c.node == switch => c.value,
+            _ => None,
+        });
+        drawn.next_back()
+    };
+    if told(doc) != Some(0.0) {
+        fail("#host-switch: the app wasn't told of an unchecked switch".into());
+    }
+    for what in [Pointing::Press(Button::Primary), Pointing::Release(Button::Primary)] {
+        doc.point_on(USER, Some(switch), (0.5, 0.5), what);
+    }
+    doc.update(viewport());
+    if told(doc) != Some(1.0) {
+        fail("#host-switch: the app's click didn't check it, or it wasn't told".into());
+    }
     tick(doc, t);
 
     // Hit testing: through `pointer-events: none`, and onto an SVG shape rather than its box.

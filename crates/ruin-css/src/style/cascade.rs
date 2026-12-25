@@ -572,6 +572,11 @@ impl Styles {
         self.id(node).map(|id| self.style(id))
     }
 
+    /// Whether an element may ask the app for a look (`appearance: host(<name>)`): false when none does.
+    pub fn any_look(&self) -> bool {
+        self.slab.iter().any(|s| s.host_look.is_some())
+    }
+
     #[inline]
     fn id(&self, node: NodeId) -> Option<StyleId> {
         let &i = self.by_slot.get(node.index())?;

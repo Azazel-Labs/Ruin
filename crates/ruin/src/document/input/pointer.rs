@@ -349,7 +349,7 @@ impl Document {
             r.taken = true;
         }
         if let Drag::Range(node) = t.drag {
-            if self.range_to(node, p.x, p.y) {
+            if self.range_to(user, node, p.x, p.y) {
                 r.outcome = KeyOutcome::Edited(node);
             }
             r.taken = true;
@@ -487,7 +487,7 @@ impl Document {
                 {
                     self.cancel_press(user);
                     self.input.pointers.tracks[i].drag = Drag::Range(range);
-                    let edited = self.range_to(range, p.x, p.y);
+                    let edited = self.range_to(user, range, p.x, p.y);
                     return Response {
                         taken: true,
                         outcome: if edited {
@@ -524,7 +524,7 @@ impl Document {
             Drag::Scroll(_) => self.drag_scroll(i, (last.x - p.x, last.y - p.y)),
             Drag::Free => self.touch_free(user, p),
             Drag::Range(node) => {
-                let edited = self.range_to(node, p.x, p.y);
+                let edited = self.range_to(user, node, p.x, p.y);
                 Response {
                     taken: true,
                     outcome: if edited {
@@ -666,6 +666,10 @@ impl Document {
     /// The behavior that took a press following the pointer to `p`: whether it edited the element.
     fn behavior_drag(&mut self, user: User, node: NodeId, p: Pointer) -> bool {
         let Some(b) = self.behavior_of(node) else { return false };
+        // Aimed at something else, it says nothing of this one.
+        if self.aims(user) && self.fraction_of(user, node, p.x, p.y).is_none() {
+            return false;
+        }
         let pointed = self.pointed(user, node, p.x, p.y);
         b.drag(self, &pointed) == crate::document::Handled::Edited
     }
@@ -695,10 +699,12 @@ impl Document {
                 self.users[u].pointer = Some(at);
                 self.hover_pointer(user);
             }
-            let over = self.hit_test(p.x, p.y);
+            let over = self.under(user, p.x, p.y);
             return Response::over(over.is_some_and(|n| !self.fills_page(n)));
         }
-        let origin = self.hit_test(p.x, p.y);
+        let origin = self.under(user, p.x, p.y);
+        // One aimed at an element is on nothing else drawn there: no scrollbar, handle or text.
+        let aimed = self.aims(user);
         // A touch beside what takes taps, on nothing that does, presses it; one making a gesture or stopping a
         // fling presses nothing.
         let adjusted = (touch
@@ -731,7 +737,8 @@ impl Document {
         t.rail = None;
         t.sampled = 0;
         self.sample(i);
-        if self.other_touch(user, i).is_none()
+        if !aimed
+            && self.other_touch(user, i).is_none()
             && let Some(press) = self.press_touch_tool(user, origin, p.x, p.y)
         {
             return self.press_tool(user, i, press);
@@ -798,7 +805,7 @@ impl Document {
         self.users[u].pointer = Some(at);
         self.hover_pointer(user);
         self.drop_touch_tools(user);
-        if let Some((node, bar)) = self.bar_at(origin, at) {
+        if !aimed && let Some((node, bar)) = self.bar_at(origin, at) {
             return self.press_scrollbar(i, node, bar, at);
         }
         let time = self.event_time(&p);
@@ -825,11 +832,11 @@ impl Document {
             // A slider jumps to the pointer, and follows it while it's held.
             self.clear_page_selection(user);
             self.input.pointers.tracks[i].drag = Drag::Range(range);
-            if self.range_to(range, p.x, p.y) {
+            if self.range_to(user, range, p.x, p.y) {
                 r.outcome = KeyOutcome::Edited(range);
             }
             r.taken = true;
-        } else if let Some(list) = origin.and_then(|o| self.start_list_drag(user, o)) {
+        } else if let Some(list) = origin.filter(|_| !aimed).and_then(|o| self.start_list_drag(user, o)) {
             self.clear_page_selection(user);
             self.input.pointers.tracks[i].list = Some(list);
             r.taken = true;
@@ -840,11 +847,11 @@ impl Document {
                 r.outcome = KeyOutcome::Caret(field);
             }
             r.taken = true;
-        } else if let Some(node) = origin.and_then(|o| self.draggable_at(o)) {
+        } else if let Some(node) = origin.filter(|_| !aimed).and_then(|o| self.draggable_at(o)) {
             self.clear_page_selection(user);
             self.input.pointers.tracks[i].drag = Drag::Lift(node);
             r.taken = true;
-        } else if origin.is_some_and(|o| self.start_page_selection(user, o, p.x, p.y, count)) {
+        } else if !aimed && origin.is_some_and(|o| self.start_page_selection(user, o, p.x, p.y, count)) {
             self.input.pointers.tracks[i].drag = Drag::SelectText;
         } else {
             self.clear_page_selection(user);
@@ -860,7 +867,7 @@ impl Document {
         };
         self.input.pointers.tracks[i].pointer = p;
         if button != Button::Primary {
-            let over = self.hit_test(p.x, p.y);
+            let over = self.under(user, p.x, p.y);
             return Response::over(over.is_some_and(|n| !self.fills_page(n)));
         }
         if !self.input.pointers.tracks[i].down {
@@ -1177,7 +1184,10 @@ impl Document {
             u.press_target = hovered;
             self.set_pressed(user, hovered);
             let was = self.focused(user);
-            let focused = at.and_then(|(x, y)| self.focus_at(user, x, y));
+            let focused = at.and_then(|(x, y)| {
+                let hit = self.under(user, x, y);
+                self.focus_from(user, hit, x, y)
+            });
             let outcome = match focused {
                 Some(n) if focused != was => KeyOutcome::Focused(n),
                 _ => KeyOutcome::Ignored,

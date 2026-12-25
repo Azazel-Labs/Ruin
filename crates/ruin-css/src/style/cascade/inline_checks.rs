@@ -98,6 +98,13 @@ const UNUSED: &[Unused] = &[
         help: BOXED,
     },
     Unused {
+        set: |s| s.look().is_some(),
+        declares: |d| matches!(d, Decl::Appearance(Some(_))),
+        code: "unsupported-value",
+        message: "the app doesn't draw an inline element's `appearance: host()`",
+        help: BOXED,
+    },
+    Unused {
         set: |s| !matches!(s.clip_path, ClipPathValue::None),
         declares: |d| matches!(d, Decl::ClipPath(c) if !matches!(c, ClipPathValue::None)),
         code: "unsupported-value",

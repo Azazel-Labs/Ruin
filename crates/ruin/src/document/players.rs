@@ -106,7 +106,11 @@ impl Document {
             Input::PointerDown { pointer, .. } | Input::PointerMove(pointer) => pointer,
             _ => return Routed::As(acting),
         };
-        let owner = self.hit_test(pointer.x, pointer.y).and_then(|n| self.player_of(n));
+        let hit = match self.input.aiming {
+            Some(aim) => aim.node,
+            None => self.hit_test(pointer.x, pointer.y),
+        };
+        let owner = hit.and_then(|n| self.player_of(n));
         let Some(owner) = owner.filter(|&o| o != acting) else {
             return Routed::As(acting);
         };

@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 89% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -36,7 +36,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Values:** `inherit()`, `random()`, `cross-origin()`, `ident()`, `referrer-policy()`
 - **Inline:** `alignment-baseline`, `baseline-shift`, `baseline-source`
 - **Webvtt:** `::cue`, `::cue()`
-- **UI:** `appearance`, `resize`
 - **Images:** `image-set()`, `image()`
 - **Counter styles:** `pad` (@counter-style), `speak-as` (@counter-style)
 - **Media queries:** `scripting` (@media)
@@ -53,6 +52,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Viewport:** `zoom`
 - **Will change:** `will-change`
 - **Masking:** `clip`, `rect()`
+- **UI:** `resize`
 - **Color hdr:** `dynamic-range-limit`
 - **Content:** `string()`
 - **Text decor:** `text-decoration-inset`
@@ -73,11 +73,11 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
 - **Values:** `if()`, `integrity()`, `type()`
 - **Inline:** `initial-letter`
-- **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
 - **Images:** `object-view-box`, `type()`
 - **Media queries:** `horizontal-viewport-segments` (@media), `prefers-reduced-transparency` (@media), `vertical-viewport-segments` (@media)
 - **Text:** `text-spacing-trim`
 - **Position:** `overlay`
+- **UI:** `caret-shape`, `interactivity`, `interest-delay`, `interest-delay-end`, `interest-delay-start`, `window-drag`
 - **Color hdr:** `dynamic-range-limit-mix()`
 - **Gaps:** `column-rule-break`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-visibility-items`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
@@ -395,19 +395,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::cue-region`: selector
 - `::cue-region()`: selector
 
-### UI (10, 1 everywhere, 1 most, 6 half)
-
-- `appearance`: property, **everywhere**
-- `resize`: property, **most** (in all four, not yet Baseline)
-- `caret-shape`: property, **half** (Chrome and Edge)
-- `interactivity`: property, **half** (Chrome and Edge)
-- `interest-delay`: property, **half** (Chrome and Edge)
-- `interest-delay-end`: property, **half** (Chrome and Edge)
-- `interest-delay-start`: property, **half** (Chrome and Edge)
-- `window-drag`: property, **half** (Chrome and Edge)
-- `caret`: property
-- `caret-animation`: property
-
 ### Images (8, 1 everywhere, 1 most, 2 half)
 
 - `image-set()`: function, **everywhere**
@@ -518,6 +505,18 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `mask-border-source`: property
 - `mask-border-width`: property
 - `mask-border-mode`: property
+
+### UI (9, 0 everywhere, 1 most, 6 half)
+
+- `resize`: property, **most** (in all four, not yet Baseline)
+- `caret-shape`: property, **half** (Chrome and Edge)
+- `interactivity`: property, **half** (Chrome and Edge)
+- `interest-delay`: property, **half** (Chrome and Edge)
+- `interest-delay-end`: property, **half** (Chrome and Edge)
+- `interest-delay-start`: property, **half** (Chrome and Edge)
+- `window-drag`: property, **half** (Chrome and Edge)
+- `caret`: property
+- `caret-animation`: property
 
 ### Color hdr (6, 0 everywhere, 1 most, 1 half)
 
@@ -971,6 +970,7 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 ## Known differences to close
 
+- **appearance.** Has auto and Ruin's own host(<name>), a look the app draws. none is a warning: a control keeps Ruin's look until the page styles it, property by property.
 - **Overlay scrollbars.** Scrollbars are drawn over the content by default, as on macOS and phones, and reserve no space. Document::set_scrollbar_width keeps room for classic ones (Windows, Linux) beside overflow: scroll, but overflow: auto takes none even once its content overflows, and scrollbar-gutter is unsupported.
 - **Circular border radii.** One circular radius per corner; percentages resolve against width. CSS elliptical pairs, slash syntax and independent height-relative percentage radii are missing. Independent longhand timing, keyframes and events are implemented; sampled corners are combined before overlap reduction. Pixel-radius browser fixtures cover timing, not full elliptical rendering parity.
 - **Transition notification API.** Rust/C frame logs and inspector history expose transition Run/Start/End/Cancel with active elapsed seconds. Nine browser scenarios cover delays, cancellation, hiding/removal and reversal. Five additional browser scenarios cover independent border-color longhands, shorthand precedence, delays and zero duration (40 color samples and 48 events). Corner-radius longhands also have independent timing and names, with another 40 pixel-radius samples and 48 browser notifications. Radius geometry is reduced after combining all sampled corners. No DOM dispatch/bubbling/composite ordering or Web Animations objects; retired tracks cannot be seeked. Typed effect-parameter transitions are a Ruin extension.

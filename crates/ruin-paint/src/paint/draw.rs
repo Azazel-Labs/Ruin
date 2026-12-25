@@ -36,7 +36,7 @@ impl<'a> Builder<'a> {
             return;
         };
         let fades = self.fades(layout.boxes[i].node) || fade::keeps_fade(style);
-        if (style.opacity <= 0.0 && !fades) || self.media.hides(layout.boxes[i].node) {
+        if (style.opacity <= 0.0 && !fades) || self.media.hides(layout.boxes[i].node) || self.media.host_draws(style) {
             return;
         }
         // A box starting a 3D scene draws it, itself among its planes; one of its planes is placed by it.

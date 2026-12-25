@@ -8,6 +8,7 @@ mod custom_layout;
 mod decor;
 mod font_features;
 mod image;
+mod look;
 mod mask;
 mod math;
 mod multicol;
@@ -27,6 +28,7 @@ pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
 pub use font_features::*;
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
+pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
@@ -699,6 +701,9 @@ pub struct ComputedStyle {
     /// The custom layout of `display: layout(<name>)`, and the one the element is an item of; `None` for
     /// neither (not inherited). See [`ComputedStyle::layout_name`].
     pub custom_layout: Option<Arc<CustomLayoutUse>>,
+    /// `appearance: host(<name>)`: the look the app draws the element in; `None` for one Ruin draws (not
+    /// inherited). See [`ComputedStyle::look`].
+    pub host_look: Option<Arc<HostLook>>,
     /// Empty for `none`.
     pub transform: Arc<[TransformFn]>,
     /// `translate`, `rotate` and `scale`; `None` when all three are `none`. See [`ComputedStyle::transforms`].
@@ -1052,6 +1057,7 @@ impl ComputedStyle {
             backdrop_filter: Arc::from([]),
             effect: None,
             custom_layout: None,
+            host_look: None,
             transform: Arc::from([]),
             individual_transforms: None,
             motion: None,

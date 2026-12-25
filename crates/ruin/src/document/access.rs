@@ -690,7 +690,7 @@ impl Document {
         n.controls = ids("aria-controls");
         n.active_descendant = ids("aria-activedescendant").first().copied();
 
-        n.bounds = self.drawn_rect(node);
+        n.bounds = self.seen_rect(node, || self.drawn_rect(node));
         if let Some(b) = n.bounds {
             let v = walk.view;
             let off = v.w > 0.0 && (b.right() <= v.x || b.x >= v.right() || b.bottom() <= v.y || b.y >= v.bottom());
@@ -722,7 +722,7 @@ impl Document {
     }
 
     /// The numeric value of a slider, a number field, or an element with `aria-valuenow`.
-    fn access_range(&self, node: NodeId, tag: &str) -> Option<AccessRange> {
+    pub(crate) fn access_range(&self, node: NodeId, tag: &str) -> Option<AccessRange> {
         let num = |name: &str| self.attr(node, name).and_then(|v| v.trim().parse::<f64>().ok());
         if let Some((min, max, step, value)) = self.range(node) {
             return Some(AccessRange {

@@ -389,7 +389,8 @@ mod tests {
     // 1480: the text spacing, justification, wrapping style and hyphenation properties, all in one group.
     // 1488: the mask longhands, all in one group.
     // 1496: `display: layout(<name>)`'s layout and the layout its parent is, in one group.
-    const SIZE_BOUND: usize = 1496;
+    // 1504: `appearance: host(<name>)`'s look.
+    const SIZE_BOUND: usize = 1504;
 
     #[test]
     fn user_agent_sheet_is_clean() {

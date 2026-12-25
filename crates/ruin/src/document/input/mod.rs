@@ -563,6 +563,8 @@ pub(crate) struct InputState {
     pub(crate) snapping: crate::document::snap::Snapping,
     /// The players' UI, and who each user's input acts as: see [`Document::set_player_input`].
     pub(crate) players: crate::document::players::Players,
+    /// The element the pointer input going in is aimed at: see [`Document::point_on`].
+    pub(crate) aiming: Option<crate::document::looks::Aim>,
 }
 
 impl InputState {
@@ -582,6 +584,16 @@ impl Document {
             crate::document::players::Routed::As(user) => user,
             crate::document::players::Routed::Refused(r) => return r,
         };
+        if matches!(
+            input,
+            Input::PointerMove(_)
+                | Input::PointerDown { .. }
+                | Input::PointerUp { .. }
+                | Input::PointerLeave(_)
+                | Input::PointerCancel(_)
+        ) {
+            self.users[user.index()].aim = self.input.aiming.take();
+        }
         self.track_modifiers(user, &input);
         if matches!(input, Input::PointerDown { .. } | Input::Blur) {
             self.reset_select_search(user);
@@ -613,7 +625,7 @@ impl Document {
             pointer,
             button: Button::Secondary,
         } = input
-            && let Some(node) = self.hit_test(pointer.x, pointer.y)
+            && let Some(node) = self.under(user, pointer.x, pointer.y)
         {
             let kind = crate::document::EventKind::ContextMenu {
                 x: pointer.x,
@@ -683,7 +695,7 @@ impl Document {
                 let at = self.users[user.index()].pointer;
                 // An element the app defined takes the wheel before what it's in scrolls.
                 if let Some((x, y)) = at
-                    && let Some((node, b)) = self.hit_test(x, y).and_then(|n| self.behavior_at(n))
+                    && let Some((node, b)) = self.under(user, x, y).and_then(|n| self.behavior_at(n))
                 {
                     let pointed = self.pointed(user, node, x, y);
                     match b.wheel(self, &pointed, dx, dy) {
@@ -692,12 +704,13 @@ impl Document {
                         crate::document::Handled::Edited => return Response::taken(KeyOutcome::Edited(node)),
                     }
                 }
-                let r = self.scroll_at(at, (dx, dy));
+                let hit = at.map(|(x, y)| self.under(user, x, y));
+                let r = self.scroll_at(hit, (dx, dy));
                 // What nothing scrolled is the app's: a map zooms, a 3D view moves its camera.
                 if r.unscrolled != (0.0, 0.0)
                     && self.events.enabled()
                     && let Some((x, y)) = at
-                    && let Some(node) = self.hit_test(x, y)
+                    && let Some(node) = self.under(user, x, y)
                 {
                     let (dx, dy) = r.unscrolled;
                     self.emit_event(crate::document::Event {
@@ -752,14 +765,11 @@ impl Document {
         Response::IGNORED
     }
 
-    /// Scrolls the innermost scroll container at `at` that can move by `delta`, as a wheel there does; the rest
+    /// Scrolls the innermost scroll container from `hit` up (what's at the point; `None` for no point) that can move by `delta`, as a wheel there does; the rest
     /// is [`Response::unscrolled`], but for what a scroll container keeps (`overscroll-behavior`).
-    fn scroll_at(&mut self, at: Option<(f32, f32)>, delta: (f32, f32)) -> Response {
-        let (scroller, reach) = match at {
-            Some((x, y)) => {
-                let hit = self.hit_test(x, y);
-                self.scroller_from(hit, delta)
-            }
+    fn scroll_at(&mut self, hit: Option<Option<NodeId>>, delta: (f32, f32)) -> Response {
+        let (scroller, reach) = match hit {
+            Some(hit) => self.scroller_from(hit, delta),
             None => (None, delta),
         };
         let rest = match scroller {
@@ -796,7 +806,7 @@ impl Document {
     fn gesture(&mut self, _user: User, g: Gesture) -> Response {
         let mut r = Response::IGNORED;
         if g.pan != (0.0, 0.0) {
-            r = self.scroll_at(Some((g.x, g.y)), (-g.pan.0, -g.pan.1));
+            r = self.scroll_at(Some(self.hit_test(g.x, g.y)), (-g.pan.0, -g.pan.1));
         }
         if g.transforms() {
             let kept = !self.touch_action_at(g.x, g.y).pinch_zoom;
@@ -818,7 +828,7 @@ impl Document {
     /// Moves `user`'s `:hover` to what's under their pointer now (and their press, while their button is down).
     fn hover_pointer(&mut self, user: User) -> Response {
         let u = &self.users[user.index()];
-        let target = u.pointer.and_then(|(x, y)| self.hit_test(x, y));
+        let target = u.pointer.and_then(|(x, y)| self.under(user, x, y));
         if target != self.hovered(user) {
             self.set_hovered(user, target);
             if self.users[user.index()].button_down {

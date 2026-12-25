@@ -662,6 +662,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             };
             push(out, Decl::Effect(v));
         }
+        "appearance" => push(out, Decl::Appearance(appearance::parse(i)?)),
         "color" => push(out, Decl::Color(i.color().ok_or(None)?)),
         "-webkit-text-stroke-color" => push(out, Decl::TextStrokeColor(i.color().ok_or(None)?)),
         "-webkit-text-stroke-width" => push(out, Decl::TextStrokeWidth(text_stroke_width(i).ok_or(None)?)),

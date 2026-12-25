@@ -399,7 +399,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
   all stop at it. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
-- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
+- **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, in as many background layers as you
   like, each tiled by its own `background-size`, `-position` (or `-position-x` and `-position-y`, such as
   `right 10px`) and `-repeat` (including `space` for equal gaps
@@ -1964,6 +1964,64 @@ A page that names a layout the app hasn't defined gets an `undefined-layout` war
 out as `flow-root` until it is. `examples/radial.html` (in the playground, with the layout's Rust in a tab) shows
 an ability wheel, a fan and a clock face. From C, `ruin_document_define_layout` takes a callback (see
 [engines.md](engines.md#custom-layouts)).
+
+### Controls your app draws
+
+A lever on a cockpit's dash or a health gauge down a suit's spine is a mesh in your world, drawn by your renderer. It
+can still be a control of the page. Give an ordinary control a look by name:
+
+```html
+<style>
+  @property --lit { syntax: "<number>"; inherits: false; initial-value: 0 }
+  #throttle { appearance: host(brass-lever); transition: --lit 120ms }
+  #throttle:hover, #throttle:focus-visible { --lit: 1 }
+</style>
+<input id="throttle" type="range" aria-label="Throttle">
+```
+
+An app that claims `brass-lever` draws it. Ruin lays the element out and paints nothing of it, nor of what's in it, and
+keeps the rest: its value, hover, press and focus, the keys and the gamepad, its events and bindings, and what a screen
+reader says. Where no app claims the look (in `ruin view`, say), Ruin draws the slider as any other and warns, naming the
+look, so a page can be made and tried before its meshes are.
+
+```rust
+use ruin::document::{Button, LookChange, Pointing, User};
+
+doc.claim_look("brass-lever");
+// Each frame, after doc.update(..): only what changed, so nothing while the page is still.
+for change in doc.take_look_changes() {
+    match change {
+        LookChange::Drawn(c) => {
+            // c.look, c.value from 0 to 1, c.state (hovered, pressed, focused), c.shown when any of it is in view
+            let lit = doc.custom_number(c.node, "--lit").unwrap_or(0.0); // part way through its transition
+        }
+        LookChange::Gone(node) => {} // take its mesh away
+        _ => {}
+    }
+}
+// Your own ray cast found the lever's mesh, 70% along its swing.
+doc.point_on(User::FIRST, Some(lever), (0.7, 0.5), Pointing::Press(Button::Primary));
+```
+
+Any element can have a look: a button, a checkbox, a gauge that only shows something (an element with
+`role="meter"` and an `aria-valuenow`), or an element with a `Behavior` of its own, which gets both fractions. The value stays the page's: draw what the
+page says rather than where the pointer is, and a disabled lever, a key press and a value your game sets all look right.
+
+- **What the pointer is on is yours to find.** `point_on` hovers, presses, focuses, drags and clicks the element it
+  names as the mouse would, with the same events and `Response`. A press holds the control until its release: while it's
+  held, keep sending moves for the control that's held, wherever the ray goes. A hidden control takes nothing, nor does one
+  behind an open dialog (`aria-modal="true"`).
+- **`ControlTrack` turns a ray into a fraction.** `Line` is a fader, `Arc` a lever or dial about its hinge, and `Pad` a
+  flat face with two. Give it the path of the handle in your own units and axes and the ray, and `at` says how far along
+  the path is nearest the ray; `point` is where the handle is at a fraction. If your hit already says (a UV coordinate,
+  a bone's angle), pass that instead.
+- **Say where it's seen** with `place_control`, in page pixels, whenever the camera or the control moves. The arrow keys
+  and the gamepad then go to it by where the player sees it, a box anchored to it (`position-anchor`) sits beside it, and a
+  screen reader's outline is around it.
+- The control still has a box in the page's layout, even one nobody sees. `shown` is `None` when it's scrolled out or
+  hidden; one that's partly scrolled out is yours to clip or hide.
+
+From C, see [engines.md](engines.md#controls-the-engine-draws).
 
 On the GPU, with your own wgpu device and a non-sRGB target. The device is wgpu 31's with the feature `wgpu`, or wgpu
 30's with `wgpu-30` in its place (with both on, by any crate in the build, it's 31's); `ruin::gpu::wgpu` is the one in use:

@@ -72,6 +72,8 @@ pub enum Decl {
     Display(Display),
     /// `display: layout(<name>)`: [`Display::Layout`], with the layout's name.
     DisplayLayout(Arc<str>),
+    /// `appearance`: the look in its `host(<name>)`, `None` for `auto`.
+    Appearance(Option<Arc<str>>),
     Position(Position),
     /// `z-index`: `None` is `auto`.
     ZIndex(Option<i32>),

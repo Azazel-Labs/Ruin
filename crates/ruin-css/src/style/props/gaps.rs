@@ -5,7 +5,6 @@
 /// takes it off this list.
 pub const NOT_YET: &[&str] = &[
     "alignment-baseline",
-    "appearance",
     "baseline-shift",
     "baseline-source",
     "border-collapse",

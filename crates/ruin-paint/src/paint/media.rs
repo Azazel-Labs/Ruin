@@ -88,6 +88,9 @@ pub struct Media {
     /// Anchored boxes their `position-visibility` hides: nothing of them or in them is drawn or hit. Kept up to
     /// date by whoever lays the page out.
     pub hidden: crate::hash::FastSet<NodeId>,
+    /// The looks the host draws itself: an element styled `appearance: host(<name>)` with one of these names is laid
+    /// out and hit, and nothing of it or in it is drawn.
+    pub looks: crate::hash::FastSet<Arc<str>>,
     /// The running transitions, in order of element and property, one at most for each: the renderers
     /// evaluate them, and paint keeps what they change drawn (a box fading in from `opacity: 0`, a background
     /// fading to transparent) while they run.
@@ -346,6 +349,12 @@ impl Media {
     #[inline]
     pub fn hides(&self, node: NodeId) -> bool {
         !self.hidden.is_empty() && self.hidden.contains(&node)
+    }
+
+    /// Whether the host draws a box with this style itself (see [`Media::looks`]).
+    #[inline]
+    pub fn host_draws(&self, style: &ComputedStyle) -> bool {
+        !self.looks.is_empty() && style.look().is_some_and(|name| self.looks.contains(name))
     }
 
     /// Where `node`'s transition of `p` is in `tracks`, if it has one running.

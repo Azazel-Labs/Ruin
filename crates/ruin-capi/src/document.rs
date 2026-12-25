@@ -40,6 +40,8 @@ pub struct RuinDocument {
     pub(crate) item_out: [String; 4],
     #[cfg(feature = "inspector")]
     pub(crate) inspector: Option<Box<crate::inspector::State>>,
+    /// The changes to controls the host draws, waiting to be taken.
+    pub(crate) look_changes: std::collections::VecDeque<ruin::document::LookChange>,
     /// The perf overlay, once it's been asked for.
     pub(crate) perf: Option<Box<crate::perf::Perf>>,
     /// A 3D view's frame being recorded (`ruin_view3d_begin`).
@@ -74,6 +76,7 @@ impl RuinDocument {
             item_out: Default::default(),
             #[cfg(feature = "inspector")]
             inspector: None,
+            look_changes: Default::default(),
             perf: None,
             drawing3d: None,
             poisoned: false,
@@ -124,6 +127,7 @@ impl RuinDocument {
         self.templates.clear();
         self.classes.clear();
         self.item_out = Default::default();
+        self.look_changes.clear();
         // A shown perf overlay starts over on the new page.
         if let Some(perf) = self.perf.as_mut() {
             perf.restart();

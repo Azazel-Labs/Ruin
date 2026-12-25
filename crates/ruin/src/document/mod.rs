@@ -139,6 +139,8 @@ mod input;
 mod keep;
 mod layouts;
 mod lint;
+mod looks;
+pub use looks::{ControlTrack, HostControl, LookChange, Pointing};
 mod native;
 pub use native::{NATIVE_STYLE, Platform};
 mod navigation;
@@ -313,6 +315,8 @@ pub struct Document {
     /// Drags going on, and what was dropped: see [`Document::drag`].
     drags: drag::Drags,
     density: density::Density,
+    /// The controls the app draws: see [`Document::claim_look`].
+    looks: looks::Looks,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).

@@ -2091,6 +2091,87 @@ namespace Ruin
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     public unsafe delegate void RuinLayoutRelease(void* data);
 
+    // looks -------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// A control the host draws, as the last update has it.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinControl
+    {
+        public ulong node;
+
+        /// <summary>
+        /// The look the page asks for, until the next call on the document.
+        /// </summary>
+        public RuinStr look;
+
+        /// <summary>
+        /// `RUIN_LOOK_DRAWN` or `RUIN_LOOK_GONE`.
+        /// </summary>
+        public uint change;
+
+        /// <summary>
+        /// How it's being used: `RUIN_CONTROL_*`, added together.
+        /// </summary>
+        public uint state;
+
+        /// <summary>
+        /// Its value, from 0 at its lowest to 1 at its highest: a slider's, a gauge's `aria-valuenow`, 0 or 1 for a
+        /// checkbox; -1 for one that has none.
+        /// </summary>
+        public float value;
+
+        /// <summary>
+        /// Whether any of it is to be seen, not scrolled out or hidden: `shown` has which part.
+        /// </summary>
+        public byte visible;
+
+        /// <summary>
+        /// Where it is on the page, in target pixels.
+        /// </summary>
+        public RuinRect rect;
+
+        /// <summary>
+        /// The part of `rect` that scrolling and clipping leave; empty when `visible` is false.
+        /// </summary>
+        public RuinRect shown;
+    }
+
+    /// <summary>
+    /// The path a control's handle takes, in the host's own units and axes.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinControlTrack
+    {
+        /// <summary>
+        /// `RUIN_TRACK_LINE`, `RUIN_TRACK_ARC` or `RUIN_TRACK_PAD`.
+        /// </summary>
+        public uint kind;
+
+        /// <summary>
+        /// Zero.
+        /// </summary>
+        public uint reserved;
+        public fixed double origin[3];
+        public fixed double first[3];
+        public fixed double second[3];
+        public double degrees;
+    }
+
+    /// <summary>
+    /// Where a ray lands along a track.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTrackPoint
+    {
+        /// <summary>
+        /// How far along it, from 0 to 1, as `ruin_document_point_on` takes them; `down` is 0.5 but for a pad.
+        /// </summary>
+        public float across;
+        public float down;
+    }
+
     // views3d -----------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -8252,6 +8333,187 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_document_remove_layout(RuinDocument* doc, byte* name, nuint len);
+
+        // looks ---------------------------------------------------------------------------------------------------
+        //
+        // Controls the host draws itself, in its own world with its own renderer: an element styled `appearance:
+        // host(name)`, for a name the host claimed. The page keeps its layout, value, states, focus, keys and
+        // accessibility; the host draws it from what `ruin_document_take_look_change` says after each update, and says
+        // what its own pointer is on with `ruin_document_point_on`. See `ruin::Document::claim_look`.
+
+        /// <summary>
+        /// A user's pointer is on the control (`:hover`).
+        /// </summary>
+        public const uint RUIN_CONTROL_HOVER = 1;
+
+        /// <summary>
+        /// It's pressed (`:active`).
+        /// </summary>
+        public const uint RUIN_CONTROL_ACTIVE = 2;
+
+        /// <summary>
+        /// It has the focus (`:focus`).
+        /// </summary>
+        public const uint RUIN_CONTROL_FOCUS = 4;
+
+        /// <summary>
+        /// It has the focus and should look it: the user came by keyboard or gamepad (`:focus-visible`).
+        /// </summary>
+        public const uint RUIN_CONTROL_FOCUS_VISIBLE = 8;
+
+        /// <summary>
+        /// A checkbox or radio button that's checked (`:checked`).
+        /// </summary>
+        public const uint RUIN_CONTROL_CHECKED = 16;
+
+        /// <summary>
+        /// It's neither checked nor unchecked (`:indeterminate`).
+        /// </summary>
+        public const uint RUIN_CONTROL_INDETERMINATE = 32;
+
+        /// <summary>
+        /// It takes no input (`:disabled`).
+        /// </summary>
+        public const uint RUIN_CONTROL_DISABLED = 64;
+
+        /// <summary>
+        /// An arrow or the stick just found nowhere to go from it (`:nav-blocked`).
+        /// </summary>
+        public const uint RUIN_CONTROL_NAV_BLOCKED = 128;
+
+        /// <summary>
+        /// The control is new, or something of it changed.
+        /// </summary>
+        public const uint RUIN_LOOK_DRAWN = 0;
+
+        /// <summary>
+        /// The control isn't the host's to draw any more (removed, `display: none`, another look): `node` alone says which.
+        /// </summary>
+        public const uint RUIN_LOOK_GONE = 1;
+
+        /// <summary>
+        /// Says the host draws the look `name` (`on`), or gives it back: elements styled `appearance: host(name)` are laid out
+        /// and Ruin paints nothing of them, from the next update. An element that asks for a look nobody claims is drawn as any
+        /// other, with a warning that names the look.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`).
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_claim_look(RuinDocument* doc, byte* name, nuint len, [MarshalAs(UnmanagedType.U1)] bool on);
+
+        /// <summary>
+        /// Takes into `out` a change to the controls the host draws: one that's new, that changed (its state, its value,
+        /// where it is, a custom property it may read), or that's gone. False when none is left, which is at once while nothing
+        /// changes: a host calls it after each update until it's false. Changes wait until they're taken, and a control that
+        /// changed twice meanwhile comes once, as it is now.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document, and `out` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_take_look_change(RuinDocument* doc, RuinControl* @out);
+
+        /// <summary>
+        /// Reads control `node` into `out` as the last update has it: false when the host doesn't draw it.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document, and `out` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_host_control(RuinDocument* doc, ulong node, RuinControl* @out);
+
+        /// <summary>
+        /// The mouse of the current input user is on element `node`, wherever the page has it: what a host that finds what
+        /// its pointer is on in its own world (a line trace) sends in place of `ruin_document_pointer_move` and the rest.
+        /// `node` is 0 on nothing. `across` and `down` are how far along the element it is, from 0 to 1: a slider takes the
+        /// first as its value; on a button neither matters. `phase` is `RUIN_PHASE_MOVE`, `RUIN_PHASE_DOWN`,
+        /// `RUIN_PHASE_UP`, `RUIN_PHASE_LEAVE` or `RUIN_PHASE_CANCEL`, and `button` which button went down or up. The
+        /// element is hovered, pressed, focused, dragged and clicked as the mouse would. Send a held control's moves with its
+        /// own node until the button comes up: a click is a button that comes up on what it went down on. A hidden element,
+        /// or one behind an open `aria-modal` dialog, takes nothing.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinResponse ruin_document_point_on(RuinDocument* doc, ulong node, float across, float down, uint phase, uint button);
+
+        /// <summary>
+        /// Says where element `node` is seen, in target pixels, when that isn't where it's laid out: a control the host draws in
+        /// its world. The arrow keys and the gamepad then go to it and from it by where it's seen, a box anchored to it
+        /// (`position-anchor`) is beside it there, and a screen reader finds it there. Null puts it back. Say so again whenever
+        /// the camera or the control moves.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `rect` is null or readable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_place_control(RuinDocument* doc, ulong node, RuinRect* rect);
+
+        /// <summary>
+        /// Reads custom property `name` (`--` and all) of an element as a number, a length in CSS pixels, as the last update
+        /// computed it: part way through a transition, for one that's registered (`@property`) and transitions. False when it
+        /// isn't set or isn't a number.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_custom_number(RuinDocument* doc, ulong node, byte* name, nuint len, float* @out);
+
+        /// <summary>
+        /// Reads custom property `name` (`--` and all) of an element as a color, straight RGBA8 with red in the low byte: see
+        /// `ruin_document_custom_number`. False when it isn't set or isn't a color.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `name` is readable for `len` bytes (or `RUIN_NUL`); `out` is null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_custom_color(RuinDocument* doc, ulong node, byte* name, nuint len, uint* @out);
+
+        /// <summary>
+        /// Straight, from `origin` to `first`: a fader.
+        /// </summary>
+        public const uint RUIN_TRACK_LINE = 0;
+
+        /// <summary>
+        /// About a hinge at `origin`: a lever, a dial. `first` is the axis, `second` goes from the hinge to the handle at 0, and
+        /// it turns `degrees` about the axis to where it is at 1, the way `second` turns toward `first` × `second`.
+        /// </summary>
+        public const uint RUIN_TRACK_ARC = 1;
+
+        /// <summary>
+        /// Over a flat face whose top left corner is `origin`: a pad, a joystick. `first` is its top edge from there, and
+        /// `second` its left edge.
+        /// </summary>
+        public const uint RUIN_TRACK_PAD = 2;
+
+        /// <summary>
+        /// Where along `track` a ray from `origin` along `dir` points (three numbers each), into `at`: the place on the track
+        /// seen nearest the ray, so a drag past an end stays at it. `at` holds where the control is now going in, which decides
+        /// when a track is seen edge on, and stays when the ray can't say.
+        ///
+        /// Safety:
+        /// `track` is null or readable, `origin` and `dir` are each null or readable for three numbers, and `at` is null or
+        /// writable and initialized.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_control_track_at(RuinControlTrack* track, double* origin, double* dir, RuinTrackPoint* at);
+
+        /// <summary>
+        /// Where a control's handle is at a place along its track, into `out` (three numbers): what a host that moves a mesh
+        /// along the track itself draws it at.
+        ///
+        /// Safety:
+        /// `track` is null or readable, and `out` is null or writable for three numbers.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_control_track_point(RuinControlTrack* track, RuinTrackPoint at, double* @out);
 
         // views3d -------------------------------------------------------------------------------------------------
         //

@@ -333,6 +333,26 @@ layout, items evenly around a circle, under any name. A page naming a layout tha
 `undefined-layout` warning and lays the element out as `flow-root`.
 [`examples/c/layouts.c`](../examples/c/layouts.c) defines both, and is tested in CI.
 
+### Controls the engine draws
+
+An element styled `appearance: host(name)` is drawn by the engine, in its world with its own renderer, once the host claims
+the name with `ruin_document_claim_look`. The page keeps everything but the picture: layout, value, states, focus, keys and
+gamepad, events, bindings and accessibility. [The guide](guide.md#controls-your-app-draws) says what each side does. In C:
+
+1. After `ruin_document_update`, call `ruin_document_take_look_change` until it returns false. Each `RuinControl` has the
+   node, its look, its value from 0 to 1 (-1 for none), its `RUIN_CONTROL_*` states and its box. `RUIN_LOOK_GONE` says to
+   take the mesh away. `ruin_document_custom_number` and `ruin_document_custom_color` read its custom properties, part way
+   through their transitions: `--lit` becomes a material's parameter.
+2. When the engine's own trace hits the control, turn the ray into a fraction with `ruin_control_track_at` (a line, an arc
+   about a hinge, a flat pad; or use what the hit says), and send it with `ruin_document_point_on` in place of the
+   `ruin_document_pointer_*` calls. Send a held control's moves with its own node until the button comes up.
+3. When the camera or the control moves, say where it's seen with `ruin_document_place_control`, for the arrow keys, boxes
+   anchored to it and screen readers.
+
+A look nobody claims is drawn by Ruin as any other control, with an `undrawn-look` warning that names it. The claims carry over
+to a page that replaces this one with `ruin_document_keep_state_from`. [`examples/c/looks.c`](../examples/c/looks.c) pulls a
+lever, clicks a button and reads a gauge, and is tested in CI.
+
 ### Engine textures as images
 
 `ruin_document_set_image_texture` associates an image address with a nonzero 64-bit host key and dimensions.

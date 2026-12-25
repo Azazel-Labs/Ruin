@@ -143,6 +143,7 @@ impl Document {
             cues: Default::default(),
             drags: Default::default(),
             density: Default::default(),
+            looks: Default::default(),
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),

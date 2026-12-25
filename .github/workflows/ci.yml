@@ -568,6 +568,9 @@ jobs:
               "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/layouts.c -Icrates/ruin-capi/include \
                 target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-layouts-$cc"
               "$RUNNER_TEMP/ruin-layouts-$cc"
+              "$cc" "$flag" -O2 -Wall -Wextra -Werror -pedantic examples/c/looks.c -Icrates/ruin-capi/include \
+                target/release/libruin_capi.a -lpthread -ldl -lm -o "$RUNNER_TEMP/ruin-looks-$cc"
+              "$RUNNER_TEMP/ruin-looks-$cc"
             done
           done
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
@@ -579,6 +582,8 @@ jobs:
             examples/c/effects.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
             examples/c/layouts.c -Icrates/ruin-capi/include
+          g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
+            examples/c/looks.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \
             examples/c/localization.c -Icrates/ruin-capi/include
           g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only \

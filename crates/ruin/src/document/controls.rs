@@ -14,7 +14,7 @@
 use crate::dom::{ElementState, NodeId};
 
 use crate::document::Document;
-use crate::document::focus::{Key, KeyOutcome};
+use crate::document::focus::{Key, KeyOutcome, User};
 
 /// The `type`s of an `input` that are controls rather than text fields.
 pub(crate) const CONTROL_TYPES: &[&str] = &["checkbox", "radio", "range"];
@@ -542,13 +542,19 @@ impl Document {
             .filter(|&n| self.attr(n, "disabled").is_none())
     }
 
-    /// Moves slider `node` to where page point (`x`, `y`) is along its track. Returns whether it moved.
-    pub(crate) fn range_to(&mut self, node: NodeId, x: f32, y: f32) -> bool {
+    /// Moves slider `node` to where `user`'s pointer, at page point (`x`, `y`), is along its track. Returns whether
+    /// it moved.
+    pub(crate) fn range_to(&mut self, user: User, node: NodeId, x: f32, y: f32) -> bool {
         let Some(i) = self.control_index(node) else {
             return false;
         };
-        let track = self.controls.list[i].part;
-        let Some((share, _)) = self.fraction_in(track, x, y) else {
+        // One aimed at the slider says how far along it is itself; the thumb takes no room at the track's ends.
+        let track = if self.aims(user) {
+            node
+        } else {
+            self.controls.list[i].part
+        };
+        let Some((share, _)) = self.fraction_of(user, track, x, y) else {
             return false;
         };
         let s = self.controls.list[i].span;

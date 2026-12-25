@@ -243,3 +243,28 @@ fn the_toolbar_stays_put_as_a_section_scrolls() {
     frame(&mut overlay, &mut panel, &page, size);
     assert_eq!(overlay.element_rect(find(&overlay, "div.rf-head")), Some(head));
 }
+
+#[test]
+fn the_details_say_what_an_app_that_draws_a_control_is_told() {
+    let mut page = Document::from_html(
+        "page.html",
+        r#"<input id="r" type="range" value="25" style="appearance: host(lever)">"#,
+    );
+    let size = Viewport {
+        width: 300.0,
+        height: 100.0,
+        auto_height: false,
+    };
+    page.update(size);
+    let r = page.element_by_id("r").unwrap();
+    let row = |page: &Document, name: &str| {
+        let d = details(page, r);
+        d.style.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone())
+    };
+    assert_eq!(row(&page, "appearance").as_deref(), Some("host(lever)"));
+    assert_eq!(row(&page, "the look's value").as_deref(), Some("no app draws it"));
+    page.claim_look("lever");
+    page.update(size);
+    assert_eq!(row(&page, "the look's value").as_deref(), Some("25%"));
+    assert!(details(&page, r).state.contains(&"drawn by the app"));
+}

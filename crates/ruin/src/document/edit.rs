@@ -416,6 +416,7 @@ impl Document {
         self.media.scroll.retain(|n, _| live(n));
         self.media.translate.retain(|n, _| live(n));
         self.media.effect_inputs.retain(|n, _| live(n));
+        self.looks.retain(live);
         self.media.views.retain(|n, _| live(n));
         self.scenes.retain(|n, _| live(n));
         self.fits.retain(|n, _| live(n));

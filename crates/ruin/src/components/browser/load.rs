@@ -318,6 +318,9 @@ impl Browser {
         doc.set_jobs(old.jobs().clone());
         doc.set_effects(old.effects().clone());
         doc.set_layouts(old.layouts().clone());
+        for look in old.claimed_looks() {
+            doc.claim_look(look);
+        }
         doc.set_media_preferences(old.media_preferences());
         doc.set_media_input(old.media_input());
         doc.set_media_resolution(old.media_resolution());

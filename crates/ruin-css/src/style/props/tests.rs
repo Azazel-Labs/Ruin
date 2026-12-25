@@ -139,6 +139,7 @@ fn every_supported_property_parses_something() {
         ("timeline-scope", "--a"),
         ("text-box", "trim-both cap alphabetic"),
         ("text-box-trim", "trim-start"),
+        ("appearance", "host(brass-lever)"),
         ("text-box-edge", "ex alphabetic"),
         ("text-emphasis-position", "under left"),
     ];

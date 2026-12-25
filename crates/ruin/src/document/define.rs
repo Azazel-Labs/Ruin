@@ -391,7 +391,7 @@ impl Document {
 
     /// Where `x`, `y` is on behaving element `node`, for `user`.
     pub(crate) fn pointed(&self, user: User, node: NodeId, x: f32, y: f32) -> Pointed {
-        let (across, down) = self.fraction_in(node, x, y).unwrap_or((0.0, 0.0));
+        let (across, down) = self.fraction_of(user, node, x, y).unwrap_or((0.0, 0.0));
         Pointed {
             user,
             node,

@@ -106,7 +106,7 @@ pub struct Details {
     /// The start of its text.
     pub text: String,
     /// What it is right now, as words: `focused`, `focusable`, `hovered`, `disabled`, `hidden`, `not displayed`,
-    /// `clips`, `passes the pointer` (`pointer-events: none`). The details show them on one line.
+    /// `clips`, `passes the pointer` (`pointer-events: none`), `drawn by the app` (`appearance: host()`). The details show them on one line.
     pub state: Vec<&'static str>,
 }
 
@@ -221,7 +221,11 @@ pub fn details(page: &Document, node: NodeId) -> Details {
             state.push("passes the pointer");
         }
     }
-    let style = computed
+    let host = page.host_control(node);
+    if host.is_some() {
+        state.push("drawn by the app");
+    }
+    let mut style = computed
         .map(|s| {
             vec![
                 (
@@ -268,6 +272,16 @@ pub fn details(page: &Document, node: NodeId) -> Details {
             ]
         })
         .unwrap_or_default();
+    if let Some(look) = computed.and_then(|s| s.look()) {
+        let value = match &host {
+            Some(c) => c
+                .value
+                .map_or_else(|| "none".into(), |v| format!("{}%", css::num(v * 100.0))),
+            None => "no app draws it".into(),
+        };
+        style.push(("appearance", format!("host({look})")));
+        style.push(("the look's value", value));
+    }
     Details {
         selector: page.selector(node),
         source: source_location(page, node),

@@ -1,5 +1,6 @@
 //! Properties: the table of what Ruin supports, the declaration parser, and how declarations apply to a computed
 //! style.
+mod appearance;
 mod apply;
 mod backgrounds;
 mod color_adjust;

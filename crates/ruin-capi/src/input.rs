@@ -76,7 +76,7 @@ pub struct RuinPointerEvent {
     pub time: f64,
 }
 
-fn button_of(b: u32) -> Result<Button, Fail> {
+pub(crate) fn button_of(b: u32) -> Result<Button, Fail> {
     Ok(match b {
         RUIN_BUTTON_PRIMARY => Button::Primary,
         RUIN_BUTTON_SECONDARY => Button::Secondary,

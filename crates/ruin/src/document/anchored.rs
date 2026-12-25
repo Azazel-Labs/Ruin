@@ -5,7 +5,8 @@
 
 use crate::document::Document;
 use crate::dom::NodeId;
-use crate::layout::{Anchored, LayoutResult};
+use crate::hash::FastMap;
+use crate::layout::{Anchored, LayoutResult, Rect};
 use crate::paint::Media;
 use crate::style::anchor::PositionVisibility as V;
 
@@ -63,7 +64,15 @@ impl Document {
             let (layout, media) = (&frame.layout, &mut self.media);
             let (nodes, moved) = (&mut self.repainted, &mut self.translated);
             let from = nodes.len();
-            follow(&self.movers, self.page_scroll, layout, media, nodes, moved);
+            follow(
+                &self.movers,
+                self.page_scroll,
+                &self.looks.placed,
+                layout,
+                media,
+                nodes,
+                moved,
+            );
             // Those only moved are painted as moved; one shown or hidden is painted again.
             let moved = &self.translated;
             let mut i = 0;
@@ -75,12 +84,33 @@ impl Document {
     }
 }
 
+/// How far box `b`, placed by its anchor's box `anchor`, moves to be placed so by `at`, where the anchor is seen: on
+/// each axis with the edge of the anchor it's past, or with its middle.
+fn beside(b: Rect, anchor: Rect, at: Rect) -> (f32, f32) {
+    let axis = |b: (f32, f32), r: (f32, f32), at: (f32, f32)| {
+        const SLACK: f32 = 0.5;
+        if b.1 <= r.0 + SLACK {
+            at.0 - r.0
+        } else if b.0 >= r.1 - SLACK {
+            at.1 - r.1
+        } else {
+            0.5 * (at.0 + at.1 - r.0 - r.1)
+        }
+    };
+    (
+        axis((b.x, b.right()), (anchor.x, anchor.right()), (at.x, at.right())),
+        axis((b.y, b.bottom()), (anchor.y, anchor.bottom()), (at.y, at.bottom())),
+    )
+}
+
 /// Sets how far each of `movers` follows its anchor or the host's `scroll` of the page (`media.follow`) and which
-/// are hidden (`media.hidden`), with `layout` and the scroll offsets in `media`. The boxes that moved go in `nodes` and, sorted, in `moved`,
+/// are hidden (`media.hidden`), with `layout`, the scroll offsets
+/// in `media` and where the host sees anchors (`placed`). The boxes that moved go in `nodes` and, sorted, in `moved`,
 /// those shown or hidden in `nodes`, to paint again. Returns whether any did either.
 pub(crate) fn follow(
     movers: &Movers,
     scroll: (f32, f32),
+    placed: &FastMap<NodeId, Rect>,
     layout: &LayoutResult,
     media: &mut Media,
     nodes: &mut Vec<NodeId>,
@@ -141,7 +171,12 @@ pub(crate) fn follow(
             (None, _) if pinned.contains(&a.node) => movers.held(a.node, scroll, media),
             _ => (0.0, 0.0),
         };
-        place(media, nodes, a.node, (held.0 - sx, held.1 - sy));
+        let seen_at = a.anchor.zip(anchor).and_then(|(n, r)| {
+            let at = placed.get(&n)?;
+            Some(beside(layout.box_of(a.node)?.rect, r, *at))
+        });
+        seen |= seen_at.is_some();
+        place(media, nodes, a.node, seen_at.unwrap_or((held.0 - sx, held.1 - sy)));
         let v = a.visibility;
         let hide = (v.has(V::ANCHORS_VALID) && a.anchor.is_none())
             || (v.has(V::ANCHORS_VISIBLE) && !seen)
