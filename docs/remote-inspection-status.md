@@ -17,6 +17,8 @@ Between two programs over TCP, each seen working:
 
 - Hello, with versions, pages and the code; a captured frame, in the inspector and with `ruin capture --from`.
 - The elements, and the picked one's properties, styles, cascade and motion, as they change.
+- What happens in the page: input, animations and transitions. With Pick on, what's under the pointer is picked as it
+  moves.
 - What each frame took, recorded as it runs, and which elements it cost.
 - Trying styles, classes and attributes on the device, undoing them, and outlining the picked element there.
 
@@ -33,22 +35,21 @@ docs pass on x86-64 Linux with `inspector,window-software,remote`.
 
 ## What's next
 
-1. The Events section for a page on a device: `remote` would need `event-trace`.
-2. The element under the pointer while Pick is on, before the click.
-3. The renderer's own costs for a remote frame. What's shown is counted on the device as if the frame were drawn afresh.
-4. A phone app that shows the code (`AppFrame::remote().code()`): it's printed to stderr, which a phone doesn't show.
-5. The small module for devices that can't run all this, such as a Playdate.
+1. The renderer's own costs for a remote frame. What's shown is counted on the device as if the frame were drawn afresh.
+2. A phone app that shows the code (`AppFrame::remote().code()`): it's printed to stderr, which a phone doesn't show.
+3. The small module for devices that can't run all this, such as a Playdate.
 
 ## Choices made, all easy to change
 
-- `remote` is a feature of its own, off by default, and brings `inspect` but no widgets.
+- `remote` is a feature of its own, off by default. It brings `inspect` and `event-trace`, but no widgets.
 - The device sends the page's side of a capture, and the viewer builds the draws from it. It's less to send, and less
   code on the device.
 - Both ends must have the same protocol version. Message kinds one end doesn't know are skipped.
 - On this device alone no code is asked for. On a network it's six characters, and five wrong ones lock the device
-  until the app restarts.
+  until it makes another (`Device::renew_code`).
 - Changes from the viewer are allowed unless the app calls `Device::set_read_only(true)`. They stay until undone or
   the page reloads.
+- Events are told of from when their section is first shown, whichever section is shown after that, until Pause.
 - An idle app looks for messages every 100 ms, and every 10 ms while it sends.
 - Element costs are counted on 1 frame in 20.
 - Source files open only when they exist on the viewer's computer.

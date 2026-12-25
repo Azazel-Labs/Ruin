@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::{Damage, RenderNote, Viewport};
+use crate::document::{Button, Damage, Input, Pointer, RenderNote, TRACE_CAPACITY, Viewport};
 use crate::remote::{Device, Line, Link, PageFrame, Viewer, ViewerEvent, pipe};
 use crate::render::{FrameCosts, RenderFallback};
 
@@ -305,4 +305,59 @@ fn where_a_style_comes_from_and_what_moves_it_are_said_in_words() {
     std::thread::sleep(WORDS_EVERY);
     both.frames(4);
     assert!(!both.device.wants_frame());
+}
+
+#[test]
+fn what_happens_is_told_of_once_and_what_was_lost_is_counted() {
+    let mut both = Both::new();
+    let bar = both.page.element_by_id("bar").unwrap();
+    let click = |page: &mut Document| {
+        let pointer = Pointer::mouse(4.0, 4.0);
+        let button = Button::Primary;
+        page.input(User::FIRST, Input::PointerDown { pointer, button });
+        page.input(User::FIRST, Input::PointerUp { pointer, button });
+    };
+    let told = |events: Vec<ViewerEvent>| {
+        let (mut all, mut lost) = (Vec::new(), 0);
+        for e in events {
+            if let ViewerEvent::Events { missed, events, .. } = e {
+                all.extend(events);
+                lost += missed;
+            }
+        }
+        (all, lost)
+    };
+    let events = Watch {
+        events: true,
+        ..Watch::default()
+    };
+    click(&mut both.page);
+    both.watch(events.clone());
+    assert_eq!(told(both.frames(4)), (Vec::new(), 0), "what was before isn't told of");
+    assert!(!both.device.wants_frame());
+    click(&mut both.page);
+    assert!(
+        both.device.wants_frame(),
+        "an app that draws nothing makes a frame to tell of it"
+    );
+    let (all, lost) = told(both.frames(4));
+    let presses = all.iter().filter(|e| e.text.contains("Press ")).collect::<Vec<_>>();
+    assert_eq!((presses.len(), lost), (1, 0), "{all:?}");
+    assert_eq!(presses[0].node, Some(bar));
+    assert!(presses[0].text.ends_with("div#bar"), "{presses:?}");
+    assert!(told(both.frames(4)).0.is_empty() && !both.device.wants_frame());
+    // More in a frame than a history holds.
+    let each = all.len();
+    for _ in 0..TRACE_CAPACITY {
+        click(&mut both.page);
+    }
+    let (all, lost) = told(both.frames(4));
+    assert_eq!(all.len(), TRACE_CAPACITY);
+    assert_eq!(lost as usize, (each - 1) * TRACE_CAPACITY);
+    // Not watched, nothing's told of.
+    both.watch(Watch::default());
+    both.frames(2);
+    click(&mut both.page);
+    assert!(!both.device.wants_frame());
+    assert_eq!(told(both.frames(4)), (Vec::new(), 0));
 }

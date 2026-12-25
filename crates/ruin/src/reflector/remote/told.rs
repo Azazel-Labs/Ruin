@@ -4,6 +4,7 @@
 use super::super::*;
 use crate::outline::cascade::{CascadeAsk, Link};
 use crate::reflector::cost::CostWatch;
+use crate::remote::Happened;
 use crate::render::FrameReport;
 
 /// What the sections shown need to be told of the page.
@@ -16,14 +17,10 @@ pub(super) struct Needs {
     pub(super) mark: bool,
     pub(super) cascade: Option<CascadeAsk>,
     pub(super) motion: bool,
+    pub(super) events: bool,
 }
 
 impl Reflector {
-    /// Builds the panel for a page on another device, without the sections that read a page here.
-    pub(super) fn mount_elsewhere(panel: &mut Document, root: NodeId) -> Result<Reflector, EditError> {
-        Reflector::mount_for(panel, root, true)
-    }
-
     /// What to ask the device for: once a frame, after [`Reflector::update`].
     pub(super) fn needs(&mut self) -> Needs {
         let shown = |name| self.layout.with(|l| sections::shown(l, name));
@@ -34,6 +31,7 @@ impl Reflector {
             mark: false,
             cascade: self.cascade.needs(),
             motion: self.motion.needs(),
+            events: self.trace.needs(shown(sections::EVENTS)),
         }
     }
 
@@ -85,6 +83,11 @@ impl Reflector {
         }
     }
 
+    /// Takes in what happened in the page.
+    pub(super) fn show_events(&mut self, missed: u32, events: Vec<Happened>) {
+        self.trace.hear(missed, events);
+    }
+
     /// Takes in the reports of the page's frames.
     pub(super) fn show_frames(&mut self, reports: Vec<FrameReport>) {
         self.cost.hear(reports);
@@ -103,7 +106,17 @@ impl Reflector {
         recorded.is_some()
     }
 
-    /// Picks the element the device says is at the point clicked.
+    /// While Pick is on, follows the pointer to (`x`, `y`) of the page as [`Reflector::hover`] does. False when it's the
+    /// device that has to say which element is there ([`Reflector::picked`]).
+    pub(super) fn hover_elsewhere(&mut self, x: f32, y: f32) -> bool {
+        let recorded = self.cost.pick_recorded(x, y);
+        if let Some(Some(node)) = recorded {
+            self.selected.set(Some(node));
+        }
+        recorded.is_some()
+    }
+
+    /// Picks the element the device says is at the point clicked, or pointed at.
     pub(super) fn picked(&mut self, node: NodeId) {
         let node = match self.widgets.peek() {
             true => self.all.with(|all| tree::widget_of(all, node)).unwrap_or(node),
@@ -133,5 +146,6 @@ impl Reflector {
         self.found.set(Vec::new());
         self.followed = None;
         self.cost.page_gone();
+        self.trace.page_gone();
     }
 }
