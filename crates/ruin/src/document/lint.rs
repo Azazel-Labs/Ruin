@@ -99,6 +99,7 @@ impl Document {
     /// Warnings for names on the page that lead nowhere, each likely a typo:
     ///
     /// - `unknown-animation`: an `animation` with no `@keyframes` of its name.
+    /// - `undefined-function`: a call in `@keyframes` with no `@function` of its name.
     /// - `unknown-grid-line`: a `grid-area`, `grid-row` or `grid-column` naming an area or a line no grid on the
     ///   page has.
     /// - `unknown-label-target`: a `label` whose `for` is no element's `id`.
@@ -106,7 +107,7 @@ impl Document {
     ///   drawn in Inter, the built-in font. Each list is reported once.
     ///
     /// A page is judged as it stands: call it once its styles and fonts are loaded and what the app adds is in. The
-    /// first three wait for a style sheet that isn't loaded.
+    /// first four wait for a style sheet that isn't loaded.
     pub fn lints(&mut self) -> Vec<Diagnostic> {
         let mut names = Names::default();
         for sheet in self.sheets.iter().filter(|s| s.origin != Origin::UserAgent) {
@@ -129,7 +130,10 @@ impl Document {
                 labels.extend(attr(n, "for").map(|a| (a.value.as_str(), a.value_span)));
             }
         }
-        let mut out = Vec::new();
+        let mut out = match &self.index {
+            Some(index) if self.pending_links.is_empty() => index.keyframe_problems(&self.sheets),
+            _ => Vec::new(),
+        };
         let mut lost = |code, source, span, message: String, name: &str, there: &[&str], what: &str| {
             let help = match (suggest(name, there.iter().copied()), there) {
                 (Some(near), _) => format!("did you mean `{near}`?"),

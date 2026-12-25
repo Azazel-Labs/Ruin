@@ -91,7 +91,7 @@ fn says_what_it_cant_do() {
             "{css}"
         );
     }
-    let d = doc(LIST, "@keyframes k { to { opacity: random(0, 1) } }");
+    let d = doc(LIST, "@position-try --k { width: random(1px, 2px) }");
     assert_eq!(d.diags[0].code, "unsupported-value");
 }
 

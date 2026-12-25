@@ -174,3 +174,113 @@ section::before { content: ""; display: block; height: --size() }
     }
     assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
 }
+
+/// What an element's keyframes come to is its own, and is worked out again as what they asked changes, whether or not
+/// the element's style does.
+#[test]
+fn keyframes_work_out_calls_for_each_element() {
+    let mut d = Document::from_html(
+        "keyframes.html",
+        r##"<style>
+@property --deep { syntax: "<number>"; inherits: false; initial-value: 0 }
+@property --size { syntax: "<number>"; inherits: true; initial-value: 0 }
+@function --half(--n) { result: calc(var(--n) / 2) }
+@function --wide() { result: .1; @container (width > 100px) { result: .2 } }
+@keyframes function { to { opacity: --half(.6) } }
+@keyframes index { to { opacity: calc(sibling-index() / 10) } }
+@keyframes parent { to { opacity: inherit(--deep) } }
+@keyframes attribute { to { opacity: attr(data-o type(<number>), .9) } }
+@keyframes container { to { opacity: --wide() } }
+@keyframes condition { to { opacity: if(style(--on): .7; else: .8) } }
+@keyframes chance { to { opacity: random(.1, .9) } }
+@keyframes item { to { opacity: random-item(fixed .5, .1, .4, .6) } }
+@keyframes custom { from, to { --size: --half(4) } }
+@keyframes nothing { to { opacity: --missing() } }
+#box { container-type: inline-size; width: 90px }
+p, #box::before { animation: 1s linear 0s both paused; animation-delay: -1s; height: 4px }
+#function { animation-name: function }
+#index { animation-name: index }
+#parent { animation-name: parent }
+#attribute { animation-name: attribute }
+#container { animation-name: container }
+#condition { animation-name: condition }
+.chance { animation-name: chance }
+#item { animation-name: item }
+#custom { animation-name: custom; width: calc(var(--size) * 1px) }
+#nothing { animation-name: nothing }
+#box::before { content: ""; display: block; animation-name: attribute }
+</style>
+<div id="box" data-o=".3"><p id="function"></p><p id="index"></p><p id="parent"></p><p id="attribute"></p><p id="container"></p
+><p id="condition"></p><p id="c1" class="chance"></p><p id="c2" class="chance"></p><p id="item"></p><p id="custom"></p
+><p id="nothing"></p></div>"##,
+    );
+    let opacity = |d: &Document, node: NodeId| -> Option<f32> {
+        let list = &d.current().unwrap().display_list;
+        let track = list.tracks.iter().find(|t| t.node == node)?;
+        match track.at(list.time) {
+            AnimatedValue::Opacity(o) => Some(o),
+            v => panic!("{v:?}"),
+        }
+    };
+    let of = |d: &Document, name: &str| opacity(d, id(d, name)).unwrap_or_else(|| panic!("{name} has no track"));
+    let mut chances = None;
+    // What each step changes, and what's then so of the five that ask about what's around them.
+    for (n, expected) in [
+        [0.2, 0.0, 0.9, 0.1, 0.8],
+        // A sibling before it, a property its parent has to itself, an attribute, the container's size, its own style.
+        [0.3, 0.0, 0.9, 0.1, 0.8],
+        [0.3, 0.5, 0.9, 0.1, 0.8],
+        [0.3, 0.5, 0.25, 0.1, 0.8],
+        [0.3, 0.5, 0.25, 0.2, 0.8],
+        [0.3, 0.5, 0.25, 0.2, 0.7],
+        [0.2, 0.5, 0.25, 0.2, 0.7],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        step(&mut d, |d| {
+            let (a, parent) = (id(d, "attribute"), id(d, "box"));
+            match n {
+                1 => {
+                    let first = id(d, "function");
+                    d.insert_html(parent, Some(first), "<i id='i'></i>").unwrap();
+                }
+                2 => {
+                    d.set_attr(parent, "style", Some("--deep: .5"));
+                }
+                3 => {
+                    d.set_attr(a, "data-o", Some(".25"));
+                }
+                4 => {
+                    d.set_attr(parent, "style", Some("--deep: .5; width: 120px"));
+                }
+                5 => {
+                    let c = id(d, "condition");
+                    d.set_attr(c, "style", Some("--on: 1"));
+                }
+                6 => d.remove(id(d, "i")).unwrap(),
+                _ => {}
+            }
+        });
+        let got = ["index", "parent", "attribute", "container", "condition"].map(|i| of(&d, i));
+        assert!(
+            got.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-5),
+            "{n}: {got:?}, not {expected:?}"
+        );
+        assert_eq!(of(&d, "function"), 0.3, "{n}");
+        assert!((of(&d, "item") - 0.4).abs() < 1e-5, "{n}");
+        assert_eq!(width(&d, "custom"), 2.0, "{n}");
+        assert_eq!(opacity(&d, id(&d, "nothing")), None);
+        let before = d.tree().generated(id(&d, "box"))[0].unwrap();
+        assert_eq!(opacity(&d, before), Some(0.3), "{n}");
+        let now = [of(&d, "c1"), of(&d, "c2")];
+        assert!(
+            now[0] != now[1] && now.iter().all(|o| (0.1..=0.9).contains(o)),
+            "{now:?}"
+        );
+        assert_eq!(*chances.get_or_insert(now), now, "{n}");
+    }
+    assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
+    let lints: Vec<_> = d.lints().iter().map(|d| d.code).collect();
+    assert_eq!(lints, ["undefined-function"]);
+}

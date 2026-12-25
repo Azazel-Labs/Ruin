@@ -727,18 +727,6 @@ fn parse_keyframes(
                 }
                 continue;
             }
-            if crate::style::calc::tree::pending(&d.decl) {
-                diags.push(crate::style::calc::tree::unsupported_in(source, d.span, "a keyframe"));
-                continue;
-            }
-            if crate::style::calc::random::pending(&d.decl) {
-                diags.push(crate::style::calc::random::unsupported_in(source, d.span, "a keyframe"));
-                continue;
-            }
-            if crate::style::function::pending(&d.decl) {
-                diags.push(crate::style::function::unsupported_in(source, d.span, "a keyframe"));
-                continue;
-            }
             match &d.decl {
                 Decl::AnimationTimingFunction(e) => {
                     easing = e.first().cloned();

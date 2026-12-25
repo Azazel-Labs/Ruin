@@ -643,7 +643,20 @@ pub(crate) fn calls(text: &str) -> bool {
     })
 }
 
-/// Whether `d` has such a call, which a keyframe or an `@position-try` rule can't work out yet.
+/// The author's functions that `text` calls (`--name()`).
+pub(crate) fn called(text: &str) -> Vec<String> {
+    if !text.contains("--") && !text.contains('\\') {
+        return Vec::new();
+    }
+    let toks = crate::style::token::tokenize(text);
+    let names = toks.iter().filter_map(|t| match t.tok {
+        Tok::Function(f) if dashed(f) => Some(name_value(f).into_owned()),
+        _ => None,
+    });
+    names.collect()
+}
+
+/// Whether `d` has such a call, which an `@position-try` rule can't work out yet.
 pub(crate) fn pending(d: &crate::style::props::Decl) -> bool {
     use crate::style::props::Decl;
     matches!(d, Decl::Pending { value, .. } | Decl::Custom(_, value) if calls(value))

@@ -4,6 +4,9 @@ mod cascader;
 pub(crate) mod functions;
 mod has;
 mod inline_checks;
+mod keyframes;
+#[doc(hidden)]
+pub use keyframes::Player;
 mod siblings;
 pub use siblings::SiblingRestyle;
 #[cfg(feature = "inspect")]

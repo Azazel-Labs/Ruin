@@ -37,6 +37,8 @@ pub mod transform3d;
 pub mod transition;
 pub mod values;
 
+#[doc(hidden)]
+pub use cascade::Player;
 pub use cascade::{
     CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, environment_differs,
     restyle, restyle_into,

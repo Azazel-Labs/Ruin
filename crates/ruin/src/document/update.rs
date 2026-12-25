@@ -39,7 +39,6 @@ impl Document {
                 sheets: &self.sheets,
                 index,
                 tree: &self.tree,
-                #[cfg(feature = "event-trace")]
                 atoms: &self.atoms,
                 #[cfg(feature = "event-trace")]
                 frame: self.events.frame,
@@ -307,6 +306,9 @@ impl Document {
                 Some((&mut self.splices, &mut *texts_changed, spliced)),
             );
         }
+        if spliced || !roots.is_empty() {
+            self.animating.restyled();
+        }
         if !roots.is_empty() {
             #[cfg(feature = "inspect")]
             {
@@ -401,7 +403,6 @@ impl Document {
                     sheets: &self.sheets,
                     index: self.index.as_ref().expect("the rule index"),
                     tree: &self.tree,
-                    #[cfg(feature = "event-trace")]
                     atoms: &self.atoms,
                     #[cfg(feature = "event-trace")]
                     frame: self.events.frame,
@@ -425,7 +426,6 @@ impl Document {
                     sheets: &self.sheets,
                     index: self.index.as_ref().expect("the rule index"),
                     tree: &self.tree,
-                    #[cfg(feature = "event-trace")]
                     atoms: &self.atoms,
                     #[cfg(feature = "event-trace")]
                     frame: self.events.frame,
@@ -457,6 +457,7 @@ impl Document {
             let resampled = property::changed(&frame.styles.custom_samples, &samples, &self.tree);
             frame.styles.custom_samples = samples;
             if !resampled.is_empty() {
+                self.animating.restyled();
                 let before = changes.len();
                 let spliced = !self.splices.is_empty();
                 property::Restyle {
@@ -484,7 +485,6 @@ impl Document {
                         sheets: &self.sheets,
                         index: self.index.as_ref().expect("the rule index"),
                         tree: &self.tree,
-                        #[cfg(feature = "event-trace")]
                         atoms: &self.atoms,
                         #[cfg(feature = "event-trace")]
                         frame: self.events.frame,
@@ -758,7 +758,6 @@ impl Document {
                 sheets: &self.sheets,
                 index: self.index.as_ref().expect("the rule index"),
                 tree: &self.tree,
-                #[cfg(feature = "event-trace")]
                 atoms: &self.atoms,
                 #[cfg(feature = "event-trace")]
                 frame: self.events.frame,
@@ -1217,7 +1216,6 @@ impl Document {
                 sheets: &self.sheets,
                 index: self.index.as_ref().expect("the rule index"),
                 tree,
-                #[cfg(feature = "event-trace")]
                 atoms: &self.atoms,
                 #[cfg(feature = "event-trace")]
                 frame: self.events.frame,
@@ -1281,7 +1279,6 @@ impl Document {
                         sheets: &self.sheets,
                         index: self.index.as_ref().expect("the rule index"),
                         tree: &self.tree,
-                        #[cfg(feature = "event-trace")]
                         atoms: &self.atoms,
                         #[cfg(feature = "event-trace")]
                         frame: self.events.frame,
@@ -1339,7 +1336,6 @@ impl Document {
                         sheets: &self.sheets,
                         index: self.index.as_ref().expect("the rule index"),
                         tree: &self.tree,
-                        #[cfg(feature = "event-trace")]
                         atoms: &self.atoms,
                         #[cfg(feature = "event-trace")]
                         frame: self.events.frame,
@@ -1371,7 +1367,6 @@ impl Document {
                     sheets: &self.sheets,
                     index: self.index.as_ref().expect("the rule index"),
                     tree: &self.tree,
-                    #[cfg(feature = "event-trace")]
                     atoms: &self.atoms,
                     #[cfg(feature = "event-trace")]
                     frame: self.events.frame,

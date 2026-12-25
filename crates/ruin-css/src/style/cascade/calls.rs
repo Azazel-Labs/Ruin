@@ -335,6 +335,11 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
         }
     }
 
+    /// `text` with its calls worked out, as the element has them.
+    pub(crate) fn work_out(&mut self, text: &str) -> Option<String> {
+        self.substitute(text, 0)
+    }
+
     fn fail(&mut self, failure: Failure) {
         self.failure.get_or_insert(failure);
     }

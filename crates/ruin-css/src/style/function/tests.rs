@@ -106,9 +106,9 @@ fn checks_how_values_are_written() {
 }
 
 #[test]
-fn keyframes_and_position_try_say_they_cant_call() {
+fn keyframes_keep_calls_and_position_try_says_it_cant() {
     let (s, d) =
         sheet("@keyframes k { to { opacity: --f(); --x: if(else: 1) } } @position-try --p { top: inherit(--t) }");
-    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), ["unsupported-value"; 3]);
-    assert!(s.keyframes[0].frames[0].declarations.is_empty());
+    assert_eq!(d.iter().map(|d| d.code).collect::<Vec<_>>(), ["unsupported-value"]);
+    assert_eq!(s.keyframes[0].frames[0].declarations.len(), 2);
 }

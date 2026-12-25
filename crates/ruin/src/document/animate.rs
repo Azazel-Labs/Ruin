@@ -38,6 +38,10 @@ pub(crate) struct Animating {
     /// The elements that have several animations of one property, in order: which of them is drawn changes as they
     /// start and end.
     overlaps: Vec<Overlap>,
+    /// The elements whose keyframes are worked out with what's around them (`random()`, `sibling-index()`, a function
+    /// that asks a container), in order, and whether that may have changed since the last sync.
+    asking: Vec<NodeId>,
+    due: bool,
     /// Elements whose animations start again from now at the next update (a caret that moved).
     pub restart: Vec<NodeId>,
     reporter: Reporter,
@@ -90,7 +94,6 @@ pub(crate) struct Ctx<'a> {
     pub sheets: &'a [StyleSheet],
     pub index: &'a crate::style::RuleIndex,
     pub tree: &'a Tree,
-    #[cfg(feature = "event-trace")]
     pub atoms: &'a crate::dom::Atoms,
     #[cfg(feature = "event-trace")]
     pub frame: u64,
@@ -123,6 +126,7 @@ impl Animating {
         }
         self.restart.is_empty()
             && self.overlaps.is_empty()
+            && !self.due
             && !media
                 .tracks
                 .iter()
@@ -246,6 +250,12 @@ impl Animating {
         self.timelines.retain(|t| tree.get(t.node).is_some());
         self.custom.retain(|t| tree.get(t.node).is_some());
         self.overlaps.retain(|o| tree.get(o.node).is_some());
+        self.asking.retain(|n| tree.get(*n).is_some());
+    }
+
+    /// Something was styled again or moved: keyframes worked out with what's around their elements are to be again.
+    pub fn restyled(&mut self) {
+        self.due = !self.asking.is_empty();
     }
 
     /// The keyframe animations of custom properties, in order of element.
@@ -323,6 +333,11 @@ impl Animating {
         for node in nodes {
             self.sync_node(media, cx, node, repaint);
         }
+        if std::mem::take(&mut self.due) {
+            for node in self.asking.clone() {
+                self.sync_node(media, cx, node, repaint);
+            }
+        }
         self.reporter
             .sync(&self.timelines, time, cx.tree, |e| self.events.push(e));
         #[cfg(feature = "event-trace")]
@@ -372,6 +387,9 @@ impl Animating {
         let time = media.time;
         if let Ok(k) = overlap::find(&self.overlaps, node) {
             self.overlaps.remove(k);
+        }
+        if let Ok(k) = self.asking.binary_search(&node) {
+            self.asking.remove(k);
         }
         // Styles use slot indices; a removed generated box's slot may already belong to a new one.
         let style = cx.tree.get(node).and_then(|_| cx.styles.get(node));
@@ -437,6 +455,21 @@ impl Animating {
                 let Some(keyframes) = cx.index.keyframes(cx.sheets, name) else {
                     continue;
                 };
+                if keyframes.asks_element()
+                    && let Err(k) = self.asking.binary_search(&node)
+                {
+                    self.asking.insert(k, node);
+                }
+                let player = crate::style::Player {
+                    tree: cx.tree,
+                    atoms: cx.atoms,
+                    node,
+                    style,
+                    parent,
+                    root: cx.styles.root,
+                    viewport: cx.viewport,
+                };
+                let keyframes = cx.index.played(keyframes, player);
                 let keyframes = &*keyframes.eased(style, parent, &environment);
                 let timeline = self.timelines[lo..lo + count]
                     .iter()

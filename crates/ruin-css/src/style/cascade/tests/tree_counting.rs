@@ -79,13 +79,7 @@ fn bad_uses_are_reported_as_they_are_parsed() {
     let codes: Vec<_> = d.diags.iter().map(|d| d.code).collect();
     assert_eq!(
         codes,
-        [
-            "invalid-value",
-            "invalid-value",
-            "invalid-value",
-            "unsupported-value",
-            "unsupported-value"
-        ],
+        ["invalid-value", "invalid-value", "invalid-value", "unsupported-value"],
         "{:?}",
         d.diags
     );
