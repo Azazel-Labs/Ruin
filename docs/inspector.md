@@ -239,6 +239,10 @@ right are the inspector's sections: **Elements** and **Properties** as the page 
 **Cost**, whose **Record** keeps every frame while the app runs. It also has the last 240 frames from before it came. The
 window finds the app again when it's started again. Cascade, Events and Motion aren't there yet.
 
+The field under the frame changes the picked element in the running page: type `opacity: 0.5` for declarations, `.open` or
+`-.open` to put a class on or take it off, or `title=Hi` for an attribute, and press Enter. **Undo changes** puts it all
+back, and **Outline on device** shows on the device's own screen which element is picked. The page's files stay as they are.
+
 An app of your own says where to listen, in the window's options:
 
 ```rust
@@ -251,7 +255,7 @@ let options = Options { remote: Some(ruin::remote::Listen::Here(ruin::remote::PO
 connected they do next to nothing. A link that isn't TCP is a `ruin::remote::Link`: bytes in and out, without waiting. On
 one that loses bytes, such as a serial port, say it isn't reliable and Ruin sends again what was lost.
 
-Whoever is on the link can read the page, and what goes over it isn't encrypted: use it on a network you trust, and leave
+Whoever is on the link can read the page and change it (unless the app calls `Device::set_read_only(true)`), and what goes over it isn't encrypted: use it on a network you trust, and leave
 `remote` out of what ships. The device counts what a frame costs after its update was timed, one frame in twenty while the
 Cost section is open; that takes it time, but isn't in the times it reports.
 

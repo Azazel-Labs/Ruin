@@ -1,8 +1,9 @@
 //! The device's side: [`Device`], beside the pages it shows.
 
-use crate::document::{Document, RenderNote};
+use crate::document::{Document, NodeId, RenderNote};
 use crate::render::capture::CAPTURE_VERSION;
 
+use super::change::{Change, Changes};
 use super::code::{new_code, same_code};
 use super::message::{self, Ask, MOST_ASK, MOST_HELLO, PROTOCOL, Tell};
 use super::packet::{Channel, MOST_PIECE};
@@ -67,6 +68,7 @@ pub struct Device {
     pages_changed: bool,
     /// What the viewer goes on looking at.
     watching: Option<Watching>,
+    read_only: bool,
 }
 
 /// A page the app shows, and what was asked of it.
@@ -75,12 +77,17 @@ struct Page {
     asked: Vec<(u32, Wanted)>,
     /// The asks its next frame answers: its last update recorded what it touched.
     capturing: Vec<u32>,
+    changes: Changes,
+    /// The viewer changed it since its last update.
+    touched: bool,
 }
 
 /// What a page's own frame answers.
 enum Wanted {
     Capture,
     Pick { at: (f32, f32), painted: bool },
+    Change(Option<NodeId>, Change),
+    Undo,
 }
 
 /// A page's frame, as the app drew it or is about to.
@@ -126,6 +133,7 @@ impl Device {
             greeted: false,
             pages_changed: false,
             watching: None,
+            read_only: false,
         }
     }
 
@@ -156,6 +164,11 @@ impl Device {
         self.piece = (bytes / 4).clamp(64, MOST_PIECE);
     }
 
+    /// Lets a viewer look at the pages, but not change them ([`super::Viewer::change`]), from the next one that comes.
+    pub fn set_read_only(&mut self, on: bool) {
+        self.read_only = on;
+    }
+
     /// Whether a viewer is here.
     pub fn is_connected(&self) -> bool {
         self.greeted
@@ -164,8 +177,10 @@ impl Device {
     /// Whether the viewer waits for a page's next frame: an app that draws only when something changes updates its
     /// pages again.
     pub fn wants_frame(&self) -> bool {
-        let asked = |p: &Page| !p.asked.is_empty() || !p.capturing.is_empty();
-        self.greeted && (self.pages.iter().any(asked) || self.watching.as_ref().is_some_and(Watching::wants_frame))
+        let asked = |p: &Page| !p.asked.is_empty() || !p.capturing.is_empty() || p.touched;
+        // An outline goes when the viewer does.
+        let left = |p: &Page| self.watching.is_none() && p.changes.is_marked();
+        self.pages.iter().any(|p| asked(p) || left(p)) || self.watching.as_ref().is_some_and(Watching::wants_frame)
     }
 
     #[cfg(test)]
@@ -196,6 +211,8 @@ impl Device {
                     },
                     asked: Vec::new(),
                     capturing: Vec::new(),
+                    changes: Changes::default(),
+                    touched: false,
                 });
                 self.next_page += 1;
                 self.pages_changed = true;
@@ -207,6 +224,9 @@ impl Device {
             (p.info.size, p.info.scale) = (size, frame.scale);
             self.pages_changed = true;
         }
+        let watching = self.watching.as_mut().filter(|w| w.what.page == p.info.id);
+        let mark = watching.as_ref().filter(|w| w.what.mark).and_then(|w| w.what.element);
+        p.touched = p.changes.mark(page, mark);
         if !self.greeted {
             return;
         }
@@ -230,13 +250,29 @@ impl Device {
                     };
                     self.channel.push(Tell::Picked { page: p.info.id, node }.write(number));
                 }
+                Wanted::Change(node, change) => {
+                    let done = match node {
+                        Some(node) => p.changes.make(page, node, &change),
+                        None => Err("there's no such element".to_owned()),
+                    };
+                    p.touched |= done.is_ok();
+                    self.channel.push(match done {
+                        Ok(()) => Tell::Changed { page: p.info.id }.write(number),
+                        Err(why) => Tell::Failed(why).write(number),
+                    });
+                }
+                Wanted::Undo => {
+                    p.changes.undo(page);
+                    p.touched = true;
+                    self.channel.push(Tell::Changed { page: p.info.id }.write(number));
+                }
             }
         }
         if !p.capturing.is_empty() {
             // The next update says what it touched.
             page.record_update_detail();
         }
-        if let Some(w) = self.watching.as_mut().filter(|w| w.what.page == p.info.id) {
+        if let Some(w) = watching {
             profiling::scope!("ruin remote watch");
             w.follow(page, frame.changed, &mut self.channel);
         }
@@ -326,6 +362,12 @@ impl Device {
         let (page, wanted) = match ask {
             Ask::Capture { page } => (page, Wanted::Capture),
             Ask::Pick { page, at, painted } => (page, Wanted::Pick { at, painted }),
+            Ask::Change { .. } | Ask::Undo { .. } if self.read_only => {
+                self.fail(number, "the app lets its pages be looked at, not changed");
+                return true;
+            }
+            Ask::Change { page, node, change } => (page, Wanted::Change(node, change)),
+            Ask::Undo { page } => (page, Wanted::Undo),
             Ask::Watch(what) => {
                 if self.pages.iter().any(|p| p.info.id == what.page) {
                     self.watching = Some(Watching::new(number, what, self.watching.take()));
@@ -387,7 +429,9 @@ impl Device {
             ruin: env!("CARGO_PKG_VERSION").to_owned(),
             app: self.app.clone(),
             system: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
-            can: Abilities(Abilities::CAPTURE.0 | Abilities::WATCH.0),
+            can: Abilities(
+                Abilities::CAPTURE.0 | Abilities::WATCH.0 | if self.read_only { 0 } else { Abilities::CHANGE.0 },
+            ),
             pages: self.page_list(),
         };
         self.channel.push(Tell::Hello(info).write(number));

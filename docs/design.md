@@ -674,8 +674,8 @@ menu or a device without a keyboard; `ruin_core_update` reports the drawing by i
 Capture and inspect a frame of a page that runs somewhere else, from the computer you develop on: a console's
 development kit, a phone, a headset, a car's screen, a watch, or a Playdate on its USB cable. A panel over the page is
 no use there: there's no room for it, no keyboard to open it, or no `reflector` in the build. Two desktop programs do it
-over TCP ([how to](inspector.md#a-page-on-another-device)): steps 1 to 3 below, and 4 but for the cascade, events and
-motion. Not tried yet on a phone, a console or a serial port, whose bytes that get lost only tests have.
+over TCP ([how to](inspector.md#a-page-on-another-device)): all the steps below, but for the cascade, events and motion of
+step 4. Not tried yet on a phone, a console or a serial port, whose bytes that get lost only tests have.
 
 **The device's side** is a debug module, `ruin::remote::Device`, compiled in only when a build asks for it (the feature
 `remote`, off by default, and a shipping build's dependency graph is checked for it as for the inspector). It listens to a
@@ -704,7 +704,9 @@ What goes over the link, in the order to build it:
    and picking by a point in the last captured frame, which finds what's there now. The panel shows them as values, so it
    needed no page model to read either a document or a link through. Left: the cascade, events and motion, whose sections
    still read a `Document` and are left out of the window; and following the pointer while Pick is on.
-5. **Pointing back** (not started): outline an element on the device, and set a property or a class there to try it.
+5. **Pointing back** (done): outline an element on the device, and set a property, a class or an attribute there to try it,
+   and put it all back. What the app changed itself since is left as it is. An app can turn this down
+   (`Device::set_read_only`).
 
 **Pages compiled ahead** ([`examples/small`](../examples/small/README.md): Playdate, Game Boy Advance, ESP32, Pebble)
 have no `Document`, so no `FrameCapture` either. They get a small one of their own: the boxes the page laid out, which of them
@@ -713,7 +715,7 @@ that baked the page keeps the names, selectors and source lines on the computer,
 device sends numbers and the viewer puts the words back. That module has to fit where 60 KB is all of Ruin, so its size
 is a budget to set first. The same viewer opens both.
 
-**Safety.** A link lets whoever is on it read the page and, from step 5, change it. It's never in a build by default, a
+**Safety.** A link lets whoever is on it read the page and change it. It's never in a build by default, a
 network one listens on this device alone unless the host says otherwise, and then takes a code shown on the device.
 Five wrong codes lock it until it makes another. What's sent isn't encrypted, the code included, so a network has to be one
 you trust. The other way round, the viewer opens only files that are on the computer, and refuses a frame with shapes at no
@@ -2757,7 +2759,7 @@ incremental path must match a fresh frame.
 | G22 | Planned | Touch game controls: virtual sticks, buttons, d-pads and gesture areas, each a modular piece an app places, resizes and themes, for phone and tablet games. |
 | G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. Once those exist, HDR sources (float engine textures, `rec2100-*` and `hdr-color()` colors, HDR images) and CSS `dynamic-range-limit` on top, staged in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom). |
 | G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are drawn through its camera with depth on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), from Rust and C. |
-| G25 | Partial | [Remote inspection](#remote-inspection) works between desktop programs over TCP: capture, recording, elements and details. Left: the cascade, events and motion, changing the page from the viewer, and trying it on devices. Capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
+| G25 | Partial | [Remote inspection](#remote-inspection) works between desktop programs over TCP: capture, recording, elements, details and trying changes. Left: the cascade, events and motion, and trying it on devices. Capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
 
 Near-term work is to finish the partial standards/engine paths and the typed-core work above, while fixing
 existing correctness gaps. The inspector is implemented in the Rust host, the C API, and the Bevy, Godot, Lumina, macroquad, Unity and Unreal samples;
