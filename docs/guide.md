@@ -2553,6 +2553,13 @@ click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is buil
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
 `_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`.
 
+What doesn't change is kept, as in Rust. `ruin_mesh3d_new` takes triangles, `ruin_model3d_begin` and
+`ruin_model3d_end` record shapes as a model, and `ruin_voxels_new`, `_write`, `_dig`, `_build` and `_smooth` keep ground
+that can be dug, where `ruin_voxels_hit` says a ray from `ruin_view3d_ray` lands. A frame draws them with
+`ruin_view3d_mesh`, `_model` and `_voxels`, placed by a `RuinTransform3d`, and a scene with `ruin_scene_add_mesh` and
+`_add_model`. Each is a handle of its own, freed by its own function; what draws one keeps it.
+[`examples/c/world.c`](../examples/c/world.c) is a village made this way, with ground to dig.
+
 A host's own controls work from C as they do from Rust: `ruin_document_emit` raises an event of its own
 (`RUIN_EVENT_CUSTOM`, its `name` and its detail in `text`), `ruin_document_set_custom_state` turns on what
 `:state()` matches, `ruin_document_register_property` registers a custom property as `@property` does, and
