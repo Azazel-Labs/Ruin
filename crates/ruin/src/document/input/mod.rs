@@ -41,7 +41,7 @@ mod touch_controls;
 
 pub use adjust::TapArea;
 pub(crate) use touch_controls::{TOUCH_SHEET, TouchControls};
-pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange};
+pub use touch_controls::{TOUCH_STYLE, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace};
 
 use crate::dom::USERS;
 use crate::layout::Rect;

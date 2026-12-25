@@ -18,7 +18,7 @@ use std::path::Path;
 
 use ruin::document::{
     Button, CueKind, Document, Event, EventKind, FallbackFont, FocusFrom, Image, Input, Key, KeyEvent, KeyOutcome,
-    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadButton, Pointer, Pointing, Rect, User, Viewport,
+    KeyboardLayout, KeyboardMode, LookChange, NodeId, PadAxis, PadButton, Pointer, Pointing, Rect, User, Viewport,
 };
 
 const USER: User = User::FIRST;
@@ -557,6 +557,24 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
     doc.input(finger, Input::Key(KeyEvent::down("Escape", "Escape")));
     tick(doc, t);
+
+    // Two fingers on touch controls: one takes the stick to its right edge, the other holds a button. A fifth user, who
+    // keeps them there for the drawing.
+    let thumbs = User::new(5).unwrap();
+    let (stick, south) = (
+        center(doc, id(doc, "touch-stick")),
+        center(doc, id(doc, "touch-button")),
+    );
+    for (finger, (x, y)) in [(1, stick), (2, south)] {
+        let pointer = Pointer::touch(finger, x, y);
+        doc.input(thumbs, Input::PointerDown { pointer, button });
+    }
+    doc.input(thumbs, Input::PointerMove(Pointer::touch(1, stick.0 + 30.0, stick.1)));
+    tick(doc, t);
+    let pad = doc.touch_pad(thumbs);
+    if !pad.is_down(PadButton::South) || pad.axis(PadAxis::LeftX) != 1.0 {
+        fail(format!("#touch-controls: two fingers made the gamepad {pad:?}"));
+    }
 
     // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on
     // the drawing), with one cue for the hit. A third user, whose focus nothing after moves.
