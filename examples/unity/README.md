@@ -16,6 +16,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
   - `Runtime/RuinPainter.cs`: draws a page on the GPU (see [Drawing](#drawing)), with the shaders in
     `Runtime/Resources/Ruin`.
   - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
+  - `Runtime/PageReader.cs`: the page for screen readers (see [Screen readers](#screen-readers)).
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -136,6 +137,27 @@ input until it closes. A line it names opens in the script editor Unity uses.
 It works in the editor and in development builds; a release build never opens it. The component's `inspector` setting
 turns it off, and `overlay.InspectorShown = true` opens it from a debug menu, or on a phone. The library `sync.py` builds
 has the inspector in it: `python examples/unity/sync.py --no-inspector` leaves it out, for the game you ship.
+
+## Screen readers
+
+From Unity 6000.3, a screen reader that the user has on reads the page and uses it: Narrator on Windows, VoiceOver on macOS
+and iOS, and TalkBack on Android. There's nothing to turn on, and it costs nothing while no reader is. The component's
+`screenReaders` setting turns it off.
+
+- The reader hears each control's name, value and state, headings, pictures' `alt` text, and a paragraph as one line. What
+  `aria-live` announces is announced. A button it presses, a slider it steps and an option it chooses are the user's own
+  input, page events included.
+- What the reader is on scrolls into view, and on a computer it has the page's focus, so that keys go to it. Tab moves
+  the reader.
+- The page's nodes go into your game's own `AssistiveSupport.activeHierarchy` when it has one, after what's there, and else
+  into one that's made for them. Two overlays share it.
+- To see what a reader would find, play the page in the editor and open Window > Accessibility > Hierarchy
+  Viewer.
+
+Unity has no role for landmarks, tables, trees and progress bars, and no levels for headings: a progress bar is a name and a
+value, and a table is its cells in order. A page in world space isn't read: its nodes would need places on the screen.
+
+This has run against a stand-in for Unity's API in the tests of the C# bindings, and not in Unity or with a reader yet.
 
 ## Testing
 

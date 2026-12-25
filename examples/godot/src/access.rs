@@ -114,8 +114,12 @@ impl Access {
             }
         }
         self.stale.clear();
-        // Godot has the focus on the control: the page's is on what's active in it.
-        if let Some(&element) = tree.focus().and_then(|n| self.elements.get(&n))
+        // Godot has the focus on the control: the page's is on what's active in it, and an open list's on an option.
+        let active = |n| tree.get(n).and_then(|n| n.active_descendant);
+        let focus = tree
+            .focus()
+            .map(|f| active(f).filter(|a| tree.get(*a).is_some()).unwrap_or(f));
+        if let Some(&element) = focus.and_then(|n| self.elements.get(&n))
             && element != host
         {
             set(

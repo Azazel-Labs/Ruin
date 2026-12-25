@@ -701,6 +701,7 @@ impl Document {
         s.set(AccessStates::FOCUSABLE, focusable);
         s.set(AccessStates::FOCUSED, walk.focused == Some(node));
         let disabled = self.attr(node, "disabled").is_some()
+            || self.is_disabled_option(node)
             || std::iter::once(node).chain(self.tree.ancestors(node)).any(|a| {
                 self.attr(a, "aria-disabled")
                     .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
@@ -769,9 +770,13 @@ impl Document {
                 .unwrap_or_default()
         };
         n.controls = ids("aria-controls");
-        n.active_descendant = ids("aria-activedescendant").first().copied();
+        n.active_descendant = ids("aria-activedescendant")
+            .first()
+            .copied()
+            .or_else(|| self.active_option(node));
 
-        n.bounds = self.seen_rect(node, || self.drawn_rect(node));
+        let drawn = self.option_drawn(node).unwrap_or(node);
+        n.bounds = self.seen_rect(drawn, || self.drawn_rect(drawn));
         if let Some(b) = n.bounds {
             let v = walk.view;
             let off = v.w > 0.0 && (b.right() <= v.x || b.x >= v.right() || b.bottom() <= v.y || b.y >= v.bottom());
@@ -861,10 +866,13 @@ impl Document {
                     KeyOutcome::Ignored
                 }
             }
-            AccessAction::Click if can(Actions::CLICK) => match self.activate(user, node) {
-                KeyOutcome::Ignored => KeyOutcome::Activated(node),
-                out => out,
-            },
+            AccessAction::Click if can(Actions::CLICK) => {
+                let option = self.activate_option(node);
+                match option.unwrap_or_else(|| self.activate(user, node)) {
+                    KeyOutcome::Ignored => KeyOutcome::Activated(node),
+                    out => out,
+                }
+            }
             AccessAction::SetValue(v) if can(Actions::SET_VALUE) => {
                 if self.set_value(node, v) {
                     KeyOutcome::Edited(node)
@@ -897,10 +905,13 @@ impl Document {
                     KeyOutcome::Pressed
                 }
             }
-            AccessAction::ScrollIntoView if can(Actions::SCROLL_INTO_VIEW) => match self.scroll_into_view(node) {
-                Some(_) => KeyOutcome::Scrolled(node),
-                None => KeyOutcome::Pressed,
-            },
+            AccessAction::ScrollIntoView if can(Actions::SCROLL_INTO_VIEW) => {
+                let drawn = self.option_drawn(node).unwrap_or(node);
+                match self.scroll_into_view(drawn) {
+                    Some(_) => KeyOutcome::Scrolled(node),
+                    None => KeyOutcome::Pressed,
+                }
+            }
             AccessAction::Expand | AccessAction::Collapse => {
                 let open = action == AccessAction::Expand;
                 match self.is_open(node) {

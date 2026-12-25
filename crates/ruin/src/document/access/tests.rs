@@ -1,4 +1,6 @@
-use crate::document::{AccessAction, Document, EventKind, KeyOutcome, Role, Toggled, User, Viewport};
+use crate::document::{
+    AccessAction, Actions, Document, EventKind, FocusFrom, Key, KeyOutcome, Role, Toggled, User, Viewport,
+};
 
 fn viewport() -> Viewport {
     Viewport {
@@ -154,13 +156,58 @@ fn selects_report_their_choice_and_open() {
         KeyOutcome::Ignored
     );
     d.update(viewport());
-    assert_eq!(
-        d.access_tree(User::FIRST)
-            .find(Role::ComboBox, "Mode")
-            .unwrap()
-            .expanded,
-        Some(true)
+    // Open, its options are where they're drawn, the keys are on one, and a reader chooses another.
+    let t = d.access_tree(User::FIRST);
+    let combo = t.find(Role::ComboBox, "Mode").unwrap();
+    assert_eq!(combo.expanded, Some(true));
+    let (easy, hard) = (
+        t.find(Role::ListBoxOption, "Easy").unwrap(),
+        t.find(Role::ListBoxOption, "Hard").unwrap(),
     );
+    assert_eq!(combo.active_descendant, Some(hard.node));
+    assert!(easy.bounds.unwrap().y < hard.bounds.unwrap().y);
+    let easy = easy.node;
+    let revision = d.access_revision();
+    d.focus(User::FIRST, Some(s), FocusFrom::Keyboard);
+    d.key_down(User::FIRST, Key::Up, false);
+    d.update(viewport());
+    assert_ne!(d.access_revision(), revision);
+    let combo = d.access_tree(User::FIRST).get(s).unwrap().clone();
+    assert_eq!(combo.active_descendant, Some(easy));
+    assert_eq!(
+        d.access_action(User::FIRST, easy, AccessAction::Click),
+        KeyOutcome::Edited(s)
+    );
+    d.update(viewport());
+    let combo = d.access_tree(User::FIRST).get(s).unwrap().clone();
+    assert_eq!((combo.value.as_deref(), combo.expanded), (Some("Easy"), Some(false)));
+    assert_eq!(combo.active_descendant, None);
+}
+
+#[test]
+fn a_reader_chooses_a_list_boxs_options() {
+    let mut d = doc(
+        r#"<body><select id=s multiple size=3 aria-label=Tags><option selected>Red</option><option>Blue</option><option disabled>None</option></select></body>"#,
+    );
+    let s = d.element_by_id("s").unwrap();
+    let option = |d: &Document, name: &str| {
+        let t = d.access_tree(User::FIRST);
+        let n = t.find(Role::ListBoxOption, name).unwrap();
+        (n.node, n.selected, n.actions.contains(Actions::CLICK))
+    };
+    let (blue, on, _) = option(&d, "Blue");
+    assert_eq!(on, Some(false));
+    assert_eq!(
+        d.access_action(User::FIRST, blue, AccessAction::Click),
+        KeyOutcome::Edited(s)
+    );
+    d.update(viewport());
+    assert_eq!((option(&d, "Red").1, option(&d, "Blue").1), (Some(true), Some(true)));
+    let list = d.access_tree(User::FIRST).get(s).unwrap().clone();
+    assert_eq!(list.active_descendant, Some(blue));
+    d.access_action(User::FIRST, blue, AccessAction::Click);
+    assert_eq!(option(&d, "Blue").1, Some(false));
+    assert!(!option(&d, "None").2);
 }
 
 #[test]
@@ -362,7 +409,7 @@ fn the_revision_changes_with_the_tree() {
         &|d| assert!(d.set_text(hint, "y")),
         &|d| assert!(d.set_checked(c, true)),
         &|d| assert!(d.set_indeterminate(c, true)),
-        &|d| assert!(d.focus(User::FIRST, Some(a), crate::document::FocusFrom::Pointer)),
+        &|d| assert!(d.focus(User::FIRST, Some(a), FocusFrom::Pointer)),
     ];
     for (i, edit) in edits.iter().enumerate() {
         edit(&mut d);

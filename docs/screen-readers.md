@@ -16,6 +16,12 @@ release.
   host of your own can use them.
 - **Godot 4.5 and newer**: the sample's `RuinView` hands the page to Godot's own screen reader support. It's a prototype
   (`examples/godot/src/access.rs`) and tested in Godot 4.7.2.
+- **Unity 6000.3 and newer**: the package's `RuinOverlay` hands the page to Unity's own screen reader support
+  (`PageReader.cs`, on its own but for four lines in the component). Written against Unity's published C# sources, and never
+  compiled by Unity.
+- **A select's options**: a reader couldn't choose one, in any host. Pressing an option closed the list with nothing chosen,
+  as the option itself isn't what's drawn. Now it's chosen, it's where it's drawn, and the arrow keys' place in the list is
+  told. The Unity tests found it.
 
 ## What tested it
 
@@ -24,6 +30,9 @@ release.
 - **Orca, a real screen reader**, on Linux with its speech written down (`scripts/orca.sh`): in Chrome it reads names,
   states and values as Tab moves, reads on with its own cursor, clicks a button from there, and says a live region that
   changed. In Ruin's window, and in Godot, it reads the same page. Orca found four things to fix that Chrome's tree didn't show.
+- The C# bindings' tests run Unity's `PageReader.cs` over the real library, with a stand-in for Unity's API that has its rules:
+  what's read, that nodes stay the same ones as the page changes, presses, steps, focus both ways, and a game with nodes of
+  its own.
 - The cost on four samples of 47 to 75 nodes, in headless Chrome on a shared cloud machine: 0.2 to 0.9 ms (the median by
   sample) to build and compare an update and up to 1.3 ms to apply it, ten times a second at most and only while the page
   changes. The slowest were 2.4 and 4.5 ms.
@@ -35,7 +44,10 @@ release.
   double tap on a field opens the keyboard.
 - A field in a dialog (`aria-modal`) in Safari: the text box is outside the dialog's element, and only `aria-owns` puts it in.
 - Godot on Windows and macOS, and a page on a C# control there (`RuinPage`), whose focus goes through another element.
-- The C API's C# and Lua bindings: generated, not run here. The C side is tested.
+- Unity: whether it compiles there, the Hierarchy Viewer in the editor, then a build with Narrator, and one on a phone. On a phone
+  the code relies on Unity's word that it also taps the middle of what's pressed: if one press does nothing there, or two,
+  that's in `PageReader.Listen`.
+- The C API's Lua bindings: generated, not run here.
 
 ## Choices made, easy to change
 
@@ -57,8 +69,7 @@ release.
 
 ## Next
 
-1. Hand the tree to the other engines. Unity 6.3 first: its `AccessibilityHierarchy` reaches Narrator, VoiceOver and TalkBack, and
-   its nodes match `RuinAccessNode` closely. Then Unreal, whose support is experimental. Bevy has AccessKit too.
+1. Hand the tree to Bevy, through its AccessKit, and to Unreal, whose support is experimental.
 2. Unity's web builds could use `ruin_access.js` with the C API's tree: `AccessMirror::update` needs a C function that returns
    its JSON.
 3. `scripts/orca.sh` in the nightly, comparing what Orca says of a page with a list that a person has approved.
