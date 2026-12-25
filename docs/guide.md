@@ -1283,7 +1283,6 @@ Metal, so Ruin's CPU renderer draws the page into an image, only when it changed
 calls the C API, is the part to copy. It's for 64-bit watches (Series 9, Ultra 2 and later), as Rust has no ready-made
 library for the older ones, and it has run in Apple's simulator only.
 
-<<<<<<< HEAD
 ### A car's screen
 
 Android Automotive OS is Android as the car's own system (not Android Auto, which shows a phone's apps on the car's
@@ -1305,7 +1304,7 @@ its Automotive images. It has been played in that emulator only, not in a real c
   first press after that takes hold of the page. The Back button lets go of the page first, so the knob can reach the
   car's own bars, and closes the app the next time. The knob goes to what Tab does: a `button`, a link, `tabindex="0"`.
 - A page with [the native style](#the-native-style) turns dark at night with the car.
-=======
+
 ### Electronic paper
 
 An e-paper panel shows black and white, or a few grays or inks, and keeps its picture without power. A new picture takes
@@ -1347,7 +1346,6 @@ match planner.next(now, &shown, &wanted) {
 On a computer that runs Linux, such as a Raspberry Pi with an e-paper HAT, that's all of Ruin with its CPU renderer. For
 a chip that sleeps on a battery, [the e-paper sample](../examples/epaper/README.md) compiles the page ahead of time, as
 [small devices](../examples/small/README.md) do. It has run in simulators, but not on a real panel yet.
->>>>>>> 98acac52b (Ruin draws pages on electronic paper, in a panel's few inks, and says how to refresh it; a sample dashboard sleeps between refreshes)
 
 ### Keyboards a field asks for
 
