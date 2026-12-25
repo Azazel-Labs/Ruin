@@ -277,6 +277,9 @@ impl Document {
         ) {
             self.constraint_attr_changed(node, name);
         }
+        if name == "form" || (name == "id" && !self.tree.form_links().is_empty()) {
+            self.link_forms();
+        }
         if name == "disabled" && self.tag_name(node) == Some("fieldset") {
             self.fieldset_changed(node);
         }

@@ -400,7 +400,17 @@ impl Document {
             }
         }
         let parent = self.tree.node(node).parent();
+        let named = self.names_forms(node).then(|| self.tree.form_links().to_vec());
         self.tree.remove(node);
+        if let Some(was) = named {
+            // Those that named a form that's gone.
+            for (n, form) in was {
+                if self.tree.get(n).is_some() && form.is_some_and(|f| self.tree.get(f).is_none()) {
+                    self.queue_restyle(n, false);
+                }
+            }
+            self.link_forms();
+        }
         if let Some(p) = parent {
             self.children_changed(p);
         }
@@ -466,6 +476,9 @@ impl Document {
         self.select_content_changed(node);
         self.area_content_changed(node);
         self.children_changed(parent);
+        if self.names_forms(node) {
+            self.link_forms();
+        }
         // A radio button moved can join another group.
         if moved && self.tree.descendants(node).any(|n| self.tag_name(n) == Some("input")) {
             self.check_radios();

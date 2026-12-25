@@ -450,7 +450,7 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
     ),
     (
         "form",
-        "Where an `mo` stands: `prefix`, `infix` or `postfix`; its place in its row says when it's left out",
+        "The `id` of the form a control outside it belongs to; or where a formula's `mo` stands: `prefix`, `infix` or `postfix`; its place in its row says when it's left out",
     ),
     (
         "stretchy",

@@ -190,3 +190,70 @@ fn a_disabled_fieldset_disables_what_is_in_it() {
     doc.set_attr(f, "disabled", None);
     assert!(doc.is_focusable(a));
 }
+
+#[test]
+fn a_control_belongs_to_the_form_its_attribute_names() {
+    let css = "form:invalid { color: #ff0000 } :default { color: #0000ff }";
+    let page = format!(
+        r#"<style>{css}</style><form id="f"><input id="a" value="1"><button id="in" form="g">In</button></form>
+        <form id="g" method="dialog"></form><input id="b" form="f" value="2" required><button id="out" form="f">Out</button>
+        <input type="radio" name="r" id="x" form="f" checked><input type="radio" name="r" id="y" form="g">"#
+    );
+    let mut doc = Document::from_html("t.html", &page);
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let [f, g, a, b, inner, out, x, y] =
+        ["f", "g", "a", "b", "in", "out", "x", "y"].map(|id| doc.element_by_id(id).unwrap());
+    let vp = Viewport {
+        width: 400.0,
+        height: 100.0,
+        auto_height: false,
+    };
+    let check = |doc: &mut Document| {
+        doc.update(vp);
+        let fresh = doc.frame(vp);
+        let live = doc.current().unwrap().clone();
+        for n in [f, g, a, b, inner, out, x, y] {
+            let color = |s: &crate::style::cascade::Styles| s.get(n).map(|s| s.color);
+            let id = doc.tree.get(n).and_then(|_| doc.attr(n, "id"));
+            assert_eq!(color(&live.styles), color(&fresh.styles), "{id:?}");
+        }
+        assert_eq!(doc.render(&live, 1.0).pixels, doc.render(&fresh, 1.0).pixels);
+    };
+    check(&mut doc);
+    assert_eq!(doc.controls_of(f), [a, b, out, x]);
+    assert_eq!(doc.controls_of(g), [inner, y]);
+    let blue = |doc: &Document, n| {
+        doc.current().unwrap().styles.get(n).unwrap().color
+            == crate::style::values::Color {
+                r: 0.0,
+                g: 0.0,
+                b: 1.0,
+                a: 1.0,
+            }
+    };
+    assert!(blue(&doc, inner) && blue(&doc, out));
+    // Radio buttons of the same name in different forms are apart.
+    doc.set_checked(y, true);
+    assert_eq!(doc.checked(x), Some(true));
+    // A field elsewhere makes its form invalid, and is put back with it.
+    doc.set_value(b, "");
+    check(&mut doc);
+    assert_eq!(doc.is_valid(f), Some(false));
+    assert_eq!(doc.is_valid(g), Some(true));
+    assert!(doc.reset_form(User::FIRST, f));
+    assert_eq!(doc.value(b), Some("2"));
+    check(&mut doc);
+    // It follows the attribute, the form's `id` and the form.
+    doc.set_attr(out, "form", Some("g"));
+    check(&mut doc);
+    assert_eq!(doc.controls_of(g), [inner, out, y]);
+    assert!(!blue(&doc, out), "`g` has a first button");
+    doc.set_attr(f, "id", Some("h"));
+    check(&mut doc);
+    assert_eq!(doc.controls_of(f), [a]);
+    doc.set_attr(b, "form", None);
+    assert_eq!(doc.form_of(b), None);
+    doc.remove(g).unwrap();
+    check(&mut doc);
+    assert_eq!(doc.form_of(inner), None, "it names one that's gone");
+}

@@ -652,7 +652,8 @@ impl<'a> Cascader<'a> {
                     .any(|k| part_box(tree, node, k).is_some_and(|n| styles.custom_samples.contains_key(&n))));
         // One over the page has a place there of its own.
         let raised = tree.top_layer_place(node);
-        let slot = if s.no_share || sampled || raised.is_some() {
+        let opens = raised.is_some() || tree.is_opener(node);
+        let slot = if s.no_share || sampled || opens {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -905,6 +906,22 @@ impl<'a> Cascader<'a> {
             ctx: &mut ctx,
         };
         cascade_into(&mut style, parent_style, decls, style_root, self.viewport, &mut work);
+        // What opened a popover or a dialog is its anchor, when its style names none.
+        if opens {
+            use crate::style::anchor::AnchorName;
+            if tree.is_opener(node) {
+                style.set_anchoring(|a| {
+                    let names = a.names.iter().copied();
+                    a.names = names.chain([AnchorName::opener(node.index())]).collect();
+                });
+            }
+            if let Some(by) = tree.opener(node)
+                && style.position_anchor().is_none()
+                && style.placed_by_anchor()
+            {
+                style.set_anchoring(|a| a.default = Some(AnchorName::opener(by.index())));
+            }
+        }
         if let Some(tried) = crate::style::anchor::tried_styles(
             &style,
             parent_style,

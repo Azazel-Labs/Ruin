@@ -267,9 +267,31 @@ pub fn validity(tree: &Tree, node: NodeId, atoms: &Atoms) -> Option<bool> {
     Some(candidate(tree, node, e, fa).is_none() || !tree.node(node).state.contains(ElementState::INVALID))
 }
 
+/// The form `node` belongs to: the one its `form` attribute names, or without one the nearest it's in.
+#[doc(hidden)]
+pub fn form_owner(tree: &Tree, node: NodeId, form: Atom) -> Option<NodeId> {
+    if let Some(&(_, named)) = tree.form_links().iter().find(|&&(n, _)| n == node) {
+        return named;
+    }
+    tree.ancestors(node)
+        .find(|&p| tree.element(p).is_some_and(|e| e.tag == form))
+}
+
 /// Calls `f` with each element of form `form`'s, in tree order, until it returns true: nested forms and what's in
-/// them are their own.
+/// them are their own. On a page where controls name their forms (`form="id"`), it's only the form's controls.
 fn walk_form(tree: &Tree, form: NodeId, fa: &FormAtoms, f: &mut impl FnMut(NodeId, &Element) -> bool) {
+    if !tree.form_links().is_empty() {
+        for n in tree.descendants(tree.root()) {
+            if let Some(e) = tree.element(n)
+                && control(e, fa).is_some()
+                && form_owner(tree, n, fa.form) == Some(form)
+                && f(n, e)
+            {
+                return;
+            }
+        }
+        return;
+    }
     let mut next = tree.node(form).first_child();
     while let Some(n) = next {
         let node = tree.node(n);
@@ -296,10 +318,7 @@ fn walk_form(tree: &Tree, form: NodeId, fa: &FormAtoms, f: &mut impl FnMut(NodeI
 
 /// Whether `node` is its form's default button: the first in it, in tree order, that submits.
 fn default_button(tree: &Tree, node: NodeId, fa: &FormAtoms) -> bool {
-    let Some(form) = tree
-        .ancestors(node)
-        .find(|&p| tree.element(p).is_some_and(|e| e.tag == fa.form))
-    else {
+    let Some(form) = form_owner(tree, node, fa.form) else {
         return false;
     };
     let mut first = None;

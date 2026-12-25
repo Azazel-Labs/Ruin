@@ -294,3 +294,58 @@ fn parts_of_controls_are_styled_by_their_pseudo_elements() {
     let icon = style(s, "ruin-arrow");
     assert_eq!(hex(icon.border_color[1].resolve(icon.color)), [0, 0, 255]);
 }
+
+#[test]
+fn a_popover_goes_beside_what_opened_it() {
+    let mut doc = page(
+        r#"<html><head><style>
+        body { margin: 0; background: white }
+        button { position: absolute; top: 20px; width: 40px; height: 20px; padding: 0; border: 0 }
+        [popover] { inset: auto; margin: 0; width: 60px; height: 30px; padding: 0; border: 0; background: #f00 }
+        #p { position-area: bottom span-right }
+        #q { left: anchor(right); top: anchor(top); width: anchor-size(width) }
+        #own { anchor-name: --own; position: absolute; left: 100px; top: 100px; width: 10px; height: 10px }
+        #r { position-anchor: --own; position-area: bottom span-right }
+        #plain { left: 5px; top: 6px }
+        </style></head><body>
+        <button id="a" style="left: 10px" popovertarget="p"></button>
+        <button id="b" style="left: 80px" popovertarget="p"></button>
+        <div id="own"></div>
+        <div id="p" popover><button id="c" style="left: 0; top: 5px" popovertarget="q"></button><div id="q" popover></div></div>
+        <div id="r" popover></div><div id="plain" popover></div>
+        </body></html>"#,
+    );
+    let [a, b, c, p, q, r, plain] = ["a", "b", "c", "p", "q", "r", "plain"].map(|n| id(&doc, n));
+    let at = |doc: &Document, n| {
+        let r = doc.drawn_rect(n).unwrap();
+        (r.x, r.y, r.w)
+    };
+    click(&mut doc, 20.0, 30.0);
+    settle(&mut doc);
+    assert_eq!(at(&doc, p), (10.0, 40.0, 60.0));
+    // One in it goes by the button in it.
+    doc.show_popover(U, q, Some(c));
+    settle(&mut doc);
+    assert_eq!(at(&doc, q), (50.0, 45.0, 40.0));
+    // Opened by another, it's there.
+    doc.hide_popover(U, p);
+    settle(&mut doc);
+    doc.show_popover(U, p, Some(b));
+    settle(&mut doc);
+    assert_eq!(at(&doc, p), (80.0, 40.0, 60.0));
+    // It goes along when what opened it moves.
+    doc.set_attr(b, "style", Some("left: 60px"));
+    settle(&mut doc);
+    assert_eq!(at(&doc, p), (60.0, 40.0, 60.0));
+    // An anchor of its own comes first, and one that isn't placed by an anchor stays where it is.
+    doc.show_popover(U, r, Some(a));
+    settle(&mut doc);
+    assert_eq!(at(&doc, r), (100.0, 110.0, 60.0));
+    doc.show_popover(U, plain, Some(a));
+    settle(&mut doc);
+    assert_eq!(at(&doc, plain), (5.0, 6.0, 60.0));
+    // What opened it can go before it does.
+    doc.show_popover(U, p, Some(a));
+    doc.remove(a).unwrap();
+    settle(&mut doc);
+}

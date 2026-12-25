@@ -804,9 +804,9 @@ html { view-transition-name: none; }
 <!-- content left out while nobody sees it: end -->
 <!-- dialogs, popovers and the parts of controls: start (smoke.rs shows the popover) -->
 <style>
-#popped { overflow: hidden; opacity: 0.99; anchor-name: --popped; }
+#popped { overflow: hidden; opacity: 0.99; }
 #popped > i { position: absolute; inset: 0; background: #f00; }
-#pop { position: absolute; position-anchor: --popped; inset: auto; left: anchor(left); top: anchor(top); margin: 0;
+#pop { position: absolute; inset: auto; left: anchor(left); top: anchor(top); margin: 0;
        width: 112px; height: 96px; box-sizing: border-box; border: none; padding: 0; background: #00aa00; }
 #pop:not(:popover-open) { background: #f00; }
 #laid dialog { inset: 4px auto auto 4px; margin: 0; width: 40px; height: 40px; padding: 0; border: none; background: #00aa00; }
@@ -823,6 +823,8 @@ html { view-transition-name: none; }
 #asked input { display: block; box-sizing: border-box; width: 60px; height: 20px; margin: 2px; padding: 0; border: none; border-radius: 0; background: #f00; color: transparent; }
 #asked :disabled, #asked :invalid, #asked :out-of-range { background: #00aa00; }
 #picked input { display: block; box-sizing: border-box; width: 60px; height: 40px; padding: 0; border: none; background: #f00; }
+#linked button { display: block; box-sizing: border-box; width: 60px; height: 40px; padding: 0; border: none; background: #f00; }
+#linked button:default { background: #00aa00; }
 #sized { font-size: 13px; }
 #sized i { width: 60px; height: 40px; margin: 4px; overflow: auto; resize: both; }
 #sized input { field-sizing: content; box-sizing: content-box; height: 20px; margin: 4px; padding: 0 10px; border: none; border-radius: 0; background: #00aa00; }
@@ -832,6 +834,7 @@ html { view-transition-name: none; }
 <div class="t" id="parts"><input placeholder="Name" data-color="30 10 #00aa00"><input type="checkbox" checked data-color="c #0000ff"><input type="file" data-color="20 12 #00aa00; 60 12 #ffffff"></div>
 <div class="t" id="asked"><fieldset disabled><input data-color="c #00aa00"></fieldset><input pattern="[a-z]+" value="A1" data-color="c #00aa00"><input type="date" max="2026-01-01" value="2026-12-25" data-color="c #00aa00"></div>
 <div class="t" id="picked"><input type="color" value="#00aa00" data-size="60 40" data-color="c #00aa00; 4 4 #00aa00"></div>
+<div class="t" id="linked"><form id="far"></form><button form="far" data-size="60 40" data-color="c #00aa00"></button></div>
 <div class="t" id="sized"><i data-size="60 40" data-ink></i><input data-size="20 20"></div>
 <!-- dialogs, popovers and the parts of controls: end -->
 </body>

@@ -381,12 +381,10 @@ impl Document {
             .collect()
     }
 
-    /// The nearest `form` element `node` is in.
+    /// The `form` element `node` belongs to: the one its `form` attribute names, else the nearest it's in.
     pub(crate) fn form_of(&self, node: NodeId) -> Option<NodeId> {
         let form = self.atoms.get("form")?;
-        self.tree
-            .ancestors(node)
-            .find(|&n| self.tree.element(n).is_some_and(|e| e.tag == form))
+        crate::style::selector::form_owner(&self.tree, node, form)
     }
 
     /// Puts checkbox, radio button or slider `node` back to what its attributes say. Returns whether that changed it.

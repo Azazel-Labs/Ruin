@@ -167,6 +167,13 @@ impl Document {
         self.restyle_from(form, &[Feature::State]);
         if deep {
             self.queue_restyle(form, true);
+            // Its controls elsewhere: which button is its first may have changed.
+            for i in 0..self.tree.form_links().len() {
+                let (n, f) = self.tree.form_links()[i];
+                if f == Some(form) {
+                    self.queue_restyle(n, false);
+                }
+            }
         }
     }
 

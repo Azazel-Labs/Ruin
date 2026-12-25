@@ -181,7 +181,7 @@ impl Document {
             return None;
         }
         let class = if kind.is_some() { "calendar" } else { "colors" };
-        let attrs = [("popover", ""), ("class", class), ("tabindex", "-1"), ("navscope", "")];
+        let attrs = [("class", class), ("tabindex", "-1"), ("navscope", "")];
         let panel = self.build_element("ruin-picker", &attrs);
         let shape = match kind {
             Some(kind) => Shape::Calendar(self.make_calendar(panel, kind)),

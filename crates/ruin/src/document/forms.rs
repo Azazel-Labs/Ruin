@@ -1,7 +1,7 @@
 //! What a form does with all its controls at once: puts them back to what the page says ([`Document::reset_form`]) and
 //! shows which aren't filled in as they ask ([`Document::report_validity`]).
 
-use crate::dom::{ElementState, NodeId, USERS};
+use crate::dom::{ElementState, Namespace, NodeId, USERS};
 
 use crate::document::buttons::ButtonKind;
 use crate::document::focus::FocusFrom;
@@ -28,10 +28,63 @@ impl Document {
         self.form_changed(node, true);
     }
 
-    /// The controls of form `form`, in their order: those in it, but for those in a form in it.
+    /// Whether adding or taking away `node`, with what's in it, may change which form a control names
+    /// ([`Document::link_forms`]).
+    pub(crate) fn names_forms(&self, node: NodeId) -> bool {
+        let Some(form) = self.atoms.get("form") else {
+            return false;
+        };
+        let linked = !self.tree.form_links().is_empty();
+        self.tree.descendants(node).chain([node]).any(|n| {
+            self.tree.element(n).is_some_and(|e| {
+                (e.attr(form).is_some() && e.namespace == Namespace::Html)
+                    || (linked && e.id.is_some() && e.tag == form)
+            })
+        })
+    }
+
+    /// Finds the form each control with a `form` attribute names, and restyles those that changed and their forms.
+    pub(crate) fn link_forms(&mut self) {
+        let Some(form) = self.atoms.get("form") else { return };
+        let mut links = Vec::new();
+        for n in self.tree.descendants(self.tree.root()) {
+            let Some(e) = self.tree.element(n).filter(|e| e.namespace == Namespace::Html) else {
+                continue;
+            };
+            if let Some(name) = e.attr(form)
+                && matches!(self.tag_name(n), Some("input" | "textarea" | "select" | "button"))
+            {
+                let named = self.element_by_id(&name.value);
+                links.push((n, named.filter(|&f| self.tag_name(f) == Some("form"))));
+            }
+        }
+        if self.tree.form_links() == links {
+            return;
+        }
+        let all: Vec<NodeId> = (self.tree.form_links().iter().chain(&links)).map(|l| l.0).collect();
+        let before: Vec<_> = all.iter().map(|&n| self.form_of(n)).collect();
+        self.tree.set_form_links(links);
+        for (n, before) in all.into_iter().zip(before) {
+            let now = self.form_of(n);
+            if now != before {
+                for f in [before, now].into_iter().flatten() {
+                    self.form_changed(f, true);
+                }
+                self.form_changed(n, true);
+                self.queue_restyle(n, false);
+            }
+        }
+        self.check_radios();
+    }
+
+    /// The controls of form `form`, in their order: those in it that name no other, and those anywhere that
+    /// name it.
     pub(crate) fn controls_of(&self, form: NodeId) -> Vec<NodeId> {
+        // Those that name it (`form="id"`) are anywhere.
+        let named = self.tree.form_links().iter().any(|&(_, f)| f == Some(form));
+        let around = if named { self.tree.root() } else { form };
         self.tree
-            .descendants(form)
+            .descendants(around)
             .filter(|&n| matches!(self.tag_name(n), Some("input" | "textarea" | "select" | "button")))
             .filter(|&n| self.form_of(n) == Some(form))
             .collect()

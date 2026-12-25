@@ -173,6 +173,7 @@ impl Document {
         }
         if read_fields {
             doc.find_fields(doc.tree.root(), true);
+            doc.link_forms();
         }
         doc.check_drop_actions(doc.tree.root());
         doc.check_touch_controls(doc.tree.root());

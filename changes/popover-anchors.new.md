@@ -1,0 +1,1 @@
+**Popovers beside their button, and controls outside their form.** A popover placed by an anchor (`position-area: bottom`, `top: anchor(bottom)`) that names none goes by the button that opened it, or what `Document::show_popover` was given. `form="id"` puts a control in a form it isn't inside: it submits, resets and validates with it.

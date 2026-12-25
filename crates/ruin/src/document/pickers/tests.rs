@@ -57,12 +57,17 @@ fn day(doc: &Document, input: NodeId, label: &str) -> NodeId {
 
 #[test]
 fn a_calendar_opens_under_its_field_and_chooses_a_day() {
-    let mut doc = open(r#"<input id="d" type="date" value="2026-02-10">"#);
+    // The page's own popovers have their looks, and its picker isn't one.
+    let mut doc = open(
+        r#"<style>[popover] { width: 20px; inset: 200px; background: red }</style>
+        <input id="d" type="date" value="2026-02-10">"#,
+    );
     doc.set_event_log(true);
     let d = id(&doc, "d");
     let icon = part(&doc, d, "ruin-picker-icon", 0);
     assert_eq!(press(&mut doc, icon), KeyOutcome::Pressed);
     let panel = part(&doc, d, "ruin-picker", 0);
+    assert!(doc.drawn_rect(panel).unwrap().w > 190.0);
     let (field, at) = (doc.drawn_rect(d).unwrap(), doc.drawn_rect(panel).unwrap());
     assert!(
         (at.x - field.x).abs() < 0.01 && (at.y - field.bottom()).abs() < 0.01,
