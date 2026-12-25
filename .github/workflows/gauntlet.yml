@@ -42,6 +42,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      checks: read
       statuses: write
     outputs:
       tag: ${{ steps.step.outputs.tag }}

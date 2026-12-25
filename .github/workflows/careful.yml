@@ -256,3 +256,22 @@ jobs:
         run: >-
           python3 -B scripts/careful/speed.py --old "$RUNNER_TEMP/last/bench/target/release/ruin-bench"
           --new bench/target/release/ruin-bench
+
+  # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
+  # again, once every other job is done (scripts/gauntlet.py).
+  gauntlet:
+    needs: [build, pictures, damage, long-run, upgrade, first-use, sizes, speed]
+    if: always() && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            *) gh workflow run gauntlet.yml --ref main ;;
+          esac

@@ -85,8 +85,8 @@ python scripts/gauntlet.py verdict pass "Looked at it myself"
 
 **To hold every release,** disable the workflow (Actions → Gauntlet → ⋯ → Disable workflow). Enable it to go on.
 
-**A Mac GitHub didn't have isn't a failure.** When every job of a Nightly that didn't pass was dropped by GitHub (no
-runner free, or one that hung), the Nightly retry workflow runs those again, once.
+**A Mac GitHub didn't have isn't a failure.** When every job that didn't pass was dropped by GitHub (no runner free, or
+one that hung), the Gauntlet runs those again, once. The Nightly retry workflow does so for the Nightly on main.
 
 ## An urgent fix
 

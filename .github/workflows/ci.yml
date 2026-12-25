@@ -637,3 +637,23 @@ jobs:
       - name: Install the screen and input libraries
         run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked
+
+  # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
+  # again, once every other job is done (scripts/gauntlet.py).
+  gauntlet:
+    needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
+      playdate, gba, pebble, c-api, hlsl, msrv]
+    if: always() && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            rehearsal/*) gh workflow run gauntlet.yml --ref rehearsal/main -f rehearsal=true ;;
+            *) gh workflow run gauntlet.yml --ref main ;;
+          esac

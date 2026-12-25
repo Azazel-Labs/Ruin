@@ -1,10 +1,9 @@
 """Tests of scripts/gauntlet.py: a pretended GitHub, stepped through what happens to a release on its way."""
-import datetime, os, subprocess, tempfile, unittest, unittest.mock
+import datetime, os, re, subprocess, tempfile, unittest, unittest.mock
 
 import gauntlet
 from gauntlet import FAILED, MISSING, PASSED, RUNNING, step, together, verdict_of
 
-NOW = datetime.datetime(2027, 1, 1, 12, tzinfo=datetime.timezone.utc)
 
 
 class Pretend:
@@ -281,23 +280,47 @@ class Claims(unittest.TestCase):
 
 
 class Runs(unittest.TestCase):
-    def run_(self, status="completed", conclusion="success", attempt=1, minutes=60, path=".github/workflows/nightly.yml"):
-        return {"status": status, "conclusion": conclusion, "run_attempt": attempt, "path": path,
-                "updated_at": (NOW - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    def run_(self, status="completed", conclusion="success", attempt=1):
+        return {"id": 7, "status": status, "conclusion": conclusion, "run_attempt": attempt, "event": "workflow_dispatch"}
 
     def test_verdicts(self):
         run = self.run_
-        self.assertEqual(verdict_of([], NOW), MISSING)
-        self.assertEqual(verdict_of([run()], NOW), PASSED)
-        self.assertEqual(verdict_of([run("in_progress", None)], NOW), RUNNING)
-        self.assertEqual(verdict_of([run("completed", "failure")], NOW), FAILED)
-        self.assertEqual(verdict_of([run("completed", "cancelled"), run()], NOW), PASSED)
+        self.assertEqual(verdict_of([]), MISSING)
+        self.assertEqual(verdict_of([run()]), PASSED)
+        self.assertEqual(verdict_of([run("in_progress", None)]), RUNNING)
+        self.assertEqual(verdict_of([run("completed", "failure")]), FAILED)
+        self.assertEqual(verdict_of([run("completed", "cancelled"), run()]), PASSED)
 
-    def test_a_nightly_gets_time_to_run_again(self):
-        run = self.run_
-        self.assertEqual(verdict_of([run("completed", "failure", minutes=2)], NOW), RUNNING)
-        self.assertEqual(verdict_of([run("completed", "failure", attempt=2, minutes=2)], NOW), FAILED)
-        self.assertEqual(verdict_of([run("completed", "failure", minutes=2, path=".github/workflows/ci.yml")], NOW), FAILED)
+    def checks(self, *answers, workflow="nightly.yml", dropped=False):
+        """The state of `workflow` when GitHub gives these `answers`, and whether it was asked to run jobs again."""
+        repo = gauntlet.GitHub(look=False)
+        answers = iter(answers)
+        with unittest.mock.patch.object(repo, "api", lambda path: next(answers)), unittest.mock.patch("time.sleep"), \
+                unittest.mock.patch("retry.again", return_value=dropped) as again:
+            return repo.checks([workflow], "abc")[workflow], again.called
+
+    def test_what_github_dropped_runs_again_once(self):
+        failed = {"workflow_runs": [self.run_(conclusion="failure")]}
+        self.assertEqual(self.checks(failed, dropped=True), (RUNNING, True))
+        self.assertEqual(self.checks(failed), (FAILED, True))
+        self.assertEqual(self.checks({"workflow_runs": [self.run_(conclusion="failure", attempt=2)]}, dropped=True), (FAILED, False))
+        self.assertEqual(self.checks(failed, workflow="ci.yml", dropped=True), (FAILED, False))
+
+    def test_a_run_with_only_its_last_job_left_is_waited_for(self):
+        going = self.run_("in_progress", None)
+        jobs = lambda *states: {"jobs": [{"name": n, "status": s} for n, s in zip(["test", gauntlet.BACK], states)]}
+        self.assertEqual(self.checks({"workflow_runs": [going]}, jobs("completed", "in_progress"), going,
+                                     jobs("completed", "completed"), self.run_()), (PASSED, False))
+        self.assertEqual(self.checks({"workflow_runs": [going]}, jobs("in_progress")), (RUNNING, False))
+
+    def test_each_stage_comes_back_when_its_jobs_are_done(self):
+        for workflow in {*gauntlet.NEXT, *gauntlet.CAREFUL}:
+            with open(os.path.join(gauntlet.changes.ROOT, ".github", "workflows", workflow), encoding="utf-8") as f:
+                jobs = re.split(r"(?m)^  ([\w-]+):\n", f.read().split("\njobs:\n")[1])[1:]
+            names, last = jobs[::2], jobs[-1]
+            self.assertEqual(names[-1], gauntlet.BACK, workflow)
+            needs = re.search(r"needs:\s*\[(.*?)\]", last, re.S)[1]
+            self.assertEqual(re.findall(r"[\w-]+", needs), names[:-1], f"{workflow}: its last job needs every other")
 
     def test_stages(self):
         self.assertEqual(together([PASSED, PASSED]), PASSED)

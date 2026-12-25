@@ -21,7 +21,7 @@ rehearsal/main, rehearsal/next and rehearsal/release, and a release is only repo
 """
 import datetime, json, os, re, subprocess, sys, tempfile, time
 
-import changes
+import changes, retry
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "Azazel-Labs/Ruin")
 REHEARSAL = os.environ.get("GAUNTLET_REHEARSAL") == "1"
@@ -33,8 +33,9 @@ MAIN, NEXT, CAREFUL = ["ci.yml"], ["ci.yml", "nightly.yml"], ["careful.yml"]
 VERDICT, ALARM, REVIEWED, LATE = "Careful review", "Careful review is late", True, datetime.timedelta(hours=4)
 # How long a review that was taken on may go without a verdict before another may take it over.
 CLAIM = datetime.timedelta(hours=3)
-# The Nightly runs again by itself when GitHub dropped its jobs (nightly-retry.yml): a first failure this new may do so.
-RETRY = datetime.timedelta(minutes=10)
+# The last job of each of those workflows. GitHub starts nothing when a run ends that its own token started, as a stage's
+# are, so this job starts the Gauntlet again.
+BACK = "gauntlet"
 
 # What a verdict makes the status say.
 STATES = {"pass": "success", "fail": "failure"}
@@ -42,19 +43,13 @@ STATES = {"pass": "success", "fail": "failure"}
 PASSED, RUNNING, FAILED, MISSING = "passed", "running", "failed", "not started"
 
 
-def verdict_of(runs, now):
+def verdict_of(runs):
     """What a workflow's `runs` on one commit say of it, newest first."""
     if any(r["conclusion"] == "success" for r in runs):
         return PASSED
     if not runs:
         return MISSING
-    newest = runs[0]
-    if newest["status"] != "completed":
-        return RUNNING
-    ended = datetime.datetime.fromisoformat(newest["updated_at"].replace("Z", "+00:00"))
-    if newest["run_attempt"] == 1 and newest["path"].endswith("nightly.yml") and now - ended < RETRY:
-        return RUNNING
-    return FAILED
+    return FAILED if runs[0]["status"] == "completed" else RUNNING
 
 
 def together(states):
@@ -65,8 +60,8 @@ def together(states):
 class GitHub:
     """The repository as it is now, through git and gh."""
 
-    def __init__(self, root=changes.ROOT):
-        self.root = root
+    def __init__(self, root=changes.ROOT, look=True):
+        self.root, self.look = root, look
         self.prefix = "rehearsal/" if REHEARSAL else ""
 
     def git(self, *args):
@@ -104,12 +99,29 @@ class GitHub:
 
     def checks(self, workflows, sha):
         """Each workflow's state on `sha`. A pull request's runs test it merged with main, so they don't count."""
-        now = datetime.datetime.now(datetime.timezone.utc)
         out = {}
         for workflow in workflows:
             runs = self.api(f"actions/workflows/{workflow}/runs?head_sha={sha}&per_page=30")["workflow_runs"]
-            out[workflow] = verdict_of([r for r in runs if r["event"] != "pull_request"], now)
+            runs = [r for r in runs if r["event"] != "pull_request"]
+            if runs:
+                runs[0] = self.ended(runs[0])
+            out[workflow] = verdict_of(runs)
+            # What GitHub dropped, for lack of a Mac say, runs again, once.
+            if out[workflow] == FAILED and workflow != MAIN[0] and runs[0]["run_attempt"] == 1 and retry.again(runs[0]["id"], self.look):
+                out[workflow] = RUNNING
         return out
+
+    def ended(self, run):
+        """`run` as it ends, when only the job BACK is left of it, which may have started this step."""
+        for _ in range(24):
+            if run["status"] == "completed":
+                break
+            jobs = {j["name"]: j["status"] for j in self.api(f"actions/runs/{run['id']}/jobs?per_page=100")["jobs"]}
+            if BACK not in jobs or any(state != "completed" for name, state in jobs.items() if name != BACK):
+                break
+            time.sleep(5)
+            run = self.api(f"actions/runs/{run['id']}")
+        return run
 
     def waited(self, sha):
         """How long ago the careful checks of `sha` passed."""
@@ -383,7 +395,7 @@ def verdict(repo, word, why, claim=None):
 
 def main():
     args = sys.argv[1:]
-    repo = GitHub()
+    repo = GitHub(look=args != ["step"])
     if args[:1] == ["verdict"] and args[1:2] and args[1] in STATES and (len(args) == 3 or len(args) == 5 and args[3] == "--claim"):
         verdict(repo, args[1], args[2], args[4] if len(args) == 5 else None)
         return
