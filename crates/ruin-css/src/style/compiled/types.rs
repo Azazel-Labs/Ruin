@@ -105,7 +105,7 @@ mod computed {
         enum Float { None, Left, Right }
         enum Clear { None, Left, Right, Both }
         struct Contain { layout, paint, style, inline_size, block_size }
-        enum Overflow { Visible, Clip, Hidden, Scroll, Auto }
+        enum Overflow { Visible, Clip, Hidden, Scroll, Auto, Held }
         enum FlexDirection { Row, RowReverse, Column, ColumnReverse }
         enum FlexWrap { NoWrap, Wrap, WrapReverse, Balance, BalanceReverse }
         enum ContentAlign { Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
@@ -645,7 +645,7 @@ mod props_decl {
             ContainIntrinsic(a, b), OverflowAnchor(a), AnimationTrigger(a), TimelineTriggerName(a),
             TimelineTriggerSource(a), TimelineTriggerActivationStart(a), TimelineTriggerActivationEnd(a),
             TimelineTriggerActiveStart(a), TimelineTriggerActiveEnd(a), TriggerScope(a), FloatShape(a),
-            InterestDelayStart(a), InterestDelayEnd(a),
+            InterestDelayStart(a), InterestDelayEnd(a), EventTriggerName(a), EventTriggerSource(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }

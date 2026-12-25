@@ -374,7 +374,7 @@ pub(crate) fn overflow(o: Overflow) -> crate::flow::Overflow {
     match o {
         Overflow::Visible => crate::flow::Overflow::Visible,
         Overflow::Clip => crate::flow::Overflow::Clip,
-        Overflow::Hidden => crate::flow::Overflow::Hidden,
+        Overflow::Hidden | Overflow::Held => crate::flow::Overflow::Hidden,
         Overflow::Scroll => crate::flow::Overflow::Scroll,
         // A scroll container like `scroll`, but its bar takes no room (it would only once the content overflows).
         Overflow::Auto => crate::flow::Overflow::Hidden,

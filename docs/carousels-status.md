@@ -10,7 +10,7 @@ the guide, the design and the change notes say what stays true.
 2. **`scroll-target-group` and `scroll-initial-target`** (built): a menu of links that follows its page, and a scroll
    container that starts at an item.
 3. **Animation triggers** (built): `timeline-trigger`, `animation-trigger` and `trigger-scope`.
-4. **`event-trigger`** (next): `click()`, `pointerenter()` and the rest start animations from input. Chrome 159 doesn't
+4. **`event-trigger`** (being tried on a branch of its own): `click()`, `pointerenter()` and the rest start animations from input. Chrome 159 doesn't
    have it yet, so there's nothing to compare with but the draft. For a game's menus it would be the most useful of all.
 5. **`:snapped`** and scroll-state queries (later): style the item that's snapped to, rather than its marker.
 
@@ -35,9 +35,10 @@ the guide, the design and the change notes say what stays true.
 - **Nothing on the page's own scrolling:** the host scrolls the page, so `html` gets no buttons or markers. A `view()`
   trigger there counts as in view, so what waits to appear shows rather than staying hidden for good.
 - **`scroll-initial-target` moves the nearest scroll container only,** as Chrome does, and stays put until it's scrolled.
-- **`overflow: hidden` gets no buttons or markers,** as it isn't a scroll container in Ruin. In a browser it is one, and
-  carousels there often use it. Write `overflow: auto; scrollbar-width: none`. It does nothing without saying so today: a
-  diagnostic would be better, and so would making it a scroll container.
+- **`overflow: hidden` is scrolled by its style and the app, not by hand,** when it has scroll snap, a marker group or
+  scroll buttons. Any other `overflow: hidden` box still only clips, so pages pay nothing for it.
+- **Buttons are laid out after their scroll container, and Tab goes to the markers, the buttons and then the content,**
+  as in Chrome 159. The draft standard has the buttons before it.
 - **An animation whose trigger is taken away stays as it was.** So does one that's `paused` when its trigger fires.
 
 ## Not built
@@ -53,9 +54,3 @@ the guide, the design and the change notes say what stays true.
 - The whole GPU comparison suite: only the smoke test was drawn on a (software) GPU here. No drawing code changed.
 - macOS and Windows, and how fast it is. A page with no carousel or trigger should cost one empty check an update.
 - Hundreds of markers in one group, and virtual lists with markers.
-
-## Found on the way, not fixed
-
-- An absolutely positioned box, anchored to something inside a scroll container that isn't positioned and that it's
-  inside of itself, doesn't follow as that scrolls. `position: relative` on the scroll container gets around it.
-

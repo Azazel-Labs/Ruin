@@ -290,13 +290,21 @@ pub enum Overflow {
     /// axis the other isn't cut.
     Clip,
     Hidden,
+    /// `hidden` on a box whose style scrolls it: with `scroll-snap-type`, `scroll-marker-group` or scroll buttons. Those
+    /// and the app scroll it, but a user's wheel, drag or key doesn't, and it has no scrollbar.
+    Held,
     Scroll,
     Auto,
 }
 
 impl Overflow {
-    /// Whether the axis scrolls: `scroll` or `auto`.
+    /// Whether the axis scrolls: `scroll` or `auto`, or a `hidden` one its style scrolls.
     pub fn scrolls(self) -> bool {
+        matches!(self, Overflow::Scroll | Overflow::Auto | Overflow::Held)
+    }
+
+    /// Whether a user scrolls the axis by hand, and it has a scrollbar.
+    pub fn user_scrolls(self) -> bool {
         matches!(self, Overflow::Scroll | Overflow::Auto)
     }
 }
@@ -1429,6 +1437,12 @@ impl ComputedStyle {
     /// `visible` is `auto` and `clip` is `hidden`, so a list that scrolls down scrolls sideways too when a row is
     /// too wide.
     pub fn finish_overflow(&mut self) {
+        // One inherited is held only if this box's own style scrolls it (see `hold_overflow`).
+        for o in [&mut self.overflow_x, &mut self.overflow_y] {
+            if *o == Overflow::Held {
+                *o = Overflow::Hidden;
+            }
+        }
         let contains = |o: Overflow| !matches!(o, Overflow::Visible | Overflow::Clip);
         let beside = |o: Overflow| match o {
             Overflow::Visible => Overflow::Auto,
@@ -1437,6 +1451,21 @@ impl ComputedStyle {
         };
         if contains(self.overflow_x) || contains(self.overflow_y) {
             (self.overflow_x, self.overflow_y) = (beside(self.overflow_x), beside(self.overflow_y));
+        }
+    }
+
+    /// Makes the axes that are `hidden` scroll for the box's style alone, when that asks for it: by its scroll snap or
+    /// marker group, or by its scroll `buttons`. In a browser every `overflow: hidden` box can be scrolled so; here one
+    /// that isn't costs only its clip.
+    pub(crate) fn hold_overflow(&mut self, buttons: bool) {
+        let snap = self.snap();
+        if !buttons && snap.markers == MarkerGroup::None && snap.axis == SnapAxis::None {
+            return;
+        }
+        for o in [&mut self.overflow_x, &mut self.overflow_y] {
+            if *o == Overflow::Hidden {
+                *o = Overflow::Held;
+            }
         }
     }
 

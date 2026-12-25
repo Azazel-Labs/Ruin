@@ -41,8 +41,8 @@ pub fn scrollbars(
     let Some(t) = scrollbar_thickness(style) else {
         return [None, None];
     };
-    let y = style.overflow_y.scrolls() && range.1 > 0.0;
-    let x = style.overflow_x.scrolls() && range.0 > 0.0;
+    let y = style.overflow_y.user_scrolls() && range.1 > 0.0;
+    let x = style.overflow_x.user_scrolls() && range.0 > 0.0;
     let bar = |vertical: bool| {
         let (range, offset) = if vertical {
             (range.1, offset.1)
