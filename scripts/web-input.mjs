@@ -202,33 +202,45 @@ async function open(whole, port, name, { phone, query = "" }) {
     return { x: x + left, y: y + top };
   };
   const touch = (type, ...points) => call("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const touchAt = (timestamp, type, ...points) =>
+    call("Input.dispatchTouchEvent", { type, touchPoints: points, timestamp });
   const mouse = (type, p, more = {}) => call("Input.dispatchMouseEvent", { type, ...p, ...more });
   return {
     ...page, until,
-    // A tap (a click, with a mouse) at a place in the pane, doing `held` before it lets go.
-    async press(place, held = () => phone && sleep(80)) {
+    // A tap (a click, with a mouse) at a place in the pane, doing `held` before it lets go. A finger's tap is 80 ms by
+    // the events' own times and lifts without waiting for the page to have heard it come down: on a busy machine that
+    // wait made it a finger held still, which does something else.
+    async press(place, held = null) {
       const p = await at(place);
       await evaluate(`inputStatus = ""`);
-      if (phone) {
+      if (phone && !held) {
+        const start = Date.now() / 1000;
+        const down = touchAt(start, "touchStart", p);
+        await sleep(80);
+        await Promise.all([down, touchAt(start + 0.08, "touchEnd")]);
+      } else if (phone) {
         await touch("touchStart", p);
         await held();
         await touch("touchEnd");
       } else {
         await mouse("mouseMoved", p);
         await mouse("mousePressed", p, { button: "left", clickCount: 1 });
-        await held();
+        await held?.();
         await mouse("mouseReleased", p, { button: "left", clickCount: 1 });
       }
     },
-    // A finger's swipe from `from` to `to`, let go while it moves.
+    // A finger's swipe from `from` to `to`, let go while it moves: 16 ms from move to move, as the events' own times
+    // have it. A busy machine may take longer to pass one on, and a finger that lay still that long flings nothing.
     async swipe(from, to) {
       const [a, b] = [await at(from), await at(to)];
-      await touch("touchStart", a);
+      const start = Date.now() / 1000;
+      await touchAt(start, "touchStart", a);
       for (let i = 1; i <= 8; i++) {
         await sleep(16);
-        await touch("touchMove", { x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8 });
+        await touchAt(start + i * 0.016, "touchMove",
+          { x: a.x + (b.x - a.x) * i / 8, y: a.y + (b.y - a.y) * i / 8 });
       }
-      await touch("touchEnd");
+      await touchAt(start + 9 * 0.016, "touchEnd");
     },
     async wheel(place, dy) {
       const p = await at(place);
@@ -262,16 +274,21 @@ async function open(whole, port, name, { phone, query = "" }) {
 }
 
 async function byFinger(p) {
+  // What a finger on a field waits for before it lifts: Ruin's answer that it's on one, however slow the machine. The
+  // text box can be focused in time only from then on.
+  const told = () => p.until("Ruin never said that the finger is on a field", 5000, "!!tap");
   await p.check("a tap presses a button", async () => {
     await p.press(GO);
     await p.did("activated button#go", "the tap did something else");
   });
   await p.check("a tap on a field opens a phone's keyboard, and what it types goes in", async () => {
-    await p.press(NAME);
+    await p.press(NAME, told);
     if (!await p.evaluate("inTime")) {
       throw new Error("the text box wasn't focused in the tap's own event, so an iPhone shows no keyboard");
     }
     await p.did("focused input#name", "the tap did something else");
+    // The typing doesn't pause here before it should, whatever the machine does between two letters.
+    await p.evaluate("window.pauses = pauseTyped; pauseTyped = () => {}; 0");
     await p.call("Input.insertText", { text: "Ada" });
     await p.did('edited input#name "Ada"', "the text went elsewhere");
     // An iPhone loses a letter whose key came before the text box was emptied.
@@ -291,11 +308,12 @@ async function byFinger(p) {
     await p.did('edited input#name "Adathe "', "a corrected word came out wrong");
     await p.key("Backspace", "Backspace", 8);
     await p.did('edited input#name "Adathe"', "Backspace after typing did something else");
+    await p.evaluate("pauseTyped = pauses; pauseTyped()");
     await p.until("the text box kept its text after the typing paused", 5000, `ime.value === ""`);
     await p.key("Backspace", "Backspace", 8);
     await p.did('edited input#name "Adath"', "Backspace after a pause did something else");
     // From one field to another, and back to the page.
-    await p.press(MAIL);
+    await p.press(MAIL, told);
     if (!await p.evaluate("inTime")) throw new Error("the next field's text box wasn't focused in the tap's own event");
     await p.did("focused input#mail", "the tap did something else");
     await p.call("Input.insertText", { text: "ada@b" });

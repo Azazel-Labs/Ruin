@@ -8,9 +8,10 @@ use ruin::gpu::{GpuPass, Renderer, block_on, wgpu};
 
 use crate::common::*;
 
-/// A page of several passes: a filtered layer, and glass with a filtered backdrop over a pattern.
+/// A page of several passes: a filtered layer, and glass with a filtered backdrop over a pattern. It has no
+/// background: over an opaque one, a frame like the last keeps its backdrop and has no pass for it to time.
 const HTML: &str = r##"<style>
-body {margin:0;background:white}
+body {margin:0}
 #under {position:absolute;width:160px;height:120px;
     background:repeating-linear-gradient(90deg,#e64 0px,#39e 9px,#e64 18px)}
 #glass {position:absolute;left:12px;top:15px;width:85px;height:65px;border-radius:12px;background:#fff2;

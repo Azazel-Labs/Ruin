@@ -1156,10 +1156,14 @@ function answer(r) {
 //
 // A tap quicker than the answer lifts before the page is told of a field. The browser's click comes a little later,
 // and an iPhone takes that for the tap too, so a field the tap put the typing in by then has its text box focused again.
-let tap = null, lifted = false, early = false;
+//
+// A swipe quicker than the answer lifts while the page still has what Ruin said as the finger came down. A finger that
+// went this far from there, in pixels, is swiping, whatever Ruin has yet to say.
+const SWIPES = 20;
+let tap = null, lifted = false, early = false, downAt = null, swiped = false;
 function typeAtLift(e) {
-  const field = e.pointerType === "touch" ? tap : e.pointerType === "pen" ? typing : null;
-  early = e.pointerType === "touch" && !field && !typing;
+  const field = e.pointerType === "touch" ? (swiped ? null : tap) : e.pointerType === "pen" ? typing : null;
+  early = e.pointerType === "touch" && !field && !typing && !swiped;
   if (!field) return;
   // Focused already, with no keyboard up (a phone's Back button puts it away, say): it comes up only for a new focus.
   const covered = innerHeight - (visualViewport ? visualViewport.height * visualViewport.scale : innerHeight);
@@ -1241,7 +1245,8 @@ function onPointer(phase, e) {
     forgetTyped();
     tap = null;
     clip = null;
-    lifted = early = false;
+    lifted = early = swiped = false;
+    downAt = [e.clientX, e.clientY];
     if (e.pointerType === "touch") {
       if (!touches.size) touchScroll = [view.scrollLeft, view.scrollTop];
       touches.add(e.pointerId);
@@ -1249,6 +1254,7 @@ function onPointer(phase, e) {
     canvas.setPointerCapture?.(e.pointerId);
     if (!typing) canvas.focus({ preventScroll: true });
   }
+  if (phase === "move" && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > SWIPES) swiped = true;
   // A pen drawing fast moves more often than the screen shows: every move goes in.
   let events = phase === "move" && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   if (!events.length) events = [e];

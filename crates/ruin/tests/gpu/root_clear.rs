@@ -45,18 +45,18 @@ fn same_where_both(name: &str, a: &Image, b: &Image) {
 fn a_cleared_root_is_the_frame_drawn_with_its_background() {
     let Some(gpu) = gpu() else { return };
     let rows = "<p>Row <b>one</b></p><p style='background: #fff8; border-radius: 6px'>Row two</p>".repeat(6);
-    // A body's background over the whole view, with no root element to give it to the canvas.
+    // The background of a box over the whole view: a body's would fill a bigger target too.
     let html = format!(
-        "<style>body {{ margin: 0; padding: 8px; min-height: 100vh; box-sizing: border-box; background: #e3e9f1; \
-         font-size: 13px }}</style><body>{rows}</body>"
+        "<style>body {{ margin: 0 }} main {{ padding: 8px; min-height: 100vh; box-sizing: border-box; \
+         background: #e3e9f1; font-size: 13px }}</style><body><main>{rows}</main></body>"
     );
     let size = (160, 120);
-    // A target a column wider than the page shows what the body doesn't cover, so it's drawn.
+    // A target a column wider than the page shows what the box doesn't cover, so it's drawn.
     let (cleared, color) = draw(&gpu, &html, size, size);
     let (drawn, none) = draw(&gpu, &html, size, (size.0 + 1, size.1));
     assert!(color.is_some(), "the root wasn't cleared to the background");
-    assert_eq!(none, None, "a target the body doesn't cover was cleared");
-    same_where_both("body", &cleared, &drawn);
+    assert_eq!(none, None, "a target the box doesn't cover was cleared");
+    same_where_both("box", &cleared, &drawn);
 }
 
 #[test]
@@ -86,10 +86,10 @@ fn a_root_is_cleared_to_a_box_over_the_whole_view() {
         ("ground-under-a-panel", "<div class='panel'>Panel</div>"),
     ] {
         let html = format!(
-            "<style>body {{ margin: 0; background: #e3e9f1; font-size: 13px }}
+            "<style>body {{ margin: 0; font-size: 13px }} main {{ height: 100vh; background: #e3e9f1 }}
              .ground {{ position: absolute; inset: 0; background: rgb(10, 23, 36); color: white }}
              .panel {{ position: absolute; left: 10px; top: 10px; width: 140px; height: 130px; background: #345 }}
-             </style><body><div class='ground'><p>Over the ground</p>{panel}</div></body>"
+             </style><body><main><div class='ground'><p>Over the ground</p>{panel}</div></main></body>"
         );
         let size = (160, 160);
         let (cleared, color) = draw(&gpu, &html, size, size);
