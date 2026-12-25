@@ -612,6 +612,31 @@ jobs:
       - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin as crates.io will
         run: python3 scripts/publish.py --dry-run
 
+  # The iPhone sample, opened in the newest iPhone simulator (examples/ios/check.py): it must draw, follow the phone's
+  # appearance and stay open. Its pictures are the artifact.
+  ios:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup target add aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            examples/ios
+            .
+      - run: python3 -u examples/ios/check.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-pictures
+          path: examples/ios/target/check
+          if-no-files-found: ignore
+
   # The watch sample (examples/wear) in Google's Wear OS emulator: the crown, a finger, the round and the dimmed screen, and
   # that a still page isn't drawn. It's built for 32-bit ARM too, as many watches are.
   wear:
@@ -830,7 +855,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, software, playdate, arm32, musl, library, installer, gba, esp32, pebble, package,
+    needs: [changed, test, software, playdate, arm32, musl, library, installer, gba, esp32, pebble, package, ios,
       wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
