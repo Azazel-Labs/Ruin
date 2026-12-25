@@ -14,14 +14,14 @@ use crate::{EventKind, RuinEvent, RuinPlugin};
 const PAGE: &str = "<style>body { margin: 0 } button, input { display: block; box-sizing: border-box; margin: 0; \
      width: 100px; height: 40px; cursor: pointer }</style><button id='go'>Go</button><input id='name'>";
 
-struct Game {
-    app: App,
+pub(crate) struct Game {
+    pub app: App,
     window: Entity,
-    page: Entity,
+    pub page: Entity,
 }
 
 /// An 800 by 600 window, at `scale` pixels to a logical one, with a camera and `page` on it.
-fn game(scale: f32, plugin: RuinPlugin, page: RuinPage) -> Game {
+pub(crate) fn game(scale: f32, plugin: RuinPlugin, page: RuinPage) -> Game {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,

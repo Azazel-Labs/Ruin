@@ -32,6 +32,8 @@
 //! With feature `inspector`, Ctrl+Shift+W opens Ruin's inspector over the page under the mouse: what each element is,
 //! where its styles come from, what frames cost and why, and what one draws. Leave the feature out of a game you ship.
 
+#[cfg(feature = "access")]
+mod access;
 mod asset;
 mod event;
 mod input;
@@ -49,6 +51,8 @@ use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::window::{CursorSystems, WindowEvent};
 
+#[cfg(feature = "access")]
+pub use access::RuinAccessNode;
 pub use asset::{RuinHtml, RuinHtmlLoader};
 pub use event::RuinEvent;
 pub use input::{PageInput, RuinPlayer, UiInput, gamepad_free, keyboard_free, pointer_free};
@@ -120,6 +124,22 @@ impl Plugin for RuinPlugin {
                 // What the game's own code raised in `Update` is sent before the update starts the next frame's list.
                 (event::send_events, page::update_pages, window::sync_windows)
                     .chain()
+                    .in_set(RuinSystems::Update),
+            );
+        #[cfg(feature = "access")]
+        app.add_message::<bevy::a11y::ActionRequest>()
+            .add_systems(
+                PreUpdate,
+                access::act
+                    .after(input::route_input)
+                    .before(event::send_events)
+                    .in_set(RuinSystems::Input),
+            )
+            .add_systems(
+                PostUpdate,
+                access::sync_access
+                    .after(page::update_pages)
+                    .before(bevy::a11y::AccessibilitySystems::Update)
                     .in_set(RuinSystems::Update),
             );
         if let Some(render) = app.get_sub_app_mut(RenderApp) {

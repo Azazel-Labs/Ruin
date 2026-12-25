@@ -19,6 +19,8 @@ release.
 - **Unity 6000.3 and newer**: the package's `RuinOverlay` hands the page to Unity's own screen reader support
   (`PageReader.cs`, on its own but for four lines in the component). Written against Unity's published C# sources, and never
   compiled by Unity.
+- **Bevy**: `bevy_ruin` makes an entity with Bevy's `AccessibilityNode` for each thing on the page (`examples/bevy/src/access/`), in
+  a feature that's on unless turned off.
 - **A select's options**: a reader couldn't choose one, in any host. Pressing an option closed the list with nothing chosen,
   as the option itself isn't what's drawn. Now it's chosen, it's where it's drawn, and the arrow keys' place in the list is
   told. The Unity tests found it.
@@ -29,7 +31,7 @@ release.
   the page itself. `scripts/web-input.mjs` still passes with the elements over the canvas.
 - **Orca, a real screen reader**, on Linux with its speech written down (`scripts/orca.sh`): in Chrome it reads names,
   states and values as Tab moves, reads on with its own cursor, clicks a button from there, and says a live region that
-  changed. In Ruin's window, and in Godot, it reads the same page. Orca found four things to fix that Chrome's tree didn't show.
+  changed. In Ruin's window, in Godot and in Bevy, it reads the same page. Orca found four things to fix that Chrome's tree didn't show.
 - The C# bindings' tests run Unity's `PageReader.cs` over the real library, with a stand-in for Unity's API that has its rules:
   what's read, that nodes stay the same ones as the page changes, presses, steps, focus both ways, and a game with nodes of
   its own.
@@ -69,7 +71,7 @@ release.
 
 ## Next
 
-1. Hand the tree to Bevy, through its AccessKit, and to Unreal, whose support is experimental.
+1. Hand the tree to Unreal, whose support is experimental.
 2. Unity's web builds could use `ruin_access.js` with the C API's tree: `AccessMirror::update` needs a C function that returns
    its JSON.
 3. `scripts/orca.sh` in the nightly, comparing what Orca says of a page with a list that a person has approved.
