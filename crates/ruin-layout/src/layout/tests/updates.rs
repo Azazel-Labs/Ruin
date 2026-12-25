@@ -258,6 +258,55 @@ fn resized_blocks_stretch_as_laid_out_afresh() {
     }
 }
 
+/// Cards with a button in a line of its own between their blocks (an inline box, as a button is) stretch with
+/// their columns too, the button left where it was, and lay out as afresh: unless the line moves it with the
+/// width, centered, or it's sized by a share of it.
+#[test]
+fn resized_blocks_with_inline_boxes_stretch_as_laid_out_afresh() {
+    let mut cards = String::new();
+    for i in 0..12 {
+        cards += &format!(
+            r#"<div class="card"><p class="label">Label {i}</p><p class="value">{}</p><button>Open</button> <input value="{i}"></div>"#,
+            i * 1234
+        );
+    }
+    let html = format!(r#"<div class="grid">{cards}</div>"#);
+    let base = ".grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 8px }
+        .card { border: 1px solid; padding: 8px } .label { margin: 0; font-size: 11px }
+        .value { margin: 2px 0 6px; font-size: 18px } button { padding: 2px 8px; border: 1px solid }
+        input { width: 40px; padding: 1px; border: 1px solid }";
+    let fixtures = [
+        ("cards", "", true),
+        ("unwrapped", ".card { white-space: nowrap }", true),
+        ("centered", ".card { text-align: center }", false),
+        ("percent margin", "button { margin-left: 5% }", false),
+        ("percent width", "input { width: 30% }", false),
+    ];
+    let widths = [800.0, 700.0, 800.0, 1200.0, 300.0, 120.0, 800.0, 650.0, 651.5];
+    for (name, extra, stretches) in fixtures {
+        let css = format!("{base} {extra}");
+        let vp = |w| Viewport {
+            width: w,
+            height: 600.0,
+            auto_height: true,
+        };
+        let (tree, atoms, styles) = styled(&html, &css, vp(widths[0]));
+        let mut live = Layouter::default();
+        let mut engine = TextEngine::new();
+        live.layout(&tree, &atoms, &styles, &mut engine, vp(widths[0]), None);
+        for &w in &widths[1..] {
+            let got = live.layout(&tree, &atoms, &styles, &mut engine, vp(w), Some(&[]));
+            let fresh = layout(&tree, &atoms, &styles, &mut TextEngine::new(), vp(w));
+            assert_same_layout(&got, &fresh, &format!("{name} at {w}"));
+            for (x, y) in got.boxes.iter().zip(&fresh.boxes) {
+                assert_eq!(x.rect, y.rect, "{name} at {w}: {:?}", x.node);
+            }
+        }
+        let stretched = live.built.as_ref().unwrap().boxes.stretched;
+        assert_eq!(stretched > 0, stretches, "{name}: {stretched} stretched");
+    }
+}
+
 /// A page of cards keeps a few styles for its boxes, not one each, and lays out as it did.
 #[test]
 fn cards_share_their_box_styles() {

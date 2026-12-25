@@ -61,6 +61,10 @@ impl<M: Measure> View<'_, M> {
                 // Its size was known without measuring its text: the boxes are sized in its content box.
                 self.size_objects(n, AvailableSpace::Definite(width), &mut objects);
             }
+            // Its boxes stay as they are at other widths while they and its text still fit, if nothing about them
+            // is a share of its width (see `Boxes::stretches_from`).
+            let holds = objects.positioned.is_empty() && self.boxes.boxes_hold(n);
+            let widest = objects.boxes.iter().fold(0.0f32, |w, b| w.max(b.width));
             let Objects {
                 boxes,
                 laid,
@@ -117,6 +121,14 @@ impl<M: Measure> View<'_, M> {
                 },
             });
             crate::flow::compute_oof_layout(self, n, &mut output);
+            self.boxes.nodes[index(n)].stretch_from = if holds {
+                let across = output.size.width - width;
+                self.measure
+                    .inline_stretch_from(kind, &inputs, &style)
+                    .max(widest + across + SAME)
+            } else {
+                f32::INFINITY
+            };
         }
         // Its first baseline is its text's, which a flex or grid container may line it up by.
         if output.baselines.first.is_none() && !width_only {

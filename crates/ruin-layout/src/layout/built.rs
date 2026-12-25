@@ -839,6 +839,21 @@ impl boxes::Measure for Measurer<'_> {
         leaf.measure(engine, known, avail, width_only, bands)
     }
 
+    fn inline_stretch_from(
+        &mut self,
+        kind: Kind,
+        inputs: &crate::flow::LayoutInput,
+        style: &crate::flow::Style,
+    ) -> f32 {
+        // Lines aligned anywhere but the left move their boxes with the width.
+        match self.of(kind) {
+            Some((leaf, _)) if leaf.bands.is_none() && leaf.align == crate::text::TextAlign::Left => {
+                stretch_from(self.leaves, self.engine, inputs, kind, style)
+            }
+            _ => f32::INFINITY,
+        }
+    }
+
     fn places(
         &mut self,
         kind: Kind,

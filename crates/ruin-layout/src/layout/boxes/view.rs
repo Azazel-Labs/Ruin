@@ -192,6 +192,11 @@ pub(crate) trait Measure {
     /// How far down leaf `kind`'s text is moved in a content box `room` big: a button's label is centered in it.
     fn lowered(&mut self, kind: Kind, room: Size<f32>) -> f32;
 
+    /// The narrowest leaf `kind`, which has inline boxes in its text and was just laid out from `inputs`, may be
+    /// given and lay out alike, its boxes where they are: as [`Measure::leaf`]'s, while its lines start at the
+    /// left. Infinity when that's not known.
+    fn inline_stretch_from(&mut self, kind: Kind, inputs: &LayoutInput, style: &Style) -> f32;
+
     /// The top and bottom of each of leaf `kind`'s lines laid out `width` wide, from its content box's top, into
     /// `out`.
     fn lines(&mut self, kind: Kind, width: f32, out: &mut Vec<(f32, f32)>);

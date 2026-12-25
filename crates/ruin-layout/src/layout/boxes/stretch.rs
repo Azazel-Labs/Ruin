@@ -130,7 +130,7 @@ impl Boxes {
                 from = from.max(l.size.width + margins + SAME);
             } else {
                 let k_from = self.nodes[index(k)].stretch_from;
-                let stretches = (leaf || ks.display == crate::flow::Display::Block)
+                let stretches = (leaf || ks.display == crate::flow::Display::Block || self.has_inline_boxes(k))
                     && ks.size.width == crate::flow::Dimension::auto();
                 if !stretches || k_from == f32::INFINITY || (l.size.width + margins - inner).abs() > SAME {
                     return f32::INFINITY;
@@ -207,10 +207,41 @@ impl Boxes {
             if input != NONE {
                 self.free_inputs.push(input);
             }
+            // A leaf's inline boxes stay where its text put them, as big (see `View::inline_layout`).
+            if matches!(node.kind, Kind::Text(_) | Kind::TextBox(..)) {
+                continue;
+            }
             let (at, len) = (node.at as usize, node.len as usize);
             walk.extend_from_slice(&self.kids[at..at + len]);
         }
         self.walk = walk;
+    }
+
+    /// Whether box `n` is a leaf with inline boxes in its text, which are its children.
+    pub(crate) fn has_inline_boxes(&self, n: NodeId) -> bool {
+        let node = &self.nodes[index(n)];
+        node.len > 0 && matches!(node.kind, Kind::Text(_) | Kind::TextBox(..))
+    }
+
+    /// Whether the inline boxes of leaf `n` are as big at any width it's given that they fit in: placed in flow,
+    /// with nothing across them a share of that width.
+    pub(crate) fn boxes_hold(&self, n: NodeId) -> bool {
+        let unlimited = |raw: CompactLength| matches!(tag(raw), LENGTH | AUTO);
+        self.kids_of(n).iter().all(|&k| {
+            let ks = self.style_at(k);
+            let width = ks.size.width;
+            let (p, b) = (&ks.padding, &ks.border);
+            let edges = [p.left, p.right, p.top, p.bottom, b.left, b.right, b.top, b.bottom];
+            !ks.position.is_out_of_flow()
+                && edges.iter().all(|e| tag(e.into_raw()) == LENGTH)
+                && unlimited(ks.margin.left.into_raw())
+                && unlimited(ks.margin.right.into_raw())
+                && unlimited(ks.min_size.width.into_raw())
+                && unlimited(ks.max_size.width.into_raw())
+                && (unlimited(width.into_raw())
+                    || width == crate::flow::Dimension::fit_content()
+                    || width == crate::flow::Dimension::max_content())
+        })
     }
 
     /// Lets go of leaf node `i`'s records.
