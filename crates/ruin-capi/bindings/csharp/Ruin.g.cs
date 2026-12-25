@@ -3085,7 +3085,8 @@ namespace Ruin
         //    `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the
         //    textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of
         //    `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the
-        //    host's own texture, used as it is), then calls `ruin_core_clear_writes`;
+        //    host's own texture, used as it is; one with no pixels is a 3D view the backend draws, after
+        //    `ruin_core_set_draws_3d`), then calls `ruin_core_clear_writes`;
         // 3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target
         //    format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);
         // 4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,

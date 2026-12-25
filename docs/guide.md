@@ -1925,6 +1925,25 @@ with a scene goes over it. `examples/orbits.html` builds its planet this way, wi
 its orbit and turns the meridians' group, and draws nothing itself; its moons are outlined by `hover:` values and
 picked by their `SceneEvent::Click`.
 
+A scene can be a file, written as elements and read into a view with `load_scene3d(view, name, markup)`: a shape by its
+name, its arguments and properties as attributes, and what it holds inside it. `translate`, `rotate` and `scale` place a
+node, `<material>` names a look, `<camera>` moves the view's camera, and `hover:` and `active:` go before a property as
+they do in `scene!`. The app then finds the nodes it changes by name. What Ruin can't use is among the page's diagnostics, with
+its line:
+
+```xml
+<scene light="1 1 0.5">
+  <camera eye="0 6 12" target="0 0 0" fov="40deg" />
+  <material name="orbit" stroke="var(--line, gray)" stroke-width="1px" />
+  <sphere name="planet" center="0 0 0" radius="2.5" fill="var(--planet, steelblue)" />
+  <ring center="0 0 0" radius="4" material="orbit" />
+  <group name="moon" translate="4 0 0">
+    <sphere name="Lumen" center="0 0 0" radius="0.5" fill="white" hover:fill="gold" />
+    <text at="0 0.85 0" size="13px" fill="white">Lumen</text>
+  </group>
+</scene>
+```
+
 ### Immediate mode
 
 <img alt="Two windows drawn by `ruin::im`: Performance, with a frame-time plot, a progress bar and an inventory list in a collapsing section, and Settings, with a text field, a checkbox, a slider, radio buttons in a grid and two buttons" src="readme/im.png" width="100%">
@@ -2551,7 +2570,8 @@ where that put it. `ruin_view3d_pick` says what a
 click hit, and `ruin_view3d_pin` keeps a label on a scene point. A scene is built with `ruin_scene_add` (a
 `RuinShape3d`, in a parent or at the top), changed with `ruin_scene_set_transform`, `_set_property` (as CSS
 writes it, or as an override), `_set_material`, `_use_material`, `_set_name`, `_set_class`, `_move` and
-`_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`.
+`_remove`, and asked with `ruin_scene_find`, `ruin_scene_pick` and `ruin_scene_pin`. `ruin_scene_load` reads one from
+markup.
 
 What doesn't change is kept, as in Rust. `ruin_mesh3d_new` takes triangles, `ruin_model3d_begin` and
 `ruin_model3d_end` record shapes as a model, and `ruin_voxels_new`, `_write`, `_dig`, `_build` and `_smooth` keep ground
@@ -2559,6 +2579,11 @@ that can be dug, where `ruin_voxels_hit` says a ray from `ruin_view3d_ray` lands
 `ruin_view3d_mesh`, `_model` and `_voxels`, placed by a `RuinTransform3d`, and a scene with `ruin_scene_add_mesh` and
 `_add_model`. Each is a handle of its own, freed by its own function; what draws one keeps it.
 [`examples/c/world.c`](../examples/c/world.c) is a village made this way, with ground to dig.
+
+A backend is given a 3D view as a picture, drawn on the CPU, unless it asks to draw views itself with
+`ruin_core_set_draws_3d`. Then `ruin_core_passes3d` lists the views to draw, with the buffers to write and the draws to make, and
+a camera that moves sends its uniforms alone. The header has the steps under "3D views on the backend's GPU", and
+[`examples/backend3d`](../examples/backend3d/README.md) follows them.
 
 A host's own controls work from C as they do from Rust: `ruin_document_emit` raises an event of its own
 (`RUIN_EVENT_CUSTOM`, its `name` and its detail in `text`), `ruin_document_set_custom_state` turns on what

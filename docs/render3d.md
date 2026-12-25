@@ -55,6 +55,15 @@ per channel and by how many pixels differ, and 2D parity stays exact.
 eye, exactly; lines, fills and heads by their triangles as the CPU places them, lines within the slop; text by the
 box round its letters. As before, the last shape recorded with a pick id that the point hits is picked.
 
+**An engine's own renderer draws the same passes.** Everything above but the GPU calls is in `ruin::render::Passes3d`: which
+views to draw again, the bytes to write into which buffer, the draws and their uniforms. `ruin::gpu` replays it with wgpu,
+and a backend over the C API does with `ruin_core_set_draws_3d` and `ruin_core_passes3d` (`ruin.h` has the steps under "3D
+views on the backend's GPU"), with the shader as WGSL or HLSL. [`examples/backend3d`](../examples/backend3d/README.md) is
+such a backend. A backend that doesn't ask for it is given each view's picture, drawn on the CPU.
+
+A faded model's solids aren't sorted: its blocks leave out the faces turned from the eye, as its spheres and capsules
+do, so what shows is the near side alone.
+
 ## What changes for apps
 
 - Shapes hide each other by depth: a flat shape (a polygon, a ring, text) behind a solid is hidden by it even when
