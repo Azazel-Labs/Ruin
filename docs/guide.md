@@ -565,8 +565,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   once.
 - **Touch game controls:** `touch-control` makes any element a stick, a d-pad, a gamepad's button, or an area to look around
   or gesture in, each finger on its own control. `ruin:touch` is a look for them, `:active`, `:state(up)` and `--touch-x` are
-  for one of your own, `touch-origin`, `touch-dead-zone`, `touch-axis`, `touch-ways`, `touch-toggle` and `touch-slide` say
-  how they behave, and `Document::touch_pad`, `take_look` and `take_touch_event` read them, from C too.
+  for one of your own, `touch-origin`, `touch-dead-zone`, `touch-axis`, `touch-ways`, `touch-toggle`,
+  `touch-slide`, `touch-curve` and `touch-lock` say how they behave, and `Document::touch_pad`, `take_look` and
+  `take_touch_event` read them, from C too. They go away (`:root:state(touch-away)`) when a gamepad or a keyboard is used.
   [Touch game controls](touch-controls.md) has all of it, and `examples/touch-controls.html` is a small game.
 - **Drag and drop:** `draggable="true"` elements dragged onto `dropzone` targets (with `drop-action="move"` the
   target takes them in, where they were let go: boards and lists to reorder, with no code), and the system's drags (files

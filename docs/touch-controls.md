@@ -53,6 +53,8 @@ So `right-trigger look` fires while it's held and turns the camera as the thumb 
 |---|---|
 | `touch-origin` | Where a stick's middle is. `fixed` (the default): the box's. `floating`: where the finger goes down, anywhere in the box. `follow`: the same, and it's pulled along by a finger that goes past its edge |
 | `touch-dead-zone` | How far from the middle a stick starts, from 0 to 0.9 of the way. `0.1` when it's left out. Past it the stick starts from 0, not from there |
+| `touch-curve` | How a stick answers past its dead zone, from 1 to 4. `1` (when it's left out): evenly. `2`: half the way is a quarter of the speed, for care in the middle with the edge as fast as before |
+| `touch-lock` | A stick pushed well past the top of its ring stays there when it's let go, for a long run with the thumb free. The next finger on it takes it back |
 | `touch-axis` | `x` or `y`: a stick that goes one way only, for steering or a throttle |
 | `touch-ways` | `4`: a d-pad with no diagonals. `8` when it's left out |
 | `touch-toggle` | A tap holds the button down, and another lets go: for what's held long (crouching, running) |
@@ -66,6 +68,8 @@ A control is styled like the rest of the page. What it's doing is in:
 - `:active` while it's held (or toggled on), each control by itself.
 - `:state(up)`, `:state(down)`, `:state(left)` and `:state(right)` on a d-pad, and `:state(full)` on a stick at its edge,
   where a game may start a sprint.
+- `:state(lock)` on a stick with `touch-lock` that would stay where it is if it were let go now, and `:state(locked)` once
+  it has been.
 - `--touch-x` and `--touch-y`, where the stick is, from -1 to 1, and `--touch-origin-x` and `--touch-origin-y`, how far
   its middle is from the box's, as lengths. All are 0 at rest: a stick let go glides back there in a tenth of a second,
   though the game hears 0 at once.
@@ -74,6 +78,20 @@ A control is styled like the rest of the page. What it's doing is in:
 `::after` the thumb. `--touch-size` is how big a control is (and how far a stick goes: half of it), `--touch-color` and
 `--touch-ink` its colors. Leave the sheet out to draw it all yourself: any element in the control can move by
 `translate: calc(var(--touch-x) * 50%) calc(var(--touch-y) * 50%)`.
+
+### Put away for a gamepad
+
+When a player picks up a gamepad or a keyboard, thumbs aren't on the glass any more, and the controls are in the way. The
+page's root then matches `:state(touch-away)`, and `ruin:touch` fades the controls out. A finger anywhere brings them back,
+and works the control it lands on at once. To hide something of your own with them, or show a gamepad's hints instead:
+
+```css
+:root:state(touch-away) .thumbs { opacity: 0 }
+```
+
+It stays as it is while a thumb is on a control, for keys that type into a text field, and for a phone's own keys (back,
+volume). The mouse doesn't put them away, but doesn't work them while they're away either. So on a computer
+with no touch screen, a key puts them away until the page is loaded again.
 
 ## What the game reads
 
@@ -89,16 +107,27 @@ let (dx, dy) = doc.take_look(User::FIRST);      // since it was last asked
 while let Some(e) = doc.take_touch_event() {   // in order, kept until they're taken
     match e.kind {
         TouchEventKind::Tap { x, y, .. } => select_at(x, y),
-        TouchEventKind::Down => rumble(e.node), // each control as it's pressed
+        TouchEventKind::Down => click(e.node), // each control as it's pressed
         _ => {}
     }
 }
 ```
 
+A phone ticks under the thumb as a control is pressed: Ruin's window does it on Android and iOS
+(`window::Options::touch_haptics` turns it off), and Ruin's pages on the web do where the browser can vibrate. Elsewhere,
+`doc.take_touch_tick()` says when to.
+
 In UI with a `player` attribute the controls are that player's, so two can play on one tablet.
 
-From C, `ruin_document_touch_pad`, `ruin_document_take_look` and `ruin_document_take_touch_event` do the same, and a host
+From C, `ruin_document_touch_pad`, `ruin_document_take_look`, `ruin_document_take_touch_event`,
+`ruin_document_take_touch_tick` and `ruin_document_touch_away` do the same, and a host
 gives the document its touches with `ruin_document_pointer_event`, as it does already.
+
+### In an engine
+
+- **[Godot](../examples/godot/README.md)** plays the project's input actions with them.
+- **[Bevy](../examples/bevy/README.md)** has them as a `Gamepad`, with a `RuinTouchPad` on its entity.
+- **[Unity](../examples/unity/README.md)** has them as a gamepad of the Input System's.
 
 ## Players arranging them
 
@@ -130,6 +159,11 @@ as the stick, and slides between directions without lifting.
 
 Each is easily changed:
 
+- **The controls go away for a gamepad and keys, not for the mouse,** which is how a page is tried on a computer. They fade
+  and keep working, so the finger that brings them back isn't wasted.
+- **A run locks past the ring (1.6 times its reach), upward only,** as shooters do it. A stick that locked any way, or at the
+  ring's edge, would run off when nobody meant it to.
+- **`touch-curve` is an exponent, 1 when it's left out,** so a game's own curve isn't bent twice.
 - **Attributes for what a control does, CSS for its size and look.** `--touch-size` is both the drawn size and how far a
   stick goes, so that they can't disagree.
 - **`fixed` is the default,** as the plainest. Apple recommends `floating` for moving, and the examples use it.
@@ -143,25 +177,46 @@ Each is easily changed:
 
 ## Where it stands
 
-**Works, with tests:** everything above, in the document, in Ruin's window (`is_pad_down`, `pad_axis` and `AppInput`), and
-from C. The smoke page has a tile with two fingers on it. `examples/touch-controls.html` is a small 3D game that uses most of
-it: `ruin view examples/touch-controls.html` plays it with a mouse, one finger at a time.
+**Played on a real phone:** Nick played `examples/touch-controls.html` on an iPhone, in the browser, on December 25, 2026:
+"The touch controls work pretty good". That was before the curve, the locked run, the controls that go away and the
+vibration, which thumbs haven't tried.
+
+**Works, with tests:** everything above, in the document, in Ruin's window (`is_pad_down`, `pad_axis` and `AppInput`), from
+C and from C#. The smoke page has a tile with two fingers on it. `examples/touch-controls.html` is a small 3D game that uses
+most of it: `ruin view examples/touch-controls.html` plays it with a mouse, one finger at a time.
+
+| Engine | Where its touch controls are |
+|---|---|
+| Godot | Done: they play the project's own input actions. Its self-tests run it in Godot 4.7.2 |
+| Bevy | Done: a `Gamepad` with a `RuinTouchPad`. A test runs it in a Bevy app with no window |
+| Unity | Written, and compiled against stand-ins for Unity's types: a gamepad of the Input System's. **Not run in Unity.** `HudTests.TouchControlsAreAGamepad` is its test |
+| Unreal | [Worked out](#unreal), not written |
+| Lumina | Not looked at |
 
 **Not tried:**
 
-- A real phone or tablet. Everything here was driven by made-up touches. How it feels (the dead zone, the size of the
-  default controls, how fast the camera turns, whether 0.1 s is right for a stick's way back) needs thumbs.
-- Android and iOS apps. They send their touches the way the tests do, so they should work. (The web build was played in
-  headless Chrome with two touches at once, moving with one and throwing with the other. Safari wasn't.)
+- Android, a tablet, and an app of Ruin's own on either phone. The code compiles for both. Whether the vibration feels
+  right needs a phone: iPhones have it in an app only, as Safari gives pages none.
+- A real gamepad picked up in the middle of a game, for the controls that go away. Tests send its presses.
 - Windows, macOS and the GPU, other than what the smoke test draws.
 
 **Next, roughly in order:**
 
-1. Play the example on a phone and fix what's wrong with it.
-2. Godot, Unity, Unreal, Bevy and Lumina: put `touch_pad` into each engine's own input, so that a game's actions hear of it.
-   C has all that takes.
-3. Vibration on `TouchEventKind::Down`: Ruin only tells of it now, and the host has to do it.
-4. Hide the controls when the player picks up a gamepad or a mouse. `Document::playing_with` knows, so it could be a media
-   query or a state on the page.
-5. A response curve for sticks, and a second ring that locks a run (`:state(full)` is the start of it).
-6. Turn the camera from a phone's gyroscope. Several games offer it beside `look`.
+1. Play the new parts on a phone: is `touch-curve="1.4"` better than none, does the run lock when it shouldn't, and is a
+   tick for each press too many?
+2. Run the Unity test in Unity, and write Unreal's.
+3. Turn the camera from a phone's gyroscope. Several games offer it beside `look`.
+
+### Unreal
+
+The page is a Slate widget (`SRuinView`), and it's sent a finger as if it were the mouse's left button, so two thumbs are
+one pointer to it. It takes three steps, none of them tried:
+
+1. **Fingers.** Override `OnTouchStarted`, `OnTouchMoved` and `OnTouchEnded` in `SRuinView`, and pass
+   `FPointerEvent::GetPointerIndex()` on through a new `URuinViewBase::TouchInput(Phase, Finger, X, Y)`, which the Rust side
+   gives the document as a touch pointer. Slate captures each pointer by itself, so `CaptureMouse` in each reply stays.
+2. **The game.** After the page's update, send what changed in `touch_pad` to `FSlateApplication`'s `OnControllerAnalog` and
+   `OnControllerButtonPressed` and `Released`, the way in that a real gamepad has, so Enhanced Input's mappings hear it. A
+   page with the focus would hear it too, so it has to leave out what it sent itself.
+3. **Looking around.** `take_look` is a distance, not an axis: give it to Blueprints and C++ as `TakeLook()`, for the game to
+   add to its controller's rotation, as Unity's is.
