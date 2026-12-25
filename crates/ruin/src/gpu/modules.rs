@@ -40,7 +40,7 @@ impl Shaders {
             device: device.clone(),
             set,
             blend,
-            hdr: hdr && set.name == PAINT.name,
+            hdr,
             whole: OnceLock::new(),
             wgsl: wgsl.clone(),
             #[cfg(all(feature = "precompiled", windows))]
@@ -72,6 +72,7 @@ impl Shaders {
                 label: Some(&format!("ruin {}", self.set.name)),
                 // Parsed by the first renderer in the process; translated and compiled for each device.
                 source: match self.set.name {
+                    "fx" if self.hdr => crate::gpu::parsed::hdr_fx(self.blend),
                     "fx" => crate::gpu::parsed::fx(self.blend),
                     _ if self.hdr => crate::gpu::parsed::hdr(self.blend),
                     _ => crate::gpu::parsed::paint(self.blend),

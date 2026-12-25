@@ -2,8 +2,13 @@
 //! [`HdrOutput`] blooms them and brings them within what a display shows. What the display is given is checked apart
 //! from what the page holds: 8 bits can't say what was past them.
 
+use std::sync::Arc;
+
 use ruin::document::{Damage, Document, Image, User, Viewport};
-use ruin::gpu::{Blend, Bloom, Display, Encoding, HdrOutput, Renderer, headless_renderer_hdr, wgpu};
+use ruin::fx::effect::{Effect, Effects, Frame, Inputs, Param};
+use ruin::fx::{Fill, Fx, Stroke};
+use ruin::gpu::{Blend, Bloom, Display, Encoding, HdrOutput, Renderer, headless_renderer_hdr, texture_image, wgpu};
+use ruin::style::values::Color;
 
 use crate::common::*;
 
@@ -134,6 +139,11 @@ fn light_of(gpu: &mut Gpu, body: &str) -> Light {
         format!("<html><head><style>body {{ margin: 0; background: #000 }}</style></head><body>{body}</body></html>");
     let mut doc = Document::from_html("light.html", &html);
     assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    light_in(gpu, &mut doc)
+}
+
+/// The light of `doc`.
+fn light_in(gpu: &mut Gpu, doc: &mut Document) -> Light {
     let list = doc.frame(VIEW).display_list;
     gpu.renderer.forget_glyphs();
     gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
@@ -478,4 +488,146 @@ fn transitions_go_past_white() {
         let got = draw(&mut gpu, &mut output, (200, 100)).at(50, 30);
         near(got, [3.0 * t, 2.0 * t, t, 1.0], &format!("at {t}"));
     }
+}
+
+/// Blend modes mix what's up to white as they always do, and keep the light past it.
+#[test]
+fn blend_modes_keep_light() {
+    let Some(mut gpu) = hdr(Blend::Srgb) else { return };
+    let mut blended = |under: &str, mode: &str, over: &str| {
+        let style = "position: absolute; left: 0; top: 0; width: 100px; height: 60px";
+        let body = format!(
+            r#"<div style="{style}; background: {under}"></div>
+            <div style="{style}; background: {over}; mix-blend-mode: {mode}"></div>"#
+        );
+        light_of(&mut gpu, &body).at(50, 30)[0]
+    };
+    let (lamp, gray) = ("color(srgb 3 3 3)", "color(srgb 0.6 0.6 0.6)");
+    for (under, mode, over, want) in [
+        // Up to white they're CSS's.
+        (gray, "multiply", gray, 0.36),
+        (gray, "screen", gray, 0.84),
+        (lamp, "multiply", gray, 1.8),
+        (gray, "multiply", lamp, 1.8),
+        (lamp, "darken", gray, 0.6),
+        (lamp, "lighten", gray, 3.0),
+        (lamp, "difference", gray, 2.4),
+        (lamp, "screen", gray, 3.0),
+        (gray, "screen", lamp, 3.0),
+        (lamp, "overlay", gray, 3.0),
+        (lamp, "color-dodge", gray, 3.0),
+        (lamp, "color-burn", gray, 3.0),
+        (gray, "color-burn", lamp, 0.6),
+        (lamp, "luminosity", gray, 0.6),
+        (gray, "luminosity", lamp, 3.0),
+        (lamp, "color", gray, 3.0),
+    ] {
+        let got = blended(under, mode, over);
+        assert!((got - want).abs() < 0.012, "{under} {mode} {over}: {got}, not {want}");
+    }
+}
+
+/// An effect's shapes keep a color past white, as they ease to it too, and say that there's something to bloom.
+#[test]
+fn effects_keep_light() {
+    struct Dot;
+    impl Effect for Dot {
+        fn params(&self) -> Vec<Param> {
+            vec![Param::color("color", Color::WHITE)]
+        }
+        fn reach(&self, _: &Inputs<'_>) -> f32 {
+            0.0
+        }
+        fn paint(&self, fx: &mut Fx, frame: &Frame<'_>) {
+            let r = frame.shape.rect;
+            let color = frame.inputs.color("color");
+            let line = Stroke::new(20.0, Color::BLACK).gradient(color);
+            fx.disc([r.x + 30.0, r.y + 30.0], 20.0, &Fill::new(color));
+            fx.line([r.x + 60.0, r.y + 30.0], [r.x + 160.0, r.y + 30.0], &line);
+        }
+    }
+    for blend in [Blend::Srgb, Blend::Linear] {
+        let Some(mut gpu) = hdr(blend) else { return };
+        for (color, lit) in [
+            ("color(srgb-linear 4 2 0.5)", true),
+            ("color(srgb-linear 1 0.5 0)", false),
+        ] {
+            let html = format!(
+                r#"<html><head><style>body {{ margin: 0; background: #000 }}
+                div {{ width: 180px; height: 60px; effect: dot; --dot-color: {color} }}</style></head>
+                <body><div></div></body></html>"#
+            );
+            let mut doc = Document::from_html("dot.html", &html);
+            let mut effects = Effects::new();
+            effects.register("dot", Dot);
+            doc.set_effects(effects);
+            let light = light_in(&mut gpu, &mut doc);
+            assert_eq!(gpu.renderer.has_light(), lit);
+            let held = |v: f32| if blend == Blend::Srgb { encoded(v) } else { v };
+            let want = if lit { [4.0, 2.0, 0.5] } else { [1.0, 0.5, 0.0] }.map(held);
+            let dot = light.at(30, 30);
+            for k in 0..3 {
+                // The bytes under it are 255ths of the brightest.
+                assert!(
+                    (dot[k] - want[k]).abs() < 0.012 * want[0],
+                    "{blend:?} {color}: {dot:?}, not {want:?}"
+                );
+            }
+            // Half way along the line it's half of it, encoded.
+            let half = light.at(110, 30)[0];
+            let color = if lit { 4.0 } else { 1.0 };
+            let half_encoded = encoded(color) / 2.0;
+            let want = if blend == Blend::Srgb {
+                half_encoded
+            } else {
+                ((half_encoded + 0.055) / 1.055).powf(2.4)
+            };
+            assert!((half - want).abs() < 0.03 * color, "{blend:?}: {half}, not {want}");
+        }
+    }
+}
+
+/// A float texture of the engine's is drawn as bright as it is, and says that there's something to bloom.
+#[test]
+fn an_engines_float_texture_keeps_its_light() {
+    let Some(mut gpu) = hdr(Blend::Srgb) else { return };
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba16Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    // Six times white's red, three times its green and none of its blue.
+    let texel: [u16; 4] = [0x4600, 0x4200, 0, 0x3c00];
+    let texels: Vec<u8> = (0..16).flat_map(|_| texel).flat_map(u16::to_le_bytes).collect();
+    gpu.queue.write_texture(
+        texture.as_image_copy(),
+        &texels,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(32),
+            rows_per_image: None,
+        },
+        texture.size(),
+    );
+    let mut doc = Document::from_html(
+        "scene.html",
+        r#"<html><head><style>body { margin: 0; background: #000 } img { display: block; width: 100px; height: 60px }
+        </style></head><body><img src="scene"></body></html>"#,
+    );
+    doc.set_image("scene", Arc::new(texture_image(&texture, 7).unwrap()));
+    gpu.renderer.set_texture(&gpu.queue, 7, Some(texture)).unwrap();
+    let got = light_in(&mut gpu, &mut doc).at(50, 30);
+    near(got, [encoded(6.0), encoded(3.0), 0.0, 1.0], "the texture");
+    assert!(gpu.renderer.has_light());
+    assert!(!gpu.renderer.core().has_light(), "no color of the page's is");
 }

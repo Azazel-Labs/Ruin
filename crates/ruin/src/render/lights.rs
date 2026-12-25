@@ -32,6 +32,8 @@ pub(crate) struct Lights {
     /// The transitions through a color past white, which are worked out here each frame (`light_tracks`): the
     /// transition, and where its colors are, up to four.
     tracks: Vec<(u32, u32)>,
+    /// Whether an effect's shapes are past white: they say so themselves (`crate::fx::Instance`).
+    pub(crate) effects: bool,
 }
 
 impl Lights {
@@ -152,6 +154,7 @@ impl RenderCore {
     /// rather than clipped to it: off at first. The shader that draws them is [`shaders::hdr`]'s, with the palette
     /// ([`RenderCore::lights`]) bound. Set it before anything is prepared.
     pub fn keep_light(&mut self, on: bool) {
+        self.fx.keep_light(on);
         self.lights = Lights {
             on,
             ..Lights::default()
@@ -167,7 +170,7 @@ impl RenderCore {
     /// Whether anything prepared is brighter than white: with nothing, an HDR page has nothing to bloom. (A canvas or
     /// a texture of the host's may be all the same.)
     pub fn has_light(&self) -> bool {
-        !self.lights.colors.is_empty()
+        !self.lights.colors.is_empty() || self.lights.effects
     }
 
     /// The first color of the palette that changed since this was last asked, if any did: a backend copies it and

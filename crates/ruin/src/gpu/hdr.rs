@@ -21,7 +21,7 @@ const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// renderer.prepare(device, queue, list, engine);
 /// let mut encoder = device.create_command_encoder(&Default::default());
 /// renderer.render(&mut encoder, output.page(device, (800, 600)));
-/// output.render(device, queue, &mut encoder, target, renderer.core().has_light());
+/// output.render(device, queue, &mut encoder, target, renderer.has_light());
 /// queue.submit([encoder.finish()]);
 /// # }
 /// ```
@@ -211,8 +211,7 @@ impl HdrOutput {
     }
 
     /// Draws the page last drawn into [`HdrOutput::page`] into `target`, as big as it is. `light` says whether anything
-    /// may be past white ([`RenderCore::has_light`](crate::render::RenderCore::has_light), or a canvas or texture of the
-    /// host's that is): without it there's nothing to bloom, and no pass or texture for it.
+    /// may be past white ([`Renderer::has_light`], or a canvas the host drew): without it there's nothing to bloom, and no pass or texture for it.
     pub fn render(
         &mut self,
         device: &wgpu::Device,
@@ -287,7 +286,7 @@ impl HdrOutput {
             label: Some("ruin hdr image"),
         });
         renderer.render(&mut encoder, self.page(device, size));
-        self.render(device, queue, &mut encoder, &view, renderer.core().has_light());
+        self.render(device, queue, &mut encoder, &view, renderer.has_light());
         read_back(device, queue, encoder, &texture, Blend::Srgb)
     }
 

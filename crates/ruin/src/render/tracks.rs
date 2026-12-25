@@ -152,6 +152,7 @@ impl RenderCore {
             self.fx.fade(from, alpha);
             e.instances = from as u32..self.fx.len() as u32;
         }
+        self.lights.effects = self.fx.is_lit();
         if forced {
             self.write_effect_globals();
         }

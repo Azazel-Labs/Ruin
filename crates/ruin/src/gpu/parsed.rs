@@ -30,6 +30,17 @@ pub(crate) fn hdr(blend: Blend) -> &'static Parsed {
     .get_or_init(|| Parsed::new(shaders::hdr(blend)))
 }
 
+/// The effects' shader an HDR renderer draws with ([`shaders::hdr_fx`]).
+pub(crate) fn hdr_fx(blend: Blend) -> &'static Parsed {
+    static SRGB: OnceLock<Parsed> = OnceLock::new();
+    static LINEAR: OnceLock<Parsed> = OnceLock::new();
+    match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    }
+    .get_or_init(|| Parsed::new(shaders::hdr_fx(blend)))
+}
+
 /// The effects' shader ([`crate::fx::SHADER`]) for a target that blends as `blend` says.
 pub(crate) fn fx(blend: Blend) -> &'static Parsed {
     static SRGB: Parsed = Parsed::new(shaders::FX.wgsl);

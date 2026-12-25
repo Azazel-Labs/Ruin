@@ -84,6 +84,17 @@ impl Renderer {
         self.shared.hdr
     }
 
+    /// Whether anything it last prepared may be past white, for [`HdrOutput::render`](crate::gpu::HdrOutput::render): a
+    /// color, or a float texture of the host's. What the host draws in a canvas is the host's to know.
+    pub fn has_light(&self) -> bool {
+        self.is_hdr()
+            && (self.core.has_light()
+                || (self.core.textures()).any(|p| {
+                    let texture = p.key.and_then(|k| self.textures.get(&k));
+                    texture.is_some_and(|t| t.format() == wgpu::TextureFormat::Rgba16Float)
+                }))
+    }
+
     /// Brings the palette's texture up to the core's. Returns whether it's another texture, to bind.
     pub(crate) fn sync_lights(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
         let Some(palette) = &mut self.lights else { return false };

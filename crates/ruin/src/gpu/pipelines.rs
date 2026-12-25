@@ -255,7 +255,14 @@ impl Pipelines {
     /// Compiles the pipelines that draw most pages, the page's parts among them when `parts` is.
     fn compile_first(&self, paint: &Paint, parts: bool) -> First {
         profiling::scope!("ruin create first pipelines");
-        let effects = || fx_pipeline(&paint.device, paint.format, self.blend, (&self.fx_layout, &self.wgsl));
+        let effects = || {
+            fx_pipeline(
+                &paint.device,
+                paint.format,
+                (self.blend, self.hdr),
+                (&self.fx_layout, &self.wgsl),
+            )
+        };
         let three = |of| paint.three(of);
         let rest = ["fs_path", "fs_plain", "fs_filter"];
         let split = ["fs_boxes", "fs_gradients", "fs_pictures"];

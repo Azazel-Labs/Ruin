@@ -450,7 +450,7 @@ impl Gpu {
         }
         if let Some(hdr) = &mut self.hdr {
             // A canvas may hold anything.
-            let light = self.canvases.is_some() || self.renderer.core().has_light();
+            let light = self.canvases.is_some() || self.renderer.has_light();
             hdr.output
                 .render(&self.device, &self.queue, &mut encoder, &shown, light);
         }

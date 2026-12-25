@@ -2129,14 +2129,43 @@ fn blend_mixed(mode: u32, b: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
     if mode == 0u || s.a <= 0.0 {
         return s;
     }
-    let cs = clamp(s.rgb / s.a, vec3(0.0), vec3(1.0));
+    let most = vec3(select(1.0, MOST_LIGHT, HDR));
+    let cs = clamp(s.rgb / s.a, vec3(0.0), most);
     var cb = vec3(0.0);
     if b.a > 0.0 {
-        cb = clamp(b.rgb / b.a, vec3(0.0), vec3(1.0));
+        cb = clamp(b.rgb / b.a, vec3(0.0), most);
     }
-    let m = blended(mode, cb, cs);
+    var m: vec3<f32>;
+    if HDR {
+        m = blended_light(mode, cb, cs);
+    } else {
+        m = blended(mode, cb, cs);
+    }
     let ab = clamp(b.a, 0.0, 1.0);
     return vec4(((1.0 - ab) * cs + ab * m) * s.a, s.a);
+}
+
+// B(cb, cs) where either may be past white, which the modes have no word for. Those that only multiply, compare or
+// subtract do so. The others mix the colors up to white, then make the result as many times brighter as what it's made
+// of was: so a lamp under white, or white under a lamp, is the lamp in every mode that has white for the two.
+fn blended_light(mode: u32, cb: vec3<f32>, cs: vec3<f32>) -> vec3<f32> {
+    if mode == 1u || mode == 4u || mode == 5u || mode == 10u {
+        return blended(mode, cb, cs);
+    }
+    let m = blended(mode, min(cb, vec3(1.0)), min(cs, vec3(1.0)));
+    if mode == 7u {
+        // A brighter color burns no less than white does, which burns nothing.
+        return m * max(cb, vec3(1.0));
+    }
+    if mode >= 12u {
+        // The hue of one and the luminance of the other: as bright as the other.
+        var l = cb;
+        if mode == 15u {
+            l = cs;
+        }
+        return m * max(max(l.r, max(l.g, l.b)), 1.0);
+    }
+    return m * max(max(cb, cs), vec3(1.0));
 }
 
 // B(cb, cs) of blend mode `mode` (cpu `mix::blended`).

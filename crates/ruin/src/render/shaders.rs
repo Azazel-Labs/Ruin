@@ -126,6 +126,21 @@ pub fn hdr(blend: Blend) -> &'static str {
     })
 }
 
+/// The effects' shader for an HDR renderer, whose shapes may be past white ([`crate::fx::Fx::keep_light`]), made as
+/// [`hdr`] is.
+pub fn hdr_fx(blend: Blend) -> &'static str {
+    static SRGB: OnceLock<String> = OnceLock::new();
+    static LINEAR: OnceLock<String> = OnceLock::new();
+    let made = match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    };
+    made.get_or_init(|| {
+        FX.source(blend)
+            .replacen("const HDR: bool = false;", "const HDR: bool = true;", 1)
+    })
+}
+
 /// The effects' shader ([`crate::fx`]).
 pub const FX: ShaderSet = ShaderSet {
     name: "fx",
@@ -191,6 +206,7 @@ mod tests {
             let lit = hdr(blend);
             assert!(lit.contains("const HDR: bool = true;") && !lit.contains("const HDR: bool = false;"));
             assert_eq!(lit.matches("ruin_light(").count(), 2);
+            assert!(hdr_fx(blend).contains("const HDR: bool = true;"));
         }
     }
 
