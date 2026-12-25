@@ -319,3 +319,15 @@ fn markers_first_show_as_they_are_and_change_with_their_transitions() {
     let turning: Vec<_> = doc.transitions().iter().map(|t| t.node).collect();
     assert!(turning.len() == 2 && turning.contains(&marks[0]) && turning.contains(&marks[2]));
 }
+
+#[test]
+fn pressing_any_part_restyles_it_as_what_it_is() {
+    let mut doc =
+        page("#c::scroll-marker-group:active { background: #0f0 } #c::scroll-button(*):active { color: #f00 }");
+    let parts: Vec<NodeId> = doc.tree().scroll_parts().collect();
+    assert!(parts.len() > 3);
+    for part in parts {
+        step(&mut doc, |d| assert!(d.set_state(part, ElementState::ACTIVE, true)));
+        step(&mut doc, |d| assert!(d.set_state(part, ElementState::ACTIVE, false)));
+    }
+}

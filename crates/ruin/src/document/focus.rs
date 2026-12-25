@@ -243,11 +243,6 @@ impl Document {
             return;
         }
         n.state.set(state, after != 0);
-        // A scroll button or marker is styled with the element it's of.
-        if let Some(owner) = self.tree.scroll_part_of(node) {
-            self.queue_restyle(owner, false);
-            return;
-        }
         self.restyle_from(node, &[crate::style::Feature::State]);
     }
 

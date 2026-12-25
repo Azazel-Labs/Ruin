@@ -351,6 +351,8 @@ fn patched_hovers(mut doc: Document) -> usize {
         .tree()
         .descendants(doc.tree().root())
         .filter(|&n| doc.tree().element(n).is_some())
+        // A carousel's buttons and markers light up too, and stand beside the tree.
+        .chain(doc.tree().scroll_parts())
         .collect();
     let mut patched = 0;
     for &n in &elements {
