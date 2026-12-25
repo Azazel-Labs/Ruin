@@ -789,6 +789,10 @@ fn parse_keyframes(
                 diags.push(crate::style::calc::tree::unsupported_in(source, d.span, "a keyframe"));
                 continue;
             }
+            if crate::style::calc::random::pending(&d.decl) {
+                diags.push(crate::style::calc::random::unsupported_in(source, d.span, "a keyframe"));
+                continue;
+            }
             if crate::style::function::pending(&d.decl) {
                 diags.push(crate::style::function::unsupported_in(source, d.span, "a keyframe"));
                 continue;
@@ -909,6 +913,12 @@ fn parse_position_try(
             ));
         } else if crate::style::calc::tree::pending(&d.decl) {
             diags.push(crate::style::calc::tree::unsupported_in(
+                source,
+                d.span,
+                "`@position-try`",
+            ));
+        } else if crate::style::calc::random::pending(&d.decl) {
+            diags.push(crate::style::calc::random::unsupported_in(
                 source,
                 d.span,
                 "`@position-try`",
@@ -1195,10 +1205,12 @@ fn declaration(
         return;
     }
     let result = if uses_var {
-        // Whether `light-dark()`, `sibling-index()` and `sibling-count()` make a valid value is known now when
-        // there's no `var()` or `env()`: with each of `light-dark()`'s branches, and the first of one child.
+        // Whether `light-dark()`, `sibling-index()`, `sibling-count()` and `random()` make a valid value is known
+        // now when there's no `var()` or `env()`: with each of `light-dark()`'s branches, and the first of one child.
         let counted = crate::style::calc::tree::replace(raw_value, || (1, 1));
-        let checked = counted.as_deref().unwrap_or(raw_value);
+        let counted = counted.as_deref().unwrap_or(raw_value);
+        let drawn = crate::style::calc::random::replace(counted, &mut Default::default(), &mut false);
+        let checked = drawn.as_deref().unwrap_or(counted);
         props::lookup(&name)
             .and_then(|spec| crate::style::cascade::check_light_dark(spec.name, checked).map(|()| spec))
             .map(|spec| {
@@ -1289,13 +1301,6 @@ pub fn decl_error(
             name_span,
             format!("`{name}` is planned for {milestone} and ignored until then"),
         ),
-        DeclError::Invalid { .. } if crate::style::calc::uses_random(value) => Diagnostic::warning(
-            "planned-value",
-            source,
-            value_span,
-            format!("`random()` is planned and `{name}: {value}` is ignored until then"),
-        )
-        .with_help("a value that's the same on every element can be worked out ahead and written in"),
         DeclError::Invalid { syntax } => Diagnostic::error(
             "invalid-value",
             source,

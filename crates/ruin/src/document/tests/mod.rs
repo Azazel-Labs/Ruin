@@ -123,6 +123,7 @@ mod registered;
 mod restyle;
 mod ruby;
 mod scenes3d;
+mod scoped;
 mod scroll_anchoring;
 mod scroll_animation;
 mod scroll_snap;

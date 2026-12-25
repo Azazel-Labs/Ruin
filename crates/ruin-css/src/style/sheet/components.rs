@@ -28,7 +28,7 @@ pub(crate) fn ends(toks: &[Token<'_>]) -> Option<Vec<usize>> {
 
 /// Validate a declaration value after removing !important, including every var() argument and that
 /// `sibling-index()` and `sibling-count()` have none. The result says whether substitution is needed: of `var()`,
-/// `env()`, `light-dark()`, `AccentColor`, `sibling-index()`, `sibling-count()`,
+/// `env()`, `light-dark()`, `AccentColor`, `sibling-index()`, `sibling-count()`, `random()`,
 /// `if()`, `inherit()` or a function of the author's (`--name()`). Custom properties may have empty values.
 pub(crate) fn value(toks: &[Token<'_>]) -> Option<bool> {
     // Ordinary values need neither a stack nor an index allocation.
@@ -101,5 +101,6 @@ pub(crate) fn value(toks: &[Token<'_>]) -> Option<bool> {
         }
     }
     uses_var |= crate::style::function::in_value(toks, &ends)?;
+    uses_var |= crate::style::calc::random::in_value(toks, &ends)?;
     Some(uses_var | crate::style::calc::tree::in_value(toks)?)
 }

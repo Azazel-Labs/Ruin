@@ -15,6 +15,7 @@ mod layers;
 mod logical;
 mod logical_props;
 mod navigation;
+mod random;
 mod registered;
 mod revert;
 mod siblings;

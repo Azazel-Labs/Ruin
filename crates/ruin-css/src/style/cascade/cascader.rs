@@ -812,14 +812,9 @@ impl<'a> Cascader<'a> {
             called: false,
             media: false,
             reported: false,
-            siblings: crate::style::calc::tree::Siblings {
-                tree,
-                node,
-                memo: &mut memo,
-                found: None,
-                asked: false,
-            },
+            siblings: crate::style::calc::tree::Siblings::new(tree, node, &mut memo),
         };
+        ctx.siblings.pseudo(0);
         let source = tree.node(node).source.unwrap_or(self.source);
         let mut inline_decls = std::mem::take(&mut self.scratch.inline);
         inline_decls.clear();
@@ -1022,6 +1017,7 @@ impl<'a> Cascader<'a> {
                     trace.kind = kind;
                 }
                 work.samples = samples_of(generated_of(node, kind));
+                work.ctx.siblings.pseudo(kind);
                 cascade_into(
                     &mut pseudo,
                     parent,
@@ -1232,7 +1228,7 @@ impl<'a> Cascader<'a> {
         // A style whose inline declarations had something to report isn't shared, so that another element with the
         // same `style` attribute is reported where its own declarations are. (The slot, never filled, is found by
         // nothing.)
-        let slot = slot.filter(|_| !(own && ctx.reported));
+        let slot = slot.filter(|_| !(own && ctx.reported) && !ctx.siblings.random);
         let place = ctx.siblings.found;
         *tree_counting |= place.is_some();
         if let Some(slot) = slot {

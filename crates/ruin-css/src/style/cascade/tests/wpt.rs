@@ -108,7 +108,7 @@ fn check(reads: &[Vec<&str>]) -> Result<bool, String> {
         let said = page(html, Some((path, &format!("{prop}: {value} !important"))));
         let (a, b) = (style, said.styles.get(at(&said, path)).unwrap());
         let mut b = b.clone();
-        b.important = a.important.clone();
+        b.important = a.important;
         b.color_set = a.color_set;
         // Lengths of the element's own font size are kept as they're written.
         let lengths = |s: &ComputedStyle| s.length_ctx(d.styles.root, (800.0, 600.0));
