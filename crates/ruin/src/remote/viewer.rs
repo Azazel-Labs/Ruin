@@ -25,8 +25,8 @@ const FURTHEST: f32 = 1e7;
 
 /// The computer's end of a [`Link`]: it asks the app at the other end about its pages, and hears what it answers.
 ///
-/// Nothing waits here either: ask, and [`Viewer::poll`] gives the answers as they come. [`super::remote_capture`]
-/// is the whole of it for one frame.
+/// Nothing waits here either: ask, and [`Viewer::poll`] gives the answers as they come. `ruin capture --from` is a
+/// small one, and `ruin::reflector::RemoteInspector` (feature `reflector`) a whole one.
 pub struct Viewer {
     link: Box<dyn Link>,
     code: Option<String>,

@@ -31,13 +31,13 @@ pub struct Line {
     pub site: String,
     /// Whether it holds elements.
     pub kids: bool,
-    /// Whether the panel shows the rows under it: in [`outline`]'s lines, whether it has any.
+    /// Whether the panel shows the rows under it: in `outline`'s lines, whether it has any.
     pub open: bool,
     /// Whether the panel's filter shows it only because a row it holds matched.
     pub dim: bool,
 }
 
-/// What [`details`] says of an element.
+/// What `details` says of an element.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Details {
     /// `tag#id.class`.

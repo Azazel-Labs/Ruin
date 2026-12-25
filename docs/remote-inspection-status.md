@@ -1,0 +1,60 @@
+# Remote inspection: where this branch stands
+
+A note for picking the work up, to delete before it lands. The plan is
+[Remote inspection in design.md](design.md#remote-inspection) (milestone G25), and how to use it is in
+[inspector.md](inspector.md#a-page-on-another-device).
+
+## Try it
+
+```sh
+cargo run -p ruin --features cli,inspector,remote -- view examples/leaderboard.html --remote
+cargo run -p ruin --features cli,inspector,remote -- inspect 127.0.0.1:7878
+```
+
+## What works
+
+Between two programs over TCP, each seen working:
+
+- Hello, with versions, pages and the code; a captured frame, in the inspector and with `ruin capture --from`.
+- The elements, and the picked one's properties, styles, cascade and motion, as they change.
+- What each frame took, recorded as it runs, and which elements it cost.
+- Trying styles, classes and attributes on the device, undoing them, and outlining the picked element there.
+
+The app was run with the CPU renderer, and with the GPU one on Mesa's software Vulkan. Ruin's own tests, Clippy and the
+docs pass on x86-64 Linux with `inspector,window-software,remote`.
+
+## What's untested
+
+- A real graphics card, and any system but Linux. `remote,reflector` type-checks for Windows, Android, iOS and
+  WebAssembly, no more than that.
+- A phone, a console, or two computers on a real network: both ends were always on one machine.
+- A real serial port. The packets that make up for a link that loses bytes were tested against a made-up bad link.
+- CI: no run was started for this branch.
+
+## What's next
+
+1. The Events section for a page on a device: `remote` would need `event-trace`.
+2. The element under the pointer while Pick is on, before the click.
+3. The renderer's own costs for a remote frame. What's shown is counted on the device as if the frame were drawn afresh.
+4. A phone app that shows the code (`AppFrame::remote().code()`): it's printed to stderr, which a phone doesn't show.
+5. The small module for devices that can't run all this, such as a Playdate.
+
+## Choices made, all easy to change
+
+- `remote` is a feature of its own, off by default, and brings `inspect` but no widgets.
+- The device sends the page's side of a capture, and the viewer builds the draws from it. It's less to send, and less
+  code on the device.
+- Both ends must have the same protocol version. Message kinds one end doesn't know are skipped.
+- On this device alone no code is asked for. On a network it's six characters, and five wrong ones lock the device
+  until the app restarts.
+- Changes from the viewer are allowed unless the app calls `Device::set_read_only(true)`. They stay until undone or
+  the page reloads.
+- An idle app looks for messages every 100 ms, and every 10 ms while it sends.
+- Element costs are counted on 1 frame in 20.
+- Source files open only when they exist on the viewer's computer.
+
+## Know before relying on it
+
+- **The link isn't encrypted.** Whoever can read the network can read the page and the code.
+- **Inspect only devices you trust.** The viewer refuses frames with impossible numbers, but one made to do harm can
+  still hang it or use up its memory.
