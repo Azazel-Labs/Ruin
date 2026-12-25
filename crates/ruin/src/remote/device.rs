@@ -156,14 +156,11 @@ impl Device {
         self.greeted
     }
 
-    /// Whether the viewer waits for a page's next frame: an app that draws only when something changes updates its
-    /// pages again.
+    /// Whether the viewer waits for a page's next frame, or for the rest of an answer: an app that draws only when
+    /// something changes updates its pages again, and polls again soon.
     pub fn wants_frame(&self) -> bool {
-        self.greeted
-            && self
-                .pages
-                .iter()
-                .any(|p| !p.asked.is_empty() || !p.capturing.is_empty())
+        let asked = |p: &Page| !p.asked.is_empty() || !p.capturing.is_empty();
+        self.greeted && (self.channel.waiting() > 0 || self.pages.iter().any(asked))
     }
 
     /// After an update of `page`, which the viewer sees as `name`: answers what the viewer asked of it. Does next to

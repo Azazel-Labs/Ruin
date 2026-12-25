@@ -13,6 +13,25 @@ const HELLO: Duration = Duration::from_secs(10);
 /// How long [`TcpLink::connect`] waits for each address.
 const CONNECT: Duration = Duration::from_secs(5);
 
+/// Who hears an app that listens over TCP, and at which port (0 takes a free one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Listen {
+    /// The programs on this device alone: [`TcpHost::here`].
+    Here(u16),
+    /// Every computer that can reach it, with a code: [`TcpHost::network`].
+    Network(u16),
+}
+
+impl Listen {
+    /// Starts to listen there.
+    pub fn host(self) -> io::Result<TcpHost> {
+        match self {
+            Listen::Here(port) => TcpHost::here(port),
+            Listen::Network(port) => TcpHost::network(port),
+        }
+    }
+}
+
 /// The device's end over TCP: it listens for a viewer, one at a time.
 ///
 /// [`TcpHost::here`] is heard on this device alone, by the programs on it: a page on the machine you develop on, or a

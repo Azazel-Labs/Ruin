@@ -51,7 +51,7 @@ mod viewer;
 pub use device::{BUDGET, Device, GUESSES, PageFrame};
 pub use link::{Link, Pipe, pipe};
 pub use message::PROTOCOL;
-pub use tcp::{PORT, TcpHost, TcpLink};
+pub use tcp::{Listen, PORT, TcpHost, TcpLink};
 pub use viewer::{Viewer, ViewerEvent};
 
 #[cfg(test)]

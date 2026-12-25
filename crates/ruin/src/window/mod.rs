@@ -196,6 +196,11 @@ pub struct Options {
     /// Problems with them print as diagnostics do. None by default: blocks don't run.
     #[cfg(feature = "script")]
     pub scripts: Option<ScriptSetup>,
+    /// Lets `ruin inspect` on this computer, or another, look into the page (feature `remote`): where to listen for it.
+    /// `None` (the default) doesn't listen. What to type there is printed; [`AppFrame::remote`] has the code to show on
+    /// a device whose output nobody sees.
+    #[cfg(feature = "remote")]
+    pub remote: Option<crate::remote::Listen>,
     /// The window's title. `None` (the default) is the page's file name and Ruin's for [`run`], and the name
     /// [`run_app`] is given.
     pub title: Option<String>,
@@ -265,6 +270,8 @@ impl Default for Options {
             inspector_window: true,
             #[cfg(feature = "script")]
             scripts: None,
+            #[cfg(feature = "remote")]
+            remote: None,
             title: None,
             icon: None,
             fullscreen: false,
@@ -456,6 +463,8 @@ impl Page {
         let active = !self.options.event_driven || self.redraw || self.doc.is_animating();
         #[cfg(feature = "inspector")]
         let active = active || self.inspector.as_ref().is_some_and(|i| i.is_animating());
+        #[cfg(feature = "remote")]
+        let active = active || self.remote_waits();
         active
     }
 
@@ -463,6 +472,8 @@ impl Page {
         let poll = !self.watched.is_empty() || !self.files.dropped.is_empty();
         #[cfg(feature = "script")]
         let poll = poll || self.scripts.watching();
+        #[cfg(feature = "remote")]
+        let poll = poll || self.app.remote.is_some();
         poll
     }
 
@@ -971,6 +982,8 @@ impl App {
         if let Some(note) = g.render_note() {
             page.doc.note_render(note);
         }
+        #[cfg(feature = "remote")]
+        page.record_remote(damage != Damage::None);
         page.record_perf(&mut self.perf_frame);
         g.prepare_perf(&self.perf_frame)?;
         #[cfg(feature = "inspector")]
@@ -1255,6 +1268,8 @@ mod pads;
 mod pipeline;
 #[cfg(feature = "window")]
 mod recover;
+#[cfg(feature = "remote")]
+mod remote;
 mod repaint;
 #[cfg(feature = "script")]
 mod scripts;

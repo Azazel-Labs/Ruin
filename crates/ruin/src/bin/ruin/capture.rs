@@ -30,33 +30,42 @@ pub(crate) struct CaptureArgs {
 }
 
 pub(crate) fn run(args: &Args) -> Result<(), String> {
-    let page = args.page.clone().ok_or("capture needs a page or a .ruincap file")?;
     let c = &args.capture;
-    let capture = if page.extension().is_some_and(|e| e == "ruincap") {
-        let file = CaptureFile::read_file(&page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
-        if args.out.is_some() {
-            return Err("-o saves a new capture; this one is already a file".into());
+    let capture = match (&args.from, &args.page) {
+        (Some(_), Some(page)) => {
+            return Err(format!(
+                "--from captures a page the device shows, not `{}`; --page picks one by its name",
+                page.display()
+            ));
         }
-        match file {
-            CaptureFile::Frame(capture) => *capture,
-            CaptureFile::Recording(recording) => {
-                print!("{}", describe_recording(recording, c.top));
-                return Ok(());
+        (Some(address), None) => {
+            let capture = crate::inspect::capture(address, args)?;
+            save(&capture, args)?;
+            capture
+        }
+        (None, Some(page)) if page.extension().is_some_and(|e| e == "ruincap") => {
+            let file = CaptureFile::read_file(page).map_err(|e| format!("can't read {}: {e}", page.display()))?;
+            if args.out.is_some() {
+                return Err("-o saves a new capture; this one is already a file".into());
+            }
+            match file {
+                CaptureFile::Frame(capture) => *capture,
+                CaptureFile::Recording(recording) => {
+                    print!("{}", describe_recording(recording, c.top));
+                    return Ok(());
+                }
             }
         }
-    } else {
-        let (capture, doc) = capture_page(args, &page)?;
-        if let (Some(orbit), Some(mut doc)) = (c.orbit, doc) {
-            let time = args.time + f64::from(c.frames.max(1)) / 60.0;
-            crate::orbit3d::run(&mut doc, args.viewport, args.scale, orbit, time);
-        }
-        if let Some(out) = &args.out {
+        (None, Some(page)) => {
+            let (capture, doc) = capture_page(args, page)?;
+            if let (Some(orbit), Some(mut doc)) = (c.orbit, doc) {
+                let time = args.time + f64::from(c.frames.max(1)) / 60.0;
+                crate::orbit3d::run(&mut doc, args.viewport, args.scale, orbit, time);
+            }
+            save(&capture, args)?;
             capture
-                .write_file(out)
-                .map_err(|e| format!("can't write {}: {e}", out.display()))?;
-            eprintln!("wrote {}", out.display());
         }
-        capture
+        (None, None) => return Err("capture needs a page, a .ruincap file, or --from a device's address".into()),
     };
     print!("{}", capture.summary());
     println!("\nFindings:");
@@ -90,6 +99,16 @@ pub(crate) fn run(args: &Args) -> Result<(), String> {
     if c.gpu_time {
         gpu_time(&capture)?;
     }
+    Ok(())
+}
+
+/// Saves a new capture where `-o` says.
+fn save(capture: &FrameCapture, args: &Args) -> Result<(), String> {
+    let Some(out) = &args.out else { return Ok(()) };
+    capture
+        .write_file(out)
+        .map_err(|e| format!("can't write {}: {e}", out.display()))?;
+    eprintln!("wrote {}", out.display());
     Ok(())
 }
 

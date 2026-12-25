@@ -180,6 +180,9 @@ pub(crate) struct AppState {
     pub(crate) textures: Textures,
     /// The perf overlay, which the app can turn on.
     pub(crate) perf: crate::window::overlay::PagePerf,
+    /// What answers a viewer of the page, once it listens.
+    #[cfg(feature = "remote")]
+    pub(crate) remote: Option<crate::remote::Device>,
 }
 
 #[cfg(feature = "window")]
@@ -346,6 +349,14 @@ impl AppFrame<'_> {
     /// setting or debug menu would. [`crate::window::Options::perf_overlay`] starts it on.
     pub fn perf_overlay(&mut self) -> &mut crate::render::PerfOverlay {
         &mut self.state.perf.overlay
+    }
+
+    /// What answers `ruin inspect` about the page, where [`crate::window::Options::remote`] says to listen: its code is
+    /// for the app to show ([`crate::remote::Device::code`]), and pages the app draws itself can be told of with
+    /// [`crate::remote::Device::follow`]. `None` before the first frame.
+    #[cfg(feature = "remote")]
+    pub fn remote(&mut self) -> Option<&mut crate::remote::Device> {
+        self.state.remote.as_mut()
     }
 
     /// What the window had since the last frame, in order.
