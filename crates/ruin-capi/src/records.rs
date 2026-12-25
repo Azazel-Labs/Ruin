@@ -114,6 +114,15 @@
 //! `uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel
 //! (0, 0) at the page's top-left corner.
 
+#![cfg_attr(abi, values(RuinKind = RUIN_KIND_* !RUIN_KIND_MASK !RUIN_KIND_TRACK_SHIFT))]
+#![cfg_attr(abi, values(RuinItemKind = RUIN_ITEM_*, RuinShading = RUIN_SHADING_*))]
+#![cfg_attr(abi, flags(RuinBorderFlags = RUIN_BORDER_*, RuinGradientFlags = RUIN_GRADIENT_* RUIN_FILL_JOIN_TOP))]
+#![cfg_attr(abi, flags(RuinBlurFlags = RUIN_BLUR_* !RUIN_BLUR_LEVEL_SHIFT))]
+#![cfg_attr(abi, flags(RuinLayerFlags = RUIN_LAYER_* !RUIN_LAYER_BUDGET, RuinMaskedFlags = RUIN_MASKED_*))]
+#![cfg_attr(abi, flags(RuinImageFlags = RUIN_IMAGE_* !RUIN_IMAGE_ATLAS_BUDGET))]
+#![cfg_attr(abi, flags(RuinTrackFlags = RUIN_TRACK_* !RUIN_TRACK_STRIDE !RUIN_TRACK_BORDER_SIDE_SHIFT))]
+
+
 /// A buffer's number.
 pub type RuinBuffer = u32;
 
@@ -705,6 +714,7 @@ pub const RUIN_NO_PASS: u32 = u32::MAX;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinPassItem {
     /// [`RUIN_ITEM_INSTANCES`] and the rest.
+    #[cfg_attr(abi, values(RuinItemKind))]
     pub kind: u32,
     /// For [`RUIN_ITEM_LAYER`] and [`RUIN_ITEM_MASKED`], the pass whose texture it composites; for
     /// [`RUIN_ITEM_BACKDROP`], the pass to copy into; else [`RUIN_NO_PASS`].
@@ -767,6 +777,7 @@ pub struct RuinRun {
     /// One past the last.
     pub end: u32,
     /// [`RUIN_SHADING_PLAIN`] and the rest.
+    #[cfg_attr(abi, values(RuinShading))]
     pub shading: u32,
 }
 

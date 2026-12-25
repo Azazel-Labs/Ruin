@@ -38,6 +38,7 @@ pub unsafe extern "C" fn ruin_document_set_value(
 /// # Safety
 /// `doc` is null or live and exclusively used; `name` is readable for `len` bytes (or `RUIN_NUL`).
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(optional))]
 pub unsafe extern "C" fn ruin_document_attr(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -133,6 +134,7 @@ pub unsafe extern "C" fn ruin_document_scroll_to(doc: *mut RuinDocument, node: R
 /// # Safety
 /// `doc` is null or live and exclusively used; output pointers are null or writable floats.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(x, y), required(x, y))]
 pub unsafe extern "C" fn ruin_document_scroll_offset(
     doc: *mut RuinDocument,
     node: RuinNode,

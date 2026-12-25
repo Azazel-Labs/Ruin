@@ -18,6 +18,7 @@ pub struct RuinPropsView {
     /// Shows only the rows changed from their default.
     pub modified_only: bool,
     /// Shows only the rows with this in their name, in any case; null for every row. ruin_ui_props_bar edits it.
+    #[cfg_attr(abi, inout, optional)]
     pub filter: *mut RuinString,
 }
 
@@ -47,6 +48,7 @@ pub struct RuinProp {
     /// Shown once the pointer has rested on the name; empty for none.
     pub tip: RuinStr,
     /// Null, or a value the row's name is a checkbox for: what edits the property takes input only while it's true.
+    #[cfg_attr(abi, inout, optional)]
     pub when: *mut bool,
     /// The property has a default, and `modified` says it isn't at it: an arrow at the row's end asks to put it back.
     pub has_default: bool,
@@ -86,6 +88,7 @@ impl RuinProp {
 /// `ui` is the current callback's builder; `view` is exclusively writable for the call and its filter null or a live
 /// string the callback doesn't use. The callback follows RuinBuild's rules. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(view))]
 pub unsafe extern "C" fn ruin_ui_props_view(
     ui: *mut RuinUi,
     view: *mut RuinPropsView,
@@ -112,6 +115,7 @@ pub unsafe extern "C" fn ruin_ui_props_view(
 /// `ui` is the current callback's builder; `view` is exclusively writable for the call and its filter a live string.
 /// No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(view))]
 pub unsafe extern "C" fn ruin_ui_props_bar(ui: *mut RuinUi, view: *mut RuinPropsView) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and a writable view with a live string.
     unsafe {
@@ -136,6 +140,7 @@ pub unsafe extern "C" fn ruin_ui_props_bar(ui: *mut RuinUi, view: *mut RuinProps
 /// `ui` is the current callback's builder; `prop` is readable, its strings readable for their lengths and its `when`
 /// null or writable; `reset` is null or writable. The callback follows RuinBuild's rules. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(reset))]
 pub unsafe extern "C" fn ruin_ui_prop_row(
     ui: *mut RuinUi,
     prop: *const RuinProp,
@@ -162,6 +167,7 @@ pub unsafe extern "C" fn ruin_ui_prop_row(
 /// # Safety
 /// As ruin_ui_prop_row; both callbacks are given `data`.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(reset))]
 pub unsafe extern "C" fn ruin_ui_prop_node(
     ui: *mut RuinUi,
     prop: *const RuinProp,

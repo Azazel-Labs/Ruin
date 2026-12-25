@@ -18,15 +18,18 @@ mod tests;
 /// a caught worker panic. Errors are also remembered by the batch even if the scheduler ignores them.
 /// This function pointer and task_data are borrowed only until the run callback returns; never retain them.
 /// Task statuses do not set the worker thread's ruin_last_error; the outer document call reports failures.
+#[cfg_attr(abi, called(by_host, any_thread))]
 pub type RuinJobTask = Option<unsafe extern "C" fn(task_data: *mut c_void, index: usize) -> RuinStatus>;
 /// Schedule count tasks and JOIN them before returning RUIN_OK. Return another status on host failure,
 /// after joining all started work. Task execution may be concurrent and in any order. No task may start
 /// or continue after this callback returns, including on error; task_data borrows Ruin's stack.
+#[cfg_attr(abi, called(later, any_thread))]
 pub type RuinJobsRun = Option<
     unsafe extern "C" fn(data: *mut c_void, count: usize, task: RuinJobTask, task_data: *mut c_void) -> RuinStatus,
 >;
 /// Optional final release, once after the last pool/document reference dies, possibly on another thread.
 /// It runs after all batches using the pool have joined. It must not unwind or re-enter Ruin.
+#[cfg_attr(abi, called(once, any_thread))]
 pub type RuinJobsRelease = Option<unsafe extern "C" fn(data: *mut c_void)>;
 
 /// An immutable shared pool reference. Attaching it retains the pool; free this handle when done with it.
@@ -71,6 +74,7 @@ impl Jobs for HostJobs {
 /// # Safety
 /// Callbacks/data obey this module's concurrent, joined-batch and lifetime contract until final release.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(release), returns(owned))]
 pub unsafe extern "C" fn ruin_jobs_new(
     threads: usize,
     run: RuinJobsRun,
@@ -95,6 +99,7 @@ pub unsafe extern "C" fn ruin_jobs_new(
 
 /// Create a pool that keeps all document work on its caller. Does not change which thread owns the document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub extern "C" fn ruin_jobs_serial() -> *mut RuinJobs {
     guard(std::ptr::null_mut(), || {
         Ok(Box::into_raw(Box::new(RuinJobs { pool: Pool::serial() })))
@@ -128,6 +133,7 @@ pub unsafe extern "C" fn ruin_jobs_threads(jobs: *const RuinJobs) -> usize {
 /// # Safety
 /// doc is null or live and exclusive; jobs is null or a live handle not freed during this call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(jobs))]
 pub unsafe extern "C" fn ruin_document_set_jobs(doc: *mut RuinDocument, jobs: *const RuinJobs) -> RuinStatus {
     // SAFETY: the caller lends the exclusive document and an immutable pool reference for this call.
     unsafe {

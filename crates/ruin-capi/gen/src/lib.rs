@@ -21,7 +21,10 @@
 //!
 //! [`csharp`] reads the same items into C# P/Invoke bindings, `bindings/csharp/Ruin.g.cs`.
 
-pub mod csharp;
+pub mod abi;
+mod csharp;
+mod json;
+mod notes;
 pub mod shaders;
 
 use std::collections::HashSet;
@@ -75,10 +78,12 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         FX,
         "RUIN_FX_HLSL",
     )?;
+    let abi = abi::description(&crate_dir.join("src"))?;
     let csharp = csharp::bindings(&crate_dir.join("src"))?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
+        (crate_dir.join("include").join("ruin.abi.json"), abi),
         (shaders.join("ruin_paint.hlsl"), paint),
         (shaders.join("ruin_fx.hlsl"), fx),
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),
@@ -91,6 +96,8 @@ struct Module {
     name: String,
     /// Its `//!` docs.
     docs: Vec<String>,
+    /// Its `#![...]` attributes.
+    attrs: Vec<Attribute>,
     /// The feature it's declared under, if any.
     feature: Option<String>,
     items: Vec<Item>,
@@ -119,6 +126,7 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
             modules.push(Module {
                 name,
                 docs: docs(&file.attrs),
+                attrs: file.attrs,
                 feature: feature(&m.attrs)?,
                 items: file.items,
             });
@@ -129,6 +137,7 @@ fn modules(src: &Path) -> Result<Vec<Module>, String> {
         Module {
             name: "lib".to_string(),
             docs: docs(&lib.attrs),
+            attrs: lib.attrs,
             feature: None,
             items: lib.items,
         },

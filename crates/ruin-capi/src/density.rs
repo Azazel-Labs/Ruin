@@ -1,6 +1,9 @@
 //! Screen density: how many CSS pixels make an inch on the glass of a document's screen, the input distances
 //! and touch adjustment that follow it, and a screen's size from its monitor's EDID.
 
+#![cfg_attr(abi, values(RuinDensitySource = RUIN_DENSITY_*))]
+
+
 use ruin::{DensitySource, InputDistances, ScreenDensity};
 
 use crate::document::RuinDocument;
@@ -23,6 +26,7 @@ pub const RUIN_DENSITY_MEASURED: u32 = 2;
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(source = RuinDensitySource))]
 pub unsafe extern "C" fn ruin_document_set_screen_density(
     doc: *mut RuinDocument,
     css_px_per_inch: f32,
@@ -52,6 +56,7 @@ pub unsafe extern "C" fn ruin_document_set_screen_density(
 ///
 /// `doc` is null or a live document; `source` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(source = RuinDensitySource), out(source), fails("96, and RUIN_DENSITY_UNKNOWN in source"))]
 pub unsafe extern "C" fn ruin_document_screen_density(doc: *mut RuinDocument, source: *mut u32) -> f32 {
     // SAFETY: the caller promises `doc` is null or live.
     let screen = unsafe { with(doc, ScreenDensity::UNKNOWN, |d| Ok(d.doc.screen_density())) };
@@ -136,6 +141,7 @@ pub unsafe extern "C" fn ruin_document_touch_adjustment(doc: *mut RuinDocument) 
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails("96 to an inch"))]
 pub unsafe extern "C" fn ruin_document_inches(doc: *mut RuinDocument, inches: f32) -> f32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe { with(doc, ScreenDensity::UNKNOWN.px(inches), |d| Ok(d.doc.inches(inches))) }
@@ -149,6 +155,7 @@ pub unsafe extern "C" fn ruin_document_inches(doc: *mut RuinDocument, inches: f3
 ///
 /// `edid` is null or points to `len` readable bytes; `mm` is null or points to two writable floats.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(mm), required(mm), count(mm = 2))]
 pub unsafe extern "C" fn ruin_edid_size_mm(edid: *const u8, len: usize, mm: *mut f32) -> bool {
     if edid.is_null() || mm.is_null() {
         return false;

@@ -3,6 +3,10 @@
 //!
 //! Positions are in target pixels, as given to [`ruin_document_update`](crate::document::ruin_document_update).
 
+#![cfg_attr(abi, values(RuinButton = RUIN_BUTTON_*, RuinPointerKind = RUIN_POINTER_*, RuinPhase = RUIN_PHASE_*))]
+#![cfg_attr(abi, flags(RuinMods = RUIN_MOD_*))]
+
+
 use std::ffi::c_char;
 
 use ruin::{Button, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, User};
@@ -59,10 +63,13 @@ pub const RUIN_MOD_ALT_GRAPH: u32 = 16;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinPointerEvent {
     /// [`RUIN_PHASE_MOVE`] and the rest.
+    #[cfg_attr(abi, values(RuinPhase))]
     pub phase: u32,
     /// [`RUIN_POINTER_MOUSE`] and the rest.
+    #[cfg_attr(abi, values(RuinPointerKind))]
     pub kind: u32,
     /// For [`RUIN_PHASE_DOWN`] and [`RUIN_PHASE_UP`], [`RUIN_BUTTON_PRIMARY`] and the rest.
+    #[cfg_attr(abi, values(RuinButton))]
     pub button: u32,
     /// The host's id for it, unique among its kind's pointers that are down at once (0 for the mouse).
     pub id: u64,
@@ -140,6 +147,7 @@ pub unsafe extern "C" fn ruin_document_pointer_move(doc: *mut RuinDocument, x: f
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(button = RuinButton))]
 pub unsafe extern "C" fn ruin_document_pointer_down(
     doc: *mut RuinDocument,
     x: f32,
@@ -165,6 +173,7 @@ pub unsafe extern "C" fn ruin_document_pointer_down(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(button = RuinButton))]
 pub unsafe extern "C" fn ruin_document_pointer_up(doc: *mut RuinDocument, x: f32, y: f32, button: u32) -> RuinResponse {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -274,6 +283,7 @@ pub unsafe extern "C" fn ruin_document_wheel_lines(doc: *mut RuinDocument, dx: f
     reason = "a C function takes each part of a key event on its own"
 )]
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(mods = RuinMods))]
 pub unsafe extern "C" fn ruin_document_key(
     doc: *mut RuinDocument,
     key: *const c_char,

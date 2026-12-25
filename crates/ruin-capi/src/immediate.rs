@@ -43,12 +43,14 @@ impl Handle for RuinIm {
 }
 
 /// A borrowed frame builder, valid only during the callback that receives it. Never free or retain it.
+#[cfg_attr(abi, scoped)]
 pub struct RuinUi {
     raw: *mut c_void,
     error: *const Cell<RuinStatus>,
 }
 
 /// Builds a frame or a container. Null is rejected. `data` is the host's own pointer, passed unchanged.
+#[cfg_attr(abi, called(during))]
 pub type RuinBuild = Option<unsafe extern "C" fn(ui: *mut RuinUi, data: *mut c_void)>;
 
 /// What a widget did with input since the previous frame. A zero node means the call failed.
@@ -82,6 +84,7 @@ impl From<Response> for RuinUiResponse {
 /// # Safety
 /// `doc` is null or a live document exclusively used during this call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned), free_before(doc))]
 pub unsafe extern "C" fn ruin_im_new(doc: *mut RuinDocument, root: RuinNode) -> *mut RuinIm {
     // SAFETY: the caller provides a live, exclusively used document.
     unsafe {

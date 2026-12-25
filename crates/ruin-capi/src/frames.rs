@@ -68,6 +68,7 @@ static NEXT_STREAM: AtomicU64 = AtomicU64::new(1);
 
 /// Make an empty reusable frame packet. Null on failure.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub extern "C" fn ruin_frame_new() -> *mut RuinFrame {
     guard(std::ptr::null_mut(), || {
         Ok(Box::into_raw(Box::new(RuinFrame {
@@ -89,6 +90,7 @@ pub unsafe extern "C" fn ruin_frame_free(frame: *mut RuinFrame) {
 
 /// Make a recorder. Its first packet is full; later packets are incremental when possible. Null on failure.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub extern "C" fn ruin_frame_recorder_new() -> *mut RuinFrameRecorder {
     guard(std::ptr::null_mut(), || {
         Ok(Box::into_raw(Box::new(RuinFrameRecorder {
@@ -128,6 +130,7 @@ impl RuinFrame {
 /// # Safety
 /// frame is null or live and not mutated/freed during this call; out is null or writable and non-overlapping.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_frame_info(frame: *const RuinFrame, out: *mut RuinFrameInfo) -> RuinStatus {
     status(|| {
         // SAFETY: the caller lends an immutable frame and writable, non-overlapping output, or null.

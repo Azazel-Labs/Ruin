@@ -238,6 +238,7 @@ const _: () = assert!(size_of::<RuinAtlasStats>() == 48);
 /// Makes a render core whose textures are at most `max_texture` texels on a side: the GPU's largest 2D texture
 /// (8192 is safe nearly everywhere). Returns null on a failure.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub extern "C" fn ruin_core_new(max_texture: u32) -> *mut RuinCore {
     guard(std::ptr::null_mut(), || {
         let core = RuinCore {

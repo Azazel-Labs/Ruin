@@ -12,6 +12,7 @@ pub(crate) use state::State;
 
 /// Whether this library was built with the development-only `inspector` feature.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never))]
 pub extern "C" fn ruin_inspector_available() -> bool {
     cfg!(feature = "inspector")
 }
@@ -65,6 +66,7 @@ pub unsafe extern "C" fn ruin_document_enable_inspector(doc: *mut RuinDocument, 
 /// or ruin_core_update. Its borrow ends before the next call that changes the owner
 /// (including input/update/disable/free). Fetch it again each frame; do not retain it.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(borrowed))]
 pub unsafe extern "C" fn ruin_document_inspector(doc: *mut RuinDocument) -> *mut RuinDocument {
     // SAFETY: the caller promises a null or live document and respects the returned borrow.
     unsafe {
@@ -119,6 +121,7 @@ pub unsafe extern "C" fn ruin_document_inspected_node(doc: *mut RuinDocument) ->
 /// # Safety
 /// `doc` is null or a live document; `line` and `column` are null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(line, column))]
 pub unsafe extern "C" fn ruin_document_inspector_take_source(
     doc: *mut RuinDocument,
     line: *mut u32,

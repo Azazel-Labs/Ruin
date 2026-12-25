@@ -23,6 +23,7 @@ impl Handle for RuinString {
 /// # Safety
 /// `text` points to `len` readable bytes, or is NUL-terminated when `len` is `RUIN_NUL`.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub unsafe extern "C" fn ruin_string_new(text: *const c_char, len: usize) -> *mut RuinString {
     guard(std::ptr::null_mut(), || {
         // SAFETY: the caller provides readable text.

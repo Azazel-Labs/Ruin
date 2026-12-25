@@ -1,6 +1,9 @@
 //! Shapes for a custom effect's paint callback. All edges use Ruin's analytic antialiasing.
 //! Coordinates are page CSS pixels; include the frame's rect origin. Feather adds to the one-pixel edge ramp.
 
+#![cfg_attr(abi, values(RuinFxCap = RUIN_FX_CAP_*))]
+
+
 use crate::ffi::{Fail, RUIN_OK, RuinStatus, run};
 use crate::immediate_widgets::slice;
 use ruin::fx::{Blend, Cap, Dash, Fill, Fx, Glow, Stroke};
@@ -8,6 +11,7 @@ use ruin::style::values::Color;
 
 /// Borrowed shape builder, valid only on the thread and inside the paint callback receiving it.
 /// Never free or retain it. The first failed shape stops further shape work in this callback.
+#[cfg_attr(abi, scoped)]
 pub struct RuinFx {
     pub(crate) raw: *mut Fx,
     pub(crate) error: RuinStatus,
@@ -50,6 +54,7 @@ pub const RUIN_FX_CAP_SQUARE: u32 = 2;
 pub struct RuinFxStroke {
     pub paint: RuinFxPaint,
     pub width: f32,
+    #[cfg_attr(abi, values(RuinFxCap))]
     pub cap: u32,
     pub dash_on: f32,
     pub dash_off: f32,
@@ -171,6 +176,7 @@ pub unsafe extern "C" fn ruin_fx_line(
 /// # Safety
 /// `fx` is scoped to the callback. points is readable for count records; widths is null or count floats.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, count(points = count, widths = count), optional(widths))]
 pub unsafe extern "C" fn ruin_fx_polyline(
     fx: *mut RuinFx,
     points: *const RuinFxPoint,

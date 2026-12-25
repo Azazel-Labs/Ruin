@@ -83,6 +83,7 @@ pub unsafe extern "C" fn ruin_document_set_media_preferences(
 /// # Safety
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails("the defaults"))]
 pub unsafe extern "C" fn ruin_document_media_preferences(doc: *mut RuinDocument) -> RuinMediaPreferences {
     // SAFETY: the caller promises doc is null or live.
     unsafe {

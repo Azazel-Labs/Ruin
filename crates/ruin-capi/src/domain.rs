@@ -13,12 +13,14 @@ use crate::ffi::{Fail, RuinStatus, free, guard, with, with_status};
 ///
 /// A domain doesn't route input: which document gets a user's keys is the host's to say. Within a domain, the one
 /// [`ruin_document_focused`] names an element of is where they go. It can be used from any thread.
+#[cfg_attr(abi, thread(any))]
 pub struct RuinFocusDomain {
     domain: FocusDomain,
 }
 
 /// Makes a focus domain with no documents in it yet.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub extern "C" fn ruin_focus_domain_new() -> *mut RuinFocusDomain {
     guard(std::ptr::null_mut(), || {
         Ok(Box::into_raw(Box::new(RuinFocusDomain {
@@ -59,6 +61,7 @@ pub unsafe extern "C" fn ruin_focus_domain_is_focused(domain: *const RuinFocusDo
 ///
 /// `doc` is null or a live document; `domain` is null or a live focus domain.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(domain))]
 pub unsafe extern "C" fn ruin_document_join_focus_domain(
     doc: *mut RuinDocument,
     domain: *const RuinFocusDomain,
