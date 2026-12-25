@@ -960,7 +960,7 @@ static Mix track_mix(uint32_t k) {
         m.e = 0.0f;
         return m;
     }
-    uint32_t first = bits_of(tr.ease[2]), n = tr.head[1] & 0xff, at = 0;
+    uint32_t first = bits_of(tr.ease[2]), n = (tr.head[1] & 0xff) | (tr.head[1] >> 13) << 8, at = 0;
     for (uint32_t i = 1; i + 1 < n; i++) {
         RuinTrack stop = track(first + i);
         if (float_of(stop.head[2]) <= p) {

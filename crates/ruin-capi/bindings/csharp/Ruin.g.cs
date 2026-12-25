@@ -249,7 +249,8 @@ namespace Ruin
         /// A transition's easing kind (0 a curve, 1 steps, 2 linear points) with its step position `&lt;&lt; 8`,
         /// its step/point count, and its start
         /// and duration (f32 bits, seconds). A keyframe animation's has `RUIN_TRACK_ANIMATION` in `head[0]`, and
-        /// in `head[1]` its stop count, direction `&lt;&lt; 8`, fill `&lt;&lt; 10` and whether it's paused (`1 &lt;&lt; 12`).
+        /// in `head[1]` its stop count (the low 8 bits, and what's over 255 `&lt;&lt; 13`), direction `&lt;&lt; 8`, fill `&lt;&lt; 10` and
+        /// whether it's paused (`1 &lt;&lt; 12`).
         /// A border-color longhand sets `RUIN_TRACK_BORDER_COLOR` in `head[0]`, with its side
         /// (top/right/bottom/left = 0/1/2/3) at `RUIN_TRACK_BORDER_SIDE_SHIFT`.
         /// </summary>
