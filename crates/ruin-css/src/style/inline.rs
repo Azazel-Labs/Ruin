@@ -223,7 +223,7 @@ impl From<&InlineStyle> for Option<InlineStyle> {
     }
 }
 
-/// Declarations parsed when the program was compiled, which `ruin::style!` makes: a [`InlineStyle`] once one is asked
+/// Declarations parsed when the program was compiled, which `ruin::style!` makes: an [`InlineStyle`] once one is asked
 /// for, the same one from then on.
 pub struct CompiledStyle {
     text: &'static str,

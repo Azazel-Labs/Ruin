@@ -185,6 +185,8 @@ pub struct Keyframes {
     pub layer: Option<u32>,
     pub name: Arc<str>,
     pub frames: Vec<Keyframe>,
+    /// Where the rule is written.
+    pub span: crate::dom::Span,
     /// Authored source retained only by development inspection builds.
     #[cfg(feature = "inspect")]
     pub source: KeyframeSource,
@@ -199,21 +201,17 @@ pub struct KeyframeSource {
     pub frames: Arc<[Keyframe]>,
 }
 
-/// A build with the feature `inspect` keeps where the rule was written, so that's written too: nowhere, from a build
-/// without it.
+/// By hand, as only a build with the feature `inspect` has a `source`, which the rest says.
 impl crate::style::compiled::wire::Wire for Keyframes {
     fn write(&self, w: &mut crate::style::compiled::wire::Writer<'_>) {
-        #[cfg(feature = "inspect")]
-        self.source.span.write(w);
-        #[cfg(not(feature = "inspect"))]
-        crate::dom::Span::default().write(w);
+        self.span.write(w);
         self.media.write(w);
         self.layer.write(w);
         self.name.write(w);
         self.frames.write(w);
     }
     fn read(r: &mut crate::style::compiled::wire::Reader<'_>) -> Self {
-        let _span = crate::dom::Span::read(r);
+        let span = <_>::read(r);
         let (media, layer, name) = <_>::read(r);
         let frames = Vec::<Keyframe>::read(r);
         Keyframes {
@@ -223,10 +221,11 @@ impl crate::style::compiled::wire::Wire for Keyframes {
             #[cfg(feature = "inspect")]
             source: KeyframeSource {
                 source: <_>::read(r),
-                span: _span,
+                span,
                 frames: frames.clone().into(),
             },
             frames,
+            span,
         }
     }
 }

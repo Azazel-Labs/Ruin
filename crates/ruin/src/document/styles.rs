@@ -5,8 +5,8 @@ use crate::dom::NodeId;
 use crate::style::{Feature, InlineStyle};
 
 impl Document {
-    /// Gives an element declarations of its own, or takes them away: a [`InlineStyle`] that `ruin::style!` made, or
-    /// one of CSS or Rust values. Returns whether it changed what the element declares; a block that declares the same as
+    /// Gives an element declarations of its own, or takes them away: an [`InlineStyle`] that `ruin::style!` made, or one
+    /// of CSS or Rust values. Returns whether it changed what the element declares; a block that declares the same as
     /// the last does nothing, so an app can set one every frame.
     ///
     /// They're declared as a `style` attribute's are, after every rule of the page's sheets. An element that has

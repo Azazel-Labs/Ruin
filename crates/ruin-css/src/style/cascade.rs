@@ -515,8 +515,8 @@ struct Matched {
     node: NodeId,
     /// Its set's index in `Scratch::matched_sets`.
     set: u32,
-    /// Whether it has declarations of its own: a `style` attribute, an inline style set as a value, or an svg element's presentation attributes.
-    /// Either changing restyles it as changed itself, so it's matched again.
+    /// Whether it has declarations of its own: a `style` attribute, a style set as a value, or an svg element's
+    /// presentation attributes. Any of them changing restyles it as changed itself, so it's matched again.
     own: bool,
 }
 

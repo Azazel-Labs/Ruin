@@ -673,6 +673,10 @@ fn parse_keyframes(
             });
         }
     }
+    let span = at(Span {
+        start: span.start,
+        end: toks.last().map_or(span.end, |t| t.span.end),
+    });
     Some(Keyframes {
         media: None,
         layer: None,
@@ -680,13 +684,11 @@ fn parse_keyframes(
         #[cfg(feature = "inspect")]
         source: crate::style::animation::KeyframeSource {
             source,
-            span: at(Span {
-                start: span.start,
-                end: toks.last().map_or(span.end, |t| t.span.end),
-            }),
+            span,
             frames: frames.clone().into(),
         },
         frames,
+        span,
     })
 }
 
