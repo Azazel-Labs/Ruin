@@ -857,3 +857,17 @@ fn each_press_is_one_tick_of_the_motor() {
     let way = [(200.0, 250.0), (200.0, 200.0), (200.0, 190.0)];
     assert_eq!(ticks(&mut doc, 200.0, 300.0, &way), [false, false, true, false]);
 }
+
+#[test]
+fn a_page_without_an_html_element_puts_its_controls_away_too() {
+    let mut doc = Document::from_html("hud.html", r#"<p>0</p><div id="s" touch-control="left-stick"></div>"#);
+    doc.use_touch_style();
+    doc.update(viewport());
+    pad(&mut doc, P1, PadButton::South);
+    doc.set_time(1.0);
+    doc.update(viewport());
+    doc.set_time(2.0);
+    doc.update(viewport());
+    let (frame, _) = doc.current.as_ref().unwrap();
+    assert_eq!(frame.styles.get(id(&doc, "s")).unwrap().opacity, 0.0);
+}
