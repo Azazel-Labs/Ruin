@@ -1118,6 +1118,7 @@ impl Builder<'_> {
         let run = RunStyle {
             node,
             font: choice.font,
+            later: choice.later,
             synthetic_italic: choice.synthetic_italic,
             spaces: match (style.white_space.collapse, style.white_space.wrap) {
                 (WhiteSpaceCollapse::BreakSpaces, true) => crate::text::SpaceHandling::BreakSpaces,
@@ -1480,6 +1481,7 @@ impl InlineBuilder {
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
                     range,
                     font: s.font,
+                    later: s.later,
                     spaces: s.spaces,
                     size,
                     style,

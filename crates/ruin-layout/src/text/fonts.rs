@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::style::ComputedStyle;
-use crate::style::computed::{FontMetric, FontSizeAdjust};
+use crate::style::computed::FontSizeAdjust;
 
 /// The size installed fonts that draw each size its own way are drawn for where the size of their text isn't known, as
 /// for those that stand in for a character: the body text of a phone's apps. Such a font may start out drawn for headings, as Apple's do, whose thin strokes are lost in text.
@@ -99,6 +99,8 @@ impl TextEngine {
     /// Lets go of every shaped paragraph, when what fonts are chosen or fall back has changed.
     pub(super) fn forget_shaped(&mut self) {
         self.chosen.clear();
+        // What a list has may be otherwise now, but its number stays.
+        self.later.iter_mut().for_each(families::Later::forget);
         self.shaped.clear();
         self.entries.clear();
         self.marks.clear();
@@ -207,21 +209,39 @@ impl TextEngine {
         {
             self.add_math_face();
         }
-        let face = if self.system_fonts {
-            families
-                .iter()
-                .find_map(|f| {
-                    let f = f.trim();
-                    self.registered_face(f, want).or_else(|| self.system_face(f, want))
-                })
-                .or_else(|| self.registered_face("inter", want))
+        // The first that's for spaces, or else the first there is.
+        let mut first = None;
+        for (i, family) in families.iter().enumerate() {
+            let Some(face) = self.face_for(family.trim(), want) else {
+                continue;
+            };
+            let mut choice = self.font_of(face, ask);
+            if self.for_spaces(choice.font) {
+                choice.later = self.later(choice.font, families, i, first.is_some(), ask);
+                return choice;
+            }
+            first = first.or(Some((choice, i)));
+        }
+        let (mut choice, place) = first.unwrap_or_else(|| {
+            let face = self.registered_face("inter", want).unwrap_or(self.builtin);
+            (self.font_of(face, ask), families.len())
+        });
+        choice.later = self.later(choice.font, families, place, false, ask);
+        choice
+    }
+
+    /// The face of `family` nearest what's wanted, where there's any.
+    pub(super) fn face_for(&mut self, family: &str, want: Want) -> Option<usize> {
+        if self.system_fonts {
+            self.registered_face(family, want)
+                .or_else(|| self.system_face(family, want))
         } else {
-            families
-                .iter()
-                .find_map(|f| self.best_face(f.trim(), want))
-                .or_else(|| self.best_face("inter", want))
-        };
-        let face = face.unwrap_or(self.builtin);
+            self.best_face(family, want)
+        }
+    }
+
+    /// Face `face` as `ask` asks for it, one font with those of its family alike to it.
+    pub(super) fn font_of(&mut self, face: usize, ask: &FontAsk<'_>) -> FontChoice {
         let (weight, look, synthetic_italic) = self.faces[face].look(ask);
         let look = self.look(look);
         // The faces of its family alike to it, newest first, if any draws only some characters: one font.
@@ -247,11 +267,16 @@ impl TextEngine {
             if !rest.is_empty() {
                 self.segments.insert(font, rest.into());
             }
-            return FontChoice { font, synthetic_italic };
+            return FontChoice {
+                font,
+                synthetic_italic,
+                later: LaterFonts::default(),
+            };
         }
         FontChoice {
             font: self.instance_at(face, weight, look),
             synthetic_italic,
+            later: LaterFonts::default(),
         }
     }
 
@@ -425,7 +450,7 @@ impl TextEngine {
     }
 
     /// The place of `look` among the engine's.
-    fn look(&mut self, look: Look) -> u32 {
+    pub(super) fn look(&mut self, look: Look) -> u32 {
         let known = self.looks.iter().position(|l| *l == look);
         known.unwrap_or_else(|| {
             self.looks.push(look);
@@ -433,7 +458,7 @@ impl TextEngine {
         }) as u32
     }
 
-    fn instance_at(&mut self, face: usize, weight: u16, look: u32) -> FontId {
+    pub(super) fn instance_at(&mut self, face: usize, weight: u16, look: u32) -> FontId {
         if let Some(&id) = self.instances.get(&(face, weight, look)) {
             return id;
         }
@@ -487,13 +512,7 @@ impl TextEngine {
         let FontSizeAdjust::To(metric, share) = style.font_controls().size_adjust else {
             return style.font_size;
         };
-        let has = match metric {
-            FontMetric::ExHeight => self.font_edges(font).x_height,
-            FontMetric::CapHeight => self.font_edges(font).cap_height,
-            FontMetric::ChWidth => self.advance(font, '0').unwrap_or(0.5),
-            FontMetric::IcWidth => self.advance(font, '水').unwrap_or(1.0),
-            FontMetric::IcHeight => 1.0,
-        };
+        let has = self.metric(font, metric);
         if has > 0.0 {
             style.font_size * share / has
         } else {

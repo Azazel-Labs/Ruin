@@ -178,6 +178,10 @@ impl TextEngine {
             let run = runs.partition_point(|r| r.range.end <= at);
             runs.get(run).map_or(FontVariantEmoji::Normal, |r| r.emoji)
         };
+        let later = |at: usize| {
+            let run = runs.partition_point(|r| r.range.end <= at);
+            runs.get(run).map_or(LaterFonts::default(), |r| r.later)
+        };
         let mut found = emoji(text, style).peekable();
         if found.peek().is_none() {
             return;
@@ -203,8 +207,16 @@ impl TextEngine {
                 }
                 let of = ids[span.fonts];
                 let font = match drawn {
-                    Drawn::Emoji => self.emoji_font(of, &text[e.clone()], style(e.start) == FontVariantEmoji::Emoji),
-                    Drawn::Text => text[e.clone()].chars().next().and_then(|c| self.plain_font(of, c)),
+                    Drawn::Emoji => self.emoji_font(
+                        of,
+                        later(e.start),
+                        &text[e.clone()],
+                        matches!(style(e.start), FontVariantEmoji::Emoji | FontVariantEmoji::Unicode),
+                    ),
+                    Drawn::Text => text[e.clone()]
+                        .chars()
+                        .next()
+                        .and_then(|c| self.plain_font(of, later(e.start), c)),
                 };
                 let Some(font) = font else {
                     continue;
@@ -236,14 +248,14 @@ impl TextEngine {
 
     /// The font `emoji`, in text in `font`, is drawn in; `None` when none has it in color, or when `font` is one
     /// the page brought that has it its own way, unless it's `said` to be an emoji.
-    fn emoji_font(&mut self, font: FontId, emoji: &str, said: bool) -> Option<FontId> {
+    fn emoji_font(&mut self, font: FontId, later: LaterFonts, emoji: &str, said: bool) -> Option<FontId> {
         let said = said || emoji.contains(VS16);
         let draws = |e: &TextEngine, f: FontId| {
             emoji
                 .chars()
                 .all(|c| matches!(c, VS16 | ZWJ | '\u{e0020}'..='\u{e007f}') || e.draws(f, c))
         };
-        let own = std::iter::once(font).chain(self.segments_of(font).iter().copied());
+        let own = self.named_fonts(font, later);
         for f in own {
             let (face, _) = self.instance_of[f.0 as usize];
             let brought = face != self.builtin && !self.faces[face].system;
@@ -257,14 +269,14 @@ impl TextEngine {
         };
         let found = fonts.iter().copied().find(|&f| draws(self, f));
         self.emoji_fonts = Some(fonts);
-        found
+        found.map(|f| self.in_palette(f, later))
     }
 
     /// The font `c`, in text in `font` and said to be text, is drawn in when that would draw a color picture: `None` when
     /// it doesn't, or no other has the character.
-    fn plain_font(&mut self, font: FontId, c: char) -> Option<FontId> {
-        let own = std::iter::once(font).chain(self.segments_of(font).iter().copied());
-        let own: Vec<FontId> = own.filter(|&f| self.draws(f, c)).collect();
+    fn plain_font(&mut self, font: FontId, later: LaterFonts, c: char) -> Option<FontId> {
+        let own = self.named_fonts(font, later);
+        let own: Vec<FontId> = own.into_iter().filter(|&f| self.draws(f, c)).collect();
         if !self.glyphs.has_color(*own.first()?) {
             return None;
         }

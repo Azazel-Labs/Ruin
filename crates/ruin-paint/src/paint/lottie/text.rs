@@ -573,6 +573,7 @@ fn shape(
         }
         let run = TextRun {
             emoji: Default::default(),
+            later: Default::default(),
             features: Default::default(),
             line_height: None,
             range: 0..line.len(),

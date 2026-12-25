@@ -799,7 +799,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Big text, and text scaled up by a transform, is drawn from each glyph's multi-channel distance field (from 48
   device pixels up): one field per glyph serves every size, so headings stay sharp at any zoom without a mask per
   size. Smaller text keeps hinted, cached coverage masks.
-  Inter (variable weight, upright and italic) is built in, so a page renders the same on every machine.
+  Inter (variable weight, upright and italic) is built in, so a page renders the same on every machine. A character the
+  first font of `font-family` lacks is drawn in the next that has it, then in Inter.
   Turn on system fonts (`Document::set_system_fonts`, `--system-fonts` in the CLI) and Ruin finds families
   among the installed fonts as a browser does: by family name and weight, with italic faces and variable
   weight axes, `serif`, `monospace` and `system-ui` standing for the platform's own, and characters the chosen

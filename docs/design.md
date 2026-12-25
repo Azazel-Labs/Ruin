@@ -3171,10 +3171,11 @@ differences, not a claim of complete browser compatibility. The
 - **Font controls:** an `oblique` angle is kept in whole degrees, and the slant made for a font with no italic is of one
   angle, for those of 14 degrees and over, as in Chrome. A bold made for a font without one thickens its outlines by a
   64th to a 48th of an em each side, without widening its letters. `font-size-adjust` sizes a run by the font chosen for it:
-  characters a fallback font draws are drawn at that size too, not adjusted to the fallback's own metric, and `from-font`
-  leaves text as it is. Axes, widths and palettes change at once: they don't transition, and `palette-mix()` isn't
-  taken. A line's `normal` height is of the adjusted size. Emoji drawn in a fallback font take no `font-palette`, and 3D
-  text (`Letters`) and Lottie text only the weight and slant they name. An installed font with an `opsz` axis is drawn for 17
+  a character another font draws, named in `font-family` or not, is drawn at that font's own adjusted size. Chrome takes
+  `from-font` of the first font before its `size-adjust` descriptor, so the two together differ. Axes, widths and
+  palettes change at once: they don't transition, and `palette-mix()` isn't
+  taken. A line's `normal` height is of the adjusted size. A character in a later font of the list has the
+  OpenType features and slant chosen for the first. Lottie text takes only the weight and slant it names. An installed font with an `opsz` axis is drawn for 17
   pixels where the size of the text isn't known, as in a fallback font.
 
 - **Text metrics:** small text uses unhinted coverage masks without browser gamma adjustment. Large text uses

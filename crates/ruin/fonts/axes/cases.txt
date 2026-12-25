@@ -120,3 +120,31 @@ ascent-override:normal;size-adjust:33.3% |  | aaa => 49.95 34 | 3 10 48 24 | 464
  | font-variant-caps:small-caps;font-optical-sizing:none;line-height:1.5 | a => 35 150 | 4 56 31 98 | 1175
  | font-size:20px;line-height:1 | <b style="font-size:60px;font-weight:400;font-variant:small-caps;font-optical-sizing:none">a</b> => 21.02 60 | 2 19 19 44 | 422
  | font-size:20px | <b style="font-size:60px;font-weight:400;font-variant:small-caps;font-optical-sizing:none">a</b> => 21.02 60 | 2 19 19 44 | 422
+
+# Characters a font lacks are drawn in the next of `font-family`: G has squares, 80 high, for some symbols, and H is this
+# font as it is.
+ | font-family:F,G | a&#x26ab;a => 200 110 | 20 10 195 90 | 8400
+ | font-family:F,G | &#x26ab; => 100 110 | 0 10 80 90 | 6400
+ | font-family:F,G | a &#x26ab; => 200 110 | 20 10 180 90 | 7400
+ | font-family:G,F | a&#x26ab;a => 200 110 | 20 10 195 90 | 8400
+ | font-family:G,F | 1a => 150 110 | 0 10 145 90 | 7400
+ | font-family:none,F,sans-serif,G | a&#x26ab; => 150 110 | 20 10 130 90 | 7400
+ | font-family:F,G;letter-spacing:10px | a&#x26ab;a => 230 110 | 20 10 215 90 | 8400
+ | font-family:F,G;line-height:normal | a&#x26ab; => 150 110 | 20 10 130 90 | 7400
+unicode-range:U+41 | font-family:F,H | Aa => 100 100 | 20 10 95 70 | 2500
+unicode-range:U+41;size-adjust:50% | font-family:F,H | Aa => 75 100 | 7 30 70 75 | 1459
+unicode-range:U+41;size-adjust:50% | font-family:F,H;font-weight:900 | Aa => 75 100 | 7 30 70 80 | 1786
+unicode-range:U+41;size-adjust:50% | font-family:F,H;font-weight:900;font-stretch:200% | Aa => 150 100 | 7 30 145 80 | 5161
+# With the size adjusted, by a metric of each font: F's `x` and `H` are 50 and 70 high, and those of I, which is Inter,
+# 54.6 and 72.7.
+unicode-range:U+41,U+78 | font-family:F,I | AnH => 183.41 121 | 20 24 175 97 | 4285
+unicode-range:U+41,U+78 | font-family:F,I;line-height:1 | AnH => 183.41 100 | 20 13 175 86 | 4285
+unicode-range:U+41,U+78 | font-family:F,I;font-size-adjust:from-font | AnH => 187.98 121 | 22 21 179 97 | 4571
+unicode-range:U+41,U+78 | font-family:F,I;font-size-adjust:from-font;line-height:1 | AnH => 187.98 100 | 22 10 179 86 | 4571
+unicode-range:U+41,U+78 | font-family:F,I;font-size-adjust:0.5 | AnH => 172.17 111 | 20 19 164 89 | 3829
+unicode-range:U+41,U+78 | font-family:F,I;font-size-adjust:0.8 | AnH => 275.48 177 | 32 30 263 142 | 9815
+unicode-range:U+41,U+48 | font-family:F,I;font-size-adjust:cap-height from-font | An => 111.05 121 | 21 24 103 97 | 2738
+unicode-range:U+41,U+30 | font-family:F,I;font-size-adjust:ch-width from-font | An => 122.17 126 | 25 13 114 101 | 3507
+unicode-range:U+41,U+78 | font-family:I,F;font-size-adjust:from-font | An => 128.08 121 | 3 24 120 97 | 2651
+unicode-range:U+41,U+78,U+30;size-adjust:50% | font-family:F,I;font-size-adjust:0.25;font-optical-sizing:none | An => 52.06 55 | 3 9 49 44 | 833
+ | font-size-adjust:from-font | Aa => 100 100 | 20 10 95 70 | 2500
