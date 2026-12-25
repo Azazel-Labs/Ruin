@@ -619,3 +619,53 @@ fn an_emptied_field_keeps_its_size_and_baseline() {
         }
     }
 }
+
+/// The caret steps over a whole emoji, flag or accented letter; Delete takes one whole, Backspace an emoji whole
+/// and an accent alone; a click lands beside one, never in it; and a password shows a dot for each.
+#[test]
+fn carets_move_by_whole_characters() {
+    let family = "👨\u{200d}👩\u{200d}👧";
+    let html = format!(
+        r#"<html><body><input id="a" value="a{family}e&#x301;b"><input id="p" type="password" value="{family}🇫🇷c">
+        <textarea id="t">{family}x</textarea></body></html>"#
+    );
+    let mut doc = Document::from_html("chars.html", &html);
+    let (a, p, t) = (id(&doc, "a"), id(&doc, "p"), id(&doc, "t"));
+    let emoji = 1 + family.len();
+    step(&mut doc, |d| d.focus(P1, Some(a), FocusFrom::Keyboard));
+    step(&mut doc, |d| d.select(P1, 0, 0));
+    let mut stops = Vec::new();
+    for _ in 0..5 {
+        stops.push(doc.selection(P1).unwrap().caret);
+        step(&mut doc, |d| d.key_down(P1, Key::Right, false));
+    }
+    assert_eq!(stops, [0, 1, emoji, emoji + 3, emoji + 4]);
+    step(&mut doc, |d| d.key_down(P1, Key::Left, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Backspace, false));
+    assert_eq!(doc.value(a).unwrap(), format!("a{family}eb"));
+    step(&mut doc, |d| d.key_down(P1, Key::Backspace, false));
+    step(&mut doc, |d| d.key_down(P1, Key::Backspace, false));
+    assert_eq!(doc.value(a), Some("ab"));
+    step(&mut doc, |d| d.set_value(a, &format!("{family}ab")));
+    step(&mut doc, |d| d.select(P1, 0, 0));
+    step(&mut doc, |d| d.key_down(P1, Key::Delete, false));
+    assert_eq!(doc.value(a), Some("ab"));
+
+    assert_eq!(shown(&doc, p).chars().count(), 3);
+    step(&mut doc, |d| d.focus(P1, Some(p), FocusFrom::Keyboard));
+    step(&mut doc, |d| d.select(P1, 0, 0));
+    step(&mut doc, |d| d.key_down(P1, Key::Right, false));
+    assert_eq!(doc.selection(P1).unwrap().caret, family.len());
+    let before = caret_x(&doc, P1);
+    step(&mut doc, |d| d.key_down(P1, Key::Right, false));
+    assert!(caret_x(&doc, P1) > before);
+
+    let v = doc.value(t).unwrap().to_owned();
+    let rect = doc.element_rect(t).unwrap();
+    for x in 0..rect.w as usize {
+        doc.pointer_in_field(P1, t, rect.x + x as f32, rect.y + 6.0);
+        if let Some(e) = doc.selection(P1).filter(|e| e.field == t) {
+            assert!(grapheme::is_boundary(&v, e.caret), "{x}: {}", e.caret);
+        }
+    }
+}

@@ -526,7 +526,7 @@ impl PartialEq for Paragraph {
 /// Each thread takes a block of ids at a time, and gives them out without an atomic operation, which every
 /// changed text would otherwise pay for.
 #[inline]
-fn paragraph_id() -> u64 {
+pub(crate) fn paragraph_id() -> u64 {
     use std::cell::Cell;
     use std::sync::atomic::{AtomicU64, Ordering};
     const BLOCK: u64 = 1 << 16;

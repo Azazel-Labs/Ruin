@@ -123,6 +123,7 @@ impl Built {
             scratch: InlineBuilder::default(),
             like: [None; LIKE],
             anonymous: None,
+            first_line: None,
         };
         for child in tree.children(tree.root()) {
             if let Some(n) = b.element(child) {
@@ -252,6 +253,7 @@ impl Built {
             kids: built_kids,
             like: [None; LIKE],
             anonymous: None,
+            first_line: None,
         };
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
@@ -294,7 +296,8 @@ impl Built {
             );
             kids.clear();
             for child in tree.rendered(p) {
-                if let NodeKind::Text(t) = &tree.node(child).kind {
+                if let NodeKind::Text(_) = &tree.node(child).kind {
+                    let (t, _) = tree.laid_text(child);
                     if !collapses || !t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
                         ok = false;
                         break 'parents;
@@ -511,6 +514,7 @@ impl Built {
             kids: Vec::new(),
             like: [None; LIKE],
             anonymous: None,
+            first_line: None,
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];
@@ -558,7 +562,7 @@ impl Built {
         let node = leaves[l].node;
         // Text around inline boxes places them, and text beside floats is set by where they are: it's laid out
         // again with them.
-        if !boxes.kids_of(node).is_empty() || leaves[l].bands.is_some() {
+        if !boxes.kids_of(node).is_empty() || leaves[l].bands.is_some() || leaves[l].first.is_some() {
             return false;
         }
         // Text within what its records answer, as they did for the text before, answers them alike: they're
@@ -885,7 +889,9 @@ impl boxes::Measure for Measurer<'_> {
         if let Some(bands) = bands {
             // Measurement queries must not replace the exclusion bands retained for painting.
             let params = leaf.params(Some(width + 1e-3), leaf.align);
-            let p = if bands.is_empty() {
+            let p = if let Some(p) = leaf.first_lines(engine, params.width, leaf.words, bands, false) {
+                p
+            } else if bands.is_empty() {
                 engine
                     .layout_unaligned(&leaf.content.text, &leaf.content.runs, &params)
                     .0

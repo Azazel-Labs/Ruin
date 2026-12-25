@@ -819,6 +819,8 @@ child (`a > b`), next-sibling (`a + b`) and subsequent-sibling (`a ~ b`) combina
 [Selectors](https://www.w3.org/TR/selectors-4/#adjacent-sibling-combinators): they compare element siblings
 under the same parent, skipping text/comments; hidden elements still count. Mixed child/descendant/sibling
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
+The other pseudo-elements are `::marker`, `::first-letter`, `::first-line` (each with one colon too, but for `::marker`), and the
+highlights `::selection`, `::highlight(name)`, `::target-text`, `::spelling-error` and `::grammar-error`.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -2835,7 +2837,7 @@ Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, counter-style padding and image symbols, grapheme-aware editing, screen readers in the engine samples other than Godot's
+splices, counter-style padding and image symbols, screen readers in the engine samples other than Godot's
 (the C API has the tree for them), text read letter by letter by a screen reader, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
@@ -2872,7 +2874,7 @@ The new browser capture checks 5,066 strings: 4,744 match Chrome exactly, while 
 ranges, square glyph choice and RTL disclosure string differences. A separate five-case capture documents
 Chrome's pinned built-in aliases/fallbacks versus Ruin's live standard definition graph. No font geometry is
 inferred from these strings. [Predefined counter styles](predefined-counters.md) lists ranges and evidence.
-Padding requires shared grapheme segmentation; speech descriptors, image symbols, newer draft names and the
+Padding can use the shared grapheme segmentation (`ruin_css::grapheme`) but isn't built; speech descriptors, image symbols, newer draft names and the
 broader ready-made style collection remain missing. This is local work, subject to the same dependency gate above; see [counter styles](counters.md).
 
 ### Counters
@@ -2925,8 +2927,8 @@ Glyphux already supplies Unicode bidi analysis and visual reordering, including 
 Ruin passes the containing block's CSS `direction` (including inherited `dir="ltr|rtl"`) as the paragraph base.
 Physical text alignment is resolved separately, and direction participates in shaping cache identity and worker
 inputs. This follows [CSS Writing Modes paragraph direction](https://www.w3.org/TR/css-writing-modes-3/#direction).
-CSS `unicode-bidi`, `dir="auto"`, bidi-aware ellipsis/editing, locale-aware casing and
-grapheme-aware editing remain separate gaps. Translation lookup alone does not close these rendering and
+CSS `unicode-bidi`, `dir="auto"`, bidi-aware ellipsis/editing, and
+locale-aware casing remain separate gaps. Translation lookup alone does not close these rendering and
 input requirements.
 
 ## Status
@@ -3096,6 +3098,14 @@ differences, not a claim of complete browser compatibility. The
 
 ### Text, controls and focus
 
+- **First letters and lines:** `::first-letter` and `::first-line` style the innermost block the text is in: when an outer
+  block and an inner one both have a rule, the inner one's applies alone, where CSS nests them. An element in the line
+  inherits from it, but a value the element sets to just what its block has counts as inherited, and lengths in `em`
+  stay as they were measured in the block. A `text-transform` in the first line that would change how many bytes a
+  letter takes (`ß` to `SS`) is left as the block's. An inline element's own background in the line is as tall as its font is outside it.
+  A block with `text-fit` has no first line of its own style. Letter-by-letter exceptions of languages (Dutch `IJ`) aren't built.
+- **Highlights:** they inherit from their parent element's highlight of the same name, as in CSS. Text the page selects is
+  drawn in its own color over the usual selection color unless the page styles `::selection`.
 - **Text box trimming:** `text-box-trim` trims block containers' first and last formatted lines (through blocks
   with no padding or border between) but not inline boxes, which warn; and not vertical lines, which are left as
   they are. Text directly in a flex or grid container, such as a button's label, is trimmed by that container's own
@@ -3163,7 +3173,8 @@ differences, not a claim of complete browser compatibility. The
   italic. A face stays in the text engine once loaded, even when its sheet is removed or its `@media` stops
   matching, and `@media` around the rule doesn't keep it from loading.
 - **Editing:** multiline wrapping, long-word breaking, selection, IME, password, checkbox/radio/range and select
-  controls exist. Caret steps still need grapheme semantics, and specialized browser validation/input types
+  controls exist. The caret, clicks and Delete take whole grapheme clusters; Backspace takes an emoji whole and a letter's marks one by
+  one, as Chrome's does. Specialized browser validation/input types
   are incomplete. Select/list and menu type-ahead search Unicode-lowercased labels with a one-second timeout; locale-specific
   collation, full case folding and Unicode normalization are not implemented. Mouse/pen list range drags support
   per-user anchors, modifier snapshots, live option edits, cancellation and clock-driven edge autoscroll.

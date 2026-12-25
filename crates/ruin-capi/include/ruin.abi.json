@@ -5799,7 +5799,7 @@
        "type": "u32",
        "values": "RuinPseudo",
        "offset": {"64": 32, "32": 24},
-       "docs": "RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER."
+       "docs": "RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER, AFTER_MARKER or FIRST_LETTER."
       }
      ]
     },
@@ -5871,6 +5871,13 @@
      "docs": "The marker of an element's generated after list item."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_FIRST_LETTER",
+     "type": "u32",
+     "value": 6,
+     "docs": "The element's `::first-letter` animates."
+    },
+    {
      "kind": "struct",
      "name": "RuinAnimationEvent",
      "docs": "Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and\n`animationcancel`.",
@@ -5912,7 +5919,7 @@
        "type": "u32",
        "values": "RuinPseudo",
        "offset": {"64": 32, "32": 24},
-       "docs": "The generated target: `RUIN_PSEUDO_NONE`, `RUIN_PSEUDO_BEFORE`, `RUIN_PSEUDO_AFTER`,\n`RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER` or `RUIN_PSEUDO_AFTER_MARKER`."
+       "docs": "The generated target: `RUIN_PSEUDO_NONE`, `RUIN_PSEUDO_BEFORE`, `RUIN_PSEUDO_AFTER`,\n`RUIN_PSEUDO_MARKER`, `RUIN_PSEUDO_BEFORE_MARKER`, `RUIN_PSEUDO_AFTER_MARKER` or\n`RUIN_PSEUDO_FIRST_LETTER`."
       }
      ]
     },
@@ -6103,7 +6110,8 @@
       "RUIN_PSEUDO_AFTER",
       "RUIN_PSEUDO_MARKER",
       "RUIN_PSEUDO_BEFORE_MARKER",
-      "RUIN_PSEUDO_AFTER_MARKER"
+      "RUIN_PSEUDO_AFTER_MARKER",
+      "RUIN_PSEUDO_FIRST_LETTER"
      ]
     }
    ]

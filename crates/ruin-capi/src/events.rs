@@ -242,7 +242,7 @@ pub struct RuinTransitionEvent {
     /// Border colors/radii currently report their shared track name, border-color/border-radius.
     pub property: *const c_char,
     pub property_len: usize,
-    /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
+    /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER, AFTER_MARKER or FIRST_LETTER.
     #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
 }
@@ -303,6 +303,9 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         Marker => RUIN_PSEUDO_MARKER,
         BeforeMarker => RUIN_PSEUDO_BEFORE_MARKER,
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
+        FirstLetter => RUIN_PSEUDO_FIRST_LETTER,
+        // The rest have no box of their own to animate.
+        _ => RUIN_PSEUDO_NONE,
     }
 }
 /// The element itself animates.
@@ -317,6 +320,8 @@ pub const RUIN_PSEUDO_MARKER: u32 = 3;
 pub const RUIN_PSEUDO_BEFORE_MARKER: u32 = 4;
 /// The marker of an element's generated after list item.
 pub const RUIN_PSEUDO_AFTER_MARKER: u32 = 5;
+/// The element's `::first-letter` animates.
+pub const RUIN_PSEUDO_FIRST_LETTER: u32 = 6;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.
@@ -335,7 +340,8 @@ pub struct RuinAnimationEvent {
     pub name: *const c_char,
     pub name_len: usize,
     /// The generated target: [`RUIN_PSEUDO_NONE`], [`RUIN_PSEUDO_BEFORE`], [`RUIN_PSEUDO_AFTER`],
-    /// [`RUIN_PSEUDO_MARKER`], [`RUIN_PSEUDO_BEFORE_MARKER`] or [`RUIN_PSEUDO_AFTER_MARKER`].
+    /// [`RUIN_PSEUDO_MARKER`], [`RUIN_PSEUDO_BEFORE_MARKER`], [`RUIN_PSEUDO_AFTER_MARKER`] or
+    /// [`RUIN_PSEUDO_FIRST_LETTER`].
     #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
 }

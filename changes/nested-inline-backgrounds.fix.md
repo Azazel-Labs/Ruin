@@ -1,0 +1,1 @@
+- The background of an inline element in another one with a background shows over it, rather than under it.

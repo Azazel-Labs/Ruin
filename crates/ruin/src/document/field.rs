@@ -17,9 +17,13 @@
 
 use std::ops::Range;
 
+use ruin_css::grapheme;
+
 use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Span, Tree, USERS};
 use crate::layout::{LayoutResult, Rect};
+use crate::style::selector::PseudoElement;
 
+use crate::document::characters::{self, backspace, floor, word_at};
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
 use crate::document::{Damage, Document, Frame, Splice};
@@ -244,76 +248,23 @@ pub(crate) struct Fields {
     /// How many of the fields are text areas, and whether one's starting text changed since the last update.
     areas: usize,
     areas_stale: bool,
+    /// What users selected in fields whose page styles it with `::selection`, as last placed.
+    pub(crate) lit: Vec<Selected>,
+}
+
+/// Text a user selected in a field: bytes of what its text box shows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Selected {
+    pub(crate) inner: NodeId,
+    pub(crate) user: usize,
+    pub(crate) range: Range<usize>,
 }
 
 impl Fields {
-    /// Whether an update has carets or keyboards to place.
+    /// Whether an update has carets, keyboards or selected text to place.
     pub(crate) fn placing(&self) -> bool {
-        self.edits.iter().any(Option::is_some)
+        !self.lit.is_empty() || self.edits.iter().any(Option::is_some)
     }
-}
-
-/// The char boundary before `at` in `s` (0 at the start), and after it (the end at the end).
-fn prev(s: &str, at: usize) -> usize {
-    s[..at].char_indices().next_back().map_or(0, |(i, _)| i)
-}
-
-fn next(s: &str, at: usize) -> usize {
-    s[at..].chars().next().map_or(at, |c| at + c.len_utf8())
-}
-
-/// Whether `c` is part of a word, for moving and deleting by words.
-fn wordy(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// The start of the word before byte `at` of `s`: back over what isn't a word, then over the word.
-pub(crate) fn word_start(s: &str, at: usize) -> usize {
-    let mut chars = s[..at].char_indices().rev().peekable();
-    while chars.next_if(|&(_, c)| !wordy(c)).is_some() {}
-    let mut start = chars.peek().map_or(0, |&(i, c)| i + c.len_utf8());
-    for (i, c) in chars {
-        if !wordy(c) {
-            break;
-        }
-        start = i;
-    }
-    start
-}
-
-/// The end of the word after byte `at` of `s`: on over what isn't a word, then over the word.
-pub(crate) fn word_end(s: &str, at: usize) -> usize {
-    let mut chars = s[at..].char_indices().peekable();
-    while chars.next_if(|&(_, c)| !wordy(c)).is_some() {}
-    let mut end = chars.peek().map_or(s.len() - at, |&(i, _)| i);
-    for (i, c) in chars {
-        if !wordy(c) {
-            break;
-        }
-        end = i + c.len_utf8();
-    }
-    at + end
-}
-
-/// The word byte `at` of `s` is in or at an end of, or else the next one after it.
-pub(crate) fn word_at(s: &str, at: usize) -> Range<usize> {
-    let in_word = s[..at].chars().next_back().is_some_and(wordy) || s[at..].chars().next().is_some_and(wordy);
-    if !in_word {
-        let end = word_end(s, at);
-        return word_start(s, end)..end;
-    }
-    let before = s[..at].char_indices().rev().take_while(|&(_, c)| wordy(c)).last();
-    let after = s[at..].char_indices().take_while(|&(_, c)| wordy(c)).last();
-    before.map_or(at, |(i, _)| i)..after.map_or(at, |(i, c)| at + i + c.len_utf8())
-}
-
-/// `at`, moved back to a char boundary of `s` and into it.
-fn floor(s: &str, at: usize) -> usize {
-    let mut at = at.min(s.len());
-    while !s.is_char_boundary(at) {
-        at -= 1;
-    }
-    at
 }
 
 /// Where byte `at` of a text box's text is laid out, in pixels from the box's padding edge, and where its text
@@ -349,16 +300,14 @@ fn text_at(layout: &LayoutResult, inner: NodeId, x: f32) -> usize {
     let Some(t) = layout.texts.iter().find(|t| t.owner == inner) else {
         return 0;
     };
-    let p = &t.paragraph;
-    for line in &p.lines {
-        let shift = t.rect.x + t.shift(line) - left;
-        for g in &p.glyphs[line.glyphs.clone()] {
-            if x < g.x + shift + 0.5 * g.advance {
-                return g.cluster as usize;
-            }
-        }
-    }
-    t.content.text.len()
+    let (p, text) = (&t.paragraph, &t.content.text);
+    p.lines
+        .iter()
+        .find_map(|line| {
+            let shift = t.rect.x + t.shift(line) - left;
+            characters::nearest(&p.glyphs[line.glyphs.clone()], text, x - shift)
+        })
+        .unwrap_or(text.len())
 }
 
 /// HTML's other input types, which are text fields here until they're built.
@@ -541,7 +490,7 @@ impl Document {
         if let Some(p) = placeholder {
             shown.push_str(p);
         } else if f.password {
-            shown.extend(f.value.chars().map(|_| DOT));
+            shown.extend(grapheme::all(&f.value).map(|_| DOT));
         } else if composing {
             let at = f.preedit.at;
             shown.push_str(&f.value[..at]);
@@ -561,7 +510,7 @@ impl Document {
         if f.value.is_empty() {
             0
         } else if f.password {
-            f.value[..at].chars().count() * DOT.len_utf8()
+            grapheme::count(&f.value[..at]) * DOT.len_utf8()
         } else if f.preedit.user.is_some() && at > f.preedit.at {
             at + f.preedit.text.len()
         } else {
@@ -576,11 +525,11 @@ impl Document {
             0
         } else if f.password {
             let n = at / DOT.len_utf8();
-            f.value.char_indices().nth(n).map_or(f.value.len(), |(i, _)| i)
+            grapheme::all(&f.value).take(n).map(str::len).sum()
         } else if p.user.is_some() && at > p.at {
-            floor(&f.value, at.saturating_sub(p.text.len()).max(p.at))
+            grapheme::floor(&f.value, at.saturating_sub(p.text.len()).max(p.at))
         } else {
-            floor(&f.value, at)
+            grapheme::floor(&f.value, at)
         }
     }
 
@@ -889,7 +838,42 @@ impl Document {
         for u in 0..USER_COUNT {
             moved |= self.place_keyboard(u);
         }
+        let lit = self.selected_in_fields();
+        if lit != self.fields.lit {
+            self.fields.lit = lit;
+            self.selections.stale = true;
+            moved = true;
+        }
         moved
+    }
+
+    /// Whether the page styles what's selected in text box `inner`, with `::selection`: the text is drawn so then,
+    /// rather than under a `ruin-selection` box.
+    fn styles_selection(&self, inner: NodeId) -> bool {
+        self.current
+            .as_ref()
+            .and_then(|(f, _)| f.styles.get(inner))
+            .is_some_and(|s| s.highlight(PseudoElement::Selection).is_some())
+    }
+
+    /// What users have selected in the fields whose page styles it.
+    fn selected_in_fields(&self) -> Vec<Selected> {
+        let mut out = Vec::new();
+        for (user, e) in self.fields.edits.iter().enumerate() {
+            let Some((e, i)) = e.and_then(|e| Some((e, self.field_index(e.field)?))) else {
+                continue;
+            };
+            let f = &self.fields.list[i];
+            let r = e.range();
+            if !r.is_empty() && self.styles_selection(f.inner) {
+                out.push(Selected {
+                    inner: f.inner,
+                    user,
+                    range: Self::shown_at(f, r.start)..Self::shown_at(f, r.end),
+                });
+            }
+        }
+        out
     }
 
     /// Places field `i`'s marks; returns whether any moved, and whether a caret did.
@@ -963,6 +947,7 @@ impl Document {
             }
             moved |= self.set_class(m, "on", underline.is_some());
         }
+        let styled = self.styles_selection(inner);
         let mut carets = false;
         for (u, place) in places.iter().enumerate() {
             let Some((caret, x0, x1)) = *place else {
@@ -973,7 +958,7 @@ impl Document {
                 continue;
             };
             carets |= self.set_translate(m.caret, Some((caret, 0.0)));
-            let selected = x1 > x0;
+            let selected = x1 > x0 && !styled;
             if selected {
                 moved |= self.set_translate(m.selection, Some((x0, 0.0)));
                 let style = format!("width: {}px", x1 - x0);
@@ -1006,9 +991,9 @@ impl Document {
         let at = if !r.is_empty() {
             r
         } else if back {
-            prev(v, e.caret)..e.caret
+            backspace(v, e.caret)..e.caret
         } else {
-            e.caret..next(v, e.caret)
+            e.caret..grapheme::next(v, e.caret)
         };
         if self.replace(user, at, "") {
             KeyOutcome::Edited(field)

@@ -291,7 +291,7 @@ impl Document {
                 let there = if word.is_empty() || self.field_is_password(e.field) {
                     at..at
                 } else {
-                    super::field::word_at(v, at)
+                    super::characters::word_at(v, at)
                 };
                 let (anchor, caret) = if at < word.start {
                     (word.end, there.start)

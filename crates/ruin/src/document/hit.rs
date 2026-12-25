@@ -52,7 +52,7 @@ impl Document {
             (painted || s.pointer_events != PointerEvents::None) && s.visibility == Visibility::Visible
         }
         /// The innermost inline element of text `t` whose glyph is at the point.
-        fn inline_at(frame: &Frame, t: usize, x: f32, y: f32, painted: bool) -> Option<NodeId> {
+        fn inline_at(tree: &Tree, frame: &Frame, t: usize, x: f32, y: f32, painted: bool) -> Option<NodeId> {
             let t = &frame.layout.texts[t];
             let p = &t.paragraph;
             let inside = t.rect.contains(x, y);
@@ -89,7 +89,8 @@ impl Document {
             spans
                 .iter()
                 .rev()
-                .filter(|s| s.range.contains(&at))
+                // What styles the first line is no element: it's in the block.
+                .filter(|s| s.range.contains(&at) && !tree.is_first_line(s.node))
                 .min_by_key(|s| s.range.len())
                 .map(|s| s.node)
                 .filter(|&n| frame.styles.get(n).is_some_and(|s| takes(s, painted)))
@@ -107,7 +108,7 @@ impl Document {
             for &item in items.iter().rev() {
                 let i = match item {
                     Item::Box(i) => i,
-                    Item::Text(t) => match inline_at(frame, t, x, y, seek.painted) {
+                    Item::Text(t) => match inline_at(tree, frame, t, x, y, seek.painted) {
                         Some(n) => return Some(n),
                         None => continue,
                     },

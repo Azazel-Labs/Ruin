@@ -8,11 +8,13 @@ mod custom_layout;
 mod decor;
 mod font_controls;
 mod font_features;
+mod highlight;
 mod image;
 mod look;
 mod mask;
 mod math;
 mod multicol;
+mod rebase;
 mod ruby;
 mod snap;
 mod svg;
@@ -29,6 +31,7 @@ pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
 pub use font_controls::*;
 pub use font_features::*;
+pub use highlight::{HighlightStyle, Highlights};
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
@@ -427,13 +430,18 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
+/// Generated `::before`, `::after`, `::marker`, `::first-letter` and `::first-line` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Generated {
     pub before: Option<ComputedStyle>,
     pub after: Option<ComputedStyle>,
     pub marker: Option<ComputedStyle>,
+    /// The element's `::first-letter`, as a child of the element is styled; what its letter is in may be deeper
+    /// ([`ComputedStyle::rebased`]).
+    pub first_letter: Option<ComputedStyle>,
+    /// The element's `::first-line`, likewise.
+    pub first_line: Option<ComputedStyle>,
 }
 
 /// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.
@@ -835,8 +843,8 @@ pub struct ComputedStyle {
     pub text_decoration_thickness: DecorationThickness,
     /// The lines drawn through the element's text, set by [`ComputedStyle::finish_decorations`].
     pub decorations: Decorations,
-    /// The inherited underline placement, ink skipping, emphasis and caret properties: `None` while all are
-    /// initial (see [`ComputedStyle::decor`]).
+    /// The inherited underline placement, ink skipping, emphasis and caret properties, and the text's highlights:
+    /// `None` while all are initial (see [`ComputedStyle::decor`]).
     pub text_decor: Option<Arc<TextDecor>>,
     /// How an image fills its content box, and where it goes in it (both not inherited).
     pub object_fit: ObjectFit,

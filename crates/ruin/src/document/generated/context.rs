@@ -11,6 +11,10 @@ use std::sync::Arc;
 
 #[derive(Default)]
 pub(crate) struct State {
+    /// The elements that style a `::first-letter`, in or out of the page's text (see `letters::sync`).
+    pub letters: Vec<NodeId>,
+    /// Those that style a `::first-line` (see `lines::sync`).
+    pub lines: Vec<NodeId>,
     owners: Vec<NodeId>,
     nodes: Vec<(NodeId, Snapshot)>,
     steps: Vec<(usize, bool)>,
@@ -124,6 +128,10 @@ impl State {
         self.nodes.clear();
         self.steps.clear();
         self.texts.clear();
+    }
+    /// Whether nothing generated depends on more than the styles just made.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.owners.is_empty() && self.letters.is_empty() && self.lines.is_empty()
     }
     pub(crate) fn owners(&self) -> &[NodeId] {
         &self.owners

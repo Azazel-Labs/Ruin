@@ -72,6 +72,7 @@ pub use events::{
 };
 pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, Selection, TextInputHints};
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
+pub use highlight::TextMark;
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
     TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace, WHEEL_LINE,
@@ -100,6 +101,7 @@ mod bars;
 mod capture;
 pub use capture::{CapturedDeclaration, CapturedDetail, CapturedElement, NO_ELEMENT, PageCapture};
 pub(crate) use capture::{read_record, write_record};
+mod characters;
 mod classes;
 mod clock;
 mod containers;
@@ -125,7 +127,9 @@ pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, Trace
 mod extent;
 mod field;
 mod focus;
+mod fragment;
 mod generated;
+mod highlight;
 mod history;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
 #[cfg(feature = "inspect")]
@@ -163,6 +167,8 @@ mod styles;
 mod stylesheet;
 mod svg;
 mod svg_image;
+mod text_range;
+pub use text_range::{TextPosition, TextRange};
 mod timing;
 mod touch_select;
 mod trail;
@@ -334,6 +340,8 @@ pub struct Document {
     registered: Arc<[Arc<crate::style::property::Registration>]>,
     /// Each user's selection on the page, outside text fields.
     selections: select::Selections,
+    /// The text the app highlights: see [`Document::highlight`].
+    marks: highlight::Marks,
     /// The handles and menus of what users selected with a finger.
     touch_tools: touch_select::TouchTools,
     /// How far the host scrolled its view of the page: see [`Document::set_page_scroll`].

@@ -136,7 +136,7 @@ increase the cost of a failed lookup. Marker punctuation remains that of the ori
 emits empty output in constant work; Chrome uses decimal at those extreme values even though the output
 would fit Ruin's code-point bound. Live origin/layer/media and rule changes match fresh documents.
 
-`pad` still needs shared grapheme segmentation; `speak-as` needs a speech/accessibility consumer. Both
+`pad` isn't built yet (`ruin_css::grapheme` counts its characters); `speak-as` needs a speech/accessibility consumer. Both
 report diagnostics rather than claiming support. Image symbols, counter-property animation and discrete
 content animation also remain unimplemented. Native `list-item` counters,
 `::marker`, list-style properties and HTML numbering are implemented locally; see [lists](lists.md).

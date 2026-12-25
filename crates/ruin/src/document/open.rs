@@ -149,6 +149,7 @@ impl Document {
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),
+            marks: Default::default(),
             touch_tools: Default::default(),
             page_scroll: (0.0, 0.0),
             clipboard: None,

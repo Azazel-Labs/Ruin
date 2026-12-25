@@ -17,6 +17,13 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
         PseudoElement::Marker => generated[2],
         PseudoElement::BeforeMarker => tree.generated(generated[0]?)[2],
         PseudoElement::AfterMarker => tree.generated(generated[1]?)[2],
+        PseudoElement::FirstLetter => tree
+            .first_letters()
+            .find(|(_, _, l)| l.owner == target.node)
+            .map(|(_, n, _)| n),
+        PseudoElement::FirstLine => generated[crate::dom::LINE],
+        // The rest have no box of their own.
+        _ => None,
     }
 }
 

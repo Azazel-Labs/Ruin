@@ -575,6 +575,12 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     if !pad.is_down(PadButton::South) || pad.axis(PadAxis::LeftX) != 1.0 {
         fail(format!("#touch-controls: two fingers made the gamepad {pad:?}"));
     }
+    // Text the app highlights, which the page's `::highlight()` colors.
+    let found = doc.find_text("found");
+    if !doc.highlight("smoke", found) {
+        fail("#found: nothing to highlight".to_owned());
+    }
+    tick(doc, t);
 
     // Right from inside a navscope hits its wall: the focus stays, and :nav-blocked(right) shows it (checked on
     // the drawing), with one cue for the hit. A third user, whose focus nothing after moves.

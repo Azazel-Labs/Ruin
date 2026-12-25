@@ -25,6 +25,8 @@ pub use logical::Logical;
 mod forms;
 pub use forms::{FormAtoms, validity};
 pub(crate) use logical::SubjectKey;
+mod element;
+pub(crate) use element::HIGHLIGHTS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Combinator {
@@ -358,6 +360,7 @@ pub struct Compound {
 
 /// The box a selector styles: the element it matches, or one generated inside it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u32)]
 pub enum PseudoElement {
     #[default]
     None = 0,
@@ -371,6 +374,20 @@ pub enum PseudoElement {
     BeforeMarker = 4,
     /// `::after::marker` of a generated list item.
     AfterMarker = 5,
+    /// `::first-letter`: the letter a block's text starts with, and the punctuation around it.
+    FirstLetter = 6,
+    /// `::first-line`: a block's first line of text, wherever it breaks.
+    FirstLine = 7,
+    /// `::selection`: the text a user has selected.
+    Selection = 8,
+    /// `::target-text`: the text a link's `#:~:text=` brought the user to.
+    TargetText = 9,
+    /// `::spelling-error`: text the app marked misspelled.
+    SpellingError = 10,
+    /// `::grammar-error`: text the app marked ungrammatical.
+    GrammarError = 11,
+    /// `::highlight(name)`: text the app highlighted under that name.
+    Highlight(Atom) = 12,
 }
 
 /// A complex selector, stored right to left: `parts[0]` is the subject, and `parts[i].1` says how `parts[i + 1]`
@@ -525,36 +542,12 @@ fn parse_one(
                 _ => return Err(err(t.span, "`.` must be followed by a class name", None)),
             },
             Tok::Colon => {
-                // `::before` and `::after`, and their one-colon spellings from before there were two.
-                let double = toks.get(i + 1).map(|t| t.tok) == Some(Tok::Colon);
-                let at = i + 1 + double as usize;
-                let named = match toks.get(at).map(|t| t.tok) {
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "before") => Some(PseudoElement::Before),
-                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "after") => Some(PseudoElement::After),
-                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "marker") => {
-                        Some(PseudoElement::Marker)
-                    }
-                    _ => None,
-                };
-                if let Some(e) = named {
+                if let Some((e, end)) = element::parse(toks, i, atoms)? {
                     element = e;
                     types += 1;
-                    i = at + 1;
+                    i = end;
                     cur_empty = false;
                     continue;
-                }
-                if double {
-                    let name = match toks.get(at).map(|t| t.tok) {
-                        Some(Tok::Ident(n) | Tok::Function(n)) => format!("`::{}`", lowercase(n)),
-                        _ => "that pseudo-element".to_owned(),
-                    };
-                    return Err(err(
-                        t.span,
-                        format!("{name} isn't a pseudo-element Ruin supports"),
-                        Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker and ::after::marker; use a real element for anything else",
-                        ),
-                    ));
                 }
                 let (name, span) = match toks.get(i + 1) {
                     Some(Token {

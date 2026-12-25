@@ -10,12 +10,10 @@
 
 use crate::dom::USERS;
 use crate::layout::{LayoutResult, Rect, TextLayout};
-use crate::paint::Highlight;
 use crate::style::Styles;
 use crate::style::computed::{ComputedStyle, UserSelect, Visibility};
-use crate::style::values::Color;
 
-use crate::document::field::word_at;
+use crate::document::characters::{nearest, word_at};
 use crate::document::focus::User;
 use crate::document::{Document, NodeId};
 
@@ -23,7 +21,7 @@ use crate::document::{Document, NodeId};
 mod tests;
 
 /// Each user's selection color, as their selection in a text field has it.
-const COLORS: [u32; USERS as usize] = [
+pub(crate) const COLORS: [u32; USERS as usize] = [
     0x2f6fdf, 0xd93a3a, 0x2e9e4f, 0xd9a400, 0x9b4dd6, 0xe06a1b, 0x1aa3b3, 0xd6458f,
 ];
 
@@ -68,6 +66,14 @@ impl Selections {
         self.users[user.index()]
     }
 
+    /// Every selection, with its user's index.
+    pub(crate) fn each(&self) -> impl Iterator<Item = (usize, &PageSelection)> {
+        self.users
+            .iter()
+            .enumerate()
+            .filter_map(|(u, s)| Some((u, s.as_ref()?)))
+    }
+
     /// Makes `s` `user`'s selection.
     pub(crate) fn put(&mut self, user: User, s: PageSelection) {
         self.set(user, Some(s));
@@ -85,7 +91,7 @@ impl Selections {
 }
 
 /// Whether the user can select what's styled `s` and drawn.
-fn selectable_style(s: &ComputedStyle) -> bool {
+pub(crate) fn selectable_style(s: &ComputedStyle) -> bool {
     s.user_select == UserSelect::Text && s.visibility == Visibility::Visible
 }
 
@@ -137,7 +143,7 @@ fn span(layout: &LayoutResult, s: &PageSelection) -> Option<((usize, u32), (usiz
 
 /// The selected bytes of each text a selection covers, in order: those of its ends' texts from and to them, and
 /// all of those between that the user can select.
-fn ranges<'a>(
+pub(crate) fn ranges<'a>(
     layout: &'a LayoutResult,
     styles: &'a Styles,
     s: &PageSelection,
@@ -153,50 +159,6 @@ fn ranges<'a>(
     })
 }
 
-/// Works out what the selections highlight in `layout` into `out`, in order of text, and pushes onto `changed`
-/// each text whose highlights aren't what they were. Returns whether any changed.
-pub(crate) fn highlights(
-    sel: &Selections,
-    layout: &LayoutResult,
-    styles: &Styles,
-    out: &mut Vec<Highlight>,
-    changed: &mut Vec<usize>,
-) -> bool {
-    let mut now = Vec::new();
-    for (u, s) in sel.users.iter().enumerate() {
-        let Some(s) = s else { continue };
-        let color = Color::from_hex(COLORS[u]).with_alpha(0.35);
-        now.extend(ranges(layout, styles, s).map(|(i, range)| Highlight {
-            text: i as u32,
-            range,
-            color,
-        }));
-    }
-    // In order of text, each text's in order of user.
-    now.sort_by_key(|h| h.text);
-    if now == *out {
-        return false;
-    }
-    let (mut i, mut j) = (0, 0);
-    while i < out.len() || j < now.len() {
-        let t = match (out.get(i), now.get(j)) {
-            (Some(a), Some(b)) => a.text.min(b.text),
-            (Some(a), None) => a.text,
-            (None, Some(b)) => b.text,
-            (None, None) => break,
-        };
-        let a = out[i..].iter().take_while(|h| h.text == t).count();
-        let b = now[j..].iter().take_while(|h| h.text == t).count();
-        if out[i..i + a] != now[j..j + b] {
-            changed.push(t as usize);
-        }
-        i += a;
-        j += b;
-    }
-    *out = now;
-    true
-}
-
 /// The byte of text `t` nearest `(x, y)`, which is in the text's own coordinates: on the nearest line, the
 /// boundary of the glyph nearest `x`, or the line's end past its last.
 fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
@@ -210,14 +172,8 @@ fn byte_at(t: &TextLayout, x: f32, y: f32) -> u32 {
     };
     let shift = t.shift(line);
     let glyphs = &p.glyphs[line.glyphs.clone()];
-    for (k, g) in glyphs.iter().enumerate() {
-        if x < g.x + shift + g.advance / 2.0 {
-            return g.cluster;
-        }
-        // The byte after a glyph is the next glyph's (or the line's end).
-        if x < g.x + shift + g.advance {
-            return glyphs.get(k + 1).map_or(line.range.end as u32, |n| n.cluster);
-        }
+    if let Some(at) = nearest(glyphs, &t.content.text, x - shift) {
+        return at as u32;
     }
     let end = line.range.end as u32;
     // A line broken after a space ends before it, as a browser has it.
@@ -269,7 +225,7 @@ fn over_glyphs(t: &TextLayout, x: f32, y: f32) -> bool {
 impl Document {
     /// Text `t`'s box on the page, scrolled where its scroll containers are, as [`Document::element_rect`] has
     /// boxes.
-    fn text_rect(&self, t: &TextLayout) -> Rect {
+    pub(crate) fn text_rect(&self, t: &TextLayout) -> Rect {
         let mut rect = t.rect;
         for a in std::iter::once(t.owner).chain(self.tree.ancestors(t.owner)) {
             let (sx, sy) = self.media.scroll_offset(a);
@@ -475,13 +431,13 @@ impl Document {
         let (frame, _) = self.current.as_ref()?;
         let styles = &frame.styles;
         let mut out = String::new();
-        let mut any = false;
+        let mut goes_on = true;
         for (i, range) in ranges(&frame.layout, styles, &s) {
             let t = &frame.layout.texts[i];
-            if any {
+            if !goes_on {
                 out.push('\n');
             }
-            any = true;
+            goes_on = self.starts_next(t.owner);
             for run in t.content.runs.iter() {
                 let Some(style) = t.content.run_styles.get(run.style as usize) else {
                     continue;

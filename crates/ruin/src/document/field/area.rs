@@ -224,6 +224,7 @@ impl Document {
         // How far the text box is down the area's scrolled content, and how much of it the area shows.
         let offset = inner_box.padding_box().y - area_box.padding_box().y;
         let shown_height = area_box.padding_box().h;
+        let styled = self.styles_selection(f.inner);
         let mut places: [Option<[(f32, f32, f32); 2]>; USER_COUNT] = [None; USER_COUNT];
         let mut carets: [Option<(f32, f32, f32)>; USER_COUNT] = [None; USER_COUNT];
         let p = &f.preedit;
@@ -243,7 +244,7 @@ impl Document {
                 carets[u] = Some(rows.caret(Self::shown_at(f, e.caret)));
             }
             let r = e.range();
-            if !r.is_empty() {
+            if !r.is_empty() && !styled {
                 places[u] = Some([
                     rows.caret(Self::shown_at(f, r.start)),
                     rows.caret(Self::shown_at(f, r.end)),

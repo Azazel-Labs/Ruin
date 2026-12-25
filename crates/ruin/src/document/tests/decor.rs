@@ -1074,3 +1074,26 @@ fn layers_that_dont_repeat_end_antialiased() {
     );
     assert_eq!(image.pixel(51, 5), [255, 255, 255, 255]);
 }
+
+/// The background of an inline element in another goes over the other's, as browsers have it.
+#[test]
+fn an_inner_inline_background_is_over_the_outer_ones() {
+    let html = "<html><head><style>b { background: #ff0000 } i { background: #0000ff }</style></head>\
+                <body><p><b>outer <i>inner</i> outer</b></p></body></html>";
+    let mut doc = Document::from_html("inline.html", html);
+    doc.update(viewport());
+    let list = &doc.current().unwrap().display_list;
+    let fills: Vec<_> = list
+        .cmds
+        .iter()
+        .filter_map(|c| match c {
+            Cmd::Fill {
+                paint: crate::paint::Paint::Solid(c),
+                ..
+            } => Some(*c),
+            _ => None,
+        })
+        .collect();
+    let color = crate::style::values::Color::from_hex;
+    assert_eq!(fills, [color(0xff_00_00), color(0x00_00_ff)]);
+}
