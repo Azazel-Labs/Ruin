@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use ruin::view3d::{Color, Draw3d, LineCap, LineJoin, Mesh, Model3d, Stroke, Vec3};
 
-use super::built::park;
+use super::built::{grove, park_paths, pond};
 use super::land::{
     HALF, LAKE_HEIGHT, Land, P, RIVER_HALF, fbm, hash, inside, lerp, noise, step, to_lake, to_line, to_segment,
 };
@@ -124,14 +124,9 @@ pub struct World {
     boxes: Vec<[P; 2]>,
 }
 
-/// The ground of the park: lawns, paths and a pond.
+/// The ground of the park: lawns, darker under its trees.
 fn park_tone(p: P) -> Color {
-    let (path, pond, trees) = park(p);
-    if pond > 0.0 {
-        return mix(color(0x5a9fa5), color(0x357888), step(0.0, 0.5, pond));
-    }
-    let lawn = mix(color(0x86ab5f), color(0x6b9450), step(0.0, 0.5, trees));
-    mix(color(0xd9cfae), lawn, step(0.35, 0.75, path))
+    mix(color(0x86ab5f), color(0x6b9450), step(-0.09, 0.09, grove(p)))
 }
 
 /// A tile's ground: the heights at its squares' corners, and what's needed to lie on it.
@@ -204,6 +199,7 @@ fn paint(class: Class) -> (Color, Color) {
         Class::Avenue => (0xf2ecdb, 0x6c6d62),
         Class::Street => (0xe6e2d5, 0x71736a),
         Class::Lane => (0xdcd8ca, 0x74766c),
+        Class::Path => (0xd9cfae, 0x7f9a5c),
     };
     (color(fill), color(edge))
 }
@@ -515,7 +511,7 @@ impl World {
         ((wide - d).min(ends), lerp(h[i], h[i + 1], at - i as f32))
     }
 
-    /// The river and the lake, cut along their banks.
+    /// The river, the lake and the park's pond, cut along their banks.
     fn waters(&self, sheet: &mut Sheet, g: &Ground) {
         let hi = [g.from[0] + g.n as f32 * g.cell, g.from[1] + g.n as f32 * g.cell];
         let near = |p: P| p[0] > g.from[0] - 4.0 && p[0] < hi[0] + 4.0 && p[1] > g.from[1] - 4.0 && p[1] < hi[1] + 4.0;
@@ -525,6 +521,7 @@ impl World {
             && c[0] + r[0] * 1.4 > g.from[0]
             && c[1] - r[1] * 1.4 < hi[1]
             && c[1] + r[1] * 1.4 > g.from[1];
+        let park = (self.quarters(g.from, hi).into_iter()).any(|i| QUARTERS[i].kind == Kind::Park);
         // At its mouth the river takes the sea's color.
         let tint = |p: P, deep: f32| {
             let water = mix(color(0x4f97a0), color(0x2a6f82), step(0.0, 6.0, deep));
@@ -533,6 +530,7 @@ impl World {
         for (on, of) in [
             (river, &(|p: P| self.stream(p)) as &dyn Fn(P) -> (f32, f32)),
             (lake, &|p: P| (-to_lake(p), LAKE_HEIGHT)),
+            (park, &|p: P| (pond(p), g.at(p))),
         ] {
             if !on {
                 continue;
@@ -607,7 +605,7 @@ impl World {
         let least = match level {
             0 | 1 => Class::Main,
             2 => Class::Avenue,
-            _ => Class::Lane,
+            _ => Class::Path,
         };
         let of = |v: f32| (v / SQUARE).floor() as i32;
         let mut ways: Vec<u32> = (of(lo[0])..=of(hi[0]))
@@ -620,6 +618,34 @@ impl World {
         ways.dedup();
         ways.sort_by_key(|&w| self.roads.ways[w as usize].class);
         let lift = 0.06 + g.cell * 0.02;
+        let mut lay = |class: Class, line: &[[f32; 3]]| {
+            for run in clipped(line, lo, hi) {
+                // As finely as the ground bends.
+                let mut laid: Vec<[f32; 3]> = Vec::new();
+                for s in run.windows(2) {
+                    let l = (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]);
+                    let k = (l / g.cell.max(0.8)).ceil().max(1.0) as usize;
+                    laid.extend((0..k).map(|i| [0, 1, 2].map(|c| lerp(s[0][c], s[1][c], i as f32 / k as f32))));
+                }
+                laid.extend(run.last());
+                for p in &mut laid {
+                    p[2] = p[2].max(g.at([p[0], p[1]])) + lift;
+                }
+                out.push((class, straightened(&laid, 0.02 + g.cell * 0.01)));
+            }
+        };
+        let park = self
+            .quarters(lo, hi)
+            .into_iter()
+            .find(|&i| QUARTERS[i].kind == Kind::Park);
+        if let Some(park) = park.filter(|_| least == Class::Path) {
+            let ground = &self.roads.ground[park];
+            for path in park_paths() {
+                for run in path.split(|&p| !inside(ground, p) || pond(p) > 0.0) {
+                    lay(Class::Path, &run.iter().map(|p| [p[0], p[1], 0.0]).collect::<Vec<_>>());
+                }
+            }
+        }
         for w in ways {
             let way = &self.roads.ways[w as usize];
             if way.class < least {
@@ -634,20 +660,7 @@ impl World {
                     .map(|(p, h)| [p[0], p[1], *h])
                     .collect()
             };
-            for run in clipped(&line, lo, hi) {
-                // As finely as the ground bends.
-                let mut laid: Vec<[f32; 3]> = Vec::new();
-                for s in run.windows(2) {
-                    let l = (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]);
-                    let k = (l / g.cell.max(0.8)).ceil().max(1.0) as usize;
-                    laid.extend((0..k).map(|i| [0, 1, 2].map(|c| lerp(s[0][c], s[1][c], i as f32 / k as f32))));
-                }
-                laid.extend(run.last());
-                for p in &mut laid {
-                    p[2] = p[2].max(g.at([p[0], p[1]])) + lift;
-                }
-                out.push((way.class, straightened(&laid, 0.02 + g.cell * 0.01)));
-            }
+            lay(way.class, &line);
         }
     }
 
@@ -713,6 +726,7 @@ fn strokes(d: &mut Draw3d<'_>, lines: &[(Class, Vec<[f32; 3]>)], level: u32) {
         Class::Avenue => 1.2,
         Class::Street => 0.8,
         Class::Lane => 0.6,
+        Class::Path => 0.5,
     };
     for edges in [true, false] {
         for (class, line) in lines {
@@ -748,7 +762,7 @@ fn ribbons(sheet: &mut Sheet, lines: &[(Class, Vec<[f32; 3]>)]) {
             let lift = if edges {
                 0.07
             } else {
-                0.09 + 0.008 * (*class as u8 as f32)
+                0.07 + 0.03 * (*class as u8 as f32)
             };
             let c = if edges { mix(edge, fill, 0.25) } else { fill };
             let mut last: Option<[u32; 2]> = None;

@@ -1,9 +1,11 @@
 //! What stands on the ground, a square at a time: buildings and trees as one mesh with its light painted in, the
 //! shadows they cast, and the buildings' windows, which are only worth drawing from near.
 
+use std::f32::consts::TAU;
+
 use ruin::view3d::{Color, Model3d, Vec3};
 
-use super::land::{P, dist, hash, lerp, step, to_lake, to_line};
+use super::land::{P, dist, hash, lerp, noise, step, to_lake, to_line};
 use super::plan::{Kind, QUARTERS};
 use super::roads::Class;
 use super::tiles::{Sheet, World, color, mix, times, woods};
@@ -115,7 +117,7 @@ impl Sheet {
         let n = 5;
         let wide = high * if round { 0.42 } else { 0.27 };
         let ring = |k: usize, r: f32| {
-            let a = turn + k as f32 / n as f32 * std::f32::consts::TAU;
+            let a = turn + k as f32 / n as f32 * TAU;
             [at[0] + a.cos() * r, at[1] + a.sin() * r]
         };
         for k in 0..n {
@@ -239,7 +241,7 @@ impl World {
             let quarter = self.quarter(p, &among);
             let h = self.land.height(p);
             let share = match quarter.map(|q| QUARTERS[q].kind) {
-                Some(Kind::Park) => park(p).2,
+                Some(Kind::Park) => park(p),
                 Some(Kind::Homes) => 0.2,
                 Some(Kind::Town) => 0.16,
                 Some(Kind::Resort) => 0.12,
@@ -272,7 +274,7 @@ impl World {
             solid.tree(p, h - 0.05, high, !fir, green, roll(6) * 6.0);
             // Its shadow, a short way off to the side.
             let l = high * 0.42;
-            let y = h + 0.24;
+            let y = h + 0.3;
             let dark = color(0x1f2a33);
             let (r, way) = (high * 0.3, unit([-SUN[0], 0.0, -SUN[2]]));
             let across = [-way[2] * r, way[0] * r];
@@ -300,7 +302,7 @@ impl World {
         let by = [-SUN[0] / SUN[1] * l, -SUN[2] / SUN[1] * l];
         let foot = corners(p, 0.0);
         let dark = color(0x1f2a33);
-        let at = |q: P| [q[0], self.land.height(q).max(ground - 1.0) + 0.24, q[1]];
+        let at = |q: P| [q[0], self.land.height(q).max(ground - 1.0) + 0.3, q[1]];
         let far = foot.map(|q| [q[0] + by[0], q[1] + by[1]]);
         // Where its top's shadow falls, and the ground between that and its foot.
         sheet.quad(far.map(at), [dark; 4]);
@@ -311,31 +313,61 @@ impl World {
     }
 }
 
-/// Mercer Park at `p`: how near it is to a path, how far into the pond (less than 0 outside), and how thick its
-/// trees are.
-pub fn park(p: P) -> (f32, f32, f32) {
+/// How far out Mercer Park's wandering path is, at angle `a` from its bandstand.
+fn wander(a: f32) -> f32 {
+    23.0 + 3.0 * (a * 3.0 + 0.6).sin()
+}
+
+/// The way Mercer Park's path `k` to a gate goes, `r` from the bandstand.
+fn spoke(k: usize, r: f32) -> f32 {
+    k as f32 / 5.0 * TAU + 0.35 + 0.012 * r
+}
+
+/// Mercer Park's paths: a ring round the bandstand, a wandering one farther out, and five from the first out past the
+/// gates.
+pub fn park_paths() -> Vec<Vec<P>> {
+    let c = QUARTERS[2].at;
+    let at = |a: f32, r: f32| [c[0] + a.cos() * r, c[1] + a.sin() * r];
+    let round = |n: usize, r: &dyn Fn(f32) -> f32| -> Vec<P> {
+        (0..=n)
+            .map(|i| i as f32 / n as f32 * TAU)
+            .map(|a| at(a, r(a)))
+            .collect()
+    };
+    let mut out = vec![round(32, &|_| 5.0), round(96, &wander)];
+    out.extend((0..5).map(|k| {
+        (0..=36)
+            .map(|i| 5.0 + i as f32 * 2.0)
+            .map(|r| at(spoke(k, r), r))
+            .collect()
+    }));
+    out
+}
+
+/// How far into Mercer Park's pond `p` is: less than 0 outside.
+pub fn pond(p: P) -> f32 {
+    let c = QUARTERS[2].at;
+    let (u, v) = ((p[0] - c[0] - 13.0) / 7.5, (p[1] - c[1] + 11.0) / 4.6);
+    5.5 * (1.0 - u.hypot(v) - 0.12 * (3.0 * v.atan2(u)).sin())
+}
+
+/// How wooded Mercer Park is at `p`: over 0 under its trees.
+pub fn grove(p: P) -> f32 {
+    noise(p[0] / 13.0, p[1] / 13.0, 431) - 0.05
+}
+
+/// How thick the trees are at `p` in Mercer Park: none on its paths or in its pond.
+fn park(p: P) -> f32 {
     let c = QUARTERS[2].at;
     let (x, z) = (p[0] - c[0], p[1] - c[1]);
-    let r = x.hypot(z);
-    let a = z.atan2(x);
-    // A ring round the bandstand, a wandering one farther out, and paths from it to the gates.
-    let wander = 23.0 + 3.0 * (a * 3.0 + 0.6).sin();
-    let spokes = (0..5).map(|k| {
-        let b = k as f32 / 5.0 * std::f32::consts::TAU + 0.35 + 0.012 * r;
-        if (a - b).cos() > 0.0 && r > 5.0 {
-            (r * (a - b).sin()).abs()
-        } else {
-            9.0
-        }
-    });
-    let path = spokes.fold((r - 5.0).abs().min((r - wander).abs()), f32::min);
-    let (u, v) = ((x - 13.0) / 7.5, (z + 11.0) / 4.6);
-    let pond = 1.0 - u.hypot(v) - 0.12 * (3.0 * v.atan2(u)).sin();
-    let trees = if path < 1.1 || pond > -0.25 || r < 7.0 {
-        0.0
-    } else {
-        let lawn = super::land::noise(p[0] / 13.0, p[1] / 13.0, 431);
-        if lawn > 0.05 { 0.62 } else { 0.03 }
-    };
-    (path, pond, trees)
+    let (r, a) = (x.hypot(z), z.atan2(x));
+    let spokes = (0..5).map(|k| a - spoke(k, r)).filter(|d| d.cos() > 0.0);
+    let path = spokes
+        .map(|d| (r * d.sin()).abs())
+        .fold((r - wander(a)).abs(), f32::min);
+    match grove(p) {
+        _ if path < 1.1 || pond(p) > -1.4 || r < 7.0 => 0.0,
+        g if g > 0.0 => 0.62,
+        _ => 0.03,
+    }
 }
