@@ -38,7 +38,7 @@ SCHEMA = 1
 # Ruin's libraries, and the libraries each suite compares them with, as the bench names them.
 PREPARE_RUIN = ["ruin", "ruin-im"]
 PREPARE_OTHERS = ["dear-imgui", "egui"]
-SOFTWARE_RUIN = ["ruin-cpu", "ruin-gpu"]
+SOFTWARE_RUIN = ["ruin-cpu", "ruin-gpu", "ruin-gpu-each"]
 SOFTWARE_OTHERS = ["imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"]
 
 # The bench's dependencies whose versions are worth keeping with the numbers.

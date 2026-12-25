@@ -478,8 +478,9 @@ in milliseconds a frame:
 | A photo of 1280 by 900 | Apple Paravirtual | 3.1 | 2.2 | 2.4 |
 
 The 3,000 pictures are 24 draws and bindings, not 3,000, and recording a frame takes 0.5 ms of the CPU, not 2.7 (Linux).
-A lone big picture is 6 to 9% slower than with a draw of its own. No real graphics card has been measured: if it's slower there
-too, a run of one picture should be drawn with the texture bound by itself.
+A lone big picture is 6 to 9% slower than with a draw of its own. No real graphics card has been measured: the bench's `photo` and
+`covers` scenes draw both ways on one ([bench/README.md](../bench/README.md#completed-rendering-and-the-software-fallback)). If `photo`
+is slower there too, a run of one picture should be drawn with the texture bound by itself.
 
 **In Lumina.** Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
 findings and proposed improvements; no GPU speedup has been measured there. The portable render core stays independent
