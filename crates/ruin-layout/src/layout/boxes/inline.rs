@@ -2,8 +2,7 @@
 //! children, sized first, then laid out in its lines as glyphs are, and placed where the text puts them.
 
 use crate::flow::{
-    Dimension, Line, LineBaseline, OofCandidates, OofPositioningArea, Overflow, RequestedAxis, ResolveOrZero,
-    SizingMode,
+    Dimension, Line, LineBaseline, OofCandidates, OofPositioningArea, RequestedAxis, ResolveOrZero, SizingMode,
 };
 use crate::text::InlineBox;
 
@@ -169,9 +168,9 @@ impl<M: Measure> View<'_, M> {
             // `fit-content`, a button's own width, is what `auto` is here.
             let auto = ks.size.width == Dimension::auto() || ks.size.width == Dimension::fit_content();
             // An inline-block sits on its last line's baseline, an inline-flex or inline-grid on its first; one
-            // that clips or scrolls on its bottom margin edge.
+            // that hides or scrolls its overflow on its bottom margin edge.
             let last = ks.display == crate::flow::Display::FlowRoot;
-            let clips = ks.overflow.x != Overflow::Visible || ks.overflow.y != Overflow::Visible;
+            let clips = ks.overflow.x.is_scroll_container() || ks.overflow.y.is_scroll_container();
             let leaf = self.node(k).len == 0 && matches!(self.boxes.nodes[index(k)].kind, Kind::TextBox(..));
             let ask = |view: &mut Self, space: AvailableSpace| {
                 let input = LayoutInput {

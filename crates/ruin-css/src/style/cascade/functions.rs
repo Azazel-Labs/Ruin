@@ -3,6 +3,7 @@
 //! `AccentColor` with `AccentColorText`. They resolve at computed-value time, as `var()` does, so a host's change
 //! restyles what reads them.
 
+use super::resolve::push_apart;
 use crate::style::media::{SystemAccent, Variables};
 use crate::style::token::{Tok, name_eq, name_value, tokenize};
 use crate::style::values::{Color, contrast_color};
@@ -60,8 +61,11 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
         if let Tok::Ident(name) = toks[i].tok
             && is_accent(toks[i].tok)
         {
-            out.push_str(&value[last..toks[i].span.start as usize]);
-            out.push_str(&against.accent_color(name_eq(name, "accentcolortext")).to_hex());
+            push_apart(&mut out, &value[last..toks[i].span.start as usize]);
+            push_apart(
+                &mut out,
+                &against.accent_color(name_eq(name, "accentcolortext")).to_hex(),
+            );
             last = toks[i].span.end as usize;
         }
         let Tok::Function(f) = toks[i].tok else {
@@ -125,12 +129,12 @@ fn substitute_at(value: &str, against: Against<'_>, depth: u32) -> Option<String
             }
             substitute_at(branch, against, depth + 1)?
         };
-        out.push_str(&value[last..toks[i].span.start as usize]);
-        out.push_str(&replacement);
+        push_apart(&mut out, &value[last..toks[i].span.start as usize]);
+        push_apart(&mut out, &replacement);
         last = toks[close].span.end as usize;
         i = close + 1;
     }
-    out.push_str(&value[last..]);
+    push_apart(&mut out, &value[last..]);
     Some(out)
 }
 

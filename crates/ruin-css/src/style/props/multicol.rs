@@ -140,14 +140,14 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             "all" => true,
             _ => return Err(None),
         })),
-        "column-rule-width" => push(ColumnDecl::RuleWidth(rule_width(i).ok_or(None)?)),
+        "column-rule-width" => push(ColumnDecl::RuleWidth(line_width(i).ok_or(None)?)),
         "column-rule-style" => push(ColumnDecl::RuleStyle(border_style_opt(i)?.ok_or(None)?)),
         "column-rule-color" => push(ColumnDecl::RuleColor(i.color().ok_or(None)?)),
         "column-rule" => {
             let (mut width, mut style, mut color) = (None, None, None);
             while !i.at_end() {
                 if width.is_none()
-                    && let Some(l) = rule_width(i)
+                    && let Some(l) = line_width(i)
                 {
                     width = Some(l);
                 } else if style.is_none()
@@ -244,21 +244,6 @@ fn width(i: &mut Input<'_, '_>) -> Option<Option<Length>> {
         i.pos = save;
     }
     l.map(Some)
-}
-
-/// `column-rule-width`: a border width, keyword or length, never a percentage.
-fn rule_width(i: &mut Input<'_, '_>) -> Option<Length> {
-    for (name, px) in [("thin", 1.0), ("medium", 3.0), ("thick", 5.0)] {
-        if i.eat_ident(name) {
-            return Some(Length::Px(px));
-        }
-    }
-    let save = i.pos;
-    let l = non_negative(i).filter(|l| !l.has_percent());
-    if l.is_none() {
-        i.pos = save;
-    }
-    l
 }
 
 /// A gap: `normal` (`None`) or a length that isn't negative.

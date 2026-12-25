@@ -625,7 +625,7 @@ fn up_to_four(i: &mut Input<'_, '_>, negative: bool) -> Option<[Length; 4]> {
     while v.len() < 4 {
         let math = i.at_math();
         let Some(l) = i.length() else { break };
-        v.push(if negative { l } else { at_least_zero(l, math)? });
+        v.push(if negative { l } else { l.at_least_zero(math)? });
     }
     Some(match v[..] {
         [a] => [a, a, a, a],
@@ -676,39 +676,14 @@ pub(crate) fn scroll_margin(i: &mut Input<'_, '_>) -> Option<Length> {
 /// A length that can't be negative. A negative one doesn't parse, but a math function's is clamped to 0, as CSS
 /// has it (when it's known only at layout, by `max(0, ...)`).
 pub(crate) fn non_negative(i: &mut Input<'_, '_>) -> Option<Length> {
-    let math = i.at_math();
-    at_least_zero(i.length()?, math)
-}
-
-/// `l` when it isn't below 0, which a math function's result (`math`) is raised to.
-fn at_least_zero(l: Length, math: bool) -> Option<Length> {
-    let v = match l {
-        Length::Calc(c) => return c.at_least_zero(),
-        Length::Px(v)
-        | Length::Percent(v)
-        | Length::Em(v)
-        | Length::Rem(v)
-        | Length::Vw(v)
-        | Length::Vh(v)
-        | Length::Vmin(v)
-        | Length::Vmax(v)
-        | Length::Lh(v)
-        | Length::Rlh(v)
-        | Length::Cqw(v)
-        | Length::Cqh(v)
-        | Length::Cqmin(v)
-        | Length::Cqmax(v) => v,
-    };
-    match v >= 0.0 {
-        true => Some(l),
-        false => math.then_some(Length::ZERO),
-    }
+    i.length_at_least_zero()
 }
 
 pub(crate) fn overflow(i: &mut Input<'_, '_>) -> Result<Overflow, Option<DeclError>> {
     match i.ident().map(lowercase).as_deref() {
         Some("visible") => Ok(Overflow::Visible),
-        Some("hidden" | "clip") => Ok(Overflow::Hidden),
+        Some("hidden") => Ok(Overflow::Hidden),
+        Some("clip") => Ok(Overflow::Clip),
         Some("scroll") => Ok(Overflow::Scroll),
         Some("auto") => Ok(Overflow::Auto),
         _ => Err(None),
@@ -970,6 +945,21 @@ pub(crate) fn decoration_thickness_opt(i: &mut Input<'_, '_>) -> Option<Decorati
     } else {
         i.length().map(DecorationThickness::Length)
     }
+}
+
+/// A border's or an outline's width: a keyword, or a length that isn't negative, never a percentage.
+pub(crate) fn line_width(i: &mut Input<'_, '_>) -> Option<Length> {
+    for (name, px) in [("thin", 1.0), ("medium", 3.0), ("thick", 5.0)] {
+        if i.eat_ident(name) {
+            return Some(Length::Px(px));
+        }
+    }
+    let save = i.pos;
+    let l = non_negative(i).filter(|l| !l.has_percent());
+    if l.is_none() {
+        i.pos = save;
+    }
+    l
 }
 
 /// Text stroke keywords use 1, 3 and 5 forty-eighths of the element's em (as browsers do).

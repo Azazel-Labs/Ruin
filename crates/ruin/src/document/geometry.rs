@@ -109,10 +109,14 @@ impl Document {
     /// `None` when that leaves nothing.
     pub(crate) fn shown_within(&self, node: NodeId, page: Rect) -> Option<Rect> {
         let (frame, _) = self.current.as_ref()?;
-        let clips = |n: NodeId| frame.styles.get(n).is_some_and(ComputedStyle::clips);
+        let axes = |n: NodeId| frame.styles.get(n).map_or([false; 2], ComputedStyle::clip_axes);
         let mut left = page;
-        for a in self.holders(&frame.layout, node).filter(|&a| clips(a)) {
-            let r = self.drawn_rect(a)?;
+        for a in self.holders(&frame.layout, node) {
+            let axes = axes(a);
+            if axes == [false; 2] {
+                continue;
+            }
+            let r = crate::paint::clip_window(self.drawn_rect(a)?, axes);
             let (x1, y1) = (left.right().min(r.right()), left.bottom().min(r.bottom()));
             (left.x, left.y) = (left.x.max(r.x), left.y.max(r.y));
             (left.w, left.h) = (x1 - left.x, y1 - left.y);

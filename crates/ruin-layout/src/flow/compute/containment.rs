@@ -10,7 +10,7 @@ use crate::flow::style::CalcHandle;
 use crate::flow::tree::{LayoutInput, SizingMode};
 use crate::flow::util::MaybeMath;
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
-use crate::flow::{BoxSizing, Contain, CoreStyle};
+use crate::flow::{BoxSizing, Contain, CoreStyle, Overflow};
 
 /// The known dimensions to lay a box out with: `inputs.known_dimensions`, with the sizes size containment gives
 /// in the axes where `style` has it and none was known.
@@ -32,9 +32,18 @@ pub fn size_contained(
     let padding = style.padding().resolve_or_zero(parent.width, &resolve_calc_value);
     let border = style.border().resolve_or_zero(parent.width, &resolve_calc_value);
     let pb = (padding + border).sum_axes();
+    // An empty box still has room for its scrollbars, beside its padding: across for the one that scrolls down.
+    let gutter = style.overflow().transpose().map(|o| match o {
+        Overflow::Scroll => style.scrollbar_width(),
+        _ => 0.0,
+    });
+    let bare = Size {
+        width: pb.width + gutter.x,
+        height: pb.height + gutter.y,
+    };
     let empty = match inputs.sizing_mode {
-        // Asked for its content's size, a box with no content has only its padding and border.
-        SizingMode::ContentSize => pb,
+        // Asked for its content's size, a box with no content has only its padding, border and gutters.
+        SizingMode::ContentSize => bare,
         SizingMode::InherentSize => {
             let adjust = if style.box_sizing() == BoxSizing::ContentBox {
                 pb
@@ -57,8 +66,8 @@ pub fn size_contained(
                 .maybe_resolve(parent, &resolve_calc_value)
                 .maybe_add(adjust);
             Size {
-                width: size.width.unwrap_or(pb.width),
-                height: size.height.unwrap_or(pb.height),
+                width: size.width.unwrap_or(bare.width),
+                height: size.height.unwrap_or(bare.height),
             }
             .maybe_clamp(min, max)
             .zip_map(pb, f32::max)

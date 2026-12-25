@@ -8,6 +8,24 @@ pub fn scrolls(style: &ComputedStyle) -> bool {
     style.overflow_x.scrolls() || style.overflow_y.scrolls()
 }
 
+/// The part of the page that a box with padding box `pad` shows its content in, clipping across and down as `axes` says:
+/// far past anything drawn on an axis it doesn't clip.
+pub fn clip_window(pad: Rect, axes: [bool; 2]) -> Rect {
+    const FAR: f32 = 1e6;
+    let [x, y] = axes;
+    let (left, width) = if x {
+        (pad.x, pad.w)
+    } else {
+        (pad.x - FAR, pad.w + 2.0 * FAR)
+    };
+    let (top, height) = if y {
+        (pad.y, pad.h)
+    } else {
+        (pad.y - FAR, pad.h + 2.0 * FAR)
+    };
+    Rect::new(left, top, width, height)
+}
+
 /// Whether what draws in `reach` draws into `window`, both from the same point.
 #[inline]
 pub(crate) fn into_window(r: [f32; 4], window: [f32; 4]) -> bool {

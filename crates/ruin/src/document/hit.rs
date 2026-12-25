@@ -166,8 +166,8 @@ impl Document {
             }
             // What its overflow clips is hit only inside its padding box, and a scroll container's content
             // where it's scrolled to.
-            let clips = style.is_some_and(ComputedStyle::clips);
-            if !clips || b.padding_box().contains(x, y) {
+            let axes = style.map_or([false; 2], ComputedStyle::clip_axes);
+            if axes == [false; 2] || crate::paint::clip_window(b.padding_box(), axes).contains(x, y) {
                 let (sx, sy) = media.scroll_offset(b.node);
                 let children = frame.layout.children(b);
                 let found = if planes {

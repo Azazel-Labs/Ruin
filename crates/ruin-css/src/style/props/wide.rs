@@ -311,7 +311,7 @@ pub(super) fn apply(
     }
     macro_rules! value {
         ($v:expr) => {
-            super::wide_values::get(&$v, &ctx, p.color, inherit)
+            super::wide_values::get(&$v, &ctx, inherit)
         };
     }
     macro_rules! resolved {

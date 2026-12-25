@@ -211,6 +211,17 @@ impl<'t, 'a> Input<'t, 'a> {
         Some(l)
     }
 
+    /// A length or percentage that can't be negative. A negative one doesn't parse, but a math function's is
+    /// clamped to 0, as CSS has it (when it's known only at layout, by `max(0, ...)`).
+    pub(crate) fn length_at_least_zero(&mut self) -> Option<Length> {
+        let (save, math) = (self.pos, self.at_math());
+        let l = self.length()?.at_least_zero(math);
+        if l.is_none() {
+            self.pos = save;
+        }
+        l
+    }
+
     /// A length without percentages.
     pub fn length_no_percent(&mut self) -> Option<Length> {
         let save = self.pos;
@@ -231,7 +242,7 @@ impl<'t, 'a> Input<'t, 'a> {
     }
 
     pub fn size(&mut self, allow_none: bool) -> Option<Size> {
-        if let Some(l) = self.length() {
+        if let Some(l) = self.length_at_least_zero() {
             return Some(Size::Length(l));
         }
         let save = self.pos;

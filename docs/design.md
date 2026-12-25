@@ -407,7 +407,8 @@ Gradient border sources resolve once against the border-image area's size, then 
 parameters into its destination rectangle. This preserves nonuniform conic/radial scaling
 without rasterizing a temporary image. Linear, radial, conic and their repeating forms share the URL path's
 nine-slice placement, repeat modes and optional center fill. Procedural slices retain fractional coordinates;
-`border-image-width:auto` uses the corresponding border width because gradients have no natural dimensions.
+`border-image-width:auto` is the slice's own width, measured in the border-image area the gradient fills, as the
+standard's tests and every browser have it.
 Current color and image tint apply to the shared stops. Each nonempty slice adds one draw. Shape coverage
 stays in common destination coordinates, avoiding seams from rounding separate coordinate transforms.
 
@@ -3098,6 +3099,12 @@ differences, not a claim of complete browser compatibility. The
 
 ### Rendering, vectors and animation
 
+- **Gradients in other color spaces:** `in <space>` mixes at paint, into stops close enough together that sRGB between
+  them is within half a level. Colors are brought into sRGB as they're parsed, so a gradient between `lch()` colors
+  outside it starts and ends at the ones nearest them, where browsers mix the colors as written and cut the result.
+  `none` in a stop's color is 0, not taken from the stop beside it, and `display-p3-linear` isn't a space yet. A
+  gradient border image with `border-image-width: auto` is as wide as its slices, as browsers and the standard's tests
+  have it, though the specification's text can be read as the border's width.
 - **Math functions:** a number, angle or time is worked out as the declaration is parsed, so math that makes one
   may hold only absolute lengths: `opacity: sign(1em - 10px)` is invalid, though `width: calc(10px * sign(1em -
   10px))` works, since a length's math is evaluated at layout. Products of two dimensions and divisions by one

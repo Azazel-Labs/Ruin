@@ -23,8 +23,8 @@ use crate::flow::util::sys::Vec;
 use crate::flow::util::sys::f32_max;
 use crate::flow::util::{MaybeResolve, ResolveOrZero};
 use crate::flow::{
-    BlockContainerStyle, BlockItemStyle, BoxGenerationMode, BoxSizing, Dimension, Direction, LayoutBlockContainer,
-    RequestedAxis, TextAlign,
+    BlockContainerStyle, BlockItemStyle, BoxGenerationMode, BoxSizing, Contain, Dimension, Direction,
+    LayoutBlockContainer, RequestedAxis, TextAlign,
 };
 
 use super::float::{BfcSlot, ContentSlot, FIT_TOLERANCE, FloatBand, FloatContext, FloatIntrinsicWidthCalculator};
@@ -661,6 +661,7 @@ fn compute_inner(
 
     let overflow = style.overflow();
     let is_scroll_container = overflow.x.is_scroll_container() || overflow.y.is_scroll_container();
+    let holds_no_floats = style.contain().contains(Contain::FLOATS_OUT);
     let establishes_new_bfc = is_scroll_container
         || style.align_content().keyword != AlignContentKeyword::Normal
         || style.contain().establishes_independent_formatting_context();
@@ -787,7 +788,7 @@ fn compute_inner(
 
     // Root BFCs contain floats: the content height extends to the bottom margin edge of any
     // floated descendant, and the container's bottom padding and border sit below that
-    if block_ctx.is_bfc_root() || establishes_new_bfc {
+    if (block_ctx.is_bfc_root() || establishes_new_bfc) && !holds_no_floats {
         intrinsic_outer_height = intrinsic_outer_height
             .max(block_ctx.floated_content_height_contribution() + resolved_content_box_inset.bottom);
     }

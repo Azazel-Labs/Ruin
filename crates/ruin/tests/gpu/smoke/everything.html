@@ -647,5 +647,14 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="check-pad"><input type="checkbox" checked data-size="40 40" data-color="2 2 #00aa00"><input type="radio" checked data-size="40 40" data-color="2 2 #00aa00"></div>
 <!-- a checkbox takes no padding: end -->
+<!-- the standard's own tests: start -->
+<style>
+#one-way i { position: absolute; left: 36px; top: 28px; width: 40px; height: 40px; overflow-x: clip; }
+#one-way b { display: block; width: 80px; height: 80px; margin: -20px; background: linear-gradient(90deg, #f00 25%, #00aa00 25% 75%, #f00 75%); }
+#mixed-in { background: linear-gradient(90deg in oklab, #000, #fff); border: medium solid #0000ff; }
+</style>
+<div class="t" id="one-way" data-color="56 12 #00aa00; 56 84 #00aa00; 20 48 #ffffff; 92 48 #ffffff"><i><b></b></i></div>
+<div class="t" id="mixed-in" data-color="1 1 #0000ff; c #636363"></div>
+<!-- the standard's own tests: end -->
 </body>
 </html>

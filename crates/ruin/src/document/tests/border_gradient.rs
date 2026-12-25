@@ -133,14 +133,14 @@ fn gradient_border_sources_and_live_geometry_match_a_fresh_frame() {
 }
 
 #[test]
-fn gradient_auto_width_uses_the_border_without_natural_dimensions() {
+fn gradient_auto_width_is_its_slices() {
     let page = |width: &str| {
         format!(
             "<style>body{{margin:0;padding:12px}}#b{{box-sizing:border-box;width:101.5px;height:65.25px;border-style:solid;border-width:3px 7px 11px 5px;border-image:linear-gradient(35deg,red,blue) 12.5% fill / {width} / 2px space}}</style><body><div id='b'></div></body>"
         )
     };
     let mut auto = Document::from_html("auto.html", &page("auto"));
-    let mut explicit = Document::from_html("explicit.html", &page("3px 7px 11px 5px"));
+    let mut explicit = Document::from_html("explicit.html", &page("8.65625px 13.1875px"));
     let a = auto.frame(viewport());
     let b = explicit.frame(viewport());
     for scale in [1.0, 1.5, 2.0] {

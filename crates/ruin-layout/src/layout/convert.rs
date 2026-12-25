@@ -373,6 +373,7 @@ pub(crate) fn item_align(a: Aligned<ItemAlign>) -> crate::flow::AlignItems {
 pub(crate) fn overflow(o: Overflow) -> crate::flow::Overflow {
     match o {
         Overflow::Visible => crate::flow::Overflow::Visible,
+        Overflow::Clip => crate::flow::Overflow::Clip,
         Overflow::Hidden => crate::flow::Overflow::Hidden,
         Overflow::Scroll => crate::flow::Overflow::Scroll,
         // A scroll container like `scroll`, but its bar takes no room (it would only once the content overflows).
@@ -485,8 +486,9 @@ pub(crate) fn style_to_flow(
     crate::flow::Style {
         display: match s.display.inner() {
             Display::None => crate::flow::Display::None,
-            // A multi-column box holds a formatting context of its own (see `View::multicol_layout`).
-            Display::Block if s.is_multicol() => crate::flow::Display::FlowRoot,
+            // A multi-column box holds a formatting context of its own (see `View::multicol_layout`), and so does one
+            // whose lines are clamped.
+            Display::Block if s.is_multicol() || s.line_clamp.is_some() => crate::flow::Display::FlowRoot,
             Display::Block | Display::Inline => crate::flow::Display::Block,
             // An inline box lays out what's in it as the block it is inside; where it sits is its text's (see
             // `View::inline_layout`), or a flex or grid container's when it's their item.
@@ -625,6 +627,9 @@ pub(crate) fn style_to_flow(
             // A transform, a filter or an effect holds out-of-flow descendants, as in CSS a transform or a filter does.
             if holds_fixed(s) {
                 c |= crate::flow::Contain::POSITIONED;
+            }
+            if s.line_clamp.is_some() {
+                c |= crate::flow::Contain::FLOATS_OUT;
             }
             c
         },

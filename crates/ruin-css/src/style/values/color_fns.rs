@@ -62,10 +62,17 @@ fn channels_function(form: &Form, args: &mut Input<'_, '_>) -> Option<Color> {
     let mut values: [Channel; 3] = [None; 3];
     let mut alpha: Channel = Some(1.0);
     let mut commas = false;
+    // Which channels are percentages.
+    let mut percent = [false; 3];
     for (i, v) in values.iter_mut().enumerate() {
-        if i > 0 && args.eat(Tok::Comma) {
+        if i > 0 && args.eat(Tok::Comma) != commas {
+            // Every channel is after a comma, or none is.
+            if i > 1 {
+                return None;
+            }
             commas = true;
         }
+        let start = args.pos;
         let refs = Refs {
             names,
             origin: origin.as_ref(),
@@ -73,6 +80,9 @@ fn channels_function(form: &Form, args: &mut Input<'_, '_>) -> Option<Color> {
             hue: form.hue == Some(i),
         };
         *v = channel(args, &refs)?;
+        percent[i] = args.toks[start..args.pos]
+            .iter()
+            .any(|t| matches!(t.tok, Tok::Percentage(_)));
     }
     let ends = if commas {
         args.eat(Tok::Comma)
@@ -93,9 +103,17 @@ fn channels_function(form: &Form, args: &mut Input<'_, '_>) -> Option<Color> {
     if !args.at_end() {
         return None;
     }
-    // The legacy comma form takes no `none` and no relative origin.
-    if commas && (origin.is_some() || values.iter().any(Option::is_none) || alpha.is_none()) {
-        return None;
+    // The legacy comma form is `rgb()`'s and `hsl()`'s alone. It takes no `none` and no relative origin, and doesn't
+    // mix numbers with percentages.
+    if commas {
+        let kinds = match form.space {
+            Space::Srgb => percent == [percent[0]; 3],
+            Space::Hsl => percent == [false, true, true],
+            _ => false,
+        };
+        if !kinds || origin.is_some() || values.iter().any(Option::is_none) || alpha.is_none() {
+            return None;
+        }
     }
     Some(finish(form.space, values.map(|v| v.map(|v| v / scale)), alpha))
 }
@@ -376,29 +394,20 @@ fn finish(space: Space, values: [Channel; 3], alpha: Channel) -> Color {
     )
 }
 
+/// Whether the color `color` starts with is in one of sRGB's older forms (a name, `#rgb`, `rgb()`, `hsl()`, `hwb()`,
+/// none of them from another color), which gradients mix in sRGB as they always have.
+pub(crate) fn older_form(color: &Input<'_, '_>) -> bool {
+    let mut color = color.clone();
+    !matches!(color.next(), Some(Tok::Function(f)) if color.eat_ident("from") || matches!(
+        lowercase(f).as_str(),
+        "color" | "color-mix" | "lab" | "lch" | "oklab" | "oklch"
+    ))
+}
+
 /// `color-mix(in <space> [<hue> hue]?, <color> <percentage>?, <color> <percentage>?)`, as CSS Color 5 mixes:
 /// in premultiplied alpha, hues the way asked, alpha scaled down when the percentages add up to less than 100%.
 fn color_mix(args: &mut Input<'_, '_>) -> Option<Color> {
-    if !args.eat_ident("in") {
-        return None;
-    }
-    let space = Space::named(&lowercase(args.ident()?))?;
-    let mut hue = Hue::Shorter;
-    if space.hue().is_some()
-        && let Some(Tok::Ident(word)) = args.peek()
-    {
-        hue = match lowercase(word).as_str() {
-            "shorter" => Hue::Shorter,
-            "longer" => Hue::Longer,
-            "increasing" => Hue::Increasing,
-            "decreasing" => Hue::Decreasing,
-            _ => return None,
-        };
-        args.pos += 1;
-        if !args.eat_ident("hue") {
-            return None;
-        }
-    }
+    let mixing = Mixing::parse(args)?;
     let item = |args: &mut Input<'_, '_>| -> Option<(Color, Option<f64>)> {
         if !args.eat(Tok::Comma) {
             return None;
@@ -434,57 +443,104 @@ fn color_mix(args: &mut Input<'_, '_>) -> Option<Color> {
         return None;
     }
     let (w1, w2) = (p1 / total, p2 / total);
-    let alpha_scale = total.min(1.0);
-    let channels = |c: Color| {
-        let mut v = convert(Space::Srgb, space, [c.r as f64, c.g as f64, c.b as f64]);
-        // An achromatic color has no hue: it takes the other's.
-        if let Some(h) = space.hue() {
-            let chroma = match space {
-                Space::Hsl | Space::Hwb => (c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b)) as f64,
-                _ => v[1],
+    let c = mixing.mix([(a, w1), (b, w2)]);
+    Some(c.with_alpha((f64::from(c.a) * total.min(1.0)) as f32))
+}
+
+/// A color interpolation method: the space `color-mix()` or a gradient mixes in, and the way it goes from one hue
+/// to another when the space has one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mixing {
+    pub space: Space,
+    pub hue: Hue,
+}
+
+impl Mixing {
+    /// What colors not all written in sRGB's older forms are mixed in when nothing else is asked for.
+    pub const OKLAB: Mixing = Mixing {
+        space: Space::Oklab,
+        hue: Hue::Shorter,
+    };
+
+    /// `in <space> [<hue> hue]?`, next.
+    pub(crate) fn parse(args: &mut Input<'_, '_>) -> Option<Mixing> {
+        if !args.eat_ident("in") {
+            return None;
+        }
+        let space = Space::named(&lowercase(args.ident()?))?;
+        let mut hue = Hue::Shorter;
+        if space.hue().is_some()
+            && let Some(Tok::Ident(word)) = args.peek()
+        {
+            hue = match lowercase(word).as_str() {
+                "shorter" => Hue::Shorter,
+                "longer" => Hue::Longer,
+                "increasing" => Hue::Increasing,
+                "decreasing" => Hue::Decreasing,
+                _ => return None,
             };
-            if chroma.abs() < 1e-4 || v[h].is_nan() {
-                v[h] = f64::NAN;
+            args.pos += 1;
+            if !args.eat_ident("hue") {
+                return None;
             }
         }
-        v
-    };
-    let (mut ca, mut cb) = (channels(a), channels(b));
-    if let Some(h) = space.hue() {
-        match (ca[h].is_nan(), cb[h].is_nan()) {
-            (true, false) => ca[h] = cb[h],
-            (false, true) => cb[h] = ca[h],
-            (true, true) => (ca[h], cb[h]) = (0.0, 0.0),
-            _ => {}
-        }
-        (ca[h], cb[h]) = hue.fix(ca[h], cb[h]);
+        Some(Mixing { space, hue })
     }
-    let (aa, ab) = (a.a as f64, b.a as f64);
-    let alpha = aa * w1 + ab * w2;
-    let mut out = [0.0; 3];
-    for i in 0..3 {
-        out[i] = if Some(i) == space.hue() {
-            ca[i] * w1 + cb[i] * w2
-        } else if alpha > 0.0 {
-            (ca[i] * aa * w1 + cb[i] * ab * w2) / alpha
-        } else {
-            0.0
+
+    /// Two colors mixed, each with its weight (they add up to 1): in premultiplied alpha, but for hues.
+    pub fn mix(self, [(a, w1), (b, w2)]: [(Color, f64); 2]) -> Color {
+        let space = self.space;
+        let channels = |c: Color| {
+            let mut v = convert(Space::Srgb, space, [c.r as f64, c.g as f64, c.b as f64]);
+            // An achromatic color has no hue: it takes the other's.
+            if let Some(h) = space.hue() {
+                let chroma = match space {
+                    Space::Hsl | Space::Hwb => (c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b)) as f64,
+                    _ => v[1],
+                };
+                if chroma.abs() < 1e-4 || v[h].is_nan() {
+                    v[h] = f64::NAN;
+                }
+            }
+            v
         };
+        let (mut ca, mut cb) = (channels(a), channels(b));
+        if let Some(h) = space.hue() {
+            match (ca[h].is_nan(), cb[h].is_nan()) {
+                (true, false) => ca[h] = cb[h],
+                (false, true) => cb[h] = ca[h],
+                (true, true) => (ca[h], cb[h]) = (0.0, 0.0),
+                _ => {}
+            }
+            (ca[h], cb[h]) = self.hue.fix(ca[h], cb[h]);
+        }
+        let (aa, ab) = (a.a as f64, b.a as f64);
+        let alpha = aa * w1 + ab * w2;
+        let mut out = [0.0; 3];
+        for i in 0..3 {
+            out[i] = if Some(i) == space.hue() {
+                ca[i] * w1 + cb[i] * w2
+            } else if alpha > 0.0 {
+                (ca[i] * aa * w1 + cb[i] * ab * w2) / alpha
+            } else {
+                0.0
+            };
+        }
+        if let Some(h) = space.hue() {
+            out[h] = out[h].rem_euclid(360.0);
+        }
+        let rgb = match space {
+            Space::Srgb => out.map(|v| v.clamp(0.0, 1.0)),
+            _ => to_srgb_gamut(space, out),
+        }
+        .map(tidy);
+        Color::rgba(
+            rgb[0] as f32,
+            rgb[1] as f32,
+            rgb[2] as f32,
+            alpha.clamp(0.0, 1.0) as f32,
+        )
     }
-    if let Some(h) = space.hue() {
-        out[h] = out[h].rem_euclid(360.0);
-    }
-    let rgb = match space {
-        Space::Srgb => out.map(|v| v.clamp(0.0, 1.0)),
-        _ => to_srgb_gamut(space, out),
-    }
-    .map(tidy);
-    Some(Color::rgba(
-        rgb[0] as f32,
-        rgb[1] as f32,
-        rgb[2] as f32,
-        (alpha * alpha_scale).clamp(0.0, 1.0) as f32,
-    ))
 }
 
 /// A channel within rounding of 0 or 1 as exactly that, so `hsl(120 100% 50%)` is `#0f0` to the bit.
@@ -499,9 +555,10 @@ fn tidy(v: f64) -> f64 {
     }
 }
 
-/// How `color-mix()` goes from one hue to another.
-#[derive(Clone, Copy)]
-enum Hue {
+/// How `color-mix()` or a gradient goes from one hue to another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hue {
+    #[default]
     Shorter,
     Longer,
     Increasing,
@@ -515,8 +572,8 @@ impl Hue {
         match self {
             Hue::Shorter if d > 180.0 => a += 360.0,
             Hue::Shorter if d < -180.0 => b += 360.0,
-            Hue::Longer if (0.0..180.0).contains(&d) => a += 360.0,
-            Hue::Longer if (-180.0..=0.0).contains(&d) && d != 0.0 => b += 360.0,
+            Hue::Longer if d > 0.0 && d < 180.0 => a += 360.0,
+            Hue::Longer if d > -180.0 && d <= 0.0 => b += 360.0,
             Hue::Increasing if b < a => b += 360.0,
             Hue::Decreasing if a < b => a += 360.0,
             _ => {}

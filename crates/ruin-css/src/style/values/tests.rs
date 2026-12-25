@@ -29,6 +29,13 @@ fn colors() {
     assert_eq!(c("nope"), None);
 }
 
+fn linear(angle: f32) -> GradientKind {
+    GradientKind::Linear {
+        angle,
+        to_corner: false,
+    }
+}
+
 #[test]
 fn gradients() {
     let g = |s: &str| {
@@ -40,12 +47,9 @@ fn gradients() {
         gradient(name, &mut i.args()?)
     };
     let lin = g("linear-gradient(to right, red, blue 80%)").unwrap();
-    assert_eq!(lin.kind, GradientKind::Linear { angle: 90.0 });
+    assert_eq!(lin.kind, linear(90.0));
     assert_eq!(lin.stops[1].position, Some(Length::Percent(80.0)));
-    assert_eq!(
-        g("linear-gradient(red, blue)").unwrap().kind,
-        GradientKind::Linear { angle: 180.0 }
-    );
+    assert_eq!(g("linear-gradient(red, blue)").unwrap().kind, linear(180.0));
     let rad = g("radial-gradient(circle at top left, white, black)").unwrap();
     assert!(matches!(
         rad.kind,
@@ -58,21 +62,24 @@ fn gradients() {
     assert_eq!(g("radial-gradient(white, black)").unwrap().stops.len(), 2);
     assert!(!rad.repeating);
     let rep = g("repeating-linear-gradient(45deg, red 0 4px, blue 4px 8px)").unwrap();
-    assert!(rep.repeating && rep.kind == GradientKind::Linear { angle: 45.0 } && rep.stops.len() == 4);
+    assert!(rep.repeating && rep.kind == linear(45.0) && rep.stops.len() == 4);
     assert!(
         g("REPEATING-RADIAL-GRADIENT(circle, red, blue 10px)")
             .unwrap()
             .repeating
     );
     assert!(g("repeating-conic-gradient(red, blue)").unwrap().repeating);
-    assert!(g("conic-gradient(red)").is_none());
+    // One color is a gradient of that color.
+    assert_eq!(g("conic-gradient(red)").unwrap().stops.len(), 2);
     // A conic stop may be a math function of percentages or angles (a dial filled to `--turn`), never a length.
     let dial = g("conic-gradient(from 225deg, red calc(0.700 * 75%), blue 0)").unwrap();
     assert_eq!(dial.stops[0].position, Some(Length::Percent(52.5)));
     let turned = g("conic-gradient(red calc(45deg * 2), blue)").unwrap();
     assert_eq!(turned.stops[0].position, Some(Length::Percent(25.0)));
     assert!(g("conic-gradient(red calc(10px + 5%), blue)").is_none());
-    assert!(g("linear-gradient(red)").is_none());
+    assert_eq!(g("linear-gradient(red 30%)").unwrap().stops.len(), 2);
+    assert!(g("linear-gradient(to right)").is_none());
+    assert!(g("linear-gradient(to left left, red, blue)").is_none());
     // Explicit sizes: a circle's one length, an ellipse's two lengths or percentages, in either order with the
     // shape, the shape implied by how many.
     let radial = |s: &str| match g(s).map(|g| g.kind) {
@@ -446,5 +453,50 @@ fn malformed_color_functions_are_refused() {
         "oklch(calc(1 +) 0 0)",
     ] {
         assert_eq!(rgba(s), None, "{s}");
+    }
+}
+
+#[test]
+fn gradients_mix_in_the_space_asked_for() {
+    let g = |s: &str| {
+        let toks = tokenize(s);
+        let mut i = Input::new(&toks);
+        let Some(Tok::Function(name)) = i.next() else {
+            return None;
+        };
+        gradient(name, &mut i.args()?)
+    };
+    let mixing = |s: &str| g(s).unwrap_or_else(|| panic!("{s}")).mixing;
+    let lch = Some(Mixing {
+        space: Space::Oklch,
+        hue: Hue::Longer,
+    });
+    // Before or after the line or shape, or alone.
+    for s in [
+        "linear-gradient(in oklch longer hue, red, blue)",
+        "linear-gradient(in oklch longer hue to right, red, blue)",
+        "linear-gradient(45deg in oklch longer hue, red, blue)",
+        "radial-gradient(circle at 10px 20px in oklch longer hue, red, blue)",
+        "conic-gradient(in oklch longer hue from 20deg, red, blue)",
+    ] {
+        assert_eq!(mixing(s), lch, "{s}");
+    }
+    // sRGB's older forms mix in sRGB unless asked otherwise, and anything else in Oklab.
+    assert_eq!(mixing("linear-gradient(red, #00f, rgb(0 0 0), hsl(0 0% 0%))"), None);
+    assert_eq!(mixing("linear-gradient(in srgb, red, oklch(0.5 0.1 20))"), None);
+    for s in [
+        "linear-gradient(red, color(srgb 0 0 1))",
+        "linear-gradient(red, rgb(from blue r g b))",
+        "linear-gradient(red, lab(50 0 0))",
+    ] {
+        assert_eq!(mixing(s), Some(Mixing::OKLAB), "{s}");
+    }
+    for s in [
+        "linear-gradient(in nowhere, red, blue)",
+        "linear-gradient(in oklab longer hue, red, blue)",
+        "linear-gradient(to right in oklab 45deg, red, blue)",
+        "linear-gradient(in oklab red, blue)",
+    ] {
+        assert!(g(s).is_none(), "{s}");
     }
 }

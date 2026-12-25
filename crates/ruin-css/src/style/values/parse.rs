@@ -28,6 +28,18 @@ pub fn hex_color(h: &str) -> Option<Color> {
 /// `linear-gradient(...)`, `radial-gradient(...)` or `conic-gradient(...)`, or a `repeating-` form, after its
 /// function token.
 pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
+    // The part before the first comma: the gradient's line or shape, unless it's a stop already.
+    let start = args.pos;
+    let mut head = args.until_comma();
+    let mixing = head_mixing(&mut head)?;
+    // Where the stops start when nothing is said of the line or shape.
+    let nothing_said = |args: &mut Input<'_, '_>, head: &mut Input<'_, '_>| match mixing {
+        Some(_) => head.at_end().then_some(()),
+        None => {
+            args.pos = start;
+            Some(())
+        }
+    };
     let name = lowercase(name);
     let (repeating, name) = match name.strip_prefix("repeating-") {
         Some(rest) => (true, rest),
@@ -35,48 +47,45 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
     };
     let kind = match name {
         "linear-gradient" => {
-            let mut head = args.until_comma();
-            let angle = if let Some(a) = head.angle() {
-                Some(a)
+            let to = if let Some(a) = head.angle() {
+                Some((a, false))
             } else if head.eat_ident("to") {
                 let mut x = 0;
                 let mut y = 0;
                 while let Some(side) = head.ident() {
                     match lowercase(side).as_str() {
-                        "left" => x = -1,
-                        "right" => x = 1,
-                        "top" => y = -1,
-                        "bottom" => y = 1,
+                        "left" if x == 0 => x = -1,
+                        "right" if x == 0 => x = 1,
+                        "top" if y == 0 => y = -1,
+                        "bottom" if y == 0 => y = 1,
                         _ => return None,
                     }
                 }
                 Some(match (x, y) {
-                    (0, -1) => 0.0,
-                    (1, 0) => 90.0,
-                    (0, 1) => 180.0,
-                    (-1, 0) => 270.0,
-                    (1, -1) => 45.0,
-                    (1, 1) => 135.0,
-                    (-1, 1) => 225.0,
-                    (-1, -1) => 315.0,
+                    (0, -1) => (0.0, false),
+                    (1, 0) => (90.0, false),
+                    (0, 1) => (180.0, false),
+                    (-1, 0) => (270.0, false),
+                    (1, -1) => (45.0, true),
+                    (1, 1) => (135.0, true),
+                    (-1, 1) => (225.0, true),
+                    (-1, -1) => (315.0, true),
                     _ => return None,
                 })
             } else {
                 None
             };
-            match angle {
-                Some(angle) if head.at_end() => GradientKind::Linear { angle },
+            let (angle, to_corner) = match to {
+                Some(to) if head.at_end() => to,
                 Some(_) => return None,
                 None => {
-                    // No direction: the first part was a stop; parse again from the start.
-                    *args = Input::new(args.toks);
-                    GradientKind::Linear { angle: 180.0 }
+                    nothing_said(args, &mut head)?;
+                    (180.0, false)
                 }
-            }
+            };
+            GradientKind::Linear { angle, to_corner }
         }
         "radial-gradient" => {
-            let save = args.pos;
-            let mut head = args.until_comma();
             let (mut circle, mut ellipse) = (false, false);
             let mut size = None;
             let mut radii = Vec::new();
@@ -110,7 +119,7 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                     }
                     // An explicit size, before `at`: a length or two, which no color stop starts with.
                     _ => match head.length() {
-                        Some(l) if radii.len() < 2 && !negative(l) => {
+                        Some(l) if radii.len() < 2 && l.at_least_zero(true) == l.at_least_zero(false) => {
                             radii.push(l);
                             any = true;
                         }
@@ -123,7 +132,7 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                 }
             }
             if !any {
-                args.pos = save;
+                nothing_said(args, &mut head)?;
                 radii.clear();
                 (circle, ellipse, size) = (false, false, None);
             }
@@ -142,8 +151,6 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
             GradientKind::Radial { circle, size, center }
         }
         "conic-gradient" => {
-            let save = args.pos;
-            let mut head = args.until_comma();
             let mut from = 0.0;
             let mut center = (Length::Percent(50.0), Length::Percent(50.0));
             let mut any = false;
@@ -156,7 +163,7 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
                 any = true;
             }
             if !any {
-                args.pos = save;
+                nothing_said(args, &mut head)?;
             } else if !head.at_end() {
                 return None;
             }
@@ -193,8 +200,10 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
         }
     };
     let mut stops = Vec::new();
+    let mut older = true;
     while !args.at_end() {
         let mut part = args.until_comma();
+        older &= older_form(&part);
         let color = part.color()?;
         let position = at(&mut part);
         let second = at(&mut part);
@@ -209,28 +218,50 @@ pub fn gradient(name: &str, args: &mut Input<'_, '_>) -> Option<Gradient> {
             });
         }
     }
-    (stops.len() >= 2).then_some(Gradient { kind, stops, repeating })
+    // Colors all in sRGB's older forms mix in sRGB unless asked otherwise, and any other in Oklab.
+    let mixing = mixing
+        .or((!older).then_some(Mixing::OKLAB))
+        .filter(|m| m.space != Space::Srgb);
+    // One color is the whole gradient's.
+    if stops.len() == 1 {
+        stops.push(stops[0].clone());
+    }
+    (!stops.is_empty()).then_some(Gradient {
+        kind,
+        stops,
+        repeating,
+        mixing,
+    })
 }
 
-/// Whether a length is below zero as written (a math function's sign isn't known until it's used).
-fn negative(l: Length) -> bool {
-    match l {
-        Length::Px(v)
-        | Length::Percent(v)
-        | Length::Em(v)
-        | Length::Rem(v)
-        | Length::Vw(v)
-        | Length::Vh(v)
-        | Length::Vmin(v)
-        | Length::Vmax(v)
-        | Length::Lh(v)
-        | Length::Rlh(v)
-        | Length::Cqw(v)
-        | Length::Cqh(v)
-        | Length::Cqmin(v)
-        | Length::Cqmax(v) => v < 0.0,
-        Length::Calc(_) => false,
+/// Splits a color interpolation method (`in oklch longer hue`) off the front or the back of a gradient's `head`;
+/// `None` overall when it has one that doesn't parse.
+fn head_mixing(head: &mut Input<'_, '_>) -> Option<Option<Mixing>> {
+    let mut depth = 0;
+    let at = head.toks.iter().position(|t| {
+        match t.tok {
+            Tok::Function(_) | Tok::LParen => depth += 1,
+            Tok::RParen => depth -= 1,
+            Tok::Ident(s) => return depth == 0 && crate::style::token::name_eq(s, "in"),
+            _ => {}
+        }
+        false
+    });
+    let Some(at) = at else { return Some(None) };
+    let mut rest = Input {
+        toks: head.toks,
+        pos: at,
+    };
+    let mixing = Mixing::parse(&mut rest)?;
+    let before = Input::new(&head.toks[..at]);
+    if before.clone().at_end() {
+        *head = rest;
+    } else if rest.at_end() {
+        *head = before;
+    } else {
+        return None;
     }
+    Some(Some(mixing))
 }
 
 /// A `box-shadow` list.
@@ -254,12 +285,22 @@ pub(crate) fn shadow_list(input: &mut Input<'_, '_>, text: bool) -> Option<Arc<[
         let mut color = None;
         let mut lengths = Vec::new();
         while !part.at_end() {
-            if !text && part.eat_ident("inset") {
+            if !text && !inset && part.eat_ident("inset") {
                 inset = true;
-            } else if let Some(l) = part.length_no_percent() {
+            } else if lengths.is_empty()
+                && let Some(l) = part.length_no_percent()
+            {
+                // The lengths come together, the blur never negative.
                 lengths.push(l);
-            } else {
+                loop {
+                    let math = part.at_math();
+                    let Some(l) = part.length_no_percent() else { break };
+                    lengths.push(if lengths.len() == 2 { l.at_least_zero(math)? } else { l });
+                }
+            } else if color.is_none() {
                 color = Some(part.color()?);
+            } else {
+                return None;
             }
         }
         if !(2..=if text { 3 } else { 4 }).contains(&lengths.len()) {
@@ -363,11 +404,11 @@ pub fn filters(input: &mut Input<'_, '_>) -> Option<Arc<[FilterFn]>> {
 }
 
 pub(crate) fn breadth(input: &mut Input<'_, '_>) -> Option<Breadth> {
-    if let Some(l) = input.length() {
+    if let Some(l) = input.length_at_least_zero() {
         return Some(Breadth::Length(l));
     }
     match input.peek()? {
-        Tok::Dimension(v, u) if crate::style::token::name_eq(u, "fr") => {
+        Tok::Dimension(v, u) if v >= 0.0 && crate::style::token::name_eq(u, "fr") => {
             input.next();
             Some(Breadth::Fr(v))
         }
@@ -398,7 +439,7 @@ pub(crate) fn track_size(input: &mut Input<'_, '_>) -> Option<TrackSize> {
         if f == "fit-content" {
             input.next();
             let mut a = input.args()?;
-            let l = a.length()?;
+            let l = a.length_at_least_zero()?;
             return a.at_end().then_some(TrackSize::FitContent(l));
         }
     }

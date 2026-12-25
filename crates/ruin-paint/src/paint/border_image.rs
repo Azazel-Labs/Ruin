@@ -45,7 +45,7 @@ pub(crate) fn pieces(
     split(bi, [size.0 as f32, size.1 as f32], true, border_box, border, ctx, emit);
 }
 
-/// Procedural sources keep fractional slices and have no natural dimensions for `width:auto`.
+/// Procedural sources keep fractional slices.
 fn split(
     bi: &BorderImage,
     size: [f32; 2],
@@ -76,13 +76,7 @@ fn split(
     let mut width = map4([0, 1, 2, 3], |k| match bi.width[k] {
         ImageWidth::Number(n) => n * border[k],
         ImageWidth::Length(l) => l.resolve(if k % 2 == 0 { area.h } else { area.w }, ctx),
-        ImageWidth::Auto => {
-            if natural {
-                cut[k]
-            } else {
-                border[k]
-            }
-        }
+        ImageWidth::Auto => cut[k],
     })
     .map(|v| v.max(0.0));
     // Sides too wide for the area are all narrowed by the same factor.

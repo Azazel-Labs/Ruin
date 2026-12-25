@@ -25,6 +25,8 @@ pub(crate) struct Extent {
     texts: Vec<u64>,
     /// Whether it was measured, as a scroll container, in the layout it's kept for.
     valid: bool,
+    /// Whether a box in it clips one way alone.
+    one_way: bool,
     /// How many changes in place it took in.
     #[cfg(test)]
     pub updates: usize,
@@ -41,6 +43,7 @@ impl Extent {
             boxes: Vec::new(),
             texts: Vec::new(),
             valid: false,
+            one_way: false,
             #[cfg(test)]
             updates: 0,
         }
@@ -49,7 +52,7 @@ impl Extent {
     /// How far it scrolls on each axis in `layout`, reading everything it holds; `None` when it isn't a scroll
     /// container. With `keep`, it keeps what it needs to take in a change in place (see [`Extent::update`]).
     pub fn measure(&mut self, styles: &Styles, layout: &LayoutResult, keep: bool) -> Option<(f32, f32)> {
-        self.valid = false;
+        (self.valid, self.one_way) = (false, false);
         let style = styles.get(self.node)?;
         if !crate::paint::scrolls(style) {
             return None;
@@ -67,7 +70,7 @@ impl Extent {
             }
         }
         self.walk(styles, layout, layout.children(b), keep);
-        self.valid = keep;
+        self.valid = keep && !self.one_way;
         Some(range(style, b, self.right, self.bottom))
     }
 
@@ -141,8 +144,21 @@ impl Extent {
                         self.boxes[i / 64] |= 1 << (i % 64);
                     }
                     self.take(item, b.rect.right(), b.rect.bottom());
-                    if !styles.get(b.node).is_some_and(ComputedStyle::clips) {
-                        self.walk(styles, layout, layout.children(b), keep);
+                    match styles.get(b.node).map_or([false; 2], ComputedStyle::clip_axes) {
+                        [false, false] => self.walk(styles, layout, layout.children(b), keep),
+                        [true, true] => {}
+                        // What's in it reaches out one way alone. That isn't kept item by item, so a change
+                        // measures it all again.
+                        [x, _] => {
+                            let mut inside = Extent::new(b.node);
+                            inside.walk(styles, layout, layout.children(b), false);
+                            if x {
+                                self.take(item, self.right, inside.bottom);
+                            } else {
+                                self.take(item, inside.right, self.bottom);
+                            }
+                            self.one_way = true;
+                        }
                     }
                 }
                 Item::Text(t) => {

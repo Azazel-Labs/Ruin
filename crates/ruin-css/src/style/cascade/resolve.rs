@@ -372,16 +372,32 @@ pub(crate) fn substitute_in(value: &str, custom: &[(Arc<str>, Arc<str>)], depth:
                 Some((_, v)) => substitute_in(v, custom, depth + 1)?,
                 None => substitute_in(&fallback?, custom, depth + 1)?,
             };
-            out.push_str(&value[last..toks[i].span.start as usize]);
-            out.push_str(&replacement);
+            push_apart(&mut out, &value[last..toks[i].span.start as usize]);
+            push_apart(&mut out, &replacement);
             last = toks[close].span.end as usize;
             i = close + 1;
             continue;
         }
         i += 1;
     }
-    out.push_str(&value[last..]);
+    push_apart(&mut out, &value[last..]);
     Some(out)
+}
+
+/// Appends `text`'s tokens to `out`'s, with a comment between where the two would read as one token: what's
+/// substituted is whole tokens, so `var(--a)px` with an `--a` of 20 is a number and a word, not a length.
+pub(crate) fn push_apart(out: &mut String, text: &str) {
+    let word = |c: char| c.is_alphanumeric() || !c.is_ascii() || matches!(c, '-' | '_' | '\\' | '%' | '.');
+    let joins = match (out.chars().next_back(), text.chars().next()) {
+        (Some(a), Some(b)) => {
+            (word(a) || matches!(a, '#' | '@' | '+')) && (word(b) || b == '(') || a == '/' && b == '*'
+        }
+        _ => false,
+    };
+    if joins {
+        out.push_str("/**/");
+    }
+    out.push_str(text);
 }
 
 /// Ordinary custom values keep the fast byte check; escaped function names need tokenization.

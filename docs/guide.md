@@ -384,7 +384,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   one after another, and what doesn't fit a box of a set height goes on in more columns past its side; lines of
   text and the blocks holding them break between columns, as `break-before`, `break-after`, `break-inside`,
   `orphans` and `widows` say, while images, flex and grid containers, scroll containers and floats move whole;
-  `column-span: all` sets a child across all the columns, between those before and after it), `overflow`,
+  `column-span: all` sets a child across all the columns, between those before and after it), `overflow`
+  (`clip` can cut one way alone, as `overflow-x: clip` does),
   `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
@@ -404,7 +405,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   all stop at it. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
 - **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
-  radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, in as many background layers as you
+  radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, mixed in any color space
+  (`linear-gradient(in oklch longer hue, red, blue)`; sRGB when it isn't said and every color is in one of its older
+  forms, Oklab otherwise), in as many background layers as you
   like, each tiled by its own `background-size`, `-position` (or `-position-x` and `-position-y`, such as
   `right 10px`) and `-repeat` (including `space` for equal gaps
   between whole copies; images and gradients use one draw per layer), placed in the box `background-origin` names,

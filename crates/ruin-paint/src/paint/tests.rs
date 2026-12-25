@@ -491,7 +491,10 @@ fn gradient_stops_spread_evenly() {
         container: (100.0, 100.0),
     };
     let g = Gradient {
-        kind: GradientKind::Linear { angle: 90.0 },
+        kind: GradientKind::Linear {
+            angle: 90.0,
+            to_corner: false,
+        },
         stops: vec![
             crate::style::values::GradientStop {
                 color: crate::style::values::ColorValue::Color(Color::BLACK),
@@ -507,6 +510,7 @@ fn gradient_stops_spread_evenly() {
             },
         ],
         repeating: false,
+        mixing: None,
     };
     let s = stops(&g, 100.0, Color::BLACK, &ctx);
     assert_eq!(s.iter().map(|s| s.offset).collect::<Vec<_>>(), [0.0, 0.5, 1.0]);

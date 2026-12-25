@@ -1,0 +1,6 @@
+- `linear-gradient(to top right, ...)` and the other corners are aimed so that the middle color runs through the other two corners, as CSS says. On a box that isn't square it was drawn at 45 degrees.
+- A `background-image` set after `background: no-repeat`, or after any `background` with a position, size or repeat and no image, keeps them.
+- A property that inherits `currentColor` gets each element's own `color`, not its parent's: `border-color: inherit` in a red element is red.
+- `var(--n)px` with `--n: 20` is no longer read as `20px`. Browsers don't join them either: write `calc(var(--n) * 1px)`.
+- `overflow: clip` doesn't make a box a scroll container for layout: an inline block with it keeps its text's baseline.
+- A box with `contain: size` and `overflow: scroll` keeps room for its scrollbars when they take any.

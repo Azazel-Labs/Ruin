@@ -265,6 +265,9 @@ impl Contain {
     /// Size containment in the vertical (block) axis: an automatic height is the box's as if it had no
     /// content. <https://drafts.csswg.org/css-contain-2/#containment-size>
     pub const BLOCK_SIZE: Contain = Contain(1 << 4);
+    /// Not containment either: the box has a formatting context of its own, but its height doesn't grow to hold the
+    /// floats in it, as one whose lines are clamped doesn't.
+    pub const FLOATS_OUT: Contain = Contain(1 << 5);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 

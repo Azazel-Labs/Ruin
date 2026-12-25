@@ -474,6 +474,11 @@ impl<'a> Builder<'a> {
 
     /// What a box's overflow clips its contents to: its padding box.
     pub(crate) fn clip_shape(&self, b: &BoxLayout, style: &ComputedStyle) -> RRect {
+        let axes = style.clip_axes();
+        if axes != [true; 2] {
+            // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
+            return RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]);
+        }
         let ctx = self.ctx(style);
         RRect::new(b.rect, radii(style, b.rect, &ctx)).inset(b.border)
     }
@@ -684,7 +689,7 @@ impl<'a> Builder<'a> {
                 {
                     return None;
                 }
-                let clips = style.clips();
+                let clips = style.clip_axes() == [true; 2];
                 if !clips && self.draws_by_kind(b.node) {
                     return None;
                 }

@@ -218,6 +218,9 @@ pub enum Clear {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overflow {
     Visible,
+    /// Cuts what overflows this way, and only this way: the box isn't a scroll container, so beside a `visible`
+    /// axis the other isn't cut.
+    Clip,
     Hidden,
     Scroll,
     Auto,
@@ -1223,20 +1226,31 @@ impl ComputedStyle {
         }
     }
 
-    /// Computes `overflow-x` and `overflow-y` together: one that's `visible` is `auto` when the other scrolls, as CSS
-    /// has it, so a list that scrolls down scrolls sideways too when a row is too wide. (Beside `hidden` it
-    /// stays `visible`, which clips all the same, since `clip` is taken as `hidden`.)
+    /// Computes `overflow-x` and `overflow-y` together, as CSS has it: beside an axis that's `hidden` or scrolls,
+    /// `visible` is `auto` and `clip` is `hidden`, so a list that scrolls down scrolls sideways too when a row is
+    /// too wide.
     pub fn finish_overflow(&mut self) {
-        match (self.overflow_x, self.overflow_y) {
-            (Overflow::Visible, o) if o.scrolls() => self.overflow_x = Overflow::Auto,
-            (o, Overflow::Visible) if o.scrolls() => self.overflow_y = Overflow::Auto,
-            _ => {}
+        let contains = |o: Overflow| !matches!(o, Overflow::Visible | Overflow::Clip);
+        let beside = |o: Overflow| match o {
+            Overflow::Visible => Overflow::Auto,
+            Overflow::Clip => Overflow::Hidden,
+            o => o,
+        };
+        if contains(self.overflow_x) || contains(self.overflow_y) {
+            (self.overflow_x, self.overflow_y) = (beside(self.overflow_x), beside(self.overflow_y));
         }
     }
 
     /// Whether the box clips what overflows its padding box: overflow other than visible, or paint containment.
     pub fn clips(&self) -> bool {
-        self.overflow_x != Overflow::Visible || self.overflow_y != Overflow::Visible || self.contain.paint
+        let [x, y] = self.clip_axes();
+        x || y
+    }
+
+    /// Whether the box clips what overflows its padding box across, and down: `overflow: clip` can cut one way
+    /// alone.
+    pub fn clip_axes(&self) -> [bool; 2] {
+        [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || self.contain.paint)
     }
 
     /// The used border width of a side: zero when its style is `none`.

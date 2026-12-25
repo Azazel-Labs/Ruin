@@ -275,7 +275,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
         _ => false,
     };
     match &g.kind {
-        GradientKind::Linear { angle } => {
+        GradientKind::Linear { angle, to_corner } => {
             let a = angle.to_radians();
             // Cardinal gradients are exactly horizontal or vertical. A trig approximation's tiny
             // cross-axis component can put different rows on opposite sides of the same hard stop.
@@ -284,6 +284,14 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
                 90.0 => (1.0, 0.0),
                 180.0 => (0.0, 1.0),
                 270.0 => (-1.0, 0.0),
+                // Across the diagonal between the corners beside the one it's toward.
+                _ if *to_corner && rect.w > 0.0 && rect.h > 0.0 => {
+                    let diagonal = rect.w.hypot(rect.h);
+                    (
+                        (rect.h / diagonal).copysign(a.sin()),
+                        (rect.w / diagonal).copysign(-a.cos()),
+                    )
+                }
                 _ => (a.sin(), -a.cos()),
             };
             let len = (rect.w * dx).abs() + (rect.h * dy).abs();
@@ -431,12 +439,61 @@ pub(crate) fn stops(g: &Gradient, len: f32, current: Color, ctx: &LengthCtx) -> 
         }
         i = end;
     }
-    g.stops
-        .iter()
-        .zip(offs)
-        .map(|(s, o)| Stop {
-            offset: o.unwrap_or(0.0),
-            color: s.color.resolve(current),
-        })
-        .collect()
+    let stops = g.stops.iter().zip(offs).map(|(s, o)| Stop {
+        offset: o.unwrap_or(0.0),
+        color: s.color.resolve(current),
+    });
+    match g.mixing {
+        None => stops.collect(),
+        Some(mixing) => mixed(mixing, &stops.collect::<Vec<_>>()),
+    }
+}
+
+/// `stops` mixed as `mixing` says, as stops close enough together that mixing between them in sRGB, as they're drawn,
+/// looks the same: within half a level of 255 halfway between each two.
+fn mixed(mixing: Mixing, stops: &[Stop]) -> Arc<[Stop]> {
+    /// A hue can go all the way around, so halfway alone doesn't tell how straight the way is.
+    const PARTS: usize = 8;
+    /// How often a part is halved at most: a turn in HSL is sharp, and is closed in on.
+    const HALVES: u32 = 6;
+    fn split(at: &dyn Fn(f32) -> Color, a: (f32, Color), b: (f32, Color), halves: u32, out: &mut Vec<(f32, Color)>) {
+        let t = 0.5 * (a.0 + b.0);
+        let mid = at(t);
+        let premul = |c: Color| [c.r * c.a, c.g * c.a, c.b * c.a, c.a];
+        let (from, to, there) = (premul(a.1), premul(b.1), premul(mid));
+        let off = (0..4).any(|i| (0.5 * (from[i] + to[i]) - there[i]).abs() > 0.5 / 255.0);
+        if off && halves > 0 {
+            split(at, a, (t, mid), halves - 1, out);
+            out.push((t, mid));
+            split(at, (t, mid), b, halves - 1, out);
+        }
+    }
+    let around = mixing.hue == Hue::Longer && mixing.space.hue().is_some();
+    let mut out = Vec::with_capacity(stops.len() * PARTS);
+    let mut between = Vec::new();
+    for w in stops.windows(2) {
+        let [a, b] = [w[0], w[1]];
+        out.push(a);
+        if b.offset <= a.offset || (a.color == b.color && !around) {
+            continue;
+        }
+        let at = |t: f32| mixing.mix([(a.color, f64::from(1.0 - t)), (b.color, f64::from(t))]);
+        between.clear();
+        let mut last = (0.0, a.color);
+        for k in 1..=PARTS {
+            let t = k as f32 / PARTS as f32;
+            let next = (t, if k == PARTS { b.color } else { at(t) });
+            split(&at, last, next, HALVES, &mut between);
+            if k < PARTS {
+                between.push(next);
+            }
+            last = next;
+        }
+        out.extend(between.iter().map(|&(t, color)| Stop {
+            offset: a.offset + (b.offset - a.offset) * t,
+            color,
+        }));
+    }
+    out.extend(stops.last());
+    out.into()
 }

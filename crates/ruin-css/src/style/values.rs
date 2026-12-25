@@ -5,7 +5,9 @@ mod colors;
 mod input;
 mod parse;
 
-pub(crate) use color_fns::contrast_color;
+pub use color_fns::{Hue, Mixing};
+pub(crate) use color_fns::{contrast_color, older_form};
+pub use color_spaces::Space;
 pub use colors::*;
 pub use input::*;
 pub use parse::*;
@@ -82,6 +84,31 @@ impl Length {
             Length::Percent(p) => p * basis / 100.0,
             Length::Calc(c) => c.resolve(basis, ctx),
             l => l.to_px(ctx).unwrap_or(0.0),
+        }
+    }
+
+    /// It when it isn't below 0, which a math function's result (`math`) is raised to.
+    pub(crate) fn at_least_zero(self, math: bool) -> Option<Length> {
+        let v = match self {
+            Length::Calc(c) => return c.at_least_zero(),
+            Length::Px(v)
+            | Length::Percent(v)
+            | Length::Em(v)
+            | Length::Rem(v)
+            | Length::Vw(v)
+            | Length::Vh(v)
+            | Length::Vmin(v)
+            | Length::Vmax(v)
+            | Length::Lh(v)
+            | Length::Rlh(v)
+            | Length::Cqw(v)
+            | Length::Cqh(v)
+            | Length::Cqmin(v)
+            | Length::Cqmax(v) => v,
+        };
+        match v >= 0.0 {
+            true => Some(self),
+            false => math.then_some(Length::ZERO),
         }
     }
 
@@ -510,8 +537,9 @@ pub enum RadialSize {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum GradientKind {
-    /// Direction in degrees, CSS style: 0 points up, 90 right.
-    Linear { angle: f32 },
+    /// Direction in degrees, CSS style: 0 points up, 90 right. With `to_corner` (45, 135, 225 or 315 then), it's
+    /// toward that corner: turned with the box's shape, so the color halfway runs through the two corners beside it.
+    Linear { angle: f32, to_corner: bool },
     Radial {
         circle: bool,
         size: RadialSize,
@@ -528,6 +556,8 @@ pub struct Gradient {
     pub stops: Vec<GradientStop>,
     /// The `repeating-` form: the stops, from the first to the last, repeat along the gradient both ways.
     pub repeating: bool,
+    /// The space colors mix in between stops: `None` for sRGB.
+    pub mixing: Option<Mixing>,
 }
 
 /// One `background-image` layer: a gradient, or an image by its address.

@@ -8,19 +8,8 @@ use crate::style::position::background_position_axis;
 pub(super) fn shorthand(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<(), Option<DeclError>> {
     let push = |out: &mut Vec<Decl>, d: Decl| out.push(d);
     let shorthand = name == "background";
-    if i.eat_ident("none") {
-        push(out, Decl::BackgroundImage(None));
-        if shorthand {
-            push(out, Decl::BackgroundColor(ColorValue::Color(Color::TRANSPARENT)));
-            push(out, Decl::BackgroundPosition(None));
-            push(out, Decl::BackgroundSize(None));
-            push(out, Decl::BackgroundRepeat(None));
-            push_layer_words(&[], out);
-        }
-        return Ok(());
-    }
-    // Layers split by commas, the first on top, each a gradient or an image's url(); `background`'s can also have a position,
-    // a size after it and a repeat, and its last a color, or be only one.
+    // Layers split by commas, the first on top, each a gradient, an image's url() or `none`; `background`'s can also
+    // have a position, a size after it and a repeat, and its last a color, or be only one.
     if i.ends_in_comma() {
         return Err(None);
     }
@@ -40,9 +29,15 @@ pub(super) fn shorthand(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) 
             return Err(None);
         }
         let (mut image, mut at, mut size, mut repeat) = (None, None, None, None);
+        let mut none = false;
         let mut layer_words = LayerWords::default();
         while !part.at_end() {
+            if image.is_none() && !none && part.eat_ident("none") {
+                none = true;
+                continue;
+            }
             if image.is_none()
+                && !none
                 && let Some(url) = take_url(&mut part)
             {
                 let url = url?;
@@ -55,6 +50,7 @@ pub(super) fn shorthand(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) 
             if let Some(Tok::Function(f)) = part.peek()
                 && lowercase(f).ends_with("gradient")
                 && image.is_none()
+                && !none
             {
                 part.next();
                 let g = gradient(f, &mut part.args().ok_or(None)?).ok_or(None)?;
@@ -87,6 +83,16 @@ pub(super) fn shorthand(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) 
         }
         every_words.push(layer_words);
         last_image = image.is_some();
+        // A layer with no image draws nothing, so it isn't kept. But the longhand's other lists still count it, and
+        // an image given later (`background: repeat-x; background-image: url(a.png)`) takes the last one's place.
+        if image.is_none() && !shorthand && !(i.at_end() && layers.is_empty()) {
+            return Err(None);
+        }
+        if image.is_none() && layers.is_empty() && i.at_end() {
+            positions.push(at.unwrap_or(BG_ORIGIN));
+            sizes.push(size.unwrap_or(BgSize::AUTO));
+            repeats.push(repeat.unwrap_or_default());
+        }
         if let Some(g) = image {
             words.push(layer_words);
             layers.push(g);

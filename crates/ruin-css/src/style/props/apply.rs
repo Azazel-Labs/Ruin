@@ -346,7 +346,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextDecorationColor(v) => s.text_decoration_color = *v,
         Decl::TextDecorationStyle(v) => s.text_decoration_style = *v,
         Decl::TextUnderlineOffset(v) => {
-            let offset = v.map(|l| wide_values::get(&l, &s.length_ctx(root, viewport), s.color, true));
+            let offset = v.map(|l| wide_values::get(&l, &s.length_ctx(root, viewport), true));
             s.set_decor(|d| d.underline_offset = offset);
         }
         Decl::TextUnderlinePosition(v) => s.set_decor(|d| d.underline_position = *v),
@@ -358,7 +358,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextDecorationThickness(v) => {
             s.text_decoration_thickness = match *v {
                 DecorationThickness::Length(l) => {
-                    DecorationThickness::Length(wide_values::get(&l, &s.length_ctx(root, viewport), s.color, true))
+                    DecorationThickness::Length(wide_values::get(&l, &s.length_ctx(root, viewport), true))
                 }
                 value => value,
             };

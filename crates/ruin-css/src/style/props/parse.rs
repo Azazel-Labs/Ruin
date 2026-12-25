@@ -467,11 +467,17 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let mut style = None;
             let mut color = None;
             while !i.at_end() {
-                if let Some(l) = i.length_no_percent() {
+                if width.is_none()
+                    && let Some(l) = line_width(i)
+                {
                     width = Some(l);
-                } else if let Some(s) = border_style_opt(i)? {
+                } else if style.is_none()
+                    && let Some(s) = border_style_opt(i)?
+                {
                     style = Some(s);
-                } else if let Some(c) = i.color() {
+                } else if color.is_none()
+                    && let Some(c) = i.color()
+                {
                     color = Some(c);
                 } else {
                     return Err(None);
@@ -492,7 +498,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let (mut width, mut style, mut color) = (None, None, None);
             while !i.at_end() {
                 if width.is_none()
-                    && let Some(l) = i.length_no_percent()
+                    && let Some(l) = line_width(i)
                 {
                     width = Some(l);
                 } else if style.is_none()
@@ -511,11 +517,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             push(out, Decl::OutlineStyle(style.unwrap_or(BorderStyle::None)));
             push(out, Decl::OutlineColor(color.unwrap_or(ColorValue::CurrentColor)));
         }
-        "outline-width" => push(out, Decl::OutlineWidth(i.length_no_percent().ok_or(None)?)),
+        "outline-width" => push(out, Decl::OutlineWidth(line_width(i).ok_or(None)?)),
         "outline-style" => push(out, Decl::OutlineStyle(outline_style_opt(i)?.ok_or(None)?)),
         "outline-color" => push(out, Decl::OutlineColor(outline_color_opt(i)?.ok_or(None)?)),
         "outline-offset" => push(out, Decl::OutlineOffset(i.length_no_percent().ok_or(None)?)),
-        "border-width" => four(i, Input::length_no_percent)?
+        "border-width" => four(i, line_width)?
             .into_iter()
             .enumerate()
             .for_each(|(s, v)| out.push(Decl::BorderWidth(s, v))),
@@ -560,7 +566,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             let (s, what) = rest.split_once('-').ok_or(None)?;
             let s = side(s);
             match what {
-                "width" => push(out, Decl::BorderWidth(s, i.length_no_percent().ok_or(None)?)),
+                "width" => push(out, Decl::BorderWidth(s, line_width(i).ok_or(None)?)),
                 "style" => push(out, Decl::BorderStyle(s, border_style_opt(i)?.ok_or(None)?)),
                 "color" => push(out, Decl::BorderColor(s, i.color().ok_or(None)?)),
                 _ => return Err(None),

@@ -101,3 +101,15 @@ fn unregistered_pages_keep_their_sets_shared() {
     assert!(Arc::ptr_eq(&d.by_id("p").custom, &d.by_id("c").custom));
     assert!(d.by_id("c").custom_base.is_none());
 }
+
+#[test]
+fn a_variable_joins_no_tokens() {
+    let d = doc(
+        "<div id='a'></div><div id='b'></div>",
+        "#a { --n: 20; width: 7px; width: var(--n)px } #b { --a: 1; --b: 5px; width: 9px; width: var(--a)var(--b) }",
+    );
+    // `20 px` and `1 5px`, not `20px` and `15px`: both invalid, so the width is `auto`.
+    for id in ["a", "b"] {
+        assert_eq!(d.by_id(id).width, Size::Auto, "{id}");
+    }
+}

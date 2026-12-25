@@ -58,7 +58,8 @@ fn cascade_resets_shorthands_in_order_and_inherits_computed_values() {
     assert_eq!(c.padding, [20.0, 40.0, 60.0, 7.0].map(Length::Px));
     assert_eq!(c.border_width, [Length::Px(3.0); 4]);
     assert_eq!(c.border_radius, [20.0, 40.0, 60.0, 80.0].map(Length::Px));
-    assert_eq!(c.border_color, [ColorValue::Color(d.by_id("p").color); 4]);
+    // Inherited as the keyword: each element's own color.
+    assert_eq!(c.border_color, [ColorValue::CurrentColor; 4]);
     assert_eq!(c.line_height, LineHeight::Number(1.5));
     assert_eq!(c.lh(), 15.0);
     assert_eq!(c.opacity, 0.4);
@@ -118,7 +119,7 @@ fn inherited_mixed_math_retains_percentages_but_freezes_parent_units() {
         panic!()
     };
     assert_eq!(g.stops[1].position, Some(Length::Px(100.0)));
-    assert_eq!(g.stops[1].color, ColorValue::Color(d.by_id("p").color));
+    assert_eq!(g.stops[1].color, ColorValue::CurrentColor);
 }
 
 #[test]
