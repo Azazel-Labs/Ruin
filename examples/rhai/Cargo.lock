@@ -1838,7 +1838,7 @@ dependencies = [
 
 [[package]]
 name = "ruin"
-version = "0.218.0"
+version = "0.218.1"
 dependencies = [
  "arboard",
  "bytemuck",
@@ -1860,11 +1860,11 @@ dependencies = [
 
 [[package]]
 name = "ruin-css"
-version = "0.218.0"
+version = "0.218.1"
 
 [[package]]
 name = "ruin-layout"
-version = "0.218.0"
+version = "0.218.1"
 dependencies = [
  "brotli-decompressor",
  "bytemuck",
@@ -1876,7 +1876,7 @@ dependencies = [
 
 [[package]]
 name = "ruin-paint"
-version = "0.218.0"
+version = "0.218.1"
 dependencies = [
  "gif",
  "image-webp",

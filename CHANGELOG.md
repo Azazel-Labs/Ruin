@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.218.1
+
+- The Bevy example runs again in an app without Bevy's input plugin, such as a test or a server.
+- `ruin check`, and a page opened with `ruin view`, no longer crash on a tag that isn't closed before text with a
+  dash, an accent or a letter of another script in it (`<p — like this`). They tell of it like any other mistake.
+
 ## 0.218.0
 
 **Pages run on small devices.** Ruin compiles a page ahead of time, and its own flexbox layout with a small painter
