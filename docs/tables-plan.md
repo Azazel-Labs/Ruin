@@ -24,8 +24,13 @@ then HTML's attributes.
 ## What works
 
 Everything in [tables.md](tables.md), and a page changed while it's open lays out and draws as a fresh one does. Of the
-standard's own tests, `css/css-tables` went from 46 to 115 passing of 146, and `css/CSS2/tables` from 64 to 167 of 250.
-In all, 613 more pass and 23 fewer. The pages Chrome measured pass as they did.
+standard's own tests, `css/css-tables` went from 46 to 115 passing of 146, and `css/CSS2/tables` from 64 to 163 of 250.
+In all, some 610 more pass and 27 fewer. The pages Chrome measured pass as they did. (Main was last merged on December
+25, after 0.219.0. It made the stand-in for `monospace` wider, so `table-anonymous-objects-081` to `084`, which don't
+wrap, no longer match their reference, which does.)
+
+Screen readers get each cell's row and column (`document/access/table.rs`), from HTML's tables and from ARIA's grids.
+AccessKit's own adapters for Windows, macOS and Linux don't pass a table's rows and columns on to the screen reader yet.
 
 `document::tests::tables` makes random changes to five pages and compares them with fresh ones: `RUIN_TABLES=80 cargo
 test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), and says the fewest changes that fail.
@@ -38,7 +43,7 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
   these.
 - Shared borders are drawn over the cells' content (`collapsed-borders-painting-order-*`,
   `collapsed-border-paint-phase-001`). The standard has them under it. Ruin draws a box and all it holds before the
-  next, so this needs the cells' backgrounds drawn before any of their content: a change to `Builder` for tables alone.
+  next, so this needs a change to `Builder` for tables alone: see Next.
 - `rules` and `frame` (`rules-groups`), a caption outside its table's `overflow` (`overflow-hidden-table`), and
   `display: contents` in a table (Ruin has none).
 - Shared borders and column backgrounds in vertical writing modes (`collapsed-border-overflow-005`, `col-paint-vrl-rtl`).
@@ -57,7 +62,18 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
 ## Next
 
 1. Run CI on this branch, with the GPU parity test and the speed checks.
-2. Draw shared borders under content.
+2. Draw shared borders under content. A way that fits how Ruin draws:
+   - Each cell draws, after its background and before its content, the lines beside it that no later cell also touches,
+     so no later cell's background covers half a line. `lines()` in `collapse.rs` ends its runs at the corners of cells
+     and names the cell that draws each; `TableMark::Cell` carries them.
+   - The table still draws, last, the lines no cell can: beside empty slots and collapsed cells, and those whose cell, row
+     or group has an opacity, a transform, a filter or a position of its own.
+   - A hidden cell draws its lines too, so they can't go through `box_decor`, and `bordered_tables` has to redraw the cell
+     that draws a line when the color of the one that owns it changes.
+   - Lines that meet at a fraction of a pixel would show a seam, which is why the table merges them now. `Cmd::Fill`'s
+     `joins` keeps solid ones from it.
+
+   It would also redraw less when one cell of a large table changes.
 3. `rules` and `frame`, then captions outside `overflow`.
 4. `examples/tables.html` in the playground.
 
