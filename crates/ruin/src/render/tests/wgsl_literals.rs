@@ -2,9 +2,11 @@
 //! range is one: naga rounds `3.40282347e38` down to `f32::MAX`, while Chrome rejects the whole shader module.
 
 /// Every WGSL source Ruin ships, by path from this crate.
-const SOURCES: [&str; 5] = [
+const SOURCES: [&str; 7] = [
     "src/render/paint.wgsl",
     "src/render/paint_wgpu.wgsl",
+    "src/render/picture_many.wgsl",
+    "src/render/picture_one.wgsl",
     "src/render/paths.wgsl",
     "../ruin-layout/src/fx/fx.wgsl",
     "../ruin-layout/src/fx/fx_wgpu.wgsl",
