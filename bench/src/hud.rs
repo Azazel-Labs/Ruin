@@ -33,6 +33,7 @@ pub trait App {
 #[allow(dead_code, reason = "the sample draws with it; the bench draws no canvases")]
 pub trait Canvases: Send + Sync {
     fn draw(&self, canvas: &CanvasDraw<'_>, encoder: &mut wgpu::CommandEncoder);
+    fn gpu_lost(&self) -> bool;
     fn paint(&self, slot: &HostSlot, time: f64, scale: f32) -> Option<Image>;
 }
 
