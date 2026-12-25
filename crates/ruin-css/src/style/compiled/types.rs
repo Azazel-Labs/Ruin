@@ -495,6 +495,17 @@ mod font_values {
     }
 }
 
+mod function {
+    use super::wire;
+    use crate::style::function::{Function, Local, Parameter};
+
+    wire! {
+        struct Function { name, parameters, returns, body, layer, media }
+        struct Parameter { name, syntax, default }
+        struct Local { name, value, media }
+    }
+}
+
 mod lists {
     use super::wire;
     use crate::style::lists::{Position, Type};
