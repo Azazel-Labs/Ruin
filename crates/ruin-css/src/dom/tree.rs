@@ -406,6 +406,10 @@ pub struct Tree {
     pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
     /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
     top_layer: Vec<(NodeId, u32)>,
+    /// The elements over the page that something opened, and it ([`Tree::opener`]).
+    openers: Vec<(NodeId, NodeId)>,
+    /// The controls with a `form` attribute, and the form it names ([`Tree::form_links`]).
+    form_links: Vec<(NodeId, Option<NodeId>)>,
     /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
@@ -447,6 +451,8 @@ impl Tree {
             generated: FastMap::default(),
             states: FastMap::default(),
             top_layer: Vec::new(),
+            openers: Vec::new(),
+            form_links: Vec::new(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
             sites: Sites::default(),
@@ -666,6 +672,13 @@ impl Tree {
             }
             if !self.top_layer.is_empty() {
                 self.top_layer.retain(|&(t, _)| t != n);
+                self.openers.retain(|&(t, by)| t != n && by != n);
+            }
+            if !self.form_links.is_empty() {
+                self.form_links.retain(|&(t, _)| t != n);
+                for link in &mut self.form_links {
+                    link.1 = link.1.filter(|&f| f != n);
+                }
             }
             self.free.push(n.index);
             self.len -= 1;
@@ -841,7 +854,38 @@ impl Tree {
     pub fn leave_top_layer(&mut self, id: NodeId) -> bool {
         let before = self.top_layer.len();
         self.top_layer.retain(|&(n, _)| n != id);
+        self.openers.retain(|&(n, _)| n != id);
         self.top_layer.len() != before
+    }
+
+    /// The element that opened element `id`, one over the page: its anchor, when its style names none.
+    #[inline]
+    pub fn opener(&self, id: NodeId) -> Option<NodeId> {
+        self.openers.iter().find(|&&(n, _)| n == id).map(|&(_, by)| by)
+    }
+
+    /// Whether element `id` opened one that's over the page.
+    #[inline]
+    pub fn is_opener(&self, id: NodeId) -> bool {
+        self.openers.iter().any(|&(_, by)| by == id)
+    }
+
+    /// Says that `by` opened `id`, which is over the page, until it leaves. The caller restyles both.
+    pub fn set_opener(&mut self, id: NodeId, by: NodeId) {
+        self.openers.retain(|&(n, _)| n != id);
+        self.openers.push((id, by));
+    }
+
+    /// The form controls with a `form` attribute, in tree order, each with the form it names, if there's one: a control
+    /// here isn't its nearest form's.
+    #[inline]
+    pub fn form_links(&self) -> &[(NodeId, Option<NodeId>)] {
+        &self.form_links
+    }
+
+    /// Sets what [`Tree::form_links`] says. The caller restyles the forms.
+    pub fn set_form_links(&mut self, links: Vec<(NodeId, Option<NodeId>)>) {
+        self.form_links = links;
     }
 
     /// Whether any element has generated boxes.

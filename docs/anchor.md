@@ -7,7 +7,8 @@ Components' own popups use `components::place_popup`; this is the same for pages
 ## What it supports
 
 - `anchor-name: none | <dashed-ident>#` names a box an anchor; `anchor-scope` limits a name to a subtree.
-- `position-anchor: auto | none | <dashed-ident>` is a positioned box's default anchor.
+- `position-anchor: auto | none | <dashed-ident>` is a positioned box's default anchor. Without a name, a popover's is
+  what opened it.
 - `anchor(<dashed-ident>? <side>, <fallback>?)` in `top`, `right`, `bottom`, `left` and `inset`, also inside
   `calc()`: the position of an edge of the anchor (`top`, `left`, `start`, `end`, `self-start`, `center`, a
   percentage...), as a distance from that inset's edge of the containing block.

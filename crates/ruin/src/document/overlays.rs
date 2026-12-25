@@ -257,6 +257,10 @@ impl Document {
             back: Default::default(),
         });
         self.tree.raise_to_top_layer(node);
+        if let Some(by) = invoker {
+            self.tree.set_opener(node, by);
+            self.restyle_from(by, &[Feature::State]);
+        }
         self.restyle_from(node, &[Feature::State]);
         self.set_state(node, state_of(shown), true);
     }
@@ -272,6 +276,9 @@ impl Document {
             );
         };
         let open = self.overlays.open.remove(at);
+        if let Some(by) = open.invoker.filter(|&n| self.tree.element(n).is_some()) {
+            self.restyle_from(by, &[Feature::State]);
+        }
         self.tree.leave_top_layer(node);
         self.restyle_from(node, &[Feature::State]);
         self.set_state(node, state_of(open.shown), false);
@@ -542,9 +549,9 @@ impl Document {
             let Some(form) = self.form_of(button).filter(|&f| self.dialog_form(f)) else {
                 return;
             };
-            let first = self
-                .tree
-                .descendants(form)
+            let controls = self.controls_of(form);
+            let first = controls
+                .into_iter()
                 .find(|&n| self.is_form_button(n, ButtonKind::Submit));
             self.submit_to_dialog(user, form, first);
             return;

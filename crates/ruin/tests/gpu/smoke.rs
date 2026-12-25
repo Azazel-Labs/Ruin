@@ -393,9 +393,9 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     }
     tick(doc, t);
 
-    // A popover, over the tile that would clip it.
-    let pop = id(doc, "pop");
-    if !doc.show_popover(User::new(8).unwrap(), pop, None) {
+    // A popover, over the tile that would clip it, placed by that tile, which opens it.
+    let (pop, tile) = (id(doc, "pop"), id(doc, "popped"));
+    if !doc.show_popover(User::new(8).unwrap(), pop, Some(tile)) {
         fail("#pop: the popover didn't open".into());
     }
 

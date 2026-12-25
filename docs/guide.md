@@ -560,6 +560,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   or starts its week on another day, and `Document::set_today` says what day it is. A picker is made of elements, so CSS
   styles it: `ruin-picker` with a class `calendar` or `colors`, `ruin-day` (`:checked`, `.today`, `.off`) and
   `ruin-slider`.
+- **A form's controls elsewhere:** `form="id"` on a control puts it in that form wherever it is, such as a save button in
+  a dialog's footer: it submits, resets, validates and groups radio buttons with it.
 - **Fieldsets:** `<fieldset disabled>` disables every control in it but those in its first `<legend>`. The legend is
   drawn inside the border, not across it.
 - **Fields and boxes that fit:** `field-sizing: content` makes a text field as wide as its text (or its placeholder), and
@@ -1115,8 +1117,8 @@ that closed a dialog. With the event log on, `EventKind::Toggle`, `Cancel` and `
 - **Forms.** A submit button in a `form method="dialog"` closes the dialog, unless the form isn't filled in: then its
   first invalid control takes the focus.
 - **Looks.** `::backdrop` is the box between a dialog or popover and the page: `dialog::backdrop { background: rgb(0 0 0 / 40%) }`.
-  `:modal`, `:popover-open` and `:open` match while they're open. Place a popover by what opened it with
-  [anchors](anchor.md).
+  `:modal`, `:popover-open` and `:open` match while they're open. A popover goes beside the button that opened it, without a name for either, when
+  its style is placed by an [anchor](anchor.md): `#more { inset: auto; margin: 0; position-area: bottom span-right }`.
 
 What differs from browsers is under Status in [design.md](design.md#status).
 

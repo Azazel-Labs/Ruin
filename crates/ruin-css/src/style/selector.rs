@@ -27,7 +27,7 @@ pub use parts::PSEUDO_ELEMENTS;
 #[doc(hidden)]
 pub mod dates;
 mod forms;
-pub use forms::{FormAtoms, disabled, validity};
+pub use forms::{FormAtoms, disabled, form_owner, validity};
 pub(crate) use logical::SubjectKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

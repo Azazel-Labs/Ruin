@@ -900,7 +900,7 @@ pub struct Anchoring {
     /// `anchor-name`: the names other boxes can position themselves against this one by; empty for `none`.
     pub names: Arc<[AnchorName]>,
     /// `position-anchor`: the anchor an `anchor()` or `anchor-size()` naming none is of; `None` for `none` (and
-    /// `auto` and `normal`: Ruin has no implicit anchors).
+    /// `auto` and `normal`, but for a popover's, which is what opened it: `Tree::opener`).
     pub default: Option<AnchorName>,
     /// `anchor-scope`: the names in this box's subtree that only boxes in it can be placed against.
     pub scope: AnchorScope,
@@ -927,6 +927,30 @@ impl ComputedStyle {
     /// Its default anchor (`position-anchor`).
     pub fn position_anchor(&self) -> Option<AnchorName> {
         self.anchoring.as_deref().and_then(|a| a.default)
+    }
+
+    /// Whether where it goes is by its default anchor: it has a `position-area`, is `anchor-center`, or has an anchor
+    /// function in its insets, margins or sizes.
+    pub(crate) fn placed_by_anchor(&self) -> bool {
+        let anchored = |l: Length| matches!(l, Length::Calc(c) if c.has_anchor());
+        let auto = |v: &LengthAuto| matches!(*v, LengthAuto::Length(l) if anchored(l));
+        let size = |v: Size| matches!(v, Size::Length(l) if anchored(l));
+        let center = |a: Option<Aligned<ItemAlign>>| a.is_some_and(|a| a.keyword == ItemAlign::AnchorCenter);
+        self.position_area().is_some()
+            || center(self.justify_self)
+            || center(self.align_self)
+            || self.inset.iter().any(auto)
+            || self.margin.iter().any(auto)
+            || [
+                self.width,
+                self.height,
+                self.min_width,
+                self.min_height,
+                self.max_width,
+                self.max_height,
+            ]
+            .into_iter()
+            .any(size)
     }
 
     /// The anchor names it scopes to its subtree (`anchor-scope`).

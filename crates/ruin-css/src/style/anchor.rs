@@ -21,6 +21,9 @@ type Names = (FastMap<Box<str>, u32>, Vec<&'static str>);
 
 static NAMES: LazyLock<Mutex<Names>> = LazyLock::new(Mutex::default);
 
+/// The bit that tells an opener's name ([`AnchorName::opener`]) from those interned.
+const OPENER: u32 = 1 << 31;
+
 impl AnchorName {
     /// The name `name` (with its two dashes), interned.
     pub fn new(name: &str) -> AnchorName {
@@ -34,8 +37,17 @@ impl AnchorName {
         AnchorName(id)
     }
 
-    /// The name, with its two dashes.
+    /// The name the element at DOM index `index` has for what it opened, which has no other default anchor. No
+    /// style sheet can write it.
+    pub(crate) fn opener(index: usize) -> AnchorName {
+        AnchorName(OPENER | index as u32)
+    }
+
+    /// The name, with its two dashes: empty for an opener's.
     pub fn as_str(self) -> &'static str {
+        if self.0 & OPENER != 0 {
+            return "";
+        }
         NAMES.lock().unwrap_or_else(|e| e.into_inner()).1[self.0 as usize]
     }
 
@@ -79,7 +91,8 @@ impl AnchorScope {
     pub fn covers(&self, name: AnchorName) -> bool {
         match self {
             AnchorScope::None => false,
-            AnchorScope::All => true,
+            // What opened a box is its anchor from anywhere.
+            AnchorScope::All => name.0 & OPENER == 0,
             AnchorScope::Names(names) => names.contains(&name),
         }
     }
