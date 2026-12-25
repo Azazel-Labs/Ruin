@@ -226,7 +226,7 @@ fn speed(t: &Track, now: f64) -> (f32, f32) {
 
 impl Document {
     /// `p`'s time, or the document's clock when the host didn't say.
-    fn event_time(&self, p: &Pointer) -> f64 {
+    pub(super) fn event_time(&self, p: &Pointer) -> f64 {
         if p.time.is_nan() { self.media.time } else { p.time }
     }
 
@@ -570,26 +570,10 @@ impl Document {
         let allowed = self.input.pointers.tracks[i]
             .allowed
             .and(self.input.pointers.tracks[j].allowed);
-        let mid = |a: &Pointer| ((a.x + o.x) / 2.0, (a.y + o.y) / 2.0);
-        let apart = |a: &Pointer| (a.x - o.x).hypot(a.y - o.y);
-        let angle = |a: &Pointer| (a.y - o.y).atan2(a.x - o.x);
-        let (c0, c1) = (mid(&last), mid(&p));
-        let (d0, d1) = (apart(&last), apart(&p));
-        let mut turn = (angle(&p) - angle(&last)).to_degrees();
-        if turn > 180.0 {
-            turn -= 360.0;
-        } else if turn < -180.0 {
-            turn += 360.0;
-        }
-        let moved = (c1.0 - c0.0, c1.1 - c0.1);
+        let between = Gesture::between(&last, &p, &o);
+        let moved = between.pan;
         let pan = along(moved, allowed);
-        let g = Gesture {
-            x: c1.0,
-            y: c1.1,
-            pan,
-            scale: if d0 > 0.0 { d1 / d0 } else { 1.0 },
-            rotation: turn,
-        };
+        let g = Gesture { pan, ..between };
         let mut r = self.gesture(user, g, (moved.0 - pan.0, moved.1 - pan.1));
         r.taken = true;
         r
