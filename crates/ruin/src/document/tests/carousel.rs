@@ -423,3 +423,55 @@ fn the_current_marker_follows_what_is_changed_between_scrolls() {
     step(&mut doc, |d| _ = d.set_class(s0, "wide", true));
     assert_eq!(current(&doc), [0]);
 }
+
+/// Counters are in what a screen reader says for a dot, too.
+#[test]
+fn a_marker_is_read_by_the_number_it_counts() {
+    let mut doc = page(
+        "#c { counter-reset: slide } #c > div { counter-increment: slide }
+         #c > div::scroll-marker { content: counter(slide) / 'Slide ' counter(slide) }
+         #c::scroll-button(right) { content: '>' / 'On from ' counter(slide) }",
+    );
+    step(&mut doc, |_| {});
+    let read = |doc: &Document, n| doc.scroll_part_name(n);
+    let slides: Vec<_> = markers(&doc).iter().take(2).map(|&m| read(&doc, m).unwrap()).collect();
+    assert_eq!(slides, ["Slide 1", "Slide 2"]);
+    assert_eq!(read(&doc, buttons(&doc)[1]).unwrap(), "On from 0");
+}
+
+/// A scroll button shows the counters its scroll container has as it starts, whatever its items count, and changes none
+/// (Chrome 159).
+#[test]
+fn a_scroll_button_reads_counters() {
+    let mut doc = Document::from_html(
+        "counters.html",
+        r#"<style>
+        .s { width: 400px; height: 60px; overflow: auto; counter-reset: n 3 }
+        .s.on { counter-reset: n 8 }
+        .s div { height: 80px; counter-increment: n }
+        .s::scroll-button(up) { content: "up " counter(n); counter-increment: n 5 }
+        .s::scroll-button(down) { content: open-quote "down " counter(n, upper-roman) attr(data-x); quotes: "<" ">" }
+        p::before { content: open-quote counter(n); quotes: "[" "]" }
+        </style><div class="s" id="s" data-x="!"><div></div><div></div></div><p id="p"></p>"#,
+    );
+    step(&mut doc, |_| {});
+    assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+    let s = id(&doc, "s");
+    let texts = |doc: &Document| {
+        let beside = doc.tree.beside(s).unwrap();
+        let [up, .., down] = beside.buttons;
+        let before = doc.tree.generated(id(doc, "p"))[0];
+        [up, down, before].map(|n| {
+            let text = doc.tree.node(n.unwrap()).first_child().unwrap();
+            doc.tree.node(text).text().unwrap().to_string()
+        })
+    };
+    assert_eq!(texts(&doc), ["up 3", "<down III!", "[5"]);
+    // They stand beside it at the top of a page written without a `body`, too.
+    let down = rect(&doc, doc.tree.beside(s).unwrap().buttons[3].unwrap());
+    assert!(down.1 >= 60.0 && down.3 > 10.0, "{down:?}");
+    step(&mut doc, |d| _ = d.set_attr(s, "class", Some("s on")));
+    assert_eq!(texts(&doc), ["up 8", "<down VIII!", "[10"]);
+    step(&mut doc, |d| _ = d.set_attr(s, "data-x", Some("?")));
+    assert_eq!(texts(&doc), ["up 8", "<down VIII?", "[10"]);
+}

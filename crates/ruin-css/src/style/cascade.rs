@@ -792,8 +792,11 @@ fn counted(s: &ComputedStyle) -> bool {
         return true;
     }
     s.generated.as_deref().is_some_and(|g| {
-        let marker = g.scroll.as_deref().and_then(|s| s.marker.as_ref());
-        let boxes = g.before.iter().chain(&g.after).chain(&g.marker).chain(marker);
+        let scroll = g
+            .scroll
+            .iter()
+            .flat_map(|s| s.buttons.iter().flatten().chain(&s.marker));
+        let boxes = g.before.iter().chain(&g.after).chain(&g.marker).chain(scroll);
         boxes.into_iter().any(|p| {
             if p.counters.is_some() || p.display.is_list_item() {
                 return true;

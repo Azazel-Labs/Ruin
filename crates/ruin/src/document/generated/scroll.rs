@@ -1,13 +1,12 @@
 //! The boxes a scroll container has beside it, `::scroll-button()` and `::scroll-marker-group`, and in that group
 //! the `::scroll-marker` of each element it scrolls, in document order.
 
+use super::context::MARKER;
 use super::*;
 use crate::dom::Beside;
 use crate::style::computed::{Generated, MarkerGroup, ScrollParts, scroll_sides};
 
-/// The part a `::scroll-marker`'s text is among an element's (see [`ContextState::text`]).
-const MARKER: usize = 5;
-/// A part with no text from counters or quotes: a button's or a group's.
+/// A part with no text from counters or quotes: a group's.
 const NO_PART: usize = usize::MAX;
 
 impl Sync<'_, '_> {
@@ -26,12 +25,11 @@ impl Sync<'_, '_> {
             let want = g.as_deref().and_then(|g| g.scroll.as_deref()).unwrap_or(&none);
             regroup |= want.marker.is_some() || self.tree.scroll_marker(owner).is_some();
             let have = self.tree.beside(owner).copied();
-            // Beside the root element there's nowhere to be.
-            let holder = self
-                .tree
-                .node(owner)
-                .parent()
-                .filter(|&p| self.tree.element(p).is_some());
+            // Beside the root element there's nowhere to be. A page written without one has its elements at the top.
+            let holder = self.tree.node(owner).parent().filter(|&p| {
+                self.tree.element(p).is_some()
+                    || (self.tree.element(owner)).is_some_and(|e| self.atoms.name(e.tag) != "html")
+            });
             let Some(holder) = holder.filter(|_| have.is_some() || *want != none) else {
                 continue;
             };
@@ -40,7 +38,7 @@ impl Sync<'_, '_> {
                 self.put(
                     have.buttons[slot],
                     owner,
-                    NO_PART,
+                    context::BUTTONS + slot,
                     style.as_ref(),
                     holder,
                     "::scroll-button",

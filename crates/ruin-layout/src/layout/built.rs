@@ -124,7 +124,7 @@ impl Built {
             like: [None; LIKE],
             anonymous: None,
         };
-        for child in tree.children(tree.root()) {
+        for child in tree.rendered(tree.root()) {
             if let Some(n) = b.element(child) {
                 b.kids.push(n);
             }

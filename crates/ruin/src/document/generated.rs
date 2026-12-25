@@ -216,8 +216,19 @@ fn content_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) ->
     parts_text(tree, atoms, owner, &parts[..shown])
 }
 
-/// What a screen reader says for `content` of element `owner` in place of what's shown, if that was given.
-pub(crate) fn alt_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) -> Option<String> {
+/// What a screen reader says for `node`, a scroll button or marker of `owner` with this `content`, in place of what's
+/// shown, if that was given.
+pub(crate) fn alt_text(
+    (tree, atoms): (&Tree, &Atoms),
+    context: &ContextState,
+    (owner, node): (NodeId, NodeId),
+    content: &Content,
+) -> Option<String> {
+    let slot = (tree.beside(owner)).and_then(|b| b.buttons.iter().position(|b| *b == Some(node)));
+    let part = slot.map_or(context::MARKER, |slot| context::BUTTONS + slot);
+    if let Some(text) = context.alternative(owner, part) {
+        return Some(text.to_owned());
+    }
     let Content::Parts(parts) = content else { return None };
     let at = parts.iter().position(|p| *p == ContentPart::Alt)?;
     Some(parts_text(tree, atoms, owner, &parts[at + 1..]))
@@ -228,7 +239,7 @@ fn parts_text(tree: &Tree, atoms: &Atoms, owner: NodeId, parts: &[ContentPart]) 
     for part in parts {
         match part {
             ContentPart::Text(s) => out.push_str(s),
-            // Resolved in document order (see `context`), but for a scroll button's, which has no place in it.
+            // Resolved in document order (see `context`).
             ContentPart::Quote(_) | ContentPart::Counter(_) | ContentPart::Alt => {}
             ContentPart::Attr(name) => {
                 if let Some(a) = atoms.get(name)

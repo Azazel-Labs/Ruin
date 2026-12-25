@@ -421,7 +421,12 @@ impl Document {
     pub(crate) fn scroll_part_name(&self, node: NodeId) -> Option<String> {
         let owner = self.tree.scroll_part_of(node)?;
         let style = self.current.as_ref().and_then(|(f, _)| f.styles.get(node))?;
-        generated::alt_text(&self.tree, &self.atoms, owner, &style.content)
+        generated::alt_text(
+            (&self.tree, &self.atoms),
+            &self.generated_context,
+            (owner, node),
+            &style.content,
+        )
     }
 
     /// The tab index of a scroll button, marker or group, `None` when it can't be focused; the outer `None` for any

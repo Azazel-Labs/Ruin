@@ -50,7 +50,7 @@ the guide, the design and the change notes say what stays true.
 - `::scroll-button(prev)` and `(next)`, pseudo-elements inside a button or a marker, and `timeline-trigger-range`: no browser
   has them yet (Chrome 159 doesn't), so there's nothing to compare with.
 - `::column::scroll-marker`, which Chrome has: a marker for each column of a multi-column box, such as a book's pages.
-- `scroll-state(stuck)`, which needs `position: sticky`, and counters in a button's `content`.
+- `scroll-state(stuck)`, which needs `position: sticky`.
 - Each is a diagnostic or listed in design.md's Status. (More than one timeline for a trigger needs nothing: the draft
   now gives a trigger one.)
 - Parts have no implicit anchor. Give the scroll container an `anchor-name` and the button a `position-anchor`.

@@ -15,6 +15,8 @@ pub(crate) struct State {
     nodes: Vec<(NodeId, Snapshot)>,
     steps: Vec<(usize, bool)>,
     texts: FastMap<(NodeId, usize), String>,
+    /// What a screen reader says in place of those that give it.
+    alternatives: FastMap<(NodeId, usize), String>,
     #[cfg(test)]
     pub evaluations: usize,
     #[cfg(test)]
@@ -34,9 +36,16 @@ struct Snapshot {
     contained: bool,
     language: Option<String>,
     operations: Option<Arc<crate::style::counters::Operations>>,
-    /// Its `::before`, `::after`, `::marker`, the markers of the first two, and its `::scroll-marker`.
-    parts: [Option<Part>; 6],
+    /// Its `::before`, `::after`, `::marker`, the markers of the first two, its `::scroll-marker`, and from
+    /// [`BUTTONS`] on its `::scroll-button()`s.
+    parts: [Option<Part>; PARTS],
 }
+
+/// The first of the scroll buttons among an element's parts.
+pub(super) const BUTTONS: usize = 6;
+const PARTS: usize = BUTTONS + 4;
+/// Its marker's place among them.
+pub(super) const MARKER: usize = 5;
 fn attribute<'a>(tree: &'a Tree, atoms: &Atoms, node: NodeId, name: &str) -> Option<&'a str> {
     tree.element(node)?.attr(atoms.get(name)?).map(|a| a.value.as_str())
 }
@@ -48,7 +57,8 @@ fn parts(styles: &Styles, node: NodeId, which: usize) -> Option<(&ComputedStyle,
         2 => generated.marker.as_ref()?,
         3 => generated.before.as_ref()?.generated.as_ref()?.marker.as_ref()?,
         4 => generated.after.as_ref()?.generated.as_ref()?.marker.as_ref()?,
-        _ => generated.scroll.as_ref()?.marker.as_ref()?,
+        5 => generated.scroll.as_ref()?.marker.as_ref()?,
+        _ => generated.scroll.as_ref()?.buttons[which - BUTTONS].as_ref()?,
     };
     let Content::Parts(parts) = &style.content else {
         return None;
@@ -103,7 +113,7 @@ impl Snapshot {
         {
             return false;
         }
-        (0..6).all(|which| match (&self.parts[which], parts(styles, node, which)) {
+        (0..PARTS).all(|which| match (&self.parts[which], parts(styles, node, which)) {
             (None, None) => true,
             (Some(old), Some((style, content))) => {
                 old.list_item == style.display.is_list_item()
@@ -126,12 +136,17 @@ impl State {
         self.nodes.clear();
         self.steps.clear();
         self.texts.clear();
+        self.alternatives.clear();
     }
     pub(crate) fn owners(&self) -> &[NodeId] {
         &self.owners
     }
     pub(crate) fn text(&self, node: NodeId, which: usize) -> Option<&str> {
         self.texts.get(&(node, which)).map(String::as_str)
+    }
+    /// What a screen reader says in place of the text of part `which` of `node`, if it gives that and it has counters.
+    pub(super) fn alternative(&self, node: NodeId, which: usize) -> Option<&str> {
+        self.alternatives.get(&(node, which)).map(String::as_str)
     }
     pub(crate) fn sync(&mut self, tree: &Tree, atoms: &Atoms, styles: &Styles, structural: bool) {
         let mut owners: Vec<_> = styles.context_owners().filter(|&n| tree.get(n).is_some()).collect();
@@ -188,7 +203,12 @@ impl State {
         let auto = self.nodes.iter().any(|(_, n)| {
             n.operations
                 .iter()
-                .chain(n.parts.iter().flatten().filter_map(|p| p.operations.as_ref()))
+                .chain(
+                    n.parts[..BUTTONS]
+                        .iter()
+                        .flatten()
+                        .filter_map(|p| p.operations.as_ref()),
+                )
                 .any(|o| o.reset.iter().any(|r| r.start.value().is_none()))
         });
         let counters = self.evaluate(super::counters::Counters::default(), !auto);
@@ -198,6 +218,7 @@ impl State {
     }
     fn evaluate(&mut self, mut counters: super::counters::Counters, emit: bool) -> super::counters::Counters {
         self.texts.clear();
+        self.alternatives.clear();
         let mut depth = 0usize;
         // Language, hidden state, saved quote depth and the nearest counter containment boundary.
         let mut stack: Vec<(&str, bool, Option<usize>, Option<usize>)> = Vec::new();
@@ -222,6 +243,22 @@ impl State {
             } else {
                 stack.pop().expect("paired context traversal")
             };
+            // A scroll button reads the counters its element has, and changes none.
+            for which in BUTTONS..if enter { PARTS } else { BUTTONS } {
+                if let Some(part) = &input.parts[which] {
+                    let text = if hidden {
+                        String::new()
+                    } else {
+                        counters.enter(level + 1);
+                        render(part, language, &mut depth.clone(), &mut counters, level + 1, emit)
+                    };
+                    if emit {
+                        self.alternatives
+                            .extend(alternative(part, (*node, which), &mut counters, level + 1));
+                        self.texts.insert((*node, which), text);
+                    }
+                }
+            }
             for &which in if enter { &[5, 2, 0][..] } else { &[1][..] } {
                 if let Some(part) = &input.parts[which] {
                     counters.enter(level + 1);
@@ -253,6 +290,8 @@ impl State {
                         render(part, language, &mut depth, &mut counters, level + 1, emit)
                     };
                     if emit {
+                        self.alternatives
+                            .extend(alternative(part, (*node, which), &mut counters, level + 1));
                         self.texts.insert((*node, which), text);
                     }
                 }
@@ -266,6 +305,23 @@ impl State {
         }
         counters
     }
+}
+
+/// The text after the `/` in `part`'s `content`, for its place `at`, if it has any.
+fn alternative<K>(part: &Part, at: K, counters: &mut super::counters::Counters, level: usize) -> Option<(K, String)> {
+    let from = part.content.iter().position(|p| *p == ContentPart::Alt)?;
+    let mut out = String::new();
+    for item in &part.content[from + 1..] {
+        match item {
+            ContentPart::Text(text) => out.push_str(text),
+            ContentPart::Attr(name) => {
+                out.push_str((part.attributes.iter().find(|(n, _)| n == name)).map_or("", |(_, v)| v));
+            }
+            ContentPart::Counter(reference) => out.push_str(&counters.read(reference, level, true)),
+            ContentPart::Quote(_) | ContentPart::Alt => {}
+        }
+    }
+    Some((at, out))
 }
 
 fn render(
