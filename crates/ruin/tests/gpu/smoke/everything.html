@@ -629,6 +629,17 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="parts"><p class="line" data-size="112 48" data-color="1 1 #ffcc00; 100 1 #ffffff">One<br><span>two</span></p><p class="letter" data-ink>A<span>fter</span></p><p id="found" data-color="1 1 #00aa00">found</p></div>
 <!-- text parts: end -->
+
+<!-- made text: start (each as wide as what it's made of: XX at 0.7 of its size, and 007) -->
+<style>
+@counter-style smoke-pad { system: extends decimal; pad: 3 '0'; }
+#made span { display: inline-block; line-height: 40px; font-size: 40px; }
+#made .caps { font-variant-caps: small-caps; }
+#made .pad { font-size: 20px; counter-reset: made 7; }
+#made .pad::before { content: counter(made, smoke-pad); }
+</style>
+<div class="t" id="made"><span class="caps" data-size="38.2 40" data-ink>xx</span><br><span class="pad" data-size="36.16 40" data-ink></span></div>
+<!-- made text: end -->
 <!-- emoji: start -->
 <style>
 @font-face { font-family: smoke-emoji; src: url(../../../fonts/emoji/Emoji.ttf); }

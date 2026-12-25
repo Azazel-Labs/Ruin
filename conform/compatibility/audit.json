@@ -132,8 +132,8 @@
         "pad"
       ],
       "module": "css-counter-styles",
-      "status": "planned",
-      "note": "Counter-style padding requires shared grapheme segmentation and is not implemented; it reports a diagnostic. No code-point approximation is used.",
+      "status": "supported",
+      "note": "Counts grapheme clusters, the negative signs' too. A representation it would make longer than 256 code points is the fallback's.",
       "evidence": "docs/counters.md"
     },
     {

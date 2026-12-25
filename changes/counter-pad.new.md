@@ -1,0 +1,1 @@
+- `@counter-style` takes `pad`: `pad: 3 "0"` numbers a list 001, 002, 003.

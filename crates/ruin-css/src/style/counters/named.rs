@@ -24,6 +24,8 @@ impl Default for System {
     }
 }
 pub(crate) type AdditiveSymbols = Arc<[(u32, Arc<str>)]>;
+/// The least characters a representation has, and what fills it up to that from the front.
+pub(crate) type Pad = (u32, Arc<str>);
 pub(crate) type Ranges = Arc<[(i32, i32)]>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -32,6 +34,7 @@ pub(crate) struct Descriptors {
     pub symbols: Option<Arc<[Arc<str>]>>,
     pub additive: Option<AdditiveSymbols>,
     pub negative: Option<(Arc<str>, Arc<str>)>,
+    pub pad: Option<Pad>,
     pub prefix: Option<Arc<str>>,
     pub suffix: Option<Arc<str>>,
     /// Outer None is unspecified; inner None explicitly requests auto.
@@ -68,7 +71,6 @@ pub fn name(raw: &str) -> Option<Arc<str>> {
 enum Algorithm {
     Symbols(Symbols, SymbolsSystem, i32),
     Additive(AdditiveSymbols),
-    LeadingZero,
     Disclosure(bool),
     Chinese { traditional: bool, formal: bool },
     Ethiopic,
@@ -77,6 +79,7 @@ enum Algorithm {
 struct Definition {
     algorithm: Algorithm,
     negative: (Arc<str>, Arc<str>),
+    pad: Option<Pad>,
     prefix: Arc<str>,
     suffix: Arc<str>,
     range: Option<Ranges>,
@@ -87,6 +90,7 @@ impl Definition {
         Self {
             algorithm,
             negative: ("-".into(), "".into()),
+            pad: None,
             prefix: "".into(),
             suffix: ". ".into(),
             range: None,
@@ -108,6 +112,9 @@ impl Definition {
         if let Some(v) = &d.negative {
             self.negative = v.clone();
         }
+        if let Some(v) = &d.pad {
+            self.pad = Some(v.clone());
+        }
         if let Some(v) = &d.prefix {
             self.prefix = v.clone();
         }
@@ -122,16 +129,22 @@ impl Definition {
         }
     }
     fn initial(d: &Descriptors) -> Self {
+        if d.system == System::LeadingZero {
+            // As the specification defines it: decimal numbers of two digits, a sign counting as one.
+            let mut result = Self::decimal();
+            result.pad = Some((2, "0".into()));
+            result.apply(d);
+            return result;
+        }
         let mut result = Self::with_algorithm(match d.system {
             System::Symbols(system, first) => {
                 Algorithm::Symbols(Symbols::new(system, d.symbols.clone().unwrap()).unwrap(), system, first)
             }
             System::Additive => Algorithm::Additive(d.additive.clone().unwrap()),
-            System::LeadingZero => Algorithm::LeadingZero,
             System::Disclosure(open) => Algorithm::Disclosure(open),
             System::Chinese { traditional, formal } => Algorithm::Chinese { traditional, formal },
             System::Ethiopic => Algorithm::Ethiopic,
-            System::Extends(_) => unreachable!("extends is resolved by the registry"),
+            System::LeadingZero | System::Extends(_) => unreachable!("made above, or by the registry"),
         });
         result.apply(d);
         result
@@ -176,15 +189,6 @@ impl Definition {
             .into(),
             Algorithm::Chinese { traditional, formal } => predefined::chinese(n, *traditional, *formal)?,
             Algorithm::Ethiopic => predefined::ethiopic(n)?,
-            Algorithm::LeadingZero => {
-                // The inherited two-cluster pad counts negative signs. At this width,
-                // any nonempty sign already fills the remaining cluster; no segmentation is needed.
-                if n < 10 && (value >= 0 || (self.negative.0.is_empty() && self.negative.1.is_empty())) {
-                    format!("0{n}")
-                } else {
-                    n.to_string()
-                }
-            }
             Algorithm::Additive(tuples) => {
                 let mut remaining = n as u64;
                 let mut result = String::new();
@@ -216,11 +220,25 @@ impl Definition {
                 result
             }
         };
-        if negative && value < 0 {
-            super::symbols::bounded_join(&[&self.negative.0, &raw, &self.negative.1])
-        } else {
-            super::symbols::bounded_join(&[&raw])
+        let (before, after) = match negative && value < 0 {
+            true => (&*self.negative.0, &*self.negative.1),
+            false => ("", ""),
+        };
+        let mut fill = String::new();
+        if let Some((least, symbol)) = &self.pad {
+            use crate::grapheme::count;
+            let missing = (*least as usize).saturating_sub(count(&raw) + count(before) + count(after));
+            // Longer than any representation may be: the fallback's instead, without making it.
+            if missing.saturating_mul(symbol.chars().take(257).count()) > 256 {
+                return None;
+            }
+            fill = if symbol.is_empty() {
+                String::new()
+            } else {
+                symbol.repeat(missing)
+            };
         }
+        super::symbols::bounded_join(&[before, &fill, &raw, after])
     }
 }
 

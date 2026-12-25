@@ -15,6 +15,12 @@ Branch `claude/project-thread-1ylkj6`, off main at 0.219.0. Delete this file bef
   keeps the first line, and lays out what's after it in the text's own.
 - The caret, clicks, Delete and password dots go by whole characters (grapheme clusters); Backspace takes an emoji whole
   and a letter's accents one by one, as Chrome does.
+- C has all of it: `ruin_document_find_text`, `_highlight`, `_mark_text`, `_follow_fragment` and
+  `_scroll_text_into_view` (`ruin-capi` `marks.rs`), with the C# and Lua bindings made of the header.
+- `font-variant-caps` makes small capitals of a font's capitals when it has none (`ruin-layout` `text/small_caps.rs`).
+  The text itself stays as written, for selection, find and copying.
+- `@counter-style` takes `pad`, counted in whole characters; `decimal-leading-zero` is now defined with it.
+- `text-indent` applies to a first line that starts with a floated or absolute box.
 - A fix found on the way: an inline element's background shows over that of the inline element it's in.
 
 ## Choices to look at
@@ -22,6 +28,10 @@ Branch `claude/project-thread-1ylkj6`, off main at 0.219.0. Delete this file bef
 - `unicode-segmentation` is a new direct dependency of `ruin-css` (Nick approved it; it was in the tree through winit).
 - When nested blocks both have a `::first-letter` or `::first-line` rule, the innermost applies alone. CSS nests them.
 - In a first line or letter, a value an element sets to exactly its block's counts as inherited.
+- Dutch `IJ` is two letters in a `::first-letter`, as in Chrome.
+- Made small capitals are 0.7 of the font's size, as in Chrome. A letter whose capital takes a different number of bytes
+  (`ß`) stays small, so that places in the text stay the same.
+- A `pad` that would make a number longer than 256 code points gives the fallback's number instead.
 - `::target-text` is a lilac mark by default. The selection keeps each user's color until the page styles it.
 
 ## Checked
@@ -42,8 +52,7 @@ differs by as much on main too.
 
 ## Next
 
-- The C API for `highlight`, `mark_text` and `follow_fragment` (and the bindings made from it).
-- Small caps made from capitals when a font has none, which first lines often ask for.
-- `text-indent` isn't applied to a text that starts with a floated box. That was so before this branch.
-- `counter-style`'s `pad` can now count characters (`ruin_css::grapheme`).
-- `:first-letter` in Dutch (`IJ`), and nested first lines and letters.
+- Compare a real GPU's drawing, and run the Nightly for Windows, macOS and 32-bit ARM, before landing.
+- Measure `::first-line` on long paragraphs that change width, on a CI runner.
+- `ß` and the few letters like it in made small capitals.
+- `@counter-style`'s `speak-as`, once there's something that reads it.

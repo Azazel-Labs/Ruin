@@ -348,7 +348,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   generate boxes from `content` (strings, `attr()`, quotation tokens and counters), laid out and styled like a first and last child.
   `::first-letter` styles the letter a block's text starts with and the punctuation around it (with `float: left`, a drop cap), and
   `::first-line` the first line, wherever it breaks. `::selection` styles what's selected, in the page and in text fields,
-  `::highlight(name)` the ranges `Document::highlight` names (what `Document::find_text` finds, say), `::spelling-error` and
+  `::highlight(name)` the ranges `Document::highlight` names (what `Document::find_text` finds, say; from C, `ruin_document_highlight` and `ruin_document_find_text`), `::spelling-error` and
   `::grammar-error` those `Document::mark_text` marks, and `::target-text` the text a `#:~:text=` fragment quotes, with
   `color`, `background-color`, `text-decoration`, `text-shadow` and `-webkit-text-fill-color`, none of which changes the layout.
   `<q>` supplies quotation marks; inherited `quotes` accepts explicit pairs, `none`, or language-aware `auto`
@@ -358,7 +358,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   supports all five string `symbols()` systems and named `@counter-style` rules with additive systems,
   `extends`, ranges, fallback, signs and marker punctuation, plus all 55 published predefined numbering names.
   [Predefined styles](predefined-counters.md) lists supported languages, ranges and browser differences.
-  Padding, speech and newer draft styles remain missing. See [counters](counters.md).
+  `pad: 3 "0"` fills a number up to that many characters. Speech and newer draft styles remain missing. See [counters](counters.md).
 - **Native lists (local work under validation):** list-item display types, HTML numbering hints, scoped
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
