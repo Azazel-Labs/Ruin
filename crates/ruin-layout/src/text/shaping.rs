@@ -443,7 +443,12 @@ impl TextEngine {
     ) -> bool {
         profiling::scope!("ruin shape text");
         let (rtl, fitted) = self.lay_out_into(text, runs, params, out);
-        self.trim_paragraph(out, params.metrics.trim.scaled(fitted));
+        // Scaled only when there's a trim: with none, the compiler multiplies whatever is in its place, and a number too
+        // small for a float's usual form there costs more than laying out the text does.
+        let trim = params.metrics.trim;
+        if !trim.is_none() {
+            self.trim_paragraph(out, trim.scaled(fitted));
+        }
         rtl
     }
 
