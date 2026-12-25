@@ -196,13 +196,28 @@ impl Renderer {
     /// Makes each of `fills` the texture its picture draws from: the host's, a 3D view drawn here, or its pixels.
     fn fill_pictures(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, fills: Vec<Fill>) {
         profiling::scope!("ruin pictures");
-        for r in self
-            .core
-            .textures()
-            .filter_map(|p| crate::render::render3d_of(p.image?))
-        {
-            self.views3d.keep(r.key());
-        }
+        // The host's own textures are drawn from as they are, even for a 3D view.
+        let mine = (fills.iter())
+            .filter(|(_, key, ..)| key.is_none_or(|key| !self.textures.contains_key(&key)))
+            .map(|(id, key, format, image, level)| {
+                let (width, height) = image.level_size(*level);
+                crate::render::TextureWrite {
+                    id: *id,
+                    width,
+                    height,
+                    format: *format,
+                    key: *key,
+                    image,
+                    level: *level,
+                }
+            });
+        self.views3d.update(
+            (device, queue),
+            &self.shared.view3d,
+            &self.core,
+            mine,
+            &mut self.retired,
+        );
         let mut encoder3d = None;
         for (id, key, format, image, level) in fills {
             let (width, height) = image.level_size(level);
@@ -210,12 +225,10 @@ impl Renderer {
             // the image shows its reference until a texture of its size is.
             let given = key.and_then(|key| self.textures.get(&key));
             let host = given.filter(|t| suits(&image, t));
-            let view3d = crate::render::render3d_of(&image)
-                .filter(|_| given.is_none())
-                .and_then(|r| Some((r, crate::render::frame3d_job(r)?)));
+            let pass = self.views3d.pass(id);
             let (texture, owned) = if let Some(texture) = host {
                 (texture.clone(), false)
-            } else if let Some((r, job)) = view3d.filter(|(_, job)| job.size == (width, height)) {
+            } else if let Some(pass) = pass {
                 // A 3D view: drawn here from the geometry kept for it, not uploaded from the CPU.
                 let name = format!("3D view {:#x} ({width}x{height})", key.unwrap_or_default());
                 // Timed with the next frame drawn, apart from its time (see GpuPass::View3d).
@@ -223,19 +236,17 @@ impl Renderer {
                     timer.begin_frame(device);
                 }
                 let writes = (self.timer.as_ref()).and_then(|tm| tm.pass_writes(GpuPass::View3d, &name));
-                let shared = self.shared.view3d.get_or_init(|| view3d::Shared3d::new(device, queue));
+                let shared = (self.shared.view3d).get_or_init(|| view3d::Shared3d::new(device));
                 let encoder = encoder3d.get_or_insert_with(|| {
                     device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("ruin 3D") })
                 });
                 let supported = self.shared.samples3d.load(std::sync::atomic::Ordering::Relaxed);
                 let texture = self.views3d.draw(
                     device,
-                    queue,
                     shared,
                     encoder,
-                    (r.key(), &name, writes),
-                    r,
-                    &job,
+                    &pass,
+                    (&name, writes),
                     supported,
                     &mut self.retired,
                 );
@@ -293,7 +304,7 @@ impl Renderer {
         if let Some(encoder) = encoder3d {
             queue.submit([encoder.finish()]);
         }
-        self.views3d.sweep(drew, &mut self.retired);
+        self.views3d.finish(drew, &mut self.retired);
     }
 
     /// Brings the image atlas up to the core's, once something draws an icon: one replaced starts empty, and the core
