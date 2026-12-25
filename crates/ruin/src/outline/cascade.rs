@@ -124,6 +124,13 @@ fn describe(page: &Document, report: &CascadeReport, ask: &CascadeAsk, trace: Op
                     super::clip(&format!("{:?}", d.authored), 200)
                 );
             }
+            DeclarationSite::Set => {
+                let _ = writeln!(
+                    out,
+                    "  set by the program: {}",
+                    super::clip(&format!("{:?}", d.authored), 200)
+                );
+            }
             DeclarationSite::Presentation => {
                 let _ = writeln!(
                     out,

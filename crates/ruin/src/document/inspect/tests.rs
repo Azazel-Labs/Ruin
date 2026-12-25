@@ -89,6 +89,40 @@ fn replay_handles_origin_rollback_invalid_variables_and_current_inline_values() 
     assert_eq!(report.style, *page.current().unwrap().styles.get(node).unwrap());
 }
 
+/// What the program set is told from the attribute, which wins over it, on the element and on what inherits it.
+#[test]
+fn a_style_the_program_set_says_so() {
+    let mut page = Document::from_html(
+        "cascade.html",
+        "<style>#item { height: 5px }</style><body><div id=item style='width: 9px'><i id=in>a</i></div></body>",
+    );
+    let node = page.element_by_id("item").unwrap();
+    let style = crate::style::InlineStyle::parse("width: 8px; height: 7px; color: red").unwrap();
+    page.set_style(node, style);
+    let report = page.inspect_cascade(node, viewport()).unwrap();
+    let sites = |name| -> Vec<_> {
+        own(&report, name)
+            .map(|d| (d.site.clone(), d.status, d.specificity))
+            .collect()
+    };
+    use CascadeStatus::{Overridden, Selected};
+    assert_eq!(
+        sites("width"),
+        [
+            (DeclarationSite::Set, Overridden, None),
+            (DeclarationSite::Inline, Selected, None)
+        ]
+    );
+    assert_eq!(sites("height")[1], (DeclarationSite::Set, Selected, None));
+    let inner = page.element_by_id("in").unwrap();
+    let report = page.inspect_cascade(inner, viewport()).unwrap();
+    let color = report
+        .declarations
+        .iter()
+        .find(|d| d.resolved.longhand_name() == "color");
+    assert_eq!(color.unwrap().site, DeclarationSite::Set);
+}
+
 #[test]
 fn media_live_edits_and_worker_updates_agree_with_independent_replays() {
     for jobs in [Pool::serial(), Pool::new(crate::jobs::Scoped(4))] {

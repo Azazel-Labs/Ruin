@@ -19,9 +19,7 @@ proc-macro = true
 test = false
 
 [dependencies]
-# `css!` writes where a sheet's `@keyframes` are, which only the inspector's builds keep. This is the build the macros
-# run with, not the one in the program.
-ruin-css = { workspace = true, features = ["inspect"] }
+ruin-css.workspace = true
 proc-macro2.workspace = true
 quote.workspace = true
 syn.workspace = true

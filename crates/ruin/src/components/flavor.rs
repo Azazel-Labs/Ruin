@@ -82,7 +82,8 @@ impl Flavor {
 }
 
 /// Gives the page's components `flavor`'s look: its style sheet, under [`FLAVOR_NAME`], replacing the last
-/// flavor's. [`THEME`](crate::components::THEME) is added first if the page doesn't have it yet, so the flavor comes after it and wins.
+/// flavor's. [`THEME`](crate::components::THEME) is added first if the page doesn't have it yet, so the flavor comes
+/// after it and wins.
 pub fn set_flavor(doc: &mut Document, flavor: Flavor) {
     if !doc.has_stylesheet(THEME_NAME) {
         doc.set_stylesheet(THEME_NAME, THEME_SHEET);

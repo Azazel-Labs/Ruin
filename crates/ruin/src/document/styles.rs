@@ -5,8 +5,8 @@ use crate::dom::NodeId;
 use crate::style::{Feature, InlineStyle};
 
 impl Document {
-    /// Gives an element declarations of its own, or takes them away: a [`InlineStyle`] that `ruin::style!` compiled,
-    /// or that Rust made. Returns whether it changed what the element declares; a block that declares the same as
+    /// Gives an element declarations of its own, or takes them away: an [`InlineStyle`] that `ruin::style!` made, or one
+    /// of CSS or Rust values. Returns whether it changed what the element declares; a block that declares the same as
     /// the last does nothing, so an app can set one every frame.
     ///
     /// They're declared as a `style` attribute's are, after every rule of the page's sheets. An element that has
@@ -15,13 +15,12 @@ impl Document {
     ///
     /// ```
     /// # #[cfg(feature = "components")] {
-    /// use ruin::style::{InlineStyle, props::Decl, values::{Length, Size}};
-    ///
     /// let mut doc = ruin::Document::from_html("app", "<div id=bar></div>");
     /// let bar = doc.element_by_id("bar").unwrap();
     /// doc.set_style(bar, ruin::style! { height: 4px; background: #ff8a3d; width: 50% });
-    /// // A value that changes as the app runs, with no text to write or read.
-    /// doc.set_style(bar, InlineStyle::of([Decl::Width(Size::Length(Length::Percent(62.5)))]));
+    /// // A value that changes as the app runs, in braces.
+    /// let health = 62.5;
+    /// doc.set_style(bar, ruin::style! { height: 4px; background: #ff8a3d; width: {health}% });
     /// doc.set_style(bar, None);
     /// # }
     /// ```

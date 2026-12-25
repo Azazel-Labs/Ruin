@@ -8,7 +8,7 @@ use crate::style::compiled::wire::{Reader, Wire, Writer};
 use crate::style::compiled::{VERSION, Written, read_from, seal};
 use crate::style::props::Decl;
 use crate::style::sheet::{Declaration, InlineScratch, parse_inline_into};
-use crate::style::token::tokenize;
+use crate::style::token::{Tok, tokenize};
 use crate::style::values::has_container_units;
 
 /// A block of declarations, as in a rule's braces or a `style` attribute, for `ruin::Document::set_style`: made of
@@ -21,6 +21,18 @@ pub struct InlineStyle {
     declarations: Arc<[Declaration]>,
     /// Whether a length is in a container unit.
     container_units: bool,
+    /// What Ruin didn't read of the values put into it as the program ran, for the document it's set in to report.
+    refused: Option<Arc<[Diagnostic]>>,
+}
+
+/// A part of what `ruin::style!` expands to, when it has values of the program's.
+#[doc(hidden)]
+#[derive(Debug)]
+pub enum Piece<'a> {
+    /// Declarations with none, compiled.
+    Compiled(&'static CompiledStyle),
+    /// A declaration with one or more, written out: `width: 62.5%`.
+    Written(std::fmt::Arguments<'a>),
 }
 
 impl InlineStyle {
@@ -49,6 +61,47 @@ impl InlineStyle {
         InlineStyle {
             declarations: declarations.into(),
             container_units,
+            refused: None,
+        }
+    }
+
+    /// The block `pieces` are, one after another. A declaration whose value Ruin doesn't read is left out, and
+    /// reported by the document the block is set in.
+    #[doc(hidden)]
+    pub fn of_pieces(pieces: &[Piece<'_>]) -> InlineStyle {
+        let mut declarations = Vec::new();
+        let mut container_units = false;
+        let mut diagnostics = Vec::new();
+        let mut scratch = InlineScratch::default();
+        let mut text = String::new();
+        for piece in pieces {
+            let written = match piece {
+                Piece::Compiled(style) => {
+                    let block = style.block();
+                    declarations.extend_from_slice(&block.declarations);
+                    container_units |= block.container_units;
+                    continue;
+                }
+                Piece::Written(written) => written,
+            };
+            text.clear();
+            // Writing to a string fails only when a value's own `Display` does: what it wrote is read.
+            let _ = std::fmt::Write::write_fmt(&mut text, *written);
+            // One declaration: a value with a `;` in it doesn't get to add another.
+            if ends_early(&text) {
+                let span = Span::new(0, text.len());
+                let message = format!("`{text}` is more than one declaration");
+                let d = Diagnostic::error("invalid-value", SourceId(0), span, message);
+                diagnostics.push(d.with_help("a value put into `style!` is one property's: leave the `;` out of it"));
+                continue;
+            }
+            container_units |=
+                parse_inline_into(&text, SourceId(0), 0, &mut diagnostics, &mut scratch, &mut declarations);
+        }
+        InlineStyle {
+            declarations: declarations.into(),
+            container_units,
+            refused: (!diagnostics.is_empty()).then(|| diagnostics.into()),
         }
     }
 
@@ -67,15 +120,22 @@ impl InlineStyle {
         InlineStyle {
             declarations,
             container_units,
+            refused: None,
         }
     }
 
+    /// Its declarations, in order. A shorthand is the longhands it sets.
     pub fn declarations(&self) -> &[Declaration] {
         &self.declarations
     }
 
     pub(crate) fn container_units(&self) -> bool {
         self.container_units
+    }
+
+    /// What Ruin didn't read of the values put into it.
+    pub(crate) fn refused(&self) -> &[Diagnostic] {
+        self.refused.as_deref().unwrap_or_default()
     }
 
     /// Where its declarations are: different for each block that's held.
@@ -87,6 +147,12 @@ impl InlineStyle {
 /// Whether two blocks declare the same: at once when they're the same block.
 impl PartialEq for InlineStyle {
     fn eq(&self, other: &InlineStyle) -> bool {
+        self.refused == other.refused && self.declares_as(other)
+    }
+}
+
+impl InlineStyle {
+    fn declares_as(&self, other: &InlineStyle) -> bool {
         Arc::ptr_eq(&self.declarations, &other.declarations)
             || self.declarations.len() == other.declarations.len()
                 && self
@@ -101,6 +167,21 @@ impl From<&InlineStyle> for InlineStyle {
     fn from(block: &InlineStyle) -> InlineStyle {
         block.clone()
     }
+}
+
+/// Whether a `;` that isn't in a string or in brackets ends the declaration `text` is before its end.
+fn ends_early(text: &str) -> bool {
+    let mut depth = 0i32;
+    text.contains(';')
+        && tokenize(text).iter().any(|t| {
+            match t.tok {
+                Tok::LParen | Tok::Function(_) | Tok::LBrace | Tok::LBracket => depth += 1,
+                Tok::RParen | Tok::RBrace | Tok::RBracket => depth -= 1,
+                Tok::Semicolon => return depth <= 0,
+                _ => {}
+            }
+            false
+        })
 }
 
 /// Whether a length in `declarations` is in a container unit. The writer that compiles blocks looks at every length
@@ -118,9 +199,11 @@ fn uses_container_units(declarations: &[Declaration]) -> bool {
 
 impl Wire for InlineStyle {
     fn write(&self, w: &mut Writer<'_>) {
+        // Nothing that's compiled was refused.
         let InlineStyle {
             declarations,
             container_units,
+            refused: _,
         } = self;
         declarations.write(w);
         container_units.write(w);
@@ -129,6 +212,7 @@ impl Wire for InlineStyle {
         InlineStyle {
             declarations: <_>::read(r),
             container_units: <_>::read(r),
+            refused: None,
         }
     }
 }
@@ -139,7 +223,7 @@ impl From<&InlineStyle> for Option<InlineStyle> {
     }
 }
 
-/// Declarations parsed when the program was compiled, which `ruin::style!` makes: a [`InlineStyle`] once one is asked
+/// Declarations parsed when the program was compiled, which `ruin::style!` makes: an [`InlineStyle`] once one is asked
 /// for, the same one from then on.
 pub struct CompiledStyle {
     text: &'static str,

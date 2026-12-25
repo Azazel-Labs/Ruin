@@ -788,6 +788,10 @@ impl<'a> Cascader<'a> {
             found.into_iter().for_each(|d| ctx.report(d));
         }
         *container_units |= block.is_some_and(InlineStyle::container_units);
+        for d in block.map_or(&[][..], InlineStyle::refused) {
+            // Where the value is in the program isn't known: the element's page has it, as a changed attribute's.
+            ctx.report(Diagnostic { source, ..d.clone() });
+        }
         let Scratch {
             matched,
             presentation,
@@ -880,6 +884,10 @@ impl<'a> Cascader<'a> {
         // What's drawn inside an svg turns about the origin of its coordinates, as browsers' own sheet has it.
         if in_svg_parent {
             style.transform_origin = (crate::style::values::Length::ZERO, crate::style::values::Length::ZERO);
+        }
+        #[cfg(feature = "inspect")]
+        if let (Some(trace), Some(block)) = (&mut self.trace, block) {
+            trace.set(block);
         }
         let mut work = Work {
             #[cfg(feature = "inspect")]

@@ -103,6 +103,9 @@ fn source(page: &Document, report: &CascadeReport, name: &str, label: &str, out:
             DeclarationSite::Inline => {
                 out.push_str("    Inline value at capture (not original markup).\n");
             }
+            DeclarationSite::Set => {
+                out.push_str("    Set by the program (Document::set_style).\n");
+            }
             DeclarationSite::Presentation => {
                 out.push_str("    Presentation hint at capture.\n");
             }
