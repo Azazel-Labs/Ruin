@@ -189,6 +189,16 @@ mod computed_decor {
     }
 }
 
+mod computed_float_shape {
+    use super::wire;
+    use crate::style::computed::{ShapeBox, ShapeOutside};
+
+    wire! {
+        enum ShapeOutside { None, Box(a), Shape(a, b), Image(a) }
+        enum ShapeBox { Margin, Border, Padding, Content }
+    }
+}
+
 mod computed_font_controls {
     use super::wire;
     use crate::style::computed::{
@@ -334,7 +344,7 @@ mod computed_svg {
         enum Geometry { Cx, Cy, R, Rx, Ry, X, Y }
         enum BasicShape {
             Inset { insets, radii }, Circle { radius, at }, Ellipse { rx, ry, at }, Polygon { rule, points },
-            Path { rule, d },
+            Path { rule, d }, Shape { rule, path },
         }
         enum PaintLayer { Fill, Stroke, Markers }
         enum ShapeRadius { Length(a), ClosestSide, FarthestSide }
@@ -614,7 +624,7 @@ mod props_decl {
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a), ContentVisibility(a),
             ContainIntrinsic(a, b), OverflowAnchor(a), AnimationTrigger(a), TimelineTriggerName(a),
             TimelineTriggerSource(a), TimelineTriggerActivationStart(a), TimelineTriggerActivationEnd(a),
-            TimelineTriggerActiveStart(a), TimelineTriggerActiveEnd(a), TriggerScope(a),
+            TimelineTriggerActiveStart(a), TimelineTriggerActiveEnd(a), TriggerScope(a), FloatShape(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }
@@ -662,6 +672,15 @@ mod props_multicol {
             Count(a), Width(a), Fill(a), Span(a), RuleWidth(a), RuleStyle(a), RuleColor(a), BreakBefore(a),
             BreakAfter(a), BreakInside(a), Orphans(a), Widows(a),
         }
+    }
+}
+
+mod props_shapes {
+    use super::wire;
+    use crate::style::props::ShapeDecl;
+
+    wire! {
+        enum ShapeDecl { Outside(a), Margin(a), Threshold(a) }
     }
 }
 
@@ -759,6 +778,23 @@ mod selector_part {
     }
 }
 
+mod shape {
+    use super::wire;
+    use crate::style::shape::{ArcRadii, Control, ControlFrom, End, ShapeCommand, ShapePath};
+
+    wire! {
+        struct ShapePath { from, commands }
+        struct End { by, at }
+        enum ControlFrom { Origin, Start, End }
+        struct Control { from, at }
+        enum ArcRadii { Circle(a), Ellipse(a) }
+        enum ShapeCommand {
+            Move(a), Line(a), HLine { by, x }, VLine { by, y }, Curve { end, first, second },
+            Smooth { end, control }, Arc { end, radii, clockwise, large, rotate }, Close,
+        }
+    }
+}
+
 mod sheet {
     use super::wire;
     use crate::style::sheet::{Declaration, Layer, LayerDeclaration, Rule};
@@ -777,7 +813,7 @@ mod transition {
 
     wire! {
         enum Easing { CubicBezier(a), Steps(a, b), Linear(a) }
-        enum TransitionProperty { All, One(a), Many(a), Custom(a), FontSize, Other(a) }
+        enum TransitionProperty { All, One(a), Many(a), Custom(a), Other(a), Font(a) }
         enum TransitionBehavior { Normal, AllowDiscrete }
         enum StepPosition { Start, End, None, Both }
         enum Animatable {
@@ -800,6 +836,28 @@ mod view_transition {
 
     wire! {
         enum ViewName { None, Element, Named(a) }
+    }
+}
+
+mod transition_font {
+    use super::super::wire::{Reader, Wire, Writer};
+    use crate::style::transition::AnimatedFont;
+
+    /// All of them, which `font` sets, or one: a part of [`AnimatedFont::ALL`] either way.
+    impl Wire for &'static [AnimatedFont] {
+        fn write(&self, w: &mut Writer<'_>) {
+            let all = AnimatedFont::ALL;
+            let one = match self {
+                [f] => all.iter().position(|a| a == f),
+                _ => None,
+            };
+            w.count(one.unwrap_or(all.len()) as u32);
+        }
+        fn read(r: &mut Reader<'_>) -> Self {
+            let all = AnimatedFont::ALL;
+            let i = r.count() as usize;
+            all.get(i..=i).unwrap_or(all)
+        }
     }
 }
 
