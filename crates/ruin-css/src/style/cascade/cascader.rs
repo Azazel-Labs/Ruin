@@ -8,6 +8,8 @@ use crate::style::only_colors_differ;
 /// Matches and cascades one element at a time.
 pub(crate) struct Cascader<'a> {
     pub(crate) tree: &'a Tree,
+    /// The names of the tree's elements and attributes, for the attributes that values name.
+    names: &'a Atoms,
     pub(crate) sheets: &'a [StyleSheet],
     pub(crate) index: &'a RuleIndex,
     pub(crate) source: SourceId,
@@ -108,6 +110,7 @@ impl<'a> Cascader<'a> {
             trace: None,
             animation_reverts,
             tree,
+            names: atoms,
             sheets,
             index,
             source,
@@ -653,7 +656,7 @@ impl<'a> Cascader<'a> {
             called: false,
             media: false,
             reported: false,
-            siblings: crate::style::calc::tree::Siblings::new(tree, node, &mut memo),
+            siblings: crate::style::calc::tree::Siblings::new(tree, self.names, node, &mut memo),
         };
         ctx.siblings.pseudo(0);
         let source = tree.node(node).source.unwrap_or(self.source);
@@ -950,7 +953,7 @@ impl<'a> Cascader<'a> {
         // A style whose inline declarations had something to report isn't shared, so that another element with the
         // same `style` attribute is reported where its own declarations are. (The slot, never filled, is found by
         // nothing.)
-        let slot = slot.filter(|_| !(own && ctx.reported) && !ctx.siblings.random);
+        let slot = slot.filter(|_| !(own && ctx.reported) && !ctx.siblings.alone);
         let place = ctx.siblings.found;
         *tree_counting |= place.is_some();
         if let Some(slot) = slot {

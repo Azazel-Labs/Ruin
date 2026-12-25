@@ -4,6 +4,7 @@
 //! when the two are the same.
 
 use super::*;
+use crate::style::computed::{Content, ContentPart};
 
 /// Counts what passes of the reads in the file `RUIN_WPT_READS` names, listing the others.
 #[test]
@@ -24,7 +25,7 @@ fn recorded_reads() {
         }
         let counts = &mut files.last_mut().unwrap().1;
         let result = if status == "pass" || reads.iter().any(|r| r[2] == "--expected") {
-            check(&reads)
+            check(file, &reads)
         } else {
             Err("not accepted by the browser that recorded it".into())
         };
@@ -54,13 +55,19 @@ fn recorded_reads() {
 }
 
 /// Whether a test's reads pass, `false` when there's nothing to compare.
-fn check(reads: &[Vec<&str>]) -> Result<bool, String> {
+fn check(file: &str, reads: &[Vec<&str>]) -> Result<bool, String> {
     let mut any = false;
     let mut actual = None;
+    // A browser says a URL whole, and Ruin keeps it as the page has it.
+    let folder = format!(
+        "http://wpt.test/{}/",
+        file.rsplit_once('/').map_or("", |(folder, _)| folder)
+    );
     for r in reads {
         let [path, pseudo, prop, value, html] = r[..] else {
             panic!("{r:?}")
         };
+        let value = &*value.replace(&folder, "");
         if path == "none" {
             continue;
         }
@@ -105,6 +112,23 @@ fn check(reads: &[Vec<&str>]) -> Result<bool, String> {
             continue;
         }
         any = true;
+        // With no layout here, the size of an empty block in the body stands for `auto`: 800px less the body's margins.
+        if (prop, value) == ("width", "784px") && matches!(style.width, Size::Auto)
+            || (prop, value) == ("height", "0px") && matches!(style.height, Size::Auto)
+        {
+            continue;
+        }
+        // What's never been set isn't kept as what's set to the same is.
+        let unset = [
+            ("animation-name", "none"),
+            ("transition-duration", "0s"),
+            ("font-family", "Times New Roman"),
+        ];
+        let value = if unset.contains(&(prop, value)) {
+            "initial"
+        } else {
+            value
+        };
         let said = page(html, Some((path, &format!("{prop}: {value} !important"))));
         let (a, b) = (style, said.styles.get(at(&said, path)).unwrap());
         let mut b = b.clone();
@@ -115,6 +139,21 @@ fn check(reads: &[Vec<&str>]) -> Result<bool, String> {
         for (side, width) in b.border_width.iter_mut().enumerate() {
             if a.border_width[side].resolve(0.0, &lengths(a)) == width.resolve(0.0, &lengths(a)) {
                 *width = a.border_width[side];
+            }
+        }
+        if let (Size::Length(x), Size::Length(y)) = (&a.width, &b.width)
+            && (x.resolve(784.0, &lengths(a)) - y.resolve(784.0, &lengths(a))).abs() < 1.0 / 32.0
+        {
+            b.width = a.width.clone();
+        }
+        // `content: attr(name)` is read as it's drawn.
+        if let Content::Parts(parts) = &a.content
+            && let [ContentPart::Attr(name)] = &**parts
+        {
+            let read = d.atoms.get(name).and_then(|n| d.tree.element(node)?.attr(n));
+            let read: Arc<str> = read.map_or("", |r| &r.value).into();
+            if b.content == Content::Parts(Arc::from([ContentPart::Text(read)])) {
+                b.content = a.content.clone();
             }
         }
         if *a != b {

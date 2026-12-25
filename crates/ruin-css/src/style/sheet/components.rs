@@ -29,7 +29,7 @@ pub(crate) fn ends(toks: &[Token<'_>]) -> Option<Vec<usize>> {
 /// Validate a declaration value after removing !important, including every var() argument and that
 /// `sibling-index()` and `sibling-count()` have none. The result says whether substitution is needed: of `var()`,
 /// `env()`, `light-dark()`, `AccentColor`, `sibling-index()`, `sibling-count()`, `random()`,
-/// `if()`, `inherit()` or a function of the author's (`--name()`). Custom properties may have empty values.
+/// `if()`, `inherit()`, `attr()` or a function of the author's (`--name()`). Custom properties may have empty values.
 pub(crate) fn value(toks: &[Token<'_>]) -> Option<bool> {
     // Ordinary values need neither a stack nor an index allocation.
     if !toks

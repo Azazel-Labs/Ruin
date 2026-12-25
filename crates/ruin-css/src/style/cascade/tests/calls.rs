@@ -149,3 +149,49 @@ fn the_pages_example() {
     assert_eq!(d.by_id("three").color, same.by_id("b").color);
     assert_ne!(d.by_id("one").color, same.by_id("b").color);
 }
+
+#[test]
+fn attributes_give_values_of_a_type() {
+    let html = "<i id='a' data-w='12' data-c='#f00' data-s='say \"a\\b\"' data-u='url(a.png)' data-v='var(--n)'></i>";
+    let of = |css: &str| {
+        let d = doc(html, &format!("#a {{ --n: 7px; {css} }}"));
+        let codes: Vec<_> = d.diags.iter().map(|d| d.code).collect();
+        (width(&d, "a"), d.by_id("a").color, codes)
+    };
+    assert_eq!(of("width: attr(data-w px)").0, 12.0);
+    assert_eq!(of("width: calc(attr(data-w number) * 2px)").0, 24.0);
+    assert_eq!(of("width: attr(data-v type(<length>))").0, 7.0);
+    assert_eq!(of("width: attr(data-none px, 3px)").0, 3.0);
+    assert_eq!(of("width: attr(data-c px, attr(data-w px))").0, 12.0);
+    let red = Color::from_hex(0xff0000);
+    assert_eq!(of("width: 1px; color: attr(data-c type(<color>))").1, red);
+    // Why it came to nothing.
+    for (value, code) in [
+        ("attr(data-none px)", "undefined-attribute"),
+        ("attr(data-c px)", "wrong-type"),
+        ("attr(data-w type(<image>), 1px)", "unsupported-value"),
+        ("attr(data-w px 2)", "invalid-value"),
+        ("attr()", "invalid-value"),
+    ] {
+        let css = format!("#a {{ width: {value} }}");
+        let d = doc(html, &css);
+        assert_eq!(d.diags.iter().map(|d| d.code).collect::<Vec<_>>(), [code], "{value}");
+    }
+    // An attribute neither gives a URL nor chooses one.
+    for value in [
+        "attr(data-u type(*))",
+        "if(style(--w: 12): url(a.png))",
+        "if(style(--n: attr(data-w px)): none; else: url(a.png))",
+    ] {
+        let d = doc(html, &format!("#a {{ --n: 7px; background-image: {value} }}"));
+        let refused = d.diags.iter().any(|d| d.code == "attribute-url");
+        assert_eq!(refused, value.contains("attr"), "{value}");
+    }
+    // Content that's only an attribute's text is read as it's drawn, and what's of one element is no other's.
+    let d = doc(
+        "<i id='a' data-w='1'></i><i id='b' data-w='2'></i>",
+        "i { width: attr(data-w px); content: attr(data-w) }",
+    );
+    assert_eq!((width(&d, "a"), width(&d, "b")), (1.0, 2.0));
+    assert_eq!(d.by_id("a").content, d.by_id("b").content);
+}

@@ -19,4 +19,5 @@ repository.
   doesn't have says so.
 - It's the cascade alone: there's no layout, so nothing that a size decides (`@container`), no `<link>` or `@import`,
   and no animation.
+- An `auto` size, which a browser says in pixels, is taken to be that of an empty block in the body.
 - `random()`'s numbers are each browser's own. Only what comes to one number (`random(100, 10)`, `fixed 0.5`) can pass.

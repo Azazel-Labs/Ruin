@@ -1121,6 +1121,8 @@ fn declaration(
         ));
         return;
     }
+    // `content: attr(title)` stays as it is, and follows the attribute without the element's style made again.
+    let uses_var = uses_var && !(name == "content" && props::parse(&name, value).is_ok());
     let result = if uses_var {
         // Whether `light-dark()`, `sibling-index()`, `sibling-count()` and `random()` make a valid value is known
         // now when there's no `var()` or `env()`: with each of `light-dark()`'s branches, and the first of one child.

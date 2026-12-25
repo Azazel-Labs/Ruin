@@ -3,7 +3,7 @@
 //! with `var()` is, and each element's cascade puts its numbers in their places before parsing it. A pseudo-element
 //! has its element's.
 
-use crate::dom::{Diagnostic, NodeId, SourceId, Span, Tree};
+use crate::dom::{Atoms, Diagnostic, NodeId, SourceId, Span, Tree};
 use crate::hash::FastMap;
 
 use crate::style::token::{Tok, Token, name_eq, tokenize};
@@ -150,27 +150,29 @@ impl Memo {
 /// An element's place among its siblings, for its cascade: found once a value asks for it.
 pub(crate) struct Siblings<'a> {
     pub(crate) tree: &'a Tree,
+    names: &'a Atoms,
     pub(crate) node: NodeId,
     pub(crate) memo: &'a mut Memo,
     /// Its index and count, once asked for.
     pub(crate) found: Option<(u32, u32)>,
     /// Whether they were asked for since this was last cleared, or a `random()` that's the element's own.
     pub(crate) asked: bool,
-    /// Whether the element has a `random()` of its own anywhere, so that its style is no other's.
-    pub(crate) random: bool,
+    /// Whether the element's style is no other's: it has a `random()` of its own, or read an attribute.
+    pub(crate) alone: bool,
     /// Where the next `random()` is (see [`Siblings::start`]).
     pub(crate) place: super::random::Place,
 }
 
 impl<'a> Siblings<'a> {
-    pub(crate) fn new(tree: &'a Tree, node: NodeId, memo: &'a mut Memo) -> Self {
+    pub(crate) fn new(tree: &'a Tree, names: &'a Atoms, node: NodeId, memo: &'a mut Memo) -> Self {
         Siblings {
             tree,
+            names,
             node,
             memo,
             found: None,
             asked: false,
-            random: false,
+            alone: false,
             place: super::random::Place::default(),
         }
     }
@@ -186,13 +188,21 @@ impl<'a> Siblings<'a> {
         self.place.element = self.node.to_bits() ^ u64::from(kind) << 32;
     }
 
+    /// The element's attribute `name`, or its originating element's for a pseudo-element.
+    pub(crate) fn attribute(&mut self, name: &str) -> Option<&'a str> {
+        self.alone = true;
+        // Ruin keeps every attribute's name in lowercase.
+        let name = self.names.get(&crate::style::token::lowercase(name))?;
+        Some(&self.tree.element(self.node)?.attr(name)?.value)
+    }
+
     /// `text` with what only an element knows in it worked out: [`replace`] with its numbers, and its `random()`s.
     pub(crate) fn replace(&mut self, text: &str) -> Option<String> {
         let counted = self.count(text);
         let mut own = false;
         let drawn = super::random::replace(counted.as_deref().unwrap_or(text), &mut self.place, &mut own);
         self.asked |= own;
-        self.random |= own;
+        self.alone |= own;
         drawn.or(counted)
     }
 
@@ -236,7 +246,7 @@ mod tests {
 
     #[test]
     fn counts_element_siblings() {
-        let mut atoms = crate::dom::Atoms::default();
+        let mut atoms = Atoms::default();
         let html = "<ul><li>a</li> text <li>b</li><!-- c --><li>c</li></ul>";
         let tree = crate::dom::parse(SourceId(0), html, &mut atoms).tree;
         let ul = tree

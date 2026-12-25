@@ -34,6 +34,8 @@ pub enum Component {
     Resolution,
     /// `<custom-ident>`: any identifier but the CSS-wide keywords and `default`.
     CustomIdent,
+    /// `<string>`, in quotes.
+    String,
     /// A keyword the syntax names, matched as written (case-sensitive, as CSS has it).
     Ident(Arc<str>),
 }
@@ -59,7 +61,7 @@ pub enum SyntaxError {
 
 /// The data types registered properties can have.
 pub const SUPPORTED: &str = "<length>, <number>, <percentage>, <length-percentage>, <color>, <angle>, <time>, \
-    <integer>, <resolution> and <custom-ident>, keywords, `|` alternatives and `+` or `#` lists, or '*'";
+    <integer>, <resolution>, <string> and <custom-ident>, keywords, `|` alternatives and `+` or `#` lists, or '*'";
 
 impl Syntax {
     /// Parses a `syntax` descriptor's string (unescaped, without its quotes).
@@ -83,9 +85,12 @@ impl Syntax {
     pub fn interpolates(&self) -> bool {
         match self {
             Syntax::Universal => false,
-            Syntax::Terms(terms) => terms
-                .iter()
-                .any(|t| !matches!(t.component, Component::Ident(_) | Component::CustomIdent)),
+            Syntax::Terms(terms) => terms.iter().any(|t| {
+                !matches!(
+                    t.component,
+                    Component::Ident(_) | Component::CustomIdent | Component::String
+                )
+            }),
         }
     }
 }
@@ -115,10 +120,11 @@ impl Term {
                 "integer" => Component::Integer,
                 "resolution" => Component::Resolution,
                 "custom-ident" => Component::CustomIdent,
+                "string" => Component::String,
                 "transform-list" if multiplier != Multiplier::One => {
                     return Err(SyntaxError::Invalid("`<transform-list>` takes no multiplier".into()));
                 }
-                "image" | "url" | "string" | "transform-function" | "transform-list" => {
+                "image" | "url" | "transform-function" | "transform-list" => {
                     return Err(SyntaxError::Unsupported(format!(
                         "properties of type `<{name}>` can't be registered in Ruin yet"
                     )));
@@ -186,6 +192,7 @@ impl fmt::Display for Syntax {
                         Component::Time => "time",
                         Component::Integer => "integer",
                         Component::Resolution => "resolution",
+                        Component::String => "string",
                         _ => "custom-ident",
                     };
                     write!(f, "<{name}>")?;

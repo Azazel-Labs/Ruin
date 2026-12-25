@@ -240,9 +240,7 @@ fn parameter(
     // One with a function to substitute is checked when it's called.
     if let Some(d) = &default
         && CssWide::parse(&toks[colon.map_or(0, |c| c + 1)..]).is_none()
-        && !toks
-            .iter()
-            .any(|t| matches!(t.tok, Tok::Function(f) if dashed(f) || SUBSTITUTED.iter().any(|s| name_eq(f, s))))
+        && !toks.iter().any(|t| matches!(t.tok, Tok::Function(f) if substituted(f)))
         && matches!(syntax.compute(d, None), Err(Invalid::NoMatch))
     {
         return Err((at, format!("`{name}`'s default `{d}` isn't of its type `{syntax}`")));
@@ -251,8 +249,10 @@ fn parameter(
 }
 
 /// The functions that a value's text is put in place of.
-const SUBSTITUTED: [&str; 7] = [
+const SUBSTITUTED: [&str; 9] = [
     "var",
+    "attr",
+    "random",
     "env",
     "light-dark",
     "if",
@@ -260,6 +260,82 @@ const SUBSTITUTED: [&str; 7] = [
     "sibling-index",
     "sibling-count",
 ];
+
+fn substituted(f: &str) -> bool {
+    dashed(f) || SUBSTITUTED.iter().any(|s| name_eq(f, s))
+}
+
+/// How `attr()` reads its attribute.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum As {
+    /// Its text, as a string (`raw-string`, or nothing said).
+    Text,
+    /// A number with this unit after it: none for `number`, or `%`.
+    Number(String),
+    /// A value of a syntax (`type(<color>)`).
+    Type(Syntax),
+    /// A type Ruin doesn't read.
+    Unsupported(String),
+}
+
+/// What `attr()`'s first argument says.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Reference {
+    /// The attribute's name, or `None` for one in a namespace: Ruin keeps none.
+    pub(crate) name: Option<String>,
+    /// `None` when it doesn't say.
+    pub(crate) read_as: Option<As>,
+}
+
+impl Reference {
+    /// Reads `[ns|]name` and a type, which `toks` of `text` are.
+    pub(crate) fn parse(text: &str, toks: &[Token<'_>]) -> Option<Reference> {
+        let bar = |k: usize| toks.get(k).is_some_and(|t| t.tok == Tok::Delim('|'));
+        let ident = |k: usize| match toks.get(k)?.tok {
+            Tok::Ident(w) => Some(name_value(w).into_owned()),
+            _ => None,
+        };
+        // `|name` is of no namespace, as `name` is.
+        let (name, rest) = if bar(0) {
+            (Some(ident(1)?), 2)
+        } else if bar(1) {
+            ident(0)?;
+            ident(2)?;
+            (None, 3)
+        } else {
+            (Some(ident(0)?), 1)
+        };
+        let read_as = match trim(&toks[rest..]) {
+            [] => None,
+            _ if toks[rest].tok != Tok::Whitespace => return None,
+            [t] => match t.tok {
+                Tok::Ident(w) if name_eq(w, "raw-string") => Some(As::Text),
+                Tok::Ident(w) if name_eq(w, "number") => Some(As::Number(String::new())),
+                Tok::Ident(w) => Some(As::Number(crate::style::token::lowercase(w).to_string())),
+                Tok::Delim('%') => Some(As::Number("%".into())),
+                _ => return None,
+            },
+            [first, inside @ .., last]
+                if matches!(first.tok, Tok::Function(f) if name_eq(f, "type")) && last.tok == Tok::RParen =>
+            {
+                // Only what's worth reading is read: the text isn't at hand when a sheet is checked.
+                let inside = trim(inside);
+                (!inside.is_empty()).then_some(())?;
+                match text {
+                    "" => None,
+                    text => Some(match Syntax::parse(span_text(text, inside)) {
+                        Ok(s) => As::Type(s),
+                        // CSS has no attribute be read as a URL either.
+                        Err(SyntaxError::Unsupported(t)) if !t.contains("url") => As::Unsupported(t),
+                        Err(_) => return None,
+                    }),
+                }
+            }
+            _ => return None,
+        };
+        Some(Reference { name, read_as })
+    }
+}
 
 /// A type: one component of a syntax (`<length>+`, `auto`), or a whole syntax in `type(...)`.
 fn css_type(text: &str, toks: &[Token<'_>], at: Span, unchecked: &mut Vec<(Span, String)>) -> Result<Syntax, Dropped> {
@@ -373,8 +449,8 @@ pub(crate) fn in_value(toks: &[Token<'_>], ends: &[usize]) -> Option<bool> {
     let mut found = false;
     for (i, t) in toks.iter().enumerate() {
         let Tok::Function(f) = t.tok else { continue };
-        let (is_if, is_inherit) = (name_eq(f, "if"), name_eq(f, "inherit"));
-        if !is_if && !is_inherit && !dashed(f) {
+        let (is_if, is_inherit, is_attr) = (name_eq(f, "if"), name_eq(f, "inherit"), name_eq(f, "attr"));
+        if !is_if && !is_inherit && !is_attr && !dashed(f) {
             continue;
         }
         found = true;
@@ -393,6 +469,20 @@ pub(crate) fn in_value(toks: &[Token<'_>], ends: &[usize]) -> Option<bool> {
                 branches += 1;
             }
             (branches > 0).then_some(())?;
+        } else if is_attr {
+            let comma = top_level(toks, ends, i + 1, close, Tok::Comma);
+            braces(toks, ends, i + 1, comma.unwrap_or(close), false)?;
+            // What's an attribute's name and type can be seen now, unless something is put in their place first.
+            let first = trim(&toks[i + 1..comma.unwrap_or(close)]);
+            if !first
+                .iter()
+                .any(|t| matches!(t.tok, Tok::Function(f) if substituted(f)))
+            {
+                Reference::parse("", first)?;
+            }
+            if let Some(c) = comma {
+                braces(toks, ends, c + 1, close, true)?;
+            }
         } else if is_inherit {
             let comma = top_level(toks, ends, i + 1, close, Tok::Comma);
             let name = trim(&toks[i + 1..comma.unwrap_or(close)]);
@@ -504,14 +594,14 @@ pub(crate) fn argument<'t>(text: &'t str, toks: &[Token<'_>]) -> &'t str {
     span_text(text, toks)
 }
 
-/// Whether `text` calls `if()`, `inherit()` or a function of the author's (`--name()`): a quick look, which a string
-/// with such a call in it passes too.
+/// Whether `text` calls `if()`, `inherit()`, `attr()` or a function of the author's (`--name()`): a quick look, which
+/// a string with such a call in it passes too.
 pub(crate) fn calls(text: &str) -> bool {
     let b = text.as_bytes();
     if text.contains('\\') {
         return crate::style::token::tokenize(text)
             .iter()
-            .any(|t| matches!(t.tok, Tok::Function(f) if dashed(f) || name_eq(f, "if") || name_eq(f, "inherit")));
+            .any(|t| matches!(t.tok, Tok::Function(f) if dashed(f) || ["if", "inherit", "attr"].iter().any(|n| name_eq(f, n))));
     }
     let word = |c: u8| c.is_ascii_alphanumeric() || c == b'-' || c == b'_' || !c.is_ascii();
     b.iter().enumerate().filter(|&(_, &c)| c == b'(').any(|(i, _)| {
@@ -520,6 +610,7 @@ pub(crate) fn calls(text: &str) -> bool {
         name.starts_with(b"--") && name.len() > 2
             || name.eq_ignore_ascii_case(b"if")
             || name.eq_ignore_ascii_case(b"inherit")
+            || name.eq_ignore_ascii_case(b"attr")
     })
 }
 
@@ -535,7 +626,7 @@ pub(crate) fn unsupported_in(source: SourceId, span: Span, place: &str) -> Diagn
         "unsupported-value",
         source,
         span,
-        format!("`if()`, `inherit()` and functions made with `@function` aren't supported in {place} yet; the declaration is ignored"),
+        format!("`if()`, `inherit()`, `attr()` and functions made with `@function` aren't supported in {place} yet; the declaration is ignored"),
     )
     .with_help("set a custom property to it on the element, and read that here with var()")
 }

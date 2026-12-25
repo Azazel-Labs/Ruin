@@ -1,7 +1,7 @@
-//! Working out `if()`, `inherit()` and calls of `@function`s (`--name()`), with the `var()`s in and around them.
+//! Working out `if()`, `inherit()`, `attr()` and calls of `@function`s (`--name()`), with the `var()`s in and around them.
 //!
 //! A value with one of these is kept as written, as one with a `var()` is, and an element's cascade puts text in its
-//! place here. What a `var()` alone needs is an element's custom properties; these need more: the parent's, the
+//! place here. What a `var()` alone needs is an element's custom properties; these need more: the parent's, the element's attributes, the
 //! registered properties, the host's environment, and for a function its own arguments and variables, each a [`Frame`]
 //! over the one it was called from. So a custom property with one of them is worked out on the element that declares
 //! it, before anything inherits it: [`super::substitute`], which has no parent to ask, never meets one.
@@ -19,11 +19,11 @@ use crate::dom::{Diagnostic, SourceId, Span};
 use crate::style::calc::tree::Siblings;
 use crate::style::computed::ComputedStyle;
 use crate::style::function::{
-    Function, Functions, argument, calls, dashed, media_test, span_text, split, top_level, trim,
+    As, Function, Functions, Reference, argument, calls, dashed, media_test, span_text, split, top_level, trim,
 };
 use crate::style::layers::Placement;
 use crate::style::media::{Environment, Truth};
-use crate::style::property::{Invalid, Item, Registry, Syntax, Value};
+use crate::style::property::{Invalid, Item, Registry, Syntax, Value, string};
 use crate::style::props::{CssWide, Decl};
 use crate::style::sheet::components;
 use crate::style::token::{Tok, Token, name_eq, name_value, tokenize};
@@ -62,6 +62,12 @@ pub(crate) enum Failure {
     Arguments(String, String),
     /// A function or registered property whose value isn't of its type: which, the value, and the type.
     Type(String, String, String),
+    /// An `attr()` that found nothing, with no fallback: the attribute, and what it isn't when it's there.
+    Attribute(String, Option<String>),
+    /// An `attr()` of a type that Ruin doesn't read.
+    Unsupported(String),
+    /// A URL that an attribute gave or chose.
+    Url(String),
     Cycle(String),
     /// It takes too much work, or nests too deep.
     TooLong,
@@ -92,6 +98,25 @@ impl Failure {
                 "wrong-type",
                 format!("`{what}` comes to `{value}`, which isn't of its type `{syntax}`"),
             ),
+            Failure::Attribute(a, None) => error(
+                "undefined-attribute",
+                format!("`{name}` reads the attribute `{a}`, which the element doesn't have"),
+            )
+            .with_help("give `attr()` a fallback for elements without it: `attr(name px, 10px)`"),
+            Failure::Attribute(a, Some(what)) => error(
+                "wrong-type",
+                format!("`{name}` reads the attribute `{a}`, which isn't {what}"),
+            )
+            .with_help("give `attr()` a fallback for when it isn't: `attr(name px, 10px)`"),
+            Failure::Unsupported(t) => error(
+                "unsupported-value",
+                format!("`{name}` reads an attribute as `{t}`, which Ruin doesn't do yet"),
+            ),
+            Failure::Url(a) => error(
+                "attribute-url",
+                format!("`{name}` has a URL that the attribute `{a}` gives or chooses, which CSS doesn't allow"),
+            )
+            .with_help("whoever is at the address would learn what the attribute says; choose the URL by a class"),
             Failure::Cycle(v) => error("cyclic-value", format!("`{name}` needs `{v}`, which needs itself")),
             Failure::TooLong => error(
                 "value-too-long",
@@ -108,6 +133,8 @@ enum Guard {
     Property(Arc<str>),
     /// A function's variable: its frame, and its place there.
     Local(usize, usize),
+    /// An attribute, by its name: its value may have an `attr()` in it.
+    Attribute(String),
     /// A function, by its name: there's one of each in effect.
     Function(Arc<str>),
 }
@@ -151,6 +178,8 @@ pub(crate) struct Resolver<'a, 's, 't> {
     depth: u32,
     steps: u32,
     pub(crate) failure: Option<Failure>,
+    /// An attribute that what's being put in place now was worked out with, whether it gave it or chose it.
+    told: Option<String>,
     /// Whether what came out is this element's alone: it read the parent, or lengths of the element.
     pub(crate) own: bool,
     /// Whether it asked a media query, compared lengths of the viewport's size, or read `env()` or `light-dark()`.
@@ -288,6 +317,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             depth: 0,
             steps: 0,
             failure: None,
+            told: None,
             own: false,
             media: false,
             viewport: false,
@@ -325,6 +355,7 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             self.failure = Some(Failure::Cycle(match guard {
                 Guard::Property(n) => n.to_string(),
                 Guard::Function(n) => format!("{n}()"),
+                Guard::Attribute(n) => format!("attr({n})"),
                 Guard::Local(f, v) => self.frames[f - 1].variables[v].name.to_owned(),
             }));
         }
@@ -360,16 +391,27 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             };
             let close = ends[i];
             let inside = i + 1..close;
+            let told = self.told.take();
             let replacement = if name_eq(f, "var") || name_eq(f, "inherit") {
                 self.reference(text, &toks, &ends, inside, name_eq(f, "inherit"), frame)?
             } else if name_eq(f, "if") {
                 self.condition(text, &toks, &ends, inside, frame)?
+            } else if name_eq(f, "attr") {
+                self.attribute(text, &toks, &ends, inside, frame)?
             } else if dashed(f) {
                 self.call(&name_value(f), text, &toks, &ends, inside, frame)?
             } else {
                 i += 1;
                 continue;
             };
+            if let Some(a) = &self.told
+                && has_url(&replacement)
+            {
+                let a = a.clone();
+                self.failure = Some(Failure::Url(a));
+                return None;
+            }
+            self.told = self.told.take().or(told);
             push_apart(&mut out, &text[last..toks[i].span.start as usize]);
             push_apart(&mut out, &replacement);
             if out.len() > LENGTH {
@@ -426,6 +468,73 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
             span_text(text, fallback)
         };
         self.substitute(fallback, frame)
+    }
+
+    /// `attr(name type, fallback)`.
+    fn attribute(
+        &mut self,
+        text: &str,
+        toks: &[Token<'_>],
+        ends: &[usize],
+        inside: std::ops::Range<usize>,
+        frame: usize,
+    ) -> Option<String> {
+        let comma = top_level(toks, ends, inside.start, inside.end, Tok::Comma);
+        let written = argument(text, trim(&toks[inside.start..comma.unwrap_or(inside.end)]));
+        let written = self.substitute(written, frame)?;
+        let reference = Reference::parse(&written, trim(&tokenize(&written)));
+        self.own = true;
+        let failure = self.failure.clone();
+        let mut untyped = false;
+        let mut why = Failure::Attribute(written.trim().to_owned(), None);
+        if let Some(r) = reference {
+            // Its fallback would hide that it's Ruin that can't read it.
+            if let Some(As::Unsupported(t)) = r.read_as {
+                self.fail(Failure::Unsupported(t));
+                return None;
+            }
+            untyped = r.read_as.is_none();
+            if let Some(name) = r.name {
+                why = Failure::Attribute(name.clone(), None);
+                if let Some(value) = self.siblings.attribute(&name) {
+                    let read_as = r.read_as.unwrap_or(As::Text);
+                    if let Some(found) = self.read(&name, value, &read_as, frame) {
+                        self.told = Some(name);
+                        return Some(found);
+                    }
+                    why = Failure::Attribute(name, Some(described(&read_as)));
+                }
+            }
+        }
+        let Some(c) = comma else {
+            if untyped {
+                return Some("\"\"".into());
+            }
+            self.fail(why);
+            return None;
+        };
+        self.forgive(failure);
+        self.substitute(argument(text, trim(&toks[c + 1..inside.end])), frame)
+    }
+
+    /// Attribute `name`'s `value` as CSS, or `None` when it isn't what `read_as` wants.
+    fn read(&mut self, name: &str, value: &str, read_as: &As, frame: usize) -> Option<String> {
+        match read_as {
+            // It could go round nowhere, but the standard's tests have a reference back to an attribute be a cycle.
+            As::Text => self.guarded(Guard::Attribute(name.to_owned()), |_| Some(string(value))),
+            As::Number(unit) => {
+                let known = unit.is_empty() || crate::style::values::UNITS.contains(&unit.as_str());
+                let value = value.trim_matches(|c: char| c.is_ascii_whitespace());
+                (known && matches!(tokenize(value)[..], [t] if matches!(t.tok, Tok::Number(_))))
+                    .then(|| format!("{value}{unit}"))
+            }
+            As::Type(_) | As::Unsupported(_) => self.guarded(Guard::Attribute(name.to_owned()), |s| {
+                components::value(&tokenize(value))?;
+                let text = s.substitute(value, frame)?;
+                let As::Type(syntax) = read_as else { return None };
+                s.typed(&text, syntax)
+            }),
+        }
     }
 
     /// `--name` where `frame` is: its own variable, or that of the nearest function that called it, or the element's.
@@ -1027,6 +1136,27 @@ impl<'a, 's, 't> Resolver<'a, 's, 't> {
                 _ => None,
             }
         })
+    }
+}
+
+/// Whether `text` has a URL in it. What an element says of itself may be secret, and one that depends on it would
+/// tell it to whoever is at the address.
+fn has_url(text: &str) -> bool {
+    tokenize(text).iter().any(|t| match t.tok {
+        Tok::Url(_) => true,
+        Tok::Function(f) => ["url", "src", "image", "image-set"].iter().any(|n| name_eq(f, n)),
+        _ => false,
+    })
+}
+
+/// What `attr()` wants of an attribute, for an error.
+fn described(read_as: &As) -> String {
+    match read_as {
+        As::Text => "a string".into(),
+        As::Number(unit) if unit.is_empty() => "a number".into(),
+        As::Number(unit) => format!("a number to put `{unit}` after"),
+        As::Type(syntax) => format!("of the type `{syntax}`"),
+        As::Unsupported(t) => format!("of the type `{t}`"),
     }
 }
 

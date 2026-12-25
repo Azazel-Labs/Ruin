@@ -96,12 +96,22 @@ fn values_from_functions_conditions_and_parents_follow_changes() {
 .nest { --depth: calc(inherit(--depth, 0) + 1); width: --space(var(--depth), 10px) }
 .dense { --dense: 1; height: random(10px, 90px) }
 .nest::before { content: ""; width: random(10px, 90px) }
+#bar { --full: attr(data-full number); width: calc(attr(data-value px, 1px) * var(--full)) }
+#bar::before { content: attr(data-value type(<number>), "none") "!"; height: attr(data-full px) }
 #even { width: if(style(--depth: 2): 1px; media(width < 300px): 2px; else: 3px); }
 </style>
-<div id="a" class="nest"><div id="b" class="nest"><div id="c" class="nest">c</div></div></div><div id="even">e</div>"##,
+<div id="a" class="nest"><div id="b" class="nest"><div id="c" class="nest">c</div></div></div><div id="even">e</div><div id="bar" data-value="10" data-full="2"></div>"##,
     );
     for n in 0..6 {
         step(&mut d, |d| match n {
+            0 => {
+                let bar = id(d, "bar");
+                d.set_attr(bar, "data-value", Some("30"));
+            }
+            5 => {
+                let bar = id(d, "bar");
+                d.set_attr(bar, "data-value", None);
+            }
             1 => {
                 let a = id(d, "a");
                 d.set_class(a, "dense", true);
@@ -127,6 +137,7 @@ fn values_from_functions_conditions_and_parents_follow_changes() {
             4 => assert_eq!(width(&d, "c"), 35.0),
             _ => assert_eq!(width(&d, "even"), 3.0),
         }
+        assert_eq!(width(&d, "bar"), if n < 5 { 60.0 } else { 2.0 });
     }
     assert!(d.diagnostics().is_empty(), "{:?}", d.diagnostics());
 }

@@ -19,6 +19,7 @@ use crate::hash::FastMap;
 
 pub(crate) use rule::rule;
 pub use syntax::{Component, Multiplier, SUPPORTED, Syntax, SyntaxError, Term};
+pub(crate) use value::string;
 pub use value::{Invalid, Item, Value};
 
 use crate::style::transition::Easing;
