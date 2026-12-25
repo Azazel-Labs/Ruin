@@ -48,8 +48,10 @@ const RETRY_MS = [500, 2000];
 export class Host {
   // `post(message)` is where what Ruin says goes: the page's handler, or the worker's `postMessage`. `wasm` and `code`
   // are what a worker before `kept`; `replaced` is whether the page makes a new worker once this one lost the GPU.
-  constructor(post, { wasm = null, code = null, replaced = false } = {}) {
+  // `hdr` keeps colors past white: `true` on a screen that shows them, `false` for them only to glow.
+  constructor(post, { wasm = null, code = null, replaced = false, hdr = undefined } = {}) {
     this.post = post;
+    this.hdr = hdr;
     this.replaced = replaced;
     this.over = false;
     this.ruin = null;
@@ -222,7 +224,7 @@ export class Host {
     }
     loading({ step: "start" });
     const offscreen = typeof OffscreenCanvas !== "undefined" && gpu instanceof OffscreenCanvas;
-    const ruin = offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay);
+    const ruin = offscreen ? m.playground_offscreen(gpu, overlay, this.hdr) : m.playground(gpu, overlay, this.hdr);
     this.module = m;
     this.ruin = ruin;
     if (this.handOver) ruin.hand_over();
@@ -677,8 +679,8 @@ if (typeof WorkerGlobalScope !== "undefined" && globalThis instanceof WorkerGlob
       site = message.site ?? site;
       // Asked to draw on the CPU: as in a browser with no WebGPU.
       if (message.noGpu) Object.defineProperty(navigator, "gpu", { value: undefined });
-      const { wasm, code, handOver } = message;
-      host = new Host((m, transfer = []) => postMessage(m, transfer), { wasm, code, replaced: !handOver });
+      const { wasm, code, handOver, hdr } = message;
+      host = new Host((m, transfer = []) => postMessage(m, transfer), { wasm, code, hdr, replaced: !handOver });
       const canvases = handOver ? host.ownCanvases()
         : [message.gpu, message.cpu, message.overlay, message.overlayPixels];
       host.start(...canvases).catch((err) => postMessage({ type: "failed", message: String((err && err.message) || err) }));

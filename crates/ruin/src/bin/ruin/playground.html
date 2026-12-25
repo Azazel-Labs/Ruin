@@ -609,6 +609,14 @@ function enc(tag, ...fields) {
 }
 const send = (message) => ruin?.send(message);
 
+// With ?hdr, colors keep what they have past white: true where this screen shows it, false where it only glows, as on
+// every screen with ?hdr=glow (and on none with ?hdr=screen). Without it, undefined: a page is clipped at white.
+function wantsHdr() {
+  const hdr = new URLSearchParams(location.search).get("hdr");
+  if (hdr === null) return undefined;
+  return hdr === "screen" || (hdr !== "glow" && matchMedia("(dynamic-range: high)").matches);
+}
+
 // Whether this browser can run Ruin in a worker that draws on this page's canvas.
 function workerCanDraw() {
   if (new URLSearchParams(location.search).has("main-thread")) return false;
@@ -757,7 +765,7 @@ function startWorker() {
   const overlay = overlayGpu.transferControlToOffscreen(), overlayPixels = overlayCpu.transferControlToOffscreen();
   const canvases = { gpu, cpu, overlay, overlayPixels };
   const { wasm, code } = kept, noGpu = gpuLosses >= LOSSES;
-  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, noGpu },
+  worker.postMessage({ ...canvases, site: new URL("ruin_host.js", document.baseURI).href, wasm, code, noGpu, hdr: wantsHdr() },
     Object.values(canvases));
   ruin = {
     mode: "worker",
@@ -805,7 +813,7 @@ async function startInPage() {
   greet();
   try {
     const { Host } = await import("./ruin_host.js");
-    host = new Host(fromRuin);
+    host = new Host(fromRuin, { hdr: wantsHdr() });
     for (const message of queue.splice(0)) host.receive(message);
     await host.start(gpuCanvas, cpuCanvas, overlayGpu, overlayCpu);
   } catch (e) {

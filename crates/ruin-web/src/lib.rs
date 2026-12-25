@@ -483,6 +483,13 @@ impl Canvas {
     }
 }
 
+/// How a browser shows a canvas past white: it takes extended sRGB and doesn't say how bright the screen gets, so 4
+/// times white is taken for granted. A dimmer one clips there, as the browser does.
+pub const BROWSER_HDR: ruin::gpu::Display = ruin::gpu::Display {
+    encoding: ruin::gpu::Encoding::ExtendedSrgb,
+    headroom: 4.0,
+};
+
 /// What the GPU draws: the renderer, and the display list on it (in device pixels) with the scale it was made
 /// at, kept between frames as the native window keeps them.
 pub struct Screen {
@@ -493,6 +500,12 @@ pub struct Screen {
 impl Screen {
     pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Screen {
         Screen::with_renderer(Renderer::new(device, format))
+    }
+
+    /// One that keeps colors brighter than white, for [`HdrOutput`](ruin::gpu::HdrOutput) to show.
+    pub fn hdr(device: &wgpu::Device) -> Screen {
+        let format = ruin::gpu::HdrOutput::PAGE_FORMAT;
+        Screen::with_renderer(Renderer::hdr(device, format, ruin::gpu::Blend::Srgb))
     }
 
     /// Another screen on this one's device and format, reusing its compiled pipelines.
