@@ -156,6 +156,7 @@ namespace Ruin.Unity
         void OnDestroy()
         {
             StopInput();
+            RemoveTouchDevice();
             CloseKeyboard();
             model?.Dispose();
             model = null;
@@ -201,6 +202,7 @@ namespace Ruin.Unity
             {
                 ReadInput(doc, height);
             }
+            PlayTouch(doc);
 
             SyncKeyboard(doc);
 
