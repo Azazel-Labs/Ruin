@@ -3,7 +3,7 @@
 //!
 //! `cargo run -p ruin --example document_long_page`
 
-use ruin::document::{Document, PaintPath, Viewport};
+use ruin::document::{Document, Viewport};
 
 const VIEW: (f32, f32) = (900.0, 700.0);
 
@@ -21,7 +21,8 @@ fn page(n: usize, skip: bool) -> String {
     for i in 0..n {
         html += &format!("<section><h2>Section {i}</h2>");
         for p in 0..1 + i % 4 {
-            html += &format!("<p>Paragraph {p} of section {i} has <em>a few</em> words in it, and then some more. </p>");
+            html +=
+                &format!("<p>Paragraph {p} of section {i} has <em>a few</em> words in it, and then some more. </p>");
         }
         for r in 0..i % 7 {
             html += &format!("<div class=row><b>Row {r}</b><span>{}</span></div>", i * r);
@@ -32,7 +33,7 @@ fn page(n: usize, skip: bool) -> String {
 }
 
 fn main() {
-    println!("| Sections | Skipping | Boxes | Texts laid out | Draws | Commands redone by a scroll through it all |");
+    println!("| Sections | Skipping | Boxes | Texts laid out | Draws | Most texts while scrolling |");
     println!("|---:|---|---:|---:|---:|---:|");
     for n in [100, 1000, 3000] {
         for skip in [false, true] {
@@ -52,24 +53,17 @@ fn main() {
                 let draws = f.display_list.cmds.iter().filter(|c| c.draws_only()).count();
                 (f.layout.boxes.len(), f.layout.texts.len(), draws)
             };
-            let (mut redone, mut frame) = (0, 0);
-            loop {
-                let end = doc.current().map_or(0.0, |f| f.layout.size.1) - VIEW.1;
-                if scroll >= end {
-                    break;
-                }
-                scroll = (scroll + 0.5 * VIEW.1).min(end);
+            // The most laid out at once while ten screens of it are scrolled through.
+            let mut most = texts;
+            for _ in 0..20 {
+                scroll += 0.5 * VIEW.1;
                 doc.set_page_scroll(0.0, scroll);
                 doc.update(view);
                 scroll += doc.take_page_shift();
-                for r in doc.frame_history().filter(|r| r.frame > frame) {
-                    redone += r.changed;
-                    assert_ne!(r.path, PaintPath::Full, "a scroll styles and lays out only what's near");
-                }
-                frame = doc.frame_history().last().map_or(frame, |r| r.frame);
+                most = most.max(doc.current().map_or(0, |f| f.layout.texts.len()));
             }
             let skip = if skip { "yes" } else { "no" };
-            println!("| {n} | {skip} | {boxes} | {texts} | {draws} | {redone} |");
+            println!("| {n} | {skip} | {boxes} | {texts} | {draws} | {most} |");
         }
     }
 }
