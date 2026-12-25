@@ -15,6 +15,7 @@ pub mod container;
 pub mod corner;
 pub mod counters;
 pub mod font_face;
+pub mod font_values;
 mod layers;
 pub mod lists;
 #[doc(hidden)]
@@ -405,7 +406,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\", \"@font-palette-values\", \"@font-feature-values\"]\n}\n";
     out
 }
 

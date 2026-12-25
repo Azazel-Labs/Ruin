@@ -164,3 +164,123 @@ fn a_mark_stays_with_the_letter_made_small() {
     let sizes: Vec<_> = content.runs.iter().map(|r| (r.range.clone(), r.size)).collect();
     assert_eq!(sizes, [(0..3, 11.2), (3..4, 16.0)]);
 }
+
+const ALTERNATES: &str = include_str!("../../../fonts/axes/alternates.txt");
+const PALETTES: &str = include_str!("../../../fonts/palettes/cases.txt");
+const PALETTE_FONT: &[u8] = include_bytes!("../../../fonts/palettes/Palettes.ttf");
+
+/// A page of `rules` with a letter in font `file`, `size` pixels.
+fn ruled(file: &'static [u8], size: u32, rules: &str, style: &str) -> Document {
+    let html = format!(
+        "<style>@font-face {{ font-family: F; src: url(f.ttf) }}
+        {rules}
+        body {{ margin: 0 }}
+        #t {{ position: absolute; left: 100px; top: 150px; font: {size}px F; {style} }}
+        </style><div id='t'>a</div>"
+    );
+    let mut doc = Document::from_html("rules.html", &html);
+    doc.load_fonts_with(|_| Ok(file.to_vec()));
+    doc
+}
+
+/// Each case of `list`: its line, whether Ruin draws it otherwise, its rules and style, and what Chrome drew.
+fn cases(list: &str) -> impl Iterator<Item = (&str, bool, &str, &str, &str)> {
+    list.lines()
+        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        .map(|line| {
+            let (asked, expected) = line.split_once("=>").unwrap();
+            let (rules, style) = asked.trim_start_matches('!').split_once('|').unwrap();
+            (line, asked.starts_with('!'), rules, style, expected.trim())
+        })
+}
+
+#[test]
+fn named_alternates_are_drawn_as_chrome_draws_them() {
+    let mut wrong = Vec::new();
+    for (line, differs, rules, style, chrome) in cases(ALTERNATES) {
+        let chrome: Vec<f32> = chrome
+            .split(|c: char| c == '|' || c.is_whitespace())
+            .filter_map(|t| t.parse().ok())
+            .collect();
+        let mut doc = ruled(FONT, 100, rules, style);
+        let ruin = drawn(&mut doc);
+        assert!(doc.diagnostics().is_empty(), "{line}: {:?}", doc.diagnostics());
+        if agrees(&ruin, &chrome) == differs {
+            wrong.push(format!("{line}\n    Ruin: {ruin:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The colors a letter's left and right halves are painted.
+fn halves(doc: &mut Document) -> String {
+    let frame = doc.frame(viewport());
+    let mut image = doc.render(&frame, 1.0);
+    image.over(crate::style::values::Color::WHITE);
+    let hex = |x| {
+        let [r, g, b, _] = image.pixel(x, 170);
+        format!("#{r:02x}{g:02x}{b:02x}")
+    };
+    format!("{} {}", hex(110), hex(130))
+}
+
+#[test]
+fn palettes_are_painted_as_chrome_paints_them() {
+    let mut wrong = Vec::new();
+    for (line, differs, rules, style, chrome) in cases(PALETTES) {
+        let mut doc = ruled(PALETTE_FONT, 40, rules, style);
+        let ruin = halves(&mut doc);
+        let told = !doc.diagnostics().is_empty();
+        assert_eq!(told, rules.contains("currentColor"), "{line}: {:?}", doc.diagnostics());
+        if (ruin == chrome) == differs {
+            wrong.push(format!("{line}\n    Ruin: {ruin}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_live_change_of_palette_or_alternates_matches_a_fresh_frame() {
+    let rules = "@font-palette-values --a { font-family: F; base-palette: 1 }
+        @font-palette-values --b { font-family: F; override-colors: 0 #102030 }
+        @media (max-width: 500px) { @font-palette-values --a { font-family: F; base-palette: 2 } }";
+    let mut doc = ruled(PALETTE_FONT, 40, rules, "");
+    doc.update(viewport());
+    let t = doc.element_by_id("t").unwrap();
+    let mut pages = Vec::new();
+    for css in [
+        "font-palette: --a",
+        "font-palette: --b",
+        "font-palette: dark",
+        "font-palette: light",
+        "",
+    ] {
+        step(&mut doc, |d| {
+            d.set_attr(t, "style", Some(css));
+        });
+        pages.push(halves(&mut doc));
+    }
+    assert_eq!(
+        pages,
+        [
+            "#0000ff #ffff00",
+            "#102030 #00ff00",
+            "#0000ff #ffff00",
+            "#800000 #000080",
+            "#ff0000 #00ff00"
+        ]
+    );
+    // A rule that comes into effect with the page's size changes what the name means.
+    doc.set_attr(t, "style", Some("font-palette: --a"));
+    doc.update(viewport());
+    let narrow = Viewport {
+        width: 400.0,
+        ..viewport()
+    };
+    doc.update(narrow);
+    let live = doc.current().unwrap().display_list.clone();
+    assert_eq!(live, doc.frame(narrow).display_list);
+    let mut image = doc.render(&doc.current().unwrap().clone(), 1.0);
+    image.over(crate::style::values::Color::WHITE);
+    assert_eq!(image.pixel(110, 170), [128, 0, 0, 255]);
+}

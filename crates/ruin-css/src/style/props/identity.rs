@@ -13,7 +13,6 @@ impl Decl {
             Self::FontVariantCaps(..) => "font-variant-caps",
             Self::FontVariantPosition(..) => "font-variant-position",
             Self::FontVariantEastAsian(..) => "font-variant-east-asian",
-            Self::FontVariantAlternates(..) => "font-variant-alternates",
             Self::FontVariantNumeric(..) => "font-variant-numeric",
             Self::Translate(..) => "translate",
             Self::Rotate(..) => "rotate",

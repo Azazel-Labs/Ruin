@@ -15,6 +15,7 @@ pub enum FontControl {
     SynthesisSmallCaps(bool),
     SizeAdjust(FontSizeAdjust),
     Palette(FontPalette),
+    Alternates(FontAlternates),
 }
 
 /// The width keywords, in percent.
@@ -46,6 +47,7 @@ impl FontControl {
             FontControl::SynthesisSmallCaps(_) => "font-synthesis-small-caps",
             FontControl::SizeAdjust(_) => "font-size-adjust",
             FontControl::Palette(_) => "font-palette",
+            FontControl::Alternates(_) => "font-variant-alternates",
         }
     }
 
@@ -64,6 +66,7 @@ impl FontControl {
             FontControl::SynthesisSmallCaps(v) => c.synthesis_small_caps = v,
             FontControl::SizeAdjust(v) => c.size_adjust = v,
             FontControl::Palette(v) => c.palette = v,
+            FontControl::Alternates(v) => c.alternates = v,
         });
     }
 
@@ -75,6 +78,7 @@ impl FontControl {
             FontControl::SynthesisStyle(v) => *v == SynthesisStyle::Auto,
             FontControl::SizeAdjust(v) => *v == FontSizeAdjust::None,
             FontControl::Palette(v) => *v == FontPalette::Normal,
+            FontControl::Alternates(v) => *v == FontAlternates::default(),
         }
     }
 }
@@ -90,6 +94,7 @@ pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool
         "font-synthesis-small-caps" => |c, p| c.synthesis_small_caps = p.synthesis_small_caps,
         "font-size-adjust" => |c, p| c.size_adjust = p.size_adjust,
         "font-palette" => |c, p| c.palette.clone_from(&p.palette),
+        "font-variant-alternates" => |c, p| c.alternates.clone_from(&p.alternates),
         _ => return false,
     };
     if s.font_control.is_some() || p.font_control.is_some() {

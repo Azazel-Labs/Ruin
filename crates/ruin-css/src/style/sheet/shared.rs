@@ -118,6 +118,8 @@ impl Parsed {
             properties: _,
             position_tries: _,
             font_faces,
+            font_palettes: _,
+            font_features: _,
         } = &mut sheet;
         *sheet_source = source;
         for f in font_faces {

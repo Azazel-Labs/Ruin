@@ -246,7 +246,6 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::FontVariantCaps(v) => s.font_variant_caps = *v,
         Decl::FontVariantPosition(v) => s.font_variant_position = *v,
         Decl::FontVariantEastAsian(v) => s.font_variant_east_asian = *v,
-        Decl::FontVariantAlternates(v) => s.font_variant_alternates = *v,
         Decl::FontVariantNumeric(v) => s.font_variant_numeric = *v,
         Decl::Translate(v) => s.set_individual_transform(|i| &mut i.translate, v.clone()),
         Decl::Rotate(v) => s.set_individual_transform(|i| &mut i.rotate, v.clone()),

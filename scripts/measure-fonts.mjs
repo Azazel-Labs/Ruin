@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Has headless Chrome draw every line of crates/ruin/fonts/axes/cases.txt, text in a test font with an @font-face
-// rule's descriptors and a style, and writes what it measured after the line's `=>`: see the file's top.
+// Has headless Chrome draw every line of the lists of cases in crates/ruin/fonts/axes and crates/ruin/fonts/palettes,
+// text in a test font with a page's rules and a style, and writes what it measured after the line's `=>`: see their tops.
 //
 //   node scripts/measure-fonts.mjs            measures every line
 //   node scripts/measure-fonts.mjs --check    fails when Chrome draws one otherwise than what's written
@@ -14,8 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const check = process.argv.includes("--check");
-const fonts = path.join(root, "crates", "ruin", "fonts", "axes");
-const written = path.join(fonts, "cases.txt");
+const fonts = path.join(root, "crates", "ruin", "fonts");
 const chrome = process.env.CHROME ?? [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -24,8 +23,8 @@ const chrome = process.env.CHROME ?? [
 ].find((p) => fs.existsSync(p));
 if (!chrome) throw new Error("no Chrome found: set CHROME to its path");
 
-// In the page: the box of the text, and where the ink of a screenshot of it is.
-const measure = async (png) => {
+// In the page: a screenshot of it, `png`, as pixels, and the text's box.
+const pixels = async (png) => {
   const box = document.getElementById("t").getBoundingClientRect();
   const image = new Image();
   image.src = `data:image/png;base64,${png}`;
@@ -33,12 +32,17 @@ const measure = async (png) => {
   const canvas = new OffscreenCanvas(image.width, image.height);
   const context = canvas.getContext("2d");
   context.drawImage(image, 0, 0);
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-  let [left, top, right, bottom, ink] = [Infinity, Infinity, -Infinity, -Infinity, 0];
-  for (let y = 0; y < canvas.height; y++) {
-    for (let x = 0; x < canvas.width; x++) {
-      const v = (255 - data[(y * canvas.width + x) * 4 + 1]) / 255;
-      ink += v;
+  const { width, height, data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  return { box, width, height, data };
+};
+
+// The box of the text, and where its ink is.
+const ink = ({ box, width, height, data }) => {
+  let [left, top, right, bottom, sum] = [Infinity, Infinity, -Infinity, -Infinity, 0];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const v = (255 - data[(y * width + x) * 4 + 1]) / 255;
+      sum += v;
       if (v < 0.5) continue;
       [left, top] = [Math.min(left, x), Math.min(top, y)];
       [right, bottom] = [Math.max(right, x + 1), Math.max(bottom, y + 1)];
@@ -46,8 +50,36 @@ const measure = async (png) => {
   }
   const num = (v) => String(Math.round(v * 100) / 100);
   const edges = [left - box.x, top - box.y, right - box.x, bottom - box.y];
-  return `${num(box.width)} ${num(box.height)} | ${edges.map(num).join(" ")} | ${Math.round(ink)}`;
+  return `${num(box.width)} ${num(box.height)} | ${edges.map(num).join(" ")} | ${Math.round(sum)}`;
 };
+
+// The colors in the middle of the box's left half and of its right half.
+const halves = ({ box, width, data }) => [0.25, 0.75].map((x) => {
+  const at = (Math.round(box.y + box.height / 2) * width + Math.round(box.x + box.width * x)) * 4;
+  return `#${[...data.slice(at, at + 3)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}).join(" ");
+
+const withRules = (size) => (src, [rules, style]) => `<!doctype html><style>
+  @font-face { font-family: F; src: ${src} }
+  ${rules}
+  body { margin: 0; background: #fff }
+  #t { position: absolute; left: 100px; top: 150px; font: ${size}px F; ${style} }
+  </style><div id=t>a</div>`;
+
+const suites = [
+  {
+    cases: "axes/cases.txt",
+    font: "axes/Axes.ttf",
+    page: (src, [descriptors, style, text]) => `<!doctype html><style>
+      @font-face { font-family: F; src: ${src}; ${descriptors} }
+      body { margin: 0; background: #fff }
+      #t { position: absolute; left: 100px; top: 150px; font: 100px F; white-space: pre; ${style} }
+      </style><div id=t>${text}</div>`,
+    read: ink,
+  },
+  { cases: "axes/alternates.txt", font: "axes/Axes.ttf", page: withRules(100), read: ink },
+  { cases: "palettes/cases.txt", font: "palettes/Palettes.ttf", page: withRules(40), read: halves },
+];
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ruin-fonts-"));
 const browser = spawn(chrome, ["--headless", "--no-sandbox", "--hide-scrollbars", "--force-device-scale-factor=1",
@@ -76,32 +108,30 @@ const evaluate = async (expression) => {
   return r.result.value;
 };
 
-const font = fs.readFileSync(path.join(fonts, "Axes.ttf")).toString("base64");
-const lines = fs.readFileSync(written, "utf8").split("\n");
 const { frameTree } = await call("Page.getFrameTree");
 let changed = 0;
-for (const [i, line] of lines.entries()) {
-  if (!line.includes("=>") || line.startsWith("#")) continue;
-  const [asked] = line.split("=>");
-  const [descriptors, style, text] = asked.replace(/^!/, "").split("|").map((s) => s.trim());
-  const html = `<!doctype html><style>
-    @font-face { font-family: F; src: url(data:font/ttf;base64,${font}); ${descriptors} }
-    body { margin: 0; background: #fff }
-    #t { position: absolute; left: 100px; top: 150px; font: 100px F; white-space: pre; ${style} }
-    </style><div id=t>${text}</div>`;
-  await call("Page.setDocumentContent", { frameId: frameTree.frame.id, html });
-  await evaluate("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => r())))");
-  const { data } = await call("Page.captureScreenshot", { format: "png" });
-  const now = `${asked.trimEnd()} => ${await evaluate(`(${measure})(${JSON.stringify(data)})`)}`.trimStart();
-  if (now !== line.trimStart()) {
+for (const { cases, font, page, read } of suites) {
+  const file = path.join(fonts, cases);
+  const src = `url(data:font/ttf;base64,${fs.readFileSync(path.join(fonts, font)).toString("base64")})`;
+  const lines = fs.readFileSync(file, "utf8").split("\n");
+  for (const [i, line] of lines.entries()) {
+    if (!line.includes("=>") || line.startsWith("#")) continue;
+    const [asked] = line.split("=>");
+    const html = page(src, asked.replace(/^!/, "").split("|").map((s) => s.trim()));
+    await call("Page.setDocumentContent", { frameId: frameTree.frame.id, html });
+    await evaluate("document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => r())))");
+    const { data } = await call("Page.captureScreenshot", { format: "png" });
+    const got = await evaluate(`(${pixels})(${JSON.stringify(data)}).then(${read})`);
+    const now = `${asked.trimEnd()} => ${got}`;
+    if (now === line) continue;
     changed++;
     if (check) console.log(`- ${line}\n+ ${now}`);
+    lines[i] = now;
   }
-  lines[i] = line.startsWith(" ") ? ` ${now}` : now;
+  if (!check) fs.writeFileSync(file, lines.join("\n"));
 }
 browser.kill();
 await new Promise((r) => browser.once("exit", r));
 fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 if (check && changed) process.exit(1);
-if (!check) fs.writeFileSync(written, lines.join("\n"));
 console.log(`${changed} lines changed`);

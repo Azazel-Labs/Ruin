@@ -469,6 +469,12 @@ impl TextEngine {
         self.faces[face].settings.features.as_deref().unwrap_or_default()
     }
 
+    /// The family `font` is of, as it was added or installed.
+    pub fn family(&self, font: FontId) -> &str {
+        let (face, _) = self.instance_of[font.0 as usize];
+        &self.faces[face].family
+    }
+
     /// Whether `font` has substitution feature `tag`, in any script.
     pub fn has_feature(&self, font: FontId, tag: &[u8; 4]) -> bool {
         let (face, _) = self.instance_of[font.0 as usize];

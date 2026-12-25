@@ -754,6 +754,7 @@ impl<'a> Cascader<'a> {
             style.set_anchoring(|a| a.tried = Some(tried));
         }
         self.index.counter_styles.compute(&mut style);
+        self.index.font_values.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
         // A custom layout's item: its custom properties are its inputs (see `ComputedStyle::custom_layout`).
@@ -804,6 +805,7 @@ impl<'a> Cascader<'a> {
                     });
                 }
                 self.index.counter_styles.compute(&mut pseudo);
+                self.index.font_values.compute(&mut pseudo);
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 pseudo.set_layout_item_of(parent);

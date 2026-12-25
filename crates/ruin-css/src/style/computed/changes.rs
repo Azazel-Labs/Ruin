@@ -122,7 +122,6 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.font_variant_caps != b.font_variant_caps
         || a.font_variant_position != b.font_variant_position
         || a.font_variant_east_asian != b.font_variant_east_asian
-        || a.font_variant_alternates != b.font_variant_alternates
         || a.font_variant_numeric != b.font_variant_numeric
         || a.font_control != b.font_control
         || a.text_fit != b.text_fit

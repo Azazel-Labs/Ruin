@@ -48,11 +48,9 @@ pub fn font_features(style: &ComputedStyle, font: FontId, engine: &TextEngine) -
             settings.push((tag, 1));
         }
     }
-    if style
-        .font_variant_alternates
-        .contains(FontVariantAlternates::HISTORICAL)
-    {
-        settings.push((*b"hist", 1));
+    if let Some(c) = &style.font_control {
+        c.alternates
+            .features(engine.family(font), |tag, value| settings.push((tag, value)));
     }
     if let Some(explicit) = &style.font_feature_settings {
         settings.extend(explicit.iter().copied());

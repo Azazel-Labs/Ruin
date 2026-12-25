@@ -803,10 +803,9 @@ pub struct ComputedStyle {
     pub font_variant_caps: FontVariantCaps,
     pub font_variant_position: FontVariantPosition,
     pub font_variant_east_asian: FontVariantEastAsian,
-    pub font_variant_alternates: FontVariantAlternates,
     pub font_variant_numeric: FontVariantNumeric,
-    /// `font-variation-settings`, `font-width`, `font-optical-sizing`, `font-synthesis-*`, `font-size-adjust` and
-    /// `font-palette` (inherited; see [`ComputedStyle::font_controls`]): `None` while all are initial.
+    /// `font-variation-settings`, `font-width`, `font-optical-sizing`, `font-synthesis-*`, `font-size-adjust`,
+    /// `font-palette` and `font-variant-alternates` (inherited; see [`ComputedStyle::font_controls`]): `None` while all are initial.
     pub font_control: Option<Arc<FontControls>>,
     /// `text-fit` (inherited): how the lines of the blocks it applies to are scaled to their width.
     pub text_fit: TextFit,
@@ -1131,7 +1130,6 @@ impl ComputedStyle {
             font_variant_caps: FontVariantCaps(0),
             font_variant_position: FontVariantPosition(0),
             font_variant_east_asian: FontVariantEastAsian(0),
-            font_variant_alternates: FontVariantAlternates(0),
             font_variant_numeric: FontVariantNumeric(0),
             font_control: None,
             text_fit: TextFit::default(),
@@ -1209,7 +1207,6 @@ impl ComputedStyle {
             font_variant_caps: parent.font_variant_caps,
             font_variant_position: parent.font_variant_position,
             font_variant_east_asian: parent.font_variant_east_asian,
-            font_variant_alternates: parent.font_variant_alternates,
             font_variant_numeric: parent.font_variant_numeric,
             font_control: parent.font_control.clone(),
             text_fit: parent.text_fit,

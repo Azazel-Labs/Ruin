@@ -542,7 +542,6 @@ pub(super) fn apply(
         "font-variant-caps" => copy!(font_variant_caps),
         "font-variant-position" => copy!(font_variant_position),
         "font-variant-east-asian" => copy!(font_variant_east_asian),
-        "font-variant-alternates" => copy!(font_variant_alternates),
         "font-variant-numeric" => copy!(font_variant_numeric),
         "letter-spacing" => copy!(letter_spacing),
         "content" => copy!(content),

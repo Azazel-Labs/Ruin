@@ -51,6 +51,7 @@ pub(crate) const TRACKS: &str = "none | [<line-names>? <track>]+ <line-names>? w
 pub(crate) const LINE: &str = "auto | <integer> <custom-ident>? | <custom-ident> | span [<integer> || <custom-ident>]";
 
 /// What `font-width` and its older name, `font-stretch`, take.
+const FONT_ALTERNATES: &str = "normal | [stylistic(<name>) || historical-forms || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>)]";
 const FONT_WIDTH: &str = "normal | ultra-condensed | extra-condensed | condensed | semi-condensed | semi-expanded | expanded | extra-expanded | ultra-expanded | <percentage [0,∞]>";
 
 /// Every property Ruin knows, supported or planned.
@@ -650,11 +651,11 @@ pub const PROPERTIES: &[PropSpec] = &[
         "text",
         "normal | [[jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby]",
     ),
-    inh("font-variant-alternates", "text", "normal | historical-forms"),
+    inh("font-variant-alternates", "text", FONT_ALTERNATES),
     inh(
         "font-variant",
         "text",
-        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || historical-forms]",
+        "normal | none | [[common-ligatures | no-common-ligatures] || [discretionary-ligatures | no-discretionary-ligatures] || [historical-ligatures | no-historical-ligatures] || [contextual | no-contextual] || [small-caps | all-small-caps | petite-caps | all-petite-caps | unicase | titling-caps] || [sub | super] || [lining-nums | oldstyle-nums] || [proportional-nums | tabular-nums] || [diagonal-fractions | stacked-fractions] || ordinal || slashed-zero || [jis78 | jis83 | jis90 | jis04 | simplified | traditional] || [full-width | proportional-width] || ruby || stylistic(<name>) || historical-forms || styleset(<name>#) || character-variant(<name>#) || swash(<name>) || ornaments(<name>) || annotation(<name>)]",
     ),
     inh(
         "font-variant-numeric",

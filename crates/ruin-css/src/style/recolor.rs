@@ -128,7 +128,6 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         font_variant_caps,
         font_variant_position,
         font_variant_east_asian,
-        font_variant_alternates,
         font_variant_numeric,
         font_control,
         text_fit,
@@ -286,7 +285,6 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *font_variant_caps == b.font_variant_caps
         && *font_variant_position == b.font_variant_position
         && *font_variant_east_asian == b.font_variant_east_asian
-        && *font_variant_alternates == b.font_variant_alternates
         && *font_variant_numeric == b.font_variant_numeric
         && *font_control == b.font_control
         && *text_fit == b.text_fit

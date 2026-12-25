@@ -63,7 +63,6 @@ pub enum Decl {
     FontVariantCaps(FontVariantCaps),
     FontVariantPosition(FontVariantPosition),
     FontVariantEastAsian(FontVariantEastAsian),
-    FontVariantAlternates(FontVariantAlternates),
     FontVariantNumeric(FontVariantNumeric),
     /// `translate`, `rotate` and `scale`, as the transform functions each stands for (empty for `none`).
     Translate(Arc<[TransformFn]>),

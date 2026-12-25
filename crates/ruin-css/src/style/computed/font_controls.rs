@@ -78,6 +78,118 @@ pub enum PaletteBase {
     Dark,
 }
 
+/// `font-variant-alternates`: other forms of a font's letters, by the names the page's `@font-feature-values` rules give
+/// them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct FontAlternates {
+    /// `historical-forms`.
+    pub historical: bool,
+    /// What its functions name, in the order of [`AlternateKind`].
+    pub named: Arc<[(AlternateKind, Arc<str>)]>,
+    /// What the page's rules say of names, any names, in cascade order: the last for a font's family and a name holds.
+    pub values: Arc<[FeatureValues]>,
+}
+
+/// A name an `@font-feature-values` rule gives.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FeatureValues {
+    /// The families whose fonts it's for.
+    pub families: Arc<[Arc<str>]>,
+    pub kind: AlternateKind,
+    pub name: Arc<str>,
+    /// Which of the font's forms it is, as [`AlternateKind::features`] reads them.
+    pub numbers: Arc<[u32]>,
+}
+
+/// `font-variant-alternates`' functions, and `@font-feature-values`' blocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AlternateKind {
+    Stylistic,
+    Styleset,
+    CharacterVariant,
+    Swash,
+    Ornaments,
+    Annotation,
+}
+
+impl AlternateKind {
+    pub const ALL: [AlternateKind; 6] = [
+        AlternateKind::Stylistic,
+        AlternateKind::Styleset,
+        AlternateKind::CharacterVariant,
+        AlternateKind::Swash,
+        AlternateKind::Ornaments,
+        AlternateKind::Annotation,
+    ];
+
+    /// The function's and the block's name.
+    pub fn at_rule(self) -> &'static str {
+        match self {
+            AlternateKind::Stylistic => "stylistic",
+            AlternateKind::Styleset => "styleset",
+            AlternateKind::CharacterVariant => "character-variant",
+            AlternateKind::Swash => "swash",
+            AlternateKind::Ornaments => "ornaments",
+            AlternateKind::Annotation => "annotation",
+        }
+    }
+
+    /// The numbers one of its names has, in words.
+    pub(crate) fn takes(self) -> &'static str {
+        match self {
+            AlternateKind::Styleset => "the numbers of one or more of the font's sets",
+            AlternateKind::CharacterVariant => "a variant's number, and which of its forms",
+            _ => "one number",
+        }
+    }
+
+    /// Calls `with` with each OpenType feature that draws the forms `numbers` names, and its value.
+    pub fn features(self, numbers: &[u32], mut with: impl FnMut([u8; 4], u32)) {
+        // `ss01`, `cv12`: features there are up to 99 of.
+        let numbered = |a: u8, b: u8, n: u32| {
+            (1..=99)
+                .contains(&n)
+                .then(|| [a, b, b'0' + (n / 10) as u8, b'0' + (n % 10) as u8])
+        };
+        let first = numbers.first().copied().unwrap_or(1);
+        match self {
+            AlternateKind::Stylistic => with(*b"salt", first),
+            AlternateKind::Styleset => numbers
+                .iter()
+                .filter_map(|&n| numbered(b's', b's', n))
+                .for_each(|tag| with(tag, 1)),
+            AlternateKind::CharacterVariant => {
+                if let Some(tag) = numbered(b'c', b'v', first) {
+                    with(tag, numbers.get(1).copied().unwrap_or(1));
+                }
+            }
+            AlternateKind::Swash => {
+                with(*b"swsh", first);
+                with(*b"cswh", first);
+            }
+            AlternateKind::Ornaments => with(*b"ornm", first),
+            AlternateKind::Annotation => with(*b"nalt", first),
+        }
+    }
+}
+
+impl FontAlternates {
+    /// Calls `with` with each OpenType feature that draws what it asks of a font of `family`, and its value.
+    pub fn features(&self, family: &str, mut with: impl FnMut([u8; 4], u32)) {
+        if self.historical {
+            with(*b"hist", 1);
+        }
+        for (kind, name) in self.named.iter() {
+            let ours = |v: &&FeatureValues| {
+                v.kind == *kind && v.name == *name && v.families.iter().any(|f| f.trim().eq_ignore_ascii_case(family))
+            };
+            if let Some(v) = self.values.iter().rev().find(ours) {
+                kind.features(&v.numbers, &mut with);
+            }
+        }
+    }
+}
+
 /// The font control properties; [`ComputedStyle::font_controls`] has them, initial where unset. All are inherited.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FontControls {
@@ -93,6 +205,8 @@ pub struct FontControls {
     pub synthesis_small_caps: bool,
     pub size_adjust: FontSizeAdjust,
     pub palette: FontPalette,
+    /// `font-variant-alternates`.
+    pub alternates: FontAlternates,
 }
 
 impl Default for FontControls {
@@ -106,6 +220,7 @@ impl Default for FontControls {
             synthesis_small_caps: true,
             size_adjust: FontSizeAdjust::None,
             palette: FontPalette::Normal,
+            alternates: FontAlternates::default(),
         }
     }
 }
