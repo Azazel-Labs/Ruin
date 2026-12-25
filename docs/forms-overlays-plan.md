@@ -2,7 +2,7 @@
 
 A note for whoever picks this up. It isn't part of the documentation: delete it when the branch lands.
 
-The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes the form and overlay gaps in
+The branch is `claude/project-thread-4csr8o`. It has `main` merged in up to `56b8384` (25 December 2026, 0.219.0). It closes the form and overlay gaps in
 [css-backlog.md](css-backlog.md), and what milestone G6 in [design.md](design.md) listed as remaining.
 
 ## The order, and why
@@ -70,14 +70,16 @@ The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes 
 
 ## What was run
 
-All in the cloud, on Linux, on the branch's last code:
+All in the cloud, on Linux, on the code with `main` merged in (its last two commits, which change the bench alone, came
+after):
 
 - The library tests of `ruin`, `ruin-css`, `ruin-layout` and `ruin-paint`, the doc tests, and those of `ruin-capi`,
   `ruin-web`, `ruin-app` and the `ruin` command.
 - The smoke page, with tiles for all of this, on the CPU and on Mesa's software Vulkan, compared.
-- Conformance with Chrome's boxes: 6,870 of 6,909 cases pass, and no case in `conform/passing.txt` was lost.
-- `cargo clippy` of the workspace with every feature, and each of ruin's features built alone.
-- `cargo check` for the web, Windows, macOS and Android.
+- Conformance with Chrome's boxes: 6,871 of 6,909 cases pass, and no case in `conform/passing.txt` was lost.
+- `cargo clippy` of the workspace with every feature.
+- Before that merge: each of ruin's features built alone, and `cargo check` for Windows, macOS and Android.
+- `cargo check` for the web.
 
 GitHub's checks haven't run: pushing this branch starts none.
 
