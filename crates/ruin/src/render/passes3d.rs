@@ -203,7 +203,7 @@ struct View {
 /// A buffer of vertices and one of indices, and how many of those there are.
 type Mesh = (Held, Held, u32);
 
-/// Every 3D view a [`RenderCore`] draws, as passes for a GPU: see the [module](self).
+/// Every 3D view a [`RenderCore`] draws, as passes for a GPU to replay.
 #[derive(Default)]
 pub struct Passes3d {
     views: HashMap<u64, View>,
