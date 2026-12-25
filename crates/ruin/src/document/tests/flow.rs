@@ -153,17 +153,69 @@ fn positioned_boxes_update_as_fresh_frames() {
     step(&mut doc, |d| assert!(d.set_class(cb, "static", false)));
 }
 
-/// A float inside an inline element is laid out with its text, and says so; one in a block doesn't.
+/// Floats among text, in inline elements too, stay beside their line as the text, the floats and what holds them
+/// change, as in a fresh frame.
 #[test]
-fn float_in_inline_warns() {
+fn floats_in_text_change_as_a_fresh_frame() {
     let html = r#"<html><head><style>
-        .f { float: left; width: 20px }
-    </style></head><body><p><span><b class="f">in</b></span></p><div class="f">out</div></body></html>"#;
-    let mut doc = Document::from_html("floatinline.html", html);
+        body { margin: 0; font-size: 16px; line-height: 20px }
+        #p { width: 300px } #p.narrow { width: 90px }
+        .f { float: left; width: 40px; height: 30px } .right { float: right } .wide { width: 280px }
+        .flat { float: none } .gone { display: none } .big { font-size: 24px }
+    </style></head><body><p id="p">some <span id="s">words <b class="f" id="f"><i id="in">x</i></b> after</span> it
+        <b class="f right" id="g"></b> and more words than fit on one line of it</p><div id="q">next</div></body></html>"#;
+    let mut doc = Document::from_html("floattext.html", html);
     doc.update(viewport());
     let d = &doc.current().unwrap().diagnostics;
-    assert_eq!(d.len(), 1, "{d:?}");
-    assert!(d[0].message.contains("inside an inline element"), "{d:?}");
+    assert!(d.is_empty(), "{d:?}");
+    assert_eq!(
+        doc.current().unwrap().layout.texts.len(),
+        3,
+        "the paragraph is one text"
+    );
+    let [p, s, f, g, inner] = ["p", "s", "f", "g", "in"].map(|id| doc.element_by_id(id).unwrap());
+    let text = doc.tree().children(s).next().unwrap();
+    step(&mut doc, |d| {
+        _ = d.set_text(text, "many more words than there were before ")
+    });
+    step(&mut doc, |d| assert!(d.set_class(p, "narrow", true)));
+    step(&mut doc, |d| _ = d.set_text(text, "few "));
+    step(&mut doc, |d| assert!(d.set_class(f, "wide", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "narrow", false)));
+    step(&mut doc, |d| assert!(d.set_class(f, "right", true)));
+    step(&mut doc, |d| assert!(d.set_class(g, "flat", true)));
+    step(&mut doc, |d| assert!(d.set_class(g, "flat", false)));
+    step(&mut doc, |d| assert!(d.set_class(f, "gone", true)));
+    step(&mut doc, |d| assert!(d.set_class(f, "gone", false)));
+    step(&mut doc, |d| assert!(d.set_class(inner, "big", true)));
+    step(&mut doc, |d| assert!(d.set_class(s, "big", true)));
+    step(&mut doc, |d| _ = d.set_text(text, ""));
+}
+
+/// Kept spaces, parts that don't wrap and line breaks at the end of a text change as in a fresh frame.
+#[test]
+fn spaces_and_breaks_change_as_a_fresh_frame() {
+    let html = r#"<html><head><style>
+        body { margin: 0; font-size: 16px; line-height: 20px } #p { width: 90px }
+        .keep { white-space: pre-wrap } .pre { white-space: pre } .one { white-space: nowrap }
+        .each { white-space: break-spaces } .cut { word-break: break-all }
+    </style></head><body><p id="p">some <b id="b">words that go</b> on</p><p id="q" class="pre">one</p></body></html>"#;
+    let mut doc = Document::from_html("spaces.html", html);
+    doc.update(viewport());
+    let [p, b, q] = ["p", "b", "q"].map(|id| doc.element_by_id(id).unwrap());
+    let [words, last] = [b, q].map(|n| doc.tree().children(n).next().unwrap());
+    step(&mut doc, |d| assert!(d.set_class(b, "one", true)));
+    step(&mut doc, |d| _ = d.set_text(words, "words that go and go "));
+    step(&mut doc, |d| assert!(d.set_class(p, "one", true)));
+    step(&mut doc, |d| assert!(d.set_class(b, "keep", true)));
+    step(&mut doc, |d| assert!(d.set_class(b, "one", false)));
+    step(&mut doc, |d| assert!(d.set_class(p, "one", false)));
+    step(&mut doc, |d| _ = d.set_text(words, "words   \n   go \t on   \n"));
+    step(&mut doc, |d| assert!(d.set_class(p, "each", true)));
+    step(&mut doc, |d| assert!(d.set_class(p, "cut", true)));
+    for text in ["one\n", "one\n\n", "\n", "one", "one\n "] {
+        step(&mut doc, |d| _ = d.set_text(last, text));
+    }
 }
 
 /// `letter-spacing` goes after each character, page and svg text alike. An `em` is of the font size where

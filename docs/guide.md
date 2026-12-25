@@ -387,7 +387,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `column-span: all` sets a child across all the columns, between those before and after it), `overflow`
   (`clip` can cut one way alone, as `overflow-x: clip` does),
   `float: left | right` and `clear` (blocks and formatting contexts
-  go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
+  go around floats, and text wraps around them; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
@@ -699,7 +699,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `white-space` is the shorthand of `white-space-collapse` (`collapse`, `discard`, `preserve`,
   `preserve-breaks`, `preserve-spaces`, `break-spaces`) and `text-wrap-mode` (`wrap`, `nowrap`); `text-wrap`
   sets `text-wrap-mode` and `text-wrap-style` (`auto`, `balance`, `pretty`, `stable`). Balanced lines come out
-  near the same width; `pretty` keeps a paragraph's last line from being a lone word. A preserved tab reaches
+  near the same width; `pretty` keeps a paragraph's last line from being a lone word. A `white-space: nowrap`
+  element in a paragraph that wraps keeps its own words on one line. A `<br>`, or a kept newline, at the end of a
+  block adds no empty line: write two for one. A preserved tab reaches
   the next stop of `tab-size` (a number of spaces or a length). `text-indent` (a length, with `each-line`)
   indents a block's first line, `word-spacing` widens the spaces between words, `text-align: justify` spreads
   lines to fill their width (`text-justify`: `auto`, `none`, `inter-word`, `inter-character`) and

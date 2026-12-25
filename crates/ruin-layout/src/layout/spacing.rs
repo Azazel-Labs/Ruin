@@ -77,6 +77,8 @@ pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
             TabSize::Spaces(n) => crate::text::TabSize::Spaces(n),
             TabSize::Px(px) => crate::text::TabSize::Px(px),
         }),
+        nowrap: !style.white_space.wrap,
+        ends_at_break: false,
         hyphen: match spacing.hyphens {
             Hyphens::None => None,
             // Without dictionaries, `auto` breaks only where `manual` does.

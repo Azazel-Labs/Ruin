@@ -61,6 +61,8 @@ i { display: block; }
 #lines div { line-height: 20px; }
 #clamp div { line-clamp: 2; overflow: hidden; line-height: 20px; }
 #float i { float: right; width: 40px; height: 40px; }
+#float-in-text p { margin: 0; line-height: 20px; }
+#float-in-text i { float: right; width: 40px; height: 40px; }
 #minmax { display: flex; }
 #minmax i { flex: 1; min-width: 70px; max-height: 50px; height: 80px; }
 #margins i { margin: 10px auto; width: 50px; height: 20px; }
@@ -199,6 +201,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="lines"><div data-size="112 60">one<br>two<br>three</div></div>
 <div class="t" id="clamp"><div data-size="112 40">one<br>two<br>three<br>four</div></div>
 <div class="t" id="float"><i class="g" data-at="72 0"></i>Text flows beside the float on the right.</div>
+<div class="t" id="float-in-text"><p data-size="112 20"><b>A <i class="g" data-at="72 0"></i>line</b></p></div>
 <div class="t" id="minmax"><i class="g" data-size="70 50"></i><i class="u" data-size="70 50"></i></div>
 <div class="t" id="margins"><i class="g" data-at="31 10"></i><i class="u" data-at="31 40"></i></div>
 <div class="t" id="calc">
@@ -349,6 +352,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #ts-balance p { width: 100px; text-wrap: balance; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; }
 #ts-hyphen p { width: 60px; font-size: 13px; }
 #ts-hyphen p + p { hyphens: none; }
+#ts-nowrap p { width: 80px; background: linear-gradient(#f00, #f00) 40px 20px / 20px 20px no-repeat; } #ts-nowrap b { white-space: nowrap; }
 #ts-discard p { white-space-collapse: discard; background: linear-gradient(#f00, #f00) 30px 0 / 4px 20px no-repeat; }
 </style>
 <div class="t ts" id="ts-indent"><p><span class="k" data-at="40 0"></span></p></div>
@@ -357,6 +361,8 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t ts" id="ts-justify"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="70 0"></span> <span class="k" data-at="0 20"></span></p></div>
 <div class="t ts" id="ts-balance"><p><span class="k"></span> <span class="k"></span> <span class="k" data-at="0 20"></span> <span class="k"></span></p></div>
 <div class="t ts" id="ts-hyphen"><p data-size="60 40" data-ink>extra&shy;ordinary</p><p data-size="60 20">extra&shy;ordinary</p></div>
+<div class="t ts" id="ts-nowrap"><p data-size="80 40"><span class="k"></span> <b><span class="k"></span> <span class="k"></span></b></p></div>
+<div class="t ts" id="ts-last-break"><p data-size="112 20"><span class="k"></span><br></p></div>
 <div class="t ts" id="ts-discard"><p><span class="k"></span> <span class="k" data-at="30 0"></span></p></div>
 <!-- css-text-spacing: end -->
 <!-- css-scroll-anim: start -->

@@ -164,6 +164,7 @@ const LIBRARIES = {
   "imgui-wgpu": { name: "Dear ImGui (wgpu)", color: "--s-orange" },
   "egui-wgpu": { name: "egui (wgpu)", color: "--s-aqua" },
   "ruin-gpu": { name: "Ruin (GPU)", color: "--s-yellow" },
+  "ruin-gpu-each": { name: "Ruin (GPU, a draw per picture)", color: "--s-magenta" },
   "rmlui-gl3": { name: "RmlUi (GL3)", color: "--s-magenta" },
   "thorvg-sw": { name: "ThorVG (CPU)", color: "--s-violet" },
 };
@@ -180,7 +181,7 @@ const SUITES = {
 };
 for (const scale of ["1x", "2x"]) {
   SUITES["software-" + scale] = {
-    name: `Completed frames, software adapter, ${scale}`, key: "backend", ruin: ["ruin-cpu", "ruin-gpu"],
+    name: `Completed frames, software adapter, ${scale}`, key: "backend", ruin: ["ruin-cpu", "ruin-gpu", "ruin-gpu-each"],
     others: ["imgui-wgpu", "egui-wgpu", "rmlui-gl3", "thorvg-sw"], rows: r => r.software?.[scale]?.results,
     missing: r => r.software?.[scale]?.unavailable, video: "software",
     measures: [
@@ -387,7 +388,11 @@ async function render() {
   if (!scenes.length) { $("status").textContent = "No results for this hardware setup and suite yet."; return; }
   $("status").textContent = "";
   const log = measure.startsWith("ratio");
-  for (const scene of scenes) {
+  // The scenes of pictures compare Ruin's own ways of drawing them: a ratio to another library has nothing to show there.
+  const other = measure.startsWith("ratio:") && measure.slice(6);
+  const compared = scene => !other || records.some(rec => rec
+    && [...suite.rows(rec) || [], ...suite.missing(rec) || []].some(r => r.scene === scene && r[suite.key] === other));
+  for (const scene of scenes.filter(compared)) {
     const card = document.createElement("div");
     card.className = "card";
     const values = series.map(lib => items.map(it => it.kind === "version"

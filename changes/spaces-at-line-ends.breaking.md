@@ -1,0 +1,2 @@
+- Breaking: in Rust, `RunSpacing` gains `nowrap` and `ends_at_break`: give both `false` where you build one yourself. `SpaceHandling` has `HangAtWraps` and `BreakWords` has `Letters`, for `white-space: pre-wrap` and `word-break: break-all`: a `match` on every one of them needs an arm for each.
+- Breaking: a `<br>`, or a newline kept by `white-space: pre` and the like, at the end of a block adds no empty line below it, as CSS says. A page that made room with one writes two, or a margin.
