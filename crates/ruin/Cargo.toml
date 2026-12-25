@@ -60,6 +60,9 @@ system-clipboard = []
 # GameActivity, which the app's Gradle build brings; screen readers (`access`) need it. Neither does anything elsewhere.
 android-native-activity = ["winit?/android-native-activity"]
 android-game-activity = ["winit?/android-game-activity"]
+# A page in a window something else made, by its raw handle, drawn on the CPU: `ruin::surface`. For an audio plugin,
+# whose window the music app owns, or a windowing library of your own.
+surface = ["dep:softbuffer", "dep:raw-window-handle"]
 # The density of the screen a native window is on (`ruin::screen`), for hosts that make their own windows.
 screen = ["dep:windows-sys"]
 # Screen readers: the page's accessibility tree (`Document::access_tree`) given to the platform's accessibility API
@@ -119,6 +122,7 @@ bytemuck.workspace = true
 wgpu = { workspace = true, optional = true }
 wgpu-30 = { workspace = true, optional = true }
 softbuffer = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
 winit = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 accesskit = { workspace = true, optional = true }

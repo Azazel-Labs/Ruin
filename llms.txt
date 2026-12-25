@@ -43,6 +43,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [From Rust](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#from-rust): the crate's features, changing a live page, events, lists and elements of your own
 - [Immediate mode](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#immediate-mode): `ruin::im`
 - [A window an app owns](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-an-app-owns): Ruin in a window you made yourself
+- [A window something else made](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-something-else-made): a page in a window you have a handle of
 - [An Android app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-android-app): drawn whole by Ruin
 - [An iOS app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-ios-app): the same
 - [Electronic paper](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#electronic-paper): a page in a panel's few inks, and which refresh to give it
@@ -58,6 +59,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [Godot 4](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/godot/README.md): a `RuinView` node, and `RuinPage` for C#
 - [Unity 6](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unity/README.md): a component that shows a page over the game
 - [Unreal Engine 5](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unreal/README.md): a `URuinView`
+- [Audio plugins](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/audio-plugin/README.md): a page as a VST3 or CLAP plugin's editor, with nice-plug
 - [macroquad](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/macroquad/README.md): a `RuinPage` to update and draw in your loop
 - [C and C++](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#embedding-from-c): one library and one header, [`ruin.h`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.h), with [a whole backend in C](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/main.c)
 - [C#](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/csharp.md): bindings of the whole C API

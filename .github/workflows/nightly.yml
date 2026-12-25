@@ -883,6 +883,8 @@ jobs:
               && cargo build --locked --examples --target wasm32-unknown-unknown
           - sample: rhai
             run: cargo test --locked
+          - sample: audio-plugin
+            run: cargo test --locked
           - sample: android
             run: cargo check --locked --target aarch64-linux-android
           # The plugin's Rust, which needs Ferreal but not Unreal: what's drawn is checked by its selftest, in the engine.

@@ -25,6 +25,8 @@
 //!   alone) opens a live-reloading window, with the page and renderer each on a thread of their own, or together on
 //!   the window thread. With `linux-console-kms` it needs no window system on Linux: the page goes straight on the
 //!   screen.
+//! - `surface` (feature `surface`) draws it on the CPU into a window something else made, by its raw handle: an audio
+//!   plugin's, or one from another windowing library.
 //!
 //! What writes the page is yours to choose too: markup and CSS, edits from Rust ([`Document::set_text`],
 //! [`Document::insert_template`] and the rest), or `im` (feature `im`), which builds it from Rust code every
@@ -80,6 +82,8 @@ pub use ruin_layout::layout;
 pub mod render;
 #[doc(inline)]
 pub use ruin_css::style;
+#[cfg(feature = "surface")]
+pub mod surface;
 pub mod test;
 #[doc(inline)]
 pub use ruin_layout::text;

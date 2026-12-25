@@ -1137,6 +1137,35 @@ The window's other options: `fullscreen`, `decorations`, `resizable`, `min_size`
 viewer `escape_closes` and `log_events`, which `ruin view` turns on. [`game.rs`](../crates/ruin/examples/window/game.rs)
 is a whole one: `cargo run -p ruin --features window --example window_game`.
 
+### A window something else made
+
+An audio plugin's window belongs to the music app, and a toolkit such as SDL, GLFW or baseview makes its own. With the
+`surface` feature, `ruin::surface::Surface` shows a page in any window that has
+[`raw-window-handle`](https://docs.rs/raw-window-handle)'s handles:
+
+```rust
+use ruin::surface::Surface;
+
+let mut surface = Surface::new(window)?;
+// Each time the window should show what's new, `size` being its device pixels:
+doc.set_time(seconds);
+let damage = doc.update(Viewport { width: size.0 as f32 / scale, height: size.1 as f32 / scale, auto_height: false });
+surface.draw(&mut doc, damage, scale, size)?;
+```
+
+It draws on the CPU and puts only the parts that changed in the window; a page that's still costs nothing. It has no
+event loop, starts no window of its own and never waits for the display: when to draw, the clock and the input
+([input.md](input.md)) are yours. Call `expose` when the system says the window lost what it showed, and `forget` when
+you show another document. Several in one process share nothing.
+
+A library that may be unloaded while the app runs, as a plugin is, can't leave threads behind. Turn Ruin's default
+features off there, as `threads` keeps a pool for the life of the process, and split big drawings across threads that
+end with each one: `surface.set_jobs(Pool::new(Scoped(4)))`, both from `ruin::jobs`. On Windows `softbuffer`, which hands
+the pixels over, keeps one small thread of its own from the first window on, so keep the library loaded there, as
+[the plugin does](../examples/audio-plugin/nice-plug-ruin/src/loaded.rs).
+
+[examples/audio-plugin](../examples/audio-plugin/README.md) is a whole VST3 and CLAP plugin made this way.
+
 ### An Android app
 
 `ruin::window` runs an Android app too. The app is a library with an `android_main`, which gives the window the
@@ -2237,6 +2266,7 @@ feature `precompiled` alone.
 | `ruin::reflector` | `reflector` | The inspector: a page's outline, element details and problems, as data and as a panel |
 | `ruin::fx` | | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS |
 | `ruin::window` | `window`, or `window-software` without the GPU; `linux-console-kms` for Linux [without a desktop](#on-linux-without-a-desktop) | A window for a page: GPU or native CPU rendering, reloaded live |
+| `ruin::surface` | `surface` | A page drawn on the CPU into a [window something else made](#a-window-something-else-made), by its raw handle |
 | `ruin::screen` | `screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
 
 Not published, in the same repository:

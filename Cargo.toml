@@ -57,6 +57,8 @@ libseat = { version = "0.2.4", default-features = false }
 xkbcommon = { version = "0.9", default-features = false }
 rustix = { version = "1.1", features = ["event", "fs"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+# What a window of any library is told apart by (feature `surface`); softbuffer, wgpu and winit have it already.
+raw-window-handle = "0.6.2"
 # The version Glyphux's GPU crates use.
 wgpu = "31.0.1"
 # The version before, for apps whose engine still makes its devices with it, as Bevy does (ruin, feature `wgpu-30`).

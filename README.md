@@ -242,6 +242,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   Ruin's own shader on Unreal's GPU ([example](examples/unreal/README.md)).
 - **macroquad 0.4:** a `RuinPage` you update and draw in your game loop, on computers, in browsers and on phones
   ([example](examples/macroquad/README.md)).
+- **Audio plugins:** a page as the editor of a VST3 or CLAP plugin, in the music app's own window, with knobs tied to
+  the plugin's parameters ([example](examples/audio-plugin/README.md)).
 - **Embedded devices:** on Linux with X11 or Wayland, the `window-software` feature opens a window drawn by the CPU
   alone, with no wgpu in the build. It needs Rust's standard library, so it's for boards that run an operating system,
   not bare-metal microcontrollers. A canvas drawn by your own GPU shader still needs a GPU.
