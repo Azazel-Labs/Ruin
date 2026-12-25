@@ -25,7 +25,7 @@ body { overflow: visible; }
 @keyframes every { 0% { translate: 900px -480px; rotate: 26deg; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .5, 1) } 16.67%, 90.48% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: 0 105px; scale: .35 .2; opacity: 0 } }
 @keyframes head { 0% { translate: 800px -480px; rotate: 26deg; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .5, 1) } 33.33%, 77.78% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: -160px 130px; scale: .35 .2; opacity: 0 } }
 
-/* == 4-territory == The dots go on. The grips and the browser's boxes wait further out. */
+/* == 4-territory == The dots go on. The grips and the standard's boxes wait further out. */
 .stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
 @keyframes gl { 0%, 75% { translate: -590px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: 180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: 277px 0 } }
 @keyframes gr { 0%, 75% { translate: 590px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: -180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: -277px 0 } }
