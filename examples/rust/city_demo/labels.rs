@@ -167,7 +167,7 @@ impl Labels {
         };
         for (name, at, class) in REGIONS {
             let (shows, rank) = match class {
-                "city-name" => ([620.0, 9e3], 900),
+                "city-name" => ([760.0, 9e3], 900),
                 "region" => ([260.0, 2600.0], 40),
                 "water small" => ([0.0, 900.0], 42),
                 _ => ([0.0, 9e3], 41),
@@ -183,7 +183,7 @@ impl Labels {
         }
         for (i, q) in QUARTERS.iter().enumerate() {
             let (class, shows, rank) = if i < CITY {
-                ("quarter", [90.0, 640.0], 60)
+                ("quarter", [90.0, 760.0], 60)
             } else {
                 ("town", [70.0, 2600.0], 62 + (q.reach > 20.0) as i32)
             };
@@ -197,11 +197,11 @@ impl Labels {
                 4.0,
             );
         }
-        for p in &PLACES {
+        for (k, p) in PLACES.iter().enumerate() {
             let sort = &SORTS[p.sort];
             let name = escaped(p.name);
             let html = format!(
-                "<button class=\"blip {}\" tabindex=\"-1\" title=\"{name}\" aria-label=\"{name}\"><i></i></button>",
+                "<button class=\"blip {}\" id=\"place-{k}\" tabindex=\"-1\" title=\"{name}\" aria-label=\"{name}\"><i></i></button>",
                 sort.class
             );
             // Icons rank over names: a name can go anywhere, a place is where it is.
@@ -224,8 +224,8 @@ impl Labels {
         for (k, s) in SORTS.iter().enumerate() {
             let count = PLACES.iter().filter(|p| p.sort == k).count();
             let html = format!(
-                "<div class=\"sort {}\"><button class=\"pick\"><s><i></i></s><span>{}</span><em>{count}</em></button>\
-                 <button class=\"eye\" aria-label=\"Show or hide {}\"><i></i></button></div>",
+                "<div class=\"sort {}\"><button class=\"pick\" id=\"sort-{k}\"><s><i></i></s><span>{}</span><em>{count}</em></button>\
+                 <button class=\"eye\" id=\"eye-{k}\" aria-label=\"Show or hide {}\"><i></i></button></div>",
                 s.class, s.name, s.name
             );
             let made = doc.insert_html(sorts, None, &html).unwrap_or_default();
@@ -289,7 +289,7 @@ impl Labels {
         for k in places {
             let p = &PLACES[k];
             let html = format!(
-                "<button{}>{}<span>{}</span></button>",
+                "<button id=\"listed-{k}\"{}>{}<span>{}</span></button>",
                 if self.picked == Some(k) {
                     " class=\"picked\""
                 } else {

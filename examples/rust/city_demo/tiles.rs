@@ -414,7 +414,7 @@ impl World {
                     .map(|&p| [p[0], p[1], ground.at(p) + 0.15])
                     .collect();
                 for run in clipped(&water, lo, hi) {
-                    let c = sea(-1.0);
+                    let c = color(0x2f7788);
                     d.stroke(Stroke::world(2.0 * RIVER_HALF).at_least(1.5).color(c).hidden(0.0))
                         .polyline(&run.iter().map(|p| [p[0], p[2], p[1]]).collect::<Vec<_>>());
                 }
@@ -508,10 +508,11 @@ impl World {
         let (d, at) = to_line(p, &self.land.river);
         let i = (at as usize).min(self.land.river.len() - 2);
         let h = &self.land.river_height;
-        // It widens to its mouth, and ends at the shore.
+        // It widens to its mouth, and ends at the shore, the lake's too.
         let shore = self.land.shore(p);
         let wide = RIVER_HALF + 2.2 * (1.0 - step(0.0, 12.0, shore));
-        ((wide - d).min(shore + 0.6), lerp(h[i], h[i + 1], at - i as f32))
+        let ends = (shore + 0.6).min(to_lake(p) + 0.6);
+        ((wide - d).min(ends), lerp(h[i], h[i + 1], at - i as f32))
     }
 
     /// The river and the lake, cut along their banks.

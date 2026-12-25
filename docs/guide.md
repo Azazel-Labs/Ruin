@@ -1704,11 +1704,7 @@ Blocks are solid too: `d.block(center, [w, h, d])` is a box that size, its width
 its depth along z, each face lit flat by the same light. `.along(across, up)` turns it, its width along `across`
 and its height toward `up`. `.taper(share)` narrows its top across its width, by that share of it: 1 draws a
 ridge, so a block with taper 1 on top of another is a gable roof. A block's stroke is its outline, drawn over the
-solids; a translucent block is its faces toward the eye, drawn in order. `examples/city.html` with
-`examples/rust/city_demo.rs` (the playground's City) builds a port city of them, towers, warehouses and houses
-with their roofs, and shows it as a game's map screen does: the whole window a dark map a drag pans and the wheel
-zooms toward the pointer, its places' icons markup pinned to it, and a click on one or on a street setting a
-waypoint, the route there along the streets drawn on the ground.
+solids; a translucent block is its faces toward the eye, drawn in order.
 
 Terrain, and anything else with a shape of its own, is a mesh: points and triangles, a color a point if it likes
 (`.colors`), lit if it's given `.normals`. `d.mesh(&mesh)` draws it, tinted by the fill, so white leaves its colors as
@@ -1736,6 +1732,10 @@ doc.draw3d(map, |d| {
 see-through, for a level of detail to come in by. What shows a big world records it in squares, coarse and fine, draws
 the ones in sight and lets go of the rest: a model is freed once nobody holds it and no view draws it. Shapes in a model
 can't be picked.
+
+`examples/city.html` with `examples/rust/city_demo.rs` (the playground's City) is a whole island drawn this way, as a
+game's map screen shows one: from its coast and highways down to its streets, where the map tilts and the buildings
+rise. Its names and icons are markup pinned to it, and its sat nav, legend and small map are a page over it.
 
 `Stroke::world(0.9).at_least(1.2)` is a line 0.9 scene units wide that never gets thinner than 1.2 pixels, as a map's
 roads are.

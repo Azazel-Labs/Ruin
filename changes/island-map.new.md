@@ -1,0 +1,1 @@
+**The City sample is a whole island.** One map goes from the coast and the highways down to the streets, where it tilts and the buildings rise, with no loading in between. It has a sat nav that finds another way after a wrong turn, waypoints, a legend that filters the icons, and a small map, by mouse, touch or gamepad.

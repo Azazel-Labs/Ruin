@@ -1,31 +1,27 @@
-# Saltmere's map screen: a low-poly port city in a 3D view that a small Rust app draws each frame, dark as a game's
-# map is, its places' icons markup pinned to it. The pointer looks at two story icons' cards, clicks one for a
-# waypoint and the route there draws itself along the streets; the wheel zooms in toward the pointer, a drag pans,
-# a click on a street moves the waypoint there, the legend hides the shops and brings them back, and the zoom
-# button backs out over the whole bay.
+# Saltmere's map: one island, from its whole coast to its streets in 3D. The wheel zooms in on the city and the
+# buildings rise as it nears; a drag pans; the legend lists the story's places, and picking one draws the way there.
+# Drive follows it behind the car, with the next turn over the small map; a wrong turn finds another way.
 wait 1.0
-move #b-1 0.8
+move 590 280 0.6
+scroll -750 2.0
 wait 0.9
-move #b-2 0.7
-wait 0.7
-click
+scroll -850 2.2
 wait 1.4
-move 400 300 0.6
-scroll -500 0.9
-wait 1.2
-move 420 420 0.4
+move 560 330 0.4
 down
-drag 620 440 1.2
+drag 470 250 1.0
 up
-wait 0.6
-move 370 360 0.6
-click
-wait 1.6
-click #k-2 0.8
-wait 0.8
-click
-wait 0.6
-click #zoom-out 0.7
 wait 0.4
-click
-wait 1.8
+click #sort-0 0.8
+wait 0.7
+click #listed-0 0.5
+wait 2.4
+click #go 0.7
+wait 5.5
+click #steer-right 0.6
+wait 4.5
+click #stop 0.6
+wait 1.0
+move 480 300 0.4
+scroll 1600 2.0
+wait 1.6
