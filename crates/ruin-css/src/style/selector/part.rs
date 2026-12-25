@@ -58,7 +58,7 @@ impl PseudoElement {
 
     /// Whether it's a box with a state of its own, which selectors can test after it.
     pub fn has_state(self) -> bool {
-        self as u32 >= Self::ScrollMarkerGroup as u32 && self != Self::FirstLetter
+        self as u32 >= Self::ScrollMarkerGroup as u32 && !matches!(self, Self::FirstLetter | Self::FirstLine)
     }
 
     /// The scroll button that is slot `slot` of the four, in box order.
@@ -69,7 +69,7 @@ impl PseudoElement {
     /// The kinds of rule that are for this pseudo-element: `::scroll-button(*)`'s are for each of the four.
     pub(crate) fn kinds(self) -> &'static [u32] {
         const EACH: [u32; 4] = [14, 15, 16, 17];
-        const OWN: [u32; 19] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
+        const OWN: [u32; 20] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
         match self {
             Self::ScrollButtons => &EACH,
             one => std::slice::from_ref(&OWN[one as usize]),

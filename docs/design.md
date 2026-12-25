@@ -866,9 +866,11 @@ under the same parent, skipping text/comments; hidden elements still count. Mixe
 chains backtrack correctly, including subjects with `::before`/`::after`. `@supports selector()` recognizes them.
 The pseudo-elements are `::before`, `::after`, `::marker`, `::placeholder` (the element a field shows its text in, while
 that's its placeholder), `::first-letter` (a generated box before the rest of its text node, which stays whole in the
-document: `Tree::letter_len` says how much of a text's start isn't laid out in its own place) and `::selection` (`color` and
-`background-color`; it's no box, so its rules are matched when a selection is drawn, for the elements it's in, and never
-when styles are computed). A rule for the last three keeps the declarations that apply to it, and warns about the rest.
+document: `Tree::letter_len` says how much of a text's start isn't laid out in its own place), `::first-line` (each element with text in
+the line gets a node that has its style there and is never rendered; the text is laid out in those styles for its first
+line, and what's after it in its own) and `::selection` (`color` and `background-color`; it's no box, so its rules are
+matched when a selection is drawn, for the elements it's in, and never when styles are computed). A rule for the last
+four keeps the declarations that apply to it, and warns about the rest.
 
 The rule index separates descendant dependencies from preceding/following-sibling dependencies for class, ID,
 attribute and interaction-state changes, including tests nested in logical pseudo-classes and position filters. A run of `+` visits only its
@@ -3307,6 +3309,12 @@ differences, not a claim of complete browser compatibility. The
 
 ### Text, controls and focus
 
+- **First lines:** when an outer block and an inner one that starts with the same line both have a `::first-line` rule,
+  the inner one's applies alone, where CSS nests them. An element in the line inherits from it, but a value the element
+  sets to just what its block has counts as inherited, and lengths in `em` stay as they were measured in the block.
+  A `text-transform` in the line that would change how many bytes a letter takes (`ß` to `SS`) is left as the block's.
+  An inline element's own background in the line is as tall as its font is outside it. A block with `text-fit: box`,
+  and a text field, have none.
 - **First letters:** when an outer block and an inner one that starts with the same letter both have a `::first-letter`
   rule, the inner one's applies alone, where CSS nests them. The letter inherits from the element its text is in, but a
   value its rule sets to just what the block has counts as inherited, and lengths in `em` stay as they were measured in

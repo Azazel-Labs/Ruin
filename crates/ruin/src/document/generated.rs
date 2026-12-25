@@ -7,6 +7,7 @@ mod children;
 mod context;
 mod counters;
 mod letters;
+mod lines;
 mod scroll;
 use crate::dom::Element;
 use crate::style::StyleChange;
@@ -14,8 +15,9 @@ use crate::style::computed::{Content, ContentPart};
 pub(crate) use context::State as ContextState;
 use edit::Splices;
 
-/// Generated slots, in storage order: before, after, marker, first letter. Render order puts the marker first.
-const TAGS: [&str; 4] = ["::before", "::after", "::marker", "::first-letter"];
+/// Generated slots, in storage order: before, after, marker, first letter, first line. Render order puts the marker
+/// first.
+const TAGS: [&str; 5] = ["::before", "::after", "::marker", "::first-letter", "::first-line"];
 /// A scroll container's marker group, which has markers in it (see [`scroll`]) and no content of its own.
 const GROUP: &str = "::scroll-marker-group";
 
@@ -52,7 +54,7 @@ pub(crate) fn sync(
     owners.extend_from_slice(context.owners());
     owners.extend(
         restyled.iter().filter(|&&n| {
-            tree.generated(n) != [None; 4] || tree.beside(n).is_some() || tree.scroll_marker(n).is_some()
+            tree.generated(n) != [None; 5] || tree.beside(n).is_some() || tree.scroll_marker(n).is_some()
         }),
     );
     owners.sort_unstable();
@@ -60,7 +62,11 @@ pub(crate) fn sync(
     // Generated descendants are synchronized through their authored origin below, never twice.
     owners.retain(|&n| tree.get(n).is_some() && !tree.is_generated(n));
     let mut lettered = std::mem::take(&mut context.letters);
+    let mut lined = std::mem::take(&mut context.lines);
     lettered.extend(&owners);
+    // Lines are looked for only where there are some, or were.
+    let had = !lined.is_empty() || owners.iter().any(|&n| tree.generated(n)[crate::dom::LINE].is_some());
+    lined.extend(owners.iter().filter(|&&n| lines::style_of(styles, n).is_some()));
     let mut sync = Sync {
         tree,
         atoms,
@@ -90,7 +96,10 @@ pub(crate) fn sync(
     sync.scroll_parts(&owners, structural);
     let mut changed = sync.changed;
     letters::sync(tree, atoms, styles, &mut lettered, &mut changed);
-    context.letters = lettered;
+    if had || !lined.is_empty() {
+        lines::sync(tree, atoms, styles, &mut lined, &mut changed);
+    }
+    (context.letters, context.lines) = (lettered, lined);
     owners.clear();
     styles.generated = owners;
 }

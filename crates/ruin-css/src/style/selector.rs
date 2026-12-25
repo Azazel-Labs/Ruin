@@ -359,8 +359,10 @@ pub enum PseudoElement {
     ScrollButtonBlockEnd = 17,
     /// `::first-letter`: the letter a block's text starts with, and the punctuation around it.
     FirstLetter = 18,
+    /// `::first-line`: a block's first line of text, wherever it breaks.
+    FirstLine = 19,
     /// `::scroll-button(*)`: the four of them.
-    ScrollButtons = 19,
+    ScrollButtons = 20,
 }
 
 impl PseudoElement {
@@ -571,7 +573,8 @@ fn parse_one(
                 _ => return Err(err(t.span, "`.` must be followed by a class name", None)),
             },
             Tok::Colon => {
-                // `::before`, `::after` and `::first-letter`, and their one-colon spellings from before there were two.
+                // `::before`, `::after`, `::first-letter` and `::first-line`, and their one-colon spellings from before
+                // there were two.
                 let double = toks.get(i + 1).map(|t| t.tok) == Some(Tok::Colon);
                 let at = i + 1 + double as usize;
                 let named = match toks.get(at).map(|t| t.tok) {
@@ -579,6 +582,9 @@ fn parse_one(
                     Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "after") => Some(PseudoElement::After),
                     Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "first-letter") => {
                         Some(PseudoElement::FirstLetter)
+                    }
+                    Some(Tok::Ident(n)) if crate::style::token::name_eq(n, "first-line") => {
+                        Some(PseudoElement::FirstLine)
                     }
                     Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "marker") => {
                         Some(PseudoElement::Marker)
@@ -636,7 +642,7 @@ fn parse_one(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
                         Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::first-letter, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker, ::scroll-marker-group and ::view-transition's; use a real element for anything else",
+                            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::first-letter, ::first-line, ::placeholder, ::selection, ::scroll-button(), ::scroll-marker, ::scroll-marker-group and ::view-transition's; use a real element for anything else",
                         ),
                     ));
                 }
@@ -1214,6 +1220,9 @@ mod tests {
         assert_eq!(bare[0].subject(), &Compound::default());
         for s in ["p::first-letter", "p:First-Letter"] {
             assert_eq!(sel(s, &mut a).unwrap()[0].element, PseudoElement::FirstLetter);
+        }
+        for s in ["p::first-line", "p:First-Line"] {
+            assert_eq!(sel(s, &mut a).unwrap()[0].element, PseudoElement::FirstLine);
         }
         assert_eq!(sel("p", &mut a).unwrap()[0].element, PseudoElement::None);
         assert_eq!(

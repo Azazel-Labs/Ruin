@@ -1,10 +1,13 @@
 //! `::first-letter` boxes: nodes, as `::before` is, that have the start of a text node, which itself stays whole in the
-//! document's structure.
+//! document's structure. And what styles text in a `::first-line`: a node for each element with text in one, which has
+//! that style and is never rendered itself.
 
 use super::tree::{NodeId, Tree};
 
 /// The slot of [`Tree::generated`] with the `::first-letter` box.
 pub const LETTER: usize = 3;
+/// The slot of [`Tree::generated`] with what styles an element's text in its block's `::first-line`.
+pub const LINE: usize = 4;
 
 /// Where a `::first-letter` box is and what's in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +63,20 @@ impl Tree {
             .get(&p)
             .copied()
             .filter(|_| self.generated(p)[LETTER] == Some(node))
+    }
+
+    /// Whether `node` stands for an element's text in a `::first-line` (see [`LINE`]).
+    pub fn is_first_line(&self, node: NodeId) -> bool {
+        let owner = self.get(node).and_then(|n| n.parent());
+        owner.is_some_and(|o| self.generated(o)[LINE] == Some(node))
+    }
+
+    /// `node`, or the element whose text it stands for in a `::first-line`.
+    pub fn out_of_line(&self, node: NodeId) -> NodeId {
+        match self.is_first_line(node) {
+            true => self.node(node).parent().unwrap_or(node),
+            false => node,
+        }
     }
 
     /// How many bytes at the start of text node `node` are laid out in a `::first-letter` box rather than in its own

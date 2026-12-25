@@ -71,6 +71,18 @@ fn selected_text_has_the_pages_colors() {
     assert!(fills(&doc, BLUE).is_empty());
 }
 
+/// Text in a `::first-line` is selected in the colors of the element it's in.
+#[test]
+fn selected_text_in_a_first_line_has_its_elements_colors() {
+    let mut doc = page(
+        "p::first-line { color: #00ff00 } p::selection { color: #ff0000 } b::selection { color: #0000ff }",
+        "<p>one<b>two</b><br>three</p>",
+    );
+    assert_eq!((glyphs(&doc, 0x00ff00), glyphs(&doc, 0)), (6, 5));
+    step(&mut doc, |d| _ = d.select_page(P1));
+    assert_eq!((glyphs(&doc, 0xff0000), glyphs(&doc, 0x0000ff)), (3 + 5, 3));
+}
+
 /// Setting one color leaves the other as if nothing were selected, not as Ruin's own highlight has it.
 #[test]
 fn a_selection_color_alone_is_all_that_shows() {

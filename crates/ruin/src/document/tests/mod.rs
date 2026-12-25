@@ -62,6 +62,7 @@ mod films;
 mod filter_animation;
 mod filtered_nth;
 mod first_letter;
+mod first_line;
 mod float_metrics;
 mod float_shapes;
 mod flow;

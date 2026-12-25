@@ -2,7 +2,7 @@
 
 use super::rollback::Scope;
 use super::*;
-use crate::dom::LETTER;
+use crate::dom::{LETTER, LINE};
 use crate::style::layers::Placement;
 use crate::style::only_colors_differ;
 
@@ -744,6 +744,7 @@ impl<'a> Cascader<'a> {
                 k if k == PseudoElement::After as u32 => g[1],
                 k if k == PseudoElement::Marker as u32 => g[2],
                 k if k == PseudoElement::FirstLetter as u32 => g[LETTER],
+                k if k == PseudoElement::FirstLine as u32 => g[LINE],
                 k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
                 k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
                 k => part_box(tree, owner, k),
@@ -1028,6 +1029,7 @@ impl<'a> Cascader<'a> {
                     }
                 }
                 (kind == PseudoElement::FirstLetter as u32
+                    || kind == PseudoElement::FirstLine as u32
                     || (matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
                         && pseudo.display != Display::None)
                     .then_some(pseudo)
@@ -1048,20 +1050,26 @@ impl<'a> Cascader<'a> {
                         marker: Some(marker),
                         scroll: None,
                         first_letter: None,
+                        first_line: None,
                     }));
                 }
             }
-            let first_letter = (style.display.lays_out_text() && !style.display.is_inline())
-                .then(|| generate([PseudoElement::FirstLetter as u32; 2], &style, Role::Box))
-                .flatten()
-                .map(Box::new);
-            if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() {
+            let block = style.display.lays_out_text() && !style.display.is_inline();
+            let mut of_text = |e: PseudoElement| {
+                let made = block.then(|| generate([e as u32; 2], &style, Role::Box));
+                made.flatten().map(Box::new)
+            };
+            let first_letter = of_text(PseudoElement::FirstLetter);
+            let first_line = of_text(PseudoElement::FirstLine);
+            if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() || first_line.is_some()
+            {
                 style.generated = Some(Arc::new(Generated {
                     before,
                     after,
                     marker,
                     scroll: None,
                     first_letter,
+                    first_line,
                 }));
             }
             // A scroll container's buttons and marker group, and an element's marker in one, inherit from the

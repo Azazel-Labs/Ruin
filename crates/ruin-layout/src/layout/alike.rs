@@ -23,7 +23,7 @@ impl Builder<'_> {
     /// The key of `owner`'s leaf of `run`, when the run is one plain text or an inline box alone and the leaf depends
     /// on nothing else.
     pub(crate) fn alike_key(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<AlikeKey> {
-        if run.0 != run.1 || self.math.is_some() {
+        if run.0 != run.1 || self.math.is_some() || self.tree.generated(owner)[crate::dom::LINE].is_some() {
             return None;
         }
         let block = self.styles.get(owner)?;

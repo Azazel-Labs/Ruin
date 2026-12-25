@@ -1,5 +1,6 @@
-//! Rules for `::placeholder`, `::selection` and `::first-letter`, which only some properties apply to: a rule for one
-//! keeps those of its declarations, the others reported, apart from the rule for the elements its other selectors style.
+//! Rules for `::placeholder`, `::selection`, `::first-letter` and `::first-line`, which only some properties apply to: a
+//! rule for one keeps those of its declarations, the others reported, apart from the rule for the elements its other
+//! selectors style.
 
 use super::{Declaration, Moment, Rule};
 use crate::dom::{Diagnostic, SourceId};
@@ -8,10 +9,11 @@ use crate::style::selector::{PseudoElement, Selector};
 use crate::style::token::lowercase;
 
 /// The pseudo-elements only some properties apply to.
-const LIMITED: [PseudoElement; 3] = [
+const LIMITED: [PseudoElement; 4] = [
     PseudoElement::Placeholder,
     PseudoElement::Selection,
     PseudoElement::FirstLetter,
+    PseudoElement::FirstLine,
 ];
 
 /// What `::first-letter` takes besides `color`, `float` and `opacity`, or those they're the longhands of: what a
@@ -31,6 +33,23 @@ const FIRST_LETTER: [&str; 17] = [
     "text-transform",
     "text-underline",
     "vertical-align",
+    "word-spacing",
+    "-webkit-text-fill-color",
+    "-webkit-text-stroke",
+];
+
+/// What `::first-line` takes besides `color`, or those they're the longhands of: what a line's text has, and the
+/// background behind it.
+const FIRST_LINE: [&str; 12] = [
+    "background",
+    "font",
+    "letter-spacing",
+    "line-height",
+    "text-decoration",
+    "text-emphasis",
+    "text-shadow",
+    "text-transform",
+    "text-underline",
     "word-spacing",
     "-webkit-text-fill-color",
     "-webkit-text-stroke",
@@ -118,6 +137,10 @@ pub(super) fn push(
                     "::first-letter",
                     "it takes color, opacity, float, and the font, text, background, margin, padding and border properties",
                 ),
+                PseudoElement::FirstLine => (
+                    "::first-line",
+                    "it takes color, and the font, text and background properties, letter-spacing, word-spacing and line-height",
+                ),
                 _ => ("::selection", "it takes `color` and `background-color`"),
             };
             diags.push(
@@ -148,11 +171,14 @@ fn applies(element: PseudoElement, decl: &Decl) -> bool {
         // A `background` with a `var()` is read for its color once that's known.
         return matches!(name, "color" | "background-color" | "background");
     }
+    let of = |p: &str| {
+        name.strip_prefix(p)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    };
+    if element == PseudoElement::FirstLine {
+        return name == "color" || FIRST_LINE.into_iter().any(of);
+    }
     if element == PseudoElement::FirstLetter {
-        let of = |p: &str| {
-            name.strip_prefix(p)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
-        };
         return matches!(name, "color" | "float" | "opacity")
             || FIRST_LETTER.into_iter().any(of) && !matches!(name, "border-collapse" | "border-spacing");
     }
@@ -221,6 +247,26 @@ mod tests {
                 (PseudoElement::Selection, 1, 1),
                 (PseudoElement::Selection, 1, 1),
             ]
+        );
+    }
+
+    #[test]
+    fn a_first_line_takes_what_text_has() {
+        let css = "p::first-line { color: red; font-size: 2em; text-transform: uppercase; margin: 0; float: left }";
+        let mut diags = Vec::new();
+        let sheet = parse_sheet(css, SourceId(0), 7, Origin::Author, &mut Atoms::default(), &mut diags);
+        let said: Vec<_> = diags.iter().map(|d| &*d.message).collect();
+        assert_eq!(
+            said,
+            [
+                "`margin` doesn't apply to `::first-line`; it's ignored",
+                "`float` doesn't apply to `::first-line`; it's ignored",
+            ]
+        );
+        let [rule] = &sheet.rules[..] else { panic!("one rule") };
+        assert_eq!(
+            (rule.selectors[0].element, rule.declarations.len()),
+            (PseudoElement::FirstLine, 3)
         );
     }
 }

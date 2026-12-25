@@ -883,6 +883,16 @@
     {
       "kind": "selector",
       "names": [
+        ":first-line",
+        "::first-line"
+      ],
+      "status": "subset",
+      "note": "A block's first line of text, wherever it breaks, in its own font, colors, background, spacing, decoration lines and case. Of nested blocks with rules, the innermost's applies alone.",
+      "evidence": "crates/ruin/src/document/tests/first_line.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
         "::placeholder"
       ],
       "status": "subset",

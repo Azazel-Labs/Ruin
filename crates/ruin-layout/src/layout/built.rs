@@ -134,6 +134,7 @@ impl Built {
             trim_looks: 0,
             anonymous: None,
             alikes: Vec::new(),
+            first_line: None,
         };
         for child in tree.rendered(tree.root()) {
             if let Some(n) = b.element(child) {
@@ -263,6 +264,7 @@ impl Built {
             trim_looks: 0,
             anonymous: None,
             alikes: Vec::new(),
+            first_line: None,
         };
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
@@ -674,6 +676,7 @@ impl Built {
             trim_looks: 0,
             anonymous: None,
             alikes: Vec::new(),
+            first_line: None,
         };
         for &l in &dirty {
             let leaf = &b.built.leaves[l as usize];
@@ -720,8 +723,8 @@ impl Built {
         } = self;
         let node = leaves[l].node;
         // Text around inline boxes places them, and text beside floats is set by where they are: it's laid out
-        // again with them.
-        if !boxes.kids_of(node).is_empty() || leaves[l].bands().is_some() {
+        // again with them. So is text with a first line of its own style, which its size doesn't tell of.
+        if !boxes.kids_of(node).is_empty() || leaves[l].bands().is_some() || leaves[l].first().is_some() {
             return false;
         }
         // Its line may sit on another baseline of a box in a line with a height of its own, which its size doesn't tell.
@@ -1087,7 +1090,7 @@ impl boxes::Measure for Measurer<'_> {
             [run] if run.range.len() == leaf.content.text.len() => run,
             _ => return None,
         };
-        let alone = run.inline_box.is_some() && leaf.fit().is_none() && leaf.place.is_none();
+        let alone = run.inline_box.is_some() && leaf.fit().is_none() && leaf.first().is_none() && leaf.place.is_none();
         alone.then_some(run.edges[0] + run.edges[1])
     }
 
@@ -1190,13 +1193,7 @@ impl boxes::Measure for Measurer<'_> {
         {
             // Measurement queries must not replace the exclusion bands retained for painting.
             let params = leaf.params(Some(width + 1e-3), leaf.align);
-            let p = if bands.is_empty() {
-                engine
-                    .layout_unaligned(&leaf.content.text, &leaf.content.runs, &params)
-                    .0
-            } else {
-                engine.layout_around(&leaf.content.text, &leaf.content.runs, &params, bands)
-            };
+            let p = leaf.laid(engine, &params, bands);
             return Some((p.lines.first()?.baseline, p.lines.last()?.baseline));
         }
         leaf.baselines(engine, width)

@@ -407,7 +407,7 @@ pub struct Tree {
     elements: usize,
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; 4]>,
+    generated: FastMap<NodeId, [Option<NodeId>; 5]>,
     /// Scroll containers' boxes beside them, and the markers in those ([`Tree::beside`]): nothing until one has some.
     pub(super) parts: super::beside::Parts,
     /// The boxes in elements that show what was taken out of them, on its way out: generated boxes too, rendered after
@@ -695,7 +695,7 @@ impl Tree {
             if slots[LETTER].is_none() {
                 self.letters.remove(&parent);
             }
-            if *slots == [None; 4] {
+            if *slots == [None; 5] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -901,11 +901,12 @@ impl Tree {
     }
 
     /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker`, and the `::first-letter` box of
-    /// the text in it (in slot order).
+    /// the text in it (in slot order). Last, a node that's never rendered: its style is that of the element's text in
+    /// a `::first-line`.
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 4] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 5] {
         if self.generated.is_empty() {
-            return [None; 4];
+            return [None; 5];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }

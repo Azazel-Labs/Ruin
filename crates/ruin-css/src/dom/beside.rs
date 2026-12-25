@@ -241,7 +241,7 @@ impl Tree {
     /// letter.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker, _] = self.generated(id);
+        let [before, after, marker, ..] = self.generated(id);
         let letter = self.letter_in(id);
         Rendered {
             tree: self,
@@ -288,7 +288,7 @@ impl Tree {
 
     /// What's rendered after `id` in its parent `p`, but for a `::first-letter` box.
     fn next_in(&self, id: NodeId, p: NodeId) -> Option<NodeId> {
-        let [before, after, marker, _] = self.generated(p);
+        let [before, after, marker, ..] = self.generated(p);
         let first = || self.node(p).first_child().map(|c| self.first_beside(c));
         // What's on its way out comes last.
         let leaving = self.leaving(p);
