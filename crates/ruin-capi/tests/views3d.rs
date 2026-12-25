@@ -1,6 +1,6 @@
 //! 3D views through the C boundary: a camera, a recorded frame, picking and its errors.
 #![allow(unsafe_code)]
-use ruin_capi::{document::*, ffi::*, views3d::*};
+use ruin_capi::{custom::*, document::*, ffi::*, views3d::*};
 
 fn v(x: f32, y: f32, z: f32) -> RuinVec3 {
     RuinVec3 { x, y, z }
@@ -350,6 +350,53 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
         // Let go, the camera stays.
         assert_eq!(ruin_view3d_fit(doc, a, RuinFit3d::default()), RUIN_OK);
         is(c.eye.x, c.eye.z);
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn a_view_takes_samples_and_its_labels_make_room() {
+    // SAFETY: the document is live until freed; outputs are writable locals.
+    unsafe {
+        let html = c"<style>.l{position:absolute;width:40px;height:10px}:state(crowded){opacity:0}</style>\
+            <div id='a' style='width:200px;height:100px;position:relative'><i id='l' class='l'></i>\
+            <i id='m' class='l'></i></div>";
+        let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
+        let [a, l, m] = [c"a", c"l", c"m"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
+        assert_eq!(ruin_view3d_set_samples(doc, a, 4), RUIN_ERROR_STATE, "not a view yet");
+        let camera = RuinCamera {
+            eye: v(0.0, 0.0, 10.0),
+            up: v(0.0, 1.0, 0.0),
+            fov_deg: 60.0,
+            near: 0.1,
+            ..Default::default()
+        };
+        assert_eq!(ruin_view3d_set_camera(doc, a, camera), RUIN_OK);
+        let (mut from, mut way) = (v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0));
+        assert_eq!(
+            ruin_view3d_ray(doc, a, 1.0, 1.0, &mut from, &mut way),
+            RUIN_ERROR_STATE,
+            "not laid out"
+        );
+        assert_eq!(ruin_view3d_set_samples(doc, a, 4), RUIN_OK);
+        assert_eq!(ruin_view3d_set_samples(doc, a, 0), RUIN_OK);
+        assert_eq!(ruin_document_set_samples3d(doc, 300), RUIN_OK);
+        for (label, rank) in [(l, 1), (m, 2)] {
+            assert_eq!(ruin_view3d_pin(doc, label, a, v(0.0, 0.0, 0.0), 0.5, 0.5), RUIN_OK);
+            assert_eq!(ruin_view3d_rank_pin(doc, label, rank, 2.0), RUIN_OK);
+        }
+        let crowded = |label| {
+            for _ in 0..2 {
+                ruin_document_update(doc, 400, 200, 2.0);
+            }
+            ruin_document_has_custom_state(doc, label, c"crowded".as_ptr(), RUIN_NUL)
+        };
+        assert!(crowded(l) && !crowded(m));
+        assert_eq!(ruin_view3d_unrank_pin(doc, m), RUIN_OK);
+        assert!(!crowded(l));
+        // The middle of the view, in target pixels.
+        assert_eq!(ruin_view3d_ray(doc, a, 216.0, 116.0, &mut from, &mut way), RUIN_OK);
+        assert!(from.z == 10.0 && way.z < -0.999, "{way:?}");
         ruin_document_free(doc);
     }
 }

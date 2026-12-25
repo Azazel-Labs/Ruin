@@ -171,6 +171,14 @@ impl Affine {
     }
 }
 
+/// Where a model is drawn that a node placed by `t` holds: a scale that mirrors it leaves it unmirrored.
+impl From<Transform> for Placement {
+    fn from(t: Transform) -> Placement {
+        let a = Affine::of(&t);
+        Placement::new(a.t, a.m, a.turn)
+    }
+}
+
 /// A node's values, worked out: what its shape is drawn with, and what what it holds inherits.
 #[derive(Clone, Copy, Debug)]
 struct Computed {
