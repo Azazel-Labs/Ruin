@@ -282,7 +282,17 @@ fn boxes_moved_or_nested_are_shown_where_they_are_seen() {
 /// Whatever is done to a page, its live frame is what one made afresh would be.
 #[test]
 fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
-    for seed in 0..6u64 {
+    // In a list, a grid, a flex column, columns of text, and a page the host scrolls, in and out of a list of its own.
+    const KINDS: [&str; 6] = [
+        "",
+        "#list { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px }",
+        "#list { display: flex; flex-direction: column } section { flex: none }",
+        "#list { columns: 2 }",
+        "#list { height: auto; overflow: visible }",
+        "section { overflow: auto; max-height: 90px; margin: 5px 0; float: left; width: 45% }",
+    ];
+    for seed in 0..12u64 {
+        let kind = KINDS[seed as usize % KINDS.len()];
         let mut s = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
         let mut roll = move |n: usize| {
             s ^= s << 13;
@@ -290,7 +300,7 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
             s ^= s << 17;
             (s >> 20) as usize % n
         };
-        let page = long_page(60, AUTO).replace("<div id=list>", "<style>.off { content-visibility: hidden } .tall { padding: 30px } .none { display: none } .plain { content-visibility: visible }</style><div id=list>");
+        let page = long_page(60, AUTO).replace("<div id=list>", "<style>.off { content-visibility: hidden } .tall { padding: 30px } .none { display: none } .plain { content-visibility: visible } KIND</style><div id=list>").replace("KIND", kind);
         let mut doc = Document::from_html("random.html", &page);
         step(&mut doc, |_| {});
         let list = id(&doc, "list");
@@ -304,7 +314,10 @@ fn any_edits_and_scrolling_leave_a_frame_as_a_fresh_one() {
                     let inside: Vec<NodeId> = d.tree().descendants(n).skip(1).collect();
                     match roll(9) {
                         0..=2 => {
-                            d.scroll_to(list, (0.0, roll(4000) as f32));
+                            let y = roll(4000) as f32;
+                            d.scroll_to(list, (0.0, y));
+                            d.set_page_scroll(0.0, if kind.contains("auto; overflow") { y } else { 0.0 });
+                            d.take_page_shift();
                         }
                         3 => {
                             let class = ["off", "tall", "none", "plain"][roll(4)];

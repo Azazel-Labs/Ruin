@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 91% of the 432 every major browser ships are supported, 89% of the 460 most of them ship, 75% of the 552 at least half of them ship, and 54% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -23,7 +23,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **View transitions:** `view-transition-class`, `view-transition-name`, `::view-transition`, `::view-transition-group()`, `::view-transition-image-pair()`, `::view-transition-new()`, `::view-transition-old()`, `:active-view-transition`, `:active-view-transition-type()`, `@view-transition`
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
-- **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
@@ -44,9 +43,7 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Grid:** `grid`
 - **Writing modes:** `unicode-bidi`
 - **Cascade:** `@scope`
-- **Contain:** `content-visibility`
 - **Namespaces:** `@namespace`
-- **Scroll anchoring:** `overflow-anchor`
 - **Syntax:** `@charset`
 - **Transitions:** `@starting-style`
 - **Viewport:** `zoom`
@@ -68,7 +65,6 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **View transitions:** `view-transition-scope`
 - **Selectors:** `:heading` (Firefox and Safari), `:heading()` (Firefox and Safari), `:interest-source`, `:interest-target`
 - **Pseudo:** `::interest-button`
-- **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
 - **Overflow:** `scroll-axis-lock`, `scroll-marker-group`, `scroll-target-group`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`, `:target-after`, `:target-before`, `:target-current`
 - **Values:** `if()`, `integrity()`, `type()`
@@ -83,6 +79,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Borders:** `border-shape`, `corner-block-end-shape`, `corner-block-start-shape`, `corner-bottom-left-shape`, `corner-bottom-right-shape`, `corner-bottom-shape`, `corner-end-end-shape`, `corner-end-start-shape`, `corner-inline-end-shape`, `corner-inline-start-shape`, `corner-left-shape`, `corner-right-shape`, `corner-shape`, `corner-start-end-shape`, `corner-start-start-shape`, `corner-top-left-shape`, `corner-top-right-shape`, `corner-top-shape`, `superellipse()`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
 - **Mixins:** `type()`, `@function`, `result` (@function)
+- **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
 - **Scroll snap:** `scroll-initial-target`
@@ -205,21 +202,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `::spelling-error`: selector, **most** (not Firefox)
 - `::interest-button`: selector, **half** (Chrome and Edge)
 - `::search-text`: selector
-
-### Sizing (12, 5 everywhere, 0 most, 3 half)
-
-- `contain-intrinsic-block-size`: property, **everywhere**
-- `contain-intrinsic-height`: property, **everywhere**
-- `contain-intrinsic-inline-size`: property, **everywhere**
-- `contain-intrinsic-size`: property, **everywhere**
-- `contain-intrinsic-width`: property, **everywhere**
-- `frame-sizing`: property, **half** (Chrome and Edge)
-- `interpolate-size`: property, **half** (Chrome and Edge)
-- `calc-size()`: function, **half** (Chrome and Edge)
-- `max-size`: property
-- `min-intrinsic-sizing`: property
-- `min-size`: property
-- `size`: property
 
 ### Shapes (8, 4 everywhere, 2 most, 0 half)
 
@@ -466,17 +448,9 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `@scope`: at-rule, **everywhere**
 
-### Contain (1, 1 everywhere, 0 most, 0 half)
-
-- `content-visibility`: property, **everywhere**
-
 ### Namespaces (1, 1 everywhere, 0 most, 0 half)
 
 - `@namespace`: at-rule, **everywhere**
-
-### Scroll anchoring (1, 1 everywhere, 0 most, 0 half)
-
-- `overflow-anchor`: property, **everywhere**
 
 ### Syntax (1, 1 everywhere, 0 most, 0 half)
 
@@ -704,6 +678,16 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `@contents`: at-rule
 - `@mixin`: at-rule
 - `@private`: at-rule
+
+### Sizing (7, 0 everywhere, 0 most, 3 half)
+
+- `frame-sizing`: property, **half** (Chrome and Edge)
+- `interpolate-size`: property, **half** (Chrome and Edge)
+- `calc-size()`: function, **half** (Chrome and Edge)
+- `max-size`: property
+- `min-intrinsic-sizing`: property
+- `min-size`: property
+- `size`: property
 
 ### Display (3, 0 everywhere, 0 most, 2 half)
 
