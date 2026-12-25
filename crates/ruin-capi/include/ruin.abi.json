@@ -11207,7 +11207,7 @@
        "count": "len",
        "null": "empty",
        "offset": {"64": 32, "32": 32},
-       "docs": "The texels, or the blocks, in rows from the top, tightly packed: `len` bytes."
+       "docs": "The texels, or the blocks, in rows from the top, tightly packed: `len` bytes. Null, and `len` 0, for a 3D view\nthe backend draws itself (`ruin_core_passes3d`)."
       },
       {"name": "len", "type": "usize", "is": "count", "of": ["pixels"], "offset": {"64": 40, "32": 36}}
      ]
@@ -12080,6 +12080,325 @@
       {"name": "frame", "type": {"pointer": "RuinFrame", "const": true}, "is": "handle", "null": "refused"}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
+    }
+   ]
+  },
+  {
+   "name": "passes3d",
+   "docs": "## 3D views on the backend's GPU\n\nA 3D view is a picture with a texture of its own, and to begin with the core draws it on the CPU:\n`ruin_core_texture_writes` has its pixels, all of them whenever the view\nchanges or its camera moves. A backend that draws views itself gets their geometry instead: buffers that change only\nwhere a shape did, and a list of draws, so a camera that moves costs a few hundred bytes. It's what the wgpu renderer\ndoes, and the pictures are the same.\n\nAsk for it once with `ruin_core_set_draws_3d`. Then after each `ruin_core_update` (`_apply_frame`, `_set_view`):\n\n1. `ruin_core_passes3d`, before `ruin_core_texture_writes`: the views to draw again.\n2. Let go of the buffers `ruin_core_buffer_drops3d` names, once the GPU is done with them.\n3. Copy `ruin_core_buffer_writes3d`, in order, making a buffer of `size` bytes the first time its id comes.\n4. Put `ruin_core_uniforms3d` where the shader reads them: a constant buffer each, or all in one.\n5. For each texture write with no pixels, make its texture (or keep the one it has) as something to draw into, and\n   draw the pass whose `texture` is its id, before the page: into a color target (RGBA8 unorm) and a depth target (32-bit float) of\n   the pass' size and samples, cleared to transparent and to 0, its `RuinCall3d`s in order, resolved into the texture.\n6. `ruin_core_clear_writes`, as always, which clears these too.\n\nThe shader is `ruin_view3d_shader_wgsl` or `ruin_view3d_shader_hlsl`, whole: uniforms at group 0 binding 0 (register\nb0), `RUIN_UNIFORMS3D_FLOATS` floats, and no textures. Its positions have +y up, as Direct3D, Metal and wgpu want. The\npipelines draw triangles from 32-bit indices:\n\n| Pipeline | Stages | Buffer 0, a vertex | Buffer 1, an instance | Depth test | Culls |\n| --- | --- | --- | --- | --- | --- |\n| `RUIN_PIPELINE3D_BLOCK` | `vs_block`, `fs_lit` | 24 bytes: float3 at 0 and 1 | 96 bytes: float4 at 2 to 7 | greater, writes | nothing |\n| `RUIN_PIPELINE3D_ROUND` | `vs_round`, `fs_lit` | 16 bytes: float4 at 0 | 64 bytes: float4 at 1 to 4 | greater, writes | back faces |\n| `RUIN_PIPELINE3D_MESH` | `vs_mesh`, `fs_lit` | 24 bytes: float3 at 0, unorm8x4 at 1, snorm8x4 at 2 and 3 | none | greater, writes | nothing |\n| `RUIN_PIPELINE3D_FLAT` | `vs_flat`, `fs_flat` | 160 bytes: float4 at 0 to 8, uint4 at 9 | none | greater, doesn't write | nothing |\n| `RUIN_PIPELINE3D_HIDDEN` | `vs_hidden`, `fs_flat` | as flat's | none | less, doesn't write | nothing |\n\nThe first three replace what's drawn. `RUIN_PIPELINE3D_FADED_BLOCK`, `_FADED_ROUND` and `_FADED_MESH` are the same, blended\nover it (premultiplied: one, one minus source alpha), as flat and hidden shapes are. Front faces wind counterclockwise\nseen with y up. The numbers are the attributes' locations, and in HLSL the semantics `LOC0` to `LOC9`.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_UNIFORMS3D_FLOATS",
+     "type": "u32",
+     "value": 40,
+     "docs": "The floats of a call's uniforms (`ruin_core_uniforms3d`)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PIPELINE3D_BLOCK",
+     "type": "u32",
+     "value": 0,
+     "docs": "How a `RuinCall3d` draws: blocks, instances of a cube."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PIPELINE3D_ROUND",
+     "type": "u32",
+     "value": 1,
+     "docs": "Spheres and capsules, instances of a capsule."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PIPELINE3D_MESH",
+     "type": "u32",
+     "value": 2,
+     "docs": "Triangles, lit at their vertices' normals."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PIPELINE3D_FADED_BLOCK",
+     "type": "u32",
+     "value": 3,
+     "docs": "A faded model's blocks, over what's drawn."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PIPELINE3D_FADED_ROUND",
+     "type": "u32",
+     "value": 4,
+     "docs": "A faded model's spheres and capsules."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_PIPELINE3D_FADED_MESH",
+     "type": "u32",
+     "value": 5,
+     "docs": "A faded model's triangles."
+    },
+    {"kind": "constant", "name": "RUIN_PIPELINE3D_FLAT", "type": "u32", "value": 6, "docs": "Fills, lines and text."},
+    {
+     "kind": "constant",
+     "name": "RUIN_PIPELINE3D_HIDDEN",
+     "type": "u32",
+     "value": 7,
+     "docs": "Lines where solids hide them."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinPass3d",
+     "docs": "A 3D view to draw (`ruin_core_passes3d`).",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "size_asserted": true,
+     "fields": [
+      {
+       "name": "key",
+       "type": "u64",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The view's own key, the same from frame to frame."
+      },
+      {
+       "name": "texture",
+       "type": "u32",
+       "offset": {"64": 8, "32": 8},
+       "docs": "The texture to draw into: `RuinTextureWrite::id`."
+      },
+      {"name": "width", "type": "u32", "offset": {"64": 12, "32": 12}, "docs": "The texture's size."},
+      {"name": "height", "type": "u32", "offset": {"64": 16, "32": 16}},
+      {
+       "name": "samples",
+       "type": "u32",
+       "offset": {"64": 20, "32": 20},
+       "docs": "The samples a pixel asked for, 1 to 8: draw with the most the GPU has at or under it."
+      },
+      {
+       "name": "first_call",
+       "type": "u32",
+       "offset": {"64": 24, "32": 24},
+       "docs": "Which of `ruin_core_calls3d` draw it."
+      },
+      {"name": "call_count", "type": "u32", "offset": {"64": 28, "32": 28}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinCall3d",
+     "docs": "A draw of a `RuinPass3d`: `index_count` indices from `first_index` on, for each of `instance_count` instances.",
+     "size": {"64": 48, "32": 48},
+     "align": {"64": 8, "32": 8},
+     "size_asserted": true,
+     "fields": [
+      {
+       "name": "vertex_offset",
+       "type": "u64",
+       "offset": {"64": 0, "32": 0},
+       "docs": "Where in `vertex_buffer` the vertices start, in bytes: what an index of 0 names."
+      },
+      {
+       "name": "instance_offset",
+       "type": "u64",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Where in `instance_buffer` the instances start, in bytes."
+      },
+      {
+       "name": "pipeline",
+       "type": "u32",
+       "values": "RuinPipeline3d",
+       "offset": {"64": 16, "32": 16},
+       "docs": "`RUIN_PIPELINE3D_*`."
+      },
+      {
+       "name": "uniforms",
+       "type": "u32",
+       "offset": {"64": 20, "32": 20},
+       "docs": "Which of `ruin_core_uniforms3d` it's drawn with."
+      },
+      {
+       "name": "vertex_buffer",
+       "type": "u32",
+       "offset": {"64": 24, "32": 24},
+       "docs": "The buffer bound as vertex buffer 0, by its id."
+      },
+      {
+       "name": "instance_buffer",
+       "type": "u32",
+       "offset": {"64": 28, "32": 28},
+       "docs": "The buffer bound as vertex buffer 1, or 0 for none."
+      },
+      {"name": "instance_count", "type": "u32", "offset": {"64": 32, "32": 32}},
+      {
+       "name": "index_buffer",
+       "type": "u32",
+       "offset": {"64": 36, "32": 36},
+       "docs": "The buffer of its 32-bit indices."
+      },
+      {"name": "first_index", "type": "u32", "offset": {"64": 40, "32": 40}},
+      {"name": "index_count", "type": "u32", "offset": {"64": 44, "32": 44}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinBufferWrite3d",
+     "docs": "Bytes to copy into a buffer of a 3D view's (`ruin_core_buffer_writes3d`).",
+     "size": {"64": 40, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {
+       "name": "size",
+       "type": "u64",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The size to make the buffer, in bytes, always the same for one."
+      },
+      {
+       "name": "offset",
+       "type": "u64",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Where the bytes go in it: a multiple of 4."
+      },
+      {
+       "name": "data",
+       "type": {"pointer": "u8", "const": true},
+       "is": "array",
+       "count": "len",
+       "null": "empty",
+       "offset": {"64": 16, "32": 16},
+       "docs": "The bytes, `len` of them: a multiple of 4."
+      },
+      {"name": "len", "type": "usize", "is": "count", "of": ["data"], "offset": {"64": 24, "32": 20}},
+      {
+       "name": "buffer",
+       "type": "u32",
+       "offset": {"64": 32, "32": 24},
+       "docs": "The buffer's id, never 0 nor used again for another."
+      },
+      {
+       "name": "index",
+       "type": "u32",
+       "offset": {"64": 36, "32": 28},
+       "docs": "1 for a buffer of indices, 0 for vertices and instances."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_set_draws_3d",
+     "docs": "Says whether the backend draws 3D views itself, which it doesn't to begin with. Turning it on or off writes every\nbuffer again under new ids: what the backend had is to be let go of.\n\n# Safety\n\n`core` is null or a live core.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "draws", "type": "bool"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_passes3d",
+     "docs": "The 3D views to draw again, and their count at `count`: none unless `ruin_core_set_draws_3d` said so. It works out\nwhat the other functions here give, so call it first, after each change to the core and before\n`ruin_core_texture_writes`, whose writes for these have no pixels then. Good until the next call that changes the\ncore, or of this function, as the others' are.\n\n# Safety\n\n`core` is null or a live core; `count` is null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinPass3d", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_calls3d",
+     "docs": "The draws of all the passes `ruin_core_passes3d` gave, and their count at `count`.\n\n# Safety\n\n`core` is null or a live core; `count` is null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinCall3d", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_uniforms3d",
+     "docs": "The uniforms those draws name, `RUIN_UNIFORMS3D_FLOATS` floats each, one after another, and the count of floats in all\nat `count`.\n\n# Safety\n\n`core` is null or a live core; `count` is null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "f32", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_buffer_writes3d",
+     "docs": "The bytes to copy into 3D views' buffers, in order, and how many writes there are at `count`.\n\n# Safety\n\n`core` is null or a live core; `count` is null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinBufferWrite3d", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_buffer_drops3d",
+     "docs": "The ids of the buffers no 3D view draws with any more, and their count at `count`: let go of them once the frames that\ndrew with them are done. One may be an id the backend never made a buffer for.\n\n# Safety\n\n`core` is null or a live core; `count` is null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "u32", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_shader_wgsl",
+     "docs": "The shader that draws 3D views, in WGSL, whole. Valid for as long as the library is loaded, and NUL-terminated.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_view3d_shader_hlsl",
+     "docs": "The same in HLSL (`ruin_view3d.hlsl`), translated from the WGSL, so the two can't drift.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinPipeline3d",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_PIPELINE3D_BLOCK",
+      "RUIN_PIPELINE3D_ROUND",
+      "RUIN_PIPELINE3D_MESH",
+      "RUIN_PIPELINE3D_FADED_BLOCK",
+      "RUIN_PIPELINE3D_FADED_ROUND",
+      "RUIN_PIPELINE3D_FADED_MESH",
+      "RUIN_PIPELINE3D_FLAT",
+      "RUIN_PIPELINE3D_HIDDEN"
+     ]
     }
    ]
   },

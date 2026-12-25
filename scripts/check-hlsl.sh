@@ -58,6 +58,15 @@ for shader in paint fx; do
         fi
     done
 done
+# 3D views' shader, whole as it is.
+for stage in "vs_block vs_6_0" "vs_round vs_6_0" "vs_mesh vs_6_0" "vs_flat vs_6_0" "vs_hidden vs_6_0" "fs_lit ps_6_0" \
+    "fs_flat ps_6_0"; do
+    set -- $stage
+    for version in 2021 2018; do
+        run "$dxc" -nologo -WX -HV "$version" -T "$2" -E "$1" ruin_view3d.hlsl -Fo "$work/view3d.dxil"
+    done
+done
+
 # Compile the actual Unreal binding wrapper against the current generated math, without requiring the engine.
 # Its Platform include establishes engine conventions but supplies none of this wrapper's HLSL identifiers.
 for shader in paint fx; do

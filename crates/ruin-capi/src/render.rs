@@ -31,7 +31,9 @@ use crate::records::{
 /// objects; the program's backend copies what it writes and draws its passes. Make one with [`ruin_core_new`],
 /// free it with [`ruin_core_free`].
 pub struct RuinCore {
-    core: RenderCore,
+    pub(crate) core: RenderCore,
+    /// 3D views for a backend that draws them.
+    pub(crate) views3d: crate::passes3d::Views,
     frame: Option<crate::frames::MirrorState>,
     /// The display list drawn, in device pixels, and the scale it was made at.
     list: ScaledList,
@@ -124,7 +126,8 @@ pub struct RuinTextureWrite {
     pub level: u32,
     /// Padding: 0.
     pub reserved: u32,
-    /// The texels, or the blocks, in rows from the top, tightly packed: `len` bytes.
+    /// The texels, or the blocks, in rows from the top, tightly packed: `len` bytes. Null, and `len` 0, for a 3D view
+    /// the backend draws itself ([`ruin_core_passes3d`](crate::passes3d::ruin_core_passes3d)).
     pub pixels: *const u8,
     pub len: usize,
 }
@@ -297,6 +300,7 @@ pub extern "C" fn ruin_core_new(max_texture: u32) -> *mut RuinCore {
     guard(std::ptr::null_mut(), || {
         let core = RuinCore {
             core: RenderCore::new(max_texture.max(crate::records::RUIN_ATLAS_PAGE)),
+            views3d: Default::default(),
             frame: None,
             list: ScaledList::new(),
             scale: 1.0,
@@ -563,6 +567,7 @@ pub unsafe extern "C" fn ruin_core_texture_writes(core: *mut RuinCore, count: *m
         with(core, std::ptr::null(), |c| {
             let RuinCore {
                 core,
+                views3d,
                 texture_writes,
                 texels,
                 ..
@@ -571,9 +576,10 @@ pub unsafe extern "C" fn ruin_core_texture_writes(core: *mut RuinCore, count: *m
             texels.clear();
             for w in core.texture_writes() {
                 // What's lent is the picture's own, which the core holds on to until the writes are cleared.
-                let (pixels, len) = match w.bytes() {
-                    Cow::Borrowed(b) => (b.as_ptr(), b.len()),
-                    Cow::Owned(b) => {
+                let (pixels, len) = match (!views3d.draws(w.id)).then(|| w.bytes()) {
+                    None => (std::ptr::null(), 0),
+                    Some(Cow::Borrowed(b)) => (b.as_ptr(), b.len()),
+                    Some(Cow::Owned(b)) => {
                         let lent = (b.as_ptr(), b.len());
                         texels.push(b);
                         lent
@@ -653,6 +659,7 @@ pub unsafe extern "C" fn ruin_core_clear_writes(core: *mut RuinCore) -> RuinStat
     unsafe {
         with_status(core, |c| {
             c.core.clear_writes();
+            c.views3d.clear();
             Ok(())
         })
     }
