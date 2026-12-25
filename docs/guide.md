@@ -448,7 +448,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   float's whole box, or with `shape-outside` its shape, which is a circle, a polygon, a path, the box's rounded corners or
   what's opaque of a gradient or an image, `shape-margin` away. Also `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
   and `content-visibility: visible | auto | hidden` with `contain-intrinsic-size` (and `-width`, `-height`, `-inline-size` and `-block-size`), which
-  leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and  height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
+  leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and
+  height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
   `scrollbar-color`); `Document::set_scrollbar_width` keeps room for classic ones beside `overflow: scroll`

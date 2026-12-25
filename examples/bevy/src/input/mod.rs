@@ -7,6 +7,7 @@
 mod names;
 #[cfg(test)]
 pub(crate) mod tests;
+mod touch_pad;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::input::ButtonState;
@@ -23,6 +24,8 @@ use ruin::{
 
 use crate::Absorb;
 use crate::page::RuinPage;
+pub use touch_pad::RuinTouchPad;
+pub(crate) use touch_pad::update_touch_pads;
 
 /// Which of Bevy's input a page takes: all of it, unless said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,7 +140,7 @@ impl Router {
     }
 
     /// Finds the kind of each player's gamepad: the one they used last, while it's connected, or any of theirs.
-    fn find_pads(&mut self, pads: &Query<(Entity, &Gamepad, Option<&Name>)>, user: impl Fn(Entity) -> User) {
+    fn find_pads(&mut self, pads: &Pads, user: impl Fn(Entity) -> User) {
         for (player, (playing, last)) in User::ALL.into_iter().zip(self.playing.iter_mut().zip(&mut self.pads)) {
             let theirs = |&(entity, ..): &(Entity, &Gamepad, Option<&Name>)| user(entity) == player;
             let pad = (last.and_then(|p| pads.get(p).ok()).filter(theirs)).or_else(|| pads.iter().find(theirs));
@@ -153,7 +156,7 @@ impl Router {
     }
 }
 
-/// What a window's event says of what player 1 plays with: the keyboard and mouse.
+/// What a window's event says of what player 1 plays with: the keyboard and mouse, or the screen.
 trait Follow {
     fn follow(&mut self, event: &WindowEvent);
 }
@@ -168,7 +171,13 @@ impl Follow for PlayingWith {
                 button: Button::Primary,
             }),
             WindowEvent::MouseWheel(e) => self.take(&Input::Wheel { dx: e.x, dy: e.y }),
-            WindowEvent::KeyboardInput(e) if e.state == ButtonState::Pressed => self.use_keys(),
+            WindowEvent::KeyboardInput(e) if e.state == ButtonState::Pressed => {
+                self.take(&Input::Key(KeyEvent::down(&names::key(&e.logical_key), "")));
+            }
+            WindowEvent::TouchInput(e) if e.phase == TouchPhase::Started => self.take(&Input::PointerDown {
+                pointer: Pointer::touch(e.id, 0.0, 0.0),
+                button: Button::Primary,
+            }),
             _ => {}
         }
     }
@@ -448,6 +457,9 @@ impl Pages<'_, '_, '_> {
     }
 }
 
+/// The gamepads players hold: not the pages' own touch controls.
+type Pads<'w, 's> = Query<'w, 's, (Entity, &'static Gamepad, Option<&'static Name>), Without<RuinTouchPad>>;
+
 /// Gives this frame's input to the pages.
 #[expect(clippy::too_many_arguments, reason = "a system's parameters are what it reads")]
 pub(crate) fn route_input(
@@ -455,7 +467,8 @@ pub(crate) fn route_input(
     mut pad_buttons: MessageReader<GamepadButtonStateChangedEvent>,
     mut pad_axes: MessageReader<GamepadAxisChangedEvent>,
     mut query: Query<(Entity, &'static mut RuinPage)>,
-    pads: Query<(Entity, &Gamepad, Option<&Name>)>,
+    pads: Pads,
+    touch_pads: Query<(), With<RuinTouchPad>>,
     players: Query<&RuinPlayer>,
     mut clipboard: Option<ResMut<Clipboard>>,
     time: Res<Time<Real>>,
@@ -611,7 +624,7 @@ pub(crate) fn route_input(
         player.unwrap_or(User::FIRST)
     };
     let mut pads_taken = false;
-    for e in pad_buttons.read() {
+    for e in pad_buttons.read().filter(|e| !touch_pads.contains(e.entity)) {
         let Some(button) = names::pad_button(e.button) else {
             continue;
         };
@@ -628,7 +641,7 @@ pub(crate) fn route_input(
             }
         }
     }
-    for e in pad_axes.read() {
+    for e in pad_axes.read().filter(|e| !touch_pads.contains(e.entity)) {
         let Some((axis, sign)) = names::pad_axis(e.axis) else {
             continue;
         };

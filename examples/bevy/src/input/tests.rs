@@ -275,6 +275,78 @@ fn a_page_shows_the_buttons_of_the_gamepad_in_use() {
 }
 
 #[test]
+fn touch_controls_are_a_gamepad_the_game_reads() {
+    const HUD: &str =
+        "<style>body { margin: 0 } div { position: absolute; left: 0; top: 0; width: 100px; height: 100px }
+        #jump { left: 200px }</style><div id='move' touch-control='left-stick' touch-dead-zone='0'></div>
+        <div id='jump' touch-control='south'></div>";
+    let page = RuinPage::from_html("hud", HUD).with_input(PageInput::POINTER);
+    let mut g = game(1.0, RuinPlugin::default(), page);
+    let touch = |g: &mut Game, id: u64, phase: TouchPhase, x: f32, y: f32| {
+        let window = g.window;
+        g.send(TouchInput {
+            phase,
+            position: Vec2::new(x, y),
+            window,
+            force: None,
+            id,
+        });
+    };
+    // What a game's own system would read, frame by frame.
+    let read = |g: &mut Game| {
+        g.app.update();
+        let world = g.app.world_mut();
+        let pads: Vec<(Vec2, bool, bool)> = (world.query::<&Gamepad>().iter(world))
+            .map(|p| {
+                let jump = GamepadButton::South;
+                (p.left_stick(), p.pressed(jump), p.just_pressed(jump))
+            })
+            .collect();
+        assert!(pads.len() <= 1, "one gamepad for the player");
+        pads.first().copied()
+    };
+    assert_eq!(read(&mut g), None, "no gamepad until a control is touched");
+    touch(&mut g, 1, TouchPhase::Started, 50.0, 50.0);
+    touch(&mut g, 1, TouchPhase::Moved, 50.0, 25.0);
+    touch(&mut g, 2, TouchPhase::Started, 250.0, 50.0);
+    let up = Vec2::new(0.0, 0.5);
+    assert_eq!(
+        read(&mut g),
+        Some((up, true, true)),
+        "in the frame of the touch, up positive"
+    );
+    assert_eq!(read(&mut g), Some((up, true, false)));
+    // Since it was last asked: Bevy keeps messages for more than a frame.
+    let said = |g: &mut Game| -> Vec<ButtonState> {
+        let mut messages = (g.app.world_mut()).resource_mut::<Messages<GamepadButtonStateChangedEvent>>();
+        messages.drain().map(|e| e.state).collect()
+    };
+    assert_eq!(said(&mut g), [ButtonState::Pressed]);
+    touch(&mut g, 2, TouchPhase::Ended, 250.0, 50.0);
+    assert_eq!(read(&mut g), Some((up, false, false)));
+    assert_eq!(said(&mut g), [ButtonState::Released]);
+    touch(&mut g, 1, TouchPhase::Ended, 50.0, 25.0);
+    assert_eq!(read(&mut g), Some((Vec2::ZERO, false, false)));
+
+    // It's nobody's gamepad to the page, which shows its controls until there's a real one.
+    let away = |g: &mut Game| {
+        let mut page = g.app.world_mut().get_mut::<RuinPage>(g.page).expect("the page");
+        let doc = page.doc_mut().expect("it's open");
+        (doc.playing_with(User::FIRST).is_some(), doc.touch_away())
+    };
+    assert_eq!(away(&mut g), (false, false));
+    let pad = g.app.world_mut().spawn(Gamepad::default()).id();
+    let event = GamepadButtonStateChangedEvent::new(pad, GamepadButton::East, ButtonState::Pressed);
+    g.app.world_mut().write_message(event);
+    g.app.update();
+    assert_eq!(away(&mut g), (true, true));
+    touch(&mut g, 1, TouchPhase::Started, 50.0, 50.0);
+    g.app.update();
+    g.app.update();
+    assert!(!away(&mut g).1, "a finger brings them back");
+}
+
+#[test]
 fn keys_have_the_webs_names() {
     assert_eq!(names::key(&Key::Space), " ");
     assert_eq!(names::key(&Key::Super), "Meta");

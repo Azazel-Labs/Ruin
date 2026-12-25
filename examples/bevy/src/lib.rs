@@ -55,7 +55,7 @@ use bevy::window::{CursorSystems, WindowEvent};
 pub use access::RuinAccessNode;
 pub use asset::{RuinHtml, RuinHtmlLoader};
 pub use event::RuinEvent;
-pub use input::{PageInput, RuinPlayer, UiInput, gamepad_free, keyboard_free, pointer_free};
+pub use input::{PageInput, RuinPlayer, RuinTouchPad, UiInput, gamepad_free, keyboard_free, pointer_free};
 pub use page::{RuinPage, RuinReady};
 pub use picture::PageImage;
 pub use render::DrawPages;
@@ -106,6 +106,8 @@ impl Plugin for RuinPlugin {
             .add_message::<bevy::input::touch::TouchInput>()
             .add_message::<bevy::input::gamepad::GamepadButtonStateChangedEvent>()
             .add_message::<bevy::input::gamepad::GamepadAxisChangedEvent>()
+            .add_message::<bevy::input::gamepad::GamepadButtonChangedEvent>()
+            .add_message::<bevy::input::gamepad::GamepadEvent>()
             .configure_sets(PreUpdate, RuinSystems::Input.after(InputSystems))
             .configure_sets(
                 PostUpdate,
@@ -115,7 +117,12 @@ impl Plugin for RuinPlugin {
             )
             .add_systems(
                 PreUpdate,
-                (page::make_pages, input::route_input, event::send_events)
+                (
+                    page::make_pages,
+                    input::route_input,
+                    input::update_touch_pads,
+                    event::send_events,
+                )
                     .chain()
                     .in_set(RuinSystems::Input),
             )
