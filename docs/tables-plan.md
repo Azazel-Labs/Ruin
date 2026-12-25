@@ -59,7 +59,7 @@ test -p ruin --lib document::tests::tables` tries 80 seeds a page (a minute), an
 1. Run CI on this branch, with the GPU parity test and the speed checks.
 2. Draw shared borders under content.
 3. `rules` and `frame`, then captions outside `overflow`.
-4. An example page with a table, and one in the playground.
+4. `examples/tables.html` in the playground.
 
 ## Choices made on the way, all easy to change
 
