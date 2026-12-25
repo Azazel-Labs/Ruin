@@ -1,7 +1,7 @@
-//! An armory in a game: weapons that come in, are sorted and filtered, and open into a screen of their own, with no
-//! animation in the code. It changes the page at once; `armory.css` says how the change is shown, in three ways:
-//! `@starting-style` for what comes in, `transition: layout` for what's laid out elsewhere, and a view transition for
-//! one screen becoming another.
+//! An armory in a game: weapons that come in, are sorted, filtered and sold, and open into a screen of their own, with no
+//! animation in the code. It changes the page at once; `armory.css` says how the change is shown, in four ways:
+//! `@starting-style` for what comes in, `@exit-style` for what goes, `transition: layout` for what's laid out elsewhere,
+//! and a view transition for one screen becoming another.
 //!
 //! `cargo run -p ruin --release --example armory [dir] [frames a second]` plays it with a script and writes every
 //! frame to `dir` as a PNG (`armory` by default, at 30).
@@ -143,6 +143,9 @@ fn page() -> String {
 
 struct Armory {
     doc: Document,
+    /// The weapons there are, as they came.
+    has: Vec<usize>,
+    toast: Option<NodeId>,
 }
 
 impl Armory {
@@ -151,7 +154,7 @@ impl Armory {
     }
 
     fn sort(&mut self, by_power: bool) {
-        let mut order: Vec<usize> = (0..WEAPONS.len()).collect();
+        let mut order = self.has.clone();
         if by_power {
             order.sort_by_key(|&k| std::cmp::Reverse(WEAPONS[k].power));
         }
@@ -195,9 +198,29 @@ impl Armory {
     }
 
     fn equip(&mut self, k: usize) {
+        self.say(&format!("{} equipped", WEAPONS[k].name));
+    }
+
+    /// Takes weapon `k` out of the list. It's gone when this returns: what's seen going is a picture of it.
+    fn sell(&mut self, k: usize) {
+        self.has.retain(|&w| w != k);
+        let card = self.id(&format!("card-{k}"));
+        self.doc.remove(card).expect("a card to sell");
+        self.say(&format!("{} sold", WEAPONS[k].name));
+    }
+
+    fn say(&mut self, what: &str) {
+        self.hush();
         let body = self.doc.body().expect("a body");
-        let toast = format!("<div class=\"toast\">{} equipped</div>", WEAPONS[k].name);
-        self.doc.insert_html(body, None, &toast).expect("the toast's markup");
+        let html = format!("<div class=\"toast\">{what}</div>");
+        let toast = self.doc.insert_html(body, None, &html).expect("the toast's markup");
+        self.toast = toast.first().copied();
+    }
+
+    fn hush(&mut self) {
+        if let Some(toast) = self.toast.take() {
+            self.doc.remove(toast).expect("the toast");
+        }
     }
 }
 
@@ -213,25 +236,31 @@ fn main() {
     };
     let mut app = Armory {
         doc: Document::from_html("armory.html", &page()),
+        has: (0..WEAPONS.len()).collect(),
+        toast: None,
     };
     let diagnostics = app.doc.diagnostics();
     assert!(diagnostics.is_empty(), "{}", app.doc.render_diagnostics(&diagnostics));
 
     // What the player does, and when. The last but one interrupts the one before it halfway.
     type Step = (f64, fn(&mut Armory));
-    let script: [Step; 9] = [
+    let script: [Step; 13] = [
         (1.3, |a| a.sort(true)),
         (2.4, |a| a.rare_only(true)),
-        (3.5, |a| a.rare_only(false)),
-        (4.8, |a| a.open(Some(5))),
-        (6.0, |a| a.equip(5)),
-        (7.2, |a| a.open(None)),
-        (8.3, |a| a.open(Some(0))),
-        (8.55, |a| a.open(None)),
-        (9.4, |a| a.sort(false)),
+        (3.7, |a| a.rare_only(false)),
+        (5.0, |a| a.sell(6)),
+        (5.8, |a| a.sell(3)),
+        (6.9, |a| a.hush()),
+        (7.6, |a| a.open(Some(5))),
+        (8.7, |a| a.equip(5)),
+        (9.9, |a| a.hush()),
+        (10.6, |a| a.open(None)),
+        (11.7, |a| a.open(Some(0))),
+        (11.95, |a| a.open(None)),
+        (12.8, |a| a.sort(false)),
     ];
     let mut steps = script.into_iter().peekable();
-    let frames = (10.4 * f64::from(fps)) as u32;
+    let frames = (13.8 * f64::from(fps)) as u32;
     for i in 0..frames {
         let time = f64::from(i) / f64::from(fps);
         app.doc.set_time(time);

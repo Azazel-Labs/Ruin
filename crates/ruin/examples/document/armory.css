@@ -16,16 +16,19 @@ header h1 { font-size: 26px; flex: 1; letter-spacing: 1px; }
 .card { height: 172px; border-radius: 14px; background: #1f2838; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
         display: flex; flex-direction: column; overflow: hidden;
         /* One: a card goes from where it was to wherever the grid has it, however it came to be there. */
-        transition: layout 0.45s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.35s calc(var(--i) * 45ms), transform 0.35s calc(var(--i) * 45ms) ease-out;
+        transition: layout 0.45s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.35s calc(var(--i) * 45ms), transform 0.35s calc(var(--i) * 45ms) ease-out,
+                    display 0.2s allow-discrete;
         /* Two: one that wasn't there comes in from this. */
-        @starting-style { opacity: 0; transform: translateY(26px) scale(0.94); } }
+        @starting-style { opacity: 0; transform: translateY(26px) scale(0.94); }
+        /* Three: one that's filtered out, or taken out for good, goes to this first. */
+        @exit-style { opacity: 0; transform: scale(0.7); transition: opacity 0.2s, transform 0.2s ease-in, display 0.2s allow-discrete; } }
 .grid.common-off .common { display: none; }
 .art { height: 112px; border-radius: 14px; background: linear-gradient(160deg, var(--a), var(--b)); display: flex;
        align-items: center; justify-content: center; }
 .art svg { width: 100px; height: 100px; }
 .card .name { font-size: 15px; margin: 12px 0 0 14px; align-self: flex-start; }
 .card .power { color: #93a1b8; margin: 2px 0 0 14px; font-size: 13px; }
-/* Three: what has the same name on both screens is one thing, and travels between them. */
+/* Four: what has the same name on both screens is one thing, and travels between them. */
 .art { view-transition-name: var(--art); view-transition-class: art; }
 .name { view-transition-name: var(--name); view-transition-class: name; }
 
@@ -43,10 +46,11 @@ header h1 { font-size: 26px; flex: 1; letter-spacing: 1px; }
 .go { align-self: flex-start; padding: 13px 30px; border-radius: 10px; background: #f3b53f; color: #241703; font-size: 17px; }
 
 /* A toast, there only while it's in the page. */
-.toast { position: absolute; right: 24px; top: 24px; padding: 13px 20px; border-radius: 10px; background: #2c7a4b; color: #fff;
+.toast { position: absolute; right: 44px; bottom: 30px; padding: 13px 20px; border-radius: 10px; background: #2c7a4b; color: #fff;
          view-transition-name: toast;
          transition: opacity 0.25s, transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
-         @starting-style { opacity: 0; transform: translateX(60px); } }
+         @starting-style { opacity: 0; transform: translateX(60px); }
+         @exit-style { opacity: 0; transform: translateX(60px); transition-timing-function: ease-in; } }
 
 /* Back from a weapon, the cards are in the picture that fades in: they don't come in again by themselves. */
 html:active-view-transition .card { transition: none; }
