@@ -42,6 +42,7 @@ void SRuinView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	const int32 Height = FMath::Max(1, FMath::RoundToInt(Local.Y * Scale));
 	View->TickView(Width, Height, Scale, Clock);
 	View->RunHandlers();
+	View->PlayTouch();
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 
@@ -105,7 +106,8 @@ int32 SRuinView::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeomet
 FReply SRuinView::Pointer(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	URuinViewBase* View = Owner.Get();
-	if (!View)
+	// Slate tells a touch nobody took again, as the mouse: the page has had it.
+	if (!View || MouseEvent.IsTouchEvent())
 	{
 		return FReply::Unhandled();
 	}
@@ -153,9 +155,68 @@ FReply SRuinView::OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FP
 
 void SRuinView::OnMouseLeave(const FPointerEvent& MouseEvent)
 {
-	if (URuinViewBase* View = Owner.Get(); View && !HasMouseCapture())
+	if (URuinViewBase* View = Owner.Get(); View && !HasMouseCapture() && !MouseEvent.IsTouchEvent())
 	{
 		View->PointerInput(3, 0.0f, 0.0f, 0);
+	}
+}
+
+bool SRuinView::Touch(int32 Phase, const FGeometry& MyGeometry, const FPointerEvent& TouchEvent)
+{
+	URuinViewBase* View = Owner.Get();
+	const FVector2D At = MyGeometry.AbsoluteToLocal(TouchEvent.GetScreenSpacePosition());
+	return View && View->TouchInput(Phase, (int32)TouchEvent.GetPointerIndex(), (float)At.X, (float)At.Y, TouchEvent.GetTouchForce());
+}
+
+FReply SRuinView::OnTouchStarted(const FGeometry& MyGeometry, const FPointerEvent& TouchEvent)
+{
+	const int32 Finger = (int32)TouchEvent.GetPointerIndex();
+	if (!Touch(1, MyGeometry, TouchEvent))
+	{
+		// The game's, wherever it goes from here.
+		Touch(3, MyGeometry, TouchEvent);
+		return FReply::Unhandled();
+	}
+	Fingers.Add(Finger);
+	// Slate captures each finger by itself. The focus stays: a thumb on a stick takes no keys from the game.
+	return FReply::Handled().CaptureMouse(SharedThis(this));
+}
+
+FReply SRuinView::OnTouchMoved(const FGeometry& MyGeometry, const FPointerEvent& TouchEvent)
+{
+	if (!Fingers.Contains((int32)TouchEvent.GetPointerIndex()))
+	{
+		return FReply::Unhandled();
+	}
+	Touch(0, MyGeometry, TouchEvent);
+	return FReply::Handled();
+}
+
+FReply SRuinView::OnTouchEnded(const FGeometry& MyGeometry, const FPointerEvent& TouchEvent)
+{
+	// Out of the list first: letting go of the capture tells OnMouseCaptureLost.
+	if (Fingers.Remove((int32)TouchEvent.GetPointerIndex()) == 0)
+	{
+		return FReply::Unhandled();
+	}
+	Touch(2, MyGeometry, TouchEvent);
+	FReply Reply = FReply::Handled().ReleaseMouseCapture();
+	if (URuinViewBase* View = Owner.Get(); View && View->WantsKeys())
+	{
+		Reply.SetUserFocus(SharedThis(this), EFocusCause::Mouse);
+	}
+	return Reply;
+}
+
+void SRuinView::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent)
+{
+	// A finger something else took over, a dialog say.
+	if (Fingers.Remove(CaptureLostEvent.PointerIndex) > 0)
+	{
+		if (URuinViewBase* View = Owner.Get())
+		{
+			View->TouchInput(3, CaptureLostEvent.PointerIndex, 0.0f, 0.0f, 0.0f);
+		}
 	}
 }
 
@@ -177,7 +238,7 @@ FReply SRuinView::OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent&
 bool SRuinView::Key(const FKeyEvent& InKeyEvent, bool bDown)
 {
 	URuinViewBase* View = Owner.Get();
-	if (!View)
+	if (!View || URuinViewBase::IsPlayingTouch())
 	{
 		return false;
 	}
@@ -206,7 +267,7 @@ FReply SRuinView::OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEve
 FReply SRuinView::OnAnalogValueChanged(const FGeometry& MyGeometry, const FAnalogInputEvent& InEvent)
 {
 	URuinViewBase* View = Owner.Get();
-	return View && View->StickInput(InEvent.GetKey(), InEvent.GetAnalogValue()) ? FReply::Handled() : FReply::Unhandled();
+	return View && !URuinViewBase::IsPlayingTouch() && View->StickInput(InEvent.GetKey(), InEvent.GetAnalogValue()) ? FReply::Handled() : FReply::Unhandled();
 }
 
 FReply SRuinView::OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent)

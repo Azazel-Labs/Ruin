@@ -569,6 +569,11 @@ void URuinViewBase::AddToViewport(UGameViewportClient* Viewport, int32 ZOrder)
 
 void URuinViewBase::RemoveFromViewport()
 {
+	// A page that's gone holds nothing down. One that's being destroyed no longer tells the game anything.
+	if (!HasAnyFlags(RF_BeginDestroyed))
+	{
+		SendTouchPad(0, FVector2D::ZeroVector, FVector2D::ZeroVector);
+	}
 	if (UGameViewportClient* Viewport = ShownIn.Get(); Viewport && Widget.IsValid())
 	{
 		Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
