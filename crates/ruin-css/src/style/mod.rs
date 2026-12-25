@@ -524,7 +524,8 @@ mod tests {
     // 1552: `overlay`, with the bytes of `field-sizing`, `resize` and `scrollbar-gutter`.
     // 1560: `view-transition-name` and `view-transition-class`, in one group.
     // 1568: the table properties that are inherited, in one group.
-    const SIZE_BOUND: usize = 1568;
+    // 1576: `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`, all in one group.
+    const SIZE_BOUND: usize = 1576;
 
     #[test]
     fn user_agent_sheet_is_clean() {

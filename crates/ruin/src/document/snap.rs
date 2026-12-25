@@ -45,6 +45,13 @@ impl Snapping {
         !self.settling.is_empty() || !self.glides.is_empty()
     }
 
+    /// Has `node`'s glide, while it has one, end `by` further down: what it glides over moved so.
+    pub(crate) fn shift(&mut self, node: NodeId, by: f32) {
+        if let Some(g) = self.glides.iter_mut().find(|g| g.node == node) {
+            g.to[1] += by;
+        }
+    }
+
     /// `node`'s glide, while it has one.
     fn glide(&self, node: NodeId) -> Option<Glide> {
         self.glides.iter().find(|g| g.node == node).copied()

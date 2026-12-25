@@ -6,7 +6,7 @@
 use crate::dom::{ElementState, NodeId, NodeKind, USERS};
 use crate::hash::FastMap;
 use crate::layout::Rect;
-use crate::style::computed::{Display, Position, Visibility};
+use crate::style::computed::{ComputedStyle, ContentVisibility, Display, Position, Visibility};
 
 use crate::document::Document;
 use crate::document::text_range::TextRange;
@@ -346,9 +346,11 @@ impl Document {
             .styles
             .get(node)
             .is_some_and(|s| s.visibility == Visibility::Visible && s.display != Display::None)
+            // What `content-visibility: hidden` leaves out isn't there; `auto`'s is laid out once it's focused.
             && !self.tree.ancestors(node).any(|a| {
+                let left_out = |s: &ComputedStyle| s.content_visibility() == ContentVisibility::Hidden;
                 self.tree.element(a).is_some_and(|e| t.replaced.contains(&Some(e.tag)))
-                    || frame.styles.get(a).is_some_and(|s| s.display == Display::None)
+                    || frame.styles.get(a).is_some_and(|s| s.display == Display::None || left_out(s))
             })
     }
 
@@ -788,12 +790,17 @@ impl Document {
     /// don't move it. Returns where it is then (once any `scroll-behavior: smooth` glide is over), as
     /// [`Document::element_rect`] has it, for a host that scrolls the page to show it too.
     pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
+        let node = self.reveal_later(node)?;
         self.scroll_to_show(node, |doc| doc.element_rect(node))
     }
 
     /// [`Document::scroll_into_view`], of the first line of `range` of the page's text.
     pub fn scroll_text_into_view(&mut self, range: &TextRange) -> Option<Rect> {
-        self.scroll_to_show(range.start.node, |doc| doc.text_rects(range).first().copied())
+        let node = self.reveal_later(range.start.node)?;
+        if node != range.start.node {
+            return self.scroll_to_show(node, |doc| doc.element_rect(node));
+        }
+        self.scroll_to_show(node, |doc| doc.text_rects(range).first().copied())
     }
 
     /// [`Document::scroll_into_view`], of what `place` finds the place of, in `node`.

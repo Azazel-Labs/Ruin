@@ -269,6 +269,11 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
             push(out, Decl::Padding(side(&name[8..]), non_negative(i).ok_or(None)?))
         }
+        "content-visibility"
+        | "contain-intrinsic-size"
+        | "contain-intrinsic-width"
+        | "contain-intrinsic-height"
+        | "overflow-anchor" => skipping::parse(name, i, out)?,
         "scroll-snap-type"
         | "scroll-snap-align"
         | "scroll-snap-stop"

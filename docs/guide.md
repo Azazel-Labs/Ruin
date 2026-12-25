@@ -426,7 +426,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `column-span: all` sets a child across all the columns, between those before and after it), `overflow`
   (`clip` can cut one way alone, as `overflow-x: clip` does),
   `float: left | right` and `clear` (blocks and formatting contexts
-  go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
+  go around floats, and text wraps around them), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers),
+  and `content-visibility: visible | auto | hidden` with `contain-intrinsic-size` (and `-width`, `-height`, `-inline-size` and `-block-size`), which
+  leave what's in a box out of layout and drawing while nobody sees it (see [Long pages](#long-pages)). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
@@ -441,7 +443,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   go moving (a second flick adds to the first) and holds what it lands on while that's still going. A scroll the
   innermost container can't take, being at its edge, goes on to the next one out and past the page to the host, unless `overscroll-behavior` (or `-x`, `-y`, `-inline`, `-block`:
   `auto | contain | none`) keeps it there: wheels, touch drags and their flings, scroll keys and the right stick
-  all stop at it. A `VirtualList` shows a list
+  all stop at it. When what's above a scroll container's view turns out another size, what's in view stays
+  where it is, unless `overflow-anchor: none` says otherwise. A `VirtualList` shows a list
   of any length with a screenful of rows, reused as it scrolls (see below).
 - **Paint:** colors (hex, named, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()`, `color-mix()`, relative colors such as `oklch(from var(--brand) calc(l + 0.1) c h)`, `alpha(from <color> / <alpha>)`, `contrast-color()` (black or white, whichever stands out) and `light-dark(<light>, <dark>)` by the element's `color-scheme` and the host's preferred scheme, drawn in sRGB: wider colors are gamut mapped into it, and those of `color()` that are brighter than white (`color(srgb-linear 4 2 1)`, `rec2100-linear`, `rec2100-pq`, `rec2100-hlg`) are clipped to it unless [an HDR renderer](hdr.md) draws them; `accent-color` tints checkboxes, radio buttons and range sliders, their marks in the color that stands out on it; `appearance: host(<name>)` gives a control a look that the app draws (see [Controls your app draws](#controls-your-app-draws)), and of its other values only `auto` is supported; `print-color-adjust` and `forced-color-adjust` are computed and inherited, though Ruin neither prints nor forces colors), `linear-gradient()`, `radial-gradient()` (sized by an extent keyword, a circle's radius or an ellipse's two
   radii, such as `ellipse 70% 45% at 50% 30%`) and `conic-gradient()` and their `repeating-` forms, mixed in any color space
@@ -1067,6 +1070,35 @@ let clicked = doc.hit_test(x, y).and_then(|n| list.item_at(&doc, n));
 
 [`servers_demo.rs`](../examples/rust/servers_demo.rs) is a whole one: a server browser of 250,000 rows, filtered
 and sorted from a search field, region buttons and headings, with bars placed by `set_translate`.
+
+#### Long pages
+
+A long page whose sections aren't alike (a chat, a document, a feed of posts) can keep all its elements and still lay
+out only those near the view:
+
+```css
+.post { content-visibility: auto; contain-intrinsic-size: 200px; }
+```
+
+A post away from the view is a box of its own size and nothing more: what's in it isn't laid out or drawn, and changes
+to it wait until it's near. It's shown half a view before it scrolls into sight, and left out again a whole view after.
+One that has been laid out stays as tall as it was, and `contain-intrinsic-size` is a guess for one that hasn't. Give
+one, or every post is taken to be empty, so they're all in view at first. The guess needn't be good: as posts above the view turn out taller or shorter, the page scrolls with them, and
+what's being read stays where it is.
+
+What's left out is still on the page. Tab, `focus` and `scroll_into_view` reach it, a screen reader reads it, and what
+has the focus or is selected stays laid out wherever it is. `Document::element_rect` of something in it is `None`, as it
+has no place yet, and `Document::hit_test` doesn't find it. `content-visibility: hidden` leaves a box's content out
+until the style changes (its box is as tall as it was with `contain-intrinsic-size: auto 200px`), for a tab or a panel
+that's shown again as it was left: unlike `display: none`, its scroll
+offsets are kept, and nothing in it can be focused.
+
+A host that scrolls its own view of the page (one that updates with `auto_height`) says how far with
+`Document::set_page_scroll`, or the whole page is taken to be in view. After each update it scrolls by
+`Document::take_page_shift` too, which holds the page still as a scroll container is.
+
+Styles are still computed for what's left out. A page of 500 such sections, scrolled by its window, lays out 48 texts of
+its 1,500 and draws 96 things rather than 3,000.
 
 Markup inserted again and again (a row, a card, a widget) is parsed once as a `Template` and copied in after:
 

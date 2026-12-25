@@ -76,11 +76,12 @@ impl Document {
         self.sync_scenes();
         self.sync_fits();
         self.sync_bars();
+        self.sync_skips(viewport, true);
         let mut damage = self.update_pass(viewport);
         // `@container` queries answer from the last layout: what's in a container whose answers it changed is
-        // styled and laid out again.
+        // styled and laid out again. So is what it left out that's near the view, where the layout put it.
         for _ in 1..containers::PASSES {
-            if !self.sync_containers() {
+            if !(self.sync_containers() | self.sync_skips(viewport, false) || self.reveal_skipped()) {
                 break;
             }
             damage = self.joined(damage, Self::update_pass, viewport);
@@ -168,6 +169,7 @@ impl Document {
             watch.add_to(&mut self.history.pending.timings);
         }
         self.note_done(&work, &damage);
+        self.skip.stale |= damage != Damage::None;
         work.clear();
         self.work = work;
         #[cfg(feature = "inspect")]
@@ -592,7 +594,11 @@ impl Document {
                 !added
             });
         }
-        let relayout = resized || spliced || !moved.is_empty();
+        // What's in content left out isn't laid out, and boxes whose content is left out now, or put back, are made
+        // again.
+        let mut turned = std::mem::take(&mut self.skip.turned);
+        skip::turn(&self.tree, frame, &self.layouter, moved, &mut turned);
+        let relayout = resized || spliced || !moved.is_empty() || !turned.is_empty();
         let size = (viewport.width, viewport.height);
         // What paint has to redo: the restyled elements, and what moved.
         nodes.extend(changes.iter().map(|c| c.node));
@@ -676,12 +682,16 @@ impl Document {
             );
         if relayout {
             self.scroll_ranges.clear();
+            // What's in view stays there, whatever becomes of what's above it.
+            self.anchoring
+                .find(&self.tree, frame, &self.media, self.page_scroll.1, changes);
             frame.viewport = viewport;
             // Structure edits are spliced into the layout tree (or it's built again).
-            if spliced {
+            if spliced || !turned.is_empty() {
                 let splice = crate::layout::Splice {
                     parents: &self.splices.parents,
                     removed: &self.splices.removed,
+                    turned: &turned,
                 };
                 self.layouter.splice(
                     &self.tree,
@@ -718,7 +728,15 @@ impl Document {
                         nodes.truncate(restyled);
                         texts.truncate(laid_out);
                     }
+                    self.anchoring.hold(
+                        &frame.layout,
+                        &mut self.media,
+                        &mut self.input.snapping,
+                        &mut self.page_scroll.1,
+                        nodes,
+                    );
                     clamp_scrolls(
+                        &self.tree,
                         &frame.styles,
                         &frame.layout,
                         &mut self.media,
@@ -766,9 +784,18 @@ impl Document {
                 }
                 // Boxes or texts laid out again in place: how far what they're in scrolls may have changed.
                 None if (nodes.len() > boxes || !texts.is_empty())
-                    && (self.extents_stale || !self.extents.is_empty()) =>
+                    && (self.extents_stale || !self.extents.is_empty() || self.anchoring.any()) =>
                 {
+                    let mut held = Vec::new();
+                    self.anchoring.hold(
+                        &frame.layout,
+                        &mut self.media,
+                        &mut self.input.snapping,
+                        &mut self.page_scroll.1,
+                        &mut held,
+                    );
                     clamp_scrolls(
+                        &self.tree,
                         &frame.styles,
                         &frame.layout,
                         &mut self.media,
@@ -778,6 +805,7 @@ impl Document {
                         self.extents_stale,
                         Some((boxes, texts.as_slice())),
                     );
+                    nodes.append(&mut held);
                     self.extents_stale = false;
                     (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
                 }
@@ -1101,6 +1129,7 @@ impl Document {
         self.restyle_at.clear();
         self.texts_changed.clear();
         self.svgs_changed.clear();
+        let skipped = self.skip_anew(viewport);
         let environment = self.media_environment(viewport);
         let sheets = &self.sheets;
         // A fresh frame at another viewport must not replace the live frame's rule index.
@@ -1186,7 +1215,15 @@ impl Document {
                 .resample(&self.media.tracks, self.media.time, &mut Vec::new());
             let layouter = if live { &mut self.layouter } else { &mut aside };
             watch.lap(Stage::Animate);
-            let layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
+            styles.skips = skipped.skips.clone();
+            let mut layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
+            // What it left out that's near the view, where it put it, is shown too.
+            for _ in 1..containers::PASSES {
+                if !skipped.show_more(&self.tree, &mut styles, &layout, &self.media, viewport) {
+                    break;
+                }
+                layout = layouter.layout(&self.tree, &self.atoms, &styles, &mut self.engine, viewport, None);
+            }
             let units = styles.container_units;
             if !(index.container_queries() || units) || passes >= containers::PASSES {
                 break (styles, layout, diagnostics);
@@ -1380,6 +1417,7 @@ impl Document {
         watch.lap(Stage::Animate);
         if live {
             clamp_scrolls(
+                &self.tree,
                 &styles,
                 &layout,
                 &mut self.media,

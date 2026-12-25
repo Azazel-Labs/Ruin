@@ -142,7 +142,7 @@ impl Holds {
 /// transform, a clip path, a mask or an effect, or is fixed), or it clips them. A clip stopping them is Ruin's
 /// own: in CSS a box above a scroll container's later siblings is still clipped by it, so it's kept inside.
 pub(crate) fn keeps_lifted(s: &ComputedStyle, z: bool) -> bool {
-    z || s.position == Position::Fixed || s.contain.paint || s.contain.layout || s.clips() || stacks(s)
+    z || s.position == Position::Fixed || s.containment().layout || s.clips() || stacks(s)
 }
 
 /// An outermost box [`Layouter::reread`] reads again: where the box holding it is, how deep it is, and whether a

@@ -226,6 +226,10 @@ name = "armory"
 path = "examples/document/armory.rs"
 
 [[example]]
+name = "document_long_page"
+path = "examples/document/long_page.rs"
+
+[[example]]
 name = "fx_lightning"
 path = "examples/fx/lightning.rs"
 required-features = ["wgpu"]

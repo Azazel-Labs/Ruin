@@ -637,7 +637,9 @@ impl Page {
         }
         self.printed = frame.diagnostics.len();
         self.page_height = frame.layout.size.1;
-        // A page that got shorter, or longer than it was when it was asked to scroll.
+        // A page that got shorter, or longer than it was when it was asked to scroll, or whose content above the view
+        // is another size than it was.
+        let wanted = wanted + self.doc.take_page_shift();
         self.scroll = wanted;
         self.clamp_scroll();
         if self.doc.page_scroll().1 != self.shown_scroll() {

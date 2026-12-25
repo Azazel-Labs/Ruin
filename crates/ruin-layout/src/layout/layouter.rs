@@ -22,6 +22,8 @@ pub(crate) struct NodeInfo {
     pub(crate) leaves: Range<u32>,
     /// Whether its style made it a flex row that a lone text item is laid out as (see [`Place`]).
     pub(crate) flex_text: bool,
+    /// Whether what's in it was left out (see [`Skips`](crate::style::computed::Skips)).
+    pub(crate) skipped: bool,
     /// Whether its `ruin::flow` style has had a length in viewport units, and it's in [`Built::viewport_boxes`].
     pub(crate) viewport: bool,
     /// Its `text-box-trim` when laid out: one gained or lost changes which leaves' lines are trimmed.
@@ -78,6 +80,8 @@ pub struct Splice<'a> {
     pub parents: &'a [NodeId],
     /// The nodes removed, every one of their subtrees', with the ids they had: their slots may hold new nodes now.
     pub removed: &'a [NodeId],
+    /// Elements whose content may be left out now, or put back ([`Styles::skips`]): those it's so of are made again.
+    pub turned: &'a [NodeId],
 }
 
 /// What [`Built::lane`] works in: each changed text's new paragraph (laid out here first, and swapped with the

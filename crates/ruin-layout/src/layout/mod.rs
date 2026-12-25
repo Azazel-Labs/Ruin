@@ -48,6 +48,7 @@ mod layouter;
 mod leaf;
 mod markers;
 mod sizing;
+mod skipping;
 mod small_caps;
 mod spacing;
 mod table;

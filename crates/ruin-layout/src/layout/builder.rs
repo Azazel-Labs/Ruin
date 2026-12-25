@@ -305,6 +305,9 @@ impl Replaced {
     ) -> crate::flow::Style {
         let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
         self.gutters(style, &mut t);
+        if styles.skips.skips(node, style) {
+            skipped_size(styles, node, style, &mut t);
+        }
         if self.is_img(tree, node) {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
@@ -350,6 +353,25 @@ impl Replaced {
             t.aspect_ratio = ratio;
         }
         t
+    }
+}
+
+/// Has a box whose content is left out (see [`Skips`](crate::style::computed::Skips)) laid out as size containment
+/// has it: as big as its style says its content is, or as its content was.
+fn skipped_size(styles: &Styles, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
+    t.contain = t.contain | crate::flow::Contain::INLINE_SIZE | crate::flow::Contain::BLOCK_SIZE;
+    let skipping = style.skipping();
+    let was = |axis: usize| {
+        skipping
+            .remembers(axis)
+            .then(|| styles.skips.size(node, axis))
+            .flatten()
+    };
+    if let Some(w) = was(0) {
+        t.contain_intrinsic.width = w;
+    }
+    if let Some(h) = was(1) {
+        t.contain_intrinsic.height = h;
     }
 }
 
@@ -423,6 +445,8 @@ impl Builder<'_> {
         if style.display == Display::None {
             return None;
         }
+        // What's in it isn't laid out, though the box is.
+        let skipped = self.styles.skips.skips(node, style);
         let first_leaf = self.built.leaves.len() as u32;
         // Its anchor names go before its descendants', in tree order.
         let anchors_at = self.built.boxes.anchor_mark();
@@ -446,7 +470,7 @@ impl Builder<'_> {
         let mut run: Option<(NodeId, NodeId)> = None;
         let mut blocks = false;
         for child in self.tree.rendered(node) {
-            if replaced || part == Some(Part::Column) {
+            if replaced || skipped || part == Some(Part::Column) {
                 break;
             }
             let child_style = self.styles.get(child);
@@ -557,14 +581,17 @@ impl Builder<'_> {
         self.flush(node, run.take());
         self.table_kids(style, part, base);
 
-        let strut = self.built.info[node.index()].marker.is_some() && self.kids.len() == base;
+        let strut = !skipped && self.built.info[node.index()].marker.is_some() && self.kids.len() == base;
         // An empty field's text box is a line of its text tall, on that line's baseline, as with text in it: emptying
         // a field moves nothing (its carets are out of flow).
-        let blank_field = self.replaced.is_field_text(self.tree, node)
+        let blank_field = !skipped
+            && self.replaced.is_field_text(self.tree, node)
             && self.kids[base..].iter().all(|&k| self.built.boxes.out_of_flow(k));
         let strut = strut || blank_field;
-        let sized =
-            self.replaced.own_style(self.tree, node) || strut || !self.styles.layout_samples.of(node).is_empty();
+        let sized = skipped
+            || self.replaced.own_style(self.tree, node)
+            || strut
+            || !self.styles.layout_samples.of(node).is_empty();
         let n = match self.liked(style, part).filter(|_| !sized) {
             Some(like) => self
                 .built
@@ -608,6 +635,7 @@ impl Builder<'_> {
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             self.built.vertical |= style.writing_mode.is_vertical();
             info.flex_text = place.is_some();
+            info.skipped = skipped;
         }
         self.built.boxes.name_anchor(anchors_at, n, style.anchor_names());
         self.built.boxes.scope_anchors(n, style.anchor_scope());

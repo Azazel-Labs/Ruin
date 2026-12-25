@@ -17,6 +17,7 @@ mod math;
 mod multicol;
 mod rebase;
 mod ruby;
+mod skipping;
 mod snap;
 mod svg;
 mod table;
@@ -41,6 +42,7 @@ pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
 pub use math::{Math, MathShift, MathStyle};
 pub use multicol::{Break, BreakInside, ColumnFill, Columns};
 pub use ruby::{Ruby, RubyAlign, RubyMerge, RubyPosition};
+pub use skipping::{ContentVisibility, IntrinsicSize, Skipping, Skips};
 pub use snap::{MarkerGroup, ScrollSnap, SnapAlign, SnapAxis, scroll_sides};
 pub use svg::{
     BasicShape, ClipPathValue, DominantBaseline, FillRule, Geometry, LineCap, LineJoin, MaskType, MaskValue,
@@ -124,6 +126,14 @@ pub enum Display {
 }
 
 impl Display {
+    /// Whether it's of a ruby or a formula, or a part of one.
+    pub fn is_ruby_or_math(self) -> bool {
+        matches!(
+            self,
+            Display::Ruby | Display::RubyText | Display::Math | Display::InlineMath
+        )
+    }
+
     pub fn is_list_item(self) -> bool {
         matches!(
             self,
@@ -845,6 +855,9 @@ pub struct ComputedStyle {
     pub view_transition: Option<Arc<crate::style::view_transition::ViewTransitionNames>>,
     /// CSS Scroll Snap's properties; `None` when all are initial. See [`ComputedStyle::snap`].
     pub scroll_snap: Option<Arc<ScrollSnap>>,
+    /// `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`; `None` when all are initial. See
+    /// [`ComputedStyle::skipping`].
+    pub skipping: Option<Arc<Skipping>>,
     /// CSS Scroll-driven Animations' named timelines; `None` when all are initial. See [`ComputedStyle::timelines`].
     pub timelines: Option<Arc<crate::style::animation::Timelines>>,
     /// CSS Multi-column Layout's and CSS Fragmentation's properties; `None` when all are initial. See
@@ -1211,6 +1224,7 @@ impl ComputedStyle {
             anchoring: None,
             view_transition: None,
             scroll_snap: None,
+            skipping: None,
             timelines: None,
             multicol: None,
             transform_origin: (Length::Percent(50.0), Length::Percent(50.0)),
@@ -1388,7 +1402,8 @@ impl ComputedStyle {
         }
     }
 
-    /// Whether the box clips what overflows its padding box: overflow other than visible, or paint containment.
+    /// Whether the box clips what overflows its padding box: overflow other than visible, or paint containment (which
+    /// `content-visibility` brings).
     pub fn clips(&self) -> bool {
         let [x, y] = self.clip_axes();
         x || y
@@ -1397,7 +1412,8 @@ impl ComputedStyle {
     /// Whether the box clips what overflows its padding box across, and down: `overflow: clip` can cut one way
     /// alone.
     pub fn clip_axes(&self) -> [bool; 2] {
-        [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || self.contain.paint)
+        let contained = self.contain.paint || self.content_visibility() != ContentVisibility::Visible;
+        [self.overflow_x, self.overflow_y].map(|o| o != Overflow::Visible || contained)
     }
 
     /// The used border width of a side: zero when its style is `none`.
