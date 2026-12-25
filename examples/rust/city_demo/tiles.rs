@@ -808,7 +808,7 @@ fn strokes(d: &mut Draw3d<'_>, lines: &[(Class, Vec<[f32; 3]>)], level: u32) {
 fn lanes(sheet: &mut Sheet, line: &[[f32; 3]]) {
     const EVERY: f32 = 1.3;
     let white = mix(color(0xffffff), paint(Class::Highway).0, 0.15);
-    let lift = 0.07 + 0.03 * (Class::Highway as u8 as f32) + 0.02;
+    let lift = 0.09 + 0.03 * (Class::Highway as u8 as f32) + 0.02;
     // How far along the last dash began.
     let mut next = 0.3;
     let mut done = 0.0;
@@ -849,7 +849,7 @@ fn ribbons(sheet: &mut Sheet, lines: &[(Class, Vec<[f32; 3]>)]) {
             let lift = if edges {
                 0.07
             } else {
-                0.07 + 0.03 * (*class as u8 as f32)
+                0.09 + 0.03 * (*class as u8 as f32)
             };
             let c = if edges { mix(edge, fill, 0.25) } else { fill };
             let mut last: Option<[u32; 2]> = None;
