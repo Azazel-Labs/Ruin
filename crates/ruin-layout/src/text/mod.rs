@@ -588,6 +588,14 @@ fn ascii_line(
     true
 }
 
+/// What text in `font` at `size` takes up on its lines, whichever fonts draw it: CSS's inline box, the line height
+/// (`None` for the font's own) set around its primary font.
+fn line_box(font: &ShapingFont, size: f32, line_height: Option<f32>) -> LineStrut {
+    let m = font.metrics();
+    let height = line_height.unwrap_or(m.line_height as f32 * size);
+    LineStrut::new(m.ascender as f32 * size, -m.descender as f32 * size, height)
+}
+
 /// Sets `out` to what `laid` laid out, each glyph's font by `pick(list, place in it)`. Returns whether a line
 /// runs right to left.
 fn fill_paragraph(laid: &Paragraphs, pick: impl Fn(usize, usize) -> FontId, out: &mut Paragraph) -> bool {
@@ -770,6 +778,7 @@ impl SharedFonts<'_> {
         ) else {
             return false;
         };
+        let line_height = run.line_height.or(metrics.height);
         let spans = [Span {
             range: run.range.clone(),
             fonts: 0,
@@ -780,7 +789,8 @@ impl SharedFonts<'_> {
             vertical_align: run.vertical_align,
             edges: run.edges,
             spaces: run.spaces,
-            line_height: run.line_height.or(metrics.height),
+            line_height,
+            line_box: Some(line_box(font, run.size, line_height)),
         }];
         let pair = [font, builtin];
         let list = &pair[..if run.font == self.fallback { 1 } else { 2 }];

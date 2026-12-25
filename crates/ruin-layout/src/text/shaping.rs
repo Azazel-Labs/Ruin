@@ -480,6 +480,7 @@ impl TextEngine {
                 ids.push(r.font);
                 ids.len() - 1
             });
+            let line_height = r.line_height.or(params.metrics.height);
             let span = Span {
                 range: r.range.clone(),
                 fonts: k,
@@ -490,7 +491,11 @@ impl TextEngine {
                 vertical_align: r.vertical_align,
                 edges: r.edges,
                 spaces: r.spaces,
-                line_height: r.line_height.or(params.metrics.height),
+                line_height,
+                line_box: self
+                    .fonts
+                    .get(r.font.0 as usize)
+                    .map(|f| line_box(f, r.size, line_height)),
             };
             self.push_spans(&mut spans, text, r, span);
         }
@@ -719,12 +724,15 @@ impl TextEngine {
         width: f32,
         out: &mut Paragraph,
     ) -> (bool, [f32; 2]) {
-        let base: Vec<(Option<InlineBox>, [f32; 2], Option<f32>)> =
-            spans.iter().map(|s| (s.inline_box, s.edges, s.line_height)).collect();
+        type Base = (Option<InlineBox>, [f32; 2], Option<f32>, Option<LineStrut>);
+        let base: Vec<Base> = spans
+            .iter()
+            .map(|s| (s.inline_box, s.edges, s.line_height, s.line_box))
+            .collect();
         // Whether its lines are right-to-left, and the factor `out` was last laid out at.
         let (rtl, at) = (std::cell::Cell::new(false), std::cell::Cell::new(f32::NAN));
         let mut fits = |e: &mut Self, s: f32, out: &mut Paragraph| -> bool {
-            for (span, &(inline_box, edges, line_height)) in spans.iter_mut().zip(&base) {
+            for (span, &(inline_box, edges, line_height, line_box)) in spans.iter_mut().zip(&base) {
                 span.inline_box = inline_box.map(|b| InlineBox {
                     width: b.width / s,
                     ascent: b.ascent / s,
@@ -733,6 +741,12 @@ impl TextEngine {
                 span.edges = edges.map(|x| x / s);
                 if !fit.scale_height {
                     span.line_height = line_height.map(|h| h / s);
+                    // Half of what the height loses comes off each side.
+                    let less = line_height.map_or(0.0, |h| 0.5 * (h - h / s));
+                    span.line_box = line_box.map(|b| LineStrut {
+                        above: b.above - less,
+                        below: b.below - less,
+                    });
                 }
             }
             let mut style = *style;

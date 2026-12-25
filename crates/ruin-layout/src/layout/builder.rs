@@ -729,7 +729,8 @@ impl Builder<'_> {
             align: ruby_align(style).unwrap_or_else(|| spacing::line_align(style)),
             wrap_style: spacing::wrap_style(style),
             metrics: crate::text::LineMetrics {
-                height: Some(height),
+                // Each run has its own, or its fonts' for `normal`.
+                height: None,
                 strut: Some(crate::text::LineStrut::new(
                     ascent * style.font_size,
                     descent * style.font_size,
@@ -931,7 +932,10 @@ impl Builder<'_> {
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
             features: font_features(style),
-            line_height: style.line_height_px(self.engine.metrics(choice.font).2),
+            line_height: match style.line_height {
+                crate::style::computed::LineHeight::Normal => None,
+                _ => Some(style.lh()),
+            },
             align: RunAlign::default(),
         };
         (run, style.font_size)
@@ -1231,7 +1235,7 @@ impl InlineBuilder {
                 let s = &self.styles[style as usize];
                 let run = |range: Range<usize>, inline_box, tab: bool| TextRun {
                     features: s.features.clone(),
-                    line_height: Some(s.line_height),
+                    line_height: s.line_height,
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },
                     range,
                     font: s.font,

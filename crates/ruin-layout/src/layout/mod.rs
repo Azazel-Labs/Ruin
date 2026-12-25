@@ -210,7 +210,8 @@ pub struct RunStyle {
     pub letter_spacing: f32,
     /// Its resolved OpenType feature settings.
     pub features: crate::text::FontFeatures,
-    pub line_height: f32,
+    /// In pixels; `None` for `normal`, the natural height of each font its text is drawn in.
+    pub line_height: Option<f32>,
     /// Where the run sits up and down in its line: its elements' `vertical-align`, added up.
     pub align: RunAlign,
     /// How its words and tabs are spaced (its tab size kept for its tabs' runs) and where it hyphenates.
