@@ -34,6 +34,8 @@ struct Vary {
     nointerpolation float4 dash : LOC4;
 };
 
+static const bool HDR = false;
+static const float LIGHT = 7.0;
 static const uint SEGMENT = 0u;
 static const uint DISC = 1u;
 static const uint ARC = 2u;
@@ -210,6 +212,8 @@ float4 ruin_fx_fragment(Vary v_4)
     float2 q = (float2)0;
     float box_d = (float)0;
     float glow = 0.0;
+    float4 c0_ = (float4)0;
+    float4 c1_ = (float4)0;
     float out_a = (float)0;
     float3 rgb = (float3)0;
 
@@ -380,30 +384,44 @@ float4 ruin_fx_fragment(Vary v_4)
         glow = ((((k_1 * k_1) * v_4.rg.w) * _e362) * (1.0 - cover));
     }
     uint _e368 = v_4.u.y;
-    uint _e371 = v_4.u.z;
-    float _e373 = t;
-    float4 col = lerp((float4(_e368 & 0xFF, _e368 >> 8 & 0xFF, _e368 >> 16 & 0xFF, _e368 >> 24) / 255.0), (float4(_e371 & 0xFF, _e371 >> 8 & 0xFF, _e371 >> 16 & 0xFF, _e371 >> 24) / 255.0), _e373);
+    c0_ = (float4(_e368 & 0xFF, _e368 >> 8 & 0xFF, _e368 >> 16 & 0xFF, _e368 >> 24) / 255.0);
+    uint _e372 = v_4.u.z;
+    c1_ = (float4(_e372 & 0xFF, _e372 >> 8 & 0xFF, _e372 >> 16 & 0xFF, _e372 >> 24) / 255.0);
+    if (HDR) {
+        uint _e377 = v_4.u.w;
+        float2 k_2 = ((1.0).xx + ((float2(_e377 & 0xFFFF, _e377 >> 16) / 65535.0) * LIGHT));
+        float4 _e384 = c0_;
+        float _e389 = c0_.w;
+        c0_ = float4((_e384.xyz * k_2.x), _e389);
+        float4 _e391 = c1_;
+        float _e396 = c1_.w;
+        c1_ = float4((_e391.xyz * k_2.y), _e396);
+    }
+    float4 _e398 = c0_;
+    float4 _e399 = c1_;
+    float _e400 = t;
+    float4 col = lerp(_e398, _e399, _e400);
     float a_2 = (col.w * cover);
-    float _e378 = glow;
-    float light = (a_2 + (col.w * _e378));
+    float _e405 = glow;
+    float light = (a_2 + (col.w * _e405));
     out_a = a_2;
     if ((flags & ADD) != 0u) {
         out_a = 0.0;
     }
     rgb = col.xyz;
-    const bool _e389 = ruin_linear_blend();
-    if (_e389) {
-        float _e391 = rgb.x;
-        const float _e392 = fx_linear(_e391);
-        float _e394 = rgb.y;
-        const float _e395 = fx_linear(_e394);
-        float _e397 = rgb.z;
-        const float _e398 = fx_linear(_e397);
-        rgb = float3(_e392, _e395, _e398);
+    const bool _e416 = ruin_linear_blend();
+    if (_e416) {
+        float _e418 = rgb.x;
+        const float _e419 = fx_linear(_e418);
+        float _e421 = rgb.y;
+        const float _e422 = fx_linear(_e421);
+        float _e424 = rgb.z;
+        const float _e425 = fx_linear(_e424);
+        rgb = float3(_e419, _e422, _e425);
     }
-    float3 _e400 = rgb;
-    float _e402 = out_a;
-    return float4((_e400 * light), _e402);
+    float3 _e427 = rgb;
+    float _e429 = out_a;
+    return float4((_e427 * light), _e429);
 }
 
 #endif // RUIN_FX_HLSL

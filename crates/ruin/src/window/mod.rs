@@ -221,6 +221,11 @@ pub struct Options {
     /// Let the desktop show through where the page is see-through, on the GPU where the system allows it: the
     /// page is drawn on nothing rather than white.
     pub transparent: bool,
+    /// Draw colors brighter than white (`color(srgb-linear 4 2 1)`) as that on an HDR display, with a glow around them,
+    /// weaker the more the display shows, and as the glow alone on another; the page is told `dynamic-range: high`. On
+    /// the GPU, and off by default: a page that has none is drawn for less without it. A first version, which hasn't been
+    /// tried on an HDR display (docs/hdr.md).
+    pub hdr: bool,
     /// Keep the window over others.
     pub always_on_top: bool,
     /// Close the window on an Escape nothing took, as a viewer does. Off by default: an app has Escape (see
@@ -281,6 +286,7 @@ impl Default for Options {
             max_size: None,
             maximized: false,
             transparent: false,
+            hdr: false,
             always_on_top: false,
             escape_closes: false,
             log_events: false,
@@ -1264,6 +1270,8 @@ mod gfx;
 #[cfg(feature = "window")]
 mod gpu;
 mod hands;
+#[cfg(feature = "window")]
+mod hdr;
 #[cfg(any(target_os = "ios", test))]
 mod hover;
 mod icon;

@@ -4,6 +4,12 @@
 // This is the math alone: it reads its uniform through `ruin_fx_globals` and is entered through `ruin_fx_vertex`
 // and `ruin_fx_fragment`. fx_wgpu.wgsl gives the wgpu bindings, and ruin-capi-gen translates this part to HLSL.
 
+// Whether colors may be brighter than white, for a float target that keeps them: an HDR renderer's copy of this shader
+// says true (render/shaders.rs `hdr_fx`). A constant, so that in this one what it guards is compiled to nothing.
+const HDR: bool = false;
+// How much brighter than its bytes the brightest color is, beyond once (mod.rs `LIGHT`).
+const LIGHT: f32 = 7.0;
+
 struct Globals {
     size: vec2<f32>,
     offset: vec2<f32>,
@@ -253,7 +259,14 @@ fn ruin_fx_fragment(v: Vary) -> vec4<f32> {
         let k = clamp(1.0 - max(px, 0.0) / (v.rg.z * scale), 0.0, 1.0);
         glow = k * k * v.rg.w * alpha * (1.0 - cover);
     }
-    let col = mix(unpack4x8unorm(v.u.y), unpack4x8unorm(v.u.z), t);
+    var c0 = unpack4x8unorm(v.u.y);
+    var c1 = unpack4x8unorm(v.u.z);
+    if HDR {
+        let k = vec2(1.0) + unpack2x16unorm(v.u.w) * LIGHT;
+        c0 = vec4(c0.rgb * k.x, c0.a);
+        c1 = vec4(c1.rgb * k.y, c1.a);
+    }
+    let col = mix(c0, c1, t);
     let a = col.a * cover;
     let light = a + col.a * glow;
     var out_a = a;

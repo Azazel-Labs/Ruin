@@ -373,7 +373,9 @@ pub enum LengthAuto {
     Length(Length),
 }
 
-/// A color in sRGB, components 0 to 1, alpha not premultiplied.
+/// A color in sRGB, components 0 to 1, alpha not premultiplied. One brighter than white
+/// (`color(srgb-linear 4 2 1)`) has components past 1, on along sRGB's curve, which only an HDR renderer draws as
+/// they are: any other clips them to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color {
     pub r: f32,
@@ -399,6 +401,12 @@ impl Color {
     #[inline]
     pub fn is_transparent(self) -> bool {
         self.a <= 0.0
+    }
+
+    /// Whether it's brighter than white in a channel, which takes an HDR renderer to draw.
+    #[inline]
+    pub fn is_past_white(self) -> bool {
+        self.r.max(self.g).max(self.b) > 1.0
     }
 
     /// `#rrggbb` or `#rrggbbaa`.

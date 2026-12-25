@@ -401,6 +401,7 @@ fn outlines_draw_and_update() {
                     widths,
                     colors,
                     dash,
+                    ..
                 } if *colors == [crate::paint::Rgba8::pack(color); 4] => Some((i, *outer, *widths, *dash)),
                 _ => None,
             })

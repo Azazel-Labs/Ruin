@@ -83,13 +83,14 @@ fn keywords(name: Name) -> &'static [&'static str] {
     }
 }
 
-/// Whether a discrete feature has keyword `k` (see [`keywords`]) in `environment`. Ruin draws an sRGB,
-/// standard-dynamic-range screen that scrolls and is driven by its application's code.
+/// Whether a discrete feature has keyword `k` (see [`keywords`]) in `environment`. Ruin draws an sRGB screen that
+/// scrolls and is driven by its application's code.
 fn has_keyword(name: Name, k: u8, environment: &Environment) -> bool {
     let p = &environment.preferences;
     match name {
         Name::ColorGamut => k == 0 && environment.screen.monochrome == 0,
-        Name::DynamicRange => k == 0,
+        // A screen that shows more shows the standard range too.
+        Name::DynamicRange => k == 0 || environment.screen.high_dynamic_range,
         Name::ForcedColors => (k == 1) == p.forced_colors,
         Name::Contrast => {
             k == match p.contrast {

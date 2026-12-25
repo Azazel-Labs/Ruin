@@ -321,7 +321,7 @@ impl Build {
     /// gradient that draws nothing through `transform`.
     pub(crate) fn path_brush(&mut self, inst: &mut Instance, brush: &Brush, transform: &Transform) -> bool {
         match brush {
-            Brush::Solid(c) => inst.color = pack(*c),
+            Brush::Solid(c) => inst.color = self.lights.pack(*c),
             Brush::Gradient(g) => {
                 let Some(u) = g.to_unit_through(transform) else {
                     return false;

@@ -1,0 +1,3 @@
+- Breaking: `MediaScreen`, which is `Screen` in ruin-css, gains `high_dynamic_range`. Code that writes out every field adds `..MediaScreen::default()`.
+- Breaking: the window's `Options` gains `hdr`. Code that writes out every field adds `..Options::default()`.
+- Breaking: a color of `color()` that's brighter than white, such as `color(srgb 2 1 0)`, has channels past 1 in its `Color`, where it was gamut mapped to white. Ordinary renderers clip each channel, as browsers do; code of yours that reads a `Color` does the same with `.min(1.0)`.

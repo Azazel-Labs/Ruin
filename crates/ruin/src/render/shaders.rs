@@ -5,6 +5,8 @@
 
 pub use crate::paint::Blend;
 
+use std::sync::OnceLock;
+
 /// The stage an entry point runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stage {
@@ -112,6 +114,46 @@ pub const PAINT_BINDLESS: ShaderSet = ShaderSet {
     entries: PAINT.entries,
 };
 
+/// The paint shader's WGSL for an HDR renderer ([`crate::render::RenderCore::keep_light`]), into a float target that
+/// blends as `blend` says: [`PAINT`]'s, but that its colors may be past white. It has one binding more, the palette of
+/// those ([`crate::render::RenderCore::lights`]), an unfilterable float texture at 7 in group 0. It's made of the other
+/// the first time it's asked for, so a program that draws none has no second copy of it.
+/// `bindless` gives [`PAINT_BINDLESS`]'s.
+pub fn hdr(blend: Blend, bindless: bool) -> &'static str {
+    static SRGB: OnceLock<String> = OnceLock::new();
+    static LINEAR: OnceLock<String> = OnceLock::new();
+    static MANY: OnceLock<String> = OnceLock::new();
+    static MANY_LINEAR: OnceLock<String> = OnceLock::new();
+    let (set, made) = match (blend, bindless) {
+        (Blend::Srgb, false) => (&PAINT, &SRGB),
+        (Blend::Linear, false) => (&PAINT, &LINEAR),
+        (Blend::Srgb, true) => (&PAINT_BINDLESS, &MANY),
+        (Blend::Linear, true) => (&PAINT_BINDLESS, &MANY_LINEAR),
+    };
+    made.get_or_init(|| {
+        let lit = set
+            .source(blend)
+            .replacen("const HDR: bool = false;", "const HDR: bool = true;", 1)
+            .replacen("unpack4x8unorm(c)", "ruin_light(c)", 1);
+        lit + include_str!("lights.wgsl")
+    })
+}
+
+/// The effects' shader for an HDR renderer, whose shapes may be past white ([`crate::fx::Fx::keep_light`]), made as
+/// [`hdr`] is.
+pub fn hdr_fx(blend: Blend) -> &'static str {
+    static SRGB: OnceLock<String> = OnceLock::new();
+    static LINEAR: OnceLock<String> = OnceLock::new();
+    let made = match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    };
+    made.get_or_init(|| {
+        FX.source(blend)
+            .replacen("const HDR: bool = false;", "const HDR: bool = true;", 1)
+    })
+}
+
 /// The effects' shader ([`crate::fx`]).
 pub const FX: ShaderSet = ShaderSet {
     name: "fx",
@@ -166,6 +208,20 @@ mod tests {
             ),
         ] {
             assert_eq!(paint, fx);
+        }
+    }
+
+    /// Every color the shader reads, it reads in one place, which an HDR renderer's reads elsewhere.
+    #[test]
+    fn an_hdr_shader_reads_every_color_from_its_palette() {
+        for blend in [Blend::Srgb, Blend::Linear] {
+            for (set, bindless) in [(PAINT, false), (PAINT_BINDLESS, true)] {
+                assert_eq!(set.source(blend).matches("unpack4x8unorm(").count(), 1);
+                let lit = hdr(blend, bindless);
+                assert!(lit.contains("const HDR: bool = true;") && !lit.contains("const HDR: bool = false;"));
+                assert_eq!(lit.matches("ruin_light(").count(), 2);
+            }
+            assert!(hdr_fx(blend).contains("const HDR: bool = true;"));
         }
     }
 

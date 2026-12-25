@@ -27,8 +27,10 @@ mod backdrop;
 pub(crate) mod capture;
 mod external;
 mod fx;
+mod hdr;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
+mod lights;
 mod marks;
 mod modules;
 mod parsed;
@@ -53,12 +55,14 @@ use pipelines::Pipelines;
 use std::sync::Arc;
 use uploads::{GpuBuffer, Uploads};
 
+pub use crate::render::hdr::{Bloom, Display, Encoding};
 pub use crate::render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_BUDGET, ImageStats};
 pub use external::{check_texture, texture_image};
+pub use hdr::HdrOutput;
 #[cfg(all(feature = "window", not(target_arch = "wasm32")))]
 pub(crate) use headless::instance;
 #[cfg(not(target_arch = "wasm32"))]
-pub use headless::{block_on, headless_device, headless_renderer, headless_renderer_blended};
+pub use headless::{block_on, headless_device, headless_renderer, headless_renderer_blended, headless_renderer_hdr};
 pub use release::GpuMemory;
 pub use timing::{GpuFrameTime, GpuPass, timing_features};
 #[cfg(feature = "wgpu")]
@@ -262,6 +266,8 @@ pub struct Renderer {
     atlas: AtlasTexture,
     /// The image atlas, made when the first icon is drawn.
     images: Option<AtlasTexture>,
+    /// The colors past white, of an HDR renderer ([`Renderer::hdr`]).
+    lights: Option<lights::Palette>,
     /// The host's textures, by its keys.
     textures: std::collections::BTreeMap<u64, wgpu::Texture>,
     /// The pictures' textures, by the core's ids ([`RenderCore::textures`]).
@@ -332,7 +338,7 @@ impl Renderer {
                 "blending in linear light takes an sRGB or a float target format, not {format:?}"
             ),
         }
-        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend)))
+        Renderer::with_pipelines(device, format, Arc::new(Pipelines::new(device, format, blend, false)))
     }
 
     /// How it blends.
@@ -452,6 +458,10 @@ impl Renderer {
         if shared.pictures.many {
             core.set_textures_at_once(crate::render::TEXTURES_AT_ONCE);
         }
+        let lights = shared.hdr.then(|| {
+            core.keep_light(true);
+            lights::Palette::new(device, 0)
+        });
         core.set_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
         let buffer = |b: Buffer, label, usage| GpuBuffer::new(device, label, usage, core.capacity(b));
         let buffers = [
@@ -478,6 +488,7 @@ impl Renderer {
             ),
             backend,
             images: None,
+            lights,
             textures: Default::default(),
             pictures: Default::default(),
             views3d: view3d::Views3d::new(),
@@ -683,6 +694,7 @@ impl Renderer {
             rebind |= gpu.fit(device, self.core.capacity(b), &mut self.retired)
                 && !matches!(b, Buffer::Instances | Buffer::Colors | Buffer::Effects);
         }
+        rebind |= self.sync_lights(device, queue);
         if rebind {
             self.bind(device);
         }
@@ -777,6 +789,7 @@ impl Renderer {
     /// display list didn't change (prepare and patch take the time from the list).
     pub fn set_time(&mut self, seconds: f64) {
         self.core.set_time(seconds);
+        self.move_lights();
         // An effect's frame may draw more shapes than the last: a vertex buffer, in no bind group.
         let effects = &mut self.buffers[Buffer::Effects as usize];
         effects.fit(&self.device, self.core.capacity(Buffer::Effects), &mut self.retired);
@@ -816,43 +829,49 @@ impl Renderer {
     /// The group 0 binding of the paint buffers, the atlas and `images`, the image atlas.
     fn paint_bind(&self, device: &wgpu::Device, images: &wgpu::TextureView) -> wgpu::BindGroup {
         let buffer = |b: Buffer| self.buffers[b as usize].buffer.as_entire_binding();
+        let lights = self.lights.as_ref().map_or(&self.empty_view, |p| &p.view);
+        let entries = [
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &self.buffers[Buffer::Globals as usize].buffer,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(GLOBALS_SIZE),
+                }),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: buffer(Buffer::Clips),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: buffer(Buffer::Stops),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(&self.atlas.view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: buffer(Buffer::Xforms),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: buffer(Buffer::Colds),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: wgpu::BindingResource::TextureView(images),
+            },
+            wgpu::BindGroupEntry {
+                binding: 7,
+                resource: wgpu::BindingResource::TextureView(lights),
+            },
+        ];
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ruin paint"),
             layout: &self.shared.layout0,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: &self.buffers[Buffer::Globals as usize].buffer,
-                        offset: 0,
-                        size: wgpu::BufferSize::new(GLOBALS_SIZE),
-                    }),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: buffer(Buffer::Clips),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: buffer(Buffer::Stops),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&self.atlas.view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: buffer(Buffer::Xforms),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: buffer(Buffer::Colds),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: wgpu::BindingResource::TextureView(images),
-                },
-            ],
+            entries: &entries[..entries.len() - usize::from(self.lights.is_none())],
         })
     }
 

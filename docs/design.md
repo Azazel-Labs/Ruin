@@ -85,8 +85,11 @@ other projects must reduce maintenance and satisfy Ruin's contracts, not introdu
 ### Optional HDR and emissive bloom
 
 The existing default is premultiplied sRGB rendering, with 8-bit color/target assumptions in several paths.
-Keep SDR a first-class fast path. **Linear HDR composition, HDR presentation and an emissive light buffer are
-planned, not implemented by this document.** Merely selecting a floating-point output texture is insufficient.
+Keep SDR a first-class fast path. **A first version is in, off unless an app asks for it:** an HDR renderer that
+keeps colors past white, an output step that blooms them and encodes them for a display, and a window with both ([hdr.md](hdr.md) says how,
+what's tested and what isn't). It has no emissive buffer beside the color: what's past white where it shows is what
+glows, so hidden, clipped or faded content leaks no light by construction. What follows is the whole plan; the web, the C
+API and HDR images are still to come, and none of it has been on an HDR display.
 
 - Define an explicit working/output color contract: primaries, transfer functions, reference white, exposure,
   alpha and texture metadata. Ordinary CSS colors remain authored as sRGB. The HDR path converts inputs at
@@ -112,17 +115,17 @@ planned, not implemented by this document.** Merely selecting a floating-point o
   controls must be documented as additions, not presented as standard CSS or standard Lottie behavior.
 - CSS Color HDR's `dynamic-range-limit` (`standard | constrained | no-limit | dynamic-range-limit-mix()`,
   inherited) caps how far an element's HDR content may go above SDR white. Today Ruin has nothing for it to
-  cap: targets are 8-bit unorm with sRGB-encoded blending, paint colors are `Rgba8` gamut-mapped to sRGB, images
+  cap by default: targets are 8-bit unorm with sRGB-encoded blending, paint colors are `Rgba8`, images
   decode to 8-bit sRGB (16-bit PNGs reduced, no ICC/cICP, gain maps, AVIF, JXL or video), external textures
   are RGBA8/BGRA8 only and hosts pick 8-bit swap chains. It lands last, in this order:
-  1. Float pipeline: opt-in `RGBA16F` targets, layers and retained textures, shaders and paint colors that
+  1. Float pipeline (done but for blend modes, effects and 3D views; the CPU renderer stays SDR): opt-in `RGBA16F` targets, layers and retained textures, shaders and paint colors that
      keep values above one; the CPU renderer gains a float path or stays SDR with SDR parity tests.
   2. HDR output: an `rgba16float` canvas with extended tone mapping on the web; scRGB or HDR10 swap chains
      natively, with the display's headroom from the OS (DXGI on Windows) where wgpu allows it.
   3. HDR sources: float engine textures first (game UI over an HDR scene), then `color(rec2100-pq | rec2100-hlg
-     | rec2100-linear ...)` and `hdr-color()`, 16-bit PNG with cICP, and gain-map JPEGs; AVIF or JXL only
+     | rec2100-linear ...)` (done) and `hdr-color()`, 16-bit PNG with cICP, and gain-map JPEGs; AVIF or JXL only
      after their crates are approved.
-  4. The property: parse it and `@media (dynamic-range)`, compute the mix as stops of headroom, and limit each
+  4. The property: parse it (`@media (dynamic-range)` is done), compute the mix as stops of headroom, and limit each
      image or HDR color draw to min(element limit, display headroom) in the shader, clamped or soft-knee
      tone mapped. `constrained` needs a chosen headroom, since the spec gives none.
 
@@ -2724,7 +2727,8 @@ in [Status](#status).
 
 The [delivery sequence](#delivery-and-evidence) defines the new cross-cutting work: mixed native content,
 optional HDR composition, an emissive light buffer and bloom, with disabled-path performance gates. Existing
-Lottie/vector/host drawing is a starting point, not completion of that plan. HDR and emission remain planned.
+Lottie/vector/host drawing is a starting point, not completion of that plan. HDR and bloom have a first
+version ([hdr.md](hdr.md)).
 This work joins G21's engine integration and the front-end work below; Speedline adoption is not a prerequisite.
 
 ### One core, equal front ends
@@ -2782,7 +2786,7 @@ incremental path must match a fresh frame.
 | G20 | Partial | Text fill, centered text strokes with independent color/discrete-width animation, and animated local directional focus routes work. Escaped route IDs work; cross-document routing remains. |
 | G21 | Partial | Engine-backed images and typed effect inputs work through C, wgpu and Lumina; Unreal draws registered effects and native RDG canvases. A reference D3D12 backend and Godot/Unreal texture hooks remain. Owned C frame handoffs, shared host job pools and serial execution are implemented. |
 | G22 | Prototype | Touch game controls: `touch-control` makes any element a stick, a button, a d-pad, or an area to look around or gesture in, for phone and tablet games. The page places, sizes and themes them, a game reads them as a gamepad, and players can move and resize them. [Touch game controls](touch-controls.md) has the design, and [what's left](touch-controls.md#where-it-stands): trying them on phones, and the engine integrations. |
-| G23 | Planned | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. Once those exist, HDR sources (float engine textures, `rec2100-*` and `hdr-color()` colors, HDR images) and CSS `dynamic-range-limit` on top, staged in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom). |
+| G23 | Started: an HDR renderer, bloom and encodings for displays are in, untried on an HDR display ([hdr.md](hdr.md)) | HDR: drawing in floating-point color, so emissive colors can go past white; true HDR output where the display has it (an `rgba16float` canvas with extended tone mapping on the web, scRGB or HDR10 swap chains natively); and synthetic bloom where it doesn't, scaled down by how much headroom the display has over SDR white, so brighter displays add less of their own. Once those exist, HDR sources (float engine textures, `rec2100-*` and `hdr-color()` colors, HDR images) and CSS `dynamic-range-limit` on top, staged in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom). |
 | G24 | Partial | 3D views from code: an element's content box with its own camera, where segments, polylines, rings, arcs, discs, sectors, grids and arrows are drawn through its camera with depth on the CPU and GPU, with pixel, scene and view lengths, near-plane cutting, picking, markup labels pinned to 3D points, spheres, capsules and blocks (tapered to a ridge for roofs) shaded by one light and drawn with depth, text facing the camera or laid in a plane, lines drawn faded where solids hide them, and scenes of nodes kept between frames (groups, transforms, materials, CSS-named properties with `var()`, picking and pinning by node), built by code or read from a file of markup, from Rust and C. |
 | G25 | Partial | [Remote inspection](#remote-inspection) works between desktop programs over TCP: capture, recording, elements, details and trying changes. Left: events, and trying it on devices. Capture and inspect a frame of a page running on a console, a phone or a Playdate from the computer you develop on, through a debug module in that build and a link its host supplies. |
 
@@ -3205,9 +3209,8 @@ differences, not a claim of complete browser compatibility. The
   behind a capability check. Texture binding arrays are in: see [Bindless Advantage](#bindless-advantage). Buffer device addresses are
   not planned: frames are already a few draw calls and the cost is shading, which they don't change.
 - **HDR and emission:** the default renderer follows premultiplied sRGB conventions and contains 8-bit
-  assumptions. End-to-end linear HDR composition, explicit emission above one, bloom and HDR display output
-  are planned in [Optional HDR and emissive bloom](#optional-hdr-and-emissive-bloom); accepting a target format
-  or an engine HDR window does not establish support. The SDR fast path must not pay for disabled features.
+  assumptions. Colors past white (`color(srgb-linear 4 2 1)`) are clipped by channel there, as browsers clip them.
+  `Renderer::hdr` keeps them, but in blend modes, effects, 3D views and tints, which clip to white ([hdr.md](hdr.md)). The SDR fast path must not pay for disabled features.
 - **Opacity:** default fades multiply each draw's alpha. Overlapping children therefore differ from CSS group
   opacity; `isolation: isolate` requests grouped composition. Exhausting the layer budget falls back to plain
   fades, which changes overlap behavior. The default budget is 32 million texels, not unlimited layer storage.

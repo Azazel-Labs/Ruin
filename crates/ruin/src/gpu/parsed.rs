@@ -2,11 +2,9 @@
 //! parses the text and the rest are handed the module it made (native only: on the web, the browser is handed
 //! the text, which it compiles itself).
 
+use std::sync::OnceLock;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::{
-    OnceLock,
-    atomic::{AtomicUsize, Ordering},
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::paint::Blend;
 use crate::render::shaders;
@@ -24,6 +22,33 @@ pub(crate) fn paint(blend: Blend, bindless: bool) -> &'static Parsed {
         (Blend::Srgb, true) => &MANY,
         (Blend::Linear, true) => &MANY_LINEAR,
     }
+}
+
+/// The paint shader an HDR renderer draws with ([`shaders::hdr`]), and the one that chooses among many pictures' textures
+/// when `bindless` is.
+pub(crate) fn hdr(blend: Blend, bindless: bool) -> &'static Parsed {
+    static SRGB: OnceLock<Parsed> = OnceLock::new();
+    static LINEAR: OnceLock<Parsed> = OnceLock::new();
+    static MANY: OnceLock<Parsed> = OnceLock::new();
+    static MANY_LINEAR: OnceLock<Parsed> = OnceLock::new();
+    match (blend, bindless) {
+        (Blend::Srgb, false) => &SRGB,
+        (Blend::Linear, false) => &LINEAR,
+        (Blend::Srgb, true) => &MANY,
+        (Blend::Linear, true) => &MANY_LINEAR,
+    }
+    .get_or_init(|| Parsed::new(shaders::hdr(blend, bindless)))
+}
+
+/// The effects' shader an HDR renderer draws with ([`shaders::hdr_fx`]).
+pub(crate) fn hdr_fx(blend: Blend) -> &'static Parsed {
+    static SRGB: OnceLock<Parsed> = OnceLock::new();
+    static LINEAR: OnceLock<Parsed> = OnceLock::new();
+    match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    }
+    .get_or_init(|| Parsed::new(shaders::hdr_fx(blend)))
 }
 
 /// The effects' shader ([`crate::fx::SHADER`]) for a target that blends as `blend` says.

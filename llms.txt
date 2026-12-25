@@ -48,6 +48,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [An iOS app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-ios-app): the same
 - [In a terminal](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#in-a-terminal): a page as a terminal app, over SSH too, with [a sample](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/terminal/README.md)
 - [Electronic paper](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#electronic-paper): a page in a panel's few inks, and which refresh to give it
+- [HDR and glow](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/hdr.md): colors brighter than white, that glow or show on an HDR display (a prototype)
 - [Values in markup](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md): `{{gold}}`, lists and calls to the app in a page, from Rust, C, C#, Lua, Python or a script
 - [Input](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/input.md): passing on mouse, touch, keys and gamepads, and knowing which the UI took
 - [Touch game controls](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/touch-controls.md): sticks, buttons and d-pads for a game on a phone, with `touch-control`

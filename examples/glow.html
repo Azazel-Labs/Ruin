@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Glow</title>
+<style>
+  /* Colors brighter than white. `color(from <color> srgb-linear ...)` takes a color apart into light, and here each
+     channel of it comes out --lit times as strong: once, but more where the screen shows what's past white, which
+     `dynamic-range: high` asks. There it glows, on an HDR display or as `ruin render --hdr` draws it. */
+  :root { --cyan: #22c7ff; --amber: #ff9a1f; --rose: #ff2d6b; --mint: #2dffa0; --lit: 1 }
+  body { margin: 0; padding: 36px 40px 40px; background: #070a14; color: #aab6d6; font: 15px sans-serif }
+  .cyan { --c: var(--cyan) } .amber { --c: var(--amber) } .rose { --c: var(--rose) } .mint { --c: var(--mint) }
+  .cyan, .amber, .rose, .mint {
+    --glow: color(from var(--c) srgb-linear calc(r * var(--lit)) calc(g * var(--lit)) calc(b * var(--lit)));
+  }
+  h1 { margin: 0; font-size: 64px; font-weight: 700; letter-spacing: 6px; color: var(--glow) }
+  h1 + p { margin: 4px 0 30px; letter-spacing: 1px }
+  h2 { margin: 0 0 14px; font-size: 13px; font-weight: 600; letter-spacing: 2px; color: #6e7ca6 }
+  .row { display: flex; gap: 24px }
+  .panel { flex: 1; padding: 20px 22px; border-radius: 12px; background: #0d1222; border: 1px solid #1b2440 }
+
+  .bar { height: 10px; margin: 0 0 16px; border-radius: 5px; background: #1a2138 }
+  .bar div { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--c), var(--c) 55%, var(--glow)) }
+  .label { display: flex; justify-content: space-between; margin: 0 0 7px; font-size: 13px }
+  .label b { color: #e8eeff; font-weight: 600 }
+
+  .slots { display: flex; gap: 14px }
+  .slot { width: 62px; height: 62px; display: flex; align-items: center; justify-content: center; border-radius: 10px;
+          background: #131a30; border: 2px solid #2a3558; color: #4c5a86; font-size: 24px; font-weight: 700;
+          transition: border-color 0.3s, color 0.3s }
+  .slot.ready, .slot:hover { border-color: var(--glow); color: #f4f8ff }
+
+  .crit { margin: 0; font-size: 58px; font-weight: 800; line-height: 1; color: var(--glow) }
+  .alarm { margin: 24px 0 0; padding: 12px 18px; border-radius: 8px; background: #1c0a14; color: #ffb3c8;
+           display: flex; align-items: center; gap: 14px }
+  .alarm i { width: 12px; height: 12px; border-radius: 6px; background: var(--glow);
+             animation: blink 1.6s ease-in-out infinite }
+  @media (dynamic-range: high) {
+    :root { --lit: 3 }
+    h1 { --lit: 5 }
+    .crit { --lit: 4 }
+    .alarm i { --lit: 8 }
+  }
+  @keyframes blink { 50% { background-color: #4a1226 } }
+</style>
+</head>
+<body>
+  <h1 class="cyan">NIGHTFALL</h1>
+  <p>Only what's lit is brighter than white. The panels and the text aren't, and don't glow.</p>
+  <div class="row">
+    <div class="panel">
+      <h2>SHIP</h2>
+      <div class="label"><span>Shield</span><b>82%</b></div>
+      <div class="bar cyan"><div style="width: 82%"></div></div>
+      <div class="label"><span>Reactor</span><b>57%</b></div>
+      <div class="bar amber"><div style="width: 57%"></div></div>
+      <div class="label"><span>Hull</span><b>94%</b></div>
+      <div class="bar mint" style="margin: 0"><div style="width: 94%"></div></div>
+    </div>
+    <div class="panel">
+      <h2>ABILITIES</h2>
+      <div class="slots">
+        <div class="slot cyan ready">Q</div>
+        <div class="slot amber ready">W</div>
+        <div class="slot mint">E</div>
+        <div class="slot rose">R</div>
+      </div>
+      <p style="margin: 18px 0 0; font-size: 13px">Q and W are ready. The others light up as they are, or under the pointer.</p>
+    </div>
+    <div class="panel" style="display: flex; gap: 26px; align-items: center">
+      <svg width="104" height="104" viewBox="0 0 104 104" class="amber" fill="none" stroke-width="3" stroke-linecap="round">
+        <circle cx="52" cy="52" r="46" stroke="#28304e"/>
+        <path d="M52 6 A46 46 0 0 1 98 52" style="stroke: var(--glow)"/>
+        <path d="M52 98 A46 46 0 0 1 6 52" style="stroke: var(--glow)"/>
+        <path d="M52 34 V44 M52 60 V70 M34 52 H44 M60 52 H70" stroke="#dfe7ff"/>
+      </svg>
+      <div>
+        <h2 style="margin: 0 0 8px">CRITICAL</h2>
+        <p class="crit amber">4,812</p>
+      </div>
+    </div>
+  </div>
+  <div class="alarm rose"><i></i>Missile lock. Break off to the left.</div>
+</body>
+</html>

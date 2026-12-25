@@ -35,6 +35,8 @@ pub(crate) struct Pipelines {
     pub fx_layout: wgpu::BindGroupLayout,
     /// How the targets they draw into blend.
     pub blend: Blend,
+    /// Whether they keep colors past white ([`crate::gpu::Renderer::hdr`]).
+    pub hdr: bool,
     /// Whether wgpu compiled any of them from WGSL, rather than take it compiled ahead.
     pub wgsl: Arc<AtomicBool>,
     /// What draws 3D views, made the first time a page has one.
@@ -73,8 +75,8 @@ pub(crate) struct Whole {
 
 impl Pipelines {
     /// The pipelines that draw into `format` targets, which blend as `blend` says, on `device`, compiled.
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend) -> Pipelines {
-        let pipelines = Pipelines::uncompiled(device, blend);
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, blend: Blend, hdr: bool) -> Pipelines {
+        let pipelines = Pipelines::uncompiled(device, blend, hdr);
         pipelines.compile(device, format);
         pipelines
     }
@@ -94,7 +96,7 @@ impl Pipelines {
         done: impl Fn() + Send + 'static,
     ) -> Arc<Pipelines> {
         use std::panic::{AssertUnwindSafe, catch_unwind};
-        let pipelines = Arc::new(Pipelines::uncompiled(device, blend));
+        let pipelines = Arc::new(Pipelines::uncompiled(device, blend, false));
         if !on_threads(device) {
             *pipelines.later.lock().unwrap_or_else(|e| e.into_inner()) = Some((device.clone(), format));
             done();
@@ -168,7 +170,7 @@ impl Pipelines {
     }
 
     /// The layouts, with no pipelines yet.
-    fn uncompiled(device: &wgpu::Device, blend: Blend) -> Pipelines {
+    fn uncompiled(device: &wgpu::Device, blend: Blend, hdr: bool) -> Pipelines {
         let storage = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -190,26 +192,32 @@ impl Pipelines {
             count: None,
         };
         let texture = |binding| texture_as(binding, wgpu::TextureViewDimension::D2);
+        let entries = [
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(GLOBALS_SIZE),
+                },
+                count: None,
+            },
+            storage(1),
+            storage(2),
+            texture_as(3, wgpu::TextureViewDimension::D2Array),
+            storage(4),
+            storage(5),
+            texture(6),
+            // Colors past white, in a layout that has them.
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ..texture(7)
+            },
+        ];
         let layout0 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ruin paint"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: true,
-                        min_binding_size: wgpu::BufferSize::new(GLOBALS_SIZE),
-                    },
-                    count: None,
-                },
-                storage(1),
-                storage(2),
-                texture_as(3, wgpu::TextureViewDimension::D2Array),
-                storage(4),
-                storage(5),
-                texture(6),
-            ],
+            entries: &entries[..entries.len() - usize::from(!hdr)],
         });
         let layout1 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ruin layer"),
@@ -226,6 +234,7 @@ impl Pipelines {
             pictures: pictures::Binding::new(device),
             fx_layout: fx_layout(device),
             blend,
+            hdr,
             view3d: OnceLock::new(),
             samples3d: std::sync::atomic::AtomicU32::new(crate::render::BASE_SAMPLES),
         }
@@ -244,7 +253,14 @@ impl Pipelines {
     /// Compiles the pipelines that draw most pages, the page's parts among them when `parts` is.
     fn compile_first(&self, paint: &Paint, parts: bool) -> First {
         profiling::scope!("ruin create first pipelines");
-        let effects = || fx_pipeline(&paint.device, paint.format, self.blend, (&self.fx_layout, &self.wgsl));
+        let effects = || {
+            fx_pipeline(
+                &paint.device,
+                paint.format,
+                (self.blend, self.hdr),
+                (&self.fx_layout, &self.wgsl),
+            )
+        };
         let three = |of| paint.three(of);
         let rest = ["fs_path", "fs_plain", "fs_filter"];
         let split = ["fs_boxes", "fs_gradients", "fs_pictures"];
@@ -277,7 +293,7 @@ impl Pipelines {
             threads: on_threads(device),
             device: device.clone(),
             format,
-            shaders: Shaders::new(device, set, self.blend, &self.wgsl),
+            shaders: Shaders::new(device, set, (self.blend, self.hdr), &self.wgsl),
             layout,
         }
     }

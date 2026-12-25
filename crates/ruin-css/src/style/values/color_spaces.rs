@@ -1,6 +1,7 @@
 //! CSS Color 4 and 5's color spaces: conversions between them through XYZ, and mapping a color outside sRGB's
 //! gamut into it the way CSS does (reducing OkLCh chroma until it's within a just-noticeable difference of its
-//! clipped self). Ruin draws in sRGB, so every color ends there, converted once as it's parsed.
+//! clipped self). Ruin draws in sRGB, so every color ends there, converted once as it's parsed. A color brighter than
+//! white ([`to_light`]) goes on past 1 there, along sRGB's curve.
 
 /// The spaces a color can be written or mixed in (`color()`'s and `color-mix()`'s `in`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,6 +12,12 @@ pub enum Space {
     A98Rgb,
     ProphotoRgb,
     Rec2020,
+    /// BT.2100's primaries in linear light, 1 being SDR's white (203 cd/m²).
+    Rec2100Linear,
+    /// BT.2100's perceptual quantizer: 1 is 10,000 cd/m².
+    Rec2100Pq,
+    /// BT.2100's hybrid log-gamma, as a display of 1,000 cd/m² shows it: white is at 0.75.
+    Rec2100Hlg,
     XyzD50,
     XyzD65,
     Lab,
@@ -31,6 +38,9 @@ impl Space {
             "a98-rgb" => Space::A98Rgb,
             "prophoto-rgb" => Space::ProphotoRgb,
             "rec2020" => Space::Rec2020,
+            "rec2100-linear" => Space::Rec2100Linear,
+            "rec2100-pq" => Space::Rec2100Pq,
+            "rec2100-hlg" => Space::Rec2100Hlg,
             "xyz" | "xyz-d65" => Space::XyzD65,
             "xyz-d50" => Space::XyzD50,
             "lab" => Space::Lab,
@@ -53,9 +63,17 @@ impl Space {
                 | Space::A98Rgb
                 | Space::ProphotoRgb
                 | Space::Rec2020
+                | Space::Rec2100Linear
+                | Space::Rec2100Pq
+                | Space::Rec2100Hlg
                 | Space::XyzD50
                 | Space::XyzD65
         )
+    }
+
+    /// Whether colors can be mixed in it: BT.2100's curves are for signals, not for mixing.
+    pub fn mixes(self) -> bool {
+        !matches!(self, Space::Rec2100Pq | Space::Rec2100Hlg)
     }
 
     /// Which of its three channels is a hue, if one is.
@@ -110,6 +128,75 @@ fn linear_to_srgb(c: f64) -> f64 {
         1.055 * a.powf(1.0 / 2.4) - 0.055
     };
     v.copysign(c)
+}
+
+/// The luminance of SDR's white in BT.2100's curves, in cd/m² (CSS Color HDR's reference white, as BT.2408's).
+const WHITE_NITS: f64 = 203.0;
+
+/// PQ (SMPTE ST 2084) signal to linear light, 1 being SDR's white, and back.
+fn pq_to_linear(v: f64) -> f64 {
+    let p = v.clamp(0.0, 1.0).powf(1.0 / PQ_M2);
+    ((p - PQ_C1).max(0.0) / (PQ_C2 - PQ_C3 * p)).powf(1.0 / PQ_M1) * 10_000.0 / WHITE_NITS
+}
+
+fn linear_to_pq(v: f64) -> f64 {
+    let y = (v.max(0.0) * WHITE_NITS / 10_000.0).min(1.0).powf(PQ_M1);
+    ((PQ_C1 + PQ_C2 * y) / (1.0 + PQ_C3 * y)).powf(PQ_M2)
+}
+
+const PQ_M1: f64 = 1305.0 / 8192.0;
+const PQ_M2: f64 = 2523.0 / 32.0;
+const PQ_C1: f64 = 107.0 / 128.0;
+const PQ_C2: f64 = 2413.0 / 128.0;
+const PQ_C3: f64 = 2392.0 / 128.0;
+
+/// The display HLG's scene light is shown on, in cd/m², and the gamma that goes with it (BT.2100's reference).
+const HLG_NITS: f64 = 1000.0;
+const HLG_GAMMA: f64 = 1.2;
+const HLG_A: f64 = 0.178_832_77;
+const HLG_B: f64 = 1.0 - 4.0 * HLG_A;
+const HLG_C: f64 = 0.559_910_73;
+
+/// BT.2020's luminance.
+fn luma2020(c: V3) -> f64 {
+    0.2627 * c[0] + 0.678 * c[1] + 0.0593 * c[2]
+}
+
+/// HLG signal to linear light, 1 being SDR's white, and back.
+fn hlg_to_linear(c: V3) -> V3 {
+    let scene = c.map(|v| {
+        let v = v.clamp(0.0, 1.0);
+        if v <= 0.5 {
+            v * v / 3.0
+        } else {
+            (((v - HLG_C) / HLG_A).exp() + HLG_B) / 12.0
+        }
+    });
+    let y = luma2020(scene);
+    let k = if y > 0.0 {
+        y.powf(HLG_GAMMA - 1.0) * HLG_NITS / WHITE_NITS
+    } else {
+        0.0
+    };
+    scene.map(|v| v * k)
+}
+
+fn linear_to_hlg(c: V3) -> V3 {
+    let shown = c.map(|v| v.max(0.0) * WHITE_NITS / HLG_NITS);
+    let y = luma2020(shown);
+    let k = if y > 0.0 {
+        y.powf((1.0 - HLG_GAMMA) / HLG_GAMMA)
+    } else {
+        0.0
+    };
+    shown.map(|v| {
+        let v = (v * k).min(1.0);
+        if v <= 1.0 / 12.0 {
+            (3.0 * v).sqrt()
+        } else {
+            HLG_A * (12.0 * v - HLG_B).ln() + HLG_C
+        }
+    })
 }
 
 const SRGB_TO_XYZ: [[f64; 3]; 3] = [
@@ -300,6 +387,9 @@ pub fn to_xyz(space: Space, c: V3) -> V3 {
             });
             mul(&REC2020_TO_XYZ, lin)
         }
+        Space::Rec2100Linear => mul(&REC2020_TO_XYZ, c),
+        Space::Rec2100Pq => mul(&REC2020_TO_XYZ, c.map(pq_to_linear)),
+        Space::Rec2100Hlg => mul(&REC2020_TO_XYZ, hlg_to_linear(c)),
         Space::XyzD65 => c,
         Space::XyzD50 => mul(&D50_TO_D65, c),
         Space::Lab => mul(&D50_TO_D65, lab_to_xyz50(c)),
@@ -329,6 +419,9 @@ pub fn from_xyz(space: Space, xyz: V3) -> V3 {
                 (if x > b { a * x.powf(0.45) - (a - 1.0) } else { 4.5 * x }).copysign(v)
             })
         }
+        Space::Rec2100Linear => mul(&XYZ_TO_REC2020, xyz),
+        Space::Rec2100Pq => mul(&XYZ_TO_REC2020, xyz).map(linear_to_pq),
+        Space::Rec2100Hlg => linear_to_hlg(mul(&XYZ_TO_REC2020, xyz)),
         Space::XyzD65 => xyz,
         Space::XyzD50 => mul(&D65_TO_D50, xyz),
         Space::Lab => xyz50_to_lab(mul(&D65_TO_D50, xyz)),
@@ -462,3 +555,36 @@ pub fn to_srgb_gamut(space: Space, c: V3) -> V3 {
     }
     clip(current)
 }
+
+/// How many times as bright as SDR's white `c`'s brightest channel is, in linear light in `space`'s own primaries
+/// (sRGB's, for a space with none): over 1, it's past white, however vivid it is. A color that's only outside sRGB's
+/// gamut isn't.
+fn brightness(space: Space, c: V3) -> f64 {
+    let linear = match space {
+        Space::SrgbLinear | Space::Rec2100Linear => c,
+        Space::Srgb | Space::DisplayP3 => c.map(srgb_to_linear),
+        Space::A98Rgb => c.map(|v| v.max(0.0).powf(563.0 / 256.0)),
+        Space::ProphotoRgb => c.map(|v| v.max(0.0).powf(1.8)),
+        Space::Rec2020 | Space::Rec2100Pq | Space::Rec2100Hlg => mul(&XYZ_TO_REC2020, to_xyz(space, c)),
+        _ => mul(&XYZ_TO_SRGB, to_xyz(space, c)),
+    };
+    linear[0].max(linear[1]).max(linear[2])
+}
+
+/// `c`, in `space`, in sRGB: as [`to_srgb_gamut`] has it, unless it's brighter than white. Then it's the color it is at
+/// white's brightness, mapped into the gamut the same way, made that many times as bright again: its channels go past 1
+/// along sRGB's curve, and none is below 0.
+pub fn to_light(space: Space, c: V3) -> V3 {
+    /// How far past white a color goes before it's taken as past it: conversions are this inexact.
+    const EPS: f64 = 1e-4;
+    let k = brightness(space, c);
+    // NaN too: nothing's as bright as that.
+    if !(k > 1.0 + EPS && k.is_finite()) {
+        return to_srgb_gamut(space, c);
+    }
+    let at_white = to_srgb_gamut(Space::XyzD65, to_xyz(space, c).map(|v| v / k));
+    at_white.map(|v| linear_to_srgb(srgb_to_linear(v) * k.min(MAX_LIGHT)))
+}
+
+/// The brightest a color is, in SDR whites: PQ's 10,000 cd/m² is 49 of them.
+const MAX_LIGHT: f64 = 128.0;
