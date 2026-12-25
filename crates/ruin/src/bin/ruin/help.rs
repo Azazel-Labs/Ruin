@@ -11,12 +11,15 @@ usage:
   ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
+               [--remote | --remote-network] [--port N]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
                [--script steps.txt] [--do \"move #play; click\"] [--quality N] [--no-cursor] [--gpu]
                [--encoder auto|ffmpeg|builtin] [--system-fonts] [--on-screen-keyboard] [--keyboard-layout NAME]
   ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
                [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
+  ruin capture --from ADDRESS[:PORT] [--code CODE] [--page NAME] [-o frame.ruincap] [the rest as above]
+  ruin inspect ADDRESS[:PORT] [--code CODE] [--page NAME] [--size WxH]
   ruin check  <page.html> [--json] [--access] [--deck] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin playground [--port N] [--no-open] [--export DIR]
@@ -52,6 +55,10 @@ capture  runs the page (a sample with its app) for --frames updates (default 30)
          the update and the GPU renderer's prepare and draw (and with --orbit-cpu the CPU renderer's).
          --orbit-change keeps the cameras still and instead changes the first view's shapes each frame: records
          them again unchanged, moves or recolors one, or adds one
+inspect  shows the pages an app on another device (or in another program here) draws: the app's last captured
+         frame to point at, beside the inspector. The app has to listen for it: `ruin view --remote`, or a
+         `ruin::remote::Device` of its own. Connects again when the app starts again. `ruin capture --from` prints
+         a frame of such a page instead of showing it
 check    reports every problem in the markup and styles; exits 1 if any is an error. --access adds what a
          screen reader or a finger can't use: controls with no name, faint text, small targets. --deck lays the page out
          on a Steam Deck's screen (1280x800) and adds text under the 9 pixels high Valve asks for there
@@ -106,7 +113,14 @@ spec     prints the supported HTML and CSS subset as JSON
 --no-cursor  record without drawing the pointer
 --encoder  what writes record's WebP: ffmpeg (its libwebp, a clip a fraction of the size), builtin (Ruin's
          own, no other program needed), or auto, ffmpeg when it's on the path (default)
---port   the playground's port on 127.0.0.1; 0 picks a free one (default 8642)
+--remote  view lets `ruin inspect` and `ruin capture --from` on this computer look into the page
+--remote-network  view lets other computers do so too, with a code it prints. What's sent isn't encrypted: use it
+         on a network you trust
+--from   the device to capture a frame from: an address, and its port when that isn't 7878
+--code   the code the device shows, when it shows one
+--page   which of the device's pages, by its name (default: the first)
+--port   the playground's port on 127.0.0.1 (default 8642), or the one view listens at for --remote (default
+         7878); 0 picks a free one
 --no-open  don't open the playground in a browser
 --export   write the playground as a static site to DIR instead, drawing in the browser with ruin-web
 ";
@@ -116,6 +130,7 @@ const COMMANDS: &[&str] = &[
     "view",
     "record",
     "capture",
+    "inspect",
     "check",
     "dump",
     "playground",
@@ -150,7 +165,7 @@ pub(crate) fn command(name: &str) -> Result<String, String> {
     if usage.is_empty() {
         return Ok(USAGE.into());
     }
-    let look: &[&str] = if matches!(name, "playground" | "spec") {
+    let look: &[&str] = if matches!(name, "playground" | "spec" | "inspect") {
         &[]
     } else {
         LOOK

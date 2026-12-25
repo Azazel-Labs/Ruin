@@ -21,6 +21,7 @@ mod combat_tests;
 mod deck_tests;
 mod gpu_time;
 mod help;
+mod inspect;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
@@ -63,7 +64,12 @@ struct Args {
     browser: bool,
     size_given: bool,
     time: f64,
-    port: u16,
+    port: Option<u16>,
+    /// Who may look into what `view` shows, with `ruin inspect`, and the device `capture` captures from.
+    remote: Option<inspect::Who>,
+    from: Option<String>,
+    code: Option<String>,
+    page_name: Option<String>,
     open: bool,
     export: Option<PathBuf>,
     system_fonts: bool,
@@ -184,7 +190,11 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
         browser: false,
         size_given: false,
         time: 0.0,
-        port: 8642,
+        port: None,
+        remote: None,
+        from: None,
+        code: None,
+        page_name: None,
         open: true,
         export: None,
         system_fonts: false,
@@ -238,9 +248,10 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
             }
             "--port" => {
                 let v = it.next().ok_or("--port needs a number")?;
-                args.port = v
+                let port = v
                     .parse()
                     .map_err(|_| format!("bad --port `{v}`: expected a number from 0 to 65535"))?;
+                args.port = Some(port);
             }
             "--fps" if args.command == "record" => {
                 let v = it.next().ok_or("--fps needs a number")?;
@@ -338,6 +349,11 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     _ => return Err("--encoder needs auto, ffmpeg or builtin".into()),
                 }
             }
+            "--remote" => args.remote = Some(inspect::Who::Here),
+            "--remote-network" => args.remote = Some(inspect::Who::Network),
+            "--from" => args.from = Some(it.next().ok_or("--from needs a device's address")?),
+            "--code" => args.code = Some(it.next().ok_or("--code needs the code the device shows")?),
+            "--page" => args.page_name = Some(it.next().ok_or("--page needs a page's name")?),
             "--no-open" => args.open = false,
             "--export" => args.export = Some(it.next().ok_or("--export needs a directory")?.into()),
             "--json" => args.json = true,
@@ -469,7 +485,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             }
             match &args.export {
                 Some(dir) => playground::export(dir)?,
-                None => playground::serve(args.port, args.open)?,
+                None => playground::serve(args.port.unwrap_or(8642), args.open)?,
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -502,6 +518,9 @@ fn run(args: Args) -> Result<ExitCode, String> {
             options.perf_overlay = args.perf_overlay;
             options.perf_overlay_key = Some("Ctrl+Shift+P".into());
             options.vsync = args.vsync;
+            if let Some(who) = args.remote {
+                inspect::listen(&mut options, who, args.port)?;
+            }
             // A viewer's window: Escape closes it, and what the page's controls do is printed.
             options.escape_closes = true;
             options.log_events = true;
@@ -566,6 +585,10 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 encoder: args.encoder,
                 look: args.look,
             })?;
+            Ok(ExitCode::SUCCESS)
+        }
+        "inspect" => {
+            inspect::run(&args)?;
             Ok(ExitCode::SUCCESS)
         }
         "capture" => {

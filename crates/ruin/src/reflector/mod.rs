@@ -54,6 +54,10 @@ mod cost;
 mod css;
 mod frame;
 mod motion;
+#[cfg(feature = "remote")]
+mod remote;
+#[cfg(feature = "remote")]
+pub use remote::{RemoteEnd, RemoteInspector};
 mod sections;
 mod trace;
 mod tree;
