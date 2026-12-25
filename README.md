@@ -23,7 +23,7 @@
   <a href="https://discord.gg/DCkpByRua"><img alt="Chat on Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
 </p>
 
-<h3 align="center">Games and App UI.  Write like the web or imgui or Slate(ish), threadable on the CPU (off main thread) - drawn on the GPU, or the CPU if that's all you've got - fast as hell.</h3>
+<h3 align="center">UI for games, apps and gadgets. GPU, CPU, tinyU. Redrawn only where it changed.  Write like the web or imgui or Slate(ish), does not need to run on the game/main thread, drawn on the GPU, or the CPU if that's all you've got - fast as hell.</h3>
 
 <p align="center">
   <a href="https://azazel-labs.github.io/Ruin/"><b>Try it in your browser</b></a> ·
@@ -46,13 +46,15 @@ instead of guessing.
 
 ## Who and Why???
 
-Hi - I'm [Nick](https://www.nickdarnell.com/), Human.  I've been in the game industry for around 20 years writing software (with hands).  Most of that time has been spent writing lots and lots of UI.  I spent at least a decade of that time at Epic Games, a chunk of that time was spent working on Slate and creating UMG.  Look, if you've ever made a complex project like a game you end up with at least 2+ UI systems.  Unreal has Slate + SlateIM + UMG, Canvas UI, Motion Graphics, and a WebView.  That's a lot of different UI systems.  Most games end up with whatever they use for their game UI and dear imgui for debugging stuff or their editor UI.  The story for Apps is similar but different; make it run everywhere, make it feel native.
+Hi - I'm [Nick](https://www.nickdarnell.com/), Human  - and I would like to *Ruin* your UI.  I've been in the game industry for around 20 years writing software (with hands).  Most of that time has been spent writing lots and lots of UI.  I spent at least a decade of that time at Epic Games, a chunk of that time was spent working on Slate and creating UMG.  Look, if you've ever made a complex project like a game you end up with at least 2+ UI systems.  Unreal has Slate + SlateIM + UMG, Canvas UI, Motion Graphics, and a WebView.  That's a lot of different UI systems.  Most games end up with whatever they use for their game UI and dear imgui for debugging stuff or their editor UI.  The story for Apps is similar but different; make it run everywhere, make it feel native.
 
 For this project I built several prototypes, and some smaller bits like [Glyphux](https://github.com/Azazel-Labs/Glyphux) I kept, but eventually I decided I should use html/css as the basis for styling.  It's extensible and let's face it, more human effort and debate has gone into it than practically anything else to come up with a solution to communicate visually all the information on the web.  Anything else - would just be a crappier more opinionated version.
 
 But - if I kept the design to JUST a webview or libRocket type thing, it would be just another UI engine that you eventually have to have another UI system alongside it for other things.
 
-So - here we are.  I'm going to try and build the last UI system you need for your game or app.  You need a debugging UI?  I gotchu.  How about being able to do 3D minimaps?  I gotchu.  How about doing a fancy stylized UI?  I gotchu.  How about very portable?  I gotchu.  How about fast?  I gotchu.  How about works for all the languages of the world?  I gotchu.  You want strong builtin debugging tools, widget reflectors, style debuggers, timeline recorders to debug frames?  I gotchu.
+So - here we are.  I'm going to try and build the last UI system you need for your game or app.  You need a debugging UI?  I gotchu.  How about being able to do 3D minimaps?  I gotchu.  How about doing a fancy stylized UI?  I gotchu.  How about very portable?  I gotchu.  How about fast?  I gotchu.  How about works for all the languages of the world?  I gotchu.  You want strong builtin debugging tools, widget reflectors, style debuggers, timeline recorders to debug frames?  I gotchu.  How about embedded device UI?  ebook reader?  VR?  Automotive UI?  I gotchu.
+
+Come - join me, let's *Ruin* UI forever.
 
 ## Why Ruin
 
