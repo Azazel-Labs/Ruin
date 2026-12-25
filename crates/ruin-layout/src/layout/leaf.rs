@@ -217,7 +217,7 @@ impl Words {
         use crate::text::BreakWords;
         let (breaks, clusters) = match (style.word_break, style.overflow_wrap) {
             _ if style.text_spacing().line_break == LineBreak::Anywhere => (BreakWords::Anywhere, true),
-            (WordBreak::BreakAll, _) => (BreakWords::Anywhere, true),
+            (WordBreak::BreakAll, _) => (BreakWords::Letters, true),
             (WordBreak::BreakWord, _) | (_, OverflowWrap::Anywhere) => (BreakWords::Overflowing, true),
             (_, OverflowWrap::BreakWord) => (BreakWords::Overflowing, false),
             _ => (BreakWords::Never, false),
@@ -314,7 +314,7 @@ impl Leaf {
     /// fits unbroken, as [`TextEngine`] has it.
     pub(crate) fn fitting(&mut self, engine: &mut TextEngine, limit: Option<f32>) -> Option<&Arc<Paragraph>> {
         // Beside floats, its lines are wherever they leave room: never the unwrapped ones as they are.
-        if self.bands.is_some() && self.wrap && limit.is_some() {
+        if self.bands.is_some() && limit.is_some() {
             return None;
         }
         if self.unwrapped.is_none() {
@@ -483,6 +483,9 @@ impl Leaf {
         };
         let used = if fresh {
             0.0
+        } else if !self.wrap {
+            // What comes after the float is on its line too.
+            line.width
         } else {
             let glyphs = p.glyphs[line.glyphs.clone()].iter();
             glyphs
@@ -531,7 +534,6 @@ impl Leaf {
         }
         // Beside floats, its lines are as the room they leave has them, laid out afresh.
         if !bands.is_empty()
-            && self.wrap
             && !width_only
             && let (Some(w), _) | (None, AvailableSpace::Definite(w)) = (known.width, avail.width)
         {
@@ -618,7 +620,7 @@ impl Leaf {
             .content
             .runs
             .iter()
-            .all(|r| r.spaces == crate::text::SpaceHandling::Hang)
+            .all(|r| r.spaces == crate::text::SpaceHandling::Hang && !r.spacing.nowrap)
             // A line broken at a soft hyphen is as wide as its hyphen makes it.
             && !self.content.text.contains('\u{ad}')
             && self.fitting(engine, None).is_some()

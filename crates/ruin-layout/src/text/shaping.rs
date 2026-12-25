@@ -461,6 +461,10 @@ impl TextEngine {
         params: &ParagraphParams,
         out: &mut Paragraph,
     ) -> (bool, [f32; 2]) {
+        let text = match runs.last() {
+            Some(r) if r.spacing.ends_at_break => text.strip_suffix('\n').unwrap_or(text),
+            _ => text,
+        };
         // The usual label or number, unwrapped: straight into `out`. With no width, one line lands where any
         // alignment puts it.
         if let [run] = runs
@@ -496,6 +500,7 @@ impl TextEngine {
                 vertical_align: r.vertical_align,
                 edges: r.edges,
                 spaces: r.spaces,
+                nowrap: r.spacing.nowrap,
                 line_height,
                 line_box: self
                     .fonts
@@ -837,7 +842,7 @@ impl TextEngine {
         // mixed spans and RTL without replacing characters or losing preserved space advances.
         // So do the hyphens lines broken at soft hyphens end with.
         let hyphens = text.contains('\u{ad}') && runs.iter().any(|r| r.spacing.hyphen.is_some());
-        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang) {
+        if hyphens || runs.iter().any(|r| r.spaces != SpaceHandling::Hang || r.spacing.nowrap) {
             let params = ParagraphParams {
                 width: Some(0.0),
                 wrap: true,

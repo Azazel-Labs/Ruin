@@ -17,6 +17,12 @@ pub struct RunSpacing {
     /// What a line broken at one of its soft hyphens (U+00AD) ends with, shown in the font of the character
     /// before: `None` for nothing (CSS `hyphenate-character`, and `hyphens` that break at them).
     pub hyphen: Option<char>,
+    /// Keeps the run on one line of text that wraps (CSS `text-wrap-mode: nowrap`, or `white-space: nowrap`, on part of
+    /// it): a line may break beside it, and after a space when the space's own run doesn't have this.
+    pub nowrap: bool,
+    /// On the last run: a line break that ends the text ends its line, with no empty line after it, as in a block of
+    /// CSS. Otherwise there's one, where a text field's caret goes.
+    pub ends_at_break: bool,
 }
 
 /// How far apart tab stops are.
@@ -45,6 +51,7 @@ pub(crate) const BALANCED_LINES: usize = 10;
 
 impl RunSpacing {
     pub(crate) fn hash_into(&self, h: &mut impl Hasher) {
+        (self.nowrap, self.ends_at_break).hash(h);
         self.word.to_bits().hash(h);
         match self.tab {
             None => 0u8.hash(h),
@@ -126,6 +133,15 @@ impl TextEngine {
         }
     }
 
+    /// The advance of `0` in `font`, in em (CSS `ch`).
+    fn zero_advance(&mut self, font: FontId) -> f32 {
+        let default = crate::style::values::FontUnits::DEFAULT.ch;
+        self.fonts
+            .get(font.0 as usize)
+            .filter(|f| f.has_glyph('0'))
+            .map_or(default, |f| self.shaper.shape_line(f, "0").width)
+    }
+
     /// [`TextEngine::lay_lines`], then each tab narrowed to its stop and each line broken at a soft hyphen ended
     /// with its hyphen; a hyphen that makes its line overflow sets the lines again a hyphen narrower. Then, with
     /// a [`WrapStyle`], lines balanced. Returns whether any line is right to left.
@@ -171,7 +187,12 @@ impl TextEngine {
     /// the widest hyphen that made a line that fitted `width` overflow it, or 0: laid out that much narrower,
     /// every line fits with its hyphen.
     fn space_lines(&mut self, out: &mut Paragraph, text: &str, runs: &[TextRun], width: Option<f32>) -> f32 {
-        let mut changed = set_tabs(out, text, runs);
+        let tabs: Vec<(Range<usize>, f32)> = runs
+            .iter()
+            .filter(|r| r.spacing.tab.is_some())
+            .map(|r| (r.range.clone(), 0.5 * self.zero_advance(r.font) * r.size))
+            .collect();
+        let mut changed = set_tabs(out, text, &tabs);
         let mut over = 0.0f32;
         if text.contains('\u{ad}') {
             let Paragraph { glyphs, lines, .. } = out;
@@ -295,10 +316,11 @@ impl TextEngine {
     }
 }
 
-/// Narrows each tab of `out` (laid out from `text` in `runs`, left to right) to reach only to its next stop, moving
-/// what follows it on its line; says whether any did.
-fn set_tabs(out: &mut Paragraph, text: &str, runs: &[TextRun]) -> bool {
-    if !runs.iter().any(|r| r.spacing.tab.is_some()) {
+/// Narrows each tab of `out` (laid out from `text`, left to right) to reach only to its next stop, moving what follows
+/// it on its line; says whether any did. `tabs` are the runs of tabs, each with half the `ch` of its font: a stop
+/// nearer than that is passed over.
+fn set_tabs(out: &mut Paragraph, text: &str, tabs: &[(Range<usize>, f32)]) -> bool {
+    if tabs.is_empty() {
         return false;
     }
     let bytes = text.as_bytes();
@@ -309,14 +331,13 @@ fn set_tabs(out: &mut Paragraph, text: &str, runs: &[TextRun]) -> bool {
         for g in &mut glyphs[line.glyphs.clone()] {
             g.x -= shift;
             let at = g.cluster as usize;
-            if runs.iter().any(|r| r.spacing.tab.is_some() && r.range.contains(&at)) {
+            if let Some((_, half)) = tabs.iter().find(|(r, _)| r.contains(&at)) {
                 // A tab is as wide as its stops are apart, as it's laid out.
                 let interval = g.advance;
                 let pos = g.x - line.x;
                 let to = if interval > 0.0 {
                     let mut stop = ((pos / interval).floor() + 1.0) * interval;
-                    // Less than half a `ch` (taken as a quarter em) to the stop: the next one.
-                    if stop - pos < 0.25 * g.size {
+                    if stop - pos < *half {
                         stop += interval;
                     }
                     stop - pos

@@ -216,7 +216,8 @@ pub struct TextRun {
     /// of the inline elements it starts and ends (CSS's inline-start and inline-end edges). Lines break as if they
     /// were glyphs.
     pub edges: [f32; 2],
-    /// Whether preserved spaces hang, retain their width or wrap individually.
+    /// Whether the spaces a line ends with hang past it, always or only where they don't fit, count toward its width, or
+    /// wrap one by one.
     pub spaces: SpaceHandling,
     /// OpenType features it enables, disables or selects beyond the font's defaults.
     pub features: FontFeatures,
@@ -792,6 +793,7 @@ impl SharedFonts<'_> {
             vertical_align: run.vertical_align,
             edges: run.edges,
             spaces: run.spaces,
+            nowrap: false,
             line_height,
             line_box: Some(line_box(font, run.size, line_height)),
         }];

@@ -3051,10 +3051,14 @@ differences, not a claim of complete browser compatibility. The
   Glyphux's per-span policy is carried through text caches and worker layout. A preserved tab is a space of
   its own, set to reach the next `tab-size` stop from its line's start once lines are broken: lines break as
   though each tab were a full stop wide, so a line with tabs may break a little early, and a tab whose stop
-  is under half a space away goes on to the one after. Right-to-left paragraphs, and text fitted to its box
-  with `text-fit: box`, keep their tabs a full stop wide. `pre-wrap` still hangs
-  trailing whitespace unconditionally; forced-break conditional hanging remains work. Mixed inline wrapping
-  suppression and full bidi whitespace trimming also need work. `word-break: keep-all` aliases `normal`. CSS direction sets the paragraph base and box/start-end alignment; Glyphux supplies Unicode bidi reordering.
+  is under half a `ch` away goes on to the one after. The stops are the tab's own element's, not its block's.
+  Right-to-left paragraphs, and text fitted to its box with `text-fit: box`, keep their tabs a full stop wide.
+  `pre-wrap` hangs the spaces a line wraps after, and those before a forced break or the end only as far as they
+  don't fit. A `nowrap` part of a text that wraps stays on one line, and the other way around. A line break at the
+  end of a block's text adds no line, but in a text field. An ideographic space at the end of a line that doesn't
+  wrap hangs, where CSS keeps it, and one at a wrap in `pre-wrap` can start the next line. The space a line ends with
+  inside an inline element's border or padding isn't taken out. Full bidi whitespace trimming also needs work.
+  `word-break: keep-all` aliases `normal`. CSS direction sets the paragraph base and box/start-end alignment; Glyphux supplies Unicode bidi reordering.
   `unicode-bidi`, `dir="auto"`, direction-aware ellipsis/editing and vertical writing remain incomplete.
   Font-relative and viewport/container unit approximations are documented in [Properties](#properties).
 - **Text spacing and hyphens:** `hyphens: auto` breaks only at soft hyphens, as `manual` does: there are no
