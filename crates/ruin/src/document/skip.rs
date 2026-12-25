@@ -10,8 +10,9 @@
 use super::*;
 use crate::layout::Rect;
 use crate::paint::{Placement, vector};
-use crate::style::computed::{ContentVisibility, Position, Skips, holds_fixed};
+use crate::style::computed::{ContentVisibility, Display, Position, Skips, holds_fixed};
 use crate::style::transition::Animatable;
+use crate::style::values::Size;
 
 /// How far past the view's edges content is shown, in views: half of one each way.
 const NEAR: f32 = 0.5;
@@ -264,6 +265,10 @@ impl Document {
     /// them or between its ends, and those holding what's to be scrolled to.
     pub(crate) fn kept_shown(&self) -> Vec<NodeId> {
         let mut out = Vec::new();
+        if self.selections.whole() {
+            // All of it, for what's in it to be selected.
+            out.extend(self.tree.descendants(self.tree.root()));
+        }
         let mut keep = |n: NodeId| {
             if self.tree.get(n).is_some() {
                 out.push(n);
@@ -314,6 +319,50 @@ impl Document {
         }
     }
 
+    /// A warning on the first of a page's sections with `content-visibility: auto` whose height nothing guesses: taken
+    /// to be empty, they all start in view, so none is left out.
+    pub(crate) fn skip_diagnostics(&self, styles: &Styles, out: &mut Vec<Diagnostic>) {
+        if !styles.skipping {
+            return;
+        }
+        let unguessed = |n: NodeId| {
+            styles.get(n).is_some_and(|s| {
+                s.content_visibility() == ContentVisibility::Auto
+                    && s.skipping().intrinsic[1].length.is_none()
+                    && s.height == Size::Auto
+                    && s.min_height == Size::Auto
+                    && s.aspect_ratio.is_none()
+                    && !s.writing_mode.is_vertical()
+                    && !s.position.out_of_flow()
+            })
+        };
+        // A grid's rows may size them.
+        let sizes = |n: NodeId| {
+            let display = styles.get(n).map(|s| s.display);
+            matches!(display, Some(Display::Grid | Display::InlineGrid | Display::Layout))
+        };
+        let first = self.tree.descendants(self.tree.root()).find(|&n| {
+            let next = std::iter::successors(self.tree.node(n).next_sibling(), |&n| self.tree.node(n).next_sibling())
+                .find(|&n| self.tree.element(n).is_some());
+            unguessed(n) && next.is_some_and(unguessed) && !self.tree.node(n).parent().is_some_and(sizes)
+        });
+        let Some(n) = first else { return };
+        let node = self.tree.node(n);
+        out.push(
+            Diagnostic::warning(
+                "no-size-guess",
+                node.source.unwrap_or(self.page),
+                node.span,
+                format!(
+                    "`{}` and the one after it have `content-visibility: auto` and no `contain-intrinsic-size`: they're \
+                     taken to be empty until they're laid out, so all like them start in view and are laid out at once",
+                    self.selector(n)
+                ),
+            )
+            .with_help("guess how tall what's in them is: `contain-intrinsic-size: 200px`"),
+        );
+    }
+
     /// Whether `node` is in content the live frame leaves out.
     pub(crate) fn left_out(&self, node: NodeId) -> bool {
         self.current
@@ -332,9 +381,12 @@ impl Document {
         self.tree.ancestors(node).find(|&a| frame.layout.box_index(a).is_some())
     }
 
-    /// Scrolls to what [`Document::scroll_into_view`] was asked for while what it's in was left out, now that it's
-    /// laid out. Returns whether anything moved.
+    /// Scrolls to what [`Document::scroll_into_view`] was asked for while what it's in was left out, and selects the
+    /// rest of a page selected whole, now that they're laid out. Returns whether anything changed.
     pub(crate) fn reveal_skipped(&mut self) -> bool {
+        if self.selections.whole() && self.select_whole() {
+            return true;
+        }
         let Some(n) = self.skip.reveal.take_if(|_| self.current.is_some()) else {
             return false;
         };

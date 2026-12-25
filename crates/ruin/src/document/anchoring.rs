@@ -3,6 +3,9 @@
 //! view stays where it is. What stays is the first box in the view, or if that one's only partly in it, the first in it
 //! that is, as browsers choose.
 //!
+//! One scrolled to its end stays at its end as what was left out there is laid out: End, or a scrollbar dragged all the
+//! way, goes to the last row, not to where it was guessed to be.
+//!
 //! A scroll container at its start isn't anchored, so that what's added there shows; nor one that snaps, which comes
 //! to rest by its snap positions; nor one whose anchor, or what holds it, had its own style changed in a way layout
 //! takes in: a page that moves things itself means them to move.
@@ -20,7 +23,12 @@ pub(crate) struct Anchor {
     node: NodeId,
     /// How far down it is in what's scrolled.
     at: f32,
+    /// Whether the view is at the end of it, and is to be at its end after.
+    end: bool,
 }
+
+/// Farther than anything scrolls.
+const FAR: f32 = 1e7;
 
 /// The anchors of the layout being taken in, and how the host's view of the page is held still.
 #[derive(Debug, Default)]
@@ -75,14 +83,29 @@ impl Seek<'_> {
             counts && changes.iter().any(|c| c.layout && c.node == n)
         });
         let at = self.layout.box_of(node)?.rect.y - port.y;
-        (!restyled).then_some(Anchor { scroller, node, at })
+        (!restyled).then_some(Anchor {
+            scroller,
+            node,
+            at,
+            end: false,
+        })
     }
 }
 
 impl Anchoring {
     /// Finds the anchors of what's scrolled, in `frame`'s layout as it is before it takes in `changes`: of every
-    /// scroll container not at its start, and of the host's view of the page, scrolled by `page`.
-    pub(crate) fn find(&mut self, tree: &Tree, frame: &Frame, media: &Media, page: f32, changes: &[StyleChange]) {
+    /// scroll container not at its start, and of the host's view of the page, scrolled by `page`. With `turned`, content
+    /// that was left out is laid out or the other way round: a view that's at its end is held there, however tall what
+    /// it came to turns out.
+    pub(crate) fn find(
+        &mut self,
+        tree: &Tree,
+        frame: &Frame,
+        media: &Media,
+        page: f32,
+        changes: &[StyleChange],
+        turned: bool,
+    ) {
         let out = &mut self.anchors;
         out.clear();
         let page = (self.taken && page > 0.0).then_some(page);
@@ -93,12 +116,16 @@ impl Anchoring {
         let seek = Seek { tree, styles, layout };
         if let Some(y) = page {
             let port = Rect::new(0.0, 0.0, frame.viewport.width, frame.viewport.height);
-            out.extend(seek.anchor(None, port, y, changes));
+            let end = turned && y + port.h >= layout.size.1 - 1.0;
+            let anchor = seek.anchor(None, port, y, changes);
+            out.extend(anchor.map(|a| Anchor { end, ..a }));
         }
         let may = |s: &ComputedStyle| !s.skipping().no_anchor && s.snap().axis == SnapAxis::None;
         out.extend(media.scroll.iter().filter(|(_, o)| o.1 > 0.0).filter_map(|(&n, o)| {
             styles.get(n).filter(|s| may(s))?;
-            seek.anchor(Some(n), layout.box_of(n)?.padding_box(), o.1, changes)
+            let end = turned && media.scroll_range.get(&n).is_some_and(|r| o.1 >= r.1 - 1.0);
+            let anchor = seek.anchor(Some(n), layout.box_of(n)?.padding_box(), o.1, changes)?;
+            Some(Anchor { end, ..anchor })
         }));
     }
 
@@ -108,13 +135,15 @@ impl Anchoring {
     }
 
     /// Scrolls what the anchors are in as much further as `layout`, made since they were found, has them further
-    /// down: the scroll containers, which it returns, to repaint, and the host's view of the page, `page`.
+    /// down: the scroll containers, which it returns, to repaint, and the host's view of the page, `page`, which is
+    /// `view` tall.
     pub(crate) fn hold(
         &mut self,
         layout: &LayoutResult,
         media: &mut Media,
         input: &mut input::InputState,
         page: &mut (f32, f32),
+        view: f32,
     ) -> Vec<NodeId> {
         let mut moved = Vec::new();
         for a in self.anchors.drain(..) {
@@ -125,7 +154,12 @@ impl Anchoring {
             let (Some(port), Some(b)) = (port, layout.box_of(a.node)) else {
                 continue;
             };
-            let by = b.rect.y - port - a.at;
+            let by = match (a.end, a.scroller) {
+                (false, _) => b.rect.y - port - a.at,
+                (true, None) => layout.size.1 - view - page.1,
+                // As far as it goes, which what's in it says once its offset is kept within it.
+                (true, Some(_)) => FAR,
+            };
             if by == 0.0 {
                 continue;
             }
@@ -137,7 +171,9 @@ impl Anchoring {
             };
             let (x, y) = media.scroll_offset(s);
             media.scroll.insert(s, (x, (y + by).max(0.0)));
-            input.snapping.shift(s, by);
+            if !a.end {
+                input.snapping.shift(s, by);
+            }
             moved.push(s);
         }
         moved

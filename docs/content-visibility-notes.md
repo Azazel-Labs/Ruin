@@ -53,19 +53,28 @@ those below it.
 - **The host is told of the page's own shift** only once it has asked (`Document::take_page_shift`, a new method). The
   window, the terminal and the web build ask.
 
+- **A view at its end stays at its end** as the rows there turn out taller than guessed, so End and a scrollbar dragged
+  all the way show the last row. CSS doesn't ask for it.
+
 ## Untested, or left out
 
-- No timing: it has to run on CI. The bench has no scene for it.
-- The window and terminal hosts compile with the page's shift, but nobody has scrolled a real window with it.
-- The C API doesn't pass the page's shift on. In a headset (`vr.js`) nobody has tried it: `web-vr.mjs` runs on CI.
-- Columns, vertical writing and `im` with skipped content have no tests of their own.
-- The limits listed in design.md's Status: replaced elements with `hidden`, Ctrl+A, animations in what's left out.
+- No timing: it has to run on CI, with the bench's scenes `document`, `document-whole`, `open-document` and
+  `open-document-whole` (`--scene KEY`). Their first frame makes 15,374 heap allocations rather than 68,069; a frame
+  of scrolling makes 103 rather than 14, as it lays out what comes near.
+- A real window was scrolled only on Linux's virtual screen, drawn by the CPU: a wheel's notch moves the page 80 pixels
+  each time, up through rows of unknown height, and End shows the last row. The terminal host compiles with the shift
+  and wasn't tried.
+- In a headset (`vr.js`) nobody has tried the page's shift: `web-vr.mjs` needs a site this container can't reach, and
+  runs on CI. (The C API needs none: its pages are always as tall as their view.)
+- The limits listed in design.md's Status: replaced elements with `hidden`, animations in what's left out.
 
 ## Next
 
-1. A bench scene (a long feed, scrolled) and a CI run for its times.
+1. A CI run of the bench's four scenes for their times.
 2. Not drawing the sections of a host-scrolled page that are far from its view: their borders and backgrounds are still
    in the draw list, and are moved each time one above them changes size. In a scroll container they aren't drawn.
+   Leaving out a skipped box's own decor alone (`Builder::box_decor`) looks simple and isn't: recoloring, resizing and
+   moving in place each take a box's decor to follow from its style. Giving the page the units a scroll container's
+   children are drawn in (`draw.rs`, `mark_culled`) fits better.
 3. Not computing styles for what's left out, as browsers don't. This is the largest cost left, and the hardest: the
    styles are what say which boxes are out, and `:has()`, counters and focus read them.
-4. A lint for `content-visibility: auto` with no `contain-intrinsic-size`, which takes every section to be empty.

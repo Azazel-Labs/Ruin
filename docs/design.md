@@ -1301,8 +1301,9 @@ layout tree, and paint splices what it draws, so the work is that of the boxes t
 **Scroll anchoring.** Before it takes in a change, layout notes in each scroll container that isn't at its start the
 first box in view (in one that's only partly in view, the first in it that is), and after, scrolls it as much as that
 box moved (`anchoring.rs`). As in CSS Scroll Anchoring, a change to the style of the anchor or of what holds it, up to
-the scroll container, means to move it, and isn't made up for. The page's own scroll is the host's: it asks for the
-difference with `Document::take_page_shift`.
+the scroll container, means to move it, and isn't made up for. A view at the end of what it scrolls is
+held at the end instead when content left out is laid out there, or it would stop short of the last row by as much as
+the guesses were. The page's own scroll is the host's: it asks for the difference with `Document::take_page_shift`.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
@@ -3049,7 +3050,7 @@ differences, not a claim of complete browser compatibility. The
   An `img`, `svg` or `canvas` with `content-visibility: hidden` still draws what it is. A page that
   says `auto` and is drawn whole (no host scrolling it) has all of it laid out, but for what its scroll containers
   don't show. An animation in what's left out still counts as running, `contain-intrinsic-size` changes at once
-  rather than animating, and there's no `contentvisibilityautostatechange` event. Ctrl+A selects the text laid out.
+  rather than animating, and there's no `contentvisibilityautostatechange` event. While a whole page is selected, all of it is laid out.
 - **Scroll anchoring:** along the block axis of horizontal writing alone. Only boxes are anchors, not lines of text: in
   one long paragraph partly in view, the paragraph's top stays. A scroll container that snaps isn't anchored, and nor is
   a page laid out whole again (a resize of a page with viewport units, a new style sheet).

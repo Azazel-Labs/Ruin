@@ -709,8 +709,9 @@ impl Document {
         if relayout {
             self.scroll_ranges.clear();
             // What's in view stays there, whatever becomes of what's above it.
+            let (page, turns) = (self.page_scroll.1, !turned.is_empty());
             self.anchoring
-                .find(&self.tree, frame, &self.media, self.page_scroll.1, changes);
+                .find(&self.tree, frame, &self.media, page, changes, turns);
             frame.viewport = viewport;
             // Structure edits are spliced into the layout tree (or it's built again).
             if spliced || !turned.is_empty() {
@@ -760,7 +761,10 @@ impl Document {
                         texts.truncate(laid_out);
                     }
                     let (input, page) = (&mut self.input, &mut self.page_scroll);
-                    nodes.extend(self.anchoring.hold(&frame.layout, &mut self.media, input, page));
+                    nodes.extend(
+                        self.anchoring
+                            .hold(&frame.layout, &mut self.media, input, page, viewport.height),
+                    );
                     clamp_scrolls(
                         &self.tree,
                         &frame.styles,
@@ -813,7 +817,9 @@ impl Document {
                     && (self.extents_stale || !self.extents.is_empty() || self.anchoring.any()) =>
                 {
                     let (input, page) = (&mut self.input, &mut self.page_scroll);
-                    let held = self.anchoring.hold(&frame.layout, &mut self.media, input, page);
+                    let held = self
+                        .anchoring
+                        .hold(&frame.layout, &mut self.media, input, page, viewport.height);
                     clamp_scrolls(
                         &self.tree,
                         &frame.styles,
@@ -1553,6 +1559,7 @@ impl Document {
         self.layout_diagnostics(if live { &self.layouter } else { &aside }, &styles, &mut diagnostics);
         let looks = looks::Looks::find(&self.tree, &styles);
         self.look_diagnostics(&looks, &styles, &mut diagnostics);
+        self.skip_diagnostics(&styles, &mut diagnostics);
         if live {
             self.carousels
                 .styled(&self.tree, &styles, self.tree.descendants(self.tree.root()));
