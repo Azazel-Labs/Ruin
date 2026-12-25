@@ -4,6 +4,8 @@ An operating system's installer, on Linux with no desktop: a [Ruin](../../README
 the keyboard, the mouse and the touch screen to itself. It asks for a keyboard layout, a disk and a name, and then
 installs nothing at all: "Harbor" doesn't exist, the disks are made up, and what it would have done goes in a text file.
 
+![The installer in a virtual machine: from a text sign-in prompt to the page, where a mouse picks the German keyboard and a disk, a name and a password are typed, a bar fills as it installs, and the sign-in prompt is back](installer.webp)
+
 It's two programs, as an installer should be:
 
 - **`installer`** is the page, and runs as an ordinary user. It borrows the screen and keyboard from the system's
@@ -49,3 +51,6 @@ starts it with the machine. What it says goes to `journalctl -t installer`.
 [`vm/run.sh`](vm/run.sh) does that in a virtual machine, then uses the installer as a person would: it types with a
 German keyboard, taps, scrolls, shows another console and comes back, unplugs the screen, and reads what was
 "installed". The nightly runs it.
+
+The picture above is made there too: `vm/run.sh ../target/release film.py`, with both programs built as above, films an
+installation, and `python ../../scripts/webp-anim.py vm/out/film installer.webp --fps 30` encodes it.

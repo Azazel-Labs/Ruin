@@ -361,6 +361,10 @@ machine, over SSH:
 
 <a href="examples/terminal/README.md"><img src="examples/terminal/noodles.webp" width="100%" alt="A noodle counter in Windows Terminal: a mouse picks the broth and the toppings, which land in the bowl, a name is typed, and the order is cooked and called out; on the way the page goes from characters to pixels and back"></a>
 
+And on Linux with no desktop at all, where the page has the whole screen, the keyboard and the mouse:
+
+<a href="examples/installer/README.md"><img src="examples/installer/installer.webp" width="100%" alt="An operating system's installer in a virtual machine: from a text sign-in prompt to the page, where a mouse picks the German keyboard and a disk, a name and a password are typed, a bar fills as it installs, and the sign-in prompt is back"></a>
+
 ```sh
 cargo add ruin --features window,im,widgets
 ```

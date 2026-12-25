@@ -11,6 +11,7 @@ from PIL import Image, ImageChops
 
 OUT = "out"
 SIZE = (1024, 520)
+PAUSE = 0.04  # after each of what the mouse, the fingers and the keys do, in seconds
 PROGRAMS = os.environ["PROGRAMS"]
 SSH_OPTIONS = ["-q", "-i", f"{OUT}/key", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                "-o", "ConnectTimeout=5"]
@@ -89,7 +90,7 @@ class Machine:
 
     def events(self, *events):
         self.ask("input-send-event", events=list(events))
-        time.sleep(0.04)
+        time.sleep(PAUSE)
 
     def button(self, which):
         for down in (True, False):
@@ -154,13 +155,19 @@ def console():
     return sh("cat /sys/class/tty/tty0/active")
 
 
-def test(vm):
+def set_up():
+    """Puts the programs in the machine once it's ready."""
     check("the machine is ready", until(lambda: "status: done" in sh("cloud-init status", 10), 300), sh("cloud-init status -l"))
     sh("mkdir -p /opt/installer")
     for program in ("installer", "installer-worker"):
         copy(f"{PROGRAMS}/{program}", "/opt/installer/")
         copy(f"../systemd/{program}.service", "/etc/systemd/system/")
-    sh("systemctl daemon-reload; systemctl start installer")
+    sh("systemctl daemon-reload")
+
+
+def test(vm):
+    set_up()
+    sh("systemctl start installer")
     check("the page comes on the screen", until(lambda: is_page(vm.look("page", 0))), sh("journalctl -t installer -n 30"))
     page = vm.look("page")
     check("it's an ordinary user's", sh("ps -o user= -C installer") == "installer", sh("ps aux | grep install"))
@@ -243,14 +250,20 @@ def test(vm):
     check("and what's typed there shows", differ(before, vm.look("console-1-typed")) is not None)
 
 
-qemu = boot()
-try:
-    until(lambda: os.path.exists(QMP))
-    test(Machine())
-finally:
-    for log, command in (("installer", "journalctl -u installer -u installer-worker + SYSLOG_IDENTIFIER=installer"), ("kernel", "dmesg")):
-        with open(f"{OUT}/{log}.log", "w") as file:
-            file.write(sh(command))
-    qemu.kill()
-if failed:
-    sys.exit(f"{len(failed)} went wrong: " + "; ".join(failed))
+def run(what):
+    """Starts the machine and does `what` with it."""
+    qemu = boot()
+    try:
+        until(lambda: os.path.exists(QMP))
+        what(Machine())
+    finally:
+        for log, command in (("installer", "journalctl -u installer -u installer-worker + SYSLOG_IDENTIFIER=installer"), ("kernel", "dmesg")):
+            with open(f"{OUT}/{log}.log", "w") as file:
+                file.write(sh(command))
+        qemu.kill()
+    if failed:
+        sys.exit(f"{len(failed)} went wrong: " + "; ".join(failed))
+
+
+if __name__ == "__main__":
+    run(test)
