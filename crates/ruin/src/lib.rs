@@ -23,7 +23,8 @@
 //!   change touched.
 //! - [`window`] (feature `window`, on the GPU with the CPU renderer as fallback, or `window-software`, on the CPU
 //!   alone) opens a live-reloading window, with the page and renderer each on a thread of their own, or together on
-//!   the window thread.
+//!   the window thread. With `linux-console-kms` it needs no window system on Linux: the page goes straight on the
+//!   screen.
 //!
 //! What writes the page is yours to choose too: markup and CSS, edits from Rust ([`Document::set_text`],
 //! [`Document::insert_template`] and the rest), or `im` (feature `im`), which builds it from Rust code every

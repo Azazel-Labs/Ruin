@@ -57,11 +57,14 @@ use crate::fx::effect::Effects;
 use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
 #[cfg(feature = "window")]
 pub use app::GpuContext;
-pub use app::{AppFrame, AppInput, CursorGrab, TouchPhase as AppTouchPhase};
+pub use app::{AppFrame, AppInput, CursorGrab, FrameFn, MakeApp, TouchPhase as AppTouchPhase};
 #[cfg(feature = "window")]
 pub use canvas::{CanvasDraw, CanvasFrame};
 pub use canvas::{Canvases, SharedCanvases};
 pub use clipboard::SharedClipboard;
+pub use icon::Icon;
+#[cfg(feature = "linux-console-kms")]
+pub use kms::{KeyboardNames, Kms, KmsHost, ScreenMode};
 pub use repaint::RepaintHandle;
 #[cfg(feature = "script")]
 pub use scripts::ScriptSetup;
@@ -216,31 +219,10 @@ pub struct Options {
     /// Leave the window open when its close button's pressed, for the app to ask first: it hears
     /// [`AppInput::CloseRequested`] and closes with [`AppFrame::close`]. Only with [`run_app`].
     pub confirm_close: bool,
+    /// Showing the page on Linux with no window system, straight on the screen: when to, and on which screen.
+    #[cfg(feature = "linux-console-kms")]
+    pub kms: Kms,
 }
-
-/// A window's icon: `width` by `height` pixels, RGBA, 8 bits each, row by row from the top.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Icon {
-    pub rgba: Vec<u8>,
-    pub width: u32,
-    pub height: u32,
-}
-
-impl std::fmt::Debug for Icon {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Icon({}x{})", self.width, self.height)
-    }
-}
-
-/// What builds an app's UI each frame, from Rust: called with the page and the frame before each update, it
-/// handles what input did since the last frame (the document's events, and [`AppFrame::input`] for what the page
-/// didn't take) and builds or changes the UI.
-pub type FrameFn = Box<dyn FnMut(&mut Document, &mut AppFrame<'_>)>;
-
-/// Makes the app on the page's thread, given the page to mount on and the first frame (with the GPU, to make
-/// textures): see [`run_app`]. It's sent to that thread, so it's `Send`; the app it makes stays there and needn't
-/// be.
-pub type MakeApp = Box<dyn FnOnce(&mut Document, &mut AppFrame<'_>) -> FrameFn + Send>;
 
 impl Default for Options {
     fn default() -> Options {
@@ -288,6 +270,8 @@ impl Default for Options {
             escape_closes: false,
             log_events: false,
             confirm_close: false,
+            #[cfg(feature = "linux-console-kms")]
+            kms: Kms::default(),
         }
     }
 }
@@ -315,6 +299,10 @@ pub fn run_app(name: &str, doc: Document, mut options: Options, make: MakeApp) -
 }
 
 fn run_page(page: Page) -> Result<(), String> {
+    #[cfg(all(feature = "linux-console-kms", target_os = "linux"))]
+    if kms::wanted(&page.options.kms) {
+        return kms::run(page);
+    }
     let threads = page.options.threads;
     let event_loop = system::event_loop(&page.options)?;
     let repaint = page.options.repaint.clone();
@@ -996,7 +984,14 @@ impl Page {
             .as_ref()
             .and_then(|i| i.cursor(&self.inspector_input))
             .unwrap_or(cursor);
-        let Some(window) = &self.window else { return };
+        let Some(window) = &self.window else {
+            // On a screen with no window system the page's own thread draws the pointer, in this shape.
+            if cursor != self.shown_cursor {
+                self.shown_cursor.clear();
+                self.shown_cursor.push_str(cursor);
+            }
+            return;
+        };
         let tapped = std::mem::take(&mut self.tapped_field);
         if PHONE && tapped && typing.is_some() && self.asked_ime.is_some() {
             // The user may have put the keyboard away since it was asked for.
@@ -1306,9 +1301,12 @@ mod gfx;
 #[cfg(feature = "window")]
 mod gpu;
 mod hands;
+mod icon;
 mod input;
 #[cfg(feature = "inspector")]
 mod inspector;
+#[cfg(feature = "linux-console-kms")]
+mod kms;
 mod overlay;
 mod pipeline;
 mod repaint;

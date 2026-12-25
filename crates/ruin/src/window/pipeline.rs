@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use crate::document::{Damage, FrameDelta, ListChange, Mirror};
+use crate::document::{Damage, FrameDelta, Mirror};
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
@@ -16,6 +16,7 @@ use winit::window::{Window, WindowId};
 use crate::window::app::Textures;
 use crate::window::gfx::{Gfx, NewSurface, Surfaces, View};
 use crate::window::input::Input;
+use crate::window::software::change_of;
 use crate::window::{DELTAS, POLL, Page, RepaintHandle, system};
 
 /// The page's thread was done: it closed the window, or a thread of the pipeline stopped.
@@ -66,6 +67,9 @@ pub(crate) struct Frame {
     pub(crate) perf: crate::window::overlay::OverlayFrame,
     #[cfg(feature = "inspector")]
     pub(crate) inspector: crate::window::inspector::InspectorFrame,
+    /// What the page wants of a host with no window to ask it of.
+    #[cfg(feature = "linux-console-kms")]
+    pub(crate) asks: crate::window::kms::Asks,
 }
 
 /// What the render thread hears: a frame from the page's thread, or news of the window's surface.
@@ -483,6 +487,13 @@ pub(crate) fn page_thread(
         frame.view = page.view();
         frame.fresh = std::mem::take(&mut page.reloaded);
         frame.textures.take_from(&mut page.app.textures);
+        #[cfg(feature = "linux-console-kms")]
+        {
+            frame.asks = crate::window::kms::Asks {
+                no_arrow: page.shown_cursor == "none",
+                keyboard: page.app.keyboard.take(),
+            };
+        }
         if sent != Some(page.scale) {
             page.doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
         }
@@ -567,16 +578,8 @@ fn take_in(gfx: &mut Gfx, mirror: &mut Mirror, frame: &mut Frame, back: &Sender<
         gfx.forget_glyphs();
     }
     mirror.apply(&frame.delta);
-    let (list, glyphs) = (&mirror.list, &mut mirror.glyphs);
-    let delta = &frame.delta;
-    let change = if delta.is_full() {
-        ListChange::Full(list)
-    } else if let Some(edit) = delta.splice() {
-        ListChange::Splice(list, edit)
-    } else {
-        ListChange::Patch(list, delta.ranges())
-    };
-    gfx.prepare(change, glyphs, &mut frame.textures)?;
+    let change = change_of(&mirror.list, &frame.delta);
+    gfx.prepare(change, &mut mirror.glyphs, &mut frame.textures)?;
     // The perf overlay hears what the renderer did with the frame, after it recorded the frame.
     if frame.perf.visible
         && let (Some(page_frame), Some(note)) = (frame.page_frame, gfx.render_note())

@@ -240,9 +240,12 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **macroquad 0.4:** a `RuinPage` you update and draw in your game loop, on computers, in browsers and on phones
   ([example](examples/macroquad/README.md)).
 - **Embedded devices:** on Linux with X11 or Wayland, the `window-software` feature opens a window drawn by the CPU
-  alone, with no wgpu in the build. Without a window system, draw into memory with `ruin::paint::cpu::Renderer` and
-  copy the RGBA8 pixels to your screen. It needs Rust's standard library, so it's for boards that run an operating
-  system, not bare-metal microcontrollers. A canvas drawn by your own GPU shader still needs a GPU.
+  alone, with no wgpu in the build. It needs Rust's standard library, so it's for boards that run an operating system,
+  not bare-metal microcontrollers. A canvas drawn by your own GPU shader still needs a GPU.
+- **Linux without a desktop:** an installer, a kiosk or a control panel, with no X11 or Wayland. With the
+  `linux-console-kms` feature the page goes straight on the screen (KMS), and Ruin reads the keyboard, mouse and touch
+  screen itself ([example](examples/installer/README.md), [how](docs/guide.md#on-linux-without-a-desktop)). Anywhere
+  else, draw into memory with `ruin::paint::cpu::Renderer` and copy the RGBA8 pixels to your screen.
 - **Playdate:** a console too small for the whole of Ruin, so [the page is compiled ahead of time](examples/small/README.md),
   and Ruin's flexbox layout and a small painter show it in 62 KB. It runs in Panic's simulator, and hasn't run on a
   Playdate yet ([example](examples/playdate/README.md)).

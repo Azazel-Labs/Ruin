@@ -49,6 +49,13 @@ zune-jpeg = "0.5.15"
 brotli-decompressor = "6.4"
 # The Browser component's web fetcher (ruin::components, feature `web`).
 ureq = "3.6"
+# A page on a Linux screen with no window system (feature `linux-console-kms`): the screen, input devices, the service that lends both
+# to an ordinary user, and keyboard layouts.
+drm = "0.15"
+input = { version = "0.10", default-features = false, features = ["udev", "libinput_1_19"] }
+libseat = { version = "0.2.4", default-features = false }
+xkbcommon = { version = "0.9", default-features = false }
+rustix = { version = "1.1", features = ["event", "fs"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 # The version Glyphux's GPU crates use.
 wgpu = "30.0.1"

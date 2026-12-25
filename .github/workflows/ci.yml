@@ -1,12 +1,12 @@
 name: CI
 
 # Formatting, clippy, the API docs, the dependencies' licenses and known security holes, the notes in changes/ and the
-# breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, the web build
-# drawing in Chrome, Ruin without a GPU on 64-bit ARM Linux, that it compiles for the platforms with no runner here (Macs,
-# phones, other Linuxes, FreeBSD), the Playdate and Game Boy Advance examples, the C API and its example, the HLSL
-# shaders and the minimum Rust version Cargo.toml declares: a few minutes. A release starts from a commit on main that
-# passes this (gauntlet.yml, RELEASING.md). The whole test suite, on Linux, Windows and macOS, runs on each release and
-# nightly (nightly.yml).
+# breaking changes none of them mentions, conformance (layout, and Lottie against ThorVG), the smoke test, a page on a
+# simulated Linux screen with no window system, the web build drawing in Chrome, Ruin without a GPU on 64-bit ARM
+# Linux, that it compiles for the platforms with no runner here (Macs, phones, other Linuxes, FreeBSD), the Playdate
+# and Game Boy Advance examples, the C API and its example, the HLSL shaders and the minimum Rust version Cargo.toml
+# declares: a few minutes. A release starts from a commit on main that passes this (gauntlet.yml, RELEASING.md). The
+# whole test suite, on Linux, Windows and macOS, runs on each release and nightly (nightly.yml).
 
 on:
   push:
@@ -65,13 +65,16 @@ jobs:
           "$RUNNER_TEMP/ruin-draw-roots"
           c++ -std=c++17 -O2 -Wall -Wextra -Werror -pedantic examples/lumina/tests/image_selectors.cpp -o "$RUNNER_TEMP/ruin-image-selectors"
           "$RUNNER_TEMP/ruin-image-selectors"
+      # All features include Linux with no window system, which builds with these libraries' headers.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       # Each of ruin's features must build on its own, and it must with none.
       - name: Build each of ruin's features alone
         run: |
           cargo check -p ruin --no-default-features --locked
           for feature in threads wgpu window window-software system-clipboard math screen im bind components browser web \
-            widgets event-trace inspect reflector inspector script access tracy tracy-lan cli; do
+            widgets event-trace inspect reflector inspector script access tracy tracy-lan linux-console-kms cli; do
             echo "-- $feature"
             cargo check -p ruin --no-default-features --features "$feature" --locked
           done
@@ -149,6 +152,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-semver-checks
+      # All features include Linux with no window system, which builds with these libraries' headers.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - run: python3 -B scripts/breaking.py
 
   # Lays out the browser-measured pages in conform/ and compares every box with Chrome's. The tables go in the
@@ -229,6 +235,54 @@ jobs:
             target/tmp/smoke
             target/tmp/parity
           if-no-files-found: ignore
+
+  # A page straight on a Linux screen, with no window system: on the kernel's own simulated one (vkms), whose picture
+  # must be the page's, pixel for pixel. Its keyboard, mouse and touch screen are a virtual machine's (nightly.yml).
+  linux-console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      FEATURES: linux-console-kms,inspector
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install the screen and input libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev libx11-data xkb-data
+      - name: Test the keyboard's layouts and the rest of the window
+        run: cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib window
+      - name: Make a simulated screen
+        run: |
+          modinfo vkms > /dev/null || sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+          sudo modprobe vkms
+          sleep 1
+          for card in /sys/class/drm/card*; do
+            if [[ "$(readlink -f "$card/device")$(cat "$card/device/uevent" 2> /dev/null)" == *vkms* ]]; then
+              echo "RUIN_TEST_CARD=/dev/dri/$(basename "$card")" >> "$GITHUB_ENV"
+              break
+            fi
+          done
+          ls -l /dev/dri
+      # As root, as nobody's signed in on a console of the runner's. One at a time, as there's one screen.
+      - name: Show pages on it
+        run: |
+          test -n "$RUIN_TEST_CARD"
+          test=$(cargo test -p ruin --no-default-features --features "$FEATURES" --locked --lib --no-run \
+            --message-format=json | jq -r 'select(.executable != null and .target.kind[0] == "lib") | .executable')
+          sudo env RUIN_TEST_CARD="$RUIN_TEST_CARD" LIBSEAT_BACKEND=builtin SEATD_VTBOUND=0 RUST_BACKTRACE=1 \
+            "$test" window::kms::host --ignored --test-threads=1
+      - name: Check the sample installer
+        working-directory: examples/installer
+        run: |
+          cargo fmt --all --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo clippy --no-default-features --all-targets --locked -- -D warnings
+          cargo test --no-default-features --locked
 
   # Ruin as an embedded Linux device runs it: 64-bit ARM, drawn by the CPU, with no GPU code in the build. Its own tests
   # (layout, text, the CPU renderer), the software window presenting under Xvfb, and the conformance pages, whose boxes
@@ -570,4 +624,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: msrv-${{ steps.msrv.outputs.rust }}
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - run: cargo +${{ steps.msrv.outputs.rust }} check --workspace --all-targets --all-features --locked

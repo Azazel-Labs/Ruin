@@ -3167,6 +3167,13 @@ differences, not a claim of complete browser compatibility. The
   retained viewport drawing and startup GPU fallback. Runtime device-loss switching and broader platform
   integration validation remain open; [the completion gates](#benchmarks) distinguish these from offscreen
   and native presentation correctness. No native presentation performance result is claimed.
+- **Linux with no window system:** the feature `linux-console-kms` puts the page straight on the screen, through the
+  kernel's display interface (KMS) into two memory buffers shown in turn, with libinput, xkbcommon and libseat for the
+  keyboard, mouse, touch and console. The page is the window's own, on the same thread with the same input; only what's
+  around it differs, and `run_app` picks it where there's no desktop. A simulated screen (vkms) on each push checks its
+  pixels against the page's, and a virtual machine every night uses the sample installer. No real screen has been
+  tried. A changed screen while it runs, rotation, several screens, blanking an idle screen, gamepads, an accessibility
+  tree and GPU drawing remain open.
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
   window's device with textures bound to `Image::external` images. Gamepads in the native window, several OS

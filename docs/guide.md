@@ -1191,6 +1191,57 @@ Not there yet: the keyboard a field asks for: it's always the plain one, without
 blank, so bring a color font for them. So are the Chinese characters that Japanese doesn't share: the phone's Chinese
 font keeps its outlines in a table of Apple's own.
 
+### On Linux without a desktop
+
+An installer, a kiosk or a machine's own panel often runs where there's no X11 or Wayland. With the feature
+`linux-console-kms`, `run` and `run_app` need neither: the page goes straight on the screen, through the kernel's
+display interface (KMS), and Ruin reads the keyboard, mouse, touchpad and touch screen itself. The same program still
+opens a window where there is a desktop, so you can work on it there.
+
+```toml
+ruin = { version = "…", features = ["linux-console-kms"] }
+```
+
+```rust
+use ruin::window::{KeyboardNames, Kms, Options, run_app};
+
+let options = Options {
+    event_driven: true, // no CPU while nothing happens
+    kms: Kms { keyboard: KeyboardNames::layout("de"), ..Kms::default() },
+    ..Options::default()
+};
+run_app("My app", doc, options, make)?;
+```
+
+[The sample installer](../examples/installer) is a whole one: a page that's an ordinary user's program, a second program
+that does the work as root, and the systemd services that start them.
+
+- **What it needs.** To build: the headers of libinput, libudev, libseat and libxkbcommon (on Debian and Ubuntu
+  `libinput-dev libudev-dev libseat-dev libxkbcommon-dev`; Fedora's end in `-devel`). To run: the libraries themselves
+  and the keyboard layouts (`libinput10 libseat1 libxkbcommon0 xkb-data`, and `libx11-data` for accents typed with
+  two keys). No GPU: the CPU draws the page, and any graphics driver of the kernel's that shows a console will do.
+- **Who may use the screen.** Whoever is signed in on the console, through systemd's logind, without being root. A
+  program that starts with the machine gets that from its service, with `PAMName=login` and a console of its own
+  (`TTYPath=`), as the sample's does. Without systemd, `seatd` does the same. Over SSH there's no console, and it says
+  so. As root with neither, it takes the screen itself (`LIBSEAT_BACKEND=builtin`): killed with `kill -9` then, it
+  leaves the console without its keyboard until the machine restarts, which logind and `seatd` clean up after.
+- **Which screen.** The first that's plugged in, at the resolution it prefers, and scaled to its density. `Kms::card`,
+  `output`, `mode` and `scale` pick others. A screen that's unplugged and plugged in again gets the page back.
+- **The keyboard.** `KeyboardNames` has XKB's names: a layout, and a variant and options if you want. What it leaves
+  out comes from `XKB_DEFAULT_LAYOUT` and the like, and else it's a US keyboard: Ruin doesn't read the system's own
+  setting, such as `/etc/default/keyboard`. `AppFrame::set_keyboard_names` changes it while the app runs, or says
+  that there's no such layout. Accents typed with two keys work as the locale (`LANG`) has them.
+- **Other consoles.** Ctrl+Alt+F1 to F12 show them, and the page stops until its own is shown again. A kiosk turns that
+  off with `Kms::no_console_switch`.
+- **The mouse** has an arrow, drawn into the page, whatever `cursor` says but `none`. It's hidden until there's a mouse
+  that moves.
+
+Not there yet: turning the page for a screen on its side, more than one screen, a different screen plugged in while it
+runs, turning the screen off after a while, gamepads, drawing on the GPU, and screen readers. Drawing tablets are
+ignored. What only a window has does nothing: a title, full screen, a locked mouse, the inspector's own window (it opens
+in the page). It has run on a simulated screen and in a virtual machine, which CI and the nightly use, and not yet on
+a real computer's screen.
+
 ### Keyboards a field asks for
 
 A text field says which keyboard it wants with the attributes browsers read, and `doc.input_hints(user)` (the
@@ -2021,7 +2072,7 @@ feature `precompiled` alone.
 | `ruin::widgets` | `widgets` | Retained widgets that follow values in Rust, with bubbling events and the `ui!` macro |
 | `ruin::reflector` | `reflector` | The inspector: a page's outline, element details and problems, as data and as a panel |
 | `ruin::fx` | | Vector effects: lines, arcs, discs and rectangles as GPU instances, with glow and light, lightning, and the effects pages name in CSS |
-| `ruin::window` | `window`, or `window-software` without the GPU | A window for a page: GPU or native CPU rendering, reloaded live |
+| `ruin::window` | `window`, or `window-software` without the GPU; `linux-console-kms` for Linux [without a desktop](#on-linux-without-a-desktop) | A window for a page: GPU or native CPU rendering, reloaded live |
 | `ruin::screen` | `screen` | How dense a screen is, from its own report of its size (a monitor's EDID, the display's size): for `ruin::window` and the C API |
 
 Not published, in the same repository:

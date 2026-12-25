@@ -28,8 +28,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - The dependencies are glyphux-gpu, png, zune-jpeg, gif and image-webp (`ruin::image`'s decoders, and `ruin record`'s built-in encoder), wgpu, bytemuck, winit (the host), jni (the window on
   Android alone, which has it through winit), objc2 with objc2-ui-kit, and clipboard-rs (the window on iOS alone), windows, objc2-app-kit and zbus (the window on Windows, macOS and Linux, for the user's settings; in the tree through wgpu, arboard and accesskit), smallvec (`ruin::flow`'s grids), brotli-decompressor (WOFF2 fonts), rayon
   (`ruin::jobs`' default pool, feature `threads`), ureq (the browser component's web fetcher, feature `web`), accesskit with accesskit_winit (screen readers, feature
-  `access`), profiling (the markers in Ruin's stages, nothing without a profiler) and tracy-client (Tracy's GPU zones,
-  feature `tracy`). katex-rs is the samples' alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have
+  `access`), profiling (the markers in Ruin's stages, nothing without a profiler), tracy-client (Tracy's GPU zones,
+  feature `tracy`), and drm, input, libseat, xkbcommon and rustix (Linux with no window system, feature
+  `linux-console-kms`). katex-rs is the samples' alone (the notebook's LaTeX): the `ruin` command and `ruin-web` have
   it, the library never does. Ask before adding another: CI's `dependencies` job fails on a known security hole or a license
   [`deny.toml`](deny.toml) doesn't allow. Work split across threads goes through
   `ruin::jobs::split`, and its results are applied in order, so the frame is the same on one thread or many: test

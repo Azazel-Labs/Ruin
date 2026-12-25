@@ -51,7 +51,7 @@ fn exercise(software: &mut Software) {
         doc.give_back_damage(damage);
         let list = scaled.get().unwrap().0;
         software.present(list, doc.engine_mut(), (size, origin)).unwrap();
-        let page_pixels = software.scene.renderer.image().clone();
+        let page_pixels = software.layers.scene.renderer.image().clone();
         assert_buffer(software, &page_pixels);
         // An OS repaint with no new document damage must restore the same pixels.
         software.present(list, doc.engine_mut(), (size, origin)).unwrap();
@@ -91,12 +91,12 @@ fn exercise(software: &mut Software) {
                 software.prepare_inspector(&frame).unwrap();
                 software.present(list, doc.engine_mut(), (size, origin)).unwrap();
                 assert_eq!(
-                    software.scene.renderer.image(),
+                    software.layers.scene.renderer.image(),
                     &page_pixels,
                     "overlay must not damage the retained page"
                 );
                 if visible {
-                    let overlay = software.inspector.as_mut().unwrap();
+                    let overlay = software.layers.inspector.as_mut().unwrap();
                     let mut fresh = cpu::Renderer::new();
                     fresh.set_view(size, (0.0, 0.0));
                     let expected = fresh.render(&overlay.mirror.list, &mut overlay.mirror.glyphs, None);

@@ -211,7 +211,7 @@ fn key_name(key: &Key) -> String {
 }
 
 /// Where a key is, as a browser's `KeyboardEvent.code` names it.
-fn code_name(key: PhysicalKey) -> String {
+pub(crate) fn code_name(key: PhysicalKey) -> String {
     match key {
         PhysicalKey::Code(KeyCode::SuperLeft) => "MetaLeft".to_owned(),
         PhysicalKey::Code(KeyCode::SuperRight) => "MetaRight".to_owned(),

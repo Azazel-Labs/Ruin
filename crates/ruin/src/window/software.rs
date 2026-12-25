@@ -21,9 +21,13 @@ pub(crate) struct Software {
     surface: Option<Surface>,
     window: Arc<Window>,
     size: (u32, u32),
+    layers: Layers,
+}
+
+/// What's drawn, whatever it's presented to: the page, with the perf overlay and the inspector over it.
+pub(super) struct Layers {
     scene: Scene,
     canvases: Option<crate::window::SharedCanvases>,
-    /// The perf overlay and the inspector over the page.
     perf: Option<Overlay>,
     #[cfg(feature = "inspector")]
     inspector: Option<Overlay>,
@@ -83,8 +87,13 @@ impl Scene {
         Ok(())
     }
 
+    /// Whether canvases are drawn with the page, whole, into `hosted`.
+    fn hosting(&self) -> bool {
+        self.hosts && self.canvases.is_some()
+    }
+
     pub(super) fn draw(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View, scale: f32) -> &Image {
-        if self.hosts
+        if self.hosting()
             && let Some(canvases) = &self.canvases
         {
             let mut image = cpu::render_with(list, glyphs, &mut |slot| canvases.0.paint(slot, list.time, scale));
@@ -177,14 +186,7 @@ impl Overlay {
         }
         let overlay = slot.as_mut().expect("just made");
         overlay.mirror.apply(delta);
-        let list = &overlay.mirror.list;
-        overlay.scene.prepare(if delta.is_full() {
-            ListChange::Full(list)
-        } else if let Some(edit) = delta.splice() {
-            ListChange::Splice(list, edit)
-        } else {
-            ListChange::Patch(list, delta.ranges())
-        })
+        overlay.scene.prepare(change_of(&overlay.mirror.list, delta))
     }
 
     /// Draws it over `buffer`, `size` device pixels.
@@ -196,17 +198,99 @@ impl Overlay {
     }
 }
 
+/// The change to `list` that `delta`, which was just applied to it, made.
+pub(super) fn change_of<'a>(list: &'a DisplayList, delta: &'a crate::document::FrameDelta) -> ListChange<'a> {
+    if delta.is_full() {
+        ListChange::Full(list)
+    } else if let Some(edit) = delta.splice() {
+        ListChange::Splice(list, edit)
+    } else {
+        ListChange::Patch(list, delta.ranges())
+    }
+}
+
+impl Layers {
+    pub(super) fn new(canvases: Option<crate::window::SharedCanvases>) -> Layers {
+        Layers {
+            scene: Scene::new(true, canvases.clone()),
+            canvases,
+            perf: None,
+            #[cfg(feature = "inspector")]
+            inspector: None,
+        }
+    }
+
+    /// The page was read again: its glyphs are another text engine's.
+    pub(super) fn forget(&mut self) {
+        self.scene = Scene::new(true, self.canvases.clone());
+    }
+
+    pub(super) fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
+        self.scene.prepare(change)
+    }
+
+    pub(super) fn prepare_perf(&mut self, frame: &crate::window::overlay::OverlayFrame) -> Result<(), String> {
+        Overlay::prepare(&mut self.perf, (&frame.delta, frame.visible, frame.fresh))
+    }
+
+    #[cfg(feature = "inspector")]
+    pub(super) fn prepare_inspector(&mut self, frame: &crate::window::inspector::InspectorFrame) -> Result<(), String> {
+        Overlay::prepare(&mut self.inspector, (&frame.delta, frame.visible, frame.fresh))
+    }
+
+    /// Draws the page alone.
+    pub(super) fn draw(&mut self, list: &DisplayList, glyphs: &mut dyn GlyphSource, view: View, scale: f32) -> &Image {
+        self.scene.draw(list, glyphs, view, scale)
+    }
+
+    /// Draws what's over the page into `buffer`, `size` device pixels, which has the page.
+    pub(super) fn cover(&mut self, buffer: &mut [u32], size: (u32, u32)) {
+        if let Some(perf) = &mut self.perf {
+            perf.draw(buffer, size);
+        }
+        #[cfg(feature = "inspector")]
+        if let Some(inspector) = &mut self.inspector {
+            inspector.draw(buffer, size);
+        }
+    }
+}
+
+/// For a host that keeps the picture and presents parts of it.
+#[cfg(all(feature = "linux-console-kms", target_os = "linux"))]
+impl Layers {
+    /// Whether there's something over the page.
+    pub(super) fn covered(&self) -> bool {
+        #[cfg(feature = "inspector")]
+        let inspector = self.inspector.is_some();
+        #[cfg(not(feature = "inspector"))]
+        let inspector = false;
+        inspector || self.perf.is_some()
+    }
+
+    /// The page as it was last drawn.
+    pub(super) fn picture(&self) -> &Image {
+        match self.scene.hosting() {
+            true => &self.scene.hosted,
+            false => self.scene.renderer.image(),
+        }
+    }
+
+    /// The parts of it the last drawing changed.
+    pub(super) fn redrawn(&self) -> Vec<(u32, u32, u32, u32)> {
+        match self.scene.hosting() {
+            true => vec![(0, 0, self.scene.hosted.width, self.scene.hosted.height)],
+            false => self.scene.renderer.redrawn().collect(),
+        }
+    }
+}
+
 impl Software {
     pub(crate) fn open(window: Arc<Window>, options: &crate::window::Options) -> Result<Self, String> {
         Ok(Self {
             surface: Some(surface(&window)?),
             window,
             size: (0, 0),
-            scene: Scene::new(true, options.canvases.clone()),
-            canvases: options.canvases.clone(),
-            perf: None,
-            #[cfg(feature = "inspector")]
-            inspector: None,
+            layers: Layers::new(options.canvases.clone()),
         })
     }
 
@@ -223,20 +307,20 @@ impl Software {
     }
 
     pub(crate) fn forget(&mut self) {
-        self.scene = Scene::new(true, self.canvases.clone());
+        self.layers.forget();
     }
 
     pub(crate) fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
-        self.scene.prepare(change)
+        self.layers.prepare(change)
     }
 
     pub(crate) fn prepare_perf(&mut self, frame: &crate::window::overlay::OverlayFrame) -> Result<(), String> {
-        Overlay::prepare(&mut self.perf, (&frame.delta, frame.visible, frame.fresh))
+        self.layers.prepare_perf(frame)
     }
 
     #[cfg(feature = "inspector")]
     pub(crate) fn prepare_inspector(&mut self, frame: &crate::window::inspector::InspectorFrame) -> Result<(), String> {
-        Overlay::prepare(&mut self.inspector, (&frame.delta, frame.visible, frame.fresh))
+        self.layers.prepare_inspector(frame)
     }
 
     pub(crate) fn present(
@@ -256,18 +340,12 @@ impl Software {
             self.size = size;
         }
         let scale = self.window.scale_factor() as f32;
-        let image = self.scene.draw(list, glyphs, (size, view.1), scale);
+        let image = self.layers.draw(list, glyphs, (size, view.1), scale);
         let mut buffer = surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
         for (dest, rgba) in buffer.iter_mut().zip(image.pixels.as_chunks::<4>().0) {
             *dest = (u32::from(rgba[0]) << 16) | (u32::from(rgba[1]) << 8) | u32::from(rgba[2]);
         }
-        if let Some(perf) = &mut self.perf {
-            perf.draw(&mut buffer, size);
-        }
-        #[cfg(feature = "inspector")]
-        if let Some(inspector) = &mut self.inspector {
-            inspector.draw(&mut buffer, size);
-        }
+        self.layers.cover(&mut buffer, size);
         self.window.pre_present_notify();
         buffer.present().map_err(|e| format!("software present: {e}"))
     }

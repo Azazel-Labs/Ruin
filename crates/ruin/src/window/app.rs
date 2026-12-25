@@ -3,8 +3,18 @@
 
 use std::sync::Arc;
 
-use crate::document::{Button, NodeId};
+use crate::document::{Button, Document, NodeId};
 use winit::window::{CursorGrabMode, Fullscreen, Window};
+
+/// What builds an app's UI each frame, from Rust: called with the page and the frame before each update, it
+/// handles what input did since the last frame (the document's events, and [`AppFrame::input`] for what the page
+/// didn't take) and builds or changes the UI.
+pub type FrameFn = Box<dyn FnMut(&mut Document, &mut AppFrame<'_>)>;
+
+/// Makes the app on the page's thread, given the page to mount on and the first frame (with the GPU, to make
+/// textures): see [`run_app`](crate::window::run_app). It's sent to that thread, so it's `Send`; the app it makes
+/// stays there and needn't be.
+pub type MakeApp = Box<dyn FnOnce(&mut Document, &mut AppFrame<'_>) -> FrameFn + Send>;
 
 /// The most input kept for the app between frames: past it, more is dropped until the app's next frame.
 const KEPT: usize = 4096;
@@ -141,6 +151,9 @@ pub(crate) struct AppState {
     pub(crate) cursor_hidden: bool,
     /// The app asked for the window to close.
     pub(crate) close: bool,
+    /// The keyboard the app picked, until a host with no window system hears of it.
+    #[cfg(feature = "linux-console-kms")]
+    pub(crate) keyboard: Option<crate::window::KeyboardNames>,
     #[cfg(feature = "window")]
     pub(crate) gpu: Option<GpuContext>,
     pub(crate) textures: Textures,
@@ -409,6 +422,17 @@ impl AppFrame<'_> {
     /// Hides the cursor over the window, whatever the page's CSS `cursor` asks for, or shows it again.
     pub fn set_cursor_visible(&mut self, visible: bool) {
         self.state.cursor_hidden = !visible;
+    }
+
+    /// Changes the keyboard's layout, where the page is on the screen with no window system
+    /// ([`Options::kms`](crate::window::Options::kms)): what an installer that asks for the user's keyboard calls. An
+    /// error when there's no such layout, and the keyboard stays as it was. In a window the layout is the system's,
+    /// and this only says whether there is such a layout.
+    #[cfg(feature = "linux-console-kms")]
+    pub fn set_keyboard_names(&mut self, names: &crate::window::KeyboardNames) -> Result<(), String> {
+        names.check()?;
+        self.state.keyboard = Some(names.clone());
+        Ok(())
     }
 
     /// Closes the window after this frame.
