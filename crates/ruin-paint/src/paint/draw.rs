@@ -499,7 +499,7 @@ impl<'a> Builder<'a> {
         let axes = style.clip_axes();
         if axes == [false; 2] {
             // A cell of a table that's cut (see [`clips`]).
-            return RRect::new(b.padding_box(), [0.0; 4]);
+            return Cmd::PushClip(RRect::new(b.padding_box(), [0.0; 4]));
         }
         if axes != [true; 2] {
             // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.

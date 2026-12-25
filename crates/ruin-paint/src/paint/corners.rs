@@ -243,7 +243,12 @@ impl Builder<'_> {
                     widths,
                     colors,
                     dash,
-                } => self.shaped_border(shaped, outer.rect, widths, colors, dash),
+                    light,
+                } => {
+                    // As bright as they are, on a screen that shows more than white.
+                    let colors = light.map_or_else(|| colors.map(Rgba8::color), |l| *l);
+                    self.shaped_border(shaped, outer.rect, widths, colors, dash);
+                }
                 Cmd::Shadow {
                     shape,
                     color,
@@ -301,7 +306,7 @@ impl Builder<'_> {
     }
 
     /// The ring between the contours of `outer` and of `outer` inset by `widths`, each side in its color and dashes.
-    fn shaped_border(&mut self, shaped: &Shaped, outer: Rect, widths: [f32; 4], colors: [Rgba8; 4], dash: [Dash; 4]) {
+    fn shaped_border(&mut self, shaped: &Shaped, outer: Rect, widths: [f32; 4], colors: [Color; 4], dash: [Dash; 4]) {
         let outside = shaped.contour(outer);
         let inside = shaped.contour(outer.inset(widths));
         // The sides drawn, each with the others that look as it does.
@@ -316,7 +321,7 @@ impl Builder<'_> {
         let whole = (0..4).all(same);
         if whole && dash[first] == Dash::Solid {
             let ring = closed([&outside, &inside]);
-            self.cmds.push(filled(ring, colors[first].color()));
+            self.cmds.push(filled(ring, colors[first]));
             return;
         }
         let mut parts = vec![part(&outside, ClipOp::Union)];
@@ -328,17 +333,17 @@ impl Builder<'_> {
             transform: IDENTITY,
         }));
         if whole {
-            self.dashes(shaped, outer, widths[first], colors[first].color(), dash[first]);
+            self.dashes(shaped, outer, widths[first], colors[first], dash[first]);
         } else {
             let joints = [0, 1, 2, 3].map(|c| [outside.halves[c], inside.halves[c]]);
             // Where two sides that hide what's under them meet, the one drawn first reaches under the other, so no
             // seam shows between them.
-            let opaque = |k: usize| shown(k) && dash[k] == Dash::Solid && colors[k].0 >> 24 == 255;
+            let opaque = |k: usize| shown(k) && dash[k] == Dash::Solid && colors[k].a >= 1.0;
             let under = |k: usize, next: usize| next > k && opaque(k) && opaque(next);
             for k in (0..4).filter(|&k| shown(k)) {
                 let over = [under(k, (k + 3) % 4), under(k, (k + 1) % 4)];
                 let wedge = Contour::of(wedge(&joints, k, over));
-                let color = colors[k].color();
+                let color = colors[k];
                 if dash[k] == Dash::Solid {
                     self.cmds.push(filled(closed([&wedge]), color));
                 } else {

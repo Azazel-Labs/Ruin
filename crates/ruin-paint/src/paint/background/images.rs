@@ -195,13 +195,14 @@ impl Builder<'_> {
         // Under a border that hides what's under it, the fill stops inside it ([`Builder::edge_shapes`]).
         let ring = fill.rect != shape.rect;
         // A gradient that fills the area it shows in is drawn without a tile.
-        let tile = (rect != area || !(plain && !placed) && !contains(area, clip.map_or(shape.rect, |c| c.rect))).then(|| {
-            if ring && plain {
-                under_ring(tile, area, shape.rect)
-            } else {
-                tile
-            }
-        });
+        let tile =
+            (rect != area || !(plain && !placed) && !contains(area, clip.map_or(shape.rect, |c| c.rect))).then(|| {
+                if ring && plain {
+                    under_ring(tile, area, shape.rect)
+                } else {
+                    tile
+                }
+            });
         self.cmds.push(Cmd::Fill {
             joins: [false; 4],
             shape: clip.unwrap_or(fill),
