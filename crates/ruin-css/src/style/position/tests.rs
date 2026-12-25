@@ -1,5 +1,9 @@
 use super::*;
-use crate::style::{props, token::tokenize, values::LengthCtx};
+use crate::style::{
+    props,
+    token::tokenize,
+    values::{FontUnits, LengthCtx},
+};
 
 fn parse_value(value: &str, background: bool) -> Option<(Length, Length)> {
     let tokens = tokenize(value);
@@ -15,6 +19,8 @@ fn context() -> LengthCtx {
         root_line_height: 20.0,
         viewport: (1000.0, 500.0),
         container: (1000.0, 500.0),
+        units: FontUnits::DEFAULT,
+        root_units: FontUnits::DEFAULT,
     }
 }
 #[test]

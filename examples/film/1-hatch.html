@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 1: hatching</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 13 seconds. Three nests in a jungle of code: the same button hatches from each. */
+  body { background: #bfe9d3; }
+  .sun { position: absolute; left: 690px; top: -150px; width: 520px; height: 520px; border-radius: 50%; background: var(--mustard);
+    animation: sun 13s linear both; }
+  @keyframes sun { from { translate: 0 60px; } to { translate: 0 0; } }
+  .leaf { position: absolute; font-weight: 900; line-height: 1; transform-origin: 50% 100%;
+    animation: sway 2.6s ease-in-out calc(sibling-index() * -0.7s) infinite alternate; }
+  @keyframes sway { from { transform: rotate(calc(var(--r) - 3deg)); } to { transform: rotate(calc(var(--r) + 3deg)); } }
+  .far .leaf { color: #7fd3ae; } .mid .leaf { color: #2ba878; } .near .leaf { color: #0e4a36; }
+  .ground { position: absolute; left: -40px; top: 560px; width: 1360px; height: 240px; background: #0e4a36;  }
+  .near, .mid, .far { position: absolute; inset: 0; }
+  .near { animation: part 1.1s var(--out) .2s both; }
+  @keyframes part { from { transform: scale(1); } to { transform: scale(1.12); } }
+  .near { transform-origin: 50% 90%; }
+
+  .nest { position: absolute; top: 318px; width: 260px; height: 330px; animation: rise .55s var(--boing) var(--in-at) both; }
+  @keyframes rise { from { translate: 0 420px; } }
+  .sign { position: absolute; left: 50%; top: 262px; translate: -50% 0; padding: 7px 14px 8px; border: 3px solid var(--ink); border-top: 9px solid var(--c);
+    border-radius: 12px; background: var(--paper); font-size: 20px; font-weight: 700; white-space: nowrap; }
+  .straw { position: absolute; left: 24px; top: 212px; width: 212px; height: 52px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 12px 12px 60px 60px;
+    background: repeating-linear-gradient(64deg, #d99a2b 0 9px, #b87a17 9px 12px, #edb347 12px 20px, #b87a17 20px 23px); }
+  .egg { position: absolute; left: 64px; top: 72px; width: 132px; height: 168px; transform-origin: 50% 96%;
+    animation: wobble .5s ease-in-out var(--w) 3 both; }
+  @keyframes wobble { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+  .half { position: absolute; left: 0; top: 0; width: 132px; height: 168px; }
+  .half path { fill: var(--c); stroke: var(--ink); stroke-width: 4px; }
+  .half circle { fill: rgba(20, 20, 20, .17); } .half ellipse { fill: rgba(255, 255, 255, .6); }
+  .half.top { clip-path: polygon(-10% -10%, 110% -10%, 110% 48%, 100% 48%, 84% 58%, 68% 46%, 50% 58%, 32% 46%, 16% 58%, 0% 48%, -10% 48%);
+    transform-origin: 90% 40%; animation: off .7s cubic-bezier(.2, .6, .5, 1) var(--h) both; }
+  @keyframes off { 40% { opacity: 1; } 100% { transform: translate(86px, -190px) rotate(150deg); opacity: 0; } }
+  .half.bottom { clip-path: polygon(-10% 48%, 0% 48%, 16% 58%, 32% 46%, 50% 58%, 68% 46%, 84% 58%, 100% 48%, 110% 48%, 110% 110%, -10% 110%); }
+  .chick { left: 55px; top: 76px; animation: hatch .6s var(--boing) var(--h) both; }
+  @keyframes hatch { from { transform: translateY(56px) scale(.5, .3); } to { transform: translateY(0) scale(1); } }
+  .chick .leg { display: none; }
+  .hop { position: absolute; inset: 0; animation: hop .42s cubic-bezier(.3, 0, .6, 1) var(--hop, 9s) 2; }
+  @keyframes hop { 50% { transform: translateY(-34px); } }
+  /* They look about, then at one another. */
+  .chick .eye::after { animation: look 1.7s steps(1) calc(var(--h) + .45s) both; }
+  @keyframes look { 0% { translate: 0 0; } 25% { translate: -4px 0; } 50% { translate: 4px 0; } 75%, 100% { translate: var(--lx) var(--ly); } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="sun"></div>
+    <div class="far">
+      <div class="leaf" style="--r: -14deg; left: 40px; top: 190px; font-size: 380px">&lt;</div>
+      <div class="leaf" style="--r: 8deg; left: 330px; top: 260px; font-size: 330px">{</div>
+      <div class="leaf" style="--r: -4deg; left: 610px; top: 270px; font-size: 320px">/</div>
+      <div class="leaf" style="--r: 10deg; left: 820px; top: 230px; font-size: 360px">&gt;</div>
+      <div class="leaf" style="--r: 14deg; left: 1110px; top: 200px; font-size: 370px">}</div>
+    </div>
+    <div class="mid">
+      <div class="leaf" style="--r: -22deg; left: -30px; top: 300px; font-size: 330px">/&gt;</div>
+      <div class="leaf" style="--r: 6deg; left: 395px; top: 400px; font-size: 200px">#</div>
+      <div class="leaf" style="--r: -8deg; left: 770px; top: 390px; font-size: 220px">;</div>
+      <div class="leaf" style="--r: 20deg; left: 1010px; top: 310px; font-size: 320px">&lt;/</div>
+    </div>
+    <div class="ground"></div>
+
+    <div class="nest" style="left: 130px; --c: #ff8a6e; --in-at: .42s; --w: 3.6s; --h: 5.1s; --hop: 11.1s">
+      <div class="hop"><div class="b chick" style="--lx: 5px; --ly: 0px; --blink: -.6s"><i class="eye l"></i><i class="eye r"></i><div class="body">Play</div></div></div>
+      <div class="egg"><svg class="half bottom" viewBox="0 0 132 168"><path d="M66 3 C102 3 129 62 129 102 C129 142 102 165 66 165 C30 165 3 142 3 102 C3 62 30 3 66 3 Z"/><circle cx="88" cy="46" r="10"/><circle cx="58" cy="72" r="7"/><circle cx="104" cy="84" r="8"/><circle cx="26" cy="98" r="9"/><circle cx="72" cy="112" r="11"/><circle cx="108" cy="124" r="7"/><circle cx="40" cy="138" r="8"/><ellipse cx="42" cy="44" rx="8" ry="15" transform="rotate(28 42 44)"/></svg><svg class="half top" viewBox="0 0 132 168"><path d="M66 3 C102 3 129 62 129 102 C129 142 102 165 66 165 C30 165 3 142 3 102 C3 62 30 3 66 3 Z"/><circle cx="88" cy="46" r="10"/><circle cx="58" cy="72" r="7"/><circle cx="104" cy="84" r="8"/><circle cx="26" cy="98" r="9"/><circle cx="72" cy="112" r="11"/><circle cx="108" cy="124" r="7"/><circle cx="40" cy="138" r="8"/><ellipse cx="42" cy="44" rx="8" ry="15" transform="rotate(28 42 44)"/></svg></div>
+      <div class="straw"></div>
+      <code class="sign">&lt;button&gt;Play&lt;/button&gt;</code>
+    </div>
+    <div class="nest" style="left: 510px; --c: #8ea2ff; --in-at: .56s; --w: 6.4s; --h: 7.9s">
+      <div class="hop"><div class="b chick" style="--lx: 0px; --ly: 5px; --blink: -1.1s"><i class="eye l"></i><i class="eye r"></i><div class="body">Play</div></div></div>
+      <div class="egg"><svg class="half bottom" viewBox="0 0 132 168"><path d="M66 3 C102 3 129 62 129 102 C129 142 102 165 66 165 C30 165 3 142 3 102 C3 62 30 3 66 3 Z"/><circle cx="88" cy="46" r="10"/><circle cx="58" cy="72" r="7"/><circle cx="104" cy="84" r="8"/><circle cx="26" cy="98" r="9"/><circle cx="72" cy="112" r="11"/><circle cx="108" cy="124" r="7"/><circle cx="40" cy="138" r="8"/><ellipse cx="42" cy="44" rx="8" ry="15" transform="rotate(28 42 44)"/></svg><svg class="half top" viewBox="0 0 132 168"><path d="M66 3 C102 3 129 62 129 102 C129 142 102 165 66 165 C30 165 3 142 3 102 C3 62 30 3 66 3 Z"/><circle cx="88" cy="46" r="10"/><circle cx="58" cy="72" r="7"/><circle cx="104" cy="84" r="8"/><circle cx="26" cy="98" r="9"/><circle cx="72" cy="112" r="11"/><circle cx="108" cy="124" r="7"/><circle cx="40" cy="138" r="8"/><ellipse cx="42" cy="44" rx="8" ry="15" transform="rotate(28 42 44)"/></svg></div>
+      <div class="straw"></div>
+      <code class="sign">ui.button("Play")</code>
+    </div>
+    <div class="nest" style="left: 890px; --c: #7fe0bd; --in-at: .7s; --w: 7s; --h: 8.5s; --hop: 11.34s">
+      <div class="hop"><div class="b chick" style="--lx: -5px; --ly: 0px; --blink: -2s"><i class="eye l"></i><i class="eye r"></i><div class="body">Play</div></div></div>
+      <div class="egg"><svg class="half bottom" viewBox="0 0 132 168"><path d="M66 3 C102 3 129 62 129 102 C129 142 102 165 66 165 C30 165 3 142 3 102 C3 62 30 3 66 3 Z"/><circle cx="88" cy="46" r="10"/><circle cx="58" cy="72" r="7"/><circle cx="104" cy="84" r="8"/><circle cx="26" cy="98" r="9"/><circle cx="72" cy="112" r="11"/><circle cx="108" cy="124" r="7"/><circle cx="40" cy="138" r="8"/><ellipse cx="42" cy="44" rx="8" ry="15" transform="rotate(28 42 44)"/></svg><svg class="half top" viewBox="0 0 132 168"><path d="M66 3 C102 3 129 62 129 102 C129 142 102 165 66 165 C30 165 3 142 3 102 C3 62 30 3 66 3 Z"/><circle cx="88" cy="46" r="10"/><circle cx="58" cy="72" r="7"/><circle cx="104" cy="84" r="8"/><circle cx="26" cy="98" r="9"/><circle cx="72" cy="112" r="11"/><circle cx="108" cy="124" r="7"/><circle cx="40" cy="138" r="8"/><ellipse cx="42" cy="44" rx="8" ry="15" transform="rotate(28 42 44)"/></svg></div>
+      <div class="straw"></div>
+      <code class="sign">ui! { button("Play") }</code>
+    </div>
+
+    <div class="near">
+      <div class="leaf" style="--r: 24deg; left: -170px; top: 330px; font-size: 460px">{</div>
+      <div class="leaf" style="--r: -26deg; left: 1200px; top: 320px; font-size: 460px">}</div>
+      <div class="leaf" style="--r: 12deg; left: 380px; top: 600px; font-size: 190px">&lt;</div>
+      <div class="leaf" style="--r: -10deg; left: 790px; top: 600px; font-size: 190px">&gt;</div>
+    </div>
+
+    <div class="note" style="--at: 10.6s"><b>One <i>document</i></b><p>from HTML, immediate mode or widgets</p></div>
+    <div class="say" style="--at: .7s; --for: 2.2s"><span>Every button starts as a line of code.</span></div>
+    <div class="say" style="--at: 4.3s; --for: 2.3s"><span>Some hatch from HTML.</span></div>
+    <div class="say" style="--at: 7.2s; --for: 2.2s"><span>Others, from Rust.</span></div>
+    <div class="say" style="--at: 10s; --for: 2.6s"><span>Either way, out comes the same button.</span></div>
+    <div class="wipe open" style="background: #bfe9d3"></div>
+    <div class="wipe shut" style="background: #ffb39e; --at: 12.65s"></div>
+  </div>
+</body>
+</html>

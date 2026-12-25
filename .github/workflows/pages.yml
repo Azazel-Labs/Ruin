@@ -4,8 +4,9 @@ name: Pages
 # for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
 # the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
 # index.html) beside the browser's own drawing of the same markup, the conformance report at conform/,
-# the performance history at history/ (a static page that reads the bench-data branch as it loads), and llms.txt, the
-# index a coding agent reads, with `ruin spec` as spec.json.
+# the film about how Ruin works at film/ (one file that needs no other), the performance history at history/ (a static
+# page that reads the bench-data branch as it loads), and llms.txt, the index a coding agent reads, with `ruin spec` as
+# spec.json.
 
 on:
   push:
@@ -36,6 +37,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libudev-dev
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            examples/film/player
       # The version Cargo.lock has: the tool and the crate must match.
       - uses: taiki-e/install-action@v2
         with:
@@ -52,6 +57,14 @@ jobs:
       # Nor one whose taps, swipes, clicks or typing don't work.
       - name: Check that the playground takes input
         run: node scripts/web-input.mjs --site site
+      # The film about how Ruin works, in one file with its player and sounds (examples/film/player).
+      - name: Pack the film
+        run: node examples/film/player/pack.mjs site/film/index.html
+      - name: Check that the film plays
+        run: |
+          node examples/film/player/check.mjs site/film/index.html --cpu
+          node examples/film/player/check.mjs site/film/index.html --cpu --phone
+          node examples/film/player/check.mjs site/film/index.html --cpu --tall
       - name: Write the conformance report
         run: cargo run --release --locked -p ruin-conform -- --report site/conform
       # The README's badge: how many of the layout cases match Chrome, in shields.io's endpoint format.

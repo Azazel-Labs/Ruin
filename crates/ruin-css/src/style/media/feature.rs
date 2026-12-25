@@ -305,6 +305,8 @@ impl Feature {
             root_line_height: root.line_height,
             viewport,
             container: viewport,
+            units: root.units,
+            root_units: root.units,
         };
         let (side, ratio) = match self.name {
             Name::Width => (w, (w, h)),

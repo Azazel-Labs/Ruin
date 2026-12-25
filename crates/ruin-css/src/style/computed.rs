@@ -53,8 +53,8 @@ pub use writing::{TextCombine, TextOrientation, WritingMode};
 use crate::style::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
 use crate::style::corner;
 use crate::style::values::{
-    BgImage, BgRepeat, BgSize, Color, ColorValue, FilterFn, GridAreas, GridLine, Length, LengthAuto, LengthCtx, Root,
-    Shadow, Size, Track, TrackSize, TransformFn,
+    BgImage, BgRepeat, BgSize, Color, ColorValue, FilterFn, FontUnits, GridAreas, GridLine, Length, LengthAuto,
+    LengthCtx, Root, Shadow, Size, Track, TrackSize, TransformFn,
 };
 use std::sync::{Arc, LazyLock};
 
@@ -767,6 +767,10 @@ pub struct ComputedStyle {
     /// An explicit width stops inheritance of a live parent width track.
     pub text_stroke_width_set: bool,
     pub font_family: Arc<[Arc<str>]>,
+    /// What `ex`, `ch`, `cap` and `ic` are of the font, once it's measured ([`CascadeInput::fonts`]).
+    ///
+    /// [`CascadeInput::fonts`]: crate::style::CascadeInput::fonts
+    pub measured: Option<Arc<FontUnits>>,
     /// Pixels.
     pub font_size: f32,
     /// While a transition or animation of `font-size` gives the element a size of the time (in `font_size`):
@@ -1097,6 +1101,7 @@ impl ComputedStyle {
             text_stroke_width: 0.0,
             text_stroke_width_set: false,
             font_family: Arc::from([Arc::from("sans-serif")]),
+            measured: None,
             font_size: 16.0,
             font_size_base: None,
             font_weight: 400,
@@ -1174,6 +1179,7 @@ impl ComputedStyle {
             text_stroke_color: parent.text_stroke_color,
             text_stroke_width: parent.text_stroke_width,
             font_family: parent.font_family.clone(),
+            measured: parent.measured.clone(),
             font_size: parent.font_size,
             font_size_base: None,
             font_weight: parent.font_weight,
@@ -1324,7 +1330,15 @@ impl ComputedStyle {
                 if self.cq.0 < 0.0 { viewport.0 } else { self.cq.0 },
                 if self.cq.1 < 0.0 { viewport.1 } else { self.cq.1 },
             ),
+            units: self.font_units(),
+            root_units: root.units,
         }
+    }
+
+    /// What `ex`, `ch`, `cap` and `ic` are of this element's font, in em.
+    #[inline]
+    pub fn font_units(&self) -> FontUnits {
+        self.measured.as_deref().copied().unwrap_or(FontUnits::DEFAULT)
     }
 
     pub fn custom_property(&self, name: &str) -> Option<&str> {

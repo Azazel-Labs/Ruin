@@ -8,7 +8,7 @@
 //! ([`RenderCore::set_atlas_budget`]); before it grows past its usual size, the pages of masks a frame doesn't draw are
 //! let go of, least recently used first. A picture ([`Cmd::Image`]) has a texture of its own, just the size of the mip
 //! level it draws from (see [`ruin::paint::cpu::image_sampling`]), let go of once nothing draws it; only those drawn
-//! from 128 texels a side or less, icons and color emoji, share a second atlas, of RGBA8 texels. Both are held to one
+//! from 64 texels a side or less, icons and color emoji, share a second atlas, of RGBA8 texels. Both are held to one
 //! budget ([`RenderCore::set_image_budget`]). A host's own texture is drawn from as it is. Opacity layers, masks and
 //! rounded canvases draw into textures of their own and composite back.
 //!
