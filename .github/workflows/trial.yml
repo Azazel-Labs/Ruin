@@ -33,7 +33,9 @@ jobs:
             cargo run --release --bin uniffi-bindgen generate target/release/libruin_app.so --language $l --out-dir ../out/$l --no-format
           done
           cp target/release/libruin_app.so ../out/python/
-          wc -l ../out/*/*
+          find ../out -type f -not -name '*.so' | xargs wc -l
+          sed -n '/^class PageProtocol/,/^class _Uniffi.*Page/p' ../out/python/ruin_app.py | head -150
+          grep -n -B6 'fun .set\|fun .click' $(find ../out/kotlin -name '*.kt') | head -40
       - name: Sizes
         run: |
           for f in target/release/libruin_capi.so trial/uniffi/target/release/libruin_app.so; do

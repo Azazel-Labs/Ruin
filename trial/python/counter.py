@@ -12,6 +12,7 @@ def add(step):
 page.update(320, 200)
 before = page.draw()
 page.click("add")
+page.update(320, 200)
 page.click("add")
 page.update(320, 200)
 after = page.draw()

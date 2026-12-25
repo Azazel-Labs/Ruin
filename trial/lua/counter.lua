@@ -7,6 +7,7 @@ page:on("add", function(step) page.count = page.count + step end)
 page:update(320, 200)
 local before = page:draw()
 page:click "add"
+page:update(320, 200)
 page:click "add"
 page:update(320, 200)
 local after = page:draw()
