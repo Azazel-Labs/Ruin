@@ -112,7 +112,8 @@ impl Builder<'_> {
     fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
         let counts = |n: NodeId| -> bool {
             match &self.tree.node(n).kind {
-                NodeKind::Text(t) => {
+                NodeKind::Text(_) => {
+                    let (t, _) = self.tree.laid_text(n);
                     let collapses = self.styles.get(block).is_none_or(|s| {
                         matches!(
                             s.white_space.collapse,

@@ -772,6 +772,7 @@ impl Builder<'_> {
         };
         let old = &leaf.content;
         if first != last
+            || self.tree.laid_text(first).1 != 0
             || old.runs.len() != 1
             || old.run_styles.len() != 1
             || !old.spans.is_empty()
@@ -859,7 +860,15 @@ impl Builder<'_> {
     /// Appends one inline-level node (text or an inline element) to the leaf being built.
     pub(crate) fn inline(&mut self, node: NodeId, parent: NodeId, b: &mut InlineBuilder) {
         match &self.tree.node(node).kind {
-            NodeKind::Text(t) => {
+            NodeKind::Text(_) => {
+                let (t, letter) = self.tree.laid_text(node);
+                if letter > 0 {
+                    if t.is_empty() {
+                        return;
+                    }
+                    // The rest of the first word, wherever its letter is.
+                    b.in_word = !t.starts_with(char::is_whitespace);
+                }
                 let style = self.styles.get(parent).expect("parent style");
                 let mut s = self.run_style(parent, style);
                 s.0.align = b.align;

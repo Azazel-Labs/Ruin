@@ -5,10 +5,11 @@ use crate::dom::{Atom, Atoms};
 use crate::style::token::{Tok, Token, lowercase, name_eq, name_value};
 
 /// The names of the pseudo-elements without arguments, and whether one colon does (as before there were two).
-const NAMES: [(&str, PseudoElement, bool); 7] = [
+const NAMES: [(&str, PseudoElement, bool); 8] = [
     ("before", PseudoElement::Before, true),
     ("after", PseudoElement::After, true),
     ("marker", PseudoElement::Marker, false),
+    ("first-letter", PseudoElement::FirstLetter, true),
     ("selection", PseudoElement::Selection, false),
     ("target-text", PseudoElement::TargetText, false),
     ("spelling-error", PseudoElement::SpellingError, false),
@@ -32,6 +33,40 @@ const HIGHLIGHT: &[&str] = &[
     "text-shadow",
     "-webkit-text-fill-color",
 ];
+
+/// The properties `::first-letter` takes, or those they're the longhands of: what a letter in its line has, and what
+/// a box around it does.
+const FIRST_LETTER: &[&str] = &[
+    "background",
+    "border",
+    "box-shadow",
+    "color",
+    "float",
+    "font",
+    "letter-spacing",
+    "line-height",
+    "margin",
+    "opacity",
+    "padding",
+    "text-decoration",
+    "text-emphasis",
+    "text-shadow",
+    "text-transform",
+    "text-underline",
+    "vertical-align",
+    "word-spacing",
+    "-webkit-text-fill-color",
+    "-webkit-text-stroke",
+];
+
+/// Whether `property` is one of `names`, or a longhand of one.
+fn among(property: &str, names: &[&str]) -> bool {
+    names.iter().any(|n| {
+        property
+            .strip_prefix(n)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    })
+}
 
 /// The pseudo-element at the colon `toks[i]`, and the token after it; `None` for a pseudo-class.
 pub(super) fn parse(
@@ -82,7 +117,7 @@ pub(super) fn parse(
         format!("{name} isn't a pseudo-element Ruin supports"),
         Some(
             "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::selection, \
-             ::highlight(), ::target-text, ::spelling-error and ::grammar-error; use a real element for anything else",
+             ::first-letter, ::highlight(), ::target-text, ::spelling-error and ::grammar-error; use a real element for anything else",
         ),
     ))
 }
@@ -97,6 +132,7 @@ impl PseudoElement {
             PseudoElement::Marker => 3,
             PseudoElement::BeforeMarker => 4,
             PseudoElement::AfterMarker => 5,
+            PseudoElement::FirstLetter => 6,
             PseudoElement::Selection => 8,
             PseudoElement::TargetText => 9,
             PseudoElement::SpellingError => 10,
@@ -126,13 +162,18 @@ impl PseudoElement {
         self.code() >= PseudoElement::Selection.code()
     }
 
-    /// Whether rules for it take `property`, as it's written; and if not, what they take.
+    /// Whether rules for it take `property`; and if not, what they take.
     pub(crate) fn takes(self, property: &str) -> Result<(), &'static str> {
         if property.starts_with("--") {
             return Ok(());
         }
         if self.is_highlight() && !HIGHLIGHT.contains(&property) {
             return Err("it takes color, background-color, text-decoration and its longhands, and text-shadow");
+        }
+        if self == PseudoElement::FirstLetter && !among(property, FIRST_LETTER) {
+            return Err(
+                "it takes color, opacity, float, and the font, text, background, margin, padding and border properties",
+            );
         }
         Ok(())
     }

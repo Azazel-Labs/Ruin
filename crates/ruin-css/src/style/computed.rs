@@ -13,6 +13,7 @@ mod look;
 mod mask;
 mod math;
 mod multicol;
+mod rebase;
 mod ruby;
 mod snap;
 mod svg;
@@ -418,13 +419,16 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
+/// Generated `::before`, `::after`, `::marker` and `::first-letter` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Generated {
     pub before: Option<ComputedStyle>,
     pub after: Option<ComputedStyle>,
     pub marker: Option<ComputedStyle>,
+    /// The element's `::first-letter`, as a child of the element is styled; what its letter is in may be deeper
+    /// ([`ComputedStyle::rebased`]).
+    pub first_letter: Option<ComputedStyle>,
 }
 
 /// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.

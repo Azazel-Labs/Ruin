@@ -6,7 +6,7 @@ use std::ops::Range;
 use crate::dom::NodeId;
 use crate::layout::Rect;
 
-use crate::document::text_range::{Edges, Folded, Placer, TextRange, visible};
+use crate::document::text_range::{Block, Edges, Folded, Placer, TextRange};
 use crate::document::{Document, TextMark};
 
 #[cfg(test)]
@@ -73,7 +73,7 @@ fn percent_decoded(s: &str) -> String {
 }
 
 /// A page's text as laid out, block by block, to look for quotes in.
-struct Blocks(Vec<Folded>);
+struct Blocks(Vec<Block>);
 
 /// A place in it: the block, and the character.
 type Place = (usize, usize);
@@ -83,15 +83,15 @@ impl Blocks {
     fn find(&self, query: &Folded, from: Place, edges: Edges) -> Option<(usize, Range<usize>)> {
         (from.0..self.0.len()).find_map(|b| {
             let at = if b == from.0 { from.1 } else { 0 };
-            Some((b, self.0[b].find(query, at, edges)?))
+            Some((b, self.0[b].folded.find(query, at, edges)?))
         })
     }
 
     /// `query`, when it's what comes next after `from`, over white space and into the next block.
     fn next(&self, query: &Folded, from: Place, edges: Edges) -> Option<(usize, Range<usize>)> {
-        let (b, at) =
-            (from.0..self.0.len()).find_map(|b| Some((b, self.0[b].word(if b == from.0 { from.1 } else { 0 })?)))?;
-        Some((b, self.0[b].at(query, at, edges)?))
+        let (b, at) = (from.0..self.0.len())
+            .find_map(|b| Some((b, self.0[b].folded.word(if b == from.0 { from.1 } else { 0 })?)))?;
+        Some((b, self.0[b].folded.at(query, at, edges)?))
     }
 
     /// Where the page first has what `q` quotes.
@@ -204,17 +204,9 @@ impl Document {
         let (false, Some((frame, _))) = (quotes.is_empty(), self.current.as_ref()) else {
             return Vec::new();
         };
-        let (texts, blocks): (Vec<usize>, Vec<Folded>) = frame
-            .layout
-            .texts
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| visible(&frame.styles, t))
-            .map(|(i, t)| (i, Folded::new(&t.content.text)))
-            .unzip();
-        let blocks = Blocks(blocks);
+        let blocks = Blocks(self.text_blocks(frame));
         let mut placer = Placer::new(&self.tree, &frame.layout, &frame.styles);
-        let mut source = |(b, chars): (usize, Range<usize>)| placer.source(texts[b], blocks.0[b].bytes(&chars));
+        let mut source = |(b, chars): (usize, Range<usize>)| blocks.0[b].source(&mut placer, &chars);
         quotes
             .iter()
             .filter_map(|q| {

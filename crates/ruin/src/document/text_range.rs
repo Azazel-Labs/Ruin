@@ -9,7 +9,7 @@ use crate::layout::{LayoutResult, Rect, TextLayout};
 use crate::style::Styles;
 use crate::style::computed::{Display, Visibility};
 
-use crate::document::Document;
+use crate::document::{Document, Frame};
 
 #[cfg(test)]
 mod tests;
@@ -84,10 +84,15 @@ impl Flow {
         stack.reverse();
         while let Some(n) = stack.pop() {
             match &tree.node(n).kind {
-                NodeKind::Text(t) => {
+                NodeKind::Text(_) => {
+                    // What's in a `::first-letter` box is the start of the text after it.
+                    let (t, from) = tree.laid_text(n);
+                    let letter = tree.node(n).parent().and_then(|p| tree.first_letter(p));
+                    let n = letter.map_or(n, |l| l.text);
                     let first = flow.pieces.len();
-                    at.text(n, t, &mut flow.pieces);
-                    flow.of.insert(n, first..flow.pieces.len());
+                    at.text(n, t, from, &mut flow.pieces);
+                    let end = flow.pieces.len();
+                    flow.of.entry(n).or_insert(first..end).end = end;
                 }
                 // What has a box of its own has its own texts.
                 NodeKind::Element(_) => {
@@ -183,10 +188,10 @@ impl Cursor<'_> {
             .get(self.at..)
     }
 
-    /// Matches text node `node`'s text `t`, adding what's laid out of it to `pieces`.
-    fn text(&mut self, node: NodeId, t: &str, pieces: &mut Vec<Piece>) {
+    /// Matches `t`, text node `node`'s text from byte `skipped` on, adding what's laid out of it to `pieces`.
+    fn text(&mut self, node: NodeId, t: &str, skipped: usize, pieces: &mut Vec<Piece>) {
         let first = pieces.len();
-        for (from, c) in t.char_indices() {
+        for (from, c) in t.char_indices().map(|(i, c)| (skipped + i, c)) {
             let space = c.is_whitespace();
             let len = loop {
                 let Some(rest) = self.rest() else { return };
@@ -294,7 +299,14 @@ impl<'a> Placer<'a> {
                 at -= 1;
             }
         }
-        let owner = self.tree.ancestors(node).find(|&n| self.layout.box_of(n).is_some())?;
+        // The start of the text may be in a box of its own, a floated `::first-letter`.
+        let letter = self.tree.letter_of(node);
+        let letter = letter.filter(|(_, l)| at < l.len || end && at == l.len);
+        let boxed = |n: &NodeId| self.layout.box_of(*n).is_some();
+        let owner = letter
+            .map(|(n, _)| n)
+            .filter(boxed)
+            .or_else(|| self.tree.ancestors(node).find(boxed))?;
         Some((node, at, owner))
     }
 
@@ -330,7 +342,7 @@ impl<'a> Placer<'a> {
 
     /// The document's places that bytes `range` of laid-out text `text` come from, when it's the document's own
     /// text rather than generated.
-    pub(crate) fn source(&mut self, text: usize, range: Range<usize>) -> Option<TextRange> {
+    fn source(&mut self, text: usize, range: Range<usize>) -> Option<TextRange> {
         let owner = self.layout.texts[text].owner;
         let r = self.flow(owner).source(text, range)?;
         let own = |n| self.tree.outside_generated(n) == n;
@@ -436,8 +448,36 @@ impl Folded {
     }
 }
 
+/// A text to look in: one laid out, with the floated `::first-letter` before it that starts it.
+pub(crate) struct Block {
+    pub(crate) folded: Folded,
+    text: usize,
+    /// The letter's text, and how many bytes it has.
+    letter: Option<(usize, usize)>,
+}
+
+impl Block {
+    /// The document's places that characters `range` come from.
+    pub(crate) fn source(&self, placer: &mut Placer<'_>, range: &Range<usize>) -> Option<TextRange> {
+        let r = self.folded.bytes(range);
+        let Some((letter, len)) = self.letter.filter(|l| r.start < l.1) else {
+            let before = self.letter.map_or(0, |l| l.1);
+            return placer.source(self.text, r.start - before..r.end - before);
+        };
+        let first = placer.source(letter, r.start..r.end.min(len))?;
+        if r.end <= len {
+            return Some(first);
+        }
+        let rest = placer.source(self.text, 0..r.end - len)?;
+        Some(TextRange {
+            start: first.start,
+            end: rest.end,
+        })
+    }
+}
+
 /// Whether the user can see any of text `t`.
-pub(crate) fn visible(styles: &Styles, t: &TextLayout) -> bool {
+fn visible(styles: &Styles, t: &TextLayout) -> bool {
     t.content
         .run_styles
         .iter()
@@ -455,16 +495,43 @@ impl Document {
         };
         let mut placer = Placer::new(&self.tree, &frame.layout, &frame.styles);
         let mut out = Vec::new();
+        for b in self.text_blocks(frame) {
+            for m in b.folded.matches(&query) {
+                out.extend(b.source(&mut placer, &m));
+            }
+        }
+        out
+    }
+
+    /// The texts of `frame` the user can see, in order.
+    pub(crate) fn text_blocks(&self, frame: &Frame) -> Vec<Block> {
+        let mut letter: Option<(usize, &str)> = None;
+        let mut out = Vec::new();
         for (i, t) in frame.layout.texts.iter().enumerate() {
             if !visible(&frame.styles, t) {
                 continue;
             }
-            let folded = Folded::new(&t.content.text);
-            for m in folded.matches(&query) {
-                out.extend(placer.source(i, folded.bytes(&m)));
+            let text = &*t.content.text;
+            if self.starts_next(t.owner) {
+                letter = Some((i, text));
+                continue;
             }
+            let letter = letter.take();
+            out.push(Block {
+                folded: match letter {
+                    Some((_, l)) => Folded::new(&format!("{l}{text}")),
+                    None => Folded::new(text),
+                },
+                text: i,
+                letter: letter.map(|(i, l)| (i, l.len())),
+            });
         }
         out
+    }
+
+    /// Whether the text in box `owner` goes on in the next text laid out: it's a floated `::first-letter`.
+    pub(crate) fn starts_next(&self, owner: NodeId) -> bool {
+        self.tree.first_letter(owner).is_some()
     }
 
     /// Where `range` is on the page: a rectangle for each line it's on, scrolled where its scroll containers are, as
@@ -501,11 +568,14 @@ impl Document {
             return String::new();
         };
         let mut out = String::new();
+        let mut goes_on = true;
         for (i, r) in Placer::new(&self.tree, &frame.layout, &frame.styles).place(range) {
-            if !out.is_empty() {
+            let t = &frame.layout.texts[i];
+            if !goes_on {
                 out.push('\n');
             }
-            out.push_str(&frame.layout.texts[i].content.text[r]);
+            goes_on = self.starts_next(t.owner);
+            out.push_str(&t.content.text[r]);
         }
         out
     }

@@ -395,7 +395,9 @@ pub struct Tree {
     elements: usize,
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; 3]>,
+    generated: FastMap<NodeId, [Option<NodeId>; 4]>,
+    /// What the `::first-letter` boxes among them come before, by the element each is in: [`Tree::set_first_letter`].
+    letters: FastMap<NodeId, Letter>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
@@ -406,11 +408,50 @@ pub struct Tree {
     upgraded: FastMap<NodeId, ()>,
 }
 
+/// The slot of [`Tree::generated`] with the `::first-letter` box.
+pub const LETTER: usize = 3;
+
+/// Where a `::first-letter` box is and what's in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Letter {
+    /// The element whose rules style it.
+    pub owner: NodeId,
+    /// What it's rendered right before, in the element it's in: the text, or what the text is in.
+    pub before: NodeId,
+    /// The text node its letter starts, and how many bytes of that are the box's.
+    pub text: NodeId,
+    pub len: usize,
+}
+
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
-pub type Rendered<'a> = std::iter::Chain<
-    std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
-    std::option::IntoIter<NodeId>,
->;
+#[derive(Clone)]
+pub struct Rendered<'a> {
+    nodes: std::iter::Chain<
+        std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
+        std::option::IntoIter<NodeId>,
+    >,
+    /// The `::first-letter` box to come, and what it comes before.
+    letter: Option<(NodeId, NodeId)>,
+    /// What comes after the `::first-letter` box just given.
+    held: Option<NodeId>,
+}
+
+impl Iterator for Rendered<'_> {
+    type Item = NodeId;
+
+    #[inline]
+    fn next(&mut self) -> Option<NodeId> {
+        if self.held.is_some() {
+            return self.held.take();
+        }
+        let n = self.nodes.next()?;
+        if let Some((letter, _)) = self.letter.take_if(|l| l.1 == n) {
+            self.held = Some(n);
+            return Some(letter);
+        }
+        Some(n)
+    }
+}
 
 impl Default for Tree {
     fn default() -> Self {
@@ -436,6 +477,7 @@ impl Tree {
             len: 0,
             elements: 0,
             generated: FastMap::default(),
+            letters: FastMap::default(),
             states: FastMap::default(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
@@ -603,7 +645,10 @@ impl Tree {
             && let Some(slot) = slots.iter_mut().find(|s| **s == Some(id))
         {
             *slot = None;
-            if *slots == [None, None, None] {
+            if slots[LETTER].is_none() {
+                self.letters.remove(&parent);
+            }
+            if *slots == [None; 4] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -636,6 +681,7 @@ impl Tree {
                 && let Some(slots) = self.generated.remove(&n)
             {
                 stack.extend(slots.into_iter().flatten());
+                self.letters.remove(&n);
             }
             let slot = &mut self.slots[n.index as usize];
             if let Some(Node {
@@ -780,11 +826,12 @@ impl Tree {
         }
     }
 
-    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker` (in slot order).
+    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker`, and the `::first-letter` box of
+    /// the text in it (in slot order).
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 3] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 4] {
         if self.generated.is_empty() {
-            return [None, None, None];
+            return [None; 4];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }
@@ -798,6 +845,61 @@ impl Tree {
         slots[which] = Some(node);
         self.node_mut(node).parent = Some(owner);
         self.mark(owner, Dirty::LAYOUT | Dirty::PAINT);
+    }
+
+    /// Makes detached node `node` the `::first-letter` box in element `parent`, where `letter` says: what it says of
+    /// a text node is laid out in the box, and only the rest of the text in the text's place.
+    pub fn set_first_letter(&mut self, parent: NodeId, node: NodeId, letter: Letter) {
+        self.set_generated(parent, LETTER, node);
+        self.letters.insert(parent, letter);
+    }
+
+    /// Changes what's in the `::first-letter` box in element `parent`.
+    pub fn move_first_letter(&mut self, parent: NodeId, letter: Letter) {
+        if let Some(l) = self.letters.get_mut(&parent) {
+            *l = letter;
+        }
+    }
+
+    /// The `::first-letter` boxes: what each is in, the box, and what's in it, in no order.
+    pub fn first_letters(&self) -> impl Iterator<Item = (NodeId, NodeId, Letter)> + '_ {
+        self.letters
+            .iter()
+            .filter_map(|(&p, &l)| Some((p, self.generated(p)[LETTER]?, l)))
+    }
+
+    /// The `::first-letter` box that has the start of text node `text`, and what's in it.
+    pub fn letter_of(&self, text: NodeId) -> Option<(NodeId, Letter)> {
+        if self.letters.is_empty() {
+            return None;
+        }
+        self.ancestors(text)
+            .find_map(|p| self.letters.get(&p).filter(|l| l.text == text).map(|&l| (p, l)))
+            .and_then(|(p, l)| Some((self.generated(p)[LETTER]?, l)))
+    }
+
+    /// The letter in `node`, if it's a `::first-letter` box.
+    pub fn first_letter(&self, node: NodeId) -> Option<Letter> {
+        if self.letters.is_empty() {
+            return None;
+        }
+        let p = self.get(node)?.parent?;
+        self.letters
+            .get(&p)
+            .copied()
+            .filter(|_| self.generated(p)[LETTER] == Some(node))
+    }
+
+    /// What's laid out of text node `node` in its own place, and how many bytes before it aren't: all of it and
+    /// none, but for what's in a `::first-letter` box.
+    #[inline]
+    pub fn laid_text(&self, node: NodeId) -> (&str, usize) {
+        let text = self.node(node).text().unwrap_or_default();
+        if self.letters.is_empty() {
+            return (text, 0);
+        }
+        let len = self.letter_of(node).map_or(0, |(_, l)| l.len);
+        text.get(len..).map_or((text, 0), |rest| (rest, len))
     }
 
     /// Whether any element has generated boxes.
@@ -833,15 +935,20 @@ impl Tree {
             .unwrap_or(id)
     }
 
-    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`.
+    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`, and a
+    /// `::first-letter` box before what has the letter.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker] = self.generated(id);
-        [marker, before]
-            .into_iter()
-            .flatten()
-            .chain(self.children(id))
-            .chain(after)
+        let [before, after, marker, letter] = self.generated(id);
+        Rendered {
+            nodes: [marker, before]
+                .into_iter()
+                .flatten()
+                .chain(self.children(id))
+                .chain(after),
+            letter: letter.and_then(|l| Some((l, self.letters.get(&id)?.before))),
+            held: None,
+        }
     }
 
     /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
@@ -853,8 +960,12 @@ impl Tree {
             return n.next_sibling;
         }
         let Some(p) = n.parent else { return n.next_sibling };
-        let [before, after, marker] = self.generated(p);
-        if marker == Some(id) {
+        let [before, after, marker, letter] = self.generated(p);
+        let before_letter = letter.and_then(|_| self.letters.get(&p)).map(|l| l.before);
+        if letter == Some(id) {
+            return before_letter;
+        }
+        let next = if marker == Some(id) {
             before.or(self.node(p).first_child).or(after)
         } else if before == Some(id) {
             self.node(p).first_child.or(after)
@@ -862,7 +973,11 @@ impl Tree {
             None
         } else {
             n.next_sibling.or(after)
+        };
+        if next.is_some() && next == before_letter {
+            return letter;
         }
+        next
     }
 
     /// Whether `id` is `ancestor` or under it.
@@ -901,6 +1016,7 @@ impl Tree {
     }
 }
 
+#[derive(Clone)]
 pub struct Children<'a> {
     tree: &'a Tree,
     next: Option<NodeId>,

@@ -2,6 +2,7 @@
 
 use super::rollback::Scope;
 use super::*;
+use crate::dom::LETTER;
 use crate::style::layers::Placement;
 use crate::style::only_colors_differ;
 
@@ -500,6 +501,7 @@ impl<'a> Cascader<'a> {
                 k if k == PseudoElement::Before.code() => g[0],
                 k if k == PseudoElement::After.code() => g[1],
                 k if k == PseudoElement::Marker.code() => g[2],
+                k if k == PseudoElement::FirstLetter.code() => g[LETTER],
                 k if k == PseudoElement::BeforeMarker.code() => g[0].and_then(|b| tree.generated(b)[2]),
                 k if k == PseudoElement::AfterMarker.code() => g[1].and_then(|a| tree.generated(a)[2]),
                 _ => None,
@@ -763,6 +765,7 @@ impl<'a> Cascader<'a> {
         // and are displayed.
         if style.display.is_list_item() || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
             let mut generate = |kind: u32, parent: &ComputedStyle, marker: bool| {
+                let element = PseudoElement::of_code(kind, &[]);
                 if !marker && !matched.iter().any(|&(_, r)| r >> KIND_SHIFT == kind) {
                     return None;
                 }
@@ -781,7 +784,7 @@ impl<'a> Cascader<'a> {
                 cascade_into(
                     &mut pseudo,
                     parent,
-                    || decls_of(kind),
+                    || decls_of(kind).filter(move |d| element.takes(d.1.decl.longhand_name()).is_ok()),
                     style_root,
                     self.viewport,
                     &mut work,
@@ -808,8 +811,9 @@ impl<'a> Cascader<'a> {
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 pseudo.set_layout_item_of(parent);
-                ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
-                    && pseudo.display != Display::None)
+                (element == PseudoElement::FirstLetter
+                    || (matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
+                        && pseudo.display != Display::None)
                     .then_some(pseudo)
             };
             let mut before = generate(PseudoElement::Before.code(), &style, false);
@@ -826,11 +830,20 @@ impl<'a> Cascader<'a> {
                         before: None,
                         after: None,
                         marker: Some(marker),
+                        first_letter: None,
                     }));
                 }
             }
-            if before.is_some() || after.is_some() || marker.is_some() {
-                style.generated = Some(Arc::new(Generated { before, after, marker }));
+            let first_letter = (style.display.lays_out_text() && !style.display.is_inline())
+                .then(|| generate(PseudoElement::FirstLetter.code(), &style, false))
+                .flatten();
+            if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() {
+                style.generated = Some(Arc::new(Generated {
+                    before,
+                    after,
+                    marker,
+                    first_letter,
+                }));
             }
         }
         if matched

@@ -1,4 +1,4 @@
-//! Generated boxes: `::before`, `::after` and list markers (including nested markers), made nodes so layout,
+//! Generated boxes: `::before`, `::after`, `::first-letter` and list markers (including nested markers), made nodes so layout,
 //! paint and hit testing take them as they take any element. They're in the tree as the element's
 //! [`Tree::generated`] boxes, never among its children, so the document's structure doesn't have them.
 
@@ -6,14 +6,15 @@ use super::*;
 mod children;
 mod context;
 mod counters;
+mod letters;
 use crate::dom::Element;
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
 pub(crate) use context::State as ContextState;
 use edit::Splices;
 
-/// Generated slots, in storage order: before, after, marker. Render order puts the marker first.
-const TAGS: [&str; 3] = ["::before", "::after", "::marker"];
+/// Generated slots, in storage order: before, after, marker, first letter. Render order puts the marker first.
+const TAGS: [&str; 4] = ["::before", "::after", "::marker", "::first-letter"];
 
 /// What making generated boxes changed, for an update to take in. A fresh frame needs none of it.
 pub(crate) struct Changed<'a> {
@@ -39,18 +40,20 @@ pub(crate) fn sync(
     media: &Media,
 ) {
     profiling::scope!("ruin generated content");
-    if styles.generated.is_empty() && !tree.has_generated() && context.owners().is_empty() {
+    if styles.generated.is_empty() && !tree.has_generated() && context.is_idle() {
         context.clear();
         return;
     }
     context.sync(tree, atoms, styles, structural);
     let mut owners = std::mem::take(&mut styles.generated);
     owners.extend_from_slice(context.owners());
-    owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None, None, None]));
+    owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None; 4]));
     owners.sort_unstable();
     owners.dedup();
     // Generated descendants are synchronized through their authored origin below, never twice.
     owners.retain(|&n| tree.get(n).is_some() && !tree.is_generated(n));
+    let mut lettered = std::mem::take(&mut context.letters);
+    lettered.extend(&owners);
     let mut sync = Sync {
         tree,
         atoms,
@@ -77,6 +80,9 @@ pub(crate) fn sync(
             }
         }
     }
+    let mut changed = sync.changed;
+    letters::sync(tree, atoms, styles, &mut lettered, &mut changed);
+    context.letters = lettered;
     owners.clear();
     styles.generated = owners;
 }

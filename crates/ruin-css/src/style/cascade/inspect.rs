@@ -186,6 +186,9 @@ fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
     }
     let parent = tree.node(node).parent()?;
     let slot = tree.generated(parent).iter().position(|&n| n == Some(node))?;
+    if let Some(letter) = tree.first_letter(node) {
+        return Some((letter.owner, PseudoElement::FirstLetter));
+    }
     if !tree.is_generated(parent) {
         return Some((parent, pseudo(slot as u32 + 1)));
     }
@@ -258,6 +261,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,
+        PseudoElement::FirstLetter => style.generated.as_ref()?.first_letter.as_ref()?,
         PseudoElement::BeforeMarker => style
             .generated
             .as_ref()?

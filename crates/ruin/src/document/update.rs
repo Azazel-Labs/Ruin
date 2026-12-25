@@ -328,10 +328,7 @@ impl Document {
             );
         }
         // Generated boxes follow their elements' new styles; one made or taken away is a splice.
-        if !frame.styles.generated.is_empty()
-            || self.tree.has_generated()
-            || !self.generated_context.owners().is_empty()
-        {
+        if !frame.styles.generated.is_empty() || self.tree.has_generated() || !self.generated_context.is_idle() {
             let restyled: Vec<NodeId> = changes.iter().map(|c| c.node).collect();
             generated::sync(
                 &mut self.tree,

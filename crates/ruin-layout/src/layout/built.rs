@@ -294,7 +294,8 @@ impl Built {
             );
             kids.clear();
             for child in tree.rendered(p) {
-                if let NodeKind::Text(t) = &tree.node(child).kind {
+                if let NodeKind::Text(_) = &tree.node(child).kind {
+                    let (t, _) = tree.laid_text(child);
                     if !collapses || !t.bytes().all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r')) {
                         ok = false;
                         break 'parents;
