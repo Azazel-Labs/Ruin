@@ -122,7 +122,7 @@ impl Found {
         let (a, b) = ([i[0], i[1], i[2]], [i[4], i[5], i[6]]);
         if i[7] == 0.0 {
             // In the model's own space, where it's round however it's stretched.
-            let [eye, d] = frame.place.into_model(frame.eye, self.ray)?;
+            let [eye, d] = frame.place.unplaced(frame.eye, self.ray)?;
             let l = dot(d, d).sqrt();
             let t = rod_hit(scale(d, 1.0 / l), sub(a, eye), sub(b, eye), i[3])?;
             return (i[3] > 0.0).then(|| self.deep(frame, t / l));
@@ -136,7 +136,7 @@ impl Found {
 
     /// How deep the ray meets the block `i` ([`BLOCK_FLOATS`]).
     fn block(&self, frame: &Frame3d, i: &[f32; BLOCK_FLOATS]) -> Option<f32> {
-        let [eye, d] = frame.place.into_model(frame.eye, self.ray)?;
+        let [eye, d] = frame.place.unplaced(frame.eye, self.ray)?;
         Some(self.deep(frame, block_hit(eye, i, d)?))
     }
 }

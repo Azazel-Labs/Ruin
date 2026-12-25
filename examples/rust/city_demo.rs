@@ -1,7 +1,8 @@
 //! An open-world game's map screen for examples/city.html: the island of Saltmere, all of it one 3D view, from the sea
 //! around it down to a street.
 //!
-//! [`land`], [`plan`], [`roads`] and [`town`] make the island from a fixed seed. [`tiles`] turns it into models
+//! [`land`], [`regions`], [`plan`], [`roads`], [`town`] and [`marks`] make the island from a fixed seed: its ground, what
+//! each part of it is like, its roads, its buildings and its bridges. [`tiles`] turns it into models
 //! ([`ruin::view3d::Model3d`]), which the GPU keeps: the ground in squares, coarse ones far off and finer ones nearer,
 //! and what's built in squares of its own. [`view`] picks the ones a camera needs and makes a few a frame. The page's
 //! names and icons are elements pinned to their places, which make room for each other ([`labels`]). [`nav`] finds the
@@ -19,12 +20,16 @@ mod hand;
 mod labels;
 #[path = "city_demo/land.rs"]
 mod land;
+#[path = "city_demo/marks.rs"]
+mod marks;
 #[path = "city_demo/nav.rs"]
 mod nav;
 #[path = "city_demo/places.rs"]
 mod places;
 #[path = "city_demo/plan.rs"]
 mod plan;
+#[path = "city_demo/regions.rs"]
+mod regions;
 #[path = "city_demo/roads.rs"]
 mod roads;
 #[path = "city_demo/tiles.rs"]
@@ -174,7 +179,7 @@ impl CityDemo {
             flag: id("flag"),
             mini_you: id("mini-you"),
         };
-        // The page can say where it opens: x, z and how far off.
+        // The page can say where it opens: x, z, how far off and which way it looks.
         let given: Vec<f32> = (page.map)
             .and_then(|m| doc.attr(m, "data-look"))
             .map(|s| s.split_whitespace().filter_map(|v| v.parse().ok()).collect())
@@ -185,14 +190,14 @@ impl CityDemo {
                 given.get(1).copied().unwrap_or(14.0),
             ],
             far: given.get(2).copied().unwrap_or(1900.0),
-            yaw: 0.0,
+            yaw: given.get(3).copied().unwrap_or(0.0),
             pitch: 89.0,
             rise: 0.0,
         };
         let whole = given.len() < 3;
         let spot = nav.snap(&world.roads, START, Class::Avenue).map(|s| s.0);
         let car = Car::new(&world.roads, spot.unwrap_or(nav::Spot { edge: 0, along: 0.0 }));
-        let labels = Labels::new(doc, page.map, car.at);
+        let labels = Labels::new(doc, page.map, &world, car.at);
         let mut demo = CityDemo {
             page,
             labels,
@@ -266,7 +271,7 @@ impl CityDemo {
 
     /// Finds the way to `at`, a place's or a spot on the map.
     fn set_waypoint(&mut self, doc: &mut Document, at: P, place: Option<usize>) {
-        let Some((to, _, off)) = self.nav.snap(&self.world.roads, at, Class::Main) else {
+        let Some((to, _, off)) = self.nav.stop(&self.world.roads, at) else {
             return;
         };
         let way = self.world.roads.edges[to.edge as usize].way;
@@ -816,7 +821,7 @@ impl crate::samples::App for CityDemo {
             self.size = [r.w.max(1.0), r.h.max(1.0)];
             // From far enough off, the whole island fits whichever way the window is.
             let tall = 2.0 * (view::FOV.to_radians() / 2.0).tan();
-            self.farthest = (960.0 / tall).max(1040.0 / tall * self.size[1] / self.size[0]);
+            self.farthest = (960.0 / tall).max(1250.0 / tall * self.size[1] / self.size[0]);
             if !self.placed {
                 self.placed = true;
                 if self.whole {
@@ -846,8 +851,8 @@ impl crate::samples::App for CityDemo {
         self.models.begin();
         let shown = self.models.sighted(&sight);
         let mini_shown = mini_view.as_ref().map(|(_, s)| self.models.sighted(s));
-        // The first picture is whole; after it, a few models a frame.
-        let first = time == 0.0 || self.said < 0.0;
+        // The first picture is whole, and one drawn while time stands still; after it, a few models a frame.
+        let first = self.said < 0.0 || time == self.said;
         let made = self.models.make(&self.world, if first { usize::MAX } else { MAKES });
         let shown = if made && first {
             self.models.sighted(&sight)
@@ -902,6 +907,44 @@ impl crate::samples::App for CityDemo {
         if first || time - self.said > 0.12 {
             self.said = time;
             self.say(doc);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The places are where they say: on the ground or a bridge, and all of them reached by road from where the car
+    /// starts, but those on water, which are as near as a road goes.
+    #[test]
+    fn every_place_can_be_driven_to() {
+        let world = World::new();
+        let nav = Nav::new(&world.roads);
+        let from = nav.snap(&world.roads, START, Class::Avenue).unwrap().0;
+        let mut wrong = Vec::new();
+        for p in &PLACES {
+            let (to, _, off) = nav.stop(&world.roads, p.at).unwrap();
+            let route = nav.route(&world.roads, from, to, None, p.name);
+            let (shore, sort) = (world.land.shore(p.at), SORTS[p.sort].class);
+            let bridge = world.roads.spans.iter().flat_map(|s| &s.points);
+            let on = bridge.map(|b| dist([b[0], b[2]], p.at)).fold(f32::INFINITY, f32::min) < 3.0;
+            let afloat = matches!(sort, "travel" | "sight") && shore < 0.0;
+            let far = if sort == "sight" { 70.0 } else { 9.0 };
+            if route.is_none() || !(shore > 0.4 || on || afloat) || (!afloat && off > far) {
+                wrong.push(format!(
+                    "{}: shore {shore:.1}, road {off:.1}, way {}",
+                    p.name,
+                    route.is_some()
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        // The four big bridges are there, over the water.
+        for (k, b) in plan::BRIDGES.iter().enumerate() {
+            let span = world.roads.spans.iter().find(|s| s.bridge == Some(k));
+            assert!(span.is_some_and(|s| s.points.len() > 8), "{:?}", b.style);
+            assert!(world.land.shore(b.at) < 0.0, "{:?}", b.style);
         }
     }
 }

@@ -318,7 +318,7 @@ impl Placement {
     }
 
     /// The model's point and direction that scene point `p` and direction `d` are: `None` where it's flattened.
-    pub(crate) fn into_model(&self, p: Vec3, d: Vec3) -> Option<[Vec3; 2]> {
+    pub(crate) fn unplaced(&self, p: Vec3, d: Vec3) -> Option<[Vec3; 2]> {
         let [a, b, c] = self.grid;
         let det = dot(a, cross(b, c));
         // The inverse's columns.

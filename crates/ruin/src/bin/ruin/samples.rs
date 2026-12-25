@@ -289,6 +289,14 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
                 include_str!("../../../../../examples/rust/city_demo/plan.rs"),
             ),
             (
+                "city_demo/regions.rs",
+                include_str!("../../../../../examples/rust/city_demo/regions.rs"),
+            ),
+            (
+                "city_demo/marks.rs",
+                include_str!("../../../../../examples/rust/city_demo/marks.rs"),
+            ),
+            (
                 "city_demo/roads.rs",
                 include_str!("../../../../../examples/rust/city_demo/roads.rs"),
             ),

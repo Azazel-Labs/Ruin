@@ -175,6 +175,13 @@ impl Nav {
         best
     }
 
+    /// Where to stop for `p`: the nearest road but a highway, unless `p` is on the highway, as a bridge is.
+    pub fn stop(&self, roads: &Roads, p: P) -> Option<(Spot, P, f32)> {
+        self.snap(roads, p, Class::Highway)
+            .filter(|s| s.2 < 3.0)
+            .or_else(|| self.snap(roads, p, Class::Main))
+    }
+
     /// The quickest way from `from` to `to`. A car that's `moving` toward one of its edge's ends goes on that way.
     pub fn route(&self, roads: &Roads, from: Spot, to: Spot, moving: Option<u32>, name: &str) -> Option<Route> {
         let point = |s: Spot| {

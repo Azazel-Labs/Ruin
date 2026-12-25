@@ -1,8 +1,11 @@
 //! The island's ground: a coast drawn by hand and roughened by noise, mountains along two ridges, a river from a lake
-//! down to the bay, and flat ground where the city and the towns are. A scene unit is ten meters, x runs east and z
+//! down to the bay, flat ground where the city and the towns are, and what each region adds ([`super::regions`]). A scene unit is ten meters, x runs east and z
 //! south, and the sea is at height 0.
 
 use std::sync::LazyLock;
+
+use super::plan::RING;
+use super::regions::{CINDER, FJORD, channel, cinder, climate, mesas};
 
 /// A point seen from above: x and z.
 pub type P = [f32; 2];
@@ -10,15 +13,22 @@ pub type P = [f32; 2];
 /// Half the side of the square of sea the island is in.
 pub const HALF: f32 = 640.0;
 
-/// The coast before it's roughened, clockwise from the northwest. Gull Bay is cut into the east side between two
-/// heads.
-const COAST: [P; 62] = [
+/// The coast before it's roughened, clockwise from the northwest. Skald Fjord is cut into the north, Gull Bay into the
+/// east side between two heads, and the marsh pushes out to sea in the south.
+const COAST: [P; 72] = [
     [-452.0, -190.0],
     [-425.0, -262.0],
     [-352.0, -318.0],
     [-268.0, -340.0],
-    [-190.0, -306.0],
-    [-128.0, -322.0],
+    [-196.0, -312.0],
+    [-176.0, -300.0],
+    [-166.0, -266.0],
+    [-158.0, -228.0],
+    [-147.0, -204.0],
+    [-136.0, -228.0],
+    [-136.0, -266.0],
+    [-130.0, -302.0],
+    [-112.0, -330.0],
     [-70.0, -362.0],
     [10.0, -372.0],
     [78.0, -340.0],
@@ -57,10 +67,13 @@ const COAST: [P; 62] = [
     [12.0, 414.0],
     [16.0, 372.0],
     [2.0, 334.0],
-    [-46.0, 308.0],
-    [-112.0, 312.0],
-    [-168.0, 338.0],
-    [-236.0, 330.0],
+    [-40.0, 312.0],
+    [-62.0, 340.0],
+    [-92.0, 380.0],
+    [-140.0, 404.0],
+    [-196.0, 400.0],
+    [-240.0, 372.0],
+    [-264.0, 328.0],
     [-286.0, 286.0],
     [-300.0, 232.0],
     [-352.0, 206.0],
@@ -78,12 +91,17 @@ const COAST: [P; 62] = [
 ];
 
 /// Islets off it: where, and how far across.
-const ISLETS: [([f32; 2], f32); 6] = [
+const ISLETS: [([f32; 2], f32); 10] = [
     ([452.0, 60.0], 26.0),
     ([478.0, 96.0], 12.0),
-    ([-506.0, 60.0], 30.0),
-    ([-488.0, 104.0], 13.0),
-    ([196.0, -388.0], 22.0),
+    // The western isle, Cinder Isle, and the keys.
+    ([-546.0, 74.0], 46.0),
+    ([-534.0, 120.0], 30.0),
+    (CINDER.0, 30.0),
+    ([404.0, 240.0], 21.0),
+    ([456.0, 288.0], 25.0),
+    ([508.0, 334.0], 18.0),
+    ([558.0, 384.0], 25.0),
     ([-330.0, 330.0], 18.0),
 ];
 
@@ -97,7 +115,7 @@ const RIDGES: [(&[P], f32, f32); 4] = [
             [-214.0, -104.0],
             [-196.0, -40.0],
         ],
-        66.0,
+        80.0,
         88.0,
     ),
     (&[[-262.0, -140.0], [-190.0, -170.0], [-126.0, -196.0]], 44.0, 66.0),
@@ -126,16 +144,20 @@ pub const RIVER_HALF: f32 = 2.6;
 pub const LAKE: (P, P) = ([-92.0, 12.0], [40.0, 19.0]);
 
 /// Ground made level: where, how far it reaches, and how high it's kept.
-pub const LEVEL: [(P, f32, f32); 10] = [
+pub const LEVEL: [(P, f32, f32); 14] = [
     ([170.0, -40.0], 96.0, 1.6),
     ([110.0, 40.0], 90.0, 1.7),
-    ([200.0, 150.0], 84.0, 1.6),
+    ([246.0, 152.0], 36.0, 1.5),
+    ([300.0, 194.0], 34.0, 1.4),
+    ([406.0, -98.0], 44.0, 2.8),
+    ([-104.0, -246.0], 17.0, 10.0),
+    ([-544.0, 84.0], 22.0, 2.4),
     ([278.0, -44.0], 56.0, 1.5),
     ([40.0, -300.0], 34.0, 2.6),
     ([-390.0, 118.0], 30.0, 2.2),
     ([-60.0, 270.0], 34.0, 1.8),
     ([-120.0, 58.0], 20.0, 5.2),
-    ([330.0, -230.0], 22.0, 2.4),
+    ([328.0, -236.0], 26.0, 3.0),
     ([-240.0, 250.0], 26.0, 2.2),
 ];
 
@@ -351,6 +373,8 @@ impl Land {
     pub fn new() -> Land {
         let mut coast = curve(&COAST, 4, true);
         coast.push(coast[0]);
+        let mut ring = curve(&RING, 4, true);
+        ring.push(ring[0]);
         let smooth = Grid::new(5.0, |p| {
             let d = to_line(p, &coast).0;
             let mut d = if inside(&coast, p) { d } else { -d };
@@ -363,8 +387,23 @@ impl Land {
         let shore = Grid::new(2.5, |p| {
             let d = smooth.linear(p);
             let calm = step(70.0, 170.0, dist(p, [236.0, 50.0]));
+            let at = climate(p);
+            // The keys are low and round, and the fjord's sides are straight.
+            let fjord = step(16.0, 60.0, to_segment(p, FJORD[0], FJORD[1]).0);
+            let calm = calm * (1.0 - 0.8 * at.warm) * (1.0 - 0.6 * at.ash) * lerp(0.1, 1.0, fjord);
             let rough = lerp(0.3, 1.0, calm);
-            d + (fbm(p[0] / 74.0, p[1] / 74.0, 4, 11) * 26.0 + fbm(p[0] / 17.0, p[1] / 17.0, 3, 23) * 7.0) * rough
+            let d =
+                d + (fbm(p[0] / 74.0, p[1] / 74.0, 4, 11) * 26.0 + fbm(p[0] / 17.0, p[1] / 17.0, 3, 23) * 7.0) * rough;
+            // Channels wind through the marsh, clear of the highway and the towns.
+            let wet = step(0.3, 0.6, at.fen);
+            if wet == 0.0 || d < 0.0 {
+                return d;
+            }
+            let dry = LEVEL
+                .iter()
+                .map(|l| dist(p, l.0) - l.1)
+                .fold(to_line(p, &ring).0, f32::min);
+            lerp(d, d.min(channel(p)), wet * step(5.0, 16.0, dry))
         });
         let river = curve(&RIVER, 8, false);
         let n = river.len() - 1;
@@ -381,7 +420,7 @@ impl Land {
                 }
             })
             .collect();
-        let height = Grid::new(2.5, |p| ground(p, shore.linear(p), &river, &river_height));
+        let height = Grid::new(2.5, |p| ground(p, shore.linear(p), &river, &river_height, &ring));
         Land {
             shore,
             height,
@@ -408,11 +447,15 @@ impl Land {
 }
 
 /// The ground's height at `p`, `d` inland.
-fn ground(p: P, d: f32, river: &[P], river_height: &[f32]) -> f32 {
+fn ground(p: P, d: f32, river: &[P], river_height: &[f32], ring: &[P]) -> f32 {
     let [x, z] = p;
+    let at = climate(p);
     if d <= 0.0 {
         // A shelf, then the deep.
-        let shelf = 0.05 * -d + 9.0 * step(26.0, 120.0, -d);
+        let far = [lerp(26.0, 8.0, at.warm), lerp(120.0, 70.0, at.warm)];
+        let shelf = (0.05 * -d + 9.0 * step(far[0], far[1], -d)) * (1.0 - 0.3 * at.warm);
+        // Deep by the edge of the map, as the sea beyond it is.
+        let shelf = lerp(shelf, 20.0, step(566.0, HALF - 4.0, x.abs().max(z.abs())));
         return -shelf * (1.0 + 0.3 * noise(x / 40.0, z / 40.0, 5)) - 0.02;
     }
     // Cliffs on the weather side, west and north; beaches on the others.
@@ -432,10 +475,22 @@ fn ground(p: P, d: f32, river: &[P], river_height: &[f32]) -> f32 {
     let (mut spurs, mut amp, mut f) = (0.0, 0.5, 1.0);
     for o in 0..if peak > 0.0 { 5 } else { 0 } {
         spurs += amp * (1.0 - 1.9 * noise(x / 58.0 * f, z / 58.0 * f, 51 + o).abs());
-        amp *= 0.5;
+        amp *= 0.42;
         f *= 2.1;
     }
     h += peak * (0.42 + 0.62 * spurs) * step(0.0, 40.0, d);
+    // The fjord's walls.
+    let fjord = 1.0 - step(14.0, 52.0, to_segment(p, FJORD[0], FJORD[1]).0);
+    h += fjord * 9.0 * (1.0 - (-d / 3.0).exp());
+    if at.dry > 0.0 {
+        let clear = step(8.0, 20.0, to_line(p, ring).0);
+        h = lerp(h, 2.4 + 0.25 * h + mesas(p) * step(8.0, 26.0, d) * clear, at.dry);
+    }
+    h = lerp(h, 0.5 * h, at.warm);
+    h = lerp(h, 0.42, at.fen);
+    if at.ash > 0.0 {
+        h = lerp(h, 0.4 + cinder(p) * step(0.0, 5.0, d), at.ash);
+    }
     let h = h.max(0.05);
     // Level ground for towns.
     let mut level = (0f32, 0f32);
@@ -451,9 +506,9 @@ fn ground(p: P, d: f32, river: &[P], river_height: &[f32]) -> f32 {
         h
     };
     // The river's valley and the lake's shore, their beds under the water.
-    let (far, at) = to_line(p, river);
-    let i = (at as usize).min(river.len() - 2);
-    let water = lerp(river_height[i], river_height[i + 1], at - i as f32);
+    let (far, along) = to_line(p, river);
+    let i = (along as usize).min(river.len() - 2);
+    let water = lerp(river_height[i], river_height[i + 1], along - i as f32);
     if far < 60.0 {
         let bank = step(RIVER_HALF * 0.8, RIVER_HALF + 1.2, far) * 0.5;
         let valley = water - 0.3 + bank + 0.012 * (far - RIVER_HALF).max(0.0).powf(2.2);

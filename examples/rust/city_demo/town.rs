@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 
-use super::land::{Land, P, RIVER_HALF, dist, hash, inside, lerp, to_lake, to_line, to_segment};
+use super::land::{Land, P, RIVER_HALF, dist, hash, inside, lerp, step, to_lake, to_line, to_segment};
 use super::plan::{Kind, QUARTERS, Quarter};
+use super::regions::{climate, to_runway};
 use super::roads::{Class, Roads};
 use super::trace::simplify;
 
@@ -107,6 +108,10 @@ const GLASS: [u32; 5] = [0xc3d0d6, 0xb3c3cb, 0xd2dbde, 0xa9bbc4, 0xc9cfd0];
 const BRICK: [u32; 6] = [0xc9a78d, 0xd6c3a9, 0xbf9c86, 0xd9cdb8, 0xc6b49c, 0xb78f7a];
 const SHED: [u32; 5] = [0xb7bcbb, 0xa7b0b4, 0xc6c6bf, 0x9aa7ad, 0xbfb6a6];
 const WALLS: [u32; 5] = [0xe0d9ca, 0xd7cfbf, 0xe8e3d7, 0xcfd3d0, 0xdccdb8];
+const PASTEL: [u32; 7] = [0xf4cdbb, 0xc3e2d8, 0xf6e4ad, 0xcbdaee, 0xf2bfa6, 0xf7f3ea, 0xe3cfe6];
+const ADOBE: [u32; 5] = [0xdba87c, 0xcf9669, 0xe4bd93, 0xc88b60, 0xe9caa6];
+const TIMBER: [u32; 4] = [0x86664c, 0x735741, 0x9a7a5c, 0x5f4a3a];
+const SLATE: [u32; 3] = [0x5d676d, 0x4d565c, 0x6b6660];
 const ROOFS: [u32; 7] = [0xb07f63, 0xa06f58, 0x8d7a6c, 0xbd8c6c, 0x7d8488, 0x96705c, 0xa58a74];
 
 /// What a quarter's buildings are made with.
@@ -147,6 +152,9 @@ impl Lots<'_> {
             color,
         };
         self.town.count += 1;
+        // What the country round it builds with.
+        let country = climate(at);
+        let alpine = low > 8.0 || country.pine > 0.5;
         match kind {
             Kind::Center => {
                 let peak = 2.6 + 17.0 * near_center * near_center * b.powf(1.3) + 5.0 * near_center * a;
@@ -166,8 +174,10 @@ impl Lots<'_> {
                 }
             }
             Kind::Resort => {
-                let high = 1.4 + 5.6 * b * b + 1.2 * a;
-                self.put(part(high + over, size, 0.0, pick(&WALLS, d)));
+                // Hotels by the beach, and lower the farther from it.
+                let front = 1.0 - step(12.0, 30.0, self.clear.land.shore(at));
+                let high = 0.7 + 0.9 * a + front * (1.0 + 4.4 * b * b);
+                self.put(part(high + over, size, 0.0, pick(&PASTEL, d)));
             }
             Kind::Mid | Kind::Old => {
                 let high = if kind == Kind::Old {
@@ -189,8 +199,22 @@ impl Lots<'_> {
             }
             Kind::Homes | Kind::Town | Kind::Park => {
                 let walls = 0.42 + 0.2 * b;
-                self.put(part(walls + over, size, 0.0, pick(&WALLS, d)));
-                let mut roof = part(0.42, [size[0] + 0.14, size[1] + 0.14], walls + over, pick(&ROOFS, c));
+                if country.dry > 0.5 {
+                    // Flat roofs, where it never rains.
+                    self.put(part(walls + 0.25 * a + over, size, 0.0, pick(&ADOBE, d)));
+                    return;
+                }
+                let (tones, roofs, pitch): (&[u32], &[u32], f32) = if country.warm > 0.5 {
+                    (&PASTEL, &ROOFS, 0.34)
+                } else if alpine {
+                    (&TIMBER, &SLATE, 0.66)
+                } else if country.farm > 0.5 && a > 0.8 {
+                    (&[0xa8483a], &SLATE, 0.5)
+                } else {
+                    (&WALLS, &ROOFS, 0.42)
+                };
+                self.put(part(walls + over, size, 0.0, pick(tones, d)));
+                let mut roof = part(pitch, [size[0] + 0.14, size[1] + 0.14], walls + over, pick(roofs, c));
                 roof.taper = 1.0;
                 if size[1] > size[0] {
                     // Its ridge runs along the longer side.
@@ -252,6 +276,7 @@ impl Lots<'_> {
                         }
                         [lerp(0.84, 1.16, roll[1]), lerp(0.78, 1.02, roll[2])]
                     }
+                    Kind::Resort if roll[0] < 0.3 => continue,
                     Kind::Works => [room[0] * lerp(0.6, 0.92, roll[1]), room[1] * lerp(0.55, 0.9, roll[2])],
                     _ => [
                         room[0] * full * lerp(0.9, 1.0, roll[1]),
@@ -293,7 +318,11 @@ impl Lots<'_> {
                 let side = if roll[1] < 0.5 { -2.4 } else { 2.4 };
                 let at = [s[0][0] - d[1] * side, s[0][1] + d[0] * side];
                 let size = [lerp(1.0, 1.7, roll[2]), lerp(0.8, 1.1, roll[3])];
-                if self.clear.land.height(at) < 16.0 && self.clear.fits(at, size, d) {
+                if self.clear.land.height(at) < 16.0
+                    && climate(at).fen < 0.5
+                    && to_runway(at) > 6.0
+                    && self.clear.fits(at, size, d)
+                {
                     self.build(at, size, d, Kind::Homes, roll, 0.0);
                 }
             }
