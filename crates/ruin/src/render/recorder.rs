@@ -323,7 +323,7 @@ fn read_element(r: &mut Reader<'_>) -> Result<Option<CapturedElement>, CaptureEr
     r.bool()?.then(|| CapturedElement::read(r)).transpose()
 }
 
-fn write_report(w: &mut Writer, f: &FrameReport) {
+pub(crate) fn write_report(w: &mut Writer, f: &FrameReport) {
     w.u64(f.frame);
     w.bool(f.record.is_some());
     if let Some(r) = &f.record {
@@ -375,7 +375,7 @@ fn write_report(w: &mut Writer, f: &FrameReport) {
     }
 }
 
-fn read_report(r: &mut Reader<'_>) -> Result<FrameReport, CaptureError> {
+pub(crate) fn read_report(r: &mut Reader<'_>) -> Result<FrameReport, CaptureError> {
     let frame = r.u64()?;
     let record = if r.bool()? {
         let mut record = crate::document::read_record(r, &render_name)?;

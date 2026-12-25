@@ -34,7 +34,6 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use crate::document::{CodeSite, Document, EditError, EventKind, FocusFrom, NodeId, Rect, User};
-use crate::style::computed::{Display, PointerEvents, Visibility};
 use crate::widgets::{DockLayout, Reply, TreeMove, Ui, Var, ui};
 
 use sections::{Problem, Row};
@@ -51,7 +50,6 @@ mod cascade;
 mod editor;
 pub use editor::{DEFAULT_EDITOR, editor_command, open_in_editor};
 mod cost;
-mod css;
 mod frame;
 mod motion;
 #[cfg(feature = "remote")]
@@ -62,8 +60,11 @@ mod sections;
 mod trace;
 mod tree;
 
-mod source;
-pub use source::{BuiltBy, SourceLocation, built_by, full_site, short_site, source_location, tidy_path};
+pub(crate) use crate::outline::clip;
+pub use crate::outline::{
+    BuiltBy, Details, Line, SourceLocation, built_by, details, full_site, outline, problems, short_site,
+    source_location, tidy_path,
+};
 
 #[cfg(test)]
 mod tests;
@@ -72,231 +73,6 @@ mod tests_sections;
 
 /// The panel's own styles, on top of the components' theme.
 pub const STYLE: &str = include_str!("reflector.css");
-
-/// One element of a page's outline.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Line {
-    pub node: NodeId,
-    /// How many elements it's in.
-    pub depth: u16,
-    /// `tag#id.class`, and the start of its text when that's all it holds.
-    pub label: String,
-    /// Where the app's code built it, when it says and the element is the widget it built (not one of the
-    /// widget's parts): `main.rs:42:9`.
-    pub site: String,
-    /// Whether it holds elements.
-    pub kids: bool,
-    /// Whether the panel shows the rows under it: in [`outline`]'s lines, whether it has any.
-    pub open: bool,
-    /// Whether the panel's filter shows it only because a row it holds matched.
-    pub dim: bool,
-}
-
-/// What [`details`] says of an element.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Details {
-    /// `tag#id.class`.
-    pub selector: String,
-    /// Where the element was authored; runtime-created elements have no markup source.
-    pub source: Option<SourceLocation>,
-    /// Where the app's code built it, and the containers around it.
-    pub built: BuiltBy,
-    /// Where it's drawn, in page pixels, when it is.
-    pub rect: Option<Rect>,
-    /// Its current attributes, including runtime changes.
-    pub attrs: Vec<(String, String)>,
-    /// The computed values of the properties that most often explain where a box went and how it looks.
-    pub style: Vec<(&'static str, String)>,
-    /// The start of its text.
-    pub text: String,
-    /// What it is right now, as words: `focused`, `focusable`, `hovered`, `disabled`, `hidden`, `not displayed`,
-    /// `clips`, `passes the pointer` (`pointer-events: none`), `drawn by the app` (`appearance: host()`). The details show them on one line.
-    pub state: Vec<&'static str>,
-}
-
-/// How much of an element's text a label or the details show.
-const TEXT_SHOWN: usize = 40;
-
-/// The page's elements in document order, each with its depth: its outline.
-pub fn outline(page: &Document) -> Vec<Line> {
-    let tree = page.tree();
-    let mut lines = Vec::new();
-    let mut stack = vec![(tree.root(), 0u16)];
-    while let Some((n, depth)) = stack.pop() {
-        if tree.element(n).is_some() {
-            let mut label = page.selector(n);
-            let text = own_text(page, n);
-            if !text.is_empty() {
-                _ = write!(label, " \u{201c}{text}\u{201d}");
-            }
-            let site = page.site(n).map(short_site).unwrap_or_default();
-            lines.push(Line {
-                node: n,
-                depth,
-                label,
-                site,
-                kids: false,
-                open: false,
-                dim: false,
-            });
-        }
-        let below = if tree.element(n).is_some() { depth + 1 } else { depth };
-        let kids: Vec<NodeId> = tree.children(n).collect();
-        stack.extend(kids.into_iter().rev().map(|k| (k, below)));
-    }
-    for i in 0..lines.len() {
-        let kids = lines.get(i + 1).is_some_and(|next| next.depth > lines[i].depth);
-        lines[i].kids = kids;
-        lines[i].open = kids;
-    }
-    lines
-}
-
-/// The text of an element that holds only text, cut short.
-fn own_text(page: &Document, node: NodeId) -> String {
-    let tree = page.tree();
-    let mut kids = tree.children(node);
-    match (kids.next(), kids.next()) {
-        (Some(only), None) => tree
-            .get(only)
-            .and_then(|n| n.text())
-            .map(|t| clip(t.trim(), TEXT_SHOWN))
-            .unwrap_or_default(),
-        _ => String::new(),
-    }
-}
-
-fn clip(text: &str, chars: usize) -> String {
-    let mut out: String = text.chars().take(chars).collect();
-    if text.chars().nth(chars).is_some() {
-        out.push('\u{2026}');
-    }
-    out
-}
-
-/// What there is to say of element `node`: its markup origin, drawn box, current attributes and computed style. Its style is
-/// the live frame's: empty before the page's first update.
-pub fn details(page: &Document, node: NodeId) -> Details {
-    let tree = page.tree();
-    let Some(e) = tree.element(node) else {
-        return Details::default();
-    };
-    let atoms = page.atoms();
-    let attrs = e
-        .attrs
-        .iter()
-        .map(|a| (atoms.name(a.name).to_owned(), a.value.to_string()))
-        .collect();
-    let mut text = String::new();
-    for d in tree.descendants(node) {
-        if let Some(t) = tree.get(d).and_then(|n| n.text()) {
-            text.push_str(t);
-            if text.chars().count() > TEXT_SHOWN {
-                break;
-            }
-        }
-    }
-    let computed = page.current().and_then(|f| f.styles.get(node));
-    let mut state = Vec::new();
-    if page.focused(User::FIRST) == Some(node) {
-        state.push("focused");
-    } else if page.is_focusable(node) {
-        state.push("focusable");
-    }
-    if page
-        .hovered(User::FIRST)
-        .is_some_and(|h| h == node || tree.is_inside(h, node))
-    {
-        state.push("hovered");
-    }
-    if e.attrs.iter().any(|a| atoms.name(a.name) == "disabled") {
-        state.push("disabled");
-    }
-    if let Some(s) = computed {
-        if s.display == Display::None {
-            state.push("not displayed");
-        } else if s.visibility != Visibility::Visible {
-            state.push("hidden");
-        }
-        if s.clips() {
-            state.push("clips");
-        }
-        if s.pointer_events == PointerEvents::None {
-            state.push("passes the pointer");
-        }
-    }
-    let host = page.host_control(node);
-    if host.is_some() {
-        state.push("drawn by the app");
-    }
-    let mut style = computed
-        .map(|s| {
-            vec![
-                (
-                    "display",
-                    match s.layout_name() {
-                        Some(name) => format!("layout({name})"),
-                        None => css::keyword(&s.display),
-                    },
-                ),
-                ("position", css::keyword(&s.position)),
-                ("width", css::size(&s.width)),
-                ("height", css::size(&s.height)),
-                ("margin", css::sides(&s.margin, css::length_auto)),
-                ("padding", css::sides(&s.padding, css::length)),
-                ("border-width", css::sides(&css::border_widths(s), css::length)),
-                ("flex-direction", css::keyword(&s.flex_direction)),
-                (
-                    "gap",
-                    format!(
-                        "{} {}",
-                        css::length(&s.row_gap),
-                        s.column_gap.as_ref().map_or_else(|| "normal".into(), css::length)
-                    ),
-                ),
-                (
-                    "overflow",
-                    format!("{} {}", css::keyword(&s.overflow_x), css::keyword(&s.overflow_y)),
-                ),
-                ("color", css::color(&s.color)),
-                ("background-color", css::color_value(&s.background_color)),
-                (
-                    "font",
-                    format!(
-                        "{} {}px {}",
-                        s.font_weight,
-                        css::num(s.font_size),
-                        css::families(&s.font_family)
-                    ),
-                ),
-                ("opacity", css::num(s.opacity)),
-                ("transform", css::transform(&s.transform)),
-                ("visibility", css::keyword(&s.visibility)),
-                ("pointer-events", css::keyword(&s.pointer_events)),
-            ]
-        })
-        .unwrap_or_default();
-    if let Some(look) = computed.and_then(|s| s.look()) {
-        let value = match &host {
-            Some(c) => c
-                .value
-                .map_or_else(|| "none".into(), |v| format!("{}%", css::num(v * 100.0))),
-            None => "no app draws it".into(),
-        };
-        style.push(("appearance", format!("host({look})")));
-        style.push(("the look's value", value));
-    }
-    Details {
-        selector: page.selector(node),
-        source: source_location(page, node),
-        built: built_by(page, node),
-        rect: page.drawn_rect(node),
-        attrs,
-        style,
-        text: clip(text.trim(), TEXT_SHOWN),
-        state,
-    }
-}
 
 /// The details' line of code sites: `Built at main.rs:42:9`, or, for a part of a widget, the widget's.
 fn built_line(d: &Details) -> String {
@@ -352,17 +128,6 @@ fn px(v: f32) -> String {
     }
 }
 
-/// The page's problems, one line each: `error unknown-property: ..`.
-pub fn problems(page: &Document) -> Vec<String> {
-    let mut all = page.diagnostics();
-    if let Some(f) = page.current() {
-        all.extend(f.diagnostics.iter().cloned());
-    }
-    all.iter()
-        .map(|d| format!("{} {}: {}", d.severity.as_str(), d.code, d.message))
-        .collect()
-}
-
 /// An inspector panel, built with Ruin's widgets in a document of its own, showing a page: its outline, the
 /// picked element's details, and its problems.
 #[derive(Debug)]
@@ -405,6 +170,11 @@ pub struct Reflector {
 impl Reflector {
     /// Builds the panel into element `root` of document `panel`, adding its styles.
     pub fn mount(panel: &mut Document, root: NodeId) -> Result<Reflector, EditError> {
+        Reflector::mount_for(panel, root, false)
+    }
+
+    /// Builds it for a page here, or `elsewhere`: on another device.
+    fn mount_for(panel: &mut Document, root: NodeId, elsewhere: bool) -> Result<Reflector, EditError> {
         let mut ui = Ui::mount(panel, root)?;
         panel.set_stylesheet("ruin-reflector", STYLE);
         let selected = ui.var(None::<NodeId>);
@@ -419,7 +189,7 @@ impl Reflector {
         let follow = ui.var(false);
         let shown = ui.var(Details::default());
         let found = ui.var(Vec::<String>::new());
-        let layout = ui.var(sections::layout(false));
+        let layout = ui.var(sections::layout(false, elsewhere));
         let attrs = ui.var(Vec::<Row>::new());
         let style = ui.var(Vec::<Row>::new());
         let rows = ui.var(Vec::<Problem>::new());
@@ -684,7 +454,7 @@ impl Reflector {
             cost,
             root,
             layout,
-            other: sections::layout(true),
+            other: sections::layout(true, elsewhere),
             wide: false,
             cycled: 1,
         })
@@ -985,7 +755,10 @@ impl Reflector {
             self.followed = None;
             return false;
         }
-        let focused = page.focused(User::FIRST);
+        self.follow_to(page.focused(User::FIRST))
+    }
+
+    fn follow_to(&mut self, focused: Option<NodeId>) -> bool {
         if self.followed == Some(focused) {
             return false;
         }

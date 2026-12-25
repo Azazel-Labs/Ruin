@@ -162,10 +162,14 @@ mod on {
             let mut again: Option<std::sync::mpsc::Receiver<TcpLink>> = None;
             Box::new(move |doc, _| {
                 inspector.update(doc);
-                if let Some(site) = inspector.reflector().take_open_request()
-                    && let Err(e) = open_in_editor(&site)
-                {
-                    eprintln!("can't open {} in an editor (set RUIN_EDITOR): {e}", full_site(&site));
+                match inspector.take_open_request() {
+                    Some(Ok(site)) => {
+                        if let Err(e) = open_in_editor(&site) {
+                            eprintln!("can't open {} in an editor (set RUIN_EDITOR): {e}", full_site(&site));
+                        }
+                    }
+                    Some(Err(why)) => eprintln!("not opened: {why}"),
+                    None => {}
                 }
                 if let Some(RemoteEnd::Closed(_)) = inspector.ended() {
                     let links = again.get_or_insert_with(|| links_to(&address));

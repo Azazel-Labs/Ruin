@@ -124,6 +124,8 @@ pub mod script;
 pub mod components;
 
 pub mod fx;
+#[cfg(any(feature = "reflector", feature = "remote"))]
+mod outline;
 #[cfg(feature = "reflector")]
 pub mod reflector;
 #[cfg(feature = "remote")]

@@ -7,7 +7,13 @@
 
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
-use super::{Abilities, DeviceInfo, PageInfo, Refusal};
+use super::{Abilities, DeviceInfo, PageInfo, Refusal, Watch};
+use crate::document::NodeId;
+use crate::outline::wire::{
+    read_details, read_lines, read_node, read_strs, write_details, write_lines, write_node, write_strs,
+};
+use crate::outline::{Details, Line};
+use crate::render::{FrameReport, read_report, write_report};
 
 /// The version of what goes over a link. Both ends have to have the same.
 pub const PROTOCOL: u32 = 1;
@@ -27,6 +33,14 @@ pub(crate) enum Ask {
     Capture {
         page: u32,
     },
+    /// To go on sending what's new of a page, in place of what it was asked to before; of page 0, nothing.
+    Watch(Watch),
+    /// The element at a point of the page, in CSS pixels: the one that takes the pointer there, or the one `painted`.
+    Pick {
+        page: u32,
+        at: (f32, f32),
+        painted: bool,
+    },
 }
 
 /// What a device says.
@@ -45,6 +59,30 @@ pub(crate) enum Tell {
     },
     /// It can't do what was asked, and why.
     Failed(String),
+    /// Reports of a watched page's frames, oldest first, and how many before them the link was too slow for.
+    Frames {
+        page: u32,
+        missed: u32,
+        reports: Vec<FrameReport>,
+    },
+    /// A watched page's elements, its problems, and the element that has its first user's keyboard.
+    Elements {
+        page: u32,
+        lines: Vec<Line>,
+        problems: Vec<String>,
+        focused: Option<NodeId>,
+    },
+    /// What there is to say of the watched element: nothing, when it's gone.
+    Element {
+        page: u32,
+        node: Option<NodeId>,
+        details: Box<Details>,
+    },
+    /// What's at the point asked for.
+    Picked {
+        page: u32,
+        node: Option<NodeId>,
+    },
 }
 
 /// A message's number and what it says; `None` for a kind this version doesn't know.
@@ -62,6 +100,20 @@ impl Ask {
             Ask::Capture { page } => {
                 start(&mut w, 2, number);
                 w.u32(*page);
+            }
+            Ask::Watch(watch) => {
+                start(&mut w, 3, number);
+                w.u32(watch.page);
+                w.bool(watch.frames);
+                w.u32(watch.costs);
+                w.bool(watch.elements);
+                write_node(&mut w, watch.element);
+            }
+            Ask::Pick { page, at, painted } => {
+                start(&mut w, 4, number);
+                w.u32(*page);
+                w.f32s(&[at.0, at.1]);
+                w.bool(*painted);
             }
         }
         w.bytes
@@ -83,6 +135,22 @@ impl Ask {
                 }
             }
             2 => Ask::Capture { page: r.u32()? },
+            3 => Ask::Watch(Watch {
+                page: r.u32()?,
+                frames: r.bool()?,
+                costs: r.u32()?,
+                elements: r.bool()?,
+                element: read_node(&mut r)?,
+            }),
+            4 => {
+                let page = r.u32()?;
+                let [x, y] = r.f32s()?;
+                Ask::Pick {
+                    page,
+                    at: (x, y),
+                    painted: r.bool()?,
+                }
+            }
             _ => return Ok((number, None)),
         };
         end(&r)?;
@@ -126,6 +194,19 @@ impl Tell {
                 start(&mut w, 5, number);
                 w.str(why);
             }
+            Tell::Frames { page, missed, reports } => return frames(number, *page, *missed, reports),
+            Tell::Elements {
+                page,
+                lines,
+                problems,
+                focused,
+            } => return elements(number, *page, lines, problems, *focused),
+            Tell::Element { page, node, details } => return element(number, *page, *node, details),
+            Tell::Picked { page, node } => {
+                start(&mut w, 9, number);
+                w.u32(*page);
+                write_node(&mut w, *node);
+            }
         }
         w.bytes
     }
@@ -165,6 +246,27 @@ impl Tell {
                 ));
             }
             5 => Tell::Failed(r.str()?),
+            6 => {
+                let (page, missed) = (r.u32()?, r.u32()?);
+                let n = r.len(16)?;
+                let reports = (0..n).map(|_| read_report(&mut r)).collect::<Result<_, _>>()?;
+                Tell::Frames { page, missed, reports }
+            }
+            7 => Tell::Elements {
+                page: r.u32()?,
+                lines: read_lines(&mut r)?,
+                problems: read_strs(&mut r)?,
+                focused: read_node(&mut r)?,
+            },
+            8 => Tell::Element {
+                page: r.u32()?,
+                node: read_node(&mut r)?,
+                details: Box::new(read_details(&mut r)?),
+            },
+            9 => Tell::Picked {
+                page: r.u32()?,
+                node: read_node(&mut r)?,
+            },
             _ => return Ok((number, None)),
         };
         end(&r)?;
@@ -179,6 +281,46 @@ pub(crate) fn captured(number: u32, page: u32, version: u32, write: impl FnOnce(
     w.u32(page);
     w.u32(version);
     write(&mut w);
+    w.bytes
+}
+
+/// The bytes of [`Tell::Frames`].
+pub(crate) fn frames(number: u32, page: u32, missed: u32, reports: &[FrameReport]) -> Vec<u8> {
+    let mut w = Writer::new();
+    start(&mut w, 6, number);
+    w.u32(page);
+    w.u32(missed);
+    w.len(reports.len());
+    for report in reports {
+        write_report(&mut w, report);
+    }
+    w.bytes
+}
+
+/// The bytes of [`Tell::Elements`].
+pub(crate) fn elements(
+    number: u32,
+    page: u32,
+    lines: &[Line],
+    problems: &[String],
+    focused: Option<NodeId>,
+) -> Vec<u8> {
+    let mut w = Writer::new();
+    start(&mut w, 7, number);
+    w.u32(page);
+    write_lines(&mut w, lines);
+    write_strs(&mut w, problems);
+    write_node(&mut w, focused);
+    w.bytes
+}
+
+/// The bytes of [`Tell::Element`].
+pub(crate) fn element(number: u32, page: u32, node: Option<NodeId>, details: &Details) -> Vec<u8> {
+    let mut w = Writer::new();
+    start(&mut w, 8, number);
+    w.u32(page);
+    write_node(&mut w, node);
+    write_details(&mut w, details);
     w.bytes
 }
 

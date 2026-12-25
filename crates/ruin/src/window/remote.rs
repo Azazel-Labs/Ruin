@@ -1,6 +1,7 @@
 //! The window's page answering a viewer on another computer, or in another program: see [`crate::remote`].
 
 use super::*;
+use crate::document::RenderNote;
 use crate::remote::{Device, PageFrame};
 
 impl Page {
@@ -41,7 +42,15 @@ impl Page {
         }
     }
 
-    /// Whether the viewer waits for a frame, or for the rest of an answer.
+    /// Tells the viewer what the renderer did with the page's update `frame`.
+    pub(super) fn note_remote(&mut self, frame: u64, note: RenderNote) {
+        let name = self.name();
+        if let Some(device) = &mut self.app.remote {
+            device.note_render(&name, &self.doc, frame, note);
+        }
+    }
+
+    /// Whether the viewer waits for a frame.
     pub(super) fn remote_waits(&self) -> bool {
         self.app.remote.as_ref().is_some_and(Device::wants_frame)
     }

@@ -4,9 +4,12 @@
 use std::sync::Arc;
 
 use crate::document::image::Image;
-use crate::document::{Document, EventCursor, EventKind, NodeId, Rect};
-use crate::reflector::{Reflector, sections};
-use crate::remote::{Abilities, DeviceInfo, PageInfo, Refusal, Viewer, ViewerEvent};
+use crate::document::{CodeSite, Document, EventCursor, EventKind, NodeId, Rect};
+use crate::reflector::{Reflector, sections, tidy_path};
+use crate::remote::{Abilities, DeviceInfo, PageInfo, Refusal, Viewer, ViewerEvent, Watch};
+
+mod told;
+use told::Needs;
 
 const HTML: &str = r#"<html><head><style>
 html, body { margin:0; height:100%; background:#12141a; color:#e6e9ef; font-size:12px; }
@@ -29,7 +32,6 @@ button.act.none { display:none; }
 #shot { display:block; width:100%; height:100%; }
 #mark { position:absolute; display:none; pointer-events:none; box-sizing:border-box; border:2px solid #48bdff;
     background:rgba(72,189,255,0.12); }
-#mark.pointed { border:2px dashed #ffd166; background:rgba(255,209,102,0.10); }
 #empty { position:absolute; left:0; right:0; top:40%; text-align:center; color:#8b93a7; }
 #side { flex:0 0 46%; min-width:360px; display:flex; flex-direction:column; background:#1a1d25; border-left:1px solid #3a4152;
     --ru-line-strong:#3a4152; --ru-accent:#7c5cff; --ru-accent-soft:rgba(124,92,255,0.35); }
@@ -63,17 +65,22 @@ pub struct RemoteInspector {
     reflector: Reflector,
     parts: Parts,
     events: EventCursor,
-    /// Stands for a page that isn't here, where a section reads one.
-    page: Document,
     /// The page looked into: its number, and its name, which finds it again when the app starts anew.
     shown: Option<PageInfo>,
     /// The capture asked for, and the one shown: its picture's name and the page's size in CSS pixels.
     asked: Option<u32>,
     shot: Option<Shot>,
     shots: u32,
+    /// What the device was last asked to go on sending, and the ask for the element at a point clicked.
+    needs: Needs,
+    picking: Option<u32>,
+    /// Whether the element picked is still to be scrolled to in the outline.
+    revealing: bool,
+    /// Frames of the page the link was too slow to tell of.
+    missed: u32,
     ended: Option<RemoteEnd>,
     said: String,
-    marked: Option<(Rect, bool)>,
+    marked: Option<Rect>,
 }
 
 struct Shot {
@@ -123,7 +130,7 @@ impl RemoteInspector {
     pub fn mount(doc: &mut Document, viewer: Viewer) -> RemoteInspector {
         let part = |doc: &Document, id: &str| doc.element_by_id(id).expect("the remote inspector's own document");
         let root = part(doc, "reflector");
-        let mut reflector = Reflector::mount(doc, root).expect("the inspector's root exists");
+        let mut reflector = Reflector::mount_elsewhere(doc, root).expect("the inspector's root exists");
         reflector.show_section(sections::DRAW);
         let parts = Parts {
             app: part(doc, "app"),
@@ -142,7 +149,10 @@ impl RemoteInspector {
             reflector,
             parts,
             events: EventCursor::default(),
-            page: Document::new(),
+            needs: Needs::default(),
+            picking: None,
+            revealing: false,
+            missed: 0,
             shown: None,
             asked: None,
             shot: None,
@@ -165,6 +175,13 @@ impl RemoteInspector {
         &mut self.reflector
     }
 
+    /// The code or markup line clicked in the details since this was last asked, for the host to open in the developer's
+    /// editor ([`crate::reflector::open_in_editor`]), or why it shouldn't be. The device named the file, and it isn't to be
+    /// trusted with what runs here: only a file that's on this computer is given, found from the current directory.
+    pub fn take_open_request(&mut self) -> Option<Result<CodeSite, String>> {
+        self.reflector.take_open_request().map(file_here)
+    }
+
     /// Why the link is over, once it is.
     pub fn ended(&self) -> Option<&RemoteEnd> {
         self.ended.as_ref()
@@ -175,6 +192,9 @@ impl RemoteInspector {
         self.viewer = viewer;
         self.ended = None;
         self.asked = None;
+        self.picking = None;
+        self.needs = Needs::default();
+        self.reflector.page_gone();
     }
 
     /// Looks into the page called `name` once the app shows it, rather than its first.
@@ -201,7 +221,10 @@ impl RemoteInspector {
         self.show_pages(doc);
         if another {
             self.drop_shot(doc);
+            self.reflector.page_gone();
         }
+        self.missed = 0;
+        self.needs = Needs::default();
         self.capture();
     }
 
@@ -216,8 +239,36 @@ impl RemoteInspector {
         if self.reflector.take_capture_request() {
             self.capture();
         }
+        self.revealing = self.revealing && !self.reflector.reveal(doc);
+        self.watch();
         self.place(doc);
         self.tell(doc);
+    }
+
+    /// Asks the device to go on sending what the sections shown need, when that's another than it was.
+    fn watch(&mut self) {
+        let needs = self.reflector.needs();
+        let can = self.viewer.device().is_some_and(|d| d.can.has(Abilities::WATCH));
+        let Some(page) = self.shown.as_ref().filter(|_| can && self.ended.is_none()) else {
+            return;
+        };
+        if needs == self.needs {
+            return;
+        }
+        self.viewer.watch(&Watch {
+            page: page.id,
+            frames: needs.cost.frames,
+            costs: needs.cost.costs,
+            elements: needs.elements,
+            element: needs.element,
+        });
+        self.needs = Needs {
+            cost: crate::reflector::cost::CostWatch {
+                again: false,
+                ..needs.cost
+            },
+            ..needs
+        };
     }
 
     fn input(&mut self, doc: &mut Document) {
@@ -234,8 +285,15 @@ impl RemoteInspector {
                     }
                 }
                 EventKind::Press { x, y } if on(self.parts.frame) => {
-                    if let Some((x, y)) = self.on_page(doc, x, y) {
-                        self.reflector.pick(&self.page, x, y);
+                    let Some((x, y)) = self.on_page(doc, x, y) else {
+                        continue;
+                    };
+                    if self.reflector.pick_elsewhere(x, y) {
+                        continue;
+                    }
+                    let can = self.viewer.device().is_some_and(|d| d.can.has(Abilities::WATCH));
+                    if let Some(page) = self.shown.as_ref().filter(|_| can && self.ended.is_none()) {
+                        self.picking = Some(self.viewer.pick(page.id, x, y, self.reflector.picks_painted()));
                     }
                 }
                 _ => {}
@@ -279,6 +337,31 @@ impl RemoteInspector {
                 }
                 self.reflector.show_capture(*capture);
             }
+            ViewerEvent::Frames { page, missed, reports } if self.is_shown(page) => {
+                self.missed = self.missed.saturating_add(missed);
+                self.reflector.show_frames(reports);
+            }
+            ViewerEvent::Elements {
+                page,
+                lines,
+                problems,
+                focused,
+            } if self.is_shown(page) => self.reflector.show_elements(lines, problems, focused),
+            ViewerEvent::Element { page, node, details } if self.is_shown(page) => {
+                self.reflector.show_details(node, *details);
+            }
+            ViewerEvent::Picked { ask, node, .. } if self.picking == Some(ask) => {
+                self.picking = None;
+                if let Some(node) = node {
+                    self.reflector.picked(node);
+                    self.revealing = true;
+                }
+            }
+            // Of a page looked at before.
+            ViewerEvent::Frames { .. }
+            | ViewerEvent::Elements { .. }
+            | ViewerEvent::Element { .. }
+            | ViewerEvent::Picked { .. } => {}
             ViewerEvent::Failed { ask, why } => {
                 if self.asked == Some(ask) {
                     self.asked = None;
@@ -288,6 +371,10 @@ impl RemoteInspector {
             ViewerEvent::Refused(why) => self.ended = Some(RemoteEnd::Refused(why)),
             ViewerEvent::Closed(why) => self.ended = Some(RemoteEnd::Closed(why)),
         }
+    }
+
+    fn is_shown(&self, page: u32) -> bool {
+        self.shown.as_ref().is_some_and(|s| s.id == page)
     }
 
     /// Finds the page looked into among those the app shows now, by its name when the app is `new`, or takes the first.
@@ -351,22 +438,18 @@ impl RemoteInspector {
             h * k
         );
         set_style(doc, self.parts.frame, &style);
-        let pointed = self.reflector.pointed(doc).and_then(|n| self.page.drawn_rect(n));
-        let mark = pointed
-            .map(|r| (r, true))
-            .or_else(|| self.reflector.highlight(&self.page).map(|r| (r, false)));
-        let mark = mark.map(|(r, p)| (Rect::new(r.x * k, r.y * k, r.w * k, r.h * k), p));
+        let mark = self.reflector.highlight_elsewhere();
+        let mark = mark.map(|r| Rect::new(r.x * k, r.y * k, r.w * k, r.h * k));
         if mark != self.marked {
             self.marked = mark;
             let style = match mark {
-                Some((r, _)) => format!(
+                Some(r) => format!(
                     "display:block;left:{}px;top:{}px;width:{}px;height:{}px",
                     r.x, r.y, r.w, r.h
                 ),
                 None => "display:none".to_owned(),
             };
             set_style(doc, self.parts.mark, &style);
-            doc.set_class(self.parts.mark, "pointed", mark.is_some_and(|m| m.1));
         }
     }
 
@@ -388,7 +471,13 @@ impl RemoteInspector {
             (None, _, None) if self.viewer.device().is_none() => return,
             (None, _, None) => match (&self.shown, &self.shot) {
                 (None, _) => ("The app shows no pages.".to_owned(), false),
-                (Some(p), Some(_)) => (format!("{} · {}x{} at {}x", p.name, p.size.0, p.size.1, p.scale), false),
+                (Some(p), Some(_)) => {
+                    let mut said = format!("{} · {}x{} at {}x", p.name, p.size.0, p.size.1, p.scale);
+                    if self.missed > 0 {
+                        said += &format!(" · the link was too slow for {} frames", self.missed);
+                    }
+                    (said, false)
+                }
                 // What went wrong stays said.
                 (Some(_), None) => return,
             },
@@ -405,6 +494,21 @@ impl RemoteInspector {
         let empty = if self.shot.is_some() { "" } else { what };
         write(doc, self.parts.empty, empty);
     }
+}
+
+/// `site`, if its file is one to open here.
+fn file_here(site: CodeSite) -> Result<CodeSite, String> {
+    let file = tidy_path(&site.file);
+    // An option of the editor's, or a file on another computer, which Windows would sign in to for a look.
+    if file.starts_with('-') || file.starts_with("//") {
+        return Err(format!("{file} isn't a file on this computer"));
+    }
+    if !std::path::Path::new(&file).is_file() {
+        return Err(format!(
+            "{file} isn't here: start the inspector in the folder the app was built in"
+        ));
+    }
+    Ok(site)
 }
 
 /// Makes `text` all the text of `node`, an element of this document that holds nothing else.

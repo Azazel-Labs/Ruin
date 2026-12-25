@@ -46,7 +46,7 @@ const AGAIN: u8 = 1;
 const GOT: u8 = 2;
 
 /// The time, from whenever: a browser has no clock here, and there its `last` moves on by a frame.
-fn tick(last: Duration) -> Duration {
+pub(super) fn tick(last: Duration) -> Duration {
     #[cfg(target_family = "wasm")]
     return last + Duration::from_millis(16);
     #[cfg(not(target_family = "wasm"))]

@@ -47,12 +47,16 @@ mod message;
 mod packet;
 mod tcp;
 mod viewer;
+mod watch;
 
 pub use device::{BUDGET, Device, GUESSES, PageFrame};
 pub use link::{Link, Pipe, pipe};
 pub use message::PROTOCOL;
 pub use tcp::{Listen, PORT, TcpHost, TcpLink};
 pub use viewer::{Viewer, ViewerEvent};
+pub use watch::Watch;
+
+pub use crate::outline::{BuiltBy, Details, Line, SourceLocation};
 
 #[cfg(test)]
 mod tests;
@@ -80,6 +84,8 @@ pub struct Abilities(pub u32);
 impl Abilities {
     /// It captures frames ([`Viewer::capture`]).
     pub const CAPTURE: Abilities = Abilities(1);
+    /// It says what's new of a page as it runs ([`Viewer::watch`]), and which element is where ([`Viewer::pick`]).
+    pub const WATCH: Abilities = Abilities(2);
 
     /// Whether it can do all of `what`.
     pub fn has(self, what: Abilities) -> bool {
