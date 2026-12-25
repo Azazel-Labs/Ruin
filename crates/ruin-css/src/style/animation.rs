@@ -10,6 +10,7 @@ pub use timeline::{
     AnimationTimeline, Composite, Inset, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope, Timelines,
 };
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::style::computed::ComputedStyle;
@@ -203,10 +204,71 @@ pub struct KeyframeSource {
 pub struct Keyframe {
     /// 0 to 1: `from` is 0, `to` 1.
     pub offset: f32,
-    /// What it sets: properties Ruin animates (the others were reported and left out).
+    /// What it sets: properties Ruin animates (the others were reported and left out), and an
+    /// `animation-timing-function` that's each element's own to work out ([`Keyframes::eased`]).
     pub declarations: Arc<[Declaration]>,
-    /// Its `animation-timing-function`: the easing from it to the next keyframe.
+    /// Its `animation-timing-function`: the easing from it to the next keyframe. `None` as well for one with a
+    /// `var()` or a CSS-wide keyword, which is in `declarations`.
     pub easing: Option<Easing>,
+}
+
+/// Whether `d` is an `animation-timing-function` that can't be known without an element.
+pub(crate) fn pending_easing(d: &Decl) -> bool {
+    matches!(d, Decl::Pending { name, .. } | Decl::Wide(name, _) if *name == "animation-timing-function")
+}
+
+impl Keyframes {
+    /// These keyframes with the easings that have a `var()` or a CSS-wide keyword worked out for an element
+    /// whose style is `style` (its parent's `parent`). One that comes to no easing leaves the animation's own,
+    /// as if the keyframe gave none. A custom property has the element's own value, not one an animation gives it.
+    /// Borrowed when there are none to work out, as for most.
+    pub fn eased(
+        &self,
+        style: &ComputedStyle,
+        parent: &ComputedStyle,
+        environment: &crate::style::media::Environment,
+    ) -> Cow<'_, Keyframes> {
+        let pending = |f: &Keyframe| f.declarations.iter().rposition(|d| pending_easing(&d.decl));
+        if self.frames.iter().all(|f| pending(f).is_none()) {
+            return Cow::Borrowed(self);
+        }
+        let own = style.custom_base.as_ref().map(|custom| ComputedStyle {
+            custom: custom.clone(),
+            ..style.clone()
+        });
+        let style = own.as_ref().unwrap_or(style);
+        let mut keyframes = self.clone();
+        for frame in &mut keyframes.frames {
+            if let Some(d) = pending(frame) {
+                frame.easing = frame_easing(&frame.declarations[d].decl, style, parent, environment);
+            }
+        }
+        Cow::Owned(keyframes)
+    }
+}
+
+/// The easing `d`, a [`pending_easing`], gives an element whose style is `style`.
+fn frame_easing(
+    d: &Decl,
+    style: &ComputedStyle,
+    parent: &ComputedStyle,
+    environment: &crate::style::media::Environment,
+) -> Option<Easing> {
+    match d {
+        Decl::AnimationTimingFunction(list) => list.first().cloned(),
+        // Not an inherited property, so only `inherit` is the parent's.
+        Decl::Wide(_, props::CssWide::Inherit) => match &parent.animations {
+            Some(a) => a.easing.first().cloned(),
+            None => Some(Easing::EASE),
+        },
+        Decl::Wide(..) => Some(Easing::EASE),
+        Decl::Pending { name, value } => {
+            let text = crate::style::cascade::functions::substitute_all(value, style, environment)?;
+            let decls = props::parse(name, &tokenize(&text)).ok()?;
+            frame_easing(decls.first()?, style, parent, environment)
+        }
+        _ => None,
+    }
 }
 
 /// One keyframe of one property, its value worked out for an element: what a renderer mixes between.

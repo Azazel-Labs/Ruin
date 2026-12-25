@@ -1,0 +1,21 @@
+# Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36
+literal|0.5000|steps(2, start)
+variable|0.3333|steps(3, start)
+curve|0.3333|steps(3, start)
+fallback|0.3333|steps(3, start)
+undefined|0.3333|steps(3, start)
+undefined-after-literal|0.3333|steps(3, start)
+literal-after-variable|0.5000|steps(4, start)
+not-an-easing|0.3333|steps(3, start)
+list|0.3333|steps(3, start)
+inherited|0.3333|steps(3, start)
+set-in-keyframe|0.3333|steps(3, start)
+set-in-both|0.3333|steps(3, start)
+initial|0.4085|ease
+unset|0.4085|ease
+inherit|0.2500|steps(4)
+revert|0.4085|ease
+revert-layer|0.4085|ease
+keyword-variable|0.3333|steps(3, start)
+shorthand|0.3333|steps(3, start)
+changed|0.3333|steps(3, start)

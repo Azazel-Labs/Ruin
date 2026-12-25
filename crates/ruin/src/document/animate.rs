@@ -432,10 +432,12 @@ impl Animating {
             };
             let own = AnimatedValues::of(style);
             let size = cx.size(node);
+            let environment = cx.index.environment();
             for (name, _) in named.each() {
                 let Some(keyframes) = cx.index.keyframes(cx.sheets, name) else {
                     continue;
                 };
+                let keyframes = &*keyframes.eased(style, parent, &environment);
                 let timeline = self.timelines[lo..lo + count]
                     .iter()
                     .find(|t| t.name == *name)
@@ -489,7 +491,7 @@ impl Animating {
                         parent,
                         root,
                         cx.viewport,
-                        &cx.index.environment(),
+                        &environment,
                         size,
                     ) else {
                         continue;

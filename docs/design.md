@@ -2131,7 +2131,9 @@ Hit testing takes the transition's value at the document's time.
 animate the same properties as transitions, on the same tracks. Each property an animation's
 keyframes set becomes a track holding its stops: each keyframe's value, worked out as the element's style with the
 keyframe's declarations applied (so `currentColor`, `em` and `var()` are the element's), and the element's own
-value at a missing `0%` or `100%`. A keyframe's `animation-timing-function` eases the way to the next one. The
+value at a missing `0%` or `100%`. A keyframe's `animation-timing-function` eases the way to the next one; one that
+reads a variable is worked out for each element with the custom properties the element has without its animations, and
+one that comes to nothing usable leaves the animation's own easing. The
 track's `from` and `to` are both the element's own value, drawn while the animation has no effect (in its delay
 without a backwards fill, after its end without a forwards one). The GPU keeps the stops as records after the
 tracks', up to 16 a property (the ones in between go past that), and the shader works out the iteration, the
@@ -3062,6 +3064,11 @@ differences, not a claim of complete browser compatibility. The
   even with `allow-discrete`. `Document::register_property` replaces the host's earlier registration of a name
   rather than failing as `CSS.registerProperty()` does. `<image>`, `<url>`, `<string>` and transform syntaxes
   aren't supported.
+
+- **A variable as a keyframe's easing:** `animation-timing-function: var(--ease)` in a keyframe eases by the element's
+  variable, as CSS Custom Properties has `var()` work in any property's value. Browsers ignore the declaration there and
+  keep the animation's own easing (Chrome 158 and 159, as
+  [measured](fixtures/keyframe-easing-oracle.txt)); every other case in that page is as Chrome has it.
 
 - **Planned native GPU features:** two optional speedups where the adapter has them, behind capability checks with
   today's path kept for WebGPU, WebGL2 and adapters without them. Texture binding arrays (bindless textures) so

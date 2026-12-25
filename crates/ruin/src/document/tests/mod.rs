@@ -60,6 +60,7 @@ mod image_rendering;
 mod important;
 mod individual_transforms;
 mod inline_opacity;
+mod keyframe_easing;
 mod language;
 mod layers;
 mod layout_animation;

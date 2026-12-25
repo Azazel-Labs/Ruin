@@ -12,7 +12,7 @@ pub use shared::{SharedSheet, parse_sheet_shared};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
 
-use crate::style::animation::{Keyframe, Keyframes};
+use crate::style::animation::{Keyframe, Keyframes, pending_easing};
 use crate::style::props::{self, Decl, DeclError};
 use crate::style::selector::{self, Selector};
 use crate::style::token::{Tok, Token, lowercase, reuse_tokens, spare_tokens, tokenize, tokenize_into};
@@ -613,7 +613,7 @@ fn parse_keyframes(
             continue;
         }
         let mut easing = None;
-        let mut kept = Vec::with_capacity(decls.len());
+        let mut kept: Vec<Declaration> = Vec::with_capacity(decls.len());
         let mut ignored = None;
         for d in decls {
             if d.important {
@@ -633,7 +633,15 @@ fn parse_keyframes(
                 continue;
             }
             match &d.decl {
-                Decl::AnimationTimingFunction(e) => easing = e.first().cloned(),
+                Decl::AnimationTimingFunction(e) => {
+                    easing = e.first().cloned();
+                    kept.retain(|d| !pending_easing(&d.decl));
+                }
+                // Each element's own, from its custom properties or its parent.
+                decl if pending_easing(decl) => {
+                    easing = None;
+                    kept.push(d);
+                }
                 // Custom properties animate: registered ones by their syntax, the others flipping halfway.
                 Decl::Custom(..) => kept.push(d),
                 // `font-size` animates as a custom property does, its sizes restyling the element.

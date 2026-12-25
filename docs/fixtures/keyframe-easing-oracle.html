@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><title>var() easing in keyframes oracle</title>
+<pre id="result">Running</pre>
+<script>
+// The opacity of an element a quarter of the way through a one second linear animation from 0 to 1, whose first
+// keyframe gives its easing in each of these ways. Captured in keyframe-easing-oracle.txt.
+const cases = [
+  ['literal', '', 'animation-timing-function: steps(2, start)'],
+  ['variable', '--ease: steps(2, start)', 'animation-timing-function: var(--ease)'],
+  ['curve', '--x: .5', 'animation-timing-function: cubic-bezier(var(--x), 0, 1, 1)'],
+  ['fallback', '', 'animation-timing-function: var(--none, steps(4, start))'],
+  ['undefined', '', 'animation-timing-function: var(--none)'],
+  ['undefined-after-literal', '', 'animation-timing-function: steps(2, start); animation-timing-function: var(--none)'],
+  ['literal-after-variable', '--ease: steps(2, start)', 'animation-timing-function: var(--ease); animation-timing-function: steps(4, start)'],
+  ['not-an-easing', '--ease: 12px', 'animation-timing-function: var(--ease)'],
+  ['list', '--ease: steps(2, start), steps(4, start)', 'animation-timing-function: var(--ease)'],
+  ['inherited', '', 'animation-timing-function: var(--outer)'],
+  ['set-in-keyframe', '', '--ease: steps(2, start); animation-timing-function: var(--ease)'],
+  ['set-in-both', '--ease: steps(4, start)', '--ease: steps(2, start); animation-timing-function: var(--ease)'],
+  ['initial', '', 'animation-timing-function: initial'],
+  ['unset', '', 'animation-timing-function: unset'],
+  ['inherit', '', 'animation-timing-function: inherit'],
+  ['revert', '', 'animation-timing-function: revert'],
+  ['revert-layer', '', 'animation-timing-function: revert-layer'],
+  ['keyword-variable', '--ease: initial', 'animation-timing-function: var(--ease)'],
+  ['shorthand', '--ease: steps(2, start)', 'animation: 3s var(--ease)'],
+];
+window.done = (async () => {
+  const lines = ['# ' + navigator.userAgent];
+  const sheet = document.createElement('style');
+  sheet.textContent = '#parent { --outer: steps(4, start); animation: other 1s steps(4, end) }' + cases.map(([name, own, frame]) =>
+    `@keyframes k-${name} { from { opacity: 0; ${frame} } to { opacity: 1 } } #${name} { ${own}; opacity: .9; animation: k-${name} 1s steps(3, start) both paused }`).join('\n');
+  document.head.append(sheet);
+  const parent = document.createElement('div');
+  parent.id = 'parent';
+  document.body.append(parent);
+  for (const [name] of cases) {
+    const el = document.createElement('div');
+    el.id = name;
+    parent.append(el);
+    const [a] = el.getAnimations();
+    a.currentTime = 250;
+    lines.push([name, Number(getComputedStyle(el).opacity).toFixed(4), a.effect.getKeyframes()[0].easing].join('|'));
+  }
+  // A variable that changes while the animation runs.
+  const el = document.getElementById('variable');
+  el.style.setProperty('--ease', 'steps(4, start)');
+  lines.push(['changed', Number(getComputedStyle(el).opacity).toFixed(4), el.getAnimations()[0].effect.getKeyframes()[0].easing].join('|'));
+  const text = lines.join('\n');
+  document.getElementById('result').textContent = text;
+  return text;
+})();
+</script>
