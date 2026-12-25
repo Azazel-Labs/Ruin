@@ -93,10 +93,11 @@ def main():
         report.say("- `ruin check` and `ruin view` work on the README's page")
     server = subprocess.Popen([ruin, "playground", "--no-open", "--port", "8765"], cwd=WORK)
     try:
+        # Someone waits for it: 30 seconds at most.
         for tries in range(20):
             time.sleep(0.5)
             try:
-                with urllib.request.urlopen("http://127.0.0.1:8765/", timeout=5) as r:
+                with urllib.request.urlopen("http://127.0.0.1:8765/", timeout=1) as r:
                     assert r.status == 200
                 report.say("- `ruin playground` serves its page")
                 break

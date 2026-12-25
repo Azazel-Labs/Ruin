@@ -63,22 +63,29 @@ pub fn serve(port: u16, open: bool) -> Result<(), String> {
         .map_err(|e| format!("can't listen on 127.0.0.1:{port}: {e} (choose another port with --port)"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let url = format!("http://127.0.0.1:{port}/");
-    let gpu = Gpu::new();
-    eprintln!(
-        "Ruin playground at {url} (drawing on the {}; Ctrl+C stops it)",
-        if gpu.is_some() {
-            "GPU"
-        } else {
-            "CPU: no GPU adapter was found"
-        }
-    );
+    eprintln!("Ruin playground at {url} (Ctrl+C stops it)");
     if open && let Err(e) = open_browser(&url) {
         eprintln!("can't open a browser ({e}): open {url} yourself");
     }
     let state = Arc::new(State {
-        gpu: Mutex::new(gpu),
+        gpu: Mutex::new(None),
         page: page_html(),
         port,
+    });
+    // Where only a CPU stands in for a GPU, as WARP on Windows, its shaders can take minutes to get ready: the CPU
+    // renderer draws until they are.
+    let starting = Arc::clone(&state);
+    std::thread::spawn(move || {
+        let gpu = Gpu::new();
+        eprintln!(
+            "drawing on the {}",
+            if gpu.is_some() {
+                "GPU"
+            } else {
+                "CPU: no GPU adapter was found"
+            }
+        );
+        *starting.gpu.lock().unwrap_or_else(PoisonError::into_inner) = gpu;
     });
     for stream in listener.incoming() {
         match stream {
@@ -97,7 +104,7 @@ pub fn serve(port: u16, open: bool) -> Result<(), String> {
 }
 
 struct State {
-    /// The GPU to draw with, if there is one. Renders take turns on it.
+    /// The GPU to draw with, once it's ready, if there is one. Renders take turns on it.
     gpu: Mutex<Option<Gpu>>,
     page: String,
     port: u16,
