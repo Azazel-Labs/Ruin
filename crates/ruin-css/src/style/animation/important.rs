@@ -21,6 +21,17 @@ impl Important {
     pub fn blocks(&self, decl: &Decl) -> bool {
         target(decl).is_some_and(|mask| self.0 & mask == mask)
     }
+
+    /// Whether this resolved declaration can't set `property`, one of what it writes: a position is two, and one of
+    /// them alone may be important.
+    pub(super) fn keeps(&self, property: Animatable, decl: &Decl) -> bool {
+        self.blocks(decl) || is_position(decl) && self.0 & (1 << property as u32) != 0
+    }
+}
+
+/// One declaration of two longhands that animate apart.
+fn is_position(decl: &Decl) -> bool {
+    matches!(decl, Decl::BackgroundPosition(_) | Decl::Wide("background-position", _))
 }
 
 fn target(decl: &Decl) -> Option<u128> {
@@ -30,8 +41,7 @@ fn target(decl: &Decl) -> Option<u128> {
             .filter_map(|d| target(&d))
             .reduce(|a, b| a | b);
     }
-    if let Decl::BackgroundPosition(_) | Decl::Wide("background-position", _) = decl {
-        // One declaration of two longhands that animate apart.
+    if is_position(decl) {
         let axes = Animatable::shorthand("background-position").iter();
         return axes.map(|&p| 1 << p as u32).reduce(|a: u128, b| a | b);
     }
