@@ -62,6 +62,16 @@ mod animation_timeline {
     }
 }
 
+mod animation_trigger {
+    use super::wire;
+    use crate::style::animation::{AnimationTrigger, TriggerAction};
+
+    wire! {
+        struct AnimationTrigger { name, actions }
+        enum TriggerAction { None, Play, PlayOnce, PlayForwards, PlayBackwards, Pause, Reset, Replay }
+    }
+}
+
 mod border_image {
     use super::wire;
     use crate::style::border_image::{ImageRepeat, ImageWidth, Outset, Slice};
@@ -602,7 +612,9 @@ mod props_decl {
             ViewTransitionName(a), ViewTransitionClass(a), CornerShape(a, b), TextAlignHeading, FontControl(a),
             FormBox(a), BorderCollapse(a), BorderSpacing(a, b), CaptionSide(a), EmptyCells(a), TableLayout(a),
             ScrollMarkerGroup(a, b), ScrollTargetGroup(a), ScrollInitialTarget(a), ContentVisibility(a),
-            ContainIntrinsic(a, b), OverflowAnchor(a),
+            ContainIntrinsic(a, b), OverflowAnchor(a), AnimationTrigger(a), TimelineTriggerName(a),
+            TimelineTriggerSource(a), TimelineTriggerActivationStart(a), TimelineTriggerActivationEnd(a),
+            TimelineTriggerActiveStart(a), TimelineTriggerActiveEnd(a), TriggerScope(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }
