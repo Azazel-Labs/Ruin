@@ -228,6 +228,10 @@ impl RenderCore {
         }
         self.track_time = seconds;
         self.move_with_clock(seconds);
+        if let Some(r) = self.move_lights(seconds) {
+            self.uploaded += (r.len() * size_of::<TrackRecord>()) as u64;
+            self.write(Src::Tracks, r);
+        }
         self.time = ((seconds - self.track_base) as f32).to_bits();
         self.uploaded += size_of::<u32>() as u64;
         if !matches!(self.writes.last(), Some(w) if matches!(w.src, Src::Time)) {

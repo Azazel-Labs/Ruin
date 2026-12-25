@@ -398,7 +398,11 @@ fn colors_outside_srgb_are_gamut_mapped() {
 
 /// Light `v` times SDR's white as a channel of an sRGB color, on along the curve past 1.
 fn encoded(v: f32) -> f32 {
-    if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+    if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
 }
 
 #[test]
@@ -418,7 +422,10 @@ fn color_goes_past_white() {
     // A color four times as bright, as CSS writes one from another.
     let red = rgba("color(from #ff4020 srgb-linear calc(r * 4) calc(g * 4) calc(b * 4))").unwrap();
     let g = 4.0 * ((64.0f32 / 255.0 + 0.055) / 1.055).powf(2.4);
-    assert!((red[0] - encoded(4.0)).abs() < 1e-3 && (red[1] - encoded(g)).abs() < 1e-3, "{red:?}");
+    assert!(
+        (red[0] - encoded(4.0)).abs() < 1e-3 && (red[1] - encoded(g)).abs() < 1e-3,
+        "{red:?}"
+    );
     // Vivid isn't bright: a primary outside sRGB stays within it. Bright and vivid is that primary's sRGB, brighter.
     let p3 = rgba("color(display-p3 1 0 0)").unwrap();
     assert!(p3.iter().all(|v| *v <= 1.0), "{p3:?}");
@@ -427,7 +434,11 @@ fn color_goes_past_white() {
     // The other functions clip as they always have.
     near("rgb(600 300 0)", [1.0, 1.0, 0.0, 1.0], 0.0);
     // Mixed, it's past white as far as the mix is.
-    near("color-mix(in srgb-linear, color(srgb-linear 4 4 4), black)", [encoded(2.0), encoded(2.0), encoded(2.0), 1.0], 1e-3);
+    near(
+        "color-mix(in srgb-linear, color(srgb-linear 4 4 4), black)",
+        [encoded(2.0), encoded(2.0), encoded(2.0), 1.0],
+        1e-3,
+    );
     assert_eq!(rgba("color-mix(in rec2100-pq, red, blue)"), None);
     assert_eq!(rgba("color(rec2100-linear 1 1)"), None);
 }

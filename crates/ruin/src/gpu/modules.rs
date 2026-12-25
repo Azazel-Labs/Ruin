@@ -18,6 +18,8 @@ pub(crate) struct Shaders {
     device: wgpu::Device,
     set: &'static ShaderSet,
     blend: Blend,
+    /// Whether it's an HDR renderer's ([`crate::render::shaders::hdr`]).
+    hdr: bool,
     /// The whole set from its WGSL, which wgpu compiles: made for the first pipeline that needs it.
     whole: OnceLock<wgpu::ShaderModule>,
     /// Set when it is.
@@ -28,15 +30,23 @@ pub(crate) struct Shaders {
 
 impl Shaders {
     /// `set`'s modules for targets that blend as `blend` says. `wgsl` is set when wgpu has to compile any.
-    pub fn new(device: &wgpu::Device, set: &'static ShaderSet, blend: Blend, wgsl: &Arc<AtomicBool>) -> Shaders {
+    pub fn new(
+        device: &wgpu::Device,
+        set: &'static ShaderSet,
+        (blend, hdr): (Blend, bool),
+        wgsl: &Arc<AtomicBool>,
+    ) -> Shaders {
         Shaders {
             device: device.clone(),
             set,
             blend,
+            hdr: hdr && set.name == PAINT.name,
             whole: OnceLock::new(),
             wgsl: wgsl.clone(),
             #[cfg(all(feature = "precompiled", windows))]
-            ahead: ruin_precompiled::Compiled::of(device, set.source(blend)),
+            ahead: (!hdr)
+                .then(|| ruin_precompiled::Compiled::of(device, set.source(blend)))
+                .flatten(),
         }
     }
 
@@ -63,6 +73,7 @@ impl Shaders {
                 // Parsed by the first renderer in the process; translated and compiled for each device.
                 source: match self.set.name {
                     "fx" => crate::gpu::parsed::fx(self.blend),
+                    _ if self.hdr => crate::gpu::parsed::hdr(self.blend),
                     _ => crate::gpu::parsed::paint(self.blend),
                 }
                 .source(),

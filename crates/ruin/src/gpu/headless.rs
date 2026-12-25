@@ -29,15 +29,34 @@ pub fn headless_renderer_blended(
     format: wgpu::TextureFormat,
     blend: crate::paint::Blend,
 ) -> Option<(wgpu::Device, wgpu::Queue, crate::gpu::Renderer)> {
+    headless_kept(format, blend, false)
+}
+
+/// [`headless_renderer`], drawing colors brighter than white as they are, into
+/// [`HdrOutput::PAGE_FORMAT`](crate::gpu::HdrOutput::PAGE_FORMAT) targets that blend as `blend` says
+/// ([`Renderer::hdr`](crate::gpu::Renderer::hdr)): one renderer is kept per blend.
+pub fn headless_renderer_hdr(blend: crate::paint::Blend) -> Option<(wgpu::Device, wgpu::Queue, crate::gpu::Renderer)> {
+    headless_kept(crate::gpu::HdrOutput::PAGE_FORMAT, blend, true)
+}
+
+fn headless_kept(
+    format: wgpu::TextureFormat,
+    blend: crate::paint::Blend,
+    hdr: bool,
+) -> Option<(wgpu::Device, wgpu::Queue, crate::gpu::Renderer)> {
     use std::sync::{Mutex, PoisonError};
     static KEPT: Mutex<Vec<crate::gpu::Renderer>> = Mutex::new(Vec::new());
     let (device, queue, samples) = SHARED.get_or_init(open).clone()?;
     // Compiling holds the lock, so renderers asked for at once on other threads share this compile.
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
-    let renderer = match kept.iter().find(|r| r.format == format && r.blend() == blend) {
+    let same = |r: &&crate::gpu::Renderer| r.format == format && r.blend() == blend && r.is_hdr() == hdr;
+    let renderer = match kept.iter().find(same) {
         Some(template) => template.sibling(),
         None => {
-            let template = crate::gpu::Renderer::with_blend(&device, format, blend);
+            let template = match hdr {
+                true => crate::gpu::Renderer::hdr(&device, format, blend),
+                false => crate::gpu::Renderer::with_blend(&device, format, blend),
+            };
             template.set_samples3d_supported(samples);
             let renderer = template.sibling();
             kept.push(template);

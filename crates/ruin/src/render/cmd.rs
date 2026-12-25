@@ -9,6 +9,7 @@ impl Build {
             Cmd::AnimatedShadow(shadow) => {
                 let shape = shadow.base;
                 let hole = if shadow.inset { shape } else { shadow.clip_out };
+                let color = self.lights.pack(shadow.value.value.color);
                 self.push(
                     Instance {
                         kind: if shadow.inset { INSET } else { SHADOW },
@@ -16,7 +17,7 @@ impl Build {
                         radii: shape.radii,
                         aux0: rect4(&hole),
                         aux1: hole.radii.map(f32::to_bits),
-                        color: pack(shadow.value.value.color),
+                        color,
                         ..Instance::default()
                     },
                     shadow.bounds,
@@ -32,7 +33,7 @@ impl Build {
                 match paint {
                     Paint::Solid(c) => {
                         inst.kind = FILL;
-                        inst.color = pack(*c);
+                        inst.color = self.lights.pack(*c);
                     }
                     Paint::Linear {
                         start,
@@ -105,6 +106,7 @@ impl Build {
             Cmd::SeamUnderlay(seam) => {
                 let shape = seam.shape();
                 let r = shape.rect;
+                let color = self.lights.pack(seam.color);
                 self.push(
                     Instance {
                         kind: SHADOW,
@@ -112,7 +114,7 @@ impl Build {
                         radii: shape.radii,
                         aux0: rect4(&seam.hole),
                         aux1: seam.hole.radii.map(f32::to_bits),
-                        color: pack(seam.color),
+                        color,
                         flags: SEAM_UNDERLAY,
                         ..Instance::default()
                     },
@@ -127,6 +129,7 @@ impl Build {
             } => {
                 let r = shape.rect;
                 let pad = 3.0 * sigma + 1.0;
+                let color = self.lights.pack(*color);
                 self.push(
                     Instance {
                         kind: SHADOW,
@@ -134,7 +137,7 @@ impl Build {
                         radii: shape.radii,
                         aux0: rect4(clip_out),
                         aux1: clip_out.radii.map(f32::to_bits),
-                        color: pack(*color),
+                        color,
                         param: *sigma,
                         ..Instance::default()
                     },
@@ -148,6 +151,7 @@ impl Build {
                 sigma,
             } => {
                 let r = shape.rect;
+                let color = self.lights.pack(*color);
                 self.push(
                     Instance {
                         kind: INSET,
@@ -155,7 +159,7 @@ impl Build {
                         radii: shape.radii,
                         aux0: rect4(hole),
                         aux1: hole.radii.map(f32::to_bits),
-                        color: pack(*color),
+                        color,
                         param: *sigma,
                         ..Instance::default()
                     },
@@ -174,7 +178,7 @@ impl Build {
                 glyphs: run,
             } => {
                 let glyphs = &all_glyphs[run.range()];
-                let color = pack(*color);
+                let color = self.lights.pack(*color);
                 let xf = if self.xform == 0 { Xf::IDENTITY } else { self.xf() };
                 // Drawn from fields from a size on the screen, from bitmaps below it.
                 if !mask && *blur == 0.0 && xf.persp.is_none() && self.xform != 0 {
@@ -858,7 +862,7 @@ fn dash_flags(dash: &[Dash; 4]) -> u32 {
 /// The color `cmd` draws its one instance in, when that instance, `hot` (the rest of it in `colds`), is what
 /// it draws in all but its color: a solid fill or a one-color border that only changed color (a theme, a hover).
 #[inline]
-pub(crate) fn only_recolored(cmd: &Cmd, hot: &Hot, colds: &[Cold]) -> Option<u32> {
+pub(crate) fn only_recolored(cmd: &Cmd, hot: &Hot, colds: &[Cold], lights: &mut Lights) -> Option<u32> {
     let (kind, rect, rest, color) = match cmd {
         Cmd::Fill {
             shape,
@@ -877,7 +881,7 @@ pub(crate) fn only_recolored(cmd: &Cmd, hot: &Hot, colds: &[Cold]) -> Option<u32
                 ],
                 ..Cold::default()
             },
-            pack(*c),
+            lights.pack(*c),
         ),
         Cmd::Border {
             outer,

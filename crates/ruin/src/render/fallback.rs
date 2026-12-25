@@ -102,7 +102,8 @@ pub enum RenderFallback {
     HostChanged,
     /// A command that opens something outgrew the instances it was given.
     Outgrown,
-    /// Patched gradients appended more stops than a full upload holds.
+    /// Patched gradients appended more stops than a full upload holds, or patches more colors past white than their
+    /// palette has room for.
     StopsGrown,
 }
 

@@ -27,6 +27,7 @@ mod font_features;
 mod game_art;
 mod gradient_ramps;
 mod gradient_repeat;
+mod hdr;
 mod held_clips;
 mod inline_fades;
 mod inset_rings;

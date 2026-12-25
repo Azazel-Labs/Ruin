@@ -5,6 +5,8 @@
 
 pub use crate::paint::Blend;
 
+use std::sync::OnceLock;
+
 /// The stage an entry point runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stage {
@@ -104,6 +106,26 @@ pub const PAINT: ShaderSet = ShaderSet {
     ],
 };
 
+/// The paint shader's WGSL for an HDR renderer ([`crate::render::RenderCore::keep_light`]), into a float target that
+/// blends as `blend` says: [`PAINT`]'s, but that its colors may be past white. It has one binding more, the palette of
+/// those ([`crate::render::RenderCore::lights`]), an unfilterable float texture at 7 in group 0. It's made of the other
+/// the first time it's asked for, so a program that draws none has no second copy of it.
+pub fn hdr(blend: Blend) -> &'static str {
+    static SRGB: OnceLock<String> = OnceLock::new();
+    static LINEAR: OnceLock<String> = OnceLock::new();
+    let made = match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    };
+    made.get_or_init(|| {
+        let lit = PAINT
+            .source(blend)
+            .replacen("const HDR: bool = false;", "const HDR: bool = true;", 1)
+            .replacen("unpack4x8unorm(c)", "ruin_light(c)", 1);
+        lit + include_str!("lights.wgsl")
+    })
+}
+
 /// The effects' shader ([`crate::fx`]).
 pub const FX: ShaderSet = ShaderSet {
     name: "fx",
@@ -158,6 +180,17 @@ mod tests {
             ),
         ] {
             assert_eq!(paint, fx);
+        }
+    }
+
+    /// Every color the shader reads, it reads in one place, which an HDR renderer's reads elsewhere.
+    #[test]
+    fn an_hdr_shader_reads_every_color_from_its_palette() {
+        for blend in [Blend::Srgb, Blend::Linear] {
+            assert_eq!(PAINT.source(blend).matches("unpack4x8unorm(").count(), 1);
+            let lit = hdr(blend);
+            assert!(lit.contains("const HDR: bool = true;") && !lit.contains("const HDR: bool = false;"));
+            assert_eq!(lit.matches("ruin_light(").count(), 2);
         }
     }
 

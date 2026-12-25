@@ -173,14 +173,22 @@ fn hlg_to_linear(c: V3) -> V3 {
         }
     });
     let y = luma2020(scene);
-    let k = if y > 0.0 { y.powf(HLG_GAMMA - 1.0) * HLG_NITS / WHITE_NITS } else { 0.0 };
+    let k = if y > 0.0 {
+        y.powf(HLG_GAMMA - 1.0) * HLG_NITS / WHITE_NITS
+    } else {
+        0.0
+    };
     scene.map(|v| v * k)
 }
 
 fn linear_to_hlg(c: V3) -> V3 {
     let shown = c.map(|v| v.max(0.0) * WHITE_NITS / HLG_NITS);
     let y = luma2020(shown);
-    let k = if y > 0.0 { y.powf((1.0 - HLG_GAMMA) / HLG_GAMMA) } else { 0.0 };
+    let k = if y > 0.0 {
+        y.powf((1.0 - HLG_GAMMA) / HLG_GAMMA)
+    } else {
+        0.0
+    };
     shown.map(|v| {
         let v = (v * k).min(1.0);
         if v <= 1.0 / 12.0 {

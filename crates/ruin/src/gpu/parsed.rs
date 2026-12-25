@@ -2,11 +2,9 @@
 //! parses the text and the rest are handed the module it made (native only: on the web, the browser is handed
 //! the text, which it compiles itself).
 
+use std::sync::OnceLock;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::{
-    OnceLock,
-    atomic::{AtomicUsize, Ordering},
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::paint::Blend;
 use crate::render::shaders;
@@ -19,6 +17,17 @@ pub(crate) fn paint(blend: Blend) -> &'static Parsed {
         Blend::Srgb => &SRGB,
         Blend::Linear => &LINEAR,
     }
+}
+
+/// The paint shader an HDR renderer draws with ([`shaders::hdr`]).
+pub(crate) fn hdr(blend: Blend) -> &'static Parsed {
+    static SRGB: OnceLock<Parsed> = OnceLock::new();
+    static LINEAR: OnceLock<Parsed> = OnceLock::new();
+    match blend {
+        Blend::Srgb => &SRGB,
+        Blend::Linear => &LINEAR,
+    }
+    .get_or_init(|| Parsed::new(shaders::hdr(blend)))
 }
 
 /// The effects' shader ([`crate::fx::SHADER`]) for a target that blends as `blend` says.
