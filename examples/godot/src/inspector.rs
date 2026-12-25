@@ -4,7 +4,7 @@ use crate::page::Page;
 mod selftest;
 use godot::classes::Texture2D;
 use godot::prelude::*;
-use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
+use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
 use ruin::{Document, Input, User};
 
 pub struct Overlay {
@@ -28,27 +28,56 @@ impl Inspector {
             InspectorRoute::Page => false,
             InspectorRoute::Consumed => true,
             InspectorRoute::Toggle => {
-                self.overlay = if self.overlay.is_some() {
-                    None
-                } else {
-                    let (mut doc, panel) = InspectorPanel::create(page);
-                    doc.set_clipboard(Some(Box::new(crate::input::GodotClipboard)));
-                    Some(Box::new(Overlay {
-                        page: Page::from_document(doc, gpu),
-                        panel,
-                    }))
-                };
+                self.set_open(page, self.overlay.is_none(), gpu);
                 true
             }
         }
     }
 
-    /// Returns whether it drew the panel.
-    pub fn frame(&mut self, page: &Document, size: (u32, u32), scale: f32, time: f64, changed: bool) -> bool {
-        self.overlay.as_mut().is_some_and(|o| {
-            o.panel.sync(&mut o.page.doc, page, changed, 0.0);
-            o.page.frame(size, scale, time)
-        })
+    /// Opens or closes it from code, as the shortcut does: what the page had of the input is let go.
+    pub fn show(&mut self, page: &mut Document, open: bool, gpu: bool) {
+        if open != self.overlay.is_some() {
+            page.input(User::FIRST, Input::Blur);
+            self.set_open(page, open, gpu);
+        }
+    }
+
+    /// Opens it over `page`, drawn on the GPU when `gpu`, or closes it.
+    fn set_open(&mut self, page: &mut Document, open: bool, gpu: bool) {
+        self.overlay = open.then(|| {
+            let (mut doc, panel) = InspectorPanel::create(page);
+            doc.set_clipboard(Some(Box::new(crate::input::GodotClipboard)));
+            Box::new(Overlay {
+                page: Page::from_document(doc, gpu),
+                panel,
+            })
+        });
+    }
+
+    /// Brings the panel up to date with the page's frame and draws it over the page, `size` device pixels big.
+    /// Returns whether what's shown changed.
+    pub fn frame(&mut self, page: &mut Document, frame: PageFrame<'_>, size: (u32, u32), time: f64) -> bool {
+        let Some(o) = self.overlay.as_mut() else { return false };
+        o.panel.follow(&mut o.page.doc, page, frame);
+        if let Some(site) = o.panel.take_open_request()
+            && let Err(e) = ruin::reflector::open_in_editor(&site)
+        {
+            godot_warn!(
+                "Can't open {} in an editor (set RUIN_EDITOR): {e}",
+                ruin::reflector::full_site(&site)
+            );
+        }
+        if o.panel.take_close_request() {
+            self.show(page, false, false);
+            return true;
+        }
+        o.page.frame(size, frame.scale, time)
+    }
+
+    /// The panel's document, while what's typed goes to it: its filter boxes are text fields.
+    pub fn typed_in(&self) -> Option<&Document> {
+        let o = self.overlay.as_ref().filter(|_| self.input.captures_keyboard())?;
+        Some(&o.page.doc)
     }
 
     pub fn texture(&self) -> Option<Gd<Texture2D>> {

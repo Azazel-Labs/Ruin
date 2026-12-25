@@ -24,6 +24,7 @@ struct Game {
     place: Place,
     takes: PageInput,
     router: Router,
+    inspector: Inspector,
     cursor: EventCursor,
     queue: Vec<Event>,
     /// The mouse buttons macroquad has down.
@@ -42,6 +43,7 @@ impl Game {
             place,
             takes: PageInput::ALL,
             router: Router::new(),
+            inspector: Inspector::default(),
             cursor: EventCursor::default(),
             queue: Vec::new(),
             held: Vec::new(),
@@ -88,9 +90,10 @@ impl Game {
 
     fn frame(&mut self) {
         let held = std::mem::take(&mut self.held);
-        let page = (&mut self.doc, self.place);
-        self.router
-            .route(page, self.takes, 0.0, &self.queue, |b| held.contains(&b));
+        let takes = (self.takes, self.inspector.begin());
+        let page = (&mut self.doc, self.place, &mut self.inspector);
+        self.router.route(page, takes, 0.0, &self.queue, |b| held.contains(&b));
+        self.inspector.end();
         self.held = held;
         self.queue.clear();
         let go = self.doc.element_by_id("go").expect("the button");
@@ -278,4 +281,150 @@ fn keys_have_the_webs_names() {
     assert_eq!(names::key(KeyCode::LeftSuper, false), ("Meta", "MetaLeft"));
     assert_eq!(names::web_char('/', Some(KeyCode::Slash), true), '?');
     assert_eq!(names::web_char('/', Some(KeyCode::Key7), true), '/');
+}
+
+#[cfg(feature = "inspector")]
+mod inspector {
+    use macroquad::miniquad::KeyMods;
+    use ruin::Damage;
+    use ruin::reflector::PageFrame;
+
+    use super::*;
+
+    impl Game {
+        /// What drawing the page does, without a texture.
+        fn drawn(&mut self) {
+            self.inspector.shown = true;
+            let view = Viewport {
+                width: 800.0,
+                height: 600.0,
+                auto_height: false,
+            };
+            let damage = self.doc.update(view);
+            let frame = PageFrame::new(damage != Damage::None, self.place.scale);
+            self.doc.give_back_damage(damage);
+            self.inspector.over.follow(&mut self.doc, frame);
+            if let Some(panel) = self.inspector.over.document_mut() {
+                panel.update(view);
+            }
+            self.inspector.end();
+        }
+
+        fn step(&mut self) {
+            self.frame();
+            self.drawn();
+        }
+
+        /// Ctrl+Shift+W, pressed and let go in one frame.
+        fn shortcut(&mut self) {
+            let mods = KeyMods {
+                shift: true,
+                ctrl: true,
+                ..NONE
+            };
+            self.mq().key_down_event(KeyCode::W, mods, false);
+            self.mq().key_up_event(KeyCode::W, mods);
+        }
+
+        fn click_panel(&mut self, label: &str) {
+            let doc = self.inspector.document().expect("it's open");
+            let tree = doc.tree();
+            let named = |n: &ruin::NodeId| {
+                let text = tree.descendants(*n).filter_map(|t| tree.get(t)?.text());
+                doc.selector(*n).starts_with("button") && text.collect::<String>().trim() == label
+            };
+            let mut buttons = tree.descendants(tree.root()).filter(named);
+            let at = buttons.find_map(|n| doc.element_rect(n));
+            let at = at.unwrap_or_else(|| panic!("no {label} button"));
+            let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0);
+            self.down(x, y);
+            self.step();
+            self.up(x, y);
+            self.step();
+        }
+    }
+
+    #[test]
+    fn it_opens_over_the_page_takes_its_input_and_closes() {
+        let mut g = Game::new(1.0, 1.0, None);
+        g.takes = PageInput::NONE;
+        g.drawn();
+        g.shortcut();
+        g.step();
+        assert!(g.inspector.over.is_open(), "whatever input the page takes");
+        assert!(g.inspector.has_keyboard());
+
+        // It opens picking.
+        g.takes = PageInput::ALL;
+        g.down(50.0, 20.0);
+        g.step();
+        assert!(g.router.has_pointer(), "the press isn't the game's");
+        g.up(50.0, 20.0);
+        g.step();
+        assert_eq!(g.clicks, 0, "a pick isn't a click");
+        let picked = g.inspector.over.panel().expect("open").selected();
+        assert_eq!(picked, g.doc.element_by_id("go"));
+
+        // What's not over the panel is the page's again.
+        g.down(50.0, 20.0);
+        g.step();
+        g.up(50.0, 20.0);
+        g.step();
+        assert_eq!(g.clicks, 1);
+
+        g.click_panel("Cost");
+        g.click_panel("Record");
+        for i in 0..4 {
+            let go = g.doc.element_by_id("go").expect("the button");
+            g.doc.set_text(go, &format!("Go {i}"));
+            g.step();
+        }
+        g.click_panel("Stop");
+        assert!(g.inspector.over.panel().expect("open").recorder().frames().len() >= 4);
+        g.click_panel("Draw");
+        g.click_panel("Capture frame");
+        g.step();
+        let capture = g.inspector.over.panel().expect("open").capture();
+        assert!(capture.is_some(), "a frame is captured");
+
+        g.click_panel("Close");
+        assert!(!g.inspector.over.is_open() && !g.inspector.has_pointer());
+    }
+
+    #[test]
+    fn one_press_opens_or_closes_one_of_a_games_inspectors() {
+        let mut a = Game::new(1.0, 1.0, None);
+        let mut b = Game::new(1.0, 1.0, None);
+        let both = |a: &mut Game, b: &mut Game| {
+            a.shortcut();
+            b.shortcut();
+            a.frame();
+            b.frame();
+            a.drawn();
+            b.drawn();
+        };
+        a.drawn();
+        b.drawn();
+        both(&mut a, &mut b);
+        assert!(a.inspector.over.is_open() && !b.inspector.over.is_open());
+
+        // Its panel's input isn't the other page's.
+        b.takes = PageInput::ALL;
+        a.mq().mouse_motion_event(50.0, 20.0);
+        a.step();
+        b.down(50.0, 20.0);
+        b.frame();
+        b.up(50.0, 20.0);
+        b.frame();
+        assert_eq!(b.clicks, 0, "it's picking on the first page");
+
+        both(&mut a, &mut b);
+        assert!(!a.inspector.over.is_open() && !b.inspector.over.is_open());
+        // A page that isn't drawn over the screen has nowhere for one.
+        a.step();
+        b.step();
+        a.inspector.shown = false;
+        both(&mut a, &mut b);
+        assert!(!a.inspector.over.is_open() && b.inspector.over.is_open());
+    }
 }

@@ -2,6 +2,7 @@
 //! Frame section and `ruin capture` print.
 
 use super::*;
+use crate::document::PaintPath;
 use std::fmt::Write as _;
 
 fn ms(d: std::time::Duration) -> String {
@@ -120,6 +121,7 @@ impl FrameCapture {
                     None => out.push('\n'),
                 }
             }
+            None if r.path == PaintPath::None => out.push_str("Renderer: nothing new to draw\n"),
             None => out.push_str("Renderer: not reported (the host didn't call Document::note_render)\n"),
         }
         // The history: how often each path was taken, and the slowest update.

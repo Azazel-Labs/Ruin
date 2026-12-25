@@ -45,6 +45,26 @@ diagnostics and bounded event history are described in [the design](design.md#in
 The history includes transition Run/Start/End/Cancel with property, pseudo-element and active elapsed time;
 see [transition notifications](transition-events.md) for timing, removal and the longhand names and rendering limits.
 
+## In a game engine
+
+The same inspector opens over a page in an engine, with everything on this page: **Ctrl+Shift+W** (Alt+Shift+W on the web)
+over the page the mouse is on, and the same keys, Escape or **Close** to close it. The page's input goes to it first, and
+none of what it takes reaches the page or the game.
+
+| | It's there | Opened from code |
+|---|---|---|
+| [Bevy](../examples/bevy/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
+| [Godot](../examples/godot/README.md) | In the sample's default build; `--no-default-features` leaves it out | `RuinView.show_inspector` |
+| [macroquad](../examples/macroquad/README.md) | With the crate's `inspector` feature | `RuinPage::show_inspector` |
+| [Unity](../examples/unity/README.md) | In the editor and development builds, with the library `sync.py` builds | `RuinOverlay.InspectorShown` |
+| [Unreal](../examples/unreal/README.md) | In every build but Shipping | |
+| The C API | With `ruin-capi`'s `inspector` feature, once `ruin_document_enable_inspector` allows it | `ruin_document_open_inspector` |
+
+An engine of your own, in Rust, keeps a `ruin::reflector::PageInspector` beside its page (feature `reflector`): offer it
+each input before the page (`input` says whether it took it), call `follow` after the page's update, then update and draw
+its `document` over the page. When a renderer on another thread draws the page, `note_render` says later what it did.
+From C, `ruin_core_update` tells it by itself; draw `ruin_document_inspector`'s document over the page.
+
 ## Where code built a widget
 
 A UI built in code says which line built each widget, as markup says where each element was authored. The
@@ -248,6 +268,6 @@ after that path; the panel labels this explicitly for marker selections.
 
 Transition snapshots explain base declaration changes, not variable/relative-unit dependencies or the
 runtime mutation call site that caused them. Runtime effect overrides can change a ramp without changing its
-CSS declarations. Inherited motion consumers, clickable source navigation and a remote debugger remain
-future work. No C report ABI is added: C, Godot, Unreal and Lumina hosts
-get the shared Cascade and Motion panels through their existing optional inspector overlay.
+CSS declarations. Inherited motion consumers remain future work, and so does inspecting a page that runs on another
+device, a console or a Playdate say: [the plan](design.md#remote-inspection-planned). No C report ABI is added: C hosts
+get the shared Cascade and Motion panels through their optional inspector overlay.

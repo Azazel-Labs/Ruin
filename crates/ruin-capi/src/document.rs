@@ -109,7 +109,7 @@ impl RuinDocument {
         }
         #[cfg(feature = "inspector")]
         if let Some(inspector) = self.inspector.as_mut() {
-            inspector.update(&self.doc, self.size, scale, kind != RUIN_DAMAGE_NONE);
+            inspector.update(&mut self.doc, self.size, scale, kind != RUIN_DAMAGE_NONE);
         }
         kind
     }

@@ -4,53 +4,40 @@
 use ruin::{Document, Input, User, Viewport};
 
 #[cfg(feature = "inspector")]
-use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
+use ruin::reflector::{PageFrame, PageInspector};
 
 #[derive(Default)]
 pub(super) struct Inspect {
     #[cfg(feature = "inspector")]
-    input: InspectorInput,
-    #[cfg(feature = "inspector")]
-    overlay: Option<(Document, InspectorPanel)>,
+    inspector: PageInspector,
 }
 
 #[cfg(feature = "inspector")]
 impl Inspect {
     /// Sends `input` to the open panel or the page, as the window's host routes it.
     pub(super) fn send(&mut self, page: &mut Document, input: Input<'_>) {
-        let overlay = self
-            .overlay
-            .as_mut()
-            .map(|(document, panel)| InspectorOverlay { document, panel });
-        match self.input.route(page, overlay, input) {
-            InspectorRoute::Page => {
-                page.input(User::FIRST, input);
-            }
-            InspectorRoute::Consumed => {}
-            InspectorRoute::Toggle => {
-                self.overlay = match self.overlay.take() {
-                    Some(_) => None,
-                    None => Some(InspectorPanel::create(page)),
-                };
-            }
+        if !self.inspector.input(page, input) {
+            page.input(User::FIRST, input);
         }
     }
 
     /// The open panel's document, which steps aim into before the page.
     pub(super) fn document(&self) -> Option<&Document> {
-        self.overlay.as_ref().map(|(doc, _)| doc)
+        self.inspector.document()
     }
 
-    /// Brings the open panel up to date with the page, laid out at `viewport`, and returns its document.
-    pub(super) fn update(&mut self, page: &Document, changed: bool, viewport: Viewport) -> Option<&mut Document> {
-        let (doc, panel) = self.overlay.as_mut()?;
+    /// Brings the open panel up to date with the page, laid out at `viewport` and drawn at `scale`, and returns its
+    /// document.
+    pub(super) fn update(
+        &mut self,
+        page: &mut Document,
+        changed: bool,
+        viewport: Viewport,
+        scale: f32,
+    ) -> Option<&mut Document> {
+        self.inspector.follow(page, PageFrame::new(changed, scale));
+        let doc = self.inspector.document_mut()?;
         doc.set_time(page.time());
-        panel.sync(doc, page, changed, 0.0);
-        if panel.take_close_request() {
-            self.overlay = None;
-            return None;
-        }
-        let (doc, _) = self.overlay.as_mut()?;
         doc.update(viewport);
         Some(doc)
     }
@@ -66,7 +53,7 @@ impl Inspect {
         None
     }
 
-    pub(super) fn update(&mut self, _: &Document, _: bool, _: Viewport) -> Option<&mut Document> {
+    pub(super) fn update(&mut self, _: &mut Document, _: bool, _: Viewport, _: f32) -> Option<&mut Document> {
         None
     }
 }

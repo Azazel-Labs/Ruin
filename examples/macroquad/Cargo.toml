@@ -10,6 +10,11 @@ publish = false
 # A workspace of its own, so macroquad never becomes a dependency of Ruin's crates.
 [workspace]
 
+[features]
+# Ruin's inspector, over the page under the mouse on Ctrl+Shift+W (Alt+Shift+W on the web): for development, not for a
+# game you ship.
+inspector = ["ruin/reflector"]
+
 [dependencies]
 # No features: with none, Ruin needs nothing of the browser, so it goes beside macroquad's own JavaScript.
 ruin = { path = "../../crates/ruin", default-features = false }

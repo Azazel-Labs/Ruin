@@ -24,9 +24,10 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
-    /// Asks for what `doc` wants now. `over`: the mouse is on it.
-    pub fn sync(&mut self, doc: &Document, place: Place, over: bool) {
-        self.point(over.then(|| doc.cursor(User::FIRST)));
+    /// Asks for what's wanted now: the CSS cursor `pointed` where the mouse is, unless that's the game's, and what
+    /// `doc`, which the player types in, does.
+    pub fn sync(&mut self, doc: &Document, place: Place, pointed: Option<&str>) {
+        self.point(pointed);
 
         let field = doc.text_input(User::FIRST);
         if cfg!(target_os = "android") && field.is_some() != self.keyboard {

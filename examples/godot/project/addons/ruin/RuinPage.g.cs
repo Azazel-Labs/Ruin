@@ -133,6 +133,13 @@ public partial class RuinPage
         CallView(Native.Reload).AsBool();
 
     /// <summary>
+    /// Opens Ruin's inspector over the page, or closes it, as Ctrl+Shift+W does: from a debug menu, or where there's no
+    /// keyboard. A build without it (<c>--no-default-features</c>) does nothing.
+    /// </summary>
+    public void ShowInspector(bool open) =>
+        CallView(Native.ShowInspector, open);
+
+    /// <summary>
     /// Shows <paramref name="html"/> instead of the file, until <see cref="Page"/> is set again. Its links are read from <paramref name="folder"/>. Returns whether
     /// it could.
     /// </summary>
@@ -343,6 +350,7 @@ public partial class RuinPage
         public static readonly StringName Scene = "scene";
         public static readonly StringName OnScreenKeyboard = "on_screen_keyboard";
         public static readonly StringName Reload = "reload";
+        public static readonly StringName ShowInspector = "show_inspector";
         public static readonly StringName LoadHtml = "load_html";
         public static readonly StringName IsPageLoaded = "is_page_loaded";
         public static readonly StringName HasElement = "has_element";

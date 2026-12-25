@@ -28,10 +28,15 @@
 //! post-processing, with [`ruin::gpu::Renderer`] on Bevy's own device. The page's document is the game's to change
 //! from any system ([`RuinPage::doc_mut`]), what the player does to it comes back as [`RuinEvent`]s, and
 //! [`UiInput`] says when a click or a key was the page's and not the game's.
+//!
+//! With feature `inspector`, Ctrl+Shift+W opens Ruin's inspector over the page under the mouse: what each element is,
+//! where its styles come from, what frames cost and why, and what one draws. Leave the feature out of a game you ship.
 
 mod asset;
 mod event;
 mod input;
+#[cfg(feature = "inspector")]
+mod inspect;
 mod page;
 mod render;
 mod window;
@@ -82,6 +87,8 @@ impl Plugin for RuinPlugin {
         if !app.world().contains_resource::<Clipboard>() {
             app.add_plugins(ClipboardPlugin);
         }
+        #[cfg(feature = "inspector")]
+        app.init_non_send::<inspect::Inspectors>();
         app.init_asset::<RuinHtml>()
             .init_asset_loader::<RuinHtmlLoader>()
             .init_resource::<UiInput>()

@@ -68,6 +68,16 @@ impl InspectorInput {
         self.over || self.presses.iter().any(|p| p.owner == Owner::Panel)
     }
 
+    /// Whether a key that opened, closed or stopped something is still down: its release goes here too.
+    pub fn holds_keys(&self) -> bool {
+        self.shortcut || self.escape
+    }
+
+    /// Whether a pointer that went down is still down, whoever has it.
+    pub fn holds_pointer(&self) -> bool {
+        !self.presses.is_empty()
+    }
+
     fn toggle(&mut self, page: &mut Document) {
         page.input(User::FIRST, Input::Blur);
         for press in &mut self.presses {

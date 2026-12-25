@@ -168,6 +168,15 @@ impl RuinView {
         self.page_mut().is_some()
     }
 
+    /// Opens Ruin's inspector over the page, or closes it, as Ctrl+Shift+W does: from a debug menu, or where there's no
+    /// keyboard. A build without it (`--no-default-features`) does nothing.
+    #[func]
+    pub fn show_inspector(&mut self, open: bool) {
+        if let Some(page) = self.page_mut() {
+            page.show_inspector(open);
+        }
+    }
+
     /// Shows `html` instead of the file, until `page` is set again. Its links are read from `folder`. Returns whether
     /// it could.
     #[func]
@@ -292,7 +301,7 @@ impl RuinView {
         }
         let (scale, to_viewport) = (self.scale(), host.get_global_transform());
         if let Some(page) = self.open.as_ref() {
-            self.keyboard.sync(&page.doc, |r| {
+            self.keyboard.sync(page.typed_in(), |r| {
                 to_viewport * Rect2::new(Vector2::new(r.x, r.y) * scale, Vector2::new(r.w, r.h) * scale)
             });
         }

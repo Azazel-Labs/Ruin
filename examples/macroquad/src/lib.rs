@@ -35,9 +35,14 @@
 //! Once a frame, [`RuinPage::update`] gives the page the player's input and returns what they did to it, and
 //! [`RuinPage::draw`] draws it over what's been drawn so far. [`RuinPage::wants_pointer`] and
 //! [`RuinPage::wants_keyboard`] say when a press or a key was the page's and not the game's.
+//!
+//! With feature `inspector`, Ctrl+Shift+W (Alt+Shift+W on the web) opens Ruin's inspector over the page under the mouse:
+//! what each element is, where its styles come from, what frames cost and why, and what one draws. Leave the feature out
+//! of a game you ship.
 
 mod event;
 mod input;
+mod inspect;
 mod load;
 mod page;
 mod paint;

@@ -2,7 +2,8 @@
 // updates it each frame and draws it.
 //
 // The page is drawn into a texture, only when it changed, and the texture over the screen with IMGUI, which works in
-// every render pipeline. RuinPainter draws it on the GPU; where the GPU can't, Ruin's CPU renderer does.
+// every render pipeline. RuinPainter draws it on the GPU; where the GPU can't, Ruin's CPU renderer does
+// (RuinPicture.cs).
 
 using System;
 using System.Collections;
@@ -70,15 +71,10 @@ namespace Ruin.Unity
         public bool KeyboardTaken { get; private set; }
 
         /// <summary>Whether the last frame was drawn on the GPU.</summary>
-        public bool DrawnOnGpu { get; private set; }
+        public bool DrawnOnGpu => picture.OnGpu;
 
         Model model;
-        RuinPainter painter;
-        bool noPainter;
-        // The CPU's frame.
-        Texture2D texture;
-        byte[] pixels;
-        bool redraw;
+        readonly RuinPicture picture = new RuinPicture();
         uint drawnWidth, drawnHeight;
         Vector2 lastPointer = new Vector2(float.NaN, float.NaN);
         readonly float[] axes = new float[4];
@@ -139,7 +135,6 @@ namespace Ruin.Unity
                 Debug.LogWarning("Ruin: " + page + "\n" + diagnostics);
             }
             doc.SetEventLog(true);
-            redraw = true;
         }
 
         void OnDestroy()
@@ -150,19 +145,9 @@ namespace Ruin.Unity
             model = null;
             Document?.Dispose();
             Document = null;
-            painter?.Dispose();
-            painter = null;
-            FreeTexture();
-        }
-
-        void FreeTexture()
-        {
-            if (texture != null)
-            {
-                Destroy(texture);
-            }
-            texture = null;
-            pixels = null;
+            picture.Dispose();
+            panel?.Dispose();
+            panel = null;
         }
 
         void OnApplicationFocus(bool focused)
@@ -179,7 +164,7 @@ namespace Ruin.Unity
 
         float Scale => scale > 0 ? scale : Screen.dpi > 0 ? Screen.dpi / 96f : 1f;
 
-        void Update()
+        unsafe void Update()
         {
             var doc = Document;
             if (doc == null)
@@ -194,7 +179,11 @@ namespace Ruin.Unity
             lastUpdate = now;
             doc.SetTime(clock);
             ChooseKeyboard(doc);
-            ReadInput(doc, height);
+            EnableInspector();
+            if (HasInput(doc))
+            {
+                ReadInput(doc, height);
+            }
 
             SyncKeyboard(doc);
 
@@ -210,27 +199,12 @@ namespace Ruin.Unity
             }
             FlushModel();
             var damage = doc.Update(width, height, Scale);
-            bool canGpu = HasPainter();
             // A running transition can move with the clock alone.
-            bool changed = damage != RuinDamage.None || doc.IsAnimating || redraw
-                || width != drawnWidth || height != drawnHeight;
-            if (changed || canGpu != DrawnOnGpu)
-            {
-                // The CPU draws while the editor compiles a shader the page needs.
-                bool gpu = canGpu && painter.Draw(doc);
-                if (gpu)
-                {
-                    FreeTexture();
-                }
-                else if (changed || DrawnOnGpu)
-                {
-                    DrawCpu(doc);
-                }
-                DrawnOnGpu = gpu;
-                drawnWidth = width;
-                drawnHeight = height;
-                redraw = false;
-            }
+            bool changed = damage != RuinDamage.None || doc.IsAnimating || width != drawnWidth || height != drawnHeight;
+            picture.Draw(doc.Raw, changed, drawOnCpu);
+            drawnWidth = width;
+            drawnHeight = height;
+            DrawInspector(doc);
         }
 
         // Writes the model's changes to the page, binding it to the page the first time.
@@ -263,55 +237,6 @@ namespace Ruin.Unity
             }
         }
 
-        // Whether there's a painter to draw with, making one where the GPU can.
-        bool HasPainter()
-        {
-            if (painter != null && (drawOnCpu || !painter.IsIntact))
-            {
-                painter.Dispose();
-                painter = null;
-                redraw = true;
-            }
-            if (drawOnCpu || noPainter)
-            {
-                return false;
-            }
-            if (painter == null)
-            {
-                painter = RuinPainter.Create();
-                if (painter == null)
-                {
-                    noPainter = true;
-                    RuinPainter.IsSupported(out string why);
-                    Debug.Log($"Ruin draws its pages on the CPU here: {why}");
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        void DrawCpu(Document doc)
-        {
-            pixels = doc.RenderCpu(out uint w, out uint h, pixels);
-            if (texture == null || texture.width != w || texture.height != h)
-            {
-                if (texture != null)
-                {
-                    Destroy(texture);
-                }
-                // sRGB, as Ruin's colors are; straight alpha, as IMGUI blends.
-                texture = new Texture2D((int)w, (int)h, TextureFormat.RGBA32, false, false)
-                {
-                    name = "Ruin page",
-                    filterMode = FilterMode.Point,
-                    wrapMode = TextureWrapMode.Clamp,
-                    hideFlags = HideFlags.DontSave,
-                };
-            }
-            texture.LoadRawTextureData(pixels);
-            texture.Apply(false);
-        }
-
         void OnGUI()
         {
             var doc = Document;
@@ -322,21 +247,17 @@ namespace Ruin.Unity
             Event e = Event.current;
             if (e.type == EventType.KeyDown || e.type == EventType.KeyUp)
             {
-                ReadKey(doc, e);
+                if (!InspectedElsewhere)
+                {
+                    ReadKey(doc, e);
+                }
             }
             else if (e.type == EventType.Repaint)
             {
                 GUI.depth = guiDepth;
                 var screen = new Rect(0, 0, Screen.width, Screen.height);
-                if (DrawnOnGpu && painter != null)
-                {
-                    painter.Show(screen);
-                }
-                else if (texture != null)
-                {
-                    // Ruin's rows run top to bottom, a texture's bottom to top: draw it flipped.
-                    GUI.DrawTextureWithTexCoords(screen, texture, new Rect(0, 1, 1, -1), true);
-                }
+                picture.Show(screen);
+                panel?.Show(screen);
             }
         }
 
@@ -410,6 +331,10 @@ namespace Ruin.Unity
             if (systemKeyboard != null)
             {
                 // Its text comes whole (SyncKeyboard), and some systems send its keys too.
+                return false;
+            }
+            if (OpensAnother(key, down, mods))
+            {
                 return false;
             }
             var response = doc.Key(key, code, down, repeat, mods);

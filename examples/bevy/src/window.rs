@@ -22,6 +22,9 @@ pub(crate) struct Changed {
     ime: bool,
 }
 
+/// Whether it's an inspector's panel, which is over every page, then its camera's order, its camera, and its own.
+type Rank = (bool, isize, Entity, i32);
+
 /// What a window's top pages want of it.
 #[derive(Default)]
 struct Wanted {
@@ -37,20 +40,20 @@ struct Ime {
     tapped: bool,
 }
 
-type Rank = (isize, Entity, i32);
-
 pub(crate) fn sync_windows(
-    mut pages: Query<&mut RuinPage>,
+    mut pages: Query<(Entity, &mut RuinPage)>,
     mut windows: Query<(Entity, &mut Window, Option<&mut CursorOptions>, Option<&CursorIcon>)>,
     mut changed: Local<EntityHashMap<Changed>>,
     mut touches: MessageReader<TouchInput>,
     mut commands: Commands,
+    #[cfg(feature = "inspector")] inspectors: NonSend<crate::inspect::Inspectors>,
     // Phones' windows are only reached from the main thread.
     _main: NonSendMarker,
 ) {
     let lifted: Vec<_> = touches.read().filter(|t| t.phase == TouchPhase::Ended).collect();
     let mut wanted: EntityHashMap<Wanted> = EntityHashMap::default();
-    for mut page in &mut pages {
+    #[cfg_attr(not(feature = "inspector"), allow(unused_variables))]
+    for (page_entity, mut page) in &mut pages {
         let order = page.order;
         let Some(live) = page.live_mut() else { continue };
         let Some(
@@ -61,12 +64,31 @@ pub(crate) fn sync_windows(
         else {
             continue;
         };
-        let rank = (place.camera_order, place.camera, order);
+        let mut rank = (false, place.camera_order, place.camera, order);
         let want = wanted.entry(window).or_default();
-        if live.over && want.cursor.as_ref().is_none_or(|c| c.0 < rank) {
-            want.cursor = Some((rank, live.doc.cursor(User::FIRST).to_owned()));
+        #[cfg_attr(not(feature = "inspector"), allow(unused_mut))]
+        let mut cursor = live.over.then(|| live.doc.cursor(User::FIRST));
+        #[cfg_attr(not(feature = "inspector"), allow(unused_mut))]
+        let mut typed_in = &live.doc;
+        #[cfg(feature = "inspector")]
+        {
+            if let Some(over_panel) = inspectors.cursor(page_entity) {
+                cursor = Some(over_panel);
+                rank.0 = true;
+            }
+            if inspectors.has_keyboard(page_entity)
+                && let Some(panel) = inspectors.document(page_entity)
+            {
+                typed_in = panel;
+            }
         }
-        let typing = live.doc.text_input(User::FIRST).filter(|i| {
+        if let Some(css) = cursor
+            && want.cursor.as_ref().is_none_or(|c| c.0 < rank)
+        {
+            want.cursor = Some((rank, css.to_owned()));
+        }
+        rank.0 = !std::ptr::eq(typed_in, &live.doc);
+        let typing = typed_in.text_input(User::FIRST).filter(|i| {
             if PHONE {
                 // The page's own keys, say, are what types in a field with `inputmode="none"`.
                 i.hints.mode != InputMode::None

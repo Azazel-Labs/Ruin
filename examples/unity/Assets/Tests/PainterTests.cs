@@ -137,6 +137,50 @@ public sealed unsafe class PainterTests
 
     [UnityTest]
     [Timeout(20 * 60 * 1000)]
+    public IEnumerator TheInspectorIsDrawnTheSame()
+    {
+        if (!RuinNative.ruin_inspector_available())
+        {
+            Assert.Ignore("the library was built without the inspector");
+        }
+        using (var doc = Document.Open(Path.Combine(Examples, "unity/Assets/StreamingAssets/Ruin/hud.html")))
+        {
+            var failures = new List<string>();
+            OpenInspector(doc);
+            for (int i = 0; i < Settle; i++)
+            {
+                doc.SetTime(Clock);
+                doc.Update(Width, Height, 1);
+                yield return null;
+            }
+            CompareInspector(doc, "opened", failures);
+            // It opens picking: what's under the pointer is outlined on the page.
+            doc.PointerMove(60, 120);
+            doc.Update(Width, Height, 1);
+            CompareInspector(doc, "picking", failures);
+            doc.Update(Width + 200, Height + 100, 1.25f);
+            CompareInspector(doc, "resized", failures);
+            Assert.IsEmpty(failures, string.Join("\n", failures));
+        }
+    }
+
+    static void OpenInspector(Document doc)
+    {
+        RuinException.Check(RuinNative.ruin_document_enable_inspector(doc.Raw, true), "ruin_document_enable_inspector");
+        RuinException.Check(RuinNative.ruin_document_open_inspector(doc.Raw, true), "ruin_document_open_inspector");
+    }
+
+    void CompareInspector(Document doc, string phase, List<string> failures)
+    {
+        var panel = RuinNative.ruin_document_inspector(doc.Raw);
+        Assert.IsTrue(panel != null);
+        Assert.IsTrue(painter.Draw(panel));
+        Compare(panel, "inspector", phase, failures);
+        GC.KeepAlive(doc);
+    }
+
+    [UnityTest]
+    [Timeout(20 * 60 * 1000)]
     public IEnumerator AFrameMakesNoGarbage()
     {
         using (var doc = Document.Open(Path.Combine(Examples, "unity/Assets/StreamingAssets/Ruin/hud.html")))
@@ -179,9 +223,12 @@ public sealed unsafe class PainterTests
         Assert.IsTrue(painter.Draw(doc));
     }
 
-    void Compare(Document doc, string page, string phase, List<string> failures)
+    void Compare(Document doc, string page, string phase, List<string> failures) =>
+        Compare(doc.Raw, page, phase, failures);
+
+    void Compare(RuinDocument* doc, string page, string phase, List<string> failures)
     {
-        byte[] cpu = doc.RenderCpu(out uint width, out uint height);
+        byte[] cpu = Document.RenderCpu(doc, out uint width, out uint height);
         RenderTexture texture = painter.Texture;
         if (texture.width != width || texture.height != height)
         {

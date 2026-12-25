@@ -1,6 +1,7 @@
 use super::*;
 use crate::protocol::{Message, PointerEvent, PointerPhase};
 use crate::{Canvas, Session};
+use ruin::NodeId;
 
 const PAGE: &str = r#"<body style="margin: 0">
 <button id="go" style="width: 100px; height: 40px">Go</button>

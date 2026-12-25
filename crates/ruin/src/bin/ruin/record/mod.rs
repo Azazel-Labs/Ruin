@@ -875,7 +875,7 @@ pub fn run(o: &Options) -> Result<(), String> {
         let mut image = paint(&mut doc, &mut gpu, &mut page_renderer, canvases.as_deref(), o.scale)?;
         image.over(ruin::style::values::Color::WHITE);
         let player = &mut players[first];
-        if let Some(panel) = player.inspect.update(&doc, changed, viewport) {
+        if let Some(panel) = player.inspect.update(&mut doc, changed, viewport, o.scale) {
             let panel = paint(panel, &mut gpu, &mut panel_renderer, None, o.scale)?;
             layer(&mut image, &panel);
         }

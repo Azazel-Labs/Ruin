@@ -131,6 +131,21 @@ without its features uses none of the browser's own functions, so there's no was
 
 For phones, build as you would any macroquad game, with your pages among its assets.
 
+## Inspector
+
+With the crate's `inspector` feature, Ctrl+Shift+W (Alt+Shift+W on the web) opens
+[Ruin's inspector](../../docs/inspector.md) over the page under the mouse: what each element is and where its styles come
+from, a recording of what frames cost and why, and what one frame draws, one draw at a time. The same shortcut, Escape or
+its Close button closes it, and one page has it at a time. `wants_pointer` and `wants_keyboard` count what it takes.
+
+```sh
+cargo run --example hud --features inspector
+```
+
+`ui.show_inspector(true)` opens it from a debug menu, or on a phone. `ui.draw()` draws it over the page, so a page you
+draw later covers it, and a page you draw with `texture()` alone has none. A line it names opens in your editor
+(`RUIN_EDITOR`, or VS Code). Leave the feature out of the game you ship.
+
 ## Tests
 
 `cargo test` checks input and drawing without opening a window: macroquad's events go to a page by hand, and what's
@@ -143,4 +158,4 @@ copied to the texture is compared with a fresh drawing after each change.
 - Several pages sharing input.
 - What an input method is composing, before it's committed: macroquad doesn't say.
 - The mouse leaving the window, which macroquad doesn't say either: what it was on stays hovered.
-- The [inspector](../../docs/guide.md) over a game's page, and screen readers.
+- Screen readers.

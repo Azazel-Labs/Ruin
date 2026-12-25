@@ -1,6 +1,6 @@
 use super::*;
 use crate::Page;
-use ruin::{KeyEvent, Modifiers};
+use ruin::{KeyEvent, Modifiers, User};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -8,14 +8,14 @@ struct Host {
     slots: RefCell<Vec<i32>>,
 }
 impl ViewBase for Host {
-    fn begin_frame(&self, slot: i32, _: i32, _: i32, _: &[u32], _: i32, _: i32, _: &[u32]) {
+    fn begin_frame(&self, slot: i32, _: i32, _: i32, _: &[u32], _: i32, _: i32, _: i32, _: &[u32]) {
         let mut slots = self.slots.borrow_mut();
         if !slots.contains(&slot) {
             slots.push(slot);
         }
     }
     fn write_buffer(&self, _: i32, _: u32, _: &[u8]) {}
-    fn write_texels(&self, _: bool, _: i32, _: i32, _: i32, _: i32, _: &[u8]) {}
+    fn write_texels(&self, _: bool, _: i32, _: i32, _: i32, _: i32, _: i32, _: &[u8]) {}
     fn set_passes(&self, _: &[u32]) {}
     fn submit_frame(&self) {}
     fn read_pixels(&self, _: i32) -> Vec<u8> {
@@ -55,22 +55,28 @@ fn page_adapter_consumes_inspector_input_and_releases_only_its_own_slot() {
     assert!(page.input(&base, Input::Key(chord)).is_none());
     assert!(page.input(&base, Input::Key(chord.repeated(true))).is_none());
     assert!(page.input(&base, Input::Key(KeyEvent::up("w", "KeyW"))).is_none());
-    page.inspector.frame(&base, &page.doc, page.size, page.scale, false);
+    page.inspector
+        .frame(&base, &mut page.doc, None, page.size, page.scale, false);
     assert!(base.slots.borrow().contains(&SLOT));
     assert!(page.input(&base, Input::Text("inspector")).is_none());
     assert_eq!(page.doc.value(field), Some("seed"));
-    assert!(
-        page.input(&base, Input::Key(KeyEvent::down("Escape", "Escape")))
-            .is_none()
-    );
-    assert!(!page.inspector.visible());
+    // It opens picking: the first Escape stops that, the second closes it. The page hears neither.
+    for open in [true, false] {
+        assert!(
+            page.input(&base, Input::Key(KeyEvent::down("Escape", "Escape")))
+                .is_none()
+        );
+        assert_eq!(page.inspector.visible(), open);
+        assert_eq!(base.slots.borrow().contains(&SLOT), open);
+        assert!(
+            page.input(&base, Input::Key(KeyEvent::up("Escape", "Escape")))
+                .is_none()
+        );
+    }
     assert_eq!(*base.slots.borrow(), [crate::SHOWN]);
-    assert!(
-        page.input(&base, Input::Key(KeyEvent::up("Escape", "Escape")))
-            .is_none()
-    );
     assert!(page.input(&base, Input::Key(chord)).is_none());
-    page.inspector.frame(&base, &page.doc, page.size, page.scale, false);
+    page.inspector
+        .frame(&base, &mut page.doc, None, page.size, page.scale, false);
     assert!(page.inspector.visible());
     assert!(base.slots.borrow().contains(&SLOT));
 }

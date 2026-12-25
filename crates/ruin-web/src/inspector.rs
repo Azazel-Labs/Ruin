@@ -11,9 +11,9 @@
 //! The perf overlay ([`PerfOverlay`]) shows in the same canvas, under the inspector's panel: the page's last
 //! frames, the costliest elements and why the page was last built again, as a game shows it in its own window.
 
-use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
+use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
 use ruin::render::{FrameCosts, PerfOverlay, RenderCore};
-use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, NodeId, ScaledList, User, Viewport};
+use ruin::{CodeSite, Damage, DisplayList, Document, Input, KeyEvent, ScaledList, User, Viewport};
 
 use crate::Pane;
 
@@ -50,8 +50,6 @@ pub struct Open {
     cpu: CpuLayer,
     /// Whether the overlay's renderer has to start afresh: it was just opened.
     pub fresh: bool,
-    /// Whether the page's next update records what it touched, for the frame capture taken after it.
-    capturing: bool,
 }
 
 /// What routing one input did.
@@ -105,7 +103,6 @@ impl Inspector {
                     panel,
                     cpu: CpuLayer::default(),
                     fresh: true,
-                    capturing: false,
                 })
             }
         };
@@ -246,13 +243,7 @@ impl Inspector {
     pub fn reload(&mut self, old: Option<&Document>, page: &mut Document) {
         self.restart_perf();
         let Some(open) = &mut self.open else { return };
-        let path = old.and_then(|old| Some((open.panel.selected()?, old)).and_then(|(n, old)| place(old, n)));
-        // Node ids of the old page may name other elements in the new one.
-        open.panel.observe(page);
-        if let Some(node) = path.and_then(|p| find(page, &p)) {
-            open.panel.select(Some(node));
-        }
-        open.capturing = false;
+        open.panel.replace_page(old, page);
     }
 
     /// Brings the open inspector up to date with `page`, after the page's update (`changed`: it changed
@@ -269,33 +260,15 @@ impl Inspector {
     ) -> Option<Damage> {
         let open = self.open.as_mut()?;
         open.doc.set_time(page.time());
-        // The Cost section's, counted only while it's shown, a few times a second, or each frame while it's
-        // recording: before the panel's update, which shows them.
-        if open.panel.costs_wanted(page) {
-            let costs = match drawn {
-                Some((core, list)) => Some(core.costs(list)),
-                None => page
-                    .current()
-                    .map(|f| f.display_list.scaled(pane.scale))
-                    .map(|list| FrameCosts::of_list(&list, page.engine_mut())),
-            };
-            if let Some(costs) = costs {
-                open.panel.show_costs(page, &costs, drawn.is_some());
-            }
-        }
-        open.panel.sync(&mut open.doc, page, changed, self.scroll.1);
+        let frame = PageFrame {
+            changed,
+            scale: pane.scale,
+            scroll: self.scroll.1,
+            drawn,
+        };
+        open.panel.follow(&mut open.doc, page, frame);
         if let Some(site) = open.panel.take_open_request() {
             self.opened = Some(site);
-        }
-        // Capture frame: the page's next update records what it touched, and the capture follows it.
-        if open.capturing {
-            open.capturing = false;
-            if let Some(capture) = ruin::render::capture::FrameCapture::current(page, pane.scale) {
-                open.panel.show_capture(capture);
-            }
-        } else if open.panel.take_capture_request() {
-            page.record_update_detail();
-            open.capturing = true;
         }
         if open.panel.take_close_request() {
             self.toggle(page);
@@ -407,35 +380,6 @@ fn on_overlay(input: Input<'_>, (sx, sy): (f32, f32)) -> Input<'_> {
         },
         other => other,
     }
-}
-
-/// Where element `node` is in `doc`: its tag, and its index among its parent's elements at each level down from
-/// the root.
-fn place(doc: &Document, node: NodeId) -> Option<(String, Vec<usize>)> {
-    let tree = doc.tree();
-    let tag = doc.atoms().name(tree.element(node)?.tag).to_owned();
-    let mut path = Vec::new();
-    let mut n = node;
-    while let Some(parent) = tree.get(n).and_then(|x| x.parent()) {
-        let i = tree
-            .children(parent)
-            .filter(|&c| tree.element(c).is_some())
-            .position(|c| c == n)?;
-        path.push(i);
-        n = parent;
-    }
-    path.reverse();
-    Some((tag, path))
-}
-
-/// The element at `place` in `doc`, if it has the same tag there.
-fn find(doc: &Document, (tag, path): &(String, Vec<usize>)) -> Option<NodeId> {
-    let tree = doc.tree();
-    let mut n = tree.root();
-    for &i in path {
-        n = tree.children(n).filter(|&c| tree.element(c).is_some()).nth(i)?;
-    }
-    (doc.atoms().name(tree.element(n)?.tag) == tag).then_some(n)
 }
 
 #[cfg(test)]

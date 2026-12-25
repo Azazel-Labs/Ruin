@@ -292,10 +292,16 @@ namespace Ruin
         /// Draws the last frame with Ruin's CPU renderer: straight-alpha RGBA8, rows top to bottom, into
         /// <paramref name="pixels"/> when it's the right size (or a new array).
         /// </summary>
-        public byte[] RenderCpu(out uint width, out uint height, byte[] pixels = null)
+        public byte[] RenderCpu(out uint width, out uint height, byte[] pixels = null) =>
+            Keep(RenderCpu(Raw, out width, out height, pixels));
+
+        /// <summary>
+        /// The same for a document <see cref="RuinNative"/> lent, such as <c>ruin_document_inspector</c>'s.
+        /// </summary>
+        public static byte[] RenderCpu(RuinDocument* doc, out uint width, out uint height, byte[] pixels = null)
         {
             RuinImage image;
-            RuinException.Check(Keep(RuinNative.ruin_document_render_cpu(Raw, &image)), "ruin_document_render_cpu");
+            RuinException.Check(RuinNative.ruin_document_render_cpu(doc, &image), "ruin_document_render_cpu");
             try
             {
                 width = image.width;

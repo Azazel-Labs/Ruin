@@ -146,7 +146,7 @@ const _: () = assert!(size_of::<RuinTextInput>() == 56);
 /// editing one (or type on Ruin's on-screen keyboard). While it's true, a host shows its system keyboard of the
 /// kind its hints say (or a console's text prompt; none for
 /// [`RUIN_INPUT_MODE_NONE`](crate::input_hints::RUIN_INPUT_MODE_NONE)), and turns its input
-/// method on unless it's secret.
+/// method on unless it's secret. A field of the open inspector's has `field` [`RUIN_NO_NODE`](crate::document::RUIN_NO_NODE).
 ///
 /// # Safety
 ///
@@ -156,11 +156,16 @@ pub unsafe extern "C" fn ruin_document_text_input(doc: *mut RuinDocument, out: *
     // SAFETY: the caller promises `doc` is null or live, and `out` null or writable.
     unsafe {
         with(doc, false, |d| {
+            let mut typed = d.doc.text_input(d.user);
+            let mut field = typed.map_or(crate::document::RUIN_NO_NODE, |t| handle_of(t.field));
             #[cfg(feature = "inspector")]
-            if d.user == ruin::User::FIRST && d.inspector.as_ref().is_some_and(|i| i.captures_keyboard()) {
-                return Ok(false); // The read-only inspector has no text-entry field.
+            if d.user == ruin::User::FIRST
+                && let Some(panel) = d.inspector.as_mut().and_then(|i| i.typed_in())
+            {
+                typed = panel.text_input(d.user);
+                field = crate::document::RUIN_NO_NODE; // A node of the panel's document isn't one of this.
             }
-            let Some(t) = d.doc.text_input(d.user) else {
+            let Some(t) = typed else {
                 return Ok(false);
             };
             let s = d.scale;
@@ -173,7 +178,7 @@ pub unsafe extern "C" fn ruin_document_text_input(doc: *mut RuinDocument, out: *
             put(
                 out,
                 RuinTextInput {
-                    field: handle_of(t.field),
+                    field,
                     rect: rect(t.rect),
                     caret: rect(t.caret),
                     hints: t.hints.into(),
@@ -202,7 +207,10 @@ pub unsafe extern "C" fn ruin_document_commit_text(
         with(doc, FAILED, |d| {
             let value = utf8(value, len, "value")?;
             #[cfg(feature = "inspector")]
-            if d.user == ruin::User::FIRST && d.inspector.as_ref().is_some_and(|i| i.captures_keyboard()) {
+            if d.user == ruin::User::FIRST
+                && let Some(panel) = d.inspector.as_mut().and_then(|i| i.typed_in())
+            {
+                panel.commit_text(d.user, value, submit);
                 return Ok(RuinResponse {
                     taken: true,
                     ..RuinResponse::default()

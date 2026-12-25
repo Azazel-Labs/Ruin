@@ -44,6 +44,8 @@ pub use input::{InspectorInput, InspectorOverlay, InspectorRoute};
 
 mod panel;
 pub use panel::{InspectorPanel, PageHighlight, PanelPlace};
+mod host;
+pub use host::{PageFrame, PageInspector};
 
 mod cascade;
 mod editor;

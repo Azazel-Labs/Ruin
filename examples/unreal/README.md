@@ -148,9 +148,9 @@ registration is separate work and remains pending.
 ## Development inspector
 
 In non-Shipping builds, focus the Ruin view (click a page control), then press **Ctrl+Shift+W** to toggle the
-inspector. **Escape** closes it. Select an element in its tree or use **Pick** to inspect a page element without
-activating it. The panel shows attributes, selected computed styles, diagnostics and box bounds; it is not a
-full cascade debugger or GPU capture tool.
+[inspector](../../docs/inspector.md). The same shortcut, **Escape** or its **Close** button closes it. Select an element in
+its tree or use **Pick** to inspect a page element without activating it. **Cost** records what frames cost and why, and
+**Draw** captures a frame and steps through what it drew.
 
 The overlay owns a separate document and renderer (slot 1; the page uses slot 0), drawn above the page in
 Slate at the same DPI scale. Direct mode needs no overlay presentation texture; texture mode and captures

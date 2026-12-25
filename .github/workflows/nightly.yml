@@ -737,6 +737,8 @@ jobs:
           timeout 300 godot --headless --path project res://csharp-selftest.tscn
       - name: Draw pages with Godot's renderer
         run: timeout 900 xvfb-run -a godot --path project --rendering-driver vulkan res://selftest.tscn
+      - name: Open the inspector over a page
+        run: timeout 600 xvfb-run -a godot --path project --rendering-driver vulkan res://inspector-selftest.tscn
 
   # The other samples that put Ruin in an engine, each a workspace of its own that nothing else here builds.
   engines:
@@ -748,13 +750,18 @@ jobs:
       matrix:
         include:
           - sample: bevy
-            run: cargo test --locked -- --test-threads=1
+            run: cargo test --locked -- --test-threads=1 && cargo test --locked --features inspector -- --test-threads=1
           - sample: macroquad
-            run: cargo test --locked && cargo build --locked --examples --target wasm32-unknown-unknown
+            run: >-
+              cargo test --locked && cargo test --locked --features inspector
+              && cargo build --locked --examples --target wasm32-unknown-unknown
           - sample: rhai
             run: cargo test --locked
           - sample: android
             run: cargo check --locked --target aarch64-linux-android
+          # The plugin's Rust, which needs Ferreal but not Unreal: what's drawn is checked by its selftest, in the engine.
+          - sample: unreal/Plugins/RuinUnreal/Rust
+            run: cargo test --locked && cargo check --locked --no-default-features
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -769,6 +776,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - name: Get Ferreal, beside Ruin
+        if: startsWith(matrix.sample, 'unreal/')
+        run: |
+          git clone --filter=blob:none https://github.com/Azazel-Labs/Ferreal ../Ferreal
+          git -C ../Ferreal checkout --detach "$FERREAL"
+        env:
+          FERREAL: 16fee3cc28d2eb09e365b086b2463ba5d2045d92
       - name: Build and test it
         working-directory: examples/${{ matrix.sample }}
         run: ${{ matrix.run }}

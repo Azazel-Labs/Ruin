@@ -8,10 +8,11 @@ use macroquad::math::{Rect, Vec2, vec2};
 use macroquad::miniquad::window::{dpi_scale, screen_size};
 use macroquad::texture::{DrawTextureParams, Texture2D, draw_texture_ex};
 use macroquad::time::get_time;
-use ruin::{Document, EventCursor, MediaInput, MediaResolution, NodeId, Viewport};
+use ruin::{Document, EventCursor, MediaInput, MediaResolution, NodeId, User, Viewport};
 
 use crate::event::{self, RuinEvent};
 use crate::input::{self, Feed, PageInput, Router};
+use crate::inspect::Inspector;
 use crate::load::{self, Watch};
 use crate::paint::{self, Gpu, Painter};
 use crate::window::{Asked, SystemClipboard};
@@ -37,6 +38,7 @@ pub struct RuinPage {
     feed: Feed,
     router: Router,
     painter: Painter<Gpu>,
+    inspector: Inspector,
     asked: Asked,
     /// Where it was drawn last: what input positions are on.
     place: Option<Place>,
@@ -128,6 +130,7 @@ impl RuinPage {
             feed: Feed::default(),
             router: Router::new(),
             painter: Painter::new(Gpu::default()),
+            inspector: Inspector::default(),
             asked: Asked::default(),
             place: None,
             time: 0.0,
@@ -159,20 +162,26 @@ impl RuinPage {
         let now = get_time();
         let passed = self.seen.replace(now).map_or(0.0, |seen| now - seen);
         self.reload(now);
+        let elsewhere = self.inspector.begin();
         let events = self.feed.read();
         match self.place.filter(|_| self.visible) {
             Some(place) => {
                 self.time += passed.max(0.0);
-                let page = (&mut self.doc, place);
-                self.router
-                    .route(page, self.input, self.time, events, is_mouse_button_down);
-                self.asked.sync(&self.doc, place, self.router.over());
+                let page = (&mut self.doc, place, &mut self.inspector);
+                let takes = (self.input, elsewhere);
+                self.router.route(page, takes, self.time, events, is_mouse_button_down);
+                let over = self.router.over().then(|| self.doc.cursor(User::FIRST));
+                let typed_in = self.inspector.document().filter(|_| self.inspector.has_keyboard());
+                self.asked
+                    .sync(typed_in.unwrap_or(&self.doc), place, self.inspector.cursor().or(over));
             }
             None => {
                 self.router.blur(&mut self.doc);
+                self.inspector.blur(&mut self.doc);
                 self.asked.put_back();
             }
         }
+        self.inspector.end();
         event::read(&self.doc, &mut self.cursor, &mut self.events);
         std::mem::take(&mut self.events)
     }
@@ -183,20 +192,42 @@ impl RuinPage {
     pub fn draw(&mut self) {
         let Some(texture) = self.texture() else { return };
         let Some(place) = self.place else { return };
+        #[cfg(feature = "inspector")]
+        {
+            self.inspector.shown = true;
+        }
+        let panel = self.inspector.texture(&mut self.doc, place);
+        self.inspector.end();
         let (at, size) = (place.at / place.dpi, vec2(place.size.0 as f32, place.size.1 as f32));
         push_camera_state();
         set_default_camera();
-        draw_texture_ex(
-            &texture,
-            at.x,
-            at.y,
-            WHITE,
-            DrawTextureParams {
-                dest_size: Some(size / place.dpi),
-                ..Default::default()
-            },
-        );
+        for texture in std::iter::once(texture).chain(panel) {
+            draw_texture_ex(
+                &texture,
+                at.x,
+                at.y,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(size / place.dpi),
+                    ..Default::default()
+                },
+            );
+        }
         pop_camera_state();
+    }
+
+    /// Opens Ruin's inspector over the page, or closes it: for a debug menu, say, or where there's no keyboard.
+    /// Ctrl+Shift+W (Alt+Shift+W on the web) does it for the page under the mouse. [`RuinPage::draw`] draws it.
+    #[cfg(feature = "inspector")]
+    pub fn show_inspector(&mut self, open: bool) {
+        self.inspector.over.set_open(&mut self.doc, open);
+        self.inspector.end();
+    }
+
+    /// Whether Ruin's inspector is open over the page.
+    #[cfg(feature = "inspector")]
+    pub fn inspector_shown(&self) -> bool {
+        self.inspector.over.is_open()
     }
 
     /// The page as it is now, in a texture as big as its [`area`](RuinPage::area) on the screen: for the game to draw
@@ -221,6 +252,10 @@ impl RuinPage {
             height: place.size.1 as f32 / place.scale,
             auto_height: false,
         });
+        #[cfg(feature = "inspector")]
+        {
+            self.inspector.changed |= damage != ruin::Damage::None;
+        }
         self.painter.paint(&mut self.doc, damage, place.scale, place.size);
         self.painter.target.texture()
     }
@@ -228,12 +263,12 @@ impl RuinPage {
     /// Whether the mouse or a touch is the page's this frame, and not the game's: it's on one of the page's elements,
     /// or dragging one. A drag that began in the game stays the game's over the page, until it's let go.
     pub fn wants_pointer(&self) -> bool {
-        self.visible && self.router.has_pointer()
+        self.visible && (self.router.has_pointer() || self.inspector.has_pointer())
     }
 
     /// Whether the keyboard is the page's this frame: the player is typing in one of its fields, or it took a key.
     pub fn wants_keyboard(&self) -> bool {
-        self.visible && (self.router.has_keys() || input::typing(&self.doc))
+        self.visible && (self.router.has_keys() || input::typing(&self.doc) || self.inspector.has_keyboard())
     }
 
     /// Whether the last [`RuinPage::update`] made the page again, as its files changed. What the game set on it is to
@@ -298,7 +333,9 @@ impl RuinPage {
             event::read(&self.doc, &mut self.cursor, &mut self.events);
             doc.keep_state_from(&self.doc);
             self.router.blur(&mut self.doc);
-            self.doc = prepare(doc);
+            let mut doc = prepare(doc);
+            self.inspector.replace_page(&self.doc, &mut doc);
+            self.doc = doc;
             self.cursor = EventCursor::default();
             self.painter.forget();
             // Nothing of it is laid out yet: input waits for the next drawing.

@@ -45,5 +45,12 @@ impl Synced {
             }
             ListChange::Full(list) => self.core.prepare(list, engine),
         }
+        doc.note_render(self.core.last_update().note());
+    }
+
+    /// The display list the core has, in device pixels.
+    #[cfg(feature = "inspector")]
+    pub fn list(&self) -> Option<&ruin::DisplayList> {
+        self.list.get().map(|(list, _)| list)
     }
 }

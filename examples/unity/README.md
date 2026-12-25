@@ -15,6 +15,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
     Manager.
   - `Runtime/RuinPainter.cs`: draws a page on the GPU (see [Drawing](#drawing)), with the shaders in
     `Runtime/Resources/Ruin`.
+  - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -111,6 +112,17 @@ Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
   `keyboard` setting chooses one of them for every device.
 
 Not yet: IME composition (`ruin_document_compose`), and the mouse cursor the page asks for (`ruin_document_cursor`).
+
+## Inspector
+
+Ctrl+Shift+W opens [Ruin's inspector](../../docs/inspector.md) over the page: what each element is and where its styles
+come from, a recording of what frames cost and why, and what one frame draws, one draw at a time. The same shortcut,
+Escape or its Close button closes it. With several overlays, it opens for the one under the mouse, and the others get no
+input until it closes. A line it names opens in the script editor Unity uses.
+
+It works in the editor and in development builds; a release build never opens it. The component's `inspector` setting
+turns it off, and `overlay.InspectorShown = true` opens it from a debug menu, or on a phone. The library `sync.py` builds
+has the inspector in it: `python examples/unity/sync.py --no-inspector` leaves it out, for the game you ship.
 
 ## Testing
 

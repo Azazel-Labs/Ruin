@@ -2,7 +2,7 @@
 //! inspected document.
 
 use crate::document::{FrameDelta, RenderNote};
-use crate::reflector::{InspectorPanel, PageHighlight, PanelPlace};
+use crate::reflector::{InspectorPanel, PageFrame, PageHighlight, PanelPlace};
 
 use crate::window::overlay::record_overlay;
 use crate::window::*;
@@ -31,8 +31,6 @@ pub(crate) struct Inspector {
     /// Which opening of a window of its own the panel wants, while it wants one, and the window once it's open.
     want: Option<u64>,
     own: Option<Own>,
-    /// Whether the page's next update records what it touched, for the frame capture taken after it.
-    capturing: bool,
 }
 
 /// The inspector's own window, as the page sees it: how big it is, the pointer over it, and what it was last
@@ -111,7 +109,6 @@ impl Inspector {
             highlight: None,
             want: None,
             own: None,
-            capturing: false,
         }
     }
 
@@ -122,7 +119,7 @@ impl Inspector {
 
     /// Tells the panel what the renderer on another thread did with `page`'s update `frame`. Returns whether it has
     /// something new to show.
-    pub(crate) fn note_render(&mut self, page: &Document, frame: u64, note: RenderNote) -> bool {
+    pub(crate) fn note_render(&mut self, page: &mut Document, frame: u64, note: RenderNote) -> bool {
         self.panel.note_render(page, frame, note)
     }
 
@@ -143,14 +140,19 @@ impl Inspector {
 
     fn record(
         &mut self,
-        page: &Document,
+        page: &mut Document,
         changed: bool,
         view: Viewport,
         scroll: f32,
         scale: f32,
         out: &mut InspectorFrame,
     ) {
-        self.panel.sync(&mut self.doc, page, changed, scroll);
+        // The renderer is on another thread, so the costs are counted as the GPU would draw the frame afresh.
+        let frame = PageFrame {
+            scroll,
+            ..PageFrame::new(changed, scale)
+        };
+        self.panel.follow(&mut self.doc, page, frame);
         let in_window = self.in_window();
         // Over the page: the panel, or the highlight alone.
         let fresh = self.over_page != Some(in_window);
@@ -196,7 +198,14 @@ impl Page {
         };
         if let Some(inspector) = &mut self.inspector {
             inspector.doc.set_time(self.doc.time());
-            inspector.record(&self.doc, *damage != Damage::None, view, self.scroll, self.scale, out);
+            inspector.record(
+                &mut self.doc,
+                *damage != Damage::None,
+                view,
+                self.scroll,
+                self.scale,
+                out,
+            );
             if let Some(site) = inspector.panel.take_open_request()
                 && let Err(e) = crate::reflector::open_in_editor(&site)
             {
@@ -204,24 +213,6 @@ impl Page {
                     "can't open {} in an editor (set RUIN_EDITOR): {e}",
                     crate::reflector::full_site(&site)
                 );
-            }
-            // Capture frame: the next update records what it touched, and the frame after it is captured.
-            if inspector.capturing {
-                inspector.capturing = false;
-                if let Some(capture) = crate::render::capture::FrameCapture::current(&mut self.doc, self.scale) {
-                    inspector.panel.show_capture(capture);
-                }
-            } else if inspector.panel.take_capture_request() {
-                self.doc.record_update_detail();
-                inspector.capturing = true;
-            }
-            // The Cost section's, while it's shown or recording: counted as the GPU would draw the frame afresh,
-            // the renderer being on another thread.
-            if inspector.panel.costs_wanted(&self.doc)
-                && let Some(list) = self.doc.current().map(|f| f.display_list.scaled(self.scale))
-            {
-                let costs = crate::render::FrameCosts::of_list(&list, self.doc.engine_mut());
-                inspector.panel.show_costs(&self.doc, &costs, false);
             }
             if inspector.panel.take_close_request() {
                 // The panel's Close button, as Ctrl+Shift+W: the next frame drops its scene.

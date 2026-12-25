@@ -259,12 +259,22 @@ namespace Ruin.Unity
         /// </summary>
         public bool Draw(Document doc)
         {
+            bool drawn = Draw(doc.Raw);
+            GC.KeepAlive(doc);
+            return drawn;
+        }
+
+        /// <summary>
+        /// The same for a document <see cref="RuinNative"/> lent, such as <c>ruin_document_inspector</c>'s, which has a
+        /// painter of its own.
+        /// </summary>
+        public bool Draw(RuinDocument* doc)
+        {
             if (!PassesCompiled())
             {
                 return false;
             }
-            RuinException.Check(RuinNative.ruin_core_update(core, doc.Raw), "ruin_core_update");
-            GC.KeepAlive(doc);
+            RuinException.Check(RuinNative.ruin_core_update(core, doc), "ruin_core_update");
             commands.Clear();
             commands.SetGlobalVector(ReachId, Vector2.one);
             Upload();

@@ -97,6 +97,8 @@ pub struct InspectorPanel {
     dirty: bool,
     /// The picked element whose outline line was last scrolled into view.
     revealed: Option<NodeId>,
+    /// Whether the page's next update records what it touched, for the frame capture taken after it.
+    pub(super) capturing: bool,
     chrome: Chrome,
 }
 
@@ -137,6 +139,7 @@ impl InspectorPanel {
             highlight_away: false,
             dirty: true,
             revealed: None,
+            capturing: false,
             chrome: Chrome {
                 screen: doc.element_by_id("screen").unwrap(),
                 bar: doc.element_by_id("inspector-bar").unwrap(),
@@ -225,12 +228,6 @@ impl InspectorPanel {
         self.reflector.show_costs(page, costs, drawn);
     }
 
-    /// Adds what a renderer on another thread did with `page`'s update `frame`: see
-    /// [`crate::reflector::Reflector::note_render`]. Returns whether the panel has something new to show.
-    pub fn note_render(&mut self, page: &Document, frame: u64, note: crate::document::RenderNote) -> bool {
-        self.reflector.note_render(page, frame, note)
-    }
-
     /// Opens a recording in the Cost section: see [`crate::reflector::Reflector::show_recording`].
     pub fn show_recording(&mut self, recording: crate::render::Recording) {
         self.reflector.show_recording(recording);
@@ -257,6 +254,11 @@ impl InspectorPanel {
     /// The Cost section's recorder: see [`crate::reflector::Reflector::recorder`].
     pub fn recorder(&self) -> &crate::render::FrameRecorder {
         self.reflector.recorder()
+    }
+
+    /// The frame the Draw section shows, captured: see [`crate::reflector::Reflector::capture`].
+    pub fn capture(&self) -> Option<&crate::render::capture::FrameCapture> {
+        self.reflector.capture()
     }
 
     /// Shows a frame report in the Cost section: see [`crate::reflector::Reflector::show_report`].

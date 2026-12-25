@@ -225,8 +225,9 @@ godot --path project res://csharp.tscn
 
 ## Development inspector
 
-With the view focused, **Ctrl+Shift+W** opens the widget inspector; the same shortcut or Escape closes it.
-Pick selects an element without activating it. The panel has its own document, texture and renderer, so it
+With the view focused, **Ctrl+Shift+W** opens [Ruin's inspector](../../docs/inspector.md); the same shortcut, Escape
+or its Close button closes it. Pick selects an element without activating it, Cost records what frames cost and why, and
+Draw captures a frame and steps through what it drew. `show_inspector(true)` opens it from a debug menu. The panel has its own document, texture and renderer, so it
 does not change the inspected tree. It works with both RenderingDevice and the CPU fallback, follows the
 view's size and zoom, and releases its textures and rendering resources when closed. Reloading a page closes
 the inspector and clears its selection. Pointer gestures keep their original owner across the panel edge.

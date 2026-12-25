@@ -258,3 +258,165 @@ fn keys_have_the_webs_names() {
     assert_eq!(names::code(KeyCode::SuperLeft), "MetaLeft");
     assert_eq!(names::code(KeyCode::KeyA), "KeyA");
 }
+
+#[cfg(feature = "inspector")]
+mod inspector {
+    use super::*;
+    use crate::inspect::Inspectors;
+
+    impl Game {
+        fn press_key(&mut self, key: Key, code: KeyCode, text: Option<&str>) {
+            self.key(key.clone(), code, text, ButtonState::Pressed);
+            self.key(key, code, None, ButtonState::Released);
+        }
+
+        /// Ctrl+Shift+W.
+        fn shortcut(&mut self) {
+            let mods = [(Key::Control, KeyCode::ControlLeft), (Key::Shift, KeyCode::ShiftLeft)];
+            for (key, code) in mods.clone() {
+                self.key(key, code, None, ButtonState::Pressed);
+            }
+            self.press_key(Key::Character("W".into()), KeyCode::KeyW, None);
+            for (key, code) in mods {
+                self.key(key, code, None, ButtonState::Released);
+            }
+            self.app.update();
+            self.app.update();
+        }
+
+        fn shown(&mut self, page: Entity) -> bool {
+            let mut page = self.app.world_mut().get_mut::<RuinPage>(page).expect("the page");
+            page.inspector_shown()
+        }
+
+        fn panel<R>(&mut self, f: impl FnOnce(&mut ruin::reflector::PageInspector) -> R) -> R {
+            let page = self.page;
+            f(self.app.world_mut().non_send_mut::<Inspectors>().of(page))
+        }
+
+        /// Clicks the panel's button that says `label`.
+        fn click_panel(&mut self, label: &str) {
+            let at = self.panel(|i| {
+                let doc = i.document().expect("it's open");
+                let tree = doc.tree();
+                let named = |n: &ruin::NodeId| {
+                    let text = tree.descendants(*n).filter_map(|t| tree.get(t)?.text());
+                    doc.selector(*n).starts_with("button") && text.collect::<String>().trim() == label
+                };
+                let button = tree.descendants(tree.root()).find(named).expect("the button");
+                doc.element_rect(button).expect("it's laid out")
+            });
+            self.click(at.x + at.w / 2.0, at.y + at.h / 2.0);
+            self.app.update();
+            self.app.update();
+        }
+    }
+
+    #[test]
+    fn it_opens_over_the_page_takes_its_input_and_closes() {
+        let hud = RuinPage::from_html("page", PAGE).with_input(PageInput::NONE);
+        let mut g = game(1.0, RuinPlugin::default(), hud);
+        g.move_to(50.0, 20.0);
+        g.shortcut();
+        let page = g.page;
+        assert!(g.shown(page), "a page that takes no input has one all the same");
+        assert!(g.ui().keyboard, "keys go to the panel");
+
+        // It opens picking.
+        g.click(50.0, 20.0);
+        g.app.update();
+        assert!(g.ui().pointer);
+        assert_eq!(g.activated(), 0, "a pick isn't a click");
+        let picked = g.panel(|i| i.panel().expect("open").selected()).expect("the button");
+        let mut live = g.app.world_mut().get_mut::<RuinPage>(page).expect("the page");
+        assert_eq!(live.doc_mut().expect("a document").element_by_id("go"), Some(picked));
+
+        // With nothing left to pick, the page and the game have what's not over the panel.
+        g.move_to(300.0, 500.0);
+        g.app.update();
+        g.app.update();
+        assert!(!g.ui().pointer);
+
+        g.click_panel("Close");
+        assert!(!g.shown(page));
+        g.press_key(Key::Character("w".into()), KeyCode::KeyW, Some("w"));
+        g.app.update();
+        g.app.update();
+        assert_eq!(g.ui(), UiInput::default(), "all of it is the game's again");
+    }
+
+    #[test]
+    fn it_records_frames_and_captures_one() {
+        let mut g = game(1.0, RuinPlugin::default(), RuinPage::from_html("page", PAGE));
+        let page = g.page;
+        let mut shown = g.app.world_mut().get_mut::<RuinPage>(page).expect("the page");
+        shown.show_inspector(true);
+        g.app.update();
+        assert!(g.shown(page), "a debug menu opens it");
+        g.panel(|i| i.panel_mut().expect("open").show_section("Cost"));
+        g.app.update();
+        g.click_panel("Record");
+        for i in 0..5 {
+            let mut page = g.app.world_mut().get_mut::<RuinPage>(page).expect("the page");
+            page.set_text("go", &format!("Go {i}"));
+            g.app.update();
+        }
+        g.click_panel("Stop");
+        assert!(g.panel(|i| i.panel().expect("open").recorder().frames().len()) >= 5);
+        g.panel(|i| i.panel_mut().expect("open").show_section("Draw"));
+        g.app.update();
+        g.click_panel("Capture frame");
+        g.app.update();
+        // It has a captured frame to step through.
+        g.click_panel("Whole frame");
+    }
+
+    #[test]
+    fn it_opens_on_the_page_under_the_mouse_and_is_over_every_page() {
+        let mut g = game(1.0, RuinPlugin::default(), RuinPage::from_html("page", PAGE));
+        let top = RuinPage::from_html("top", PAGE).with_order(5);
+        let top = g.app.world_mut().spawn(top).id();
+        g.app.update();
+        g.move_to(50.0, 20.0);
+        g.shortcut();
+        let below = g.page;
+        assert!(g.shown(top) && !g.shown(below));
+        g.press_key(Key::Escape, KeyCode::Escape, None);
+        g.press_key(Key::Escape, KeyCode::Escape, None);
+        g.app.update();
+        assert!(!g.shown(top), "the first stops picking, the second closes it");
+
+        // A lower page's panel takes a click that the page on top would.
+        let mut page = g.app.world_mut().get_mut::<RuinPage>(below).expect("the page");
+        page.show_inspector(true);
+        g.app.update();
+        g.app.update();
+        g.click(50.0, 20.0);
+        g.app.update();
+        assert_eq!(g.activated(), 0);
+        assert!(g.panel(|i| i.panel().expect("open").selected()).is_some());
+    }
+
+    #[test]
+    fn what_is_typed_in_its_filter_stays_there() {
+        let mut g = game(1.0, RuinPlugin::default(), RuinPage::from_html("page", PAGE));
+        g.click(50.0, 60.0);
+        g.app.update();
+        g.shortcut();
+        let field = g.panel(|i| {
+            let doc = i.document().expect("open");
+            let tree = doc.tree();
+            let field = tree.descendants(tree.root()).find(|&n| {
+                doc.selector(n).starts_with("input") && doc.element_rect(n).is_some_and(|r| r.w > 0.0 && r.h > 0.0)
+            });
+            doc.element_rect(field.expect("the outline's filter")).expect("shown")
+        });
+        g.click(field.x + 5.0, field.y + field.h / 2.0);
+        g.app.update();
+        g.press_key(Key::Character("b".into()), KeyCode::KeyB, Some("b"));
+        g.app.update();
+        assert_eq!(g.value(), "", "the page's field had the focus before");
+        assert!(g.panel(|i| i.document().expect("open").text_input(User::FIRST).is_some()));
+        assert!(g.ui().keyboard);
+    }
+}

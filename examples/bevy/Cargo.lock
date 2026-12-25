@@ -5035,6 +5035,7 @@ dependencies = [
  "profiling",
  "ruin-css",
  "ruin-layout",
+ "ruin-macros",
  "ruin-paint",
  "ruin-precompiled",
  "wgpu",
@@ -5055,6 +5056,16 @@ dependencies = [
  "rayon",
  "ruin-css",
  "smallvec",
+]
+
+[[package]]
+name = "ruin-macros"
+version = "0.219.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "ruin-css",
+ "syn 2.0.119",
 ]
 
 [[package]]

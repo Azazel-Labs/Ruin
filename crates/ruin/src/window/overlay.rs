@@ -91,7 +91,7 @@ impl Page {
         };
         #[cfg(feature = "inspector")]
         if let Some(inspector) = &mut self.inspector
-            && inspector.note_render(&self.doc, frame, note)
+            && inspector.note_render(&mut self.doc, frame, note)
         {
             self.redraw = true;
         }

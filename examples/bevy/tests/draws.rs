@@ -442,3 +442,27 @@ fn a_backdrop_filter_sees_the_scene() {
         ((46, 46), SCENE),
     ]);
 }
+
+/// The panel covers what's under it on the right, and closing it gives that back, whether the page changes or not.
+#[cfg(feature = "inspector")]
+#[test]
+fn the_inspector_is_over_its_page() {
+    let mut scene = scene("<div id=\"solid\"></div>");
+    let corner = (60, 60);
+    scene.expect(&[((14, 14), [255, 128, 0]), (corner, SCENE)]);
+    let show = |scene: &mut Scene, open: bool| {
+        let mut page = scene.app.world_mut().get_mut::<RuinPage>(scene.page).expect("the page");
+        page.show_inspector(open);
+    };
+    show(&mut scene, true);
+    let start = Instant::now();
+    while scene.at(corner.0, corner.1) == SCENE {
+        scene.app.update();
+        assert!(start.elapsed() < Duration::from_secs(90), "no panel is drawn");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let page = scene.app.world_mut().get_mut::<RuinPage>(scene.page);
+    assert!(page.expect("the page").inspector_shown());
+    show(&mut scene, false);
+    scene.expect(&[((14, 14), [255, 128, 0]), (corner, SCENE)]);
+}

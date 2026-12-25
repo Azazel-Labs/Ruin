@@ -13,6 +13,7 @@ use ruin::{
 
 pub(crate) use feed::{Event, Feed};
 
+use crate::inspect::{Elsewhere, Inspector};
 use crate::page::Place;
 
 /// Which of the player's input a page takes: all of it, unless said.
@@ -91,10 +92,23 @@ struct Page<'a> {
     doc: &'a mut Document,
     place: Place,
     takes: PageInput,
+    /// Another page's inspector has the keyboard.
+    typed_elsewhere: bool,
     now: f64,
+    /// It has all input first.
+    inspector: &'a mut Inspector,
 }
 
 impl Page<'_> {
+    /// Offers input at `at` in the window to the inspector. Returns whether it took it.
+    fn inspect(&mut self, at: Vec2, make: impl FnOnce(Vec2) -> Input<'static>) -> bool {
+        self.inspector.at((self.doc, self.place), at, make)
+    }
+
+    fn takes_pointer(&self) -> bool {
+        self.takes.pointer || self.inspector.is_open()
+    }
+
     fn send(&mut self, input: Input<'_>) -> Response {
         self.doc.input(User::FIRST, input)
     }
@@ -110,7 +124,7 @@ impl Page<'_> {
     }
 
     fn takes_keys(&self) -> bool {
-        self.takes.keyboard || typing(self.doc)
+        !self.typed_elsewhere && (self.takes.keyboard || typing(self.doc))
     }
 }
 
@@ -174,11 +188,11 @@ impl Router {
         self.over && self.press != Some(Owner::Game)
     }
 
-    /// Gives `doc`, which is at `place`, a frame's input. `held` says whether macroquad has a mouse button down.
+    /// Gives `doc`, which is at `place`, a frame's input, its inspector first. `held` says whether macroquad has a mouse button down.
     pub fn route(
         &mut self,
-        (doc, place): (&mut Document, Place),
-        takes: PageInput,
+        (doc, place, inspector): (&mut Document, Place, &mut Inspector),
+        (mut takes, elsewhere): (PageInput, Elsewhere),
         now: f64,
         events: &[Event],
         held: impl Fn(MouseButton) -> bool,
@@ -186,18 +200,28 @@ impl Router {
         self.pointer_taken = false;
         self.game_released = false;
         self.keys_taken = false;
-        let page = &mut Page { doc, place, takes, now };
+        takes.pointer &= !elsewhere.pointer;
+        let page = &mut Page {
+            doc,
+            place,
+            takes,
+            typed_elsewhere: elsewhere.keyboard,
+            now,
+            inspector,
+        };
         if !takes.pointer {
             self.drop_pointers(page);
         }
         for &event in events {
             match event {
-                Event::Move(at) if takes.pointer => self.move_mouse(page, at),
-                Event::Down(button, at) if takes.pointer => self.press(page, button, at),
-                Event::Up(button, at) if takes.pointer => self.release(page, button, at),
-                Event::Wheel { by, notches } if takes.pointer => self.wheel(page, by, notches),
-                Event::Touch(phase, id, at) if takes.pointer => self.touch(page, phase, id, at),
-                Event::Move(_) | Event::Down(..) | Event::Up(..) | Event::Wheel { .. } | Event::Touch(..) => {}
+                Event::Move(at) if page.takes_pointer() => self.move_mouse(page, at),
+                Event::Down(button, at) if page.takes_pointer() => self.press(page, button, at),
+                Event::Up(button, at) if page.takes_pointer() => self.release(page, button, at),
+                Event::Wheel { by, notches } if page.takes_pointer() => self.wheel(page, by, notches),
+                Event::Touch(phase, id, at) if page.takes_pointer() => self.touch(page, phase, id, at),
+                // Where the shortcut that opens an inspector is pressed.
+                Event::Move(at) => self.mouse = Some(at),
+                Event::Down(..) | Event::Up(..) | Event::Wheel { .. } | Event::Touch(..) => {}
                 Event::Key {
                     key,
                     mods,
@@ -205,7 +229,10 @@ impl Router {
                     repeat,
                 } => self.key(page, key, mods, (down, repeat)),
                 Event::Char(c) => self.text(page, c),
-                Event::Blur => self.blur(page.doc),
+                Event::Blur => {
+                    self.blur(page.doc);
+                    page.inspector.blur(page.doc);
+                }
             }
         }
         // macroquad lets go of the mouse's buttons when it leaves the window, and says so nowhere else.
@@ -258,7 +285,10 @@ impl Router {
 
     fn move_mouse(&mut self, page: &mut Page<'_>, at: Vec2) {
         self.mouse = Some(at);
-        if self.press == Some(Owner::Page) || page.place.contains(at) {
+        let pointer = page.mouse(at);
+        if page.inspect(at, |_| Input::PointerMove(pointer)) || !page.takes.pointer {
+            self.leave(page);
+        } else if self.press == Some(Owner::Page) || page.place.contains(at) {
             let pointer = page.mouse(at);
             self.over = page.send(Input::PointerMove(pointer)).taken;
             self.pointed = true;
@@ -277,6 +307,18 @@ impl Router {
 
     fn press(&mut self, page: &mut Page<'_>, button: MouseButton, at: Vec2) {
         let Some(name) = names::button(button) else { return };
+        let down = Input::PointerDown {
+            pointer: page.mouse(at),
+            button: name,
+        };
+        if page.inspect(at, |_| down) {
+            self.mouse = Some(at);
+            self.pointer_taken = true;
+            return;
+        }
+        if !page.takes.pointer {
+            return;
+        }
         self.device(page, false);
         if self.mouse != Some(at) || !self.pointed {
             self.move_mouse(page, at);
@@ -284,10 +326,6 @@ impl Router {
         if !self.buttons.contains(&button) {
             self.buttons.push(button);
         }
-        let down = Input::PointerDown {
-            pointer: page.mouse(at),
-            button: name,
-        };
         let owner = match self.press {
             Some(Owner::Game) => Owner::Game,
             // Another button of a mouse the page has is the page's too.
@@ -303,15 +341,23 @@ impl Router {
     }
 
     fn release(&mut self, page: &mut Page<'_>, button: MouseButton, at: Vec2) {
-        // macroquad also says a button came up when the mouse comes back to the window.
-        let (Some(name), Some(owner)) = (names::button(button), self.press) else {
+        let Some(name) = names::button(button) else { return };
+        let pointer = page.mouse(at);
+        if page.inspect(at, |_| Input::PointerUp { pointer, button: name }) {
+            self.pointer_taken = true;
+            // One pressed on the page before the inspector opened.
+            self.buttons.retain(|b| *b != button);
+            if self.buttons.is_empty() {
+                self.press = None;
+            }
             return;
-        };
+        }
+        // macroquad also says a button came up when the mouse comes back to the window.
+        let Some(owner) = self.press else { return };
         if !self.buttons.contains(&button) {
             return;
         }
         if owner == Owner::Page || page.place.contains(at) {
-            let pointer = page.mouse(at);
             page.send(Input::PointerUp { pointer, button: name });
         }
         match owner {
@@ -329,9 +375,6 @@ impl Router {
     /// The wheel turned. The page has it when something in it scrolls, or the mouse is on one of its elements: a list
     /// at its end doesn't zoom the game's camera.
     fn wheel(&mut self, page: &mut Page<'_>, by: Vec2, notches: bool) {
-        if !self.pointed {
-            return;
-        }
         let zoom = page.place.scale / page.place.dpi;
         let by = if notches { by } else { by / zoom };
         let (dx, dy) = if self.mods.shift && by.x == 0.0 {
@@ -339,7 +382,15 @@ impl Router {
         } else {
             (by.x, by.y)
         };
-        let taken = page.send(Input::Wheel { dx, dy }).taken;
+        let turned = Input::Wheel { dx, dy };
+        if self.mouse.is_some_and(|at| page.inspect(at, |_| turned)) {
+            self.pointer_taken = true;
+            return;
+        }
+        if !self.pointed {
+            return;
+        }
+        let taken = page.send(turned).taken;
         self.pointer_taken |= taken || self.over();
     }
 
@@ -347,11 +398,27 @@ impl Router {
         let inside = page.place.contains(at);
         let pointer = page.touch(id, at);
         let button = Button::Primary;
+        let touched = match phase {
+            TouchPhase::Started => Input::PointerDown { pointer, button },
+            TouchPhase::Moved => Input::PointerMove(pointer),
+            TouchPhase::Ended => Input::PointerUp { pointer, button },
+            TouchPhase::Cancelled => Input::PointerCancel(pointer),
+        };
+        if page.inspect(at, |_| touched) {
+            self.pointer_taken = true;
+            if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                self.touches.retain(|t| t.0 != id);
+            }
+            return;
+        }
+        if !page.takes.pointer {
+            return;
+        }
         if phase == TouchPhase::Started {
             self.device(page, true);
             // The mouse isn't where the player is any more.
             self.leave(page);
-            let took = inside && page.send(Input::PointerDown { pointer, button }).taken;
+            let took = inside && page.send(touched).taken;
             let owner = if took { Owner::Page } else { Owner::Game };
             self.touches.retain(|t| t.0 != id);
             self.touches.push((id, owner));
@@ -362,11 +429,7 @@ impl Router {
             return;
         };
         if inside || owner == Owner::Page {
-            page.send(match phase {
-                TouchPhase::Ended => Input::PointerUp { pointer, button },
-                TouchPhase::Cancelled => Input::PointerCancel(pointer),
-                TouchPhase::Moved | TouchPhase::Started => Input::PointerMove(pointer),
-            });
+            page.send(touched);
         }
         self.pointer_taken |= owner == Owner::Page;
         if phase != TouchPhase::Moved {
@@ -403,19 +466,20 @@ impl Router {
         self.mods = names::modifiers(self.mods, key, mods, down);
         self.last = down.then_some(key).or(self.last);
         let had = self.taken.contains(&key);
-        let mut took = false;
+        let (name, code) = names::key(key, self.mods.shift);
+        let event = if down {
+            KeyEvent::down(name, code)
+        } else {
+            KeyEvent::up(name, code)
+        };
+        let event = Input::Key(event.with_mods(self.mods).repeated(repeat));
+        let mut took = page.inspector.typed(page.doc, event, page.place, self.mouse);
         // The page hears a key it took come up, whatever it takes now, so it doesn't keep it held.
-        if page.takes_keys() || had {
+        if !took && (page.takes_keys() || had) {
             if down {
                 self.keyboard(page, false);
             }
-            let (name, code) = names::key(key, self.mods.shift);
-            let event = if down {
-                KeyEvent::down(name, code)
-            } else {
-                KeyEvent::up(name, code)
-            };
-            took = page.send(Input::Key(event.with_mods(self.mods).repeated(repeat))).taken;
+            took = page.send(event).taken;
         }
         self.taken.retain(|k| *k != key);
         if down && (took || had) {
@@ -433,9 +497,12 @@ impl Router {
         } else {
             c
         };
-        if types && !self.mods.shortcut() && page.takes_keys() {
-            let took = page.send(Input::Text(c.encode_utf8(&mut [0; 4]))).taken;
-            self.keys_taken |= took;
+        if !types || self.mods.shortcut() {
+            return;
         }
+        let mut bytes = [0; 4];
+        let text = Input::Text(c.encode_utf8(&mut bytes));
+        self.keys_taken |= page.inspector.typed(page.doc, text, page.place, self.mouse)
+            || (page.takes_keys() && page.send(text).taken);
     }
 }

@@ -10,6 +10,7 @@ use bevy::platform::cell::SyncCell;
 use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{PrimaryWindow, RequestRedraw};
+use ruin::document::RenderNote;
 use ruin::dom::NodeKind;
 use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, NodeId, PointerAccuracy, Viewport};
 
@@ -46,12 +47,27 @@ pub(crate) struct Live {
     /// Whether the mouse is on the page, and whether it's on one of its elements.
     pub pointed: bool,
     pub over: bool,
+    pub drawn: Drawn,
+    /// The open inspector's panel, a document drawn over it.
+    pub panel: Option<Drawn>,
+    /// The game asked for the inspector to open, or to close.
+    #[cfg(feature = "inspector")]
+    pub inspect: Option<bool>,
+}
+
+/// What the renderer is told of a document.
+pub(crate) struct Drawn {
     /// The last update's change, until the renderer takes it.
     pub delta: FrameDelta,
     pub waiting: bool,
     pub animating: bool,
-    /// Which document it is, of all pages' so far: the renderer lets go of the last one's glyphs when it changes.
+    /// Physical pixels to a CSS one, at the last update; none for one that wasn't shown.
+    pub scale: Option<f32>,
+    /// Which document it is, of all so far: the renderer lets go of the last one's glyphs when it changes.
     pub generation: u64,
+    /// The number of the last update, when what the renderer does with it is to come back in `noted`.
+    pub frame: Option<u64>,
+    pub noted: Option<(u64, RenderNote)>,
 }
 
 /// Where a page is drawn.
@@ -175,6 +191,21 @@ impl RuinPage {
         })
     }
 
+    /// Opens Ruin's inspector over the page, or closes it, from the next update on: for a debug menu, say. Ctrl+Shift+W
+    /// does it for the page under the mouse.
+    #[cfg(feature = "inspector")]
+    pub fn show_inspector(&mut self, open: bool) {
+        if let Some(live) = self.live_mut() {
+            live.inspect = Some(open);
+        }
+    }
+
+    /// Whether Ruin's inspector is open over the page.
+    #[cfg(feature = "inspector")]
+    pub fn inspector_shown(&mut self) -> bool {
+        self.live_mut().is_some_and(|l| l.panel.is_some())
+    }
+
     fn with_element(&mut self, id: &str, change: impl FnOnce(&mut Document, ruin::NodeId)) -> bool {
         let Some(doc) = self.doc_mut() else { return false };
         let Some(node) = doc.element_by_id(id) else {
@@ -189,9 +220,39 @@ impl RuinPage {
     }
 }
 
+impl Drawn {
+    pub fn new() -> Drawn {
+        static MADE: AtomicU64 = AtomicU64::new(1);
+        Drawn {
+            delta: FrameDelta::new(),
+            waiting: false,
+            animating: false,
+            scale: None,
+            generation: MADE.fetch_add(1, Ordering::Relaxed),
+            frame: None,
+            noted: None,
+        }
+    }
+
+    /// Keeps `doc`'s update, which had `damage`, for a renderer that is `drawing`.
+    pub fn record(&mut self, doc: &mut Document, mut damage: Damage, scale: f32, drawing: bool) {
+        self.animating = doc.is_animating();
+        if drawing {
+            // Each change is against the one before it: when that one wasn't taken, or was at another scale, the
+            // whole list goes.
+            if self.waiting || self.scale != Some(scale) {
+                doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
+            }
+            doc.record_delta(&damage, scale, &mut self.delta);
+            self.waiting = true;
+        }
+        self.scale = Some(scale);
+        doc.give_back_damage(damage);
+    }
+}
+
 impl Live {
     fn new(mut doc: Document) -> Live {
-        static MADE: AtomicU64 = AtomicU64::new(1);
         doc.set_event_log(true);
         if doc.media_input() == MediaInput::default() {
             doc.set_media_input(pointers());
@@ -202,10 +263,10 @@ impl Live {
             place: None,
             pointed: false,
             over: false,
-            delta: FrameDelta::new(),
-            waiting: false,
-            animating: false,
-            generation: MADE.fetch_add(1, Ordering::Relaxed),
+            drawn: Drawn::new(),
+            panel: None,
+            #[cfg(feature = "inspector")]
+            inspect: None,
         }
     }
 }
@@ -233,6 +294,7 @@ pub(crate) fn make_pages(
     mut greeted: Local<EntityHashSet>,
     mut gone: RemovedComponents<RuinPage>,
     mut commands: Commands,
+    #[cfg(feature = "inspector")] mut inspectors: NonSendMut<crate::inspect::Inspectors>,
 ) {
     for entity in gone.read() {
         greeted.remove(&entity);
@@ -252,12 +314,14 @@ pub(crate) fn make_pages(
             && (live.is_none() || changed.contains(&asset.id()))
         {
             let Some(html) = assets.get(asset) else { continue };
-            let mut doc = html.document();
+            let mut new = Live::new(html.document());
             if let Some(old) = live.as_ref() {
-                doc.keep_state_from(&old.doc);
+                new.doc.keep_state_from(&old.doc);
+                #[cfg(feature = "inspector")]
+                inspectors.replaced(entity, &old.doc, &mut new);
                 reloaded = true;
             }
-            *live = Some(Live::new(doc));
+            *live = Some(new);
         }
         if live.is_some() && (greeted.insert(entity) || reloaded) {
             commands.trigger(RuinReady { page: entity, reloaded });
@@ -271,51 +335,56 @@ pub(crate) struct Drawing;
 
 /// Styles, lays out and paints each page as the game left it, and keeps the change for the renderer.
 pub(crate) fn update_pages(
-    mut pages: Query<&mut RuinPage>,
+    mut pages: Query<(Entity, &mut RuinPage)>,
     cameras: Query<(Entity, &Camera, &RenderTarget)>,
     primary: Query<Entity, With<PrimaryWindow>>,
     time: Res<Time<Real>>,
     drawing: Option<Res<Drawing>>,
     mut redraw: MessageWriter<RequestRedraw>,
+    #[cfg(feature = "inspector")] mut inspectors: NonSendMut<crate::inspect::Inspectors>,
 ) {
+    #[cfg(feature = "inspector")]
+    inspectors.retain(|page| pages.contains(page));
     let primary = primary.iter().next();
     let mut animating = false;
-    for mut page in &mut pages {
+    #[cfg_attr(not(feature = "inspector"), allow(unused_variables))]
+    for (entity, mut page) in &mut pages {
         let page = &mut *page;
         let place = page
             .visible
             .then(|| place(page.camera, page.zoom, &cameras, primary))
             .flatten();
         let Some(live) = page.live.get() else { continue };
-        let before = std::mem::replace(&mut live.place, place);
+        live.place = place;
         let Some(place) = place else {
             live.pointed = false;
             live.over = false;
+            live.drawn.scale = None;
+            if let Some(panel) = &mut live.panel {
+                panel.scale = None;
+            }
             continue;
         };
+        #[cfg(feature = "inspector")]
+        inspectors.noted(entity, live);
         let doc = &mut live.doc;
         if let Some(resolution) = MediaResolution::dppx(place.scale) {
             doc.set_media_resolution(resolution);
         }
         doc.set_time(time.elapsed_secs_f64());
         let size = place.rect.size().as_vec2() / place.scale;
-        let mut damage = doc.update(Viewport {
+        let view = Viewport {
             width: size.x,
             height: size.y,
             auto_height: false,
-        });
-        live.animating = doc.is_animating();
-        animating |= live.animating;
-        if drawing.is_some() {
-            // Each change is against the one before it: when that one wasn't taken, or was at another scale, the
-            // whole list goes.
-            if live.waiting || before.is_none_or(|b| b.scale != place.scale) {
-                doc.give_back_damage(std::mem::replace(&mut damage, Damage::Full));
-            }
-            doc.record_delta(&damage, place.scale, &mut live.delta);
-            live.waiting = true;
-        }
-        doc.give_back_damage(damage);
+        };
+        let damage = doc.update(view);
+        #[cfg(feature = "inspector")]
+        let changed = damage != Damage::None;
+        live.drawn.record(doc, damage, place.scale, drawing.is_some());
+        #[cfg(feature = "inspector")]
+        inspectors.follow(entity, live, changed, place, view, drawing.is_some());
+        animating |= live.drawn.animating || live.panel.as_ref().is_some_and(|p| p.animating);
     }
     // An app that only runs on events (Bevy's `WinitSettings::desktop_app`) keeps going while a page moves.
     if animating {

@@ -244,7 +244,7 @@ fn the_inspector_opens_over_the_page_and_steps_aim_into_it() {
     while t < 3.0 {
         player.advance(&mut doc, t).unwrap();
         doc.update(vp);
-        if let Some(panel) = player.inspect.update(&doc, true, vp) {
+        if let Some(panel) = player.inspect.update(&mut doc, true, vp, 1.0) {
             opened = true;
             let tree = panel.tree();
             picked |= tree.descendants(tree.root()).any(|n| {

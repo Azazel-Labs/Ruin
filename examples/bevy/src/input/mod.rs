@@ -120,6 +120,18 @@ pub(crate) struct Router {
     paste: Option<(Entity, ClipboardRead)>,
 }
 
+impl Router {
+    /// `button` came up. Returns whether it was the last one down.
+    fn release(&mut self, button: MouseButton) -> bool {
+        self.buttons.retain(|b| *b != button);
+        let last = self.buttons.is_empty();
+        if last {
+            self.press = None;
+        }
+        last
+    }
+}
+
 /// The pages, from the top one down, and what a response may need.
 struct Pages<'a, 'w, 's> {
     query: &'a mut Query<'w, 's, (Entity, &'static mut RuinPage)>,
@@ -127,6 +139,131 @@ struct Pages<'a, 'w, 's> {
     clipboard: Option<&'a mut Clipboard>,
     paste: &'a mut Option<(Entity, ClipboardRead)>,
     now: f64,
+    #[cfg(feature = "inspector")]
+    inspectors: &'a mut crate::inspect::Inspectors,
+}
+
+/// What pages' inspectors take, before any page: nothing without the feature.
+#[cfg(not(feature = "inspector"))]
+impl Pages<'_, '_, '_> {
+    fn inspect_at(&mut self, _: Entity, _: Vec2, _: impl Fn(Vec2, f32) -> Input<'static>) -> bool {
+        false
+    }
+
+    fn inspect_leave(&mut self, _: Entity) {}
+
+    fn inspect_key(&mut self, _: Entity, _: Option<Vec2>, _: KeyEvent<'_>, _: Option<&str>) -> bool {
+        false
+    }
+
+    fn inspect_text(&mut self, _: Entity, _: Input<'_>) -> bool {
+        false
+    }
+
+    fn inspect_blur(&mut self) {}
+
+    /// Whether one has the mouse, and whether one has the keyboard.
+    fn inspecting(&self) -> (bool, bool) {
+        (false, false)
+    }
+}
+
+/// What pages' inspectors take, before any page.
+#[cfg(feature = "inspector")]
+impl Pages<'_, '_, '_> {
+    /// The pages in `window`, whatever input they take, from the top.
+    fn all_within(&mut self, window: Entity) -> Vec<Entity> {
+        let query = &mut *self.query;
+        let listed = self.order.iter().copied().filter(|&e| {
+            let place = query.get_mut(e).ok().and_then(|(_, mut p)| p.live_mut()?.place);
+            place.is_some_and(|p| p.window == Some(window))
+        });
+        listed.collect()
+    }
+
+    fn with_inspectors<R>(
+        &mut self,
+        page: Entity,
+        f: impl FnOnce(&mut crate::inspect::Inspectors, &mut crate::page::Live) -> R,
+    ) -> R {
+        let (_, mut p) = self.query.get_mut(page).expect("a page listed this frame");
+        f(self.inspectors, p.live_mut().expect("a page listed this frame"))
+    }
+
+    /// Offers input at `at` in `window` to the inspectors of the pages there. `make` is given a page's CSS pixels and
+    /// scale. Returns whether one took it.
+    fn inspect_at(&mut self, window: Entity, at: Vec2, make: impl Fn(Vec2, f32) -> Input<'static>) -> bool {
+        let mut taken = false;
+        for page in self.all_within(window) {
+            taken |= self.with_inspectors(page, |inspectors, live| {
+                if taken {
+                    inspectors.leave(page, live);
+                    return false;
+                }
+                inspectors.at(page, live, at, &make)
+            });
+        }
+        taken
+    }
+
+    /// The mouse left `window`.
+    fn inspect_leave(&mut self, window: Entity) {
+        for page in self.all_within(window) {
+            self.with_inspectors(page, |inspectors, live| inspectors.leave(page, live));
+        }
+    }
+
+    /// Offers a key, and the text it typed, to the open inspectors in `window`; the one that opens an inspector goes to
+    /// the page under the mouse, which is at `mouse`, or to the top one.
+    fn inspect_key(&mut self, window: Entity, mouse: Option<Vec2>, key: KeyEvent<'_>, text: Option<&str>) -> bool {
+        let mut pages = self.all_within(window);
+        if crate::inspect::Inspectors::is_shortcut(&key) && !pages.iter().any(|&p| self.inspectors.wants_keys(p)) {
+            let under = |&p: &Entity| mouse.is_some_and(|at| self.on_page(p, at).1);
+            let of = pages.iter().copied().find(under).or(pages.first().copied());
+            pages = of.into_iter().collect();
+        } else {
+            pages.retain(|&p| self.inspectors.wants_keys(p));
+            pages.sort_by_key(|&p| !self.inspectors.is_open(p));
+        }
+        for page in pages {
+            let mut clipboard = self.clipboard.take();
+            let taken = self.with_inspectors(page, |inspectors, live| {
+                let mut taken = inspectors.typed(page, live, Input::Key(key), clipboard.as_deref_mut());
+                if let Some(text) = text {
+                    taken |= inspectors.typed(page, live, Input::Text(text), None);
+                }
+                taken
+            });
+            self.clipboard = clipboard;
+            if taken {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Offers an input method's text to the open inspectors in `window`.
+    fn inspect_text(&mut self, window: Entity, input: Input<'_>) -> bool {
+        self.all_within(window).into_iter().any(|page| {
+            self.inspectors.wants_keys(page)
+                && self.with_inspectors(page, |inspectors, live| inspectors.typed(page, live, input, None))
+        })
+    }
+
+    fn inspect_blur(&mut self) {
+        for page in self.order.clone() {
+            self.with_inspectors(page, |inspectors, live| inspectors.blur(page, live));
+        }
+    }
+
+    /// Whether one has the mouse, and whether one has the keyboard.
+    fn inspecting(&self) -> (bool, bool) {
+        let any = |f: &dyn Fn(Entity) -> bool| self.order.iter().any(|&p| f(p));
+        (
+            any(&|p| self.inspectors.has_pointer(p)),
+            any(&|p| self.inspectors.has_keyboard(p)),
+        )
+    }
 }
 
 impl Pages<'_, '_, '_> {
@@ -271,6 +408,7 @@ pub(crate) fn route_input(
     mut pressed: PressedInput,
     mut ui: ResMut<UiInput>,
     mut router: Local<Router>,
+    #[cfg(feature = "inspector")] mut inspectors: NonSendMut<crate::inspect::Inspectors>,
 ) {
     let router = &mut *router;
     let mut order: Vec<((isize, Entity, i32), Entity)> = Vec::new();
@@ -288,6 +426,8 @@ pub(crate) fn route_input(
         clipboard: clipboard.as_deref_mut(),
         paste: &mut paste,
         now: time.elapsed_secs_f64(),
+        #[cfg(feature = "inspector")]
+        inspectors: &mut inspectors,
     };
     // A paste that was still on its way.
     if let Some((page, mut read)) = pages.paste.take() {
@@ -306,10 +446,20 @@ pub(crate) fn route_input(
         match event {
             WindowEvent::CursorMoved(e) => {
                 router.mouse = Some((e.window, e.position));
-                pages.move_mouse(e.window, e.position, router.press);
+                let now = pages.now;
+                let moved = |p: Vec2, _| Input::PointerMove(Pointer::mouse(p.x, p.y).at_time(now));
+                if pages.inspect_at(e.window, e.position, moved) {
+                    // What's under an inspector's panel has no mouse on it.
+                    for page in pages.within(Some(e.window), |i| i.pointer) {
+                        pages.leave_mouse(page);
+                    }
+                } else {
+                    pages.move_mouse(e.window, e.position, router.press);
+                }
             }
             WindowEvent::CursorLeft(e) => {
                 router.mouse = None;
+                pages.inspect_leave(e.window);
                 // A drag that began on a page goes on outside the window.
                 for page in pages.within(Some(e.window), |i| i.pointer) {
                     if router.press != Some(Press::Page(page)) {
@@ -325,7 +475,24 @@ pub(crate) fn route_input(
                     continue;
                 };
                 let mouse = |p: Vec2| Pointer::mouse(p.x, p.y);
-                if e.state == ButtonState::Pressed {
+                let (now, down) = (pages.now, e.state == ButtonState::Pressed);
+                let pressed_at = |p: Vec2, _| {
+                    let pointer = mouse(p).at_time(now);
+                    match down {
+                        true => Input::PointerDown { pointer, button },
+                        false => Input::PointerUp { pointer, button },
+                    }
+                };
+                if pages.inspect_at(window, at, pressed_at) {
+                    pointer_taken = true;
+                    if down && absorb.0 {
+                        pressed.take_button(e.button);
+                    }
+                    if !down {
+                        // One pressed on a page before the inspector opened.
+                        router.release(e.button);
+                    }
+                } else if down {
                     let who = match router.press {
                         // Another button of a mouse a page has is that page's too.
                         Some(press @ Press::Page(_)) => {
@@ -351,9 +518,7 @@ pub(crate) fn route_input(
                 } else {
                     let press = router.press.unwrap_or(Press::Game);
                     pages.follow(window, at, press, mouse, |pointer| Input::PointerUp { pointer, button });
-                    router.buttons.retain(|b| *b != e.button);
-                    if router.buttons.is_empty() {
-                        router.press = None;
+                    if router.release(e.button) {
                         // What's under the pointer now, after a drag held it.
                         pages.move_mouse(window, at, None);
                     }
@@ -426,16 +591,18 @@ pub(crate) fn route_input(
             typing |= l.doc.text_input(User::FIRST).is_some();
         });
     }
+    let (inspecting, inspected_keys) = pages.inspecting();
     let dragging = |p: &(u64, Press)| matches!(p.1, Press::Page(_));
     let now = UiInput {
         pointer: pointer_taken
+            || inspecting
             || router.touches.iter().any(dragging)
             || match router.press {
                 Some(Press::Page(_)) => true,
                 Some(Press::Game) => false,
                 None => over,
             },
-        keyboard: keys_taken || typing || !router.taken.is_empty(),
+        keyboard: keys_taken || typing || inspected_keys || !router.taken.is_empty(),
         gamepad: pads_taken,
     };
     ui.set_if_neq(now);
@@ -449,14 +616,7 @@ fn wheel(pages: &mut Pages<'_, '_, '_>, router: &Router, e: &MouseWheel) -> bool
         return false;
     }
     let shift = router.held.contains(&Key::Shift);
-    for page in pages.within(Some(e.window), |i| i.pointer) {
-        let Some((pointed, over, scale)) = pages.live(page, |l| (l.pointed, l.over, l.place.map_or(1.0, |p| p.scale)))
-        else {
-            continue;
-        };
-        if !pointed {
-            continue;
-        }
+    let turned = |scale: f32| {
         let unit = match e.unit {
             MouseScrollUnit::Line => WHEEL_LINE,
             MouseScrollUnit::Pixel => 1.0 / scale,
@@ -466,7 +626,22 @@ fn wheel(pages: &mut Pages<'_, '_, '_>, router: &Router, e: &MouseWheel) -> bool
         if shift && dx == 0.0 {
             (dx, dy) = (dy, 0.0);
         }
-        if pages.send(page, User::FIRST, Input::Wheel { dx, dy }).taken || over {
+        Input::Wheel { dx, dy }
+    };
+    if let Some((window, at)) = router.mouse
+        && pages.inspect_at(window, at, |_, scale| turned(scale))
+    {
+        return true;
+    }
+    for page in pages.within(Some(e.window), |i| i.pointer) {
+        let Some((pointed, over, scale)) = pages.live(page, |l| (l.pointed, l.over, l.place.map_or(1.0, |p| p.scale)))
+        else {
+            continue;
+        };
+        if !pointed {
+            continue;
+        }
+        if pages.send(page, User::FIRST, turned(scale)).taken || over {
             return true;
         }
     }
@@ -486,6 +661,23 @@ fn touch(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &TouchInput) -> 
         let touch = Pointer::touch(e.id, p.x, p.y);
         force.map_or(touch, |f| touch.with_pressure(f.clamp(0.0, 1.0)))
     };
+    let now = pages.now;
+    let touched = |p: Vec2, _| {
+        let pointer = pointer(p).at_time(now);
+        let button = Button::Primary;
+        match e.phase {
+            TouchPhase::Started => Input::PointerDown { pointer, button },
+            TouchPhase::Moved => Input::PointerMove(pointer),
+            TouchPhase::Ended => Input::PointerUp { pointer, button },
+            TouchPhase::Canceled => Input::PointerCancel(pointer),
+        }
+    };
+    if pages.inspect_at(e.window, e.position, touched) {
+        if matches!(e.phase, TouchPhase::Ended | TouchPhase::Canceled) {
+            router.touches.retain(|t| t.0 != e.id);
+        }
+        return true;
+    }
     let held = router.touches.iter().position(|t| t.0 == e.id);
     let press = match (e.phase, held) {
         (TouchPhase::Started, _) => {
@@ -515,6 +707,11 @@ fn touch(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &TouchInput) -> 
 /// A touchpad's gesture, at the mouse. `make` is given the page's scale.
 fn gesture(pages: &mut Pages<'_, '_, '_>, router: &Router, make: impl Fn(Gesture, f32) -> Gesture) -> bool {
     let Some((window, at)) = router.mouse else { return false };
+    if pages.inspect_at(window, at, |p, scale| {
+        Input::Gesture(make(Gesture::at(p.x, p.y), scale))
+    }) {
+        return true;
+    }
     for page in pages.within(Some(window), |i| i.pointer) {
         let (p, inside) = pages.on_page(page, at);
         if !inside {
@@ -544,15 +741,22 @@ fn key(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &KeyboardInput) ->
     } else {
         KeyEvent::up(&name, &code)
     };
-    let event = Input::Key(event.with_mods(mods).repeated(e.repeat));
+    let event = event.with_mods(mods).repeated(e.repeat);
     // Text comes after its key, unless the key was a shortcut or is part of an input method's composition, which
     // commits its own.
     let text = e.text.as_deref().filter(|t| {
         down && !mods.shortcut() && !router.composing && name != "Process" && !t.chars().any(char::is_control)
     });
-    let mut taken = false;
-    for page in pages.within(Some(e.window), |i| i.keyboard) {
-        let mut took = pages.send(page, User::FIRST, event).taken;
+    let mouse = router.mouse.filter(|m| m.0 == e.window).map(|m| m.1);
+    let mut taken = pages.inspect_key(e.window, mouse, event, text);
+    // A page let go of its keys when an inspector took the keyboard.
+    let to_pages = if taken {
+        Vec::new()
+    } else {
+        pages.within(Some(e.window), |i| i.keyboard)
+    };
+    for page in to_pages {
+        let mut took = pages.send(page, User::FIRST, Input::Key(event)).taken;
         if let Some(text) = text {
             took |= pages.send(page, User::FIRST, Input::Text(text)).taken;
         }
@@ -591,8 +795,13 @@ fn ime(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &Ime) -> bool {
         Ime::Disabled { window } => (*window, Input::Compose { text: "", cursor: None }),
         Ime::Enabled { .. } => return false,
     };
-    let mut taken = false;
-    for page in pages.within(Some(window), |i| i.keyboard) {
+    let mut taken = pages.inspect_text(window, input);
+    let to_pages = if taken {
+        Vec::new()
+    } else {
+        pages.within(Some(window), |i| i.keyboard)
+    };
+    for page in to_pages {
         taken = pages.send(page, User::FIRST, input).taken;
         if taken {
             break;
@@ -604,6 +813,7 @@ fn ime(pages: &mut Pages<'_, '_, '_>, router: &mut Router, e: &Ime) -> bool {
 
 /// The window lost the keyboard: what's pressed is let go, unclicked.
 fn blur(pages: &mut Pages<'_, '_, '_>, router: &mut Router) {
+    pages.inspect_blur();
     for page in pages.order.clone() {
         pages.send(page, User::FIRST, Input::Blur);
     }

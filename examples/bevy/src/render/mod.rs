@@ -12,6 +12,7 @@ use bevy::core_pipeline::schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems
 use bevy::core_pipeline::upscaling::upscaling;
 use bevy::ecs::entity::EntityHashMap;
 use bevy::platform::cell::SyncCell;
+use bevy::platform::collections::HashMap;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::camera::ExtractedCamera;
@@ -21,12 +22,13 @@ use bevy::render::view::{ExtractedView, ResolvedCompositingSpace, ViewTarget};
 use bevy::render::{ExtractSchedule, MainWorld, Render, RenderStartup, RenderSystems};
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{AsyncComputeTaskPool, Task};
+use ruin::document::RenderNote;
 use ruin::gpu::Renderer;
 use ruin::paint::Blend;
 use ruin::render::PassItem;
 use ruin::{FrameDelta, Mirror};
 
-use crate::page::RuinPage;
+use crate::page::{Drawn, Place, RuinPage};
 use composite::{Composite, Dest, Pass, Step, Target};
 
 /// What pages are drawn in. An sRGB format is one the GPU blends in linear light.
@@ -77,11 +79,14 @@ pub(crate) fn build(render: &mut SubApp, blend: Blend) {
 ///
 /// A [`Renderer`] is `Send` and not `Sync`, so they're only ever reached through `&mut`.
 #[derive(Resource)]
-struct Pages(SyncCell<EntityHashMap<Page>>);
+struct Pages(SyncCell<HashMap<Key, Page>>);
+
+/// A page's entity, and whether this is its inspector's panel rather than the page.
+type Key = (Entity, bool);
 
 impl Default for Pages {
     fn default() -> Pages {
-        Pages(SyncCell::new(EntityHashMap::default()))
+        Pages(SyncCell::new(HashMap::default()))
     }
 }
 
@@ -92,6 +97,9 @@ struct Page {
     pending: bool,
     mirror: Mirror,
     generation: u64,
+    /// The number of the update the last change is from, when the page is to hear what the renderer did with it, and that.
+    frame: Option<u64>,
+    note: Option<(u64, RenderNote)>,
     /// The renderer has to take the mirror's whole list: it's new, or missed a change.
     stale: bool,
     /// The fonts aren't the last document's.
@@ -121,16 +129,19 @@ struct CameraPages {
     hdr: bool,
     /// Nothing drawn later shows what it leaves in its picture ([`shows_last`]).
     last: bool,
-    /// The pages shown, by their order, from the lowest up.
-    shown: Vec<(i32, Entity)>,
+    /// The pages shown, from the lowest up: by their order, and inspectors' panels over them all.
+    shown: Vec<Shown>,
     /// One of them reads what's under it, so the scene goes into the texture first and all of them are drawn every frame.
     glass: bool,
     /// The texture and the pages' renderers are [`DEEP_FORMAT`]'s.
     deep: bool,
     target: Option<Target>,
     /// The pages the texture has.
-    drawn: Vec<(i32, Entity)>,
+    drawn: Vec<Shown>,
 }
+
+/// A page a camera shows, and what it goes by among the others: whether it's an inspector's panel, and its order.
+type Shown = (bool, i32, Entity);
 
 /// Whether no camera drawn after `camera` shows what's in the part of the picture `camera` draws. Cameras of one target
 /// may share the picture: one that draws over another's has to find its pages there.
@@ -264,33 +275,49 @@ fn extract(mut main: ResMut<MainWorld>, mut pages: ResMut<Pages>, mut query: Loc
     for (entity, mut source) in query.iter_mut(&mut main) {
         let order = source.order;
         let Some(live) = source.live_mut() else { continue };
-        seen.push(entity);
-        let page = pages.entry(entity).or_default();
-        page.order = order;
-        page.shown = live.place.is_some();
-        page.camera = live.place.map(|p| p.camera);
-        if let Some(place) = live.place {
-            page.rect = place.rect;
-        }
-        // Once more after the last of an animation, for where it ended.
-        page.dirty |= page.animating || live.animating;
-        page.animating = live.animating;
-        if !std::mem::take(&mut live.waiting) {
-            continue;
-        }
-        // A frame that wasn't drawn (Bevy skips them while it gets a new device) still changed the list.
-        if std::mem::take(&mut page.pending) {
-            page.mirror.apply(&page.delta);
-            page.stale = true;
-        }
-        std::mem::swap(&mut live.delta, &mut page.delta);
-        page.pending = true;
-        if page.generation != live.generation {
-            page.generation = live.generation;
-            page.forget = true;
+        seen.push((entity, false));
+        let page = pages.entry((entity, false)).or_default();
+        page.take(&mut live.drawn, live.place, order);
+        if let Some(panel) = &mut live.panel {
+            seen.push((entity, true));
+            let page = pages.entry((entity, true)).or_default();
+            page.take(panel, live.place, order);
         }
     }
-    pages.retain(|entity, _| seen.contains(entity));
+    pages.retain(|key, _| seen.contains(key));
+}
+
+impl Page {
+    /// Takes the last change of a document shown at `place`.
+    fn take(&mut self, drawn: &mut Drawn, place: Option<Place>, order: i32) {
+        self.order = order;
+        self.shown = place.is_some();
+        self.camera = place.map(|p| p.camera);
+        if let Some(place) = place {
+            self.rect = place.rect;
+        }
+        // Once more after the last of an animation, for where it ended.
+        self.dirty |= self.animating || drawn.animating;
+        self.animating = drawn.animating;
+        if let Some(note) = self.note.take() {
+            drawn.noted = Some(note);
+        }
+        if !std::mem::take(&mut drawn.waiting) {
+            return;
+        }
+        // A frame that wasn't drawn (Bevy skips them while it gets a new device) still changed the list.
+        if std::mem::take(&mut self.pending) {
+            self.mirror.apply(&self.delta);
+            self.stale = true;
+        }
+        std::mem::swap(&mut drawn.delta, &mut self.delta);
+        self.frame = drawn.frame.take();
+        self.pending = true;
+        if self.generation != drawn.generation {
+            self.generation = drawn.generation;
+            self.forget = true;
+        }
+    }
 }
 
 /// Uploads what changed.
@@ -315,7 +342,7 @@ fn prepare(
     }
     let wgpu_device = device.wgpu_device();
     let pages = pages.0.get();
-    for (entity, page) in pages.iter_mut() {
+    for ((entity, panel), page) in pages.iter_mut() {
         let pending = std::mem::take(&mut page.pending);
         let canvas = page.mirror.list.canvas;
         if pending {
@@ -347,11 +374,14 @@ fn prepare(
                 renderer.set_time(page.delta.time());
             }
         }
+        if let Some(frame) = page.frame.take() {
+            page.note = Some((frame, renderer.core().last_update().note()));
+        }
         if !page.shown {
             continue;
         }
         if let Some(camera) = page.camera.and_then(|c| cameras.0.get_mut(&c)) {
-            camera.shown.push((page.order, *entity));
+            camera.shown.push((*panel, page.order, *entity));
             camera.glass |= reads_under(renderer);
         }
     }
@@ -363,7 +393,7 @@ fn prepare(
 /// Makes `camera`'s texture and its pages' renderers ones that go together.
 fn share_texture(
     camera: &mut CameraPages,
-    pages: &mut EntityHashMap<Page>,
+    pages: &mut HashMap<Key, Page>,
     gpu: &mut Gpu,
     device: &RenderDevice,
     queue: &RenderQueue,
@@ -371,7 +401,11 @@ fn share_texture(
 ) {
     camera.shown.sort_unstable();
     // The camera's viewport, which every page of it covers.
-    let rect = camera.shown.first().and_then(|(_, p)| pages.get(p)).map(|p| p.rect);
+    let rect = camera
+        .shown
+        .first()
+        .and_then(|&(panel, _, p)| pages.get(&(p, panel)))
+        .map(|p| p.rect);
     let Some(rect) = rect else {
         camera.target = None;
         camera.deep = false;
@@ -383,8 +417,10 @@ fn share_texture(
     camera.deep = deep && gpu.first(true, device, adapter).is_some();
     let (size, origin) = (rect.size(), rect.min);
     let (size, origin) = ((size.x, size.y), (origin.x, origin.y));
-    for (_, entity) in &camera.shown {
-        let Some(page) = pages.get_mut(entity) else { continue };
+    for &(panel, _, entity) in &camera.shown {
+        let Some(page) = pages.get_mut(&(entity, panel)) else {
+            continue;
+        };
         if page.deep != camera.deep
             && let Some(first) = gpu.first(camera.deep, device, adapter)
         {
@@ -440,8 +476,10 @@ fn draw(
     let encoder = context.command_encoder();
     let pages = pages.0.get();
     let mut stale = shared.glass || shared.drawn != shared.shown;
-    for (_, page) in &shared.shown {
-        stale |= pages.get_mut(page).is_some_and(|p| std::mem::take(&mut p.dirty));
+    for &(panel, _, page) in &shared.shown {
+        stale |= pages
+            .get_mut(&(page, panel))
+            .is_some_and(|p| std::mem::take(&mut p.dirty));
     }
     if stale {
         if shared.glass {
@@ -457,8 +495,8 @@ fn draw(
         }
         // The first page clears the texture, unless the scene is in it, and each of the others is drawn over what's there.
         let mut backdrop = (!shared.glass).then_some(wgpu::Color::TRANSPARENT);
-        for (_, page) in &shared.shown {
-            if let Some(renderer) = pages.get_mut(page).and_then(|p| p.renderer.as_mut()) {
+        for &(panel, _, page) in &shared.shown {
+            if let Some(renderer) = pages.get_mut(&(page, panel)).and_then(|p| p.renderer.as_mut()) {
                 renderer.set_backdrop(backdrop.take());
                 renderer.render(encoder, &target.view);
             }

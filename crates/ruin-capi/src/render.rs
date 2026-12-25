@@ -337,7 +337,11 @@ pub unsafe extern "C" fn ruin_core_update(core: *mut RuinCore, doc: *mut RuinDoc
             c.doc = d.id;
             c.seen = d.seq;
             c.scale = scale;
-            // The perf overlay hears where the core built the frame again, and why.
+            // The inspector and the perf overlay hear where the core built the frame again, and why.
+            #[cfg(feature = "inspector")]
+            if let Some(inspector) = d.inspector.as_mut() {
+                inspector.rendered(&mut d.doc, c.core.last_update().note());
+            }
             if let Some(perf) = d.perf.as_mut() {
                 perf.rendered(&d.doc, c.core.last_update().note());
             }

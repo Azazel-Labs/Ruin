@@ -176,6 +176,21 @@ When the GPU is lost (its driver crashed, or was updated), Bevy ends the game un
 with a `RenderErrorHandler` that returns `RenderErrorPolicy::Recover` for `ErrorType::DeviceLost`. Pages then come back
 as they were. Bevy 0.20 itself panics if the GPU goes while a `Readback` is on its way.
 
+## Inspector
+
+With the crate's `inspector` feature, Ctrl+Shift+W (Alt+Shift+W on the web) opens
+[Ruin's inspector](../../docs/inspector.md) over the page under the mouse: what each element is and where its styles come
+from, a recording of what frames cost and why, and what one frame draws, one draw at a time. The same shortcut, Escape or
+its Close button closes it, and one page has it at a time. What it takes of the mouse and the keyboard, `UiInput` counts
+as the page's, so the game leaves it alone.
+
+```sh
+cargo run --example hud --features inspector
+```
+
+`page.show_inspector(true)` opens it from a debug menu. A line it names opens in your editor (`RUIN_EDITOR`, or VS Code).
+Leave the feature out of the game you ship.
+
 ## Tests
 
 `cargo test` runs the input tests and one that loads the example's page without a window, and `tests/draws.rs`, which
@@ -184,7 +199,6 @@ draws pages over a camera's picture and checks the colors. That one needs a GPU.
 ## Not done yet
 
 - Screen readers: Ruin and Bevy 0.20 use different versions of AccessKit.
-- The [inspector](../../docs/guide.md) over a game's page.
 - WebGL2, which has no storage buffers. Bevy on the web needs its `webgpu` feature.
 - Pages on objects in the world. A camera that draws to an image can have a page, but nothing maps the mouse onto it:
   call `doc_mut()?.input(...)` with positions of your own.

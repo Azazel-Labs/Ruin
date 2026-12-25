@@ -19,6 +19,8 @@ bevy_ui = ["bevy/bevy_ui_render"]
 # Ruin's shaders are compiled for Direct3D 12 as the game builds, on Windows, rather than as it starts. It needs DXC,
 # from the Windows SDK, to build; the game needs nothing.
 precompiled = ["ruin/precompiled-linear"]
+# Ruin's inspector, over the page under the mouse on Ctrl+Shift+W: for development, not for a game you ship.
+inspector = ["ruin/reflector"]
 
 [dependencies]
 ruin = { path = "../../crates/ruin", features = ["wgpu-30"] }

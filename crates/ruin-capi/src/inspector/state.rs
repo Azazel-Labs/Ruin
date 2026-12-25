@@ -1,5 +1,6 @@
 use crate::document::RuinDocument;
-use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute};
+use ruin::document::RenderNote;
+use ruin::reflector::{InspectorInput, InspectorOverlay, InspectorPanel, InspectorRoute, PageFrame};
 use ruin::{Document, Input, User};
 
 pub(crate) struct Overlay {
@@ -16,8 +17,10 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub(crate) fn captures_keyboard(&self) -> bool {
-        self.overlay.is_some() && self.input.captures_keyboard()
+    /// The panel's document, while what's typed goes to it: its filter boxes are text fields.
+    pub(crate) fn typed_in(&mut self) -> Option<&mut Document> {
+        let o = self.overlay.as_mut().filter(|_| self.input.captures_keyboard())?;
+        Some(&mut o.doc.doc)
     }
 
     pub(crate) fn cursor(&self) -> Option<&str> {
@@ -36,29 +39,53 @@ impl State {
             InspectorRoute::Page => false,
             InspectorRoute::Consumed => true,
             InspectorRoute::Toggle => {
-                self.overlay = if self.overlay.is_some() {
-                    None
-                } else {
-                    let (doc, panel) = InspectorPanel::create(page);
-                    Some(Overlay {
-                        doc: Box::new(RuinDocument::new(doc)),
-                        panel,
-                    })
-                };
+                self.toggle(page);
                 true
             }
         }
     }
 
-    pub(crate) fn update(&mut self, page: &Document, size: (u32, u32), scale: f32, changed: bool) {
+    fn toggle(&mut self, page: &mut Document) {
+        self.overlay = if self.overlay.is_some() {
+            None
+        } else {
+            let (doc, panel) = InspectorPanel::create(page);
+            Some(Overlay {
+                doc: Box::new(RuinDocument::new(doc)),
+                panel,
+            })
+        };
+    }
+
+    /// Opens or closes it, as the shortcut does.
+    pub(crate) fn set_open(&mut self, page: &mut Document, open: bool) {
+        if open != self.overlay.is_some() {
+            // What the page had of the keyboard and the pointer is let go.
+            page.input(User::FIRST, Input::Blur);
+            self.toggle(page);
+        }
+    }
+
+    /// What the core drawing `page` did with its newest update.
+    pub(crate) fn rendered(&mut self, page: &mut Document, note: RenderNote) {
+        if let Some(o) = self.overlay.as_mut()
+            && let Some(frame) = page.frame_history().last().map(|r| r.frame)
+        {
+            o.panel.note_render(page, frame, note);
+        }
+    }
+
+    pub(crate) fn update(&mut self, page: &mut Document, size: (u32, u32), scale: f32, changed: bool) {
         if let Some(o) = self.overlay.as_mut() {
-            o.panel.sync(&mut o.doc.doc, page, changed, 0.0);
+            o.doc.doc.set_time(page.time());
+            // The core has the frame after this: what it did with it comes to `rendered`.
+            o.panel.follow(&mut o.doc.doc, page, PageFrame::new(changed, scale));
             if let Some(site) = o.panel.take_open_request() {
                 self.open = Some(site);
             }
             if o.panel.take_close_request() {
                 // The panel's Close button, as the shortcut.
-                self.overlay = None;
+                self.set_open(page, false);
                 return;
             }
             o.doc.update_frame(size.0, size.1, scale);

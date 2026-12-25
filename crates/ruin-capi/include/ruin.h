@@ -1546,6 +1546,14 @@ bool ruin_inspector_available(void);
 // `doc` is null or a live document, used exclusively for this call.
 RuinStatus ruin_document_enable_inspector(RuinDocument *doc, bool enabled);
 
+// Opens the inspector over the document (`open`) or closes it, as Ctrl+Shift+W does for user 1: for a debug menu,
+// or a device without a keyboard. `RUIN_ERROR_STATE` when opening one that
+// `ruin_document_enable_inspector` hasn't enabled; closing succeeds either way.
+//
+// Safety:
+// `doc` is null or a live document, used exclusively for this call.
+RuinStatus ruin_document_open_inspector(RuinDocument *doc, bool open);
+
 // The visible inspector's borrowed overlay document, or null. The owner's update
 // updates this overlay at the same size, scale and time, even when page damage is NONE.
 // Fetch after updating the owner, then feed it to a separate ruin_core_update and
@@ -3207,7 +3215,7 @@ RUIN_STATIC_ASSERT(sizeof(RuinTextInput) == 56, RuinTextInput_is_56_bytes);
 // editing one (or type on Ruin's on-screen keyboard). While it's true, a host shows its system keyboard of the
 // kind its hints say (or a console's text prompt; none for
 // `RUIN_INPUT_MODE_NONE`), and turns its input
-// method on unless it's secret.
+// method on unless it's secret. A field of the open inspector's has `field` `RUIN_NO_NODE`.
 //
 // Safety:
 // `doc` is null or a live document; `out` is null or writable.

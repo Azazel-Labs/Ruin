@@ -2,8 +2,10 @@
 """Builds ruin_capi and copies it, with Ruin's C# bindings and shaders, into the Unity sample's package.
 
 Run it from anywhere, before opening the project and after changing Ruin: `python examples/unity/sync.py`
-(`--debug` for a debug build). It copies the library into Runtime/Plugins, Ruin.g.cs, Ruin.cs and Model.cs into
-Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from Ruin's sources, so git ignores them.
+(`--debug` for a debug build). The library has Ruin's inspector in it, which RuinOverlay opens in the editor and in
+development builds: give it `--no-inspector` for the game you ship. It copies the library into Runtime/Plugins,
+Ruin.g.cs, Ruin.cs and Model.cs into Runtime/Bindings, and the shaders' math into Runtime/Shaders; all are made from
+Ruin's sources, so git ignores them.
 Close Unity first: the editor keeps a native library it has loaded open until it quits.
 """
 
@@ -19,6 +21,8 @@ runtime = root / "examples" / "unity" / "Packages" / "com.azazel-labs.ruin" / "R
 debug = "--debug" in sys.argv[1:]
 
 command = ["cargo", "build", "-p", "ruin-capi"] + ([] if debug else ["--release"])
+if "--no-inspector" not in sys.argv[1:]:
+    command += ["--features", "inspector"]
 subprocess.run(command, cwd=root, check=True)
 
 target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "target")

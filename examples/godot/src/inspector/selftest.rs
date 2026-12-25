@@ -3,7 +3,7 @@ use crate::{gpu::Gpu, input, page::Page};
 use godot::classes::{Control, IControl, InputEventKey, InputEventMouseButton};
 use godot::global::{Key, MouseButton};
 use godot::prelude::*;
-use ruin::{Document, KeyOutcome};
+use ruin::{Document, KeyOutcome, NodeId};
 
 #[derive(GodotClass)]
 #[class(base = Control)]
@@ -61,6 +61,26 @@ fn click(page: &mut Page, x: f32, y: f32, scale: f32) {
         let responses = input::forward(page, &event.upcast(), scale);
         assert!(responses.iter().all(|r| r.taken && r.outcome == KeyOutcome::Ignored));
     }
+}
+
+/// The middle of the panel's button that says exactly `label`.
+fn button(doc: &Document, label: &str) -> Option<(f32, f32)> {
+    let tree = doc.tree();
+    let says = |n: &NodeId| {
+        let text = tree.descendants(*n).filter_map(|t| tree.get(t)?.text());
+        doc.selector(*n).starts_with("button") && text.collect::<String>().trim() == label
+    };
+    let at = tree
+        .descendants(tree.root())
+        .filter(says)
+        .find_map(|n| doc.element_rect(n))?;
+    Some((at.x + at.w / 2.0, at.y + at.h / 2.0))
+}
+
+fn click_panel(page: &mut Page, label: &str, scale: f32) {
+    let doc = &page.inspector.overlay.as_ref().expect("visible").page.doc;
+    let (x, y) = button(doc, label).unwrap_or_else(|| panic!("no {label} button"));
+    click(page, x, y, scale);
 }
 
 fn parity(page: &mut Page, scale: f32) {
@@ -140,8 +160,40 @@ fn check(gpu: bool) {
     page.frame(size, scale, 0.5);
     assert_eq!(page.inspector.overlay.as_ref().unwrap().panel.selected(), None);
     parity(&mut page, scale);
+    // It records what frames cost, with what the renderer did, and captures one.
+    click(&mut page, 10.0, 10.0, scale);
+    page.frame(size, scale, 0.6);
+    let mut time = 0.6;
+    let mut frame = |page: &mut Page| {
+        time += 0.1;
+        page.frame(size, scale, time);
+    };
+    click_panel(&mut page, "Cost", scale);
+    frame(&mut page);
+    click_panel(&mut page, "Record", scale);
+    for i in 0..4 {
+        page.doc.set_text(target, &format!("Frame {i}"));
+        frame(&mut page);
+    }
+    let kept = page.inspector.overlay.as_ref().unwrap().panel.recorder().frames().len();
+    assert!(kept >= 3, "{kept} frames kept");
+    let drawn = page.doc.frame_history().filter(|r| r.render.is_some()).count();
+    assert_eq!(drawn > 0, gpu, "the GPU renderer says what it did");
+    click_panel(&mut page, "Stop", scale);
+    frame(&mut page);
+    click_panel(&mut page, "Draw", scale);
+    frame(&mut page);
+    click_panel(&mut page, "Capture frame", scale);
+    frame(&mut page);
+    frame(&mut page);
+    let capture = page.inspector.overlay.as_ref().unwrap().panel.capture();
+    assert!(capture.is_some(), "a frame is captured");
+    parity(&mut page, scale);
+    click_panel(&mut page, "Close", scale);
+    frame(&mut page);
+    assert!(page.inspector.overlay.is_none());
     godot_print!(
-        "inspector {} input, picking, resize, close/reopen and parity: PASS",
+        "inspector {} input, picking, resize, close/reopen, recording, capture and parity: PASS",
         if gpu { "GPU" } else { "CPU" }
     );
 }

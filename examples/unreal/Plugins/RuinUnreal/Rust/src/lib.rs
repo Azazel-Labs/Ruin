@@ -176,7 +176,10 @@ impl RuinView {
         page.surface.follow(&mut page.doc, damage, scale, size);
         page.surface.send(self, SHOWN, size);
         #[cfg(feature = "inspector")]
-        page.inspector.frame(self, &page.doc, size, scale, changed);
+        {
+            let drawn = page.surface.list().map(|list| (&page.surface.core, list));
+            page.inspector.frame(self, &mut page.doc, drawn, size, scale, changed);
+        }
         self.set_cursor(cursor_shape(page.cursor()));
         self.page = Some(page);
     }

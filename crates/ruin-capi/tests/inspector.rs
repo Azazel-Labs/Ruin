@@ -47,10 +47,8 @@ mod enabled {
                 let is_button = std::slice::from_raw_parts(tag.ptr.cast::<u8>(), tag.len) == b"button";
                 if is_button {
                     let text = ruin_document_text_content(overlay, n);
-                    if std::str::from_utf8(std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len))
-                        .unwrap()
-                        .contains(label)
-                    {
+                    let text = std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len);
+                    if std::str::from_utf8(text).unwrap().trim() == label {
                         let mut rect = RuinRect::default();
                         assert_eq!(ruin_document_element_rect(overlay, n, &mut rect), RUIN_OK);
                         return rect;
@@ -100,6 +98,78 @@ mod enabled {
                 assert!(text.contains(expected), "{text}");
                 assert_eq!(ruin_document_diagnostics(overlay).len, 0);
             }
+            ruin_document_free(doc);
+        }
+    }
+
+    /// Clicks the panel's button that says exactly `label`.
+    #[track_caller]
+    unsafe fn click(doc: *mut RuinDocument, label: &str) {
+        // SAFETY: the caller owns doc; the overlay is read before its next call.
+        unsafe {
+            let rect = button_rect(ruin_document_inspector(doc), label);
+            assert!(rect.width > 0.0 && rect.y >= 0.0, "{label} is on screen: {rect:?}");
+            assert!(ruin_document_pointer_down(doc, rect.x + 4.0, rect.y + 4.0, RUIN_BUTTON_PRIMARY).taken);
+            assert!(ruin_document_pointer_up(doc, rect.x + 4.0, rect.y + 4.0, RUIN_BUTTON_PRIMARY).taken);
+        }
+    }
+
+    unsafe fn panel_text(doc: *mut RuinDocument) -> String {
+        // SAFETY: the caller owns doc; the text is copied before its next call.
+        unsafe {
+            let overlay = ruin_document_inspector(doc);
+            let text = ruin_document_text_content(overlay, ruin_document_body(overlay));
+            String::from_utf8_lossy(std::slice::from_raw_parts(text.ptr.cast::<u8>(), text.len)).into_owned()
+        }
+    }
+
+    #[test]
+    fn it_records_frames_captures_one_and_closes_from_its_own_buttons() {
+        // SAFETY: the test owns every handle; overlay handles expire before the next owner call.
+        unsafe {
+            let doc = ruin_document_from_html(
+                c"<body style='margin:0'><button id=target style='width:100px;height:32px'>Target</button><p id=note>Note</p></body>".as_ptr(),
+                RUIN_NUL,
+            );
+            let core = ruin_core_new(4096);
+            let frame = || {
+                ruin_document_update(doc, 800, 2400, 1.0);
+                assert_eq!(ruin_core_update(core, doc), RUIN_OK);
+            };
+            frame();
+            assert_eq!(ruin_document_open_inspector(doc, true), RUIN_ERROR_STATE);
+            assert_eq!(ruin_document_enable_inspector(doc, true), RUIN_OK);
+            // A debug menu opens it, without a keyboard.
+            assert_eq!(ruin_document_open_inspector(doc, true), RUIN_OK);
+            frame();
+            ruin_document_pointer_down(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
+            ruin_document_pointer_up(doc, 10.0, 10.0, RUIN_BUTTON_PRIMARY);
+            frame();
+            click(doc, "Cost");
+            frame();
+            click(doc, "Record");
+            let note = ruin_document_element(doc, c"note".as_ptr(), RUIN_NUL);
+            for text in [c"One", c"Two", c"Three", c"Four"] {
+                ruin_document_set_text(doc, note, text.as_ptr(), RUIN_NUL);
+                frame();
+            }
+            let text = panel_text(doc);
+            assert!(text.contains("frames kept"), "{text}");
+            click(doc, "Stop");
+            frame();
+            click(doc, "Draw");
+            frame();
+            click(doc, "Capture frame");
+            for _ in 0..3 {
+                frame();
+            }
+            let text = panel_text(doc);
+            assert!(text.contains(" draws, "), "a capture lists what the frame drew: {text}");
+            click(doc, "Close");
+            frame();
+            assert!(ruin_document_inspector(doc).is_null());
+            assert_eq!(ruin_document_open_inspector(doc, false), RUIN_OK);
+            ruin_core_free(core);
             ruin_document_free(doc);
         }
     }

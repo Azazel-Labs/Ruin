@@ -9,6 +9,8 @@ use ruin::{Damage, Document, EventCursor, EventKind, NodeId, ScreenDensity, View
 use crate::gpu::Gpu;
 use crate::input::GodotClipboard;
 use crate::sync::Synced;
+#[cfg(feature = "inspector")]
+use ruin::reflector::PageFrame;
 
 /// How a page is drawn.
 enum Renderer {
@@ -59,6 +61,9 @@ pub struct Page {
     /// The size drawn last, in device pixels, and the device pixels per CSS pixel.
     size: (u32, u32),
     scale: f32,
+    /// The time drawn last, and whether something moved then: the inspector sets its document's clock before the frame.
+    time: f64,
+    moving: bool,
     /// The kind of damage the last frame's update had: "none", "paint", "splice" or "full".
     #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
     pub damage: &'static str,
@@ -105,6 +110,8 @@ impl Page {
             renderer,
             size: (0, 0),
             scale: 1.0,
+            time: f64::NAN,
+            moving: false,
             damage: "none",
         }
     }
@@ -124,6 +131,16 @@ impl Page {
         crate::input::InputResult {
             taken: r.taken,
             outcome: r.outcome,
+        }
+    }
+
+    /// Opens Ruin's inspector over the page, or closes it. A build without it does nothing.
+    #[cfg_attr(not(feature = "inspector"), allow(unused_variables, clippy::unused_self))]
+    pub fn show_inspector(&mut self, open: bool) {
+        #[cfg(feature = "inspector")]
+        {
+            let gpu = self.on_gpu();
+            self.inspector.show(&mut self.doc, open, gpu);
         }
     }
 
@@ -149,6 +166,15 @@ impl Page {
             return cursor;
         }
         self.doc.cursor(ruin::User::FIRST)
+    }
+
+    /// The document being typed in: the page's, or the open inspector's while it has the keyboard.
+    pub fn typed_in(&self) -> &Document {
+        #[cfg(feature = "inspector")]
+        if let Some(doc) = self.inspector.typed_in() {
+            return doc;
+        }
+        &self.doc
     }
 
     /// Whether it draws on the GPU rather than the CPU, now or as soon as it can. Both uploaded textures are
@@ -188,10 +214,9 @@ impl Page {
     pub fn frame(&mut self, size: (u32, u32), scale: f32, time: f64) -> bool {
         let size = (size.0.max(1), size.1.max(1));
         // An animation moves to its end in the first frame after it, and back when the clock is set back.
-        let ticked = self.doc.time() != time;
-        let was_moving = self.doc.is_animating();
+        let ticked = self.time != time;
         self.doc.set_time(time);
-        let moves = ticked && (was_moving || self.doc.is_animating());
+        let moves = ticked && (self.moving || self.doc.is_animating());
         let damage = self.doc.update(Viewport {
             width: size.0 as f32 / scale,
             height: size.1 as f32 / scale,
@@ -237,13 +262,20 @@ impl Page {
         };
         #[cfg(feature = "inspector")]
         {
-            drew |= self
-                .inspector
-                .frame(&self.doc, size, scale, time, damage != Damage::None);
+            // While the CPU stands in for the GPU, the core has the frame all the same.
+            let drawn = match &self.renderer {
+                Renderer::Gpu { synced, .. } => synced.list().map(|list| (&synced.core, list)),
+                Renderer::Cpu(_) => None,
+            };
+            let mut frame = PageFrame::new(damage != Damage::None, scale);
+            frame.drawn = drawn;
+            drew |= self.inspector.frame(&mut self.doc, frame, size, time);
         }
         self.doc.give_back_damage(damage);
         self.size = size;
         self.scale = scale;
+        self.time = time;
+        self.moving = self.doc.is_animating();
         drew
     }
 

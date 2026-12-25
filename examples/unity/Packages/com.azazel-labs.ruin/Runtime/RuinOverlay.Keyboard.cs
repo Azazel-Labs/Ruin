@@ -99,8 +99,8 @@ namespace Ruin.Unity
             if (text != keyboardText || done)
             {
                 Commit(doc, text, done);
-                // The field may keep less of it: it has a `maxlength`, say.
-                keyboardText = doc.Value(input.field);
+                // The field may keep less of it: it has a `maxlength`, say. The inspector's have no node on the page to ask.
+                keyboardText = input.field == RuinNative.RUIN_NO_NODE ? text : doc.Value(input.field);
                 if (keyboardText != text && status == TouchScreenKeyboard.Status.Visible)
                 {
                     systemKeyboard.Text = keyboardText;

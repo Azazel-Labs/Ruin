@@ -75,6 +75,7 @@ impl Surface {
                 }
                 ListChange::Full(list) => self.core.prepare(list, engine),
             }
+            doc.note_render(self.core.last_update().note());
         }
         doc.give_back_damage(damage);
     }
@@ -118,7 +119,15 @@ impl Surface {
             bytes += w.pixels.len() as u64;
         }
         for w in core.image_writes() {
-            base.write_texels(true, 0, w.x as i32, w.y as i32, w.width as i32, w.height as i32, w.pixels);
+            base.write_texels(
+                true,
+                0,
+                w.x as i32,
+                w.y as i32,
+                w.width as i32,
+                w.height as i32,
+                w.pixels,
+            );
             bytes += w.pixels.len() as u64;
         }
         let writes: Vec<(usize, u64, &[u8])> = core
