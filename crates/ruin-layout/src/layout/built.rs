@@ -190,37 +190,7 @@ impl Built {
         }
         // What the removed nodes had goes: nothing reaches their boxes once their parents' children are made again.
         for &n in splice.removed {
-            let Some(info) = self.info.get_mut(n.index()) else {
-                continue;
-            };
-            let info = std::mem::take(info);
-            if info.viewport {
-                self.viewport_boxes.retain(|&v| v != n);
-            }
-            let boxed = info.flow.map(|f| self.boxes.kind(f));
-            if let Some(f) = info.flow {
-                self.dead += 1;
-                self.boxes.forget_anchor(f);
-            }
-            // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
-            let (leaf, own_box) = match boxed {
-                Some(Kind::TextBox(_, l)) => (Some(l), false),
-                _ => (info.leaf, true),
-            };
-            if let Some(l) = leaf {
-                let leaf = &mut self.leaves[l as usize];
-                if !leaf.dead {
-                    leaf.dead = true;
-                    leaf.forget(engine);
-                    let content = std::mem::replace(&mut leaf.content, self.empty.clone());
-                    if self.spare.len() < SPARE_TEXTS {
-                        self.spare.push_back(content);
-                    }
-                    leaf.unwrapped = None;
-                    leaf.retired = [None, None];
-                    self.dead += usize::from(own_box);
-                }
-            }
+            self.forget(n, engine);
         }
         if self.dead * 2 > self.boxes.len() {
             return false;
@@ -333,6 +303,42 @@ impl Built {
         ok
     }
 
+    /// Lets go of what node `n` had: its box, and the text leaf it was in, which nothing reaches any more.
+    pub(crate) fn forget(&mut self, n: NodeId, engine: &mut TextEngine) {
+        let Some(info) = self.info.get_mut(n.index()) else {
+            return;
+        };
+        let info = std::mem::take(info);
+        if info.viewport {
+            self.viewport_boxes.retain(|&v| v != n);
+        }
+        let boxed = info.flow.map(|f| self.boxes.kind(f));
+        if let Some(f) = info.flow {
+            self.dead += 1;
+            self.boxes.forget_anchor(f);
+            self.boxes.retire(f);
+        }
+        // A text box's leaf is its box, counted once; an anonymous text leaf is a box of its own.
+        let (leaf, own_box) = match boxed {
+            Some(Kind::TextBox(_, l)) => (Some(l), false),
+            _ => (info.leaf, true),
+        };
+        if let Some(l) = leaf {
+            let leaf = &mut self.leaves[l as usize];
+            if !leaf.dead {
+                leaf.dead = true;
+                leaf.forget(engine);
+                let content = std::mem::replace(&mut leaf.content, self.empty.clone());
+                if self.spare.len() < SPARE_TEXTS {
+                    self.spare.push_back(content);
+                }
+                leaf.unwrapped = None;
+                leaf.retired = [None, None];
+                self.dead += usize::from(own_box);
+            }
+        }
+    }
+
     /// Takes in `changed` in place. Returns false if it can't, and everything must be built again.
     pub(crate) fn update(
         &mut self,
@@ -373,6 +379,7 @@ impl Built {
                 let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                 replaced.control_baseline(tree, n, style, engine, &mut ts);
                 if self.info[n.index()].marker.is_some()
+                    && !self.info[n.index()].skipped
                     && matches!(self.boxes.kind(t), Kind::Element(_))
                     && self.boxes.kids_of(t).is_empty()
                 {
@@ -432,6 +439,7 @@ impl Built {
                         || info.flex_text != flex_text
                         || info.text_box_trim != style.text_box.trim
                         || info.trim_chain
+                        || info.skipped != styles.skips.skips(n, style)
                         || info.flow.is_some_and(|t| {
                             !self.boxes.anchor_names_are(t, style.anchor_names())
                                 || !self.boxes.anchor_scope_is(t, style.anchor_scope())
@@ -452,6 +460,7 @@ impl Built {
                         let mut ts = replaced.style(tree, n, styles, style, &ctx, &mut rel);
                         replaced.control_baseline(tree, n, style, engine, &mut ts);
                         if info.marker.is_some()
+                            && !info.skipped
                             && matches!(self.boxes.kind(t), Kind::Element(_))
                             && self.boxes.kids_of(t).is_empty()
                         {
@@ -459,6 +468,7 @@ impl Built {
                         }
                         // An empty field's text box keeps its line (see `Builder::element`).
                         if replaced.is_field_text(tree, n)
+                            && !info.skipped
                             && matches!(self.boxes.kind(t), Kind::Element(_))
                             && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
                         {

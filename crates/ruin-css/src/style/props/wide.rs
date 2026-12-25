@@ -117,6 +117,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "inset" => &["top", "right", "bottom", "left"],
         "overflow" => &["overflow-x", "overflow-y"],
         "overscroll-behavior" => &["overscroll-behavior-x", "overscroll-behavior-y"],
+        "contain-intrinsic-size" => &["contain-intrinsic-width", "contain-intrinsic-height"],
         "text-box" => &["text-box-trim", "text-box-edge"],
         "container" => &["container-name", "container-type"],
         "margin" => &["margin-top", "margin-right", "margin-bottom", "margin-left"],
@@ -645,6 +646,20 @@ pub(super) fn apply(
             let g = Geometry::from_name(name).unwrap();
             let v = p.geometry().get(g).map(|l| value!(l));
             s.set_geometry(g, v);
+        }
+        "content-visibility" => {
+            let v = p.content_visibility();
+            s.set_skipping(|k| k.content = v);
+        }
+        "contain-intrinsic-width" | "contain-intrinsic-height" => {
+            let axis = usize::from(name == "contain-intrinsic-height");
+            let mut v = p.skipping().intrinsic[axis];
+            v.length = v.length.map(|l| value!(l));
+            s.set_skipping(|k| k.intrinsic[axis] = v);
+        }
+        "overflow-anchor" => {
+            let v = p.skipping().no_anchor;
+            s.set_skipping(|k| k.no_anchor = v);
         }
         "scroll-snap-type" => {
             let (axis, mandatory) = (p.snap().axis, p.snap().mandatory);

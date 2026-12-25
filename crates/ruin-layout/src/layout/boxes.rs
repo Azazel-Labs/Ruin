@@ -856,6 +856,14 @@ impl Boxes {
         self.mark_dirty(n);
     }
 
+    /// Has box `n`, which nothing will reach again, no longer count among those that float or clear floats: while any
+    /// does, layout keeps less (see [`Boxes::floaters`]).
+    pub(crate) fn retire(&mut self, n: NodeId) {
+        if floats_matter(self.style_at(n)) {
+            self.set_style(n, Style::default());
+        }
+    }
+
     /// Where `style` is kept, for one more box: where it already is if it's among the recent styles, or in a
     /// new place.
     fn intern(&mut self, style: Style) -> u32 {

@@ -73,6 +73,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.clear != b.clear
         || a.contain != b.contain
         || a.container != b.container
+        || a.skipping != b.skipping
         || a.cq != b.cq
         || a.overflow_x != b.overflow_x
         || a.text_overflow != b.text_overflow

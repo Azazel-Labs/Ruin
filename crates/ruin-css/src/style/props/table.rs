@@ -41,6 +41,9 @@ pub(crate) const CONTENT: &str = "[safe | unsafe]? <start | end | flex-start | f
 pub(crate) const ITEMS: &str = "[safe | unsafe]? <start | end | self-start | self-end | flex-start | flex-end | center | left | \
      right> | baseline | stretch | normal";
 
+/// One axis of `contain-intrinsic-size`.
+pub(crate) const INTRINSIC: &str = "auto? [none | <length>]";
+
 pub(crate) const BREAK: &str =
     "auto | avoid | avoid-column | column | always | all | avoid-page | page | left | right | recto | verso";
 pub(crate) const LINE_WIDTH: &str = "thin | medium | thick | <length>";
@@ -93,6 +96,13 @@ pub const PROPERTIES: &[PropSpec] = &[
         "box",
         "none | strict | content | [[size | inline-size] || layout || paint || style]",
     ),
+    p("content-visibility", "box", "visible | auto | hidden"),
+    p("contain-intrinsic-size", "box", "[auto? [none | <length>]]{1,2}"),
+    p("contain-intrinsic-width", "box", INTRINSIC),
+    p("contain-intrinsic-height", "box", INTRINSIC),
+    p("contain-intrinsic-inline-size", "box", INTRINSIC),
+    p("contain-intrinsic-block-size", "box", INTRINSIC),
+    p("overflow-anchor", "box", "auto | none"),
     p("container-type", "box", "normal | size | inline-size"),
     p("container-name", "box", "none | <custom-ident>+"),
     p("container", "box", "<'container-name'> [ / <'container-type'> ]?"),

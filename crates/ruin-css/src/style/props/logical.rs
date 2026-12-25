@@ -60,6 +60,8 @@ const LONGHANDS: &[(&str, &str)] = &[
     ("max-block-size", "max-height"),
     ("overscroll-behavior-inline", "overscroll-behavior-x"),
     ("overscroll-behavior-block", "overscroll-behavior-y"),
+    ("contain-intrinsic-inline-size", "contain-intrinsic-width"),
+    ("contain-intrinsic-block-size", "contain-intrinsic-height"),
 ];
 
 /// Physical longhands of the four sides, top, right, bottom, left.
@@ -113,6 +115,7 @@ const SIZES: &[[&str; 2]] = &[
     ["min-width", "min-height"],
     ["max-width", "max-height"],
     ["overscroll-behavior-x", "overscroll-behavior-y"],
+    ["contain-intrinsic-width", "contain-intrinsic-height"],
 ];
 
 /// Shorthands of a start and an end side: one value for both, or the start's then the end's.
@@ -309,6 +312,7 @@ pub(crate) fn mapped(d: &Decl, sides: Sides) -> Decl {
         Decl::MaxWidth(v) if swap => Decl::MaxHeight(v),
         Decl::MaxHeight(v) if swap => Decl::MaxWidth(v),
         Decl::Overscroll(axis, v) if swap => Decl::Overscroll(1 - axis, v),
+        Decl::ContainIntrinsic(axis, v) if swap => Decl::ContainIntrinsic(1 - axis, v),
         other => other,
     }
 }

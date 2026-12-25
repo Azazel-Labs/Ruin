@@ -444,7 +444,8 @@ mod tests {
     // 1496: `display: layout(<name>)`'s layout and the layout its parent is, in one group.
     // 1504: `appearance: host(<name>)`'s look.
     // 1512: corners' radii down, apart from those across, in one group.
-    const SIZE_BOUND: usize = 1512;
+    // 1520: `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`, all in one group.
+    const SIZE_BOUND: usize = 1520;
 
     #[test]
     fn user_agent_sheet_is_clean() {

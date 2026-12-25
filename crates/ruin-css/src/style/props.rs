@@ -20,6 +20,7 @@ mod motion;
 mod multicol;
 mod parse;
 mod ruby;
+mod skipping;
 mod snap;
 mod table;
 mod text_box;

@@ -633,6 +633,19 @@ pub(crate) fn style_to_flow(
             }
             c
         },
+        contain_intrinsic: match &s.skipping {
+            Some(k) => {
+                let mut px = |i: usize| match k.intrinsic[i].length.map(|v| l.of(v)) {
+                    Some(Lp::Px(v)) => v,
+                    _ => 0.0,
+                };
+                crate::flow::Size {
+                    width: px(0),
+                    height: px(1),
+                }
+            }
+            None => crate::flow::Size::ZERO,
+        },
         // An absolutely positioned box isn't floated (CSS 2.2 9.7).
         float: match (s.float, s.position) {
             (_, Position::Absolute | Position::Fixed) | (Float::None, _) => crate::flow::Float::None,

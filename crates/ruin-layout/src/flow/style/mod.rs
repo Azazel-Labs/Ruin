@@ -222,6 +222,12 @@ pub trait CoreStyle {
     fn contain(&self) -> Contain {
         Contain::NONE
     }
+    /// The size size containment takes the box's content for, in the axes it's contained in (CSS
+    /// `contain-intrinsic-size`)
+    #[inline(always)]
+    fn contain_intrinsic(&self) -> Size<f32> {
+        Size::ZERO
+    }
 }
 
 /// The styles of an out-of-flow (`position: absolute` / `position: fixed`) box that are read by

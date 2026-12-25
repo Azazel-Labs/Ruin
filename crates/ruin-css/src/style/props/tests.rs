@@ -10,6 +10,7 @@ mod mathml;
 mod motion;
 mod multicol;
 mod ruby;
+mod skipping;
 mod standard;
 mod text;
 mod text_box;
