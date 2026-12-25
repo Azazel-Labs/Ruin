@@ -237,7 +237,8 @@ impl Face {
             at.extend(self.settings.variations.iter().flat_map(|v| v.iter().copied()));
             if let Some(a) = traits.axis(b"opsz") {
                 // To whole pixels, so a size that animates makes a few instances and not one a frame.
-                let size = ask.size.filter(|_| c.optical_sizing).map(f32::round);
+                let scale = self.settings.size_adjust.unwrap_or(1.0);
+                let size = ask.size.filter(|_| c.optical_sizing).map(|s| (s * scale).round());
                 let set = at.iter().any(|(t, _)| t == b"opsz");
                 match size {
                     Some(v) => at.push((a.tag, v)),
@@ -275,8 +276,10 @@ impl Face {
         let slanted = leans
             && !leaned
             && match (c.synthesis_style, ask.style) {
-                (SynthesisStyle::Auto, _) | (SynthesisStyle::ObliqueOnly, FontStyle::Oblique(_)) => true,
-                (SynthesisStyle::None | SynthesisStyle::ObliqueOnly, _) => false,
+                (SynthesisStyle::None, _) => false,
+                // The made-up slant is of one angle, for those as steep or more, as in Chrome.
+                (_, FontStyle::Oblique(d)) => d >= 14,
+                (s, _) => s == SynthesisStyle::Auto,
             };
         if ask.weight >= BOLD && weight < BOLD && c.synthesis_weight && self.thickens() {
             look.bolder = bolder(ask.size.unwrap_or(16.0));

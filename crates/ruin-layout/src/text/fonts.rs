@@ -142,7 +142,14 @@ impl TextEngine {
     /// The font text of `style` is drawn in: [`TextEngine::choose`] with all it says of its font, a variable font's
     /// axes and size among it.
     pub fn choose_for(&mut self, style: &ComputedStyle) -> FontChoice {
-        self.choose_as(&style.font_family, &FontAsk::of(style))
+        let ask = FontAsk::of(style);
+        let choice = self.choose_as(&style.font_family, &ask);
+        if !matches!(ask.controls.size_adjust, FontSizeAdjust::To(..)) || !self.sized {
+            return choice;
+        }
+        // The size it's drawn at is what a font with an axis for it is drawn for, and known once there's a font.
+        let size = Some(self.drawn_size(choice.font, style));
+        self.choose_as(&style.font_family, &FontAsk { size, ..ask })
     }
 
     /// [`TextEngine::choose`] with all a style may ask of a font.
