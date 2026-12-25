@@ -36,7 +36,8 @@ const VIEW: (u32, u32) = (320, 180);
 const KEY: u64 = 1;
 
 struct Game {
-    texture: Option<wgpu::Texture>,
+    /// The view's texture, and the GPU it's on.
+    texture: Option<(wgpu::Device, wgpu::Texture)>,
     pixels: Vec<u8>,
     at: (f32, f32),
     last: f64,
@@ -48,29 +49,11 @@ impl Game {
         doc.set_event_log(true);
         let image = Image::external(VIEW.0, VIEW.1, KEY).expect("a view's size");
         doc.set_image("game://view", Arc::new(image));
-        let texture = frame.gpu().map(|gpu| {
-            gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("game view"),
-                size: wgpu::Extent3d {
-                    width: VIEW.0,
-                    height: VIEW.1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            })
-        });
-        match &texture {
-            Some(t) => frame.set_texture(KEY, Some(t.clone())).expect("a texture Ruin binds"),
-            None => eprintln!("drawn on the CPU: the game's view needs the GPU"),
+        if frame.gpu().is_none() {
+            eprintln!("drawn on the CPU: the game's view needs the GPU");
         }
         Game {
-            texture,
+            texture: None,
             pixels: vec![0; (VIEW.0 * VIEW.1 * 4) as usize],
             at: (VIEW.0 as f32 / 2.0, VIEW.1 as f32 / 2.0),
             last: frame.time(),
@@ -162,9 +145,36 @@ impl Game {
         frame.set_cursor_visible(!self.locked);
     }
 
+    /// Makes the view's texture for the page to show: the first time, and when the window lost its GPU, with the
+    /// texture on it, and has another.
+    fn make_texture(&mut self, frame: &mut AppFrame<'_>) {
+        let Some(gpu) = frame.gpu() else { return };
+        if self.texture.as_ref().is_some_and(|(on, _)| *on == gpu.device) {
+            return;
+        }
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("game view"),
+            size: wgpu::Extent3d {
+                width: VIEW.0,
+                height: VIEW.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        self.texture = Some((gpu.device.clone(), texture.clone()));
+        frame.set_texture(KEY, Some(texture)).expect("a texture Ruin binds");
+    }
+
     /// Draws the view on the CPU and uploads it: a grid that scrolls with the clock, and the square.
-    fn draw(&mut self, frame: &AppFrame<'_>) {
-        let (Some(texture), Some(gpu)) = (&self.texture, frame.gpu()) else {
+    fn draw(&mut self, frame: &mut AppFrame<'_>) {
+        self.make_texture(frame);
+        let (Some((_, texture)), Some(gpu)) = (&self.texture, frame.gpu()) else {
             return;
         };
         let shift = (frame.time() * 20.0) as u32;

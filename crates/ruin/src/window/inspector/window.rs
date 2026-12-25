@@ -28,6 +28,17 @@ pub(crate) enum SurfaceMaker {
     Software,
 }
 
+impl From<crate::window::gfx::Surfaces> for SurfaceMaker {
+    fn from(page: crate::window::gfx::Surfaces) -> SurfaceMaker {
+        match page {
+            #[cfg(feature = "window")]
+            crate::window::gfx::Surfaces::Gpu(instance) => SurfaceMaker::Gpu(instance),
+            // Its own window is new, which no GPU drew in.
+            _ => SurfaceMaker::Software,
+        }
+    }
+}
+
 impl SurfaceMaker {
     fn make(&self, window: Arc<Window>) -> Result<WindowSurface, String> {
         match self {
@@ -115,7 +126,8 @@ impl Presenter {
             *slot = Some(match *surface {
                 #[cfg(feature = "window")]
                 WindowSurface::Gpu(window, surface) => {
-                    let gpu = gpu.ok_or(NO_GPU)?;
+                    // A GPU lost since the window opened: the page is told, and opens it again.
+                    let Some(gpu) = gpu else { return Ok(()) };
                     Presenter::Gpu(Box::new(gpu::OwnGpu::new(window, surface, gpu, frame.size)?))
                 }
                 WindowSurface::Software(software) => Presenter::Software(software, Box::default(), frame.size),

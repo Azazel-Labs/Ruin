@@ -8,6 +8,8 @@ use winit::window::Window;
 use crate::document::{DisplayList, GlyphSource, ListChange};
 use crate::window::Options;
 use crate::window::gfx::View;
+use crate::window::recover::{self, Loss};
+use crate::window::software::Overlays;
 use crate::window::start::{self, Start};
 
 pub(crate) struct Gpu {
@@ -28,6 +30,11 @@ pub(crate) struct Gpu {
     pub(crate) renderer: Renderer,
     /// What draws the page until the shaders it needs have compiled; the renderer's list is behind meanwhile.
     start: Option<Start>,
+    /// Whether the window lost a GPU before this one.
+    again: bool,
+    /// Whether the device was lost, and the queue its error handler asks.
+    pub(crate) loss: Arc<Loss>,
+    _asked: Arc<wgpu::Queue>,
     /// Whether nothing shows through the window.
     opaque: bool,
     canvases: Option<crate::window::SharedCanvases>,
@@ -87,6 +94,17 @@ impl OverlayGpu {
         r.set_time(delta.time());
     }
 
+    /// The overlay `mirror` has, drawn from here on by a sibling of `page` named `name`.
+    fn taking(mirror: crate::document::Mirror, page: &Renderer, name: &str) -> OverlayGpu {
+        let mut renderer = page.sibling();
+        renderer.set_debug_name(name);
+        OverlayGpu {
+            mirror,
+            renderer,
+            behind: true,
+        }
+    }
+
     /// Draws it over what's on `target`, `size` device pixels.
     pub(crate) fn render(
         &mut self,
@@ -107,15 +125,29 @@ impl OverlayGpu {
 
 impl Gpu {
     pub(crate) fn open(window: Arc<Window>, options: &Options) -> Result<Gpu, String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let instance = recover::instance();
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        let takes_cpu = !crate::window::gfx::declines_cpu_adapter(options.renderer);
+        Gpu::open_on(instance, surface, window, options, takes_cpu, false)
+    }
+
+    /// Opens the GPU that `surface`, `window`'s and `instance`'s, can be drawn on with. An adapter that is a CPU
+    /// standing in for a GPU is turned down unless `takes_cpu`. `again` when the window lost a GPU before.
+    pub(crate) fn open_on(
+        instance: wgpu::Instance,
+        surface: wgpu::Surface<'static>,
+        window: Arc<Window>,
+        options: &Options,
+        takes_cpu: bool,
+        again: bool,
+    ) -> Result<Gpu, String> {
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: Some(&surface),
             ..Default::default()
         }))
         .map_err(|e| format!("no GPU adapter: {e}"))?;
         let info = adapter.get_info();
-        if info.device_type == wgpu::DeviceType::Cpu && crate::window::gfx::declines_cpu_adapter(options.renderer) {
+        if info.device_type == wgpu::DeviceType::Cpu && !takes_cpu {
             return Err(format!(
                 "the only GPU adapter, {}, is the CPU standing in for one",
                 info.name
@@ -131,6 +163,8 @@ impl Gpu {
             ..Default::default()
         }))
         .map_err(|e| format!("no GPU device: {e}"))?;
+        let asked = Arc::new(queue.clone());
+        let loss = Loss::watch(&device, &asked, &window);
         let caps = surface.get_capabilities(&adapter);
         let format = caps
             .formats
@@ -163,10 +197,10 @@ impl Gpu {
             },
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
-        surface.configure(&device, &config);
+        recover::configure(&surface, &device, &config)?;
         // The CPU renderer draws the page till the shaders have compiled; then a frame is asked for, which the GPU
         // draws. Where it can't, the first frame waits for them.
-        let start = Start::new(&config, !options.transparent, options.canvases.clone());
+        let start = Start::new(&config, !options.transparent, options.canvases.clone(), again);
         let ask = Arc::downgrade(&window);
         let mut renderer = Renderer::new_in_background(&device, view_format, move || {
             if let Some(window) = ask.upgrade() {
@@ -200,6 +234,9 @@ impl Gpu {
             view_format,
             renderer,
             start,
+            again,
+            loss,
+            _asked: asked,
             opaque: !options.transparent,
             canvases: options.canvases.clone(),
             perf: None,
@@ -228,6 +265,32 @@ impl Gpu {
         Ok(())
     }
 
+    /// The overlays over the page, for what draws it once this GPU was lost.
+    pub(crate) fn take_overlays(&mut self) -> Overlays {
+        Overlays {
+            perf: self.perf.take().map(|o| o.mirror),
+            #[cfg(feature = "inspector")]
+            inspector: self.inspector.take().map(|o| o.mirror),
+        }
+    }
+
+    /// Draws `overlays` over the page from here on.
+    pub(crate) fn give_overlays(&mut self, overlays: Overlays) {
+        let page = &self.renderer;
+        self.perf = overlays.perf.map(|m| OverlayGpu::taking(m, page, "ruin perf overlay"));
+        #[cfg(feature = "inspector")]
+        {
+            self.inspector = overlays
+                .inspector
+                .map(|m| OverlayGpu::taking(m, page, "ruin inspector"));
+        }
+    }
+
+    /// Whether `texture`, an app's, can be bound: one of a GPU that was lost can't.
+    pub(crate) fn takes(&self, texture: &wgpu::Texture) -> bool {
+        !self.again || recover::is_of(texture, &self.device)
+    }
+
     /// Takes in a frame's change to the display list.
     pub(crate) fn prepare(&mut self, change: ListChange<'_>, glyphs: &mut dyn GlyphSource) {
         let gpu = (&self.device, &self.queue);
@@ -248,7 +311,7 @@ impl Gpu {
         let time = list.time;
         let ready = self.renderer.ready_for(list);
         let gpu = (&self.device, &self.queue);
-        let again = || Start::new(&self.config, self.opaque, self.canvases.clone());
+        let again = || Start::new(&self.config, self.opaque, self.canvases.clone(), self.again);
         start::hand_over(&mut self.start, &mut self.renderer, gpu, (list, glyphs), ready, again);
         let Some(surface) = &self.surface else { return true };
         if view.0 != (self.config.width, self.config.height) || self.suboptimal {
@@ -270,6 +333,13 @@ impl Gpu {
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 surface.configure(&self.device, &self.config);
                 return false;
+            }
+            // Nothing but another device makes the surface valid again. The driver's news of the loss may wait for the
+            // device to be polled.
+            wgpu::CurrentSurfaceTexture::Validation => {
+                _ = self.device.poll(wgpu::PollType::Poll);
+                self.loss.set("the window's surface is no longer valid");
+                return true;
             }
             _ => return true,
         };

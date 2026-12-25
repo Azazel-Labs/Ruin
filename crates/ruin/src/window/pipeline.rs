@@ -31,6 +31,12 @@ pub(crate) enum HostEvent {
     /// [`Page::inspector_window_wish`](crate::window::Page::inspector_window_wish).
     #[cfg(feature = "inspector")]
     InspectorWindow(Option<u64>),
+    /// The render thread needs another surface for the window, as its GPU was lost.
+    #[cfg(feature = "window")]
+    Surface(Surfaces),
+    /// What makes the window's surfaces from here on: it draws with another GPU, or the CPU.
+    #[cfg(feature = "window")]
+    Drawing(Surfaces),
     /// What a screen reader told the window, for the page's thread.
     #[cfg(feature = "access")]
     Access(crate::window::access::AccessEvent),
@@ -47,6 +53,10 @@ pub(crate) enum ToPage {
     Close,
     /// What the renderer did with the page's update, for the perf overlay.
     Rendered(u64, crate::document::RenderNote),
+    /// The GPU the window draws with from here on, if any, and whether the inspector's own window has to be opened
+    /// again for it.
+    #[cfg(feature = "window")]
+    Gpu(Option<crate::window::GpuContext>, bool),
     #[cfg(feature = "inspector")]
     Inspector(crate::window::inspector::InspectorEvent),
     #[cfg(feature = "access")]
@@ -91,6 +101,9 @@ pub(crate) enum ToRender {
     Suspend(Option<Sender<()>>),
     /// The window is shown again, on a new surface if the system took the last.
     Resume(Option<NewSurface>),
+    /// The surface asked for with [`HostEvent::Surface`].
+    #[cfg(feature = "window")]
+    Surface(Result<NewSurface, String>),
 }
 
 /// Tells the window's thread when a pipeline thread ends, however it ends (a panic too), so it doesn't wait on
@@ -204,7 +217,7 @@ impl Piped {
             .spawn(move || {
                 let _close = close;
                 profiling::register_thread!("ruin render");
-                if let Err(error) = render_thread(gfx, &render_frames, &back) {
+                if let Err(error) = render_thread(gfx, &render_frames, &back, &failures) {
                     _ = failures.send_event(HostEvent::Failed(error));
                 }
             })
@@ -361,6 +374,27 @@ impl ApplicationHandler<HostEvent> for Piped {
             }
             // It's read when the events are done, in `about_to_wait`.
             HostEvent::News => {}
+            #[cfg(feature = "window")]
+            HostEvent::Surface(wanted) => {
+                if let (Some((render, surfaces)), Some(window)) = (&mut self.render, &self.window) {
+                    if self.suspended && system::TAKES_SURFACE {
+                        // Made once the system gives the window one to make it on.
+                        *surfaces = wanted;
+                    } else {
+                        _ = render.send(ToRender::Surface(wanted.make(window)));
+                    }
+                }
+            }
+            #[cfg(feature = "window")]
+            HostEvent::Drawing(now) => {
+                #[cfg(feature = "inspector")]
+                {
+                    self.surfaces = Some(now.clone().into());
+                }
+                if let Some((_, surfaces)) = &mut self.render {
+                    *surfaces = now;
+                }
+            }
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(wish) => {
                 let told = crate::window::inspector::window::settle(
@@ -474,6 +508,8 @@ pub(crate) fn page_thread(
                 ToPage::Spare(delta) => spares.push(delta),
                 ToPage::Close => return,
                 ToPage::Rendered(frame, note) => page.perf_rendered(frame, note),
+                #[cfg(feature = "window")]
+                ToPage::Gpu(gpu, reopen) => page.gpu_changed(gpu, reopen),
                 #[cfg(feature = "inspector")]
                 ToPage::Inspector(event) => page.inspector_event(event),
                 #[cfg(feature = "access")]
@@ -541,8 +577,14 @@ pub(crate) fn page_thread(
 /// The render thread: applies each frame delta to its mirror of the display list, uploads what changed, and
 /// presents. When deltas queued up behind a slow present, it takes them all in and draws once. It hands deltas
 /// back only after presenting, so the page's thread records frames as fast as the display shows them and no
-/// faster; with no surface to present to, it hands none back until there's one again.
-fn render_thread(mut gfx: Gfx, inbox: &Receiver<ToRender>, back: &Sender<ToPage>) -> Result<(), String> {
+/// faster; with no surface to present to, it hands none back until there's one again. `host` is the window's thread,
+/// which makes the surfaces.
+fn render_thread(
+    mut gfx: Gfx,
+    inbox: &Receiver<ToRender>,
+    back: &Sender<ToPage>,
+    host: &EventLoopProxy<HostEvent>,
+) -> Result<(), String> {
     let mut mirror = Mirror::new();
     let mut done = Vec::with_capacity(DELTAS);
     let mut view = None;
@@ -568,18 +610,33 @@ fn render_thread(mut gfx: Gfx, inbox: &Receiver<ToRender>, back: &Sender<ToPage>
                 ToRender::Resume(surface) => {
                     suspended = false;
                     if let Some(surface) = surface {
-                        gfx.resume(surface)?;
+                        let list = view.is_some().then_some(&mirror.list);
+                        gfx.give(Ok(surface), list, &mut mirror.glyphs)?;
                     }
+                }
+                #[cfg(feature = "window")]
+                ToRender::Surface(surface) => {
+                    let list = view.is_some().then_some(&mirror.list);
+                    gfx.give(surface, list, &mut mirror.glyphs)?;
                 }
             }
             message = inbox.try_recv().ok();
         }
-        let Some(view) = view.filter(|_| !suspended) else {
-            continue;
-        };
+        let shown = view.filter(|_| !suspended);
         // A surface out of date is configured again and drawn once more.
-        if !gfx.present(&mirror.list, &mut mirror.glyphs, view)? {
+        if let Some(view) = shown
+            && !gfx.present(&mirror.list, &mut mirror.glyphs, view)?
+        {
             gfx.present(&mirror.list, &mut mirror.glyphs, view)?;
+        }
+        #[cfg(feature = "window")]
+        if !tell_changes(&mut gfx, back, host) {
+            return Ok(());
+        }
+        #[cfg(not(feature = "window"))]
+        let _ = host;
+        if shown.is_none() || gfx.waits() {
+            continue;
         }
         for delta in done.drain(..) {
             if back.send(ToPage::Spare(delta)).is_err() {
@@ -588,6 +645,19 @@ fn render_thread(mut gfx: Gfx, inbox: &Receiver<ToRender>, back: &Sender<ToPage>
         }
     }
     Ok(())
+}
+
+/// Asks the window's thread for the surface a lost GPU left it without, and tells it and the page's thread what the
+/// window draws with now. Returns false when the page's thread ended.
+#[cfg(feature = "window")]
+fn tell_changes(gfx: &mut Gfx, back: &Sender<ToPage>, host: &EventLoopProxy<HostEvent>) -> bool {
+    if let Some(wanted) = gfx.wanted() {
+        _ = host.send_event(HostEvent::Surface(wanted));
+    }
+    let Some(now) = gfx.changed() else { return true };
+    // The window's thread first: the page's may ask it for a window drawn with this.
+    _ = host.send_event(HostEvent::Drawing(now.surfaces));
+    back.send(ToPage::Gpu(now.gpu, now.reopen)).is_ok()
 }
 
 /// Applies a frame's change to the mirror and uploads it. Returns false when the page's thread ended.

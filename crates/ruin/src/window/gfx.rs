@@ -10,6 +10,11 @@ use winit::window::{Fullscreen, Icon, Window, WindowLevel};
 
 pub(crate) type View = ((u32, u32), (f32, f32));
 
+#[cfg(feature = "window")]
+mod recovery;
+#[cfg(feature = "window")]
+use recovery::Recovery;
+
 /// Which native renderer to use. The CPU renderer is always in; the GPU one with feature `gpu`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Renderer {
@@ -23,6 +28,11 @@ pub enum Renderer {
     /// shaders instead, and a canvas shows what [`Canvases::paint`](crate::window::Canvases::paint) draws till then,
     /// or what's under it.
     /// Canvas nodes and external textures need [`Renderer::Gpu`] there.
+    ///
+    /// A GPU that's lost while the window is open (its driver crashed or was updated) is opened again, and the CPU
+    /// renderer draws the page for as long as that takes, with [`Renderer::Gpu`] too: see
+    /// [`Canvases::gpu_lost`](crate::window::Canvases::gpu_lost) and
+    /// [`AppFrame::gpu`](crate::window::AppFrame::gpu) for what an app does then.
     #[default]
     Auto,
     /// Require a GPU adapter/device, a CPU standing in for one included; report initialization errors without
@@ -38,19 +48,25 @@ enum Backend {
     Software(Box<crate::window::software::Software>),
 }
 
-/// A surface for a window the system gave one back to, as Android does when its app is shown again.
+/// A surface for a window the system gave one back to, as Android does when its app is shown again, or that needs
+/// another one since its GPU was lost.
 pub(crate) enum NewSurface {
     #[cfg(feature = "window")]
-    Gpu(wgpu::Surface<'static>),
+    Gpu(wgpu::Instance, wgpu::Surface<'static>),
+    /// For the CPU's pixels, in a window that a GPU drew in ([`crate::window::recover::Copied`]).
+    #[cfg(feature = "window")]
+    Copied(wgpu::Instance, wgpu::Surface<'static>),
     Software(Box<crate::window::software::Surface>),
 }
 
 /// What makes a window's surface again. It's kept on the window's thread, as some systems let only that thread
 /// make one.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) enum Surfaces {
     #[cfg(feature = "window")]
     Gpu(wgpu::Instance),
+    #[cfg(feature = "window")]
+    Copied(wgpu::Instance),
     Software,
 }
 
@@ -59,7 +75,13 @@ impl Surfaces {
         Ok(match self {
             #[cfg(feature = "window")]
             Surfaces::Gpu(instance) => {
-                NewSurface::Gpu(instance.create_surface(window.clone()).map_err(|e| e.to_string())?)
+                let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+                NewSurface::Gpu(instance.clone(), surface)
+            }
+            #[cfg(feature = "window")]
+            Surfaces::Copied(instance) => {
+                let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+                NewSurface::Copied(instance.clone(), surface)
             }
             Surfaces::Software => NewSurface::Software(Box::new(crate::window::software::surface(window)?)),
         })
@@ -73,6 +95,8 @@ pub(crate) struct Gfx {
     /// The inspector in a window of its own, drawn by this backend.
     #[cfg(feature = "inspector")]
     own: Option<crate::window::inspector::window::Presenter>,
+    #[cfg(feature = "window")]
+    recovery: Recovery,
 }
 
 impl Gfx {
@@ -115,6 +139,8 @@ impl Gfx {
         let window = Arc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
         let backend = Self::backend(window.clone(), options)?;
         Ok(Self {
+            #[cfg(feature = "window")]
+            recovery: Recovery::new(&backend, options),
             window,
             backend,
             fps,
@@ -132,6 +158,22 @@ impl Gfx {
         }
     }
 
+    /// Draws on `surface`, which the system gave back.
+    #[cfg(not(feature = "window"))]
+    pub(crate) fn give(
+        &mut self,
+        surface: Result<NewSurface, String>,
+        _: Option<&DisplayList>,
+        _: &mut dyn GlyphSource,
+    ) -> Result<(), String> {
+        self.resume(surface?)
+    }
+
+    #[cfg(not(feature = "window"))]
+    pub(crate) fn waits(&self) -> bool {
+        false
+    }
+
     /// Lets go of the window's surface, which the system is taking back (Android does when its app is hidden).
     /// Frames are still taken in, and shown once there's a surface again.
     pub(crate) fn suspend(&mut self) {
@@ -143,10 +185,10 @@ impl Gfx {
     }
 
     /// Presents to `surface`, made by [`Gfx::surfaces`], from here on.
-    pub(crate) fn resume(&mut self, surface: NewSurface) -> Result<(), String> {
+    fn resume(&mut self, surface: NewSurface) -> Result<(), String> {
         match (&mut self.backend, surface) {
             #[cfg(feature = "window")]
-            (Backend::Gpu(gpu), NewSurface::Gpu(surface)) => gpu.resume(surface),
+            (Backend::Gpu(gpu), NewSurface::Gpu(_, surface)) => gpu.resume(surface),
             (Backend::Software(cpu), NewSurface::Software(surface)) => {
                 cpu.resume(*surface);
                 Ok(())
@@ -159,11 +201,7 @@ impl Gfx {
     /// What makes the surfaces of other windows this backend draws in, on the window's thread.
     #[cfg(feature = "inspector")]
     pub(crate) fn surface_maker(&self) -> crate::window::inspector::window::SurfaceMaker {
-        match &self.backend {
-            #[cfg(feature = "window")]
-            Backend::Gpu(gpu) => crate::window::inspector::window::SurfaceMaker::Gpu(gpu.instance.clone()),
-            Backend::Software(_) => crate::window::inspector::window::SurfaceMaker::Software,
-        }
+        self.surfaces().into()
     }
 
     fn backend(window: Arc<Window>, options: &Options) -> Result<Backend, String> {
@@ -230,12 +268,16 @@ impl Gfx {
         glyphs: &mut dyn GlyphSource,
         textures: &mut Textures,
     ) -> Result<(), String> {
+        #[cfg(feature = "window")]
+        self.recover();
         self.prepare_list(change, glyphs)?;
         #[cfg(feature = "window")]
         match &mut self.backend {
             Backend::Gpu(g) => {
                 for (key, texture) in textures.set.drain(..) {
-                    if let Err(e) = g.renderer.set_texture(&g.queue, key, texture) {
+                    if texture.as_ref().is_some_and(|t| !g.takes(t)) {
+                        eprintln!("the app's texture {key} is of a GPU that was lost: see AppFrame::gpu");
+                    } else if let Err(e) = g.renderer.set_texture(&g.queue, key, texture) {
                         eprintln!("the app's texture {key}: {e}");
                     }
                 }
@@ -312,6 +354,8 @@ impl Gfx {
         view: View,
     ) -> Result<bool, String> {
         profiling::scope!("ruin present");
+        #[cfg(feature = "window")]
+        self.recover();
         let shown = match &mut self.backend {
             #[cfg(feature = "window")]
             Backend::Gpu(gpu) => gpu.present(list, glyphs, view),
@@ -347,6 +391,9 @@ impl Gfx {
                 gpu,
             )?;
         }
+        // It may have been lost as it drew.
+        #[cfg(feature = "window")]
+        self.recover();
         Ok(shown)
     }
 }

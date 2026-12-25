@@ -317,11 +317,10 @@ impl Uploads {
             .belt
             .allocate(size, wgpu::BufferSize::new(align).unwrap_or(wgpu::BufferSize::MIN));
         let (from, start) = (slice.buffer().clone(), slice.offset());
-        slice
-            .get_mapped_range_mut()
-            .expect("staging is mapped")
-            .slice(..len)
-            .copy_from_slice(&self.scratch);
+        // A lost device maps nothing, and draws nothing.
+        if let Ok(mut mapped) = slice.get_mapped_range_mut() {
+            mapped.slice(..len).copy_from_slice(&self.scratch);
+        }
         (from, start)
     }
 
@@ -340,9 +339,11 @@ impl Uploads {
             .belt
             .allocate(size, wgpu::BufferSize::new(align).unwrap_or(wgpu::BufferSize::MIN));
         let (from, start) = (slice.buffer().clone(), slice.offset());
-        let mut mapped = slice.get_mapped_range_mut().expect("staging is mapped");
-        fill(&mut mapped.slice(..len));
-        mapped.slice(len..padded).fill(0);
+        // A lost device maps nothing, and draws nothing.
+        if let Ok(mut mapped) = slice.get_mapped_range_mut() {
+            fill(&mut mapped.slice(..len));
+            mapped.slice(len..padded).fill(0);
+        }
         (from, start)
     }
 

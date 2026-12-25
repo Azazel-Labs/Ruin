@@ -34,6 +34,14 @@ pub(crate) fn event_loop(options: &Options) -> Result<EventLoop<HostEvent>, Stri
     }
     #[cfg(not(target_os = "android"))]
     let _ = options;
+    // A test has a thread of its own, which these let run the window's events.
+    #[cfg(all(test, windows))]
+    winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut builder, true);
+    #[cfg(all(test, target_os = "linux"))]
+    {
+        winit::platform::x11::EventLoopBuilderExtX11::with_x11(&mut builder);
+        winit::platform::x11::EventLoopBuilderExtX11::with_any_thread(&mut builder, true);
+    }
     builder.build().map_err(|e| e.to_string())
 }
 

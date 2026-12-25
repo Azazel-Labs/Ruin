@@ -63,7 +63,7 @@ fn gpu_only_content_is_diagnosed_and_reference_pixels_are_accepted() {
     let mut doc = Document::from_html("canvas", "<canvas id='c' width='20' height='20'></canvas>");
     let frame = doc.frame(VP);
     assert!(
-        validate(&frame.display_list.cmds, false)
+        validate(&frame.display_list.cmds, (false, false))
             .unwrap_err()
             .contains("canvas node")
     );
@@ -77,12 +77,12 @@ fn gpu_only_content_is_diagnosed_and_reference_pixels_are_accepted() {
     let mut doc = Document::from_html("image", "<img src='host'>");
     doc.set_image("host", Arc::new(image));
     assert!(
-        validate(&doc.frame(VP).display_list.cmds, false)
+        validate(&doc.frame(VP).display_list.cmds, (false, false))
             .unwrap_err()
             .contains("without a CPU reference")
     );
     doc.set_image("host", Arc::new(fallback));
-    assert!(!validate(&doc.frame(VP).display_list.cmds, false).unwrap());
+    assert!(!validate(&doc.frame(VP).display_list.cmds, (false, false)).unwrap());
 }
 
 /// Fills its canvases with one color, on the CPU.
@@ -109,7 +109,7 @@ fn canvases_are_painted_where_the_window_shows_them_when_something_draws_them() 
     let mut doc = Document::from_html("canvas", html);
     let tall = Viewport { height: 200.0, ..VP };
     let frame = doc.frame(tall);
-    assert!(validate(&frame.display_list.cmds, true).unwrap());
+    assert!(validate(&frame.display_list.cmds, (true, false)).unwrap());
     let mut scene = Scene::new(true, Some(crate::window::SharedCanvases::new(Fill)));
     let mut scaled = ScaledList::new();
     let damage = doc.update(tall);

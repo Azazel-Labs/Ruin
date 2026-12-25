@@ -64,6 +64,10 @@ impl ruin::window::Canvases for Window {
         }
     }
 
+    fn gpu_lost(&self) -> bool {
+        self.0.get().is_none_or(|canvases| canvases.gpu_lost())
+    }
+
     fn paint(&self, slot: &cpu::HostSlot, time: f64, scale: f32) -> Option<Image> {
         self.0.get()?.paint(slot, time, scale)
     }

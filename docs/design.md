@@ -2215,8 +2215,14 @@ or actual window-event-loop CPU consumption. Test those separately on cloud host
 softbuffer; `ruin` feature `window-software` is a window with only that, no wgpu dependency or
 initialization. `window` adds the GPU for `Options::renderer = Renderer::Auto`: try the GPU, then use software if
 adapter, device or surface initialization returns an error, or the only adapter is a CPU standing in for one. Explicit `Software` bypasses GPU initialization; explicit `Gpu` reports its
-failure. The CLI includes both and accepts `--renderer auto|gpu|software`. This is startup fallback; switching
-an already running window after device loss remains unfinished.
+failure. The CLI includes both and accepts `--renderer auto|gpu|software`.
+
+**A window outlives its GPU.** A driver that crashes, updates or is reset takes the device away, and everything made on
+it. The window opens a GPU again at once (`window::recover`, `window::gfx::recovery`). If that one is lost within a
+minute, or none is found, the CPU draws the page, and a thread looks for a GPU after 1 s, 2 s, 4 s and so on up to 5
+minutes, until one draws again. On Windows a window that a GPU has drawn in shows nothing that's put there without one,
+so the CPU's pixels go through WARP, Windows' own CPU standing in for a GPU, as a copy that needs no shader. Canvases whose
+`Canvases::gpu_lost` returns false stay on the CPU. The nightly loses a window's GPU twice, with threads and without.
 
 **A GPU window starts on the CPU.** A driver takes seconds to compile the paint shaders the first time a machine
 runs them, so `Renderer::new_in_background` compiles them on a thread, and until `Renderer::ready_for` the page the CPU
@@ -2255,7 +2261,7 @@ Correctness checks cover queued edits, scroll, reload, resize, DPI scale, unchan
 close/reopen and native presentation on owner/render threads. Backend-selection tests inject adapter/device/
 surface errors and verify that explicit software never calls the GPU initializer. The software-only dependency
 graph excludes wgpu. CI is configured to run native tests on Windows and under Xvfb on Linux; the local native check is Windows.
-Remaining completion gates are real hardware/driver failure coverage, device-loss recovery, platform IME and
+Remaining completion gates are real hardware/driver failure coverage, platform IME and
 occlusion integration checks, and cloud measurements of pixel generation, conversion/copy, presentation and
 idle wakeups. Passing these correctness checks does not establish a performance result.
 
@@ -3171,8 +3177,8 @@ differences, not a claim of complete browser compatibility. The
 ### Host and tooling boundaries
 
 - **Native software presentation:** in every native window (alone through `window-software`), including the inspector,
-  retained viewport drawing and startup GPU fallback. Runtime device-loss switching and broader platform
-  integration validation remain open; [the completion gates](#benchmarks) distinguish these from offscreen
+  retained viewport drawing, startup GPU fallback and drawing while a lost GPU is away. Broader platform
+  integration validation remains open; [the completion gates](#benchmarks) distinguish these from offscreen
   and native presentation correctness. No native presentation performance result is claimed.
 - **Linux with no window system:** the feature `linux-console-kms` puts the page straight on the screen, through the
   kernel's display interface (KMS) into two memory buffers shown in turn, with libinput, xkbcommon and libseat for the
@@ -3184,8 +3190,8 @@ differences, not a claim of complete browser compatibility. The
 - **App-owned windows:** `run_app` gives an app the input the page didn't take, held keys, raw mouse motion,
   window commands (cursor grab and visibility, fullscreen, title, decorations, close) and on the GPU the
   window's device with textures bound to `Image::external` images. Gamepads in the native window, several OS
-  windows, an accessibility tree and a public winit adapter for hosts with event loops of their own remain open;
-  device loss isn't recovered. Locking the cursor confines it where the system can't lock it (Windows, X11).
+  windows, an accessibility tree and a public winit adapter for hosts with event loops of their own remain open.
+  When the window loses its GPU, `AppFrame::gpu` gives the new device, for the app to make its textures on. Locking the cursor confines it where the system can't lock it (Windows, X11).
 - **Reload** transfers selected state to a new document; it does not patch an existing DOM or preserve arbitrary
   host/script objects. The host re-registers effects and restores any extra application state.
 - **Threading** is exclusive document ownership with optional worker jobs and separate render consumption.

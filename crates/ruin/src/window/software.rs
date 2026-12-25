@@ -1,4 +1,5 @@
-//! Native CPU rasterization and presentation. This module has no GPU types or initialization path.
+//! Native CPU rasterization and presentation. This module has no GPU types or initialization path: after a GPU was lost,
+//! its pixels may go to the window another way ([`Surface::Copied`]).
 
 use crate::document::{Cmd, DisplayList, GlyphSource, Image, ListChange};
 use crate::paint::cpu;
@@ -8,12 +9,45 @@ use std::{num::NonZeroU32, ops::Range, sync::Arc};
 use winit::window::Window;
 
 /// What a window's CPU pixels are presented to.
-pub(crate) type Surface = softbuffer::Surface<Arc<Window>, Arc<Window>>;
+pub(crate) enum Surface {
+    Window(softbuffer::Surface<Arc<Window>, Arc<Window>>),
+    /// For a window that a GPU drew in before it was lost, where that needs it.
+    #[cfg(feature = "window")]
+    Copied(Box<crate::window::recover::Copied>),
+}
 
 /// A surface for `window`, made on the window's thread.
 pub(crate) fn surface(window: &Arc<Window>) -> Result<Surface, String> {
     let context = softbuffer::Context::new(window.clone()).map_err(|e| format!("software display: {e}"))?;
-    softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("software surface: {e}"))
+    let surface = softbuffer::Surface::new(&context, window.clone()).map_err(|e| format!("software surface: {e}"))?;
+    Ok(Surface::Window(surface))
+}
+
+impl Surface {
+    /// Sizes it, neither side 0.
+    fn resize(&mut self, size: (u32, u32)) -> Result<(), String> {
+        match self {
+            Surface::Window(surface) => surface
+                .resize(NonZeroU32::new(size.0).unwrap(), NonZeroU32::new(size.1).unwrap())
+                .map_err(|e| format!("software resize: {e}")),
+            #[cfg(feature = "window")]
+            Surface::Copied(copied) => copied.resize(size),
+        }
+    }
+
+    /// Shows what `fill` draws in `window`: a pixel each, 0RGB, rows top to bottom.
+    fn draw(&mut self, window: &Window, fill: impl FnOnce(&mut [u32])) -> Result<(), String> {
+        match self {
+            Surface::Window(surface) => {
+                let mut buffer = surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
+                fill(&mut buffer);
+                window.pre_present_notify();
+                buffer.present().map_err(|e| format!("software present: {e}"))
+            }
+            #[cfg(feature = "window")]
+            Surface::Copied(copied) => copied.draw(window, fill),
+        }
+    }
 }
 
 pub(crate) struct Software {
@@ -28,6 +62,8 @@ pub(crate) struct Software {
 pub(super) struct Layers {
     scene: Scene,
     canvases: Option<crate::window::SharedCanvases>,
+    /// Whether it draws in place of a GPU that was lost: what only a GPU can draw is left out, not refused.
+    stands_in: bool,
     perf: Option<Overlay>,
     #[cfg(feature = "inspector")]
     inspector: Option<Overlay>,
@@ -45,6 +81,8 @@ pub(super) struct Scene {
     hosts: bool,
     /// Whether a canvas nothing here draws is left out, rather than refused.
     pub(super) skips_canvases: bool,
+    /// The same for an app's texture without CPU pixels.
+    pub(super) skips_textures: bool,
     hosted: Image,
 }
 
@@ -62,22 +100,23 @@ impl Scene {
             canvases,
             hosts: false,
             skips_canvases: false,
+            skips_textures: false,
             hosted: Image::default(),
         }
     }
 
     pub(super) fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
-        let hosted = self.canvases.is_some() || self.skips_canvases;
+        let may = (self.canvases.is_some() || self.skips_canvases, self.skips_textures);
         match change {
             ListChange::Time(_) => {}
             ListChange::Full(list) | ListChange::Splice(list, _) => {
-                self.hosts = validate(&list.cmds, hosted)?;
+                self.hosts = validate(&list.cmds, may)?;
                 self.full = true;
                 self.ranges.clear();
             }
             ListChange::Patch(list, ranges) => {
                 for range in ranges {
-                    self.hosts |= validate(&list.cmds[range.clone()], hosted)?;
+                    self.hosts |= validate(&list.cmds[range.clone()], may)?;
                 }
                 if !self.full {
                     self.ranges.extend_from_slice(ranges);
@@ -114,8 +153,8 @@ impl Scene {
 }
 
 /// Whether `commands` can be drawn here, and whether there's a canvas among them: there may be only when
-/// something draws them (`hosted`).
-fn validate(commands: &[Cmd], hosted: bool) -> Result<bool, String> {
+/// something draws them (`hosted`), and textures without CPU pixels only when `textures` are left out.
+fn validate(commands: &[Cmd], (hosted, textures): (bool, bool)) -> Result<bool, String> {
     let mut hosts = false;
     for cmd in commands {
         match cmd {
@@ -125,7 +164,7 @@ fn validate(commands: &[Cmd], hosted: bool) -> Result<bool, String> {
                     "software rendering cannot draw canvas node {node:?}: supply CPU content as an image"
                 ));
             }
-            Cmd::Image { image, .. } if !image.has_cpu_pixels() => {
+            Cmd::Image { image, .. } if !textures && !image.has_cpu_pixels() => {
                 return Err(format!(
                     "software rendering cannot draw external texture {:?} without a CPU reference image",
                     image.texture_key()
@@ -214,15 +253,48 @@ impl Layers {
         Layers {
             scene: Scene::new(true, canvases.clone()),
             canvases,
+            stands_in: false,
             perf: None,
             #[cfg(feature = "inspector")]
             inspector: None,
         }
     }
 
+    /// Those in place of a GPU that was lost, with the overlays it had.
+    #[cfg(feature = "window")]
+    fn stand_in(canvases: Option<crate::window::SharedCanvases>, overlays: Overlays) -> Layers {
+        let overlay = |mirror: Option<crate::document::Mirror>| {
+            mirror.map(|mirror| Overlay {
+                mirror,
+                scene: Scene::new(false, None),
+            })
+        };
+        Layers {
+            scene: stand_in_scene(canvases.clone()),
+            canvases,
+            stands_in: true,
+            perf: overlay(overlays.perf),
+            #[cfg(feature = "inspector")]
+            inspector: overlay(overlays.inspector),
+        }
+    }
+
+    #[cfg(feature = "window")]
+    fn take_overlays(&mut self) -> Overlays {
+        Overlays {
+            perf: self.perf.take().map(|o| o.mirror),
+            #[cfg(feature = "inspector")]
+            inspector: self.inspector.take().map(|o| o.mirror),
+        }
+    }
+
     /// The page was read again: its glyphs are another text engine's.
     pub(super) fn forget(&mut self) {
-        self.scene = Scene::new(true, self.canvases.clone());
+        self.scene = if self.stands_in {
+            stand_in_scene(self.canvases.clone())
+        } else {
+            Scene::new(true, self.canvases.clone())
+        };
     }
 
     pub(super) fn prepare(&mut self, change: ListChange<'_>) -> Result<(), String> {
@@ -294,6 +366,34 @@ impl Software {
         })
     }
 
+    /// What draws in `window` in place of a GPU that was lost, over it the overlays the GPU had, once it's given a
+    /// surface ([`Software::resume`]).
+    #[cfg(feature = "window")]
+    pub(crate) fn stand_in(
+        window: Arc<Window>,
+        canvases: Option<crate::window::SharedCanvases>,
+        overlays: Overlays,
+    ) -> Self {
+        Self {
+            surface: None,
+            window,
+            size: (0, 0),
+            layers: Layers::stand_in(canvases, overlays),
+        }
+    }
+
+    /// Whether it has a surface to draw on: not while the system has the window's, nor before it's given one.
+    #[cfg(feature = "window")]
+    pub(crate) fn has_surface(&self) -> bool {
+        self.surface.is_some()
+    }
+
+    /// Its overlays, for a GPU that draws from here on.
+    #[cfg(feature = "window")]
+    pub(crate) fn take_overlays(&mut self) -> Overlays {
+        self.layers.take_overlays()
+    }
+
     /// Lets go of the window's surface, which the system is taking back.
     pub(crate) fn suspend(&mut self) {
         self.surface = None;
@@ -334,21 +434,35 @@ impl Software {
         };
         let size = (view.0.0.max(1), view.0.1.max(1));
         if self.size != size {
-            surface
-                .resize(NonZeroU32::new(size.0).unwrap(), NonZeroU32::new(size.1).unwrap())
-                .map_err(|e| format!("software resize: {e}"))?;
+            surface.resize(size)?;
             self.size = size;
         }
         let scale = self.window.scale_factor() as f32;
-        let image = self.layers.draw(list, glyphs, (size, view.1), scale);
-        let mut buffer = surface.buffer_mut().map_err(|e| format!("software buffer: {e}"))?;
-        for (dest, rgba) in buffer.iter_mut().zip(image.pixels.as_chunks::<4>().0) {
-            *dest = (u32::from(rgba[0]) << 16) | (u32::from(rgba[1]) << 8) | u32::from(rgba[2]);
-        }
-        self.layers.cover(&mut buffer, size);
-        self.window.pre_present_notify();
-        buffer.present().map_err(|e| format!("software present: {e}"))
+        let layers = &mut self.layers;
+        surface.draw(&self.window, |buffer| {
+            let image = layers.draw(list, glyphs, (size, view.1), scale);
+            for (dest, rgba) in buffer.iter_mut().zip(image.pixels.as_chunks::<4>().0) {
+                *dest = (u32::from(rgba[0]) << 16) | (u32::from(rgba[1]) << 8) | u32::from(rgba[2]);
+            }
+            layers.cover(buffer, size);
+        })
     }
+}
+
+/// The documents over the page, each as the page's thread sent it, while one renderer hands the window to another.
+#[cfg(feature = "window")]
+#[derive(Default)]
+pub(crate) struct Overlays {
+    pub(crate) perf: Option<crate::document::Mirror>,
+    #[cfg(feature = "inspector")]
+    pub(crate) inspector: Option<crate::document::Mirror>,
+}
+
+/// What draws the page in place of a GPU that was lost.
+fn stand_in_scene(canvases: Option<crate::window::SharedCanvases>) -> Scene {
+    let mut scene = Scene::new(true, canvases);
+    (scene.skips_canvases, scene.skips_textures) = (true, true);
+    scene
 }
 
 fn composite(target: &mut [u32], overlay: &Image) {

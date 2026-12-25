@@ -56,6 +56,19 @@ instance index, so the engine's instance index has to include `firstInstance`: `
 `instance_index` in WGSL, `[[instance_id]]` plus base instance in Metal. D3D12's `SV_InstanceID` doesn't
 include it, so pass `first` in a root constant there.
 
+### When the GPU is lost
+
+A driver that crashes, updates or is reset takes the device with it, and what Ruin's core sent is gone. If the engine
+gets a new device, the page is as it was, as it was never on the GPU: only the core is out of date, as it sends what
+changed. Free it, make another with `ruin_core_new`, whose first `ruin_core_update` sends the whole page (with frames handed
+between threads, ask for a full one), make the buffers and textures anew as in step 1, and bind the engine's textures
+that the page shows again. In Rust, make a new `ruin::gpu::Renderer`.
+
+Until there's a device, `ruin_document_render_cpu` draws the page on the CPU, for an engine that has a way to show it.
+Ruin's own window does both by itself, and so does the web playground. The Unity package makes a new painter when Unity has lost the
+old one's buffers, and `bevy_ruin` draws again after Bevy has made a new device. Unreal ends the game when it loses the
+GPU, and Godot doesn't make a new device, so there's nothing for a page to come back to there.
+
 ## The shader
 
 Each of Ruin's two shaders (paint and effects) is its math and its bindings. The math reads every record

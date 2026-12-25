@@ -14,6 +14,9 @@ pub(crate) struct Start {
     /// Whether nothing shows through the window.
     opaque: bool,
     canvases: Option<crate::window::SharedCanvases>,
+    /// Whether an app's textures are left out, not waited for: after a loss, the page shows before the app has made
+    /// them on the new GPU.
+    skips_textures: bool,
     /// The surface's pixels, kept from frame to frame.
     pixels: Vec<u8>,
 }
@@ -25,12 +28,14 @@ impl Start {
         config: &wgpu::SurfaceConfiguration,
         opaque: bool,
         canvases: Option<crate::window::SharedCanvases>,
+        skips_textures: bool,
     ) -> Option<Start> {
         let takes = config.usage.contains(wgpu::TextureUsages::COPY_DST) && swaps_red(config.format).is_some();
         takes.then(|| Start {
-            scene: scene(opaque, canvases.clone()),
+            scene: scene(opaque, canvases.clone(), skips_textures),
             opaque,
             canvases,
+            skips_textures,
             pixels: Vec::new(),
         })
     }
@@ -41,7 +46,7 @@ impl Start {
     }
 
     pub(crate) fn forget_glyphs(&mut self) {
-        self.scene = scene(self.opaque, self.canvases.clone());
+        self.scene = scene(self.opaque, self.canvases.clone(), self.skips_textures);
     }
 
     /// Draws `list` at `view` into the surface's `texture`, `scale` device pixels to a CSS pixel.
@@ -74,9 +79,9 @@ impl Start {
 }
 
 /// What draws the page meanwhile. A canvas no app draws shows what's under it, as on the GPU.
-fn scene(opaque: bool, canvases: Option<crate::window::SharedCanvases>) -> Scene {
+fn scene(opaque: bool, canvases: Option<crate::window::SharedCanvases>, skips_textures: bool) -> Scene {
     let mut scene = Scene::new(opaque, canvases);
-    scene.skips_canvases = true;
+    (scene.skips_canvases, scene.skips_textures) = (true, skips_textures);
     scene
 }
 
@@ -264,7 +269,7 @@ mod tests {
             Some(Shown {
                 doc: Document::from_html("start.html", PAGE),
                 scaled: ScaledList::new(),
-                start: on_cpu.then(|| Start::new(&config, true, None).expect("it takes pixels")),
+                start: on_cpu.then(|| Start::new(&config, true, None, false).expect("it takes pixels")),
                 renderer,
                 gpu: (device, queue),
                 surface,
@@ -283,7 +288,7 @@ mod tests {
             prepare(&mut self.start, &mut self.renderer, (device, queue), change, glyphs);
             let list = self.scaled.get().unwrap().0;
             let config = config(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::COPY_DST);
-            let again = || Start::new(&config, true, None);
+            let again = || Start::new(&config, true, None, false);
             let gpu = (device, queue);
             hand_over(&mut self.start, &mut self.renderer, gpu, (list, glyphs), ready, again);
             let image = match &mut self.start {
@@ -404,7 +409,7 @@ mod tests {
         assert!(list.cmds.iter().any(|c| matches!(c, crate::paint::Cmd::Host { .. })));
         let change = scaled.update(list, &damage, 1.0);
         let config = config(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::COPY_DST);
-        let mut start = Start::new(&config, true, None).expect("it takes pixels");
+        let mut start = Start::new(&config, true, None, false).expect("it takes pixels");
         start.prepare(change).unwrap();
         let list = scaled.get().unwrap().0;
         for _ in 0..2 {
@@ -426,7 +431,7 @@ mod tests {
             (wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureUsages::empty(), false),
         ] {
             assert_eq!(
-                Start::new(&config(format, usage), true, None).is_some(),
+                Start::new(&config(format, usage), true, None, false).is_some(),
                 starts,
                 "{format:?}"
             );

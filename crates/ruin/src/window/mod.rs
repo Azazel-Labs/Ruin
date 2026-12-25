@@ -1083,7 +1083,23 @@ impl App {
         let Some(g) = &mut self.gfx else { return Ok(()) };
         let view = self.page.view();
         let (list, _) = self.list.get().expect("prepared list");
-        let retry = !g.present(list, self.page.doc.engine_mut(), view)?;
+        #[cfg_attr(not(feature = "window"), expect(unused_mut))]
+        let mut retry = !g.present(list, self.page.doc.engine_mut(), view)?;
+        #[cfg(feature = "window")]
+        {
+            // A GPU that was lost is opened again at once, or the CPU draws: each on a surface of its own.
+            while let Some(wanted) = g.wanted() {
+                g.give(wanted.make(&g.window), Some(list), self.page.doc.engine_mut())?;
+                retry = true;
+            }
+            if let Some(now) = g.changed() {
+                #[cfg(feature = "inspector")]
+                {
+                    self.surfaces = Some(now.surfaces.into());
+                }
+                self.page.gpu_changed(now.gpu, now.reopen);
+            }
+        }
         if retry || self.page.needs_frame() {
             g.window.request_redraw();
         }
@@ -1164,6 +1180,9 @@ impl ApplicationHandler<HostEvent> for App {
             // One thread asks itself in settle.
             #[cfg(feature = "inspector")]
             HostEvent::InspectorWindow(_) => {}
+            // And in draw.
+            #[cfg(feature = "window")]
+            HostEvent::Surface(_) | HostEvent::Drawing(_) => {}
             #[cfg(feature = "access")]
             HostEvent::Access(event) => {
                 self.page.access_event(event);
@@ -1183,7 +1202,8 @@ impl ApplicationHandler<HostEvent> for App {
                     self.settle(event_loop);
                     return;
                 }
-                match g.surfaces().make(&g.window).and_then(|surface| g.resume(surface)) {
+                let surface = g.surfaces().make(&g.window);
+                match g.give(surface, None, self.page.doc.engine_mut()) {
                     Ok(()) => self.page.redraw = true,
                     Err(e) => {
                         self.error = Some(e);
@@ -1303,6 +1323,8 @@ mod inspector;
 mod kms;
 mod overlay;
 mod pipeline;
+#[cfg(feature = "window")]
+mod recover;
 mod repaint;
 #[cfg(feature = "script")]
 mod scripts;

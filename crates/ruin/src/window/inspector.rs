@@ -264,6 +264,14 @@ impl Page {
         self.inspector.as_mut()?.wish(count)
     }
 
+    /// Opens the inspector's own window anew, if it has one: what drew in it was lost.
+    #[cfg(feature = "window")]
+    pub(crate) fn reopen_inspector_window(&mut self) {
+        if let Some(inspector) = &mut self.inspector {
+            (inspector.want, inspector.own) = (None, None);
+        }
+    }
+
     /// Takes in what the window's thread says of the inspector's own window.
     pub(crate) fn inspector_event(&mut self, event: InspectorEvent) {
         self.redraw = true;

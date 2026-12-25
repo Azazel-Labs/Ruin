@@ -143,6 +143,11 @@ impl Canvases for World {
         let mut cpu = self.cpu.lock().unwrap_or_else(|e| e.into_inner());
         Some(cpu.paint(slot.region, &u))
     }
+
+    fn gpu_lost(&self) -> bool {
+        *self.gpu.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        true
+    }
 }
 
 fn f32s_bytes(v: &[f32]) -> Vec<u8> {

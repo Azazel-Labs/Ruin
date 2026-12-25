@@ -114,7 +114,10 @@ fn assert_buffer(software: &mut Software, image: &Image) {
     // native present/resize success is checked above, without assuming their contents survive.
     #[cfg(windows)]
     {
-        let buffer = software.surface.as_mut().unwrap().buffer_mut().unwrap();
+        let Some(Surface::Window(surface)) = &mut software.surface else {
+            panic!("drawn to the window")
+        };
+        let buffer = surface.buffer_mut().unwrap();
         assert_eq!(buffer.age(), 1);
         let expected: Vec<_> = image
             .pixels

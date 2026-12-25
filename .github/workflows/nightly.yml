@@ -132,6 +132,15 @@ jobs:
         run: |
           test=(cargo test --workspace --all-features --locked --lib repaint_deadlines_wake_the_real_event_loop -- --ignored)
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${test[@]}"; else "${test[@]}"; fi
+      # A process has one event loop, so each way to run a window is a run of its own.
+      - name: Lose the GPU of a window
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
+          for on in threads one_thread; do
+            test=(cargo test --workspace --all-features --locked --lib "a_lost_gpu_comes_back_to_a_window_on_$on" -- --ignored --nocapture)
+            if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a "${test[@]}"; else "${test[@]}"; fi
+          done
       # So on a Mac the `ruin` command opens a page in a window, drawn by the GPU and then by the CPU, and must still be
       # showing it ten seconds later.
       - name: Open a window on a Mac

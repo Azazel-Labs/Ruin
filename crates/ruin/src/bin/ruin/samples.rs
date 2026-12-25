@@ -401,6 +401,11 @@ pub trait Canvases: wgpu::WasmNotSendSync {
     /// The same canvas drawn on the CPU, at the page's `time` and `scale` device pixels to a CSS pixel: an image
     /// the size of `slot`'s region, or `None` to leave what's under it.
     fn paint(&self, slot: &HostSlot, time: f64, scale: f32) -> Option<Image>;
+
+    /// The GPU was lost: lets go of what was made on it, and returns whether [`Canvases::draw`] makes it anew.
+    fn gpu_lost(&self) -> bool {
+        false
+    }
 }
 
 /// A canvas to draw on the GPU, with what to draw it with.

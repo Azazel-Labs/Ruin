@@ -1119,6 +1119,13 @@ for a title bar the page draws, `set_maximized`, `set_minimized` and `close` com
 To resize a view, give the page an image of the new size and its texture in the same frame; a texture whose size
 doesn't match its image isn't bound. A renderer of the app's own on the thread that draws can instead implement
 `Canvases::frame`, called once each GPU frame before Ruin draws, with the encoder Ruin's passes are submitted on.
+
+When the GPU is lost, because its driver crashed or was updated, the window opens it again, and draws the page on the CPU
+until it can. The app's textures were lost with it: `frame.gpu()` is `None` while the CPU draws, and then gives another
+device. Keep the device your textures were made on, and make them again when it isn't that one any more, as `game.rs`
+does. For canvases, implement `Canvases::gpu_lost`: let go of what was made on the GPU there, and return true. Without
+it the page stays on the CPU.
+
 The window's other options: `fullscreen`, `decorations`, `resizable`, `min_size` and `max_size`, `maximized`,
 `transparent` (the desktop shows through where the page is see-through, on the GPU), `always_on_top`, and for a
 viewer `escape_closes` and `log_events`, which `ruin view` turns on. [`game.rs`](../crates/ruin/examples/window/game.rs)

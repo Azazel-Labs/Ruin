@@ -23,6 +23,15 @@ pub trait Canvases: Send + Sync {
         let _ = (frame, encoder);
     }
 
+    /// The GPU was lost, with everything made on it: its driver crashed or was updated, say. Let go of all of that and
+    /// return true, and once the window has a GPU again, [`Canvases::frame`] and [`Canvases::draw`] are called with
+    /// its device, to make it anew. Until then the page is drawn on the CPU, its canvases by [`Canvases::paint`]. With
+    /// false, the default, the page stays on the CPU, as pipelines of the lost device would stop the program.
+    #[cfg(feature = "window")]
+    fn gpu_lost(&self) -> bool {
+        false
+    }
+
     /// The canvas in `slot` drawn on the CPU, at the page's `time` and `scale` device pixels to a CSS pixel: an
     /// image the size of the slot's region, or `None` (the default) to leave what's under it.
     fn paint(&self, slot: &HostSlot, time: f64, scale: f32) -> Option<Image> {

@@ -161,6 +161,23 @@ pub(crate) struct AppState {
     pub(crate) perf: crate::window::overlay::PagePerf,
 }
 
+#[cfg(feature = "window")]
+impl crate::window::Page {
+    /// The window draws with `gpu` from here on, or on the CPU: the app hears of it in its next frame. With `reopen`
+    /// the inspector's own window drew with a GPU that's gone.
+    pub(crate) fn gpu_changed(&mut self, gpu: Option<GpuContext>, reopen: bool) {
+        self.app.gpu = gpu;
+        self.app.textures.set.clear();
+        self.redraw = true;
+        #[cfg(feature = "inspector")]
+        if reopen {
+            self.reopen_inspector_window();
+        }
+        #[cfg(not(feature = "inspector"))]
+        let _ = reopen;
+    }
+}
+
 fn button_index(button: Button) -> Option<usize> {
     Some(match button {
         Button::Primary => 0,
@@ -321,6 +338,12 @@ impl AppFrame<'_> {
     }
 
     /// The GPU the window draws with, when it's drawn on one.
+    ///
+    /// A GPU can be lost while the window is open, when its driver crashes or is updated, say, with everything made on
+    /// it. The CPU renderer draws the page then, and this is `None`, until the window has a GPU again: another
+    /// device, which compares unequal to the last. Make the app's textures anew on it and give them with
+    /// [`AppFrame::set_texture`]: their images show nothing until then. What draws the page's canvases hears of a
+    /// loss itself ([`Canvases::gpu_lost`](crate::window::Canvases::gpu_lost)).
     #[cfg(feature = "window")]
     pub fn gpu(&self) -> Option<&GpuContext> {
         self.state.gpu.as_ref()

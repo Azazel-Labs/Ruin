@@ -103,11 +103,10 @@ impl Retained {
                 usage: wgpu::BufferUsages::UNIFORM,
                 mapped_at_creation: true,
             });
-            buffer
-                .slice(..)
-                .get_mapped_range_mut()
-                .expect("mapped at creation")
-                .copy_from_slice(bytemuck::cast_slice(&c));
+            // A lost device maps nothing, and draws nothing.
+            if let Ok(mut mapped) = buffer.slice(..).get_mapped_range_mut() {
+                mapped.copy_from_slice(bytemuck::cast_slice(&c));
+            }
             buffer.unmap();
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("ruin backdrop fill"),
