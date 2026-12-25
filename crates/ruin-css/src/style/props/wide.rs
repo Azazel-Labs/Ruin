@@ -269,6 +269,13 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
             "timeline-trigger-active-range-start",
             "timeline-trigger-active-range-end",
         ],
+        "timeline-trigger-range" => &[
+            "timeline-trigger-activation-range-start",
+            "timeline-trigger-activation-range-end",
+            "timeline-trigger-active-range-start",
+            "timeline-trigger-active-range-end",
+        ],
+        "event-trigger" => &["event-trigger-name", "event-trigger-source"],
         "timeline-trigger-activation-range" => &[
             "timeline-trigger-activation-range-start",
             "timeline-trigger-activation-range-end",
@@ -729,6 +736,8 @@ pub(super) fn apply(
         "timeline-scope" => s.set_timelines(|t| t.scope.clone_from(&p.timelines().scope)),
         "animation-trigger" => motion!(animations, trigger, Animations),
         "trigger-scope" => s.set_timelines(|t| t.trigger_scope.clone_from(&p.timelines().trigger_scope)),
+        "event-trigger-name" => s.set_timelines(|t| t.events.name.clone_from(&p.timelines().events.name)),
+        "event-trigger-source" => s.set_timelines(|t| t.events.source.clone_from(&p.timelines().events.source)),
         name if name.starts_with("timeline-trigger-") => {
             let from = &p.timelines().triggers;
             s.set_timelines(|t| match &name[17..] {

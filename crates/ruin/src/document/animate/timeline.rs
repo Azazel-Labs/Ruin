@@ -106,6 +106,12 @@ impl Timeline {
         }
     }
 
+    /// The seconds of it played when its tracks are `elapsed` from their start: they start at its end while it's played
+    /// backwards.
+    pub fn active(&self, elapsed: f64) -> f64 {
+        self.triggered.as_ref().map_or(elapsed, |t| t.active(elapsed))
+    }
+
     /// Whether it follows a timeline that can't be followed, and so has no effect.
     pub fn inactive(&self) -> bool {
         self.driven.as_ref().is_some_and(|d| d.source.is_none())

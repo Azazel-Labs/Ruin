@@ -10,7 +10,9 @@ pub(crate) use timeline::cycled;
 pub use timeline::{
     AnimationTimeline, Composite, Inset, RangeEdge, RangeName, Scroller, TimelineAxis, TimelineScope, Timelines,
 };
-pub use trigger::{AnimationTrigger, TimelineTrigger, TimelineTriggers, TriggerAction};
+pub use trigger::{
+    AnimationTrigger, EventSource, EventTriggers, TimelineTrigger, TimelineTriggers, TriggerAction, TriggerEvent,
+};
 
 use std::borrow::Cow;
 use std::sync::Arc;

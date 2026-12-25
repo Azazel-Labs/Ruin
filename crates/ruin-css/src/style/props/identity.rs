@@ -145,6 +145,8 @@ impl Decl {
             Self::TimelineScope(..) => "timeline-scope",
             Self::AnimationTrigger(..) => "animation-trigger",
             Self::TriggerScope(..) => "trigger-scope",
+            Self::EventTriggerName(..) => "event-trigger-name",
+            Self::EventTriggerSource(..) => "event-trigger-source",
             Self::TimelineTriggerName(..) => "timeline-trigger-name",
             Self::TimelineTriggerSource(..) => "timeline-trigger-source",
             Self::TimelineTriggerActivationStart(..) => "timeline-trigger-activation-range-start",

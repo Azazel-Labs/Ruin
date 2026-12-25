@@ -36,36 +36,6 @@ impl Document {
         frame
     }
 
-    /// Where the clock was moved past the start or end of one of several animations of a property and there has been
-    /// no update since, puts the tracks drawn now in place, and returns the live ones, which the next update still
-    /// has to change.
-    fn catch_up_animations(&mut self) -> Option<(Vec<Track>, animate::Animating)> {
-        if !self.animating.overlap_due(self.media.time) {
-            return None;
-        }
-        let (frame, _) = self.current.as_ref()?;
-        let index = self.index.as_ref()?;
-        let live = (self.media.tracks.clone(), self.animating.clone());
-        self.animating.sync_overlaps(
-            &mut self.media,
-            &animate::Ctx {
-                styles: &frame.styles,
-                sheets: &self.sheets,
-                index,
-                tree: &self.tree,
-                #[cfg(feature = "event-trace")]
-                atoms: &self.atoms,
-                #[cfg(feature = "event-trace")]
-                frame: self.events.frame,
-                viewport: (frame.viewport.width, frame.viewport.height),
-                layout: &frame.layout,
-            },
-            &[],
-            &mut Vec::new(),
-        );
-        Some(live)
-    }
-
     /// Brings the live frame up to date with every change since the last update, for `viewport`, and returns
     /// what changed in its display list. The first update, and any after a style sheet or font was added,
     /// runs the whole pipeline.
@@ -417,6 +387,9 @@ impl Document {
                 .iter()
                 .filter(|&&n| !strokes || self.media.track(n, Animatable::TextStrokeWidth).is_none()),
         );
+        // Triggers that follow scrolling look at where boxes are once they're laid out.
+        self.animating.awaiting_layout =
+            resized || spliced || !texts_changed.is_empty() || changes.iter().any(|c| c.layout);
         let mut animated = (media_changed || !changes.is_empty() || !self.animating.idle(&self.media))
             && self.animating.sync(
                 &mut self.media,
@@ -1259,6 +1232,7 @@ impl Document {
                 viewport: (viewport.width, viewport.height),
                 layout: &layout,
             };
+            self.animating.awaiting_layout = true;
             self.animating
                 .sync(&mut self.media, &cx, nodes.into_iter(), &mut Vec::new());
             // Full restyles must reconcile the same transition state as incremental edits.

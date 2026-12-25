@@ -256,6 +256,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TimelineScope(v) => s.set_timelines(|t| t.scope = v.clone()),
         Decl::AnimationTrigger(v) => animations(s).trigger = v.clone(),
         Decl::TriggerScope(v) => s.set_timelines(|t| t.trigger_scope = v.clone()),
+        Decl::EventTriggerName(v) => s.set_timelines(|t| t.events.name = v.clone()),
+        Decl::EventTriggerSource(v) => s.set_timelines(|t| t.events.source = v.clone()),
         Decl::TimelineTriggerName(v) => s.set_timelines(|t| t.triggers.name = v.clone()),
         Decl::TimelineTriggerSource(v) => s.set_timelines(|t| t.triggers.source = v.clone()),
         Decl::TimelineTriggerActivationStart(v) => s.set_timelines(|t| t.triggers.activation_start = v.clone()),

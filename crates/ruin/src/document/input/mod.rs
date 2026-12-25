@@ -37,6 +37,7 @@ mod pad;
 mod pointer;
 #[cfg(test)]
 mod tests;
+mod trigger;
 
 pub use adjust::TapArea;
 
@@ -554,6 +555,8 @@ pub trait Clipboard: Send {
 #[derive(Debug, Default)]
 pub(crate) struct InputState {
     pointers: pointer::Pointers,
+    /// What event triggers were last told of where users are.
+    triggers: trigger::Seen,
     pads: [pad::Pad; USERS as usize],
     /// The text last copied or cut: see [`Document::copied`].
     pub(crate) copied: String,
@@ -604,8 +607,10 @@ impl Document {
             self.reset_select_search(user);
         }
         let selects = self.cue_selects();
+        let before = self.before_triggers(user);
         if !self.events.enabled() {
             let r = self.dispatch(user, input);
+            self.after_triggers(user, before, &input, r.outcome);
             self.user_changed(r.outcome);
             self.cue_input(user, &input, r.outcome, selects);
             return r;
@@ -640,6 +645,7 @@ impl Document {
             self.emit_event(crate::document::Event { user, node, kind });
         }
         self.log_input(user, pressed, moved, adjusted.map(|a| (a.target, a.from)), &r);
+        self.after_triggers(user, before, &input, r.outcome);
         self.user_changed(r.outcome);
         self.cue_input(user, &input, r.outcome, selects);
         r

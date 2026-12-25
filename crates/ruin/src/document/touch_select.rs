@@ -174,6 +174,7 @@ impl Document {
     pub fn set_page_scroll(&mut self, x: f32, y: f32) {
         if self.page_scroll != (x, y) {
             self.page_scroll = (x, y);
+            self.animating.set_page((x, y));
             self.follow_page();
             self.use_page_bar();
         }

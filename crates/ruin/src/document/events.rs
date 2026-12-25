@@ -273,6 +273,7 @@ impl Document {
 
     /// Starts a frame's lists: what the last frame's readers had is let go of.
     pub(crate) fn next_frame_events(&mut self) {
+        self.note_places();
         #[cfg(feature = "event-trace")]
         {
             self.events.traces.retain(|trace| trace.strong_count() != 0);
