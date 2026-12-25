@@ -29,7 +29,7 @@ namespace Ruin.Unity
         public void Draw(RuinDocument* doc, bool changed, bool onCpu)
         {
             bool canGpu = HasPainter(onCpu);
-            changed |= redraw;
+            changed |= redraw || (painter != null && painter.IsLive);
             if (!changed && canGpu == OnGpu)
             {
                 return;

@@ -215,6 +215,33 @@ namespace Ruin
             }
         }
 
+        /// <summary>
+        /// Has the picture <paramref name="src"/>, an <c>img</c>'s or a <c>url()</c>'s, draw from a texture of the host's own,
+        /// which its renderer knows by <paramref name="key"/>: see <c>ruin_document_set_image_texture_as</c>.
+        /// </summary>
+        public void SetImageTexture(string src, uint width, uint height, ulong key, uint levels, uint flags)
+        {
+            var bytes = Utf8.Bytes(src);
+            fixed (byte* p = bytes)
+            {
+                var name = new RuinStr { ptr = p, len = (nuint)(bytes.Length - 1) };
+                var status = RuinNative.ruin_document_set_image_texture_as(
+                    Raw, name, width, height, key, levels, flags, null, 0);
+                RuinException.Check(Keep(status), "ruin_document_set_image_texture_as");
+            }
+        }
+
+        /// <summary>Forgets the picture <paramref name="src"/>.</summary>
+        public void RemoveImage(string src)
+        {
+            var bytes = Utf8.Bytes(src);
+            fixed (byte* p = bytes)
+            {
+                var status = RuinNative.ruin_document_remove_image(Raw, p, (nuint)(bytes.Length - 1));
+                RuinException.Check(Keep(status), "ruin_document_remove_image");
+            }
+        }
+
         /// <summary>A node's text, its descendants' joined.</summary>
         public string TextContent(ulong node) => Keep(RuinNative.ruin_document_text_content(Raw, node).ToString());
 

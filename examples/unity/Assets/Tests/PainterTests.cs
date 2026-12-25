@@ -108,6 +108,141 @@ public sealed unsafe class PainterTests
         }
     }
 
+    // A picture everywhere one can be: whole, cropped with round corners, at half its size, small enough to share a texture
+    // with others, repeated as a background, as a mask, and through a filter and a fade.
+    const string PicturePage = @"<html><head><style>
+        body { margin: 0; background: #283040 }
+        div, img { position: absolute }
+        #whole { left: 4px; top: 4px; width: 128px; height: 128px }
+        #big { left: 140px; top: 4px; width: 200px; height: 128px; object-fit: cover; border-radius: 14px }
+        #half { left: 350px; top: 4px; width: 64px; height: 64px }
+        #icon { left: 350px; top: 80px; width: 24px; height: 24px }
+        #tiled { left: 4px; top: 140px; width: 200px; height: 90px; background: url(pic) 5px 3px / 90px 90px }
+        #mask { left: 210px; top: 140px; width: 90px; height: 90px; background: #ffcc33; mask-image: url(pic) }
+        #filter { left: 310px; top: 140px; width: 90px; height: 90px; filter: grayscale(1) blur(2px) }
+        #fade { left: 415px; top: 120px; width: 90px; height: 90px; opacity: 0.5; transform: rotate(8deg) }
+        </style></head><body><img id='whole' src='pic'><img id='big' src='pic'><img id='half' src='pic'>
+        <img id='icon' src='pic'><div id='tiled'></div><div id='mask'></div><img id='filter' src='pic'>
+        <img id='fade' src='pic'></body></html>";
+
+    static readonly string Fixtures =
+        Path.GetFullPath(Path.Combine(Examples, "..", "crates", "ruin-paint", "tests", "image", "fixtures"));
+
+    static void Load(Document doc, string src, byte[] bytes)
+    {
+        byte[] name = Utf8.Bytes(src);
+        fixed (byte* b = bytes, n = name)
+        {
+            RuinException.Check(
+                RuinNative.ruin_document_load_image(doc.Raw, n, (nuint)(name.Length - 1), b, (nuint)bytes.Length),
+                "ruin_document_load_image");
+        }
+    }
+
+    // Blocks stay as they are on the graphics card, whose texels are the CPU's.
+    [UnityTest]
+    [Timeout(20 * 60 * 1000)]
+    public IEnumerator PicturesDrawTheSameFromTexturesOfTheirOwn()
+    {
+        var failures = new List<string>();
+        foreach (string file in new[] { "rgba.dds", "bc1.dds", "bc2.dds", "bc3.dds", "bc4.dds", "bc5.dds", "bc7.dds" })
+        {
+            using (var doc = Document.FromHtml(PicturePage))
+            {
+                Load(doc, "pic", File.ReadAllBytes(Path.Combine(Fixtures, file)));
+                Frame(doc);
+                Compare(doc, file, "picture", failures);
+                // The first is as small as an icon, so it shares a texture.
+                Assert.AreEqual(file != "rgba.dds", painter.Pictures > 0, file);
+                yield return null;
+            }
+        }
+        using (var doc = Document.FromHtml("<body>None</body>"))
+        {
+            Frame(doc);
+            Assert.AreEqual(0, painter.Pictures, "nothing draws them any more, and their pages are gone");
+        }
+        Assert.IsEmpty(failures, string.Join("\n", failures));
+    }
+
+    // The game's textures, drawn from in place: one with mip levels, render textures of three kinds, and another page.
+    [UnityTest]
+    [Timeout(20 * 60 * 1000)]
+    public IEnumerator TheGamesTexturesArePictures()
+    {
+        const int side = 128, levels = 3;
+        var failures = new List<string>();
+        // The same in fours, so that a half and a quarter of the size are exact. Rows from the top, as Ruin's go.
+        var pixels = new byte[side * side * 4];
+        var colors = new Color32[side * side];
+        for (int i = 0; i < side * side; i++)
+        {
+            int x = i % side / 4, y = i / side / 4;
+            var color = new Color32((byte)(x * 37), (byte)(y * 53), (byte)((x ^ y) * 29), 255);
+            (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) = (color.r, color.g, color.b, 255);
+            colors[(side - 1 - i / side) * side + i % side] = color;
+        }
+        var still = new Texture2D(side, side, TextureFormat.RGBA32, levels, false);
+        still.SetPixels32(colors);
+        still.Apply(true);
+        Same("a texture with mip levels", still, levels, pixels);
+        yield return null;
+
+        foreach (var format in new[] { RenderTextureFormat.ARGB32, RenderTextureFormat.ARGBHalf })
+        {
+            foreach (var encoding in new[] { RenderTextureReadWrite.sRGB, RenderTextureReadWrite.Linear })
+            {
+                // In a linear project, one in 8 bits that isn't sRGB would hold linear light, too few steps of it.
+                if (format == RenderTextureFormat.ARGB32 && encoding == RenderTextureReadWrite.Linear)
+                {
+                    continue;
+                }
+                var target = new RenderTexture(side, side, 0, format, encoding);
+                Graphics.Blit(still, target);
+                Same($"a render texture, {format} {encoding}", target, 1, pixels);
+                Assert.IsTrue(painter.IsLive, "what's in it can change without the page");
+                RenderTexture.active = null;
+                target.Release();
+                UnityEngine.Object.Destroy(target);
+                yield return null;
+            }
+        }
+
+        // What another page is drawn into, see-through where nothing is.
+        using (var other = RuinPainter.Create())
+        using (var page = Document.FromHtml("<body style='background: linear-gradient(90deg, #e76f51, #2a9d8f)'>Hello</body>"))
+        {
+            page.Update(side, side, 1);
+            yield return new WaitUntil(() => other.Draw(page));
+            Same("another page", other.Texture, 1, page.RenderCpu(out _, out _), true);
+        }
+        UnityEngine.Object.Destroy(still);
+        Assert.IsEmpty(failures, string.Join("\n", failures));
+
+        void Same(string what, Texture texture, int mips, byte[] same, bool page = false)
+        {
+            var textures = new RuinTextures();
+            using (var doc = Document.FromHtml(PicturePage))
+            using (var cpu = Document.FromHtml(PicturePage))
+            {
+                Assert.IsTrue(textures.Set("pic", texture, page, page));
+                textures.Update(doc);
+                Frame(doc);
+                byte[] name = Utf8.Bytes("pic");
+                fixed (byte* p = same, n = name)
+                {
+                    RuinException.Check(RuinNative.ruin_document_set_image_texture_as(cpu.Raw,
+                        new RuinStr { ptr = n, len = 3 }, side, side, 1, (uint)mips, 0, p, (nuint)same.Length),
+                        "ruin_document_set_image_texture_as");
+                }
+                cpu.SetTime(Clock);
+                cpu.Update(Width, Height, 1);
+                Compare(cpu, what, "game", failures);
+                textures.Clear();
+            }
+        }
+    }
+
     // A layer more keeps what the others hold: the text and the first shape, drawn before.
     [UnityTest]
     [Timeout(20 * 60 * 1000)]

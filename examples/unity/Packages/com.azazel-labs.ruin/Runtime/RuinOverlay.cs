@@ -61,6 +61,21 @@ namespace Ruin.Unity
             }
         }
 
+        /// <summary>
+        /// Draws <paramref name="texture"/> wherever the page draws the picture <paramref name="src"/>: an <c>img</c>'s
+        /// <c>src</c>, or a <c>url()</c> in its styles. It's drawn from as it is, never copied, so what a camera draws into a
+        /// render texture shows on the page each frame, with the page's corners, fits and filters. Say
+        /// <paramref name="transparent"/> for a render texture with alpha of its own. A null one takes it back. Where the
+        /// CPU draws the page, there's nothing in its place.
+        /// </summary>
+        public void SetImageTexture(string src, Texture texture, bool transparent = false)
+        {
+            if (!textures.Set(src, texture, transparent))
+            {
+                Debug.LogError($"Ruin: {texture.name} can't be the picture {src}: it takes 2D textures of one sample a pixel");
+            }
+        }
+
         /// <summary>Raised for each event of the page's event log, before each update: activations, presses, keys.</summary>
         public event Action<RuinEvent> PageEvent;
 
@@ -75,6 +90,7 @@ namespace Ruin.Unity
 
         Model model;
         readonly RuinPicture picture = new RuinPicture();
+        readonly RuinTextures textures = new RuinTextures();
         uint drawnWidth, drawnHeight;
         Vector2 lastPointer = new Vector2(float.NaN, float.NaN);
         readonly float[] axes = new float[4];
@@ -146,6 +162,7 @@ namespace Ruin.Unity
             Document?.Dispose();
             Document = null;
             picture.Dispose();
+            textures.Clear();
             panel?.Dispose();
             panel = null;
         }
@@ -198,6 +215,7 @@ namespace Ruin.Unity
                 PageEvent?.Invoke(e);
             }
             FlushModel();
+            textures.Update(doc);
             var damage = doc.Update(width, height, Scale);
             // A running transition can move with the clock alone.
             bool changed = damage != RuinDamage.None || doc.IsAnimating || width != drawnWidth || height != drawnHeight;

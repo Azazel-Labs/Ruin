@@ -6,6 +6,7 @@
 // blends in sRGB whatever the project's color space, and no render pipeline has to know about it.
 
 using System;
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
@@ -53,7 +54,8 @@ namespace Ruin.Unity
 
         static readonly int AtlasId = Shader.PropertyToID("_RuinAtlas"), ImagesId = Shader.PropertyToID("_RuinImages"),
             LayerId = Shader.PropertyToID("_RuinLayer"), MaskId = Shader.PropertyToID("_RuinMask"),
-            FirstId = Shader.PropertyToID("_RuinFirst"),
+            PictureId = Shader.PropertyToID("_RuinPicture"), PictureLevelId = Shader.PropertyToID("_RuinPictureLevel"),
+            PictureLastId = Shader.PropertyToID("_RuinPictureLast"), FirstId = Shader.PropertyToID("_RuinFirst"),
             GlobalsAtId = Shader.PropertyToID("_RuinGlobalsAt"), ReachId = Shader.PropertyToID("_RuinReach"),
             ScissorId = Shader.PropertyToID("_RuinScissor"), TexelsId = Shader.PropertyToID("_RuinTexels"),
             SideId = Shader.PropertyToID("_RuinSide"), ShiftId = Shader.PropertyToID("_RuinShift"),
@@ -64,6 +66,14 @@ namespace Ruin.Unity
         {
             public RenderTexture texture;
             public int width, height;
+        }
+
+        // A picture with a texture of its own: Ruin's, or the game's by its key, read at a mip level this size.
+        struct Picture
+        {
+            public Texture2D own;
+            public ulong key;
+            public int width, height, level;
         }
 
         // One for each of the paint pass's shaders; the first draws the other passes too.
@@ -94,8 +104,10 @@ namespace Ruin.Unity
         // What the draws last set, to set only what changes.
         int globalsAt;
         Vector4? scissor;
-        Texture layer, mask;
+        Texture layer, mask, picture;
+        int pictureLevel, pictureLast;
         bool warned;
+        readonly Dictionary<uint, Picture> pictures = new Dictionary<uint, Picture>();
 
         /// <summary>The page's last frame: premultiplied, sRGB encoded colors, the page's top row first.</summary>
         public RenderTexture Texture => targets[0].texture;
@@ -103,7 +115,16 @@ namespace Ruin.Unity
         /// <summary>The layers of the texture that glyphs and shapes are drawn from, which grows a layer at a time.</summary>
         public int AtlasLayers => atlas == null ? 0 : atlas.volumeDepth;
 
-        /// <summary>Canvases and engine textures in the last frame, which it doesn't draw yet.</summary>
+        /// <summary>
+        /// Whether the last frame has a texture of the game's in it that may change without the page changing, such as a
+        /// render texture: then draw every frame.
+        /// </summary>
+        public bool IsLive { get; private set; }
+
+        /// <summary>How many pictures have textures of their own now.</summary>
+        public int Pictures => pictures.Count;
+
+        /// <summary>Canvases in the last frame, which it doesn't draw yet.</summary>
         public int Skipped { get; private set; }
 
         /// <summary>Whether this GPU can draw pages; when not, <paramref name="why"/> says what's missing.</summary>
@@ -155,6 +176,7 @@ namespace Ruin.Unity
             {
                 throw RuinException.Last("ruin_core_new");
             }
+            RuinException.Check(RuinNative.ruin_core_set_blocks(core, ReadsBlocks()), "ruin_core_set_blocks");
         }
 
         // Unity's objects can only go on the main thread, with Dispose; the core can go on any.
@@ -182,6 +204,11 @@ namespace Ruin.Unity
             Free(ref outgrown);
             Free(ref images);
             Free(ref empty);
+            foreach (Picture p in pictures.Values)
+            {
+                Free(p);
+            }
+            pictures.Clear();
             foreach (var buffer in buffers)
             {
                 buffer?.Dispose();
@@ -302,7 +329,8 @@ namespace Ruin.Unity
             for (int i = 0; i < itemsAt[passCount]; i++)
             {
                 RuinPassItem item = items[i];
-                if (item.kind is RuinNative.RUIN_ITEM_INSTANCES or RuinNative.RUIN_ITEM_LAYER or RuinNative.RUIN_ITEM_MASKED)
+                if (item.kind is RuinNative.RUIN_ITEM_INSTANCES or RuinNative.RUIN_ITEM_IMAGE or RuinNative.RUIN_ITEM_LAYER
+                    or RuinNative.RUIN_ITEM_MASKED)
                 {
                     RuinRun* runs = Runs(item, out int count);
                     for (int k = 0; k < count; k++)
@@ -364,7 +392,82 @@ namespace Ruin.Unity
                 MakeAtlas(ref images, side, GraphicsFormat.R8G8B8A8_UNorm, "Ruin images");
             }
             UploadTexels(masks, (int)maskCount, levels, (int)imageCount);
+            UploadPictures();
             RuinException.Check(RuinNative.ruin_core_clear_writes(core), "ruin_core_clear_writes");
+        }
+
+        static bool ReadsBlocks()
+        {
+            // A card that reads DXT5 reads BC2 too, which TextureFormat has no name for.
+            return SystemInfo.SupportsTextureFormat(TextureFormat.DXT1) && SystemInfo.SupportsTextureFormat(TextureFormat.DXT5)
+                && SystemInfo.SupportsTextureFormat(TextureFormat.BC4) && SystemInfo.SupportsTextureFormat(TextureFormat.BC5)
+                && SystemInfo.SupportsTextureFormat(TextureFormat.BC7);
+        }
+
+        static GraphicsFormat FormatOf(uint texels) => texels switch
+        {
+            RuinNative.RUIN_TEXEL_BC1 => GraphicsFormat.RGBA_DXT1_UNorm,
+            RuinNative.RUIN_TEXEL_BC2 => GraphicsFormat.RGBA_DXT3_UNorm,
+            RuinNative.RUIN_TEXEL_BC3 => GraphicsFormat.RGBA_DXT5_UNorm,
+            RuinNative.RUIN_TEXEL_BC4 => GraphicsFormat.R_BC4_UNorm,
+            RuinNative.RUIN_TEXEL_BC5 => GraphicsFormat.RG_BC5_UNorm,
+            RuinNative.RUIN_TEXEL_BC7 => GraphicsFormat.RGBA_BC7_UNorm,
+            _ => GraphicsFormat.R8G8B8A8_UNorm,
+        };
+
+        // Pictures' own textures: those nothing draws any more go, and the new ones are made. The last frame's commands have
+        // run, so nothing waits for one that goes.
+        void UploadPictures()
+        {
+            nuint count;
+            uint* drops = RuinNative.ruin_core_texture_drops(core, &count);
+            for (int i = 0; i < (int)count; i++)
+            {
+                if (pictures.TryGetValue(drops[i], out Picture had))
+                {
+                    Free(had);
+                    pictures.Remove(drops[i]);
+                }
+            }
+            RuinTextureWrite* writes = RuinNative.ruin_core_texture_writes(core, &count);
+            for (int i = 0; i < (int)count; i++)
+            {
+                RuinTextureWrite write = writes[i];
+                if (pictures.TryGetValue(write.id, out Picture had))
+                {
+                    Free(had);
+                }
+                var made = new Picture { width = (int)write.width, height = (int)write.height, level = (int)write.level };
+                // A 3D view has a key too, which the game never gave: its pixels are Ruin's to upload.
+                if (write.key != 0 && RuinTextures.Find(write.key, out _))
+                {
+                    made.key = write.key;
+                }
+                else
+                {
+                    bool blocks = write.format != RuinNative.RUIN_TEXEL_RGBA8;
+                    int width = blocks ? (made.width + 3) & ~3 : made.width;
+                    int height = blocks ? (made.height + 3) & ~3 : made.height;
+                    made.own = new Texture2D(width, height, FormatOf(write.format), TextureCreationFlags.None)
+                    {
+                        name = "Ruin picture",
+                        filterMode = FilterMode.Point,
+                        hideFlags = HideFlags.HideAndDontSave,
+                    };
+                    made.own.LoadRawTextureData((IntPtr)write.pixels, checked((int)write.len));
+                    // The graphics card's copy alone.
+                    made.own.Apply(false, true);
+                }
+                pictures[write.id] = made;
+            }
+        }
+
+        static void Free(Picture picture)
+        {
+            if (picture.own != null)
+            {
+                Destroy(picture.own);
+            }
         }
 
         // The mask atlas, an array of `layers` layers `side` texels square: one of another size starts empty, and the core
@@ -596,7 +699,10 @@ namespace Ruin.Unity
             }
             commands.SetGlobalTexture(AtlasId, atlas);
             commands.SetGlobalTexture(ImagesId, images != null ? images : empty);
+            picture = null;
+            SetPicture(empty, 0, -1);
             Skipped = 0;
+            IsLive = false;
             for (int t = targetCount - 1; t >= 0; t--)
             {
                 if (t > 0 && late[t])
@@ -616,7 +722,7 @@ namespace Ruin.Unity
             if (Skipped > 0 && !warned)
             {
                 warned = true;
-                Debug.LogWarning("Ruin: the page has canvases or engine textures, which the Unity package doesn't draw yet");
+                Debug.LogWarning("Ruin: the page has canvases, which the Unity package doesn't draw yet");
             }
         }
 
@@ -650,6 +756,11 @@ namespace Ruin.Unity
                 {
                     case RuinNative.RUIN_ITEM_INSTANCES:
                         SetScissor(whole);
+                        Paint(item, globals, empty, empty);
+                        break;
+                    case RuinNative.RUIN_ITEM_IMAGE:
+                        SetScissor(whole);
+                        BindPicture(item.texture);
                         Paint(item, globals, empty, empty);
                         break;
                     case RuinNative.RUIN_ITEM_LAYER:
@@ -734,6 +845,54 @@ namespace Ruin.Unity
             }
         }
 
+        void SetPicture(Texture texture, int level, int last)
+        {
+            if (!ReferenceEquals(picture, texture))
+            {
+                picture = texture;
+                commands.SetGlobalTexture(PictureId, texture);
+            }
+            else if (pictureLevel == level && pictureLast == last)
+            {
+                return;
+            }
+            (pictureLevel, pictureLast) = (level, last);
+            commands.SetGlobalInteger(PictureLevelId, level);
+            commands.SetGlobalInteger(PictureLastId, last);
+        }
+
+        // The texture of the picture of this id: nothing while the game's isn't there, or isn't streamed in.
+        void BindPicture(uint id)
+        {
+            Texture texture = empty;
+            int level = 0, last = -1;
+            if (pictures.TryGetValue(id, out Picture p))
+            {
+                if (p.own != null)
+                {
+                    texture = p.own;
+                }
+                else if (RuinTextures.Find(p.key, out RuinTextures.Known game))
+                {
+                    IsLive |= !(game.texture is Texture2D);
+                    bool there = !(game.texture is Texture2D still)
+                        || !still.streamingMipmaps || still.loadedMipmapLevel <= still.activeMipmapLimit;
+                    // One made again at another size is drawn once the page is told of it.
+                    int left = game.texture is Texture2D cut ? cut.activeMipmapLimit : 0;
+                    there &= Mathf.Max(game.texture.width >> (p.level + left), 1) == p.width
+                        && Mathf.Max(game.texture.height >> (p.level + left), 1) == p.height;
+                    IsLive |= !there;
+                    if (there)
+                    {
+                        texture = game.texture;
+                        level = p.level;
+                        last = game.topRowFirst ? -1 : p.height - 1;
+                    }
+                }
+            }
+            SetPicture(texture, level, last);
+        }
+
         // An item's instances, in the runs Ruin cuts them into, each with the shader that draws it.
         void Paint(RuinPassItem item, int globals, Texture content, Texture cut)
         {
@@ -744,7 +903,8 @@ namespace Ruin.Unity
             {
                 RuinRun run = runs[i];
                 // Only a composite and a plain run have nothing to go around.
-                bool filled = item.kind != RuinNative.RUIN_ITEM_INSTANCES || run.shading == RuinNative.RUIN_SHADING_PLAIN;
+                bool filled = item.kind is RuinNative.RUIN_ITEM_LAYER or RuinNative.RUIN_ITEM_MASKED
+                    || run.shading == RuinNative.RUIN_SHADING_PLAIN;
                 commands.SetGlobalInteger(FirstId, (int)run.first);
                 Draw(filled ? quad : ring, PaintPass, (int)(run.end - run.first), ShaderOf(run));
             }

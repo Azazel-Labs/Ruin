@@ -94,6 +94,16 @@ Give every value, function and handler the page names in the frame you first ask
 open): the page is bound to them at the next update. After that, set the values whenever they may have changed: the same
 value again costs next to nothing.
 
+A texture of the game's can be a picture on the page, a camera's `RenderTexture` among them:
+
+```csharp
+overlay.SetImageTexture("minimap", minimapTarget);  // <img src="minimap">, or url(minimap) in the page's styles
+```
+
+The page draws from the texture itself, which is never copied, so what the camera draws shows each frame, with the page's corners,
+fits, masks and filters. Say `transparent: true` for a render texture whose alpha counts. It stays for the pages opened after this one, and
+`null` takes it back. For a document of your own, a `RuinTextures` does the same.
+
 Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
 
 ## Input
@@ -164,8 +174,8 @@ Unity -batchmode -projectPath examples/unity -runTests -testPlatform PlayMode -t
 
 ## Drawing
 
-`RuinPainter` draws the page on the GPU: it keeps Ruin's render records in `GraphicsBuffer`s and its masks and images in
-two atlases, copies in what each update changed, and replays the passes with Ruin's own shaders, following the contract in
+`RuinPainter` draws the page on the GPU: it keeps Ruin's render records in `GraphicsBuffer`s, its masks in one texture, icons in
+another and each bigger image in a texture of its own, copies in what each update changed, and replays the passes with Ruin's own shaders, following the contract in
 `crates/ruin-capi/src/records.rs` (the "records" section of `ruin.h`). It's plain Unity C#, with no native code per
 graphics API. `RuinOverlay` uses it by itself; for a page of your own, call `Draw(document)` after each update and
 read `Texture` when it returns true.
@@ -186,11 +196,11 @@ Where the GPU can't draw a page (WebGL 2, OpenGL ES, or no graphics device), Rui
 full-screen CPU draw and upload whenever the page changes. `drawOnCpu` picks it anywhere, and `DrawnOnGpu` says which
 drew the last frame.
 
-Not drawn yet: canvases the game draws (`RUIN_ITEM_HOST`), engine textures as images (`RUIN_ITEM_IMAGE`), and a
-`backdrop-filter` over the game's own picture (over the rest of the page it works). A warning says so when a page has one
-of the first two.
+Not drawn yet: canvases the game draws (`RUIN_ITEM_HOST`), of which a warning says so, and a `backdrop-filter` over the
+game's own picture (over the rest of the page it works). Where the CPU draws the page, the game's textures show nothing.
 
-`Assets/Tests/PainterTests.cs` checks the GPU's frames against the CPU's on every page in `examples`. They pass
+`Assets/Tests/PainterTests.cs` checks the GPU's frames against the CPU's on every page in `examples`, and on pages with
+compressed images and the game's own textures. They pass
 on Windows with Direct3D 11, Direct3D 12 and Vulkan. A built game's page has been looked at in gamma and linear projects,
 and in the built-in pipeline, URP and HDRP. Metal, consoles and phones haven't been tried.
 
