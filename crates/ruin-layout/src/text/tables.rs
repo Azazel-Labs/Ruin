@@ -45,6 +45,6 @@ fn lists_feature(data: &[u8], index: u32, tag: [u8; 4]) -> Option<bool> {
     let table = table_at(data, index, b"GSUB")?;
     let list = table + usize::from(u16_at(data, table + 6)?);
     let count = usize::from(u16_at(data, list)?);
-    let tags = data.get(list + 2..)?.chunks_exact(6).take(count);
+    let tags = data.get(list + 2..)?.as_chunks::<6>().0.iter().take(count);
     Some(tags.into_iter().any(|r| r[..4] == tag))
 }

@@ -204,7 +204,7 @@ test('named counter rules expose implemented descriptors and retain their gaps',
     const descriptor = rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === name);
     assert.equal(descriptor.status, 'subset', name);
   }
-  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'pad').status, 'planned');
+  assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'pad').status, 'supported');
   assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@counter-style' && r.name === 'speak-as').status, 'missing');
   assert.equal(rows.find(r => r.kind === 'descriptor' && r.context === '@font-palette-values' && r.name === 'font-family').status, 'missing');
 });

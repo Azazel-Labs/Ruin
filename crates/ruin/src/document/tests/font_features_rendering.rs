@@ -126,7 +126,15 @@ fn missing_caps_are_made_of_capitals_and_leave_the_text() {
             assert_eq!((made[0].0, made[1].0), (plain[1].0, plain[1].0), "{caps}, svg={svg}");
             assert!(made[1].1 < plain[1].1, "{caps}, svg={svg}");
             let image = doc.render(&actual, 1.0);
-            inks.push(image.pixels.chunks_exact(4).map(|p| 255 - u64::from(p[1])).sum::<u64>());
+            inks.push(
+                image
+                    .pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|p| 255 - u64::from(p[1]))
+                    .sum::<u64>(),
+            );
         }
         // The second is as big as it was, or small too.
         assert!(
