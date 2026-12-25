@@ -114,7 +114,7 @@ fn scrolling_up_to_content_of_unknown_size_does_not_jump() {
     for anchor in ["auto", "none"] {
         let mut html = format!(
             "<style>body {{ margin: 0; font-size: 14px }} #list {{ height: 300px; overflow-y: auto; overflow-anchor: {anchor} }}
-            .r {{ content-visibility: auto; contain-intrinsic-size: auto 40px }}</style><div id=list>"
+            .r {{ content-visibility: auto; contain-intrinsic-size: 40px }}</style><div id=list>"
         );
         for i in 0..300 {
             html += &format!(

@@ -902,7 +902,7 @@ has only the accepted value subset shown by `ruin spec`.
 
 | Group | Properties |
 |---|---|
-| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal) |
+| Box | `display` (`block`, `flow-root`, `inline`, `inline-block`, `flex`, `inline-flex`, `grid`, `inline-grid`, `ruby`, `ruby-text`, `math`, `none`, and Ruin's `layout(<name>)`, a layout the app defines, its inputs custom properties), `position` (`static`, `relative`, `absolute`, `fixed`), `z-index`, `inset`, `top`/`right`/`bottom`/`left`, `anchor-name`, `position-anchor`, `anchor-scope`, `position-area`, `position-try-fallbacks`, `position-try-order`, `position-try`, `@position-try`, `position-visibility`, `anchor()`, `anchor-size()` and `anchor-center` (see [anchor.md](anchor.md)), `width` and `height` (lengths, `auto`, `min-content`, `max-content`, `fit-content`, `stretch`), `min-*`, `max-*`, `aspect-ratio`, `box-sizing`, `overflow` (`visible`, `hidden`, `scroll`, `auto`), `scrollbar-width` (`auto`, `thin`, `none`), `scrollbar-color`, `scroll-behavior`, `scroll-snap-type`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-padding*` and `scroll-margin*` (with logical longhands), `overscroll-behavior` and `overscroll-behavior-x`/`-y`/`-inline`/`-block` (`auto`, `contain`, `none`), `overflow-anchor` (`auto`, `none`), `float` (`left`, `right`), `clear` (`left`, `right`, `both`), `contain` (`layout`, `paint`, `style`, `size`, `inline-size`, `content`, `strict`; style containment scopes quotation depth and counter mutations; size containment sizes the box as if empty in its axes, with the inline axis horizontal), `content-visibility` (`visible`, `auto`, `hidden`), `contain-intrinsic-size` with `-width`, `-height`, `-inline-size` and `-block-size` (`none`, a length, and `auto` before either) |
 | Spacing | `margin`, `padding`, and their sides; `gap`, `row-gap`, `column-gap`; logical properties: `margin-block`/`-inline` and `padding-block`/`-inline` with their `-start`/`-end` sides, `inset-block`/`-inline` and sides, `border-block`/`-inline` with sides and `-width`/`-style`/`-color`, `border-start-start-radius` and the other three corners, `inline-size`, `block-size` and their `min-`/`max-` forms (block and inline sides follow `writing-mode`, inline sides swapped by `direction: rtl`) |
 | Flex | `flex`, `flex-direction`, `flex-wrap` (with `balance`, which shares items out so the longest line is as short as it can be), `flex-line-count`, `flex-flow`, `flex-grow`, `flex-shrink`, `flex-basis` (with `content`), `order` (also for grid auto-placement), `justify-content`, `align-items`, `align-self` (`self-start` and `self-end` follow the item's own `direction`), `align-content`, each with `safe` or `unsafe` before a positional keyword |
 | Multi-column | `columns`, `column-count`, `column-width`, `column-gap` (`normal` is 1em in a multi-column box), `column-fill` (`balance`, `auto`; `balance-all` is `balance`), `column-span` (`none`, `all`), `column-rule` and `column-rule-width`/`-style`/`-color`, `break-before`/`break-after` (`auto`, `avoid`, `avoid-column`, `column`; the page values parse and break nothing), `break-inside` (`auto`, `avoid`, `avoid-column`, `avoid-page`), `page-break-before`/`-after`/`-inside`, `orphans`, `widows` |
@@ -1216,6 +1216,25 @@ containment keeps a container's size independent of what's in it, so this settle
 containers whose answers changed inside others whose answers changed. A fresh frame starts with no containers, a
 live one with the last frame's, and both settle on the same styles. A page without `@container` rules doesn't
 collect containers at all.
+
+**Content left out.** `content-visibility: auto` leaves what's in a box out of layout and paint while it's away from
+the view (`ruin::document`'s `skip.rs`). Styles are computed for all of the page; `Styles::skips` says which boxes'
+content is out, and layout reads it: such a box is made with no children, the size its content had, kept as it's left
+out, or its `contain-intrinsic-size` until it has been laid out. An update looks before it lays out, by the last layout and the
+scrolling since, for what to show and what to leave out, and again after each layout for what more to show, until
+there's none (at most eight layouts, one for each level of such boxes in others). Only the first look leaves content
+out, so it settles. Where a box is seen is worked out from the page's view inward: through each box's transform, cut to
+what clips it, and at a scroll container grown by its margin and moved by its offset. Each is found once for all that's
+in it. Content comes in at half a view from the edge and goes at a whole one, so scrolling back and forth over an edge
+does nothing. A box on its way somewhere (a transform that animates) or off the plane is taken to be in view, but for
+what a scroll container in it doesn't show. A box that's left out or put back is made again in its place in the kept
+layout tree, and paint splices what it draws, so the work is that of the boxes that turned.
+
+**Scroll anchoring.** Before it takes in a change, layout notes in each scroll container that isn't at its start the
+first box in view (in one that's only partly in view, the first in it that is), and after, scrolls it as much as that
+box moved (`anchoring.rs`). As in CSS Scroll Anchoring, a change to the style of the anchor or of what holds it, up to
+the scroll container, means to move it, and isn't made up for. The page's own scroll is the host's: it asks for the
+difference with `Document::take_page_shift`.
 
 **CSS escapes.** Names, keywords, function names and dimension units accept simple escapes and one-to-six
 hexadecimal digits with an optional whitespace terminator, following [CSS Syntax](https://www.w3.org/TR/css-syntax-3/#escaping).
@@ -2866,6 +2885,14 @@ differences, not a claim of complete browser compatibility. The
   `balance`, and paged media's breaks (`page`, `left`, `right`, `recto`, `verso`) do nothing. The rules don't
   scroll with a multi-column scroll container's content. A page with a multi-column box lays out and reads out
   whole when its text changes, without the in-place paths.
+- **Content left out:** how near the view content is laid out is each engine's choice: Ruin's is half a view each way.
+  An `img`, `svg` or `canvas` with `content-visibility: hidden` still draws what it is. A page that
+  says `auto` and is drawn whole (no host scrolling it) has all of it laid out, but for what its scroll containers
+  don't show. An animation in what's left out still counts as running, `contain-intrinsic-size` changes at once
+  rather than animating, and there's no `contentvisibilityautostatechange` event. Ctrl+A selects the text laid out.
+- **Scroll anchoring:** along the block axis of horizontal writing alone. Only boxes are anchors, not lines of text: in
+  one long paragraph partly in view, the paragraph's top stays. A scroll container that snaps isn't anchored, and nor is
+  a page laid out whole again (a resize of a page with viewport units, a new style sheet).
 - **Anchor positioning:** a box with fallbacks starts from its own style on every layout rather than from the last one that fit, and
   `@position-try` declarations win over the box's own even when those are `!important`. `position-area`'s `self-` keywords count in the containing block's direction, not the box's,
   and `anchor-center` narrows the containing block it's in before the box's insets apply. A box follows its anchor's

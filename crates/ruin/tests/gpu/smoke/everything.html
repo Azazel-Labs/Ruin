@@ -656,5 +656,17 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 <div class="t" id="one-way" data-color="56 12 #00aa00; 56 84 #00aa00; 20 48 #ffffff; 92 48 #ffffff"><i><b></b></i></div>
 <div class="t" id="mixed-in" data-color="1 1 #0000ff; c #636363"></div>
 <!-- the standard's own tests: end -->
+<!-- content left out while nobody sees it: start -->
+<style>
+#skips b { display: block; height: 90px; background: #f00; }
+#skips .u { background: #0000ff; }
+#skips .hidden { content-visibility: hidden; contain-intrinsic-height: 20px; background: #00aa00; }
+#skips .list { height: 60px; margin-top: 8px; overflow-y: auto; }
+#skips .auto { content-visibility: auto; contain-intrinsic-height: 70px; }
+</style>
+<div class="t" id="skips"><div class="hidden" data-size="112 20" data-color="c #00aa00"><b></b></div>
+<div class="list"><div class="auto" data-size="* 90" data-color="20 20 #0000ff"><b class="u"></b></div>
+<div class="auto"><b class="u"></b></div><div class="auto" data-size="* 70" data-at="0 180"><b></b></div></div></div>
+<!-- content left out while nobody sees it: end -->
 </body>
 </html>

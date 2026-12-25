@@ -40,6 +40,14 @@ pub struct Skipping {
     pub no_anchor: bool,
 }
 
+impl Skipping {
+    /// Whether a box whose content is left out is the size its content had along an axis (0 across, 1 down), once it
+    /// has been laid out: as `contain-intrinsic-size` says, or since `content-visibility: auto` adds `auto` to it.
+    pub fn remembers(&self, axis: usize) -> bool {
+        self.intrinsic[axis].remembered || self.content == ContentVisibility::Auto
+    }
+}
+
 impl ComputedStyle {
     /// The values of `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`.
     pub fn skipping(&self) -> &Skipping {

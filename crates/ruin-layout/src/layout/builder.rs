@@ -279,8 +279,13 @@ impl Replaced {
 /// has it: as big as its style says its content is, or as its content was.
 fn skipped_size(styles: &Styles, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
     t.contain = t.contain | crate::flow::Contain::INLINE_SIZE | crate::flow::Contain::BLOCK_SIZE;
-    let sizes = &style.skipping().intrinsic;
-    let was = |axis: usize| sizes[axis].remembered.then(|| styles.skips.size(node, axis)).flatten();
+    let skipping = style.skipping();
+    let was = |axis: usize| {
+        skipping
+            .remembers(axis)
+            .then(|| styles.skips.size(node, axis))
+            .flatten()
+    };
     if let Some(w) = was(0) {
         t.contain_intrinsic.width = w;
     }

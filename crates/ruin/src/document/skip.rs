@@ -408,7 +408,7 @@ pub(crate) fn turn(
         let (Some(style), Some(b)) = (frame.styles.get(n), frame.layout.box_of(n)) else {
             continue;
         };
-        if layouter.skipped(n) == Some(false) && style.skipping().intrinsic.iter().any(|s| s.remembered) {
+        if layouter.skipped(n) == Some(false) && (0..2).any(|axis| style.skipping().remembers(axis)) {
             let r = b.content_box();
             frame.styles.skips.sizes.insert(n, (r.w.max(0.0), r.h.max(0.0)));
         }

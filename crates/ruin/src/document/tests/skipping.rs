@@ -174,6 +174,46 @@ fn hidden_content_is_left_out_wherever_it_is() {
     assert!(doc.is_focusable(button));
 }
 
+/// A box that's been laid out keeps the size it had while its content is left out, and what's scrolled in it stays so.
+#[test]
+fn a_box_left_out_again_is_as_it_was() {
+    let mut html = String::from(
+        "<style>body { margin: 0; font-size: 14px } #list { height: 200px; overflow-y: auto }
+        .s { content-visibility: auto; contain-intrinsic-height: 50px } .in { height: 80px; overflow-y: auto }</style><div id=list>",
+    );
+    for i in 0..40 {
+        html += &format!("<div class=s id=s{i}><div class=in id=in{i}><div style='height: 300px'></div></div></div>");
+    }
+    let mut doc = Document::from_html("kept.html", &html);
+    step(&mut doc, |_| {});
+    let [list, s0, in0, s20] = ["list", "s0", "in0", "s20"].map(|s| id(&doc, s));
+    step(&mut doc, |d| {
+        d.scroll_to(in0, (0.0, 70.0));
+    });
+    step(&mut doc, |d| {
+        d.scroll_to(list, (0.0, 1500.0));
+    });
+    step(&mut doc, |_| {});
+    assert!(doc.element_rect(in0).is_none());
+    assert_eq!(doc.element_rect(s0).unwrap().h, 80.0);
+    assert_eq!(doc.scroll_offset(in0), (0.0, 70.0));
+    assert_eq!(
+        doc.element_rect(id(&doc, "s39")).unwrap().h,
+        50.0,
+        "a guess until it's seen"
+    );
+    step(&mut doc, |d| {
+        d.set_class(s0, "s", false);
+        d.set_attr(
+            s20,
+            "style",
+            Some("content-visibility: hidden; contain-intrinsic-height: auto 7px"),
+        );
+    });
+    assert!(doc.element_rect(in0).is_some());
+    assert_eq!(doc.scroll_offset(in0), (0.0, 70.0));
+}
+
 #[test]
 fn what_has_the_focus_is_laid_out_and_tab_reaches_what_is_left_out() {
     let mut doc = Document::from_html("focus.html", &long_page(100, AUTO));
