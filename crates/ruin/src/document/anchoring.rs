@@ -108,15 +108,15 @@ impl Anchoring {
     }
 
     /// Scrolls what the anchors are in as much further as `layout`, made since they were found, has them further
-    /// down: the scroll containers, which go in `moved`, to repaint, and the host's view of the page, `page`.
+    /// down: the scroll containers, which it returns, to repaint, and the host's view of the page, `page`.
     pub(crate) fn hold(
         &mut self,
         layout: &LayoutResult,
         media: &mut Media,
-        snapping: &mut snap::Snapping,
-        page: &mut f32,
-        moved: &mut Vec<NodeId>,
-    ) {
+        input: &mut input::InputState,
+        page: &mut (f32, f32),
+    ) -> Vec<NodeId> {
+        let mut moved = Vec::new();
         for a in self.anchors.drain(..) {
             let port = match a.scroller {
                 Some(s) => layout.box_of(s).map(|b| b.padding_box().y),
@@ -130,16 +130,17 @@ impl Anchoring {
                 continue;
             }
             let Some(s) = a.scroller else {
-                let to = (*page + by).max(0.0);
-                self.shift += to - *page;
-                *page = to;
+                let to = (page.1 + by).max(0.0);
+                self.shift += to - page.1;
+                page.1 = to;
                 continue;
             };
             let (x, y) = media.scroll_offset(s);
             media.scroll.insert(s, (x, (y + by).max(0.0)));
-            snapping.shift(s, by);
+            input.snapping.shift(s, by);
             moved.push(s);
         }
+        moved
     }
 }
 
