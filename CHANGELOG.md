@@ -122,6 +122,8 @@ the engine reads them.
   number of layers grew, a host makes a bigger array and copies the old layers over (docs/engines.md).
 - Breaking: in Rust, `AtlasWrite` has a `layer`, and `AtlasStats` has `layers` and `max_layers`. A renderer of your own
   writes each `AtlasWrite` to its layer. `ATLAS_BUDGET` is 64 MiB, and was 16.
+- Breaking: a renderer of your own that uses `ruin::render::SHADER`, or `ruin_shader_wgsl` in C, binds a linear, clamping sampler at binding 1 of group 2, beside the picture. The C ABI is 25, for `RUIN_BINDING_PICTURE_SAMPLER`.
+- Breaking: WGSL bindings of your own for `ruin::render::SHADER_CORE` (`ruin_shader_wgsl_core` in C) define one function more, `ruin_picture(p, source)`: the picture's texture at `p`, in texels, blended between the four around. [Godot's](https://github.com/Azazel-Labs/Ruin/blob/main/examples/godot/src/paint_godot.wgsl) makes it of `ruin_image`. HLSL bindings need no change, and may define `RUIN_PICTURE` and a `ruin_picture` that samples once, which is faster.
 - Breaking: a `<button>` has black text unless the page gives it a color, as in browsers. It took the page's text
   color, so white text on a dark page made it unreadable on its own light gray. This can change how a page looks:
   where you gave buttons a dark background but no color, add `button { color: inherit }`.
@@ -187,6 +189,8 @@ the engine reads them.
   `raw-window-handle`: an audio plugin's, or one of SDL's, GLFW's or your own.
 - [Values in markup](docs/binding.md) is a guide to all of it: every operator, what counts as true, when things run
   again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
+- Many pictures are one draw on Vulkan, Direct3D 12 and Metal, where the GPU's shaders can choose among bound textures (bindless): a page of 3,000 pictures takes 24 draws, not 3,000, and up to 41% less time a frame on a software GPU. Browsers and OpenGL draw each picture by itself, as before. If you make the wgpu device yourself, ask for the limits `ruin::gpu::wanted_limits` gives as well as the features `wanted_features` gives.
+- Pictures are read once a pixel and blended by the GPU, where the shader read four texels and blended them itself. A photo that fills the page draws in about a third less time on a software GPU.
 - Ruin has a film about itself: "The secret life of a button" follows one button through every step from HTML to
   pixels, in nine narrated minutes. Ruin draws each scene as you watch, on [a page you can
   play](https://azazel-labs.github.io/Ruin/film/), and the whole of it, with the narrator, the sounds and the player,
@@ -313,6 +317,9 @@ the engine reads them.
   changes the rest in place.
 - The CPU renderer can draw only what changed when things come and go on a page (`Renderer::render_spliced`), instead of
   the whole page.
+- A float after some text goes beside the line it's met in, as in browsers, in an inline element such as a `<b>` or a
+  link too. It used to end the line, with the text after it on a new one, and in an inline element it wasn't floated
+  at all. A box as wide as its content has room for the text and the floats beside it.
 - `ex`, `ch`, `cap` and `ic` are measured from the element's font, as in browsers: `width: 20ch` holds twenty digits
   in any font. They were half, half, 0.7 and one `em` whatever the font. `vertical-align: middle` uses the font's own
   x-height too.

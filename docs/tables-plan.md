@@ -25,7 +25,7 @@ then HTML's attributes.
 
 Everything in [tables.md](tables.md), and a page changed while it's open lays out and draws as a fresh one does. Of the
 standard's own tests, `css/css-tables` went from 46 to 117 passing of 146, and `css/CSS2/tables` from 64 to 163 of 250.
-Of all 21,317 CSS tests, 11,099 pass, up from 10,348: 785 more, and 34 that passed before and don't now. The pages Chrome measured pass as they did. (Main was last merged on December
+Of all 21,317 CSS tests, 11,142 pass, up from main's 10,389: 787 more, and 34 that passed before and don't now. The pages Chrome measured pass as they did. (Main was last merged on December
 25, after 0.219.0. It made the stand-in for `monospace` wider, so `table-anonymous-objects-081` to `084`, which don't
 wrap, no longer match their reference, which does.)
 

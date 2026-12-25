@@ -478,8 +478,9 @@ in milliseconds a frame:
 | A photo of 1280 by 900 | Apple Paravirtual | 3.1 | 2.2 | 2.4 |
 
 The 3,000 pictures are 24 draws and bindings, not 3,000, and recording a frame takes 0.5 ms of the CPU, not 2.7 (Linux).
-A lone big picture is 6 to 9% slower than with a draw of its own. No real graphics card has been measured: if it's slower there
-too, a run of one picture should be drawn with the texture bound by itself.
+A lone big picture is 6 to 9% slower than with a draw of its own. No real graphics card has been measured: the bench's `photo` and
+`covers` scenes draw both ways on one ([bench/README.md](../bench/README.md#completed-rendering-and-the-software-fallback)). If `photo`
+is slower there too, a run of one picture should be drawn with the texture bound by itself.
 
 **In Lumina.** Review of the in-tree Lumina backend and the local Lumina Vulkan RHI, December 2026. These are implementation
 findings and proposed improvements; no GPU speedup has been measured there. The portable render core stays independent
@@ -2730,7 +2731,7 @@ incremental path must match a fresh frame.
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
 | G10–G12 | Implemented with differences | Inline boxes, vertical alignment and inline edge spacing; raised decoration placement and percentage inline spacing remain incomplete. |
 | G13 | Implemented subset | Generated strings/`attr()`, quotation tokens and `<q>` with inherited, language-aware `quotes`. Supported paint properties animate on pseudo-elements. Scoped counters, reset/increment/set operations and reversed starts work. Native list markers and custom/predefined counter styles are integrated on main, with the dependency gate below. Image content and counter/content/quotes animation remain. |
-| G14 | Implemented subset | Text around block floats; inline floats and inline boxes beside floats remain incomplete. |
+| G14 | Implemented subset | Text around floats, those in the text and in inline elements too; logical float sides remain. |
 | G15 | Implemented | Requested line heights, including below font metrics, with ink overflow/damage. |
 | G16 | Implemented | CSS-wide resets, origin and layer rollback, user-origin sheets, importance, `all`, and named/anonymous/nested cascade layers. Static feature queries, viewport, color-scheme/reduced-motion, pointer/hover and resolution media queries work, and size container queries; other media features, style container queries and container-relative units remain gaps. |
 | G17 | Implemented subset | Nested complex-selector lists in `:not()`, `:is()` and `:where()` work with descendant, child and sibling combinators. Filtered `:nth-child()` and `:nth-last-child()` accept complex `of S` lists. `:lang()` supports inherited extended language ranges and registry normalization. CSS nesting (`&`, relative selectors, nested `@media`/`@supports`/`@layer`) is flattened as sheets are read. `:has()` takes relative selector lists and restyles its anchors when what they find changes. Column combinators remain unsupported. |
@@ -2955,9 +2956,10 @@ differences, not a claim of complete browser compatibility. The
   above it grew): its clip moves, and clips aren't patched. The clip programs splices append pile up in the stops
   until a build compacts them, as the instances they leave behind do.
   Dead instance storage is periodically compacted by a full build.
-- **Floats:** left/right floats and clearing work, with text wrapping in narrowed line bands. Logical float sides,
-  floats inside inline elements and inline boxes beside floats remain incomplete. Layout beside floats bypasses
-  caches that do not encode the preceding floats.
+- **Floats:** left/right floats and clearing work, with text wrapping in narrowed line bands. A float after some text,
+  in an inline element or not, goes at the top of the line it's met in, or under that line when it doesn't fit beside
+  the text before it; the line stays whole. Logical float sides remain. Layout beside floats bypasses caches that do not
+  encode the preceding floats.
 - **Inline spacing:** start/end margin, border and padding consume line space, but percentage inline edges have
   no resolved basis. Raised text's backgrounds, borders and decorations remain on the original line baseline.
   `display: inline` is not a general browser inline formatting implementation for arbitrary element kinds.

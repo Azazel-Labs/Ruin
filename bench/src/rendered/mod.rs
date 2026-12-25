@@ -18,6 +18,8 @@ use imgui::ImguiApp;
 enum Backend {
     Cpu,
     RuinGpu,
+    /// Ruin's GPU renderer on a device that binds one picture at a time, for the scenes of pictures alone.
+    RuinGpuEach,
     Egui,
     Imgui,
 }
@@ -27,8 +29,21 @@ impl Backend {
         match self {
             Self::Cpu => "ruin-cpu",
             Self::RuinGpu => "ruin-gpu",
+            Self::RuinGpuEach => "ruin-gpu-each",
             Self::Egui => "egui-wgpu",
             Self::Imgui => "imgui-wgpu",
+        }
+    }
+
+    fn ruin(self) -> bool {
+        matches!(self, Self::Cpu | Self::RuinGpu | Self::RuinGpuEach)
+    }
+
+    /// Whether it has `scene`: the scenes of pictures compare Ruin's ways of drawing them, and nothing else.
+    fn has(self, scene: Scene) -> bool {
+        match scene.pictures(1.0) {
+            Some(_) => self.ruin(),
+            None => self != Self::RuinGpuEach,
         }
     }
 }
@@ -53,14 +68,20 @@ pub(super) fn run(args: &[String]) {
     // With --stages, each frame's time stage by stage, and the GPU's where the adapter can time it; Ruin's GPU
     // renderer on the software adapter too, which the timed run leaves out.
     let staged = crate::stages::on();
-    let backends: Vec<_> = [Backend::Cpu, Backend::RuinGpu, Backend::Egui, Backend::Imgui]
-        .into_iter()
-        .filter(|b| value(args, "--library").is_none_or(|v| v == b.name()))
-        .filter(|b| !software || staged || *b != Backend::RuinGpu)
-        .collect();
+    let backends: Vec<_> = [
+        Backend::Cpu,
+        Backend::RuinGpu,
+        Backend::RuinGpuEach,
+        Backend::Egui,
+        Backend::Imgui,
+    ]
+    .into_iter()
+    .filter(|b| value(args, "--library").is_none_or(|v| v == b.name()))
+    .filter(|b| !software || staged || !matches!(b, Backend::RuinGpu | Backend::RuinGpuEach))
+    .collect();
     assert!(
         !backends.is_empty(),
-        "use --library ruin-cpu, ruin-gpu (--rendered), egui-wgpu, or imgui-wgpu"
+        "use --library ruin-cpu, ruin-gpu or ruin-gpu-each (--rendered), egui-wgpu, or imgui-wgpu"
     );
     let scenes: Vec<_> = Scene::ALL
         .into_iter()
@@ -76,7 +97,10 @@ pub(super) fn run(args: &[String]) {
     let device = backends
         .iter()
         .any(|b| *b != Backend::Cpu)
-        .then(|| Device::new(software, staged));
+        .then(|| Device::new(software, staged, true));
+    // The same adapter, without what Ruin draws many pictures at once by.
+    let each = (backends.contains(&Backend::RuinGpuEach) && device.as_ref().is_some_and(|d| d.many_pictures))
+        .then(|| Device::new(software, staged, false));
     let out = Path::new(value(args, "--out").unwrap_or("rendered-results"));
     std::fs::create_dir_all(out).expect("artifact directory");
     let adapter = device
@@ -95,10 +119,19 @@ pub(super) fn run(args: &[String]) {
         String::from("| Scene | Backend | Stages (µs per completed frame, thread); GPU µs |\n|---|---|---|\n");
     let mut rows = Vec::new();
     for scene in scenes {
-        for &backend in &backends {
-            let ruin = matches!(backend, Backend::Cpu | Backend::RuinGpu);
+        for &backend in backends.iter().filter(|b| b.has(scene)) {
             // What this version can't run is a row saying why (see [`crate::compat`]).
-            let why = ruin.then(|| RuinApp::unavailable(scene)).flatten();
+            let why = match backend {
+                Backend::RuinGpuEach if each.is_none() => {
+                    Some("no drawing many pictures at once to leave out, on this device or in this version".into())
+                }
+                _ if backend.ruin() => RuinApp::unavailable(scene, scale),
+                _ => None,
+            };
+            let device = match backend {
+                Backend::RuinGpuEach => each.as_ref(),
+                _ => device.as_ref(),
+            };
             let ran = match why {
                 Some(why) => Err(why),
                 None => crate::compat::guarded(|| {
@@ -106,7 +139,7 @@ pub(super) fn run(args: &[String]) {
                         scene,
                         backend,
                         scale,
-                        device.as_ref(),
+                        device,
                         (warmup, count, smoke, staged),
                         out,
                         (&mut report, &mut stage_report),
@@ -156,8 +189,8 @@ fn measure(
 ) -> String {
     {
         {
-            let ruin = matches!(backend, Backend::Cpu | Backend::RuinGpu);
-            let adapted = ruin
+            let adapted = backend
+                .ruin()
                 .then(|| crate::compat::rendered_adapted(backend == Backend::Cpu, scale != 1.0))
                 .flatten();
             if let Some(how) = adapted {
@@ -224,9 +257,9 @@ fn measure(
             let mut extra = String::new();
             if staged {
                 let stages = crate::stages::take();
-                let thread = |stage: &str| match backend {
-                    Backend::Cpu | Backend::RuinGpu => crate::stages::ruin_thread(stage),
-                    Backend::Egui | Backend::Imgui => "app",
+                let thread = |stage: &str| match backend.ruin() {
+                    true => crate::stages::ruin_thread(stage),
+                    false => "app",
                 };
                 let times: Vec<String> = stages.iter().map(|(n, us)| format!("\"{n}\":{us:.3}")).collect();
                 let threads: Vec<String> = stages
@@ -287,12 +320,12 @@ pub(super) fn record_video() {
         // Enough frames to see what changes, slow enough to follow: the widths that switch every frame at two
         // a second.
         let (frames, fps) = match scene {
-            Scene::Idle | Scene::Redraw => (1, 1),
+            Scene::Idle | Scene::Redraw | Scene::Photo | Scene::Thumbnails | Scene::Covers => (1, 1),
             Scene::Resize => (4, 2),
             Scene::Numbers => (6, 3),
             Scene::Hover | Scene::Scroll | Scene::Spinners => (60, 30),
         };
-        if RuinApp::unavailable(scene).is_some() {
+        if RuinApp::unavailable(scene, 1.0).is_some() {
             continue;
         }
         let mut runner = Runner::new(Backend::Cpu, scene, 1.0, None);
@@ -330,7 +363,7 @@ impl Runner {
     fn new(backend: Backend, scene: Scene, scale: f32, device: Option<&Device>) -> Self {
         match backend {
             Backend::Cpu => Self::Ruin(Box::new(RuinApp::new(scene, scale, None))),
-            Backend::RuinGpu => Self::Ruin(Box::new(RuinApp::new(scene, scale, device))),
+            Backend::RuinGpu | Backend::RuinGpuEach => Self::Ruin(Box::new(RuinApp::new(scene, scale, device))),
             Backend::Egui => Self::Egui(Box::new(EguiApp::new(scene, scale, device.expect("egui device")))),
             Backend::Imgui => Self::Imgui(Box::new(ImguiApp::new(scene, scale, device.expect("imgui device")))),
         }

@@ -491,7 +491,9 @@ css/CSS2/borders/border-bottom-width-applies-to-012.xht
 css/CSS2/borders/border-bottom-width-applies-to-013.xht
 css/CSS2/borders/border-bottom-width-applies-to-014.xht
 css/CSS2/borders/border-bottom-width-applies-to-015.xht
+css/CSS2/borders/border-color-001.xht
 css/CSS2/borders/border-color-005.xht
+css/CSS2/borders/border-color-006.xht
 css/CSS2/borders/border-color-010.xht
 css/CSS2/borders/border-color-011.xht
 css/CSS2/borders/border-color-012.xht
@@ -507,6 +509,7 @@ css/CSS2/borders/border-color-applies-to-012.xht
 css/CSS2/borders/border-color-applies-to-013.xht
 css/CSS2/borders/border-color-applies-to-014.xht
 css/CSS2/borders/border-color-applies-to-015.xht
+css/CSS2/borders/border-color-shorthand-001.xht
 css/CSS2/borders/border-conflict-style-101.xht
 css/CSS2/borders/border-conflict-style-102.xht
 css/CSS2/borders/border-conflict-style-103.xht
@@ -861,6 +864,10 @@ css/CSS2/borders/border-width-applies-to-008.xht
 css/CSS2/borders/border-width-applies-to-009.xht
 css/CSS2/borders/border-width-applies-to-012.xht
 css/CSS2/borders/border-width-applies-to-015.xht
+css/CSS2/borders/border-width-shorthand-001.xht
+css/CSS2/borders/border-width-shorthand-002.xht
+css/CSS2/borders/border-width-shorthand-003.xht
+css/CSS2/borders/border-width-shorthand-004.xht
 css/CSS2/borders/groove-default.html
 css/CSS2/borders/ridge-default.html
 css/CSS2/borders/shand-border-000.xht
@@ -891,6 +898,8 @@ css/CSS2/box-display/block-in-inline-self-collapsing-only-child.html
 css/CSS2/box-display/block-in-inline-with-padded-parent.html
 css/CSS2/box-display/block-in-inline-zero-height-margin-collapse.html
 css/CSS2/box-display/block-in-inlines-in-different-spans-margin-collapse.html
+css/CSS2/box-display/box-generation-001.xht
+css/CSS2/box-display/box-generation-002.xht
 css/CSS2/box-display/containing-block-001.xht
 css/CSS2/box-display/containing-block-002.xht
 css/CSS2/box-display/containing-block-003.xht
@@ -1187,6 +1196,7 @@ css/CSS2/floats-clear/float-replaced-width-004.xht
 css/CSS2/floats-clear/float-replaced-width-005.xht
 css/CSS2/floats-clear/float-replaced-width-006.xht
 css/CSS2/floats-clear/float-replaced-width-011.xht
+css/CSS2/floats-clear/floats-001.xht
 css/CSS2/floats-clear/floats-002.xht
 css/CSS2/floats-clear/floats-003.xht
 css/CSS2/floats-clear/floats-004.xht
@@ -1203,6 +1213,10 @@ css/CSS2/floats-clear/floats-025.xht
 css/CSS2/floats-clear/floats-026.xht
 css/CSS2/floats-clear/floats-027.xht
 css/CSS2/floats-clear/floats-028.xht
+css/CSS2/floats-clear/floats-029.xht
+css/CSS2/floats-clear/floats-030.xht
+css/CSS2/floats-clear/floats-031.xht
+css/CSS2/floats-clear/floats-036.xht
 css/CSS2/floats-clear/floats-038.xht
 css/CSS2/floats-clear/floats-040.xht
 css/CSS2/floats-clear/floats-041.xht
@@ -1211,6 +1225,7 @@ css/CSS2/floats-clear/floats-101.xht
 css/CSS2/floats-clear/floats-111.xht
 css/CSS2/floats-clear/floats-112.xht
 css/CSS2/floats-clear/floats-113.xht
+css/CSS2/floats-clear/floats-114.xht
 css/CSS2/floats-clear/floats-116.xht
 css/CSS2/floats-clear/floats-118.xht
 css/CSS2/floats-clear/floats-119.xht
@@ -1291,7 +1306,10 @@ css/CSS2/floats/float-in-inline-anonymous-block-with-overflow-hidden.html
 css/CSS2/floats/float-in-nested-multicol-001.html
 css/CSS2/floats/float-no-content-beside-001.html
 css/CSS2/floats/float-nowrap-1.html
+css/CSS2/floats/float-nowrap-2.html
 css/CSS2/floats/float-nowrap-3-ref.html
+css/CSS2/floats/float-nowrap-4.html
+css/CSS2/floats/float-nowrap-hyphen-rewind-1.html
 css/CSS2/floats/float-table-align-left-quirk.html
 css/CSS2/floats/float-under-flatten-under-preserve-3d.html
 css/CSS2/floats/float-wider-than-line-inside-inline-with-block.html
@@ -1302,7 +1320,16 @@ css/CSS2/floats/floats-placement-001.html
 css/CSS2/floats/floats-placement-002.html
 css/CSS2/floats/floats-placement-003.html
 css/CSS2/floats/floats-placement-004.html
+css/CSS2/floats/floats-placement-006.html
+css/CSS2/floats/floats-placement-007.html
+css/CSS2/floats/floats-placement-008.html
+css/CSS2/floats/floats-placement-vertical-001a.xht
+css/CSS2/floats/floats-placement-vertical-001b.xht
+css/CSS2/floats/floats-placement-vertical-001c.xht
 css/CSS2/floats/floats-placement-vertical-003.xht
+css/CSS2/floats/floats-placement-vertical-004-ref.xht
+css/CSS2/floats/floats-placement-vertical-004-ref2.xht
+css/CSS2/floats/floats-placement-vertical-004.xht
 css/CSS2/floats/floats-rule3-outside-left-001.xht
 css/CSS2/floats/floats-rule3-outside-left-002.xht
 css/CSS2/floats/floats-rule3-outside-right-001.xht
@@ -1343,6 +1370,7 @@ css/CSS2/floats/floats-wrap-top-below-inline-003l.xht
 css/CSS2/floats/floats-wrap-top-below-inline-003r.xht
 css/CSS2/floats/floats-zero-height-wrap-001.xht
 css/CSS2/floats/floats-zero-height-wrap-002.xht
+css/CSS2/floats/intrinsic-size-float-and-line.html
 css/CSS2/floats/negative-block-margin-pushing-float-out-of-block-formatting-context.html
 css/CSS2/floats/negative-margin-float-positioning.html
 css/CSS2/floats/new-fc-beside-adjoining-float-2.html
@@ -4274,6 +4302,7 @@ css/CSS2/text/white-space-collapsing-005.xht
 css/CSS2/text/white-space-collapsing-bidi-003.xht
 css/CSS2/text/white-space-collapsing-breaks-001.xht
 css/CSS2/text/white-space-generated-content-before-001.xht
+css/CSS2/text/white-space-mixed-002.xht
 css/CSS2/text/white-space-mixed-003.xht
 css/CSS2/text/white-space-normal-001.xht
 css/CSS2/text/white-space-normal-002.xht
@@ -4305,6 +4334,7 @@ css/CSS2/text/white-space-processing-044.xht
 css/CSS2/text/white-space-processing-045.xht
 css/CSS2/text/white-space-processing-046.xht
 css/CSS2/text/white-space-processing-047.xht
+css/CSS2/text/white-space-processing-048.xht
 css/CSS2/text/white-space-processing-052.xht
 css/CSS2/text/white-space-processing-053.xht
 css/CSS2/text/white-space-processing-056.xht
@@ -5160,6 +5190,7 @@ css/css-break/flexbox/single-line-row-flex-fragmentation-049.html
 css/css-break/flexbox/single-line-row-flex-fragmentation-050.html
 css/css-break/float-000.html
 css/css-break/float-003.html
+css/css-break/float-009.html
 css/css-break/forced-break-at-fragmentainer-start-000.html
 css/css-break/grid/grid-container-fragmentation-005.html
 css/css-break/grid/grid-lanes/column-grid-lanes-oof-fragmentation-001.html
@@ -6336,7 +6367,10 @@ css/css-flexbox/flexbox-basic-block-horiz-001.xhtml
 css/css-flexbox/flexbox-basic-block-horiz-001v.xhtml
 css/css-flexbox/flexbox-basic-block-vert-001.xhtml
 css/css-flexbox/flexbox-basic-block-vert-001v.xhtml
+css/css-flexbox/flexbox-basic-fieldset-horiz-001.xhtml
 css/css-flexbox/flexbox-basic-fieldset-vert-001.xhtml
+css/css-flexbox/flexbox-basic-img-horiz-001.xhtml
+css/css-flexbox/flexbox-basic-textarea-horiz-001.xhtml
 css/css-flexbox/flexbox-break-request-horiz-001a.html
 css/css-flexbox/flexbox-break-request-horiz-001b.html
 css/css-flexbox/flexbox-break-request-horiz-002a.html
@@ -6379,6 +6413,8 @@ css/css-flexbox/flexbox-justify-content-horiz-001b.xhtml
 css/css-flexbox/flexbox-justify-content-horiz-002.xhtml
 css/css-flexbox/flexbox-justify-content-horiz-003.xhtml
 css/css-flexbox/flexbox-justify-content-horiz-004.xhtml
+css/css-flexbox/flexbox-justify-content-horiz-005.xhtml
+css/css-flexbox/flexbox-justify-content-horiz-006.xhtml
 css/css-flexbox/flexbox-justify-content-vert-005.xhtml
 css/css-flexbox/flexbox-justify-content-wmvert-001.xhtml
 css/css-flexbox/flexbox-margin-auto-horiz-002.xhtml
@@ -8332,6 +8368,7 @@ css/css-pseudo/marker-content-018.html
 css/css-pseudo/marker-content-019.html
 css/css-pseudo/marker-font-variant-numeric-default-ref.html
 css/css-pseudo/marker-font-variant-numeric-normal-ref.html
+css/css-pseudo/marker-font-variant-numeric-normal.html
 css/css-pseudo/marker-hyphens.html
 css/css-pseudo/marker-inherit-line-height.html
 css/css-pseudo/marker-inherit-values.html
@@ -8947,6 +8984,7 @@ css/css-text/line-breaking/line-breaking-011.html
 css/css-text/line-breaking/line-breaking-013.html
 css/css-text/line-breaking/line-breaking-014.html
 css/css-text/line-breaking/line-breaking-015.html
+css/css-text/line-breaking/line-breaking-017.html
 css/css-text/line-breaking/line-breaking-021.html
 css/css-text/line-breaking/line-breaking-replaced-001.html
 css/css-text/line-breaking/line-breaking-replaced-005.html
@@ -10541,6 +10579,10 @@ css/css-writing-modes/float-contiguous-vrl-004.xht
 css/css-writing-modes/float-contiguous-vrl-010.xht
 css/css-writing-modes/float-contiguous-vrl-012.xht
 css/css-writing-modes/float-in-htb-in-vrl.html
+css/css-writing-modes/float-rgt-orthog-htb-in-vlr-003.xht
+css/css-writing-modes/float-rgt-orthog-htb-in-vrl-003.xht
+css/css-writing-modes/float-rgt-orthog-vlr-in-htb-003.xht
+css/css-writing-modes/float-rgt-orthog-vrl-in-htb-003.xht
 css/css-writing-modes/float-shrink-to-fit-vlr-003.xht
 css/css-writing-modes/float-shrink-to-fit-vlr-005.xht
 css/css-writing-modes/float-shrink-to-fit-vlr-007.xht
@@ -10647,6 +10689,7 @@ css/css-writing-modes/percent-margin-vrl-004.xht
 css/css-writing-modes/percent-margin-vrl-006.xht
 css/css-writing-modes/percentage-padding-in-shrink-to-fit.html
 css/css-writing-modes/sideways-inline-001.html
+css/css-writing-modes/sideways-inline-003.html
 css/css-writing-modes/sideways-lr-main-axis.html
 css/css-writing-modes/sizing-orthog-htb-in-vlr-006.xht
 css/css-writing-modes/sizing-orthog-htb-in-vlr-012.xht

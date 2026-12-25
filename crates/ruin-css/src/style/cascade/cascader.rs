@@ -897,21 +897,6 @@ impl<'a> Cascader<'a> {
                 );
             }
         }
-        // A float inside an inline element is laid out with the inline's text, not floated.
-        if parent_style.display == Display::Inline && style.float != Float::None {
-            let declared = decls().rfind(|(_, d, _, _)| matches!(d.decl, Decl::Float(f) if f != Float::None));
-            if let Some((src, d, _, _)) = declared {
-                ctx.report(
-                    Diagnostic::warning(
-                        "unsupported-value",
-                        src,
-                        d.span,
-                        "a float inside an inline element isn't floated",
-                    )
-                    .with_help("make the float a child of a block, not of an inline element"),
-                );
-            }
-        }
         // A plain inline element (laid out in its parent's text, no box of its own) says what it doesn't use.
         if !in_svg
             && inline_checks::plain_inline(&style, parent_style)
