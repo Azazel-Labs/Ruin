@@ -18,9 +18,11 @@ flowchart LR
 
 ## Landing a change
 
-Each finished piece goes onto main by itself, as soon as CI has passed on its branch, rebased on main. Nobody has to
-approve it first: the later stages test it again before anything is published. From a fork, open a pull request. When
-someone using Ruin would notice the change, the same commit adds a file to [`changes/`](changes/README.md):
+Each finished piece goes onto main by itself, as soon as CI has passed on its branch, rebased on main. When main has
+moved on meanwhile and the piece still rebases cleanly, push it without waiting for CI again: main's own run comes
+before the next stage. Nobody has to approve it first, as the later stages test it again before anything is published.
+From a fork, open a pull request. When someone using Ruin would notice the change, the same commit adds a file to
+[`changes/`](changes/README.md):
 
 ```sh
 echo "An empty text field keeps the height of a line of its text." > changes/empty-field.fix.md
