@@ -79,6 +79,16 @@ const cases = [
   ['gradient-radial', 'left', 'shape-outside: radial-gradient(circle, #000 40px, transparent 40px)'],
   ['gradient-radial-margin', 'left', 'margin: 20px; shape-outside: radial-gradient(circle, #000 30px, transparent 30px); shape-margin: 10px'],
   ['gradient-clear', 'left', 'shape-outside: linear-gradient(transparent, transparent)'],
+  ['image', 'left', 'shape-outside: url(steps.png)'],
+  ['image-right', 'right', 'shape-outside: url(steps.png)'],
+  ['image-threshold', 'left', 'shape-outside: url(steps.png); shape-image-threshold: .6'],
+  ['image-margin', 'left', 'margin: 20px; shape-outside: url(steps.png); shape-margin: 12px'],
+  ['image-content-box', 'left', 'padding: 5px 20px 15px 10px; border: 5px solid; shape-outside: url(steps.png)'],
+  ['image-stretched', 'left', 'width: 160px; height: 60px; shape-outside: url(steps.png)'],
+  ['image-shrunk', 'left', 'width: 20px; height: 90px; shape-outside: url(steps.png)'],
+  ['image-svg', 'left', 'shape-outside: url(kite.svg)'],
+  ['image-svg-wide', 'left', 'width: 150px; shape-outside: url(kite.svg)'],
+  ['image-missing', 'left', 'shape-outside: url(missing.png)'],
   ['tall-lines', 'left', 'shape-outside: circle()', 'line-height: 47px'],
   ['fractional-lines', 'left', 'shape-outside: circle()', 'line-height: 17.5px'],
   ['one-third-lines', 'left', 'shape-outside: polygon(0 0, 100% 0, 0 100%)', 'line-height: 13.25px'],
@@ -90,7 +100,26 @@ const cases = [
   ['plain-then-shape', 'left', '', '', 'float: left; width: 60px; height: 160px; shape-outside: ellipse()'],
   ['shape-then-plain', 'left', 'shape-outside: circle()', '', 'float: left; width: 50px; height: 60px'],
 ];
-window.done = document.fonts.load('10px Ahem').then(() => {
+// The images the cases name: 100 by 100 pixels in steps, opaque and then half so, and an SVG file.
+const pixels = document.createElement('canvas');
+pixels.width = pixels.height = 100;
+const steps = new ImageData(100, 100);
+for (let y = 0; y < 100; y++) {
+  for (let x = 0; x < 100; x++) {
+    const step = 20 * Math.floor(y / 20);
+    steps.data[4 * (100 * y + x) + 3] = x < step ? 255 : x < step + 20 ? 128 : 0;
+  }
+}
+pixels.getContext('2d').putImageData(steps, 0, 0);
+const kite = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><path d="M40 0L80 30L40 100L0 30Z"/></svg>`;
+const images = {'steps.png': pixels.toDataURL(), 'kite.svg': `data:image/svg+xml,${encodeURIComponent(kite)}`};
+const loaded = Promise.all(Object.values(images).map(src => {
+  const image = new Image();
+  image.src = src;
+  return image.decode();
+}));
+const frame = () => new Promise(requestAnimationFrame);
+window.done = loaded.then(() => document.fonts.load('10px Ahem')).then(async () => {
   const lines = ['# ' + navigator.userAgent];
   const n = v => +v.toFixed(2);
   for (const [name, side, style, block = '', second = ''] of cases) {
@@ -98,9 +127,11 @@ window.done = document.fonts.load('10px Ahem').then(() => {
     el.className = 'case';
     el.style.cssText = `text-align:${side};${block}`;
     el.innerHTML = `<div class="f"></div>${second && '<div></div>'}<p style="margin:0">${'x '.repeat(60).trim()}</p>`;
-    el.children[0].style.cssText = `float:${side};${style}`;
+    const named = style.replace(/url\(([^)]*)\)/, (all, name) => (images[name] ? `url("${images[name]}")` : all));
+    el.children[0].style.cssText = `float:${side};${named}`;
     if (second) el.children[1].style.cssText = second;
     document.body.append(el);
+    if (named !== style) await frame().then(frame);
     const text = el.querySelector('p').firstChild, box = el.getBoundingClientRect();
     const rows = [];
     for (let i = 0; i < text.length; i += 2) {

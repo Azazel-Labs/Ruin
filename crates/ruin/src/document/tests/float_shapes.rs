@@ -48,7 +48,26 @@ fn page(side: &str, float: &str, block: &str, second: &str) -> Document {
         include_bytes!("../../../../../conform/fonts/Ahem.ttf").to_vec(),
         FaceInfo::default(),
     );
+    doc.set_image("steps.png", steps());
+    doc.load_image("kite.svg", KITE).unwrap();
     doc
+}
+
+/// The oracle's `kite.svg`.
+const KITE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><path d="M40 0L80 30L40 100L0 30Z"/></svg>"#;
+
+/// The oracle's `steps.png`: opaque, and then half so, 20 pixels further every 20 rows.
+fn steps() -> Arc<image::Image> {
+    let alpha = |k: usize| {
+        let (x, step) = (k % 100, k / 100 / 20 * 20);
+        let a = match x {
+            x if x < step => 255,
+            x if x < step + 20 => 128,
+            _ => 0,
+        };
+        [0, 0, 0, a]
+    };
+    Arc::new(image::Image::from_rgba8(100, 100, (0..10_000).flat_map(alpha).collect()).unwrap())
 }
 
 /// Each line's left and right edges and the top of its letters.
@@ -74,7 +93,8 @@ fn lines(doc: &mut Document) -> Vec<[f32; 3]> {
 }
 
 /// Where Chrome 159 isn't what CSS Shapes says: a box's corners are as round as its border box's whichever box it is,
-/// and the margin of a shape Chrome draws stops short below it. These are the edge of the shape beside each line, by
+/// the margin of a shape Chrome draws stops short below it, and an image keeps its own size in a box of another (but an
+/// `img`'s), where Firefox stretches it as the standard has it. These are the edge of the shape beside each line, by
 /// hand.
 fn by_the_standard(name: &str) -> Option<&'static [f32]> {
     Some(match name {
@@ -86,6 +106,11 @@ fn by_the_standard(name: &str) -> Option<&'static [f32]> {
         // 20 + 40 * (1 - 0.5^3), and 10 + 40 * (1 - 0.75^3).
         "margin-box-half-radius" => &[167.43, 177.92, 180.0, 180.0, 180.0, 180.0, 180.0, 177.92, 167.43, 0.0],
         "margin-box-small-radius" => &[177.29, 180.0, 180.0, 180.0, 180.0, 180.0, 180.0, 180.0, 177.29, 0.0],
+        // 1.6 wide and 0.6 tall for each pixel, and 0.2 and 0.9.
+        "image-stretched" => &[64.0, 128.0, 160.0, 0.0],
+        "image-shrunk" => &[8.0, 12.0, 16.0, 20.0, 20.0],
+        // In the middle of the box.
+        "image-svg-wide" => &[92.0, 105.0, 100.0, 88.0, 77.0, 0.0],
         _ => return None,
     })
 }
@@ -98,7 +123,9 @@ fn lines_go_around_shapes_as_in_chrome() {
         seen += 1;
         let got = lines(&mut page(side, float, block, second));
         if let Some(edges) = by_the_standard(name) {
-            let same = edges.iter().zip(&got).all(|(e, g)| (e - g[0]).abs() < 0.1);
+            // An image is blended over up to a pixel as it's stretched.
+            let near = if name.starts_with("image") { 1.0 } else { 0.1 };
+            let same = edges.iter().zip(&got).all(|(e, g)| (e - g[0]).abs() <= near);
             if !same || got.len() < edges.len() {
                 wrong.push(format!("{name}\n  want {edges:?}\n  got  {got:?}"));
             }
@@ -114,7 +141,9 @@ fn lines_go_around_shapes_as_in_chrome() {
             })
             .collect();
         // Chrome draws paths and images to pixels, whole ones, to find their edges.
-        let drawn = ["path", "shape-", "gradient"].iter().any(|k| name.starts_with(k));
+        let drawn = ["path", "shape-", "gradient", "image"]
+            .iter()
+            .any(|k| name.starts_with(k));
         let near = if drawn { 1.0 } else { 0.1 };
         let same = |a: &[f32; 3], b: &[f32; 3]| {
             (a[0] - b[0]).abs() <= near && (a[1] - b[1]).abs() <= near && (a[2] - b[2]).abs() < 1.0
@@ -159,6 +188,62 @@ fn an_update_goes_around_the_shape_as_a_fresh_frame_does() {
         last = updated;
     }
     assert_eq!(last, before);
+}
+
+/// Lines go around an image once it's loaded, around another set in its place, and around the box when it's gone.
+#[test]
+fn lines_go_around_an_image_as_it_comes_and_goes() {
+    let style = "shape-outside: url(late.png)";
+    for float in [
+        style.to_string(),
+        // From a sheet, beside a generated box.
+        String::new(),
+    ] {
+        let mut doc = page("left", &float, "", "");
+        if float.is_empty() {
+            doc.set_stylesheet("late.css", &format!("#f {{ {style} }}"));
+        }
+        assert_eq!(doc.wanted_images(), ["late.png"]);
+        let boxed = lines(&mut page("left", "", "", ""));
+        assert_eq!(lines(&mut doc), boxed);
+        doc.set_image("late.png", steps());
+        let stepped = lines(&mut doc);
+        assert_eq!(
+            stepped,
+            lines(&mut page("left", "shape-outside: url(steps.png)", "", ""))
+        );
+        doc.load_image("late.png", KITE).unwrap();
+        let kite = lines(&mut doc);
+        assert_eq!(kite, lines(&mut page("left", "shape-outside: url(kite.svg)", "", "")));
+        assert_ne!(kite, stepped);
+        doc.remove_image("late.png");
+        assert_eq!(lines(&mut doc), boxed);
+    }
+}
+
+/// An `img` floats with its own shape, and so does a box made by a style.
+#[test]
+fn images_and_generated_boxes_have_shapes() {
+    for (what, css) in [("<img src=\"steps.png\">", "img"), ("", "p::before")] {
+        let mut doc = Document::from_html(
+            "img.html",
+            &format!(
+                "<html><head><style>body {{ margin: 0; width: 300px; font: 10px/20px Ahem }} p {{ margin: 0 }}
+                 {css} {{ content: ''; float: left; width: 100px; height: 100px; shape-outside: url(steps.png) }}
+                 </style></head><body>{what}<p>{}</p></body></html>",
+                vec!["x"; 60].join(" ")
+            ),
+        );
+        doc.add_font(
+            "Ahem",
+            include_bytes!("../../../../../conform/fonts/Ahem.ttf").to_vec(),
+            FaceInfo::default(),
+        );
+        doc.update(WIDE);
+        doc.set_image("steps.png", steps());
+        let want = lines(&mut page("left", "shape-outside: url(steps.png)", "", ""));
+        assert_eq!(lines(&mut doc), want, "{css}");
+    }
 }
 
 /// Other floats, and boxes that hold a formatting context of their own, keep clear of the whole margin box.

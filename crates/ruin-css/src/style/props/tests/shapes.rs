@@ -147,13 +147,3 @@ fn shape_commands_end_and_curve_where_they_say() {
         assert_eq!(path(shape), d, "{shape}");
     }
 }
-
-#[test]
-fn an_images_own_shape_says_that_it_isnt_read() {
-    for v in ["url(leaf.png)", "url('leaf.svg')"] {
-        assert!(
-            matches!(parse_str("shape-outside", v), Err(DeclError::UnsupportedValue { .. })),
-            "{v}"
-        );
-    }
-}
