@@ -2,7 +2,8 @@
 //! resolves a transform against.
 
 use super::*;
-use crate::paint::clip::{circle, corner_radii, ellipse, inset_box};
+use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
+use crate::paint::clip::shape_path;
 use crate::style::computed::{
     BasicShape, CoordBox, MotionPath, OffsetPath, OffsetPosition, Position, Ray, RaySize, RotateFollow, TransformBox,
     holds_fixed,
@@ -239,6 +240,11 @@ fn path_geometry(
                         .map(|(x, y)| [cb.x + x.resolve(cb.w, ctx), cb.y + y.resolve(cb.h, ctx)])
                         .collect();
                     p.polyline(&pts, true);
+                }
+                BasicShape::Shape { path, .. } => {
+                    let path = shape_path(path, cb, ctx).transformed(&[1.0, 0.0, 0.0, 1.0, cb.x, cb.y]);
+                    let closed = matches!(path.segs().last(), Some(vector::Seg::Close));
+                    return Some((path, closed));
                 }
                 BasicShape::Path { .. } => return None,
             }

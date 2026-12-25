@@ -32,6 +32,7 @@ pub mod props;
 pub mod quotes;
 mod recolor;
 pub mod selector;
+pub mod shape;
 pub mod sheet;
 #[doc(hidden)]
 pub mod table_hints;
@@ -603,7 +604,8 @@ mod tests {
     // 1568: the table properties that are inherited, in one group.
     // 1576: `content-visibility`, `contain-intrinsic-size` and `overflow-anchor`, all in one group.
     // 1592: the weight, slant, width and axes a transition of them heads for, in one group.
-    const SIZE_BOUND: usize = 1592;
+    // 1600: the shape lines wrap around beside a float, in one group.
+    const SIZE_BOUND: usize = 1600;
 
     #[test]
     fn user_agent_sheet_is_clean() {

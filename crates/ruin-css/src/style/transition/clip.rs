@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::style::computed::{BasicShape, ClipPathValue, FillRule, ShapeRadius};
 use crate::style::path::PathNumbers;
+use crate::style::shape::{ArcRadii, Control, ControlFrom, End, ShapeCommand, ShapePath};
 use crate::style::values::{FontUnits, Length, LengthCtx, Root};
 
 /// A length of a shape: pixels, a part of its percentage basis, and any math functions that aren't a sum of the two
@@ -123,6 +124,8 @@ enum Form {
     Polygon(FillRule),
     /// Its commands' numbers, in absolute coordinates.
     Path(FillRule, Arc<[u8]>),
+    /// `shape()`: its commands, their lengths left at 0.
+    Shape(FillRule, Arc<ShapePath>),
     /// Nothing that mixes: `none`, a `url()`, a circle or an ellipse with a keyword for a radius.
     Fixed(ClipPathValue),
 }
@@ -161,6 +164,17 @@ impl ClipValue {
                     .flat_map(|p| [ClipLength::of(p.0, ctx), ClipLength::of(p.1, ctx)])
                     .collect(),
             },
+            BasicShape::Shape { rule, path } => {
+                let mut lengths = Vec::new();
+                let commands = path.map(|l, _| {
+                    lengths.push(ClipLength::of(l, ctx));
+                    Length::ZERO
+                });
+                ClipValue {
+                    form: Form::Shape(*rule, Arc::new(commands)),
+                    lengths,
+                }
+            }
             BasicShape::Path { rule, d } => match PathNumbers::parse(d) {
                 Some(p) => ClipValue {
                     form: Form::Path(*rule, p.commands.into()),
@@ -173,9 +187,86 @@ impl ClipValue {
     }
 
     /// Whether the two mix length by length: they're the same kind of shape, with as many lengths, and with no
-    /// radius a keyword. Others switch halfway.
+    /// radius a keyword. A `path()` is a `shape()` with its commands. Others switch halfway.
     pub fn interpolates(&self, to: &ClipValue) -> bool {
+        self.alike(to) || self.shapes(to).is_some()
+    }
+
+    fn alike(&self, to: &ClipValue) -> bool {
         !matches!(self.form, Form::Fixed(_)) && self.form == to.form && self.lengths.len() == to.lengths.len()
+    }
+
+    /// Both as `shape()`s, when one is and the other is a `path()` it mixes with.
+    fn shapes(&self, to: &ClipValue) -> Option<(ClipValue, ClipValue)> {
+        let (a, b) = match (&self.form, &to.form) {
+            (Form::Path(..), Form::Shape(..)) => (self.path_as_shape()?, to.clone()),
+            (Form::Shape(..), Form::Path(..)) => (self.clone(), to.path_as_shape()?),
+            _ => return None,
+        };
+        a.alike(&b).then_some((a, b))
+    }
+
+    /// A `path()` as the `shape()` with its commands, each `to` where it ends.
+    fn path_as_shape(&self) -> Option<ClipValue> {
+        let Form::Path(rule, commands) = &self.form else {
+            return None;
+        };
+        const ZERO: (Length, Length) = (Length::ZERO, Length::ZERO);
+        let end = End { by: false, at: ZERO };
+        let control = Control {
+            from: ControlFrom::Origin,
+            at: ZERO,
+        };
+        let mut lengths = Vec::new();
+        let mut shape = Vec::new();
+        let mut rest = self.lengths.as_slice();
+        for (k, &c) in commands.iter().enumerate() {
+            let (v, after) = rest.split_at_checked(crate::style::path::takes(c))?;
+            rest = after;
+            // `shape()` has where a command ends before its control points and its radii.
+            let (before, last) = v.split_at(v.len() - v.len().min(2));
+            lengths.extend_from_slice(last);
+            lengths.extend_from_slice(&before[..before.len().min(if c == b'A' { 2 } else { 4 })]);
+            shape.push(match c {
+                b'M' if k == 0 => continue,
+                _ if k == 0 => return None,
+                b'M' => ShapeCommand::Move(end),
+                b'L' => ShapeCommand::Line(end),
+                b'H' => ShapeCommand::HLine {
+                    by: false,
+                    x: Length::ZERO,
+                },
+                b'V' => ShapeCommand::VLine {
+                    by: false,
+                    y: Length::ZERO,
+                },
+                b'C' | b'Q' => ShapeCommand::Curve {
+                    end,
+                    first: control,
+                    second: (c == b'C').then_some(control),
+                },
+                b'S' | b'T' => ShapeCommand::Smooth {
+                    end,
+                    control: (c == b'S').then_some(control),
+                },
+                b'A' => ShapeCommand::Arc {
+                    end,
+                    radii: ArcRadii::Ellipse(ZERO),
+                    clockwise: v[4].px >= 0.5,
+                    large: v[3].px >= 0.5,
+                    rotate: v[2].px,
+                },
+                _ => ShapeCommand::Close,
+            });
+        }
+        let path = ShapePath {
+            from: ZERO,
+            commands: shape,
+        };
+        Some(ClipValue {
+            form: Form::Shape(*rule, Arc::new(path)),
+            lengths,
+        })
     }
 
     /// `e` of the way from `self` to `to`; `e` may pass 0 or 1, as an overshooting curve does.
@@ -186,13 +277,18 @@ impl ClipValue {
         match e {
             0.0 => self.clone(),
             1.0 => to.clone(),
-            _ => Arc::new(self.sum(1.0 - e, to, e)),
+            _ => Arc::new(match self.shapes(to) {
+                Some((a, b)) => a.sum(1.0 - e, &b, e),
+                None => self.sum(1.0 - e, to, e),
+            }),
         }
     }
 
     /// Their lengths added, as `animation-composition: add` has it; `over` where they don't mix.
     pub fn add(under: &Arc<Self>, over: &Arc<Self>) -> Arc<ClipValue> {
-        if under.interpolates(over) {
+        if let Some((a, b)) = under.shapes(over) {
+            Arc::new(a.sum(1.0, &b, 1.0))
+        } else if under.alike(over) {
             Arc::new(under.sum(1.0, over, 1.0))
         } else {
             over.clone()
@@ -237,6 +333,15 @@ impl ClipValue {
                     .map(|k| (at(2 * k, w), at(2 * k + 1, h)))
                     .collect(),
             },
+            Form::Shape(rule, commands) => {
+                let mut lengths = self.lengths.iter();
+                BasicShape::Shape {
+                    rule: *rule,
+                    path: Arc::new(
+                        commands.map(|l, axis| lengths.next().map_or(l, |v| Length::Px(v.resolve(axis.of(w, h))))),
+                    ),
+                }
+            }
             Form::Path(rule, commands) => {
                 let numbers: Vec<f32> = self.lengths.iter().map(|l| l.px).collect();
                 BasicShape::Path {

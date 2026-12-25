@@ -89,6 +89,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         skipping,
         timelines,
         multicol,
+        shape,
         transform_origin,
         perspective,
         perspective_origin,
@@ -263,6 +264,7 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *skipping == b.skipping
         && *timelines == b.timelines
         && *multicol == b.multicol
+        && *shape == b.shape
         && *transform_origin == b.transform_origin
         && *perspective == b.perspective
         && *perspective_origin == b.perspective_origin

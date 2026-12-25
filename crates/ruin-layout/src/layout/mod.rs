@@ -34,6 +34,8 @@ use crate::style::values::{
 };
 use crate::text::{FontId, Line, Paragraph, ParagraphParams, TextEngine, TextRun};
 
+#[doc(hidden)]
+pub mod basic_shape;
 mod boxes;
 mod builder;
 mod built;
@@ -80,7 +82,8 @@ pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, SpanNames, part_of, tries_of};
+pub use boxes::GradientRows;
+use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, ShapeSpec, SpanNames, part_of, tries_of};
 use columns::Cols;
 
 /// A rectangle in page pixels.

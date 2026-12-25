@@ -46,6 +46,8 @@ pub struct Layouter {
     pub(crate) scrollbar: f32,
     /// See [`Layouter::set_layouts`].
     pub(crate) layouts: custom::Layouts,
+    /// See [`Layouter::set_gradient_rows`].
+    pub(crate) gradients: Option<GradientRows>,
     /// A result done with, whose buffers the next pass fills (see [`Layouter::recycle`]).
     pub(crate) spare: Option<LayoutResult>,
     /// Item stacks for reading a pass out: in-flow and positioned children of the boxes being read.
@@ -188,6 +190,7 @@ pub(crate) struct Built {
     pub(crate) scrollbar: f32,
     /// The custom layouts defined when it was built (see [`Layouter::set_layouts`]).
     pub(crate) layouts: custom::Layouts,
+    pub(crate) gradients: Option<GradientRows>,
     /// Elements built as `display: layout(<name>)` of a layout that isn't defined, once each, some of which may
     /// not be any more (see [`Layouter::undefined_layouts`]).
     pub(crate) undefined_layouts: Vec<NodeId>,
@@ -315,6 +318,12 @@ impl Layouter {
             self.layouts = layouts;
             self.built = None;
         }
+    }
+
+    /// Has `rows` say where gradients are opaque, for a float whose `shape-outside` is one: without it, lines go
+    /// around such a float's margin box.
+    pub fn set_gradient_rows(&mut self, rows: GradientRows) {
+        self.gradients = Some(rows);
     }
 
     /// The custom layouts it lays out with.
@@ -629,7 +638,7 @@ impl Layouter {
                 styles,
                 engine,
                 viewport,
-                (self.plain_flex, self.scrollbar, &self.layouts),
+                (self.plain_flex, self.scrollbar, &self.layouts, self.gradients),
                 old,
             ));
         }

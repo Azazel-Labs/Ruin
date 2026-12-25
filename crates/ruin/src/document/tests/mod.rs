@@ -56,6 +56,7 @@ mod filtered_nth;
 mod first_letter;
 mod first_line;
 mod float_metrics;
+mod float_shapes;
 mod flow;
 mod font_axes_animation;
 mod font_controls;

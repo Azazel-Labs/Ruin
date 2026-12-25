@@ -367,6 +367,8 @@ pub enum Decl {
     OverflowAnchor(bool),
     /// A multi-column or break longhand.
     Column(ColumnDecl),
+    /// `shape-outside`, `shape-margin` or `shape-image-threshold`.
+    FloatShape(ShapeDecl),
     /// `vector-effect`: whether it's `non-scaling-stroke`.
     VectorEffect(bool),
     /// `--name: value`.

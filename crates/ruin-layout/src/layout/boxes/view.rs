@@ -185,6 +185,9 @@ pub(crate) trait Measure {
         out: &mut Vec<Point<f32>>,
     );
 
+    /// How tall leaf `kind`'s lines are, but for what's taller in them: the first of its text's.
+    fn line_height(&mut self, kind: Kind) -> f32;
+
     /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
     fn clear_bands(&mut self, kind: Kind);
 
@@ -425,14 +428,21 @@ where
 {
     /// Where the floats in leaf `n`'s block formatting context (`ctx`, its own block's) narrow its lines, from
     /// its content box's top left, into `out`.
-    fn float_bands(&self, n: NodeId, inputs: &LayoutInput, ctx: &BlockContext<'_>, out: &mut Vec<crate::text::Band>) {
+    fn float_bands(
+        &mut self,
+        n: NodeId,
+        inputs: &LayoutInput,
+        ctx: &BlockContext<'_>,
+        out: &mut Vec<crate::text::Band>,
+    ) {
         let style = self.boxes.style_at(n);
         let calc = |v, b| self.boxes.resolve_calc(v, b);
         let padding = crate::flow::ResolveOrZero::resolve_or_zero(style.padding, inputs.parent_size, calc);
         let border = crate::flow::ResolveOrZero::resolve_or_zero(style.border, inputs.parent_size, calc);
         let content = crate::flow::FloatInsets::new(padding.left + border.left, padding.right + border.right);
         let mut floats = Vec::new();
-        ctx.float_bands(padding.top + border.top, content, &mut floats);
+        let line = self.measure.line_height(self.boxes.nodes[index(n)].kind);
+        ctx.float_bands(padding.top + border.top, content, line, &mut floats);
         out.extend(floats.iter().map(|f| crate::text::Band {
             top: f.top,
             bottom: f.bottom,
@@ -935,6 +945,19 @@ where
         block_ctx: Option<&mut BlockContext<'_>>,
     ) -> LayoutOutput {
         self.child_layout(n, inputs, block_ctx)
+    }
+
+    fn float_area(
+        &mut self,
+        n: NodeId,
+        margin_box: Size<f32>,
+        margin: crate::flow::Rect<f32>,
+        border: crate::flow::Rect<f32>,
+        padding: crate::flow::Rect<f32>,
+        container_width: f32,
+    ) -> Option<std::sync::Arc<crate::flow::FloatArea>> {
+        self.boxes
+            .float_area(n, margin_box, margin, border, padding, container_width)
     }
 
     fn may_have_floats(&self) -> bool {

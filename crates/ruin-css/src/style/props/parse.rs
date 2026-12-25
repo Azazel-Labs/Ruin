@@ -630,24 +630,7 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "filter" => push(out, Decl::Filter(filters(i).ok_or(None)?)),
         "backdrop-filter" => push(out, Decl::BackdropFilter(filters(i).ok_or(None)?)),
         "text-shadow" => push(out, Decl::TextShadow(text_shadows(i).ok_or(None)?)),
-        "opacity" => {
-            let v = match i.peek() {
-                _ if i.at_math() => match crate::style::calc::number_or_percentage(i).ok_or(None)? {
-                    (true, p) => p / 100.0,
-                    (false, v) => v,
-                },
-                Some(Tok::Number(v)) => {
-                    i.next();
-                    v
-                }
-                Some(Tok::Percentage(p)) => {
-                    i.next();
-                    p / 100.0
-                }
-                _ => return Err(None),
-            };
-            push(out, Decl::Opacity(v.clamp(0.0, 1.0)));
-        }
+        "opacity" => push(out, Decl::Opacity(opacity_value(i).ok_or(None)?)),
         "anchor-name" => {
             let names = if i.eat_ident("none") {
                 Arc::from([])
@@ -921,6 +904,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             out,
             Decl::ClipRule(kw!("nonzero" => FillRule::NonZero, "evenodd" => FillRule::EvenOdd)),
         ),
+        "shape-outside" | "shape-margin" | "shape-image-threshold" => {
+            push(out, Decl::FloatShape(shapes::parse(name, i)?))
+        }
         "clip-path" => push(out, Decl::ClipPath(clip_path(i).ok_or(None)?)),
         "mask" | "mask-image" | "mask-type" | "mask-position" | "mask-size" | "mask-repeat" | "mask-origin"
         | "mask-clip" | "mask-mode" | "mask-composite" => mask::parse(name, i, out)?,

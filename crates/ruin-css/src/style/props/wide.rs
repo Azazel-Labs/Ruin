@@ -52,6 +52,8 @@ pub(super) fn freezes_lengths(name: &str) -> bool {
             | "y"
             | "outline-width"
             | "column-width"
+            | "shape-outside"
+            | "shape-margin"
             | "column-rule-width"
             | "outline-offset"
             | "border-image-source"
@@ -654,6 +656,15 @@ pub(super) fn apply(
         "print-color-adjust" => s.set_color_adjust(|c| c.print_exact = p.color_adjust().print_exact),
         "forced-color-adjust" => s.set_color_adjust(|c| c.forced_color_adjust = p.color_adjust().forced_color_adjust),
         "clip-path" => resolved!(clip_path),
+        "shape-outside" => {
+            let v = value!(p.float_shape().outside);
+            s.set_float_shape(|f| f.outside = v);
+        }
+        "shape-margin" => {
+            let v = value!(p.float_shape().margin);
+            s.set_float_shape(|f| f.margin = v);
+        }
+        "shape-image-threshold" => s.set_float_shape(|f| f.threshold = p.float_shape().threshold),
         "mask-image" => resolved!(mask),
         "mask-position" => {
             let v = value!(p.mask_layer().position);

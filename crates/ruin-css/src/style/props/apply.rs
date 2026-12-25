@@ -483,6 +483,7 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::ContentVisibility(v) => s.set_skipping(|k| k.content = *v),
         Decl::ContainIntrinsic(axis, v) => s.set_skipping(|k| k.intrinsic[*axis] = *v),
         Decl::OverflowAnchor(v) => s.set_skipping(|k| k.no_anchor = *v),
+        Decl::FloatShape(c) => c.apply(s),
         Decl::ScrollSnapType(axis, mandatory) => s.set_snap(|n| (n.axis, n.mandatory) = (*axis, *mandatory)),
         Decl::ScrollSnapAlign(v) => s.set_snap(|n| n.align = *v),
         Decl::ScrollSnapStop(v) => s.set_snap(|n| n.always = *v),

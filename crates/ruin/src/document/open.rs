@@ -131,7 +131,7 @@ impl Document {
             restructured: false,
             splices: Default::default(),
             lottie_attrs,
-            layouter: Layouter::default(),
+            layouter: update::layouter(),
             users: Default::default(),
             trails: Default::default(),
             navigation_focus: 0,

@@ -103,6 +103,13 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("float", "box", "none | left | right"),
     p("clear", "box", "none | left | right | both"),
     p(
+        "shape-outside",
+        "box",
+        "none | <basic-shape> || [margin-box | border-box | padding-box | content-box] | <gradient>",
+    ),
+    p("shape-margin", "box", "<length-percentage [0,∞]>"),
+    p("shape-image-threshold", "box", "<number> | <percentage>"),
+    p(
         "contain",
         "box",
         "none | strict | content | [[size | inline-size] || layout || paint || style]",
@@ -523,7 +530,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "clip-path",
         "paint",
-        "none | url(#id) | inset() | circle() | ellipse() | polygon() | path()",
+        "none | url(#id) | inset() | xywh() | rect() | circle() | ellipse() | polygon() | path() | shape()",
     ),
     p(
         "mask",
