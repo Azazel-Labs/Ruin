@@ -40,6 +40,7 @@
 //! With it, nothing listens until the app makes a link. [`TcpHost::here`] is heard on the device alone, and
 //! [`TcpHost::network`], which others can reach, takes a code that the device shows ([`Device::code`]).
 
+mod change;
 mod code;
 mod device;
 mod link;
@@ -49,6 +50,7 @@ mod tcp;
 mod viewer;
 mod watch;
 
+pub use change::Change;
 pub use device::{BUDGET, Device, GUESSES, PageFrame};
 pub use link::{Link, Pipe, pipe};
 pub use message::PROTOCOL;
@@ -86,6 +88,8 @@ impl Abilities {
     pub const CAPTURE: Abilities = Abilities(1);
     /// It says what's new of a page as it runs ([`Viewer::watch`]), and which element is where ([`Viewer::pick`]).
     pub const WATCH: Abilities = Abilities(2);
+    /// It lets the pages be changed ([`Viewer::change`]).
+    pub const CHANGE: Abilities = Abilities(4);
 
     /// Whether it can do all of `what`.
     pub fn has(self, what: Abilities) -> bool {

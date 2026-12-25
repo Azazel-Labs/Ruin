@@ -11,6 +11,8 @@ pub(super) struct Needs {
     pub(super) cost: CostWatch,
     pub(super) elements: bool,
     pub(super) element: Option<NodeId>,
+    /// Whether that element is outlined on the device.
+    pub(super) mark: bool,
 }
 
 impl Reflector {
@@ -26,7 +28,14 @@ impl Reflector {
             elements: shown(sections::ELEMENTS) || shown(sections::PROBLEMS) || self.follow.peek(),
             element: self.selected.peek(),
             cost: self.cost.watch(),
+            mark: false,
         }
+    }
+
+    /// The picked element as a selector, once the device said what it is.
+    pub(super) fn selected_name(&self) -> Option<String> {
+        self.selected.peek()?;
+        Some(self.shown.with(|d| d.selector.clone())).filter(|s| !s.is_empty())
     }
 
     /// Whether picks want what's painted, not what takes the pointer.

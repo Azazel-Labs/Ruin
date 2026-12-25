@@ -435,6 +435,7 @@ fn messages_that_make_no_sense_are_refused_not_choked_on() {
         costs: 20,
         elements: true,
         element: Some(bar),
+        mark: true,
     });
     assert_eq!(Ask::read(&ask.write(7)).unwrap(), (7, Some(ask.clone())));
     for b in spoiled(&ask.write(7), 3000) {

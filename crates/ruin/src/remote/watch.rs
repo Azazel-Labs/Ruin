@@ -37,6 +37,8 @@ pub struct Watch {
     pub elements: bool,
     /// An element to send what there is to say of, whenever that changes.
     pub element: Option<NodeId>,
+    /// Outlines that element on the device's own screen too.
+    pub mark: bool,
 }
 
 /// A [`Watch`] on the device.
@@ -158,7 +160,7 @@ impl Watching {
             }
         }
         if let Some(node) = self.what.element.filter(|_| self.element.due(ELEMENT_EVERY)) {
-            let details = outline::details(page, node);
+            let details = super::change::details(page, node);
             let bytes = message::element(self.number, self.what.page, Some(node), &details);
             if self.element.news(&bytes) {
                 channel.push(bytes);

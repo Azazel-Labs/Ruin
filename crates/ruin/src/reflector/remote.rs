@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::document::image::Image;
 use crate::document::{CodeSite, Document, EventCursor, EventKind, NodeId, Rect};
 use crate::reflector::{Reflector, sections, tidy_path};
-use crate::remote::{Abilities, DeviceInfo, PageInfo, Refusal, Viewer, ViewerEvent, Watch};
+use crate::remote::{Abilities, Change, DeviceInfo, PageInfo, Refusal, Viewer, ViewerEvent, Watch};
 
 mod told;
 use told::Needs;
@@ -27,7 +27,14 @@ button.act:hover { border-color:#7c5cff; }
 button.act.on { background:#7c5cff; border-color:#7c5cff; color:white; }
 button.act.none { display:none; }
 #main { flex:1; min-height:0; display:flex; }
-#stage { flex:1 1 0; min-width:0; position:relative; overflow:hidden; background:#0c0d11; }
+#left { flex:1 1 0; min-width:0; display:flex; flex-direction:column; }
+#try { display:flex; align-items:center; gap:8px; flex:none; padding:6px 10px; background:#1a1d25; border-top:1px solid #2c3240; }
+#try.none { display:none; }
+#target { font-weight:600; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#change { flex:1; min-width:0; padding:4px 8px; border-radius:4px; border:1px solid #3a4152; background:#0f1116; color:#e6e9ef;
+    font-size:12px; }
+#change:focus { border-color:#7c5cff; outline:none; }
+#stage { flex:1; min-height:0; position:relative; overflow:hidden; background:#0c0d11; }
 #frame { position:absolute; display:none; background:white; }
 #shot { display:block; width:100%; height:100%; }
 #mark { position:absolute; display:none; pointer-events:none; box-sizing:border-box; border:2px solid #48bdff;
@@ -39,7 +46,10 @@ button.act.none { display:none; }
 </style></head><body>
 <div id="bar"><span id="app">Ruin inspector</span><span id="system"></span><div id="pages"></div><span id="status"></span>
 <button id="capture" class="act none" title="Capture the page's next frame">Capture frame</button></div>
-<div id="main"><div id="stage"><div id="frame"><img id="shot"><div id="mark"></div></div><p id="empty"></p></div>
+<div id="main"><div id="left"><div id="stage"><div id="frame"><img id="shot"><div id="mark"></div></div><p id="empty"></p></div>
+<div id="try" class="none"><span id="target"></span><input id="change" placeholder="Try opacity: 0.5, or .class, -.class, title=Hi">
+<button id="undo" class="act" title="Put back what was changed in the page from here">Undo changes</button>
+<button id="outline" class="act" title="Outline the picked element on the device's screen">Outline on device</button></div></div>
 <div id="side"><div id="reflector"></div></div></div>
 </body></html>"#;
 
@@ -78,6 +88,10 @@ pub struct RemoteInspector {
     revealing: bool,
     /// Frames of the page the link was too slow to tell of.
     missed: u32,
+    /// The change asked for, why the last couldn't be, and whether the picked element is outlined on the device.
+    changing: Option<u32>,
+    wrong: Option<String>,
+    outlined: bool,
     ended: Option<RemoteEnd>,
     said: String,
     marked: Option<Rect>,
@@ -100,6 +114,12 @@ struct Parts {
     shot: NodeId,
     mark: NodeId,
     empty: NodeId,
+    /// What changes the picked element: its name, the field, and the buttons.
+    try_it: NodeId,
+    target: NodeId,
+    change: NodeId,
+    undo: NodeId,
+    outline: NodeId,
 }
 
 /// Why a [`RemoteInspector`]'s link is over.
@@ -143,6 +163,11 @@ impl RemoteInspector {
             shot: part(doc, "shot"),
             mark: part(doc, "mark"),
             empty: part(doc, "empty"),
+            try_it: part(doc, "try"),
+            target: part(doc, "target"),
+            change: part(doc, "change"),
+            undo: part(doc, "undo"),
+            outline: part(doc, "outline"),
         };
         let mut inspector = RemoteInspector {
             viewer,
@@ -153,6 +178,9 @@ impl RemoteInspector {
             picking: None,
             revealing: false,
             missed: 0,
+            changing: None,
+            wrong: None,
+            outlined: false,
             shown: None,
             asked: None,
             shot: None,
@@ -193,6 +221,8 @@ impl RemoteInspector {
         self.ended = None;
         self.asked = None;
         self.picking = None;
+        self.changing = None;
+        self.wrong = None;
         self.needs = Needs::default();
         self.reflector.page_gone();
     }
@@ -209,10 +239,36 @@ impl RemoteInspector {
 
     /// Asks for the page's next frame, as Capture frame does.
     pub fn capture(&mut self) {
-        let can = self.viewer.device().is_some_and(|d| d.can.has(Abilities::CAPTURE));
-        if let Some(page) = self.shown.as_ref().filter(|_| can && self.ended.is_none()) {
-            self.asked = Some(self.viewer.capture(page.id));
+        if let Some(page) = self.can(Abilities::CAPTURE) {
+            self.asked = Some(self.viewer.capture(page));
         }
+    }
+
+    /// Tries `change` on the picked element, on the device, and captures the page again once it's done.
+    pub fn change(&mut self, change: &Change) {
+        if let (Some(page), Some(node)) = (self.can(Abilities::CHANGE), self.reflector.selected()) {
+            self.changing = Some(self.viewer.change(page, node, change));
+            self.wrong = None;
+        }
+    }
+
+    /// Puts back what was changed in the page, but for what the app changed since.
+    pub fn undo(&mut self) {
+        if let Some(page) = self.can(Abilities::CHANGE) {
+            self.changing = Some(self.viewer.undo(page));
+            self.wrong = None;
+        }
+    }
+
+    /// Outlines the picked element on the device's own screen too.
+    pub fn outline_on_device(&mut self, on: bool) {
+        self.outlined = on;
+    }
+
+    /// The page looked into, when the device is there and can do `what`.
+    fn can(&self, what: Abilities) -> Option<u32> {
+        let can = self.ended.is_none() && self.viewer.device().is_some_and(|d| d.can.has(what));
+        self.shown.as_ref().filter(|_| can).map(|p| p.id)
     }
 
     fn show(&mut self, doc: &mut Document, page: PageInfo) {
@@ -241,26 +297,26 @@ impl RemoteInspector {
         }
         self.revealing = self.revealing && !self.reflector.reveal(doc);
         self.watch();
+        self.show_target(doc);
         self.place(doc);
         self.tell(doc);
     }
 
     /// Asks the device to go on sending what the sections shown need, when that's another than it was.
     fn watch(&mut self) {
-        let needs = self.reflector.needs();
-        let can = self.viewer.device().is_some_and(|d| d.can.has(Abilities::WATCH));
-        let Some(page) = self.shown.as_ref().filter(|_| can && self.ended.is_none()) else {
-            return;
-        };
+        let mut needs = self.reflector.needs();
+        needs.mark = self.outlined && needs.element.is_some();
+        let Some(page) = self.can(Abilities::WATCH) else { return };
         if needs == self.needs {
             return;
         }
         self.viewer.watch(&Watch {
-            page: page.id,
+            page,
             frames: needs.cost.frames,
             costs: needs.cost.costs,
             elements: needs.elements,
             element: needs.element,
+            mark: needs.mark,
         });
         self.needs = Needs {
             cost: crate::reflector::cost::CostWatch {
@@ -284,6 +340,14 @@ impl RemoteInspector {
                         self.show(doc, page);
                     }
                 }
+                EventKind::Activated if on(self.parts.undo) => self.undo(),
+                EventKind::Activated if on(self.parts.outline) => self.outlined = !self.outlined,
+                EventKind::Submitted if e.node == self.parts.change => {
+                    let text = doc.value(e.node).unwrap_or_default().to_owned();
+                    if !text.trim().is_empty() {
+                        self.change(&read_change(&text));
+                    }
+                }
                 EventKind::Press { x, y } if on(self.parts.frame) => {
                     let Some((x, y)) = self.on_page(doc, x, y) else {
                         continue;
@@ -291,9 +355,8 @@ impl RemoteInspector {
                     if self.reflector.pick_elsewhere(x, y) {
                         continue;
                     }
-                    let can = self.viewer.device().is_some_and(|d| d.can.has(Abilities::WATCH));
-                    if let Some(page) = self.shown.as_ref().filter(|_| can && self.ended.is_none()) {
-                        self.picking = Some(self.viewer.pick(page.id, x, y, self.reflector.picks_painted()));
+                    if let Some(page) = self.can(Abilities::WATCH) {
+                        self.picking = Some(self.viewer.pick(page, x, y, self.reflector.picks_painted()));
                     }
                 }
                 _ => {}
@@ -357,11 +420,20 @@ impl RemoteInspector {
                     self.revealing = true;
                 }
             }
-            // Of a page looked at before.
-            ViewerEvent::Frames { .. }
+            ViewerEvent::Changed { ask, .. } if self.changing == Some(ask) => {
+                self.changing = None;
+                self.capture();
+            }
+            // Of a page looked at before, or of an ask that another came after.
+            ViewerEvent::Changed { .. }
+            | ViewerEvent::Frames { .. }
             | ViewerEvent::Elements { .. }
             | ViewerEvent::Element { .. }
             | ViewerEvent::Picked { .. } => {}
+            ViewerEvent::Failed { ask, why } if self.changing == Some(ask) => {
+                self.changing = None;
+                self.wrong = Some(why);
+            }
             ViewerEvent::Failed { ask, why } => {
                 if self.asked == Some(ask) {
                     self.asked = None;
@@ -371,6 +443,15 @@ impl RemoteInspector {
             ViewerEvent::Refused(why) => self.ended = Some(RemoteEnd::Refused(why)),
             ViewerEvent::Closed(why) => self.ended = Some(RemoteEnd::Closed(why)),
         }
+    }
+
+    /// Names the picked element beside the field that changes it, once the device said what it is.
+    fn show_target(&mut self, doc: &mut Document) {
+        // The frame above keeps its place as elements are picked.
+        doc.set_class(self.parts.try_it, "none", self.can(Abilities::CHANGE).is_none());
+        doc.set_class(self.parts.outline, "on", self.outlined);
+        let target = self.reflector.selected_name();
+        write(doc, self.parts.target, target.as_deref().unwrap_or("Nothing picked"));
     }
 
     fn is_shown(&self, page: u32) -> bool {
@@ -467,6 +548,10 @@ impl RemoteInspector {
                 ),
                 false,
             ),
+            (None, ..) if self.wrong.is_some() => {
+                let why = self.wrong.as_deref().unwrap_or_default();
+                (format!("Not changed: {why}"), true)
+            }
             (None, _, Some(_)) => ("Waiting for the page's next frame.".to_owned(), false),
             (None, _, None) if self.viewer.device().is_none() => return,
             (None, _, None) => match (&self.shown, &self.shot) {
@@ -493,6 +578,30 @@ impl RemoteInspector {
         }
         let empty = if self.shot.is_some() { "" } else { what };
         write(doc, self.parts.empty, empty);
+    }
+}
+
+/// What was typed to change the picked element: `.class` puts a class on it and `-.class` takes it off, `name=value` sets
+/// an attribute, and anything else is declarations.
+fn read_change(text: &str) -> Change {
+    let text = text.trim();
+    let class = |name: &str, on| Change::Class {
+        name: name.to_owned(),
+        on,
+    };
+    if let Some(name) = text.strip_prefix("-.") {
+        return class(name, false);
+    }
+    if let Some(name) = text.strip_prefix('.') {
+        return class(name, true);
+    }
+    match text.split_once('=') {
+        // `background: url(a.png?b=c)` is a declaration.
+        Some((name, value)) if !name.contains([':', '(', ' ']) => Change::Attr {
+            name: name.to_owned(),
+            value: Some(value.trim_matches('"').to_owned()),
+        },
+        _ => Change::Style(text.to_owned()),
     }
 }
 

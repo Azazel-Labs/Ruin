@@ -6,6 +6,7 @@ use crate::paint::capture::Reader;
 use crate::render::capture::{CAPTURE_VERSION, FrameCapture};
 use crate::render::{FrameReport, render_name};
 
+use super::Change;
 use super::message::{Ask, PROTOCOL, Tell};
 use super::packet::{Channel, MOST_PIECE};
 use super::{DeviceInfo, Link, PageInfo, Refusal, Watch};
@@ -72,6 +73,8 @@ pub enum ViewerEvent {
         node: NodeId,
         details: Box<Details>,
     },
+    /// What [`Viewer::change`] or [`Viewer::undo`] asked for with that number is done.
+    Changed { ask: u32, page: u32 },
     /// The element at the point that [`Viewer::pick`] asked for, with that ask's number.
     Picked { ask: u32, page: u32, node: Option<NodeId> },
     /// What was asked with that number can't be had, and why.
@@ -151,6 +154,20 @@ impl Viewer {
             at: (x, y),
             painted,
         })
+    }
+
+    /// Tries `change` on element `node` of page `page`: [`ViewerEvent::Changed`] says it's done, in the page's next frame.
+    pub fn change(&mut self, page: u32, node: NodeId, change: &Change) -> u32 {
+        self.ask(&Ask::Change {
+            page,
+            node: Some(node),
+            change: change.clone(),
+        })
+    }
+
+    /// Puts back all that was changed in page `page` ([`Viewer::change`]), but for what the app changed since.
+    pub fn undo(&mut self, page: u32) -> u32 {
+        self.ask(&Ask::Undo { page })
     }
 
     /// How much of the longest answer on its way is here, and how long it is, in bytes.
@@ -254,6 +271,7 @@ impl Viewer {
             Tell::Element { page, node, details } => {
                 events.extend(node.map(|node| ViewerEvent::Element { page, node, details }));
             }
+            Tell::Changed { page } => events.push(ViewerEvent::Changed { ask, page }),
             Tell::Picked { page, node } => events.push(ViewerEvent::Picked { ask, page, node }),
             Tell::Failed(why) => events.push(ViewerEvent::Failed { ask, why }),
         }

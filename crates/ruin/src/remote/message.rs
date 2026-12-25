@@ -7,7 +7,7 @@
 
 use crate::paint::capture::{CaptureError, Reader, Writer};
 
-use super::{Abilities, DeviceInfo, PageInfo, Refusal, Watch};
+use super::{Abilities, Change, DeviceInfo, PageInfo, Refusal, Watch};
 use crate::document::NodeId;
 use crate::outline::wire::{
     read_details, read_lines, read_node, read_strs, write_details, write_lines, write_node, write_strs,
@@ -40,6 +40,15 @@ pub(crate) enum Ask {
         page: u32,
         at: (f32, f32),
         painted: bool,
+    },
+    /// To change an element, and to put back all that was changed in a page.
+    Change {
+        page: u32,
+        node: Option<NodeId>,
+        change: Change,
+    },
+    Undo {
+        page: u32,
     },
 }
 
@@ -78,6 +87,10 @@ pub(crate) enum Tell {
         node: Option<NodeId>,
         details: Box<Details>,
     },
+    /// What was to be changed, or put back, is.
+    Changed {
+        page: u32,
+    },
     /// What's at the point asked for.
     Picked {
         page: u32,
@@ -108,12 +121,38 @@ impl Ask {
                 w.u32(watch.costs);
                 w.bool(watch.elements);
                 write_node(&mut w, watch.element);
+                w.bool(watch.mark);
             }
             Ask::Pick { page, at, painted } => {
                 start(&mut w, 4, number);
                 w.u32(*page);
                 w.f32s(&[at.0, at.1]);
                 w.bool(*painted);
+            }
+            Ask::Change { page, node, change } => {
+                start(&mut w, 5, number);
+                w.u32(*page);
+                write_node(&mut w, *node);
+                match change {
+                    Change::Style(declarations) => {
+                        w.u8(1);
+                        w.str(declarations);
+                    }
+                    Change::Class { name, on } => {
+                        w.u8(2);
+                        w.str(name);
+                        w.bool(*on);
+                    }
+                    Change::Attr { name, value } => {
+                        w.u8(3);
+                        w.str(name);
+                        w.opt_str(value.as_deref());
+                    }
+                }
+            }
+            Ask::Undo { page } => {
+                start(&mut w, 6, number);
+                w.u32(*page);
             }
         }
         w.bytes
@@ -141,6 +180,7 @@ impl Ask {
                 costs: r.u32()?,
                 elements: r.bool()?,
                 element: read_node(&mut r)?,
+                mark: r.bool()?,
             }),
             4 => {
                 let page = r.u32()?;
@@ -151,6 +191,23 @@ impl Ask {
                     painted: r.bool()?,
                 }
             }
+            5 => Ask::Change {
+                page: r.u32()?,
+                node: read_node(&mut r)?,
+                change: match r.u8()? {
+                    1 => Change::Style(r.str()?),
+                    2 => Change::Class {
+                        name: r.str()?,
+                        on: r.bool()?,
+                    },
+                    3 => Change::Attr {
+                        name: r.str()?,
+                        value: r.opt_str()?,
+                    },
+                    k => return Err(r.error(format!("{k} isn't a change"))),
+                },
+            },
+            6 => Ask::Undo { page: r.u32()? },
             _ => return Ok((number, None)),
         };
         end(&r)?;
@@ -202,6 +259,10 @@ impl Tell {
                 focused,
             } => return elements(number, *page, lines, problems, *focused),
             Tell::Element { page, node, details } => return element(number, *page, *node, details),
+            Tell::Changed { page } => {
+                start(&mut w, 10, number);
+                w.u32(*page);
+            }
             Tell::Picked { page, node } => {
                 start(&mut w, 9, number);
                 w.u32(*page);
@@ -267,6 +328,7 @@ impl Tell {
                 page: r.u32()?,
                 node: read_node(&mut r)?,
             },
+            10 => Tell::Changed { page: r.u32()? },
             _ => return Ok((number, None)),
         };
         end(&r)?;

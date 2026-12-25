@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::{Input, Pointer, User, Viewport};
+use crate::document::{FocusFrom, Input, KeyEvent, Pointer, User, Viewport};
 use crate::reflector::outline;
 use crate::remote::{Device, PageFrame, pipe};
 
@@ -260,5 +260,65 @@ fn only_files_here_are_opened() {
         "",
     ] {
         assert!(file_here(site(file)).is_err(), "{file}");
+    }
+}
+
+#[test]
+fn what_is_typed_changes_the_page_there() {
+    let mut both = Both::new(vec![("hud", page("teal"))]);
+    both.frames(10);
+    let node = both.pages[0].1.element_by_id("box").unwrap();
+    assert_eq!(both.text("target"), "Nothing picked");
+    both.inspector.reflector().select(Some(node));
+    both.frames(6);
+    assert_eq!(both.text("target"), "div#box");
+    let field = both.doc.element_by_id("change").unwrap();
+    let enter = |both: &mut Both, text: &str| {
+        both.doc.focus(User::FIRST, Some(field), FocusFrom::Pointer);
+        both.doc.set_value(field, text);
+        both.doc
+            .input(User::FIRST, Input::Key(KeyEvent::down("Enter", "Enter")));
+        both.frames(8);
+    };
+    let shots = both.inspector.shots;
+    enter(&mut both, "width: 120px");
+    let hud = &both.pages[0].1;
+    assert_eq!(hud.element_rect(node).unwrap().w, 120.0);
+    // The frame shown is the changed page's.
+    assert!(both.inspector.shots > shots);
+    enter(&mut both, "widht: 120px");
+    assert!(
+        both.text("status").starts_with("Not changed: "),
+        "{}",
+        both.text("status")
+    );
+    enter(&mut both, ".warm");
+    assert!(!both.text("status").starts_with("Not changed"));
+    assert_eq!(both.pages[0].1.selector(node), "div#box.warm");
+    both.inspector.undo();
+    both.frames(4);
+    let hud = &both.pages[0].1;
+    assert_eq!(
+        (hud.selector(node).as_str(), hud.element_rect(node).unwrap().w),
+        ("div#box", 80.0)
+    );
+}
+
+#[test]
+fn what_is_typed_is_read_as_a_change() {
+    let class = |name: &str, on| Change::Class {
+        name: name.to_owned(),
+        on,
+    };
+    let attr = |name: &str, value: &str| Change::Attr {
+        name: name.to_owned(),
+        value: Some(value.to_owned()),
+    };
+    assert_eq!(read_change(" .open "), class("open", true));
+    assert_eq!(read_change("-.open"), class("open", false));
+    assert_eq!(read_change("title=Hi there"), attr("title", "Hi there"));
+    assert_eq!(read_change("alt=\"\""), attr("alt", ""));
+    for style in ["opacity: 0.5", "background: url(a.png?b=c)", "--gap: 4px"] {
+        assert_eq!(read_change(style), Change::Style(style.to_owned()));
     }
 }
