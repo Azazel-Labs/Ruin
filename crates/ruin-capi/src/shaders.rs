@@ -50,7 +50,7 @@ pub extern "C" fn ruin_shader_wgsl() -> RuinStr {
     source(SHADER.as_str())
 }
 
-/// [`ruin_shader_wgsl`] for a core that keeps colors past white ([`ruin_core_keep_light`](crate::render::ruin_core_keep_light)),
+/// [`ruin_shader_wgsl`] for a core that keeps colors past white ([`ruin_core_keep_light`](crate::lights::ruin_core_keep_light)),
 /// into a float target: with the palette of them at [`RUIN_BINDING_LIGHTS`](crate::records::RUIN_BINDING_LIGHTS).
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
@@ -88,7 +88,7 @@ pub extern "C" fn ruin_fx_shader_wgsl() -> RuinStr {
 }
 
 /// [`ruin_fx_shader_wgsl`] for a core that keeps colors past white
-/// ([`ruin_core_keep_light`](crate::render::ruin_core_keep_light)), into a float target.
+/// ([`ruin_core_keep_light`](crate::lights::ruin_core_keep_light)), into a float target.
 #[unsafe(no_mangle)]
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_wgsl_hdr() -> RuinStr {

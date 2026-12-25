@@ -91,6 +91,11 @@ through a function it declares and leaves undefined:
 | `ruin_layer(p, source)`, `ruin_mask_layer(p)` | texel `p` of the selected layer and per-draw mask textures; uniform bindings ignore `source` |
 | `ruin_linear_blend()` | nothing: a constant that says whether the target blends in linear light. HLSL has it already, false unless `RUIN_LINEAR_BLEND` is defined as 1; WGSL bindings define it |
 
+A core that keeps [colors past white](hdr.md) (`ruin_core_keep_light`) has one accessor more, `ruin_light(i)`: color `i`
+of `ruin_core_lights`, which the reference bindings read from a texture 256 wide at `RUIN_BINDING_LIGHTS`. The HLSL
+declares it, and calls it, when `RUIN_HDR` is defined as 1. For WGSL, `ruin_shader_wgsl_hdr()` and
+`ruin_fx_shader_wgsl_hdr()` are whole shaders. The target and the layer textures are then float ones.
+
 The math is entered through `ruin_vertex(vertex, instance)` and `ruin_fragment(varyings)`. The bindings define
 the accessors in the engine's binding model, and add two entry points that build an `Instance` and call the math.
 

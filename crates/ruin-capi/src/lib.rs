@@ -149,6 +149,8 @@ pub mod voxels3d;
 
 pub mod render;
 
+pub mod lights;
+
 pub mod frames;
 
 pub mod passes3d;

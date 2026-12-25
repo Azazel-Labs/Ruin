@@ -187,7 +187,7 @@ canvas (see below). Until its first frame the pane shows the WebAssembly's downl
 from then on while the browser compiles the shaders in the background, which takes seconds to half a minute the
 first time, and the status line says so. The GPU takes over once they're all there, in a canvas of its own, between
 presses: the page, its focus and what's being typed stay as they are. The status line ends with the renderer and where it runs, such as `WebGPU · worker`; its fps
-is how often frames are presented. Add `?main-thread` to the address to run Ruin in the page instead, to
+is how often frames are presented. Add `?hdr` for colors [brighter than white](hdr.md), and `?main-thread` to the address to run Ruin in the page instead, to
 compare. The status line shows layout and draw, Ruin's time on the CPU (draw records and submits the GPU's
 work), and with WebGPU `gpu`, what the GPU itself took for a frame, from the start of its first render pass to
 the end of its last, by timestamp queries (Chrome rounds them to 0.1 ms), in the worker as in the page. It's

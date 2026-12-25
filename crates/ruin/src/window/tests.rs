@@ -399,6 +399,23 @@ fn window_media_resolution_uses_scale_or_an_explicit_override() {
     assert_eq!(page.doc.media_input(), input);
 }
 
+/// An HDR window's page is told `dynamic-range: high`, until the window turns out to be drawn by the CPU, which clips.
+#[test]
+fn a_page_the_cpu_draws_is_not_told_of_a_high_dynamic_range() {
+    let options = Options {
+        hdr: true,
+        ..Options::default()
+    };
+    let mut doc = Document::from_html("page.html", "<p>Hi</p>");
+    configure(&mut doc, &options);
+    let mut page = Page::new(PathBuf::from("no-such-page"), options, doc);
+    assert!(page.doc.media_screen().high_dynamic_range);
+    page.input(Input::Clipped);
+    assert!(!page.doc.media_screen().high_dynamic_range);
+    // Nor is the page read again.
+    assert!(!page.options.hdr);
+}
+
 /// A runtime for `text/x-show`: each block's text becomes the text of `#out`, and `src` files reload it.
 #[cfg(feature = "script")]
 struct Show;

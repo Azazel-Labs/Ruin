@@ -7,7 +7,9 @@ use std::sync::Arc;
 use ruin::document::{Damage, Document, Image, User, Viewport};
 use ruin::fx::effect::{Effect, Effects, Frame, Inputs, Param};
 use ruin::fx::{Fill, Fx, Stroke};
-use ruin::gpu::{Blend, Bloom, Display, Encoding, HdrOutput, Renderer, headless_renderer_hdr, texture_image, wgpu};
+use ruin::gpu::{
+    Blend, Bloom, Display, Encoding, HdrOutput, HostDraw, Renderer, headless_renderer_hdr, texture_image, wgpu,
+};
 use ruin::style::values::Color;
 
 use crate::common::*;
@@ -343,6 +345,48 @@ fn light_past_white_blooms_where_it_shows() {
     output.set_bloom(Bloom::NONE);
     let image = lamp(&mut gpu, &mut output, "");
     assert_eq!((at(&image, 116, 50), output.passes()), (ground, 1));
+}
+
+/// A host's canvas may hold light, which blooms though the page itself has none.
+#[test]
+fn a_canvas_past_white_blooms() {
+    let Some(mut gpu) = hdr(Blend::Srgb) else { return };
+    const PAGE: &str = "<style>body { margin: 0; background: #000 } canvas { position: absolute; left: 80px; top: 30px; \
+                        width: 40px; height: 40px; border-radius: 1px }</style><body><canvas></canvas>";
+    let mut doc = Document::from_html("canvas.html", PAGE);
+    let list = doc.frame(VIEW).display_list;
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let mut output = output(&gpu);
+    // Its round corners give it a texture of its own, all of which this clears to green light.
+    let host = |canvas: &HostDraw<'_>, encoder: &mut wgpu::CommandEncoder| {
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: canvas.target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.0,
+                        g: 2.0,
+                        b: 0.0,
+                        a: 1.0,
+                    }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+    };
+    let image = output.capture_with(&mut gpu.renderer, &gpu.device, &gpu.queue, (200, 100), host);
+    let (inside, beside) = (at(&image, 100, 50), at(&image, 126, 50));
+    assert_eq!(inside[1], 255, "{inside:?}");
+    assert!(
+        output.passes() > 1 && beside[1] > 10 && beside[0] < beside[1],
+        "{beside:?}"
+    );
+    // One that isn't drawn leaves the page as it is.
+    let image = output.capture(&mut gpu.renderer, &gpu.device, &gpu.queue, (200, 100));
+    assert_eq!((at(&image, 126, 50), output.passes()), ([0, 0, 0], 1));
 }
 
 /// A display gets white where SDR's white goes, and the light past it within what it shows.

@@ -709,11 +709,8 @@ fn run(args: Args) -> Result<ExitCode, String> {
                 _ => {
                     eprint!("{}", doc.render_diagnostics(&diagnostics));
                     let mut image = if args.hdr {
-                        if canvases.is_some() {
-                            return Err("--hdr can't draw a page's canvases yet".into());
-                        }
                         let list = frame.display_list.scaled(args.scale);
-                        hdr_image(&list, doc.engine_mut())?
+                        canvases::hdr_image(&list, doc.engine_mut(), canvases.as_deref(), args.scale)?
                     } else if args.gpu || args.overdraw {
                         let (device, queue) = ruin::gpu::headless_device().ok_or("no GPU adapter for --gpu")?;
                         let mut renderer = ruin::gpu::Renderer::new(&device, wgpu::TextureFormat::Rgba8Unorm);
@@ -755,19 +752,6 @@ fn run(args: Args) -> Result<ExitCode, String> {
         }
         other => Err(help::unknown_command(other)),
     }
-}
-
-/// `list` as an HDR renderer draws it and [`ruin::gpu::HdrOutput`] shows it on a display with nothing past white.
-fn hdr_image(
-    list: &ruin::paint::DisplayList,
-    engine: &mut dyn ruin::text::GlyphSource,
-) -> Result<ruin::paint::cpu::Image, String> {
-    let (device, queue, mut renderer) =
-        ruin::gpu::headless_renderer_hdr(ruin::gpu::Blend::Srgb).ok_or("no GPU adapter for --hdr")?;
-    let mut output = ruin::gpu::HdrOutput::new(&device, wgpu::TextureFormat::Rgba8Unorm);
-    renderer.prepare(&device, &queue, list, engine);
-    let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
-    Ok(output.capture(&mut renderer, &device, &queue, size))
 }
 
 fn s(n: usize) -> &'static str {

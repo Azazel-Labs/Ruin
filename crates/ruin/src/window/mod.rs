@@ -747,6 +747,7 @@ impl Page {
             }
             Input::Density(density) => self.set_density(density),
             Input::Scheme(scheme) => self.scheme = Some(scheme),
+            Input::Clipped => self.clip_at_white(),
             Input::SafeArea(covered) => self.safe_area = Some(covered),
             Input::TextScale(scale) => self.hear_settings(settings::Settings {
                 text_scale: Some(scale),
@@ -1182,8 +1183,8 @@ impl ApplicationHandler<HostEvent> for App {
                     self.page.app.gpu = g.gpu_context();
                 }
                 self.page.input(g.opened());
-                if let Some(scheme) = g.scheme() {
-                    self.page.input(scheme);
+                for input in g.scheme().into_iter().chain(g.clipped()) {
+                    self.page.input(input);
                 }
                 #[cfg(feature = "inspector")]
                 {

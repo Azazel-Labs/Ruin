@@ -238,6 +238,11 @@ impl Gfx {
         self.window.theme().map(Input::scheme)
     }
 
+    /// That nothing past white shows in it, when the CPU draws it.
+    pub(crate) fn clipped(&self) -> Option<Input> {
+        matches!(self.backend, Backend::Software(_)).then_some(Input::Clipped)
+    }
+
     /// The GPU the window draws with, for the app, when it's drawn on one.
     #[cfg(feature = "window")]
     pub(crate) fn gpu_context(&self) -> Option<crate::window::GpuContext> {

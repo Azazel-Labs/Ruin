@@ -1,7 +1,7 @@
 //! An HDR page on a display ([`crate::render::hdr`]): the textures and pipelines its passes are drawn with.
 
 use crate::gpu::capture::read_back;
-use crate::gpu::{Blend, Renderer, is_srgb, texture_desc};
+use crate::gpu::{Blend, HostDraw, Renderer, is_srgb, texture_desc};
 use crate::paint::cpu::Image;
 use crate::render::hdr::{self, Bloom, Display, Encoding, Pass, Stage, Surface};
 
@@ -274,6 +274,36 @@ impl HdrOutput {
         queue: &wgpu::Queue,
         size: (u32, u32),
     ) -> Image {
+        let light = renderer.has_light();
+        self.image(device, queue, size, light, |encoder, page| {
+            renderer.render(encoder, page)
+        })
+    }
+
+    /// [`HdrOutput::capture`] with a host drawing into the canvases, as in [`Renderer::render_with`]: into a float target,
+    /// where anything may be past white.
+    pub fn capture_with(
+        &mut self,
+        renderer: &mut Renderer,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: (u32, u32),
+        host: impl FnMut(&HostDraw<'_>, &mut wgpu::CommandEncoder),
+    ) -> Image {
+        self.image(device, queue, size, true, |encoder, page| {
+            renderer.render_with(encoder, page, host);
+        })
+    }
+
+    /// The page that `draw` draws, `size` big, as this shows it.
+    fn image(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: (u32, u32),
+        light: bool,
+        draw: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+    ) -> Image {
         let size = (size.0.max(1), size.1.max(1));
         let texture = device.create_texture(&texture_desc(
             "ruin image",
@@ -285,8 +315,8 @@ impl HdrOutput {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ruin hdr image"),
         });
-        renderer.render(&mut encoder, self.page(device, size));
-        self.render(device, queue, &mut encoder, &view, renderer.has_light());
+        draw(&mut encoder, self.page(device, size));
+        self.render(device, queue, &mut encoder, &view, light);
         read_back(device, queue, encoder, &texture, Blend::Srgb)
     }
 

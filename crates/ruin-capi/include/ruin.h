@@ -7600,15 +7600,6 @@ typedef struct RuinColor {
     float a;
 } RuinColor;
 
-// A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on
-// past 1 along its curve.
-typedef struct RuinLight {
-    float r;
-    float g;
-    float b;
-    float a;
-} RuinLight;
-
 // The root target's size and the page pixel at its top-left corner.
 typedef struct RuinView {
     uint32_t width;
@@ -7642,7 +7633,6 @@ RUIN_STATIC_ASSERT(sizeof(RuinPass) == 64, RuinPass_is_64_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinHostPlace) == 80, RuinHostPlace_is_80_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinEffectPlace) == 32, RuinEffectPlace_is_32_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinColor) == 16, RuinColor_is_16_bytes);
-RUIN_STATIC_ASSERT(sizeof(RuinLight) == 16, RuinLight_is_16_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinView) == 16, RuinView_is_16_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinAtlasStats) == 48, RuinAtlasStats_is_48_bytes);
 RUIN_STATIC_ASSERT(sizeof(RuinImageStats) == 48, RuinImageStats_is_48_bytes);
@@ -7957,6 +7947,37 @@ RuinAtlasStats ruin_core_image_atlas_stats(RuinCore *core);
 // `core` is null or a live core.
 RuinImageStats ruin_core_image_stats(RuinCore *core);
 
+// Forgets the glyphs and paths the atlas holds, for a page whose fonts changed. A core given another document
+// does this by itself.
+//
+// Safety:
+// `core` is null or a live core.
+RuinStatus ruin_core_forget_glyphs(RuinCore *core);
+
+// Bytes the last update wrote to buffers (not counting the atlas).
+//
+// Safety:
+// `core` is null or a live core.
+uint64_t ruin_core_uploaded(RuinCore *core);
+
+// lights --------------------------------------------------------------------------------------------------------------
+//
+// ## Colors brighter than white
+//
+// A core draws them clipped to white, or, asked to, keeps them for a float target
+// (HDR and glow (https://github.com/Azazel-Labs/Ruin/blob/main/docs/hdr.md)).
+
+// A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on
+// past 1 along its curve.
+typedef struct RuinLight {
+    float r;
+    float g;
+    float b;
+    float a;
+} RuinLight;
+
+RUIN_STATIC_ASSERT(sizeof(RuinLight) == 16, RuinLight_is_16_bytes);
+
 // Keeps colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, for a float target, rather than clip them
 // to it, which it does at first. The page is then drawn with the HDR shaders
 // (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and
@@ -7984,19 +8005,6 @@ bool ruin_core_has_light(RuinCore *core);
 // Safety:
 // `core` is null or a live core; `count` and `changed` are null or writable.
 const RuinLight *ruin_core_lights(RuinCore *core, size_t *count, size_t *changed);
-
-// Forgets the glyphs and paths the atlas holds, for a page whose fonts changed. A core given another document
-// does this by itself.
-//
-// Safety:
-// `core` is null or a live core.
-RuinStatus ruin_core_forget_glyphs(RuinCore *core);
-
-// Bytes the last update wrote to buffers (not counting the atlas).
-//
-// Safety:
-// `core` is null or a live core.
-uint64_t ruin_core_uploaded(RuinCore *core);
 
 // frames --------------------------------------------------------------------------------------------------------------
 //

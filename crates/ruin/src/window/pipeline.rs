@@ -209,7 +209,7 @@ impl Piped {
         let (frames, render_frames) = mpsc::channel();
         let window = gfx.window.clone();
         let opened = gfx.opened();
-        let scheme = gfx.scheme();
+        let screen = gfx.scheme().into_iter().chain(gfx.clipped()).collect::<Vec<_>>();
         #[cfg(feature = "window")]
         let gpu = gfx.gpu_context();
         #[cfg(feature = "inspector")]
@@ -275,8 +275,8 @@ impl Piped {
                     page.hover = hover;
                 }
                 page.input(opened);
-                if let Some(scheme) = scheme {
-                    page.input(scheme);
+                for input in screen {
+                    page.input(input);
                 }
                 // The inspector's own window opens and closes on the window's thread.
                 let wish = move |_wish: Option<u64>| {
