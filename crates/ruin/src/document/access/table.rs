@@ -49,7 +49,7 @@ impl Document {
 
     fn access_table(&self, table: NodeId, tree: &mut AccessTree) {
         let mut rows = Vec::new();
-        self.table_rows(table, table, &mut rows);
+        self.table_rows(table, &mut rows);
         let mut place = |node: NodeId, at: TablePlace| {
             if let Some(&i) = tree.index.get(&node) {
                 tree.nodes[i as usize].table = Some(at);
@@ -127,8 +127,8 @@ impl Document {
         );
     }
 
-    /// Adds the rows in `node`, which is `table` or in it, to `rows`; not those of a table in a cell.
-    fn table_rows(&self, table: NodeId, node: NodeId, rows: &mut Vec<Row>) {
+    /// Adds the rows in `node`, a table or what holds rows in one, to `rows`; not those of a table in a cell.
+    fn table_rows(&self, node: NodeId, rows: &mut Vec<Row>) {
         for c in self.tree.children(node) {
             match self.table_role(c) {
                 Some(Some(Role::Row)) => {
@@ -141,7 +141,7 @@ impl Document {
                     });
                 }
                 Some(Some(role)) if is_table(role) || is_cell(role) => {}
-                Some(_) => self.table_rows(table, c, rows),
+                Some(_) => self.table_rows(c, rows),
                 None => {}
             }
         }
