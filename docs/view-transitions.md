@@ -131,7 +131,7 @@ What works, with tests:
   the same on the CPU and the GPU (`crates/ruin/tests/gpu/view_transitions.rs`), as the clock alone moves it on. Random
   changes to the page while transitions start, run and interrupt each other give the frames a fresh drawing gives
   (550 seeds of 240 steps).
-- What's hidden: `tests/leaving.rs`. What's removed: `tests/exit_style.rs`, with 100 seeds of 240 random steps (things added, taken
+- What's hidden: `tests/leaving.rs`. What's removed: `tests/exit_style.rs`, with 400 seeds of 240 random steps (things added, taken
   out, moved into others, hidden, scrolled and restyled as they leave) drawn as a fresh drawing has them, and on the GPU in
   `gpu/view_transitions.rs`.
 - The smoke page has a tile for each, and `cargo run -p ruin --release --example armory` plays a game's screen with
