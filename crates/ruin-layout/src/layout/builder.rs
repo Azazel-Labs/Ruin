@@ -788,7 +788,7 @@ impl Builder<'_> {
             math_letter(&mut b, &mut c.runs[0], italic);
         }
         let token = cfg!(feature = "math") && token.is_some();
-        let first = self.tree.rendered(owner).next() == Some(run.0);
+        let first = self.indents(owner, run.0, style);
         spacing::indent(&mut c.runs, &b.text, style, first);
         // The text wraps if any of it does, each run that doesn't staying on its line.
         let wrap = c.runs.iter().any(|r| !r.spacing.nowrap) || c.runs.is_empty() && style.white_space.wrap;

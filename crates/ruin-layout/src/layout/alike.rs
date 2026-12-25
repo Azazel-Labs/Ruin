@@ -6,8 +6,8 @@ use super::*;
 use crate::style::computed::VerticalAlign;
 
 /// What a leaf of one plain text, or of nothing but an inline box, depends on besides its characters and whose it is:
-/// the computed styles of its block and of the box (0 for a text), by their addresses, and whether it's the first in
-/// its block.
+/// the computed styles of its block and of the box (0 for a text), by their addresses, and whether its block's
+/// `text-indent` indents it.
 pub(crate) type AlikeKey = (usize, usize, bool);
 
 /// A leaf that others may be like.
@@ -51,8 +51,7 @@ impl Builder<'_> {
         if !self.asks_no_trim(owner) {
             return None;
         }
-        let first = self.tree.rendered(owner).next() == Some(run.0);
-        Some((at(block), inline, first))
+        Some((at(block), inline, self.indents(owner, run.0, block)))
     }
 
     /// `owner`'s leaf of `node` alone, as [`Builder::leaf_content`] would make it, when one of the last few was alike:

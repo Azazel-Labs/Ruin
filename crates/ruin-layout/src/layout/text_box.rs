@@ -140,6 +140,13 @@ impl Builder<'_> {
         found
     }
 
+    /// Whether `text-indent` indents the leaf of `block` (styled `style`) that starts with `child`: the block's first
+    /// line is in it.
+    #[inline]
+    pub(crate) fn indents(&self, block: NodeId, child: NodeId, style: &ComputedStyle) -> bool {
+        style.text_spacing().indent != 0.0 && self.leads(block, child, false)
+    }
+
     /// Whether `child` comes first (or with `end`, last) of `block`'s rendered children that hold a line or are
     /// boxes in its flow: floats, boxes out of flow and collapsible white space don't count.
     fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
