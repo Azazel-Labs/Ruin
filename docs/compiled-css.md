@@ -87,7 +87,9 @@ Medians in a release build, for Ruin's component theme (1,221 declarations, 44 K
 
 ## Not tested
 
-- On a 32-bit or big-endian machine. Numbers are written byte by byte, so nothing should differ.
+- On a big-endian machine. Numbers are written byte by byte, so nothing should differ. (`ruin-css`'s tests pass on 32-bit
+  x86, and `ruin` with `components` compiles for the web.)
+- On Windows and macOS, and on a GPU: only Linux in the cloud so far. CI hasn't run on this branch.
 - In an editor. rust-analyzer may not say where a file is; `include_css!` then gives the text alone, unchecked.
 - `set_style` in a document with split work, on MathML, and in the frame recorder.
 - The C API, which has neither yet.
