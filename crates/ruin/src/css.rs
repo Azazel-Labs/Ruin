@@ -87,6 +87,11 @@ macro_rules! include_css {
 /// let style = ruin::style! { colour: red }; // error: unknown property `colour`
 /// ```
 ///
+/// ```compile_fail
+/// let w = 40;
+/// let style = ruin::style! { widht: {w}px }; // error: unknown property `widht`
+/// ```
+///
 /// What a value turns out to be is checked as the program runs: one that the property doesn't take leaves that
 /// declaration out, with a diagnostic from the document.
 #[macro_export]
