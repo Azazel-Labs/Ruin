@@ -254,6 +254,17 @@ fn the_island_map_fits_a_phone() {
     }
 }
 
+/// The voxel island's tools are all in reach on a phone, clear of what it says is under the finger.
+#[test]
+fn the_voxel_island_fits_a_phone() {
+    for size @ (_, h) in PHONES {
+        let mut page = Page::open_in("voxels.html", window(size));
+        page.steps(1);
+        panels_fit(&mut page, "voxels.html", Some(h), &["#bar", "#under"]);
+        panels_fit(&mut page, "voxels.html", Some(h), &["tool", "stuff", "#size", "#new"]);
+    }
+}
+
 /// The windows of the widget demos line up on a phone, none past its sides or over another, and the page is as tall as
 /// they need, for the playground to scroll.
 #[test]

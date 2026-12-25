@@ -32,7 +32,8 @@ struct Lit {
     @location(0) normal: vec3f,
     @location(1) world: vec3f,
     @location(2) color: vec4f,
-    @location(3) light: vec3f,
+    // The way to the light, and in w 1 for a matte surface, with no highlight.
+    @location(3) light: vec4f,
 }
 
 // A model's point `p` in the scene.
@@ -102,7 +103,7 @@ fn nothing() -> Lit {
     out.normal = vec3f(0.0, 0.0, 1.0);
     out.world = vec3f(0.0);
     out.color = vec4f(0.0);
-    out.light = vec3f(0.0, 1.0, 0.0);
+    out.light = vec4f(0.0, 1.0, 0.0, 0.0);
     return out;
 }
 
@@ -147,7 +148,7 @@ fn vs_round(
     out.normal = select(n, spin(n), world);
     out.world = p;
     out.color = vec4f(color.rgb, color.a * cam.at.w);
-    out.light = light.xyz;
+    out.light = light;
     return out;
 }
 
@@ -197,11 +198,12 @@ fn vs_block(
     out.normal = spin(n);
     out.world = p;
     out.color = vec4f(color.rgb, color.a * cam.at.w);
-    out.light = light.xyz;
+    out.light = light;
     return out;
 }
 
-// A mesh's vertex: its normal and its light's direction are zero where it isn't lit.
+// A mesh's vertex: its normal and its light's direction are zero where it isn't lit, and its light's w 1 where it's
+// matte.
 @vertex
 fn vs_mesh(
     @location(0) at: vec3f,
@@ -215,24 +217,24 @@ fn vs_mesh(
     out.normal = spin(normal.xyz);
     out.world = p;
     out.color = vec4f(color.rgb, color.a * cam.at.w);
-    out.light = light.xyz;
+    out.light = light;
     return out;
 }
 
 // Lit as both renderers light: ambient, Lambert and a Blinn highlight, on the color's sRGB values; premultiplied.
 @fragment
 fn fs_lit(in: Lit) -> @location(0) vec4f {
-    if dot(in.light, in.light) < 0.01 {
+    if dot(in.light.xyz, in.light.xyz) < 0.01 {
         return vec4f(in.color.rgb * in.color.a, in.color.a);
     }
     let n = normalize(in.normal);
-    let l = normalize(in.light);
+    let l = normalize(in.light.xyz);
     let v = normalize(cam.eye.xyz - in.world);
     let diffuse = max(dot(n, l), 0.0);
     let h = l + v;
     var spec = 0.0;
     if diffuse > 0.0 && dot(h, h) > 0.0 {
-        spec = SHINE * pow(max(dot(n, normalize(h)), 0.0), SHININESS);
+        spec = SHINE * (1.0 - in.light.w) * pow(max(dot(n, normalize(h)), 0.0), SHININESS);
     }
     let k = AMBIENT + (1.0 - AMBIENT) * diffuse;
     let rgb = clamp(in.color.rgb * k + spec, vec3f(0.0), vec3f(1.0));
@@ -259,6 +261,7 @@ const EDGE: u32 = 4096u;
 const SECOND: u32 = 8192u;
 const JOIN_FIRST: u32 = 16384u;
 const JOIN_SECOND: u32 = 32768u;
+const MATTE: u32 = 65536u;
 const DEPTH_BIAS: f32 = 5e-4;
 // How much longer than a line's half width a miter may reach.
 const MITER_LIMIT: f32 = 4.0;
@@ -583,7 +586,7 @@ fn fs_flat(in: Flat) -> @location(0) vec4f {
         let diffuse = max(dot(n, l), 0.0);
         let h = l + v;
         var spec = 0.0;
-        if diffuse > 0.0 && dot(h, h) > 0.0 {
+        if (in.flags & MATTE) == 0u && diffuse > 0.0 && dot(h, h) > 0.0 {
             spec = SHINE * pow(max(dot(n, normalize(h)), 0.0), SHININESS);
         }
         let k = AMBIENT + (1.0 - AMBIENT) * diffuse;

@@ -1725,7 +1725,8 @@ solids; a translucent block is its faces toward the eye, drawn in order.
 
 Terrain, and anything else with a shape of its own, is a mesh: points and triangles, a color a point if it likes
 (`.colors`), lit if it's given `.normals`. `d.mesh(&mesh)` draws it, tinted by the fill, so white leaves its colors as
-they are.
+they are. `.matte()` leaves out the highlight, as earth and cloth have none. Ground that can be dug has [a shape of its
+own](#voxel-terrain).
 
 **A model is a drawing that's kept.** `draw3d` records everything it draws each time, which is a lot of work for a
 world. Record what doesn't change once, and draw it for the cost of a line: the GPU keeps its shapes, and any number of
@@ -1762,6 +1763,50 @@ rise. Its names and icons are markup pinned to it, and its sat nav, legend and s
 
 `Stroke::world(0.9).at_least(1.2)` is a line 0.9 scene units wide that never gets thinner than 1.2 pixels, as a map's
 roads are.
+
+<a id="voxel-terrain"></a>
+**Voxel terrain** is ground that can be dug into and built on, with caves and overhangs, which a height map can't have.
+A `Voxels` is a box of cells. At each of their corners it keeps how deep inside the ground that point is (over 0 inside,
+under 0 in the air) and what color it is there, and Ruin finds the surface between them by marching cubes, smooth
+however coarse the cells are.
+
+```rust
+use ruin::view3d::{Color, Voxel, Voxels};
+
+// 96 cells across, 32 high and 96 deep, each a unit wide.
+let mut ground = Voxels::new([96, 32, 96], 1.0).at([-48.0, -16.0, -48.0]).walls(true);
+ground.fill(|[x, y, z]| {
+    let depth = hills(x, z) - y;
+    Voxel::new(depth, if depth < 1.5 { grass } else { rock })
+});
+// Each frame:
+doc.draw3d(stage, |d| {
+    d.voxels(&ground);
+});
+// A click digs a hole where it lands:
+if let Some([eye, way]) = doc.ray3d(stage, x, y)
+    && let Some(hit) = ground.hit(eye, way)
+{
+    ground.dig(hit.at, 4.0);
+}
+```
+
+`dig` takes a ball away, `build` adds one of a color, and `smooth` wears bumps down. `edit` gives your own function each
+corner in a box, for any other brush, and to read them out to save. The depth needn't be exact: only where it passes 0
+counts, and that it changes evenly there. Color the layers as they'd be underground, and digging shows them.
+
+`walls(true)` closes the ground where its box cuts through it, as a block of earth on a table is. Leave it off for boxes
+set side by side to make a bigger world: where they hold the same at the side they share, they meet with no gap. `hit`
+is also how high the ground is under something (a ray straight down) and what a shot hits, and `voxel(p)` says how deep a
+point is, for what mustn't walk into a wall.
+
+The ground is kept in chunks of 32 cells, and an edit makes and sends only the chunks it touched, so it can be dug as
+the pointer moves. Drawing it again unchanged costs what a model does; so does placing it (`.at`, `.turn`, `.stretch`,
+`.fade`), and `ground.model()` is that model, for a scene. Each corner takes 8 bytes, so 128 by 64 by 128 cells take 9 MB.
+Keep the light still: a new one makes every chunk again.
+
+`examples/voxels.html` with `examples/rust/voxels_demo.rs` (the playground's Voxels) is an island to dig up, with caves,
+gold, and trees that fall when there's nothing under them.
 
 Text is a shape too: `d.text(at, "2 km", Px(13.0))` sets it in the view element's font, each line centered on
 `at` with the first's baseline through it, filled with the fill and outlined with the stroke. It faces the camera,

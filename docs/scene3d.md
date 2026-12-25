@@ -226,8 +226,8 @@ general 3D renderer, and it won't grow toward one. It will not have:
   physically based materials past a base color and a texture;
 - custom shaders, post-processing (bloom, depth of field, tone mapping), or a render graph to configure;
 - skinned characters, morph targets, physics, collision, or a character controller;
-- terrain systems, level streaming, levels of detail or occlusion culling (a host that needs them builds them
-  and hands Ruin what's in view);
+- level streaming, levels of detail or occlusion culling, and terrain past a box of voxels (a host that needs them
+  builds them and hands Ruin what's in view);
 - its own asset pipeline: glTF is the one model format, read as it is.
 
 What comes close to the line is weighed by one question: does an interface need it to show something clearly?

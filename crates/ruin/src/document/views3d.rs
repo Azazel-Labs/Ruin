@@ -372,6 +372,19 @@ impl Document {
         view.pick(content, [px, py], PICK_SLOP)
     }
 
+    /// The ray of 3D view `node` under page point (`x`, `y`): the camera's eye, and the way from it through the point, a
+    /// unit long. It's what a pointer is over where [`Document::pick3d`] has no shape to name: where on the ground a
+    /// click lands ([`crate::view3d::Voxels::hit`]), or where a drag crosses a plane. The point is taken as `pick3d`
+    /// takes it. `None` for a node that isn't a laid out view.
+    pub fn ray3d(&self, node: NodeId, x: f32, y: f32) -> Option<[Vec3; 2]> {
+        let view = self.media.views.get(&node)?;
+        let (frame, _) = self.current.as_ref()?;
+        let b = frame.layout.box_of(node)?;
+        let (px, py) = self.point_in(node, x, y)?;
+        let content = Rect::new(0.0, 0.0, b.rect.w, b.rect.h).inset(b.border).inset(b.padding);
+        view.ray(content, [px, py])
+    }
+
     /// Pins element `label` to scene point `point` of 3D view `view`: each update moves it, with a translate
     /// ([`Document::set_offset`]), so that its `anchor` (shares of its border box's width and height: (0.5, 1.0)
     /// is the middle of its bottom edge) is where the point is seen through the view's camera. A name over a

@@ -15,6 +15,14 @@ enum Hit {
     Over,
 }
 
+/// The way from `frame`'s eye through point `at` of its image, a unit long.
+pub(super) fn way(frame: &Frame3d, at: [f32; 2]) -> Vec3 {
+    let x = (at[0] - frame.center[0]) / frame.focal;
+    let y = (frame.center[1] - at[1]) / frame.focal;
+    let d = [0, 1, 2].map(|k| frame.forward[k] + frame.right[k] * x + frame.up[k] * y);
+    scale(d, 1.0 / dot(d, d).sqrt())
+}
+
 /// The shape picked so far at a point, looking through a view's shapes in recorded order.
 pub(super) struct Found {
     /// The point in the frame's image pixels, and how near a line it need be.
@@ -32,13 +40,10 @@ pub(super) struct Found {
 impl Found {
     /// Nothing yet, at point `at` (in `frame`'s image pixels) or within `slop` pixels of it for lines.
     pub(super) fn new(frame: Frame3d, at: [f32; 2], slop: f32) -> Found {
-        let x = (at[0] - frame.center[0]) / frame.focal;
-        let y = (frame.center[1] - at[1]) / frame.focal;
-        let d = [0, 1, 2].map(|k| frame.forward[k] + frame.right[k] * x + frame.up[k] * y);
         Found {
             at,
             slop,
-            ray: scale(d, 1.0 / dot(d, d).sqrt()),
+            ray: way(&frame, at),
             solid: None,
             over: None,
             looked: 0,

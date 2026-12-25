@@ -40,6 +40,7 @@ pub struct Mesh {
     triangles: Vec<[u32; 3]>,
     colors: Vec<Color>,
     normals: Vec<Vec3>,
+    matte: bool,
     key: OnceLock<u64>,
 }
 
@@ -85,6 +86,20 @@ impl Mesh {
         }
     }
 
+    /// Lights it with no highlight, as earth, cloth and plaster are: where its normals have it lit, it's only lighter
+    /// or darker.
+    pub fn matte(self) -> Mesh {
+        Mesh {
+            matte: true,
+            key: OnceLock::new(),
+            ..self
+        }
+    }
+
+    pub(crate) fn is_matte(&self) -> bool {
+        self.matte
+    }
+
     /// Its points through `p` and its normals through `n`.
     pub(crate) fn placed(&self, p: impl Fn(Vec3) -> Vec3, n: impl Fn(Vec3) -> Vec3) -> Mesh {
         Mesh {
@@ -92,6 +107,7 @@ impl Mesh {
             triangles: self.triangles.clone(),
             colors: self.colors.clone(),
             normals: self.normals.iter().map(|&v| n(v)).collect(),
+            matte: self.matte,
             key: OnceLock::new(),
         }
     }
@@ -124,6 +140,7 @@ impl Mesh {
     pub(crate) fn key(&self) -> u64 {
         *self.key.get_or_init(|| {
             let mut h = std::hash::DefaultHasher::new();
+            h.write_u8(u8::from(self.matte));
             let mut f = |v: f32| h.write_u32(v.to_bits());
             self.points.iter().flatten().for_each(|&v| f(v));
             f(self.colors.len() as f32);
@@ -138,7 +155,8 @@ impl Mesh {
 }
 
 /// The words of a mesh's vertex: its point (three floats), its color (RGBA8, red in the low byte, straight alpha), and
-/// its normal and its light's direction (each three signed bytes from -1 to 1), both zero where it isn't lit.
+/// its normal and its light's direction (each three signed bytes from -1 to 1), both zero where it isn't lit. The
+/// light's fourth byte is 1 (as a signed byte's share, 127) where it's matte.
 pub const MESH_WORDS: usize = 6;
 
 /// Triangles as a renderer takes them.
@@ -154,6 +172,14 @@ fn pack_dir(v: Vec3) -> u32 {
     q(v[0]) | q(v[1]) << 8 | q(v[2]) << 16
 }
 
+/// What's in a matte vertex's light besides its direction.
+const MATTE: u32 = 127 << 24;
+
+/// Whether a vertex whose light is `w` has no highlight.
+pub(crate) fn is_matte(w: u32) -> bool {
+    w & MATTE != 0
+}
+
 /// What [`pack_dir`] packed.
 pub(crate) fn unpack_dir(w: u32) -> Vec3 {
     [0, 8, 16].map(|s| f32::from((w >> s) as u8 as i8) / 127.0)
@@ -162,7 +188,7 @@ pub(crate) fn unpack_dir(w: u32) -> Vec3 {
 impl MeshPiece {
     /// `mesh` tinted `tint`, lit from `light` where it has normals.
     pub fn new(mesh: &Mesh, tint: Color, light: Vec3) -> MeshPiece {
-        let l = pack_dir(unit(light).unwrap_or([0.0, 1.0, 0.0]));
+        let l = pack_dir(unit(light).unwrap_or([0.0, 1.0, 0.0])) | if mesh.matte { MATTE } else { 0 };
         let verts = (mesh.points.iter().enumerate())
             .map(|(i, p)| {
                 let (n, l) = mesh.normal(i).map_or((0, 0), |n| (pack_dir(n), l));

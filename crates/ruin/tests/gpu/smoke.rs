@@ -365,6 +365,7 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
 
     // Typing into a text field.
     models(doc);
+    voxels(doc);
     let name = id(doc, "name");
     doc.focus(USER, Some(name), FocusFrom::Keyboard);
     doc.input(USER, Input::Text("smoke"));
@@ -632,6 +633,26 @@ fn models(doc: &mut Document) {
         doc.pin3d(n, view, [0.0; 3], (0.5, 0.5));
         doc.rank_pin(n, Some(rank), 0.0);
     }
+}
+
+/// Draws ground of voxels in the 3D view, seen from its side, and digs through it where the middle of the view is.
+fn voxels(doc: &mut Document) {
+    use ruin::document::view3d::{Camera, Color, Voxel, Voxels};
+    let view = id(doc, "voxels");
+    let [green, blue, yellow] = [0x00aa00, 0x0000ff, 0xffcc00].map(Color::from_hex);
+    let mut ground = Voxels::new([40, 40, 2], 0.5).at([-10.0, -10.0, -1.0]).walls(true);
+    ground.fill(|p| Voxel::new(9.0, if p[1] > 0.0 { green } else { blue }));
+    doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
+    let r = doc.element_rect(view).unwrap();
+    let [eye, way] = doc.ray3d(view, r.x + r.w / 2.0, r.y + r.h / 2.0).unwrap();
+    if let Some(hit) = ground.hit(eye, way) {
+        ground.dig(hit.at, 2.0);
+    }
+    doc.draw3d(view, |d| {
+        d.light([0.0, 0.0, 1.0]);
+        d.no_stroke().fill(yellow).block([0.0, 0.0, -3.0], [30.0, 30.0, 1.0]);
+        d.voxels(&ground);
+    });
 }
 
 /// The checks the page's elements carry.

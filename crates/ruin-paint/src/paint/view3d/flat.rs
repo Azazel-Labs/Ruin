@@ -71,6 +71,8 @@ pub const SECOND: u32 = 1 << 13;
 pub const JOIN_FIRST: u32 = 1 << 14;
 /// The segment's second end is joined to the line after it.
 pub const JOIN_SECOND: u32 = 1 << 15;
+/// A lit triangle has no highlight.
+pub const MATTE: u32 = 1 << 16;
 
 /// How much nearer than they are flat shapes are tested against solids' depth, as a share of their depth, so
 /// lines on a solid's surface (a block's edges) aren't hidden by it.
@@ -414,7 +416,11 @@ fn translucent(out: &mut Chunk, mesh: &Mesh, tint: Color, light: Vec3) {
     let l = unit(light).unwrap_or([0.0, 1.0, 0.0]);
     for (i, &p) in mesh.points().iter().enumerate() {
         let n = mesh.normal(i);
-        let mode = if n.is_some() { LIT } else { FILL };
+        let mode = match n {
+            Some(_) if mesh.is_matte() => LIT | MATTE,
+            Some(_) => LIT,
+            None => FILL,
+        };
         out.verts.push(Chunk::vertex(&SCENE, p, mode, mesh.color(i, tint), |w| {
             if let Some(n) = n {
                 w[16..19].copy_from_slice(&bits(n));
