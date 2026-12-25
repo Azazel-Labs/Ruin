@@ -93,7 +93,8 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
   [a real one there](examples/unreal/README.md#controls-the-game-draws): [Cold Berth](examples/unreal/README.md#cold-berth) is
   a game with no other HUD.
 - 🏠 **At home on every system.** One style, `ruin:native`, looks like Windows 11, macOS, GNOME, KDE, iOS or Android,
-  whichever it's on, and follows the user's dark mode. On computers, screen readers read the page in Ruin's window.
+  whichever it's on, and follows the user's dark mode. Screen readers read the page in Ruin's window on
+  computers, and on the web.
   Or ignore the system and make it look like nothing else.
 - 🔌 **No GPU needed.** Ruin's CPU renderer draws the same pages and, like the GPU's, redraws only what changed.
   Built without the GPU code, it suits embedded Linux devices too: kiosks, control panels, small boards.

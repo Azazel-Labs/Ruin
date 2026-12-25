@@ -601,7 +601,7 @@ fn screen_readers_get_the_page_and_act_on_it() {
             && r.contains(&format!(r#""focus":"{name}""#)),
         "{r}"
     );
-    assert!(frame(&mut s, 3.14).unwrap().contains(&format!(r#""focus":"{name}""#)));
+    assert!(frame(&mut s, 3.15).unwrap().contains(&format!(r#""focus":"{name}""#)));
     let r = s.message(&ask(name, "set", "Ann"), 3.2).unwrap();
     assert!(
         r.contains(r#""outcome":"edited""#) && r.contains(r#""value":"Ann""#),
