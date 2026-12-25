@@ -811,7 +811,7 @@ impl<'a> Cascader<'a> {
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 pseudo.set_layout_item_of(parent);
-                (element == PseudoElement::FirstLetter
+                (matches!(element, PseudoElement::FirstLetter | PseudoElement::FirstLine)
                     || (matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
                         && pseudo.display != Display::None)
                     .then_some(pseudo)
@@ -831,18 +831,22 @@ impl<'a> Cascader<'a> {
                         after: None,
                         marker: Some(marker),
                         first_letter: None,
+                        first_line: None,
                     }));
                 }
             }
-            let first_letter = (style.display.lays_out_text() && !style.display.is_inline())
-                .then(|| generate(PseudoElement::FirstLetter.code(), &style, false))
-                .flatten();
-            if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() {
+            let block = style.display.lays_out_text() && !style.display.is_inline();
+            let mut of_text = |e: PseudoElement| block.then(|| generate(e.code(), &style, false)).flatten();
+            let first_letter = of_text(PseudoElement::FirstLetter);
+            let first_line = of_text(PseudoElement::FirstLine);
+            if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() || first_line.is_some()
+            {
                 style.generated = Some(Arc::new(Generated {
                     before,
                     after,
                     marker,
                     first_letter,
+                    first_line,
                 }));
             }
         }

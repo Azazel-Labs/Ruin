@@ -376,6 +376,8 @@ pub enum PseudoElement {
     AfterMarker = 5,
     /// `::first-letter`: the letter a block's text starts with, and the punctuation around it.
     FirstLetter = 6,
+    /// `::first-line`: a block's first line of text, wherever it breaks.
+    FirstLine = 7,
     /// `::selection`: the text a user has selected.
     Selection = 8,
     /// `::target-text`: the text a link's `#:~:text=` brought the user to.

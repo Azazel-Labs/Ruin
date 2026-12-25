@@ -5,11 +5,12 @@ use crate::dom::{Atom, Atoms};
 use crate::style::token::{Tok, Token, lowercase, name_eq, name_value};
 
 /// The names of the pseudo-elements without arguments, and whether one colon does (as before there were two).
-const NAMES: [(&str, PseudoElement, bool); 8] = [
+const NAMES: [(&str, PseudoElement, bool); 9] = [
     ("before", PseudoElement::Before, true),
     ("after", PseudoElement::After, true),
     ("marker", PseudoElement::Marker, false),
     ("first-letter", PseudoElement::FirstLetter, true),
+    ("first-line", PseudoElement::FirstLine, true),
     ("selection", PseudoElement::Selection, false),
     ("target-text", PseudoElement::TargetText, false),
     ("spelling-error", PseudoElement::SpellingError, false),
@@ -54,6 +55,23 @@ const FIRST_LETTER: &[&str] = &[
     "text-transform",
     "text-underline",
     "vertical-align",
+    "word-spacing",
+    "-webkit-text-fill-color",
+    "-webkit-text-stroke",
+];
+
+/// The properties `::first-line` takes, or those they're the longhands of: what text in a line has.
+const FIRST_LINE: &[&str] = &[
+    "background",
+    "color",
+    "font",
+    "letter-spacing",
+    "line-height",
+    "text-decoration",
+    "text-emphasis",
+    "text-shadow",
+    "text-transform",
+    "text-underline",
     "word-spacing",
     "-webkit-text-fill-color",
     "-webkit-text-stroke",
@@ -117,7 +135,7 @@ pub(super) fn parse(
         format!("{name} isn't a pseudo-element Ruin supports"),
         Some(
             "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::selection, \
-             ::first-letter, ::highlight(), ::target-text, ::spelling-error and ::grammar-error; use a real element for anything else",
+             ::first-letter, ::first-line, ::highlight(), ::target-text, ::spelling-error and ::grammar-error; use a real element for anything else",
         ),
     ))
 }
@@ -133,6 +151,7 @@ impl PseudoElement {
             PseudoElement::BeforeMarker => 4,
             PseudoElement::AfterMarker => 5,
             PseudoElement::FirstLetter => 6,
+            PseudoElement::FirstLine => 7,
             PseudoElement::Selection => 8,
             PseudoElement::TargetText => 9,
             PseudoElement::SpellingError => 10,
@@ -173,6 +192,11 @@ impl PseudoElement {
         if self == PseudoElement::FirstLetter && !among(property, FIRST_LETTER) {
             return Err(
                 "it takes color, opacity, float, and the font, text, background, margin, padding and border properties",
+            );
+        }
+        if self == PseudoElement::FirstLine && !among(property, FIRST_LINE) {
+            return Err(
+                "it takes color, and the font, text and background properties, letter-spacing, word-spacing and line-height",
             );
         }
         Ok(())

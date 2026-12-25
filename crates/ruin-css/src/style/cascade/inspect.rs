@@ -262,6 +262,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,
         PseudoElement::FirstLetter => style.generated.as_ref()?.first_letter.as_ref()?,
+        PseudoElement::FirstLine => style.generated.as_ref()?.first_line.as_ref()?,
         PseudoElement::BeforeMarker => style
             .generated
             .as_ref()?

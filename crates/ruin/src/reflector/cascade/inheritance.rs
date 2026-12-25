@@ -21,6 +21,7 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
             .first_letters()
             .find(|(_, _, l)| l.owner == target.node)
             .map(|(_, n, _)| n),
+        PseudoElement::FirstLine => generated[crate::dom::LINE],
         // The rest have no box of their own.
         _ => None,
     }

@@ -276,6 +276,7 @@ impl Built {
         if (!leaf.stale && !old.is(&leaf.content))
             || leaf.run != (n, n)
             || leaf.place.is_some()
+            || leaf.first.is_some()
             || leaf.align.distributes()
             || old.runs.len() != 1
             || old.run_styles.len() != 1

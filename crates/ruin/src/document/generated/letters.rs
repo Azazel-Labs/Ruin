@@ -179,14 +179,14 @@ fn place(tree: &Tree, atoms: &Atoms, styles: &Styles, owner: NodeId) -> Option<P
     Some(p)
 }
 
-fn is_block(styles: &Styles, node: NodeId) -> bool {
+pub(super) fn is_block(styles: &Styles, node: NodeId) -> bool {
     styles
         .get(node)
         .is_some_and(|s| matches!(s.display.inner(), Display::Block | Display::FlowRoot))
 }
 
 /// Whether element `node` lays out text of its own rather than what's in it: a form control, or a part of one.
-fn own_text(tree: &Tree, atoms: &Atoms, node: NodeId) -> bool {
+pub(super) fn own_text(tree: &Tree, atoms: &Atoms, node: NodeId) -> bool {
     let Some(tag) = tree.element(node).map(|e| atoms.name(e.tag)) else {
         return false;
     };

@@ -395,7 +395,7 @@ pub struct Tree {
     elements: usize,
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; 4]>,
+    generated: FastMap<NodeId, [Option<NodeId>; 5]>,
     /// What the `::first-letter` boxes among them come before, by the element each is in: [`Tree::set_first_letter`].
     letters: FastMap<NodeId, Letter>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
@@ -410,6 +410,8 @@ pub struct Tree {
 
 /// The slot of [`Tree::generated`] with the `::first-letter` box.
 pub const LETTER: usize = 3;
+/// The slot of [`Tree::generated`] with what styles an element's text in its block's `::first-line`.
+pub const LINE: usize = 4;
 
 /// Where a `::first-letter` box is and what's in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -648,7 +650,7 @@ impl Tree {
             if slots[LETTER].is_none() {
                 self.letters.remove(&parent);
             }
-            if *slots == [None; 4] {
+            if *slots == [None; 5] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -827,11 +829,12 @@ impl Tree {
     }
 
     /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker`, and the `::first-letter` box of
-    /// the text in it (in slot order).
+    /// the text in it (in slot order). Last, a node that's never rendered: its style is that of the element's text in
+    /// a `::first-line`.
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 4] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 5] {
         if self.generated.is_empty() {
-            return [None; 4];
+            return [None; 5];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }
@@ -907,6 +910,12 @@ impl Tree {
         !self.generated.is_empty()
     }
 
+    /// Whether `node` stands for an element's text in a `::first-line` (see [`LINE`]).
+    pub fn is_first_line(&self, node: NodeId) -> bool {
+        let owner = self.get(node).and_then(|n| n.parent());
+        owner.is_some_and(|o| self.generated(o)[LINE] == Some(node))
+    }
+
     /// The elements with generated boxes, in no order.
     pub fn generated_owners(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.generated.keys().copied()
@@ -939,7 +948,7 @@ impl Tree {
     /// `::first-letter` box before what has the letter.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker, letter] = self.generated(id);
+        let [before, after, marker, letter, _] = self.generated(id);
         Rendered {
             nodes: [marker, before]
                 .into_iter()
@@ -960,7 +969,7 @@ impl Tree {
             return n.next_sibling;
         }
         let Some(p) = n.parent else { return n.next_sibling };
-        let [before, after, marker, letter] = self.generated(p);
+        let [before, after, marker, letter, _] = self.generated(p);
         let before_letter = letter.and_then(|_| self.letters.get(&p)).map(|l| l.before);
         if letter == Some(id) {
             return before_letter;

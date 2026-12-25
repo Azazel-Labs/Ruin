@@ -419,7 +419,7 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// Generated `::before`, `::after`, `::marker` and `::first-letter` styles. A before/after list item holds its own
+/// Generated `::before`, `::after`, `::marker`, `::first-letter` and `::first-line` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Generated {
@@ -429,6 +429,8 @@ pub struct Generated {
     /// The element's `::first-letter`, as a child of the element is styled; what its letter is in may be deeper
     /// ([`ComputedStyle::rebased`]).
     pub first_letter: Option<ComputedStyle>,
+    /// The element's `::first-line`, likewise.
+    pub first_line: Option<ComputedStyle>,
 }
 
 /// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.

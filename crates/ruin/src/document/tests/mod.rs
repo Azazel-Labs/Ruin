@@ -50,6 +50,7 @@ mod fallback_fonts;
 mod filter_animation;
 mod filtered_nth;
 mod first_letter;
+mod first_line;
 mod float_metrics;
 mod flow;
 mod font_features;

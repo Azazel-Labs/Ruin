@@ -23,6 +23,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) like: [Option<(usize, crate::flow::NodeId)>; LIKE],
     /// The first anonymous text leaf, every one of which has the default style.
     pub(crate) anonymous: Option<crate::flow::NodeId>,
+    /// Set while text is read as its block's first line has it, to whether that's in the line's own case.
+    pub(crate) first_line: Option<bool>,
 }
 
 /// How many computed styles [`Builder::like`] remembers boxes for.
@@ -585,6 +587,9 @@ impl Builder<'_> {
         kind: impl FnOnce(u32) -> Kind,
     ) -> crate::flow::NodeId {
         let leaf = self.built.leaves.len();
+        if let Some(first) = &c.first {
+            self.mark(first.node, leaf as u32);
+        }
         let mut next = Some(run.0);
         while let Some(n) = next {
             next = (n != run.1).then(|| self.tree.next_rendered(n)).flatten();
@@ -623,6 +628,7 @@ impl Builder<'_> {
             read: NO_TEXT,
             dead: false,
             bands: None,
+            first: c.first,
             #[cfg(feature = "math")]
             stretched: false,
         });
@@ -664,8 +670,8 @@ impl Builder<'_> {
         })
     }
 
-    /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.
-    pub(crate) fn leaf_content(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<LeafContent> {
+    /// The text of a leaf made of `run`, or `None` if it's only collapsible whitespace.
+    pub(crate) fn inline_text(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<Arc<InlineText>> {
         let style = self.styles.get(owner).expect("owner style");
         let mut b = std::mem::take(&mut self.scratch);
         b.clear();
@@ -690,7 +696,6 @@ impl Builder<'_> {
         if (italic || token == Some(Tag::Operator)) && c.runs.len() == 1 {
             math_letter(&mut b, &mut c.runs[0], italic);
         }
-        let token = cfg!(feature = "math") && token.is_some();
         let first = self.tree.rendered(owner).next() == Some(run.0);
         spacing::indent(&mut c.runs, &b.text, style, first);
         let blank = b.text.is_empty();
@@ -705,22 +710,55 @@ impl Builder<'_> {
             self.built.spare.push_front(content);
             return None;
         }
+        Some(content)
+    }
+
+    /// Whether `owner` is a part of a formula that holds text.
+    fn is_token(&self, owner: NodeId, style: &ComputedStyle) -> bool {
+        cfg!(feature = "math")
+            && style.display.inner() == Display::Math
+            && self
+                .math
+                .as_ref()
+                .and_then(|names| names.tag(self.tree.element(owner)?))
+                .is_some_and(|t| t.holds_text())
+    }
+
+    /// The strut of lines in a block styled `style`.
+    pub(crate) fn strut(&mut self, style: &ComputedStyle) -> crate::text::LineStrut {
         let choice = self.engine.choose(
             &style.font_family,
             style.font_weight,
             style.font_style == FontStyle::Italic,
         );
         let (ascent, descent, natural) = self.engine.metrics(choice.font);
-        let height = style.line_height_px(natural);
+        crate::text::LineStrut::new(
+            ascent * style.font_size,
+            descent * style.font_size,
+            style.line_height_px(natural),
+        )
+    }
+
+    /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.
+    pub(crate) fn leaf_content(&mut self, owner: NodeId, run: (NodeId, NodeId)) -> Option<LeafContent> {
+        let content = self.inline_text(owner, run)?;
+        let style = self.styles.get(owner).expect("owner style");
+        let token = self.is_token(owner, style);
+        let strut = self.strut(style);
         let trim = if token {
             // A formula's parts are as tall as their ink, which MathML spaces them by.
             let ink = Some(crate::text::TrimEdge::Ink { fallback: 0.0 });
             crate::text::LineTrim { start: ink, end: ink }
         } else {
+            let choice = self.engine.choose(
+                &style.font_family,
+                style.font_weight,
+                style.font_style == FontStyle::Italic,
+            );
             self.leaf_trim(owner, run, choice.font)
         };
         let style = self.styles.get(owner).expect("owner style");
-        Some(LeafContent {
+        let c = LeafContent {
             content,
             wrap: style.white_space.wrap && !token,
             words: Words::of(style),
@@ -731,17 +769,15 @@ impl Builder<'_> {
             metrics: crate::text::LineMetrics {
                 // Each run has its own, or its fonts' for `normal`.
                 height: None,
-                strut: Some(crate::text::LineStrut::new(
-                    ascent * style.font_size,
-                    descent * style.font_size,
-                    height,
-                )),
+                strut: Some(strut),
                 trim,
             },
             base_rtl: style.direction == TextDirection::Rtl,
             max_lines: style.line_clamp,
             fit: text_fit(style),
-        })
+            first: None,
+        };
+        Some(if token { c } else { self.with_first_line(owner, run, c) })
     }
 
     /// A leaf content to fill: a spare one nothing else holds, or a new one. One still held goes to the back, and
@@ -772,6 +808,7 @@ impl Builder<'_> {
         };
         let old = &leaf.content;
         if first != last
+            || leaf.first.is_some()
             || self.tree.laid_text(first).1 != 0
             || old.runs.len() != 1
             || old.run_styles.len() != 1
@@ -825,6 +862,7 @@ impl Builder<'_> {
             max_lines,
             fit,
             wrap_style,
+            first: None,
         })
     }
 
@@ -852,6 +890,9 @@ impl Builder<'_> {
         {
             return;
         }
+        if let Some(line) = self.tree.generated(node)[crate::dom::LINE] {
+            self.mark(line, leaf);
+        }
         for child in self.tree.rendered(node) {
             self.mark(child, leaf);
         }
@@ -869,19 +910,29 @@ impl Builder<'_> {
                     // The rest of the first word, wherever its letter is.
                     b.in_word = !t.starts_with(char::is_whitespace);
                 }
-                let style = self.styles.get(parent).expect("parent style");
-                let mut s = self.run_style(parent, style);
+                let from = self.styling(parent);
+                let style = self.styles.get(from).expect("parent style");
+                let mut s = self.run_style(from, style);
                 s.0.align = b.align;
-                b.text(t, style.white_space, style.text_transform, s);
+                let case = match self.first_line {
+                    // Where the first line's own case would make the text longer or shorter.
+                    Some(false) => self
+                        .styles
+                        .get(parent)
+                        .map_or(style.text_transform, |s| s.text_transform),
+                    _ => style.text_transform,
+                };
+                b.text(t, style.white_space, case, s);
             }
             NodeKind::Element(e) => {
                 let Some(style) = self.styles.get(node) else { return };
                 if style.display == Display::None {
                     return;
                 }
+                let around = self.styling(parent);
                 if Some(e.tag) == self.br {
-                    let parent_style = self.styles.get(parent).expect("parent style");
-                    let mut s = self.run_style(parent, parent_style);
+                    let parent_style = self.styles.get(around).expect("parent style");
+                    let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align;
                     b.line_break(s);
                     return;
@@ -889,16 +940,17 @@ impl Builder<'_> {
                 // An inline box is one object in the text, a box of its own laid out where the text puts it. So is
                 // an inline replaced element (an `img`, `svg`, `canvas` or `lottie` made `inline`).
                 if style.display.is_inline_box() || self.replaced.is(self.tree, node) {
-                    let parent_style = self.styles.get(parent).expect("parent style");
-                    let mut s = self.run_style(parent, parent_style);
+                    let parent_style = self.styles.get(around).expect("parent style");
+                    let mut s = self.run_style(around, parent_style);
                     s.0.align = b.align.within(self.own_align(style, parent_style, true));
                     b.inline_box(node, s);
                     return;
                 }
                 let (start, outer) = (b.text.len(), b.align);
-                if style.vertical_align != VerticalAlign::Baseline {
-                    let parent_style = self.styles.get(parent).expect("parent style");
-                    b.align = outer.within(self.own_align(style, parent_style, false));
+                let own = self.styles.get(self.styling(node)).unwrap_or(style);
+                if own.vertical_align != VerticalAlign::Baseline {
+                    let parent_style = self.styles.get(around).expect("parent style");
+                    b.align = outer.within(self.own_align(own, parent_style, false));
                 }
                 let [before, after] = self.inline_edges(node, style);
                 // Before those of the elements in it, whose backgrounds go over its own.

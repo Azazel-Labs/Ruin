@@ -109,7 +109,7 @@ impl Builder<'_> {
 
     /// Whether `child` comes first (or with `end`, last) of `block`'s rendered children that hold a line or are
     /// boxes in its flow: floats, boxes out of flow and collapsible white space don't count.
-    fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
+    pub(crate) fn leads(&self, block: NodeId, child: NodeId, end: bool) -> bool {
         let counts = |n: NodeId| -> bool {
             match &self.tree.node(n).kind {
                 NodeKind::Text(_) => {

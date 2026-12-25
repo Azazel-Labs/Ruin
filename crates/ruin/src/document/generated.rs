@@ -7,14 +7,15 @@ mod children;
 mod context;
 mod counters;
 mod letters;
+mod lines;
 use crate::dom::Element;
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
 pub(crate) use context::State as ContextState;
 use edit::Splices;
 
-/// Generated slots, in storage order: before, after, marker, first letter. Render order puts the marker first.
-const TAGS: [&str; 4] = ["::before", "::after", "::marker", "::first-letter"];
+/// Generated slots, in storage order: before, after, marker, first letter, first line. Render order puts the marker first.
+const TAGS: [&str; 5] = ["::before", "::after", "::marker", "::first-letter", "::first-line"];
 
 /// What making generated boxes changed, for an update to take in. A fresh frame needs none of it.
 pub(crate) struct Changed<'a> {
@@ -47,13 +48,15 @@ pub(crate) fn sync(
     context.sync(tree, atoms, styles, structural);
     let mut owners = std::mem::take(&mut styles.generated);
     owners.extend_from_slice(context.owners());
-    owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None; 4]));
+    owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None; 5]));
     owners.sort_unstable();
     owners.dedup();
     // Generated descendants are synchronized through their authored origin below, never twice.
     owners.retain(|&n| tree.get(n).is_some() && !tree.is_generated(n));
     let mut lettered = std::mem::take(&mut context.letters);
+    let mut lined = std::mem::take(&mut context.lines);
     lettered.extend(&owners);
+    lined.extend(&owners);
     let mut sync = Sync {
         tree,
         atoms,
@@ -82,7 +85,8 @@ pub(crate) fn sync(
     }
     let mut changed = sync.changed;
     letters::sync(tree, atoms, styles, &mut lettered, &mut changed);
-    context.letters = lettered;
+    lines::sync(tree, atoms, styles, &mut lined, &mut changed);
+    (context.letters, context.lines) = (lettered, lined);
     owners.clear();
     styles.generated = owners;
 }
