@@ -348,6 +348,9 @@ struct Placed {
     /// How tall it says it is at least.
     least: f32,
     baseline: Option<f32>,
+    /// Whether that's a line's in it, and how much padding and border is under its content otherwise.
+    lined: bool,
+    under: f32,
     align: CellAlign,
     /// What it was laid out as, when it was to find its height.
     output: Option<LayoutOutput>,
@@ -678,21 +681,23 @@ impl<M: Measure> View<'_, M> {
 
     /// What cell or column `k` asks of the columns it covers.
     fn need(&mut self, k: NodeId, fixed: bool, cell: bool) -> columns::Need {
+        // Percentages of the padding come to nothing here: they're of the width this is to find.
+        let none = Some(0.0);
         let (mut least, mut most) = (0.0f32, 0.0f32);
         if cell && !fixed {
             least = self
-                .ask(k, None, AvailableSpace::MinContent, RequestedAxis::Horizontal, None)
+                .ask(k, None, AvailableSpace::MinContent, RequestedAxis::Horizontal, none)
                 .size
                 .width;
             most = self
-                .ask(k, None, AvailableSpace::MaxContent, RequestedAxis::Horizontal, None)
+                .ask(k, None, AvailableSpace::MaxContent, RequestedAxis::Horizontal, none)
                 .size
                 .width
                 .max(least);
         }
         let style = self.boxes.style_at(k);
         let calc = |v, b| self.boxes.resolve_calc(v, b);
-        let edges = (style.padding.resolve_or_zero(None, calc) + style.border.resolve_or_zero(None, calc))
+        let edges = (style.padding.resolve_or_zero(none, calc) + style.border.resolve_or_zero(none, calc))
             .horizontal_axis_sum();
         let adjust = if cell && style.box_sizing == crate::flow::BoxSizing::ContentBox {
             edges
@@ -743,7 +748,7 @@ impl<M: Measure> View<'_, M> {
                 if !b.is_group || grid.column_boxes.iter().all(|c| c.group != Some(b.node)) {
                     t.take(need);
                     // One that asks for no room, and has no cell of its own, has none, nor a gap beside it.
-                    t.merged &= !fixed && need.max <= 0.0 && need.percent.is_none();
+                    t.merged &= !fixed && need.max <= 0.0;
                 }
             }
         }
@@ -840,6 +845,8 @@ impl<M: Measure> View<'_, M> {
                 natural,
                 least,
                 baseline,
+                lined: output.baselines.first.is_some(),
+                under: edges.bottom,
                 align,
                 output: kept,
             });
@@ -968,15 +975,18 @@ impl<M: Measure> View<'_, M> {
         }
     }
 
-    /// The table's baseline: its first row's, or that row's cells' bottom content edge when none is aligned by one.
+    /// The table's baseline: its first row's, or that row's cells' lowest content edge when none is aligned by a line.
     fn rows_baseline(&self, placed: &[Placed], rows: &[rows::Track], ys: &Tracks) -> Option<f32> {
         let first = rows.first()?;
         let at = ys.at[0];
-        if let Some(b) = first.baseline {
+        let cells = placed.iter().filter(|p| p.cell.row == 0);
+        if cells.clone().any(|p| p.lined && p.baseline.is_some())
+            && let Some(b) = first.baseline
+        {
             return Some(at + b);
         }
-        let cells = placed.iter().filter(|p| p.cell.row == 0);
-        Some(at + cells.map(|p| p.natural).fold(0.0, f32::max))
+        let lowest = cells.map(|p| ys.span(0, p.cell.down).1 - p.under).reduce(f32::max);
+        Some(at + lowest.unwrap_or(0.0))
     }
 }
 

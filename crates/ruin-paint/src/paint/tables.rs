@@ -95,7 +95,8 @@ impl<'a> Builder<'a> {
             let Some(owner) = self.styles.get(line.owner) else {
                 continue;
             };
-            if owner.visibility != Visibility::Visible {
+            // A row that's collapsed still has the borders its edges come to.
+            if owner.visibility == Visibility::Hidden {
                 continue;
             }
             let color = owner.border_color[usize::from(line.side)].resolve(owner.color);

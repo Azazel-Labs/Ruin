@@ -442,7 +442,8 @@ impl<M: Measure> View<'_, M> {
             out,
             Point {
                 x: location.x,
-                y: location.y + shift,
+                // What's out of flow isn't moved to the row's baseline, as nothing in it is on a line of the row's.
+                y: location.y + if p.align == CellAlign::Baseline { 0.0 } else { shift },
             },
             &mut candidates,
         );
