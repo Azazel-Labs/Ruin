@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use ruin::document::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Px, Stroke, World};
+use ruin::document::view3d::{Camera, Color, Draw3d, Mesh, Model3d, Px, Stroke, Voxel, Voxels, World};
 use ruin::document::{Document, Viewport};
 
 use crate::common::*;
@@ -224,6 +224,101 @@ fn models_and_meshes_draw_what_the_cpu_draws() {
             compare3d(&format!("models3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
         }
     }
+}
+
+/// Ground of voxels, more than a chunk across, with a cave under it and walls round it.
+fn ground() -> Voxels {
+    let mut v = Voxels::new([48, 20, 40], 0.25).at([-6.0, -3.0, -5.0]).walls(true);
+    v.fill(|[x, y, z]| {
+        let depth = (x * 0.9).sin() * 0.6 + (z * 0.8).cos() * 0.5 - y;
+        let color = if depth < 0.5 { 0x6f9a4a } else { 0x8a6a48 };
+        Voxel::new(depth, Color::from_hex(color))
+    });
+    v.dig([0.0, -0.8, 5.0], 1.8);
+    v.build([2.5, 1.0, -1.0], 1.2, Color::from_hex(0x9a9488));
+    v
+}
+
+/// Voxels, whole, faded, turned and cut by the near plane, and a matte mesh that lets light through.
+#[test]
+fn voxels_draw_what_the_cpu_draws() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-voxels.html", PAGE);
+    doc.update(VIEW);
+    let [a, b, c] = ["a", "b", "c"].map(|id| doc.element_by_id(id).unwrap());
+    let ground = ground();
+    let cloth = Arc::new(hills(48, 10.0, true).matte());
+    for (yaw, pitch) in [(20.0, 30.0), (140.0, 60.0)] {
+        for v in [a, b, c] {
+            let near = if v == c { 13.0 } else { 0.1 };
+            doc.set_camera(v, Camera::orbit([0.0; 3], yaw, pitch, 20.0).fov_deg(42.0).near(near));
+            doc.draw3d(v, |d| {
+                d.light([0.5, 0.8, 0.6]);
+                d.voxels(&ground);
+                d.voxels(&ground)
+                    .at([9.0, 1.0, -3.0])
+                    .turn([0.0, 1.0, 0.0], 40.0)
+                    .stretch([0.4; 3])
+                    .fade(0.5);
+                d.no_stroke()
+                    .fill(Color::from_hex(0x6ca8ff).with_alpha(0.5))
+                    .mesh(&cloth);
+            });
+        }
+        doc.update(VIEW);
+        for scale in [1.0, 2.0] {
+            compare3d(&format!("voxels3d-{yaw}"), &mut doc, &mut gpu, VIEW, scale);
+        }
+    }
+}
+
+/// Ground dug and built on frame after frame, patched over the frame before, draws what a fresh build does.
+#[test]
+fn dug_voxels_patch_their_view() {
+    let Some(mut gpu) = gpu() else { return };
+    let mut doc = Document::from_html("views3d-dig.html", PAGE);
+    doc.update(VIEW);
+    let a = doc.element_by_id("a").unwrap();
+    doc.set_camera(a, Camera::orbit([0.0; 3], 20.0, 40.0, 18.0).fov_deg(42.0));
+    let mut ground = ground();
+    let mut list: Option<ruin::paint::DisplayList> = None;
+    let mut patched = 0;
+    for i in 0..5 {
+        // Where the pointer is over the ground, near the middle of the view.
+        if let Some([eye, way]) = doc.ray3d(a, 100.0 + 12.0 * i as f32, 90.0) {
+            let at = ground.hit(eye, way).expect("the ground is there").at;
+            match i % 2 {
+                0 => ground.build(at, 0.9, orange()),
+                _ => ground.dig(at, 1.1),
+            }
+        }
+        doc.draw3d(a, |d| {
+            d.voxels(&ground);
+        });
+        let damage = doc.update(VIEW);
+        let frame = doc.current().unwrap().clone();
+        match (&mut list, damage) {
+            (Some(list), ruin::document::Damage::Paint(ranges)) => {
+                list.patch_scaled(&frame.display_list, &ranges, 1.0);
+                patched += usize::from(
+                    gpu.renderer
+                        .patch(&gpu.device, &gpu.queue, list, &ranges, doc.engine_mut()),
+                );
+            }
+            (list, _) => {
+                let l = list.insert(frame.display_list.scaled(1.0));
+                gpu.renderer.prepare(&gpu.device, &gpu.queue, l, doc.engine_mut());
+            }
+        }
+        let list = list.as_ref().unwrap();
+        let size = (list.size.0.ceil() as u32, list.size.1.ceil() as u32);
+        let dug = gpu.renderer.capture(&gpu.device, &gpu.queue, size);
+        let mut fresh = gpu.renderer.sibling();
+        fresh.prepare(&gpu.device, &gpu.queue, list, doc.engine_mut());
+        let built = fresh.capture(&gpu.device, &gpu.queue, size);
+        assert_within_rounding(&format!("dig {i}"), &built, &dug);
+    }
+    assert!(patched >= 3, "{patched} edits patched");
 }
 
 /// A camera gliding over ground bigger than the view, as a map's does: each move is patched over the frame before

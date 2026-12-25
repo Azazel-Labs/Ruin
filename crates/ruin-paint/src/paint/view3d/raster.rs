@@ -15,9 +15,9 @@ use std::collections::HashMap;
 
 use super::Vec3;
 use super::flat::Chunk;
-use super::model::{MeshPiece, Placement, Sighted, sighted, unpack_dir};
+use super::model::{MeshPiece, Placement, Sighted, is_matte, sighted, unpack_dir};
 use super::piece::{CUBE, CUBE_FACES, Piece, add, capsule_mesh, cross, dot, scale, sub, unit};
-use super::render3d::{Frame3d, Render3d, lit};
+use super::render3d::{Frame3d, Render3d, SHINE, lit, shone};
 
 /// Corners of flat shapes worth as much work as a sample: they're placed on threads as bands are drawn.
 const CORNER_WORK: usize = 128;
@@ -289,7 +289,9 @@ impl Target {
                 let mut c = super::piece::unpack(v[3]);
                 c[3] *= f.place.opacity;
                 if let (Some(n), Some(l)) = (unit(unpack_dir(v[4])), unit(unpack_dir(v[5]))) {
-                    c = lit(c, f.place.spin(n), l, unit(sub(f.eye, p)).unwrap_or(f.forward));
+                    let shine = if is_matte(v[5]) { 0.0 } else { SHINE };
+                    let eye = unit(sub(f.eye, p)).unwrap_or(f.forward);
+                    c = shone(c, f.place.spin(n), l, eye, shine);
                 }
                 (f.view(p), c)
             })

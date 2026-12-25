@@ -5,10 +5,10 @@
 use super::super::Vec3;
 use super::super::flat::{
     CAP_SHIFT, CLOSED, CULL_BACK, DASHED, DEPTH_BIAS, EDGE, FACING, FILL, FlatVertex, HEAD, JOIN_FIRST, JOIN_SECOND,
-    LINE, LIT, MODE, OUTLINE, SECOND,
+    LINE, LIT, MATTE, MODE, OUTLINE, SECOND,
 };
 use super::super::piece::{add, cross, dot, scale, sub, unit, unpack};
-use super::super::render3d::{Frame3d, lit};
+use super::super::render3d::{Frame3d, SHINE, shone};
 
 /// How much longer than a line's half width a miter may reach.
 const MITER_LIMIT: f32 = 4.0;
@@ -149,7 +149,8 @@ pub(super) fn place_vertex(fr: &Frame3d, v: &FlatVertex, hidden: bool) -> Option
             let n = if local { fr.place.spin(n) } else { n };
             let eye = unit(sub(fr.eye, p)).unwrap_or(fr.forward);
             out.normal = n;
-            out.color = lit(color, n, v3(v, 20), eye);
+            let shine = if flags & MATTE != 0 { 0.0 } else { SHINE };
+            out.color = shone(color, n, v3(v, 20), eye, shine);
         }
         return Some(out);
     }

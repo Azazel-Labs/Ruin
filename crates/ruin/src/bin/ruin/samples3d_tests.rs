@@ -1,6 +1,6 @@
 //! The map and 3D samples' apps, driven as a user would. The molecule: a click on an atom, the styles, and the
-//! view resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The
-//! world map: a zone's card, opening zones and the quest log.
+//! view resting under the pointer. The orbits: a click on a moon, and the hidden lines' modes. The voxel island: digging,
+//! building and turning it. The world map: a zone's card, opening zones and the quest log.
 
 use ruin::{Button, Damage, Document, Input, NodeId, Pointer, User, Viewport};
 
@@ -248,6 +248,54 @@ fn the_hidden_lines_modes_set_how_lines_behind_solids_are_drawn() {
             shares(&page)
         );
     }
+}
+
+/// How high the voxel island is under the pointer, as the page says.
+fn high(page: &Page) -> f32 {
+    page.text("under-high").trim_end_matches(" m").parse().unwrap()
+}
+
+#[test]
+fn the_voxel_island_is_dug_and_built_on_where_it_is_pressed() {
+    let mut page = Page::open("voxels.html");
+    let (x, y) = page.middle("stage");
+    page.input(x, y, None);
+    assert!(page.on("under"));
+    let first = high(&page);
+    let hold = |page: &mut Page| {
+        page.input(x, y, Some(true));
+        page.steps(40);
+        page.input(x, y, Some(false));
+    };
+    hold(&mut page);
+    let dug = high(&page);
+    assert!(dug < first - 2.0, "{first} m, dug to {dug} m");
+    // A swatch picks the tool that builds with it.
+    page.click(page.middle("s-gold"));
+    hold(&mut page);
+    assert!(high(&page) > dug + 2.0, "{dug} m, built up to {} m", high(&page));
+    assert_eq!(page.text("under-name"), "Gold");
+    // A pit with nothing over it, then a new island.
+    page.click(page.middle("new"));
+    page.input(x, y, None);
+    assert_ne!(page.text("under-name"), "Gold");
+}
+
+#[test]
+fn a_drag_on_the_sky_turns_the_voxel_island_and_digs_nothing() {
+    let mut page = Page::open("voxels.html");
+    let stage = page.id("stage");
+    let (x, y) = page.middle("stage");
+    let shapes = |page: &Page| page.doc.view3d(stage).unwrap().shapes()[0].clone();
+    let (eye, ground) = (page.eye(), shapes(&page));
+    page.input(8.0, 300.0, None);
+    assert!(!page.on("under"), "the sky");
+    page.input(8.0, 300.0, Some(true));
+    page.input(x, y, None);
+    page.steps(20);
+    page.input(x, y, Some(false));
+    assert!((page.eye()[0] - eye[0]).abs() > 5.0);
+    assert_eq!(shapes(&page), ground);
 }
 
 /// Whether element `id` has `class`.

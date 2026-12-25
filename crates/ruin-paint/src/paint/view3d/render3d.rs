@@ -215,11 +215,16 @@ impl Frame3d {
 /// `base` (sRGB, straight alpha) at a surface with unit normal `n`, lit from unit direction `l`, seen from unit
 /// direction `v`: ambient, Lambert and a Blinn highlight. Ported in view3d.wgsl `lit`.
 pub fn lit(base: [f32; 4], n: Vec3, l: Vec3, v: Vec3) -> [f32; 4] {
+    shone(base, n, l, v, SHINE)
+}
+
+/// [`lit`] with a highlight `shine` strong: 0 for a matte surface.
+pub(crate) fn shone(base: [f32; 4], n: Vec3, l: Vec3, v: Vec3, shine: f32) -> [f32; 4] {
     let diffuse = dot(n, l).max(0.0);
     let half = [l[0] + v[0], l[1] + v[1], l[2] + v[2]];
     let hl = dot(half, half).sqrt();
     let spec = if diffuse > 0.0 && hl > 0.0 {
-        SHINE * (dot(n, half) / hl).max(0.0).powi(SHININESS)
+        shine * (dot(n, half) / hl).max(0.0).powi(SHININESS)
     } else {
         0.0
     };

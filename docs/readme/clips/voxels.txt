@@ -1,0 +1,27 @@
+# The voxel island: a trench is dug across the meadow, its trees falling in, and on down into the rock. A drag on the sky
+# turns the island, the gold in its cut side is dug out, and hills of gold are built on the grass.
+wait 0.6
+move 330 300 0.6
+down
+drag 470 285 1.8
+wait 0.5
+up
+wait 0.4
+move 60 330 0.6
+down
+drag 200 300 1.2
+up
+wait 0.3
+move 375 402 0.6
+down
+wait 1.0
+up
+wait 0.4
+click #s-gold 0.7
+move 360 275 0.6
+down
+drag 510 235 1.8
+wait 0.4
+up
+move 620 120 0.6
+wait 0.8

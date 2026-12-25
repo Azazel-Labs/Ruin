@@ -33,6 +33,8 @@ i { display: block; }
 
 /* A 3D view smoke.rs draws a kept model in, and two names pinned to one point of it: the lower one has no room. */
 #models { background: #f00; overflow: clip; }
+/* And one it draws ground of voxels in, with a hole dug through its middle. */
+#voxels { background: #f00; }
 #models span { position: absolute; left: 0; top: 0; width: 30px; height: 14px; }
 #models span:state(crowded) { opacity: 0; }
 
@@ -239,6 +241,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="models" data-color="10 20 #00aa00; 100 20 #0000ff; 56 48 #ffcc00">
   <span class="u" style="background: #f00"></span><span class="y"></span>
 </div>
+<div class="t" id="voxels" data-color="10 10 #00aa00; 100 86 #0000ff; c #ffcc00"></div>
 <div class="t" id="svg">
   <svg width="112" height="96" viewBox="0 0 112 96" data-color="19 19 #0000ff; 70 24 #00aa00; 25 70 #ffcc00; 60 70 #000000; 80 70 #ffffff">
     <defs><linearGradient id="green"><stop offset="0" stop-color="#00aa00"/><stop offset="1" stop-color="#00aa00"/></linearGradient></defs>

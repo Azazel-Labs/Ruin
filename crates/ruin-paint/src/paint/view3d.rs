@@ -22,6 +22,7 @@ mod raster;
 pub mod render3d;
 pub mod scene;
 mod text;
+pub mod voxels;
 
 #[cfg(test)]
 mod tests;
@@ -40,6 +41,7 @@ pub use render3d::Render3d;
 // The CSS readers, as scene/style.rs names them (ruin-macros compiles it too).
 use crate::style as css;
 pub use text::Letters;
+pub use voxels::{Voxel, VoxelHit, Voxels};
 
 /// A point or a direction in a 3D view's scene: x to the right, y up, z toward the viewer of an unturned
 /// camera.
@@ -486,6 +488,14 @@ impl View3d {
         Some([content.x + x, content.y + y]).filter(|p| p.iter().all(|v| v.is_finite()))
     }
 
+    /// The ray through point `at` (in the coordinates `content` is in): the eye, and the way from it a unit long, for
+    /// what a pointer is over that isn't a shape with a pick id, as the ground a click digs ([`Voxels::hit`]).
+    pub fn ray(&self, content: Rect, at: Point) -> Option<[Vec3; 2]> {
+        let frame = self.frame(content)?;
+        let way = pick::way(&frame, [at[0] - content.x, at[1] - content.y]);
+        way.iter().all(|v| v.is_finite()).then_some([self.camera.eye, way])
+    }
+
     /// Its shapes' pieces, the same ones until its shapes change.
     #[doc(hidden)]
     pub fn pieces(&self) -> Arc<piece::Pieces> {
@@ -877,6 +887,14 @@ impl<'a> Draw3d<'a> {
         Added {
             shape: self.shapes.last_mut(),
         }
+    }
+
+    /// Terrain made of voxels, in its own colors, lit by the light: [`Added::at`], [`Added::turn`], [`Added::stretch`] and
+    /// [`Added::fade`] place it as they do a model. Drawn again after an edit, only the chunks the edit touched are made
+    /// again.
+    pub fn voxels(&mut self, voxels: &Voxels) -> Added<'_> {
+        let model = voxels.drawn(self.light);
+        self.model(&model)
     }
 
     /// `text` at `at`, an em `size` long: filled with the fill and outlined with the stroke, each line centered on

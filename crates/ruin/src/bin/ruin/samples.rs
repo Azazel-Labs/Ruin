@@ -52,6 +52,8 @@ mod sparkle;
 mod splitscreen_demo;
 #[path = "../../../../../examples/rust/table_demo.rs"]
 mod table_demo;
+#[path = "../../../../../examples/rust/voxels_demo.rs"]
+mod voxels_demo;
 #[path = "../../../../../examples/rust/widgets_demo.rs"]
 mod widgets_demo;
 
@@ -84,6 +86,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ("store.html", include_str!("../../../../../examples/store.html")),
     ("map.html", include_str!("../../../../../examples/map.html")),
     ("city.html", include_str!("../../../../../examples/city.html")),
+    ("voxels.html", include_str!("../../../../../examples/voxels.html")),
     ("loot.html", include_str!("../../../../../examples/loot.html")),
     (
         "visual-novel.html",
@@ -317,6 +320,10 @@ pub fn sources(name: &str) -> &'static [(&'static str, &'static str)] {
                 include_str!("../../../../../examples/rust/city_demo/hand.rs"),
             ),
         ],
+        "voxels.html" => &[(
+            "voxels_demo.rs",
+            include_str!("../../../../../examples/rust/voxels_demo.rs"),
+        )],
         "loot.html" => &[
             (
                 "loot_labels.rs",
@@ -402,7 +409,7 @@ pub fn group(name: &str) -> &'static str {
         | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
         | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "headset.html" | "menu.html"
         | "gamepad.html" | "anchors.html" | "city.html" | "controls.html" | "newspaper.html" | "combat-text.html"
-        | "loot.html" | "visual-novel.html" => "Game screens",
+        | "loot.html" | "visual-novel.html" | "voxels.html" => "Game screens",
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
             "App screens"
         }
@@ -502,6 +509,7 @@ pub fn app(name: &str, doc: &mut Document) -> Option<Box<dyn App>> {
         "map.html" => Some(Box::new(map_demo::MapDemo::new(doc))),
         "splitscreen.html" => Some(Box::new(splitscreen_demo::SplitscreenDemo::new(doc))),
         "visual-novel.html" => Some(Box::new(novel_demo::NovelDemo::new(doc))),
+        "voxels.html" => Some(Box::new(voxels_demo::VoxelsDemo::new(doc))),
         _ => None,
     }
 }
@@ -531,6 +539,7 @@ pub fn has_app(name: &str) -> bool {
             | "map.html"
             | "splitscreen.html"
             | "visual-novel.html"
+            | "voxels.html"
     )
 }
 
