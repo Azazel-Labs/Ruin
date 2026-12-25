@@ -358,7 +358,8 @@ fn a_camera_keeps_a_ball_points_the_drawing_or_a_node_in_view() {
 fn a_view_takes_samples_and_its_labels_make_room() {
     // SAFETY: the document is live until freed; outputs are writable locals.
     unsafe {
-        let html = c"<style>.l{position:absolute;width:40px;height:10px}:state(crowded){opacity:0}</style>\
+        let html =
+            c"<style>.l{position:absolute;left:0;top:0;width:40px;height:10px}.l:state(crowded){opacity:0}</style>\
             <div id='a' style='width:200px;height:100px;position:relative'><i id='l' class='l'></i>\
             <i id='m' class='l'></i></div>";
         let doc = ruin_document_from_html(html.as_ptr(), RUIN_NUL);
@@ -395,7 +396,7 @@ fn a_view_takes_samples_and_its_labels_make_room() {
         assert_eq!(ruin_view3d_unrank_pin(doc, m), RUIN_OK);
         assert!(!crowded(l));
         // The middle of the view, in target pixels.
-        assert_eq!(ruin_view3d_ray(doc, a, 216.0, 116.0, &mut from, &mut way), RUIN_OK);
+        assert_eq!(ruin_view3d_ray(doc, a, 200.0, 100.0, &mut from, &mut way), RUIN_OK);
         assert!(from.z == 10.0 && way.z < -0.999, "{way:?}");
         ruin_document_free(doc);
     }

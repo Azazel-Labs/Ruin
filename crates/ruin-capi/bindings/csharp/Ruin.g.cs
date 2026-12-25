@@ -9543,6 +9543,26 @@ namespace Ruin
         public const uint RUIN_SHAPE3D_TEXT = 13;
 
         /// <summary>
+        /// Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its
+        /// camera where the file's `&lt;camera&gt;` is, if it has one:
+        ///
+        ///     &lt;scene&gt;
+        ///       &lt;camera eye="0 0 6" /&gt;
+        ///       &lt;text name="score" at="0 1 0" size="0.6" fill="white"&gt;3 : 1&lt;/text&gt;
+        ///       &lt;arc name="clock" center="0 0 0" radius="1" from="90" sweep="270" normal="0 0 1" stroke="gold" /&gt;
+        ///     &lt;/scene&gt;
+        ///
+        /// Its nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under
+        /// `name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.
+        ///
+        /// Safety:
+        /// `doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for
+        /// `RUIN_NUL`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_scene_load(RuinDocument* doc, ulong view, byte* name, nuint name_len, byte* markup, nuint markup_len);
+
+        /// <summary>
         /// Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
         /// what's there, and writes it to `out_node`. Kinds, orientations and units out of range, and parents not in the
         /// scene, return `RUIN_ERROR_RANGE`.

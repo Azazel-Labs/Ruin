@@ -5983,6 +5983,29 @@ typedef struct RuinTransform3d {
     RuinVec3 scale;
 } RuinTransform3d;
 
+// Makes `markup`, a scene file, the scene element `view` shows as a 3D view, in place of the one it had, and moves its
+// camera where the file's `<camera>` is, if it has one:
+//
+//     <scene>
+//       <camera eye="0 0 6" />
+//       <text name="score" at="0 1 0" size="0.6" fill="white">3 : 1</text>
+//       <arc name="clock" center="0 0 0" radius="1" from="90" sweep="270" normal="0 0 1" stroke="gold" />
+//     </scene>
+//
+// Its nodes are found by their names (`ruin_scene_find`). What's wrong in it is in `ruin_document_diagnostics` under
+// `name`, and the rest is shown. A node that isn't an element returns `RUIN_ERROR_RANGE`.
+//
+// Safety:
+// `doc` is null or live; `name` and `markup` hold as many bytes as their lengths say, or are NUL-terminated strings for
+// `RUIN_NUL`.
+RuinStatus ruin_scene_load(
+    RuinDocument *doc,
+    RuinNode view,
+    const char *name,
+    size_t name_len,
+    const char *markup,
+    size_t markup_len);
+
 // Adds a node with shape `shape` to 3D view `view`'s scene, in `parent` (0 for the top of the scene) after
 // what's there, and writes it to `out_node`. Kinds, orientations and units out of range, and parents not in the
 // scene, return `RUIN_ERROR_RANGE`.

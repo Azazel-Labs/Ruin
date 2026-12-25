@@ -1022,6 +1022,7 @@ struct RuinTransform3d {
     float rotate[4];
     RuinVec3 scale;
 };
+RuinStatus ruin_scene_load(RuinDocument *doc, RuinNode view, const char *name, size_t name_len, const char *markup, size_t markup_len);
 RuinStatus ruin_scene_add(RuinDocument *doc, RuinNode view, uint64_t parent, const RuinShape3d *shape, uint64_t *out_node);
 RuinStatus ruin_scene_set_shape(RuinDocument *doc, RuinNode view, uint64_t node, const RuinShape3d *shape);
 RuinStatus ruin_scene_remove(RuinDocument *doc, RuinNode view, uint64_t node);
