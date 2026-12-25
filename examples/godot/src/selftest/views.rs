@@ -147,8 +147,9 @@ impl Views {
         // The first views there are start their shaders, so their pictures are the CPU's.
         self.draw(big, 20.0, 1.0);
         self.draw(small, 185.0, 1.0);
-        // The small one has one sample a pixel, as views do unless told otherwise.
-        if !self.page.doc.set_view_samples3d(big, Some(4)) {
+        // Whatever the project draws with.
+        let doc = &mut self.page.doc;
+        if !doc.set_view_samples3d(big, Some(4)) || !doc.set_view_samples3d(small, Some(1)) {
             return Err("no samples".to_owned());
         }
         self.check("while their shaders compile", 0..=0)?;

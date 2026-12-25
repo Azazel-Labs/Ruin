@@ -20,6 +20,8 @@ wgpu renderer alone.
 - **Unity:** the package's `RuinViews.cs` draws the passes, with `RuinView3D.shader`. It hasn't run in Unity yet, but it has run
   without it: `examples/unity/offline` compiles the package's own C# and shaders and plays what they ask for on a GPU. 27
   frames in three setups match the CPU's.
+- **Godot:** the extension's `gpu/views.rs` draws the passes with `RenderingDevice`, and it has run in Godot 4.7.2. `RuinView` has
+  methods and a signal for scenes, in GDScript and C#. `examples/godot/project/scene3d.tscn` shows one.
 - **Scene files:** `SceneFile`, `Document::load_scene3d`, `ruin_scene_load`.
 - **A fix:** faded models no longer show the far sides of their blocks on the GPU.
 
@@ -30,10 +32,17 @@ bindings', the C sample, `examples/backend3d`, the smoke test and the GPU suite.
 branch: `examples_match_the_cpu_reference` stops at `blend.html` (0.12% of its pixels), a page with no 3D view. The pages after
 it were run by themselves and match.
 
+Godot 4.7.2 ran on the same lavapipe with Vulkan: all its self-tests pass, with 3D views added to them (eight frames of two views,
+with one sample a pixel and with four). Five mistakes made on purpose each fail them: triangles facing the wrong way, no hidden lines,
+faded models drawn solid, lines that write depth, and too few samples.
+
 Not tested:
 
-- Any engine itself. Unity's part is written but hasn't been opened in Unity: what that has to show is listed under "Without
-  Unity" in [its README](../examples/unity/README.md#without-unity). Unreal and Godot still get each view's picture from the CPU.
+- Any engine but Godot. Unity's part is written but hasn't been opened in Unity: what that has to show is listed under "Without
+  Unity" in [its README](../examples/unity/README.md#without-unity). Unreal still gets each view's picture from the CPU.
+- Godot on Direct3D 12 and Metal, where the winding, the depth and the resolve go through its other drivers; with 8 samples,
+  which lavapipe doesn't have; an exported game; and Godot 4.4 to 4.6. `godot --path project res://selftest.tscn --rendering-driver
+  d3d12` checks the first.
 - The HLSL with fxc, which Unity uses for Direct3D 11. dxc 1.8 compiles all of it, as HLSL 2018 and 2021, with no warnings
   (`scripts/check-hlsl.sh`).
 - A real GPU, and speed on one: only bytes sent were measured.
@@ -51,16 +60,20 @@ Not tested:
   uniforms itself (`RUIN_OWN_UNIFORMS`).
 - Unity culls nothing: which way round a triangle counts as facing depends on the graphics API there. The shader leaves out the
   far sides of faded spheres itself, and depth hides the rest.
+- Godot's views have the samples of the project's MSAA 3D setting, which is off by default. Its shader reads the uniforms from a
+  storage buffer, as the page's shaders do there, so a view is one draw list with no sets made for each model.
+- In Godot a scene comes as markup from the script, not from a file the page names, until pages have `<scene>`.
 - The sample backend is a workspace of its own, so the C API never depends on a GPU API.
 - Scene files are markup, not JSON ([why](scene3d.md#questions-and-what-settled-them)).
 
 ## Next
 
-1. **Open the Unity sample and run its tests.** `python examples/unity/sync.py`, then the Test Runner's
+1. **Run Godot's self-test on Windows with Direct3D 12**, and on a Mac.
+2. **Open the Unity sample and run its tests.** `python examples/unity/sync.py`, then the Test Runner's
    `ViewsInThreeDimensionsAreDrawnTheSame`, on Direct3D 11, 12 and Vulkan.
-2. **Unreal and Godot draw the passes.** Each needs the eight pipelines and a pass a view: Godot in `pictures.rs`, Unreal beside
-   its paint shader.
-3. **Timelines** in the scene model, then in files, then `<scene>` in a page.
-4. **glTF models** read into scene nodes, and textures on meshes.
-5. **Smaller gaps in C:** where a scene point lands on the view (`project3d`), reading a scene node's values back, a brush for
+3. **Unreal draws the passes.** It needs the eight pipelines and a pass a view, beside its paint shader. It's the last engine that
+   gets pictures.
+4. **Timelines** in the scene model, then in files, then `<scene>` in a page.
+5. **glTF models** read into scene nodes, and textures on meshes.
+6. **Smaller gaps in C:** where a scene point lands on the view (`project3d`), reading a scene node's values back, a brush for
    voxels of the host's own, one call for many places of a model, and classes for Lua and Python.
