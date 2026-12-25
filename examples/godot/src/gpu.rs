@@ -15,10 +15,12 @@ use ruin::render::{Buffer, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
 use crate::shader::{Kind, SHADERS};
 use pictures::Pictures;
 use programs::{Made, Program};
+use views::Views;
 
 mod backdrop;
 pub mod pictures;
 pub mod programs;
+pub mod views;
 
 /// The usage of every render target, the root's and the layers': the same bits give the same framebuffer
 /// format, so a pipeline draws into all of them. Copies from and to them are what backdrop filters take (and the
@@ -98,6 +100,8 @@ pub struct Gpu {
     layer_sets: Vec<((Kind, Rid, Rid), Rid)>,
     /// Pictures' own textures, and the game's that pages draw from.
     pub pictures: Pictures,
+    /// The 3D views, drawn into some of them.
+    pub views: Views,
     max_texture: u32,
     /// The texture that shows the root target in Godot's canvas.
     pub texture: Gd<Texture2Drd>,
@@ -150,6 +154,7 @@ impl Gpu {
             sets: [None; SHADERS.len()],
             layer_sets: Vec::new(),
             pictures: Pictures::default(),
+            views: Views::default(),
             max_texture,
             texture: Texture2Drd::new_gd(),
             skipped_hosts: 0,
@@ -220,11 +225,11 @@ impl Gpu {
         Ok(programs::has_first(&self.made) && self.has_what_draws(core))
     }
 
-    /// Waits for every program: for tests.
-    #[cfg_attr(not(feature = "selftest"), allow(dead_code))]
+    /// Waits for every program, those of 3D views too once there's been one: for tests.
+    #[cfg(feature = "selftest")]
     pub fn wait(&mut self) -> Result<(), String> {
         self.made = programs::wait()?;
-        Ok(())
+        views::programs::wait()
     }
 
     /// Whether the programs `core`'s items draw with are made.

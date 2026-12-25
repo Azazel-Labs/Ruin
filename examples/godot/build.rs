@@ -1,5 +1,5 @@
 //! Translates Ruin's shaders to SPIR-V for RenderingDevice as the extension builds, so a game never does: their math
-//! (the WGSL the wgpu renderer runs) with Godot's bindings (paint_godot.wgsl, fx_godot.wgsl). Each stage is a module
+//! (the WGSL the wgpu renderer runs) with Godot's bindings (paint_godot.wgsl, fx_godot.wgsl, view3d_godot.wgsl). Each stage is a module
 //! of its own whose entry point is `main`, as RenderingDevice's drivers look it up. src/shader.rs has the result.
 
 use std::path::Path;
@@ -13,13 +13,26 @@ const PAINT: [&str; 2] = [
 /// Its effects': `ruin::fx::SHADER_CORE`.
 const EFFECTS: [&str; 1] = ["../../crates/ruin-layout/src/fx/fx.wgsl"];
 
-/// Each shader: its name, its math, its bindings, and the fragment entry points a shader is made of each. A name is
-/// `<shader>` or `<shader>_<entry point>`.
-const SHADERS: [(&str, &[&str], &str, &[&str]); 3] = [
+/// Its 3D views': `ruin::render::VIEW3D_SHADER`.
+const VIEW3D: [&str; 1] = ["../../crates/ruin/src/render/view3d.wgsl"];
+
+/// The name of a shader's modules, its math, its bindings, and its vertex and fragment entry points.
+type Source = (
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+
+/// Each entry point is a module, `<name>.vert.spv` or `.frag.spv`, with the rest of the entry point's name after the
+/// shader's when it has more than `vs` or `fs`.
+const SHADERS: [Source; 4] = [
     (
         "paint",
         &PAINT,
         "src/paint_godot.wgsl",
+        &["vs"],
         &[
             "fs_plain",
             "fs_path",
@@ -32,26 +45,40 @@ const SHADERS: [(&str, &[&str], &str, &[&str]); 3] = [
             "fs_clipped_filter",
         ],
     ),
-    ("effects", &EFFECTS, "src/fx_godot.wgsl", &["fs"]),
-    ("scene", &[], "src/scene_godot.wgsl", &["fs"]),
+    ("effects", &EFFECTS, "src/fx_godot.wgsl", &["vs"], &["fs"]),
+    ("scene", &[], "src/scene_godot.wgsl", &["vs"], &["fs"]),
+    (
+        VIEWS,
+        &VIEW3D,
+        "src/view3d_godot.wgsl",
+        &["vs_round", "vs_block", "vs_mesh", "vs_flat", "vs_hidden"],
+        &["fs_lit", "fs_flat"],
+    ),
 ];
+
+/// The shader of 3D views, whose vertices are in a clip space with y up.
+const VIEWS: &str = "view3d";
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     let mut hash = FNV;
-    for (name, math, bindings, fragments) in SHADERS {
+    for (name, math, bindings, vertices, fragments) in SHADERS {
         let math: String = math.iter().map(|path| read(path)).collect();
         // src/shader.rs's tests compare it with the math of the `ruin` this is built with.
         write(&format!("{name}.math.wgsl"), math.as_bytes());
+        let math = if name == VIEWS { with_placements(&math) } else { math };
         let source = format!("{math}\n{}", read(bindings));
         let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
-        let vertex = ("vs", naga::ShaderStage::Vertex, format!("{name}.vert.spv"));
+        let vertices = vertices.iter().map(|&entry| {
+            let file = format!("{name}{}.vert.spv", entry.trim_start_matches("vs"));
+            (entry, naga::ShaderStage::Vertex, file)
+        });
         let fragments = fragments.iter().map(|&entry| {
             let file = format!("{name}{}.frag.spv", entry.trim_start_matches("fs"));
             (entry, naga::ShaderStage::Fragment, file)
         });
-        for (entry, stage, file) in std::iter::once(vertex).chain(fragments) {
-            let spirv = translate(&module, entry, stage);
+        for (entry, stage, file) in vertices.chain(fragments) {
+            let spirv = translate(&module, entry, stage, name == VIEWS);
             hash = fnv(hash, &spirv);
             write(&file, &spirv);
         }
@@ -60,8 +87,18 @@ fn main() {
     println!("cargo::rustc-env=RUIN_SHADERS_HASH={hash:016x}");
 }
 
-/// Entry point `name` of `module` alone, renamed `main`, as SPIR-V.
-fn translate(module: &naga::Module, name: &str, stage: naga::ShaderStage) -> Vec<u8> {
+/// The shader of 3D views reading its uniforms from Godot's bindings (src/view3d_godot.wgsl).
+fn with_placements(shader: &str) -> String {
+    let uniforms = "@group(0) @binding(0) var<uniform> cam: Camera;";
+    assert!(shader.contains(uniforms), "the 3D shader's uniforms have changed");
+    shader
+        .replace(uniforms, "")
+        .replace("cam.", "placements[draw.placement].")
+}
+
+/// Entry point `name` of `module` alone, renamed `main`, as SPIR-V. With `y_up`, a vertex's position is turned from a clip
+/// space with y up into Vulkan's.
+fn translate(module: &naga::Module, name: &str, stage: naga::ShaderStage, y_up: bool) -> Vec<u8> {
     let mut module = module.clone();
     module.entry_points.retain(|e| e.name == name && e.stage == stage);
     let entry = module.entry_points.first_mut();
@@ -72,14 +109,18 @@ fn translate(module: &naga::Module, name: &str, stage: naga::ShaderStage) -> Vec
     naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
-        naga::valid::Capabilities::IMMEDIATES,
+        naga::valid::Capabilities::IMMEDIATES | naga::valid::Capabilities::LINEAR_INTERPOLATION,
     )
     .validate(&module)
     .unwrap_or_else(|e| panic!("{}", e.emit_to_string("")));
     let options = naga::back::spv::Options {
         // Godot's drivers take SPIR-V 1.0 to 1.3.
         lang_version: (1, 3),
-        flags: naga::back::spv::WriterFlags::empty(),
+        flags: if y_up {
+            naga::back::spv::WriterFlags::ADJUST_COORDINATE_SPACE
+        } else {
+            naga::back::spv::WriterFlags::empty()
+        },
         ..Default::default()
     };
     let pipeline = naga::back::spv::PipelineOptions {
