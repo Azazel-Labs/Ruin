@@ -195,5 +195,5 @@ pub const REGIONS: [(&str, P, &str); 20] = [
     ("Skald Fjord", [-150.0, -300.0], "water small"),
 ];
 
-/// Where the player's car starts.
-pub const START: P = [172.0, -56.0];
+/// Where the player's car starts: by the north end of the bridge over the bay.
+pub const START: P = [357.0, -4.0];

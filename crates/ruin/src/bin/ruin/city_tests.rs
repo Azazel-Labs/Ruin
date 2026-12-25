@@ -176,7 +176,10 @@ fn a_waypoint_has_a_way_there_and_the_car_drives_it() {
     assert!(!has(&mut page, "next", "idle"));
     // A turn it didn't ask for: another way is found, to the same place.
     let mut lost = false;
-    for k in 0..16 {
+    for k in 0..48 {
+        if lost {
+            break;
+        }
         let turn = page.middle(if k % 2 == 0 { "steer-left" } else { "steer-right" });
         page.click(turn);
         for _ in 0..12 {

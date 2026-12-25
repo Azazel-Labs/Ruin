@@ -1,27 +1,25 @@
-# Saltmere's map: one island, from its whole coast to its streets in 3D. The wheel zooms in on the city and the
-# buildings rise as it nears; a drag pans; the legend lists the story's places, and picking one draws the way there.
-# Drive follows it behind the car, with the next turn over the small map; a wrong turn finds another way.
+# Saltmere's map: one island, from its whole coast to its streets in 3D. The wheel zooms in on the desert and its mesas
+# rise as it nears; dragging the compass turns it; the legend lists the safehouses, and picking one draws the way there.
+# Drive follows it behind the car, over the bridge across the bay, with the next turn over the small map.
 wait 1.0
-move 590 280 0.6
-scroll -750 2.0
+move 656 158 0.7
+scroll -800 1.8
+wait 0.5
+scroll -650 1.8
 wait 0.9
-scroll -850 2.2
-wait 1.4
-move 560 330 0.4
+move #north 0.5
 down
-drag 470 250 1.0
+drag 850 312 1.2
 up
-wait 0.4
-click #sort-0 0.8
-wait 0.7
-click #listed-0 0.5
-wait 2.4
+wait 0.6
+click #sort-2 0.8
+wait 0.6
+click #listed-11 0.5
+wait 2.2
 click #go 0.7
-wait 5.5
-click #steer-right 0.6
-wait 4.5
+wait 8.0
 click #stop 0.6
-wait 1.0
+wait 1.2
 move 480 300 0.4
-scroll 1600 2.0
-wait 1.6
+scroll 1700 2.0
+wait 1.4
