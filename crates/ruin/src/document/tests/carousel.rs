@@ -331,3 +331,30 @@ fn pressing_any_part_restyles_it_as_what_it_is() {
         step(&mut doc, |d| assert!(d.set_state(part, ElementState::ACTIVE, false)));
     }
 }
+
+/// A button anchored to a carousel that's in a scroll container itself, neither positioned: the button isn't in that
+/// scroll container, and goes with the carousel as it scrolls.
+#[test]
+fn an_anchored_button_follows_its_carousel_in_a_scroll_container() {
+    let mut doc = Document::from_html(
+        "nested.html",
+        r#"<html><head><style>body { margin: 0 }
+        #out { width: 300px; height: 100px; overflow-y: auto; scrollbar-width: none }
+        #in { anchor-name: --in; width: 200px; height: 60px; overflow-x: auto; scrollbar-width: none }
+        #in::scroll-button(right) { content: ">"; position: absolute; position-anchor: --in; top: anchor(top);
+            left: anchor(right); width: 20px; height: 20px }
+        .pad { height: 80px } #wide { width: 900px; height: 10px }</style></head>
+        <body><div id="out"><div class="pad"></div><div id="in"><div id="wide"></div></div>
+        <div class="pad"></div></div></body></html>"#,
+    );
+    assert_eq!(doc.diagnostics(), &[]);
+    doc.update(viewport());
+    let (out, inner) = (id(&doc, "out"), id(&doc, "in"));
+    let button = doc.tree().scroll_parts().next().unwrap();
+    for y in [0.0, 30.0, 75.0, 0.0] {
+        step(&mut doc, |d| _ = d.scroll_to(out, (0.0, y)));
+        let (b, c) = (doc.element_rect(button).unwrap(), doc.element_rect(inner).unwrap());
+        assert_eq!((b.x, b.y), (200.0, 80.0 - y));
+        assert_eq!(c.y, 80.0 - y);
+    }
+}
