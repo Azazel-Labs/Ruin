@@ -1,5 +1,5 @@
-//! Plays `tests/steps.txt` against the pretend console, and prints a number for each picture, for `tests/play.c` to compare
-//! the real cartridge's with.
+//! Plays `tests/steps.txt`, or the steps in another file it's given, against the pretend console, and prints a number for
+//! each picture, for `tests/play.c` to compare the real cartridge's with.
 use menu::app::App;
 
 #[path = "../tests/console/mod.rs"]
@@ -20,10 +20,9 @@ fn main() {
     };
     show(&mut app);
     let mut before = 0;
-    for line in include_str!("../tests/steps.txt")
-        .lines()
-        .filter(|l| !l.starts_with('#'))
-    {
+    let file = std::env::args().nth(1).unwrap_or("tests/steps.txt".into());
+    let steps = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+    for line in steps.lines().filter(|l| !l.starts_with('#')) {
         let mut parts = line.split_whitespace().skip(1);
         let (Some(key), Some(frames)) = (parts.next(), parts.next()) else {
             continue;

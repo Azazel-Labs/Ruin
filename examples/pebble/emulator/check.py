@@ -8,7 +8,9 @@ and time the app says it took. On Linux (or WSL), with Pebble's SDK installed:
 
     cargo test && ./build.sh && uv run emulator/check.py
 
-`--quick` leaves out the four minutes of tea. The emulator's screens go in target/emulator.
+`--quick` leaves out the four minutes of tea. The emulator's screens go in target/emulator. `--film` checks only the
+first screen, and then uses the app for the README's animation: its screens go in target/film, 30 a second, with where
+the finger was in fingers.txt, for scripts/webp-anim.py.
 """
 
 import atexit
@@ -34,12 +36,14 @@ QMP = 4455
 work = pathlib.Path(tempfile.mkdtemp())
 atexit.register(shutil.rmtree, work, ignore_errors=True)
 # QEMU, with a port that takes touches, and a clock that counts instructions, 4 ns each: how long the app takes doesn't
-# depend on how busy this computer is.
+# depend on how busy this computer is. For a film, that clock doesn't run ahead of the real one.
+FILM = "--film" in sys.argv
+clock = "-icount shift=2,align=on" if FILM else "-icount shift=2"
 qemu = work / "qemu"
 qemu.write_text(
     f"""#!/bin/sh
 [ "$1" = --version ] && exec qemu-pebble --version
-exec qemu-pebble "$@" -icount shift=2 -qmp tcp:localhost:{QMP},server=on,wait=off
+exec qemu-pebble "$@" {clock} -qmp tcp:localhost:{QMP},server=on,wait=off
 """
 )
 qemu.chmod(0o755)
@@ -84,18 +88,18 @@ class Finger:
             if "return" in answer:
                 return
 
-    def move(self, y, *more):
+    def move(self, y, *more, wait=0.1):
         at = [("x", 100, 200), ("y", y, 228)]
         events = [{"type": "abs", "data": {"axis": a, "value": int((v + 0.5) * 32768 / n)}} for a, v, n in at]
         self.send("input-send-event", events=events + list(more))
-        time.sleep(0.1)
+        time.sleep(wait)
 
-    def down(self, y):
-        self.move(y, {"type": "btn", "data": {"button": "left", "down": True}})
+    def down(self, y, wait=0.1):
+        self.move(y, {"type": "btn", "data": {"button": "left", "down": True}}, wait=wait)
 
-    def up(self):
+    def up(self, wait=0.3):
         self.send("input-send-event", events=[{"type": "btn", "data": {"button": "left", "down": False}}])
-        time.sleep(0.3)
+        time.sleep(wait)
 
     def tap(self, y):
         self.down(y)
@@ -146,6 +150,82 @@ def close_app():
     time.sleep(2)
 
 
+def film():
+    """Uses the app for the README's animation, and ends where it starts."""
+    folder = HERE / "target/film"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    # Turns the light on, and does nothing else: the first card has the focus.
+    press("up")
+    shot = work / "shot.ppm"
+    start, frames, screens, fingers = time.time(), 0, [], []
+
+    def show(seconds, y=None):
+        """Lets time go by, and keeps every screen that differs from the last, with the frame it's in."""
+        nonlocal frames
+        for _ in range(round(seconds * 30)):
+            if y is not None:
+                fingers.append(f"{frames} 100 {y}\n")
+            frames += 1
+            while True:
+                finger.send("screendump", filename=str(shot))
+                now = shot.read_bytes()
+                if not screens or screens[-1][1] != now:
+                    screens.append((frames - 1, now))
+                if time.time() > start + frames / 30:
+                    break
+                time.sleep(0.001)
+
+    def tap(y):
+        finger.down(y, wait=0)
+        show(0.14, y)
+        finger.up(wait=0)
+
+    def flick(begin, end, seconds):
+        finger.down(begin, wait=0)
+        show(0.1, begin)
+        steps = round(seconds * 30)
+        for i in range(1, steps + 1):
+            # Slow at first, as a finger is.
+            y = begin + round((end - begin) * (i / steps) ** 1.5)
+            finger.move(y, wait=0)
+            show(1 / 30, y)
+        finger.up(wait=0)
+
+    show(0.9)
+    flick(215, 70, 0.45)
+    show(1.3)
+    for _ in range(3):
+        tap(100)
+        show(0.5)
+    show(0.3)
+    tap(180)
+    show(2.5)
+    for _ in range(3):
+        finger.send("send-key", keys=[{"type": "qcode", "data": "up"}])
+        show(0.6)
+    show(0.9)
+    took = time.time() - start
+
+    # The watch sends its screen a row at a time, from the top, and an eye never sees one that's half sent. That one is
+    # the next screen down to some row, and the last whole one below it.
+    def rows(screen):
+        return [screen[len(screen) - (228 - y) * 600 :][:600] for y in range(228)]
+
+    whole = [(0, screens[0][1])]
+    for (frame, now), (_, after) in zip(screens[1:], screens[2:] + [(0, b"")]):
+        a, b, c = rows(whole[-1][1]), rows(now), rows(after) if after else []
+        sent = next((y for y in range(228) if c and b[y] != c[y]), 228)
+        if sent == 228 or b[sent:] != a[sent:]:
+            whole.append((frame, now))
+    for frame in range(frames):
+        while len(whole) > 1 and whole[1][0] <= frame:
+            whole.pop(0)
+        (folder / f"{frame:04}.ppm").write_bytes(whole[0][1])
+    (folder / "fingers.txt").write_text("".join(fingers))
+    print(f"{frames} frames of {len(screens)} screens in {folder}: {frames / 30:.1f} seconds, filmed in {took:.1f}")
+
+
 GOT.mkdir(parents=True, exist_ok=True)
 subprocess.run(["pebble", "kill"], stdin=subprocess.DEVNULL, capture_output=True)
 atexit.register(subprocess.run, ["pebble", "kill"], stdin=subprocess.DEVNULL, capture_output=True)
@@ -168,6 +248,8 @@ pebble("emu-heart-rate", 72)
 open_app()
 # The heart's first reading takes a few seconds.
 same("1-start", wait=60)
+if FILM:
+    sys.exit(film())
 
 press("down", "down", "select", "select")
 same("2-water")

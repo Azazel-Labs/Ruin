@@ -5,7 +5,7 @@ A watch's day, written in HTML and CSS ([`page.html`](page.html)), for the [Pebb
 move the focus and pick. The steps and the heart rate are the watch's own, water is remembered for the day, and the tea
 buzzes after four minutes. It runs in Pebble's emulator, and hasn't run on a watch yet.
 
-![Three screens from the emulator: the time with steps and heart rate, water being counted, and tea brewing](today.png)
+![The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps](today.webp)
 
 An app has 128 KB for its code and its memory, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the watch is Ruin's own flexbox layout with a small
@@ -36,6 +36,9 @@ pebble install --emulator emery watch/build/watch.pbw
 | `uv run emulator/check.py` | After `cargo test` and `./build.sh`: does the same in Pebble's emulator, with no window, by touching its screen and pressing its buttons. Its screens must match those pictures pixel for pixel, and its memory and times stay within limits. |
 
 CI does the first three on each push. The nightly does all of it, with the SDK.
+
+The animation above is `uv run emulator/check.py --film`, then
+`python ../../scripts/webp-anim.py target/film today.webp --fps 30 --lossless --scale 2`.
 
 ## How it's made
 

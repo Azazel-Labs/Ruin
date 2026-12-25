@@ -4,7 +4,7 @@ A game's menu, written in HTML and CSS ([`page.html`](page.html)), on the Game B
 chip that has no floating point, and 288 KB of memory. The D-pad moves the focus and changes settings, A picks, and L and R
 go to the ends of the list. It runs in the [mGBA](https://mgba.io) emulator, and hasn't run on the console itself yet.
 
-![The menu: Lantern Bay, with Continue in focus](menu.png)
+![The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back](lantern-bay.webp)
 
 The whole of Ruin doesn't fit a console like this, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the cartridge is Ruin's own flexbox layout with a small
@@ -37,6 +37,9 @@ that part is empty, which mGBA doesn't mind.
 | `./play.sh` | Plays the cartridge in mGBA with no window, presses the buttons in [`tests/steps.txt`](tests/steps.txt), and compares every picture with the pretend console's. It says how long each frame took, and fails when one is late. |
 
 CI does the first and builds the cartridge for each change, and plays it every night.
+
+The animation above is `FILM=out/film ./play.sh tests/film.txt`, then
+`python ../../scripts/webp-anim.py out/film lantern-bay.webp --fps 30 --lossless --scale 2`.
 
 After changing the page, run `cargo run --example start > start.rs && mv start.rs src/`. That lays it out on your computer
 and writes down where everything is, so the console starts with that done. `cargo test` says when you need to.

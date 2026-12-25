@@ -258,6 +258,20 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
+The four small ones, each recorded in its emulator or simulator:
+
+<table>
+<tr><td width="31%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<b>Playdate</b></td>
+<td width="28%"><a href="examples/gba/README.md"><img src="examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<b>Game Boy Advance</b></td>
+<td width="25%"><a href="examples/esp32/README.md"><img src="examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+<b>ESP32-C3</b></td>
+<td width="16%"><a href="examples/pebble/README.md"><img src="examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<b>Pebble Time 2</b></td>
+</tr>
+</table>
+
 ```sh
 cargo add ruin --features window,im,widgets
 ```

@@ -6,7 +6,10 @@ First `cargo test`, and `cargo build --release` in board/. It needs wokwi-cli (g
 named in WOKWI_CLI, and a Wokwi account's token in WOKWI_CLI_TOKEN. The program is uploaded to Wokwi to run there.
 
 The simulator turns the display's 16-bit colors back into 24-bit ones a little differently, so each color may be off by
-a few. Anything more, on any pixel, fails."""
+a few. Anything more, on any pixel, fails.
+
+`--film` compares nothing, and touches it for the README's animation: its screens go in target/film, 20 a second, with
+where the finger was in fingers.txt, for scripts/webp-anim.py."""
 import os
 import pathlib
 import shutil
@@ -15,6 +18,7 @@ import subprocess
 import sys
 import zlib
 
+HERE = pathlib.Path(__file__).resolve().parent
 MOST = 8
 
 
@@ -74,16 +78,58 @@ def compare(shot, drawn):
     return far == 0
 
 
+def wokwi(scenario, timeout):
+    run = [os.environ.get("WOKWI_CLI", "wokwi-cli"), ".", "--scenario", scenario, "--timeout", str(timeout)]
+    subprocess.run(run, cwd=HERE / "board", check=True)
+
+
+def film():
+    """Turns it up, then goes through the buttons below and back to the first, which is how it starts."""
+    plus, home, away, night = (264, 112), (62, 205), (160, 205), (258, 205)
+    folder = HERE / "target/film"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    steps, frames, fingers = ["name: A film", "version: 1", "steps:", "  - wait-serial: 'frame 1:'"], 0, []
+
+    def show(seconds, at=None):
+        nonlocal frames
+        for _ in range(round(seconds * 20)):
+            shot = f"../target/film/{frames:04}.png"
+            steps.extend(["  - delay: 50ms", "  - take-screenshot:", "      part-id: lcd", f"      save-to: {shot}"])
+            if at:
+                fingers.append(f"{frames} {at[0]} {at[1]}\n")
+            frames += 1
+
+    def press(at, seconds=0.15):
+        # The panel counts from the display's bottom right when it's upright.
+        x, y = at[1], 319 - at[0]
+        steps.extend(["  - touch-press:", "      part-id: lcd", f"      x: {x}", f"      y: {y}"])
+        show(seconds, at)
+        steps.extend(["  - touch-release:", "      part-id: lcd"])
+
+    show(1)
+    press(plus)
+    show(0.4)
+    press(plus)
+    show(0.4)
+    press(plus, 1.3)
+    show(1)
+    for button in (away, night, home):
+        press(button)
+        show(1.3)
+    (HERE / "target/film.yaml").write_text("\n".join(steps) + "\n")
+    wokwi("../target/film.yaml", 30000)
+    (folder / "fingers.txt").write_text("".join(fingers))
+
+
 def main():
-    here = pathlib.Path(__file__).resolve().parent
-    shots, drawn = here / "target/wokwi", here / "target/tmp"
+    shots, drawn = HERE / "target/wokwi", HERE / "target/tmp"
     # So that what's compared is from this run.
     shutil.rmtree(shots, ignore_errors=True)
     shots.mkdir(parents=True)
-    run = [os.environ.get("WOKWI_CLI", "wokwi-cli"), ".", "--scenario", "scenario.yaml", "--timeout", "20000"]
-    subprocess.run(run, cwd=here / "board", check=True)
+    wokwi("scenario.yaml", 20000)
     same = [compare(shots / f"{name}.png", drawn / f"{name}.ppm") for name in ("1-start", "2-plus", "4-away")]
     sys.exit(not all(same))
 
 
-main()
+film() if "--film" in sys.argv else main()

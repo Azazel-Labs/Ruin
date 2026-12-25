@@ -4,6 +4,8 @@ A game's menu, written in HTML and CSS ([`page.html`](page.html)), on [Panic's P
 black and white pixels, a D-pad, two buttons and a crank. The crank scrolls the list, the D-pad moves the focus and
 changes settings, and A picks. It runs in Panic's simulator, and hasn't run on a Playdate yet.
 
+![The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back](lantern-bay.webp)
+
 The whole of Ruin doesn't fit a console like this, so the page is compiled ahead of time, as
 [Ruin on small devices](../small/README.md) says. The program on the Playdate is Ruin's own flexbox layout with a small
 painter that draws grays as dots, 62 KB with everything in it. It lays out and draws only what changed.
@@ -33,6 +35,9 @@ CI does all of this on each push, and none of it needs Panic's SDK:
 
 Every night, GitHub also gets the SDK from Panic, packs the game, and plays it in Panic's simulator with
 [`simulator.py`](simulator.py): the crank, the D-pad and A, comparing each screen with those same pictures.
+
+The animation above is `simulator.py --film`, run as its first lines say, then
+`python ../../scripts/webp-anim.py target/film lantern-bay.webp --fps 30 --lossless --scale 2`.
 
 ## How it's made
 
