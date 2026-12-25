@@ -317,5 +317,5 @@ fn revert_rule_takes_back_its_rule_alone() {
         [color("a"), color("b"), color("c")],
         [0x222222, 0x222222, 0x111111].map(Color::from_hex)
     );
-    assert_eq!(d.by_id("b").custom_property("--n").as_deref(), Some("2"));
+    assert_eq!(d.by_id("b").custom_property("--n"), Some("2"));
 }

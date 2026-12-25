@@ -150,7 +150,7 @@ fn check(file: &str, reads: &[Vec<&str>]) -> Result<bool, String> {
         if let (Size::Length(x), Size::Length(y)) = (&a.width, &b.width)
             && (x.resolve(784.0, &lengths(a)) - y.resolve(784.0, &lengths(a))).abs() < 1.0 / 32.0
         {
-            b.width = a.width.clone();
+            b.width = a.width;
         }
         // `content: attr(name)` is read as it's drawn.
         if let Content::Parts(parts) = &a.content
