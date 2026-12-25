@@ -53,12 +53,17 @@ those below it.
 - **The host is told of the page's own shift** only once it has asked (`Document::take_page_shift`, a new method). The
   window, the terminal and the web build ask.
 
+- **A view at its end stays at its end** as the rows there turn out taller than guessed, so End and a scrollbar dragged
+  all the way show the last row. CSS doesn't ask for it.
+
 ## Untested, or left out
 
 - No timing: it has to run on CI, with the bench's scenes `document`, `document-whole`, `open-document` and
   `open-document-whole` (`--scene KEY`). Their first frame makes 15,374 heap allocations rather than 68,069; a frame
   of scrolling makes 103 rather than 14, as it lays out what comes near.
-- The window and terminal hosts compile with the page's shift, but nobody has scrolled a real window with it.
+- A real window was scrolled only on Linux's virtual screen, drawn by the CPU: a wheel's notch moves the page 80 pixels
+  each time, up through rows of unknown height, and End shows the last row. The terminal host compiles with the shift
+  and wasn't tried.
 - In a headset (`vr.js`) nobody has tried the page's shift: `web-vr.mjs` needs a site this container can't reach, and
   runs on CI. (The C API needs none: its pages are always as tall as their view.)
 - The limits listed in design.md's Status: replaced elements with `hidden`, animations in what's left out.

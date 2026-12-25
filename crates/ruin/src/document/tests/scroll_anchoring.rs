@@ -1,5 +1,63 @@
 use super::*;
 
+/// Scrolled to the end of rows guessed to be shorter than they are, a view shows the last one at once: in a list, and
+/// on a page its host scrolls. Rows added after don't move it.
+#[test]
+fn the_end_of_rows_not_laid_out_yet_is_the_last_row() {
+    for paged in [false, true] {
+        let rows: String = (0..80)
+            .map(|i| format!("<div class=r id=r{i}><p>{i}</p></div>"))
+            .collect();
+        let list = if paged {
+            ""
+        } else {
+            "#list { height: 300px; overflow-y: auto }"
+        };
+        let mut doc = Document::from_html(
+            "end.html",
+            &format!(
+                "<style>body, p {{ margin: 0 }} p {{ height: 150px }} {list}
+                .r {{ content-visibility: auto; contain-intrinsic-size: 40px }}</style><div id=list>{rows}</div>"
+            ),
+        );
+        let view = Viewport {
+            width: 400.0,
+            height: 300.0,
+            auto_height: paged,
+        };
+        doc.set_page_scroll(0.0, 0.0);
+        doc.take_page_shift();
+        doc.update(view);
+        let list = doc.element_by_id("list").unwrap();
+        let mut scroll = 0.0;
+        // Where row `s` ends in the view.
+        let bottom = |doc: &Document, s: &str, scroll: f32| {
+            let r = doc.element_rect(doc.element_by_id(s).unwrap()).unwrap();
+            r.bottom() - if paged { scroll } else { 0.0 }
+        };
+        if paged {
+            scroll = doc.current().unwrap().layout.size.1 - 300.0;
+            doc.set_page_scroll(0.0, scroll);
+        } else {
+            doc.scroll_to(list, (0.0, 1e6));
+        }
+        doc.update(view);
+        scroll += doc.take_page_shift();
+        assert_eq!(doc.page_scroll().1, scroll);
+        assert!(
+            (bottom(&doc, "r79", scroll) - 300.0).abs() < 1.0,
+            "paged {paged}: {}",
+            bottom(&doc, "r79", scroll)
+        );
+        doc.set_page_scroll(0.0, scroll);
+        doc.update(view);
+        assert_eq!(doc.take_page_shift(), 0.0);
+        doc.insert_html(list, None, "<p>Another</p>").unwrap();
+        doc.update(view);
+        assert!((bottom(&doc, "r79", scroll) - 300.0).abs() < 1.0, "paged {paged}");
+    }
+}
+
 const LIST: &str = "<style>body { margin: 0; font-size: 14px } #list { height: 200px; overflow-y: auto; margin-top: 10px }
     .row { height: 30px } .tall { height: 50px } .none { overflow-anchor: none }</style>
     <div id=list><div id=top></div><div class=row id=r0>0</div><div class=row id=r1>1</div><div class=row id=r2>2</div>
