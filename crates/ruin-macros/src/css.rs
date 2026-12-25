@@ -27,9 +27,62 @@ pub fn expand(input: TokenStream) -> TokenStream {
     sheet.finish(value, &diags)
 }
 
-/// `krate; declarations`: a `&'static CompiledStyle` of the crate at `krate`.
+/// `krate; declarations`: a `&'static CompiledStyle` of the crate at `krate`; or an `InlineStyle` made as the program
+/// runs, when a value has one of the program's in braces (`width: {w}px`).
 pub fn expand_style(input: TokenStream) -> TokenStream {
     let (krate, input) = split_crate(input);
+    let mut pieces = Vec::new();
+    // Declarations with no value of the program's, up to the next that has one.
+    let mut plain = Vec::new();
+    let mut errors = TokenStream2::new();
+    for declaration in declarations(input.clone()) {
+        if !declaration.iter().any(has_value) {
+            plain.extend(declaration);
+            continue;
+        }
+        let before = std::mem::take(&mut plain);
+        if !before.is_empty() {
+            let style = compile_style(&krate, before.into_iter().collect());
+            pieces.push(quote!(#krate::style::inline::Piece::Compiled(#style)));
+        }
+        let (written, wrong) = write_style(declaration.into_iter().collect());
+        errors.extend(wrong);
+        pieces.push(quote!(#krate::style::inline::Piece::Written(#written)));
+    }
+    if pieces.is_empty() {
+        return compile_style(&krate, input).into();
+    }
+    if !plain.is_empty() {
+        let style = compile_style(&krate, plain.into_iter().collect());
+        pieces.push(quote!(#krate::style::inline::Piece::Compiled(#style)));
+    }
+    // In one expression: what the values borrow lasts to its end.
+    quote!({ #errors #krate::style::InlineStyle::of_pieces(&[#(#pieces),*]) }).into()
+}
+
+/// The declarations of a block, each with its `;`.
+fn declarations(input: TokenStream) -> Vec<Vec<TokenTree>> {
+    let mut all = vec![Vec::new()];
+    for t in input {
+        let ends = matches!(&t, TokenTree::Punct(p) if p.as_char() == ';');
+        all.last_mut().unwrap().push(t);
+        if ends {
+            all.push(Vec::new());
+        }
+    }
+    all
+}
+
+/// Whether `token` is a value of the program's, in braces, or has one in it (`calc({w}px + 1em)`).
+fn has_value(token: &TokenTree) -> bool {
+    match token {
+        TokenTree::Group(g) => g.delimiter() == Delimiter::Brace || g.stream().into_iter().any(|t| has_value(&t)),
+        _ => false,
+    }
+}
+
+/// Declarations with no value of the program's, as a `&'static CompiledStyle`.
+fn compile_style(krate: &TokenStream2, input: TokenStream) -> TokenStream2 {
     let sheet = Sheet::of(input);
     let text = &sheet.text;
     let mut diags = Vec::new();
@@ -43,8 +96,64 @@ pub fn expand_style(input: TokenStream) -> TokenStream {
             #krate::style::CompiledStyle::new(#text, #extra, #declarations, #version);
         &STYLE
     }};
-    sheet.finish(value, &diags)
+    sheet.finish(value, &diags).into()
 }
+
+/// One declaration with values of the program's in it, as the `Arguments` that write it out; and the errors in it.
+/// All but the values is checked as it compiles: its property, and that the value is one CSS reads.
+fn write_style(input: TokenStream) -> (TokenStream2, TokenStream2) {
+    let mut sheet = Sheet {
+        values: Some(Vec::new()),
+        ..Sheet::default()
+    };
+    sheet.stream(input);
+    let values = sheet.values.take().unwrap_or_default();
+    let written = sheet.text.trim_end_matches(';');
+    let mut format = String::new();
+    let mut from = 0;
+    for &(at, _) in &values {
+        format += &(escaped(&written[from..at]) + "{}");
+        from = at + VALUE.len();
+    }
+    format += &escaped(&written[from..]);
+    // Anything can be a `var()`'s value, so this is refused for what's around the values alone.
+    let mut diags = Vec::new();
+    let _ = inline::write_inline(&stood_in(written, &values), &mut diags);
+    let values = values.iter().map(|(_, value)| value);
+    (
+        quote!(::core::format_args!(#format, #(#values),*)),
+        sheet.errors(&diags),
+    )
+}
+
+/// `text` with what touches a value (`-{w}px`, `#{hex}`) blank, as part of what the value stands for.
+fn stood_in(text: &str, values: &[(usize, TokenStream2)]) -> String {
+    let part = |c: char| c.is_ascii_alphanumeric() || "-_#.%".contains(c);
+    let blank = |n: usize| " ".repeat(n);
+    let mut out = String::new();
+    let mut from = 0;
+    for &(at, _) in values {
+        // What's between the last value and this one, or before the first.
+        let mut between = text[from..at].to_string();
+        if from > 0 {
+            let touching = between.len() - between.trim_start_matches(part).len();
+            between.replace_range(..touching, &blank(touching));
+        }
+        let kept = between.trim_end_matches(part).len();
+        out += &(between[..kept].to_string() + &blank(between.len() - kept) + VALUE);
+        from = at + VALUE.len();
+    }
+    let rest = text[from..].trim_start_matches(part);
+    out + &blank(text.len() - from - rest.len()) + rest
+}
+
+/// `text` in a format string.
+fn escaped(text: &str) -> String {
+    text.replace('{', "{{").replace('}', "}}")
+}
+
+/// What stands for a value of the program's in a declaration's text while it's checked.
+const VALUE: &str = "var(--v)";
 
 /// `krate; "a.css", "b.css"`: [`expand`] of files, found from the one the macro is called in, one after another.
 pub fn expand_files(input: TokenStream) -> TokenStream {
@@ -152,6 +261,9 @@ struct Sheet {
     pieces: Vec<(u32, Span)>,
     /// Where the last piece ended in the source.
     end: Option<Span>,
+    /// The values of the program's, in braces, each with where [`VALUE`] stands for it in `text`; or `None` where
+    /// braces are CSS's.
+    values: Option<Vec<(usize, TokenStream2)>>,
 }
 
 impl Sheet {
@@ -170,6 +282,11 @@ impl Sheet {
 
     /// `value`, with an error for each of `diags` where it was written.
     fn finish(&self, value: TokenStream2, diags: &[Diagnostic]) -> TokenStream {
+        let errors = self.errors(diags);
+        quote_spanned!(proc_macro2::Span::call_site()=> { #errors #value }).into()
+    }
+
+    fn errors(&self, diags: &[Diagnostic]) -> TokenStream2 {
         let text = &self.text;
         let errors = diags.iter().map(|d| {
             let span = proc_macro2::Span::from(self.span_at(d.span.start));
@@ -181,7 +298,7 @@ impl Sheet {
             }
             quote_spanned!(span=> ::core::compile_error!(#message);)
         });
-        quote_spanned!(proc_macro2::Span::call_site()=> { #(#errors)* #value }).into()
+        quote!(#(#errors)*)
     }
 
     fn stream(&mut self, input: TokenStream) {
@@ -189,6 +306,11 @@ impl Sheet {
         let mut i = 0;
         while i < tokens.len() {
             match &tokens[i] {
+                TokenTree::Group(g) if self.values.is_some() && g.delimiter() == Delimiter::Brace => {
+                    self.piece(VALUE, g.span());
+                    let at = self.text.len() - VALUE.len();
+                    self.values.get_or_insert_default().push((at, g.stream().into()));
+                }
                 TokenTree::Group(g) => {
                     let (open, close) = match g.delimiter() {
                         Delimiter::Parenthesis => ("(", ")"),

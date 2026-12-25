@@ -72,9 +72,23 @@ macro_rules! include_css {
 /// doc.set_style(note, ruin::style! { color: #ffd166; padding: 0 1.5 em; opacity: 0.8 });
 /// ```
 ///
+/// A value of the program's goes in braces, whole or in part, and is written as its [`Display`](std::fmt::Display)
+/// writes it. The style is then an [`InlineStyle`](ruin::style::InlineStyle), made each time this runs: the rest is still
+/// compiled, and setting one that says what the last did does nothing.
+///
+/// ```
+/// # let mut doc = ruin::Document::from_html("app", "<div id=bar></div>");
+/// # let bar = doc.element_by_id("bar").unwrap();
+/// let (health, color) = (62.5, "#3fcf8e");
+/// doc.set_style(bar, ruin::style! { height: 4px; width: {health}%; background: linear-gradient(90deg, {color}, white) });
+/// ```
+///
 /// ```compile_fail
 /// let style = ruin::style! { colour: red }; // error: unknown property `colour`
 /// ```
+///
+/// What a value turns out to be is checked as the program runs: one that the property doesn't take leaves that
+/// declaration out, with a diagnostic from the document.
 #[macro_export]
 macro_rules! style {
     ($($declarations:tt)*) => {

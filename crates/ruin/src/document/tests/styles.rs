@@ -118,3 +118,63 @@ fn a_compiled_style_is_one_for_all_who_take_it() {
     let [a, b] = ids.map(|n| doc.inline_style(n).unwrap().declarations().as_ptr());
     assert_eq!(a, b);
 }
+
+/// `style!` with values of the program's in it says what the same text does, and what it can't read is reported and
+/// left out, the rest kept.
+#[test]
+#[cfg(feature = "components")]
+fn a_style_takes_the_programs_values() {
+    let (w, gap, color) = (62.5, 4, String::from("#3fcf8e"));
+    let styles = [
+        (crate::style! { width: {w}% }, "width: 62.5%"),
+        (crate::style! { margin-left: -{w}px; }, "margin-left: -62.5px"),
+        (
+            crate::style! { color: #{"3e"}{"cf8e"}; padding:{gap}px {gap}{gap}px },
+            "color: #3ecf8e; padding: 4px 44px",
+        ),
+        (
+            crate::style! { height: 4px; color: {color} !important; margin: {gap + 1}px auto; opacity: 0.5; order: 2 },
+            "height: 4px; color: #3fcf8e !important; margin: 5px auto; opacity: 0.5; order: 2",
+        ),
+        (
+            crate::style! {
+                width: calc({w}px + 1cqw); --accent: {color};
+                background: linear-gradient(90deg, {&color} {[10, 20][1]}%, white)
+            },
+            "width: calc(62.5px + 1cqw); --accent: #3fcf8e; background: linear-gradient(90deg, #3fcf8e 20%, white)",
+        ),
+    ];
+    for (style, text) in &styles {
+        assert_eq!(Some(style), InlineStyle::parse(text).ok().as_ref(), "{text}");
+    }
+}
+
+#[test]
+#[cfg(feature = "components")]
+fn a_value_a_style_cant_read_is_reported_and_left_out() {
+    let mut doc = Document::from_html("p", PAGE);
+    let n = doc.element_by_id("a").unwrap();
+    for (value, code) in [("wide", "invalid-value"), ("9px; height: 9px", "invalid-value")] {
+        let mut doc = Document::from_html("p", PAGE);
+        let style = crate::style! { height: 70px; width: {value} };
+        assert_eq!(style, style.clone());
+        assert!(doc.set_style(n, &style));
+        doc.update(viewport());
+        let found: Vec<_> = (doc.current().unwrap().diagnostics)
+            .iter()
+            .map(|d| (d.code, d.message.as_str()))
+            .collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].0, code, "{found:?}");
+        assert!(found[0].1.contains(value), "{found:?}");
+        let rect = doc.frame(viewport()).layout.box_of(n).unwrap().rect;
+        assert_eq!((rect.w, rect.h), (30.0, 70.0));
+        // The same again changes nothing, and a good one is as if the bad never was.
+        assert!(!doc.set_style(n, &style));
+    }
+    // In quotes, a `;` ends nothing.
+    let quoted = "'a;b'";
+    assert!(doc.set_style(n, crate::style! { content: {quoted} }));
+    doc.update(viewport());
+    assert!(doc.current().unwrap().diagnostics.is_empty());
+}

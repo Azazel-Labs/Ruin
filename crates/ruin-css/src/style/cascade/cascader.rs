@@ -653,6 +653,10 @@ impl<'a> Cascader<'a> {
             found.into_iter().for_each(|d| ctx.report(d));
         }
         *container_units |= block.is_some_and(InlineStyle::container_units);
+        for d in block.map_or(&[][..], InlineStyle::refused) {
+            // Where the value is in the program isn't known: the element's page has it, as a changed attribute's.
+            ctx.report(Diagnostic { source, ..d.clone() });
+        }
         let Scratch {
             matched,
             presentation,
