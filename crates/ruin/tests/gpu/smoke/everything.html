@@ -687,7 +687,7 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 #triggers .wait { animation-name: trigger-wait; animation-trigger: --trigger-out play; }
 /* The test clicks the button: .tap plays, .turn has gone there, and .key still waits for a key nobody presses. */
 #event-triggers { position: relative; }
-#event-triggers button { position: absolute; inset: 0; border: none; background: none; event-trigger: --tapped click(), --turned click() / click(), --typed keypress("q"); }
+#event-triggers button { position: absolute; inset: 0; width: 100%; height: 100%; border: none; background: none; event-trigger: --tapped click(), --turned click() / click(), --typed keypress("q"); }
 #event-triggers i { height: 30px; background: #f00; animation: 0.1s linear both; }
 #event-triggers .tap { animation-name: trigger-go; animation-trigger: --tapped replay; }
 #event-triggers .turn { animation-name: trigger-go; animation-trigger: --turned play-forwards play-backwards; }

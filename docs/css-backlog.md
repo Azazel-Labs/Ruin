@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 76% of the 552 at least half of them ship, and 55% of all 774.
+Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 76% of the 552 at least half of them ship, and 56% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -768,24 +768,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `stroke-position`: property
 - `stroke-repeat`: property
 - `stroke-size`: property
-
-### Animation triggers (15, 0 everywhere, 0 most, 0 half)
-
-- `event-trigger`: property
-- `event-trigger-name`: property
-- `event-trigger-source`: property
-- `timeline-trigger-range`: property
-- `change()`: function
-- `click()`: function
-- `dblclick()`: function
-- `focusin()`: function
-- `focusout()`: function
-- `input()`: function
-- `keypress()`: function
-- `pointerdown()`: function
-- `pointerenter()`: function
-- `pointerleave()`: function
-- `pointerup()`: function
 
 ### Conditional (15, 0 everywhere, 0 most, 0 half)
 
