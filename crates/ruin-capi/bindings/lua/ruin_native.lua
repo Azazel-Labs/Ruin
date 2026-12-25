@@ -594,6 +594,8 @@ struct RuinTouchPlace {
 bool ruin_document_touch_pad(RuinDocument *doc, uint32_t user, RuinTouchPad *out);
 bool ruin_document_take_look(RuinDocument *doc, uint32_t user, float *dx, float *dy);
 bool ruin_document_take_touch_event(RuinDocument *doc, RuinTouchEvent *out);
+bool ruin_document_take_touch_tick(RuinDocument *doc);
+bool ruin_document_touch_away(RuinDocument *doc);
 RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
 bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *out);
 RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
