@@ -3,7 +3,6 @@
 
 #![cfg_attr(abi, flags(RuinDockFlags = RUIN_DOCK_*, RuinDockActions = RUIN_DOCK_ACTION_*))]
 
-
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::fmt::Write;

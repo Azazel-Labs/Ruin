@@ -122,7 +122,6 @@
 #![cfg_attr(abi, flags(RuinImageFlags = RUIN_IMAGE_* !RUIN_IMAGE_ATLAS_BUDGET))]
 #![cfg_attr(abi, flags(RuinTrackFlags = RUIN_TRACK_* !RUIN_TRACK_STRIDE !RUIN_TRACK_BORDER_SIDE_SHIFT))]
 
-
 /// A buffer's number.
 pub type RuinBuffer = u32;
 

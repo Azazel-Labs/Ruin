@@ -3,7 +3,6 @@
 
 #![cfg_attr(abi, values(RuinFxCap = RUIN_FX_CAP_*))]
 
-
 use crate::ffi::{Fail, RUIN_OK, RuinStatus, run};
 use crate::immediate_widgets::slice;
 use ruin::fx::{Blend, Cap, Dash, Fill, Fx, Glow, Stroke};

@@ -5,7 +5,6 @@
 
 #![cfg_attr(abi, values(RuinEffectKind = RUIN_EFFECT_*))]
 
-
 use std::ffi::c_char;
 use std::ffi::c_void;
 

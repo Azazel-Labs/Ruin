@@ -6,7 +6,6 @@
 
 #![cfg_attr(abi, values(RuinAvailable = RUIN_LAYOUT_*))]
 
-
 use std::ffi::c_char;
 use std::ffi::c_void;
 

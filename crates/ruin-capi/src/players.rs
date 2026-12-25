@@ -3,7 +3,6 @@
 
 #![cfg_attr(abi, values(RuinPlayerInput = RUIN_PLAYER_INPUT_*))]
 
-
 use ruin::PlayerInput;
 
 use crate::document::{RuinDocument, RuinNode};

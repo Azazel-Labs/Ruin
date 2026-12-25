@@ -2,7 +2,6 @@
 
 #![cfg_attr(abi, values(RuinCueKind = RUIN_CUE_*))]
 
-
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::events::nav_code;
 use crate::ffi::{Fail, RuinStatus, with, with_status};

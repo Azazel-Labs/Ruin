@@ -4,7 +4,6 @@
 #![cfg_attr(abi, values(RuinDragPhase = RUIN_DRAG_ENTER RUIN_DRAG_OVER RUIN_DRAG_LEAVE RUIN_DRAG_DROP))]
 #![cfg_attr(abi, values(RuinDragKind = RUIN_DRAG_FILE RUIN_DRAG_TEXT RUIN_DRAG_URL RUIN_DRAG_OTHER))]
 
-
 use std::ffi::c_char;
 
 use ruin::{DragData, DragItem, DragKind, Input};

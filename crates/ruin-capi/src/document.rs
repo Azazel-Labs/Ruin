@@ -5,7 +5,6 @@
 
 #![cfg_attr(abi, values(RuinOutcome = RUIN_OUTCOME_*, RuinOrigin = RUIN_ORIGIN_*))]
 
-
 use std::ffi::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
 

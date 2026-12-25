@@ -894,6 +894,7 @@
      "docs": "What every instance has, in `RUIN_BUFFER_INSTANCES`: 32 bytes. Its color is in `RUIN_BUFFER_COLORS`, at\nthe same index; the rest of it, unless it's a bare glyph, is cold record `more`.\n\nThe paint shader draws it over the device pixels its rectangle (padded by a shadow's blur, through its\ntransform) may touch inside its clips' bounds, out to whole pixels; a pixel's coverage is worked out at its\ntop-left corner `p`, the pixel's position in the target plus `RuinGlobals::origin`.",
      "size": {"64": 32, "32": 32},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "rect",
@@ -933,6 +934,7 @@
      "docs": "The rest of an instance that isn't a bare glyph, in `RUIN_BUFFER_COLDS`: 64 bytes. What each field means\ndepends on the instance's kind.",
      "size": {"64": 64, "32": 64},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "radii",
@@ -979,6 +981,7 @@
      "docs": "A running transition or keyframe animation, in `RUIN_BUFFER_COLDS` from record `RuinGlobals::tracks`\non: 128 bytes, two cold records. Track `k` starts at byte `tracks * RUIN_COLD_STRIDE + k * RUIN_TRACK_STRIDE`.\nRecord 0 holds the time in `head[2]` (f32 bits, seconds from the core's base); `ruin_core_set_time` writes only that.",
      "size": {"64": 128, "32": 128},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "head",
@@ -1030,6 +1033,7 @@
      "docs": "A clip or a fade, in `RUIN_BUFFER_CLIPS`: 64 bytes. Record 0 clips nothing and fades nothing; its bounds are\nthe whole page.",
      "size": {"64": 64, "32": 64},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "rect",
@@ -1071,6 +1075,7 @@
      "docs": "A 2D transform, in `RUIN_BUFFER_XFORMS`: 64 bytes. Record 0 is the identity. A point (x, y) goes to\n(`m[0] x + m[2] y + t[0]`, `m[1] x + m[3] y + t[1]`); `im` and `it` undo it.\n\nA 3D transform seen in perspective has 2 in `t[3]` and holds only its inverse, a projective map, whole: rows\n(`m[0] m[2] t[0]`), (`m[1] m[3] t[1]`), (`im[0] im[1] im[2]`), from device points to local ones (`it` is 0). A\ndevice point c goes back to `l = (row0 · (c, 1), row1 · (c, 1)) / w`, `w = row2 · (c, 1)`, and is behind the\neye, drawing nothing, when `w <= 0`; edges antialias through that map's Jacobian at c. The vertex stage inverts\nit again and draws each instance's rectangle, grown by how far its edges' antialiasing reaches, through it in\nhomogeneous coordinates (the shader's `forward`, `corner_reach` and `ruin_vertex`).",
      "size": {"64": 64, "32": 64},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "m",
@@ -1104,6 +1109,7 @@
      "docs": "A gradient stop, in `RUIN_BUFFER_STOPS`: 8 bytes. Colors interpolate in premultiplied sRGB.\n\nA fill gradient with `RUIN_GRADIENT_RAMP` has a ramp after its stops: a three-record header (its first\noffset and the strip's intervals per unit, where it's all transparent, the interval count), then the strip's\npoints, its colors baked as 16-bit premultiplied channels, which the shader reads one interval of rather than\nwalking the stops. The core writes and patches them with the stops; a backend uploads the buffer as it is.\n\nThe buffer also holds exact clip paths' programs (`RuinClip::radii`), as pairs of numbers: `offset` and the\nf32 bits in `color`. Each part starts with its alpha and a word: its kind in bits 0 and 1 (0 nothing, 1 a polygon,\n2 an ellipse, 3 a rounded rectangle), bit 2 for the even-odd rule, its operation in bits 5 and 6 (union,\nsubtract, intersect, difference), bit 7 if it's inverted, bit 8 if a transform follows, and a polygon's point\ncount from bit 16. Then its shape: a polygon's points; an ellipse's center and radii; a rounded rectangle's\ncorner, size and corner radii (two stops); and, with bit 8, the transform from the clip's coordinates to the\nshape's (a b, c d, e f). Coverage starts at 0, and each part's (1 minus it, inverted, then times its alpha)\ncombines into it by its operation: the larger, `c * (1 - m)`, the smaller, `|c - m|`.",
      "size": {"64": 8, "32": 8},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "offset",
@@ -1120,6 +1126,7 @@
      "docs": "A pass's uniforms, in `RUIN_BUFFER_GLOBALS` at `pass * RUIN_GLOBALS_STRIDE`: 32 bytes.",
      "size": {"64": 32, "32": 32},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "size",
@@ -1148,6 +1155,7 @@
      "docs": "An effect's shape, in `RUIN_BUFFER_EFFECTS`: 80 bytes, drawn by the effect shader from a signed distance.",
      "size": {"64": 80, "32": 80},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "u",
@@ -1187,6 +1195,7 @@
      "docs": "An effect draw's uniforms, in `RUIN_BUFFER_EFFECT_GLOBALS`: 32 bytes. A shape's point `q` is drawn at\n`q * scale + offset` in a target of `size`.",
      "size": {"64": 32, "32": 32},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "size",
@@ -1272,6 +1281,7 @@
      "docs": "One thing a pass draws, in order.",
      "size": {"64": 32, "32": 32},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {
        "name": "kind",
@@ -1319,6 +1329,7 @@
      "docs": "What shows of an instance that opaque ones drawn after it in its pass hide in part\n(`RUIN_ITEM_TRIMMED`): a rectangle of its pass' target, in texels.",
      "size": {"64": 20, "32": 20},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {"name": "instance", "type": "u32", "offset": {"64": 0, "32": 0}, "docs": "The instance."},
       {
@@ -1390,6 +1401,7 @@
      "docs": "A run of instances and the fragment function to draw it with (`ruin_core_runs`).",
      "size": {"64": 12, "32": 12},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {"name": "first", "type": "u32", "offset": {"64": 0, "32": 0}, "docs": "The first instance."},
       {"name": "end", "type": "u32", "offset": {"64": 4, "32": 4}, "docs": "One past the last."},
@@ -1408,6 +1420,7 @@
      "docs": "One external image's opaque texture key, indexed by its global paint instance.\nOther image instances sample the image atlas. The host resolves these keys to\nits own texture descriptors; Ruin never treats a key as a descriptor index.",
      "size": {"64": 16, "32": 16},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {"name": "texture", "type": "u64", "offset": {"64": 0, "32": 0}},
       {"name": "instance", "type": "u32", "offset": {"64": 8, "32": 8}},
@@ -1420,6 +1433,7 @@
      "docs": "A primary texture for an image or unmasked composite, indexed by global paint instance.\nResolve `texture` as a host key when `pass` is RUIN_NO_PASS; otherwise resolve the\ncomposited pass's target (including late backdrop passes). Masks keep per-draw bindings.",
      "size": {"64": 16, "32": 16},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {
        "name": "texture",
@@ -3862,6 +3876,7 @@
      "docs": "A copyable class token belonging to one document. All zeroes means no class. Do not edit its fields.\nIt remains valid until that document is freed; it does not keep the document alive. It cannot be used\nwith a different document, even if that document contains the same class name.",
      "size": {"64": 16, "32": 16},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {"name": "document", "type": "u64", "offset": {"64": 0, "32": 0}},
       {"name": "value", "type": "u64", "offset": {"64": 8, "32": 8}}
@@ -4471,6 +4486,7 @@
      "docs": "Something one user's input did to an element.",
      "size": {"64": 104, "32": 88},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {
        "name": "node",
@@ -4737,6 +4753,7 @@
      "docs": "Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and\n`animationcancel`.",
      "size": {"64": 40, "32": 32},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {
        "name": "node",
@@ -5027,6 +5044,7 @@
      "docs": "One cue, from `ruin_document_take_cue`.",
      "size": {"64": 24, "32": 24},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {
        "name": "node",
@@ -5233,6 +5251,7 @@
      "docs": "What keyboard a text field wants.",
      "size": {"64": 16, "32": 16},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "mode",
@@ -5568,6 +5587,7 @@
      "docs": "The field the user types into on the host's keyboard: see `ruin_document_text_input`.",
      "size": {"64": 56, "32": 56},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {
        "name": "field",
@@ -9986,6 +10006,7 @@
      "docs": "A size in pixels.",
      "size": {"64": 8, "32": 8},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {"name": "width", "type": "u32", "offset": {"64": 0, "32": 0}},
       {"name": "height", "type": "u32", "offset": {"64": 4, "32": 4}}
@@ -10051,6 +10072,7 @@
      "docs": "One drawing pass: the root target's (pass 0), or a layer's, a mask's, what a mask masks, or a rounded canvas'.",
      "size": {"64": 64, "32": 64},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "bounds",
@@ -10114,6 +10136,7 @@
      "docs": "Where the host draws a canvas, for `RUIN_ITEM_HOST`.",
      "size": {"64": 80, "32": 80},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {"name": "node", "type": "RuinNode", "offset": {"64": 0, "32": 0}, "docs": "The canvas element."},
       {
@@ -10166,6 +10189,7 @@
      "docs": "Where an effect draws, for `RUIN_ITEM_EFFECT`.",
      "size": {"64": 32, "32": 32},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {
        "name": "visible",
@@ -10235,6 +10259,7 @@
      "docs": "A color, premultiplied, each channel from 0 to 1.",
      "size": {"64": 16, "32": 16},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {"name": "r", "type": "f32", "offset": {"64": 0, "32": 0}},
       {"name": "g", "type": "f32", "offset": {"64": 4, "32": 4}},
@@ -10248,6 +10273,7 @@
      "docs": "The root target's size and the page pixel at its top-left corner.",
      "size": {"64": 16, "32": 16},
      "align": {"64": 4, "32": 4},
+     "size_asserted": true,
      "fields": [
       {"name": "width", "type": "u32", "offset": {"64": 0, "32": 0}},
       {"name": "height", "type": "u32", "offset": {"64": 4, "32": 4}},
@@ -10261,6 +10287,7 @@
      "docs": "How the atlas is doing (see `ruin_core_set_atlas_budget`).",
      "size": {"64": 48, "32": 48},
      "align": {"64": 8, "32": 8},
+     "size_asserted": true,
      "fields": [
       {
        "name": "size",

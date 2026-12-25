@@ -79,11 +79,11 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
         "RUIN_FX_HLSL",
     )?;
     let abi = abi::description(&crate_dir.join("src"))?;
-    let csharp = csharp::bindings(&crate_dir.join("src"))?;
+    let csharp = csharp::bindings(&abi)?;
     let shaders = crate_dir.join("shaders");
     Ok(vec![
         (crate_dir.join("include").join("ruin.h"), header),
-        (crate_dir.join("include").join("ruin.abi.json"), abi),
+        (crate_dir.join("include").join("ruin.abi.json"), abi.file()),
         (shaders.join("ruin_paint.hlsl"), paint),
         (shaders.join("ruin_fx.hlsl"), fx),
         (crate_dir.join("bindings").join("csharp").join("Ruin.g.cs"), csharp),

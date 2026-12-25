@@ -3,7 +3,6 @@
 
 #![cfg_attr(abi, values(RuinDensitySource = RUIN_DENSITY_*))]
 
-
 use ruin::{DensitySource, InputDistances, ScreenDensity};
 
 use crate::document::RuinDocument;

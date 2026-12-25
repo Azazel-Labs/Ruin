@@ -57,7 +57,10 @@ impl Notes {
             for m in metas.into_iter().skip(1) {
                 let name = m.path().get_ident().map(ToString::to_string).unwrap_or_default();
                 if !known.contains(&name.as_str()) {
-                    return Err(format!("`{name}` isn't a note it can have: it takes {}", known.join(", ")));
+                    return Err(format!(
+                        "`{name}` isn't a note it can have: it takes {}",
+                        known.join(", ")
+                    ));
                 }
                 let entries = match m {
                     Meta::Path(_) => Vec::new(),
@@ -87,7 +90,8 @@ impl Notes {
 
     /// Note `note`'s entries that give something, in order.
     pub fn pairs(&self, note: &str) -> impl Iterator<Item = (&str, &str)> {
-        self.all(note).filter_map(|e| Some((e.name.as_str(), e.value.as_deref()?)))
+        self.all(note)
+            .filter_map(|e| Some((e.name.as_str(), e.value.as_deref()?)))
     }
 
     /// Fails unless each entry of the notes `about` names one of `names`.
@@ -112,7 +116,9 @@ fn entries(tokens: TokenStream) -> Vec<Entry> {
         let last = all.len() - 1;
         match &t {
             TokenTree::Punct(p) if p.as_char() == ',' => all.push(Default::default()),
-            TokenTree::Punct(p) if p.as_char() == '=' && all[last].1.is_none() => all[last].1 = Some(TokenStream::new()),
+            TokenTree::Punct(p) if p.as_char() == '=' && all[last].1.is_none() => {
+                all[last].1 = Some(TokenStream::new())
+            }
             _ => match &mut all[last] {
                 (_, Some(value)) => value.extend([t]),
                 (name, None) => name.extend([t]),
