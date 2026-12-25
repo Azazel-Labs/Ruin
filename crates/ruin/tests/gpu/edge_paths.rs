@@ -2,7 +2,7 @@
 //! curves, several contours and gradients, strokes with every join and cap that cross themselves translucently,
 //! hairlines, dashes, all of them zoomed, skewed and seen in perspective, draw what the CPU draws. Drawn as they are or
 //! shrunk, they come from masks, whose texels cover a pixel at most; a path too busy for its tiles is drawn from a
-//! mask too. A Lottie animation's paths, zoomed, are rewritten in place each tick and draw what a fresh build draws.
+//! mask too, and a big stroke that leaves its mask nearly all empty isn't. A Lottie animation's paths, zoomed, are rewritten in place each tick and draw what a fresh build draws.
 //!
 //! Without a GPU the tests say so and pass.
 
@@ -298,6 +298,74 @@ fn lines_alone_patch_to_a_fresh_build() {
         check(&format!("edge-paths-lines-tick{i}"), &cpu, &ticked, scale);
     }
     assert!(patched >= 3, "{patched} ticks patched");
+}
+
+/// A chart as wide as a phone at three device pixels to one: its line and grid would have masks of hundreds of
+/// thousands of texels, nearly all empty. They're covered from their edges, so a line that changes each frame, as a
+/// slider moves it, is patched in place with no masks made, and each frame draws what a fresh build and the CPU draw.
+/// The blob's fill comes from a mask still, and so does the scribble, which fills more of its box.
+#[test]
+fn a_charts_line_changes_with_no_masks() {
+    let Some(mut gpu) = gpu() else { return };
+    let curve = |k: f32| {
+        let mut d = String::new();
+        for i in 0..=300 {
+            let x = i as f32;
+            let y = 70.0 + 55.0 * (x * 0.03 * k).sin() * (1.0 - x / 500.0);
+            d.push_str(&format!("{}{x} {y:.2}", if i == 0 { 'M' } else { 'L' }));
+        }
+        d
+    };
+    let scribble: String = (0..40)
+        .map(|i| {
+            format!(
+                "{}{} {}",
+                if i == 0 { 'M' } else { 'L' },
+                20 + i * 5,
+                170 + 50 * (i % 2)
+            )
+        })
+        .collect();
+    let html = format!(
+        r##"<html><body style="margin: 0; background: #fff"><svg width="320" height="240">
+        <path d="M0 20.5H300M0 60.5H300M0 100.5H300M50.5 0V140M150.5 0V140M250.5 0V140" fill="none" stroke="#ccc"/>
+        <path id="line" d="{}" fill="none" stroke="#26c" stroke-width="2" stroke-linejoin="round"
+          stroke-linecap="round"/>
+        <path d="M240 160Q320 160 300 220T230 230Z" fill="#c63"/>
+        <path d="{scribble}" fill="none" stroke="#693" stroke-width="4"/></svg></body></html>"##,
+        curve(1.0)
+    );
+    let mut doc = Document::from_html("edge-paths-chart.html", &html);
+    let line = doc.element_by_id("line").unwrap();
+    let scale = 3.0;
+    doc.update(VIEW);
+    let mut list = doc.current().unwrap().display_list.scaled(scale);
+    gpu.renderer.prepare(&gpu.device, &gpu.queue, &list, doc.engine_mut());
+    let masks = gpu.renderer.core().atlas_stats().masks;
+    assert_eq!(
+        masks, 2,
+        "the blob and the scribble come from masks, the line and the grid don't"
+    );
+    let mut patched = 0;
+    for (i, k) in [1.05, 1.1, 1.3, 0.9, 2.0, 2.1].into_iter().enumerate() {
+        doc.set_attr(line, "d", Some(&curve(k)));
+        let ranges = match doc.update(VIEW) {
+            Damage::Paint(ranges) => ranges,
+            other => panic!("tick {i}: expected a paint-only update, not {other:?}"),
+        };
+        let frame = doc.current().unwrap();
+        list.patch_scaled(&frame.display_list, &ranges, scale);
+        patched += usize::from(
+            gpu.renderer
+                .patch(&gpu.device, &gpu.queue, &list, &ranges, doc.engine_mut()),
+        );
+        assert_eq!(gpu.renderer.core().atlas_stats().masks, masks, "tick {i}: no new masks");
+        let ticked = assert_as_fresh(&format!("chart tick {i}"), &mut gpu, &mut doc, &list);
+        let frame = doc.current().unwrap().clone();
+        let cpu = doc.render(&frame, scale);
+        check(&format!("edge-paths-chart-tick{i}"), &cpu, &ticked, scale);
+    }
+    assert!(patched >= 5, "{patched} ticks patched");
 }
 
 /// A Lottie animation's shapes, zoomed and ticked with patches, rewrite their programs where they were: no mask

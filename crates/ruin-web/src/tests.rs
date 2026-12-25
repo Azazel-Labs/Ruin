@@ -124,6 +124,62 @@ fn canvases_fill_the_pane_and_keep_within_the_largest_side() {
 }
 
 #[test]
+fn a_panes_canvas_is_the_part_of_the_page_that_shows() {
+    let pane = |page: f32, scroll: f32, scale: f32| Canvas::pane(300.0, (300.0, page), 200.0, scroll, scale, 4096);
+    // However tall the page: none is cut off, and the pane scrolls over all of it.
+    let c = pane(5000.0, 0.0, 2.0);
+    assert_eq!((c.width, c.height, c.top, c.page_height), (600, 400, 0, 5000.0));
+    assert!(c.notes.is_empty());
+    // Scrolled, from a whole pixel.
+    assert_eq!(pane(5000.0, 1234.0, 2.0).top, 2468);
+    assert_eq!(pane(5000.0, 10.3, 1.5).top, 15);
+    // No further than its end, nor above its start.
+    assert_eq!(pane(5000.0, 9999.0, 2.0).top, 9600);
+    assert_eq!(pane(5000.0, -20.0, 2.0).top, 0);
+    // A page shorter than the pane fills it, and doesn't scroll.
+    let c = pane(50.0, 30.0, 2.0);
+    assert_eq!((c.height, c.top, c.page_height), (400, 0, 200.0));
+}
+
+/// Scrolled over a tall page, the pane's canvas shows what's in the same place of the page drawn whole, as the page
+/// changes and as it's scrolled further.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_scrolled_pane_draws_its_part_of_the_page() {
+    let Some((device, queue)) = ruin::gpu::headless_device() else {
+        eprintln!("no GPU: skipped");
+        return;
+    };
+    let base = Screen::new(&device, wgpu::TextureFormat::Rgba8Unorm);
+    for name in ["notebook.html", "dashboard.html", "input.html"] {
+        let html = samples().find(|(n, _)| *n == name).expect("the sample").1;
+        let mut page = with_files(Page::new(name, html));
+        let mut screen = base.sibling();
+        for (time, scroll) in [(0.0, 0.0), (0.1, 37.5), (0.4, 260.0), (0.8, 99999.0)] {
+            let damage = page.update(320.0, 200.0, time);
+            let size = page.doc.current().unwrap().layout.size;
+            let whole = Canvas::new(320.0, size, 200.0, 1.0, 8192);
+            let canvas = Canvas::pane(320.0, size, 200.0, scroll, 1.0, 8192);
+            assert_eq!(canvas.top > 0, scroll > 0.0, "{name} is taller than the pane");
+            screen.upload(&device, &queue, &mut page, damage, canvas.scale);
+            let shown = (canvas.width, canvas.height);
+            screen.renderer.set_view(shown, (0.0, canvas.top as f32));
+            let live = screen.renderer.capture(&device, &queue, shown);
+            let mut fresh = screen.sibling();
+            fresh.upload(&device, &queue, &mut page, Damage::Full, whole.scale);
+            let want = fresh.renderer.capture(&device, &queue, (whole.width, whole.height));
+            let row = whole.width as usize * 4;
+            let from = canvas.top as usize * row;
+            assert!(
+                live.pixels == want.pixels[from..from + canvas.height as usize * row],
+                "{name} at {time}, scrolled to {}",
+                canvas.top
+            );
+        }
+    }
+}
+
+#[test]
 fn cpu_drawings_are_the_canvas_size() {
     for (name, html) in samples() {
         let mut page = with_files(Page::new(name, html));
@@ -157,6 +213,8 @@ fn retained_cpu_scaling_survives_patches_clock_changes_splices_and_canvas_resize
             width: if step < 5 { 180 } else { 240 },
             height: if step < 4 { 90 } else { 160 },
             scale: if step < 5 { 1.5 } else { 2.0 },
+            top: 0,
+            page_height: 0.0,
             notes: Vec::new(),
         };
         let drawn = draw_on_cpu(&mut page, &canvas, &damage).unwrap().clone();

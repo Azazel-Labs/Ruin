@@ -61,6 +61,8 @@ window.check = async (name, width, height, scale, time, native, rounding) => {
     ruin.draw(time);
     await new Promise((r) => setTimeout(r, 30));
   }
+  // Though nothing changed since the last, for its canvas to be read in the task that drew it.
+  ruin.redraw();
   const drawn = JSON.parse(ruin.draw(time));
   const [w, h] = [canvas.width, canvas.height];
   const web = pixels(canvas, w, h);

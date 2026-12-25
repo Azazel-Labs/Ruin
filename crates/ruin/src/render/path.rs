@@ -23,8 +23,8 @@ type Span = (f32, f32, bool);
 
 impl Build {
     /// Draws `path` covered from its edges; `false`, having drawn nothing, when it isn't (a mask is as sharp and
-    /// not too big and the path isn't live, [`edges::covers`], a tile would read too many edges, or it's too big a program): it's
-    /// drawn from a mask then.
+    /// not too big nor nearly empty, and the path isn't live, [`edges::covers`] and [`edges::sparse`]; a tile would
+    /// read too many edges; or it's too big a program): it's drawn from a mask then.
     /// Inside a transform a transition or an animation moves that magnifies it at any time, it's covered from its
     /// edges all along: only the transform's record is rewritten as it runs, so a mask would be stretched.
     /// Past the masks a build may draw ([`Build::path_texels`]), it's covered from its edges where a mask would do
@@ -37,7 +37,8 @@ impl Build {
         let units = self.units();
         self.mark_motion_paths();
         let snap = !matches!(units, edges::Units::Drawn);
-        if !snap && self.index < self.edges_from && !edges::covers(path, &xf, bounds) {
+        let covered = || edges::covers(path, &xf, bounds) || edges::sparse(path, transform, style, bounds);
+        if !snap && self.index < self.edges_from && !covered() {
             self.path_texels += (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
             if self.path_texels > self.path_budget {
                 self.edges_from = self.index + 1;

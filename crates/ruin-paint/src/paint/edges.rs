@@ -597,9 +597,64 @@ pub fn from_edges(xf: &Xf) -> bool {
 pub const MOST_MASK_TEXELS: f32 = 1024.0 * 1024.0;
 
 /// Whether `path`, drawn inside `xf`, is covered from its edges: where [`path_from_edges`] says so, or where it's
-/// [`Path::live`], made again for every frame, whose mask would be rasterized for one frame alone.
+/// [`Path::live`], made again for every frame, whose mask would be rasterized for one frame alone. A big thin stroke
+/// is too ([`sparse`]).
 pub fn covers(path: &Path, xf: &Xf, bounds: [f32; 4]) -> bool {
     path.is_live() || path_from_edges(xf, bounds)
+}
+
+/// The fewest texels a mask of a stroke that's nearly all empty has for the stroke to be covered from its edges
+/// ([`sparse`]): two pages of the GPU renderer's atlas.
+const SPARSE_TEXELS: f32 = 2.0 * 256.0 * 256.0;
+
+/// The most of its mask such a stroke may cover.
+const SPARSE_INK: f32 = 1.0 / 8.0;
+
+/// Whether `path`, drawn through `t`, is a stroke whose mask would be big and nearly all empty: a chart's line, or its
+/// grid. Both renderers cover it from its edges, whatever [`covers`] says: its pieces shade slivers around its lines,
+/// and a line that changes needs no texture, where its mask would be rasterized over the whole chart again, and take
+/// that much of the atlas for each frame's line. `bounds` is where it is in the command's coordinates, as
+/// [`bounds_through`] has it.
+#[doc(hidden)]
+pub fn sparse(path: &Path, t: &Transform, style: &PathStyle, bounds: [f32; 4]) -> bool {
+    let PathStyle::Stroke(stroke) = style else {
+        return false;
+    };
+    let texels = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]);
+    let width = (stroke.width * max_scale(t)).max(1.0);
+    // The longest its lines may be to cover no more than that; each step of a curve is at most as long as the lines
+    // between its points.
+    let mut left = texels * SPARSE_INK / width;
+    if texels < SPARSE_TEXELS || !left.is_finite() {
+        return false;
+    }
+    let (mut start, mut at) = ([0.0; 2], [0.0; 2]);
+    for s in path.segs() {
+        let (points, n) = match *s {
+            Seg::Move(p) => {
+                start = vector::apply(t, p);
+                at = start;
+                continue;
+            }
+            Seg::Line(p) => ([p; 3], 1),
+            Seg::Quad(c, p) => ([c, p, p], 2),
+            Seg::Cubic(c1, c2, p) => ([c1, c2, p], 3),
+            Seg::Close => {
+                left -= (start[0] - at[0]).hypot(start[1] - at[1]);
+                at = start;
+                continue;
+            }
+        };
+        for p in &points[..n] {
+            let p = vector::apply(t, *p);
+            left -= (p[0] - at[0]).hypot(p[1] - at[1]);
+            at = p;
+        }
+        if left < 0.0 {
+            return false;
+        }
+    }
+    left >= 0.0
 }
 
 /// Whether a path drawn inside `xf` is covered from its edges: where [`from_edges`] says so, or where its mask

@@ -577,3 +577,33 @@ fn a_motion_makes_one_program_for_all_its_scales() {
         );
     }
 }
+
+/// A stroke is covered from its edges for the texels it would leave empty: a chart's line is, at a phone's size, and
+/// neither a small one is, nor one that fills much of its box, thick or doubling back, nor any fill.
+#[test]
+fn a_big_stroke_that_leaves_its_mask_empty_is_sparse() {
+    let stroke = |width: f32| {
+        PathStyle::Stroke(Stroke {
+            width,
+            ..Stroke::default()
+        })
+    };
+    let chart = "M0 50C40 -20 80 120 120 50S200 100 300 0L300 140";
+    let hatch: String = (0..60)
+        .map(|i| format!("{}{} {}", if i == 0 { 'M' } else { 'L' }, i * 5, 140 * (i % 2)))
+        .collect();
+    let at = |scale: f32| [scale, 0.0, 0.0, scale, 3.5, -8.0];
+    for (name, d, style, scale, want) in [
+        ("a line", chart, stroke(2.0), 3.0, true),
+        ("a small line", chart, stroke(2.0), 1.0, false),
+        ("a thick line", chart, stroke(30.0), 3.0, false),
+        ("a hatch", hatch.as_str(), stroke(2.0), 3.0, false),
+        ("a closed box", "M0 0H300V140H0Z", stroke(1.0), 3.0, true),
+        ("a fill", chart, PathStyle::Fill(FillRule::NonZero), 3.0, false),
+    ] {
+        let (path, _) = parse_path_data(d);
+        let t = at(scale);
+        let bounds = bounds_through(&path, &t).expect("bounds");
+        assert_eq!(sparse(&path, &t, &style, bounds), want, "{name}");
+    }
+}
