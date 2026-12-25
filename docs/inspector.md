@@ -262,6 +262,9 @@ goes over it isn't encrypted: use it on a network you trust, and leave `remote` 
 what a frame costs after its update was timed, one frame in twenty while the Cost section is open; that takes it time,
 but isn't in the times it reports.
 
+A page compiled ahead for a small device, such as a Playdate, has a [smaller way to be looked
+into](../examples/small/README.md#looking-into-it) that ends in the same window.
+
 ## Report API and shipping builds
 
 Enable `ruin`'s `inspect` feature for `Document::inspect_cascade(node, viewport)`. It works without a window,

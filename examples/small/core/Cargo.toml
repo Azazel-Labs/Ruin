@@ -15,6 +15,9 @@ doctest = false
 [features]
 # For a chip with one core and no atomics that wait their turn, such as the Game Boy Advance's or the ESP32-C3's.
 single-core = ["ruin-small-std/single-core"]
+# Lets `ruin-small-inspect` on a computer look into the page, over a link the program gives it. For builds that aren't
+# shipped: whoever is on the link can read the screen.
+inspect = []
 
 [dependencies]
 ruin-small-std = { path = "../std" }

@@ -11,7 +11,7 @@ bin=$(rustc --print sysroot | tr '\\' /)/lib/rustlib/$host/bin
 # crankstart, use features Rust hasn't finished.
 export RUSTC_BOOTSTRAP=1
 RUSTFLAGS="-Zunstable-options -Cpanic=immediate-abort" \
-  cargo rustc --locked --release -p lantern_bay --crate-type staticlib --target playdate.json -Zjson-target-spec \
+  cargo rustc --locked --release -p lantern_bay "$@" --crate-type staticlib --target playdate.json -Zjson-target-spec \
   -Zbuild-std=core,alloc -Zbuild-std-features=optimize_for_size,compiler-builtins-mem
 elf=target/pdex.elf
 "$bin/rust-lld" -flavor gnu -T device.ld --emit-relocs --gc-sections -o $elf target/playdate/release/liblantern_bay.a

@@ -24,6 +24,20 @@ cd examples/playdate
 Open `target/LanternBay.pdx` in the simulator, or side-load it onto a Playdate. B shows how long each frame takes. On
 Windows, run it in Git Bash.
 
+## Looking into it
+
+[`ruin-small-inspect`](../small/README.md#looking-into-it) shows what the menu draws again, why and how long it takes, in
+a build that has the feature `inspect`. With no Playdate, a stand-in that plays by itself is one to look into:
+
+```sh
+cargo run --features inspect --example inspected
+cargo run --manifest-path ../small/Cargo.toml -p ruin-small-inspect -- page.html 400x240 dots 127.0.0.1:7879
+ruin inspect 127.0.0.1:7878
+```
+
+The game answers over the USB cable's serial port, to `msg state` and `msg screen`. Its library does so in the stand-in
+below, and it builds for the Playdate's chip, but no Playdate has run it yet.
+
 ## Checking it
 
 CI does all of this on each push, and none of it needs Panic's SDK:
