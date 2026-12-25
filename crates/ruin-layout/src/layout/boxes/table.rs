@@ -816,7 +816,9 @@ impl<M: Measure> View<'_, M> {
             // Baselines are found by laying out.
             let by_baseline = align == CellAlign::Baseline;
             any |= by_baseline;
-            let scrolls = self.scrolls_tall(cell.node);
+            // With no height said anywhere, a share of it is none, and the scroller is as tall as its content.
+            let auto = |k: NodeId| self.boxes.style_at(k).size.height == crate::flow::Dimension::auto();
+            let scrolls = !(auto(n) && auto(cell.node)) && self.scrolls_tall(cell.node);
             let (output, kept) = if perform || by_baseline || scrolls {
                 let out = self.lay_out_cell(cell.node, width, None, table, false);
                 (out.clone(), Some(out))
@@ -844,7 +846,12 @@ impl<M: Measure> View<'_, M> {
             if scrolls {
                 natural = (natural - self.scrolled(cell.node)).max(0.0);
             }
-            let baseline = by_baseline.then(|| output.baselines.first.unwrap_or((natural - edges.bottom).max(0.0)));
+            let end = (natural - edges.bottom).max(0.0);
+            let first = output
+                .baselines
+                .first
+                .map_or(end, |b| if scrolls { b.min(end) } else { b });
+            let baseline = by_baseline.then_some(first);
             placed.push(Placed {
                 cell,
                 width,
