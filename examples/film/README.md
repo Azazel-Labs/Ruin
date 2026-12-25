@@ -36,7 +36,7 @@ examples/film/1-hatch.html` plays one.
 | [`17-bands.html`](17-bands.html) | 8:38.3 to 9:06.6 | The CPU: a band of the screen a thread, sums only at the edges, nothing for what's hidden |
 | [`18-match.html`](18-match.html) | 9:06.6 to 9:30.6 | Scrolling moves the pixels it has, and the GPU's and the CPU's pictures match |
 | [`19-hush.html`](19-hush.html) | 9:30.6 to 9:46.3 | The next frame: a hover touches one button |
-| [`step-back.html`](step-back.html) | 9:46.3 to 9:52.3 | The way back's card |
+| [`19-back.html`](19-back.html) | 9:46.3 to 9:52.3 | The way back's card |
 | [`19-door.html`](19-door.html) | 9:52.3 to 10:19.7 | Input: a pointer is asked about from front to back, and what nobody takes is the game's |
 | [`19-focus.html`](19-focus.html) | 10:19.7 to 10:40.9 | Keys and gamepads go to the focus, which moves to the nearest that way; up to eight have one each |
 | [`19-event.html`](19-event.html) | 10:40.9 to 11:08.1 | What a click is, who is told of it, and the list the game reads |
