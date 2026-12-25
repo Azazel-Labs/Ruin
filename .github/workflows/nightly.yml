@@ -6,7 +6,7 @@ name: Nightly
 # each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
 # tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
 # with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, the ESP32
-# example a run in a simulator of its board, and the watch and car samples a run in Google's emulators. The
+# and e-paper examples a run in a simulator of their boards, and the watch and car samples a run in Google's emulators. The
 # samples for Godot, Bevy, macroquad and Rhai are built and tested in their engines.
 #
 # Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
@@ -546,6 +546,67 @@ jobs:
           path: |
             examples/esp32/target/tmp/*.ppm
             examples/esp32/target/wokwi/*.png
+          if-no-files-found: ignore
+
+  # The dashboard example on electronic paper: its page compiled by Ruin, two days of it on a pretend panel, the program for
+  # the ESP32-C3, and that program run in Wokwi's simulator, as the job above does, with a panel of our own that clang
+  # compiles. A run takes twelve simulated seconds.
+  epaper:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Named, so that a failure before a pipe counts.
+        shell: bash
+        working-directory: examples/epaper
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add llvm-tools && rustup target add riscv32imc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/epaper
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --exclude board --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Build it for the ESP32-C3
+        working-directory: examples/epaper/board
+        env:
+          # A second's sleep between refreshes, not five minutes.
+          DASHBOARD_FAST: 1
+        run: |
+          cargo clippy --release --locked -- -D warnings
+          cargo build --release --locked
+          size="$(find "$(rustc --print sysroot)" -name llvm-size)"
+          "$size" -A ../target/riscv32imc-unknown-none-elf/release/board | awk '
+            $1 ~ /^\.(trap|rwtext|data|flash.appdesc|rodata|text)$/ { n += $2 }
+            END { print "The e-paper program for the ESP32-C3 is " n " bytes" }' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Refresh a panel in Wokwi's simulator
+        id: wokwi
+        continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        env:
+          WOKWI_CLI_TOKEN: ${{ secrets.WOKWI_CLI_TOKEN }}
+        run: |
+          if [ -z "$WOKWI_CLI_TOKEN" ]; then
+            echo "::notice::The e-paper program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
+            exit 0
+          fi
+          cd ../..
+          cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes
+          eval "$(cargo xtask sdks env)"
+          python3 examples/epaper/wokwi.py
+      - if: steps.wokwi.outcome == 'failure'
+        run: echo "::warning::The e-paper program failed in Wokwi's simulator, or Wokwi did"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: epaper-screens
+          path: |
+            examples/epaper/target/tmp/*.ppm
+            examples/epaper/target/wokwi/*.png
           if-no-files-found: ignore
 
   # The Pebble example as an app for the watch, built with Pebble's SDK and used in Pebble's emulator by touch and

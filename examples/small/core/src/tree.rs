@@ -19,8 +19,18 @@ pub struct Node {
     pub row: u8,
     /// The element it's in, or is, with a second set of classes.
     pub flag: u8,
+    /// The picture it shows first, for an `img`.
+    pub picture: u8,
     /// Its style: plain, with its row focused, with the second classes, and with both.
     pub styles: [u8; 4],
+}
+
+/// A picture an `img` shows, drawn ahead of time in black and white.
+pub struct Picture {
+    pub width: u16,
+    pub height: u16,
+    /// Its rows, each starting on a byte, with the leftmost dot in the highest bit. 1 is white.
+    pub bits: &'static [u8],
 }
 
 /// A computed style, as the page compiler writes it. Lengths are in pixels.
@@ -250,6 +260,9 @@ pub struct Page<P: Compiled> {
     pub scroll: i32,
     pub most: i32,
     pub in_list: Vec<bool>,
+    /// Which of the page's pictures each `img` shows. A page's pictures of one element are all of one size, so changing
+    /// it moves nothing.
+    pub pictures: Vec<u8>,
     texts: Vec<Cow<'static, str>>,
     /// Each node's place in its parent, and its size.
     pub local: Vec<[f32; 4]>,
@@ -263,7 +276,7 @@ pub struct Page<P: Compiled> {
     spill: CacheSpill,
     /// The elements whose size nothing in them can change.
     walls: Vec<bool>,
-    /// The ones to lay out again; all of the page, if the root is one.
+    /// The ones to lay out again.
     todo: Vec<u8>,
     /// The element each node is in, whose style text takes.
     pub owner: Vec<u8>,
@@ -300,6 +313,7 @@ impl<P: Compiled> Page<P> {
             scroll: 0,
             most: 0,
             in_list,
+            pictures: P::NODES.iter().map(|n| n.picture).collect(),
             texts: P::TEXTS.iter().map(|&t| Cow::Borrowed(t)).collect(),
             local: alloc::vec![[0.0; 4]; P::NODES.len()],
             areas: alloc::vec![Area::EMPTY; P::NODES.len()],
@@ -370,9 +384,11 @@ impl<P: Compiled> Page<P> {
 
     pub fn layout(&mut self) {
         let mut todo = core::mem::take(&mut self.todo);
-        if todo.contains(&0) {
+        // An element's number is above that of the one it's in, so this lays out the outer ones first. The inner ones
+        // still have to be done: what's between the two may be as it was, and then the outer one's layout stops there.
+        todo.sort_unstable();
+        if todo.first() == Some(&0) {
             self.local[0] = [0.0, 0.0, P::WIDTH as f32, P::HEIGHT as f32];
-            todo = alloc::vec![0];
         }
         for i in todo {
             self.layout_in(i as usize);

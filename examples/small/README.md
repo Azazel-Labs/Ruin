@@ -7,7 +7,7 @@ painter: about 60 KB in all on the [Playdate](../playdate/README.md).
 | | |
 |---|---|
 | [`bake`](bake/src/lib.rs), `ruin-small-bake` | The page compiler, for a program's `build.rs`. `compile(html, width, height, format)` gives the page as Rust, with its colors in the screen's own `Format`, and pictures of only the letters it uses. `picture` is Ruin's own picture of it, to compare with. |
-| [`core`](core/src/lib.rs), `ruin-small` | `Page`: lays the page out with Ruin's own flexbox layout, again only where something changed, and keeps the focus, the second classes and the list that scrolls. `no_std`, with an allocator. Turn on `single-core` for a chip without atomics that swap, such as the Game Boy Advance's or the ESP32-C3's. |
+| [`core`](core/src/lib.rs), `ruin-small` | `Page`: lays the page out with Ruin's own flexbox layout, again only where something changed, and keeps the focus, the second classes and the list that scrolls. `no_std`, with an allocator. `ruin_small::epaper` is `ruin::epaper`. Turn on `single-core` for a chip without atomics that swap, such as the Game Boy Advance's or the ESP32-C3's. |
 | [`std`](std/src/lib.rs), `ruin-small-std` | What the layout code uses of Rust's `std`, for the two above. |
 
 A device adds its painter, which draws `Page`'s boxes and letters on its kind of screen, its input, and what the page
@@ -22,6 +22,8 @@ them: a crate that wraps the device's own API does that part.
 - The element with the id `list` scrolls. Elements with a `tabindex` can have the focus, with `:focus` styles.
 - `data-alt` is a second set of classes an element can switch to: a switch that's on, say.
 - `data-also` lists the letters an element may show later, for text that changes.
+- With `Format::Paper`, for [electronic paper](../epaper/README.md), an `img` with a size and a `src`, drawn ahead of time in
+  black and white. `data-also` lists the other pictures it may show.
 - Up to 254 elements and pieces of text, and as many different styles.
 
-Layout beyond that stops the build. What only the painter lacks, such as pictures, shadows and animations, is left out.
+Layout beyond that stops the build. What only the painter lacks, such as pictures elsewhere, shadows and animations, is left out.

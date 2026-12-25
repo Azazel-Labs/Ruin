@@ -229,6 +229,12 @@ pub(crate) const PLATFORMS: &[Platform] = &[
         &["wokwi-cli"],
     ),
     platform(
+        "epaper",
+        "Electronic paper, on an ESP32-C3",
+        &[&["riscv32imc-unknown-none-elf", "llvm-tools", "espflash"]],
+        &["wokwi-cli"],
+    ),
+    platform(
         "pebble",
         "Pebble Time 2",
         &[SMALL_CHIPS, &["clang", "uv", "pebble-tool", "pebble-sdk"]],

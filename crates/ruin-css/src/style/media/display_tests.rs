@@ -100,6 +100,29 @@ fn a_host_says_how_often_its_screen_updates_and_whether_its_round() {
 }
 
 #[test]
+fn a_screen_without_colors_says_how_many_grays_it_has() {
+    let env = Environment {
+        screen: Screen {
+            monochrome: 2,
+            ..Screen::default()
+        },
+        ..Environment::from((800.0, 480.0))
+    };
+    for (text, expected) in [
+        ("(monochrome)", true),
+        ("(monochrome: 2)", true),
+        ("(min-monochrome: 3)", false),
+        ("(color)", false),
+        ("(color: 0)", true),
+        ("(color-gamut)", false),
+        ("(color-gamut: srgb)", false),
+        ("not (color)", true),
+    ] {
+        assert_eq!(matches(text, env), expected, "{text}");
+    }
+}
+
+#[test]
 fn host_contrast_forced_colors_and_display_mode_answer_queries() {
     for (contrast, more, less, custom) in [
         (Contrast::NoPreference, false, false, false),

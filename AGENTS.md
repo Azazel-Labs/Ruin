@@ -77,7 +77,7 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   own read the display list or frame deltas, or draw the render core. Every feature must build on its own (CI
   checks each). So that an edit compiles less, the stages under the document are moving to crates of their own that
   `ruin` re-exports at the same paths: `ruin-css` has `dom`, `style` and `hash`; `ruin-layout`, over it, has `flow`,
-  `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`; `ruin-paint`, over both, has `image` and `paint`. What another crate needs from one but users don't is
+  `fx` (all but `fx::gpu`), `jobs`, `layout` and `text`; `ruin-paint`, over both, has `epaper`, `image` and `paint`. What another crate needs from one but users don't is
   `#[doc(hidden)] pub`. `ruin-macros` holds the procedural macros, as a proc-macro crate can't be part
   of the crate it serves, and checks what it's given with `ruin-css`. `ruin-precompiled` holds the shaders compiled
   ahead for Direct3D 12, apart so that nothing else has its `unsafe`. The C API, the web renderer, conformance and the

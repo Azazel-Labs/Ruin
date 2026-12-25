@@ -3,12 +3,15 @@
 //! size of text uses are drawn as pictures. [`compile`] says what a page can have.
 //!
 //! It panics at layout the device has no code for. What only its painter lacks, pictures or shadows say, is left out.
+use ruin::epaper::{Inks, Sheet};
+use ruin::paint::cpu::Image;
 use ruin::style::computed::*;
 use ruin::style::values::*;
 use ruin::text::OutlineSegment;
-use ruin::{Document, FocusFrom, Frame, NodeId, User, Viewport};
+use ruin::{Document, FocusFrom, Frame, MediaScreen, NodeId, UpdateRate, User, Viewport};
 use std::collections::BTreeSet;
 use std::fmt::Write;
+use std::path::Path;
 
 const NONE: u8 = 255;
 
@@ -23,6 +26,8 @@ pub enum Format {
     Rgb565,
     /// Two bits each of red, green and blue under two that are always 1. The Pebble's.
     Argb2222,
+    /// Black and white electronic paper: how many dots of 64 are white. Pages have pictures on it too.
+    Paper,
 }
 
 impl Format {
@@ -31,6 +36,16 @@ impl Format {
             return "CLEAR".into();
         }
         assert!(c.a == 1.0, "a color that's partly transparent");
+        if self == Format::Paper {
+            let mix = Inks::BLACK_AND_WHITE.mix([c.r, c.g, c.b].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8));
+            // A single ink, or a pattern of black and white.
+            return if mix.inks[0] == mix.inks[1] {
+                mix.inks[0] * 64
+            } else {
+                mix.part
+            }
+            .to_string();
+        }
         let b = |v: f32, most: f32| (v.clamp(0.0, 1.0) * most).round() as u32;
         match self {
             Format::Dots => ((1.0 - (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b)) * 16.0)
@@ -38,6 +53,7 @@ impl Format {
                 .to_string(),
             Format::Bgr555 => format!("{:#06x}", b(c.b, 31.0) << 10 | b(c.g, 31.0) << 5 | b(c.r, 31.0)),
             Format::Rgb565 => format!("{:#06x}", b(c.r, 31.0) << 11 | b(c.g, 63.0) << 5 | b(c.b, 31.0)),
+            Format::Paper => unreachable!(),
             Format::Argb2222 => format!("{:#04x}", 0xc0 | b(c.r, 3.0) << 4 | b(c.g, 3.0) << 2 | b(c.b, 3.0)),
         }
     }
@@ -45,7 +61,7 @@ impl Format {
     /// Bits for how much of a pixel a letter covers.
     fn depth(self) -> usize {
         match self {
-            Format::Dots => 1,
+            Format::Dots | Format::Paper => 1,
             Format::Argb2222 => 2,
             Format::Bgr555 | Format::Rgb565 => 4,
         }
@@ -54,7 +70,7 @@ impl Format {
     /// The type of a color, and the one that stands for none.
     fn names(self) -> (&'static str, &'static str) {
         match self {
-            Format::Dots => ("u8", "255"),
+            Format::Dots | Format::Paper => ("u8", "255"),
             Format::Bgr555 => ("u16", "0x8000"),
             // Every u16 is a color.
             Format::Rgb565 => ("i32", "-1"),
@@ -72,6 +88,8 @@ struct Baked {
     ids: Vec<(String, usize)>,
     /// Each size and weight of text, and the letters it may show.
     faces: Vec<(u16, u16, BTreeSet<char>)>,
+    /// The files of the page's pictures, with their sizes.
+    pictures: Vec<(String, [i16; 2])>,
     /// The corners the page's boxes and the insides of their borders have.
     radii: BTreeSet<i16>,
 }
@@ -83,6 +101,7 @@ struct Node {
     text: u8,
     row: u8,
     flag: u8,
+    picture: u8,
     styles: [u8; 4],
 }
 
@@ -187,6 +206,7 @@ impl Baked {
             text: NONE,
             row,
             flag,
+            picture: NONE,
             styles: [0; 4],
         });
         if let Some(t) = doc.tree().node(node).text() {
@@ -242,6 +262,54 @@ impl Baked {
     }
 }
 
+impl Baked {
+    /// Finds the pictures each `img` shows, or may show later.
+    fn find_pictures(&mut self, doc: &Document, frame: &Frame) {
+        for n in &mut self.nodes {
+            // Only an `img` has one.
+            let Some(first) = attr(doc, n.at, "src") else {
+                continue;
+            };
+            let style = frame.styles.get(n.at).expect("a style");
+            let size = [style.width, style.height].map(|v| match v {
+                Size::Length(Length::Px(v)) => v as i16,
+                v => panic!("an img needs a width and a height in pixels, not {v:?}"),
+            });
+            let also = attr(doc, n.at, "data-also").unwrap_or_default();
+            for (i, src) in [first.as_str()].into_iter().chain(also.split_whitespace()).enumerate() {
+                let wanted = (src.to_string(), size);
+                let at = self.pictures.iter().position(|p| *p == wanted).unwrap_or_else(|| {
+                    self.pictures.push(wanted);
+                    self.pictures.len() - 1
+                });
+                if i == 0 {
+                    n.picture = u8::try_from(at).expect("too many pictures");
+                }
+            }
+        }
+    }
+}
+
+/// A picture in black and white, on white: its rows, packed.
+fn draw_picture(src: &str, [width, height]: [i16; 2]) -> Vec<u8> {
+    let html = format!(
+        "<body style='margin: 0; background: white'>\
+         <img src='{src}' style='display: block; width: {width}px; height: {height}px'></body>"
+    );
+    paper(&mut open(&html, Format::Paper), width as u32, height as u32)
+        .bytes()
+        .to_vec()
+}
+
+/// The page as electronic paper shows it.
+fn paper(doc: &mut Document, width: u32, height: u32) -> Sheet {
+    let inks = Inks::BLACK_AND_WHITE;
+    let image = shown(doc, width, height);
+    let mut sheet = Sheet::new(width, height, inks);
+    sheet.draw(&image.pixels, inks, sheet.area());
+    sheet
+}
+
 fn attr(doc: &Document, node: NodeId, name: &str) -> Option<String> {
     let name = doc.atoms().get(name)?;
     Some(doc.tree().node(node).element()?.attr(name)?.value.as_str().to_string())
@@ -278,7 +346,10 @@ fn coverage(lines: &[Line], w: usize, h: usize) -> Vec<f32> {
 
 /// A size and weight's letters as pictures of how much of each pixel they cover: heights fitted to whole pixels, and
 /// each letter moved across by the part of a pixel that leaves the fewest half-covered ones.
-fn face(size: u16, weight: u16, chars: &BTreeSet<char>, depth: usize, bits: &mut Vec<u8>) -> String {
+fn face(size: u16, weight: u16, chars: &BTreeSet<char>, format: Format, bits: &mut Vec<u8>) -> String {
+    let depth = format.depth();
+    // The Playdate's painter takes a letter's row as one number.
+    let widest = if format == Format::Dots { 24 } else { usize::MAX };
     // Two more, to measure by.
     let all: Vec<char> = chars.iter().copied().chain(['x', 'H']).collect();
     let mut html = String::from("<body>");
@@ -368,7 +439,7 @@ fn face(size: u16, weight: u16, chars: &BTreeSet<char>, depth: usize, bits: &mut
             continue;
         };
         let (gw, gh) = (x1 - x0 + 1, y1 - y0 + 1);
-        assert!(depth > 1 || gw <= 24, "a letter too wide to draw");
+        assert!(depth > 1 || gw <= widest, "a letter too wide to draw");
         bits.extend([
             (x0 as i8 - 2) as u8,
             (y0 as i32 - base as i32) as i8 as u8,
@@ -415,14 +486,17 @@ fn corner(radius: i16) -> Vec<u8> {
 /// - `ROWS`, the elements with a `tabindex`, which can have the focus.
 /// - `CORNERS`, how much of each pixel of a rounded corner is covered, of 15, by its radius.
 ///
-/// `data-alt` is a second set of classes that an element can switch to, and `data-also` lists letters it may show later.
+/// - `PICTURES`, for `Format::Paper` alone, and the place of each by its file's name and width: `SUN_44`.
+///
+/// `data-alt` is a second set of classes that an element can switch to, and `data-also` lists letters it may show later,
+/// or an `img`'s other files. Those are found from the folder the program is run in: the crate's own, in a `build.rs`.
 pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
     let view = Viewport {
         width: width as f32,
         height: height as f32,
         auto_height: false,
     };
-    let mut doc = open(html);
+    let mut doc = open(html, format);
     let frame = doc.frame(view);
     let body = doc.body().expect("a body");
     let mut b = Baked {
@@ -433,9 +507,13 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
         texts: Vec::new(),
         ids: Vec::new(),
         faces: Vec::new(),
+        pictures: Vec::new(),
         radii: BTreeSet::new(),
     };
     b.node(&doc, body, NONE, NONE);
+    if format == Format::Paper {
+        b.find_pictures(&doc, &frame);
+    }
     b.state(&doc, &frame, 0, |_| true);
 
     let user = User::FIRST;
@@ -473,7 +551,7 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
     let faces: Vec<String> = b
         .faces
         .iter()
-        .map(|(size, weight, chars)| face(*size, *weight, chars, format.depth(), &mut bits))
+        .map(|(size, weight, chars)| face(*size, *weight, chars, format, &mut bits))
         .collect();
     let most = b.radii.last().copied().unwrap_or(0);
     let corners: Vec<Vec<u8>> = (0..=most)
@@ -497,13 +575,15 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
         text,
         row,
         flag,
+        picture,
         styles,
         ..
     } in &b.nodes
     {
         writeln!(
             out,
-            "Node {{ first: {first}, next: {next}, text: {text}, row: {row}, flag: {flag}, styles: {styles:?} }},"
+            "Node {{ first: {first}, next: {next}, text: {text}, row: {row}, flag: {flag}, picture: {picture}, \
+             styles: {styles:?} }},"
         )
         .unwrap();
     }
@@ -533,6 +613,29 @@ pub fn compile(html: &str, width: u32, height: u32, format: Format) -> String {
     )
     .unwrap();
     writeln!(out, "pub static GLYPHS: [u8; {}] = {bits:?};", bits.len()).unwrap();
+    if format == Format::Paper {
+        writeln!(
+            out,
+            "pub static PICTURES: [ruin_small::Picture; {}] = [",
+            b.pictures.len()
+        )
+        .unwrap();
+        for (src, size) in &b.pictures {
+            let [width, height] = size;
+            writeln!(
+                out,
+                "ruin_small::Picture {{ width: {width}, height: {height}, bits: &{:?} }},",
+                draw_picture(src, *size)
+            )
+            .unwrap();
+        }
+        out.push_str("];\n");
+        for (i, (src, [width, _])) in b.pictures.iter().enumerate() {
+            let name = Path::new(src).file_stem().expect("a file's name").to_string_lossy();
+            let name = name.to_uppercase().replace('-', "_");
+            writeln!(out, "pub const {name}_{width}: u8 = {i};").unwrap();
+        }
+    }
     writeln!(
         out,
         "pub struct Ui;
@@ -551,39 +654,67 @@ impl Compiled for Ui {{
     out
 }
 
-fn open(html: &str) -> Document {
-    let doc = Document::from_html("page.html", html);
+fn open(html: &str, format: Format) -> Document {
+    let mut doc = Document::from_html("page.html", html);
+    doc.load_images(Path::new("."));
+    if format == Format::Paper {
+        doc.set_media_screen(MediaScreen {
+            update: UpdateRate::Slow,
+            monochrome: 1,
+            ..doc.media_screen()
+        });
+    }
     let problems = doc.diagnostics();
     assert!(problems.is_empty(), "{}", doc.render_diagnostics(&problems));
     doc
 }
 
 /// Ruin's own picture of the page, as a PPM file, to compare a device's with. Each change is `("alt", id)`, which gives an
-/// element its `data-alt` classes, `("focus", id)`, or an id and its new text.
+/// element its `data-alt` classes, `("focus", id)`, or an id and its new text, or an `img`'s and its new file.
 pub fn picture(html: &str, width: u32, height: u32, changes: &[(&str, &str)]) -> Vec<u8> {
-    let mut doc = open(html);
+    let mut doc = open(html, Format::Rgb565);
+    change(&mut doc, changes);
+    let image = shown(&mut doc, width, height);
+    let mut ppm = format!("P6 {} {} 255\n", image.width, image.height).into_bytes();
+    ppm.extend(image.pixels.chunks(4).flat_map(|p| &p[..3]));
+    ppm
+}
+
+/// The same on black and white electronic paper.
+pub fn sheet(html: &str, width: u32, height: u32, changes: &[(&str, &str)]) -> Sheet {
+    let mut doc = open(html, Format::Paper);
+    change(&mut doc, changes);
+    paper(&mut doc, width, height)
+}
+
+fn change(doc: &mut Document, changes: &[(&str, &str)]) {
     for &(what, value) in changes {
         let id = if what == "alt" || what == "focus" { value } else { what };
         let node = doc.element_by_id(id).expect("an element with that id");
         match what {
             "alt" => {
-                let alt = attr(&doc, node, "data-alt").expect("a data-alt");
+                let alt = attr(doc, node, "data-alt").expect("a data-alt");
                 doc.set_attr(node, "class", Some(&alt));
             }
             "focus" => assert!(doc.focus(User::FIRST, Some(node), FocusFrom::Keyboard)),
-            _ => {
-                let text = doc.tree().node(node).first_child().expect("some text");
-                doc.set_text(text, value);
-            }
+            _ => match doc.tree().node(node).first_child() {
+                Some(text) => {
+                    doc.set_text(text, value);
+                }
+                None => {
+                    doc.set_attr(node, "src", Some(value));
+                    doc.load_images(Path::new("."));
+                }
+            },
         }
     }
+}
+
+fn shown(doc: &mut Document, width: u32, height: u32) -> Image {
     let frame = doc.frame(Viewport {
         width: width as f32,
         height: height as f32,
         auto_height: false,
     });
-    let image = doc.render(&frame, 1.0);
-    let mut ppm = format!("P6 {} {} 255\n", image.width, image.height).into_bytes();
-    ppm.extend(image.pixels.chunks(4).flat_map(|p| &p[..3]));
-    ppm
+    doc.render(&frame, 1.0)
 }

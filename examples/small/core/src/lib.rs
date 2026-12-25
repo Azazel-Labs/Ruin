@@ -12,6 +12,10 @@ extern crate std as host;
 extern crate ruin_small_std as std;
 
 mod area;
+/// What electronic paper needs of Ruin: `ruin::epaper`.
+#[path = "../../../../crates/ruin-paint/src/epaper/mod.rs"]
+#[allow(rustdoc::broken_intra_doc_links)]
+pub mod epaper;
 #[path = "../../../../crates/ruin-layout/src/flow/mod.rs"]
 #[allow(dead_code, unused_imports, unused_macros, clippy::all)]
 mod flow;
@@ -19,7 +23,7 @@ mod tree;
 
 pub use area::Area;
 pub use flow::{AlignContent, AlignItems};
-pub use tree::{AUTO, Face, NONE, Node, Page, St, lines};
+pub use tree::{AUTO, Face, NONE, Node, Page, Picture, St, lines};
 
 /// A page, as the page compiler writes it: `Ui` in the file it makes.
 pub trait Compiled: 'static {

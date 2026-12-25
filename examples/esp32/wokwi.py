@@ -132,4 +132,5 @@ def main():
     sys.exit(not all(same))
 
 
-film() if "--film" in sys.argv else main()
+if __name__ == "__main__":
+    film() if "--film" in sys.argv else main()

@@ -86,13 +86,16 @@ pub enum UpdateRate {
 
 /// The output device as a whole, beyond the viewport: its display mode, the screen's size in CSS pixels, which
 /// `device-width`, `device-height` and `device-aspect-ratio` read (`None` for the viewport's size), how often it
-/// can show something new, and whether it's round, as a watch's is (`shape`).
+/// can show something new, whether it's round, as a watch's is (`shape`), and whether it has colors.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Screen {
     pub display_mode: DisplayMode,
     pub size: Option<(f32, f32)>,
     pub update: UpdateRate,
     pub round: bool,
+    /// The bits of gray a pixel has on a screen without colors, for `monochrome`: 1 on black and white e-paper. 0, as
+    /// it is at first, is a screen with colors, for `color`.
+    pub monochrome: u8,
 }
 
 /// Accuracy of the primary pointing device, including a non-pointing primary input.

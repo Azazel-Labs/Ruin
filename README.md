@@ -256,6 +256,9 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   on the console itself yet ([example](examples/gba/README.md)).
 - **ESP32-C3:** a touchscreen on a chip with 400 KB of memory and no operating system, made the same way in about 114 KB.
   It runs in the Wokwi simulator every night, and hasn't run on a real board yet ([example](examples/esp32/README.md)).
+- **Electronic paper:** a home dashboard on a 7.5 inch panel, made the same way for a battery-powered ESP32-C3 that sleeps
+  between refreshes. Ruin draws with the panel's few inks and refreshes only what changed. It runs in a simulator, and
+  hasn't run on a real panel yet ([example](examples/epaper/README.md), [how](docs/guide.md#electronic-paper)).
 - **Pebble Time 2:** the same way, a watch's app with touch in 53 KB. It runs in Pebble's emulator, and hasn't run on a
   watch yet ([example](examples/pebble/README.md)).
 - **Apple Watch:** a page in a SwiftUI app, drawn by the CPU, as Apple Watch gives apps no Metal, and scrolled by the
@@ -286,10 +289,12 @@ The demos are their makers' own: each example's README says whose, under which l
 The small ones, the phones, the watches and a car, each recorded in its emulator or simulator:
 
 <table>
-<tr><td width="53%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="34%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="47%"><a href="examples/gba/README.md"><img src="examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="32%"><a href="examples/gba/README.md"><img src="examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
+<td width="34%"><a href="examples/epaper/README.md"><img src="examples/epaper/dashboard.webp" width="100%" alt="A home dashboard on a simulated panel through a day: it flashes, then only what changed moves, leaving faint ghosts, until another flash clears them"></a><br>
+<b>Electronic paper</b></td>
 </tr>
 </table>
 <table>

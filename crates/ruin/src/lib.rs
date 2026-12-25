@@ -83,6 +83,8 @@ pub use ruin_css::style;
 pub mod test;
 #[doc(inline)]
 pub use ruin_layout::text;
+#[doc(inline)]
+pub use ruin_paint::epaper;
 #[doc(hidden)]
 pub use ruin_paint::image;
 #[doc(inline)]

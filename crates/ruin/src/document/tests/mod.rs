@@ -43,6 +43,7 @@ mod deferred_focus;
 mod defined;
 mod device_media;
 mod effect_inputs;
+mod epaper;
 mod escapes;
 mod fallback_fonts;
 mod filter_animation;

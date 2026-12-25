@@ -1,0 +1,65 @@
+<style>
+  body { margin: 0; width: 800px; height: 480px; box-sizing: border-box; padding: 22px 26px; display: flex;
+    flex-direction: column; background: #fff; color: #000; font: 500 18px/24px Inter; font-kerning: none;
+    font-feature-settings: "calt" 0, "liga" 0 }
+  .top { display: flex; justify-content: space-between; align-items: center; height: 56px; flex-shrink: 0 }
+  .day { font: 700 46px/56px Inter }
+  .right { display: flex; flex-direction: column; align-items: flex-end }
+  .date { font: 700 22px/28px Inter }
+  .main { display: flex; flex-grow: 1; gap: 26px; margin: 14px 0 }
+  .weather { display: flex; flex-direction: column; justify-content: space-between; width: 330px; flex-shrink: 0 }
+  .now { display: flex; align-items: center; gap: 18px }
+  .now img { width: 128px; height: 128px; flex-shrink: 0 }
+  .temp { font: 700 84px/88px Inter; width: 184px; height: 88px; flex-shrink: 0; display: flex }
+  .sky { width: 184px; height: 24px; flex-shrink: 0; display: flex }
+  .hours { display: flex; border-top: 2px solid #000 }
+  .hour { display: flex; flex-direction: column; align-items: center; flex-grow: 1; width: 0; padding: 10px 0 0 0 }
+  .hour img { width: 44px; height: 44px; margin: 4px 0 }
+  .bold { font-weight: 700 }
+  .plans { display: flex; flex-direction: column; flex-grow: 1; gap: 4px }
+  .plan { display: flex; align-items: center; height: 44px; flex-shrink: 0; padding: 0 14px; border-radius: 10px;
+    background: #fff }
+  .done { background: #f1f1f1 }
+  .plan:focus { background: #000; color: #fff; outline: none }
+  .when { display: flex; font-weight: 700; width: 74px; flex-shrink: 0 }
+  .home { display: flex; gap: 12px; height: 78px; flex-shrink: 0 }
+  .tile { display: flex; flex-direction: column; justify-content: center; flex-grow: 1; width: 0; box-sizing: border-box;
+    padding: 0 14px; border: 2px solid #000; border-radius: 10px }
+  .busy { background: #000; color: #fff }
+  .value { font: 700 24px/30px Inter }
+</style>
+<body>
+  <div class="top">
+    <div class="day" id="weekday" data-also="MondayTuesdayWednesdayThursdayFridaySaturdaySunday">Friday</div>
+    <div class="right"><div class="date" id="date" data-also="0123456789">8 January</div><div id="at" data-also="0123456789">at 8:05</div></div>
+  </div>
+  <div class="main">
+    <div class="weather">
+      <div class="now">
+        <img src="icons/snow.svg" id="icon" data-also="icons/sun.svg icons/moon.svg icons/cloud.svg icons/clearing.svg icons/rain.svg">
+        <div><div class="temp" id="temp" data-also="−0123456789°">−3°</div><div class="sky" id="sky" data-also="ClearCloudySunny spellsSunnyRain">Light snow</div></div>
+      </div>
+      <div class="hours">
+        <div class="hour"><div id="h0" data-also="0123456789:">9:00</div><img src="icons/snow.svg" id="i0" data-also="icons/snow.svg icons/sun.svg icons/moon.svg icons/cloud.svg icons/clearing.svg icons/rain.svg"><div class="bold" id="t0" data-also="−0123456789°">−3°</div></div>
+        <div class="hour"><div id="h1" data-also="0123456789:">11:00</div><img src="icons/cloud.svg" id="i1" data-also="icons/snow.svg icons/sun.svg icons/moon.svg icons/cloud.svg icons/clearing.svg icons/rain.svg"><div class="bold" id="t1" data-also="−0123456789°">−1°</div></div>
+        <div class="hour"><div id="h2" data-also="0123456789:">13:00</div><img src="icons/clearing.svg" id="i2" data-also="icons/snow.svg icons/sun.svg icons/moon.svg icons/cloud.svg icons/clearing.svg icons/rain.svg"><div class="bold" id="t2" data-also="−0123456789°">1°</div></div>
+        <div class="hour"><div id="h3" data-also="0123456789:">15:00</div><img src="icons/sun.svg" id="i3" data-also="icons/snow.svg icons/sun.svg icons/moon.svg icons/cloud.svg icons/clearing.svg icons/rain.svg"><div class="bold" id="t3" data-also="−0123456789°">2°</div></div>
+        <div class="hour"><div id="h4" data-also="0123456789:">17:00</div><img src="icons/moon.svg" id="i4" data-also="icons/snow.svg icons/sun.svg icons/moon.svg icons/cloud.svg icons/clearing.svg icons/rain.svg"><div class="bold" id="t4" data-also="−0123456789°">−2°</div></div>
+      </div>
+    </div>
+    <div class="plans">
+      <div class="plan" id="p0" tabindex="0" data-alt="plan done"><div class="when">7:15</div><div>Feed the cat</div></div>
+      <div class="plan" id="p1" tabindex="0" data-alt="plan done"><div class="when">8:15</div><div>School run</div></div>
+      <div class="plan" id="p2" tabindex="0" data-alt="plan done"><div class="when">9:30</div><div>Call with the team</div></div>
+      <div class="plan" id="p3" tabindex="0" data-alt="plan done"><div class="when">12:30</div><div>Lunch with Sam</div></div>
+      <div class="plan" id="p4" tabindex="0" data-alt="plan done"><div class="when">15:45</div><div>Dentist, 14 Mill Lane</div></div>
+      <div class="plan" id="p5" tabindex="0" data-alt="plan done"><div class="when">19:00</div><div>Yoga</div></div>
+    </div>
+  </div>
+  <div class="home">
+    <div class="tile"><div>Indoors</div><div class="value" id="room" data-also="0123456789.">20.5°</div></div>
+    <div class="tile" id="oven_tile" data-alt="tile busy"><div>Oven</div><div class="value" id="oven" data-also="0123456789°">Off</div></div>
+    <div class="tile"><div>Dishwasher</div><div class="value" id="dishes" data-also="0123456789 min OffDone">Off</div></div>
+    <div class="tile"><div>Next bus</div><div class="value" id="bus" data-also="0123456789:">8:12</div></div>
+  </div>
+</body>

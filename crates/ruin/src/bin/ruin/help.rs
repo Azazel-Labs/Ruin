@@ -8,7 +8,7 @@ pub(crate) const USAGE: &str = "\
 ruin: render, check and inspect Ruin pages
 
 usage:
-  ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--system-fonts] [--browser]
+  ruin render <page.html | editor.rs | ...> [-o out.png] [--size WxH|Wxauto] [--scale N] [--time S] [--gpu] [--overdraw] [--paper COLORS] [--system-fonts] [--browser]
   ruin view   <page.html | im.rs | widgets.rs | both.rs | editor.rs | gallery.rs | table.rs | hud.rs | servers.rs> [--size WxH] [--system-fonts] [--on-screen-keyboard]
                [--keyboard-layout NAME] [--one-thread] [--event-driven] [--renderer auto|gpu|software] [--fps] [--gpu-passes] [--perf-overlay] [--no-vsync] [--inspector-in-page]
   ruin record <page.html | im.rs | ...> [-o clip.webp | -o frames/] [--size WxH] [--scale N] [--fps N] [--seconds S]
@@ -17,8 +17,8 @@ usage:
   ruin capture <page.html | hud.rs | ... | frame.ruincap> [-o frame.ruincap] [--frames N] [--size WxH] [--scale N]
                [--time S] [--top N] [--draw N] [--pixel X Y] [--png out.png] [--heat out.png] [--gpu-time]
                [--orbit DEG] [--orbit-frames N] [--orbit-cpu] [--orbit-change same|moved|recolored|added]
-  ruin check  <page.html> [--json] [--access] [--size WxH|Wxauto] [--system-fonts] [--browser]
-  ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--system-fonts] [--browser]
+  ruin check  <page.html> [--json] [--access] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
+  ruin dump   <page.html> [--json] [--size WxH|Wxauto] [--paper COLORS] [--system-fonts] [--browser]
   ruin playground [--port N] [--no-open] [--export DIR]
   ruin spec
   ruin --version
@@ -64,6 +64,9 @@ spec     prints the supported HTML and CSS subset as JSON
 --overdraw  render a heat map of how many times the GPU renderer shades each pixel instead (black none, blue
          1 to 2, cyan 4, green 6, yellow 8, orange 12, red 16, magenta 24, white 32 or more), and print what
          the frame asks of the GPU: render passes, draws, instances and fragments by kind, and the overdraw
+--paper  the page on electronic paper, in the panel's colors: bw (black and white), grays (four of them), red,
+         yellow, red-yellow (those with black and white) or six (Spectra 6). Other colors become patterns of
+         dots, and `@media (update: slow)`, and `(monochrome)` without colors, match
 --system-fonts  find font families among the fonts installed here, as a browser does, and draw characters
          the chosen font lacks from the platform's fallback fonts; without it every machine draws the
          page the same way, with the built-in Inter

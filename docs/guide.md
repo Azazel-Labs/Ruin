@@ -19,7 +19,8 @@ That's the version on crates.io, which gets a new one often. This guide describe
 ruin render page.html [-o page.png] [--size WxH|Wxauto] [--scale N]   draw the page to a PNG (--gpu: on the GPU,
                                                                        --time S: S seconds into its animations;
                                                                        editor.rs and the other Rust samples too;
-                                                                       --overdraw: a heat map of GPU overdraw)
+                                                                       --overdraw: a heat map of GPU overdraw;
+                                                                       --paper bw: as electronic paper shows it)
 ruin view   page.html [--size WxH] [--renderer auto|gpu|software]                                    a live window that reloads as you edit
 ruin view   im.rs | widgets.rs | both.rs | editor.rs | gallery.rs |  the samples built from Rust, in a window as an
              table.rs | hud.rs | servers.rs
@@ -779,13 +780,15 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   changes restyle the live page and survive reload. `pointer`, `hover`, `any-pointer` and `any-hover` read
   host capabilities, including mixed touch/mouse setups. `resolution` supports dppx/x, dpi, dpcm and ranges;
   C, window and web hosts supply their output scale automatically. Ruin is an 8-bit sRGB, standard dynamic
-  range screen that scrolls: `color`, `color-index`, `monochrome`, `grid`, `color-gamut`,
+  range screen that scrolls: `color`, `color-index`, `grid`, `color-gamut`,
   `dynamic-range`, `overflow-block`, `overflow-inline` and `scripting` (`enabled`) answer as one does.
   The host sets `prefers-contrast` and `forced-colors` (with the other preferences), and `display-mode`
   (standalone unless set) and the screen's size for `device-width`, `device-height` and `device-aspect-ratio`
   (the viewport's unless set) with `Document::set_media_screen` or `ruin_document_set_media_screen`. The first
   and `ruin_document_set_screen_kind` also say how often the screen updates, for `update` (`fast` unless set), and
-  whether it's round, for `shape` (`rect` unless set), as [a watch](#a-watch-app)'s window does by itself.
+  whether it's round, for `shape` (`rect` unless set), as [a watch](#a-watch-app)'s window does by itself. In Rust,
+  the first also says how many bits of gray a screen without colors has, for `monochrome`, as
+  [electronic paper](#electronic-paper) is.
 - `env()` reads the host's `safe-area-inset-*`, `safe-area-max-inset-*`, `keyboard-inset-*`, `preferred-text-scale` and, in a window
   that sets one, `titlebar-area-*` (`Document::set_env_variables`, `ruin_document_set_env_variables`), with
   a fallback as `var()` takes one: `padding-top: env(safe-area-inset-top, 12px)`. All are 0 until the host
@@ -1280,6 +1283,7 @@ Metal, so Ruin's CPU renderer draws the page into an image, only when it changed
 calls the C API, is the part to copy. It's for 64-bit watches (Series 9, Ultra 2 and later), as Rust has no ready-made
 library for the older ones, and it has run in Apple's simulator only.
 
+<<<<<<< HEAD
 ### A car's screen
 
 Android Automotive OS is Android as the car's own system (not Android Auto, which shows a phone's apps on the car's
@@ -1301,6 +1305,49 @@ its Automotive images. It has been played in that emulator only, not in a real c
   first press after that takes hold of the page. The Back button lets go of the page first, so the knob can reach the
   car's own bars, and closes the app the next time. The knob goes to what Tab does: a `button`, a link, `tabindex="0"`.
 - A page with [the native style](#the-native-style) turns dark at night with the car.
+=======
+### Electronic paper
+
+An e-paper panel shows black and white, or a few grays or inks, and keeps its picture without power. A new picture takes
+seconds and flashes, unless the panel can refresh a part of itself: that's quick, but leaves faint ghosts of what was
+there. `ruin::epaper` turns a page's picture into the panel's inks and says how to refresh it. Sending it to the panel is
+up to your driver.
+
+```rust
+use ruin::epaper::{Inks, Panel, Planner, Refresh, Sheet};
+
+doc.set_media_screen(MediaScreen { update: UpdateRate::Slow, monochrome: 1, ..MediaScreen::default() });
+// From the panel's datasheet: a full refresh after 8 quick ones and at least once a day, and 3 minutes between any two.
+let mut planner = Planner::new(Panel { partials: 8, rest: 180, longest: 24 * 60 * 60 });
+let mut shown = Sheet::new(800, 480, Inks::BLACK_AND_WHITE);
+
+// Whenever something may have changed, with `now` in seconds:
+let frame = doc.frame(view);
+let image = doc.render(&frame, 1.0);
+let mut wanted = shown.clone();
+wanted.draw(&image.pixels, Inks::BLACK_AND_WHITE, wanted.area());
+match planner.next(now, &shown, &wanted) {
+    Refresh::None => {}
+    Refresh::Later(seconds) => { /* The panel needs a rest: look again then. */ }
+    Refresh::Part(area) => { driver.quick(area, shown.rows(area), wanted.rows(area)); shown = wanted }
+    Refresh::Full => { driver.full(wanted.bytes()); shown = wanted }
+}
+```
+
+- `ruin render page.html --paper bw` shows a page as the panel would, so you can design it with no panel. It takes
+  `grays`, `red`, `yellow`, `red-yellow` and `six` (Spectra 6) too, and so do `ruin check` and `ruin dump`.
+- Flat colors become patterns of dots as light as the color, and letters, edges and thin lines the nearest ink, so text
+  stays sharp. Text looks best in pure black, white or an ink, at 16px or more and medium weight.
+- `@media (update: slow)` is a slow screen, and `(monochrome)` one with no colors. A page there needs no animations, as
+  the panel can't show anything move. If a page made for other screens has transitions, jump past them so that only their
+  ends are drawn: `doc.update(view)`, then `doc.set_time(doc.time() + 60.0)`, before you draw it.
+- `Planner` counts the quick refreshes each part of the panel has had, and asks for a full one when a part has had its
+  share, when most of the panel changes, or once a day. `to_bytes` keeps what it knows through a deep sleep.
+
+On a computer that runs Linux, such as a Raspberry Pi with an e-paper HAT, that's all of Ruin with its CPU renderer. For
+a chip that sleeps on a battery, [the e-paper sample](../examples/epaper/README.md) compiles the page ahead of time, as
+[small devices](../examples/small/README.md) do. It has run in simulators, but not on a real panel yet.
+>>>>>>> 98acac52b (Ruin draws pages on electronic paper, in a panel's few inks, and says how to refresh it; a sample dashboard sleeps between refreshes)
 
 ### Keyboards a field asks for
 

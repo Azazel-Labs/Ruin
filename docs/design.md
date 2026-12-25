@@ -1048,10 +1048,11 @@ at any size, and a page's own font at the size its file starts out with.
 and `orientation`, host preferences `prefers-color-scheme`, `prefers-reduced-motion`, `prefers-contrast` and
 `forced-colors`, input capabilities `pointer`/`hover`/`any-pointer`/`any-hover`, output `resolution`, the
 host's `display-mode` and screen size (`device-width`, `device-height`, `device-aspect-ratio`), and the screen
-Ruin draws to: `color` (8), `color-index` and `monochrome` (0), `grid` (0), `color-gamut: srgb`,
+Ruin draws to: `color` (8), `color-index` (0), `grid` (0), `color-gamut: srgb`,
 `dynamic-range: standard`, `overflow-block`/`overflow-inline: scroll` and `scripting: enabled`. The host also says how
-often the screen updates (`update`, fast by default) and whether it's round (`shape`, from
-[CSS Round Display](https://www.w3.org/TR/css-round-display-1/), `rect` by default).
+often the screen updates (`update`, fast by default), whether it's round (`shape`, from
+[CSS Round Display](https://www.w3.org/TR/css-round-display-1/), `rect` by default) and how many bits of gray it has
+if it has no colors (`monochrome`, 0 by default; `color` is 0 then).
 The dimensions, ratios, resolution and the integer features accept boolean, colon, `min-`/`max-`, and range forms,
 including `400px < width <= 800px`. Orientation accepts portrait/landscape; a square viewport is portrait.
 Comma-separated queries, `not`/`only` media modifiers and nested `not`/`and`/`or` conditions follow

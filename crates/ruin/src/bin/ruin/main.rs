@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 
-use ruin::{ColorScheme, Document, MediaPreferences, Platform, Severity, Viewport};
+use ruin::epaper::{Inks, Sheet};
+use ruin::{ColorScheme, Document, MediaPreferences, MediaScreen, Platform, Severity, UpdateRate, Viewport};
 
 mod canvases;
 mod capture;
@@ -79,11 +80,12 @@ struct Args {
     look: Look,
 }
 
-/// Another system's look, to see on this one: `--platform` and `--color-scheme`.
+/// Another system's look, to see on this one: `--platform`, `--color-scheme` and `--paper`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Look {
     platform: Option<Platform>,
     color_scheme: Option<ColorScheme>,
+    paper: Option<Inks>,
 }
 
 impl Look {
@@ -101,6 +103,35 @@ impl Look {
         if let Some(preferences) = self.preferences() {
             doc.set_media_preferences(preferences);
         }
+        if let Some(inks) = self.paper {
+            let has_color = inks.0.iter().any(|[r, g, b]| r != g || g != b);
+            doc.set_media_screen(MediaScreen {
+                update: UpdateRate::Slow,
+                monochrome: if has_color { 0 } else { inks.bits() as u8 },
+                ..doc.media_screen()
+            });
+        }
+    }
+}
+
+/// The colors electronic paper comes in, by the names `--paper` takes.
+const PAPERS: [(&str, Inks); 6] = [
+    ("bw", Inks::BLACK_AND_WHITE),
+    ("grays", Inks::GRAYS),
+    ("red", Inks::RED),
+    ("yellow", Inks::YELLOW),
+    ("red-yellow", Inks::RED_AND_YELLOW),
+    ("six", Inks::SIX),
+];
+
+/// Leaves a picture only a panel's colors.
+fn on_paper(image: &mut ruin::paint::cpu::Image, inks: Inks) {
+    let mut sheet = Sheet::new(image.width, image.height, inks);
+    sheet.draw(&image.pixels, inks, sheet.area());
+    for (i, pixel) in image.pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let i = i as u32;
+        let ink = inks.0[sheet.get(i % image.width, i / image.width) as usize];
+        pixel[..3].copy_from_slice(&ink);
     }
 }
 
@@ -316,6 +347,16 @@ fn parse_args(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                 args.look.platform = Some(
                     Platform::from_name(&name)
                         .ok_or_else(|| format!("no platform `{name}`; there are {}", names.join(", ")))?,
+                );
+            }
+            "--paper" => {
+                let name = it.next().ok_or("--paper needs a panel's colors")?;
+                let names: Vec<&str> = PAPERS.iter().map(|p| p.0).collect();
+                let found = PAPERS.iter().find(|p| p.0 == name);
+                args.look.paper = Some(
+                    found
+                        .ok_or_else(|| format!("no paper `{name}`; there are {}", names.join(", ")))?
+                        .1,
                 );
             }
             "--color-scheme" => {
@@ -618,6 +659,9 @@ fn run(args: Args) -> Result<ExitCode, String> {
                     };
                     // On white, as a browser shows a page.
                     image.over(ruin::style::values::Color::WHITE);
+                    if let Some(inks) = args.look.paper {
+                        on_paper(&mut image, inks);
+                    }
                     let out = args.out.clone().unwrap_or_else(|| page.with_extension("png"));
                     write_png(&out, image.width, image.height, &image.pixels)?;
                     eprintln!("wrote {} ({}x{})", out.display(), image.width, image.height);

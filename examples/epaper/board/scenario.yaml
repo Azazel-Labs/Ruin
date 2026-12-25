@@ -1,0 +1,15 @@
+name: The first refresh, and two quick ones
+version: 1
+steps:
+  - wait-serial: '8:20 Full'
+  - take-screenshot:
+      part-id: panel
+      save-to: ../target/wokwi/500.png
+  - wait-serial: '8:25 Part'
+  - take-screenshot:
+      part-id: panel
+      save-to: ../target/wokwi/505.png
+  - wait-serial: '8:30 Part'
+  - take-screenshot:
+      part-id: panel
+      save-to: ../target/wokwi/510.png

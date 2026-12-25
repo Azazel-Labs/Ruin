@@ -45,6 +45,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [A window an app owns](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-an-app-owns): Ruin in a window you made yourself
 - [An Android app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-android-app): drawn whole by Ruin
 - [An iOS app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-ios-app): the same
+- [Electronic paper](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#electronic-paper): a page in a panel's few inks, and which refresh to give it
 - [Values in markup](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md): `{{gold}}`, lists and calls to the app in a page, from Rust, C, C#, Lua or a script
 - [Input](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/input.md): passing on mouse, touch, keys and gamepads, and knowing which the UI took
 - [Rust API](https://docs.rs/ruin/latest/ruin/): every module and type, on docs.rs

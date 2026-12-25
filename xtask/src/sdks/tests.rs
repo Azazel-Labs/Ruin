@@ -136,6 +136,10 @@ fn every_sample_with_a_folder_is_in_the_list() {
 fn every_target_the_samples_name_is_in_the_list() {
     for (sample, target) in [
         ("examples/esp32/board/.cargo/config.toml", "riscv32imc-unknown-none-elf"),
+        (
+            "examples/epaper/board/.cargo/config.toml",
+            "riscv32imc-unknown-none-elf",
+        ),
         ("examples/apple-watch/README.md", "aarch64-apple-watchos"),
         ("examples/wear/README.md", "armv7-linux-androideabi"),
         ("examples/ios/README.md", "aarch64-apple-ios-sim"),

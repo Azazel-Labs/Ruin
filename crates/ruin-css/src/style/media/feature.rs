@@ -18,11 +18,11 @@ enum Name {
     DeviceWidth,
     DeviceHeight,
     DeviceAspectRatio,
-    /// Bits per color channel: 8, as Ruin draws 8-bit sRGB.
+    /// Bits per color channel: 8, as Ruin draws 8-bit sRGB, or 0 on a screen without colors.
     Color,
     /// No color lookup table: 0.
     ColorIndex,
-    /// Not a monochrome device: 0.
+    /// Bits of gray per pixel on a screen without colors, or else 0.
     Monochrome,
     /// A bitmap screen, not a grid of characters: 0.
     Grid,
@@ -88,7 +88,8 @@ fn keywords(name: Name) -> &'static [&'static str] {
 fn has_keyword(name: Name, k: u8, environment: &Environment) -> bool {
     let p = &environment.preferences;
     match name {
-        Name::ColorGamut | Name::DynamicRange => k == 0,
+        Name::ColorGamut => k == 0 && environment.screen.monochrome == 0,
+        Name::DynamicRange => k == 0,
         Name::ForcedColors => (k == 1) == p.forced_colors,
         Name::Contrast => {
             k == match p.contrast {
@@ -273,12 +274,12 @@ impl Feature {
                 Name::Height => h > 0.0,
                 Name::DeviceWidth | Name::DeviceAspectRatio => sw > 0.0,
                 Name::DeviceHeight => sh > 0.0,
-                Name::Color => true,
-                Name::ColorIndex | Name::Monochrome | Name::Grid => false,
+                Name::Color | Name::ColorGamut => environment.screen.monochrome == 0,
+                Name::Monochrome => environment.screen.monochrome > 0,
+                Name::ColorIndex | Name::Grid => false,
                 Name::ForcedColors => environment.preferences.forced_colors,
                 Name::Contrast => environment.preferences.contrast != Contrast::NoPreference,
-                Name::ColorGamut
-                | Name::DynamicRange
+                Name::DynamicRange
                 | Name::OverflowBlock
                 | Name::OverflowInline
                 | Name::Scripting
@@ -318,7 +319,8 @@ impl Feature {
             Value::Ratio(a, b) => op.test(f64::from(ratio.0) / f64::from(ratio.1), f64::from(a) / f64::from(b)),
             Value::Integer(n) => {
                 let own = match self.name {
-                    Name::Color => 8,
+                    Name::Color if environment.screen.monochrome == 0 => 8,
+                    Name::Monochrome => environment.screen.monochrome,
                     _ => 0,
                 };
                 op.test(f64::from(own), f64::from(n))
