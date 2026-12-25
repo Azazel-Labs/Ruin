@@ -84,6 +84,7 @@ pub(crate) struct Restyle<'a> {
     pub viewport: (f32, f32),
     pub context: &'a mut generated::ContextState,
     pub media: &'a Media,
+    pub engine: &'a mut TextEngine,
 }
 
 impl Restyle<'_> {
@@ -113,6 +114,7 @@ impl Restyle<'_> {
                 index: self.index,
                 source: self.page,
                 viewport: self.viewport,
+                fonts: Some(&mut |s| self.engine.font_units(s)),
             },
             styles,
             roots,

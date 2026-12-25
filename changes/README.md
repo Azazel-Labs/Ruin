@@ -27,7 +27,7 @@ An empty text field keeps the height of a line of its text, so deleting its text
 - A `breaking` note says what to do instead, and names what breaks in backticks: ``Breaking: `Shading` gains `Boxes`.
   A renderer that matches on every `Shading` needs an arm for it.`` CI fails when the API breaks and no note names it.
 - A change that's known to cost something says so, and the check that measures it lets it pass: `<!-- allow: speed
-  -->`, or `web`, `command`, `crate`, `dependencies`, `work` or `memory` (scripts/careful/costs.py), or `pages` when
+  -->`, or `web`, `library`, `crate`, `dependencies`, `work` or `memory` (scripts/careful/costs.py), or `pages` when
   pages that were fine get an error. It isn't shown in the changelog.
 - Correct a note until its release is out. After that it stays until the next release takes it away: leave it.
 

@@ -139,6 +139,11 @@ the engine reads them.
 - Breaking: the inner edge of a rounded border whose sides differ in width curves as CSS says, with two radii, and a corner longer than half its box isn't cut short when its neighbors leave it room.
 - Breaking: `RRect::radii` and the C API's `RuinCold` and `RuinClip` `radii` can hold a negative number, an ellipse's two radii, which `ruin::style::corner::radii` and `ruin.h` say how to read. A renderer of your own that reads them needs it to draw such corners, and tells a clip path by a `radii[3]` of exactly -1 or -2, not by one below 0. `RUIN_ABI_VERSION` is 23. The renderers Ruin comes with, and its HLSL, are done.
 - Breaking: `ComputedStyle::border_radius` is the radii across; `ComputedStyle::border_radius_down` has the ones down where they differ. `BasicShape::Inset` has two lengths a corner in `radii`, and `Decl::BorderRadius` two.
+- Breaking: `Length` has `Ex`, `Ch`, `Cap`, `Ic` and their root forms, `Rex`, `Rch`, `Rcap` and `Ric`. `LengthCtx`
+  gains `units` and `root_units`, `Root` gains `units`, and `ComputedStyle` gains `measured`: give them
+  `FontUnits::DEFAULT`, or `None`, where you build one yourself. `CascadeInput` gains `fonts`, which measures a
+  style's font: pass `None` to keep these units at a fixed part of an `em`. A page that sized something in `ch` or
+  `ex` to look right at half an `em` needs `0.5em` instead.
 - Breaking: `MediaScreen` has another field, `grid`, which says the screen is a grid of characters, as a terminal is,
   for `@media (grid)`. Code that writes out every field of `MediaScreen` adds `grid: false`, or ends in
   `..MediaScreen::default()`.
@@ -182,6 +187,10 @@ the engine reads them.
   `raw-window-handle`: an audio plugin's, or one of SDL's, GLFW's or your own.
 - [Values in markup](docs/binding.md) is a guide to all of it: every operator, what counts as true, when things run
   again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
+- Ruin has a film about itself: "The secret life of a button" follows one button through every step from HTML to
+  pixels, in nine narrated minutes. Ruin draws each scene as you watch, on [a page you can
+  play](https://azazel-labs.github.io/Ruin/film/), and the whole of it, with the narrator, the sounds and the player,
+  packs into one HTML file (`examples/film`).
 - C and C# programs say whether the screen is round and how often it's redrawn, for `@media (shape)` and `(update)`,
   with `ruin_document_set_screen_kind`.
 - A car's control knob works in Ruin's window on Android Automotive OS. Turned, it goes from one control of the page
@@ -304,6 +313,9 @@ the engine reads them.
   changes the rest in place.
 - The CPU renderer can draw only what changed when things come and go on a page (`Renderer::render_spliced`), instead of
   the whole page.
+- `ex`, `ch`, `cap` and `ic` are measured from the element's font, as in browsers: `width: 20ch` holds twenty digits
+  in any font. They were half, half, 0.7 and one `em` whatever the font. `vertical-align: middle` uses the font's own
+  x-height too.
 - A page with buttons or fields between its blocks resizes about as fast as before they sat in text (0.217.0 had made
   it nearly twice as slow): resizing allocates nothing again, and a grid of cards with a button in each lays each card
   out once and widens it in place.
@@ -338,6 +350,8 @@ the engine reads them.
   it's gone.
 - Where one solid of a 3D view is in front of another, `View3d::pick` and `Document::pick3d` give the one in front.
   They gave the one recorded last, even when it was hidden.
+- Pictures take less work a pixel on the GPU when they don't repeat, as nearly none do: a page of photos draws in 16
+  to 19% less time on a software GPU.
 - A page with more pictures than the image atlas has room for (64 MB) shows them all, the biggest softer, where the
   last ones were left out before.
 - `ruin playground` opens at once, and draws on the CPU until the GPU is ready. Without a graphics card on Windows it could take over a minute to answer.
@@ -347,6 +361,9 @@ the engine reads them.
   plays them: with Unity's `Time.captureFramerate` or Recorder, or Unreal's fixed time step.
 - In a browser, Save in the inspector and in the performance overlay downloads the recording or the frame. It said the
   operation wasn't supported.
+- Text on the Game Boy Advance, the ESP32, the Pebble, the Playdate and electronic paper is kerned and evenly spaced:
+  the page compiler for small devices places small letters by quarters of a pixel where the screen has soft edges, and
+  elsewhere picks the best whole number of pixels between each two.
 - `linear-gradient(to top right, ...)` and the other corners are aimed so that the middle color runs through the other two corners, as CSS says. On a box that isn't square it was drawn at 45 degrees.
 - A `background-image` set after `background: no-repeat`, or after any `background` with a position, size or repeat and no image, keeps them.
 - A property that inherits `currentColor` gets each element's own `color`, not its parent's: `border-color: inherit` in a red element is red.

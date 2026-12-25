@@ -49,7 +49,7 @@ cargo test -p ruin --features wgpu,im --test gpu_smoke   # one page with every f
 ```
 
 Add the tests of the crate you changed, such as `cargo test -p ruin-layout`. CI checks the rest on your pull request:
-other systems, the web build, the C API, and layout against Chrome's. The whole suite takes longer and runs before each release.
+other systems, the web build, the C API, and the layout test pages. The whole suite takes longer and runs before each release.
 
 A few things CI or a review will ask for:
 

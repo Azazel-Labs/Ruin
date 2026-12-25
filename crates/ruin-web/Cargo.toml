@@ -12,10 +12,15 @@ publish = false
 # A module for wasm-bindgen to wrap (`cdylib`), and a library for the tests.
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["samples"]
+# The pages the playground offers, and the Rust that some come with. Without them it's Ruin as an app's web build has it.
+samples = ["dep:katex-rs"]
+
 [dependencies]
 ruin = { workspace = true, features = ["wgpu", "math", "im", "widgets", "reflector"] }
 # The notebook sample reads LaTeX with it.
-katex-rs.workspace = true
+katex-rs = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen.workspace = true

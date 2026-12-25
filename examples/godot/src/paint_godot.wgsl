@@ -76,6 +76,16 @@ fn ruin_image(p: vec2<i32>, source: u32) -> vec4<f32> {
     return textureLoad(images, p, 0);
 }
 
+// The picture's texture at p, in texels, blended between the four around.
+fn ruin_picture(p: vec2<f32>, source: u32) -> vec4<f32> {
+    let at = floor(p - 0.5);
+    let f = p - 0.5 - at;
+    let i = vec2<i32>(at);
+    let top = mix(ruin_image(i, source), ruin_image(i + vec2(1, 0), source), f.x);
+    let bottom = mix(ruin_image(i + vec2(0, 1), source), ruin_image(i + vec2(1, 1), source), f.x);
+    return mix(top, bottom, f.y);
+}
+
 fn ruin_layer(p: vec2<i32>, source: u32) -> vec4<f32> {
     return textureLoad(layer, p, 0);
 }

@@ -2,6 +2,7 @@
 //! and the font and glyph edges that takes.
 
 use super::*;
+use crate::style::values::FontUnits;
 
 /// Which of a paragraph's lines are trimmed, and to what: the first line's top to an over edge, the last line's
 /// bottom to an under edge. Trimmed lines are as tall as what's left: glyphs past the edge overflow the paragraph.
@@ -122,6 +123,24 @@ impl TextEngine {
         };
         self.edges.insert(font, edges);
         edges
+    }
+
+    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses.
+    pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
+        let italic = style.font_style == crate::style::computed::FontStyle::Italic;
+        let font = self.choose(&style.font_family, style.font_weight, italic).font;
+        let edges = self.font_edges(font);
+        let mut advance = |text: &str| {
+            let face = self.fonts.get(font.0 as usize)?;
+            face.glyph(text.chars().next()?)?;
+            Some(self.shaper.shape_line(face, text).width)
+        };
+        FontUnits {
+            ex: edges.x_height,
+            ch: advance("0").unwrap_or(FontUnits::DEFAULT.ch),
+            cap: edges.cap_height,
+            ic: advance("水").unwrap_or(FontUnits::DEFAULT.ic),
+        }
     }
 
     /// How far a glyph's outline reaches down and up from its baseline, in em with y up: `None` for a glyph that

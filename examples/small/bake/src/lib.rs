@@ -126,6 +126,8 @@ impl Baked {
             root_line_height: 20.0,
             viewport: view,
             container: view,
+            units: s.font_units(),
+            root_units: FontUnits::DEFAULT,
         };
         let len = |l: Length| {
             let v = l.to_px(&ctx).expect("only lengths in pixels");

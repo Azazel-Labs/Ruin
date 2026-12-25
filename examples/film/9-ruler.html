@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: the distance to the edge</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 18.5 seconds. How a pixel knows where the edge is: the distance to a side, or to the middle of a corner's curve less its
+     radius (`edge` in crates/ruin/src/render/paint.wgsl). A square is a pixel. */
+  body { background: #bfe9d3; }
+  .world { position: absolute; inset: 0; animation: gone .3s linear 12.8s forwards; }
+  .big { position: absolute; left: 300px; top: 200px; width: 1400px; height: 900px; border-radius: 240px; background: var(--tomato); animation: rise .6s var(--boing) .3s both; }
+  @keyframes rise { from { translate: 0 560px; } }
+  .lines { position: absolute; inset: 0; background: linear-gradient(rgba(20, 20, 20, .13) 2px, transparent 2px) 0 0 / 40px 40px, linear-gradient(90deg, rgba(20, 20, 20, .13) 2px, transparent 2px) 0 0 / 40px 40px; }
+  .who { font-size: 40px; outline: 3px solid var(--ink); z-index: 5; animation: hopto 18.5s linear both; }
+  @keyframes hopto { 0%, 12.97% { transform: translate(920px, 320px) scale(0); animation-timing-function: cubic-bezier(.3, 1.7, .5, 1) } 15.14%, 33.51% { transform: translate(920px, 320px) scale(1); animation-timing-function: cubic-bezier(.4, 0, .5, 1) } 35.68% { transform: translate(660px, 210px) scale(1); animation-timing-function: cubic-bezier(.5, 0, .7, 1) } 37.84%, 100% { transform: translate(400px, 280px) scale(1) } }
+  .bar { position: absolute; height: 14px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: 4px; background: var(--mustard); transform-origin: 0 50%; }
+  .up { left: 940px; top: 333px; width: 140px; rotate: -90deg; animation: grow .6s var(--out) 3.5s both, gone .2s linear 6.1s forwards; }
+  @keyframes grow { from { transform: scaleX(0); } }
+  .spoke { left: 540px; top: 433px; transform-origin: 0 50%; rotate: -130.6deg; }
+  .reach { width: 184.4px; background: var(--paper); animation: grow .7s var(--out) 7.9s both; }
+  .radius { width: 240px; background: var(--cobalt); animation: grow .6s var(--out) 10s both; }
+  .left { width: 55.6px; margin-left: 0; transform: translateX(184.4px); animation: show .01s linear 11.2s both; }
+  @keyframes show { from { opacity: 0; } }
+  .hub { position: absolute; left: 527px; top: 427px; width: 26px; height: 26px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 50%; background: var(--paper); z-index: 4; }
+  .curve { position: absolute; left: 300px; top: 200px; width: 480px; height: 480px; box-sizing: border-box; border: 5px dashed var(--ink); border-radius: 50%; animation: show .3s linear 7.3s both, gone .3s linear 9.9s forwards; }
+  .chip { z-index: 6; }
+  .sum b { color: var(--cobalt); } .sum i { font-style: normal; color: #b07b00; }
+  .sizes { position: absolute; inset: 0; }
+  .play.body { position: absolute; display: flex; align-items: center; justify-content: center; box-sizing: border-box; transform-origin: 50% 50%; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="world"><div class="big"></div><div class="lines"></div><div class="cell who"></div>
+      <div class="bar up"></div><div class="chip pop gone" style="--at: 4s; --end: 6.1s; left: 975px; top: 236px">3.5 pixels</div>
+      <div class="curve"></div>
+      <div class="bar spoke radius"></div><div class="bar spoke reach"></div><div class="bar spoke left"></div><div class="hub pop" style="--at: 7.4s"></div>
+      <div class="chip pop gone" style="--at: 8.5s; --end: 10.2s; left: 590px; top: 380px">4.6 pixels to the middle</div>
+      <div class="chip sum pop" style="--at: 10.6s; left: 590px; top: 380px"><b>6</b> of radius &minus; 4.6 = <i>1.4 pixels inside</i></div></div>
+    <div class="sizes"><div class="play body pop" style="--at: 13.2s; left: 130px; top: 372px; width: 90px; height: 34.83px; border-width: 1.8px; border-radius: 9.63px; box-shadow: 2.97px 2.97px 0 #141414; font-size: 13.77px">Play</div><div class="play body pop" style="--at: 13.6s; left: 290px; top: 342px; width: 240px; height: 92.88px; border-width: 4.8px; border-radius: 25.68px; box-shadow: 7.92px 7.92px 0 #141414; font-size: 36.72px">Play</div><div class="play body pop" style="--at: 14s; left: 600px; top: 215px; width: 560px; height: 216.72px; border-width: 11.2px; border-radius: 59.92px; box-shadow: 18.48px 18.48px 0 #141414; font-size: 85.68px">Play</div></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw</b><p>the same sums for every box</p></div>
+    <div class="say" style="--at: .7s; --for: 2.1s"><span>How does it know? It measures.</span></div>
+    <div class="say" style="--at: 3.3s; --for: 2.7s"><span>By a side, that is the distance to the side.</span></div>
+    <div class="say" style="--at: 6.8s; --for: 2.8s"><span>In a corner, it measures to the middle of the curve,</span></div>
+    <div class="say" style="--at: 9.9s; --for: 2.7s"><span>and takes that from the radius.</span></div>
+    <div class="say" style="--at: 13.1s; --for: 2.1s"><span>There is no picture of a button in there.</span></div>
+    <div class="say" style="--at: 15.5s; --for: 2.4s"><span>Only sums, so it is sharp at any size.</span></div>
+    <div class="wipe open" style="background: #bfe9d3"></div>
+    <div class="wipe shut" style="background: #2348ff; --at: 18.15s"></div>
+  </div>
+</body>
+</html>

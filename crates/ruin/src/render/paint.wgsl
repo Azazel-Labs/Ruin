@@ -2021,11 +2021,14 @@ fn piece_texel(base: vec2<f32>, lo: vec2<f32>, hi: vec2<f32>, i: vec2<f32>) -> f
 // Texel i of the image level whose atlas corner is base and whose size is size: clamped to its edge texels, or
 // wrapped around on an axis that repeats (cpu.rs `image_color`).
 fn image_texel(base: vec2<i32>, size: vec2<i32>, flags: u32, i: vec2<i32>, source: u32) -> vec4<f32> {
-    let wrapped = vec2(((i.x % size.x) + size.x) % size.x, ((i.y % size.y) + size.y) % size.y);
-    let clamped = clamp(i, vec2(0), size - 1);
-    let x = select(clamped.x, wrapped.x, (flags & IMAGE_REPEAT_X) != 0u);
-    let y = select(clamped.y, wrapped.y, (flags & IMAGE_REPEAT_Y) != 0u);
-    let texel = ruin_image(base + vec2(x, y), source);
+    var at = clamp(i, vec2(0), size - 1);
+    // Few pictures repeat, and dividing whole numbers is slow.
+    if (flags & (IMAGE_REPEAT_X | IMAGE_REPEAT_Y)) != 0u {
+        let wrapped = vec2(((i.x % size.x) + size.x) % size.x, ((i.y % size.y) + size.y) % size.y);
+        at.x = select(at.x, wrapped.x, (flags & IMAGE_REPEAT_X) != 0u);
+        at.y = select(at.y, wrapped.y, (flags & IMAGE_REPEAT_Y) != 0u);
+    }
+    let texel = ruin_image(base + at, source);
     if (flags & IMAGE_READ) == 0u {
         return texel;
     }
@@ -2267,6 +2270,10 @@ fn image_color(v: Varyings, point: vec2<f32>) -> vec4<f32> {
     var q = u - 0.5;
     if (flags & IMAGE_PIXELATED) != 0u {
         q = vec2(pixelated(u.x, (flags >> 16u) & 0xffu), pixelated(u.y, flags >> 24u));
+    }
+    // A picture's own texture, as it is: the GPU blends the four texels around itself.
+    if v.tail.z != 0u && (flags & (IMAGE_READ | IMAGE_REPEAT_X | IMAGE_REPEAT_Y)) == 0u {
+        return ruin_picture(vec2<f32>(base) + clamp(q + 0.5, vec2(0.5), vec2<f32>(size) - 0.5), v.tail.z);
     }
     let i = floor(q);
     let f = q - i;

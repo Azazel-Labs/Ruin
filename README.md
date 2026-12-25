@@ -3,18 +3,21 @@
 <p align="center">
   <!-- Try it, and the proof -->
   <a href="https://azazel-labs.github.io/Ruin/"><img alt="Try it in your browser" src="https://img.shields.io/badge/try_it-in_your_browser-ff8a3d?logo=webassembly&logoColor=white"></a>
-  <a href="https://azazel-labs.github.io/Ruin/conform/"><img alt="Layout cases that match Chrome" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FRuin%2Fconform%2Fbadge.json"></a>
+  <a href="https://azazel-labs.github.io/Ruin/conform/#standards"><img alt="Web standards tests that Ruin passes" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FRuin%2Fconform%2Fbadge.json"></a>
   <a href="https://azazel-labs.github.io/Ruin/history/"><img alt="Performance history" src="https://img.shields.io/badge/perf-measured_every_release-8a63d2"></a>
   <br>
   <!-- What it works with -->
   <a href="https://www.rust-lang.org"><img alt="Rust 1.93 or later" src="https://img.shields.io/badge/rust-1.93%2B-dea584?logo=rust&logoColor=white"></a>
-  <a href="crates/ruin-capi/include/ruin.h"><img alt="C API" src="https://img.shields.io/badge/C_%2F_C%2B%2B-ruin.h-00599c?logo=c&logoColor=white"></a>
+  <a href="crates/ruin-capi/include/ruin.h"><img alt="C API" src="https://img.shields.io/badge/C%2FC%2B%2B-ruin.h-00599c"></a>
+  <a href="https://azazel-labs.github.io/Ruin/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>
+  <br>
+  <!-- The engines it draws in -->
   <a href="examples/unreal/README.md"><img alt="Unreal Engine" src="https://img.shields.io/badge/Unreal_Engine-5-0e1128?logo=unrealengine&logoColor=white"></a>
   <a href="examples/unity/README.md"><img alt="Unity 6" src="https://img.shields.io/badge/Unity-6-222c37?logo=unity&logoColor=white"></a>
   <a href="examples/godot/README.md"><img alt="Godot 4" src="https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white"></a>
   <a href="examples/bevy/README.md"><img alt="Bevy 0.20" src="https://img.shields.io/badge/Bevy-0.20-232326?logo=bevy&logoColor=white"></a>
   <a href="examples/macroquad/README.md"><img alt="macroquad 0.4" src="https://img.shields.io/badge/macroquad-0.4-3f5fbf"></a>
-  <a href="https://azazel-labs.github.io/Ruin/"><img alt="WebGPU and WebAssembly" src="https://img.shields.io/badge/web-WebGPU_%2B_wasm-005a9c?logo=webgpu&logoColor=white"></a>
+  <a href="examples/lumina/README.md"><img alt="Lumina 0.1" src="https://img.shields.io/badge/Lumina-0.1-1f2129?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjkxIDkxIDMzMCAzMzAiPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0yNTEgOTRDMjQ5IDEyNSAyMTkgMTM1IDIxNyAxNjJDMjI2IDIxNSAyMjYgMjcwIDIxNyAzMjNDMjUwIDM0MyAzMTAgMzQyIDM1MiAzMzNDMzcyIDMyNSAzODcgMzA4IDM5MyAyODhDMzkwIDM1MCAzNTUgNDAwIDI5NyA0MTlDMzEyIDQxMSAzMjMgMzk3IDMyMiAzODRDMjkwIDM2NyAxODAgMzc1IDEzMCA0MTBDMTY1IDM1MCAxNzggMjYwIDE2NSAxNzhDMTYwIDE2MyAxMzAgMTcwIDExOSAxOTJDMTI1IDE2OCAxNDAgMTUyIDE2MCAxNDdDMTk1IDEzOCAyMjUgMTI1IDI1MSA5NHoiLz48L3N2Zz4%3D"></a>
   <br>
   <!-- The project -->
   <a href="https://github.com/Azazel-Labs/Ruin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Azazel-Labs/Ruin?label=release&color=2ea44f"></a>
@@ -27,16 +30,17 @@
 
 <p align="center">
   <a href="https://azazel-labs.github.io/Ruin/"><b>Try it in your browser</b></a> ·
+  <a href="#how-it-works-by-a-button">How it works, the film</a> ·
   <a href="#see-it-in-action">See it in action</a> ·
   <a href="#write-it-your-way">Write it your way</a> ·
   <a href="#put-it-in-your-engine">Put it in your engine</a> ·
   <a href="#tried-by-humans">Tried by humans</a> ·
   <a href="#fast-and-measured">Fast</a> ·
-  <a href="https://azazel-labs.github.io/Ruin/conform/#compatibility">CSS compatibility</a>
+  <a href="#web-standards">Web standards</a>
 </p>
 
 **Ruin** is a UI system for games and apps. You write HTML and CSS, or Rust in immediate mode, or retained
-widgets, or all three on one page. Ruin lays the page out the way Chrome does, draws it on the GPU, and after
+widgets, or all three on one page. Ruin lays the page out by the rules of CSS, draws it on the GPU, and after
 that does only the work a change needs: a hover repaints one button, a counter reshapes one line of text, and an
 idle frame costs a fraction of a microsecond.
 
@@ -80,8 +84,9 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
 - 🔗 **Markup that calls your code.** `{{money(gold)}}` shows what your function answers, and
   `data-on-activated="buy(item.id)"` calls your handler, in Rust, C, C#, Lua, Godot or a script
   ([how](docs/binding.md)).
-- 📐 **Layout that matches the browser.** Flexbox, grid, floats, positioning and inline text are checked box by
-  box against Chrome on 6,900 cases, on every push, and more than 99% of them match.
+- 📐 **Layout by the web's own standards.** Flexbox, grid, floats, positioning and inline text, held to the tests that
+  browser makers share. Ruin passes nearly half of the 21,317 CSS tests that need no JavaScript
+  ([what they cover](#web-standards)).
 - ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
   keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes less than a
   microsecond.
@@ -107,6 +112,14 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
   draw by draw. A small performance overlay shows the last 120 frames and names the element behind the latest rebuild,
   and `ruin capture` reads a saved frame or recording later ([how](docs/inspector.md)).
 
+## How it works, by a button
+
+<a href="https://azazel-labs.github.io/Ruin/film/"><img src="docs/readme/film.webp" width="100%" alt="A film in a player with a seek bar. Its cover reads The secret life of a button, over a red Play button with eyes and legs that hops. Then moments of it: a button hatches from an egg labeled with its HTML, bare buttons on a tree are dressed by a style rule, four buttons spread out evenly in a row, a line of them waits to be painted in order, pixels with eyes work out whether they are inside a corner, a letter is made of distances, and a sunset closes over the word Ruin"></a>
+
+[**▶ Play the film**](https://azazel-labs.github.io/Ruin/film/): nine minutes on how a button gets from markup to pixels.
+It isn’t a video. Ruin draws every frame as you watch, and the film, its narrator, its sounds and the player are
+[one HTML file](examples/film/player) that needs no other.
+
 ## See it in action
 
 Every clip below is Ruin drawing itself: a page or a Rust app played as a user would, by pointer, keys and
@@ -114,7 +127,7 @@ typing, and recorded frame by frame.
 
 <table>
 <tr><td colspan="2"><img src="docs/readme/layout.webp" width="100%" alt="Three profile cards side by side; the page narrows and they wrap to two in a row, then stack one above another at a phone's width, and widen back into a row, their text wrapping again at each width"><br>
-<b>Layout that matches the browser</b>: flex wrapping, grids and text laid out again at every width, checked box by box against Chrome (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#flex-cards.html">▶ live</a>).</td></tr>
+<b>Layout by the rules of CSS</b>: flex wrapping, grids and text laid out again at every width (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#flex-cards.html">▶ live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/dashboard.webp" width="100%" alt="A dark dashboard of stat tiles, a page list and a bar chart whose bars rise and fall live; the window narrows and the grid goes from four columns to two, then to one at a phone's width with the chart moved to the top, and widens back"><br>
 <b>Responsive grids</b>: media queries, spans and <code>order</code> move a live dashboard from four columns to one, its bars animating on the GPU throughout (<a href="examples/grid-dashboard.html"><code>grid-dashboard.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#grid-dashboard.html">▶ live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/table.webp" width="100%" alt="A table of 100,000 assets: the rows fling past and back, a click on Size sorts them ascending and another descending, the Name column is dragged wider, typing glacier_peak filters them to 761 rows, and a row is picked; the status bar counts the rows and names the sort and the pick"><br>
@@ -320,6 +333,9 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
+[`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and
+[`docs/input.md`](docs/input.md) wiring up its input.
+
 In four engines, each with a page over one of its own demos. Ruin draws the page, and the game does the rest:
 
 <table>
@@ -334,6 +350,39 @@ In four engines, each with a page over one of its own demos. Ruin draws the page
 </table>
 
 The demos are their makers' own: each example's README says whose, under which license, and how to put the page over it.
+
+## Skeuomorphic controls, made of your game's meshes
+
+A page's controls don't have to be on the page. In [Cold Berth](examples/unreal/README.md#cold-berth), an Unreal sample,
+the store is a hologram, and two of its controls are things on the counter: a lever that dims it and a big button that buys.
+
+<a href="examples/unreal/README.md#cold-berth"><img src="examples/unreal/cold-berth-counter.webp" width="100%" alt="A pilot in a dark ship walks up to a counter and a store opens over it as a hologram. By gamepad, the lever on the counter lights up and is pulled one way and the other, and the hologram brightens and dims with it; then the big yellow button is pressed: it sinks, turns green, and the rounds are bought"></a>
+
+The lever and the button are Unreal's own meshes, with its lights and shadows on them. They are also a plain slider and a
+plain button in the store's HTML:
+
+```html
+<style>
+  @property --in { syntax: "<number>"; inherits: false; initial-value: 0; }
+  #dimmer { appearance: host(lever); }
+  #pay { appearance: host(big-button); transition: --in 70ms; }
+  #pay:active { --in: 1; }
+</style>
+<input id="dimmer" type="range" min="25" max="160" data-value="light">
+<button id="pay" data-on-activated="deal()">Buy</button>
+```
+
+- **Ruin has the control.** `appearance: host(...)` tells it to paint nothing there. It still keeps the slider's value and
+  handles hover, press, focus, the mouse and the gamepad, and calls the game when the button is pressed.
+- **Unreal has the object.** The lever swings as the slider's value changes, and the mouse can take hold of the mesh itself.
+- **CSS has the feel.** How fast the button sinks, and how it glows when it's focused, pressed or costs too much, are custom
+  properties with transitions, which Unreal reads as they change.
+
+The lights down the pilot's spine work the same way: they're meshes on the suit, lit by a page that shows health. [How to
+make your own](examples/unreal/README.md#controls-the-game-draws) takes a component and a few lines of C++, and
+[any engine](docs/engines.md#controls-the-engine-draws) can do the same through Ruin's API.
+
+## On devices, large and small
 
 The small ones, the phones, the watches, a car and a headset, each recorded in its emulator or simulator:
 
@@ -383,12 +432,11 @@ And on Linux with no desktop at all, where the page has the whole screen, the ke
 
 <a href="examples/installer/README.md"><img src="examples/installer/installer.webp" width="100%" alt="An operating system's installer in a virtual machine: from a text sign-in prompt to the page, where a mouse picks the German keyboard and a disk, a name and a password are typed, a bar fills as it installs, and the sign-in prompt is back"></a>
 
+To start an app of your own:
+
 ```sh
 cargo add ruin --features window,im,widgets
 ```
-
-[`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and
-[`docs/input.md`](docs/input.md) wiring up its input.
 
 ## Tried by humans
 
@@ -431,11 +479,20 @@ GitHub-hosted Linux runner (AMD EPYC 9V45), losses included:
 The [performance history](https://azazel-labs.github.io/Ruin/history/) has every release on every runner,
 stage by stage, and [`bench/`](bench/README.md) explains how each scene is measured.
 
-## CSS compatibility
+## Web standards
+
+Browser makers share one set of tests for the web's standards, [web-platform-tests](https://github.com/web-platform-tests/wpt).
+Ruin runs its CSS tests that need no JavaScript: each is a page that must come out the same, pixel for pixel, as a second
+page written with simpler CSS. On December 25, 2026 Ruin passed **10,348 of 21,317**, or 49%. That's 710 of 933 for
+flexbox, 339 of 487 for backgrounds and 491 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
+such as vertical text and page breaks.
+
+The [results for each part of CSS](https://azazel-labs.github.io/Ruin/conform/#standards) come from a new run each time
+`main` changes, and a nightly check fails when a test that passed no longer does.
 
 The [compatibility report](https://azazel-labs.github.io/Ruin/conform/#compatibility) lists every CSS property,
 selector, at-rule and function the W3C defines, whether Ruin supports it, and whether every major browser ships
-it. It's rebuilt from `main` on every push, next to the layout conformance results.
+it.
 
 ## Learn more
 
@@ -453,5 +510,5 @@ it. It's rebuilt from `main` on every push, next to the layout conformance resul
 [MIT-0](LICENSE): use it for anything, no attribution required. The built-in Inter font is under the SIL Open
 Font License ([`crates/ruin/fonts/Inter-OFL.txt`](crates/ruin/fonts/Inter-OFL.txt)), as is STIX Two Math, which
 formulas are set in ([`crates/ruin/fonts/STIXTwoMath-OFL.txt`](crates/ruin/fonts/STIXTwoMath-OFL.txt)). The
-conformance pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
+layout test pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
 their Ahem font is in the public domain ([`conform/fonts/COPYING`](conform/fonts/COPYING)).

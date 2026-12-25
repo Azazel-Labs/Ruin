@@ -52,6 +52,7 @@ fn page(html: &str, css: &str, viewport: Viewport) -> Page {
             index: &index,
             source: SourceId(0),
             viewport: (viewport.width, viewport.height),
+            fonts: None,
         },
         &mut diags,
     );
@@ -137,6 +138,7 @@ fn styled(html: &str, css: &str, viewport: Viewport) -> (Tree, Atoms, Styles) {
             index: &index,
             source: SourceId(0),
             viewport: (viewport.width, viewport.height),
+            fonts: None,
         },
         &mut diags,
     );

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use crate::paint::Blend;
-use crate::render::shaders::{PAINT, ShaderSet};
+use crate::render::shaders::{FX, PAINT_BINDLESS, ShaderSet};
 
 /// How many times this process compiled the paint shader.
 static COMPILES: AtomicUsize = AtomicUsize::new(0);
@@ -51,7 +51,7 @@ impl Shaders {
         }
         let whole = self.whole.get_or_init(|| {
             self.wgsl.store(true, Ordering::Relaxed);
-            if self.set.name == PAINT.name && COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
+            if self.set.name != FX.name && COMPILES.fetch_add(1, Ordering::Relaxed) + 1 == MANY_COMPILES {
                 eprintln!(
                     "ruin: the paint shader has compiled {MANY_COMPILES} times in this process, which takes seconds each on \
                      some drivers; make further renderers with Renderer::sibling (or crate::gpu::headless_renderer) to share \
@@ -63,7 +63,7 @@ impl Shaders {
                 // Parsed by the first renderer in the process; translated and compiled for each device.
                 source: match self.set.name {
                     "fx" => crate::gpu::parsed::fx(self.blend),
-                    _ => crate::gpu::parsed::paint(self.blend),
+                    name => crate::gpu::parsed::paint(self.blend, name == PAINT_BINDLESS.name),
                 }
                 .source(),
             })

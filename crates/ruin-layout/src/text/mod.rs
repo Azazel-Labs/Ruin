@@ -161,6 +161,7 @@ impl Default for FaceInfo {
     }
 }
 
+#[derive(Clone)]
 struct Face {
     family: String,
     data: Arc<Vec<u8>>,

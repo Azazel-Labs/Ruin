@@ -134,12 +134,7 @@ impl Renderer {
         let mut textures = texture_bytes(&self.atlas.texture) + texture_bytes(&self.empty);
         textures += self.images.as_ref().map_or(0, |i| texture_bytes(&i.texture));
         textures += self.pool.iter().map(|t| texture_bytes(&t.texture)).sum::<u64>();
-        textures += self
-            .pictures
-            .values()
-            .filter_map(|e| e.owned.as_ref())
-            .map(texture_bytes)
-            .sum::<u64>();
+        textures += self.pictures.owned().map(texture_bytes).sum::<u64>();
         textures += self.retained.as_ref().map_or(0, |r| texture_bytes(&r.texture));
         let buffers = self.buffers.iter().map(|b| b.buffer.size()).sum::<u64>() + self.uploads.staging_bytes();
         GpuMemory {
@@ -161,10 +156,8 @@ impl Drop for Renderer {
         for t in &self.pool {
             t.texture.destroy();
         }
-        for e in self.pictures.values() {
-            if let Some(t) = &e.owned {
-                t.destroy();
-            }
+        for t in self.pictures.owned() {
+            t.destroy();
         }
         if let Some(r) = &self.retained {
             r.texture.destroy();

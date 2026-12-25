@@ -241,6 +241,18 @@ jobs:
           fi
           mkdir -p "$OUT"
           rustc -Vv > "$OUT/toolchain.txt"
+      # The profiling PC, which has a real graphics card, runs this same build (history/README.md, "A machine of your
+      # own"). It finds it by the commit, and takes only this workflow's and Profiling build's, which is for branches.
+      - name: Pack the build for the profiling PC
+        id: pack
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+        run: harness/bench/history/pack.sh harness ruin "$RUNNER_TEMP/profiling"
+      - uses: actions/upload-artifact@v7
+        if: steps.pack.outcome == 'success'
+        with:
+          name: profiling-${{ steps.pack.outputs.commit }}
+          path: ${{ runner.temp }}/profiling
+          retention-days: 30
       - name: Run every scene, three times
         if: runner.os == 'Linux'
         working-directory: ruin/bench
