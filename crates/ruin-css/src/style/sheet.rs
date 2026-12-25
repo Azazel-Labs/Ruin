@@ -34,6 +34,29 @@ pub struct Declaration {
     pub important: bool,
 }
 
+/// When a rule applies to the elements it matches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Moment {
+    #[default]
+    Always,
+    /// In `@starting-style`: only to what an element that wasn't drawn before transitions from.
+    Starting,
+    /// In `@exit-style`: only to what an element that's leaving transitions to, taken out of the page or on its way to
+    /// `display: none`.
+    Exit,
+}
+
+impl Moment {
+    /// The one that at-rule `name` (lowercase) is for.
+    fn named(name: &str) -> Option<Moment> {
+        match name {
+            "starting-style" => Some(Moment::Starting),
+            "exit-style" => Some(Moment::Exit),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Rule {
     /// Innermost media group in this sheet, if conditional.
@@ -42,9 +65,8 @@ pub struct Rule {
     pub container: Option<u32>,
     /// Index into the sheet's layers, or its unlayered rules.
     pub layer: Option<u32>,
-    /// Whether it's in `@starting-style`: it applies only to what an element that wasn't drawn before transitions
-    /// from (see [`Styles::transition_from`](crate::style::Styles::transition_from)), never to its style.
-    pub starting: bool,
+    /// When it applies: at all times, or as an element comes or goes.
+    pub moment: Moment,
     pub selectors: Vec<Selector>,
     /// Shared with the copies of this rule other documents have of a sheet they share (see
     /// [`parse_sheet_shared`]).
@@ -140,13 +162,13 @@ fn parse_any_sheet(
     let mut layer = None;
     let mut media = None;
     let mut container = None;
-    let mut starting = false;
+    let mut moment = Moment::Always;
     let mut limit = toks.len();
     let mut i = 0;
     let at = |span: Span| span.offset(base);
     loop {
         if i >= limit {
-            let Some((next, end, parent, parent_media, parent_container, parent_starting)) = stack.pop() else {
+            let Some((next, end, parent, parent_media, parent_container, parent_moment)) = stack.pop() else {
                 break;
             };
             i = next;
@@ -154,7 +176,7 @@ fn parse_any_sheet(
             layer = parent;
             media = parent_media;
             container = parent_container;
-            starting = parent_starting;
+            moment = parent_moment;
             continue;
         }
         match toks[i].tok {
@@ -199,7 +221,7 @@ fn parse_any_sheet(
                     }
                     let id = media_groups.len() as u32;
                     media_groups.push(crate::style::media::Group { parent: media, query });
-                    stack.push((end, limit, layer, media, container, starting));
+                    stack.push((end, limit, layer, media, container, moment));
                     media = Some(id);
                     limit = close;
                     i = open + 1;
@@ -259,7 +281,7 @@ fn parse_any_sheet(
                     }
                     let id = container_groups.len() as u32;
                     container_groups.push(group);
-                    stack.push((end, limit, layer, media, container, starting));
+                    stack.push((end, limit, layer, media, container, moment));
                     container = Some(id);
                     limit = close;
                     i = open + 1;
@@ -283,7 +305,7 @@ fn parse_any_sheet(
                                     "`{` is never closed",
                                 ));
                             }
-                            stack.push((end, limit, layer, media, container, starting));
+                            stack.push((end, limit, layer, media, container, moment));
                             limit = close;
                             i = open + 1;
                             continue;
@@ -299,17 +321,20 @@ fn parse_any_sheet(
                     i = end;
                     continue;
                 }
-                if lower == "starting-style" {
+                if let Some(when) = Moment::named(&lower) {
                     let block = header < end && matches!(toks[header].tok, Tok::LBrace);
                     if !block || toks[i + 1..header].iter().any(|t| !matches!(t.tok, Tok::Whitespace)) {
                         diags.push(
                             Diagnostic::error(
-                                "invalid-starting-style",
+                                match when {
+                                    Moment::Exit => "invalid-exit-style",
+                                    _ => "invalid-starting-style",
+                                },
                                 source,
                                 at(span),
-                                "`@starting-style` takes a block and nothing before it",
+                                format!("`@{lower}` takes a block and nothing before it"),
                             )
-                            .with_help("write `@starting-style { .toast { opacity: 0 } }`"),
+                            .with_help(format!("write `@{lower} {{ .toast {{ opacity: 0 }} }}`")),
                         );
                         i = end;
                         continue;
@@ -323,8 +348,8 @@ fn parse_any_sheet(
                             "`{` is never closed",
                         ));
                     }
-                    stack.push((end, limit, layer, media, container, starting));
-                    starting = true;
+                    stack.push((end, limit, layer, media, container, moment));
+                    moment = when;
                     limit = close;
                     i = header + 1;
                     continue;
@@ -361,7 +386,7 @@ fn parse_any_sheet(
                                         "`{` is never closed",
                                     ));
                                 }
-                                stack.push((end, limit, layer, media, container, starting));
+                                stack.push((end, limit, layer, media, container, moment));
                                 layer = nested;
                                 limit = close;
                                 i = open + 1;
@@ -436,7 +461,7 @@ fn parse_any_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @starting-style, @counter-style, @property, @keyframes, @position-try or @font-face",
+                        "use supported style rules, @layer, @supports, @media, @container, @starting-style, @exit-style, @counter-style, @property, @keyframes, @position-try or @font-face",
                     ),
                 };
                 diags.push(
@@ -488,7 +513,7 @@ fn parse_any_sheet(
                             media,
                             container,
                             layer,
-                            starting,
+                            moment,
                             selectors,
                             declarations,
                             span: at(span),

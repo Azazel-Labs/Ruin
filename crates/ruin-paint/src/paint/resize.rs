@@ -12,7 +12,7 @@
 //! or text that the place alone can't tell, is told by where it is in that tree.
 
 use super::*;
-use crate::style::computed::{Position, stacks};
+use crate::style::computed::stacks;
 
 /// A box whose decor a patch draws in another number of commands than it had: box `i`, where its decor was in
 /// the list before the patch and how long, and its new commands, `from..from + len` of the builder's.
@@ -131,7 +131,7 @@ impl Near {
         let lifted = |n: NodeId| {
             styles.get(n).is_some_and(|st| {
                 st.z_index.is_some()
-                    || matches!(st.position, Position::Absolute | Position::Fixed)
+                    || st.position.out_of_flow()
                     || ((st.position.positioned() || stacks(st)) && !held(n))
             })
         };

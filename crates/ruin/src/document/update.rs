@@ -66,6 +66,7 @@ impl Document {
         }
         self.history.pending.resized = self.current.as_ref().is_some_and(|f| f.0.viewport != viewport);
         self.finish_view_transition();
+        self.finish_leaving();
         self.sync_focus_domain();
         self.next_frame_events();
         self.next_frame_drops();
@@ -358,6 +359,13 @@ impl Document {
         } else {
             self.generated_context.clear();
         }
+        leaving::start(
+            &mut self.leaving,
+            &self.tree,
+            &mut frame.styles,
+            changes,
+            &mut self.splices,
+        );
         watch.lap(Stage::Style);
         let spliced = !self.splices.is_empty();
         if !self.splices.removed.is_empty() {
@@ -375,11 +383,7 @@ impl Document {
         let mut media_nodes: Vec<NodeId> = if media_changed {
             self.tree
                 .descendants(self.tree.root())
-                .chain(
-                    self.tree
-                        .generated_owners()
-                        .flat_map(|n| self.tree.generated(n).into_iter().flatten()),
-                )
+                .chain(self.tree.generated_boxes())
                 .collect()
         } else {
             Vec::new()
@@ -1137,6 +1141,7 @@ impl Document {
             if live {
                 self.generated_context = quotes;
             }
+            leaving::style(&self.leaving, &mut styles, live);
             watch.lap(Stage::Style);
             if live {
                 self.animating.retain(
@@ -1181,10 +1186,7 @@ impl Document {
             let tree = &self.tree;
             let mut nodes: Vec<NodeId> = tree
                 .descendants(tree.root())
-                .chain(
-                    tree.generated_owners()
-                        .flat_map(|n| tree.generated(n).into_iter().flatten()),
-                )
+                .chain(tree.generated_boxes())
                 .filter(|&n| styles.get(n).is_some())
                 .collect();
             nodes.extend(
@@ -1216,10 +1218,7 @@ impl Document {
             let mut from: Vec<_> = match &self.current {
                 Some((before, _)) => tree
                     .descendants(tree.root())
-                    .chain(
-                        tree.generated_owners()
-                            .flat_map(|n| tree.generated(n).into_iter().flatten()),
-                    )
+                    .chain(tree.generated_boxes())
                     .filter_map(|n| {
                         let old = before.styles.get(n)?;
                         let new = styles.get(n)?;
@@ -1352,6 +1351,9 @@ impl Document {
             );
         }
         styles.transition_from.clear();
+        if live {
+            self.leaving.iter_mut().for_each(|l| l.from = None);
+        }
         watch.lap(Stage::Animate);
         if live {
             clamp_scrolls(

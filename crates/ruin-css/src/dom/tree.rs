@@ -396,6 +396,9 @@ pub struct Tree {
     /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
     generated: FastMap<NodeId, [Option<NodeId>; 3]>,
+    /// The boxes in elements that show what was taken out of them, on its way out: generated boxes too, rendered after
+    /// the rest ([`Tree::leaving`]).
+    leaving: FastMap<NodeId, Vec<NodeId>>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
@@ -408,8 +411,11 @@ pub struct Tree {
 
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
 pub type Rendered<'a> = std::iter::Chain<
-    std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
-    std::option::IntoIter<NodeId>,
+    std::iter::Chain<
+        std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
+        std::option::IntoIter<NodeId>,
+    >,
+    std::iter::Copied<std::slice::Iter<'a, NodeId>>,
 >;
 
 impl Default for Tree {
@@ -436,6 +442,7 @@ impl Tree {
             len: 0,
             elements: 0,
             generated: FastMap::default(),
+            leaving: FastMap::default(),
             states: FastMap::default(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
@@ -610,6 +617,18 @@ impl Tree {
             self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
             return;
         }
+        if !self.leaving.is_empty()
+            && let Some(list) = self.leaving.get_mut(&parent)
+            && let Some(at) = list.iter().position(|&n| n == id)
+        {
+            list.remove(at);
+            if list.is_empty() {
+                self.leaving.remove(&parent);
+            }
+            self.node_mut(id).parent = None;
+            self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
+            return;
+        }
         match prev {
             Some(p) => self.node_mut(p).next_sibling = next,
             None => self.node_mut(parent).first_child = next,
@@ -636,6 +655,9 @@ impl Tree {
                 && let Some(slots) = self.generated.remove(&n)
             {
                 stack.extend(slots.into_iter().flatten());
+            }
+            if !self.leaving.is_empty() {
+                stack.extend(self.leaving.remove(&n).into_iter().flatten());
             }
             let slot = &mut self.slots[n.index as usize];
             if let Some(Node {
@@ -800,9 +822,43 @@ impl Tree {
         self.mark(owner, Dirty::LAYOUT | Dirty::PAINT);
     }
 
+    /// The boxes in element `owner` that show what was taken out of it, on its way out (see
+    /// [`Tree::set_leaving`]).
+    pub fn leaving(&self, owner: NodeId) -> &[NodeId] {
+        match self.leaving.is_empty() {
+            true => &[],
+            false => self.leaving.get(&owner).map_or(&[], |l| l),
+        }
+    }
+
+    /// Whether `id` shows something on its way out ([`Tree::set_leaving`]), and so has no rules of its own.
+    pub fn is_leaving(&self, id: NodeId) -> bool {
+        !self.leaving.is_empty()
+            && self
+                .get(id)
+                .and_then(Node::parent)
+                .is_some_and(|p| self.leaving(p).contains(&id))
+    }
+
+    /// Makes detached node `node` a box of `owner`'s that shows what was taken out of it: a generated box, in none of
+    /// its lists of children, rendered after all of them.
+    pub fn set_leaving(&mut self, owner: NodeId, node: NodeId) {
+        self.detach(node);
+        self.leaving.entry(owner).or_default().push(node);
+        self.node_mut(node).parent = Some(owner);
+        self.mark(owner, Dirty::LAYOUT | Dirty::PAINT);
+    }
+
     /// Whether any element has generated boxes.
     pub fn has_generated(&self) -> bool {
-        !self.generated.is_empty()
+        !self.generated.is_empty() || !self.leaving.is_empty()
+    }
+
+    /// Every element's generated boxes, in no order.
+    pub fn generated_boxes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        (self.generated.values().flatten().flatten())
+            .chain(self.leaving.values().flatten())
+            .copied()
     }
 
     /// The elements with generated boxes, in no order.
@@ -812,17 +868,17 @@ impl Tree {
 
     /// Whether `id` is a generated box (see [`Tree::set_generated`]).
     pub fn is_generated(&self, id: NodeId) -> bool {
-        !self.generated.is_empty()
+        self.has_generated()
             && self
                 .get(id)
                 .and_then(|n| n.parent)
-                .is_some_and(|p| self.generated(p).contains(&Some(id)))
+                .is_some_and(|p| self.generated(p).contains(&Some(id)) || self.leaving(p).contains(&id))
     }
 
     /// `id`, or the element whose generated box it's in: what stands for it to anything outside layout and paint
     /// (a pointer over a `::before` is over its element).
     pub fn outside_generated(&self, id: NodeId) -> NodeId {
-        if self.generated.is_empty() {
+        if !self.has_generated() {
             return id;
         }
         std::iter::once(id)
@@ -833,7 +889,7 @@ impl Tree {
             .unwrap_or(id)
     }
 
-    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`.
+    /// What's rendered in element `id`, in order: its `::before`, its children, its `::after` and what's on its way out.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
         let [before, after, marker] = self.generated(id);
@@ -842,6 +898,7 @@ impl Tree {
             .flatten()
             .chain(self.children(id))
             .chain(after)
+            .chain(self.leaving(id).iter().copied())
     }
 
     /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
@@ -849,19 +906,23 @@ impl Tree {
     #[inline]
     pub fn next_rendered(&self, id: NodeId) -> Option<NodeId> {
         let n = self.node(id);
-        if self.generated.is_empty() {
+        if !self.has_generated() {
             return n.next_sibling;
         }
         let Some(p) = n.parent else { return n.next_sibling };
         let [before, after, marker] = self.generated(p);
+        let leaving = self.leaving(p);
+        let last = leaving.first().copied();
         if marker == Some(id) {
-            before.or(self.node(p).first_child).or(after)
+            before.or(self.node(p).first_child).or(after).or(last)
         } else if before == Some(id) {
-            self.node(p).first_child.or(after)
+            self.node(p).first_child.or(after).or(last)
         } else if after == Some(id) {
-            None
+            last
+        } else if let Some(at) = leaving.iter().position(|&n| n == id) {
+            leaving.get(at + 1).copied()
         } else {
-            n.next_sibling.or(after)
+            n.next_sibling.or(after).or(last)
         }
     }
 

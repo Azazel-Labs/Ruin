@@ -96,13 +96,15 @@ pub enum Position {
     /// sticky offset is the responsibility of the caller once it knows the scroll position).
     /// Like `Relative`, a sticky item acts as a containing block for absolutely positioned descendants.
     Sticky,
+    /// Out of flow as `Absolute` is, with its parent for its containing block, whatever that's `position` is
+    Held,
 }
 
 impl Position {
     /// Returns true if this position takes the item out of normal flow (`Absolute` or `Fixed`)
     #[inline(always)]
     pub fn is_out_of_flow(self) -> bool {
-        matches!(self, Position::Absolute | Position::Fixed)
+        matches!(self, Position::Absolute | Position::Fixed | Position::Held)
     }
 
     /// Returns true if this position causes the item to act as a containing block
@@ -142,6 +144,8 @@ impl ContainingBlockClaims {
         match position {
             Position::Absolute => self.absolute,
             Position::Fixed => self.fixed,
+            // The first asked is the box it's in.
+            Position::Held => true,
             _ => false,
         }
     }

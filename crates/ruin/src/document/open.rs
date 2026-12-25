@@ -147,6 +147,7 @@ impl Document {
             looks: Default::default(),
             gliders: Default::default(),
             view_transition: None,
+            leaving: Vec::new(),
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),

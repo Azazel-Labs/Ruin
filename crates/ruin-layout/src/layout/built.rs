@@ -124,7 +124,7 @@ impl Built {
             like: [None; LIKE],
             anonymous: None,
         };
-        for child in tree.children(tree.root()) {
+        for child in tree.rendered(tree.root()) {
             if let Some(n) = b.element(child) {
                 b.kids.push(n);
             }
@@ -374,7 +374,7 @@ impl Built {
                 replaced.control_baseline(tree, n, style, engine, &mut ts);
                 if self.info[n.index()].marker.is_some()
                     && matches!(self.boxes.kind(t), Kind::Element(_))
-                    && self.boxes.kids_of(t).is_empty()
+                    && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
                 {
                     markers::empty_strut(style, engine, &mut ts);
                 }
@@ -453,7 +453,7 @@ impl Built {
                         replaced.control_baseline(tree, n, style, engine, &mut ts);
                         if info.marker.is_some()
                             && matches!(self.boxes.kind(t), Kind::Element(_))
-                            && self.boxes.kids_of(t).is_empty()
+                            && self.boxes.kids_of(t).iter().all(|&k| self.boxes.out_of_flow(k))
                         {
                             markers::empty_strut(style, engine, &mut ts);
                         }

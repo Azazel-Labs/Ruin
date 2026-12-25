@@ -39,11 +39,11 @@ pub mod view_transition;
 
 pub use cascade::{
     CascadeInput, Feature, RestyleRoot, RuleIndex, StyleChange, Styles, compute, compute_sampled, environment_differs,
-    restyle, restyle_into,
+    exit_style, restyle, restyle_into,
 };
 pub use computed::ComputedStyle;
 pub use recolor::only_colors_differ;
-pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared};
+pub use sheet::{Moment, Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared};
 
 use crate::dom::Status;
 use crate::dom::json;
@@ -427,7 +427,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@starting-style\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
+    out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@container\", \"@starting-style\", \"@exit-style\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
     out
 }
 

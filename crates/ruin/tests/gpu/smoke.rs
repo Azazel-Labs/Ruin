@@ -617,6 +617,16 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     if !doc.in_view_transition() {
         fail("#travels: the view transition isn't running".into());
     }
+
+    // What's hidden waits for its transition, and what's taken out leaves a picture of itself to go by its
+    // `@exit-style` (checked on the drawing).
+    let leaves = id(doc, "leaves");
+    let removed = doc.tree().children(leaves).nth(1).unwrap();
+    doc.set_class(leaves, "gone", true);
+    if doc.remove(removed).is_err() || doc.tree().get(removed).is_some() {
+        fail("#leaves: what was removed is still in the page".into());
+    }
+    tick(doc, t);
 }
 
 /// The attributes that are checks: see the comment at the top of the page.

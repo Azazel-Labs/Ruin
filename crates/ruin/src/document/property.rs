@@ -71,7 +71,8 @@ pub(crate) fn changed(old: &Samples, new: &Samples, tree: &Tree) -> Vec<RestyleR
         .chain(old.keys().filter(|n| !new.contains_key(n)).copied())
         .filter(|&n| tree.get(n).is_some())
         .map(|n| animate::event_target(tree, n).0)
-        .filter(|&n| tree.element(n).is_some())
+        // What's on its way out has the style it was given, which no rule makes again.
+        .filter(|&n| tree.element(n).is_some() && !tree.is_leaving(n))
         .collect();
     nodes.sort_unstable();
     nodes.dedup();

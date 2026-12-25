@@ -158,12 +158,15 @@ pub enum Position {
     Absolute,
     /// Out of flow, placed against the viewport, unless an ancestor's transform, filter or containment holds it.
     Fixed,
+    /// Out of flow as `absolute` is, but placed against the box it's in, positioned or not: a box of Ruin's own that
+    /// shows what was taken out of it. No CSS says it.
+    Held,
 }
 
 impl Position {
     /// Whether the box is taken out of flow: `absolute` or `fixed`.
     pub fn out_of_flow(self) -> bool {
-        matches!(self, Position::Absolute | Position::Fixed)
+        matches!(self, Position::Absolute | Position::Fixed | Position::Held)
     }
 
     /// Whether the box is positioned: anything but `static`.

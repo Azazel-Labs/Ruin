@@ -1,5 +1,6 @@
 //! What a view transition draws: pictures of the page as it was, kept as the commands that drew them, and the page as
-//! it is now, each in a box of the transition's own (see `Document::start_view_transition`).
+//! it is now, each in a box of the transition's own (see `Document::start_view_transition`). What's taken out of the page
+//! with an `@exit-style` leaves as such a picture too.
 
 use super::*;
 
@@ -26,6 +27,41 @@ impl Snapshot {
         without: &[NodeId],
         at: (f32, f32),
     ) -> Option<Snapshot> {
+        Self::part(list, index, layout, of, without, at, false)
+    }
+
+    /// What box `node` and all it holds drew, but for the transform, opacity, clip path and filter the whole was drawn
+    /// through, for another box to have in their place; `None` when it drew nothing. The second is whether its filter
+    /// is still in it, which one under a mask stays.
+    pub fn bare(
+        list: &DisplayList,
+        index: &PaintIndex,
+        layout: &LayoutResult,
+        node: NodeId,
+    ) -> Option<(Snapshot, bool)> {
+        let bc = index.boxes.get(layout.box_index(node)?)?;
+        let filtered = bc.filter().is_some() && bc.mask().is_some();
+        Some((
+            Self::part(list, index, layout, Some(node), &[], (0.0, 0.0), true)?,
+            filtered,
+        ))
+    }
+
+    /// Whether what `node` drew is drawn through a perspective, or along a motion path.
+    pub fn projected(index: &PaintIndex, layout: &LayoutResult, node: NodeId) -> bool {
+        let i = layout.box_index(node);
+        i.and_then(|i| index.boxes.get(i)).is_some_and(BoxCmds::projected)
+    }
+
+    fn part(
+        list: &DisplayList,
+        index: &PaintIndex,
+        layout: &LayoutResult,
+        of: Option<NodeId>,
+        without: &[NodeId],
+        at: (f32, f32),
+        bare: bool,
+    ) -> Option<Snapshot> {
         let place = |node: NodeId| {
             let i = layout.box_index(node)?;
             let b = index.boxes.get(i).filter(|b| b.is_painted())?;
@@ -37,6 +73,19 @@ impl Snapshot {
                 let (i, range, space) = place(node)?;
                 let (x, y) = PaintIndex::origin(layout, space);
                 let r = layout.boxes[i].rect;
+                let mut range = range;
+                if bare {
+                    // What it opens first it closes last.
+                    let b = &index.boxes[i];
+                    let own = [
+                        b.transform(),
+                        b.layer(),
+                        b.clip_path(),
+                        b.filter().filter(|_| b.mask().is_none()),
+                    ];
+                    let own = own.into_iter().flatten().count();
+                    range = range.start + own..range.end - own;
+                }
                 (range, (r.x - x + at.0, r.y - y + at.1))
             }
         };
@@ -182,6 +231,32 @@ impl Builder<'_> {
         }
     }
 
+    /// The picture of what left the page that box `b` shows.
+    pub(crate) fn leaving_picture(&mut self, b: &BoxLayout) {
+        if self.media.leaving.is_empty() {
+            return;
+        }
+        if let Some(picture) = self.media.leaving.get(&b.node).cloned() {
+            self.snapshot(b, &picture);
+        }
+    }
+
+    /// Draws `picture` in box `b`.
+    fn snapshot(&mut self, b: &BoxLayout, picture: &Snapshot) {
+        let (x, y) = (b.rect.x - picture.at.0, b.rect.y - picture.at.1);
+        self.cmds.push(Cmd::PushTransform([1.0, 0.0, 0.0, 1.0, x, y]));
+        let base = self.glyphs.len() as u32;
+        self.glyphs.extend_from_slice(&picture.glyphs);
+        self.cmds.extend(picture.cmds.iter().map(|c| {
+            let mut c = c.clone();
+            if let Cmd::Glyphs { glyphs, .. } = &mut c {
+                (glyphs.start, glyphs.end) = (glyphs.start + base, glyphs.end + base);
+            }
+            c
+        }));
+        self.cmds.push(Cmd::PopTransform);
+    }
+
     /// The picture box `b` of a view transition shows.
     pub(crate) fn view_picture(&mut self, b: &BoxLayout) {
         let Some(view) = &self.media.view_transition else {
@@ -194,17 +269,7 @@ impl Builder<'_> {
         let to = |at: (f32, f32)| Cmd::PushTransform([1.0, 0.0, 0.0, 1.0, b.rect.x - at.0, b.rect.y - at.1]);
         let (item, at) = match picture {
             ViewPicture::Old(old) => {
-                self.cmds.push(to(old.at));
-                let base = self.glyphs.len() as u32;
-                self.glyphs.extend_from_slice(&old.glyphs);
-                self.cmds.extend(old.cmds.iter().map(|c| {
-                    let mut c = c.clone();
-                    if let Cmd::Glyphs { glyphs, .. } = &mut c {
-                        (glyphs.start, glyphs.end) = (glyphs.start + base, glyphs.end + base);
-                    }
-                    c
-                }));
-                self.cmds.push(Cmd::PopTransform);
+                self.snapshot(b, &old);
                 return;
             }
             ViewPicture::New(node) => match layout.box_index(node) {

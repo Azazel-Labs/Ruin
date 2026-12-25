@@ -24,7 +24,7 @@ use crate::dom::{Atom, Atoms, Diagnostic, Namespace, NodeId, NodeKind, SourceId,
 use crate::style::computed::{ComputedStyle, Content, DecorationLines, Display, Float, Generated, affects_layout};
 use crate::style::props::{self, Decl};
 use crate::style::selector::{MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
-use crate::style::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
+use crate::style::sheet::{Declaration, InlineScratch, Moment, Origin, StyleSheet, decl_error, parse_inline_into};
 use crate::style::token::{Tok, tokenize};
 use crate::style::values::Root;
 
@@ -59,6 +59,8 @@ pub struct RuleIndex {
     universal: Vec<Entry>,
     /// The rules in `@starting-style`, matched only for an element that wasn't drawn before.
     starting: Vec<Entry>,
+    /// Those in `@exit-style`, matched only for one that's leaving.
+    exiting: Vec<Entry>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -114,6 +116,7 @@ impl Default for RuleIndex {
             by_tag: FastMap::default(),
             universal: Vec::new(),
             starting: Vec::new(),
+            exiting: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -206,6 +209,11 @@ impl RuleIndex {
         self.generation = next_generation();
     }
 
+    /// Whether a rule in effect is in `@exit-style`.
+    pub fn has_exits(&self) -> bool {
+        !self.exiting.is_empty()
+    }
+
     /// Whether a rule in effect is in an `@container` group, so that a layout's container sizes are fed back to
     /// styles with [`RuleIndex::set_containers`].
     pub fn container_queries(&self) -> bool {
@@ -290,11 +298,15 @@ impl RuleIndex {
                     };
                     // What an element starts from is worked out once, as it's first drawn: no change after that
                     // restyles it, whatever its selectors test.
-                    if rule.starting {
+                    if rule.moment == Moment::Starting {
                         index.starting.push(e);
                         continue;
                     }
                     index.selector_dependencies(sel);
+                    if rule.moment == Moment::Exit {
+                        index.exiting.push(e);
+                        continue;
+                    }
                     let s = sel.subject();
                     keys.clear();
                     if !s.candidate_keys(&mut keys) {
@@ -882,6 +894,30 @@ pub fn restyle_into(
     }
     c.scratch.roots = sorted;
     styles.scratch = c.scratch;
+}
+
+/// What element `node`, drawn as `styles` have it, goes to as it's taken out of the page: its style with the rules in
+/// `@exit-style` too. `None` when none is for it.
+pub fn exit_style(
+    input: CascadeInput<'_>,
+    styles: &mut Styles,
+    node: NodeId,
+    diags: &mut Vec<Diagnostic>,
+) -> Option<ComputedStyle> {
+    if input.index.exiting.is_empty() || styles.get(node).is_none() {
+        return None;
+    }
+    let document = styles.document();
+    let parent = input
+        .tree
+        .node(node)
+        .parent()
+        .and_then(|p| styles.id(p))
+        .unwrap_or(document);
+    let mut c = Cascader::new(input, std::mem::take(&mut styles.scratch));
+    let style = c.exit_style(node, parent, styles, diags);
+    styles.scratch = c.scratch;
+    style
 }
 
 /// Elements of an svg drawing.

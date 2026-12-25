@@ -677,5 +677,16 @@ html { view-transition-name: none; }
 <div class="t" id="lighter" data-color="4 4 #550033; c #552277"><i></i></div>
 <div class="t" id="travels" data-color="15 20 #00aa00; 65 50 #ffffff"><i></i></div>
 <!-- @starting-style, transition: layout, plus-lighter and view transitions: end -->
+<!-- what leaves, still drawn as it starts to: display: none that waits, and @exit-style: start (smoke.rs hides one and takes one out) -->
+<style>
+#leaves { background: linear-gradient(90deg, #f00, #f00) 10px 20px / 76px 40px no-repeat; }
+#leaves i { position: absolute; left: 10px; top: 20px; width: 38px; height: 40px; background: #00aa00;
+            transition: display 1000s allow-discrete; }
+#leaves.gone i { display: none; }
+#leaves b { position: absolute; left: 48px; top: 20px; width: 38px; height: 40px; background: #0000ff;
+            transition: transform 1000s step-end, opacity 1000s step-end; @exit-style { opacity: 0; transform: scale(0.2); } }
+</style>
+<div class="t" id="leaves" data-color="30 40 #00aa00; 65 40 #0000ff"><i></i><b></b></div>
+<!-- what leaves: end -->
 </body>
 </html>

@@ -82,6 +82,31 @@ fn a_page_fades_and_its_card_grows() {
     });
 }
 
+/// What's taken out is a picture that fades, shrinks, blurs or plays its keyframes, still under what clips it; what's
+/// hidden fades first.
+#[test]
+fn what_leaves_animates_out() {
+    let rules = ".card{transition:opacity 1s,transform 1s ease-in,filter 1s,display 1s allow-discrete}\
+        #a{@exit-style{opacity:0;transform:translateY(30px) scale(.4)}}#b{@exit-style{filter:blur(6px);opacity:0}}\
+        @keyframes pop{to{transform:scale(2) rotate(40deg);opacity:0}}#c{@exit-style{animation:pop 1s}}\
+        #row{height:44px;overflow:clip}#p{transition:opacity 1s,display 1s allow-discrete}.off{display:none;opacity:0}";
+    let take = |ids: &'static [&'static str]| {
+        move |d: &mut Document| {
+            for id in ids {
+                let node = d.element_by_id(id).unwrap();
+                d.remove(node).unwrap();
+            }
+            class(d, "p", "off");
+        }
+    };
+    run("leaving-shrinks", rules, take(&["a"]));
+    run("leaving-pops", rules, take(&["c", "a"]));
+    let rules = rules
+        .replace("#b{", "#c{")
+        .replace("#c{@exit-style{animation", "#z{@exit-style{animation");
+    run("leaving-blurs", &rules, take(&["c"]));
+}
+
 /// `plus-lighter` adds up, as faded as each is, over what's opaque, see-through and empty.
 #[test]
 fn plus_lighter_adds_up() {

@@ -786,14 +786,22 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   and custom properties.
   Style rules nest as CSS nesting writes them: `.card { color: red; &:hover { ... } .title { ... } > img { ... } }`,
   with `&` standing for the parent's selectors (as `:is()`, so with its specificity), a selector without `&` relative
-  to the parent, and `@media`, `@container`, `@supports`, `@starting-style` and named `@layer` blocks inside a rule
-  applying to it. Nesting is
+  to the parent, and `@media`, `@container`, `@supports`, `@starting-style`, `@exit-style` and named `@layer`
+  blocks inside a rule applying to it. Nesting is
   flattened when the sheet is read, so a nested sheet styles as fast as the flat one it stands for.
   `@starting-style` says what an element that wasn't drawn before transitions from: `.toast { transition: opacity 0.2s,
   transform 0.2s; @starting-style { opacity: 0; transform: translateY(100%) } }` slides a toast in when it's added, when
   it stops being `display: none`, and on the page's first frame, with no class to set a frame later. Its rules cascade
   with the others by specificity and order, so write them after what they change, and percentages are of the box the
   element is laid out in.
+  `@exit-style` is its other half, for what's taken out of the page: `.toast { transition: opacity 0.2s, transform 0.2s;
+  @exit-style { opacity: 0; transform: translateX(100%) } }` slides a toast away when `Document::remove` removes it, and
+  `@exit-style { animation: pop 0.3s }` plays keyframes. The element is gone at once: what leaves is a picture of it, where
+  it was, that takes no room or input and moves and is clipped with what held it. Its `opacity`, `transform`,
+  `filter` and `clip-path` can change. It takes a transition or an animation with an end to leave by, and what's removed
+  with something around it goes as that does. An element that turns `display: none` with `display` in its transition
+  (below) goes to its `@exit-style` too. No browser has it yet: it follows the CSS working group's
+  [proposal](https://github.com/w3c/csswg-drafts/issues/9500).
   View transitions show one page becoming another: call `Document::start_view_transition(&[])`, change the page, and update
   as ever, and the page as it was fades into what it is. An element with a `view-transition-name` travels apart from the
   page, from where the element with its name was, and as big, to where the one with it is, the same element or not (a

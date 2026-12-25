@@ -365,6 +365,7 @@ impl Document {
         if node == self.tree.root() {
             return Err(EditError::Root);
         }
+        let leaves = self.leaves(node);
         self.select_content_changed(node);
         self.area_content_changed(node);
         self.release_inside(node);
@@ -385,7 +386,8 @@ impl Document {
             }
             // Its generated boxes go with it.
             if generated {
-                for g in self.tree.generated(n).into_iter().flatten() {
+                let own = self.tree.generated(n).into_iter().flatten();
+                for g in own.chain(self.tree.leaving(n).iter().copied()) {
                     for d in self.tree.descendants(g) {
                         self.splices.removed.push(d);
                         if let Some(styles) = styles.as_deref_mut() {
@@ -405,6 +407,9 @@ impl Document {
         if let Some(p) = parent {
             self.children_changed(p);
         }
+        if let Some(leaves) = leaves {
+            self.send_off(node, leaves);
+        }
         self.prune_stylesheets();
         self.media_changed(svgs, lotties);
         let tree = &self.tree;
@@ -418,6 +423,8 @@ impl Document {
         self.media.effect_inputs.retain(|n, _| live(n));
         self.looks.retain(live);
         self.media.views.retain(|n, _| live(n));
+        self.media.leaving.retain(|n, _| live(n));
+        self.leaving.retain(|l| live(&l.node));
         self.scenes.retain(|n, _| live(n));
         self.fits.retain(|n, _| live(n));
         self.pins.retain(|n, p| live(n) && live(&p.view));

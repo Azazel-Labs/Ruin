@@ -46,6 +46,7 @@ mod device_media;
 mod effect_inputs;
 mod epaper;
 mod escapes;
+mod exit_style;
 mod fallback_fonts;
 mod filter_animation;
 mod filtered_nth;

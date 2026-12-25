@@ -148,6 +148,7 @@ pub use looks::{ControlTrack, HostControl, LookChange, Pointing};
 mod marks;
 mod native;
 pub use native::{NATIVE_STYLE, Platform};
+mod leaving;
 mod navigation;
 mod open;
 mod pads;
@@ -331,6 +332,8 @@ pub struct Document {
     gliders: glide::Gliders,
     /// The view transition that's starting or running: see [`Document::start_view_transition`].
     view_transition: Option<view_transition::View>,
+    /// What was taken out of the page and is on its way out, as `@exit-style` has it.
+    leaving: Vec<leaving::Leaving>,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).

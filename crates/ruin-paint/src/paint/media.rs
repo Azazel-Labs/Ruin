@@ -112,6 +112,8 @@ pub struct Media {
     pub properties: Vec<crate::style::property::Track>,
     /// The running view transition, if there's one.
     pub view_transition: Option<Arc<ViewTransition>>,
+    /// What was taken out of the page and is still on its way out, as it was drawn, by the box that shows it.
+    pub leaving: FastMap<NodeId, Arc<Snapshot>>,
 }
 
 /// A host value that takes precedence over an effect's CSS input and its transition.

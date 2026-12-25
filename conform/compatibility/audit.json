@@ -1672,6 +1672,18 @@
       "name": "Typed custom effect inputs",
       "note": "Custom properties are standard CSS; interpreting --<effect>-<input> as typed, animatable registered-effect parameters is a Ruin extension. The host may also set inputs directly.",
       "evidence": "crates/ruin/src/document/tests/effect_inputs.rs"
+    },
+    {
+      "kind": "at-rule",
+      "name": "@exit-style",
+      "note": "Where an element goes when it's taken out of the tree, or turns display: none with display in its transition: the CSS working group's proposal (w3c/csswg-drafts#9500), which no browser has yet. A picture of what's removed animates its opacity, transform, filter and clip-path, by a transition or keyframes with an end; the element itself is gone at once.",
+      "evidence": "crates/ruin/src/document/tests/exit_style.rs"
+    },
+    {
+      "kind": "value",
+      "name": "transition: layout",
+      "note": "A box that a layout moves or resizes glides there from where it was seen (FLIP). Not in transition: all.",
+      "evidence": "crates/ruin/src/document/tests/glide.rs"
     }
   ],
   "differences": [

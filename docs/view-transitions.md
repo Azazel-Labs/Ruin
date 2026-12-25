@@ -1,19 +1,21 @@
 # Appearing, moving and changing pages
 
-How three things browsers and their libraries do apart are one in Ruin: `@starting-style`, layout animation (FLIP) and
-view transitions. A prototype, on a branch: the [status](#status) says what works, what isn't tested and what's next.
+How four things browsers and their libraries do apart are one in Ruin: `@starting-style`, layout animation (FLIP), view
+transitions, and animating what's hidden or taken out. A prototype, on a branch: the [status](#status) says what works, what isn't tested and what's next.
 
 ## One idea
 
-A CSS transition goes from the style an element had to the one it has. Three changes a page makes have no "had":
+A CSS transition goes from the style an element had to the one it has. Four changes a page makes lack one
+of them:
 
-| What changed | What's missing | Where the before comes from |
+| What changed | What's missing | Where it comes from |
 |---|---|---|
 | Something appears | A style before | `@starting-style` says it |
 | A box moves or grows because of something else | A place before | The last layout has it: `transition: layout` |
 | The page becomes another | A picture before | The last display list has it: a view transition |
+| Something leaves | An after | `@exit-style` says it, and the last display list has what to show meanwhile |
 
-So each gives the change a before, and then it's a transition as any other: a [track](../crates/ruin-css/src/style/transition.rs)
+So each gives the change what it lacks, and then it's a transition as any other: a [track](../crates/ruin-css/src/style/transition.rs)
 on the document's clock, with its easing, delay and events, turned back on its way as CSS turns transitions, the same
 at the same time however the page got there. The page is always *at the end* already: styled, laid out, hit and read as
 what it has become, with only its drawing on the way. Nothing is styled or laid out while they run.
@@ -83,6 +85,42 @@ Choices made:
 - **An element's own transform is part of its picture,** not of the way it goes.
 - **Of two elements with one name, the first drawn has it.** A browser gives up the whole transition.
 
+## Something leaves: `display` in a transition, and `@exit-style`
+
+```css
+.panel { transition: opacity 0.2s, display 0.2s allow-discrete }
+.panel.off { opacity: 0; display: none }
+
+.toast { transition: opacity 0.2s, transform 0.2s;
+         @starting-style { opacity: 0; transform: translateY(100%) }
+         @exit-style { opacity: 0; transform: translateX(100%) } }
+```
+
+There are two ways to go. What's **hidden** is still in the tree, so it does as CSS has it: `display` transitions, and holds
+off `none` until its time is over (`crates/ruin-css/src/style/shown.rs`). It's sampled into the cascade as `font-size` is, so layout,
+paint and input all see an element that's there. `visibility` does the same without `allow-discrete`.
+
+What's **removed** has no style left to transition. The CSS working group has an open proposal for it,
+[`@exit-style`](https://github.com/w3c/csswg-drafts/issues/9500), and what holds it up there is what a browser would do
+meanwhile: keep the element and break scripts that expect it gone, or take a picture and pay for a texture. Ruin has a third: the
+commands that drew it, which view transitions keep already. So `Document::remove` removes, at once: the id is gone, its
+state is gone, the list it was in closes up (and glides, with `transition: layout`). In its place is a box of Ruin's own
+that shows the commands (`crates/ruin/src/document/leaving.rs`), out of the flow and in no list of children, as a `::before` is generated.
+It starts from the opacity, transform, filter and clip path the element was seen with, on their way or not, and goes to those of its
+`@exit-style`.
+
+Choices made:
+
+- **Only what's removed leaves,** not each thing in it that has an `@exit-style`: a dialog goes as one.
+- **It needs a way to go:** a transition of one of the four properties, or an `animation` in the `@exit-style` itself. Without, it's gone at
+  once. An animation without an end is no reason to stay, so nothing stays forever.
+- **It takes no input,** and has no events: whoever had listened to it is told it's removed, as before.
+- **In what held it:** it scrolls, moves, fades and is clipped with that, over what's there, at the element's `z-index`. When that goes, it
+  goes.
+- **One that keyframes move, in perspective or on a motion path, leaves as it's seen,** and what its `@exit-style` says is on top of
+  that.
+- **An element that waits to be `display: none` goes to its `@exit-style` too,** as the proposal has it, so one rule does both.
+
 ## Status
 
 What works, with tests:
@@ -93,8 +131,11 @@ What works, with tests:
   the same on the CPU and the GPU (`crates/ruin/tests/gpu/view_transitions.rs`), as the clock alone moves it on. Random
   changes to the page while transitions start, run and interrupt each other give the frames a fresh drawing gives
   (550 seeds of 240 steps).
+- What's hidden: `tests/leaving.rs`. What's removed: `tests/exit_style.rs`, with 100 seeds of 240 random steps (things added, taken
+  out, moved into others, hidden, scrolled and restyled as they leave) drawn as a fresh drawing has them, and on the GPU in
+  `gpu/view_transitions.rs`.
 - The smoke page has a tile for each, and `cargo run -p ruin --release --example armory` plays a game's screen with
-  all three.
+  all of them.
 
 It turned up two faults of the GPU renderer, fixed in a commit of its own that main can take by itself
 ("The GPU draws what moves in a layer wherever it goes, and fades what's blended"; run `cargo run -p ruin-capi-gen` after
@@ -108,6 +149,15 @@ Known limits of `transition: layout`:
 - A transform on something around it, or the host's own translate, isn't taken into account between the two places.
 - With a transform of its own, the transform's origin is the final box's while its size is on its way.
 - A box taken out of one that glides loses what that had left to go, and jumps by it.
+
+Known limits of what leaves:
+
+- Only opacity, transform, filter and clip path change on the way: not a background or a size.
+- It's drawn after what held it holds, so over siblings that came later in it.
+- An `overflow` that clips the holder clips it, and a page that grows with what it holds shrinks under it at once.
+- A canvas or an effect in it draws as it is now, as in a view transition's old pictures.
+- `::before` and `::after` that go with `display: none` or `content: none` of their own go at once.
+- A child taken out with its parent, or a page's elements when all its HTML is replaced, say nothing about how they'd leave.
 
 Known limits of view transitions:
 
@@ -135,7 +185,6 @@ In order of what it would give:
 1. A front end's shorthand: `data-view-transition` on a button of `ruin::bind`, a step of `ruin record`, Python's `Page`.
 2. Splice a new layout into the page's part of the list while one runs, then measure it on the stress page in CI.
 3. Bound the layers by what moves in them.
-4. **Things that leave.** `@starting-style` has things come in; what's taken out is gone at once. In CSS that's `transition: display
-   allow-discrete`. For what's removed from the tree, a `Snapshot` could fade where it was: a view transition of one
-   element, with nothing to start. A list with `transition: layout` needs it most.
+4. Let `ruin::bind`'s and `ruin::im`'s lists use `@exit-style` in an example: they remove through `Document::remove`, so they should
+   have it already.
 5. Generated boxes in place of real ones.

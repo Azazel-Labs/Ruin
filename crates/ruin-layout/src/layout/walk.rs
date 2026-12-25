@@ -253,8 +253,8 @@ impl Walk<'_> {
             let placed = self.place_in_columns(node, child, rect);
             let (rect, inner) = (placed.rect, placed.origin);
             let fixed = boxes.style(child).position == crate::flow::Position::Fixed;
-            // A fixed box is the viewport's, and doesn't make the page longer.
-            if !fixed {
+            // A fixed box is the viewport's, and doesn't make the page longer. Nor does what's left it.
+            if !fixed && boxes.style(child).position != crate::flow::Position::Held {
                 self.reach(rect.bottom() + l.margin.bottom.max(0.0));
             }
             let kind = boxes.kind(child);

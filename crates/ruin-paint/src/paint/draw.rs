@@ -301,6 +301,7 @@ impl<'a> Builder<'a> {
         self.image_content(b, style);
         self.view_content(b, style);
         self.view_picture(b);
+        self.leaving_picture(b);
     }
 
     /// A 3D view's shapes, through its camera, in its content box and clipped to it, rounded as the padding
@@ -906,7 +907,7 @@ impl<'a> Builder<'a> {
 
     pub(crate) fn draws_by_kind(&self, node: NodeId) -> bool {
         let tag = self.tree.element(node).map(|e| e.tag);
-        tag.is_some() && (tag == self.svg_tag || tag == self.canvas_tag)
+        tag.is_some() && (tag == self.svg_tag || tag == self.canvas_tag) || self.media.leaving.contains_key(&node)
     }
 
     /// A box's outline, if it's visible and has one, and then its effects.
