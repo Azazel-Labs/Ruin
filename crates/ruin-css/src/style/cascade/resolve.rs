@@ -3,8 +3,8 @@
 use super::functions::Against;
 use super::rollback::{Scope, ScopedDecl, prioritize, rollback};
 use super::*;
-use calls::Around;
 use crate::style::transition::{AnimatedFont, FontAxes};
+use calls::Around;
 
 /// Cascades the matched declarations (each with its source, and whether it lives in a style sheet: inline
 /// declarations don't outlive the element, so their `var()`s aren't kept) into `style`.

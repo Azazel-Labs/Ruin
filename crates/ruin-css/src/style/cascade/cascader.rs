@@ -89,6 +89,7 @@ impl<'a> Cascader<'a> {
         scratch.known = Some(known);
         scratch.fixing = None;
         scratch.siblings.clear();
+        scratch.scopes.clear();
         let environment = index.media.environment();
         // Resolved `env()`s are of the variables they were resolved with, and `AccentColor`s of the accent.
         if scratch.vars.len() > SCRATCH_VARS
@@ -477,22 +478,42 @@ impl<'a> Cascader<'a> {
         s.candidates.dedup_by_key(|e| (e.sheet, e.rule, e.selector));
 
         s.matched.clear();
+        s.nearness.clear();
+        let mut scoped = false;
         let mut last_rule = None;
+        // How many steps up the root is of the nearest scope the selector matches in, or `MAX` outside any.
+        macro_rules! nearness {
+            ($sel:expr, $scope:expr, $e:expr) => {
+                match $scope {
+                    None => matches_indexed($sel, tree, node, &self.ma, [$e.sheet, $e.rule, $e.selector])
+                        .then_some(u32::MAX),
+                    Some(scope) => s
+                        .scopes
+                        .roots(sheets, $e.sheet, scope, tree, node, &self.ma)
+                        .iter()
+                        .rev()
+                        .find(|&&(root, _)| matches_scoped($sel, tree, node, &self.ma, root))
+                        .map(|&(_, up)| up),
+                }
+            };
+        }
         for e in &s.candidates {
             let sheet = &sheets[e.sheet as usize];
             let rule = &sheet.rules[e.rule as usize];
             let sel: &Selector = &rule.selectors[e.selector as usize];
-            let container = rule.container;
+            let (container, scope) = (rule.container, rule.scope);
             // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
             if sel.element.has_state() {
-                if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector])
+                let nearness = nearness!(sel, scope, e);
+                if let Some(nearness) = nearness
                     && container.is_none_or(|group| {
                         let (containers, truths) = (&sheet.containers, &mut s.truths);
                         crate::style::container::holds(containers, group, tree, node, true, &index.containers, truths)
                     })
                 {
+                    scoped |= scope.is_some();
                     #[cfg(feature = "inspect")]
                     let trace = self.trace.as_mut();
                     parts_matched(
@@ -504,13 +525,16 @@ impl<'a> Cascader<'a> {
                         #[cfg(feature = "inspect")]
                         trace,
                     );
+                    let near = ((e.key.0, e.key.1), std::cmp::Reverse(nearness));
+                    s.nearness.resize(s.matched.len(), near);
                 }
                 continue;
             }
             let kind = index.kind(sel.element);
             let rule = e.rule | kind << KIND_SHIFT;
             let duplicate = last_rule == Some((e.sheet, rule));
-            if duplicate {
+            // In a scope, the later one may be nearer.
+            if duplicate && scope.is_none() {
                 #[cfg(feature = "inspect")]
                 if self.trace.is_none() {
                     continue;
@@ -518,7 +542,8 @@ impl<'a> Cascader<'a> {
                 #[cfg(not(feature = "inspect"))]
                 continue;
             }
-            if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector])
+            let nearness = nearness!(sel, scope, e);
+            if let Some(nearness) = nearness
                 && container.is_none_or(|group| {
                     let own = sel.element != PseudoElement::None;
                     crate::style::container::holds(
@@ -539,8 +564,18 @@ impl<'a> Cascader<'a> {
                 last_rule = Some((e.sheet, rule));
                 if !duplicate {
                     s.matched.push((e.sheet, rule));
+                    s.nearness.push(((e.key.0, e.key.1), std::cmp::Reverse(nearness)));
+                    scoped |= scope.is_some();
+                } else if let Some(last) = s.nearness.last_mut() {
+                    *last = (*last).max(((e.key.0, e.key.1), std::cmp::Reverse(nearness)));
                 }
             }
+        }
+        // Of two rules of the same specificity, that of the nearer scope wins, then the later one.
+        if scoped && !s.nearness.is_sorted() {
+            let mut order: Vec<usize> = (0..s.matched.len()).collect();
+            order.sort_by_key(|&i| s.nearness[i]);
+            s.matched = order.iter().map(|&i| s.matched[i]).collect();
         }
         // One with a scroll button or marker of an author's has the user agent's rules for them, before those.
         if s.matched

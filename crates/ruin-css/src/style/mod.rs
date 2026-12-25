@@ -32,6 +32,7 @@ pub mod property;
 pub mod props;
 pub mod quotes;
 mod recolor;
+pub mod scope;
 pub mod selector;
 pub mod shape;
 pub mod sheet;

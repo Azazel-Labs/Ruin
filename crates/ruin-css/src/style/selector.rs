@@ -85,8 +85,10 @@ pub enum Pseudo {
     OnlyOfType,
     Root,
     /// The element a `:has()` is tested from: the stand-in that ends each of its relative selectors. Never
-    /// parsed from a sheet; `:scope` there is [`Pseudo::Root`], as no `@scope` makes another scoping root.
+    /// parsed from a sheet; `:scope` there is [`Pseudo::ScopeRoot`].
     Scope,
+    /// The root of the `@scope` a selector is in, or outside one, of the page (`:scope`).
+    ScopeRoot,
     /// No children but empty text (`:empty`).
     Empty,
     /// A link: an `a` or `area` with an `href` (`:any-link`, and `:link`, as Ruin keeps no history).
@@ -165,7 +167,7 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ),
     ("only-of-type", Pseudo::OnlyOfType),
     ("root", Pseudo::Root),
-    ("scope", Pseudo::Root),
+    ("scope", Pseudo::ScopeRoot),
     ("empty", Pseudo::Empty),
     ("any-link", Pseudo::AnyLink),
     ("link", Pseudo::AnyLink),
@@ -940,6 +942,8 @@ pub struct MatchAtoms {
     directions: RefCell<language::Cache>,
     /// The anchor of the `:has()` being tested, which [`Pseudo::Scope`] matches.
     scope: Cell<Option<NodeId>>,
+    /// The root of the `@scope` being tried, which [`Pseudo::ScopeRoot`] matches.
+    root: Cell<Option<NodeId>>,
 }
 
 impl MatchAtoms {
@@ -957,6 +961,7 @@ impl MatchAtoms {
             languages: RefCell::default(),
             directions: RefCell::default(),
             scope: Cell::new(None),
+            root: Cell::new(None),
         }
     }
 }
@@ -980,6 +985,14 @@ const NTH_RECENT: usize = 8;
 /// Whether `sel` matches element `node`.
 pub fn matches(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms) -> bool {
     match_from(sel, 0, tree, node, ma, None)
+}
+
+/// [`matches`], with `root` as `:scope`: nothing's kept, as what matches is of that root.
+pub(crate) fn matches_scoped(sel: &Selector, tree: &Tree, node: NodeId, ma: &MatchAtoms, root: NodeId) -> bool {
+    let outer = ma.root.replace(Some(root));
+    let found = match_from(sel, 0, tree, node, ma, None);
+    ma.root.set(outer);
+    found
 }
 
 fn match_from(sel: &Selector, idx: usize, tree: &Tree, node: NodeId, ma: &MatchAtoms, key: Option<[u32; 3]>) -> bool {
@@ -1129,7 +1142,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::OnlyOfType => {
                 position(tree, node, true, true, ma) == 1 && position(tree, node, false, true, ma) == 1
             }
-            Pseudo::Root => n
+            Pseudo::ScopeRoot if let Some(root) = ma.root.get() => root == node,
+            Pseudo::Root | Pseudo::ScopeRoot => n
                 .parent()
                 .is_some_and(|p| matches!(tree.node(p).kind, NodeKind::Document)),
             Pseudo::Scope => ma.scope.get() == Some(node),

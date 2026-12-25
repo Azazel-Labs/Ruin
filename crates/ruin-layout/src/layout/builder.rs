@@ -917,11 +917,7 @@ impl Builder<'_> {
         let choice = self.engine.choose_for(style);
         let (ascent, descent, natural) = self.engine.metrics(choice.font);
         let size = self.engine.drawn_size(choice.font, style);
-        crate::text::LineStrut::new(
-            ascent * size,
-            descent * size,
-            style.line_height_at(natural, size),
-        )
+        crate::text::LineStrut::new(ascent * size, descent * size, style.line_height_at(natural, size))
     }
 
     /// The text and settings of a leaf made of `run`, or `None` if it's only collapsible whitespace.

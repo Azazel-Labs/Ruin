@@ -216,6 +216,9 @@ impl Wire for StyleSheet {
             layer_declarations,
             media,
             containers,
+            scopes,
+            // The document's that reads it.
+            owner: _,
             container_units,
             keyframes,
             counter_styles,
@@ -233,6 +236,7 @@ impl Wire for StyleSheet {
         layer_declarations.write(w);
         media.write(w);
         containers.write(w);
+        scopes.write(w);
         container_units.write(w);
         keyframes.write(w);
         counter_styles.write(w);
@@ -255,6 +259,8 @@ impl Wire for StyleSheet {
             layer_declarations: <_>::read(r),
             media: <_>::read(r),
             containers: <_>::read(r),
+            scopes: <_>::read(r),
+            owner: None,
             container_units: <_>::read(r),
             keyframes: <_>::read(r),
             counter_styles: <_>::read(r),

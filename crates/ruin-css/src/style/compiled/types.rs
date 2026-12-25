@@ -516,6 +516,15 @@ mod lists {
     }
 }
 
+mod scope {
+    use super::wire;
+    use crate::style::scope::Scope;
+
+    wire! {
+        struct Scope { parent, start, end }
+    }
+}
+
 mod media {
     use super::wire;
     use crate::style::media::Group;
@@ -737,7 +746,7 @@ mod selector {
             PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
             Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, Empty, AnyLink, Visited, Defined, Required,
             Optional, ReadWrite, ReadOnly, Default, Indeterminate, Valid, Invalid, UserValid, UserInvalid, InRange,
-            OutOfRange, Target, State(a), Modal, PopoverOpen, TargetPlace(a),
+            OutOfRange, Target, State(a), Modal, PopoverOpen, TargetPlace(a), ScopeRoot,
         }
     }
 }
@@ -811,7 +820,7 @@ mod sheet {
     use crate::style::sheet::{Declaration, Layer, LayerDeclaration, Rule};
 
     wire! {
-        struct Rule { media, container, layer, selectors, declarations, span, starting }
+        struct Rule { media, container, layer, selectors, declarations, span, starting, scope }
         struct Layer { parent, name }
         struct LayerDeclaration { layer, media }
         struct Declaration { decl, span, important }

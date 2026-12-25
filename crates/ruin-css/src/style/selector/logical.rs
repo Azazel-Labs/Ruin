@@ -71,6 +71,16 @@ impl Compound {
         false
     }
 
+    /// Whether it matches no element but a scope's root (`:scope`, or `:where(:scope)`).
+    pub(crate) fn is_scope_root(&self) -> bool {
+        self.pseudos.contains(&Pseudo::ScopeRoot)
+            || self.logical.iter().any(|l| {
+                !matches!(l, Logical::Not(_))
+                    && !l.arguments().is_empty()
+                    && l.arguments().iter().all(|s| s.subject().is_scope_root())
+            })
+    }
+
     /// Visits this compound and every compound in its logical, position-filter and `:has()` arguments.
     pub fn visit(&self, f: &mut impl FnMut(&Compound)) {
         f(self);

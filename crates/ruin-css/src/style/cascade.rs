@@ -27,7 +27,9 @@ use crate::style::computed::{
     ComputedStyle, Content, ContentVisibility, DecorationLines, Display, Float, Generated, affects_layout,
 };
 use crate::style::props::{self, Decl};
-use crate::style::selector::{HIGHLIGHTS, MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed};
+use crate::style::selector::{
+    HIGHLIGHTS, MatchAtoms, PseudoElement, Selector, SubjectKey, matches_indexed, matches_scoped,
+};
 use crate::style::sheet::{Declaration, InlineScratch, Origin, StyleSheet, decl_error, parse_inline_into};
 use crate::style::token::{Tok, tokenize};
 use crate::style::values::Root;
@@ -303,6 +305,12 @@ impl RuleIndex {
         index.functions = crate::style::function::Functions::for_sheets(sheets, &index.media, &index.layers);
         let mut keys = Vec::new();
         for (si, sheet) in sheets.iter().enumerate() {
+            // An element that starts or ends a scope, or stops, changes what applies to all that's in it.
+            for scope in &sheet.scopes {
+                for sel in scope.start.iter().chain([&scope.end]).flat_map(|list| list.iter()) {
+                    index.selector_dependencies(&crate::style::scope::inside(sel));
+                }
+            }
             let origin = match sheet.origin {
                 Origin::UserAgent => 0,
                 Origin::User => 1,
@@ -344,7 +352,13 @@ impl RuleIndex {
                     index.selector_dependencies(sel);
                     let s = sel.subject();
                     keys.clear();
-                    if !s.candidate_keys(&mut keys) {
+                    let starts = rule.scope.and_then(|k| sheet.scopes[k as usize].start.as_deref());
+                    if !s.candidate_keys(&mut keys)
+                        && !starts.is_some_and(|starts| {
+                            // What's a scope's root is what starts it.
+                            s.is_scope_root() && starts.iter().all(|s| s.subject().candidate_keys(&mut keys))
+                        })
+                    {
                         index.universal.push(e);
                     } else {
                         for key in &keys {
@@ -530,6 +544,11 @@ struct Scratch {
     diffed_next: usize,
     /// Makes every style anew, for the tests to compare sharing with.
     no_share: bool,
+    /// The scopes elements are in, found this run.
+    scopes: crate::style::scope::Memo,
+    /// Of the rules being matched, each one's place in the cascade, where one is of an `@scope`: its origin and
+    /// specificity, then how near its scope's root is.
+    nearness: Vec<((u8, u32), std::cmp::Reverse<u32>)>,
     /// Elements' places among their siblings found this run, for `sibling-index()` and `sibling-count()`.
     siblings: crate::style::calc::tree::Memo,
     /// The style [`Cascader::styled`] last made, until it's stored: kept here rather than returned, so the
