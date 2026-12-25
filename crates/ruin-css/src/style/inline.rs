@@ -1,6 +1,7 @@
 //! Declarations of an element's own, as a value: what a `style` attribute says, already parsed, so that setting it
 //! writes no text and restyling reads none.
 
+use std::cell::Cell;
 use std::sync::{Arc, OnceLock};
 
 use crate::dom::{Atoms, Diagnostic, SourceId, Span};
@@ -23,6 +24,18 @@ pub struct InlineStyle {
     container_units: bool,
     /// What Ruin didn't read of the values put into it as the program ran, for the document it's set in to report.
     refused: Option<Arc<[Diagnostic]>>,
+}
+
+/// What making a style of pieces reuses from one to the next, as an app makes many each frame.
+#[derive(Default)]
+struct PieceScratch {
+    text: String,
+    inline: InlineScratch,
+    declarations: Vec<Declaration>,
+}
+
+thread_local! {
+    static PIECES: Cell<PieceScratch> = Cell::default();
 }
 
 /// A part of what `ruin::style!` expands to, when it has values of the program's.
@@ -69,11 +82,16 @@ impl InlineStyle {
     /// reported by the document the block is set in.
     #[doc(hidden)]
     pub fn of_pieces(pieces: &[Piece<'_>]) -> InlineStyle {
-        let mut declarations = Vec::new();
+        // Taken and given back, so that a value whose `Display` makes a style of its own has another.
+        let mut scratch = PIECES.take();
+        let PieceScratch {
+            text,
+            inline,
+            declarations,
+        } = &mut scratch;
+        declarations.clear();
         let mut container_units = false;
         let mut diagnostics = Vec::new();
-        let mut scratch = InlineScratch::default();
-        let mut text = String::new();
         for piece in pieces {
             let written = match piece {
                 Piece::Compiled(style) => {
@@ -86,20 +104,21 @@ impl InlineStyle {
             };
             text.clear();
             // Writing to a string fails only when a value's own `Display` does: what it wrote is read.
-            let _ = std::fmt::Write::write_fmt(&mut text, *written);
+            let _ = std::fmt::Write::write_fmt(text, *written);
             // One declaration: a value with a `;` in it doesn't get to add another.
-            if ends_early(&text) {
+            if ends_early(text) {
                 let span = Span::new(0, text.len());
                 let message = format!("`{text}` is more than one declaration");
                 let d = Diagnostic::error("invalid-value", SourceId(0), span, message);
                 diagnostics.push(d.with_help("a value put into `style!` is one property's: leave the `;` out of it"));
                 continue;
             }
-            container_units |=
-                parse_inline_into(&text, SourceId(0), 0, &mut diagnostics, &mut scratch, &mut declarations);
+            container_units |= parse_inline_into(text, SourceId(0), 0, &mut diagnostics, inline, declarations);
         }
+        let declarations = declarations.drain(..).collect();
+        PIECES.set(scratch);
         InlineStyle {
-            declarations: declarations.into(),
+            declarations,
             container_units,
             refused: (!diagnostics.is_empty()).then(|| diagnostics.into()),
         }

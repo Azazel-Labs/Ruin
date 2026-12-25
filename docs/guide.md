@@ -2334,11 +2334,11 @@ the program from then on: to see changes as you make them, load the file while y
 (`doc.set_stylesheet("app.css", &text)`).
 
 One element's own declarations can be a value too, with no `style` attribute to write and parse. `ruin::style!` is
-compiled as `css!` is, and `InlineStyle::of` takes values. A `style` attribute on the same element wins over it:
+compiled as `css!` is, and takes your program's values in braces. A `style` attribute on the same element wins over it:
 
 ```rust
 doc.set_style(note, ruin::style! { color: #ffd166; padding: 4px 8px });
-doc.set_style(bar, InlineStyle::of([Decl::Width(Size::Length(Length::Percent(62.5)))]));   // each frame, if you like
+doc.set_style(bar, ruin::style! { height: 4px; width: {health}%; background: {color} });   // each frame, if you like
 doc.set_style(note, None);
 ```
 
