@@ -121,15 +121,30 @@ impl FrameReport {
         }
     }
 
+    /// Reports update `record` of `page`'s history without its costs, which weren't counted: next to nothing to make, so
+    /// every frame's can be.
+    #[cfg(feature = "remote")]
+    pub(crate) fn of_record(page: &Document, record: &FrameRecord) -> FrameReport {
+        FrameReport {
+            frame: record.frame,
+            record: Some(*record),
+            rebuilt: rebuild_of(page, record),
+            ..FrameReport::default()
+        }
+    }
+
+    /// Whether the frame's costs were counted: a report of its update alone has none.
+    #[cfg_attr(not(feature = "reflector"), allow(dead_code))]
+    pub(crate) fn counted(&self) -> bool {
+        self.drawn || !self.elements.is_empty() || self.total != CommandCost::default()
+    }
+
     /// Adds what the renderer did with the frame, learned after it was reported (from a renderer on another
     /// thread), and why it was built again, if it was. `page` names the element.
     pub(crate) fn note_render(&mut self, page: &Document, note: RenderNote) {
         let Some(record) = &mut self.record else { return };
         record.render = Some(note);
-        self.rebuilt = why_rebuilt(record).map(|r| Rebuild {
-            element: r.node.and_then(|n| page.captured_elements(&[n]).into_iter().next()),
-            ..r
-        });
+        self.rebuilt = rebuild_of(page, record);
     }
 
     /// The element drawn at page point (`x`, `y`) among those reported: the smallest whose drawn box holds it.
@@ -184,6 +199,14 @@ impl CostShare {
             layer_pixels: part(e.layer_pixels as f64, total.layer_pixels as f64),
         }
     }
+}
+
+/// Why `page`'s frame `record` was built again, if it was, with the element as text.
+fn rebuild_of(page: &Document, record: &FrameRecord) -> Option<Rebuild> {
+    why_rebuilt(record).map(|r| Rebuild {
+        element: r.node.and_then(|n| page.captured_elements(&[n]).into_iter().next()),
+        ..r
+    })
 }
 
 /// Why frame `r` was built again when it was asked to change in place, if it was: the renderer's reason and

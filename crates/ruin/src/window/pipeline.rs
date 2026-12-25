@@ -17,7 +17,7 @@ use crate::window::app::Textures;
 use crate::window::gfx::{Gfx, NewSurface, Surfaces, View};
 use crate::window::input::Input;
 use crate::window::software::change_of;
-use crate::window::{DELTAS, POLL, Page, RepaintHandle, system};
+use crate::window::{DELTAS, Page, RepaintHandle, system};
 
 /// The page's thread was done: it closed the window, or a thread of the pipeline stopped.
 #[derive(Clone, Debug)]
@@ -583,7 +583,7 @@ pub(crate) fn page_thread(
         if Instant::now() >= next_poll {
             page.poll_files();
             page.tell_file_drag(false);
-            next_poll = Instant::now() + POLL;
+            next_poll = Instant::now() + page.poll_every();
         }
         if !page.needs_frame() {
             #[cfg(all(target_os = "ios", feature = "window"))]

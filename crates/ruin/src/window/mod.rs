@@ -468,6 +468,15 @@ impl Page {
         active
     }
 
+    /// How long until the page's files, and what's on another device, are looked at again.
+    fn poll_every(&self) -> Duration {
+        #[cfg(feature = "remote")]
+        if self.app.remote.as_ref().is_some_and(crate::remote::Device::is_sending) {
+            return Duration::from_millis(10);
+        }
+        POLL
+    }
+
     fn needs_poll(&self) -> bool {
         let poll = !self.watched.is_empty() || !self.files.dropped.is_empty();
         #[cfg(feature = "script")]
@@ -1079,7 +1088,7 @@ impl ApplicationHandler<HostEvent> for App {
             if Instant::now() >= self.next_poll {
                 self.page.poll_files();
                 self.page.tell_file_drag(false);
-                self.next_poll = Instant::now() + POLL;
+                self.next_poll = Instant::now() + self.page.poll_every();
             }
             self.settle(event_loop);
         }

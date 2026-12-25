@@ -89,6 +89,8 @@ impl Page {
         let Some(note) = self.doc.note_render_of(frame, note) else {
             return;
         };
+        #[cfg(feature = "remote")]
+        self.note_remote(frame, note);
         #[cfg(feature = "inspector")]
         if let Some(inspector) = &mut self.inspector
             && inspector.note_render(&mut self.doc, frame, note)

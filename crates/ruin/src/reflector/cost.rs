@@ -10,6 +10,10 @@ use crate::render::{FrameRecorder, FrameReport, Rebuild, Recording, ReportedElem
 use crate::widgets::{Ui, Var, ui};
 
 mod record;
+#[cfg(feature = "remote")]
+mod remote;
+#[cfg(feature = "remote")]
+pub(crate) use remote::CostWatch;
 #[cfg(test)]
 mod tests;
 
@@ -48,6 +52,9 @@ pub(crate) struct CostView {
     due: bool,
     report: Option<FrameReport>,
     record: RecordView,
+    /// A page on another device's last frames, as they came.
+    #[cfg(feature = "remote")]
+    past: std::collections::VecDeque<FrameReport>,
 }
 
 impl std::fmt::Debug for CostView {
@@ -120,6 +127,8 @@ impl CostView {
             due: false,
             report: None,
             record,
+            #[cfg(feature = "remote")]
+            past: std::collections::VecDeque::new(),
         }
     }
 
@@ -221,12 +230,16 @@ impl CostView {
     /// its row is marked, and it's returned when the page open now drew that frame, to be selected. `None` with no
     /// recorded frame shown.
     pub(crate) fn pick(&mut self, page: &Document, x: f32, y: f32) -> Option<Option<NodeId>> {
+        self.pick_of(|n| page.tree().element(n).is_some(), x, y)
+    }
+
+    fn pick_of(&mut self, has: impl Fn(NodeId) -> bool, x: f32, y: f32) -> Option<Option<NodeId>> {
         let report = self.record.pinned()?;
         let hit = report.element_at(x, y);
         let index = hit.and_then(|h| report.elements.iter().position(|e| std::ptr::eq(e, h)));
         let node = hit
             .and_then(|h| h.cost.node)
-            .filter(|&n| !self.record.opened() && page.tree().element(n).is_some());
+            .filter(|&n| !self.record.opened() && has(n));
         self.picked.set(index);
         Some(node)
     }
@@ -302,52 +315,54 @@ impl CostView {
             return;
         }
         let history: Vec<&FrameRecord> = page.frame_history().collect();
-        let rebuilt: Vec<&FrameRecord> = history
+        let noted = history.iter().any(|r| r.render.is_some());
+        let rebuilt: Vec<(u64, Rebuild)> = history
             .iter()
             .rev()
-            .copied()
-            .filter(|r| why_rebuilt(r).is_some())
+            .filter_map(|r| Some((r.frame, why_rebuilt(r)?)))
             .collect();
-        let noted = history.iter().any(|r| r.render.is_some());
+        let named = |why: &Rebuild| {
+            let node = why.node.filter(|&n| page.tree().element(n).is_some());
+            (node, node.map(|n| page.selector(n)))
+        };
+        self.list_rebuilds(history.len(), noted, &rebuilt, named);
+    }
+
+    /// Lists the `rebuilt` ones of the last `frames`, newest first, with the element and its label that `named` gives.
+    fn list_rebuilds(
+        &mut self,
+        frames: usize,
+        noted: bool,
+        rebuilt: &[(u64, Rebuild)],
+        named: impl Fn(&Rebuild) -> (Option<NodeId>, Option<String>),
+    ) {
         let said = match (rebuilt.len(), noted) {
             (0, false) => "Why frames were built again shows once the host notes what its renderer did.".to_owned(),
-            (0, true) => format!(
-                "Why it rebuilt: none of the last {} frames was built again.",
-                history.len()
-            ),
-            (n, _) => format!(
-                "Why it rebuilt: {n} of the last {} frames, newest first.",
-                history.len()
-            ),
+            (0, true) => format!("Why it rebuilt: none of the last {frames} frames was built again."),
+            (n, _) => format!("Why it rebuilt: {n} of the last {frames} frames, newest first."),
         };
         let rows: Vec<Row> = rebuilt
             .iter()
             .take(REBUILDS)
             .enumerate()
-            .map(|(index, r)| rebuild_row(page, index, r))
+            .map(|(index, (frame, why))| {
+                let (node, label) = named(why);
+                let mut title = format!("frame {frame}");
+                let detail = rebuild_words(&mut title, why);
+                if let Some(label) = label {
+                    title += &format!(" · {label}");
+                }
+                Row {
+                    index,
+                    node,
+                    title,
+                    detail,
+                }
+            })
             .collect();
         // Read after each of the page's updates: what's set the same changes nothing.
         self.rebuilt.set(said);
         self.rebuilds.set(rows);
-    }
-}
-
-fn rebuild_row(page: &Document, index: usize, r: &FrameRecord) -> Row {
-    let why = why_rebuilt(r);
-    let node = why
-        .as_ref()
-        .and_then(|w| w.node)
-        .filter(|&n| page.tree().element(n).is_some());
-    let mut title = format!("frame {}", r.frame);
-    let detail = why.map(|why| rebuild_words(&mut title, &why));
-    if let Some(n) = node {
-        title += &format!(" · {}", page.selector(n));
-    }
-    Row {
-        index,
-        node,
-        title,
-        detail: detail.unwrap_or_default(),
     }
 }
 
@@ -369,25 +384,11 @@ fn rebuild_words(title: &mut String, why: &Rebuild) -> String {
 /// The line above the list: which frame, how its costs were counted, its totals, what its update took and why
 /// it was built again.
 fn status(report: &FrameReport) -> String {
-    let t = &report.total;
-    let mut out = format!(
-        "Frame {}, {}: {} instances, {} fragments shaded{}, {} layer textures ({}).",
-        report.frame,
-        if report.drawn {
-            "as the GPU renderer drew it"
-        } else {
-            "as the GPU would draw it afresh"
-        },
-        count(u64::from(t.instances)),
-        count(t.fragments),
-        if t.kept > 0 {
-            format!(" ({} more kept in layers from the frame before)", count(t.kept))
-        } else {
-            String::new()
-        },
-        t.layers,
-        megabytes(t.layer_pixels),
-    );
+    let mut out = if report.counted() {
+        counts(report)
+    } else {
+        format!("Frame {}: what it cost wasn't counted.", report.frame)
+    };
     if let Some(r) = report.record.as_ref().filter(|r| !r.timings.total.is_zero()) {
         let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
         let u = &r.timings;
@@ -412,7 +413,33 @@ fn status(report: &FrameReport) -> String {
         }
         out += &format!(": {words}.");
     }
-    out + " Costliest first; the cost is fragments weighed by what the shader does for each."
+    if report.counted() {
+        out += " Costliest first; the cost is fragments weighed by what the shader does for each.";
+    }
+    out
+}
+
+/// The frame's totals, and how they were counted.
+fn counts(report: &FrameReport) -> String {
+    let t = &report.total;
+    format!(
+        "Frame {}, {}: {} instances, {} fragments shaded{}, {} layer textures ({}).",
+        report.frame,
+        if report.drawn {
+            "as the GPU renderer drew it"
+        } else {
+            "as the GPU would draw it afresh"
+        },
+        count(u64::from(t.instances)),
+        count(t.fragments),
+        if t.kept > 0 {
+            format!(" ({} more kept in layers from the frame before)", count(t.kept))
+        } else {
+            String::new()
+        },
+        t.layers,
+        megabytes(t.layer_pixels),
+    )
 }
 
 /// `e`'s row title: its part of the frame's cost, the element and what costs it most.

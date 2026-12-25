@@ -90,9 +90,13 @@ impl FrameCosts {
     /// What `list` costs drawn afresh by a core of its own, every layer drawn: for a host that draws on the CPU,
     /// to see what the GPU would do.
     pub fn of_list(list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
-        let mut core = RenderCore::new(8192);
+        FrameCosts::of_list_with(&mut RenderCore::new(8192), list, engine)
+    }
+
+    /// [`FrameCosts::of_list`] with a core kept for it, which has the glyphs of the last list counted.
+    pub(crate) fn of_list_with(core: &mut RenderCore, list: &DisplayList, engine: &mut dyn GlyphSource) -> FrameCosts {
         core.prepare(list, engine);
-        FrameCosts::of(&DrawTable::of(&core, list, &[]))
+        FrameCosts::of(&DrawTable::of(core, list, &[]))
     }
 
     /// What the draws of `table` cost, command by command.

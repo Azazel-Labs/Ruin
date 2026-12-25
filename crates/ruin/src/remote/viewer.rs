@@ -1,13 +1,14 @@
 //! The computer's side: [`Viewer`], which asks a device about its pages.
 
-use crate::document::PageCapture;
+use crate::document::{NodeId, PageCapture};
+use crate::outline::{Details, Line};
 use crate::paint::capture::Reader;
 use crate::render::capture::{CAPTURE_VERSION, FrameCapture};
-use crate::render::render_name;
+use crate::render::{FrameReport, render_name};
 
 use super::message::{Ask, PROTOCOL, Tell};
 use super::packet::{Channel, MOST_PIECE};
-use super::{DeviceInfo, Link, PageInfo, Refusal};
+use super::{DeviceInfo, Link, PageInfo, Refusal, Watch};
 
 /// The longest message a viewer takes: a page with big pictures is long.
 const MOST: usize = 512 << 20;
@@ -48,6 +49,29 @@ pub enum ViewerEvent {
         page: u32,
         capture: Box<FrameCapture>,
     },
+    /// Reports of a watched page's frames ([`Watch::frames`]), oldest first, and how many before them were passed over,
+    /// the link being too slow for them all.
+    Frames {
+        page: u32,
+        missed: u32,
+        reports: Vec<FrameReport>,
+    },
+    /// A watched page's elements, in document order, its problems, and which element has the keyboard
+    /// ([`Watch::elements`]).
+    Elements {
+        page: u32,
+        lines: Vec<Line>,
+        problems: Vec<String>,
+        focused: Option<NodeId>,
+    },
+    /// What there is to say of the watched element ([`Watch::element`]): its selector is empty when the page has it no more.
+    Element {
+        page: u32,
+        node: NodeId,
+        details: Box<Details>,
+    },
+    /// The element at the point that [`Viewer::pick`] asked for, with that ask's number.
+    Picked { ask: u32, page: u32, node: Option<NodeId> },
     /// What was asked with that number can't be had, and why.
     Failed { ask: u32, why: String },
     /// The link ended, and why. Nothing more comes.
@@ -109,6 +133,22 @@ impl Viewer {
     /// Asks for page `page`'s next frame ([`PageInfo::id`]). Returns the ask's number, which its answer has.
     pub fn capture(&mut self, page: u32) -> u32 {
         self.ask(&Ask::Capture { page })
+    }
+
+    /// Asks the device to go on sending what `watch` says of a page, in place of what it was asked to before;
+    /// `Watch::default()` ends it. Asked again the same, it counts a frame's costs again at once.
+    pub fn watch(&mut self, watch: &Watch) -> u32 {
+        self.ask(&Ask::Watch(watch.clone()))
+    }
+
+    /// Asks which element of page `page` is at (`x`, `y`), in CSS pixels, as the page is now: the one that takes the
+    /// pointer there, or the one `painted` there.
+    pub fn pick(&mut self, page: u32, x: f32, y: f32, painted: bool) -> u32 {
+        self.ask(&Ask::Pick {
+            page,
+            at: (x, y),
+            painted,
+        })
     }
 
     /// How much of the longest answer on its way is here, and how long it is, in bytes.
@@ -197,6 +237,22 @@ impl Viewer {
                 },
                 Err(why) => ViewerEvent::Failed { ask, why },
             }),
+            Tell::Frames { page, missed, reports } => events.push(ViewerEvent::Frames { page, missed, reports }),
+            Tell::Elements {
+                page,
+                lines,
+                problems,
+                focused,
+            } => events.push(ViewerEvent::Elements {
+                page,
+                lines,
+                problems,
+                focused,
+            }),
+            Tell::Element { page, node, details } => {
+                events.extend(node.map(|node| ViewerEvent::Element { page, node, details }));
+            }
+            Tell::Picked { page, node } => events.push(ViewerEvent::Picked { ask, page, node }),
             Tell::Failed(why) => events.push(ViewerEvent::Failed { ask, why }),
         }
     }

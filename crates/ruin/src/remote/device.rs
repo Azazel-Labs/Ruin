@@ -1,11 +1,12 @@
 //! The device's side: [`Device`], beside the pages it shows.
 
-use crate::document::Document;
+use crate::document::{Document, RenderNote};
 use crate::render::capture::CAPTURE_VERSION;
 
 use super::code::{new_code, same_code};
 use super::message::{self, Ask, MOST_ASK, MOST_HELLO, PROTOCOL, Tell};
 use super::packet::{Channel, MOST_PIECE};
+use super::watch::Watching;
 use super::{Abilities, DeviceInfo, Link, PageInfo, Refusal};
 
 /// How many bytes a [`Device`] sends in one [`Device::poll`] unless told: 15 MB a second at 60 frames a second.
@@ -64,6 +65,8 @@ pub struct Device {
     greeted: bool,
     /// Pages came, went or changed size since the viewer heard of them.
     pages_changed: bool,
+    /// What the viewer goes on looking at.
+    watching: Option<Watching>,
 }
 
 /// A page the app shows, and what was asked of it.
@@ -77,6 +80,7 @@ struct Page {
 /// What a page's own frame answers.
 enum Wanted {
     Capture,
+    Pick { at: (f32, f32), painted: bool },
 }
 
 /// A page's frame, as the app drew it or is about to.
@@ -121,6 +125,7 @@ impl Device {
             channel: Channel::new(MOST_HELLO),
             greeted: false,
             pages_changed: false,
+            watching: None,
         }
     }
 
@@ -156,11 +161,21 @@ impl Device {
         self.greeted
     }
 
-    /// Whether the viewer waits for a page's next frame, or for the rest of an answer: an app that draws only when
-    /// something changes updates its pages again, and polls again soon.
+    /// Whether the viewer waits for a page's next frame: an app that draws only when something changes updates its
+    /// pages again.
     pub fn wants_frame(&self) -> bool {
         let asked = |p: &Page| !p.asked.is_empty() || !p.capturing.is_empty();
-        self.greeted && (self.channel.waiting() > 0 || self.pages.iter().any(asked))
+        self.greeted && (self.pages.iter().any(asked) || self.watching.as_ref().is_some_and(Watching::wants_frame))
+    }
+
+    #[cfg(test)]
+    pub(super) fn waiting(&self) -> usize {
+        self.channel.waiting()
+    }
+
+    /// Whether there's more to send than went out in the last [`Device::poll`]: an app that sleeps polls again soon.
+    pub fn is_sending(&self) -> bool {
+        self.greeted && self.channel.waiting() > 0
     }
 
     /// After an update of `page`, which the viewer sees as `name`: answers what the viewer asked of it. Does next to
@@ -207,11 +222,37 @@ impl Device {
         for (number, wanted) in p.asked.drain(..) {
             match wanted {
                 Wanted::Capture => p.capturing.push(number),
+                Wanted::Pick { at: (x, y), painted } => {
+                    let node = if painted {
+                        page.painted_at(x, y)
+                    } else {
+                        page.hit_test(x, y)
+                    };
+                    self.channel.push(Tell::Picked { page: p.info.id, node }.write(number));
+                }
             }
         }
         if !p.capturing.is_empty() {
             // The next update says what it touched.
             page.record_update_detail();
+        }
+        if let Some(w) = self.watching.as_mut().filter(|w| w.what.page == p.info.id) {
+            profiling::scope!("ruin remote watch");
+            w.follow(page, frame.changed, &mut self.channel);
+        }
+    }
+
+    /// Tells it what a renderer on another thread did with update `frame` of the page called `name`, as
+    /// [`Document::note_render_of`] returned it: a viewer that records the page's frames has it with the frame's. Notes
+    /// made before the page's next [`Device::follow`] are found there without this, but an idle page may have none.
+    pub fn note_render(&mut self, name: &str, page: &Document, frame: u64, note: RenderNote) {
+        if let Some(w) = &mut self.watching
+            && self
+                .pages
+                .iter()
+                .any(|p| p.info.name == name && p.info.id == w.what.page)
+        {
+            w.note_render(page, frame, note);
         }
     }
 
@@ -222,6 +263,7 @@ impl Device {
         };
         let page = self.pages.remove(i);
         self.pages_changed = true;
+        self.watching.take_if(|w| w.what.page == page.info.id);
         for number in page.asked.iter().map(|a| a.0).chain(page.capturing) {
             self.channel
                 .push(Tell::Failed("the page is gone".to_owned()).write(number));
@@ -257,6 +299,9 @@ impl Device {
         if self.greeted && std::mem::take(&mut self.pages_changed) {
             self.channel.push(Tell::Pages(self.page_list()).write(0));
         }
+        if let Some(w) = self.watching.as_mut().filter(|_| self.greeted) {
+            w.send(&mut self.channel);
+        }
         if self.channel.flush(&mut *self.link, self.piece, self.budget).is_err() || self.channel.gave_up() {
             self.let_go();
         }
@@ -280,6 +325,19 @@ impl Device {
         };
         let (page, wanted) = match ask {
             Ask::Capture { page } => (page, Wanted::Capture),
+            Ask::Pick { page, at, painted } => (page, Wanted::Pick { at, painted }),
+            Ask::Watch(what) => {
+                if self.pages.iter().any(|p| p.info.id == what.page) {
+                    self.watching = Some(Watching::new(number, what, self.watching.take()));
+                } else {
+                    self.watching = None;
+                    // Page 0 is none: the viewer looks at nothing more.
+                    if what.page != 0 {
+                        self.fail(number, "there's no such page");
+                    }
+                }
+                return true;
+            }
             Ask::Hello { .. } => return true,
         };
         match self.pages.iter_mut().find(|p| p.info.id == page) {
@@ -329,7 +387,7 @@ impl Device {
             ruin: env!("CARGO_PKG_VERSION").to_owned(),
             app: self.app.clone(),
             system: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
-            can: Abilities::CAPTURE,
+            can: Abilities(Abilities::CAPTURE.0 | Abilities::WATCH.0),
             pages: self.page_list(),
         };
         self.channel.push(Tell::Hello(info).write(number));
@@ -359,5 +417,6 @@ impl Device {
             p.asked.clear();
             p.capturing.clear();
         }
+        self.watching = None;
     }
 }
