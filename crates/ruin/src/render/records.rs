@@ -121,8 +121,8 @@ pub(crate) struct Cold {
 /// track-record index as u32 bits. Point records pack sixteen [input, output] f32 pairs each,
 /// zero-padded, and are addressed only through those references.
 ///
-/// A keyframe animation's has [`ANIMATION`] in `head[0]`; its `head[1]` holds its stop count, its direction
-/// (`<< 8`), fill (`<< 10`) and whether it's paused (`1 << 12`), and `ease` its iteration count, the seconds it's
+/// A keyframe animation's has [`ANIMATION`] in `head[0]`; its `head[1]` holds its stop count (the low 8
+/// bits, and what's over 255 `<< 13`), its direction (`<< 8`), fill (`<< 10`) and whether it's paused (`1 << 12`), and `ease` its iteration count, the seconds it's
 /// held at while paused, and its first stop's record (u32 bits); an iteration count of -1 is forever. `from` and `to` are both the element's own
 /// value. Its stops follow all the tracks' records, one to a record: the easing to the next in `head[0]` and
 /// `head[1]` as a transition's, the offset's f32 bits in `head[2]`, the curve in `ease`, and the value in `from`.
@@ -272,7 +272,9 @@ impl TrackRecord {
                 ..TrackRecord::default()
             };
         }
-        let flags = a.stops.len() as u32
+        let n = a.stops.len() as u32;
+        let flags = (n & 0xff)
+            | (n >> 8) << 13
             | (a.direction as u32) << 8
             | (a.fill as u32) << 10
             | u32::from(a.held.is_some()) << 12;
