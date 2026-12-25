@@ -151,7 +151,8 @@ it: `ruin view examples/touch-controls.html` plays it with a mouse, one finger a
 
 - A real phone or tablet. Everything here was driven by made-up touches. How it feels (the dead zone, the size of the
   default controls, how fast the camera turns, whether 0.1 s is right for a stick's way back) needs thumbs.
-- The web playground by touch, Android and iOS. They send their touches the way the tests do, so they should work.
+- Android and iOS apps. They send their touches the way the tests do, so they should work. (The web build was played in
+  headless Chrome with two touches at once, moving with one and throwing with the other. Safari wasn't.)
 - Windows, macOS and the GPU, other than what the smoke test draws.
 
 **Next, roughly in order:**
