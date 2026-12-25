@@ -2,14 +2,15 @@ name: Nightly
 
 # The whole test suite, on Linux and Windows (x86-64 and 64-bit ARM) and macOS (Apple's chips and Intel's): every
 # crate's tests (the GPU drawing every example against the CPU, the window hosts' event loops, the software host) and
-# every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on each
-# push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the tests that
-# need no GPU, iOS, Android and RISC-V Linux a build of the C library, the Game Boy Advance and Pebble examples a run in
-# an emulator, and the ESP32 example a run in a simulator of its board. The samples for Godot, Bevy, macroquad and Rhai
-# are built and tested in their engines.
+# every example page rendered. It takes about 15 minutes, and longer on Macs, so it runs once a night rather than on
+# each push, where CI runs the smoke test instead (ruin::gpu's tests/smoke.rs). 32-bit ARM and musl Linux get the
+# tests that need no GPU, iOS, Android and RISC-V Linux a build of the C library, the sample installer a run on Linux
+# with no desktop in a virtual machine, the Game Boy Advance and Pebble examples a run in an emulator, and the ESP32
+# example a run in a simulator of its board. The samples for Godot, Bevy, macroquad and Rhai are built and tested in
+# their engines.
 #
-# Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night it
-# runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
+# Every release passes it on the `next` branch first, where the Gauntlet workflow starts it (RELEASING.md). At night
+# it runs on main when it hasn't on main's newest commit. Run it by hand (Actions → Nightly → Run workflow) to check a
 # branch.
 
 on:
@@ -90,7 +91,10 @@ jobs:
       # winit loads the X11 keyboard library.
       - name: Install lavapipe
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxkbcommon-x11-0 \
+            libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       # WARP compiles a shader to its own code at the first draw, and FXC's output of the paint shader is both slow
       # for it to compile and drawn wrong by it; DXC's isn't. The Windows SDK on the runner has DXC: use it.
       - name: Use the Windows SDK's DXC
@@ -401,6 +405,44 @@ jobs:
       - name: Check Ruin with the browser component's web fetcher
         run: cargo check -p ruin --no-default-features --features wgpu,web --locked
 
+  # The sample installer on Linux with no desktop, in a virtual machine with a screen, a keyboard, a mouse and a touch
+  # screen: Debian starts it on its first console as an ordinary user, and it's used as a person would.
+  installer:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/installer
+      - name: Install the screen and input libraries, and what runs the machine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev \
+            qemu-system-x86 qemu-utils ovmf cloud-image-utils python3-pil
+      # The worker on its own, so that nothing of the page's is in it.
+      - run: cargo build --locked && cargo build --no-default-features --bin installer-worker --locked
+        working-directory: examples/installer
+      - name: Install Harbor
+        run: |
+          sudo chmod 666 /dev/kvm || true
+          examples/installer/vm/run.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: installer
+          path: |
+            examples/installer/vm/out/*.png
+            examples/installer/vm/out/*.log
+
   # The Game Boy Advance example's cartridge, played in the mGBA emulator with no window: every picture must be the one
   # its tests' pretend console shows, and on time.
   gba:
@@ -566,6 +608,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      # All features include Linux with no window system, which builds with these libraries' headers.
+      - name: Install the screen and input libraries
+        run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - name: Pack and build ruin-css, ruin-layout, ruin-paint, ruin-macros, ruin-precompiled and ruin as crates.io will
         run: python3 scripts/publish.py --dry-run
 

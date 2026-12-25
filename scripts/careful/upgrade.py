@@ -4,7 +4,7 @@
     python3 scripts/careful/upgrade.py --old CHECKOUT
 
 It lays the last release's samples over this checkout, as it's meant for a checkout of its own on CI: the `ruin` command and
-its samples, the Bevy, macroquad, Rhai, Godot and Android ones, the C examples and the C# tests. cargo-semver-checks
+its samples, the Bevy, macroquad, Rhai, Godot, installer and Android ones, the C examples and the C# tests. cargo-semver-checks
 (scripts/breaking.py) compares signatures; this finds what it can't: a type that's no longer inferred, a trait that's
 ambiguous now, a C function that's gone. What stops building must be something a `breaking` note tells people of.
 Without such a note it stops the release. With one, the careful review reads whether the note is enough to fix it.
@@ -27,6 +27,7 @@ def builds(root):
         ("macroquad", "examples/macroquad", [*CARGO, "--all-targets"]),
         ("Rhai", "examples/rhai", [*CARGO, "--all-targets"]),
         ("Godot", "examples/godot", [*CARGO, "--all-targets"]),
+        ("The installer", "examples/installer", [*CARGO, "--all-targets"]),
         ("Android", "examples/android", [*CARGO, "--target", "aarch64-linux-android"]),
     ]
     library = "target/release/libruin_capi.a"

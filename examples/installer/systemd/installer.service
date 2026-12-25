@@ -1,0 +1,24 @@
+[Unit]
+Description=The installer's page, on the first console, as an ordinary user
+After=systemd-user-sessions.service installer-worker.service getty@tty1.service
+Wants=installer-worker.service
+Conflicts=getty@tty1.service
+
+[Service]
+ExecStart=/opt/installer/installer
+User=installer
+# A session on the console, so logind lends the user the screen, keyboard and mouse.
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+# Its messages are its session's, not this unit's: `journalctl -t installer` shows them.
+SyslogIdentifier=installer
+Environment=LANG=C.UTF-8
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
