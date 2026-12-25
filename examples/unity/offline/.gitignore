@@ -1,0 +1,5 @@
+/bin/
+/obj/
+/player/target
+# The sample ignores the projects Unity makes.
+!/Offline.csproj

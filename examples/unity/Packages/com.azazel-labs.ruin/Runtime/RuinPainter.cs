@@ -69,9 +69,10 @@ namespace Ruin.Unity
         }
 
         // A picture with a texture of its own: Ruin's, or the game's by its key, read at a mip level this size.
-        struct Picture
+        internal struct Picture
         {
-            public Texture2D own;
+            // A 3D view's is a render texture.
+            public Texture own;
             public ulong key;
             public int width, height, level;
         }
@@ -108,6 +109,10 @@ namespace Ruin.Unity
         int pictureLevel, pictureLast;
         bool warned;
         readonly Dictionary<uint, Picture> pictures = new Dictionary<uint, Picture>();
+        // What draws 3D views on the GPU, or null where it can't. It takes them over once its shader is compiled: until then
+        // the core draws them.
+        readonly RuinViews views;
+        bool drawsViews;
 
         /// <summary>The page's last frame: premultiplied, sRGB encoded colors, the page's top row first.</summary>
         public RenderTexture Texture => targets[0].texture;
@@ -123,6 +128,12 @@ namespace Ruin.Unity
 
         /// <summary>How many pictures have textures of their own now.</summary>
         public int Pictures => pictures.Count;
+
+        /// <summary>
+        /// Whether the GPU draws 3D views too. When not, because it can't or while the editor compiles their shader, Ruin draws
+        /// each on the CPU, whenever something in it moves.
+        /// </summary>
+        public bool DrawsViews => drawsViews;
 
         /// <summary>Canvases in the last frame, which it doesn't draw yet.</summary>
         public int Skipped { get; private set; }
@@ -177,6 +188,10 @@ namespace Ruin.Unity
                 throw RuinException.Last("ruin_core_new");
             }
             RuinException.Check(RuinNative.ruin_core_set_blocks(core, ReadsBlocks()), "ruin_core_set_blocks");
+            views = RuinViews.Create();
+#if UNITY_EDITOR
+            compiledViews = new int[RuinViews.Passes];
+#endif
         }
 
         // Unity's objects can only go on the main thread, with Dispose; the core can go on any.
@@ -209,6 +224,7 @@ namespace Ruin.Unity
                 Free(p);
             }
             pictures.Clear();
+            views?.Dispose();
             foreach (var buffer in buffers)
             {
                 buffer?.Dispose();
@@ -231,7 +247,7 @@ namespace Ruin.Unity
         {
             get
             {
-                bool ready = PassesCompiled();
+                bool ready = PassesCompiled() & ViewsCompiled();
                 for (int shader = 0; shader < materials.Length; shader++)
                 {
                     ready &= Compiled(shader, PaintPass);
@@ -244,13 +260,27 @@ namespace Ruin.Unity
         bool PassesCompiled() =>
             Compiled(0, EffectPass) & Compiled(0, TexelsPass) & Compiled(0, CopyPass) & Compiled(0, ShowPass);
 
+        bool ViewsCompiled()
+        {
+            bool ready = true;
+#if UNITY_EDITOR
+            for (int pass = 0; views != null && pass < RuinViews.Passes; pass++)
+            {
+                ready &= Compiled(views.material, pass, ref compiledViews[pass]);
+            }
+#endif
+            return ready;
+        }
+
         // Whether a pass of a material is compiled. The editor compiles one when it's first asked for, and draws nothing
         // with it, or something else, until it's done.
 #if UNITY_EDITOR
-        bool Compiled(int shader, int pass)
+        bool Compiled(int shader, int pass) =>
+            Compiled(materials[shader], pass, ref compiled[shader * (ShowPass + 1) + pass]);
+
+        static bool Compiled(Material material, int pass, ref int state)
         {
-            ref int state = ref compiled[shader * (ShowPass + 1) + pass];
-            if (state != Done && UnityEditor.ShaderUtil.IsPassCompiled(materials[shader], pass))
+            if (state != Done && UnityEditor.ShaderUtil.IsPassCompiled(material, pass))
             {
                 state = Done;
             }
@@ -260,7 +290,7 @@ namespace Ruin.Unity
                 // Without holding the editor up, even where it's set to (a project's settings can, and batch mode does).
                 bool allowed = UnityEditor.ShaderUtil.allowAsyncCompilation;
                 UnityEditor.ShaderUtil.allowAsyncCompilation = true;
-                UnityEditor.ShaderUtil.CompilePass(materials[shader], pass);
+                UnityEditor.ShaderUtil.CompilePass(material, pass);
                 UnityEditor.ShaderUtil.allowAsyncCompilation = allowed;
             }
             return state == Done;
@@ -268,6 +298,7 @@ namespace Ruin.Unity
 
         const int Asked = 1, Done = 2;
         readonly int[] compiled = new int[PaintKeywords.Length * (ShowPass + 1)];
+        readonly int[] compiledViews;
 #else
         static bool Compiled(int shader, int pass) => true;
 #endif
@@ -300,6 +331,12 @@ namespace Ruin.Unity
             if (!PassesCompiled())
             {
                 return false;
+            }
+            if (!drawsViews && views != null && ViewsCompiled())
+            {
+                // One drawn on the CPU before stays as it is until something in it changes.
+                RuinException.Check(RuinNative.ruin_core_set_draws_3d(core, true), "ruin_core_set_draws_3d");
+                drawsViews = true;
             }
             RuinException.Check(RuinNative.ruin_core_update(core, doc), "ruin_core_update");
             commands.Clear();
@@ -392,7 +429,9 @@ namespace Ruin.Unity
                 MakeAtlas(ref images, side, GraphicsFormat.R8G8B8A8_UNorm, "Ruin images");
             }
             UploadTexels(masks, (int)maskCount, levels, (int)imageCount);
+            views?.Upload(core);
             UploadPictures();
+            views?.Draw(commands, core, pictures);
             RuinException.Check(RuinNative.ruin_core_clear_writes(core), "ruin_core_clear_writes");
         }
 
@@ -433,10 +472,21 @@ namespace Ruin.Unity
             for (int i = 0; i < (int)count; i++)
             {
                 RuinTextureWrite write = writes[i];
-                if (pictures.TryGetValue(write.id, out Picture had))
+                pictures.TryGetValue(write.id, out Picture had);
+                if (write.pixels == null)
                 {
-                    Free(had);
+                    // A 3D view, which RuinViews draws: into what it was drawn into before, when that's the right size.
+                    RenderTexture into = had.own as RenderTexture;
+                    if (into == null || into.width != write.width || into.height != write.height || !into.IsCreated())
+                    {
+                        Free(had);
+                        into = NewTexture(
+                            (int)write.width, (int)write.height, GraphicsFormat.R8G8B8A8_UNorm, "Ruin 3D view");
+                    }
+                    pictures[write.id] = new Picture { own = into, width = into.width, height = into.height };
+                    continue;
                 }
+                Free(had);
                 var made = new Picture { width = (int)write.width, height = (int)write.height, level = (int)write.level };
                 // A 3D view has a key too, which the game never gave: its pixels are Ruin's to upload.
                 if (write.key != 0 && RuinTextures.Find(write.key, out _))
@@ -448,15 +498,16 @@ namespace Ruin.Unity
                     bool blocks = write.format != RuinNative.RUIN_TEXEL_RGBA8;
                     int width = blocks ? (made.width + 3) & ~3 : made.width;
                     int height = blocks ? (made.height + 3) & ~3 : made.height;
-                    made.own = new Texture2D(width, height, FormatOf(write.format), TextureCreationFlags.None)
+                    var still = new Texture2D(width, height, FormatOf(write.format), TextureCreationFlags.None)
                     {
                         name = "Ruin picture",
                         filterMode = FilterMode.Point,
                         hideFlags = HideFlags.HideAndDontSave,
                     };
-                    made.own.LoadRawTextureData((IntPtr)write.pixels, checked((int)write.len));
+                    still.LoadRawTextureData((IntPtr)write.pixels, checked((int)write.len));
                     // The graphics card's copy alone.
-                    made.own.Apply(false, true);
+                    still.Apply(false, true);
+                    made.own = still;
                 }
                 pictures[write.id] = made;
             }
@@ -464,7 +515,11 @@ namespace Ruin.Unity
 
         static void Free(Picture picture)
         {
-            if (picture.own != null)
+            if (picture.own is RenderTexture view)
+            {
+                Free(ref view);
+            }
+            else if (picture.own != null)
             {
                 Destroy(picture.own);
             }
@@ -1004,7 +1059,7 @@ namespace Ruin.Unity
         static uint Left(int side, uint at) => at < side ? (uint)side - at : 0;
 
         // An array of `layers` layers, or a texture alone when there are none.
-        static RenderTexture NewTexture(int width, int height, GraphicsFormat format, string name, int layers = 0)
+        internal static RenderTexture NewTexture(int width, int height, GraphicsFormat format, string name, int layers = 0)
         {
             // Not sRGB: Ruin's colors are encoded already, and blended as they are.
             var texture = new RenderTexture(width, height, 0, format)
@@ -1034,7 +1089,7 @@ namespace Ruin.Unity
             texture = null;
         }
 
-        static void Destroy(UnityEngine.Object thing)
+        internal static void Destroy(UnityEngine.Object thing)
         {
             if (Application.isPlaying)
             {
@@ -1047,7 +1102,7 @@ namespace Ruin.Unity
         }
 
         // Words of Ruin's memory as Unity takes them, without a copy: SetData copies them before it returns.
-        static NativeArray<uint> View(byte* data, int words)
+        internal static NativeArray<uint> View(byte* data, int words)
         {
             var view = NativeArrayUnsafeUtility.ConvertExistingDataToNativeArray<uint>(data, words, Allocator.None);
 #if ENABLE_UNITY_COLLECTIONS_CHECKS

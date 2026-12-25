@@ -2,7 +2,8 @@
 // naga. Don't edit it: change the WGSL and run `cargo run -p ruin-capi-gen`.
 //
 // ruin.h's "3D views on the backend's GPU" says how each pipeline draws with it. Its uniforms are at register b0, and
-// its vertices' attributes have the semantics LOC0 to LOC9. Positions have +y up, as Direct3D, Metal and wgpu want.
+// its vertices' attributes have the semantics LOC0 to LOC9. Positions have +y up, as Direct3D, Metal and wgpu want. With
+// RUIN_OWN_UNIFORMS defined they're a variable, `cam`, that every entry point of yours sets before it calls one here.
 
 struct Camera {
     float4 eye;
@@ -80,7 +81,11 @@ static const uint MATTE = 65536u;
 static const float DEPTH_BIAS = 0.0005;
 static const float MITER_LIMIT = 4.0;
 
+#ifdef RUIN_OWN_UNIFORMS
+static Camera cam;
+#else
 cbuffer cam : register(b0) { Camera cam; }
+#endif
 
 struct VertexOutput_vs_round {
     float3 normal_1 : LOC0;
