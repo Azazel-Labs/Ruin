@@ -1,41 +1,143 @@
-//! Engine textures share the paint shader's image binding and sampling rules.
-use super::*;
+//! Pictures' textures: one for each picture too big for the image atlas, the host's own, and 3D views', all drawn from
+//! beside the atlas, by the ids the core gives them ([`RenderCore::texture_writes`]).
+use std::borrow::Cow;
+use std::sync::Arc;
 
-pub(crate) struct ExternalTexture {
-    pub(crate) key: u64,
-    /// The texture, when the renderer made it (a 3D view's, or an image's reference) rather than the host.
+use super::*;
+use ruin::paint::image::{Format, Image, Texels};
+
+pub(crate) struct Picture {
+    /// The texture, when the renderer made it (a picture's, a 3D view's, or an image's reference) rather than the host.
     pub(crate) owned: Option<wgpu::Texture>,
-    pub(crate) view: wgpu::TextureView,
     pub(crate) bind: wgpu::BindGroup,
 }
 
-/// The label of the binding images keyed `key` draw with, and the debug group of their draws.
-pub(crate) fn bind_label(key: u64) -> String {
-    format!("ruin image texture {key:#x}")
+/// A picture to fill: its id, its host's key, the blocks it's made of, and the image with the mip level of it.
+type Fill = (u32, Option<u64>, Option<Format>, Arc<Image>, u32);
+
+/// The group 2 binding of the picture `view` shows, called `label`.
+pub(crate) fn picture_bind(
+    device: &wgpu::Device,
+    shared: &Pipelines,
+    view: &wgpu::TextureView,
+    label: &str,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout: &shared.layout2,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(view),
+        }],
+    })
 }
 
-/// Whether `texture` is one [`Renderer::set_texture`] binds: 2D, single-layer, single-sampled RGBA8 or BGRA8
-/// unorm with `TEXTURE_BINDING` usage. Its size is checked against the images using it when it's bound.
+/// The label of the binding picture `id` draws with.
+pub(crate) fn bind_label(id: u32, key: Option<u64>) -> String {
+    match key {
+        Some(key) => format!("ruin image texture {key:#x}"),
+        None => format!("ruin picture {id}"),
+    }
+}
+
+/// Whether `texture` is one [`Renderer::set_texture`] binds: 2D, single-layer, single-sampled, with `TEXTURE_BINDING`
+/// usage, and RGBA8, BGRA8, RGB10A2, RGBA16 float or BC1, 2, 3 or 7. Its size, and how the images using it say it's read,
+/// are checked when it's bound.
 pub fn check_texture(t: &wgpu::Texture) -> Result<(), &'static str> {
     if t.dimension() != wgpu::TextureDimension::D2
         || t.depth_or_array_layers() != 1
         || t.sample_count() != 1
-        || !matches!(
-            t.format(),
-            wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm
-        )
+        || linear(t.format()).is_none()
         || !t.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING)
     {
-        return Err("texture needs single-sample 2D RGBA8/BGRA8 unorm and TEXTURE_BINDING usage");
+        return Err(
+            "texture needs a single-sample 2D RGBA8, BGRA8, RGB10A2, RGBA16 float or BC format and TEXTURE_BINDING usage",
+        );
     }
     Ok(())
+}
+
+/// Whether what's read from a texture of `format` is linear light, for one [`Renderer::set_texture`] takes.
+fn linear(format: wgpu::TextureFormat) -> Option<bool> {
+    use wgpu::TextureFormat as F;
+    match format.remove_srgb_suffix() {
+        F::Rgba16Float => Some(true),
+        F::Rgba8Unorm | F::Bgra8Unorm | F::Rgb10a2Unorm => Some(is_srgb(format)),
+        F::Bc1RgbaUnorm | F::Bc2RgbaUnorm | F::Bc3RgbaUnorm | F::Bc7RgbaUnorm => Some(is_srgb(format)),
+        _ => None,
+    }
+}
+
+/// An image that draws host texture `texture`, once it's given to [`Renderer::set_texture`] for `key`: with its size and
+/// mip levels, and its colors taken as linear light when its format says so (an sRGB one, or a float) and as multiplied
+/// by their alpha. [`Image::with_texels`] says otherwise, or that it's opaque.
+pub fn texture_image(texture: &wgpu::Texture, key: u64) -> Result<Image, &'static str> {
+    check_texture(texture)?;
+    let image = Image::external(texture.width(), texture.height(), key).map_err(|_| "no such key or size")?;
+    Ok(image.with_texels(Texels {
+        levels: texture.mip_level_count(),
+        linear: linear(texture.format()) == Some(true),
+        ..Texels::default()
+    }))
+}
+
+/// Whether `image`, a host texture's, says of `t` what it is: its size, no more levels than it has, and what its colors
+/// are.
+fn suits(image: &Image, t: &wgpu::Texture) -> bool {
+    image.size() == (t.width(), t.height())
+        && image.levels() <= t.mip_level_count()
+        && linear(t.format()) == Some(image.texels().linear)
+}
+
+/// Level `level` of the reference of a host texture's image, as the texture it stands in for would hold it
+/// ([`Image::with_texels`]), and the format to write it to.
+fn reference(image: &Image, level: u32) -> (Cow<'_, [u8]>, wgpu::TextureFormat) {
+    let (t, mut px) = (image.texels(), image.pixels(level));
+    if t.linear || t.straight {
+        for p in px.to_mut().as_chunks_mut::<4>().0 {
+            let a = f32::from(p[3]) / 255.0;
+            for c in &mut p[..3] {
+                let straight = (f32::from(*c) / 255.0 / a.max(1e-6)).min(1.0);
+                let held = match t.straight {
+                    true => straight,
+                    // Multiplied in linear light, which the GPU gives back from the sRGB format.
+                    false => {
+                        let light = Blend::Linear.ink([straight, 0.0, 0.0, 1.0])[0] * a;
+                        if light <= 0.003_130_8 {
+                            12.92 * light
+                        } else {
+                            1.055 * light.powf(1.0 / 2.4) - 0.055
+                        }
+                    }
+                };
+                *c = (held * 255.0 + 0.5) as u8;
+            }
+        }
+    }
+    let format = match t.linear {
+        true => wgpu::TextureFormat::Rgba8UnormSrgb,
+        false => wgpu::TextureFormat::Rgba8Unorm,
+    };
+    (px, format)
+}
+
+/// The format of a texture of `f`'s blocks, their colors as they are.
+fn block_format(f: Format) -> wgpu::TextureFormat {
+    match f {
+        Format::Bc1 | Format::Bc1Opaque => wgpu::TextureFormat::Bc1RgbaUnorm,
+        Format::Bc2 => wgpu::TextureFormat::Bc2RgbaUnorm,
+        Format::Bc3 => wgpu::TextureFormat::Bc3RgbaUnorm,
+        Format::Bc4 => wgpu::TextureFormat::Bc4RUnorm,
+        Format::Bc5 => wgpu::TextureFormat::Bc5RgUnorm,
+        Format::Bc7 => wgpu::TextureFormat::Bc7RgbaUnorm,
+    }
 }
 
 impl Renderer {
     /// Binds a host texture to an [`ruin::paint::image::Image::external`] key. `None` restores its CPU
     /// reference (transparent if absent). The renderer holds a texture handle until replaced or removed.
-    /// Textures must be 2D, single-layer, single-sampled RGBA8/BGRA8 unorm with TEXTURE_BINDING usage and
-    /// premultiplied, sRGB-encoded colors. Their dimensions must match every image using the key.
+    /// Textures must be ones [`check_texture`] takes, and what every image using the key says they are: its size, its mip
+    /// levels, and linear light or not ([`Image::with_texels`]). [`texture_image`] makes the image that does.
     /// Host writes must be submitted before Ruin samples it; do not sample the current render target.
     /// Changing its contents requires no document update or prepare. Rebinding works between renders too.
     /// For a resize, use a new key for the new source and texture, prepare the changed document, then remove
@@ -51,9 +153,12 @@ impl Renderer {
         }
         if let Some(t) = &texture {
             check_texture(t)?;
-            if self.core.passes().iter().flat_map(|p| &p.items).any(|item| {
-                matches!(item, PassItem::Image(image, _) if image.texture_key() == Some(key) && image.size() != (t.width(), t.height()))
-            }) { return Err("texture dimensions do not match the image"); }
+            let mut images = (self.core.textures())
+                .filter(|p| p.key == Some(key))
+                .filter_map(|p| p.image);
+            if images.any(|image| !suits(image, t)) {
+                return Err("the texture's size, mip levels or linear light aren't the image's: see texture_image");
+            }
         }
         match texture {
             Some(t) => {
@@ -63,49 +168,56 @@ impl Renderer {
                 self.textures.remove(&key);
             }
         }
-        self.retire_external(|_, t| t.key != key);
-        self.sync_external(&self.device.clone(), queue);
+        // What draws from it draws from the new one.
+        let again = (self.core.textures())
+            .filter(|p| p.key == Some(key))
+            .filter_map(|p| Some((p.id, p.key, None, p.image?.clone(), p.level)))
+            .collect();
+        self.fill_pictures(&self.device.clone(), queue, again);
         Ok(())
     }
 
-    pub(crate) fn sync_external(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
-        profiling::scope!("ruin host images");
-        let images: std::collections::BTreeMap<_, _> = self
-            .core
-            .passes()
-            .iter()
-            .flat_map(|p| &p.items)
-            .filter_map(|item| match item {
-                PassItem::Image(image, _) => Some((image.id(), image.clone())),
-                _ => None,
-            })
+    /// Brings the pictures' textures up to the core's: lets go of those nothing draws any more, and makes and fills
+    /// the new ones.
+    pub(crate) fn sync_pictures(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        for id in self.core.texture_drops() {
+            if let Some(t) = self.pictures.remove(id).and_then(|p| p.owned) {
+                self.retired.texture(t);
+            }
+        }
+        let fills: Vec<Fill> = (self.core.texture_writes())
+            .map(|w| (w.id, w.key, w.format, w.image.clone(), w.level))
             .collect();
-        self.retire_external(|id, _| images.contains_key(&id));
+        if !fills.is_empty() || !self.core.texture_drops().is_empty() {
+            self.fill_pictures(device, queue, fills);
+        }
+    }
+
+    /// Makes each of `fills` the texture its picture draws from: the host's, a 3D view drawn here, or its pixels.
+    fn fill_pictures(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, fills: Vec<Fill>) {
+        profiling::scope!("ruin pictures");
+        for r in self
+            .core
+            .textures()
+            .filter_map(|p| crate::render::render3d_of(p.image?))
+        {
+            self.views3d.keep(r.key());
+        }
         let mut encoder3d = None;
-        for (id, image) in &images {
-            if let Some(r) = crate::render::render3d_of(image) {
-                self.views3d.keep(r.key());
-            }
-            if self.external.contains_key(id) {
-                continue;
-            }
-            let id = *id;
-            let key = image.texture_key().expect("external image");
-            let (width, height) = image.size();
+        for (id, key, format, image, level) in fills {
+            let (width, height) = image.level_size(level);
             // A host texture of another size (the image was resized before its new texture came) isn't bound:
             // the image shows its reference until a texture of its size is.
-            let host = self
-                .textures
-                .get(&key)
-                .filter(|t| (t.width(), t.height()) == (width, height));
-            let view3d = crate::render::render3d_of(image)
-                .filter(|_| !self.textures.contains_key(&key))
+            let given = key.and_then(|key| self.textures.get(&key));
+            let host = given.filter(|t| suits(&image, t));
+            let view3d = crate::render::render3d_of(&image)
+                .filter(|_| given.is_none())
                 .and_then(|r| Some((r, crate::render::frame3d_job(r)?)));
             let (texture, owned) = if let Some(texture) = host {
                 (texture.clone(), false)
             } else if let Some((r, job)) = view3d.filter(|(_, job)| job.size == (width, height)) {
                 // A 3D view: drawn here from the geometry kept for it, not uploaded from the CPU.
-                let name = format!("3D view {key:#x} ({width}x{height})");
+                let name = format!("3D view {:#x} ({width}x{height})", key.unwrap_or_default());
                 // Timed with the next frame drawn, apart from its time (see GpuPass::View3d).
                 if let Some(timer) = &mut self.timer {
                     timer.begin_frame(device);
@@ -129,36 +241,100 @@ impl Renderer {
                 );
                 (texture, true)
             } else {
-                let texture = device.create_texture(&texture_desc(
-                    "ruin external image reference",
-                    (width, height),
-                    wgpu::TextureFormat::Rgba8Unorm,
+                // Whole blocks, for a picture made of them.
+                let (size, texel, row, rows) = match format {
+                    Some(f) => (
+                        (width.next_multiple_of(4), height.next_multiple_of(4)),
+                        block_format(f),
+                        width.div_ceil(4) * f.block_bytes() as u32,
+                        height.div_ceil(4),
+                    ),
+                    None => ((width, height), wgpu::TextureFormat::Rgba8Unorm, width * 4, height),
+                };
+                // A host's image whose texture isn't there is read as it says that one is, so it's written so.
+                let (bytes, texel) = match format {
+                    Some(_) => (image.blocks_at(level).unwrap_or_default().into(), texel),
+                    None if key.is_some() => reference(&image, level),
+                    None => (image.pixels(level), texel),
+                };
+                let desc = texture_desc(
+                    "ruin picture",
+                    size,
+                    texel,
                     wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                ));
+                );
+                let texture = (self.retired.reuse_texture(desc.size, desc.format, desc.usage))
+                    .unwrap_or_else(|| device.create_texture(&desc));
                 queue.write_texture(
                     texture.as_image_copy(),
-                    image.rgba(0),
+                    &bytes,
                     wgpu::TexelCopyBufferLayout {
                         offset: 0,
-                        bytes_per_row: Some(width * 4),
-                        rows_per_image: Some(height),
+                        bytes_per_row: Some(row),
+                        rows_per_image: Some(rows),
                     },
                     texture.size(),
                 );
                 (texture, true)
             };
             let view = texture.create_view(&wgpu::TextureViewDescriptor {
+                base_mip_level: if owned { 0 } else { level },
                 mip_level_count: Some(1),
                 ..Default::default()
             });
-            let bind = self.paint_bind(device, &view, &bind_label(key));
+            let bind = picture_bind(device, &self.shared, &view, &bind_label(id, key));
             let owned = owned.then_some(texture);
-            self.external.insert(id, ExternalTexture { key, owned, view, bind });
+            let was = self.pictures.insert(id, Picture { owned, bind });
+            if let Some(t) = was.and_then(|p| p.owned) {
+                self.retired.texture(t);
+            }
         }
         let drew = encoder3d.is_some();
         if let Some(encoder) = encoder3d {
             queue.submit([encoder.finish()]);
         }
         self.views3d.sweep(drew, &mut self.retired);
+    }
+
+    /// Brings the image atlas up to the core's, once something draws an icon: one replaced starts empty, and the core
+    /// sends every icon drawn again. Returns whether it was replaced.
+    pub(crate) fn sync_image_atlas(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> bool {
+        let size = self.core.image_atlas_size();
+        let writes = self.core.image_writes().next().is_some();
+        let empty = self.core.image_stats().atlas_bytes == 0;
+        let replace = match &self.images {
+            Some(t) => t.size != size || empty,
+            None => writes,
+        };
+        if replace {
+            let new = writes.then(|| AtlasTexture::images(device, size));
+            if let Some(old) = std::mem::replace(&mut self.images, new) {
+                self.retired.texture(old.texture);
+            }
+        }
+        if let Some(images) = &self.images {
+            for w in self.core.image_writes() {
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &images.texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d { x: w.x, y: w.y, z: 0 },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    w.pixels,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(w.width * 4),
+                        rows_per_image: Some(w.height),
+                    },
+                    wgpu::Extent3d {
+                        width: w.width,
+                        height: w.height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
+        replace
     }
 }

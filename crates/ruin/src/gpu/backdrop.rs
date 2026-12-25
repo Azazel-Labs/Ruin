@@ -169,6 +169,7 @@ impl Renderer {
             .forget_lifetime();
         rp.set_pipeline(self.shared.of(Shading::Page));
         rp.set_bind_group(1, &self.no_layer, &[]);
+        rp.set_bind_group(2, &self.no_picture, &[]);
         rp.set_vertex_buffer(
             0,
             self.buffers[crate::render::Buffer::Instances as usize].buffer.slice(..),

@@ -6,13 +6,14 @@
 //! the CPU reference's rasterizer, into an atlas of coverage, so text matches it pixel for pixel. The atlas is a
 //! texture array that grows a layer at a time as a frame's masks need, up to a budget
 //! ([`RenderCore::set_atlas_budget`]); before it grows past its usual size, the pages of masks a frame doesn't draw are
-//! let go of, least recently used first. Images ([`Cmd::Image`]) draw from a second atlas, of RGBA8 texels, which holds the
-//! mip level each draws (see [`ruin::paint::cpu::image_sampling`]) and is held to a budget of its own
-//! ([`RenderCore::set_image_atlas_budget`]). Opacity layers, masks and rounded canvases draw into textures of their
-//! own and composite back.
+//! let go of, least recently used first. A picture ([`Cmd::Image`]) has a texture of its own, just the size of the mip
+//! level it draws from (see [`ruin::paint::cpu::image_sampling`]), let go of once nothing draws it; only those drawn
+//! from 128 texels a side or less, icons and color emoji, share a second atlas, of RGBA8 texels. Both are held to one
+//! budget ([`RenderCore::set_image_budget`]). A host's own texture is drawn from as it is. Opacity layers, masks and
+//! rounded canvases draw into textures of their own and composite back.
 //!
 //! It owns no GPU objects. A backend (Ruin's wgpu renderer, or one for an engine's own renderer) owns seven
-//! buffers, two atlas textures and the passes' textures, and after each call that changes the draw data:
+//! buffers, two atlas textures, the pictures' textures and the passes', and after each call that changes the draw data:
 //!
 //! 1. makes each [`Buffer`] at least [`RenderCore::capacity`] bytes, replacing a smaller one (its contents are
 //!    written whole after any growth, so the new one can start empty), and the atlas texture, a 2D array of
@@ -22,8 +23,10 @@
 //!    has them all sent instead, for an API that can't copy). A mask may be written over another the core let go of,
 //!    and its texel of padding isn't written, so nothing may sample past a mask's own texels. And it makes the image atlas texture [`RenderCore::image_atlas_size`]
 //!    texels square (RGBA8 unorm, not sRGB; one replaced starts empty, and the core sends every image again);
-//! 2. copies [`RenderCore::atlas_writes`], [`RenderCore::image_writes`] and [`RenderCore::writes`] in order, then
-//!    calls [`RenderCore::clear_writes`];
+//! 2. lets go of the pictures' textures [`RenderCore::texture_drops`] names, makes and fills those of
+//!    [`RenderCore::texture_writes`] (RGBA8 unorm, not sRGB, one level; or, for a host's key, takes the texture the host
+//!    gave for it), copies [`RenderCore::atlas_writes`], [`RenderCore::image_writes`] and [`RenderCore::writes`] in
+//!    order, then calls [`RenderCore::clear_writes`];
 //! 3. after [`RenderCore::prepare`] (or a [`RenderCore::patch`] that returned `false`), makes a texture of
 //!    each of [`RenderCore::targets`]' sizes, for the layer passes ([`Pass::target`]) to share;
 //! 4. draws the targets from last to first, then the frame: deeper layers' textures come later, so a layer is
@@ -31,7 +34,8 @@
 //!    drawn with the viewport its size, in which each of its passes draws scissored to its own rectangle
 //!    ([`Pass::offset`], [`Pass::size`]) with its own uniforms, drawing [`RenderCore::draw_items`] (its items
 //!    without the instances opaque ones drawn after them hide, and those they hide in part scissored to the rest,
-//!    [`PassItem::Trimmed`]).
+//!    [`PassItem::Trimmed`]). The items of [`PassItem::Textured`] draw with that picture's texture bound beside the
+//!    image atlas, as does a trimmed instance that has one ([`RenderCore::texture_of`]).
 //!
 //! Writes wait until then, so a backend may make several calls first: each write names its range of the core's
 //! own copy, and is read when it's copied.
@@ -85,6 +89,7 @@ mod saves;
 pub mod shaders;
 mod stats;
 mod strip;
+mod textures;
 mod tracks;
 mod view3d;
 
@@ -112,6 +117,8 @@ use reuse::Reuse;
 pub use saves::SavedCapture;
 pub(crate) use saves::Saves;
 pub use stats::*;
+pub use textures::{ImageStats, TextureInfo, TextureWrite};
+pub(crate) use textures::{Sources, Textures};
 pub use view3d::*;
 
 use crate::hash::{FastHasher, FastMap};
@@ -257,6 +264,12 @@ const IMAGE_GAPS: u32 = 256;
 const IMAGE_PIXELATED: u32 = 512;
 /// An image that's a color glyph: as opaque as the instance's color, which transitions with its text's.
 const IMAGE_GLYPH: u32 = 1024;
+/// How an image's texels are read, for a texture that holds other than premultiplied sRGB-encoded colors
+/// ([`ruin::paint::image::Texels`]): straight alpha, linear light, no alpha, one channel of gray.
+const IMAGE_STRAIGHT: u32 = 2048;
+const IMAGE_LINEAR: u32 = 4096;
+const IMAGE_OPAQUE: u32 = 8192;
+const IMAGE_GRAY: u32 = 16384;
 /// Side of the glyph atlas texture to start with, one layer of it: it grows a layer at a time, up to its budget (see
 /// [`RenderCore::set_atlas_budget`]), and to a bigger side for a mask that needs one.
 const ATLAS_SIZE: u32 = 2048;
@@ -268,12 +281,12 @@ pub const ATLAS_BUDGET: u64 = 1 << 26;
 const ATLAS_USUAL: u64 = 1 << 24;
 /// The full builds in a row that would have fit in half of [`ATLAS_USUAL`] before a bigger atlas goes back to it.
 const ATLAS_IDLE: u32 = 60;
-/// Side of the image atlas texture to start with; it doubles when a page's images don't fit, up to its budget's
-/// side (see [`RenderCore::set_image_atlas_budget`]).
-const IMAGE_ATLAS_SIZE: u32 = 1024;
-/// The bytes the atlas of images may take to begin with (see [`RenderCore::set_image_atlas_budget`]): 64 MiB, a
-/// texture 4096 texels square at four bytes a texel.
-pub const IMAGE_ATLAS_BUDGET: u64 = 1 << 26;
+/// Side of the image atlas texture to start with; it doubles when a page's icons don't fit, up to its share of the
+/// pictures' budget.
+const IMAGE_ATLAS_SIZE: u32 = 512;
+/// The bytes of GPU memory pictures may take to begin with (see [`RenderCore::set_image_budget`]): 256 MiB, eight
+/// pictures that fill a 4K screen.
+pub const IMAGE_BUDGET: u64 = 1 << 28;
 
 /// The side of the biggest atlas `bytes` holds, in whole pages: at least one, at most a `max`-texel texture's.
 fn atlas_side(bytes: u64, max: u32) -> u32 {

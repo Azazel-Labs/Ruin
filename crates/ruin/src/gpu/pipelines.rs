@@ -28,6 +28,8 @@ pub(crate) struct Pipelines {
     later: std::sync::Mutex<Option<(wgpu::Device, wgpu::TextureFormat)>>,
     pub layout0: wgpu::BindGroupLayout,
     pub layout1: wgpu::BindGroupLayout,
+    /// A picture's texture's.
+    pub layout2: wgpu::BindGroupLayout,
     /// The layout of the effects' uniforms.
     pub fx_layout: wgpu::BindGroupLayout,
     /// How the targets they draw into blend.
@@ -220,6 +222,10 @@ impl Pipelines {
             later: Default::default(),
             layout0,
             layout1,
+            layout2: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("ruin picture"),
+                entries: &[texture(0)],
+            }),
             fx_layout: fx_layout(device),
             blend,
             view3d: OnceLock::new(),
@@ -261,7 +267,7 @@ impl Pipelines {
     fn paint(&self, device: &wgpu::Device, format: wgpu::TextureFormat) -> Paint {
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ruin paint"),
-            bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1)],
+            bind_group_layouts: &[Some(&self.layout0), Some(&self.layout1), Some(&self.layout2)],
             immediate_size: 0,
         });
         Paint {

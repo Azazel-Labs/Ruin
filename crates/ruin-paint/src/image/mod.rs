@@ -35,6 +35,7 @@ mod tga;
 mod webp;
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -128,6 +129,8 @@ pub struct Image {
     height: u32,
     source: Source,
     texture: Option<u64>,
+    /// How that texture's texels are to be read.
+    texels: Texels,
     /// Whether it's the first frame of an animated file.
     animated: bool,
     /// The EXIF orientation (1 to 8) its pixels were turned upright by: 1 when its file recorded none.
@@ -136,6 +139,22 @@ pub struct Image {
     encoded: OnceLock<Arc<Image>>,
     /// Each mip level's premultiplied RGBA8, made the first time it's asked for.
     cache: Box<[OnceLock<Box<[u8]>>]>,
+}
+
+/// How the texels of a host's texture are read ([`Image::with_texels`]): as they are by default, sRGB-encoded colors
+/// multiplied by their alpha, from the full size alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Texels {
+    /// The mip levels the texture has, each half the last's size, rounded down: a picture drawn smaller reads the one
+    /// that suits its size, as Ruin's own do. 0 and 1 are the full size alone.
+    pub levels: u32,
+    /// Its colors come as linear light: an sRGB format's, which the GPU decodes as it reads, or a float render
+    /// target's.
+    pub linear: bool,
+    /// Its colors aren't multiplied by their alpha.
+    pub straight: bool,
+    /// Its alpha means nothing, and it's opaque: a camera's render target, say.
+    pub opaque: bool,
 }
 
 /// What draws an image's pixels the first time they're asked for ([`Image::drawn`]): something a GPU renderer
@@ -168,6 +187,7 @@ impl Image {
             height,
             source,
             texture: None,
+            texels: Texels::default(),
             animated: false,
             orientation: 1,
             encoded: OnceLock::new(),
@@ -177,7 +197,8 @@ impl Image {
 
     /// An engine texture, identified by an opaque nonzero host key. GPU backends bind the host's texture;
     /// CPU rendering is transparent unless a reference image is provided with [`Image::with_texture`].
-    /// The texture is single-sampled, with premultiplied, sRGB-encoded RGBA values and a non-sRGB view.
+    /// The texture is single-sampled, with premultiplied, sRGB-encoded RGBA values and a non-sRGB view, and only its full
+    /// size is read, unless [`Image::with_texels`] says otherwise.
     /// Its dimensions must match. Ruin does not own the texture or synchronize host writes to it.
     pub fn external(width: u32, height: u32, key: u64) -> Result<Image, Error> {
         check(width, height)?;
@@ -210,6 +231,41 @@ impl Image {
         // External textures use mip zero on every backend; references must use the same sampling.
         self.cache = self.cache.into_vec().into_iter().take(1).collect();
         Ok(self)
+    }
+
+    /// Says how the texels of its host texture are to be read, for one made by [`Image::external`] or
+    /// [`Image::with_texture`]: its mip levels, and what its colors and alpha are.
+    pub fn with_texels(mut self, texels: Texels) -> Image {
+        if self.texture.is_some() && !matches!(self.source, Source::Drawn(_)) {
+            let levels = (texels.levels.max(1) as usize).min(chain(self.width, self.height));
+            let mut cache = self.cache.into_vec();
+            cache.resize_with(levels, OnceLock::new);
+            self.cache = cache.into_boxed_slice();
+            self.texels = Texels {
+                levels: levels as u32,
+                ..texels
+            };
+        }
+        self
+    }
+
+    /// How its texels on the GPU are read: a host texture's, as [`Image::with_texels`] said; and, for the blocks of an
+    /// image made of them ([`Image::blocks_at`]), what the shader has to do that [`Image::rgba`] did as it decoded them.
+    pub fn texels(&self) -> Texels {
+        match &self.source {
+            Source::Blocks {
+                format,
+                premultiplied,
+                linear,
+                ..
+            } if self.texture.is_none() => Texels {
+                levels: self.levels(),
+                linear: *linear,
+                straight: !*premultiplied,
+                opaque: matches!(format, Format::Bc1Opaque | Format::Bc4 | Format::Bc5),
+            },
+            _ => self.texels,
+        }
     }
 
     /// The opaque host texture key, if this is an external image.
@@ -448,6 +504,27 @@ impl Image {
     pub fn rgba(&self, level: u32) -> &[u8] {
         let level = level.min(self.levels() - 1);
         self.cache[level as usize].get_or_init(|| self.make(level))
+    }
+
+    /// [`Image::rgba`]'s pixels, made without keeping them or any level between: for what copies them once, as a GPU
+    /// renderer does.
+    pub fn pixels(&self, level: u32) -> Cow<'_, [u8]> {
+        let level = level.min(self.levels() - 1);
+        let ready = |l: u32| self.cache[l as usize].get();
+        // From the nearest level that's there, or comes from the source.
+        let from = (1..=level)
+            .rev()
+            .find(|&l| ready(l).is_some() || self.blocks_at(l).is_some());
+        let from = from.unwrap_or(0);
+        let mut px = match ready(from) {
+            Some(px) => Cow::Borrowed(&px[..]),
+            None => Cow::Owned(self.make(from).into_vec()),
+        };
+        for l in from..level {
+            let (w, h) = self.level_size(l);
+            px = Cow::Owned(halve(&px, w, h).into_vec());
+        }
+        px
     }
 
     /// Whether mip level `level` is ready, so [`Image::rgba`] won't make it.

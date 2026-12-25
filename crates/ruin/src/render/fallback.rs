@@ -58,8 +58,6 @@ pub enum RenderFallback {
     CommandCountChanged,
     /// Splices left too many dead items, clips or transforms behind; a build compacts them.
     TooManyLeftovers,
-    /// An image drawn from a host texture changed or was spliced, which changes its texture binding.
-    ExternalImage,
     /// A canvas or an effect was cut, which leaves its slot behind.
     HostCut,
     /// A 3D-transformed group came to hold a canvas, a filter or a clip path, or stopped holding one, so it changes
@@ -73,7 +71,7 @@ pub enum RenderFallback {
     NoAnchor,
     /// A transform was added inside one a transition moves.
     TransformInMotion,
-    /// The atlas or the image atlas ran out of room while building what changed.
+    /// The atlas, the image atlas or the pictures' budget ran out of room while building what changed.
     AtlasFull,
     /// The canvas color came or went (it's the first instance).
     CanvasChanged,
@@ -110,12 +108,11 @@ pub enum RenderFallback {
 
 impl RenderFallback {
     /// Every reason, in order.
-    pub const ALL: [RenderFallback; 27] = [
+    pub const ALL: [RenderFallback; 26] = [
         RenderFallback::NotPrepared,
         RenderFallback::PageResized,
         RenderFallback::CommandCountChanged,
         RenderFallback::TooManyLeftovers,
-        RenderFallback::ExternalImage,
         RenderFallback::HostCut,
         RenderFallback::ProjectionPlanChanged,
         RenderFallback::DeadInstances,
@@ -164,10 +161,6 @@ impl RenderFallback {
                 "too-many-leftovers",
                 "splices left too many dead items, clips or transforms behind",
             ),
-            RenderFallback::ExternalImage => (
-                "external-image",
-                "an image drawn from a host texture changed or was spliced",
-            ),
             RenderFallback::HostCut => ("host-cut", "a canvas or an effect was cut from the list"),
             RenderFallback::ProjectionPlanChanged => (
                 "projection-plan-changed",
@@ -186,7 +179,7 @@ impl RenderFallback {
                 "transform-in-motion",
                 "a transform was added inside one a transition moves",
             ),
-            RenderFallback::AtlasFull => ("atlas-full", "an atlas ran out of room"),
+            RenderFallback::AtlasFull => ("atlas-full", "an atlas or the pictures' budget ran out of room"),
             RenderFallback::CanvasChanged => ("canvas-changed", "the canvas color came or went"),
             RenderFallback::HostRadius => ("host-radius", "a rounded canvas's radius transition started or ended"),
             RenderFallback::FilterTrack => ("filter-track", "a filter transition started or ended"),

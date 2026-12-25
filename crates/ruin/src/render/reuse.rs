@@ -9,7 +9,7 @@
 //! they were (a buffer that grew is written whole). A pass whose items, rectangle, or hidden or trimmed instances
 //! changed (see `occlusion.rs`) changed, and so did one that composites a layer that changed, one that reads the
 //! atlas after an upload, and every pass after a build. One that follows the clock in the shader (an instance or a fade
-//! a transition sets) or draws what isn't in the records (an image or canvas of the host's, an effect, a
+//! a transition sets) or draws what isn't in the records (a texture or canvas of the host's, a 3D view, an effect, a
 //! backdrop) changes every time. What the core works out from the clock itself (transforms, rounded clips'
 //! corners, animated filters) it writes, so a layer that holds none of that is kept while the page around it
 //! moves. A backdrop's own passes (its copy, and its filter's) are kept as a layer's are, from the records read
@@ -474,23 +474,24 @@ impl RenderCore {
         r.reads.passes.extend(spans.iter().map(|&(p, _)| p));
         for item in items {
             let instances = match *item {
-                PassItem::Instances(ref range) => range.clone(),
+                PassItem::Instances(ref range) | PassItem::Textured(_, ref range) => range.clone(),
                 PassItem::Layer(_, k) | PassItem::Masked(_, _, k) | PassItem::Trimmed(k, _) => k..k + 1,
                 PassItem::Backdrop(_) if backdrop => continue,
-                PassItem::Image(..) | PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => return true,
+                PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => return true,
             };
             r.reads.instances.push(instances.clone());
             for k in instances {
                 let Some(h) = self.cpu_hot.get(k as usize) else {
                     continue;
                 };
-                if h.kind & !KIND != 0 || self.clip_reads(h.clip, r) {
+                if h.kind & !KIND != 0 || self.draws_host_texture(k) || self.clip_reads(h.clip, r) {
                     return true;
                 }
                 let reads = &mut r.reads;
                 reads.xforms.push(h.transform);
                 let kind = h.kind & KIND;
-                reads.atlas |= matches!(kind, GLYPH | BARE_GLYPH | FIELD | IMAGE);
+                reads.atlas |=
+                    matches!(kind, GLYPH | BARE_GLYPH | FIELD) || (kind == IMAGE && self.texture_of(k).is_none());
                 if kind == BARE_GLYPH {
                     continue;
                 }

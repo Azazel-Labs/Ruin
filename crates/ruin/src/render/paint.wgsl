@@ -109,6 +109,13 @@ const IMAGE_GAPS: u32 = 256u;
 const IMAGE_PIXELATED: u32 = 512u;
 // A color glyph's image, as opaque as the color in head.x (lib.rs `IMAGE_GLYPH`).
 const IMAGE_GLYPH: u32 = 1024u;
+// How its texels are read (lib.rs `IMAGE_STRAIGHT`): straight alpha, linear light, no alpha, one channel of gray; and any
+// of them.
+const IMAGE_STRAIGHT: u32 = 2048u;
+const IMAGE_LINEAR: u32 = 4096u;
+const IMAGE_OPAQUE: u32 = 8192u;
+const IMAGE_GRAY: u32 = 16384u;
+const IMAGE_READ: u32 = 30720u;
 // How far past a joined side its rectangle is taken to reach (cpu.rs `JOIN_PAST`).
 const JOIN_PAST: f32 = 1024.0;
 const TAU: f32 = 6.2831855;
@@ -2018,7 +2025,36 @@ fn image_texel(base: vec2<i32>, size: vec2<i32>, flags: u32, i: vec2<i32>, sourc
     let clamped = clamp(i, vec2(0), size - 1);
     let x = select(clamped.x, wrapped.x, (flags & IMAGE_REPEAT_X) != 0u);
     let y = select(clamped.y, wrapped.y, (flags & IMAGE_REPEAT_Y) != 0u);
-    return ruin_image(base + vec2(x, y), source);
+    let texel = ruin_image(base + vec2(x, y), source);
+    if (flags & IMAGE_READ) == 0u {
+        return texel;
+    }
+    return read_texel(texel, flags);
+}
+
+// A texel of a texture that holds other than premultiplied sRGB-encoded colors, as one that does (image/mod.rs `make`,
+// which does the same as it decodes a block-compressed picture for the CPU).
+fn read_texel(texel: vec4<f32>, flags: u32) -> vec4<f32> {
+    var c = texel;
+    if (flags & IMAGE_GRAY) != 0u {
+        c = vec4(c.r, c.r, c.r, c.a);
+    }
+    if (flags & IMAGE_OPAQUE) != 0u {
+        c.a = 1.0;
+    }
+    c.a = clamp(c.a, 0.0, 1.0);
+    if (flags & IMAGE_LINEAR) != 0u {
+        var k = 1.0;
+        if (flags & IMAGE_STRAIGHT) == 0u {
+            k = max(c.a, 1e-6);
+        }
+        let l = clamp(c.rgb / k, vec3(0.0), vec3(1.0));
+        c = vec4(vec3(channel_srgb(l.r), channel_srgb(l.g), channel_srgb(l.b)) * k, c.a);
+    }
+    if (flags & IMAGE_STRAIGHT) != 0u {
+        c = vec4(c.rgb * c.a, c.a);
+    }
+    return c;
 }
 
 // Premultiplied color c through a filter's matrix, its rows in m's radii, aux0, aux1 and tail (f32 bits), clamped

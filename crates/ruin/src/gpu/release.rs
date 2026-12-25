@@ -11,7 +11,7 @@
 //! each frame draws into the texture it drew into two frames before, with the depth texture and buffers it used
 //! then, and makes none.
 
-use crate::gpu::{Renderer, external::ExternalTexture};
+use crate::gpu::Renderer;
 
 /// A texture or buffer the renderer no longer uses.
 pub(crate) enum Gpu {
@@ -103,7 +103,7 @@ impl Retired {
 /// The GPU memory a [`Renderer`] holds, in bytes (see [`Renderer::gpu_memory`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GpuMemory {
-    /// Its textures: the atlases, layer textures, the kept frame, and the images it drew on the GPU or uploaded
+    /// Its textures: the atlases, layer textures, the kept frame, and the pictures it drew on the GPU or uploaded
     /// (not a host's own, given with [`Renderer::set_texture`]).
     pub textures: u64,
     /// Its buffers: the draw data, and staging.
@@ -120,21 +120,22 @@ impl GpuMemory {
 }
 
 pub(crate) fn texture_bytes(t: &wgpu::Texture) -> u64 {
-    let texel = t.format().block_copy_size(None).unwrap_or(4) as u64;
-    let s = t.size();
-    s.width as u64 * s.height as u64 * s.depth_or_array_layers as u64 * texel
+    let block = t.format().block_copy_size(None).unwrap_or(4) as u64;
+    let (s, (bw, bh)) = (t.size(), t.format().block_dimensions());
+    s.width.div_ceil(bw) as u64 * s.height.div_ceil(bh) as u64 * s.depth_or_array_layers as u64 * block
 }
 
 impl Renderer {
     /// The GPU memory this renderer holds, as it made it (what the driver adds for alignment isn't counted). It
     /// goes back down as what a page used is let go of: layer textures a few renders after nothing draws into
-    /// them, a 3D view's image when it's drawn again or gone.
+    /// them, a picture's texture when nothing draws it (but for the last few: [`RenderCore::image_stats`](crate::render::RenderCore::image_stats)), a 3D view's
+    /// when it's drawn again too.
     pub fn gpu_memory(&self) -> GpuMemory {
         let mut textures = texture_bytes(&self.atlas.texture) + texture_bytes(&self.empty);
         textures += self.images.as_ref().map_or(0, |i| texture_bytes(&i.texture));
         textures += self.pool.iter().map(|t| texture_bytes(&t.texture)).sum::<u64>();
         textures += self
-            .external
+            .pictures
             .values()
             .filter_map(|e| e.owned.as_ref())
             .map(texture_bytes)
@@ -146,18 +147,6 @@ impl Renderer {
             buffers,
             releasing: self.retired.bytes(),
         }
-    }
-
-    /// Lets go of external images no pass draws any more (`keep` says which stay).
-    pub(crate) fn retire_external(&mut self, mut keep: impl FnMut(u64, &ExternalTexture) -> bool) {
-        let retired = &mut self.retired;
-        self.external.retain(|&id, t| {
-            let kept = keep(id, t);
-            if !kept && let Some(owned) = t.owned.take() {
-                retired.texture(owned);
-            }
-            kept
-        });
     }
 }
 
@@ -172,7 +161,7 @@ impl Drop for Renderer {
         for t in &self.pool {
             t.texture.destroy();
         }
-        for e in self.external.values() {
+        for e in self.pictures.values() {
             if let Some(t) = &e.owned {
                 t.destroy();
             }

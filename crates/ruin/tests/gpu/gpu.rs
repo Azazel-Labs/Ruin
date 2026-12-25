@@ -37,6 +37,8 @@ mod mask_pieces;
 mod parity;
 mod partly_hidden;
 mod patches;
+mod picture_formats;
+mod picture_memory;
 mod pipelines_shared;
 mod plain_runs;
 mod positions;

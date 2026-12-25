@@ -83,10 +83,11 @@ impl Pass {
 pub enum PassItem {
     /// These instances, with an empty texture at group 1.
     Instances(Range<u32>),
-    /// An image instance whose image source is the host texture named by `image.texture_key()`.
-    /// Bind that texture in place of the image atlas, draw the instance, then restore the atlas binding.
-    /// The image retains an optional CPU reference, for backends without the host binding.
-    Image(Arc<Image>, u32),
+    /// These instances with the texture of this id ([`RenderCore::texture_writes`]) bound beside the image atlas: a
+    /// picture with a texture of its own, or a host's, and what's drawn around it that needs no other. Only
+    /// [`RenderCore::draw_items`] and [`RenderCore::whole_draw_items`] give these: in [`Pass::items`] they're
+    /// [`PassItem::Instances`] like any others.
+    Textured(u32, Range<u32>),
     /// The composite of a child layer or masked canvas: its pass index, and its compositing instance.
     Layer(usize, u32),
     /// The composite of what a mask masks: its pass, the mask's pass (none when the mask drew nothing), and the
@@ -103,7 +104,8 @@ pub enum PassItem {
     Backdrop(usize),
     /// One instance drawn only inside a scissor rectangle of its pass's target, in texels: x, y, width, height.
     /// Only [`RenderCore::draw_items`] gives these, for an instance big opaque ones drawn after it hide in part:
-    /// it's drawn once for each rectangle of what they leave showing, and not at all under them.
+    /// it's drawn once for each rectangle of what they leave showing, and not at all under them. A picture's draws with
+    /// its texture bound ([`RenderCore::texture_of`]).
     Trimmed(u32, [u32; 4]),
 }
 
@@ -429,7 +431,7 @@ pub(crate) fn place_passes(
                 PassItem::Host(_)
                 | PassItem::Effect(_)
                 | PassItem::Instances(_)
-                | PassItem::Image(_, _)
+                | PassItem::Textured(..)
                 | PassItem::Backdrop(_)
                 | PassItem::Trimmed(..) => continue,
             };

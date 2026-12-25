@@ -740,7 +740,8 @@ impl Views3d {
 }
 
 /// The features Ruin asks of an adapter when it makes the device itself: timestamp queries, to time frames, and
-/// the adapter's own texture format features, so 3D views can be drawn with every sample count it supports. With the
+/// the adapter's own texture format features, so 3D views can be drawn with every sample count it supports, and BC
+/// textures, so block-compressed pictures stay compressed. With the
 /// feature `precompiled`, on Direct3D 12, the one that takes shaders compiled ahead too.
 pub fn wanted_features(adapter: &wgpu::Adapter) -> wgpu::Features {
     #[cfg(all(feature = "precompiled", windows))]
@@ -748,7 +749,8 @@ pub fn wanted_features(adapter: &wgpu::Adapter) -> wgpu::Features {
     #[cfg(not(all(feature = "precompiled", windows)))]
     let ahead = wgpu::Features::empty();
     crate::gpu::timing_features(adapter)
-        | (adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
+        | (adapter.features()
+            & (wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES | wgpu::Features::TEXTURE_COMPRESSION_BC))
         | ahead
 }
 

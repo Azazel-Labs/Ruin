@@ -581,30 +581,38 @@ impl Packer {
     }
 }
 
-/// An image level waiting for a backend to copy it into the image atlas: its pixels are the image's own.
+/// An image level waiting for a backend to copy it into the image atlas: its pixels are the image's own, or, for a level
+/// the image doesn't keep, `made`.
 pub(crate) struct ImagePending {
     pub(crate) x: u32,
     pub(crate) y: u32,
     pub(crate) image: Arc<Image>,
     pub(crate) level: u32,
+    pub(crate) made: Option<Vec<u8>>,
 }
 
-/// The atlas of images (RGBA8, premultiplied and sRGB-encoded, as [`Image::rgba`] gives them), by image and mip
-/// level: packed on pages as masks are, without padding (the shader never samples past an image's own texels), and
+impl ImagePending {
+    pub(crate) fn pixels(&self) -> &[u8] {
+        match &self.made {
+            Some(made) => made,
+            None => self.image.rgba(self.level),
+        }
+    }
+}
+
+/// The atlas of icons (RGBA8, premultiplied and sRGB-encoded, as [`Image::rgba`] gives them), by image and mip
+/// level, and of glyphs' distance fields: packed on pages as masks are, without padding (the shader never samples past an image's own texels), and
 /// held to a budget the same way.
 pub(crate) struct ImageAtlas {
     pub(crate) packer: Packer,
     /// The biggest side it may grow to: a multiple of [`PAGE`], at most the backend's largest texture (see
-    /// [`RenderCore::set_image_atlas_budget`]).
+    /// [`RenderCore::set_image_budget`]).
     pub(crate) limit: u32,
-    /// How many times the longest side an image may have in it is halved from the limit, for a page whose images don't
-    /// all fit even alone: they're drawn from smaller mip levels, the biggest first, so that none is left out.
-    pub(crate) halvings: u8,
-    /// While it's halved, the levels the build being made would draw from if it weren't, and their texels.
-    wanted: FastMap<(u64, u32), ()>,
-    wanted_texels: u64,
-    /// The texels of the last list tried without halving since it was halved: only fewer are worth another try.
-    pub(crate) tried: u64,
+    /// Whether icons left no room for what draws from nothing else, glyphs' distance fields: icons have textures of
+    /// their own then.
+    pub(crate) crowded: bool,
+    /// The full builds in a row that drew from a quarter of it or less.
+    idle: u32,
     /// Each image level's top-left texel (u in the low half, v in the high), by image id and level.
     pub(crate) slots: FastMap<(u64, u32), u32>,
     pub(crate) pending: Vec<ImagePending>,
@@ -619,10 +627,8 @@ impl ImageAtlas {
         ImageAtlas {
             packer: Packer::new(IMAGE_ATLAS_SIZE.min(limit)),
             limit,
-            halvings: 0,
-            wanted: FastMap::default(),
-            wanted_texels: 0,
-            tried: u64::MAX,
+            crowded: false,
+            idle: 0,
             slots: FastMap::default(),
             pending: Vec::new(),
             may_evict: false,
@@ -630,40 +636,32 @@ impl ImageAtlas {
         }
     }
 
-    /// The longest side an image may have in it.
-    pub(crate) fn side(&self) -> u32 {
-        self.limit >> self.halvings
+    /// Whether an image level of this size goes in it, `icon` being the longest side one may have: an icon's, or a color
+    /// glyph's.
+    pub(crate) fn takes(&self, (w, h): (u32, u32), icon: u32) -> bool {
+        w.max(h) <= icon && !self.crowded
     }
 
-    /// Halves that, or goes back to the limit for `None`, and empties it. Returns whether images can be any smaller.
-    pub(crate) fn halve(&mut self, again: Option<()>) -> bool {
-        let halvings = again.map_or(0, |()| self.halvings + 1);
-        if self.limit >> halvings < 8 {
+    /// Goes back to the size it starts with, empty, when the full build just made drew nothing from it, or the last many
+    /// drew from little of it. Returns whether what it drew has to be put in it again.
+    pub(crate) fn outgrown(&mut self) -> bool {
+        let start = IMAGE_ATLAS_SIZE.min(self.limit);
+        let used = self.packer.stamped_pages();
+        self.idle = if used * 4 <= self.packer.pages.len() {
+            self.idle + 1
+        } else {
+            0
+        };
+        let kept = match used {
+            0 => self.slots.is_empty(),
+            _ => self.size() <= start || self.idle < ATLAS_IDLE,
+        };
+        if kept {
             return false;
         }
-        self.halvings = halvings;
-        self.clear();
-        true
-    }
-
-    /// Notes that a full build draws `image`, which it would from `level` if the longest side weren't halved.
-    pub(crate) fn want(&mut self, image: &Image, level: u32) {
-        if self.halvings > 0 && self.wanted.insert((image.id(), level), ()).is_none() {
-            let (w, h) = image.level_size(level);
-            self.wanted_texels += u64::from(w) * u64::from(h);
-        }
-    }
-
-    /// Whether the longest side is halved, and the images the last build drew may well fit without that: with half of the
-    /// atlas to spare, as they don't pack without gaps. It says so once for as many.
-    pub(crate) fn try_whole(&mut self) -> bool {
-        let may = self.halvings > 0
-            && self.wanted_texels * 2 <= u64::from(self.limit).pow(2)
-            && self.wanted_texels < self.tried;
-        if may {
-            self.tried = self.wanted_texels;
-        }
-        may
+        self.idle = 0;
+        self.resize(start);
+        used > 0
     }
 
     pub(crate) fn size(&self) -> u32 {
@@ -672,8 +670,6 @@ impl ImageAtlas {
 
     /// Starts a full build: a new stamp.
     pub(crate) fn begin(&mut self) {
-        self.wanted.clear();
-        self.wanted_texels = 0;
         self.packer.build = self.packer.build.wrapping_add(1);
     }
 
@@ -719,6 +715,10 @@ impl ImageAtlas {
             y: v,
             image: image.clone(),
             level,
+            made: match image.pixels(level) {
+                std::borrow::Cow::Borrowed(_) => None,
+                std::borrow::Cow::Owned(made) => Some(made),
+            },
         });
         Ok(uv)
     }
@@ -818,6 +818,8 @@ pub(crate) struct Atlas {
     /// How many times masks were let go of: a slot found in one epoch is good until the next.
     pub(crate) epoch: u32,
     pub(crate) images: ImageAtlas,
+    /// The textures of pictures too big for it.
+    pub(crate) textures: Textures,
     /// Glyphs' distance fields, by font, glyph, skew and stroke width/em: made once, they draw a glyph at any
     /// size, from the image atlas, which copies one in again after letting it go.
     pub(crate) fields: FastMap<(FontId, u32, u32, u32), FieldImage>,
@@ -834,6 +836,7 @@ impl Atlas {
     }
 
     pub(crate) fn sized(size: u32, max: u32, budget: u64) -> Atlas {
+        let textures = Textures::new(IMAGE_BUDGET, max);
         Atlas {
             packer: Packer::new(size),
             max,
@@ -861,7 +864,8 @@ impl Atlas {
             clears: 0,
             mask: MaskScratch::default(),
             epoch: 0,
-            images: ImageAtlas::new(atlas_side(IMAGE_ATLAS_BUDGET / 4, max)),
+            images: ImageAtlas::new(atlas_side(textures.sheet_bytes() / 4, max)),
+            textures,
             fields: FastMap::default(),
             emojis: Emojis::default(),
         }

@@ -9,11 +9,13 @@
 @group(0) @binding(3) var atlas: texture_2d_array<f32>;
 @group(0) @binding(4) var<storage, read> xforms: array<Xform>;
 @group(0) @binding(5) var<storage, read> colds: array<Cold>;
-// Images' mip levels, premultiplied and sRGB-encoded (lib.rs `ImageAtlas`).
+// Icons' mip levels, premultiplied and sRGB-encoded, and glyphs' distance fields (lib.rs `ImageAtlas`).
 @group(0) @binding(6) var images: texture_2d<f32>;
 @group(1) @binding(0) var layer: texture_2d<f32>;
 // A mask's layer, for what it masks (MASKED).
 @group(1) @binding(1) var mask_layer: texture_2d<f32>;
+// The picture being drawn that has a texture of its own (textures.rs).
+@group(2) @binding(0) var picture: texture_2d<f32>;
 
 fn ruin_globals() -> Globals {
     return g;
@@ -41,7 +43,11 @@ fn ruin_atlas(p: vec2<i32>) -> f32 {
     return textureLoad(atlas, vec2(p.x, p.y & 4095), p.y >> 12u, 0).r;
 }
 
+// A texel of the picture's texture that source names, bound for the draw, or of the image atlas, which 0 names.
 fn ruin_image(p: vec2<i32>, source: u32) -> vec4<f32> {
+    if source != 0u {
+        return textureLoad(picture, p, 0);
+    }
     return textureLoad(images, p, 0);
 }
 

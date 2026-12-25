@@ -46,8 +46,10 @@ pub(crate) struct Build {
     /// The transform open.
     pub(crate) xform: u32,
     pub(crate) full: bool,
-    /// Whether an image found no room in the image atlas (see [`ImageAtlas`]).
+    /// Whether an icon or a glyph's field found no room in the image atlas (see [`ImageAtlas`]).
     pub(crate) images_full: bool,
+    /// The instances drawn with a texture of their own ([`Textures`]), in no order when patching.
+    pub(crate) textured: Vec<u32>,
     /// Parallel to the display list's commands.
     pub(crate) records: Vec<CmdRecord>,
     /// When patching: where the command's instances go, and nothing else is recorded.
@@ -472,6 +474,7 @@ impl Build {
             xform: 0,
             full: false,
             images_full: false,
+            textured: Vec::new(),
             records,
             patch: None,
             roomy: false,
@@ -629,7 +632,6 @@ impl Build {
             _ => (0, [0.0; 2]),
         };
         CmdRecord {
-            external: matches!(cmd, Cmd::Image { image, .. } if image.texture_key().is_some()),
             first,
             count,
             clip,
@@ -1042,6 +1044,7 @@ impl Build {
     /// Writes an instance's parts, in place when patching, and adds it to the pass that draws what's `visible`.
     #[inline]
     pub(crate) fn place(&mut self, mut hot: Hot, cold: Option<Cold>, extra: Option<Cold>, color: u32, visible: Bounds) {
+        let textured = hot.kind == IMAGE && cold.is_some_and(|c| c.tracks != 0);
         if let Some(p) = &mut self.patch {
             let v = visible;
             let inside = p
@@ -1085,6 +1088,9 @@ impl Build {
                 }
                 self.hot[p.at] = hot;
                 self.colors[p.at] = color;
+                if textured {
+                    self.textured.push(p.at as u32);
+                }
                 p.at += 1;
             } else {
                 p.fits = false;
@@ -1101,6 +1107,9 @@ impl Build {
         let index = self.hot.len() as u32;
         self.hot.push(hot);
         self.colors.push(color);
+        if textured {
+            self.textured.push(index);
+        }
         let pass = if is_empty(visible) {
             self.open.last().expect("the root pass is open").0
         } else {

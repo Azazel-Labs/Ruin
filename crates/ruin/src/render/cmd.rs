@@ -546,8 +546,8 @@ impl Build {
         }
     }
 
-    /// An image: its shape, filled with the level of it [`image_sampling`] picks, as large as the image atlas
-    /// takes (a coarser level, for one bigger than its limit), sampled in paint.wgsl as [`image_color`] does: only
+    /// An image: its shape, filled with the level of it [`image_sampling`] picks, as large as a texture may be (a
+    /// coarser level, for one bigger than that: [`Textures::side`]), sampled in paint.wgsl as [`image_color`] does: only
     /// `region` of it, multiplied by `tint`; its sides `joins` meets another image at, each pixel there wholly one's.
     /// `flags` are more of its flags, and `color` its instance's.
     #[allow(clippy::too_many_arguments)]
@@ -570,27 +570,33 @@ impl Build {
             return;
         }
         let mut s = image_sampling(image, region, tile, self.xf().scale, filter);
-        if self.patch.is_none() && image.texture_key().is_none() {
-            atlas.images.want(image, s.level);
+        let host = image.texture_key().is_some();
+        if !host {
+            atlas.textures.want(image, s.level);
         }
-        let limit = atlas.images.side();
+        let limit = atlas.textures.side();
         let too_big = |level: u32| {
             let (w, h) = image.level_size(level);
             w > limit || h > limit
         };
-        if s.level + 1 < image.levels() && too_big(s.level) {
+        if !host && s.level + 1 < image.levels() && too_big(s.level) {
             let mut level = s.level + 1;
             while level + 1 < image.levels() && too_big(level) {
                 level += 1;
             }
             s = level_sampling(image, region, tile, level, false);
         }
-        let uv = match if image.texture_key().is_some() {
-            Ok(0)
-        } else {
-            self.image_room(atlas, image, s.level)
-        } {
-            Ok(uv) => uv,
+        // An icon shares the image atlas; any other picture has a texture of its own, its corner at texel 0, and so has
+        // one of blocks the GPU reads, however small: they aren't the atlas's kind of texel.
+        let blocks = !host && atlas.textures.blocks(image, s.level).is_some();
+        let read = if host || blocks { textures::read_flags(image) } else { 0 };
+        let shared = match !host && !blocks && atlas.images.takes(image.level_size(s.level), atlas.textures.icon) {
+            true => self.image_room(atlas, image, s.level),
+            false => Ok(None),
+        };
+        let (uv, texture) = match shared {
+            Ok(Some(uv)) => (uv, 0),
+            Ok(None) => (0, atlas.textures.of(image, s.level)),
             Err(()) => {
                 self.images_full = true;
                 return;
@@ -600,6 +606,7 @@ impl Build {
         let uv = uv + (s.offset.0 | s.offset.1 << 16);
         let texels = s.texels;
         let flags = flags
+            | read
             | [0, IMAGE_NEAREST][usize::from(s.nearest)]
             | [0, IMAGE_CUT][usize::from(tile.cut(shape.rect).is_some())]
             | [0, IMAGE_GAPS][usize::from(tile.has_gaps())]
@@ -610,10 +617,10 @@ impl Build {
                 [1, 1] => 0,
                 [kx, ky] => IMAGE_PIXELATED | kx << 16 | ky << 24,
             };
-        let instance = self.hot.len() as u32;
         self.push(
             Instance {
                 kind: IMAGE,
+                tracks: texture,
                 tile_gap: tile
                     .has_gaps()
                     .then(|| std::array::from_fn(|k| if tile.repeat[k] { tile.gap[k] } else { 0.0 })),
@@ -626,9 +633,6 @@ impl Build {
             },
             [r.x, r.y, r.right(), r.bottom()],
         );
-        if image.texture_key().is_some() && self.patch.is_none() {
-            self.composite(PassItem::Image(Arc::clone(image), instance), instance);
-        }
     }
 
     /// A glyph run drawn from its glyphs' distance fields (see [`ruin::text::draws_from_fields`]), as the CPU's
@@ -717,14 +721,19 @@ impl Build {
         }
     }
 
-    /// An image level's corner in the image atlas, letting the pages this build hasn't drawn from go while it
-    /// finds no room (only in a full build: see [`ImageAtlas::evict`]).
-    pub(crate) fn image_room(&mut self, atlas: &mut Atlas, image: &Arc<Image>, level: u32) -> Result<u32, ()> {
+    /// An icon's corner in the image atlas, letting the pages this build hasn't drawn from go while it finds no
+    /// room (only in a full build: see [`ImageAtlas::evict`]): `None` when a full build finds none though it can't
+    /// grow, for the icon to have a texture of its own.
+    fn image_room(&mut self, atlas: &mut Atlas, image: &Arc<Image>, level: u32) -> Result<Option<u32>, ()> {
         let mut got = atlas.images.slot(image, level);
         while got.is_err() && atlas.images.evict() {
             got = atlas.images.slot(image, level);
         }
-        got
+        match got {
+            Ok(uv) => Ok(Some(uv)),
+            Err(()) if atlas.textures.building && atlas.images.size() >= atlas.images.limit => Ok(None),
+            Err(()) => Err(()),
+        }
     }
 
     /// A canvas: drawn straight into the pass it's in, or into a texture of its own that's composited with its

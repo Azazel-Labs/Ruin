@@ -221,7 +221,7 @@ impl Gpu {
         // Its frame is kept, and drawn again only where the page changes.
         renderer.set_retained(true);
         renderer.set_atlas_budget(options.atlas_budget);
-        renderer.set_image_atlas_budget(options.image_atlas_budget);
+        renderer.set_image_budget(options.image_budget);
         // A build for Tracy times the GPU for its timeline.
         let traced = cfg!(feature = "tracy-lan");
         renderer.set_gpu_timing(&queue, options.show_fps || options.gpu_passes || traced);

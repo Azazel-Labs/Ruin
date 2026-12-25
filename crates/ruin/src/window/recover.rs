@@ -283,7 +283,7 @@ pub(crate) fn kept(options: &Options) -> Options {
         show_fps: options.show_fps,
         gpu_passes: options.gpu_passes,
         atlas_budget: options.atlas_budget,
-        image_atlas_budget: options.image_atlas_budget,
+        image_budget: options.image_budget,
         canvases: options.canvases.clone(),
         ..Options::default()
     }

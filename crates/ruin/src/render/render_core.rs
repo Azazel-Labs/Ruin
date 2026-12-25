@@ -105,6 +105,10 @@ pub struct RenderCore {
     pub(crate) patch_colds: Vec<Range<u32>>,
     /// The instances a patch wrote new stops for in place, with their records unchanged.
     pub(crate) patch_restopped: Vec<u32>,
+    /// The instances drawn with a texture of their own ([`Textures`]), in order.
+    pub(crate) textured: Vec<u32>,
+    /// Those a patch or splice under way drew, in no order.
+    pub(crate) patch_textured: Vec<u32>,
     /// A patch's commands to build again (its ranges, widened to whole mask clips) and the clip records it
     /// rewrites, kept for the next.
     pub(crate) patch_visit: Vec<Range<usize>>,
@@ -115,9 +119,6 @@ pub struct RenderCore {
     /// How many times what's hidden was worked out, for the tests.
     #[cfg(test)]
     pub(crate) occlusions: u32,
-    /// The 3D views' images a patch changed (a view's image keeps its texture key and size while its camera or
-    /// shapes change, so it's patched in place), put in their pass items once it's patched.
-    pub(crate) patch_views3d: Vec<Arc<Image>>,
     /// The transforms transitions move ([`XfInfo::moving`]), in order, and their transitions; and those
     /// [`RenderCore::set_time`] last moved.
     pub(crate) motions: Vec<(u32, u32)>,
@@ -249,7 +250,8 @@ impl RenderCore {
             patch_colds: Vec::new(),
             patch_restopped: Vec::new(),
             patch_visit: Vec::new(),
-            patch_views3d: Vec::new(),
+            textured: Vec::new(),
+            patch_textured: Vec::new(),
             motions: Vec::new(),
             clip_motions: Vec::new(),
             clip_bindings: Vec::new(),
@@ -386,7 +388,7 @@ impl RenderCore {
         })
     }
 
-    /// The images waiting to be copied into the image atlas texture, in order.
+    /// The icons waiting to be copied into the image atlas texture, in order.
     pub fn image_writes(&self) -> impl Iterator<Item = ImageWrite<'_>> {
         self.atlas.images.pending.iter().map(|p| {
             let (width, height) = p.image.level_size(p.level);
@@ -395,7 +397,7 @@ impl RenderCore {
                 y: p.y,
                 width,
                 height,
-                pixels: p.image.rgba(p.level),
+                pixels: p.pixels(),
             }
         })
     }
@@ -407,6 +409,8 @@ impl RenderCore {
         self.atlas.pending.clear();
         self.atlas.pixels.clear();
         self.atlas.images.pending.clear();
+        self.atlas.textures.writes.clear();
+        self.atlas.textures.drops.clear();
     }
 
     /// The side of the atlas texture, in texels.
@@ -545,6 +549,7 @@ impl RenderCore {
         if self.records.len() != list.cmds.len() && self.changing.len() != list.cmds.len() {
             self.changing.clear();
         }
+        self.atlas.images.crowded &= self.records.len() == list.cmds.len();
         // The records before the last list's are replaced: their room is this one's. The last list's are what
         // glyph runs that only moved are moved from.
         // A list of another length, or with another number of transforms, has those of the last where the same
@@ -598,6 +603,7 @@ impl RenderCore {
         self.atlas.may_grow = true;
         self.atlas.images.begin();
         self.atlas.images.may_evict = true;
+        self.atlas.textures.begin();
         let mut built = Build::run(list, &mut self.atlas, engine, &self.changing, spare);
         // A mask bigger than a layer starts the atlas again with bigger ones.
         while built.full && self.atlas.grow() {
@@ -628,21 +634,26 @@ impl RenderCore {
             self.atlas.start_build();
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
-        // Images that found no room grow the image atlas; at its limit, it starts again with only this list's
-        // images, and then with the biggest of them smaller, until all fit. Later, fewer images may fit whole again.
-        let mut images_cleared = false;
-        while built.images_full || self.atlas.images.try_whole() {
-            if !built.images_full {
-                self.atlas.images.halve(None);
-                images_cleared = true;
-            } else if !self.atlas.images.grow() {
-                if images_cleared && !self.atlas.images.halve(Some(())) {
-                    break;
+        // Icons that found no room grow the image atlas; at its limit, it starts again with only this list's fields, and
+        // icons have textures of their own. Pictures past their budget are drawn from smaller levels, and later, fewer
+        // may fit whole again: each changes the other's room, so not for ever.
+        let (mut images_cleared, mut fits) = (false, 0);
+        loop {
+            if built.images_full {
+                if !self.atlas.images.grow() {
+                    if images_cleared {
+                        break;
+                    }
+                    self.atlas.images.clear();
+                    (self.atlas.images.crowded, images_cleared) = (true, true);
                 }
-                self.atlas.images.clear();
-                images_cleared = true;
+            } else if fits < 4 && self.fit_pictures() {
+                fits += 1;
+            } else if fits > 0 || !self.atlas.images.outgrown() {
+                break;
             }
             self.atlas.images.begin();
+            self.atlas.textures.begin();
             self.atlas.start_build();
             self.atlas.images.may_evict = true;
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
@@ -650,9 +661,6 @@ impl RenderCore {
         self.atlas.may_evict = false;
         self.atlas.may_grow = false;
         self.atlas.images.may_evict = false;
-        if self.atlas.images.halvings == 0 {
-            self.atlas.images.tried = u64::MAX;
-        }
         self.left_out = built.full || built.images_full;
         let Build {
             mut hot,
@@ -681,6 +689,7 @@ impl RenderCore {
             backdrops_through,
             projection_plan,
             edges_from,
+            textured,
             ..
         } = built;
         self.edges_from = edges_from;
@@ -744,7 +753,7 @@ impl RenderCore {
                     PassItem::Host(_)
                     | PassItem::Effect(_)
                     | PassItem::Instances(_)
-                    | PassItem::Image(_, _)
+                    | PassItem::Textured(..)
                     | PassItem::Backdrop(_)
                     | PassItem::Trimmed(..) => {
                         continue;
@@ -821,6 +830,10 @@ impl RenderCore {
         fit(&mut self.cpu_hot);
         fit(&mut self.cpu_colors);
         fit(&mut self.cpu_colds);
+        self.textured.clear();
+        self.patch_textured.clear();
+        self.sweep_textures(textured);
+        self.atlas.textures.building = false;
         self.cpu_clips = clips;
         self.cpu_stops = stops;
         self.cpu_xforms = xforms;
@@ -916,7 +929,7 @@ impl RenderCore {
     }
 
     /// Whether the last [`RenderCore::prepare`] left something out (text, or an image) because an atlas has no room for
-    /// it even at its budget: raise [`RenderCore::set_atlas_budget`] or [`RenderCore::set_image_atlas_budget`].
+    /// it even at its budget: raise [`RenderCore::set_atlas_budget`] or [`RenderCore::set_image_budget`].
     pub fn left_out(&self) -> bool {
         self.left_out
     }
@@ -939,13 +952,14 @@ impl RenderCore {
         self.atlas.fields.clear();
         self.atlas.emojis = Emojis::default();
         let images = &mut self.atlas.images;
-        images.halvings = 0;
+        images.crowded = false;
         let start = IMAGE_ATLAS_SIZE.min(images.limit);
         if images.size() > start {
             images.resize(start);
         } else {
             images.clear();
         }
+        self.atlas.textures.clear();
         self.capacity = Buffer::START;
         self.prepared = false;
     }
@@ -979,28 +993,7 @@ impl RenderCore {
         self.atlas.stats()
     }
 
-    /// Caps the bytes the image atlas may take, [`IMAGE_ATLAS_BUDGET`] to begin with, at four a texel: its texture
-    /// is the biggest square of whole [`ATLAS_PAGE`] pages that fits, at most the backend's largest. It grows to
-    /// that as a page needs, and once there, a build that runs out of room lets go of the pages of images nothing
-    /// it draws uses, least recently used first; an image bigger than the texture draws from a smaller mip level.
-    /// Where the images of one frame don't all fit, the biggest are drawn from smaller mip levels too, softer, until they
-    /// do ([`RenderCore::left_out`] says if anything didn't).
-    /// An atlas bigger than the new cap starts again, empty, at it, and the next draw prepares first.
-    pub fn set_image_atlas_budget(&mut self, bytes: u64) {
-        let limit = atlas_side(bytes / 4, self.atlas.max);
-        let images = &mut self.atlas.images;
-        if images.halvings > 0 {
-            images.halve(None);
-            self.prepared = false;
-        }
-        images.limit = limit;
-        if images.size() > limit {
-            images.resize(limit);
-            self.prepared = false;
-        }
-    }
-
-    /// How full the image atlas is, and what it has let go of ([`AtlasStats::masks`] counts image levels).
+    /// How full the image atlas is, which icons share, and what it has let go of ([`AtlasStats::masks`] counts them).
     pub fn image_atlas_stats(&self) -> AtlasStats {
         self.atlas.images.stats()
     }

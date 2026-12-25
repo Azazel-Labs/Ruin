@@ -25,6 +25,7 @@ mod moved_masks;
 mod occlusion;
 mod overlay;
 mod path_pieces;
+mod pictures;
 mod plain_clips;
 mod recolor;
 mod recorder;
@@ -197,6 +198,8 @@ struct AtlasReplay {
     /// The image atlas, four bytes a texel.
     image_size: u32,
     images: Vec<u8>,
+    /// The pictures' own textures, by id: their host's key, or their texels, after their size.
+    textures: std::collections::BTreeMap<u32, Vec<u32>>,
 }
 
 impl AtlasReplay {
@@ -230,6 +233,21 @@ impl AtlasReplay {
                 self.images[at..at + n].copy_from_slice(&w.pixels[from..from + n]);
             }
         }
+        for id in core.texture_drops() {
+            self.textures.remove(id);
+        }
+        for w in core.texture_writes() {
+            let mut words = vec![w.width, w.height];
+            match w.key {
+                Some(key) => words.extend([key as u32, (key >> 32) as u32]),
+                None => words.extend(w.bytes().as_chunks::<4>().0.iter().map(|&t| u32::from_le_bytes(t))),
+            }
+            self.textures.insert(w.id, words);
+        }
+        assert!(
+            core.textures().map(|t| t.id).eq(self.textures.keys().copied()),
+            "a backend holds the textures the core draws from"
+        );
     }
 }
 
@@ -538,9 +556,9 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
         assert!(sources.insert(instance), "one primary source per global instance");
         let kind = core.cpu_hot[instance as usize].kind & KIND;
         match source {
-            TextureSource::Image(key) => {
+            TextureSource::Image(id) => {
                 assert_eq!(kind, IMAGE);
-                assert_ne!(key, 0);
+                assert!(core.textures().any(|t| t.id == id));
             }
             TextureSource::Layer(p) => {
                 assert!(matches!(kind, LAYER | BLUR | HOST));
@@ -630,7 +648,10 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
             }
             if let Some(a) = atlas.filter(|_| matches!(h.kind & KIND, IMAGE | FIELD)) {
                 let size = cold.aux1[1];
-                words.extend(a.image(cold.aux1[0], size & 0xffff, size >> 16));
+                words.extend(match h.kind & KIND == IMAGE && cold.tracks != 0 {
+                    true => a.textures[&std::mem::take(&mut cold.tracks)].clone(),
+                    false => a.image(cold.aux1[0], size & 0xffff, size >> 16),
+                });
                 cold.aux1[0] = 0;
             }
             if h.kind & KIND == PATH {
@@ -674,10 +695,7 @@ fn drawn_with(core: &RenderCore, atlas: Option<&AtlasReplay>) -> Vec<Vec<u32>> {
                     );
                 }
                 PassItem::Layer(c, i) => out.push([vec![u32::MAX - 1, c as u32], instance(i)].concat()),
-                PassItem::Image(ref image, i) => {
-                    let key = image.texture_key().unwrap();
-                    out.push([vec![u32::MAX - 6, key as u32, (key >> 32) as u32], instance(i)].concat());
-                }
+                PassItem::Textured(..) => panic!("only draw_items cuts runs for their textures"),
                 PassItem::Masked(c, m, i) => {
                     let m = m.map_or(u32::MAX, |m| m as u32);
                     out.push([vec![u32::MAX - 2, c as u32, m], instance(i)].concat());
@@ -1139,175 +1157,6 @@ fn solid(w: u32, h: u32, rgb: [u8; 3]) -> Arc<Image> {
 }
 
 #[test]
-fn the_image_atlas_keeps_a_level_once_and_lets_unused_pages_go_at_its_limit() {
-    // Two pages square at its limit: four pages.
-    let mut images = ImageAtlas::new(512);
-    assert_eq!(images.size(), 512);
-    let (a, b) = (solid(200, 200, [255, 0, 0]), solid(200, 200, [0, 255, 0]));
-    images.begin();
-    let at = images.slot(&a, 0).unwrap();
-    assert_eq!(images.slot(&a, 0), Ok(at), "one slot an image level");
-    assert_eq!(images.pending.len(), 1, "copied once");
-    assert_ne!(images.slot(&a, 1), Ok(at), "another level, another slot");
-    images.slot(&b, 0).unwrap();
-    let big = solid(256, 256, [0, 0, 255]);
-    images.slot(&big, 0).unwrap();
-    // Full: a patch can't make room, and a full build lets go only what it hasn't drawn.
-    let c = solid(200, 200, [9, 9, 9]);
-    assert_eq!(images.slot(&c, 0), Err(()));
-    assert!(!images.evict(), "only a full build lets pages go");
-    images.begin();
-    images.may_evict = true;
-    images.slot(&a, 0).unwrap();
-    assert!(images.evict());
-    assert!(images.slot(&c, 0).is_ok());
-    assert!(images.slots.contains_key(&(a.id(), 0)), "drawn this build, kept");
-    assert!(images.stats().evicted_pages >= 1);
-    // What went isn't copied.
-    assert!(
-        images
-            .pending
-            .iter()
-            .all(|p| images.slots.contains_key(&(p.image.id(), p.level)))
-    );
-}
-
-#[test]
-fn images_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
-    let html = r#"<html><head><style>
-        body { margin: 0; background: white }
-        img { margin: 4px }
-        .round { width: 90px; height: 60px; object-fit: cover; border-radius: 12px }
-        .pix { width: 64px; image-rendering: pixelated }
-        .tilt { width: 40px; transform: rotate(20deg) }
-        #h { background: #eee }
-        #h:hover { background: #ddf }
-    </style></head><body>
-        <div id="h">hover</div>
-        <img id="a" src="a.png"><img src="a.png" class="round"><img src="b.png" class="pix">
-        <img src="b.png" class="tilt"><img id="big" src="big.png" style="width: 100px">
-    </body></html>"#;
-    let viewport = Viewport {
-        width: 400.0,
-        height: 300.0,
-        auto_height: false,
-    };
-    let mut doc = Document::from_html("images.html", html);
-    doc.set_image("a.png", solid(40, 30, [200, 30, 30]));
-    doc.set_image("b.png", solid(16, 16, [30, 30, 200]));
-    // Bigger than the whole atlas: it draws from a smaller level.
-    doc.set_image("big.png", solid(600, 300, [30, 160, 30]));
-    doc.update(viewport);
-    let mut core = RenderCore::new(8192);
-    // One page square to begin with, at most two.
-    core.set_image_atlas_budget(512 * 512 * 4);
-    let (mut replay, mut atlas) = (Replay::default(), AtlasReplay::default());
-    let a = doc.element_by_id("a").unwrap();
-    let h = doc.element_by_id("h").unwrap();
-    let mut list = doc.current().unwrap().display_list.clone();
-    core.prepare(&list, doc.engine_mut());
-    type Step = (&'static str, Box<dyn Fn(&mut Document)>);
-    let steps: Vec<Step> = vec![
-        ("first", Box::new(|_| {})),
-        ("hover", Box::new(move |d| d.set_hovered(User::FIRST, Some(h)))),
-        ("src", Box::new(move |d| _ = d.set_attr(a, "src", Some("c.png")))),
-        (
-            "loaded",
-            Box::new(|d| d.set_image("c.png", solid(120, 90, [200, 200, 30]))),
-        ),
-        ("leave", Box::new(move |d| d.set_hovered(User::FIRST, None))),
-        ("back", Box::new(move |d| _ = d.set_attr(a, "src", Some("a.png")))),
-        ("gone", Box::new(|d| d.remove_image("b.png"))),
-    ];
-    let mut patched = 0;
-    for (name, change) in steps {
-        change(&mut doc);
-        match doc.update(viewport) {
-            Damage::None => {}
-            Damage::Paint(ranges) => {
-                list.patch_scaled(&doc.current().unwrap().display_list, &ranges, 1.0);
-                patched += usize::from(core.patch(&list, &ranges, doc.engine_mut()));
-            }
-            Damage::Splice(edit) => {
-                list.splice_scaled(&doc.current().unwrap().display_list, &edit, 1.0);
-                core.splice(&list, &edit, doc.engine_mut());
-            }
-            Damage::Full => {
-                list = doc.current().unwrap().display_list.clone();
-                core.prepare(&list, doc.engine_mut());
-            }
-        }
-        atlas.apply(&core);
-        replay.apply(&mut core, name);
-        let mut fresh = RenderCore::new(8192);
-        fresh.set_image_atlas_budget(512 * 512 * 4);
-        let mut fresh_atlas = AtlasReplay::default();
-        fresh.prepare(&list, doc.engine_mut());
-        fresh_atlas.apply(&fresh);
-        let drawn = drawn_with(&core, Some(&atlas));
-        assert!(
-            drawn == drawn_with(&fresh, Some(&fresh_atlas)),
-            "{name}: {:?}",
-            core.image_atlas_stats()
-        );
-        let images = (0..core.cpu_hot.len())
-            .filter(|&i| core.cpu_hot[i].kind & KIND == IMAGE)
-            .count();
-        assert!(images >= 3, "{name}: {images} images drawn");
-    }
-    assert!(patched >= 2, "{patched} patched");
-    assert!(core.image_atlas_stats().size <= 512);
-}
-
-/// More pictures than the image atlas has room for, as a tall phone's gallery has: every one is drawn, the big ones
-/// softer, the small ones as sharp as ever. A page with fewer has them all sharp again.
-#[test]
-fn pictures_that_do_not_all_fit_are_smaller_rather_than_left_out() {
-    let viewport = Viewport {
-        width: 2000.0,
-        height: 1000.0,
-        auto_height: false,
-    };
-    let mut doc = Document::from_html(
-        "gallery.html",
-        "<style>body { margin: 0 } img { float: left }</style><div id='most'></div><img src='small.png'><img src='0.png'>",
-    );
-    let most = doc.element_by_id("most").unwrap();
-    let rest: String = (1..9).map(|i| format!("<img src='{i}.png'>")).collect();
-    let rest = doc.insert_html(most, None, &rest).unwrap();
-    for i in 0..9 {
-        doc.set_image(&format!("{i}.png"), solid(300, 300, [20 * i, 90, 200]));
-    }
-    doc.set_image("small.png", solid(20, 20, [30, 160, 30]));
-    let mut core = RenderCore::new(8192);
-    core.set_image_atlas_budget(1024 * 1024 * 4);
-    let sizes = |core: &RenderCore| {
-        let drawn = core.cpu_hot.iter().filter(|h| h.kind & KIND == IMAGE);
-        let mut sizes: Vec<_> = drawn
-            .map(|h| core.cpu_colds[h.more as usize].aux1[1] & 0xffff)
-            .collect();
-        sizes.sort_unstable();
-        sizes
-    };
-    for _ in 0..2 {
-        doc.update(viewport);
-        let list = doc.current().unwrap().display_list.clone();
-        core.prepare(&list, doc.engine_mut());
-        assert!(!core.left_out());
-        assert_eq!(sizes(&core), [20, 150, 150, 150, 150, 150, 150, 150, 150, 150]);
-    }
-    for img in rest {
-        doc.remove(img).unwrap();
-    }
-    doc.update(viewport);
-    let list = doc.current().unwrap().display_list.clone();
-    core.prepare(&list, doc.engine_mut());
-    assert!(!core.left_out());
-    // Four pages of the 16 there are.
-    assert_eq!(sizes(&core), [20, 300]);
-}
-
-#[test]
 fn big_text_through_one_core_on_a_small_budget_draws_what_fresh_cores_do() {
     // Big glyphs draw from distance fields in the image atlas: each step brings new glyphs into a four-page atlas,
     // which lets the ones nothing draws now go and makes the rest again later.
@@ -1323,7 +1172,7 @@ fn big_text_through_one_core_on_a_small_budget_draws_what_fresh_cores_do() {
     let big = doc.tree().children(doc.element_by_id("big").unwrap()).next().unwrap();
     doc.update(viewport);
     let mut core = RenderCore::new(8192);
-    core.set_image_atlas_budget(512 * 512 * 4);
+    core.set_image_budget(2 * 512 * 512 * 4);
     let (mut replay, mut atlas) = (Replay::default(), AtlasReplay::default());
     let mut list = doc.current().unwrap().display_list.clone();
     core.prepare(&list, doc.engine_mut());
@@ -1359,7 +1208,7 @@ fn big_text_through_one_core_on_a_small_budget_draws_what_fresh_cores_do() {
         atlas.apply(&core);
         replay.apply(&mut core, &format!("step {step}"));
         let mut fresh = RenderCore::new(8192);
-        fresh.set_image_atlas_budget(512 * 512 * 4);
+        fresh.set_image_budget(2 * 512 * 512 * 4);
         let mut fresh_atlas = AtlasReplay::default();
         fresh.prepare(&list, doc.engine_mut());
         fresh_atlas.apply(&fresh);

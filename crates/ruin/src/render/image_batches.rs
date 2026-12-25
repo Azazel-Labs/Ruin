@@ -3,8 +3,8 @@
 use super::*;
 
 impl Pass {
-    /// Draw items for a backend with non-uniform image texture selection. Adjacent
-    /// instance/image runs merge only when their instance indices are contiguous.
+    /// Draw items for a backend with non-uniform image texture selection: runs aren't cut
+    /// where their pictures' textures change, and merge when their instance indices are contiguous.
     /// All other items remain boundaries, including host draws, effects and composites.
     ///
     /// Before drawing, the backend must resolve every [`RenderCore::image_sources`]
@@ -42,7 +42,6 @@ pub struct TextureBatches<'a> {
 fn run(item: &PassItem, layers: bool) -> Option<Range<u32>> {
     match item {
         PassItem::Instances(r) => Some(r.clone()),
-        PassItem::Image(_, i) => Some(*i..*i + 1),
         PassItem::Layer(_, i) if layers => Some(*i..*i + 1),
         _ => None,
     }
@@ -72,8 +71,8 @@ impl Iterator for TextureBatches<'_> {
 /// A primary texture selected by a global instance in [`Pass::texture_batches`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextureSource {
-    /// A borrowed image's opaque host key, not a descriptor index.
-    Image(u64),
+    /// A picture's texture, by its id ([`RenderCore::texture_writes`]), not a descriptor index.
+    Image(u32),
     /// The texture target of this composited pass (including late passes).
     Layer(usize),
 }
@@ -86,14 +85,11 @@ impl RenderCore {
         self.cpu_hot.len() as u32
     }
 
-    /// External image instances and their opaque texture keys. Other image instances
-    /// use the image atlas. Rebuild a backend's resolved table after core changes or
-    /// texture registration changes; retain all borrowed textures until GPU completion.
-    pub fn image_sources(&self) -> impl Iterator<Item = (u32, u64)> + '_ {
-        self.passes.iter().flat_map(|p| &p.items).filter_map(|item| match item {
-            PassItem::Image(image, instance) => Some((*instance, image.texture_key().expect("external image"))),
-            _ => None,
-        })
+    /// The instances that draw a picture with a texture of its own, and its id ([`RenderCore::texture_writes`]).
+    /// Other image instances use the image atlas. Rebuild a backend's resolved table after core changes or when a
+    /// host's texture is bound; retain textures until GPU completion.
+    pub fn image_sources(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.textured.iter().filter_map(|&k| Some((k, self.texture_of(k)?)))
     }
 
     /// Sources for [`Pass::texture_batches`]. Other IMAGE instances and all FIELD
@@ -103,14 +99,12 @@ impl RenderCore {
     /// Resolve again after core changes, target allocation or image slot rebinding,
     /// and keep textures and immutable selector generations alive until GPU completion.
     pub fn texture_sources(&self) -> impl Iterator<Item = (u32, TextureSource)> + '_ {
-        self.passes.iter().flat_map(|p| &p.items).filter_map(|item| match item {
-            PassItem::Image(image, instance) => Some((
-                *instance,
-                TextureSource::Image(image.texture_key().expect("external image")),
-            )),
+        let layers = self.passes.iter().flat_map(|p| &p.items).filter_map(|item| match item {
             PassItem::Layer(pass, instance) => Some((*instance, TextureSource::Layer(*pass))),
             _ => None,
-        })
+        });
+        let images = self.image_sources().map(|(k, id)| (k, TextureSource::Image(id)));
+        images.chain(layers)
     }
 }
 
@@ -120,23 +114,22 @@ mod tests {
 
     #[test]
     fn batches_preserve_boundaries_and_do_not_cross_instance_gaps() {
-        let image = Arc::new(Image::external(16, 16, 7).unwrap());
         let items = vec![
             PassItem::Instances(0..2),
-            PassItem::Image(image.clone(), 2),
-            PassItem::Image(image.clone(), 3),
+            PassItem::Instances(2..3),
+            PassItem::Instances(3..4),
             PassItem::Instances(4..5),
             PassItem::Host(0),
-            PassItem::Image(image.clone(), 5),
+            PassItem::Instances(5..6),
             PassItem::Effect(1),
             PassItem::Instances(6..7),
             PassItem::Layer(2, 7),
-            PassItem::Image(image.clone(), 8),
+            PassItem::Instances(8..9),
             PassItem::Masked(3, Some(4), 9),
             PassItem::Instances(10..11),
             PassItem::Backdrop(5),
-            PassItem::Image(image.clone(), 11),
-            PassItem::Image(image, 14),
+            PassItem::Instances(11..12),
+            PassItem::Instances(14..15),
             PassItem::Instances(12..13),
         ];
         let actual: Vec<_> = TextureBatches {

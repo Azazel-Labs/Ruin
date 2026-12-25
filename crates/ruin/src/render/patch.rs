@@ -18,11 +18,10 @@ impl RenderCore {
     /// time the zoom goes 2.6 times further either way. A fresh core draws it so after [`RenderCore::follow`].
     pub fn patch(&mut self, list: &DisplayList, ranges: &[Range<usize>], engine: &mut dyn GlyphSource) -> bool {
         let hot_was = self.cpu_hot.len();
-        let patched = self.try_patch(list, ranges, engine);
+        let patched = self.try_patch(list, ranges, engine).and_then(|()| self.pictures_fit());
         if patched.is_ok() {
             self.xf_seen.clear();
             self.occlude_patched(hot_was);
-            self.swap_views3d();
         } else {
             self.build(list, engine, false);
         }
@@ -44,7 +43,8 @@ impl RenderCore {
         let hot_was = self.cpu_hot.len();
         let spliced = self
             .try_splice(list, edit, engine, false)
-            .and_then(|bytes| self.try_patch(list, edit.changed(), engine).map(|()| bytes));
+            .and_then(|bytes| self.try_patch(list, edit.changed(), engine).map(|()| bytes))
+            .and_then(|bytes| self.pictures_fit().map(|()| bytes));
         let why = spliced.err();
         let spliced = match spliced {
             Ok(bytes) => {
@@ -110,18 +110,6 @@ impl RenderCore {
             || self.cpu_xforms.len() > 2 * xforms_built + SPLICE_RECORDS
         {
             return Err(RenderFallback::TooManyLeftovers);
-        }
-        // External image draws have their own texture binding and are rebuilt across structural splices.
-        if self
-            .passes
-            .iter()
-            .any(|p| p.items.iter().any(|i| matches!(i, PassItem::Image(_, _))))
-            || added
-                .iter()
-                .flat_map(|r| &list.cmds[r.clone()])
-                .any(|c| matches!(c, Cmd::Image { image, .. } if image.texture_key().is_some()))
-        {
-            return Err(RenderFallback::ExternalImage);
         }
         let (plan, projections_added) = self.spliced_projection_plan(list, edit)?;
         // A canvas or effect cut leaves a slot behind: a build drops it.
@@ -272,6 +260,7 @@ impl RenderCore {
             xform: 0,
             full: false,
             images_full: false,
+            textured: Vec::new(),
             records: Vec::new(),
             patch: None,
             roomy,
@@ -316,6 +305,7 @@ impl RenderCore {
             work.items.extend(b.passes[0].items.drain(..).map(|item| (k, item)));
         }
         let failed = b.full || b.images_full;
+        let b_textured = b.textured;
         (self.cpu_hot, self.cpu_colors, self.cpu_colds) = (b.hot, b.colors, b.colds);
         (self.cpu_clips, self.cpu_stops, self.cpu_xforms, self.xf_info) = (b.clips, b.stops, b.xforms, b.xf_info);
         (work.passes, work.open) = (b.passes, b.open);
@@ -358,10 +348,14 @@ impl RenderCore {
                 self.xf_deep.insert(at, x as u32);
             }
         }
-        // What was cut stops drawing: its instances come out of the items that drew them.
+        // What was cut stops drawing: its instances come out of the items that drew them, and let go of their textures.
+        self.patch_textured.extend(b_textured);
         for i in cut.iter().flat_map(|r| r.clone()) {
             let rec = self.records[i];
             if rec.count > 0 {
+                let from = self.textured.partition_point(|&k| k < rec.first);
+                let to = self.textured.partition_point(|&k| k < rec.first + rec.count);
+                self.textured.drain(from..to);
                 carve(
                     &mut self.passes[rec.pass as usize].items,
                     rec.first..rec.first + rec.count,
@@ -551,37 +545,6 @@ impl RenderCore {
         self.projection_plan.is_empty() || crate::paint::projection_layers(&list.cmds) == self.projection_plan
     }
 
-    /// Whether `image` is a 3D view's ([`crate::render::render3d_of`]) that the last build drew, at the same
-    /// size: one a patch draws again into its texture.
-    fn same_view3d(&self, image: &Image) -> bool {
-        let key = image.texture_key();
-        key.is_some()
-            && render3d_of(image).is_some()
-            && self.passes.iter().flat_map(|p| &p.items).any(|item| {
-                matches!(item, PassItem::Image(old, _) if old.texture_key() == key && old.size() == image.size())
-            })
-    }
-
-    /// Puts the 3D views' images a patch changed in their pass items, in place of those they replace.
-    fn swap_views3d(&mut self) {
-        if self.patch_views3d.is_empty() {
-            return;
-        }
-        for item in self.passes.iter_mut().flat_map(|p| &mut p.items) {
-            if let PassItem::Image(old, _) = item
-                && let Some(new) = self.patch_views3d.iter().find(|n| n.texture_key() == old.texture_key())
-            {
-                *old = Arc::clone(new);
-            }
-        }
-    }
-
-    /// Whether the last patch changed a 3D view's image: its backend draws it again ([`RenderCore::passes`]
-    /// hold the new one).
-    pub fn patched_views3d(&self) -> bool {
-        !self.patch_views3d.is_empty()
-    }
-
     pub(crate) fn try_patch(
         &mut self,
         list: &DisplayList,
@@ -594,35 +557,11 @@ impl RenderCore {
         // place, and everything inside it is built again, so what its new bounds show or hide is culled again.
         let mut visit = std::mem::take(&mut self.patch_visit);
         visit.clear();
-        self.patch_views3d.clear();
         for r in ranges {
             let mut end = r.end;
             for i in r.clone() {
-                let mut view3d = false;
-                match list.cmds.get(i) {
-                    // A 3D view's image keeps its texture while its camera or shapes change: the backend draws
-                    // it again into one of the same size.
-                    Some(Cmd::Image { image, .. }) if self.same_view3d(image) => {
-                        self.patch_views3d.push(Arc::clone(image));
-                        view3d = true;
-                    }
-                    // Another changed image can change its texture binding even when its instance bytes stay
-                    // identical. Other commands, including transforms around external images, retain their
-                    // incremental path.
-                    Some(Cmd::Image { image, .. }) if image.texture_key().is_some() => {
-                        self.patch_visit = visit;
-                        self.fallback_cmd = Some(i as u32);
-                        return Err(RenderFallback::ExternalImage);
-                    }
-                    Some(Cmd::PushClipPath(_)) => {
-                        end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1));
-                    }
-                    _ => {}
-                }
-                if !view3d && self.records.get(i).is_some_and(|r| r.external) {
-                    self.patch_visit = visit;
-                    self.fallback_cmd = Some(i as u32);
-                    return Err(RenderFallback::ExternalImage);
+                if let Some(Cmd::PushClipPath(_)) = list.cmds.get(i) {
+                    end = end.max(clip_end(&list.cmds, i).map_or(usize::MAX, |e| e + 1));
                 }
             }
             match visit.last_mut() {
@@ -691,6 +630,7 @@ impl RenderCore {
             xform: 0,
             full: false,
             images_full: false,
+            textured: Vec::new(),
             records: Vec::new(),
             patch: Some(Patch::default()),
             roomy: false,
@@ -726,7 +666,6 @@ impl RenderCore {
         writes.clear();
         let mut recolors = std::mem::take(&mut self.patch_colors);
         recolors.clear();
-        // Found with the external images, above.
         let visit = std::mem::take(&mut self.patch_visit);
         let mut clip_writes = std::mem::take(&mut self.patch_clips);
         clip_writes.clear();
@@ -1166,6 +1105,7 @@ impl RenderCore {
         if !ok {
             self.fallback_cmd = at;
         }
+        self.patch_textured.extend(b.textured);
         self.cpu_hot = b.hot;
         self.cpu_colors = b.colors;
         self.cpu_colds = b.colds;
@@ -1394,6 +1334,16 @@ impl RenderCore {
             }
         }
         Ok(())
+    }
+
+    /// Lets go of the textures a patch or splice stopped drawing with, or says that the page's pictures no longer suit
+    /// their budget at the sizes they're drawn from.
+    fn pictures_fit(&mut self) -> Result<(), RenderFallback> {
+        let drawn = std::mem::take(&mut self.patch_textured);
+        match self.sweep_textures(drawn) {
+            true => Err(RenderFallback::AtlasFull),
+            false => Ok(()),
+        }
     }
 
     /// Picks the scale the build after cuts the programs inside transform `k` for, which a patch zoomed past what

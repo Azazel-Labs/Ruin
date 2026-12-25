@@ -284,8 +284,8 @@ impl RenderCore {
                 // after the first are more draws of it, not more instances.
                 let (mut within, mut again) = (rect, false);
                 let range = match &item {
-                    PassItem::Instances(r) => r.clone(),
-                    PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
+                    PassItem::Instances(r) | PassItem::Textured(_, r) => r.clone(),
+                    PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
                     PassItem::Trimmed(k, t) => {
                         within = overlap(self.trim_page(i, *t), rect).unwrap_or_default();
                         again = trimmed.replace(*k) == Some(*k);
@@ -348,17 +348,10 @@ impl RenderCore {
             s.passes.push(p);
         });
         // Each new image of a 3D view is drawn once, however many times the frame draws it.
-        let mut seen = Vec::new();
-        for item in self.passes.iter().flat_map(|p| &p.items) {
-            let PassItem::Image(image, _) = item else { continue };
-            let Some(job) = render3d_of(image).and_then(|r| Some((r, frame3d_job(r)?))) else {
+        for image in self.textures().filter_map(|t| t.image) {
+            let Some((r, job)) = render3d_of(image).and_then(|r| Some((r, frame3d_job(r)?))) else {
                 continue;
             };
-            if seen.contains(&image.id()) {
-                continue;
-            }
-            seen.push(image.id());
-            let (r, job) = job;
             s.views3d += 1;
             s.views3d_samples += u64::from(job.size.0) * u64::from(job.size.1) * u64::from(job.samples);
             s.views3d_triangles += triangles(r, &job);
@@ -398,8 +391,8 @@ impl RenderCore {
             for item in self.draw_items(i) {
                 let mut within = rect;
                 let range = match &item {
-                    PassItem::Instances(r) => r.clone(),
-                    PassItem::Image(_, k) | PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
+                    PassItem::Instances(r) | PassItem::Textured(_, r) => r.clone(),
+                    PassItem::Layer(_, k) | PassItem::Masked(_, _, k) => *k..*k + 1,
                     PassItem::Trimmed(k, t) => {
                         within = overlap(self.trim_page(i, *t), rect).unwrap_or_default();
                         *k..*k + 1

@@ -282,8 +282,8 @@ impl DrawTable {
             let (hidden, trims) = (core.hidden_in(i), core.trims_in(i));
             for item in &pass.items {
                 let (range, source) = match item {
-                    PassItem::Instances(r) => (r.clone(), NONE),
-                    PassItem::Image(_, k) | PassItem::Trimmed(k, _) => (*k..*k + 1, NONE),
+                    PassItem::Instances(r) | PassItem::Textured(_, r) => (r.clone(), NONE),
+                    PassItem::Trimmed(k, _) => (*k..*k + 1, NONE),
                     PassItem::Layer(s, k) | PassItem::Masked(s, _, k) => (*k..*k + 1, *s as u32),
                     PassItem::Effect(e) => {
                         if core.effect_place(i, *e).is_some() {

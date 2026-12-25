@@ -128,8 +128,9 @@ fn engine_textures_match_references_and_change_without_prepare() {
     let frame = doc.current().unwrap().clone();
     if let ruin::document::Damage::Paint(ranges) = damage {
         assert!(
-            !gpu.renderer
-                .patch(&gpu.device, &gpu.queue, &frame.display_list, &ranges, doc.engine_mut())
+            gpu.renderer
+                .patch(&gpu.device, &gpu.queue, &frame.display_list, &ranges, doc.engine_mut()),
+            "patched"
         );
     } else {
         gpu.renderer

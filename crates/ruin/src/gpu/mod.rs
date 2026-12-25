@@ -51,8 +51,8 @@ use pipelines::Pipelines;
 use std::sync::Arc;
 use uploads::{GpuBuffer, Uploads};
 
-pub use crate::render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_ATLAS_BUDGET};
-pub use external::check_texture;
+pub use crate::render::{ATLAS_BUDGET, ATLAS_PAGE, AtlasStats, IMAGE_BUDGET, ImageStats};
+pub use external::{check_texture, texture_image};
 #[cfg(all(feature = "window", not(target_arch = "wasm32")))]
 pub(crate) use headless::instance;
 #[cfg(not(target_arch = "wasm32"))]
@@ -252,14 +252,18 @@ pub struct Renderer {
     bind0: Option<wgpu::BindGroup>,
     /// Bound at group 1 when nothing samples a layer.
     no_layer: wgpu::BindGroup,
+    /// Bound at group 2 until something draws a picture with a texture of its own.
+    no_picture: wgpu::BindGroup,
     /// A 1 by 1 texture, for the bindings nothing samples.
     empty: wgpu::Texture,
     empty_view: wgpu::TextureView,
     atlas: AtlasTexture,
-    /// The image atlas, made when the first image is drawn.
+    /// The image atlas, made when the first icon is drawn.
     images: Option<AtlasTexture>,
+    /// The host's textures, by its keys.
     textures: std::collections::BTreeMap<u64, wgpu::Texture>,
-    external: std::collections::BTreeMap<u64, external::ExternalTexture>,
+    /// The pictures' textures, by the core's ids ([`RenderCore::textures`]).
+    pictures: std::collections::BTreeMap<u32, external::Picture>,
     /// The 3D views drawn, and the geometry kept for them.
     views3d: view3d::Views3d,
     pool: Vec<PoolTexture>,
@@ -443,6 +447,7 @@ impl Renderer {
         if device.adapter_info().device_type == wgpu::DeviceType::Cpu {
             core.set_plain_run(0);
         }
+        core.set_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
         let buffer = |b: Buffer, label, usage| GpuBuffer::new(device, label, usage, core.capacity(b));
         let buffers = [
             buffer(Buffer::Instances, "ruin instances", wgpu::BufferUsages::VERTEX),
@@ -469,7 +474,7 @@ impl Renderer {
             backend,
             images: None,
             textures: Default::default(),
-            external: Default::default(),
+            pictures: Default::default(),
             views3d: view3d::Views3d::new(),
             core,
             format,
@@ -479,6 +484,7 @@ impl Renderer {
             uploads: Uploads::new(device),
             bind0: None,
             no_layer,
+            no_picture: external::picture_bind(device, &shared, &empty_view, "ruin no picture"),
             empty,
             empty_view,
             shared,
@@ -533,13 +539,22 @@ impl Renderer {
         self.core.left_out()
     }
 
-    /// Caps the bytes the atlas of images may take: see [`RenderCore::set_image_atlas_budget`]. Its texture is
-    /// made only once a page draws an image.
-    pub fn set_image_atlas_budget(&mut self, bytes: u64) {
-        self.core.set_image_atlas_budget(bytes);
+    /// Caps the bytes of GPU memory pictures may take: see [`RenderCore::set_image_budget`].
+    pub fn set_image_budget(&mut self, bytes: u64) {
+        self.core.set_image_budget(bytes);
     }
 
-    /// How full the image atlas is: see [`RenderCore::image_atlas_stats`].
+    #[doc(hidden)]
+    pub fn set_icon_side(&mut self, side: u32) {
+        self.core.set_icon_side(side);
+    }
+
+    /// How much GPU memory pictures take: see [`RenderCore::image_stats`].
+    pub fn image_stats(&self) -> ImageStats {
+        self.core.image_stats()
+    }
+
+    /// How full the image atlas is, which icons share: see [`RenderCore::image_atlas_stats`].
     pub fn image_atlas_stats(&self) -> AtlasStats {
         self.core.image_atlas_stats()
     }
@@ -590,9 +605,6 @@ impl Renderer {
     ) -> bool {
         let patched = self.core.patch(list, ranges, engine);
         self.sync(device, queue, !patched);
-        if patched && self.core.patched_views3d() {
-            self.sync_external(device, queue);
-        }
         patched
     }
 
@@ -660,44 +672,7 @@ impl Renderer {
                 },
             );
         }
-        // The image atlas, once something draws an image: one replaced starts empty, and the core sends every image
-        // drawn again.
-        let size = self.core.image_atlas_size();
-        let writes = self.core.image_writes().next().is_some();
-        let replace = match &self.images {
-            Some(t) => t.size != size,
-            None => writes,
-        };
-        if replace {
-            let new = writes.then(|| AtlasTexture::images(device, size));
-            if let Some(old) = std::mem::replace(&mut self.images, new) {
-                self.retired.texture(old.texture);
-            }
-            rebind = true;
-        }
-        if let Some(images) = &self.images {
-            for w in self.core.image_writes() {
-                queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &images.texture,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d { x: w.x, y: w.y, z: 0 },
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    w.pixels,
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(w.width * 4),
-                        rows_per_image: Some(w.height),
-                    },
-                    wgpu::Extent3d {
-                        width: w.width,
-                        height: w.height,
-                        depth_or_array_layers: 1,
-                    },
-                );
-            }
-        }
+        rebind |= self.sync_image_atlas(device, queue);
         for (b, gpu) in Buffer::ALL.into_iter().zip(&mut self.buffers) {
             // The instances' and colors' buffers are bound per draw, not in the bind group.
             rebind |= gpu.fit(device, self.core.capacity(b), &mut self.retired)
@@ -706,9 +681,7 @@ impl Renderer {
         if rebind {
             self.bind(device);
         }
-        if passes {
-            self.sync_external(device, queue);
-        }
+        self.sync_pictures(device, queue);
         self.flush();
         if passes {
             self.pass_textures(device);
@@ -820,15 +793,7 @@ impl Renderer {
     /// Makes the bind group of the paint buffers and the atlas again, after a buffer was replaced.
     fn bind(&mut self, device: &wgpu::Device) {
         let images = self.images.as_ref().map_or(&self.empty_view, |t| &t.view);
-        self.bind0 = Some(self.paint_bind(device, images, "ruin paint"));
-        let replacements: Vec<_> = self
-            .external
-            .iter()
-            .map(|(&id, t)| (id, self.paint_bind(device, &t.view, &external::bind_label(t.key))))
-            .collect();
-        for (id, bind) in replacements {
-            self.external.get_mut(&id).expect("existing texture").bind = bind;
-        }
+        self.bind0 = Some(self.paint_bind(device, images));
         self.fx_bind = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ruin fx"),
             layout: &self.shared.fx_layout,
@@ -843,12 +808,11 @@ impl Renderer {
         }));
     }
 
-    /// The group 0 binding of the paint buffers, the atlas and `image` (the image atlas, or a texture images
-    /// draw from), called `label`.
-    fn paint_bind(&self, device: &wgpu::Device, image: &wgpu::TextureView, label: &str) -> wgpu::BindGroup {
+    /// The group 0 binding of the paint buffers, the atlas and `images`, the image atlas.
+    fn paint_bind(&self, device: &wgpu::Device, images: &wgpu::TextureView) -> wgpu::BindGroup {
         let buffer = |b: Buffer| self.buffers[b as usize].buffer.as_entire_binding();
         device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(label),
+            label: Some("ruin paint"),
             layout: &self.shared.layout0,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -881,7 +845,7 @@ impl Renderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 6,
-                    resource: wgpu::BindingResource::TextureView(image),
+                    resource: wgpu::BindingResource::TextureView(images),
                 },
             ],
         })
@@ -1134,6 +1098,15 @@ impl Renderer {
                     None,
                 ),
             };
+            // The picture bound at group 2, which each draw of one binds unless it is already.
+            let picture = std::cell::Cell::new(None);
+            let show = |rp: &mut wgpu::RenderPass<'static>, id: Option<u32>| {
+                if let Some(p) = id.and_then(|id| self.pictures.get(&id))
+                    && picture.replace(id) != id
+                {
+                    rp.set_bind_group(2, &p.bind, &[]);
+                }
+            };
             let begin = |encoder: &mut wgpu::CommandEncoder, load| {
                 let part = parts.get() + 1;
                 parts.set(part);
@@ -1168,6 +1141,8 @@ impl Renderer {
                     rp.set_viewport(0.0, 0.0, w.max(1) as f32, h.max(1) as f32, 0.0, 1.0);
                 }
                 rp.set_bind_group(1, &self.no_layer, &[]);
+                rp.set_bind_group(2, &self.no_picture, &[]);
+                picture.set(None);
                 rp.set_vertex_buffer(0, instances.slice(..));
                 rp.set_vertex_buffer(1, colors.slice(..));
                 rp
@@ -1256,21 +1231,7 @@ impl Renderer {
                     // Without what opaque instances drawn later in the pass hide.
                     for item in self.core.draw_items(i) {
                         match &item {
-                            PassItem::Image(image, instance) => {
-                                if rp.is_none() {
-                                    bound = Shading::Page;
-                                }
-                                open(&mut rp, encoder);
-                                let rp = rp.as_mut().expect("open");
-                                let texture = &self.external[&image.id()];
-                                rp.push_debug_group(&external::bind_label(texture.key));
-                                self.shared.bind_for(rp, &mut bound, &self.core, *instance);
-                                rp.set_bind_group(0, &texture.bind, &[(i as u64 * GLOBALS_STRIDE) as u32]);
-                                rp.draw(0..4, *instance..*instance + 1);
-                                enter(rp);
-                                rp.pop_debug_group();
-                            }
-                            PassItem::Instances(range) => {
+                            PassItem::Instances(range) | PassItem::Textured(_, range) => {
                                 let range = match t == 0 && skip == Some(range.start) {
                                     true => range.start + 1..range.end,
                                     false => range.clone(),
@@ -1289,6 +1250,11 @@ impl Renderer {
                                     true => self.core.root_runs_in(range, [px, py, pw, ph], &mut runs),
                                     false => self.core.runs(range, &mut runs),
                                 }
+                                if let PassItem::Textured(id, _) = item
+                                    && !runs.is_empty()
+                                {
+                                    show(rp, Some(id));
+                                }
                                 self.shared.draw_runs(rp, &mut bound, runs.drain(..));
                             }
                             PassItem::Trimmed(k, _) if t == 0 && skip == Some(*k) => {}
@@ -1304,6 +1270,7 @@ impl Renderer {
                                     continue;
                                 };
                                 rp.set_scissor_rect(x, y, w, h);
+                                show(rp, self.core.texture_of(*instance));
                                 self.core.runs(*instance..*instance + 1, &mut runs);
                                 self.shared.draw_runs(rp, &mut bound, runs.drain(..));
                                 match scissor {

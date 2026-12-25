@@ -3,9 +3,9 @@
 //!
 //! Where each instance of the root pass draws is noted (its quad inside its clip's bounds, as overdraw counts it).
 //! At a look, an instance whose records were written (see `reuse.rs`) is damage where it was and where it is now;
-//! one that follows the clock, where it is; the composite of a layer that changed, where it is. What the core
+//! one that follows the clock, or draws a host's texture, where it is; the composite of a layer that changed, where it is. What the core
 //! can't place is the whole target: a build, other items or uniforms in the root pass, a view that moved, an atlas
-//! upload, the root target cleared to another color, what the host draws there (an image, a canvas, an effect), a
+//! upload, the root target cleared to another color, what the host draws there (a canvas, an effect), a
 //! backdrop that's drawn again, an instance seen in perspective, and a shadow whose size a transition sets.
 
 use super::*;
@@ -168,7 +168,7 @@ impl RenderCore {
         d.placed = !d
             .items
             .iter()
-            .any(|item| matches!(item, PassItem::Image(..) | PassItem::Host(_) | PassItem::Effect(_)));
+            .any(|item| matches!(item, PassItem::Host(_) | PassItem::Effect(_)));
         for k in root_instances(&d.items) {
             let i = k as usize;
             if i >= self.cpu_hot.len() {
@@ -276,10 +276,11 @@ impl RenderCore {
         self.quad(i).map_or(Place::Nowhere, Place::At)
     }
 
-    /// Whether instance `i` follows the clock in the shader: a transition sets it, or a fade around it.
+    /// Whether instance `i` may draw other than it did with no record written: a transition sets it, or a fade around
+    /// it, or it draws a texture of the host's.
     fn follows_clock(&self, i: usize) -> bool {
         let h = &self.cpu_hot[i];
-        if h.kind & !KIND != 0 {
+        if h.kind & !KIND != 0 || self.draws_host_texture(i as u32) {
             return true;
         }
         let mut k = self.cpu_clips.get(h.clip as usize).map_or(0, |c| c.alpha);
@@ -363,8 +364,8 @@ impl RenderCore {
 /// The instances `items` draw.
 fn root_instances(items: &[PassItem]) -> impl Iterator<Item = u32> + '_ {
     items.iter().flat_map(|item| match *item {
-        PassItem::Instances(ref r) => r.clone(),
-        PassItem::Layer(_, k) | PassItem::Masked(_, _, k) | PassItem::Trimmed(k, _) | PassItem::Image(_, k) => k..k + 1,
+        PassItem::Instances(ref r) | PassItem::Textured(_, ref r) => r.clone(),
+        PassItem::Layer(_, k) | PassItem::Masked(_, _, k) | PassItem::Trimmed(k, _) => k..k + 1,
         PassItem::Host(_) | PassItem::Effect(_) | PassItem::Backdrop(_) => 0..0,
     })
 }

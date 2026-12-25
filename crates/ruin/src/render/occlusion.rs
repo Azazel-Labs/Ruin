@@ -255,32 +255,35 @@ impl Cells {
 
 impl RenderCore {
     /// Pass `pass`'s items as a backend draws them: [`Pass::items`] without the instances that opaque ones drawn
-    /// after them in the pass hide, and with those they hide in part drawn scissored to what shows of them
-    /// ([`PassItem::Trimmed`]).
+    /// after them in the pass hide, with those they hide in part drawn scissored to what shows of them
+    /// ([`PassItem::Trimmed`]), and with their runs cut where they need another picture's texture
+    /// ([`PassItem::Textured`]).
     pub fn draw_items(&self, pass: usize) -> Culled<'_, std::iter::Cloned<std::slice::Iter<'_, PassItem>>> {
         Culled::new(
             self.passes[pass].items.iter().cloned(),
             self.hidden_in(pass),
             self.trims_in(pass),
+            Some(self.sources()),
         )
     }
 
     /// [`RenderCore::draw_items`] with the instances partly hidden drawn whole, for a backend without scissored
     /// draws: no [`PassItem::Trimmed`].
     pub fn whole_draw_items(&self, pass: usize) -> Culled<'_, std::iter::Cloned<std::slice::Iter<'_, PassItem>>> {
-        Culled::new(self.passes[pass].items.iter().cloned(), self.hidden_in(pass), &[])
+        let items = self.passes[pass].items.iter().cloned();
+        Culled::new(items, self.hidden_in(pass), &[], Some(self.sources()))
     }
 
     /// [`Pass::image_batches`] of pass `pass`, without what [`RenderCore::draw_items`] leaves out (the instances
     /// partly hidden drawn whole).
     pub fn image_batches(&self, pass: usize) -> Culled<'_, ImageBatches<'_>> {
-        Culled::new(self.passes[pass].image_batches(), self.hidden_in(pass), &[])
+        Culled::new(self.passes[pass].image_batches(), self.hidden_in(pass), &[], None)
     }
 
     /// [`Pass::texture_batches`] of pass `pass`, without what [`RenderCore::draw_items`] leaves out (the instances
     /// partly hidden drawn whole).
     pub fn texture_batches(&self, pass: usize) -> Culled<'_, TextureBatches<'_>> {
-        Culled::new(self.passes[pass].texture_batches(), self.hidden_in(pass), &[])
+        Culled::new(self.passes[pass].texture_batches(), self.hidden_in(pass), &[], None)
     }
 
     /// The instances of pass `pass` that opaque ones drawn after them hide, in order.
@@ -413,7 +416,7 @@ impl RenderCore {
     pub fn root_clear(&self, size: (u32, u32)) -> Option<([f64; 4], u32)> {
         self.passes.first()?;
         let k = match self.draw_items(0).next()? {
-            PassItem::Instances(r) if !r.is_empty() => r.start,
+            PassItem::Instances(r) | PassItem::Textured(_, r) if !r.is_empty() => r.start,
             PassItem::Trimmed(k, _) => k,
             _ => return None,
         };
@@ -838,8 +841,8 @@ impl RenderCore {
     }
 }
 
-/// Draw items with the hidden instances left out of their runs, and those trimmed drawn alone, scissored
-/// ([`RenderCore::draw_items`]).
+/// Draw items with the hidden instances left out of their runs, those trimmed drawn alone, scissored, and the runs cut
+/// where they need another picture's texture ([`RenderCore::draw_items`]).
 pub struct Culled<'a, I> {
     items: I,
     hidden: &'a [Range<u32>],
@@ -847,16 +850,19 @@ pub struct Culled<'a, I> {
     /// The next of a trimmed instance's rectangles, when it has more, and what's left of the run it's in.
     piece: Option<usize>,
     rest: Option<Range<u32>>,
+    /// What tells which texture an instance needs, when the runs are cut for them.
+    sources: Option<Sources<'a>>,
 }
 
 impl<'a, I> Culled<'a, I> {
-    fn new(items: I, hidden: &'a [Range<u32>], trims: &'a [(u32, [u32; 4])]) -> Self {
+    fn new(items: I, hidden: &'a [Range<u32>], trims: &'a [(u32, [u32; 4])], sources: Option<Sources<'a>>) -> Self {
         Culled {
             items,
             hidden,
             trims,
             piece: None,
             rest: None,
+            sources,
         }
     }
 
@@ -883,13 +889,18 @@ impl<'a, I> Culled<'a, I> {
                 self.rest = Some(r.start + 1..r.end);
                 return Some(PassItem::Trimmed(r.start, self.trims[t].1));
             }
-            return match hidden.map(|h| h.start).into_iter().chain(trimmed).min() {
-                Some(cut) => {
-                    self.rest = Some(cut..r.end);
-                    Some(PassItem::Instances(r.start..cut))
-                }
-                None => Some(PassItem::Instances(r)),
+            let end = hidden
+                .map(|h| h.start)
+                .into_iter()
+                .chain(trimmed)
+                .min()
+                .unwrap_or(r.end);
+            let (item, left) = match &self.sources {
+                Some(sources) => sources.cut(r.start..end),
+                None => (PassItem::Instances(r.start..end), end..end),
             };
+            self.rest = Some(left.start..r.end).filter(|r| !r.is_empty());
+            return Some(item);
         }
     }
 }
@@ -914,7 +925,9 @@ impl<I: Iterator<Item = PassItem>> Iterator for Culled<'_, I> {
         loop {
             let item = self.items.next()?;
             match item {
-                PassItem::Instances(r) if !self.hidden.is_empty() || !self.trims.is_empty() => {
+                PassItem::Instances(r)
+                    if !self.hidden.is_empty() || !self.trims.is_empty() || self.sources.is_some() =>
+                {
                     if let Some(item) = self.split(r) {
                         return Some(item);
                     }

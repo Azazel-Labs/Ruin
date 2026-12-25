@@ -54,7 +54,7 @@ use crate::document::{
     ScreenDensity, User, Viewport,
 };
 use crate::fx::effect::Effects;
-use crate::render::{ATLAS_BUDGET, IMAGE_ATLAS_BUDGET};
+use crate::render::{ATLAS_BUDGET, IMAGE_BUDGET};
 #[cfg(feature = "window")]
 pub use app::GpuContext;
 pub use app::{AppFrame, AppInput, CursorGrab, FrameFn, MakeApp, TouchPhase as AppTouchPhase};
@@ -142,8 +142,9 @@ pub struct Options {
     /// The GPU atlas budget for glyph and path masks, [`ATLAS_BUDGET`] (64 MiB) by default. It takes more than 16 MiB only
     /// while a frame's own masks need it. Does not configure CPU raster caches.
     pub atlas_budget: u64,
-    /// The GPU image atlas budget, [`IMAGE_ATLAS_BUDGET`] (64 MiB) by default. GPU only.
-    pub image_atlas_budget: u64,
+    /// The bytes of GPU memory pictures may take, [`IMAGE_BUDGET`] (256 MiB) by default: past it, the biggest are
+    /// drawn softer. GPU only.
+    pub image_budget: u64,
     /// Wait for the display's refresh to present GPU frames (the default). Native software presentation
     /// follows the platform compositor and does not expose a swap-interval setting.
     pub vsync: bool,
@@ -247,7 +248,7 @@ impl Default for Options {
             layouts: crate::layout::custom::Layouts::new(),
             fallback_fonts: Vec::new(),
             atlas_budget: ATLAS_BUDGET,
-            image_atlas_budget: IMAGE_ATLAS_BUDGET,
+            image_budget: IMAGE_BUDGET,
             vsync: true,
             show_fps: false,
             perf_overlay: false,
