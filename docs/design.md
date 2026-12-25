@@ -2419,16 +2419,18 @@ same picker.
 
 `<link rel="stylesheet" href="ruin:native">` is one style sheet with the look of the system the page is on. It isn't a
 flavor to pick: flavors are looks of Ruin's own for tools and games, and the native style is whatever the system's is.
-`Document::platform` starts as the system the program was built for, and `set_platform` swaps the sheet in place under
+`Document::platform` starts as the system the program is on (`Platform::here`), and `set_platform` swaps the sheet in place under
 the same name, so the link's order and conditions stay. Every look is `native/base.css` (where things go, and the
 classes a page names its parts with) followed by the system's own sheet, all in the layer `ruin-native`.
 
-- iOS, Android, Windows and macOS have looks, and Linux has GNOME's. The web has a plain one.
+- iOS, Android, Windows, macOS, GNOME and KDE have looks. Linux has GNOME's unless `XDG_CURRENT_DESKTOP` names KDE; the
+  web has a plain one.
 - The Windows look's sizes and colors are those of WinUI's published sources. Where the controls go is its own
   Settings app's: cards for rows, and a sidebar that shrinks to its icons in a narrow window.
 - The Mac's sizes and colors are measured from AppKit's own controls and System Settings on macOS 26, as Apple
   publishes few of them; the colors are the ones `NSColor` names. Glass is drawn as a solid with a soft shadow: what
-  scrolls under a bar isn't seen through it. GNOME's are libadwaita's style sheets.
+  scrolls under a bar isn't seen through it. GNOME's are libadwaita's style sheets, and KDE's are Breeze's color schemes
+  and metrics with Kirigami's cards.
 - Each look follows its system's latest release; the version isn't read.
 - Light and dark come from winit on Windows, macOS and the web, from the settings portal on Linux, and from the system
   itself on Android and iOS, as the text size does.

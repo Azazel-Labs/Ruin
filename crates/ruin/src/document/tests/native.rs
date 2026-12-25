@@ -29,6 +29,7 @@ fn the_link_gets_the_look_of_the_system_without_reading_a_file() {
         (Some(Platform::Windows), (40.0, 20.0)),
         (Some(Platform::MacOs), (36.0, 16.0)),
         (Some(Platform::Linux), (46.0, 26.0)),
+        (Some(Platform::Kde), (36.0, 12.0)),
         (None, (40.0, 20.0)),
     ];
     for (platform, size) in looks {
@@ -40,7 +41,7 @@ fn the_link_gets_the_look_of_the_system_without_reading_a_file() {
         assert!(frame.diagnostics.is_empty(), "{platform:?}: {:?}", frame.diagnostics);
     }
     let doc = Document::from_html("page.html", PAGE);
-    assert_eq!(doc.platform(), Platform::current());
+    assert_eq!(doc.platform(), Platform::here());
     assert!(doc.wanted_stylesheets().is_empty(), "a host isn't asked for it");
 }
 
@@ -179,6 +180,18 @@ fn a_sheet_ruin_does_not_have_is_an_error() {
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert_eq!(diagnostics[0].code, "missing-stylesheet");
     assert!(diagnostics[0].message.contains("ruin:ios"));
+}
+
+#[test]
+fn a_linux_desktop_is_known_by_its_name() {
+    for (names, platform) in [
+        ("KDE", Platform::Kde),
+        ("ubuntu:GNOME", Platform::Linux),
+        ("Hyprland", Platform::Linux),
+        ("", Platform::Linux),
+    ] {
+        assert_eq!(Platform::of_desktop(names), platform, "{names:?}");
+    }
 }
 
 #[test]

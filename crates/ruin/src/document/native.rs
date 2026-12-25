@@ -18,17 +18,21 @@ pub enum Platform {
     Android,
     Windows,
     MacOs,
+    /// Linux, with GNOME's look: GNOME and any desktop that has no look of its own here.
     Linux,
+    /// KDE Plasma.
+    Kde,
 }
 
 impl Platform {
     /// Every system, in the order a preview lists them.
-    pub const ALL: [Platform; 5] = [
+    pub const ALL: [Platform; 6] = [
         Platform::Ios,
         Platform::Android,
         Platform::Windows,
         Platform::MacOs,
         Platform::Linux,
+        Platform::Kde,
     ];
 
     /// The system this program was built for. `None` for one that isn't listed, and for the web, where the program
@@ -49,7 +53,27 @@ impl Platform {
         }
     }
 
-    /// Its name, as [`Platform::from_name`] reads it: `ios`, `android`, `windows`, `macos` or `linux`.
+    /// The system this program is on: [`Platform::current`], and on Linux the desktop the user is signed in to
+    /// (`XDG_CURRENT_DESKTOP`).
+    pub fn here() -> Option<Platform> {
+        let platform = Platform::current();
+        if platform != Some(Platform::Linux) {
+            return platform;
+        }
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        Some(Platform::of_desktop(&desktop))
+    }
+
+    /// A Linux desktop's, by the names it goes by, between colons.
+    pub(super) fn of_desktop(names: &str) -> Platform {
+        if names.split(':').any(|name| name.eq_ignore_ascii_case("kde")) {
+            Platform::Kde
+        } else {
+            Platform::Linux
+        }
+    }
+
+    /// Its name, as [`Platform::from_name`] reads it: `ios`, `android`, `windows`, `macos`, `linux` or `kde`.
     pub const fn name(self) -> &'static str {
         match self {
             Platform::Ios => "ios",
@@ -57,6 +81,7 @@ impl Platform {
             Platform::Windows => "windows",
             Platform::MacOs => "macos",
             Platform::Linux => "linux",
+            Platform::Kde => "kde",
         }
     }
 
@@ -68,6 +93,7 @@ impl Platform {
             Platform::Windows => (0x0067c0, 0x4cc2ff),
             Platform::MacOs => (0x007aff, 0x007aff),
             Platform::Linux => (0x3584e4, 0x3584e4),
+            Platform::Kde => (0x3daee9, 0x3daee9),
         };
         SystemAccent {
             light: Color::from_hex(light),
@@ -90,6 +116,7 @@ fn sheet(platform: Option<Platform>) -> &'static str {
         Some(Platform::Windows) => concat!(include_str!("native/base.css"), include_str!("native/windows.css")),
         Some(Platform::MacOs) => concat!(include_str!("native/base.css"), include_str!("native/macos.css")),
         Some(Platform::Linux) => concat!(include_str!("native/base.css"), include_str!("native/adwaita.css")),
+        Some(Platform::Kde) => concat!(include_str!("native/base.css"), include_str!("native/breeze.css")),
         None => concat!(include_str!("native/base.css"), include_str!("native/plain.css")),
     }
 }
@@ -100,7 +127,7 @@ pub(super) fn is_builtin(href: &str) -> bool {
 }
 
 impl Document {
-    /// The system the native style looks like: the one the program was built for, unless
+    /// The system the native style looks like: the one the program is on ([`Platform::here`]), unless
     /// [`Document::set_platform`] said otherwise.
     pub fn platform(&self) -> Option<Platform> {
         self.platform

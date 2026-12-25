@@ -88,7 +88,7 @@ impl Document {
             media_screen: MediaScreen::default(),
             env_variables: EnvVariables::default(),
             accent: None,
-            platform: Platform::current(),
+            platform: Platform::here(),
             sources,
             atoms,
             tree,

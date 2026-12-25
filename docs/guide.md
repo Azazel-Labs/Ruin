@@ -1030,14 +1030,14 @@ An app that should look at home on the system it runs on links one style sheet, 
 ```
 
 The page is the same everywhere; the sheet under it is the system's: iOS on iPhones and iPads, Material on Android,
-Windows 11 on Windows, macOS 26 on a Mac and GNOME's look on Linux. The web
+Windows 11 on Windows, macOS 26 on a Mac, and on Linux KDE's Breeze in Plasma and GNOME's look everywhere else. The web
 can't tell which it's on, so it has a plain look unless the host says (`Document::set_platform`). A page made without a
 link, or from Rust, calls `doc.use_native_style()`. Ruin's window keeps such a page light or dark as the system is;
 another host says so with `Document::set_media_preferences`. On a desktop it also follows
 the accent color and the animation setting the user picked, and on Windows and GNOME the text size, while the app is
 open; another host has `Document::set_system_accent`, `set_env_variables` and `set_media_preferences` for them. Its
 scrollbars are the system's too: they show while something scrolls, and on Windows and GNOME while the mouse is about,
-wider once it's on them.
+wider once it's on them. Breeze's always show.
 
 The page says what its parts are, and the style decides where they go: a tab bar floats at the bottom on iOS and is a
 sidebar on a desktop. Plain buttons, fields, checkboxes, sliders and headings need nothing. For the rest:
@@ -1060,7 +1060,7 @@ The accent the user picked is the CSS color `AccentColor`, and what's drawn over
 `background: AccentColor; color: AccentColorText`. They have the shade that shows on the element's color scheme.
 
 An app never picks a look. To see another system's while making one, `ruin view page.html --platform ios` (or
-`android`, `windows`, `macos`, `linux`), with `--color-scheme dark` for the dark one; `render`, `check` and the
+`android`, `windows`, `macos`, `linux`, `kde`), with `--color-scheme dark` for the dark one; `render`, `check` and the
 others take both, and `Options::platform` and `Document::set_platform` are the same from Rust.
 [`native.html`](../examples/native.html) is a settings page to try it on.
 

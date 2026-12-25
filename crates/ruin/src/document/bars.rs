@@ -90,6 +90,8 @@ fn kind(platform: Option<Platform>) -> Option<Kind> {
             narrow_after: 0.0,
             widen: 0.15,
         }),
+        // Breeze's always show.
+        Platform::Kde => None,
         // libadwaita's sizes, and `INDICATOR_FADE_OUT_DELAY` and the times beside it in GTK's scrolled window.
         Platform::Linux => Some(Kind {
             look: ScrollbarLook {

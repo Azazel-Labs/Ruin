@@ -70,7 +70,7 @@ spec     prints the supported HTML and CSS subset as JSON
 --browser  (experimental) read a page written for browsers, or an http(s) address, as ruin::components::browser::Browser does:
          with what it links to, its scripts not run, and the page scrolling in the viewport
 --platform  draw a page that links to `ruin:native` as another system would, to preview it: ios, android,
-         windows, macos or linux; without it the page has this system's look
+         windows, macos, linux or kde; without it the page has this system's look
 --color-scheme  light or dark, for `prefers-color-scheme` and `light-dark()`; without it view follows this
          system for a page that links to `ruin:native`, and everything else is light
 --on-screen-keyboard  type into text fields on Ruin's own on-screen keyboard, opened by Enter or a click

@@ -249,7 +249,7 @@ impl Page {
     /// What the system's settings are now. CSS that asks for the accent color or the text size has them at once.
     pub(super) fn hear_settings(&mut self, now: Settings) {
         // A preview of another system's look has that system's accent.
-        if now.accent.is_some() && self.doc.platform() == Platform::current() {
+        if now.accent.is_some() && self.doc.platform() == Platform::here() {
             self.doc.set_system_accent(now.accent);
         }
         if let Some(text_scale) = now.text_scale {

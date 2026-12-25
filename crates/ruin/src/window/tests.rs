@@ -894,7 +894,7 @@ fn a_page_follows_the_users_settings() {
     }
     // A preview of another system keeps that system's accent.
     let mut other = page(native, Options::default());
-    let platform = Platform::ALL.into_iter().find(|p| Some(*p) != Platform::current());
+    let platform = Platform::ALL.into_iter().find(|p| Some(*p) != Platform::here());
     other.doc.set_platform(platform);
     let usual = other.doc.system_accent();
     other.input(Input::Settings(now));

@@ -1,0 +1,157 @@
+/* The KDE look, after Breeze and System Settings: framed controls that light up in the accent color under the mouse,
+   and cards on a gray window. Colors are Breeze Light's and Breeze Dark's, sizes its style's and Kirigami's; sizes in
+   rem are its pixels over 16, and its text is 10 points. */
+@layer ruin-native {
+  :root {
+    --native-accent: AccentColor;
+    --native-page: light-dark(rgb(239 240 241), rgb(32 35 38));
+    --native-surface: light-dark(rgb(255 255 255), rgb(20 22 24));
+    --native-header: light-dark(rgb(222 224 226), rgb(41 44 48));
+    --native-control: light-dark(rgb(252 252 252), rgb(41 44 48));
+    --native-text: light-dark(rgb(35 38 41), rgb(252 252 252));
+    --native-dim: light-dark(rgb(112 125 138), rgb(161 169 177));
+    --native-link: light-dark(rgb(41 128 185), rgb(29 153 243));
+    --native-line: color-mix(in srgb, var(--native-page) 80%, var(--native-text));
+    --native-edge: color-mix(in srgb, var(--native-control) 80%, var(--native-text));
+    --native-groove: color-mix(in srgb, var(--native-control) 90%, var(--native-text));
+    --native-tint: color-mix(in srgb, var(--native-accent) 30%, transparent);
+    --native-on: color-mix(in srgb, var(--native-control) 70%, var(--native-accent));
+    --native-shadow: 0 1px 1px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.25));
+    scrollbar-color: color-mix(in srgb, var(--native-text) 50%, var(--native-page)) color-mix(in srgb, var(--native-text) 10%, transparent);
+  }
+  @media (prefers-contrast: more) {
+    :root { --native-dim: var(--native-text); --native-line: var(--native-text); --native-edge: var(--native-text) }
+  }
+  body {
+    padding: calc(env(safe-area-inset-top) + 58px) 20px 20px; background: var(--native-page); color: var(--native-text);
+    accent-color: var(--native-accent); font-family: "Noto Sans", system-ui, sans-serif; font-size: 0.8333rem; line-height: 1.125rem;
+  }
+  body:not(:has(> .native-bar)) { padding-top: calc(env(safe-area-inset-top) + 20px) }
+  main { max-width: 540px; margin: 0 auto }
+  h1 { font-size: 1.125rem; line-height: 1.5rem; font-weight: 400 }
+  h2 { margin: 24px 4px 6px; font-size: 0.8333rem; line-height: 1.125rem; font-weight: 700 }
+  p, .native-hint { margin: 8px 4px; color: var(--native-dim) }
+  .native-hint { font-size: 0.6875rem; line-height: 0.9375rem }
+  a { color: var(--native-link); text-decoration: none }
+  a:hover { text-decoration: underline }
+
+  /* The keyboard's place is the accent color's frame, as the mouse's is, and a wider one around a mark. */
+  :is(a, summary, input[type="checkbox"], input[type="radio"]):focus-visible { outline: 2px solid var(--native-tint); outline-offset: 1px }
+  :is(button, select, .native-choice label:has(:focus-visible)):focus-visible { border-color: var(--native-accent); outline: 2px solid var(--native-tint); outline-offset: 0 }
+  .native-choice label:has(:focus-visible) { border-color: var(--native-accent); outline: 2px solid var(--native-tint) }
+  :is(a, button).native-row:focus-visible, .native-tabs a:focus-visible { outline: 1px solid var(--native-accent); outline-offset: -1px }
+
+  /* The window's tool bar, from edge to edge. */
+  .native-bar {
+    position: absolute; top: 0; left: 0; right: 0; gap: 8px; min-height: 40px; padding: calc(env(safe-area-inset-top) + 4px) 8px 4px 12px;
+    border-bottom: 1px solid var(--native-line); background: var(--native-header);
+  }
+  .native-back, .native-actions button { flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; background: transparent; box-shadow: none }
+  .native-back { margin-left: -6px }
+  .native-back::before { width: 9px; height: 9px; margin-left: 4px; border-width: 0 0 1px 1px }
+  .native-actions { gap: 4px }
+  .native-actions svg { width: 16px; height: 16px; stroke-width: 1.5 }
+
+  .native-group { border: 1px solid var(--native-line); border-radius: 5px; background: var(--native-surface); overflow: clip }
+  .native-row {
+    min-height: 42px; padding: 8px 12px; border: none; border-radius: 0; background: transparent; box-shadow: none; color: var(--native-text); font-size: 0.8333rem; line-height: 1.125rem;
+  }
+  .native-row + .native-row { border-top: 1px solid var(--native-line) }
+  :is(a, button, label).native-row:hover { background: color-mix(in srgb, var(--native-text) 5%, transparent); text-decoration: none }
+  :is(a, button, label).native-row:active { background: color-mix(in srgb, var(--native-text) 12%, transparent) }
+  .native-row > :is(svg, img):first-child { width: 22px; height: 22px; margin-right: 12px }
+  .native-row > svg:first-child { padding: 1px; stroke-width: 1.4 }
+  .native-label:not(:first-child, svg + *, img + *) { margin-left: 12px }
+  .native-label small { font-size: 0.6875rem; line-height: 0.9375rem; color: var(--native-dim) }
+  .native-value { margin-left: 12px; color: var(--native-dim) }
+  a.native-row::after, button.native-row::after {
+    content: ""; flex: none; box-sizing: border-box; width: 8px; height: 8px; margin: 0 4px 0 10px; border: solid currentColor;
+    border-width: 1px 1px 0 0; transform: rotate(45deg);
+  }
+  .native-row > input { margin-left: 12px }
+  .native-row > input[type="range"] { flex: none; width: 200px; margin-left: auto }
+
+  input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; margin: 0; border: 1px solid var(--native-line); background: var(--native-control); box-shadow: var(--native-shadow) }
+  input[type="checkbox"] { border-radius: 4px }
+  input[type="radio"] { border-radius: 8px }
+  input:is([type="checkbox"], [type="radio"]):hover, .native-row:hover > input:is([type="checkbox"], [type="radio"]) { border-color: var(--native-accent) }
+  :is(input:is([type="checkbox"], [type="radio"]):checked, input[type="checkbox"]:indeterminate) { border-color: var(--native-accent); background: var(--native-on) }
+  input[type="checkbox"]:not([role="switch"]) > ruin-check { width: 4.5px; height: 9px; margin-top: -2px; border-width: 0 2px 2px 0; border-color: var(--native-text) }
+  input[type="checkbox"]:indeterminate > ruin-check { width: 8px; height: 0; margin: 0; border-width: 0 0 2px 0 }
+  input[type="radio"] > ruin-check { width: 8px; height: 8px; border-radius: 4px; background: var(--native-text) }
+  :is(button, select, input, textarea):disabled { opacity: 0.55; box-shadow: none }
+
+  /* A thin groove, and a knob as tall as the text's line over it. */
+  input[role="switch"] {
+    width: 36px; height: 12px; margin-top: 3px; margin-bottom: 3px; padding: 0; border: 1px solid var(--native-edge); border-radius: 6px; background: var(--native-groove); box-shadow: none; transition: background-color 100ms;
+    > ruin-check {
+      flex: none; width: 18px; height: 18px; margin-left: -1px; box-sizing: border-box; border: 1px solid var(--native-edge); border-radius: 9px; background: var(--native-control); box-shadow: var(--native-shadow);
+      transition: transform 100ms;
+    }
+  }
+  input[role="switch"]:checked { background: color-mix(in srgb, var(--native-accent) 50%, var(--native-groove)) }
+  input[role="switch"]:checked > ruin-check { transform: translateX(18px) }
+  :is(input[role="switch"]:is(:hover, :focus-visible), .native-row:hover > input[role="switch"]) > ruin-check { border-color: var(--native-accent) }
+
+  input[type="range"] { height: 20px; margin: 0; padding: 0 10px }
+  ruin-track { box-sizing: border-box; height: 6px; margin: 0 -10px; border: 1px solid var(--native-edge); border-radius: 3px; background: var(--native-groove) }
+  ruin-fill { height: 6px; margin: -1px 0 -1px -1px; box-sizing: border-box; border: 1px solid var(--native-accent); border-radius: 3px; background: color-mix(in srgb, var(--native-accent) 50%, var(--native-groove)) }
+  ruin-thumb { box-sizing: border-box; width: 20px; height: 20px; margin: 0 -10px; border: 1px solid var(--native-edge); border-radius: 10px; background: var(--native-control); box-shadow: var(--native-shadow) }
+  input[type="range"]:is(:hover, :active, :focus-visible) ruin-thumb { border-color: var(--native-accent) }
+
+  .native-choice { width: fit-content }
+  .native-choice label {
+    flex: 1 0 auto; box-sizing: border-box; min-height: 32px; margin-left: -1px; padding: 0 14px; border: 1px solid var(--native-edge); background: var(--native-control);
+  }
+  .native-choice label:first-child { margin-left: 0; border-radius: 5px 0 0 5px }
+  .native-choice label:last-child { border-radius: 0 5px 5px 0 }
+  .native-choice label:has(:checked) { background: color-mix(in srgb, var(--native-control) 87.5%, var(--native-text)) }
+  .native-choice label:hover { position: relative; border-color: var(--native-accent) }
+  .native-choice label:active { background: var(--native-on) }
+
+  button, select {
+    min-height: 32px; padding: 6px 12px; border: 1px solid var(--native-edge); border-radius: 5px; background: var(--native-control); color: var(--native-text);
+    font-size: 0.8333rem; line-height: 1.125rem; box-shadow: var(--native-shadow);
+  }
+  button:not(.native-row) { min-width: 32px }
+  select { padding: 6px }
+  :is(button:not(.native-row), select):hover { border-color: var(--native-accent) }
+  button:not(.native-row):active { border-color: var(--native-accent); background: var(--native-on); box-shadow: none }
+  .native-primary { width: fit-content; margin: 20px 0 0; border: 1px solid color-mix(in srgb, var(--native-edge), var(--native-accent)); background: color-mix(in srgb, var(--native-control) 80%, var(--native-accent)) }
+
+  input:not([type="checkbox"], [type="radio"], [type="range"]), textarea {
+    box-sizing: border-box; min-height: 32px; padding: 6px 5px; border: 1px solid var(--native-line); border-radius: 5px; background: var(--native-surface); color: var(--native-text);
+    font-size: 0.8333rem; line-height: 1.125rem;
+  }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):is(:hover, :focus) { border-color: var(--native-accent) }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus { outline: 2px solid var(--native-tint); outline-offset: 0 }
+  :is(input, textarea):placeholder-shown ruin-text { color: var(--native-dim) }
+  .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) { flex: none; width: 200px; margin-left: auto; border: 1px solid var(--native-line); background: var(--native-surface); text-align: left }
+
+  ruin-arrow { width: 6.5px; height: 6.5px; margin: -3px 5px 0 12px; border-width: 0 1px 1px 0 }
+  ruin-picker { padding: 4px; border: 1px solid var(--native-line); border-radius: 5px; background: var(--native-page); color: var(--native-text); box-shadow: 0 4px 14px rgb(0 0 0 / 0.25) }
+  ruin-option { padding: 5px 8px; border: 1px solid transparent; border-radius: 5px }
+  ruin-option:checked { background: transparent; color: inherit; font-weight: 700 }
+  :is(ruin-option:hover, ruin-picker > ruin-option.active) { border-color: var(--native-accent); background: var(--native-tint); color: inherit }
+  ruin-option[disabled] { border-color: transparent; background: transparent; color: var(--native-dim) }
+
+  /* What a finger selected, on a touch screen. */
+  ruin-edit-menu { border: 1px solid var(--native-line); border-radius: 5px; background: var(--native-page); color: var(--native-text); box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); font-family: inherit; font-size: 0.8333rem; line-height: 1.125rem }
+  ruin-edit-item { border-radius: 5px }
+  ruin-edit-item:is(:hover, :active) { background: var(--native-tint) }
+
+  /* The sidebar: with its names where there's room for them, and icons alone where there isn't. */
+  body:has(.native-tabs) { padding-left: 64px }
+  body:has(.native-tabs) .native-bar { left: 44px }
+  .native-tabs { top: 0; bottom: 0; left: 0; width: 44px; flex-direction: column; gap: 2px; padding: calc(env(safe-area-inset-top) + 4px) 4px 4px; border-right: 1px solid var(--native-line); background: var(--native-surface) }
+  .native-tabs a { justify-content: flex-start; min-height: 34px; padding: 0 5px; gap: 8px; overflow: hidden; border: 1px solid transparent; border-radius: 5px; font-size: 0 }
+  .native-tabs svg { flex: none; width: 22px; height: 22px; stroke-width: 1.4 }
+  .native-tabs a:hover { border-color: var(--native-accent); text-decoration: none }
+  .native-tabs a:active, .native-tabs a[aria-current="page"] { border-color: var(--native-accent); background: var(--native-tint) }
+  @media (min-width: 720px) {
+    body:has(.native-tabs) { padding-left: 240px }
+    body:has(.native-tabs) .native-bar { left: 220px }
+    .native-tabs { width: 220px }
+    .native-tabs a { font-size: 0.8333rem }
+  }
+}
