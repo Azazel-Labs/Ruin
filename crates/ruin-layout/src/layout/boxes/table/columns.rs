@@ -9,6 +9,8 @@ pub(super) struct Track {
     pub(super) max: f32,
     /// The share of the table it's to be, if a cell or a column says one (1 for all of it).
     pub(super) percent: Option<f32>,
+    /// The padding and borders beside that share, in a table laid out by its first row alone.
+    pub(super) beside: f32,
     /// Whether a cell or a column gives it a width in pixels, which `max` then is.
     pub(super) fixed: bool,
     /// Whether no cell starts in it, only cells further left reach over it: it takes no room of its own.
@@ -23,6 +25,7 @@ pub(super) struct Need {
     pub(super) min: f32,
     pub(super) max: f32,
     pub(super) percent: Option<f32>,
+    pub(super) beside: f32,
     pub(super) fixed: bool,
 }
 
@@ -78,7 +81,8 @@ pub(super) fn distribute(tracks: &[Track], target: f32) -> Vec<f32> {
     if left <= 0.0 {
         return widths;
     }
-    let steps: [&dyn Fn(&Track) -> Option<f32>; 3] = [
+    type Goal<'a> = &'a dyn Fn(&Track) -> Option<f32>;
+    let steps: [Goal<'_>; 3] = [
         &|t| percent(t),
         &|t| (t.percent.is_none() && t.fixed).then_some(t.max),
         &|t| (t.percent.is_none() && !t.fixed).then_some(t.max),
@@ -178,7 +182,8 @@ pub(super) fn fixed(tracks: &[Track], target: f32) -> Vec<f32> {
         .filter(|t| t.fixed && t.percent.is_none())
         .map(|t| t.max)
         .sum();
-    let shares: f32 = tracks.iter().filter_map(|t| t.percent).sum::<f32>() * target;
+    let asked = |t: &Track| t.percent.map(|p| p * target + t.beside);
+    let shares: f32 = tracks.iter().filter_map(asked).sum();
     // Percentages give way to widths in pixels.
     let scale = if shares > 0.0 {
         ((target - given).max(0.0) / shares).min(1.0)
@@ -187,8 +192,8 @@ pub(super) fn fixed(tracks: &[Track], target: f32) -> Vec<f32> {
     };
     let mut widths: Vec<f32> = tracks
         .iter()
-        .map(|t| match t.percent {
-            Some(p) => p * target * scale,
+        .map(|t| match asked(t) {
+            Some(w) => w * scale,
             None if t.fixed => t.max,
             None => 0.0,
         })

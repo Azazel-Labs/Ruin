@@ -704,15 +704,17 @@ impl<M: Measure> View<'_, M> {
             (raw.tag() == CompactLength::LENGTH_TAG).then(|| raw.value() + adjust)
         };
         let (min_width, max_width) = (px(style.min_size.width), px(style.max_size.width));
-        let mut need = columns::Need::default();
-        need.min = least.max(min_width.unwrap_or(0.0));
-        need.max = most;
+        let mut need = columns::Need {
+            min: least.max(min_width.unwrap_or(0.0)),
+            max: most,
+            ..Default::default()
+        };
         match asked(style.size.width) {
             Asked::Px(w) => {
                 need.max = (w + adjust).max(edges * f32::from(u8::from(cell)));
                 need.fixed = true;
             }
-            Asked::Share(p) => need.percent = Some(p.max(0.0)),
+            Asked::Share(p) => (need.percent, need.beside) = (Some(p.max(0.0)), adjust),
             Asked::Auto => {}
         }
         if let Some(m) = max_width {
@@ -769,7 +771,7 @@ impl<M: Measure> View<'_, M> {
                     if need.fixed {
                         (t.fixed, t.max) = (true, width / unsaid);
                     } else {
-                        t.percent = Some(share / unsaid);
+                        (t.percent, t.beside) = (Some(share / unsaid), need.beside / unsaid);
                     }
                 }
             }
@@ -779,8 +781,7 @@ impl<M: Measure> View<'_, M> {
             }
             return tracks;
         }
-        for i in 0..grid.cells.len() {
-            let c = grid.cells[i];
+        for c in &grid.cells {
             if c.across == 1 {
                 let need = self.need(c.node, false, true);
                 tracks[c.col].take(need);
