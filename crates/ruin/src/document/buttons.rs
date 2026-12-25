@@ -1,5 +1,5 @@
 //! `<input type="submit">`, `"reset"`, `"button"`, `"image"` and `"file"`: inputs a user presses rather than types
-//! into. Each says its `value` (or "Submit", "Reset") in anonymous content, or shows an `image`'s `src`, and is
+//! into, and `"color"`, whose `ruin-swatch` opens a picker. Each says its `value` (or "Submit", "Reset") in anonymous content, or shows an `image`'s `src`, and is
 //! activated as a `<button>` is. A `file` input has a `ruin-file-button`, which `::file-selector-button` styles, and a
 //! `ruin-file-name` with what was chosen.
 //!
@@ -12,7 +12,7 @@ use crate::document::focus::{FocusFrom, KeyOutcome};
 use crate::document::{Document, Event, EventKind, User};
 
 /// The `type`s of an `input` that a user presses.
-pub(crate) const BUTTON_TYPES: &[&str] = &["button", "submit", "reset", "image", "file"];
+pub(crate) const BUTTON_TYPES: &[&str] = &["button", "submit", "reset", "image", "file", "color"];
 
 /// What an input a user presses does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +22,7 @@ pub(crate) enum ButtonKind {
     Reset,
     Image,
     File,
+    Color,
 }
 
 impl ButtonKind {
@@ -34,6 +35,7 @@ impl ButtonKind {
             ButtonKind::Reset,
             ButtonKind::Image,
             ButtonKind::File,
+            ButtonKind::Color,
         ]
         .into_iter()
         .zip(BUTTON_TYPES)
@@ -53,6 +55,8 @@ struct InputButton {
     name: Option<NodeId>,
     /// The files a user chose, as the host names them.
     files: Vec<String>,
+    /// A color input's color, as `#rrggbb`.
+    color: String,
 }
 
 /// The document's inputs that a user presses.
@@ -67,6 +71,7 @@ impl Document {
     pub(crate) fn make_input_button(&mut self, node: NodeId, kind: ButtonKind) {
         let (part, name) = match kind {
             ButtonKind::Image => (self.new_element(node, "img", &[]), None),
+            ButtonKind::Color => (self.new_element(node, "ruin-swatch", &[]), None),
             ButtonKind::File => {
                 let button = self.new_element(node, "ruin-file-button", &[]);
                 let name = self.new_element(node, "ruin-file-name", &[]);
@@ -80,8 +85,54 @@ impl Document {
             part,
             name,
             files: Vec::new(),
+            color: String::new(),
         });
-        self.show_input_button(self.buttons.list.len() - 1);
+        let i = self.buttons.list.len() - 1;
+        self.read_color(i);
+        self.show_input_button(i);
+    }
+
+    /// Reads color input `i`'s `value`: black when it isn't a color.
+    fn read_color(&mut self, i: usize) -> bool {
+        let b = &self.buttons.list[i];
+        if b.kind != ButtonKind::Color {
+            return false;
+        }
+        let color = hex(self.attr(b.node, "value").unwrap_or(""));
+        std::mem::replace(&mut self.buttons.list[i].color, color.clone()) != color
+    }
+
+    /// Sets input button `node`'s value, as [`Document::set_value`] does: a color input's color, or what another says.
+    /// A file input's is the user's to give.
+    pub(crate) fn set_input_button_value(&mut self, node: NodeId, value: &str) -> Option<bool> {
+        let i = self.input_button(node)?;
+        Some(match self.buttons.list[i].kind {
+            ButtonKind::File => false,
+            ButtonKind::Color => {
+                let color = hex(value);
+                let changed = std::mem::replace(&mut self.buttons.list[i].color, color.clone()) != color;
+                if changed {
+                    self.show_input_button(i);
+                }
+                changed
+            }
+            _ => self.set_attr(node, "value", Some(value)),
+        })
+    }
+
+    /// Puts color input `node` back to its `value`. Returns whether that changed it.
+    pub(crate) fn reset_color(&mut self, node: NodeId) -> bool {
+        let Some(i) = self.input_button(node) else { return false };
+        let changed = self.read_color(i);
+        if changed {
+            self.show_input_button(i);
+        }
+        changed
+    }
+
+    /// Whether `node` is `<input type="color">`.
+    pub(crate) fn is_color(&self, node: NodeId) -> bool {
+        self.input_button_kind(node) == Some(ButtonKind::Color)
     }
 
     fn new_text(&mut self, parent: NodeId) -> NodeId {
@@ -107,6 +158,10 @@ impl Document {
                     }
                 }
                 true
+            }
+            ButtonKind::Color => {
+                let style = format!("background-color: {}", b.color);
+                self.set_attr(part, "style", Some(&style))
             }
             ButtonKind::File => {
                 let many = self.attr(node, "multiple").is_some();
@@ -163,6 +218,9 @@ impl Document {
     pub(crate) fn input_button_attr_changed(&mut self, node: NodeId, name: &str) -> bool {
         let Some(i) = self.input_button(node) else { return false };
         if matches!(name, "value" | "src" | "alt" | "multiple") {
+            if name == "value" {
+                self.read_color(i);
+            }
             self.show_input_button(i);
         }
         true
@@ -184,6 +242,7 @@ impl Document {
         let b = &self.buttons.list[self.input_button(node)?];
         Some(match b.kind {
             ButtonKind::File => b.files.first().map_or("", String::as_str),
+            ButtonKind::Color => &b.color,
             _ => self.attr(node, "value").unwrap_or(""),
         })
     }
@@ -278,6 +337,17 @@ impl Document {
         }
         self.focus(user, Some(target), FocusFrom::Pointer)
             .then_some(KeyOutcome::Focused(target))
+    }
+}
+
+/// A color as a color input has it, `#rrggbb` in lower case: black for text that isn't one.
+fn hex(value: &str) -> String {
+    let v = value.trim();
+    let ok = v.len() == 7 && v.starts_with('#') && v[1..].bytes().all(|b| b.is_ascii_hexdigit());
+    if ok {
+        v.to_ascii_lowercase()
+    } else {
+        "#000000".to_string()
     }
 }
 

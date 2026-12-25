@@ -275,6 +275,9 @@ impl Document {
         self.tree.leave_top_layer(node);
         self.restyle_from(node, &[Feature::State]);
         self.set_state(node, state_of(open.shown), false);
+        if let Some(input) = self.pickers.owner(node) {
+            self.set_state(input, ElementState::OPEN, false);
+        }
         (open.shown == Shown::Modal, open.back)
     }
 
@@ -451,7 +454,7 @@ impl Document {
             None => false,
         };
         // The popover pressed in, or the one whose button is: that and those under it stay.
-        let opened_by = |n: NodeId| self.invoked(n).map(|(node, _)| node);
+        let opened_by = |n: NodeId| self.invoked(n).map(|(node, _)| node).or_else(|| self.open_panel_of(n));
         let of_button = target.and_then(|t| {
             std::iter::once(t)
                 .chain(self.tree.ancestors(t))
@@ -613,7 +616,8 @@ impl Document {
     }
 
     fn emit_overlay(&mut self, user: User, node: NodeId, kind: EventKind) {
-        if self.events.enabled() {
+        // An input's own picker isn't the page's to follow.
+        if self.events.enabled() && self.pickers.owner(node).is_none() {
             self.emit_event(Event { user, node, kind });
         }
     }

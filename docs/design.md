@@ -2847,7 +2847,7 @@ incremental path must match a fresh frame.
 | G3 | Implemented | Shared WGSL/HLSL paint math, portable records and engine binding contract. |
 | G4 | Implemented with limits | Filters and backdrop filters, including retained transitions/keyframes. Filter color clamping and backdrop-root differences remain below. |
 | G5 | Implemented | Nine-slice URL and procedural gradient border images, sprite fragments and image tinting. |
-| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select, textarea, buttons, files, and dates as text; dialogs and popovers; validation with `pattern` and the app's own messages, form reset and disabled fieldsets. Per-user label type-ahead and mouse/pen list range selection with edge autoscroll work. A calendar and a color picker, the `form` attribute and touch range-selection gestures remain. |
+| G6 | Implemented with control gaps | Checkbox, radio, range, drop-down/list select, textarea, buttons, files, dates with a calendar and colors with a picker; dialogs and popovers; validation with `pattern` and the app's own messages, form reset and disabled fieldsets. Per-user label type-ahead and mouse/pen list range selection with edge autoscroll work. The `form` attribute and touch range-selection gestures remain. |
 | G7 | Implemented subset | Markup bindings and translator hook; list expansion is one level and expressions are a small language, not JavaScript, that calls functions and handlers of the app's ([binding.md](binding.md)). |
 | G8 | Implemented with limits | State-carrying reload and MSDF glyphs at large/scaled sizes. Selecting MSDF from an animated scale's maximum remains. |
 | G9 | Implemented subset | Word breaking/wrapping, including textarea long words; `keep-all` still aliases `normal`. |
@@ -3276,8 +3276,10 @@ differences, not a claim of complete browser compatibility. The
   and a host for the schemes of the web, not every rule of URL parsing. A number or date field's text that isn't one is
   invalid, where browsers keep such text out of the field. Ruin submits no forms, so `:user-valid` and `:user-invalid`
   start from a user's change or `Document::report_validity`, and a reset clears them.
-- **Input types:** the date and time types are text fields that take the value HTML has (`2026-12-25`), with no calendar or
-  spinner, and `color` is a text field with a warning. A file input opens no dialog of its own: the host does. A
+- **Input types:** the date and time types are text fields that take the value HTML has (`2026-12-25`), where browsers show
+  the user's own format in parts of its own; a calendar opens for all but `time`, in English unless the app says
+  otherwise. Today is by UTC, and on the web 2026-01-01 until the app calls `Document::set_today`. A color input's
+  picker is hue, saturation and brightness sliders and a hex code. A file input opens no dialog of its own: the host does. A
   `type="image"` button is its picture alone, and doesn't say where it was clicked.
 - **Text areas and fields:** a text area without a `height` is as tall as its `rows` says; `cols`, and `size` on a text
   field, aren't read, so their widths are the ones browsers have without them.

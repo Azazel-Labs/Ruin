@@ -160,8 +160,12 @@ mod navigation;
 mod open;
 mod overlays;
 mod pads;
+mod pickers;
 mod playback;
 mod players;
+pub use pickers::CalendarNames;
+#[cfg(feature = "components")]
+pub(crate) use pickers::color as picker_color;
 mod preferences;
 mod property;
 mod resize;
@@ -332,6 +336,8 @@ pub struct Document {
     controls: controls::Controls,
     /// The inputs a user presses: `type="submit"`, `"file"` and their kin.
     buttons: buttons::InputButtons,
+    /// The calendars and color pickers of inputs that have been opened.
+    pickers: pickers::Pickers,
     /// The elements the app defined ([`Document::define_element`]).
     definitions: define::Definitions,
     selects: dropdown::Selects,

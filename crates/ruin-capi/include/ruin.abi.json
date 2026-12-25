@@ -5271,6 +5271,17 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_show_picker",
+     "docs": "Opens what form control `node` has to choose its value from, for `user`: a date input's calendar, a color input's\nsliders, or a select's list. Returns whether it opened: not when it's disabled or `readonly`, is open, or has none.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_show_popover",
      "docs": "Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`\nis what it's shown for, which has the focus back when it closes, or `RUIN_NO_NODE`. Returns whether it opened.\n\n# Safety\n\n`doc` is null or a live document.",
      "params": [

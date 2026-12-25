@@ -23,7 +23,7 @@ use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Spa
 use crate::layout::{LayoutResult, Rect};
 use crate::style::computed::FieldSizing;
 use crate::style::selector::PseudoElement;
-use crate::style::selector::dates::DATE_TYPES;
+use crate::style::selector::dates::{DATE_TYPES, DateKind};
 
 use crate::document::buttons::{BUTTON_TYPES, ButtonKind};
 use crate::document::characters::{self, backspace, floor, word_at};
@@ -321,9 +321,6 @@ fn text_at(layout: &LayoutResult, inner: NodeId, x: f32) -> usize {
         .unwrap_or(text.len())
 }
 
-/// HTML's other input type, which is a text field here until it's built.
-const PLANNED_TYPES: &[&str] = &["color"];
-
 /// What's wrong with `input` element `node`, in `source`: a `type` or a `pattern` Ruin can't use.
 pub(crate) fn input_problems(
     tree: &Tree,
@@ -333,7 +330,7 @@ pub(crate) fn input_problems(
     source: SourceId,
     found: &mut Vec<Diagnostic>,
 ) {
-    found.extend(planned_type(tree, node, type_name, source));
+    found.extend(unknown_type(tree, node, type_name, source));
     let Some(a) = tree.element(node).and_then(|e| e.attr(pattern)) else {
         return;
     };
@@ -351,9 +348,8 @@ pub(crate) fn input_problems(
     );
 }
 
-/// The warning for an `input` whose `type` isn't one Ruin has, in `source`: one of HTML's others, or no type at
-/// all, which is a text field in a browser too.
-fn planned_type(tree: &Tree, node: NodeId, type_name: Atom, source: SourceId) -> Option<Diagnostic> {
+/// The warning for an `input` whose `type` isn't one, in `source`: it's a text field in a browser too.
+fn unknown_type(tree: &Tree, node: NodeId, type_name: Atom, source: SourceId) -> Option<Diagnostic> {
     let a = tree.element(node)?.attr(type_name)?;
     let t = a.value.trim();
     let dates = DATE_TYPES.iter().map(|(n, _)| n);
@@ -367,35 +363,21 @@ fn planned_type(tree: &Tree, node: NodeId, type_name: Atom, source: SourceId) ->
     if known().any(|n| t.eq_ignore_ascii_case(n)) || t.eq_ignore_ascii_case("hidden") {
         return None;
     }
-    if !PLANNED_TYPES.iter().any(|n| t.eq_ignore_ascii_case(n)) {
-        let types = || known().chain(PLANNED_TYPES).copied();
-        let d = Diagnostic::warning(
-            "unknown-input-type",
-            source,
-            a.value_span,
-            format!(
-                "`type=\"{}\"` isn't an input type; the input is a text field",
-                a.value.as_str()
-            ),
-        );
-        return Some(
-            d.with_help(match crate::dom::diag::suggest(&t.to_ascii_lowercase(), types()) {
-                Some(s) => format!("did you mean `{s}`?"),
-                None => input_types(),
-            }),
-        );
-    }
     let d = Diagnostic::warning(
-        "planned-input-type",
+        "unknown-input-type",
         source,
         a.value_span,
         format!(
-            "`type=\"{}\"` is planned; the input is a text field until then",
+            "`type=\"{}\"` isn't an input type; the input is a text field",
             a.value.as_str()
         ),
-    )
-    .with_help(input_types());
-    Some(d)
+    );
+    Some(d.with_help(
+        match crate::dom::diag::suggest(&t.to_ascii_lowercase(), known().copied()) {
+            Some(s) => format!("did you mean `{s}`?"),
+            None => input_types(),
+        },
+    ))
 }
 
 /// What Ruin's inputs are, for a diagnostic.
@@ -450,15 +432,32 @@ impl Document {
                 self.make_control(node, kind);
                 continue;
             }
-            let inner = self.new_element(node, "ruin-text", &[]);
-            let text = self.tree.create(NodeKind::Text("".into()), Span::default());
-            self.tree.append(inner, text);
-            let mut value = String::new();
-            push_clean(&mut value, self.attr(node, "value").unwrap_or(""), usize::MAX, false);
-            self.fields.list.push(Field::new(node, inner, text, value, false));
-            let i = self.fields.list.len() - 1;
-            self.read_type(i);
-            self.refresh(i);
+            self.make_text_field(node);
+            if self.calendar_kind(node).is_some() {
+                self.new_element(node, "ruin-picker-icon", &[]);
+            }
+        }
+    }
+
+    /// Makes `node`, which is empty, a text field of one line. The caller records what's added.
+    pub(crate) fn make_text_field(&mut self, node: NodeId) {
+        let inner = self.new_element(node, "ruin-text", &[]);
+        let text = self.tree.create(NodeKind::Text("".into()), Span::default());
+        self.tree.append(inner, text);
+        let mut value = String::new();
+        push_clean(&mut value, self.attr(node, "value").unwrap_or(""), usize::MAX, false);
+        self.fields.list.push(Field::new(node, inner, text, value, false));
+        let i = self.fields.list.len() - 1;
+        self.read_type(i);
+        self.refresh(i);
+    }
+
+    /// Marks text field `node`'s value as one a user gave it, as typing it would.
+    pub(crate) fn typed_by_user(&mut self, node: NodeId) {
+        if let Some(i) = self.field_index(node) {
+            let f = &mut self.fields.list[i];
+            (f.dirty, f.by_user, f.user_changed) = (true, true, true);
+            self.check_validity(node);
         }
     }
 
@@ -506,6 +505,7 @@ impl Document {
         }
         self.forget_controls();
         self.forget_input_buttons();
+        self.forget_panels();
         let tree = &self.tree;
         self.fields.custom.retain(|&(n, _)| tree.get(n).is_some());
         self.forget_selects();
@@ -534,9 +534,14 @@ impl Document {
             .flatten();
         let shows_placeholder = placeholder.is_some();
         // In an inline box of its own after the value, for `::placeholder` to style: the caret keeps the field's color.
-        let placeholder = placeholder.unwrap_or("").to_string();
+        // An empty date says how one is written.
+        let hint = || {
+            let kind = DateKind::of(self.attr(node, "type")?)?;
+            (f.value.is_empty() && !composing && !f.multiline).then(|| kind.hint())
+        };
+        let placeholder = placeholder.or_else(hint).unwrap_or("").to_string();
         let holder = match f.placeholder {
-            None if shows_placeholder => Some(self.make_placeholder(i)),
+            None if !placeholder.is_empty() => Some(self.make_placeholder(i)),
             made => made,
         };
         if let Some(holder) = holder {
@@ -642,7 +647,12 @@ impl Document {
         let known = self.field_index(node).is_some()
             || self.control_kind(node).is_some()
             || self.input_button_kind(node).is_some();
-        known && (control != self.control_kind(node) || button != self.input_button_kind(node))
+        // A calendar's icon comes and goes with the types that have one.
+        let icon = (self.tree.children(node)).any(|c| self.tag_name(c) == Some("ruin-picker-icon"));
+        known
+            && (control != self.control_kind(node)
+                || button != self.input_button_kind(node)
+                || (control.is_none() && button.is_none() && icon != self.calendar_kind(node).is_some()))
     }
 
     /// Makes input `node` afresh as what its `type` says, when that's another kind of input than it was.
@@ -690,11 +700,10 @@ impl Document {
             if let Some(changed) = self.set_select_value(field, value) {
                 return changed;
             }
-            return match self.input_button_kind(field) {
-                Some(ButtonKind::File) => false,
-                Some(_) => self.set_attr(field, "value", Some(value)),
-                None => self.set_control_value_of(field, value),
-            };
+            if let Some(changed) = self.set_input_button_value(field, value) {
+                return changed;
+            }
+            return self.set_control_value_of(field, value);
         };
         let mut clean = String::with_capacity(value.len());
         push_clean(&mut clean, value, usize::MAX, self.fields.list[i].multiline);
@@ -1110,6 +1119,7 @@ impl Document {
     /// this when a press of the user's pointer is let go over what it pressed.
     pub fn activate(&mut self, user: User, node: NodeId) -> KeyOutcome {
         let out = self.activate_of(user, node);
+        let out = self.of_picker(user, out);
         self.user_changed(out);
         self.act_on(user, out);
         out
@@ -1121,6 +1131,9 @@ impl Document {
         let href = self.atoms.get("href");
         let mut at = Some(node);
         while let Some(n) = at {
+            if let Some(out) = self.activate_picker(user, n) {
+                return out;
+            }
             if let Some(action) = self.os_key(user, n) {
                 return self.press_key(user, action);
             }

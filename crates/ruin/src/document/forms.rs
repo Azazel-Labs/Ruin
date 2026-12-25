@@ -60,8 +60,11 @@ impl Document {
         }
         let mut any = false;
         for node in self.controls_of(form) {
-            let changed =
-                self.reset_field(node) || self.reset_control(node) || self.reset_select(node) || self.clear_files(node);
+            let changed = self.reset_field(node)
+                || self.reset_control(node)
+                || self.reset_select(node)
+                || self.reset_color(node)
+                || self.clear_files(node);
             self.set_state(node, ElementState::USER_INTERACTED, false);
             if changed {
                 self.log_edit(user, node);

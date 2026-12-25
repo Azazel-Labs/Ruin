@@ -937,6 +937,7 @@ impl Document {
             }
             _ => KeyOutcome::Ignored,
         };
+        let out = self.of_picker(user, out);
         self.user_changed(out);
         self.access_edits += u64::from(out != KeyOutcome::Ignored);
         let kind = match out {

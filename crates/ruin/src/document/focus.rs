@@ -893,6 +893,10 @@ impl Document {
         if let Some(out) = self.edit_menu_key(user, key) {
             return out;
         }
+        // A calendar's or color picker's, and what opens one.
+        if let Some(out) = self.picker_key(user, key) {
+            return out;
+        }
         // An element the app defined takes the keys its behavior takes.
         if let Some(out) = self.behavior_key(user, key, shift) {
             return out;
@@ -1177,6 +1181,7 @@ impl Document {
         if self.focused(user) == Some(n) {
             // A checkbox or radio button toggles, as a click does.
             let out = self.activate_control(n).unwrap_or(KeyOutcome::Activated(n));
+            let out = self.of_picker(user, out);
             self.act_on(user, out);
             out
         } else {

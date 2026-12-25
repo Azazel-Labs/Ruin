@@ -33,14 +33,14 @@ impl DateKind {
             .map(|&(_, k)| k)
     }
 
-    /// How its value is written, for the diagnostic and the guide.
-    pub fn written(self) -> &'static str {
+    /// How its value is written, as an empty field says it.
+    pub fn hint(self) -> &'static str {
         match self {
-            DateKind::Date => "2026-12-25",
-            DateKind::Month => "2026-12",
-            DateKind::Week => "2026-W52",
-            DateKind::Time => "09:30",
-            DateKind::DateTime => "2026-12-25T09:30",
+            DateKind::Date => "yyyy-mm-dd",
+            DateKind::Month => "yyyy-mm",
+            DateKind::Week => "yyyy-Www",
+            DateKind::Time => "hh:mm",
+            DateKind::DateTime => "yyyy-mm-ddThh:mm",
         }
     }
 
@@ -111,17 +111,34 @@ fn date(s: &str) -> Option<(i64, i64, i64)> {
     let (ym, d) = s.rsplit_once('-')?;
     let (y, m) = month(ym)?;
     let d = digits(d, 2)?;
+    (1..=month_length(y, m)).contains(&d).then_some((y, m, d))
+}
+
+/// How many days month `m` (1 to 12) of year `y` has.
+pub fn month_length(y: i64, m: i64) -> i64 {
     let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let long = match m {
+    match m {
         2 => 28 + i64::from(leap),
         4 | 6 | 9 | 11 => 30,
         _ => 31,
-    };
-    (1..=long).contains(&d).then_some((y, m, d))
+    }
+}
+
+/// The year, month and day `days` from 1970-01-01: what [`days`] is given.
+pub fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z.rem_euclid(146_097);
+    let year = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year + year / 4 - year / 100);
+    let m = (5 * of_year + 2) / 153;
+    let d = of_year - (153 * m + 2) / 5 + 1;
+    let m = if m < 10 { m + 3 } else { m - 9 };
+    (year + era * 400 + i64::from(m <= 2), m, d)
 }
 
 /// Days from 1970-01-01 in the Gregorian calendar.
-fn days((y, m, d): (i64, i64, i64)) -> i64 {
+pub fn days((y, m, d): (i64, i64, i64)) -> i64 {
     // Years from March, so a leap day is their last.
     let y = if m <= 2 { y - 1 } else { y };
     let (era, m) = (y.div_euclid(400), (m + 9) % 12);
@@ -179,5 +196,9 @@ mod tests {
         ] {
             assert_eq!(kind.number(value), want, "{value}");
         }
+        for day in (-800_000..800_000).step_by(97) {
+            assert_eq!(days(civil(day)), day);
+        }
+        assert_eq!(civil(11_016), (2000, 2, 29));
     }
 }
