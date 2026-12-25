@@ -25,6 +25,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         registry,
         functions: work.functions,
         environment,
+        against: Against::of(style, environment),
         root,
         viewport,
     };
@@ -123,7 +124,9 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         };
         for (src, d, _, scope) in matched().filter(|(_, d, _, _)| sets_color_scheme(&d.decl)) {
             let decls = match &d.decl {
-                Decl::Pending { name, value } => resolve_var(name, value, style, against, around, src, d, ctx),
+                Decl::Pending { name, value } => {
+                    resolve_var(name, value, style, Around { against, ..around }, src, d, ctx)
+                }
                 other => vec![other.clone()],
             };
             resolved.extend(decls.into_iter().map(|decl| ScopedDecl {
@@ -167,7 +170,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
                 let reads_environment = ctx.reads_environment;
                 ctx.reads_environment = false;
                 (ctx.siblings.asked, ctx.own, ctx.called, ctx.media) = (false, false, false, false);
-                let decls = resolve_var(name, value, style, against, around, src, d, ctx);
+                let decls = resolve_var(name, value, style, Around { against, ..around }, src, d, ctx);
                 if ctx.media && !kept {
                     ctx.asks_inline();
                 }
@@ -293,15 +296,16 @@ pub(crate) fn resolve_var(
     name: &'static str,
     value: &str,
     style: &ComputedStyle,
-    against: Against<'_>,
     around: Around<'_>,
     src: SourceId,
     d: &Declaration,
     ctx: &mut Ctx<'_>,
 ) -> Vec<Decl> {
+    let against = around.against;
+    ctx.siblings.start(name);
     let mut failure = None;
     let substituted = if crate::style::function::calls(value) {
-        calls::value(value, style, against, around, ctx, &mut failure)
+        calls::value(value, style, around, ctx, &mut failure)
     } else {
         substitute(value, style, 0)
     };

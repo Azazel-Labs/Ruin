@@ -166,6 +166,8 @@ pub(crate) struct Around<'a> {
     pub(crate) registry: &'a Registry,
     pub(crate) functions: &'a Functions,
     pub(crate) environment: &'a Environment,
+    /// What `env()` and `light-dark()` are for the declaration.
+    pub(crate) against: Against<'a>,
     pub(crate) root: Root,
     pub(crate) viewport: (f32, f32),
 }
@@ -174,7 +176,6 @@ pub(crate) struct Around<'a> {
 pub(crate) fn value(
     value: &str,
     style: &ComputedStyle,
-    against: Against<'_>,
     around: Around<'_>,
     ctx: &mut Ctx<'_>,
     failure: &mut Option<Failure>,
@@ -184,7 +185,7 @@ pub(crate) fn value(
             custom: &style.custom,
             around,
             declares: None,
-            against: Some(against),
+            against: Some(around.against),
         },
         &mut ctx.siblings,
     );
@@ -236,6 +237,7 @@ pub(crate) fn customs<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, S
     for &name in &names {
         r.steps = 0;
         r.failure = None;
+        r.siblings.start(name);
         r.own_property(name);
         if let Some(f) = r.failure.take() {
             failures.push((name.clone(), f));

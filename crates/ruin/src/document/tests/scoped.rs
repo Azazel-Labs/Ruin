@@ -94,7 +94,8 @@ fn values_from_functions_conditions_and_parents_follow_changes() {
   result: calc(var(--n) * var(--unit) * var(--scale));
 }
 .nest { --depth: calc(inherit(--depth, 0) + 1); width: --space(var(--depth), 10px) }
-.dense { --dense: 1 }
+.dense { --dense: 1; height: random(10px, 90px) }
+.nest::before { content: ""; width: random(10px, 90px) }
 #even { width: if(style(--depth: 2): 1px; media(width < 300px): 2px; else: 3px); }
 </style>
 <div id="a" class="nest"><div id="b" class="nest"><div id="c" class="nest">c</div></div></div><div id="even">e</div>"##,
