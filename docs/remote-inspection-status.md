@@ -35,6 +35,11 @@ answered it in the repository's stand-in for the console.
 Choices there: the device speaks in lines of text and only when asked, sends no names, and nothing can be changed from
 the computer. The computer needs the HTML file the program was built from.
 
+## A fix that can land by itself
+
+"Text beside a value that changes stays in its place when their box is kept at the right" is a bug main has too, found by
+comparing the Playdate's page with its copy. It touches nothing of remote inspection: cherry-pick that commit.
+
 ## What's untested
 
 - A real graphics card, and any system but Linux. `remote,reflector` type-checks for Windows, Android, iOS and
@@ -42,7 +47,8 @@ the computer. The computer needs the HTML file the program was built from.
 - A phone (the Android and iOS samples type-check with it, and no more), a console, or two computers on a real network: both ends were always on one machine.
 - A real Playdate: its program with the module builds for the chip, no more.
 - A real serial port. The packets that make up for a link that loses bytes were tested against a made-up bad link.
-- CI: no run was started for this branch.
+- CI: no run was started for this branch. Merged with main of December 25 it has no conflicts, and the
+  tests of remote inspection and the small devices pass.
 
 ## What's next
 
@@ -50,7 +56,7 @@ the computer. The computer needs the HTML file the program was built from.
 2. A phone, over the cable, which needs no code: `cargo xtask android --run --inspect`, then `ruin inspect
    127.0.0.1:7878`. On a network, an app has to show its code itself (`AppFrame::remote().code()`), as a phone shows
    nobody what's printed.
-3. The small module (below) on a real Playdate, and in the other examples for small devices.
+3. The small module (above) on a real Playdate, and in the other examples for small devices.
 
 ## Choices made, all easy to change
 
