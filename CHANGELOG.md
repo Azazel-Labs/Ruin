@@ -96,6 +96,8 @@ with `ruin_model_next_call`.
 with `Cx::set`, `Cx::function` and `Cx::handler`. The Rhai sample does: `state.count += 1` changes `{{count}}`, and it has
 a new shopping list page.
 
+**Voxel terrain that can be dug.** A 3D view can draw ground made of voxels (`Voxels`, drawn with `d.voxels`), its surface found by marching cubes: hills, caves and overhangs, smooth and lit. `dig`, `build` and `smooth` change it, and only the part that changed is made again and sent to the GPU, so it can be dug as the pointer moves. `Voxels::hit` finds where a ray meets it. The new [Voxels sample](https://azazel-labs.github.io/Ruin/#voxels.html) is an island to dig up.
+
 **Ruin runs on watches.** The new sample `examples/wear` is a world clock for Wear OS: made for a round screen, scrolled
 by the crown, dimmed while nobody looks, and drawn once a minute with nothing in between. The guide's "A watch app" says
 how to make one. It has run in Google's emulator, but not on a real watch yet.
@@ -256,6 +258,8 @@ the engine reads them.
 - `ruin::document::EVENTS` has the names of events, for markup and scripts alike.
 - A `BindError`'s message starts with the line and column of the markup it's about.
 - The feature `script` brings `bind` with it.
+- `Document::ray3d` gives the ray under a point of a 3D view: what a click is on where there's no shape to pick.
+- `Mesh::matte` lights a mesh with no highlight, for earth, cloth and plaster.
 - On Android, a watch's crown, or the bezel that turns, scrolls the list in the middle of the screen, or else the
   page. An app hears of it as `AppInput::Wheel`.
 - `ruin:native` looks like Windows 11 on Windows, light and dark, with its hover, focus and menus.
