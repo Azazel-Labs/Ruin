@@ -193,6 +193,8 @@ pub enum Decl {
     TimelineTriggerActiveStart(Arc<[Option<crate::style::animation::RangeEdge>]>),
     TimelineTriggerActiveEnd(Arc<[Option<crate::style::animation::RangeEdge>]>),
     TriggerScope(crate::style::animation::TimelineScope),
+    EventTriggerName(Arc<[Option<Arc<str>>]>),
+    EventTriggerSource(Arc<[crate::style::animation::EventSource]>),
     Transform(Arc<[TransformFn]>),
     TransformOrigin(Length, Length),
     Perspective(Option<Length>),

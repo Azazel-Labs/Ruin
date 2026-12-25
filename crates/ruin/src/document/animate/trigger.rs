@@ -152,7 +152,7 @@ impl Triggered {
         }
     }
 
-    fn act(&mut self, action: TriggerAction, time: f64) {
+    pub(super) fn act(&mut self, action: TriggerAction, time: f64) {
         // What `animation-play-state` holds stays held.
         if self.raw.paused {
             return;
@@ -193,6 +193,29 @@ impl Triggered {
         }
     }
 
+    /// The iterations it's played back through.
+    fn back_laps(&self) -> f32 {
+        if self.raw.iterations.is_finite() {
+            self.raw.iterations.ceil()
+        } else {
+            self.laps
+        }
+    }
+
+    /// How long those are: backwards, where its tracks' start is.
+    fn whole(&self) -> f64 {
+        f64::from(self.raw.duration) * f64::from(self.back_laps())
+    }
+
+    /// Where it is when its tracks are `elapsed` from their start.
+    pub fn active(&self, elapsed: f64) -> f64 {
+        if self.backwards && self.run != Run::Idle {
+            (self.whole() - elapsed).max(0.0)
+        } else {
+            elapsed
+        }
+    }
+
     /// The timing its tracks play with, when they start, and where they're held if they don't move.
     pub fn played(&self) -> (Timing, f64, Option<f32>) {
         // Before its start, however short its delay.
@@ -205,13 +228,9 @@ impl Triggered {
                 Run::Paused(at) => (raw, 0.0, Some(at as f32)),
             };
         }
-        let laps = if self.raw.iterations.is_finite() {
-            self.raw.iterations.ceil()
-        } else {
-            self.laps
-        };
-        let whole = f64::from(self.raw.duration) * f64::from(laps);
-        let timing = Timing {
+        let laps = self.back_laps();
+        let whole = self.whole();
+        let mut timing = Timing {
             delay: 0.0,
             iterations: laps,
             direction: mirrored(self.raw.direction, laps),
@@ -222,6 +241,14 @@ impl Triggered {
             },
             ..self.raw.clone()
         };
+        // A negative delay started it partway: it ends there going back, still in its first iteration, so that shows.
+        if self.first() > 0.0 && self.raw.duration > 0.0 {
+            timing.iterations = (laps + self.raw.delay / self.raw.duration).max(0.0);
+            timing.fill = match timing.fill {
+                Fill::None | Fill::Forwards => Fill::Forwards,
+                Fill::Backwards | Fill::Both => Fill::Both,
+            };
+        }
         match self.run {
             Run::Paused(at) => (timing, 0.0, Some((whole - at) as f32)),
             Run::Playing(zero) => (timing, zero - whole, None),
@@ -252,7 +279,7 @@ pub(super) struct Attached {
 }
 
 /// The element trigger `name` is looked for in from `node`: the nearest that scopes it, itself included, or the root.
-fn scope(tree: &Tree, styles: &Styles, node: NodeId, name: &str) -> NodeId {
+pub(super) fn scope(tree: &Tree, styles: &Styles, node: NodeId, name: &str) -> NodeId {
     let scopes = |n: &NodeId| {
         let t = styles.get(*n).and_then(|s| s.timelines.as_deref());
         t.is_some_and(|t| t.scopes_trigger(name))
@@ -277,14 +304,22 @@ impl Animating {
             }
             _ => {}
         }
+        self.triggers_stale |= names;
+        self.event_triggers.note(cx, node);
     }
 
     /// Measures the triggers whose scroll container is among `scrolled`, or every one, its timeline found again, for
-    /// `None`, after a layout. Returns whether any did something.
+    /// `None`, after a layout. Those the page's own view scrolls are measured each time. Returns whether any did
+    /// something.
     pub(super) fn measure_triggers(&mut self, media: &Media, cx: &Ctx<'_>, scrolled: Option<&[NodeId]>) -> bool {
-        if self.triggering.is_empty() && self.attached.is_empty() {
+        if scrolled.is_none() {
+            self.awaiting_layout = false;
+        }
+        // Boxes about to be laid out again say nothing by where they are now.
+        if self.awaiting_layout || self.triggering.is_empty() && self.attached.is_empty() {
             return false;
         }
+        self.triggers_stale = false;
         let mut changed = false;
         let was = std::mem::take(&mut self.attached);
         for &node in &self.triggering {
@@ -293,13 +328,16 @@ impl Animating {
                 let old = was.iter().find(|a| a.node == node && a.name == t.name);
                 let source = match (scrolled, old) {
                     (Some(s), Some(old)) => {
-                        if !old.source.is_some_and(|src| s.contains(&src.scroller())) {
+                        if !old
+                            .source
+                            .is_some_and(|src| src.scroller().is_none_or(|n| s.contains(&n)))
+                        {
                             self.attached.push(old.clone());
                             continue;
                         }
                         old.source
                     }
-                    _ => scroll::resolve(cx.tree, cx.styles, cx.layout, node, &t.source),
+                    _ => scroll::resolve(cx.tree, cx.styles, cx.layout, node, &t.source, true),
                 };
                 let was_on = old.is_some_and(|a| a.on);
                 let within = |range| {
@@ -310,13 +348,11 @@ impl Animating {
                         },
                         source,
                     };
-                    scroll::within(media, cx.styles, cx.layout, cx.viewport, node, &driven)
+                    scroll::within(media, cx.styles, cx.layout, cx.viewport, self.page, node, &driven)
                 };
                 let on = match (&t.source, source) {
                     // The clock is always in range.
                     (AnimationTimeline::Auto, _) => true,
-                    // On the page itself, which the host scrolls: as if in view, so what waits for that shows.
-                    (AnimationTimeline::View(..), None) => cx.layout.box_of(node).is_some() || was_on,
                     (_, None) => false,
                     _ if was_on => within(t.active).unwrap_or(true),
                     _ => within(t.activation).unwrap_or(false),
@@ -337,7 +373,7 @@ impl Animating {
     /// whose animations that changed.
     pub(super) fn fire(&mut self, cx: &Ctx<'_>, time: f64) -> Vec<NodeId> {
         let mut out = Vec::new();
-        if self.attached.is_empty() {
+        if self.attached.is_empty() && !self.event_triggers.listens() {
             return out;
         }
         for t in &mut self.timelines {
@@ -352,11 +388,12 @@ impl Animating {
                     .iter()
                     .filter(|a| a.name == name && scope(cx.tree, cx.styles, a.node, &name) == from)
                     .peekable();
+                let by_event = self.event_triggers.active(cx, from, &name);
                 // One taken away leaves things as they are.
-                if found.peek().is_none() {
+                if found.peek().is_none() && by_event.is_none() {
                     continue;
                 }
-                let on = found.any(|a| a.on);
+                let on = found.any(|a| a.on) || by_event == Some(true);
                 if on != tr.on[i] {
                     tr.on[i] = on;
                     tr.act(tr.raw.trigger[i].action(on), time);
@@ -377,12 +414,14 @@ impl Animating {
     pub(super) fn retain_triggers(&mut self, tree: &Tree) {
         self.triggering.retain(|&n| tree.get(n).is_some());
         self.attached.retain(|a| tree.get(a.node).is_some());
+        self.event_triggers.retain(tree);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::style::animation::Animation;
 
     fn timing(duration: f32, iterations: f32) -> Timing {
         Timing {
@@ -414,6 +453,61 @@ mod tests {
         assert!((drawn(&t, 7.25) - 0.25).abs() < 1e-6);
         t.act(TriggerAction::PlayBackwards, 9.0);
         assert!((drawn(&t, 9.25) - 0.75).abs() < 1e-6);
+    }
+
+    /// How far through its keyframes `t` is at `time`, as its tracks show it.
+    fn shown(t: &Triggered, time: f64) -> Option<f32> {
+        let (timing, start, held) = t.played();
+        let animation = Animation {
+            name: Arc::from("a"),
+            delay: timing.delay,
+            stops: Arc::from([]),
+            iterations: timing.iterations,
+            direction: timing.direction,
+            fill: timing.fill,
+            held,
+            size: None,
+        };
+        animation.progress(held.map_or(time - start, f64::from), timing.duration)
+    }
+
+    #[test]
+    fn it_goes_back_the_way_it_came() {
+        use Direction::{Alternate, AlternateReverse, Normal, Reverse};
+        // An iteration's end is the next one's start.
+        let near = |a: Option<f32>, b: Option<f32>| {
+            let d = (a.unwrap() - b.unwrap()).abs();
+            !(0.002..=0.998).contains(&d)
+        };
+        for direction in [Normal, Reverse, Alternate, AlternateReverse] {
+            for iterations in [1.0, 2.0, 2.5, 3.0, f32::INFINITY] {
+                for delay in [0.0, 0.5, -0.3] {
+                    for turn in [0.2, 0.7, 1.4, 2.0, 2.2, 7.0] {
+                        let raw = Timing {
+                            delay,
+                            direction,
+                            fill: Fill::Both,
+                            ..timing(1.0, iterations)
+                        };
+                        let case = format!("{direction:?} {iterations} {delay} turned at {turn}");
+                        let mut t = Triggered::new(None, raw, 0.0);
+                        t.act(TriggerAction::PlayForwards, 0.0);
+                        let there = t.clone();
+                        t.act(TriggerAction::PlayBackwards, turn);
+                        // Where it was when it turned: its end, if it got there.
+                        let at = turn.min(f64::from(iterations + delay));
+                        for back in [0.0, 0.1, 0.33, 0.61, 1.13, 1.9, 6.0, 9.0] {
+                            let (got, want) = (shown(&t, turn + back), shown(&there, (at - back).max(0.0)));
+                            assert!(near(got, want), "{case}, {back} back: {got:?}, not {want:?}");
+                        }
+                        // And on again from there.
+                        t.act(TriggerAction::PlayForwards, turn + 0.1);
+                        let (got, want) = (shown(&t, turn + 0.3), shown(&there, at + 0.1));
+                        assert!(near(got, want), "{case}, and on: {got:?}, not {want:?}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

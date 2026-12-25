@@ -1,9 +1,11 @@
-//! Parsing CSS Animation Triggers' properties: `animation-trigger`, `timeline-trigger` and its longhands, and
-//! `trigger-scope`.
+//! Parsing CSS Animation Triggers' properties: `animation-trigger`, `timeline-trigger` and `event-trigger`
+//! with their longhands, and `trigger-scope`.
 
 use super::timeline::{dashed, edge, scope, timeline, timeline_name};
 use super::*;
-use crate::style::animation::{AnimationTimeline, AnimationTrigger, RangeEdge, TriggerAction};
+use crate::style::animation::{
+    AnimationTimeline, AnimationTrigger, EventSource, RangeEdge, TriggerAction, TriggerEvent,
+};
 
 /// Parses `name` into `out` if it's one of this module's properties: `Ok(false)` when it isn't.
 pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> Result<bool, Option<DeclError>> {
@@ -41,6 +43,26 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
             out.push(Decl::TimelineTriggerSource(list.iter().map(|t| t.1.clone()).collect()));
             push_activation(out, list.iter().map(|t| t.2));
             push_active(out, list.iter().map(|t| t.3));
+        }
+        "timeline-trigger-range" => {
+            let ranges = comma_list(i, ranges)?;
+            push_activation(out, ranges.iter().map(|r| r.0));
+            push_active(out, ranges.iter().map(|r| r.1));
+        }
+        "event-trigger-name" => out.push(Decl::EventTriggerName(comma_list(i, timeline_name)?)),
+        "event-trigger-source" => out.push(Decl::EventTriggerSource(comma_list(i, events)?)),
+        "event-trigger" => {
+            let list = comma_list(i, |i| {
+                if i.eat_ident("none") {
+                    return i.at_end().then(|| (None, EventSource::default()));
+                }
+                Some((Some(dashed(i)?), events(i)?))
+            })?;
+            if list.len() > 1 && list.iter().any(|t| t.0.is_none()) {
+                return Err(None);
+            }
+            out.push(Decl::EventTriggerName(list.iter().map(|t| t.0.clone()).collect()));
+            out.push(Decl::EventTriggerSource(list.iter().map(|t| t.1.clone()).collect()));
         }
         _ => return Ok(false),
     }
@@ -113,15 +135,21 @@ fn trigger(i: &mut Input<'_, '_>) -> Option<(Option<Arc<str>>, AnimationTimeline
     if i.at_end() {
         return Some((Some(name), source, normal.0, normal.1));
     }
+    let (activation, active) = ranges(i)?;
+    Some((Some(name), source, activation, active))
+}
+
+/// Where a trigger activates and, after a slash, where it stays active.
+fn ranges(i: &mut Input<'_, '_>) -> Option<(Activation, Active)> {
     let range = activation(i)?;
     if i.at_end() {
-        return Some((Some(name), source, range, normal.1));
+        return Some((range, (None, None)));
     }
     if !at_slash(i) {
         return None;
     }
     i.next();
-    Some((Some(name), source, range, active(i)?))
+    Some((range, active(i)?))
 }
 
 /// One `animation-trigger` entry: `none`, or names each with what they do.
@@ -152,6 +180,52 @@ fn triggers(i: &mut Input<'_, '_>) -> Option<Arc<[AnimationTrigger]>> {
         });
     }
     (!out.is_empty()).then(|| out.into())
+}
+
+/// An `event-trigger-source` entry: `none`, or `<event-function>+ [ / <event-function>+ ]?`.
+fn events(i: &mut Input<'_, '_>) -> Option<EventSource> {
+    if i.eat_ident("none") {
+        return Some(EventSource::default());
+    }
+    let list = |i: &mut Input<'_, '_>| -> Option<Arc<[TriggerEvent]>> {
+        let mut events = Vec::new();
+        while matches!(i.peek(), Some(Tok::Function(_))) {
+            events.push(event(i)?);
+        }
+        (!events.is_empty()).then(|| events.into())
+    };
+    let enter = list(i)?;
+    let exit = if i.eat(Tok::Delim('/')) { Some(list(i)?) } else { None };
+    Some(EventSource { enter, exit })
+}
+
+/// An event function: `click()` and the others, and `keypress()` with the keys it takes, a space between them (and
+/// a space alone the space bar).
+fn event(i: &mut Input<'_, '_>) -> Option<TriggerEvent> {
+    let Tok::Function(f) = i.next()? else {
+        return None;
+    };
+    let name = lowercase(f);
+    let mut args = i.args()?;
+    if *name != *"keypress" {
+        return args.at_end().then(|| TriggerEvent::named(&name)).flatten();
+    }
+    if args.at_end() {
+        return Some(TriggerEvent::KeyPress(Arc::from([])));
+    }
+    let Some(Tok::Str(keys)) = args.next() else {
+        return None;
+    };
+    if !args.at_end() {
+        return None;
+    }
+    let keys = unescape(keys);
+    let keys: Vec<Arc<str>> = if keys == " " {
+        vec![Arc::from(" ")]
+    } else {
+        keys.split_ascii_whitespace().map(Arc::from).collect()
+    };
+    Some(TriggerEvent::KeyPress(keys.into()))
 }
 
 #[cfg(test)]
@@ -237,5 +311,57 @@ mod tests {
         );
         assert!(crate::style::props::parse("animation-trigger", &tokenize("--t")).is_err());
         assert!(crate::style::props::parse("animation-trigger", &tokenize("play")).is_err());
+    }
+
+    #[test]
+    fn an_event_trigger_has_what_activates_it() {
+        use TriggerEvent::{Click, KeyPress, PointerLeave};
+        let s = styled(&["event-trigger: --a click() keypress(\"a Enter\") / pointerleave(), --b keypress(\" \")"]);
+        let t: Vec<_> = s.timelines().events.each().collect();
+        assert_eq!(*t[0].1.enter, [Click, KeyPress(["a", "Enter"].map(Arc::from).into())]);
+        assert_eq!(t[0].1.exit.as_deref(), Some(&[PointerLeave][..]));
+        let key = |k: &str| KeyPress(Arc::from([Arc::from(k)]));
+        assert!(t[0].1.enter[1].is(&key("Enter")) && !t[0].1.enter[1].is(&key("b")));
+        assert!(t[1].1.enter[0].is(&key(" ")) && KeyPress(Arc::from([])).is(&key("b")));
+        assert_eq!(t[1].1.exit, None);
+        assert!(
+            styled(&["event-trigger-name: --a"])
+                .timelines()
+                .events
+                .each()
+                .next()
+                .is_none()
+        );
+        assert!(
+            styled(&["event-trigger: --a click()", "event-trigger: none"])
+                .timelines
+                .is_none()
+        );
+        for bad in [
+            "click()",
+            "--a click",
+            "--a",
+            "--a click() /",
+            "--a click(1)",
+            "--a keypress(a)",
+            "none, --a click()",
+        ] {
+            assert!(
+                crate::style::props::parse("event-trigger", &tokenize(bad)).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_triggers_ranges_have_a_shorthand() {
+        let one = |css: &[&str]| styled(css).timelines().triggers.each().next().unwrap();
+        let long = one(&["timeline-trigger: --a view() contain / entry 5% exit"]);
+        let short = one(&[
+            "timeline-trigger: --a view()",
+            "timeline-trigger-range: contain / entry 5% exit",
+        ]);
+        assert_eq!(long, short);
+        assert!(crate::style::props::parse("timeline-trigger-range", &tokenize("contain /")).is_err());
     }
 }

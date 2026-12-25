@@ -181,10 +181,10 @@ impl Reporter {
                     };
                     if now != Phase::Waiting {
                         let start = f64::from(-t.timing.delay).clamp(0.0, elapsed);
-                        push(&r, AnimationEventKind::Start, start);
+                        push(&r, AnimationEventKind::Start, t.active(start));
                     }
                     if now == Phase::Ended {
-                        push(&r, AnimationEventKind::End, elapsed);
+                        push(&r, AnimationEventKind::End, t.active(elapsed));
                     }
                     self.reported.insert(at, r);
                     continue;
@@ -196,22 +196,26 @@ impl Reporter {
             let was = std::mem::replace(&mut r.phase, now);
             let r = &self.reported[at];
             match (was, now) {
+                // A trigger plays one that ended again, or back from its end.
+                (Phase::Ended, Phase::Playing(_)) if t.triggered.is_some() => {
+                    push(r, AnimationEventKind::Start, t.active(0.0));
+                }
                 // Restarted, or nothing passed.
                 _ if now <= was => {}
                 (Phase::Waiting, _) => {
-                    push(r, AnimationEventKind::Start, 0.0);
+                    push(r, AnimationEventKind::Start, t.active(0.0));
                     if now == Phase::Ended {
-                        push(r, AnimationEventKind::End, elapsed);
+                        push(r, AnimationEventKind::End, t.active(elapsed));
                     }
                 }
                 (Phase::Playing(_), Phase::Playing(n)) => {
                     push(
                         r,
                         AnimationEventKind::Iteration,
-                        n as f64 * f64::from(t.timing.duration),
+                        t.active(n as f64 * f64::from(t.timing.duration)),
                     );
                 }
-                (Phase::Playing(_), _) => push(r, AnimationEventKind::End, elapsed),
+                (Phase::Playing(_), _) => push(r, AnimationEventKind::End, t.active(elapsed)),
                 (Phase::Ended, _) => {}
             }
         }

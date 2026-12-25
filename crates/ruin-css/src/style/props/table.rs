@@ -1019,6 +1019,22 @@ pub const PROPERTIES: &[PropSpec] = &[
         "motion",
         "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
     ),
+    p(
+        "timeline-trigger-range",
+        "motion",
+        "[<'timeline-trigger-activation-range'> [/ <'timeline-trigger-active-range'>]?]#",
+    ),
+    p(
+        "event-trigger",
+        "motion",
+        "none | [<'event-trigger-name'> <'event-trigger-source'>]#",
+    ),
+    p("event-trigger-name", "motion", "[none | <dashed-ident>]#"),
+    p(
+        "event-trigger-source",
+        "motion",
+        "[none | [click() | dblclick() | pointerenter() | pointerleave() | pointerdown() | pointerup() | keypress(<string>?) | focusin() | focusout() | input() | change()]+ [/ <event>+]?]#",
+    ),
     p("trigger-scope", "motion", "none | all | <dashed-ident>#"),
     p("nav-up", "interaction", "auto | <id> [current | root | <target-name>]?"),
     p(

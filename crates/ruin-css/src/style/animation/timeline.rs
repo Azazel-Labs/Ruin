@@ -178,6 +178,8 @@ pub struct Timelines {
     /// The triggers it names (`timeline-trigger`), and the names of triggers it scopes (`trigger-scope`).
     pub triggers: super::TimelineTriggers,
     pub trigger_scope: TimelineScope,
+    /// The triggers input fires that it names (`event-trigger`).
+    pub events: super::EventTriggers,
 }
 
 impl Default for Timelines {
@@ -191,6 +193,7 @@ impl Default for Timelines {
             scope: TimelineScope::None,
             triggers: super::TimelineTriggers::default(),
             trigger_scope: TimelineScope::None,
+            events: super::EventTriggers::default(),
         }
     }
 }

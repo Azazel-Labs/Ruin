@@ -177,6 +177,13 @@ pub(super) struct Pointers {
 }
 
 impl Pointers {
+    /// Whether `user`'s last press with a mouse or pen was the second of a double click.
+    pub(super) fn clicked_twice(&self, user: User) -> bool {
+        self.clicks[user.index()].count == 2
+    }
+}
+
+impl Pointers {
     pub(super) fn moving(&self) -> bool {
         let moves = |t: &Track| (t.down && t.list_scroll != 0.0) || t.waits_to_select();
         !self.flings.is_empty() || self.tracks.iter().any(moves)

@@ -175,6 +175,7 @@ impl Document {
         self.skip.paged = true;
         if self.page_scroll != (x, y) {
             self.page_scroll = (x, y);
+            self.animating.set_page((x, y));
             self.follow_page();
             self.use_page_bar();
         }
