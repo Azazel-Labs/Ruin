@@ -980,6 +980,23 @@ impl Document {
         self.key_down(user, Key::SelectAll, false)
     }
 
+    /// Copies `text`, as if it had been selected: a widget's own Copy.
+    #[cfg(feature = "im")]
+    pub(crate) fn copy_text(&mut self, text: &str) {
+        self.input.copied.clear();
+        self.input.copied.push_str(text);
+        self.send_copied();
+    }
+
+    /// The text a paste would type: the clipboard's, or without one plugged in, what was last copied.
+    #[cfg(feature = "im")]
+    pub(crate) fn paste_text(&mut self) -> Option<String> {
+        match &mut self.clipboard {
+            Some(c) => c.get_text(),
+            None => Some(self.input.copied.clone()).filter(|t| !t.is_empty()),
+        }
+    }
+
     /// Puts what was just copied on the clipboard, if one is plugged in.
     pub(crate) fn send_copied(&mut self) {
         if let Some(c) = &mut self.clipboard {

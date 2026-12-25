@@ -1566,7 +1566,8 @@ and C's `ruin_ui_spin`), toggles, searchable pickers (`combo`, `combo_enum`), a 
 submenus and check items, context menus, tabs, splitters (`split_h`, `split_v` with `pane`), docking (`dock`:
 panels in stacks of tabs, a tab dragged onto another stack's middle to join it, an edge to split it, or between
 tabs to go there, or let go over its own panel to float it in a window moved by its bar and sized by any edge or corner; the layout a `DockLayout` the app keeps and saves as a line of text, and C's `ruin_ui_dock` keeps that line in a `RuinString`), panels, a toolbar with icon buttons, a status bar, tooltips, tree views that follow the arrow keys, logs that build only the lines in view,
-property grids (`props`, `prop`, `prop_group`, and `inspect` for any value that implements `Inspect`), color pickers
+[property grids](properties.md) (`props`: one divider for every row, groups, lists, defaults, a search, and
+`#[derive(Inspect)]` to build one from a struct), color pickers
 (`color`, `color3`: a square of saturation and value, hue and opacity strips, the channels and the hex code), list
 boxes with one or many chosen (`list_box`, `list_box_multi`), and tables whose headings sort and size their columns
 and which build only the rows in view (`table`). The retained widgets (`ruin::widgets`) have the same controls (`dock` takes the layout as a `Var<DockLayout>`, builds each panel's content once and moves it with its panel), their

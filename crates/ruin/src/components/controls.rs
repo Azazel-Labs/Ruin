@@ -404,7 +404,12 @@ pub const APP: Component = Component {
     },
 };
 
-/// A property grid: a column of names and a column of what edits them, a [`PROP`] a row.
+/// A property grid: names in one column and what edits them in the other, a [`PROP`] a row, with one divider between
+/// the columns all the way down. Where the divider is belongs to the grid, not to its rows: every row takes its
+/// name's width from the grid's `--ru-key-width`, and a row's depth (`--d`, set by the [`PROP_ROWS`] and groups it's
+/// in) indents only its name, inside that width. The class `dividing` while a divider is hovered or dragged,
+/// and `gutter` when it keeps room at its right edge for [`PROP_RESET`]s. Its builder gives every other row shown the
+/// class `alt` ([`crate::components::stripe_props`]).
 pub const PROPS: Component = Component {
     name: "props",
     markup: r#"<div class="ru-props"></div>"#,
@@ -414,23 +419,124 @@ pub const PROPS: Component = Component {
     },
 };
 
-/// A property grid's row: its name (its label) and what edits it (its body).
-pub const PROP: Component = Component {
-    name: "prop",
-    markup: r#"<div class="ru-prop"><span class="ru-key">_</span><div class="ru-val"></div></div>"#,
+/// The bar over a property grid: a [`SEARCH`] for its rows, and what else narrows them.
+pub const PROPS_BAR: Component = Component {
+    name: "props bar",
+    markup: r#"<div class="ru-propbar"></div>"#,
     parts: Parts {
-        label: Some(&[0, 0]),
-        body: Some(&[1]),
+        body: Some(SELF),
         ..NONE
     },
 };
 
-/// A property grid's group of rows: a collapsing section, open with the class `open`.
+/// A property grid's row: its name (its label, in its fill), the divider (its rail) that's dragged to move every
+/// row's, and what edits it (its body). The classes `alt` (every other row shown), `mixed` (several objects are
+/// edited, with different values), `modified` (from its default), `disabled`, and `off` (filtered out).
+pub const PROP: Component = Component {
+    name: "prop",
+    markup: r#"<div class="ru-prop"><span class="ru-key">_</span><span class="ru-divide"></span><div class="ru-val"></div></div>"#,
+    parts: Parts {
+        label: Some(&[0, 0]),
+        fill: Some(&[0]),
+        rail: Some(&[1]),
+        body: Some(&[2]),
+        ..NONE
+    },
+};
+
+/// A [`PROP`] with rows under it: its name is a button with an arrow that opens them. It goes first in a
+/// [`PROP_NODE`], with its [`PROP_ROWS`] after it. The class `leaf` leaves the arrow out, and `item` shows a grip (its
+/// handle) that drags a list's row to another place.
+pub const PROP_HEAD: Component = Component {
+    name: "prop head",
+    markup: concat!(
+        r#"<div class="ru-prop"><button class="ru-key"><span class="ru-grab"></span><span class="ru-arrow"></span>"#,
+        r#"<span class="ru-name">_</span></button><span class="ru-divide"></span><div class="ru-val"></div></div>"#
+    ),
+    parts: Parts {
+        label: Some(&[0, 2, 0]),
+        fill: Some(&[0]),
+        handle: Some(&[0, 0]),
+        rail: Some(&[1]),
+        body: Some(&[2]),
+        ..NONE
+    },
+};
+
+/// A [`PROP`] that can be turned off: its name is a checkbox, checked with the class `on`.
+pub const PROP_CHECK: Component = Component {
+    name: "prop check",
+    markup: concat!(
+        r#"<div class="ru-prop"><button class="ru-key"><span class="ru-box"></span><span class="ru-name">_</span>"#,
+        r#"</button><span class="ru-divide"></span><div class="ru-val"></div></div>"#
+    ),
+    parts: Parts {
+        label: Some(&[0, 1, 0]),
+        fill: Some(&[0]),
+        rail: Some(&[1]),
+        body: Some(&[2]),
+        ..NONE
+    },
+};
+
+/// A property grid's row with no name and no divider: what it holds (its body) takes the whole width.
+pub const PROP_WIDE: Component = Component {
+    name: "prop wide",
+    markup: r#"<div class="ru-prop wide"><div class="ru-val"></div></div>"#,
+    parts: Parts {
+        body: Some(&[0]),
+        ..NONE
+    },
+};
+
+/// A [`PROP_HEAD`] and the [`PROP_ROWS`] under it, shown with the class `open`, or `found` while a search finds one
+/// of them.
+pub const PROP_NODE: Component = Component {
+    name: "prop node",
+    markup: r#"<div class="ru-pnode"></div>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// The rows under a [`PROP_HEAD`], a level deeper than it.
+pub const PROP_ROWS: Component = Component {
+    name: "prop rows",
+    markup: r#"<div class="ru-rows"></div>"#,
+    parts: Parts {
+        body: Some(SELF),
+        ..NONE
+    },
+};
+
+/// The arrow at a row's right edge that puts its property back to its default: it goes in the row's body.
+pub const PROP_RESET: Component = Component {
+    name: "prop reset",
+    markup: concat!(
+        r#"<button class="ru-reset" title="Reset to default"><svg viewBox="0 0 16 16">"#,
+        r#"<path d="M3 6.5h6.5a3.5 3.5 0 0 1 0 7H6M6 3L2.5 6.5L6 10"/></svg></button>"#
+    ),
+    parts: NONE,
+};
+
+/// The cross at the right edge of a list's row that takes it out of the list: it goes in the row's body.
+pub const PROP_REMOVE: Component = Component {
+    name: "prop remove",
+    markup: concat!(
+        r#"<button class="ru-reset ru-remove" title="Remove"><svg viewBox="0 0 16 16">"#,
+        r#"<path d="M4 4l8 8M12 4l-8 8"/></svg></button>"#
+    ),
+    parts: NONE,
+};
+
+/// A property grid's group of rows: a header the whole width across and its rows, open with the class `open`, or
+/// `found` while a search finds one of them.
 pub const PROP_GROUP: Component = Component {
     name: "prop group",
     markup: concat!(
         r#"<div class="ru-collapse ru-pgroup"><button class="ru-head"><span class="ru-arrow"></span>"#,
-        r#"<span class="ru-label">_</span></button><div class="ru-content"></div></div>"#
+        r#"<span class="ru-label">_</span></button><div class="ru-content ru-rows"></div></div>"#
     ),
     parts: crate::components::COLLAPSE_PARTS,
 };
@@ -551,8 +657,16 @@ pub const CONTROLS: &[Component] = &[
     PANEL,
     APP,
     PROPS,
+    PROPS_BAR,
     PROP,
     PROP_GROUP,
+    PROP_HEAD,
+    PROP_CHECK,
+    PROP_WIDE,
+    PROP_NODE,
+    PROP_ROWS,
+    PROP_RESET,
+    PROP_REMOVE,
     TREE_VIEW,
     TREE_ITEM,
     TOOLBAR,

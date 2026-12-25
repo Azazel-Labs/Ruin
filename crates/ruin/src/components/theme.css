@@ -55,6 +55,8 @@
   --ru-radius-small: 4px;
   --ru-icon: 14px;
   --ru-key-width: 38%;
+  /* Every other row of a property grid, over what's behind it. */
+  --ru-stripe: rgba(255, 255, 255, 0.045);
   --ru-focus-width: 1px;
   position: relative;
   color: var(--ru-text);
@@ -352,7 +354,7 @@ body.ru-root {
   border-top: 4px solid transparent;
   border-bottom: 4px solid transparent;
 }
-.ru-collapse.open > .ru-head .ru-arrow { transform: rotate(90deg); }
+.ru-collapse.open > .ru-head .ru-arrow, .ru-pgroup.found > .ru-head .ru-arrow { transform: rotate(90deg); }
 .ru-head:hover .ru-label { color: var(--ru-strong); }
 .ru-head:focus-visible .ru-label { color: var(--ru-focus); }
 .ru-collapse > .ru-head {
@@ -364,7 +366,7 @@ body.ru-root {
 }
 .ru-tree > .ru-head { padding: 0; background: transparent; }
 .ru-collapse > .ru-content { display: none; }
-.ru-collapse.open > .ru-content {
+.ru-collapse.open > .ru-content, .ru-pgroup.found > .ru-content {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -785,35 +787,149 @@ body.ru-root {
   pointer-events: none;
 }
 
-/* Property grids: a column of names and a column of what edits them. */
-.ru-props { display: flex; flex-direction: column; gap: 1px; }
-.ru-prop { display: flex; align-items: center; min-height: var(--ru-row); gap: 6px; }
+/* Property grids: names in one column and what edits them in the other, with one divider all the way down. The
+   divider's place is the grid's (`--ru-key-width`, a share of the grid's width), and every row, however deep, is as
+   wide as the grid, so they all part at the same place. A row's depth `--d` indents its name inside its column. */
+.ru-props { --d: 0; display: flex; flex-direction: column; }
+.ru-rows { --d: 1; }
+.ru-rows .ru-rows { --d: 2; }
+.ru-rows .ru-rows .ru-rows { --d: 3; }
+.ru-rows .ru-rows .ru-rows .ru-rows { --d: 4; }
+.ru-rows .ru-rows .ru-rows .ru-rows .ru-rows { --d: 5; }
+.ru-rows .ru-rows .ru-rows .ru-rows .ru-rows .ru-rows { --d: 6; }
+.ru-prop { position: relative; display: flex; min-height: calc(var(--ru-row) + 2px); }
+.ru-prop.alt { background: var(--ru-stripe); }
+.ru-prop:hover { background: var(--ru-hover); }
+.ru-props .off { display: none; }
 .ru-key {
   box-sizing: border-box;
   flex: 0 0 var(--ru-key-width);
   min-width: 0;
-  padding-left: 6px;
+  padding: 0 4px 0 calc(6px + var(--d) * var(--ru-indent));
+  border: 0;
+  background: transparent;
   overflow: hidden;
   color: var(--ru-muted);
+  font-size: var(--ru-font-size);
+  line-height: calc(var(--ru-row) + 2px);
+  text-align: left;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.ru-prop:hover > .ru-key { color: var(--ru-text); }
-.ru-val { display: flex; align-items: center; flex: 1; min-width: 0; gap: 4px; }
+button.ru-key { display: flex; align-items: flex-start; justify-content: flex-start; gap: 5px; }
+.ru-key > .ru-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ru-key > .ru-arrow { margin: calc(var(--ru-row) / 2 - 3px) 2px 0 0; }
+.ru-key > .ru-box { margin-top: calc((var(--ru-row) + 2px - var(--ru-icon)) / 2); }
+.ru-prop:hover > .ru-key, .ru-key:focus-visible { color: var(--ru-text); }
+.ru-key:focus-visible { box-shadow: inset 0 0 0 var(--ru-focus-width) var(--ru-focus); }
+.ru-pnode.open > .ru-prop > .ru-key > .ru-arrow, .ru-pnode.found > .ru-prop > .ru-key > .ru-arrow { transform: rotate(90deg); }
+.ru-prop.leaf > .ru-key > .ru-arrow { display: none; }
+.ru-prop.on > .ru-key > .ru-box {
+  border-color: var(--ru-accent);
+  background: var(--ru-accent);
+  box-shadow: inset 0 0 0 3px var(--ru-field);
+}
+.ru-pnode > .ru-rows { display: none; }
+.ru-pnode.open > .ru-rows, .ru-pnode.found > .ru-rows { display: block; }
+/* The divider is a line with room around it to press: hovering or dragging any row's lights the whole of it. */
+.ru-divide {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 7px;
+  margin: 0 -3px 0 -4px;
+  background: linear-gradient(to right, transparent 3px, var(--ru-line) 3px 4px, transparent 4px);
+  cursor: col-resize;
+}
+.ru-divide:hover, .ru-props.dividing .ru-divide {
+  background: linear-gradient(to right, transparent 2px, var(--ru-accent) 2px 5px, transparent 5px);
+}
+.ru-val { display: flex; align-items: center; flex: 1; min-width: 0; gap: 4px; padding: 1px 4px 1px 6px; }
+.ru-prop.wide > .ru-val { padding-left: calc(6px + var(--d) * var(--ru-indent)); }
+.ru-props.gutter .ru-val { padding-right: calc(var(--ru-icon) + 8px); }
 .ru-val > .ru-drag, .ru-val > .ru-vec, .ru-val > .ru-combo, .ru-val > .ru-field, .ru-val > .ru-slider,
-.ru-val > .ru-input, .ru-val > .ru-button, .ru-val > .ru-text {
+.ru-val > .ru-spin, .ru-val > .ru-color, .ru-val > .ru-input, .ru-val > .ru-button, .ru-val > .ru-text,
+.ru-val > .ru-progress, .ru-val > .ru-listbox, .ru-val > .ru-plot, .ru-val > .ru-group {
   flex: 1;
   min-width: 0;
   padding: 0;
 }
+.ru-val > .ru-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ru-val .ru-swatch { min-width: 0; overflow: hidden; }
+.ru-prop.wide > .ru-val > .ru-text { white-space: normal; }
+.ru-val > .ru-tool { height: var(--ru-row); min-width: var(--ru-row); padding: 0 3px; }
+.ru-prop.disabled > .ru-key { color: var(--ru-faint); }
+.ru-prop.disabled > .ru-val > :not(.ru-reset) { opacity: 0.45; pointer-events: none; }
+/* Several objects with different values: the controls stay, and what they'd show doesn't. */
+.ru-prop.mixed > .ru-val::after {
+  content: "Multiple values";
+  position: absolute;
+  left: calc(var(--ru-key-width) + 14px);
+  color: var(--ru-muted);
+  font-size: var(--ru-font-small);
+  font-style: italic;
+  pointer-events: none;
+}
+.ru-prop.mixed > .ru-val:focus-within::after { display: none; }
+.ru-prop.mixed .ru-value, .ru-prop.mixed .ru-knob, .ru-prop.mixed .ru-fill, .ru-prop.mixed .ru-chip-fill { visibility: hidden; }
+.ru-prop.mixed .ru-field > .ru-input:not(:focus) { color: transparent; }
+/* At a row's right edge: the arrow back to the default, and a list row's cross. */
+.ru-reset {
+  position: absolute;
+  right: 3px;
+  top: calc((var(--ru-row) - var(--ru-icon)) / 2);
+  box-sizing: border-box;
+  width: calc(var(--ru-icon) + 2px);
+  height: calc(var(--ru-icon) + 2px);
+  padding: 1px;
+  border: 0;
+  border-radius: var(--ru-radius-small);
+  background: transparent;
+  color: var(--ru-warn);
+}
+.ru-reset > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ru-reset[hidden] { display: none; }
+.ru-reset:hover { background: var(--ru-active); }
+.ru-reset:focus-visible { box-shadow: inset 0 0 0 var(--ru-focus-width) var(--ru-focus); }
+.ru-remove { color: var(--ru-muted); opacity: 0; }
+.ru-prop:hover > .ru-val > .ru-remove, .ru-remove:focus-visible { opacity: 1; }
+/* A list's rows are dragged by a grip; a line shows where one would go. */
+.ru-grab { display: none; }
+.ru-prop.item > .ru-key > .ru-grab {
+  display: block;
+  flex: 0 0 6px;
+  align-self: stretch;
+  margin: 6px 0;
+  background: radial-gradient(circle, var(--ru-faint) 1px, transparent 1.4px) 0 0 / 3px 4px;
+  cursor: grab;
+}
+.ru-prop.item:hover > .ru-key > .ru-grab { background: radial-gradient(circle, var(--ru-text) 1px, transparent 1.4px) 0 0 / 3px 4px; }
+.ru-prop.dragging { opacity: 0.45; }
+.ru-prop.drop-before, .ru-pnode.drop-before { box-shadow: inset 0 2px 0 var(--ru-accent); }
+.ru-prop.drop-after, .ru-pnode.drop-after { box-shadow: inset 0 -2px 0 var(--ru-accent); }
+/* A group's header, the whole width across. */
 .ru-pgroup > .ru-head {
-  margin-top: 2px;
-  padding: 0 6px;
+  min-height: calc(var(--ru-row) + 2px);
+  padding: 0 6px 0 calc(6px + var(--d) * var(--ru-indent));
   border-radius: 0;
+  border-bottom: 1px solid var(--ru-line);
   background: var(--ru-raised);
   font-weight: var(--ru-weight-strong);
 }
-.ru-pgroup.open > .ru-content { gap: 1px; padding: 2px 0 2px var(--ru-indent); }
+.ru-pgroup > .ru-head:hover { background: var(--ru-hover); }
+.ru-pgroup.open > .ru-content, .ru-pgroup.found > .ru-content { gap: 0; padding: 0; }
+.ru-props > .ru-none { padding: 6px; color: var(--ru-faint); }
+/* The bar over a grid: a search box and its options. */
+.ru-propbar { display: flex; align-items: center; flex-shrink: 0; gap: 4px; padding: 2px 0 4px; }
+.ru-propbar > .ru-search { flex: 1; min-width: 0; }
 
 /* Tree views: a flat run of rows, each indented by its depth. */
 .ru-treeview { display: flex; flex-direction: column; }

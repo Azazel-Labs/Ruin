@@ -2386,7 +2386,7 @@ means no dedicated wrapper is built. Core markup may already provide the underly
 | Toasts | — | — | next |
 | Progress bar | `progress` | `progress` |  |
 | Breadcrumbs | — | — | next |
-| Property grid, inspector | `props`, `prop`, `prop_group`, `inspect` with the `Inspect` trait | `props`, `prop`, `prop_group` | widgets' `inspect`, reflection through `ruin::reflector` |
+| [Property grid](properties.md), inspector | `props` with one divider for every row, `props_with` and `props_bar` (search, changed only), `prop`, `prop_row`, `prop_or`, `prop_many`, `prop_wide`, `prop_node`, `prop_list`, `prop_group`; `inspect` and `#[derive(Inspect)]` | `props`, `props_with`, `props_bar`, `prop`, `prop_or`, `prop_when`, `prop_wide`, `prop_node`, `prop_group`; C: `ruin_ui_props_view`, `ruin_ui_prop_row`, `ruin_ui_prop_node`, `ruin_ui_prop_wide` | widgets' `inspect` and lists, headers that stay in view (sticky isn't supported), reflection through `ruin::reflector` |
 | Log, console | `log`: only the lines in view built, keeps to the end | `log`, the same | filter by level |
 | Asset browser grid | — | — | later |
 | Curve, gradient editor | — | — | later |

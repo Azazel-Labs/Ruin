@@ -92,6 +92,7 @@ pub mod strings;
 
 pub mod immediate;
 
+pub mod immediate_props;
 pub mod immediate_spin;
 pub mod immediate_widgets;
 

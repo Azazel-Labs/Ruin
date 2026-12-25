@@ -3337,6 +3337,88 @@ RuinStatus ruin_im_frame(RuinIm *im, RuinDocument *doc, RuinBuild build, void *d
 // `im` is null or a live context outside its frame callback.
 RuinStr ruin_im_problems(RuinIm *im);
 
+// immediate_props -----------------------------------------------------------------------------------------------------
+//
+// Property grids for C immediate-mode hosts: beyond `ruin_ui_props`, `ruin_ui_prop` and `ruin_ui_prop_group`, a grid
+// whose divider and search the host keeps, and rows with defaults, checkboxes and rows of their own.
+
+// How a property grid is shown, for the host to keep and save. All zeroes shows every row, with the theme's divider.
+typedef struct RuinPropsView {
+    // The names' share of the grid's width, 0 to 1: the divider every row follows. 0 until it's dragged, for the
+    // theme's.
+    float split;
+    // Shows only the rows changed from their default.
+    bool modified_only;
+    // Shows only the rows with this in their name, in any case; null for every row. ruin_ui_props_bar edits it.
+    RuinString *filter;
+} RuinPropsView;
+
+// A property grid's row: its name, and what else it shows. Zero the rest for a plain row.
+typedef struct RuinProp {
+    RuinStr name;
+    // Shown once the pointer has rested on the name; empty for none.
+    RuinStr tip;
+    // Null, or a value the row's name is a checkbox for: what edits the property takes input only while it's true.
+    bool *when;
+    // The property has a default, and `modified` says it isn't at it: an arrow at the row's end asks to put it back.
+    bool has_default;
+    bool modified;
+    // What edits it takes no input.
+    bool disabled;
+    // Several objects with different values are being edited: the row says so rather than show one of them.
+    bool mixed;
+} RuinProp;
+
+// ruin_ui_props, shown as `view` says: the host keeps where the divider is, which is written there as it's dragged,
+// and what the rows are searched for.
+//
+// Safety:
+// `ui` is the current callback's builder; `view` is exclusively writable for the call and its filter null or a live
+// string the callback doesn't use. The callback follows RuinBuild's rules. No pointers are retained.
+RuinStatus ruin_ui_props_view(RuinUi *ui, RuinPropsView *view, RuinBuild build, void *data);
+
+// A bar to put over a ruin_ui_props_view: a box that searches its rows by name, and a button that leaves only those
+// changed from their default. `changed` is set when either did something. Fails when the view has no filter.
+//
+// Safety:
+// `ui` is the current callback's builder; `view` is exclusively writable for the call and its filter a live string.
+// No pointers are retained.
+RuinUiResponse ruin_ui_props_bar(RuinUi *ui, RuinPropsView *view);
+
+// A property grid's row with what `prop` says of it; `build` builds what edits it. `reset` (which may be null) is set
+// to whether its arrow, or its menu, asked to put the property back to its default, for the host to do.
+//
+// Safety:
+// `ui` is the current callback's builder; `prop` is readable, its strings readable for their lengths and its `when`
+// null or writable; `reset` is null or writable. The callback follows RuinBuild's rules. No pointers are retained.
+RuinStatus ruin_ui_prop_row(RuinUi *ui, const RuinProp *prop, RuinBuild build, void *data, bool *reset);
+
+// A row with rows of its own: `value` builds what's beside its name, and `rows` the rows under it, called while its
+// arrow has it open. `reset` is as ruin_ui_prop_row's. Closed at first, unless ruin_ui_default_open comes before it.
+//
+// Safety:
+// As ruin_ui_prop_row; both callbacks are given `data`.
+RuinStatus ruin_ui_prop_node(
+    RuinUi *ui,
+    const RuinProp *prop,
+    RuinBuild value,
+    RuinBuild rows,
+    void *data,
+    bool *reset);
+
+// A property grid's row with no name, as wide as the grid: a row of buttons, a curve, a note.
+//
+// Safety:
+// `ui` is the current callback's builder. The callback follows RuinBuild's rules. No pointers are retained.
+RuinStatus ruin_ui_prop_wide(RuinUi *ui, RuinBuild build, void *data);
+
+// ruin_ui_prop_group, closed at first: for what's seldom changed.
+//
+// Safety:
+// `ui` is the current callback's builder and `label` readable for its length. The callback follows RuinBuild's rules.
+// No pointers are retained.
+RuinStatus ruin_ui_prop_group_closed(RuinUi *ui, RuinStr label, RuinBuild build, void *data);
+
 // immediate_spin ------------------------------------------------------------------------------------------------------
 //
 // Shared numeric spin boxes for C immediate-mode hosts.

@@ -88,6 +88,13 @@ kinds! {
     Props => c::PROPS, "property grid";
     Prop => c::PROP, "property";
     PropGroup => c::PROP_GROUP, "property group";
+    PropHead => c::PROP_HEAD, "property";
+    PropCheck => c::PROP_CHECK, "property";
+    PropWide => c::PROP_WIDE, "property grid row";
+    PropNode => c::PROP_NODE, "property";
+    PropRows => c::PROP_ROWS, "property rows";
+    PropReset => c::PROP_RESET, "property reset";
+    PropRemove => c::PROP_REMOVE, "property remove";
     TreeView => c::TREE_VIEW, "tree view";
     TreeItem => c::TREE_ITEM, "tree item";
     Toolbar => c::TOOLBAR, "toolbar";
@@ -107,4 +114,11 @@ kinds! {
     TableBody => c::TABLE_BODY, "table body";
     TableRow => c::TABLE_ROW, "table row";
     TableCell => c::TABLE_CELL, "table cell";
+}
+
+impl Kind {
+    /// Whether it's a property grid's row with a divider.
+    pub(crate) fn is_prop(self) -> bool {
+        matches!(self, Kind::Prop | Kind::PropHead | Kind::PropCheck)
+    }
 }

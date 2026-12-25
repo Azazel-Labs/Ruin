@@ -88,7 +88,13 @@ impl Ui<'_> {
 
     /// A drag field showing `value`, and what input made of it.
     #[track_caller]
-    fn drag_field(&mut self, label: &str, value: f64, spec: DragSpec, axis: Option<&str>) -> (Response, f64) {
+    pub(crate) fn drag_field(
+        &mut self,
+        label: &str,
+        value: f64,
+        spec: DragSpec,
+        axis: Option<&str>,
+    ) -> (Response, f64) {
         let s = self.widget(Kind::Drag, Some(label));
         self.set_label(s, shown_part(label));
         let slot = self.slot(s);

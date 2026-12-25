@@ -3,7 +3,7 @@
 
 use ruin::Document;
 use ruin::components::icons;
-use ruin::im::{Column, Context, DragSpec, Flavor, Level, Sort, SpinSpec, Ui, set_flavor};
+use ruin::im::{Column, Context, DragSpec, Flavor, Level, Prop, Sort, SpinSpec, Ui, set_flavor};
 
 const FLAVORS: &[(Flavor, &str)] = &[
     (Flavor::Editor, "Editor"),
@@ -103,6 +103,8 @@ struct Gallery {
     tool: usize,
     log: Vec<(Level, String)>,
     tint: [f32; 3],
+    masses: [f32; 2],
+    tags: Vec<String>,
     pick: usize,
     picks: Vec<bool>,
     columns: Vec<Column>,
@@ -146,6 +148,8 @@ impl GalleryDemo {
             tool: 0,
             log,
             tint: [0.3, 0.6, 0.9],
+            masses: [2.0, 5.0],
+            tags: vec!["one".into(), "two".into()],
             pick: 2,
             picks: vec![false, true, true, false, false, true],
             columns: vec![
@@ -302,6 +306,19 @@ impl Gallery {
                             ui.inspect("Speed", &mut self.speed);
                         });
                         ui.inspect("Count", &mut self.count);
+                        ui.prop_or("Slider", &mut self.slider, &0.4, |ui, v| {
+                            ui.slider("##slider", v, 0.0..=1.0)
+                        });
+                        ui.prop_row(
+                            Prop::new("Tint").tip("Only while it's checked").when(&mut self.check),
+                            |ui| ui.color3("##tint", &mut self.tint),
+                        );
+                        let [a, b] = &mut self.masses;
+                        ui.prop_many("Mass of two", &mut [a, b], |ui, v| {
+                            ui.drag("##mass", v, DragSpec::default().range(0.0, 100.0).decimals(1))
+                        });
+                        ui.inspect("Tags", &mut self.tags);
+                        ui.prop_wide(|ui| ui.button("A row of the whole width"));
                     });
                 });
                 ui.panel("Log", |ui| {

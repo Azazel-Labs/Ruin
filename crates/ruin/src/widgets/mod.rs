@@ -84,8 +84,9 @@ use popups::Popups;
 ///   `color("Tint", tint)`, `color3(..)`, `list_box("Layer", layer, names)`, `list_box_multi("Tags", tags, names)`,
 ///   `tabs(names, current)`, `tool("Move", mode.get() == 0) => mode.set(0)`, `tool_separator()`,
 ///   `menu_item("Open", "Ctrl+O") => open()`, `menu_check("Grid", "", grid)`, and the containers `app()`,
-///   `menu_bar()`, `menu("File")`, `toolbar()`, `panel("Title")`, `props()`, `prop("Name")`,
-///   `prop_group("Name", open)` and `status_bar()`.
+///   `menu_bar()`, `menu("File")`, `toolbar()`, `panel("Title")`, `props()`, `props_with(view)`, `prop("Name")`,
+///   `prop_or("Name", value, default)`, `prop_when("Name", on)`, `prop_wide()`, `prop_group("Name", open)` and
+///   `status_bar()`; `props_bar(view)` searches a grid.
 /// - Plain elements: `div.card(id = "hp", title = name.get(), class:low = health.get() < 20) { .. }`. Classes
 ///   after dots and attributes given as string literals are written into the element's markup; other attributes
 ///   follow their expressions, and `class:name = on` keeps a class while `on` is true. `=> handler` after one
@@ -336,6 +337,7 @@ mod lists;
 mod log;
 mod menus;
 mod popups;
+mod props;
 mod scene_events;
 mod spin;
 #[cfg(test)]
@@ -354,6 +356,8 @@ mod tests_macro;
 mod tests_menus;
 #[cfg(test)]
 mod tests_places;
+#[cfg(test)]
+mod tests_props;
 #[cfg(test)]
 mod tests_tools;
 mod tools;
@@ -412,6 +416,8 @@ pub struct Ui {
     icon: Option<String>,
     /// The keyboard hints the next text field gets ([`Ui::input_hints`]).
     hints: Option<crate::document::TextInputHints>,
+    /// Counts the property grids' rows' comings and goings, once there is a grid ([`Ui::props`]).
+    prop_rows: Option<Var<u32>>,
     /// While a widget builds parts of its own, where its method was called ([`Ui::parts_at`]).
     outer: Option<&'static Location<'static>>,
 }
@@ -493,6 +499,7 @@ impl Ui {
             shared: Rc::default(),
             icon: None,
             hints: None,
+            prop_rows: None,
             outer: None,
         })
     }

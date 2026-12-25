@@ -141,6 +141,7 @@ fn immediate_mode() {
     let mut doc = Document::new();
     let mut im = ruin::im::Context::new(&mut doc);
     let (mut clicks, mut vsync, mut volume, mut name) = (0, true, 0.25f32, String::from("smoke"));
+    let mut at = [1.0f32, 2.0, 3.0];
     let mut build = |doc: &mut Document, im: &mut ruin::im::Context| {
         im.frame(doc, |ui| {
             let mut button = None;
@@ -156,6 +157,14 @@ fn immediate_mode() {
                 ui.input_text("Name", &mut name);
                 ui.progress(0.6);
                 ui.separator();
+                ui.props(|ui| {
+                    ui.prop_or("Speed", &mut volume, &1.0, |ui, v| ui.slider("##speed", v, 0.0..=1.0));
+                    ui.prop_group("Place", |ui| {
+                        ui.inspect("At", &mut at);
+                        ui.prop_wide(|ui| ui.button("Drop"));
+                        ui.prop("Last", |ui| ui.text("row"));
+                    });
+                });
             });
             button.expect("the window was built")
         })
@@ -174,6 +183,19 @@ fn immediate_mode() {
     let problems = im.problems();
     assert!(problems.is_empty(), "immediate-mode problems: {problems:?}");
     assert_eq!(clicks, 1, "the click didn't reach the button");
+    // The property grid's rows part at one divider, and every other one is striped, in its group or not.
+    let named = |class: &str| {
+        let (tree, atom) = (doc.tree(), doc.atoms().get(class).expect("the class is in use"));
+        let has = move |&n: &NodeId| tree.element(n).is_some_and(|e| e.has_class(atom));
+        tree.descendants(tree.root()).filter(has).collect::<Vec<_>>()
+    };
+    let parts: Vec<f32> = named("ru-divide")
+        .iter()
+        .map(|&n| doc.drawn_rect(n).expect("the divider is drawn").x)
+        .collect();
+    assert!(parts.len() == 3 && parts.iter().all(|&x| x == parts[0]), "{parts:?}");
+    let (rows, striped) = (named("ru-prop"), named("alt"));
+    assert_eq!(striped, [rows[1], rows[3]], "the stripes of {rows:?}");
 
     let frame = doc.frame(viewport);
     let cpu = doc.render(&frame, 1.0);

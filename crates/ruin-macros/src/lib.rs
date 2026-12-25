@@ -1,4 +1,5 @@
-//! The `ui!` macro of `ruin::widgets`, and `css!`: use them from there (`ruin::widgets::ui!`, `ruin::css!`),
+//! The `ui!` macro of `ruin::widgets`, `css!` and `#[derive(Inspect)]`: use them from there (`ruin::widgets::ui!`,
+//! `ruin::css!`, `ruin::im::Inspect`),
 //! which tells `ui!` where the crate is.
 //!
 //! It turns markup-like Rust into the calls that build a tree of widgets, checking at compile time what it can:
@@ -15,6 +16,7 @@ use syn::punctuated::Punctuated;
 use syn::{Expr, Ident, LitStr, Token, braced, bracketed, parenthesized};
 
 mod css;
+mod inspect;
 mod scene;
 mod specs;
 
@@ -96,6 +98,12 @@ mod paint {
 #[proc_macro]
 pub fn css(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     css::expand(input)
+}
+
+/// Rows of a property grid for a struct's fields, and a picker for an enum: see `ruin::im::Inspect`.
+#[proc_macro_derive(Inspect, attributes(inspect))]
+pub fn inspect(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    inspect::expand(input)
 }
 
 /// Builds nodes of a 3D view's scene: see `ruin::widgets::scene!`.
@@ -1048,7 +1056,7 @@ impl Cx {
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #h) }
             }
             "checkbox" | "field" | "textarea" | "plot" | "collapse" | "tree" | "toggle" | "search" | "prop_group"
-            | "color" | "color3" => {
+            | "prop_when" | "color" | "color3" => {
                 let (t, v) = (text(&args[0]), &args[1]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v)) }
             }
@@ -1072,7 +1080,11 @@ impl Cx {
                 let t = text(&args[0]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t) }
             }
-            "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
+            "props_with" | "props_bar" => {
+                let view = &args[0];
+                quote_spanned! {sp=> #ui.#name(#doc, #parent, &(#view)) }
+            }
+            "prop_or" | "drag" | "drag_int" | "spin" | "vec2" | "vec3" | "vec4" => {
                 let (t, v, spec) = (text(&args[0]), &args[1], &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, &(#v), #spec) }
             }
@@ -1098,7 +1110,8 @@ impl Cx {
                 let (t, keys, v) = (text(&args[0]), text(&args[1]), &args[2]);
                 quote_spanned! {sp=> #ui.#name(#doc, #parent, #t, #keys, &(#v)) }
             }
-            // separator, space, row, group, grid, app, toolbar, tool_separator, status_bar, menu_bar, props
+            // separator, space, row, group, grid, app, toolbar, tool_separator, status_bar, menu_bar, props,
+            // prop_wide
             _ => quote_spanned! {sp=> #ui.#name(#doc, #parent) },
         };
         match body {

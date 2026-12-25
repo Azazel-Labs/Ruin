@@ -16,7 +16,7 @@ click
 wait 1.2
 click 1010 80 0.8
 wait 0.3
-type "editor_demo.rs:387" 0.06
+type "editor_demo.rs:533" 0.06
 wait 1.2
 move 1000 136 0.6
 wait 0.6

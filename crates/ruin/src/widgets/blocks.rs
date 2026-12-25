@@ -263,6 +263,7 @@ impl Ui {
             self.blocks[id as usize] = Some(block);
         }
         self.settling = false;
+        self.rows_changed();
     }
 
     /// Builds `build` in a new scope, putting what goes into `parent` before `anchor`, and returns the scope.

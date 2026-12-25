@@ -42,6 +42,7 @@
   --ru-radius-small: 2px;
   --ru-icon: 12px;
   --ru-key-width: 40%;
+  --ru-stripe: rgba(255, 255, 255, 0.045);
 }
 
 .ru-root * { transition: none; }

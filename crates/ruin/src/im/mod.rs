@@ -64,11 +64,13 @@ mod color;
 mod dock;
 mod dock_side;
 mod fields;
+mod inspect;
 mod kinds;
 mod layout;
 mod lists;
 mod log;
 mod menus;
+mod prop_list;
 mod props;
 mod spin;
 #[cfg(test)]
@@ -84,15 +86,19 @@ mod tests_lists;
 #[cfg(test)]
 mod tests_menus;
 #[cfg(test)]
+mod tests_props;
+#[cfg(test)]
 mod tests_tools;
 mod tree;
 
 pub use crate::components::dock::{CloseScope, Dock, DockLayout, DropZone, PanelOptions, Side, TabAction};
-pub use crate::components::{Column, DragSpec, Flavor, Level, SEARCH_FROM, Sort, SpinSpec, set_flavor};
+pub use crate::components::{Column, DragSpec, Flavor, Level, PropsView, SEARCH_FROM, Sort, SpinSpec, set_flavor};
 use classes::ClassSets;
 pub use dock::DockApp;
+pub use inspect::{Inspect, InspectList, InspectOptions};
 use kinds::{KINDS, Kind, component_of, kind_name};
-pub use props::Inspect;
+pub use props::{Prop, PropResponse};
+pub use ruin_macros::Inspect;
 
 /// The default theme: dark, with rounded corners and quick hover transitions. [`Context::mount`] adds it to the
 /// page as the style sheet named [`ruin::components::THEME_NAME`]; replace it with [`Document::set_stylesheet`]
@@ -102,6 +108,8 @@ pub use crate::components::THEME;
 /// What a widget's part a node is, for the input that lands on it.
 const WHOLE: u8 = 0;
 const HANDLE: u8 = 1;
+/// A property's divider: a drag of it is its grid's, not the row's.
+const DIVIDER: u8 = 2;
 
 /// What input did to a widget since the last frame.
 #[derive(Clone, Copy, Debug, Default)]
@@ -354,6 +362,8 @@ pub struct Context {
     dock_stacks: Vec<crate::components::dock::StackAt>,
     /// A dock stack's tabs' elements, kept for the next.
     dock_tabs: Vec<NodeId>,
+    /// The property grids being built, and what input did to one.
+    props: props::Props,
 }
 
 impl Context {
@@ -458,6 +468,7 @@ impl Context {
             menu_owners: Vec::new(),
             placed: Vec::new(),
             splits: Vec::new(),
+            props: props::Props::default(),
         })
     }
 
@@ -512,6 +523,7 @@ impl Context {
         self.keys.clear();
         self.menu_events.clear();
         self.escape = false;
+        self.props.begin();
         // Each event is read once, however many frames run before the next update.
         if self.cursor.new_frame(doc) {
             self.animations.extend_from_slice(doc.animation_events());
@@ -571,6 +583,10 @@ impl Context {
                 continue;
             }
             let Some((s, part)) = found else { continue };
+            if part == DIVIDER {
+                self.props.divider(s, &e);
+                continue;
+            }
             let slot = &mut self.slots[s as usize];
             let i = &mut slot.input;
             match e.kind {
@@ -636,6 +652,7 @@ impl Context {
         let slot = &mut self.slots[s as usize];
         let node = slot.node;
         let handle = slot.handle;
+        let divider = slot.rail.filter(|_| slot.kind.is_prop());
         let id = slot.id;
         if slot.kind == Kind::Spin {
             self.spin_controls.remove(&node);
@@ -650,8 +667,8 @@ impl Context {
             _ = doc.remove(node);
         }
         self.by_node.remove(&node);
-        if let Some(h) = handle {
-            self.by_node.remove(&h);
+        for n in [handle, divider].into_iter().flatten() {
+            self.by_node.remove(&n);
         }
         if self.by_id.get(&id) == Some(&s) {
             self.by_id.remove(&id);
@@ -778,6 +795,9 @@ impl Context {
                 self.by_node.insert(node, (s, WHOLE));
                 if let Some(h) = self.slots[s as usize].handle {
                     self.by_node.insert(h, (s, HANDLE));
+                }
+                if let Some(d) = self.slots[s as usize].rail.filter(|_| kind.is_prop()) {
+                    self.by_node.insert(d, (s, DIVIDER));
                 }
                 s
             }
@@ -988,8 +1008,23 @@ impl Ui<'_> {
     /// says it was built where the widget's method was called (the outermost such widget's, when they nest).
     #[track_caller]
     pub(crate) fn parts<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
-        let outer = self.cx.outer;
-        self.cx.outer = Some(outer.unwrap_or(Location::caller()));
+        let place = self.place();
+        self.built_at(Some(place), build)
+    }
+
+    /// Where a widget says it was built when it's built by whoever called this.
+    #[track_caller]
+    fn place(&self) -> &'static Location<'static> {
+        self.cx.outer.unwrap_or(Location::caller())
+    }
+
+    /// Runs `build`, whose widgets say they were built at `place`: `None` for where each one is.
+    pub(crate) fn built_at<R>(
+        &mut self,
+        place: Option<&'static Location<'static>>,
+        build: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let outer = std::mem::replace(&mut self.cx.outer, place);
         let r = build(self);
         self.cx.outer = outer;
         r
@@ -997,10 +1032,7 @@ impl Ui<'_> {
 
     /// Runs the app's own `build` inside a widget's [`Ui::parts`]: its widgets say where they were called.
     pub(crate) fn app_code<R>(&mut self, build: impl FnOnce(&mut Self) -> R) -> R {
-        let outer = self.cx.outer.take();
-        let r = build(self);
-        self.cx.outer = outer;
-        r
+        self.built_at(None, build)
     }
 
     #[track_caller]

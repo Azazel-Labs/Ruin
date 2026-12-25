@@ -6,10 +6,14 @@
 //!
 //! The scene is plain Rust data. The hierarchy's arrow keys move through it, a right click on an entity opens its
 //! menu, and the inspector's number fields drag sideways or take typing when clicked.
+//!
+//! The inspector's rows come from the scene's structs, by `#[derive(Inspect)]`: a field's type picks what edits it, its
+//! doc comment is its tooltip, and an arrow puts back what isn't as `Default` has it. Drag the line between the names
+//! and the values, search the rows, and right-click one for its menu.
 
 use ruin::Document;
 use ruin::components::icons;
-use ruin::im::{Context, DockLayout, DragSpec, Flavor, Level, Ui, set_flavor};
+use ruin::im::{Context, DockLayout, Flavor, Inspect, InspectOptions, Level, Prop, PropsView, Ui, set_flavor};
 
 /// The demo's own styles: the viewport and what's drawn in it. Everything else is the components' theme.
 const CSS: &str = "
@@ -67,7 +71,7 @@ impl Room {
 /// or on a phone, the viewport with the rest in tabs beside or under it.
 fn default_layout(room: Room) -> DockLayout {
     match room {
-        Room::Wide => "v0.74(h0.2([Hierarchy],h0.7([Viewport],[Inspector])),[Log|Stats])",
+        Room::Wide => "v0.8(h0.18([Hierarchy],h0.6([Viewport],[Inspector])),[Log|Stats])",
         Room::Tall => "v0.5([Viewport],[Hierarchy|Inspector|Log|Stats])",
         Room::Short => "h0.5([Viewport],[Hierarchy|Inspector|Log|Stats])",
     }
@@ -110,15 +114,139 @@ impl Shape {
 }
 
 /// How an entity casts shadows: a picker in the inspector.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Inspect)]
 enum Shadows {
     Off,
     Hard,
     Soft,
 }
 
-const SHADOWS: &[(Shadows, &str)] = &[(Shadows::Off, "Off"), (Shadows::Hard, "Hard"), (Shadows::Soft, "Soft")];
+#[derive(Clone, Copy, PartialEq, Inspect)]
+enum Material {
+    CrateWood,
+    BrushedMetal,
+    Cloth,
+    Glass,
+}
 
+/// What a mesh looks like.
+#[derive(Clone, PartialEq, Inspect)]
+#[inspect(default)]
+struct Look {
+    material: Material,
+    /// Multiplied with the material's color.
+    #[inspect(color)]
+    tint: [f32; 4],
+    /// 0 is a mirror, 1 is chalk.
+    #[inspect(range = 0.0..=1.0, slider)]
+    roughness: f32,
+    shadows: Shadows,
+    /// Higher layers draw over lower ones.
+    #[inspect(range = 0..=31)]
+    layer: i32,
+    /// Drawn over the material, the first at the bottom.
+    decals: Vec<Decal>,
+}
+
+impl Default for Look {
+    fn default() -> Look {
+        Look {
+            material: Material::CrateWood,
+            tint: [1.0; 4],
+            roughness: 0.6,
+            shadows: Shadows::Soft,
+            layer: 0,
+            decals: Vec::new(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Inspect)]
+struct Decal {
+    #[inspect(summary)]
+    image: String,
+    #[inspect(range = 0.0..=1.0, slider)]
+    opacity: f32,
+    offset: [f32; 2],
+}
+
+impl Default for Decal {
+    fn default() -> Decal {
+        Decal {
+            image: "scratches.png".into(),
+            opacity: 1.0,
+            offset: [0.0; 2],
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Inspect)]
+#[inspect(default)]
+struct Light {
+    /// How bright it is, in thousands of lux.
+    #[inspect(range = 0.0..=120.0, slider, decimals = 1)]
+    intensity: f32,
+    #[inspect(color)]
+    color: [f32; 3],
+    /// In kelvin, and only used while it's checked: lower is warmer.
+    #[inspect(when = use_temperature, range = 1000.0..=12000.0, speed = 20.0, decimals = 0)]
+    temperature: f32,
+    use_temperature: bool,
+    #[inspect(group = "Shadows")]
+    shadows: Shadows,
+    /// Raise it when surfaces shadow themselves in stripes.
+    #[inspect(group = "Shadows", name = "Bias", range = 0.0..=1.0, speed = 0.001)]
+    shadow_bias: f32,
+    #[inspect(group = "Shadows", range = 1..=8)]
+    cascades: i32,
+}
+
+impl Default for Light {
+    fn default() -> Light {
+        Light {
+            intensity: 75.0,
+            color: [1.0, 0.95, 0.85],
+            temperature: 5600.0,
+            use_temperature: false,
+            shadows: Shadows::Soft,
+            shadow_bias: 0.05,
+            cascades: 4,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Inspect)]
+#[inspect(default)]
+struct Body {
+    /// In kilograms. Unchecked, it's worked out from the size.
+    #[inspect(when = own_mass, name = "Mass", range = 0.0..=1000.0, speed = 0.5, decimals = 1)]
+    mass: f32,
+    own_mass: bool,
+    #[inspect(range = 0.0..=1.0, slider)]
+    friction: f32,
+    #[inspect(range = 0.0..=1.0, slider)]
+    bounce: f32,
+    #[inspect(group = "Advanced", closed)]
+    gravity: bool,
+    /// How far it may move in one step before it's checked for what it passed through.
+    #[inspect(group = "Advanced", range = 0.0..=10.0)]
+    max_step: f32,
+}
+
+impl Default for Body {
+    fn default() -> Body {
+        Body {
+            mass: 20.0,
+            own_mass: false,
+            friction: 0.5,
+            bounce: 0.1,
+            gravity: true,
+            max_step: 0.5,
+        }
+    }
+}
+
+#[derive(Clone)]
 struct Entity {
     name: String,
     shape: Shape,
@@ -127,9 +255,10 @@ struct Entity {
     rotation: [f32; 3],
     scale: [f32; 3],
     visible: bool,
-    shadows: Shadows,
-    tint: [f32; 4],
-    layer: i32,
+    look: Look,
+    light: Light,
+    body: Body,
+    tags: Vec<String>,
 }
 
 /// The tools of the toolbar.
@@ -151,6 +280,8 @@ struct Editor {
     scene: Vec<Entity>,
     selected: Option<usize>,
     filter: String,
+    /// Where the inspector's divider is, and what its rows are searched for.
+    props: PropsView,
     tool: Tool,
     playing: bool,
     grid: bool,
@@ -187,11 +318,12 @@ impl EditorDemo {
             rotation: [0.0; 3],
             scale: [1.0; 3],
             visible: true,
-            shadows: Shadows::Soft,
-            tint: [1.0; 4],
-            layer: 0,
+            look: Look::default(),
+            light: Light::default(),
+            body: Body::default(),
+            tags: Vec::new(),
         };
-        let scene = vec![
+        let mut scene = vec![
             entity("World", Shape::Group, None, [0.0; 3]),
             entity("Main camera", Shape::Camera, Some(0), [40.0, 30.0, -10.0]),
             entity("Sun", Shape::Light, Some(0), [260.0, 24.0, 50.0]),
@@ -202,6 +334,19 @@ impl EditorDemo {
             entity("Crate A", Shape::Mesh, Some(6), [300.0, 200.0, 0.0]),
             entity("Crate B", Shape::Mesh, Some(6), [360.0, 260.0, 0.0]),
         ];
+        scene[2].rotation = [-42.0, 30.0, 0.0];
+        scene[2].light.use_temperature = true;
+        scene[2].light.temperature = 4800.0;
+        scene[8].look.tint = [1.0, 0.72, 0.4, 1.0];
+        scene[8].look.decals = vec![
+            Decal::default(),
+            Decal {
+                image: "fragile.png".into(),
+                opacity: 0.8,
+                offset: [0.2, 0.1],
+            },
+        ];
+        scene[8].tags = vec!["breakable".into(), "loot".into()];
         let log = vec![
             (Level::Info, "Editor started.".to_string()),
             (Level::Info, "Scene \"Courtyard\" loaded: 9 entities.".to_string()),
@@ -211,8 +356,9 @@ impl EditorDemo {
         let ed = Editor {
             flavor,
             scene,
-            selected: Some(3),
+            selected: Some(8),
             filter: String::new(),
+            props: PropsView::default(),
             tool: Tool::Move,
             playing: false,
             grid: true,
@@ -453,39 +599,50 @@ impl Editor {
             ui.text("Nothing selected.");
             return;
         };
-        let snap = self.snap;
+        let options = InspectOptions::default();
+        let step = if self.snap {
+            options.clone().speed(1.0).decimals(0)
+        } else {
+            options.clone().speed(0.5).decimals(1)
+        };
+        let mut said = None;
         let e = &mut self.scene[i];
+        ui.props_bar(&mut self.props);
         ui.scope(i, |ui| {
-            ui.props(|ui| {
-                ui.prop("Name", |ui| ui.input_text("##name", &mut e.name));
-                ui.prop("Visible", |ui| ui.toggle("##visible", &mut e.visible));
+            ui.props_with(&mut self.props, |ui| {
+                ui.inspect("Name", &mut e.name);
+                ui.inspect("Visible", &mut e.visible);
+                ui.inspect(Prop::new("Tags").tip("Words scripts find it by"), &mut e.tags);
                 ui.prop_group("Transform", |ui| {
-                    let step = if snap {
-                        DragSpec::default().speed(1.0).decimals(0)
-                    } else {
-                        DragSpec::default().speed(0.5).decimals(1)
-                    };
-                    ui.prop("Position", |ui| ui.vec3("##position", &mut e.position, step));
-                    ui.prop("Rotation", |ui| {
-                        ui.vec3(
-                            "##rotation",
-                            &mut e.rotation,
-                            DragSpec::default().speed(0.5).decimals(1),
-                        )
-                    });
-                    ui.prop("Scale", |ui| {
-                        ui.vec3("##scale", &mut e.scale, DragSpec::default().range(0.0, 100.0))
+                    ui.inspect_or("Position", &mut e.position, &[0.0; 3], &step);
+                    ui.inspect_or("Rotation", &mut e.rotation, &[0.0; 3], &step);
+                    ui.inspect_or("Scale", &mut e.scale, &[1.0; 3], &options.clone().range(0.0, 100.0));
+                    // A row with no name takes the whole width.
+                    ui.prop_wide(|ui| {
+                        if ui.button("Drop to floor").clicked() {
+                            e.position[2] = 0.0;
+                            said = Some(format!("{} is on the floor.", e.name));
+                        }
+                        if ui.button("Face camera").clicked() {
+                            e.rotation = [0.0, 180.0, 0.0];
+                        }
                     });
                 });
-                ui.prop_group("Rendering", |ui| {
-                    ui.prop("Shadows", |ui| ui.combo_enum("##shadows", &mut e.shadows, SHADOWS));
-                    ui.prop("Tint", |ui| {
-                        ui.vec4("##tint", &mut e.tint, DragSpec::default().range(0.0, 1.0))
-                    });
-                    ui.inspect("Layer", &mut e.layer);
-                });
+                match e.shape {
+                    Shape::Light => {
+                        ui.prop_group("Light", |ui| ui.inspect_rows(&mut e.light));
+                    }
+                    Shape::Mesh => {
+                        ui.prop_group("Rendering", |ui| ui.inspect_rows(&mut e.look));
+                        ui.prop_group("Physics", |ui| ui.inspect_rows(&mut e.body));
+                    }
+                    _ => {}
+                }
             });
         });
+        if let Some(said) = said {
+            self.say(Level::Info, &said);
+        }
     }
 
     fn stats(&mut self, ui: &mut Ui<'_>) {
@@ -503,18 +660,10 @@ impl Editor {
     fn duplicate(&mut self) {
         let Some(i) = self.selected else { return };
         let e = &self.scene[i];
-        let copy = Entity {
-            name: format!("{} copy", e.name),
-            shape: e.shape,
-            parent: e.parent,
-            position: [e.position[0] + 20.0, e.position[1] + 20.0, e.position[2]],
-            rotation: e.rotation,
-            scale: e.scale,
-            visible: e.visible,
-            shadows: e.shadows,
-            tint: e.tint,
-            layer: e.layer,
-        };
+        let mut copy = e.clone();
+        copy.name = format!("{} copy", e.name);
+        copy.position[0] += 20.0;
+        copy.position[1] += 20.0;
         self.say(Level::Info, &format!("Duplicated {}.", e.name));
         self.scene.push(copy);
         self.selected = Some(self.scene.len() - 1);

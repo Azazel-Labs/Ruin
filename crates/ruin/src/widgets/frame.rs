@@ -209,27 +209,4 @@ impl Ui {
         });
         node
     }
-
-    /// A property grid: build its [`Ui::prop`]s and [`Ui::prop_group`]s in it, one under another, names in one
-    /// column and what edits them in the other.
-    #[track_caller]
-    pub fn props(&mut self, doc: &mut Document, parent: NodeId) -> NodeId {
-        self.component(doc, parent, &c::PROPS).node
-    }
-
-    /// A property grid's row named `name`: returns where what edits it goes (a [`Ui::drag`], a [`Ui::checkbox`],
-    /// a [`Ui::combo`]... with an empty label, since the row names it).
-    #[track_caller]
-    pub fn prop(&mut self, doc: &mut Document, parent: NodeId, name: &str) -> NodeId {
-        let made = self.component(doc, parent, &c::PROP);
-        set_label(doc, &made, name);
-        made.body.expect("a property has a value")
-    }
-
-    /// A group of a property grid's rows under a header that closes and opens it, open while `open` is: returns
-    /// where its rows go.
-    #[track_caller]
-    pub fn prop_group(&mut self, doc: &mut Document, parent: NodeId, name: &str, open: &Var<bool>) -> NodeId {
-        self.fold(doc, parent, &c::PROP_GROUP, name, open)
-    }
 }

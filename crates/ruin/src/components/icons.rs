@@ -62,6 +62,10 @@ pub const CUBE: &str = icon!(r#"<path d="M8 1.5l6 3v7l-6 3-6-3v-7zM2 4.5l6 3 6-3
 pub const SOUND: &str = icon!(r#"<path d="M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 0 1 0 5"/>"#);
 /// Nested boxes: a group.
 pub const GROUP: &str = icon!(r#"<rect x="1.5" y="1.5" width="9" height="9"/><path d="M5.5 14.5h9v-9"/>"#);
+/// A funnel: a filter.
+pub const FILTER: &str = icon!(r#"<path d="M2 3h12l-4.5 5.5v4.5l-3 1.5v-6z"/>"#);
+/// A bin: delete.
+pub const TRASH: &str = icon!(r#"<path d="M2.5 4h11M6 4V2h4v2M4 4l.7 10h6.6L12 4M6.5 6.5v5M9.5 6.5v5"/>"#);
 
 /// Every icon, with its name: for a gallery, or an app that picks one by name.
 pub const ALL: &[(&str, &str)] = &[
@@ -86,4 +90,6 @@ pub const ALL: &[(&str, &str)] = &[
     ("cube", CUBE),
     ("sound", SOUND),
     ("group", GROUP),
+    ("filter", FILTER),
+    ("trash", TRASH),
 ];
