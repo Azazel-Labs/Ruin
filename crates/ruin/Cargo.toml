@@ -186,7 +186,8 @@ windows-sys = { version = "0.52", optional = true, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { workspace = true, optional = true }
 
-# The same on a Linux desktop, which tells it by D-Bus. accesskit has it already.
+# The same on a Linux desktop, which tells it by D-Bus. accesskit has it already, with the feature `access`; without
+# that it's about 50 crates and 1 MB more.
 [target.'cfg(target_os = "linux")'.dependencies]
 drm = { workspace = true, optional = true }
 input = { workspace = true, optional = true }
