@@ -15,11 +15,14 @@ pub(crate) enum PatternError {
 /// The most instructions a pattern is made of: past it, repeats like `(a{99}){99}` would take the memory.
 const MOST: usize = 20_000;
 
+/// Whether a character is in `\d`, `\w` or `\s`.
+type ClassTest = fn(char) -> bool;
+
 /// A set of characters: ranges, and Unicode's classes by what tells them.
 #[derive(Clone, Debug, Default)]
 struct Set {
     ranges: Vec<(char, char)>,
-    classes: Vec<(fn(char) -> bool, bool)>,
+    classes: Vec<(ClassTest, bool)>,
     negated: bool,
 }
 

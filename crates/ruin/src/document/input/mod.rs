@@ -605,7 +605,8 @@ impl Document {
         }
         let selects = self.cue_selects();
         if !self.events.enabled() {
-            let r = self.dispatch(user, input);
+            let mut r = self.dispatch(user, input);
+            r.outcome = self.of_picker(user, r.outcome);
             self.user_changed(r.outcome);
             self.cue_input(user, &input, r.outcome, selects);
             return r;
@@ -624,7 +625,8 @@ impl Document {
             let kind = crate::document::EventKind::Key { key, shift };
             self.emit_event(crate::document::Event { user, node, kind });
         }
-        let r = self.dispatch(user, input);
+        let mut r = self.dispatch(user, input);
+        r.outcome = self.of_picker(user, r.outcome);
         let adjusted = self.input.pointers.adjusted.take();
         if let Input::PointerDown {
             pointer,

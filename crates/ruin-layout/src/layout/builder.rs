@@ -1383,7 +1383,7 @@ fn ruby_align(style: &ComputedStyle) -> Option<crate::text::TextAlign> {
 
 /// Whether an `input` of this `type` is one a user presses, which is as wide as what it says.
 fn is_button_type(kind: &str) -> bool {
-    ["submit", "reset", "button", "image", "file"]
+    ["submit", "reset", "button", "image", "file", "color"]
         .iter()
         .any(|t| kind.trim().eq_ignore_ascii_case(t))
 }

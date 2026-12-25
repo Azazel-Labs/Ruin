@@ -135,7 +135,7 @@ input {
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
 input[type="hidden"] { display: none }
-input[type="submit"], input[type="reset"], input[type="button"], ruin-file-button {
+input[type="submit"], input[type="reset"], input[type="button"], input[type="color"], ruin-file-button {
   display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center; padding: 1px 6px;
   border: 1px solid #767676; border-radius: 3px; background-color: #efefef; line-height: normal; white-space: pre;
   cursor: default;
@@ -143,9 +143,11 @@ input[type="submit"], input[type="reset"], input[type="button"], ruin-file-butto
 input[type="file"], input[type="image"] {
   display: inline-flex; align-items: center; padding: 0; border: none; background-color: transparent; cursor: default;
 }
+input[type="color"] { width: 50px; height: 27px; padding: 4px }
+ruin-swatch { display: block; flex: 1; align-self: stretch; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3) }
 ruin-file-button { flex: none; color: #000 }
 ruin-file-name { flex: 0 1 auto; margin-inline-start: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-input[type="submit"]:disabled, input[type="reset"]:disabled, input[type="button"]:disabled,
+input[type="submit"]:disabled, input[type="reset"]:disabled, input[type="button"]:disabled, input[type="color"]:disabled,
 input:disabled > ruin-file-button { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input[type="file"]:disabled, input[type="image"]:disabled { background-color: transparent }
 textarea {
@@ -201,10 +203,10 @@ ruin-thumb {
 input[type="range"]:disabled ruin-fill, input[type="range"]:disabled ruin-thumb { background-color: #a0a0a0 }
 input[type="checkbox"]:focus, input[type="radio"]:focus, input[type="range"]:focus,
 input[type="submit"]:focus, input[type="reset"]:focus, input[type="button"]:focus,
-input[type="file"]:focus, input[type="image"]:focus { outline: none }
+input[type="file"]:focus, input[type="image"]:focus, input[type="color"]:focus { outline: none }
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible, input[type="range"]:focus-visible,
 input[type="submit"]:focus-visible, input[type="reset"]:focus-visible, input[type="button"]:focus-visible,
-input[type="file"]:focus-visible, input[type="image"]:focus-visible {
+input[type="file"]:focus-visible, input[type="image"]:focus-visible, input[type="color"]:focus-visible {
   outline: 2px solid #2f6fdf; outline-offset: 1px;
 }
 select {
@@ -233,6 +235,48 @@ ruin-option.grouped { padding-left: 18px }
 ruin-option:hover { background-color: #dbe6fb }
 ruin-picker > ruin-option.active { background-color: #2f6fdf; color: #fff }
 ruin-option[disabled] { color: #a0a0a0; background-color: transparent }
+ruin-picker[popover] {
+  inset: 0 auto auto 0; margin: 0; max-height: none; padding: 8px; overflow: visible; color: #000; font-weight: normal;
+  text-align: start; cursor: default;
+}
+ruin-calendar-head { display: flex; align-items: center; margin-bottom: 4px }
+ruin-calendar-title { flex: 1; font-weight: bold; text-align: center }
+ruin-calendar-step { display: flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 3px }
+ruin-calendar-step::before {
+  content: ""; display: block; box-sizing: border-box; width: 7px; height: 7px; border: solid; border-width: 0 0 1.5px 1.5px;
+  transform: rotate(45deg);
+}
+ruin-calendar-step[data-by="1"]::before { transform: rotate(-135deg) }
+ruin-calendar-days { display: grid; grid-template-columns: repeat(7, 28px) }
+ruin-calendar-days.months { grid-template-columns: repeat(3, 64px) }
+ruin-weekday { display: block; padding: 4px 0; text-align: center; opacity: 0.6 }
+ruin-day { display: block; padding: 3px 0; border: 2px solid transparent; border-radius: 4px; text-align: center }
+ruin-day.out { opacity: 0.45 }
+ruin-day.today { text-decoration: underline }
+ruin-day:hover, ruin-calendar-step:hover { background-color: rgba(128, 128, 128, 0.25) }
+ruin-day:checked { border-color: -ruin-accent-color; font-weight: bold }
+ruin-day.off { opacity: 0.25; background-color: transparent }
+ruin-day:focus-visible, ruin-calendar-step:focus-visible, ruin-slider:focus-visible {
+  outline: 2px solid #2f6fdf; outline-offset: -1px;
+}
+ruin-slider {
+  display: flex; align-items: center; box-sizing: border-box; width: 200px; height: 20px; padding: 0 7px; margin-bottom: 4px;
+}
+ruin-slider > ruin-track { height: 10px; border-radius: 5px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2) }
+ruin-slider ruin-fill { background-color: transparent }
+ruin-slider.hue > ruin-track { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00) }
+ruin-slider.saturation > ruin-track { background: linear-gradient(90deg, var(--ruin-gray), var(--ruin-pure)) }
+ruin-slider.value > ruin-track { background: linear-gradient(90deg, #000, var(--ruin-bright)) }
+ruin-field {
+  display: block; box-sizing: border-box; width: 200px; padding: 3px 5px; overflow: hidden; border: 1px solid #767676;
+  border-radius: 2px; line-height: 1.2; cursor: text;
+}
+ruin-field:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
+input:has(> ruin-picker-icon) { position: relative; padding-inline-end: 22px }
+ruin-picker-icon {
+  display: block; position: absolute; inset-inline-end: 5px; top: calc(50% - 6px); box-sizing: border-box; width: 12px;
+  height: 12px; border: 1.5px solid; border-top-width: 4px; border-radius: 2px; cursor: default;
+}
 ruin-list {
   display: block; flex: 1; align-self: stretch; margin: -1px -6px; padding: 1px 0; overflow-y: auto; white-space: pre;
 }

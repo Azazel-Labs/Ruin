@@ -676,14 +676,16 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 #asked fieldset { margin: 4px; padding: 0; border: none; }
 #asked input { display: block; box-sizing: border-box; width: 60px; height: 20px; margin: 2px; padding: 0; border: none; border-radius: 0; background: #f00; color: transparent; }
 #asked :disabled, #asked :invalid, #asked :out-of-range { background: #00aa00; }
+#picked input { display: block; box-sizing: border-box; width: 60px; height: 40px; padding: 0; border: none; background: #f00; }
 #sized { font-size: 13px; }
 #sized i { width: 60px; height: 40px; margin: 4px; overflow: auto; resize: both; }
 #sized input { field-sizing: content; box-sizing: content-box; height: 20px; margin: 4px; padding: 0 10px; border: none; border-radius: 0; background: #00aa00; }
 </style>
-<div class="t" id="popped"><i></i><div id="pop" popover data-size="112 96" data-color="c #00aa00; 2 2 #00aa00; 110 94 #00aa00"></div></div>
+<div class="t" id="popped"><i></i><div id="pop" popover="manual" data-size="112 96" data-color="c #00aa00; 2 2 #00aa00; 110 94 #00aa00"></div></div>
 <div class="t" id="laid"><dialog open data-size="40 40" data-at="4 4" data-color="c #00aa00"></dialog><dialog></dialog></div>
 <div class="t" id="parts"><input placeholder="Name" data-color="30 10 #00aa00"><input type="checkbox" checked data-color="c #0000ff"><input type="file" data-color="20 12 #00aa00; 60 12 #ffffff"></div>
 <div class="t" id="asked"><fieldset disabled><input data-color="c #00aa00"></fieldset><input pattern="[a-z]+" value="A1" data-color="c #00aa00"><input type="date" max="2026-01-01" value="2026-12-25" data-color="c #00aa00"></div>
+<div class="t" id="picked"><input type="color" value="#00aa00" data-size="60 40" data-color="c #00aa00; 4 4 #00aa00"></div>
 <div class="t" id="sized"><i data-size="60 40" data-ink></i><input data-size="20 20"></div>
 <!-- dialogs, popovers and the parts of controls: end -->
 </body>

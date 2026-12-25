@@ -465,6 +465,7 @@ bool ruin_document_show_dialog(RuinDocument *doc, uint32_t user, RuinNode node);
 bool ruin_document_close_dialog(RuinDocument *doc, uint32_t user, RuinNode node, const char *value, size_t value_len);
 RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
 bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
+bool ruin_document_show_picker(RuinDocument *doc, uint32_t user, RuinNode node);
 bool ruin_document_show_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
 bool ruin_document_hide_popover(RuinDocument *doc, uint32_t user, RuinNode node);
 bool ruin_document_toggle_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);

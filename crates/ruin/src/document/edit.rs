@@ -841,7 +841,7 @@ mod tests {
             .insert_html(
                 l0,
                 None,
-                r#"<li><input id="f" value="hi"></li><style>li { color: red }</style><li><input type="color"></li>"#,
+                r#"<li><input id="f" value="hi"></li><style>li { color: red }</style><li><input type="colour"></li>"#,
             )
             .unwrap();
         assert_eq!(made.len(), 3);
@@ -849,7 +849,7 @@ mod tests {
         assert_eq!(doc.value(f), Some("hi"));
         let codes: Vec<_> = doc.diagnostics().iter().map(|d| d.code).collect();
         assert!(codes.contains(&"inserted-style"), "{codes:?}");
-        assert!(codes.contains(&"planned-input-type"), "{codes:?}");
+        assert!(codes.contains(&"unknown-input-type"), "{codes:?}");
         doc.update(viewport());
         // Focused and edited, then removed: its field is let go of.
         assert!(doc.focus(User::FIRST, Some(f), crate::document::FocusFrom::Pointer));

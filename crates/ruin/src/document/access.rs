@@ -832,6 +832,7 @@ impl Document {
             }
             _ => KeyOutcome::Ignored,
         };
+        let out = self.of_picker(user, out);
         self.user_changed(out);
         let kind = match out {
             KeyOutcome::Activated(_) => Some(crate::document::EventKind::Activated),

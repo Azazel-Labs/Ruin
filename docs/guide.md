@@ -553,7 +553,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   names of what's chosen: the app opens its own file dialog when it's activated and answers with
   `Document::choose_files`, which `Document::files` reads. `type="date"`, `"time"`, `"month"`, `"week"` and
   `"datetime-local"` are text fields that take a date as HTML writes it (`2026-12-25`, `09:30`), with `min`, `max` and
-  `step`. There's no calendar, and `type="color"` is a text field with a warning until it's built.
+  `step`. All but `"time"` have a calendar: it opens from the field's icon, with Alt+Down, or where the on-screen
+  keyboard would. `type="color"` opens sliders for its hue, saturation and brightness, and a field for its hex code.
+  Arrows, Page Up, Page Down, Home, End, Enter and Escape work a calendar, and the D-pad does.
+  `Document::show_picker` opens either from code, `Document::set_calendar_names` puts the calendar in another language
+  or starts its week on another day, and `Document::set_today` says what day it is. A picker is made of elements, so CSS
+  styles it: `ruin-picker` with a class `calendar` or `colors`, `ruin-day` (`:checked`, `.today`, `.off`) and
+  `ruin-slider`.
 - **Fieldsets:** `<fieldset disabled>` disables every control in it but those in its first `<legend>`. The legend is
   drawn inside the border, not across it.
 - **Fields and boxes that fit:** `field-sizing: content` makes a text field as wide as its text (or its placeholder), and

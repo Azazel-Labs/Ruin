@@ -101,10 +101,9 @@ fn fields_show_values_and_placeholders() {
         r#"<input type="color"><input type="date"><input type="submit"><input type="checkbox"><input type="range">"#,
     );
     let d = doc.diagnostics();
-    assert_eq!(d.len(), 1, "{d:?}");
-    assert_eq!(d[0].code, "planned-input-type");
+    assert!(d.is_empty(), "{d:?}");
 
-    // A type HTML doesn't have isn't planned: it's a mistake, likely a typo.
+    // A type HTML doesn't have is a mistake, likely a typo.
     let doc = Document::from_html(
         "check.html",
         r#"<input type="chekbox"><input type="zzz"><input type="">"#,

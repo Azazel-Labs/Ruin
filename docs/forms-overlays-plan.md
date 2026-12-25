@@ -14,6 +14,7 @@ The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes 
 3. **`field-sizing`, `resize`, `scrollbar-gutter`.**
 4. **Input types and validation.**
 5. **The C API** for all of it.
+6. **The calendar and the color picker,** last, as a date can be typed without one.
 
 ## What works
 
@@ -25,7 +26,8 @@ The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes 
 | `field-sizing`, `rows`, `scrollbar-gutter` | `crates/ruin-layout/src/layout/builder.rs` |
 | `resize` | `crates/ruin/src/document/resize.rs` |
 | `submit`, `reset`, `button`, `image`, `file` and `hidden` inputs, and labels that focus or press | `crates/ruin/src/document/buttons.rs` |
-| `date`, `time`, `month`, `week`, `datetime-local` as text | `crates/ruin-css/src/style/selector/dates.rs` |
+| `date`, `time`, `month`, `week`, `datetime-local` as values | `crates/ruin-css/src/style/selector/dates.rs` |
+| The calendar and the color picker, `show_picker`, `color` | `crates/ruin/src/document/pickers.rs` and `pickers/` |
 | `pattern`, custom messages, `why_invalid` | `crates/ruin/src/document/field/pattern.rs`, `field/validity.rs` |
 | Form reset, `report_validity`, `fieldset disabled` | `crates/ruin/src/document/forms.rs` |
 | The same from C, C# and Lua | `crates/ruin-capi/src/dialogs.rs`, `forms.rs` |
@@ -50,4 +52,8 @@ The branch is `claude/project-thread-4csr8o`, from `main` at 0.219.0. It closes 
 - **Files.** Ruin opens no dialog of its own: activating a file input tells the app, which calls `choose_files`.
 - **`pattern`** has an engine of its own, as a new dependency needs asking for. It's linear in the value's length, so it
   has no lookaround or backreferences, and says so.
+- **The pickers** are popovers inside the input's own element, made when first opened, and look the same on every
+  platform: the native looks (`crates/ruin/src/document/native`) leave them alone. Their sliders and hex field are
+  `ruin-slider` and `ruin-field`, not inputs, so a page's `input { ... }` leaves them alone too. On the on-screen keyboard,
+  a date field opens its calendar instead of the keys.
 - **Reset** logs an `Edited` for each control it changed, so bindings follow without knowing of resets.

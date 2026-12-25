@@ -92,6 +92,7 @@ impl Document {
         // width.
         let marks = self.fields.placing() && self.place_marks();
         let pickers = self.selects.any_open() && self.place_pickers();
+        let panels = self.any_panel_open() && self.place_panels();
         // What a finger selected has its handles where the carets and the scrolls just put its ends.
         let tools = self.placing_touch_tools() && self.place_touch_tools();
         // Scenes whose colors come from custom properties this frame's styles changed are drawn again, cameras that
@@ -100,7 +101,7 @@ impl Document {
         let scenes = self.sync_scenes();
         let fits = self.sync_fits();
         let pins = self.place_pins();
-        if marks || pickers || tools || pins || scenes || fits {
+        if marks || pickers || panels || tools || pins || scenes || fits {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
         damage = self.joined(damage, Self::paint_page_bar, viewport);

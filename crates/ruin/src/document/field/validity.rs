@@ -264,7 +264,7 @@ impl Document {
                 .or(short);
         }
         if let Some(date) = DateKind::of(kind) {
-            return self.number_validity(node, value, |v| date.number(v), date.step(), date.base());
+            return self.date_problem(node, date, value);
         }
         let bad = if is("email") {
             let multiple = self.attr(node, "multiple").is_some();
@@ -290,6 +290,11 @@ impl Document {
         } else {
             short
         }
+    }
+
+    /// What's wrong with `value` for `node`, an input of `kind`.
+    pub(crate) fn date_problem(&self, node: NodeId, kind: DateKind, value: &str) -> Option<Invalid> {
+        self.number_validity(node, value, |v| kind.number(v), kind.step(), kind.base())
     }
 
     /// What's wrong with `value`, of a field `node` that takes a number `read` reads: being one, and its `min`, `max`

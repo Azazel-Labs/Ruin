@@ -116,6 +116,7 @@ impl Document {
         if out == KeyOutcome::Ignored && key == Key::Escape && self.escape_overlay(user) {
             out = KeyOutcome::Pressed;
         }
+        out = self.of_picker(user, out);
         match out {
             KeyOutcome::Blocked { node, toward, .. } => self.nav_hit(user, node, toward, repeat),
             _ => self.set_blocked(user, None),

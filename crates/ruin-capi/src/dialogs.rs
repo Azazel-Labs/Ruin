@@ -112,6 +112,23 @@ pub unsafe extern "C" fn ruin_document_is_modal(doc: *mut RuinDocument, node: Ru
     }
 }
 
+/// Opens what form control `node` has to choose its value from, for `user`: a date input's calendar, a color input's
+/// sliders, or a select's list. Returns whether it opened: not when it's disabled or `readonly`, is open, or has none.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_show_picker(doc: *mut RuinDocument, user: u32, node: RuinNode) -> bool {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, false, |d| {
+            let (user, n) = (user_of(user)?, d.node(node)?);
+            Ok(d.doc.show_picker(user, n))
+        })
+    }
+}
+
 /// Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`
 /// is what it's shown for, which has the focus back when it closes, or [`RUIN_NO_NODE`]. Returns whether it opened.
 ///

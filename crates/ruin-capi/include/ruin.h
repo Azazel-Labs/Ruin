@@ -2627,6 +2627,13 @@ RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
 // `doc` is null or a live document.
 bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
 
+// Opens what form control `node` has to choose its value from, for `user`: a date input's calendar, a color input's
+// sliders, or a select's list. Returns whether it opened: not when it's disabled or `readonly`, is open, or has none.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_show_picker(RuinDocument *doc, uint32_t user, RuinNode node);
+
 // Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`
 // is what it's shown for, which has the focus back when it closes, or `RUIN_NO_NODE`. Returns whether it opened.
 //
