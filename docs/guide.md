@@ -291,6 +291,34 @@ and Down, Backspace, Delete, and Ctrl or Cmd with A, Z or Y) and leaves the brow
 drag's drop effect as the previous answer said, and puts copied text on the clipboard with the async clipboard
 API once the answer comes.
 
+### A web page that screen readers read
+
+To a screen reader a canvas is a picture. The playground and the sites exported from it lay unseen elements over the
+canvas, one where Ruin draws each thing, with ARIA's roles, names and states: the browser hands them to the screen
+reader as it does its own page's. The focus is on the element that Ruin's is on, what the reader clicks is clicked in the
+page, a field that's typed into is read by its name, and live regions are announced. A browser doesn't tell a page
+whether a screen reader is on, so they're always there; `?no-access` in the address leaves them out.
+
+A web host of your own does the same with `ruin::AccessMirror`, which says what changed, and its script,
+`AccessMirror::SCRIPT` (`ruin_access.js` in an exported site), which keeps the elements:
+
+```js
+import { AccessMirror } from "./ruin_access.js";
+// `layer` is an element over the canvas, as big as the whole page, that scrolls with it.
+const mirror = new AccessMirror(layer, (node, action, value) => { /* Document::access_action, and draw */ });
+// After a frame, no more than ten times a second or so: AccessMirror::update's JSON, when there is any.
+mirror.apply(update);
+// While the canvas or one of the elements has the browser's focus, it follows Ruin's.
+mirror.focus();
+```
+
+The elements take the pointer, as a finger that explores a phone's screen with a reader on finds only what does: listen
+for the pointer, the wheel and the keys on the layer as on the canvas. The text box you keep over a field for the browser's
+input methods goes to `mirror.typeIn(box, node)` before it gets the focus, and `mirror.typeIn(null)` after.
+[`playground.html`](../crates/ruin/src/bin/ruin/playground.html) does all of it.
+
+`node scripts/web-access.mjs --site site` checks an exported site against Chrome's own accessibility tree.
+
 ### In a headset
 
 The site has a page for WebXR headsets, `vr.html`: the samples on a panel in the room, drawn by Ruin and used with
@@ -829,13 +857,19 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   role (from its tag and `type`, or a `role` attribute naming one of ARIA's), its name (by ARIA's rules:
   `aria-labelledby`, `aria-label`, a `<label>`, `alt`, `title`, then its text), description, value, states
   (focused, checked, pressed, expanded, selected, disabled, required, invalid...), range, bounds and the actions it
-  takes. `role` and 33 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
-  `-checked`, `-expanded`, `-live`, `-valuenow`...); `aria-owns`, `aria-relevant` and the rest are warned as planned,
-  and a role Ruin doesn't know is a warning. `AccessTree::changes` says what differs between two trees and
+  takes. `role` and 35 `aria-*` attributes are read (`aria-label`, `-labelledby`, `-describedby`, `-hidden`,
+  `-checked`, `-expanded`, `-live`, `-owns`, `-valuenow`...); the rest are warned as planned, and a role Ruin doesn't
+  know is a warning. What `display: none` leaves out isn't in the tree, and what an element `aria-owns` is among its
+  children there. `AccessTree::changes` says what differs between two trees and
   `Document::access_action` does what a screen reader asks (click, focus, set a value, step a slider, open a list).
   With the `access` feature, the window speaks it to the platform's screen reader through AccessKit (Narrator and
   NVDA on Windows, VoiceOver on macOS, Orca on Linux), in both window modes, and `AccessTree::to_accesskit` gives
-  the updates to a host of your own. `ruin check --access` adds what a screen reader or a finger can't use: a
+  the updates to a host of your own. A page on the web is read through elements an `AccessMirror` keeps over the canvas
+  ([below](#a-web-page-that-screen-readers-read)), and an engine reads the tree through
+  [the C API](engines.md#screen-readers). Live regions (`aria-live`, `role="status"`, `alert` or `log`) are announced as
+  they change; where nothing does that from the tree, an `Announcer` says what to announce, by `aria-atomic`,
+  `aria-relevant` and `aria-busy`. `Document::access_revision` differs once the tree may, so that a host builds it only
+  then. `ruin check --access` adds what a screen reader or a finger can't use: a
   control, image or heading with no name (`access-unnamed`), text under WCAG's contrast against what's behind it
   (`access-contrast`), and buttons smaller than 24px a side (`access-target-size`).
 - **Names that lead nowhere:** `ruin check` warns about an `animation` with no `@keyframes` of its name

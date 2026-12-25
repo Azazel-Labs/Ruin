@@ -353,6 +353,12 @@ impl Playground {
         ))
     }
 
+    /// What changed for screen readers since it was last asked, as JSON for `ruin_access.js`, or an empty string (see
+    /// [`Session::access_changes`]). Asked after each [`Playground::draw`].
+    pub fn access_changes(&mut self) -> String {
+        self.session.access_changes(now() / 1e3).unwrap_or_default()
+    }
+
     /// The last CPU drawing, RGBA, row by row.
     pub fn pixels(&self) -> Vec<u8> {
         self.pixels.clone()

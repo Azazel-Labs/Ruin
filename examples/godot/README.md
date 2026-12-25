@@ -169,6 +169,15 @@ Godot's clipboard and gets the screen density from `DisplayServer.screen_get_dpi
 set `mouse_filter` to Ignore. `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as
 it is on the gamepad in use, or its key for the keyboard and mouse.
 
+### Screen readers
+
+In Godot 4.5 and newer a screen reader reads the page as part of the game: what each thing on it is, its name, value and
+state, where the focus is, and what `aria-live` announces. What the reader clicks or steps is the user's own input, signals
+included. There's nothing to turn on: Godot does it while a reader runs, unless the project's **Accessibility > General**
+settings say otherwise. To have it without one, for a tool that shows the elements, start Godot with
+`--accessibility always`. Godot has no headings and no landmarks: they're panels, which it names in words on Windows and
+macOS.
+
 ## C#
 
 In a .NET project the node is `RuinPage`, a Godot C# class like one of your own:
@@ -317,6 +326,7 @@ layer), an image, inline SVG, a dashed border and styled text.
 | [paint_godot.wgsl](src/paint_godot.wgsl), [fx_godot.wgsl](src/fx_godot.wgsl) | Bindings for Ruin's shader math in Godot's model |
 | [scene_godot.wgsl](src/scene_godot.wgsl) | Copies the `scene` into the page's texture |
 | [input.rs](src/input.rs) | Godot input events, key names and cursors in Ruin's terms |
+| [access.rs](src/access.rs) | The page for screen readers: Godot's accessibility elements, kept as the page is |
 | [inspector.rs](src/inspector.rs) | Optional inspector surface; uses the C API's shared input router |
 | [selftest.rs](src/selftest.rs) | `RuinSelftest` |
 | [addons/ruin](project/addons/ruin) | The C# node, and [csharp.py](csharp.py), which generates its API |

@@ -49,6 +49,9 @@ typedef struct RuinJobs RuinJobs;
 typedef struct RuinAttr RuinAttr;
 typedef uint64_t RuinTemplate;
 typedef struct RuinClass RuinClass;
+typedef struct RuinAccessNode RuinAccessNode;
+typedef struct RuinAnnouncement RuinAnnouncement;
+typedef struct RuinAccessUpdate RuinAccessUpdate;
 typedef struct RuinFocusDomain RuinFocusDomain;
 typedef struct RuinEvent RuinEvent;
 typedef struct RuinTransitionEvent RuinTransitionEvent;
@@ -462,6 +465,63 @@ int32_t ruin_document_indeterminate(RuinDocument *doc, RuinNode node);
 bool ruin_document_set_indeterminate(RuinDocument *doc, RuinNode node, bool on);
 RuinNode ruin_document_target(RuinDocument *doc);
 bool ruin_document_set_target(RuinDocument *doc, RuinNode node);
+
+struct RuinAccessNode {
+    RuinNode node;
+    RuinNode parent;
+    uint32_t parent_index;
+    uint32_t child_count;
+    uint32_t role;
+    uint32_t states;
+    uint32_t actions;
+    uint32_t level;
+    uint32_t checked;
+    uint32_t pressed;
+    uint32_t expanded;
+    uint32_t selected;
+    uint32_t live;
+    uint32_t position;
+    uint32_t set_size;
+    float x;
+    float y;
+    float width;
+    float height;
+    double number;
+    double min;
+    double max;
+    double step;
+    RuinNode active_descendant;
+    RuinStr name;
+    RuinStr description;
+    RuinStr value;
+    RuinStr placeholder;
+    RuinStr role_description;
+    RuinStr key_shortcuts;
+    RuinStr current;
+    RuinStr has_popup;
+    RuinStr orientation;
+};
+struct RuinAnnouncement {
+    RuinNode node;
+    uint32_t live;
+    bool removed;
+    RuinStr text;
+};
+struct RuinAccessUpdate {
+    size_t nodes;
+    size_t changed;
+    size_t removed;
+    size_t announcements;
+    RuinNode focus;
+    bool focus_moved;
+};
+RuinStatus ruin_document_access_update(RuinDocument *doc, uint32_t user, RuinAccessUpdate *out);
+const RuinAccessNode *ruin_document_access_nodes(RuinDocument *doc, uint32_t user, size_t *count);
+const uint32_t *ruin_document_access_changed(RuinDocument *doc, uint32_t user, size_t *count);
+const RuinNode *ruin_document_access_removed(RuinDocument *doc, uint32_t user, size_t *count);
+const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, uint32_t user, size_t *count);
+uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode node, uint32_t action, const char *value, size_t len);
+RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
 
 RuinFocusDomain *ruin_focus_domain_new(void);
 void ruin_focus_domain_free(RuinFocusDomain *domain);
@@ -1492,6 +1552,122 @@ return {
     RUIN_UPDATE_SLOW = 1,
     RUIN_UPDATE_NONE = 2,
     RUIN_NO_TEMPLATE = 0,
+    RUIN_ROLE_DOCUMENT = 0,
+    RUIN_ROLE_GENERIC = 1,
+    RUIN_ROLE_STATIC_TEXT = 2,
+    RUIN_ROLE_PARAGRAPH = 3,
+    RUIN_ROLE_HEADING = 4,
+    RUIN_ROLE_LINK = 5,
+    RUIN_ROLE_BUTTON = 6,
+    RUIN_ROLE_CHECK_BOX = 7,
+    RUIN_ROLE_SWITCH = 8,
+    RUIN_ROLE_RADIO_BUTTON = 9,
+    RUIN_ROLE_RADIO_GROUP = 10,
+    RUIN_ROLE_SLIDER = 11,
+    RUIN_ROLE_SPIN_BUTTON = 12,
+    RUIN_ROLE_TEXT_INPUT = 13,
+    RUIN_ROLE_MULTILINE_TEXT_INPUT = 14,
+    RUIN_ROLE_SEARCH_INPUT = 15,
+    RUIN_ROLE_PASSWORD_INPUT = 16,
+    RUIN_ROLE_EMAIL_INPUT = 17,
+    RUIN_ROLE_URL_INPUT = 18,
+    RUIN_ROLE_PHONE_NUMBER_INPUT = 19,
+    RUIN_ROLE_COMBO_BOX = 20,
+    RUIN_ROLE_LIST_BOX = 21,
+    RUIN_ROLE_LIST_BOX_OPTION = 22,
+    RUIN_ROLE_IMAGE = 23,
+    RUIN_ROLE_LIST = 24,
+    RUIN_ROLE_LIST_ITEM = 25,
+    RUIN_ROLE_TABLE = 26,
+    RUIN_ROLE_ROW = 27,
+    RUIN_ROLE_CELL = 28,
+    RUIN_ROLE_COLUMN_HEADER = 29,
+    RUIN_ROLE_ROW_HEADER = 30,
+    RUIN_ROLE_GRID = 31,
+    RUIN_ROLE_GRID_CELL = 32,
+    RUIN_ROLE_DIALOG = 33,
+    RUIN_ROLE_ALERT_DIALOG = 34,
+    RUIN_ROLE_ALERT = 35,
+    RUIN_ROLE_STATUS = 36,
+    RUIN_ROLE_LOG = 37,
+    RUIN_ROLE_MARQUEE = 38,
+    RUIN_ROLE_TIMER = 39,
+    RUIN_ROLE_TOOLTIP = 40,
+    RUIN_ROLE_NAVIGATION = 41,
+    RUIN_ROLE_MAIN = 42,
+    RUIN_ROLE_BANNER = 43,
+    RUIN_ROLE_CONTENT_INFO = 44,
+    RUIN_ROLE_COMPLEMENTARY = 45,
+    RUIN_ROLE_REGION = 46,
+    RUIN_ROLE_FORM = 47,
+    RUIN_ROLE_SEARCH = 48,
+    RUIN_ROLE_ARTICLE = 49,
+    RUIN_ROLE_GROUP = 50,
+    RUIN_ROLE_SEPARATOR = 51,
+    RUIN_ROLE_PROGRESS_BAR = 52,
+    RUIN_ROLE_METER = 53,
+    RUIN_ROLE_SCROLLBAR = 54,
+    RUIN_ROLE_TAB = 55,
+    RUIN_ROLE_TAB_LIST = 56,
+    RUIN_ROLE_TAB_PANEL = 57,
+    RUIN_ROLE_MENU = 58,
+    RUIN_ROLE_MENU_BAR = 59,
+    RUIN_ROLE_MENU_ITEM = 60,
+    RUIN_ROLE_MENU_ITEM_CHECK_BOX = 61,
+    RUIN_ROLE_MENU_ITEM_RADIO = 62,
+    RUIN_ROLE_TOOLBAR = 63,
+    RUIN_ROLE_TREE = 64,
+    RUIN_ROLE_TREE_ITEM = 65,
+    RUIN_ROLE_TREE_GRID = 66,
+    RUIN_ROLE_LABEL = 67,
+    RUIN_ROLE_FIGURE = 68,
+    RUIN_ROLE_CANVAS = 69,
+    RUIN_ROLE_CODE = 70,
+    RUIN_ROLE_BLOCKQUOTE = 71,
+    RUIN_ROLE_EMPHASIS = 72,
+    RUIN_ROLE_STRONG = 73,
+    RUIN_ROLE_NOTE = 74,
+    RUIN_ROLE_TERM = 75,
+    RUIN_ROLE_DEFINITION = 76,
+    RUIN_ROLE_FEED = 77,
+    RUIN_ROLE_MATH = 78,
+    RUIN_ROLE_APPLICATION = 79,
+    RUIN_ROLE_OTHER = 255,
+    RUIN_TRISTATE_NONE = 0,
+    RUIN_TRISTATE_FALSE = 1,
+    RUIN_TRISTATE_TRUE = 2,
+    RUIN_TRISTATE_MIXED = 3,
+    RUIN_LIVE_NONE = 0,
+    RUIN_LIVE_OFF = 1,
+    RUIN_LIVE_POLITE = 2,
+    RUIN_LIVE_ASSERTIVE = 3,
+    RUIN_ACCESS_STATE_FOCUSABLE = 1,
+    RUIN_ACCESS_STATE_FOCUSED = 2,
+    RUIN_ACCESS_STATE_DISABLED = 4,
+    RUIN_ACCESS_STATE_REQUIRED = 8,
+    RUIN_ACCESS_STATE_INVALID = 16,
+    RUIN_ACCESS_STATE_READ_ONLY = 32,
+    RUIN_ACCESS_STATE_MULTISELECTABLE = 64,
+    RUIN_ACCESS_STATE_MODAL = 128,
+    RUIN_ACCESS_STATE_BUSY = 256,
+    RUIN_ACCESS_STATE_PROTECTED = 512,
+    RUIN_ACCESS_STATE_OFFSCREEN = 1024,
+    RUIN_ACCESS_CAN_FOCUS = 1,
+    RUIN_ACCESS_CAN_CLICK = 2,
+    RUIN_ACCESS_CAN_SET_VALUE = 4,
+    RUIN_ACCESS_CAN_INCREMENT = 8,
+    RUIN_ACCESS_CAN_DECREMENT = 16,
+    RUIN_ACCESS_CAN_SCROLL_INTO_VIEW = 32,
+    RUIN_ACCESS_CAN_EXPAND = 64,
+    RUIN_ACCESS_CAN_COLLAPSE = 128,
+    RUIN_ACCESS_ACTION_FOCUS = 0,
+    RUIN_ACCESS_ACTION_CLICK = 1,
+    RUIN_ACCESS_ACTION_SET_VALUE = 2,
+    RUIN_ACCESS_ACTION_INCREMENT = 3,
+    RUIN_ACCESS_ACTION_DECREMENT = 4,
+    RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW = 5,
+    RUIN_ACCESS_ACTION_EXPAND = 6,
+    RUIN_ACCESS_ACTION_COLLAPSE = 7,
     RUIN_EVENT_ACTIVATED = 0,
     RUIN_EVENT_EDITED = 1,
     RUIN_EVENT_SUBMITTED = 2,
@@ -1731,6 +1907,9 @@ return {
         RuinEnvVariables = { 72, 72 },
         RuinAttr = { 32, 16 },
         RuinClass = { 16, 16 },
+        RuinAccessNode = { 272, 200 },
+        RuinAnnouncement = { 32, 24 },
+        RuinAccessUpdate = { 48, 32 },
         RuinEvent = { 104, 88 },
         RuinTransitionEvent = { 40, 32 },
         RuinAnimationEvent = { 40, 32 },

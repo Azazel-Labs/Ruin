@@ -4247,6 +4247,934 @@
    ]
   },
   {
+   "name": "access",
+   "docs": "The page as assistive technology sees it, for an engine to hand to its platform's screen reader (or its own voice):\na tree of nodes, each with a role, a name, a value, its states and where it's drawn.\n\nWhile a screen reader is on, call `ruin_document_access_update` after each `ruin_document_update`. It says how\nmuch changed since the last call: the nodes that are new or differ (`ruin_document_access_changed`), those that\nwent (`ruin_document_access_removed`), and what the page's live regions announce\n(`ruin_document_access_announcements`). When nothing changed the tree isn't built again, so calling it each frame\ncosts little. `ruin_document_access_nodes` is the whole tree. What the screen reader asks for goes to\n`ruin_document_access_action`. `ruin_document_access_stop` lets go of it all once the reader is off.\n\nEach user of a split screen (1 to 8) has a tree of their own, which differs in the focus.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_DOCUMENT",
+     "type": "u32",
+     "value": 0,
+     "docs": "The page itself: the first node."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_GENERIC",
+     "type": "u32",
+     "value": 1,
+     "docs": "An element that means nothing more than its content, kept because it has a name, the focus or an action."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_STATIC_TEXT",
+     "type": "u32",
+     "value": 2,
+     "docs": "A run of text: its `name`."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_PARAGRAPH", "type": "u32", "value": 3, "docs": "ARIA's `paragraph`."},
+    {"kind": "constant", "name": "RUIN_ROLE_HEADING", "type": "u32", "value": 4, "docs": "ARIA's `heading`."},
+    {"kind": "constant", "name": "RUIN_ROLE_LINK", "type": "u32", "value": 5, "docs": "ARIA's `link`."},
+    {"kind": "constant", "name": "RUIN_ROLE_BUTTON", "type": "u32", "value": 6, "docs": "ARIA's `button`."},
+    {"kind": "constant", "name": "RUIN_ROLE_CHECK_BOX", "type": "u32", "value": 7, "docs": "ARIA's `checkbox`."},
+    {"kind": "constant", "name": "RUIN_ROLE_SWITCH", "type": "u32", "value": 8, "docs": "ARIA's `switch`."},
+    {"kind": "constant", "name": "RUIN_ROLE_RADIO_BUTTON", "type": "u32", "value": 9, "docs": "ARIA's `radio`."},
+    {"kind": "constant", "name": "RUIN_ROLE_RADIO_GROUP", "type": "u32", "value": 10, "docs": "ARIA's `radiogroup`."},
+    {"kind": "constant", "name": "RUIN_ROLE_SLIDER", "type": "u32", "value": 11, "docs": "ARIA's `slider`."},
+    {"kind": "constant", "name": "RUIN_ROLE_SPIN_BUTTON", "type": "u32", "value": 12, "docs": "ARIA's `spinbutton`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TEXT_INPUT", "type": "u32", "value": 13, "docs": "A one-line text field."},
+    {"kind": "constant", "name": "RUIN_ROLE_MULTILINE_TEXT_INPUT", "type": "u32", "value": 14, "docs": "A text area."},
+    {"kind": "constant", "name": "RUIN_ROLE_SEARCH_INPUT", "type": "u32", "value": 15, "docs": "ARIA's `searchbox`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_PASSWORD_INPUT",
+     "type": "u32",
+     "value": 16,
+     "docs": "A password field: its value is dots."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_EMAIL_INPUT",
+     "type": "u32",
+     "value": 17,
+     "docs": "An `input type=\"email\"`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_URL_INPUT",
+     "type": "u32",
+     "value": 18,
+     "docs": "An `input type=\"url\"`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_PHONE_NUMBER_INPUT",
+     "type": "u32",
+     "value": 19,
+     "docs": "An `input type=\"tel\"`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_COMBO_BOX",
+     "type": "u32",
+     "value": 20,
+     "docs": "A closed `select`, or `role=\"combobox\"`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_LIST_BOX",
+     "type": "u32",
+     "value": 21,
+     "docs": "A `select` showing its options as a list, or `role=\"listbox\"`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_LIST_BOX_OPTION",
+     "type": "u32",
+     "value": 22,
+     "docs": "An option of a `RUIN_ROLE_LIST_BOX` or a `RUIN_ROLE_COMBO_BOX`."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_IMAGE", "type": "u32", "value": 23, "docs": "ARIA's `img`."},
+    {"kind": "constant", "name": "RUIN_ROLE_LIST", "type": "u32", "value": 24, "docs": "ARIA's `list`."},
+    {"kind": "constant", "name": "RUIN_ROLE_LIST_ITEM", "type": "u32", "value": 25, "docs": "ARIA's `listitem`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TABLE", "type": "u32", "value": 26, "docs": "ARIA's `table`."},
+    {"kind": "constant", "name": "RUIN_ROLE_ROW", "type": "u32", "value": 27, "docs": "ARIA's `row`."},
+    {"kind": "constant", "name": "RUIN_ROLE_CELL", "type": "u32", "value": 28, "docs": "ARIA's `cell`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_COLUMN_HEADER",
+     "type": "u32",
+     "value": 29,
+     "docs": "ARIA's `columnheader`."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_ROW_HEADER", "type": "u32", "value": 30, "docs": "ARIA's `rowheader`."},
+    {"kind": "constant", "name": "RUIN_ROLE_GRID", "type": "u32", "value": 31, "docs": "ARIA's `grid`."},
+    {"kind": "constant", "name": "RUIN_ROLE_GRID_CELL", "type": "u32", "value": 32, "docs": "ARIA's `gridcell`."},
+    {"kind": "constant", "name": "RUIN_ROLE_DIALOG", "type": "u32", "value": 33, "docs": "ARIA's `dialog`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_ALERT_DIALOG",
+     "type": "u32",
+     "value": 34,
+     "docs": "ARIA's `alertdialog`."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_ALERT", "type": "u32", "value": 35, "docs": "ARIA's `alert`."},
+    {"kind": "constant", "name": "RUIN_ROLE_STATUS", "type": "u32", "value": 36, "docs": "ARIA's `status`."},
+    {"kind": "constant", "name": "RUIN_ROLE_LOG", "type": "u32", "value": 37, "docs": "ARIA's `log`."},
+    {"kind": "constant", "name": "RUIN_ROLE_MARQUEE", "type": "u32", "value": 38, "docs": "ARIA's `marquee`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TIMER", "type": "u32", "value": 39, "docs": "ARIA's `timer`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TOOLTIP", "type": "u32", "value": 40, "docs": "ARIA's `tooltip`."},
+    {"kind": "constant", "name": "RUIN_ROLE_NAVIGATION", "type": "u32", "value": 41, "docs": "ARIA's `navigation`."},
+    {"kind": "constant", "name": "RUIN_ROLE_MAIN", "type": "u32", "value": 42, "docs": "ARIA's `main`."},
+    {"kind": "constant", "name": "RUIN_ROLE_BANNER", "type": "u32", "value": 43, "docs": "ARIA's `banner`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_CONTENT_INFO",
+     "type": "u32",
+     "value": 44,
+     "docs": "ARIA's `contentinfo`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_COMPLEMENTARY",
+     "type": "u32",
+     "value": 45,
+     "docs": "ARIA's `complementary`."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_REGION", "type": "u32", "value": 46, "docs": "ARIA's `region`."},
+    {"kind": "constant", "name": "RUIN_ROLE_FORM", "type": "u32", "value": 47, "docs": "ARIA's `form`."},
+    {"kind": "constant", "name": "RUIN_ROLE_SEARCH", "type": "u32", "value": 48, "docs": "ARIA's `search`."},
+    {"kind": "constant", "name": "RUIN_ROLE_ARTICLE", "type": "u32", "value": 49, "docs": "ARIA's `article`."},
+    {"kind": "constant", "name": "RUIN_ROLE_GROUP", "type": "u32", "value": 50, "docs": "ARIA's `group`."},
+    {"kind": "constant", "name": "RUIN_ROLE_SEPARATOR", "type": "u32", "value": 51, "docs": "ARIA's `separator`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_PROGRESS_BAR",
+     "type": "u32",
+     "value": 52,
+     "docs": "ARIA's `progressbar`."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_METER", "type": "u32", "value": 53, "docs": "ARIA's `meter`."},
+    {"kind": "constant", "name": "RUIN_ROLE_SCROLLBAR", "type": "u32", "value": 54, "docs": "ARIA's `scrollbar`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TAB", "type": "u32", "value": 55, "docs": "ARIA's `tab`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TAB_LIST", "type": "u32", "value": 56, "docs": "ARIA's `tablist`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TAB_PANEL", "type": "u32", "value": 57, "docs": "ARIA's `tabpanel`."},
+    {"kind": "constant", "name": "RUIN_ROLE_MENU", "type": "u32", "value": 58, "docs": "ARIA's `menu`."},
+    {"kind": "constant", "name": "RUIN_ROLE_MENU_BAR", "type": "u32", "value": 59, "docs": "ARIA's `menubar`."},
+    {"kind": "constant", "name": "RUIN_ROLE_MENU_ITEM", "type": "u32", "value": 60, "docs": "ARIA's `menuitem`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_MENU_ITEM_CHECK_BOX",
+     "type": "u32",
+     "value": 61,
+     "docs": "ARIA's `menuitemcheckbox`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_MENU_ITEM_RADIO",
+     "type": "u32",
+     "value": 62,
+     "docs": "ARIA's `menuitemradio`."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_TOOLBAR", "type": "u32", "value": 63, "docs": "ARIA's `toolbar`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TREE", "type": "u32", "value": 64, "docs": "ARIA's `tree`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TREE_ITEM", "type": "u32", "value": 65, "docs": "ARIA's `treeitem`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TREE_GRID", "type": "u32", "value": 66, "docs": "ARIA's `treegrid`."},
+    {"kind": "constant", "name": "RUIN_ROLE_LABEL", "type": "u32", "value": 67, "docs": "A `<label>`."},
+    {"kind": "constant", "name": "RUIN_ROLE_FIGURE", "type": "u32", "value": 68, "docs": "ARIA's `figure`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_CANVAS",
+     "type": "u32",
+     "value": 69,
+     "docs": "What the page's host, a 3D view or an animation draws."
+    },
+    {"kind": "constant", "name": "RUIN_ROLE_CODE", "type": "u32", "value": 70, "docs": "ARIA's `code`."},
+    {"kind": "constant", "name": "RUIN_ROLE_BLOCKQUOTE", "type": "u32", "value": 71, "docs": "ARIA's `blockquote`."},
+    {"kind": "constant", "name": "RUIN_ROLE_EMPHASIS", "type": "u32", "value": 72, "docs": "ARIA's `emphasis`."},
+    {"kind": "constant", "name": "RUIN_ROLE_STRONG", "type": "u32", "value": 73, "docs": "ARIA's `strong`."},
+    {"kind": "constant", "name": "RUIN_ROLE_NOTE", "type": "u32", "value": 74, "docs": "ARIA's `note`."},
+    {"kind": "constant", "name": "RUIN_ROLE_TERM", "type": "u32", "value": 75, "docs": "ARIA's `term`."},
+    {"kind": "constant", "name": "RUIN_ROLE_DEFINITION", "type": "u32", "value": 76, "docs": "ARIA's `definition`."},
+    {"kind": "constant", "name": "RUIN_ROLE_FEED", "type": "u32", "value": 77, "docs": "ARIA's `feed`."},
+    {"kind": "constant", "name": "RUIN_ROLE_MATH", "type": "u32", "value": 78, "docs": "ARIA's `math`."},
+    {"kind": "constant", "name": "RUIN_ROLE_APPLICATION", "type": "u32", "value": 79, "docs": "ARIA's `application`."},
+    {
+     "kind": "constant",
+     "name": "RUIN_ROLE_OTHER",
+     "type": "u32",
+     "value": 255,
+     "docs": "A role newer than this header."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TRISTATE_NONE",
+     "type": "u32",
+     "value": 0,
+     "docs": "The node has no such state."
+    },
+    {"kind": "constant", "name": "RUIN_TRISTATE_FALSE", "type": "u32", "value": 1, "docs": ""},
+    {"kind": "constant", "name": "RUIN_TRISTATE_TRUE", "type": "u32", "value": 2, "docs": ""},
+    {
+     "kind": "constant",
+     "name": "RUIN_TRISTATE_MIXED",
+     "type": "u32",
+     "value": 3,
+     "docs": "Some of what it stands for is on and some off: an indeterminate checkbox."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIVE_NONE",
+     "type": "u32",
+     "value": 0,
+     "docs": "Not said of the node itself: what it's in says."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIVE_OFF",
+     "type": "u32",
+     "value": 1,
+     "docs": "Changes in it aren't announced."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIVE_POLITE",
+     "type": "u32",
+     "value": 2,
+     "docs": "Changes in it are announced once what's being said has ended."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIVE_ASSERTIVE",
+     "type": "u32",
+     "value": 3,
+     "docs": "Changes in it are announced at once, interrupting."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_FOCUSABLE",
+     "type": "u32",
+     "value": 1,
+     "docs": "It can take the focus."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_FOCUSED",
+     "type": "u32",
+     "value": 2,
+     "docs": "It has the user's focus."
+    },
+    {"kind": "constant", "name": "RUIN_ACCESS_STATE_DISABLED", "type": "u32", "value": 4, "docs": ""},
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_REQUIRED",
+     "type": "u32",
+     "value": 8,
+     "docs": "It has to be filled in."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_INVALID",
+     "type": "u32",
+     "value": 16,
+     "docs": "Its value breaks a constraint."
+    },
+    {"kind": "constant", "name": "RUIN_ACCESS_STATE_READ_ONLY", "type": "u32", "value": 32, "docs": ""},
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_MULTISELECTABLE",
+     "type": "u32",
+     "value": 64,
+     "docs": "Any number of its items can be chosen."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_MODAL",
+     "type": "u32",
+     "value": 128,
+     "docs": "A dialog that keeps the user in it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_BUSY",
+     "type": "u32",
+     "value": 256,
+     "docs": "Its content is changing, to be read once it's done."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_PROTECTED",
+     "type": "u32",
+     "value": 512,
+     "docs": "A password field."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_STATE_OFFSCREEN",
+     "type": "u32",
+     "value": 1024,
+     "docs": "It's on the page, but outside its scroll containers' view or the page's."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_FOCUS",
+     "type": "u32",
+     "value": 1,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_FOCUS`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_CLICK",
+     "type": "u32",
+     "value": 2,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_CLICK`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_SET_VALUE",
+     "type": "u32",
+     "value": 4,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_SET_VALUE`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_INCREMENT",
+     "type": "u32",
+     "value": 8,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_INCREMENT`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_DECREMENT",
+     "type": "u32",
+     "value": 16,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_DECREMENT`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_SCROLL_INTO_VIEW",
+     "type": "u32",
+     "value": 32,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_EXPAND",
+     "type": "u32",
+     "value": 64,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_EXPAND`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_CAN_COLLAPSE",
+     "type": "u32",
+     "value": 128,
+     "docs": "The node takes `RUIN_ACCESS_ACTION_COLLAPSE`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_ACTION_FOCUS",
+     "type": "u32",
+     "value": 0,
+     "docs": "Moves the user's focus to the node, shown as a keyboard's is."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_ACTION_CLICK",
+     "type": "u32",
+     "value": 1,
+     "docs": "Activates the node as a click does."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_ACTION_SET_VALUE",
+     "type": "u32",
+     "value": 2,
+     "docs": "Gives a text field its text, or a slider its number written as text: the action's `value`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_ACTION_INCREMENT",
+     "type": "u32",
+     "value": 3,
+     "docs": "Moves a slider or a number field a step up."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_ACTION_DECREMENT",
+     "type": "u32",
+     "value": 4,
+     "docs": "Moves a slider or a number field a step down."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW",
+     "type": "u32",
+     "value": 5,
+     "docs": "Scrolls what the node is in to show it."
+    },
+    {"kind": "constant", "name": "RUIN_ACCESS_ACTION_EXPAND", "type": "u32", "value": 6, "docs": "Opens a select."},
+    {"kind": "constant", "name": "RUIN_ACCESS_ACTION_COLLAPSE", "type": "u32", "value": 7, "docs": "Closes a select."},
+    {
+     "kind": "struct",
+     "name": "RuinAccessNode",
+     "docs": "One node of the page as assistive technology sees it: an element, or a run of text. Its strings are the\ndocument's, as the array it's in is; one with a null `ptr` isn't there.",
+     "size": {"64": 272, "32": 200},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {
+       "name": "node",
+       "type": "RuinNode",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The element or text node it is, the same for as long as it's on the page."
+      },
+      {
+       "name": "parent",
+       "type": "RuinNode",
+       "offset": {"64": 8, "32": 8},
+       "docs": "The node it's in: `RUIN_NO_NODE` for the first, the page. With `aria-owns` it isn't always the element's\nparent."
+      },
+      {
+       "name": "parent_index",
+       "type": "u32",
+       "offset": {"64": 16, "32": 16},
+       "docs": "Where that is in `ruin_document_access_nodes`; 0 for the page too."
+      },
+      {
+       "name": "child_count",
+       "type": "u32",
+       "offset": {"64": 20, "32": 20},
+       "docs": "How many nodes are right in it. They come after it in `ruin_document_access_nodes`, in reading order."
+      },
+      {"name": "role", "type": "u32", "values": "RuinRole", "offset": {"64": 24, "32": 24}},
+      {
+       "name": "states",
+       "type": "u32",
+       "values": "RuinAccessStates",
+       "offset": {"64": 28, "32": 28},
+       "docs": "`RUIN_ACCESS_STATE_*` flags."
+      },
+      {
+       "name": "actions",
+       "type": "u32",
+       "values": "RuinAccessCan",
+       "offset": {"64": 32, "32": 32},
+       "docs": "What `ruin_document_access_action` can do to it: `RUIN_ACCESS_CAN_*` flags."
+      },
+      {
+       "name": "level",
+       "type": "u32",
+       "offset": {"64": 36, "32": 36},
+       "docs": "A heading's level, 1 to 6 as in HTML; 0 for none."
+      },
+      {
+       "name": "checked",
+       "type": "u32",
+       "values": "RuinTristate",
+       "offset": {"64": 40, "32": 40},
+       "docs": "A checkbox's, a radio button's or a switch's state."
+      },
+      {
+       "name": "pressed",
+       "type": "u32",
+       "values": "RuinTristate",
+       "offset": {"64": 44, "32": 44},
+       "docs": "A toggle button's."
+      },
+      {
+       "name": "expanded",
+       "type": "u32",
+       "values": "RuinTristate",
+       "offset": {"64": 48, "32": 48},
+       "docs": "Whether what it controls is shown: an open select."
+      },
+      {
+       "name": "selected",
+       "type": "u32",
+       "values": "RuinTristate",
+       "offset": {"64": 52, "32": 52},
+       "docs": "An option's, a tab's, a row's."
+      },
+      {
+       "name": "live",
+       "type": "u32",
+       "values": "RuinLive",
+       "offset": {"64": 56, "32": 56},
+       "docs": "How changes in it are announced. A host that takes `ruin_document_access_announcements` needn't read it."
+      },
+      {
+       "name": "position",
+       "type": "u32",
+       "offset": {"64": 60, "32": 60},
+       "docs": "Its place in its set, from 1, and the set's size, when not all of the set is on the page; else 0."
+      },
+      {"name": "set_size", "type": "u32", "offset": {"64": 64, "32": 64}},
+      {
+       "name": "x",
+       "type": "f32",
+       "offset": {"64": 68, "32": 68},
+       "docs": "Where it's drawn, in target pixels; all 0 when it isn't drawn."
+      },
+      {"name": "y", "type": "f32", "offset": {"64": 72, "32": 72}},
+      {"name": "width", "type": "f32", "offset": {"64": 76, "32": 76}},
+      {"name": "height", "type": "f32", "offset": {"64": 80, "32": 80}},
+      {
+       "name": "number",
+       "type": "f64",
+       "offset": {"64": 88, "32": 88},
+       "docs": "A slider's, a number field's or a progress bar's number; NaN for a node that has none."
+      },
+      {
+       "name": "min",
+       "type": "f64",
+       "offset": {"64": 96, "32": 96},
+       "docs": "The least and the most it can be; NaN when nothing says."
+      },
+      {"name": "max", "type": "f64", "offset": {"64": 104, "32": 104}},
+      {
+       "name": "step",
+       "type": "f64",
+       "offset": {"64": 112, "32": 112},
+       "docs": "What a step moves it by; 0 when it moves to any number."
+      },
+      {
+       "name": "active_descendant",
+       "type": "RuinNode",
+       "offset": {"64": 120, "32": 120},
+       "docs": "The item a composite widget's focus is on (`aria-activedescendant`), or `RUIN_NO_NODE`."
+      },
+      {
+       "name": "name",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 128, "32": 128},
+       "docs": "What it's called: its label, its text, its `alt`."
+      },
+      {
+       "name": "description",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 144, "32": 136},
+       "docs": "What else is said about it."
+      },
+      {
+       "name": "value",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 160, "32": 144},
+       "docs": "Its value as text: a text field's, a select's choice, a slider's number. A password's is dots."
+      },
+      {
+       "name": "placeholder",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 176, "32": 152},
+       "docs": "A text field's hint while it's empty."
+      },
+      {
+       "name": "role_description",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 192, "32": 160},
+       "docs": "What it's called in place of its role's name."
+      },
+      {
+       "name": "key_shortcuts",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 208, "32": 168},
+       "docs": "The keys that act on it, as `Control+S`."
+      },
+      {
+       "name": "current",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 224, "32": 176},
+       "docs": "Which of a set is the current one: `page`, `step`, `location`, `date`, `time` or `true`."
+      },
+      {
+       "name": "has_popup",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 240, "32": 184},
+       "docs": "What it opens: `menu`, `listbox`, `tree`, `grid`, `dialog` or `true`."
+      },
+      {
+       "name": "orientation",
+       "type": "RuinStr",
+       "is": "string",
+       "null": "empty",
+       "offset": {"64": 256, "32": 192},
+       "docs": "`horizontal` or `vertical`."
+      }
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinAnnouncement",
+     "docs": "What a live region (`aria-live`, `role=\"status\"`, `alert` or `log`) says of a change.",
+     "size": {"64": 32, "32": 24},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "node", "type": "RuinNode", "offset": {"64": 0, "32": 0}, "docs": "The live region."},
+      {
+       "name": "live",
+       "type": "u32",
+       "values": "RuinLive",
+       "offset": {"64": 8, "32": 8},
+       "docs": "`RUIN_LIVE_ASSERTIVE` interrupts what's being said, `RUIN_LIVE_POLITE` waits for it to end."
+      },
+      {
+       "name": "removed",
+       "type": "bool",
+       "offset": {"64": 12, "32": 12},
+       "docs": "The text went, in a region that announces that."
+      },
+      {"name": "text", "type": "RuinStr", "is": "string", "null": "empty", "offset": {"64": 16, "32": 16}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinAccessUpdate",
+     "docs": "How much `ruin_document_access_update` found.",
+     "size": {"64": 48, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "nodes", "type": "usize", "offset": {"64": 0, "32": 0}, "docs": "How many nodes the tree has."},
+      {
+       "name": "changed",
+       "type": "usize",
+       "offset": {"64": 8, "32": 4},
+       "docs": "How many are new or differ: all of them the first time."
+      },
+      {"name": "removed", "type": "usize", "offset": {"64": 16, "32": 8}, "docs": "How many went."},
+      {
+       "name": "announcements",
+       "type": "usize",
+       "offset": {"64": 24, "32": 12},
+       "docs": "How many announcements the live regions make."
+      },
+      {
+       "name": "focus",
+       "type": "RuinNode",
+       "offset": {"64": 32, "32": 16},
+       "docs": "The node with the user's focus, or `RUIN_NO_NODE`."
+      },
+      {
+       "name": "focus_moved",
+       "type": "bool",
+       "offset": {"64": 40, "32": 24},
+       "docs": "Whether that's another than the last time."
+      }
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_update",
+     "docs": "Brings `user`'s (1 to 8) accessibility tree up to date with the page's last `ruin_document_update`, and writes to\n`out` how much changed since the last call: the first time every node, and no announcements. What changed is there\nuntil the next call. When the page didn't change, the tree isn't built again.\n\n# Safety\n\n`doc` is null or a live document; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "out", "type": {"pointer": "RuinAccessUpdate"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_nodes",
+     "docs": "`user`'s whole tree as of their last `ruin_document_access_update`, and how many nodes it has at `count`: the\npage first, each node after the one it's in, in reading order.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinAccessNode", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_changed",
+     "docs": "The nodes that `user`'s last `ruin_document_access_update` found new or different (in name, state, place, or what's\nin them), as indexes into `ruin_document_access_nodes`, in its order, and how many at `count`.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "u32", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_removed",
+     "docs": "The nodes that `user`'s last `ruin_document_access_update` found gone from the tree, and how many at `count`.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinNode", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_announcements",
+     "docs": "What the page's live regions said with `user`'s last `ruin_document_access_update`, in the page's order, and how\nmany announcements at `count`: for the platform's announcement call, or a voice of the engine's own. A platform\nthat follows live regions itself (Windows, given each node's `live`) says them without this.\n\n# Safety\n\n`doc` is null or a live document; `count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinAnnouncement", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_action",
+     "docs": "Does what a screen reader asked `user`'s page for: `action`, a `RUIN_ACCESS_ACTION_*`, to `node`, with the `len`\nbytes at `value` for `RUIN_ACCESS_ACTION_SET_VALUE`. Returns what it did, a `RUIN_OUTCOME_*` as the same input\nfrom a user has, which the event log has too: a button clicked this way is acted on as any other. It's\n`RUIN_OUTCOME_IGNORED` for a node that doesn't take the action (its `actions` say) or that has gone.\n\n# Safety\n\n`doc` is null or a live document; `value` points to `len` readable bytes (it may be null when `len` is 0).",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "action", "type": "u32", "values": "RuinAccessAction"},
+      {"name": "value", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["value"]}
+     ],
+     "returns": {"type": "u32", "values": "RuinOutcome", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_access_stop",
+     "docs": "Lets go of `user`'s tree: their screen reader is off. The next `ruin_document_access_update` starts afresh, with\nevery node.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinRole",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_ROLE_DOCUMENT",
+      "RUIN_ROLE_GENERIC",
+      "RUIN_ROLE_STATIC_TEXT",
+      "RUIN_ROLE_PARAGRAPH",
+      "RUIN_ROLE_HEADING",
+      "RUIN_ROLE_LINK",
+      "RUIN_ROLE_BUTTON",
+      "RUIN_ROLE_CHECK_BOX",
+      "RUIN_ROLE_SWITCH",
+      "RUIN_ROLE_RADIO_BUTTON",
+      "RUIN_ROLE_RADIO_GROUP",
+      "RUIN_ROLE_SLIDER",
+      "RUIN_ROLE_SPIN_BUTTON",
+      "RUIN_ROLE_TEXT_INPUT",
+      "RUIN_ROLE_MULTILINE_TEXT_INPUT",
+      "RUIN_ROLE_SEARCH_INPUT",
+      "RUIN_ROLE_PASSWORD_INPUT",
+      "RUIN_ROLE_EMAIL_INPUT",
+      "RUIN_ROLE_URL_INPUT",
+      "RUIN_ROLE_PHONE_NUMBER_INPUT",
+      "RUIN_ROLE_COMBO_BOX",
+      "RUIN_ROLE_LIST_BOX",
+      "RUIN_ROLE_LIST_BOX_OPTION",
+      "RUIN_ROLE_IMAGE",
+      "RUIN_ROLE_LIST",
+      "RUIN_ROLE_LIST_ITEM",
+      "RUIN_ROLE_TABLE",
+      "RUIN_ROLE_ROW",
+      "RUIN_ROLE_CELL",
+      "RUIN_ROLE_COLUMN_HEADER",
+      "RUIN_ROLE_ROW_HEADER",
+      "RUIN_ROLE_GRID",
+      "RUIN_ROLE_GRID_CELL",
+      "RUIN_ROLE_DIALOG",
+      "RUIN_ROLE_ALERT_DIALOG",
+      "RUIN_ROLE_ALERT",
+      "RUIN_ROLE_STATUS",
+      "RUIN_ROLE_LOG",
+      "RUIN_ROLE_MARQUEE",
+      "RUIN_ROLE_TIMER",
+      "RUIN_ROLE_TOOLTIP",
+      "RUIN_ROLE_NAVIGATION",
+      "RUIN_ROLE_MAIN",
+      "RUIN_ROLE_BANNER",
+      "RUIN_ROLE_CONTENT_INFO",
+      "RUIN_ROLE_COMPLEMENTARY",
+      "RUIN_ROLE_REGION",
+      "RUIN_ROLE_FORM",
+      "RUIN_ROLE_SEARCH",
+      "RUIN_ROLE_ARTICLE",
+      "RUIN_ROLE_GROUP",
+      "RUIN_ROLE_SEPARATOR",
+      "RUIN_ROLE_PROGRESS_BAR",
+      "RUIN_ROLE_METER",
+      "RUIN_ROLE_SCROLLBAR",
+      "RUIN_ROLE_TAB",
+      "RUIN_ROLE_TAB_LIST",
+      "RUIN_ROLE_TAB_PANEL",
+      "RUIN_ROLE_MENU",
+      "RUIN_ROLE_MENU_BAR",
+      "RUIN_ROLE_MENU_ITEM",
+      "RUIN_ROLE_MENU_ITEM_CHECK_BOX",
+      "RUIN_ROLE_MENU_ITEM_RADIO",
+      "RUIN_ROLE_TOOLBAR",
+      "RUIN_ROLE_TREE",
+      "RUIN_ROLE_TREE_ITEM",
+      "RUIN_ROLE_TREE_GRID",
+      "RUIN_ROLE_LABEL",
+      "RUIN_ROLE_FIGURE",
+      "RUIN_ROLE_CANVAS",
+      "RUIN_ROLE_CODE",
+      "RUIN_ROLE_BLOCKQUOTE",
+      "RUIN_ROLE_EMPHASIS",
+      "RUIN_ROLE_STRONG",
+      "RUIN_ROLE_NOTE",
+      "RUIN_ROLE_TERM",
+      "RUIN_ROLE_DEFINITION",
+      "RUIN_ROLE_FEED",
+      "RUIN_ROLE_MATH",
+      "RUIN_ROLE_APPLICATION",
+      "RUIN_ROLE_OTHER"
+     ]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinTristate",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_TRISTATE_NONE", "RUIN_TRISTATE_FALSE", "RUIN_TRISTATE_TRUE", "RUIN_TRISTATE_MIXED"]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinLive",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_LIVE_NONE", "RUIN_LIVE_OFF", "RUIN_LIVE_POLITE", "RUIN_LIVE_ASSERTIVE"]
+    },
+    {
+     "kind": "enum",
+     "name": "RuinAccessAction",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_ACCESS_ACTION_FOCUS",
+      "RUIN_ACCESS_ACTION_CLICK",
+      "RUIN_ACCESS_ACTION_SET_VALUE",
+      "RUIN_ACCESS_ACTION_INCREMENT",
+      "RUIN_ACCESS_ACTION_DECREMENT",
+      "RUIN_ACCESS_ACTION_SCROLL_INTO_VIEW",
+      "RUIN_ACCESS_ACTION_EXPAND",
+      "RUIN_ACCESS_ACTION_COLLAPSE"
+     ]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinAccessStates",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_ACCESS_STATE_FOCUSABLE",
+      "RUIN_ACCESS_STATE_FOCUSED",
+      "RUIN_ACCESS_STATE_DISABLED",
+      "RUIN_ACCESS_STATE_REQUIRED",
+      "RUIN_ACCESS_STATE_INVALID",
+      "RUIN_ACCESS_STATE_READ_ONLY",
+      "RUIN_ACCESS_STATE_MULTISELECTABLE",
+      "RUIN_ACCESS_STATE_MODAL",
+      "RUIN_ACCESS_STATE_BUSY",
+      "RUIN_ACCESS_STATE_PROTECTED",
+      "RUIN_ACCESS_STATE_OFFSCREEN"
+     ]
+    },
+    {
+     "kind": "flags",
+     "name": "RuinAccessCan",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_ACCESS_CAN_FOCUS",
+      "RUIN_ACCESS_CAN_CLICK",
+      "RUIN_ACCESS_CAN_SET_VALUE",
+      "RUIN_ACCESS_CAN_INCREMENT",
+      "RUIN_ACCESS_CAN_DECREMENT",
+      "RUIN_ACCESS_CAN_SCROLL_INTO_VIEW",
+      "RUIN_ACCESS_CAN_EXPAND",
+      "RUIN_ACCESS_CAN_COLLAPSE"
+     ]
+    }
+   ]
+  },
+  {
    "name": "domain",
    "docs": "Each user's focus, and focus domains: documents that share it, apart from those that keep their own.",
    "items": [

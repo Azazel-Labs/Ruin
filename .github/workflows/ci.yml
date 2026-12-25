@@ -422,6 +422,9 @@ jobs:
       - name: Use it by touch, mouse and keyboard
         if: success() || failure()
         run: node scripts/web-input.mjs --site "$RUNNER_TEMP/web-draws/site"
+      - name: Read it as a screen reader's browser does
+        if: success() || failure()
+        run: node scripts/web-access.mjs --site "$RUNNER_TEMP/web-draws/site"
       - name: Use it in a pretended headset
         if: success() || failure()
         run: node scripts/web-vr.mjs --cpu --site "$RUNNER_TEMP/web-draws/site" --out "$RUNNER_TEMP/web-draws/vr"

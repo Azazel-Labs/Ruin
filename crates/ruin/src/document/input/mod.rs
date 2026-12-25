@@ -516,6 +516,18 @@ pub struct Response {
     pub gesture: Option<Gesture>,
 }
 
+impl From<KeyOutcome> for Response {
+    /// What something other than an [`Input`] did ([`Document::access_action`]), as an input's: taken, unless it's
+    /// [`KeyOutcome::Ignored`].
+    fn from(outcome: KeyOutcome) -> Response {
+        Response {
+            taken: outcome != KeyOutcome::Ignored,
+            outcome,
+            ..Response::IGNORED
+        }
+    }
+}
+
 impl Response {
     pub(crate) const IGNORED: Response = Response {
         taken: false,

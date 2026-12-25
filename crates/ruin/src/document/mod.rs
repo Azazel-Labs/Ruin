@@ -89,8 +89,8 @@ pub use virtual_list::{Row, VirtualList, VirtualListError};
 
 mod access;
 pub use access::{
-    AccessAction, AccessChanges, AccessNode, AccessRange, AccessStates, AccessTree, Actions, Live, MIN_TARGET, Role,
-    Toggled, role_names,
+    AccessAction, AccessChanges, AccessMirror, AccessNode, AccessRange, AccessRevision, AccessStates, AccessTree,
+    Actions, Announcement, Announcer, Live, MIN_TARGET, Relevant, Role, Toggled, role_names,
 };
 #[cfg(feature = "access")]
 pub use access::{accesskit_id, from_accesskit_id, kit_role};
@@ -210,6 +210,8 @@ pub struct Document {
     motion_captures: inspect::triggers::Captures,
     /// Identity for document-scoped typed handles; moving the document preserves it.
     handle_scope: u64,
+    /// Counts what may have changed the accessibility tree: see [`Document::access_revision`].
+    access_edits: u64,
     media_preferences: MediaPreferences,
     media_input: MediaInput,
     media_resolution: MediaResolution,

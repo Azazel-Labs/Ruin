@@ -188,6 +188,7 @@ viewport.
 | Interaction | Pointer, wheel, key, gamepad, IME, focus domains, control state, event and animation logs, hit tests and scrolling |
 | Immediate mode | `RuinIm` and scoped `RuinUi` callbacks: text, buttons, checkboxes, radio/toggle, sliders, text/search fields, numeric/vector/color fields, lists, tables, logs, menus, trees, layouts and markup islands |
 | Rendering | Incremental core uploads and passes, CPU images, shaders and host canvases, including rounded-layer compositing |
+| Accessibility | The tree a screen reader reads, what changed in it, live regions' announcements, and the reader's actions ([Screen readers](#screen-readers)) |
 | Effects | Register custom C/C++ callbacks with typed CSS inputs; emit antialiased shapes with gradients, dashes and glow; register built-in lightning |
 
 Both front ends share one document, CSS, input and renderer. No Dear ImGui dependency is needed. Rust's typed
@@ -372,6 +373,35 @@ to a page that replaces this one with `ruin_document_keep_state_from`. [`example
 lever, clicks a button and reads a gauge, and is tested in CI.
 
 In Unreal, `URuinControlComponent` does all of it from an actor's meshes: [Controls the game draws](../examples/unreal/README.md#controls-the-game-draws).
+
+### Screen readers
+
+A page drawn into a texture says nothing to a screen reader. Hand it the page's accessibility tree through your engine, or
+speak it with a voice of your own. While a reader is on:
+
+1. After each `ruin_document_update`, call `ruin_document_access_update` with the user. Its `RuinAccessUpdate` says how
+   many nodes changed and went, and how many announcements there are. The first call has every node; when nothing changed
+   the tree isn't built again.
+2. `ruin_document_access_changed` gives the nodes that are new or differ, as indexes into `ruin_document_access_nodes`, and
+   `ruin_document_access_removed` those that went. Each `RuinAccessNode` has its `role` (`RUIN_ROLE_*`), name, description,
+   value, states, range, the box it's drawn in and the actions it takes. A node keeps its id while it lives, so your
+   engine's object for it stays the same one. Move the boxes to where you draw the page.
+3. `ruin_document_access_announcements` is what live regions say (`aria-live`, `role="status"`...). Pass each on to the
+   platform's announcement, unless the platform follows live regions by itself.
+4. What the reader asks for goes to `ruin_document_access_action`: a click, the focus, a slider's step, a field's value.
+   The page's events have it as they do a user's own.
+5. Call `ruin_document_access_stop` when the reader is off.
+
+What the engines have to hand it to:
+
+| | |
+|---|---|
+| Unity 6.3 | An [`AccessibilityHierarchy`](https://docs.unity.com/en-us/engine/6000.3/manual/accessibility/module-intro) with an `AccessibilityNode` for each node, while `AssistiveSupport` says a reader is on: Narrator, VoiceOver and TalkBack. `invoked`, `incremented` and `decremented` are actions |
+| Godot 4.5 | [`AccessibilityServer`](https://docs.godotengine.org/en/latest/classes/class_accessibilityserver.html) (`DisplayServer.accessibility_*` before 4.7), with elements under the `Control`'s own. [The sample](../examples/godot/README.md#screen-readers) does it, from Rust |
+| Unreal | An `FSlateAccessibleWidget` for the widget ([experimental](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-screen-readers-in-unreal-engine): NVDA and JAWS on Windows, VoiceOver on iOS) |
+| Rust hosts | `AccessTree::to_accesskit` with an AccessKit adapter for the window |
+
+Of the samples, only Godot's does it yet.
 
 ### Engine textures as images
 

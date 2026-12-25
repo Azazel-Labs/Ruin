@@ -150,9 +150,13 @@ impl AccessTree {
         }
         if let Some(l) = n.live {
             k.set_live(match l {
+                Live::Off => ak::Live::Off,
                 Live::Polite => ak::Live::Polite,
                 Live::Assertive => ak::Live::Assertive,
             });
+        }
+        if self.is_atomic(n) {
+            k.set_live_atomic();
         }
         if let Some(b) = n.bounds {
             let (x, y, w, h) = (b.x as f64, b.y as f64, b.w as f64, b.h as f64);

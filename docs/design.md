@@ -2636,9 +2636,38 @@ screen reader acted; in the pipelined mode the page thread builds the update and
 A screen reader's requests come back as `AccessAction`s and run as the user's own input at the next frame. Ids
 are the documents' node ids, so a node keeps its id while it lives.
 
-What it leaves out: live regions are in the tree (`aria-live`) but not announced on their own, `aria-owns` doesn't
-re-parent, and text runs are whole nodes, with no character bounds for a screen reader's caret. The web renderer
-and the C API don't expose the tree yet.
+`aria-owns` moves an element under its owner as Chrome has it: the first owner keeps it, an element can't own what it's
+in, and owned elements come after the owner's own. Live regions are announced by the platform's adapter from the tree
+(AccessKit's, or a browser). `Announcer` works the same out from one tree to the next for hosts with neither, such as an
+engine that hands text to the system's speech.
+
+`Document::access_revision` says whether the tree may differ without building it: it moves with the frame and with what
+changes nothing drawn, such as an `aria-label` or the focus. The window, the web and the C API build a tree only when it
+moved.
+
+On the web, `AccessMirror` turns the tree into elements in a layer over the canvas, and sends only what differs between
+two trees; its script changes them in place, so that a live region stays the same element with the same text node, which
+is what browsers announce. It has these rules, each for a reason that isn't obvious:
+
+- The layer takes the pointer, because browsers' hit tests for a finger that explores the screen pass over what doesn't.
+  The host listens on it as on the canvas.
+- Elements are placed from their nearest drawn parent, so scrolling a list changes what's in it, not everything below.
+- A reader's click comes as a click with no press, or in Chrome after a press with no pressure, which is kept from the
+  host: its place is the middle of the element, where another may be.
+- Elements that take the focus are stops of the browser's Tab too (`tabindex="0"`): a reader's own cursor takes the
+  browser's focus away as it reads, and the next Tab goes on from there.
+- The host's text box stands in for the field typed into, through `aria-owns` on an element around the field, which has no
+  role of its own. If the field's own element changed instead, Orca would take the focus for gone.
+- It's on for everyone, as a browser doesn't say whether a screen reader is on. An update is built when the page
+  changed, at most every 100 ms, but at once when the focus moved.
+
+The C API has the tree as an array of plain nodes, what changed and what went as indexes and ids into it, and the
+announcements ([engines.md](engines.md#screen-readers)).
+
+What it leaves out: text runs are whole nodes, with no character bounds for a screen reader's caret, and on the web a
+field that's typed into isn't read letter by letter, as the text box over it is emptied after each word. A reader's cursor
+doesn't scroll what it reads into view in a list that scrolls. Of the engine samples, only Godot's hands the tree to
+its engine. `aria-controls` isn't in the C API.
 
 ## Agent tooling
 
@@ -2750,9 +2779,8 @@ Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, counter-style padding and image symbols, grapheme-aware editing, live-region announcements and
-`aria-owns` in the accessibility tree, screen readers on the web renderer and in the C API, and mobile/console
-hosts. The [perf branch audit](perf-branch-audit.md) records which
+splices, counter-style padding and image symbols, grapheme-aware editing, screen readers in the engine samples other than Godot's
+(the C API has the tree for them), text read letter by letter by a screen reader, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 
 ### Native list work under validation
