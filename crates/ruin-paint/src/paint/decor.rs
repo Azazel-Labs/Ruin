@@ -248,8 +248,8 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
     }
 }
 
-/// For [`crate::layout::Layouter::set_gradient_rows`]: the first and the last places in each row of pixels, in a box
-/// `w` by `h`, where `g` is more opaque than `threshold` at a pixel's middle.
+/// Where a gradient is opaque, for [`crate::layout::OpaqueRows`]: the first and the last places in each row of pixels, in
+/// a box `w` by `h`, where `g` is more opaque than `threshold` at a pixel's middle.
 #[doc(hidden)]
 pub fn gradient_rows(
     g: &Gradient,
@@ -260,15 +260,68 @@ pub fn gradient_rows(
 ) -> Vec<Option<[f32; 2]>> {
     let paint = gradient(g, Rect::new(0.0, 0.0, w, h), current, ctx, None);
     let ready = cpu::gradient::Prepared::new(&paint);
+    opaque_rows([w, h], |x, y| {
+        ready.at(x as f32 + 0.5, y as f32 + 0.5, 0.0)[3] > threshold
+    })
+}
+
+/// [`gradient_rows`] of an image, stretched over the box. `None` when its pixels are on the GPU alone.
+#[doc(hidden)]
+pub fn sprite_rows(sprite: &Sprite, [w, h]: [f32; 2], threshold: f32) -> Option<Vec<Option<[f32; 2]>>> {
+    if sprite.picture.is_none() && !sprite.image.has_cpu_pixels() {
+        return None;
+    }
+    let shape = RRect::new(Rect::new(0.0, 0.0, w, h), [0.0; 4]);
+    let tile = Tile {
+        origin: [0.0; 2],
+        size: [w, h],
+        repeat: [false; 2],
+        gap: [0.0; 2],
+    };
+    let mut cmds = Vec::new();
+    match &sprite.picture {
+        Some(picture) => picture.draw(tile, shape, &mut cmds),
+        None => cmds.push(Cmd::Image {
+            image: sprite.image.clone(),
+            region: sprite.region,
+            tint: [255; 4],
+            tile,
+            shape,
+            filter: ImageFilter::Smooth,
+            joins: [false; 4],
+        }),
+    }
+    let list = DisplayList {
+        size: (w.ceil(), h.ceil()),
+        cmds,
+        ..DisplayList::default()
+    };
+    let drawn = cpu::render(&list, &mut NoGlyphs);
+    let least = threshold * 255.0;
+    Some(opaque_rows([w, h], |x, y| {
+        f32::from(drawn.pixels[(y * drawn.width as usize + x) * 4 + 3]) > least
+    }))
+}
+
+/// The first and the last pixels that are `opaque` in each row of a box's.
+fn opaque_rows([w, h]: [f32; 2], opaque: impl Fn(usize, usize) -> bool) -> Vec<Option<[f32; 2]>> {
     let columns = w.ceil() as usize;
     (0..h.ceil() as usize)
         .map(|y| {
-            let opaque = |&x: &usize| ready.at(x as f32 + 0.5, y as f32 + 0.5, 0.0)[3] > threshold;
-            let first = (0..columns).find(opaque)?;
-            let last = (first..columns).rev().find(opaque)?;
+            let first = (0..columns).find(|&x| opaque(x, y))?;
+            let last = (first..columns).rev().find(|&x| opaque(x, y))?;
             Some([first as f32, (last + 1) as f32])
         })
         .collect()
+}
+
+/// An image has no glyphs: an SVG file's are paths.
+struct NoGlyphs;
+
+impl crate::text::GlyphSource for NoGlyphs {
+    fn outline(&mut self, _: FontId, _: u32) -> crate::text::Outline {
+        Vec::new().into()
+    }
 }
 
 /// The narrowest span, in pixels, a repeating gradient's stops repeat over; any finer and it's one color.

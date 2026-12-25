@@ -105,7 +105,7 @@ pub const PROPERTIES: &[PropSpec] = &[
     p(
         "shape-outside",
         "box",
-        "none | <basic-shape> || [margin-box | border-box | padding-box | content-box] | <gradient>",
+        "none | <basic-shape> || [margin-box | border-box | padding-box | content-box] | <gradient> | url()",
     ),
     p("shape-margin", "box", "<length-percentage [0,∞]>"),
     p("shape-image-threshold", "box", "<number> | <percentage>"),

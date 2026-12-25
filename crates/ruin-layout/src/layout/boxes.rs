@@ -19,7 +19,7 @@ mod math;
 mod multicol;
 mod ruby;
 pub(crate) use custom::CustomBox;
-pub use float_shapes::GradientRows;
+pub use float_shapes::OpaqueRows;
 pub(crate) use float_shapes::ShapeSpec;
 #[cfg(feature = "math")]
 pub use math::Marks;

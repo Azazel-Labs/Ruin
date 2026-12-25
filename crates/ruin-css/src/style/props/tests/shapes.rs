@@ -96,7 +96,7 @@ fn xywh_and_rect_are_insets() {
                 BasicShape::Inset { insets, radii } => {
                     let ctx = ctx();
                     // Top and bottom, then left and right, in a box 200 by 100.
-                    let at = |k: usize| insets[k].resolve(if k % 2 == 0 { 100.0 } else { 200.0 }, &ctx);
+                    let at = |k: usize| insets[k].resolve(if k.is_multiple_of(2) { 100.0 } else { 200.0 }, &ctx);
                     ([at(0), at(1), at(2), at(3)].map(|v| (v * 100.0).round()), *radii)
                 }
                 other => panic!("{v}: {other:?}"),

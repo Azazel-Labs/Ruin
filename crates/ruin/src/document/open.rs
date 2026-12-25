@@ -1,6 +1,8 @@
 //! Opening a document: from markup, with its style sheets, images, animations, fonts and effects.
 
 use super::*;
+use crate::style::computed::ShapeOutside;
+use crate::style::props::ShapeDecl;
 
 impl Document {
     /// An empty page: an `<html>` with an empty `<body>` ([`Document::body`]), for an app that builds all its UI
@@ -26,6 +28,7 @@ impl Document {
         );
         debug_assert!(ua_diags.is_empty(), "{ua_diags:?}");
 
+        let shape_images = Arc::<ShapeImages>::default();
         let page = sources.add(name, html);
         let markup = crate::dom::parse(page, html, &mut atoms);
         let mut sheets = vec![ua];
@@ -131,7 +134,8 @@ impl Document {
             restructured: false,
             splices: Default::default(),
             lottie_attrs,
-            layouter: update::layouter(),
+            layouter: update::layouter(&shape_images),
+            shape_images,
             users: Default::default(),
             trails: Default::default(),
             navigation_focus: 0,
@@ -412,7 +416,7 @@ impl Document {
                 want(src, self.page, self.tree.node(n).span, false);
             }
         }
-        // Background, border and list marker images, in the sheets (whether a rule matches yet or not) and in inline styles.
+        // Background, border, list marker and shape images, in the sheets (whether a rule matches yet or not) and in inline styles.
         let urls = |decls: &[crate::style::sheet::Declaration], want: &mut dyn FnMut(&str, Span, bool)| {
             for d in decls {
                 match &d.decl {
@@ -425,6 +429,11 @@ impl Document {
                     }
                     Decl::BorderImageSource(Some(BgImage::Url(src))) => want(src, d.span, true),
                     Decl::ListStyleImage(Some(BgImage::Url(src))) => want(src, d.span, false),
+                    Decl::FloatShape(ShapeDecl::Outside(ShapeOutside::Image(image))) => {
+                        if let BgImage::Url(src) = &**image {
+                            want(src, d.span, false);
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -571,9 +580,10 @@ impl Document {
         self.find_playing();
     }
 
-    /// Repaints the boxes whose background or border image shows the image `src` names (or a region of it), at
-    /// the next update.
+    /// Repaints the boxes whose background or border image shows the image `src` names (or a region of it), and lays
+    /// out again the lines beside those whose shape it is, at the next update.
     pub(crate) fn repaint_backgrounds(&mut self, src: &str) {
+        self.shape_images.follow(&self.media, src);
         let Some((frame, _)) = &self.current else {
             return;
         };
@@ -587,8 +597,20 @@ impl Document {
                     || s.border_image.as_ref().and_then(|b| b.url()).is_some_and(names)
             })
         };
-        let nodes = self.tree.descendants(self.tree.root()).filter(|&n| shows(n));
-        self.repainted.extend(nodes);
+        let shaped = |n: NodeId| {
+            styles.get(n).is_some_and(|s| {
+                let outside = s.shape.as_ref().map(|f| &f.outside);
+                matches!(outside, Some(ShapeOutside::Image(i)) if matches!(&**i, BgImage::Url(u) if names(u)))
+            })
+        };
+        for n in self.tree.descendants(self.tree.root()) {
+            if shows(n) {
+                self.repainted.push(n);
+            }
+            if shaped(n) {
+                self.texts_changed.push(n);
+            }
+        }
         // Those on their way from it or to it, or that a keyframe shows it in.
         let tracks = self.media.tracks.iter().filter(|t| {
             matches!(t.property, Animatable::BackgroundImage | Animatable::BorderImageSource) && t.shows_image(names)
@@ -609,6 +631,8 @@ impl Document {
                 }
                 self.repainted
                     .extend(self.tree.descendants(generated).filter(|&n| shows(n)));
+                self.texts_changed
+                    .extend(self.tree.descendants(generated).filter(|&n| shaped(n)));
             }
         }
         for n in self.tree.descendants(self.tree.root()) {

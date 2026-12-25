@@ -13,7 +13,7 @@ impl Built {
         viewport: Viewport,
         // Whether flex is laid out the plain way, a classic scrollbar's width (0 for overlay ones), and the
         // custom layouts it lays out with.
-        (plain_flex, scrollbar, layouts, gradients): (bool, f32, &custom::Layouts, Option<GradientRows>),
+        (plain_flex, scrollbar, layouts, opaque): (bool, f32, &custom::Layouts, &Option<Arc<dyn OpaqueRows>>),
         old: Option<Built>,
     ) -> Built {
         // A tree built before is cleared and filled again, its leaves' contents kept to fill.
@@ -88,7 +88,7 @@ impl Built {
             plain_flex,
             scrollbar,
             layouts: layouts.clone(),
-            gradients,
+            opaque: opaque.clone(),
             undefined_layouts: Vec::new(),
             dirty,
             replay,
@@ -162,7 +162,7 @@ impl Built {
     /// Keeps the shape lines go around beside element `n`, if it floats and has one. Its lengths may be in viewport
     /// units.
     pub(crate) fn set_float_shape(&mut self, n: NodeId, style: &ComputedStyle, ctx: &LengthCtx) {
-        let spec = ShapeSpec::of(style, ctx, self.gradients);
+        let spec = ShapeSpec::of(style, ctx, &self.opaque);
         if spec.is_some() {
             self.uses_viewport(n);
         }
@@ -451,7 +451,7 @@ impl Built {
                 self.boxes.set_custom(n.index(), c);
                 self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
                 self.boxes
-                    .set_float_shape(n.index(), ShapeSpec::of(style, &ctx, self.gradients));
+                    .set_float_shape(n.index(), ShapeSpec::of(style, &ctx, &self.opaque));
                 #[cfg(feature = "math")]
                 if let Some(names) = &math {
                     let spec = MathSpec::of(names, tree, n, style, &ctx, engine);
@@ -552,7 +552,7 @@ impl Built {
                         let c = custom_box(&self.layouts, &mut self.undefined_layouts, n, style, &ctx);
                         self.boxes.set_custom(n.index(), c);
                         self.boxes.set_frag(n.index(), Frag::of(style, &ctx));
-                        let shape = ShapeSpec::of(style, &ctx, self.gradients);
+                        let shape = ShapeSpec::of(style, &ctx, &self.opaque);
                         let shaped = shape.is_some();
                         self.boxes.set_float_shape(n.index(), shape);
                         #[cfg(feature = "math")]

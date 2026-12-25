@@ -82,7 +82,7 @@ pub use walk::*;
 
 pub use crate::dom::SmallString;
 pub use crate::text::Few;
-pub use boxes::GradientRows;
+pub use boxes::OpaqueRows;
 use boxes::{Area, Boxes, Col, CustomBox, Frag, Part, RubyRole, ShapeSpec, SpanNames, part_of, tries_of};
 use columns::Cols;
 

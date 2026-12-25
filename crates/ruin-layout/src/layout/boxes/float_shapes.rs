@@ -9,15 +9,26 @@ use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
 use crate::style::computed::{BasicShape, ComputedStyle, Float, FloatShape, ShapeBox, ShapeOutside};
 use crate::style::corner;
 use crate::style::path::PathNumbers;
-use crate::style::values::{BgImage, Color, Gradient, Length, LengthCtx};
+use crate::style::values::{BgImage, Color, Length, LengthCtx};
 
 /// How far a curve's lines may be from it, in pixels.
 const TOLERANCE: f32 = 0.05;
 
-/// The first and the last places in each row of pixels of a gradient, in a box of a size, where it's more opaque than
-/// a threshold; a row without any is `None`. (Its color is what `currentcolor` is.) What draws gradients knows it: see
-/// [`crate::layout::Layouter::set_gradient_rows`].
-pub type GradientRows = fn(&Gradient, [f32; 2], Color, &LengthCtx, f32) -> Vec<Option<[f32; 2]>>;
+/// Where images are opaque, for the floats whose `shape-outside` is one: what draws them knows it (see
+/// [`crate::layout::Layouter::set_opaque_rows`]).
+pub trait OpaqueRows: Send + Sync + std::fmt::Debug {
+    /// The first and the last places in each row of pixels of `image`, in a box of size `size`, where it's more opaque
+    /// than `threshold`; a row without any is `None`. `current` is what `currentcolor` is. `None` for an image that
+    /// isn't there, or whose pixels aren't known: lines go around the float's margin box then.
+    fn rows(
+        &self,
+        image: &BgImage,
+        size: [f32; 2],
+        current: Color,
+        ctx: &LengthCtx,
+        threshold: f32,
+    ) -> Option<Vec<Option<[f32; 2]>>>;
+}
 
 /// A float's shape as its element's style has it, and as it last came out.
 #[derive(Clone, Debug)]
@@ -27,7 +38,7 @@ pub(crate) struct ShapeSpec {
     color: Color,
     /// The radii of its border box's corners.
     corners: [[Length; 2]; 4],
-    gradients: Option<GradientRows>,
+    opaque: Option<Arc<dyn OpaqueRows>>,
     last: Option<(Place, Option<Arc<FloatArea>>)>,
 }
 
@@ -66,7 +77,11 @@ fn outset(radius: f32, margin: f32) -> f32 {
 
 impl ShapeSpec {
     /// The shape `style` gives lines to go around, if it floats and has one.
-    pub(crate) fn of(style: &ComputedStyle, ctx: &LengthCtx, gradients: Option<GradientRows>) -> Option<ShapeSpec> {
+    pub(crate) fn of(
+        style: &ComputedStyle,
+        ctx: &LengthCtx,
+        opaque: &Option<Arc<dyn OpaqueRows>>,
+    ) -> Option<ShapeSpec> {
         let shape = style.shape.as_ref()?;
         if style.float == Float::None || shape.outside == ShapeOutside::None {
             return None;
@@ -76,7 +91,7 @@ impl ShapeSpec {
             ctx: *ctx,
             color: style.color,
             corners: std::array::from_fn(|k| style.corner(k)),
-            gradients,
+            opaque: opaque.clone(),
             last: None,
         })
     }
@@ -177,9 +192,9 @@ impl ShapeSpec {
                 }
             }
             ShapeOutside::Image(image) => {
-                let BgImage::Gradient(g) = &**image else { return None };
                 let r = content_box;
-                let mut rows = self.gradients?(g, [r.w, r.h], self.color, ctx, self.shape.threshold);
+                let mut rows =
+                    (self.opaque.as_ref()?).rows(image, [r.w, r.h], self.color, ctx, self.shape.threshold)?;
                 for ends in rows.iter_mut().flatten() {
                     *ends = ends.map(|x| x + r.x);
                 }

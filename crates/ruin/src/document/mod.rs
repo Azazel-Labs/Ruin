@@ -173,6 +173,7 @@ mod scaled;
 mod scene_input;
 mod scenes3d;
 mod select;
+mod shape_images;
 mod skip;
 mod small_text;
 mod snap;
@@ -194,6 +195,7 @@ mod views3d;
 mod virtual_list;
 mod web_fonts;
 
+use shape_images::ShapeImages;
 use snap::SnapIntent;
 use svg::*;
 use timing::{Stage, Stopwatch, Total};
@@ -314,6 +316,8 @@ pub struct Document {
     lottie_attrs: [Atom; 2],
     /// The live frame's layout tree, kept to update in place.
     layouter: Layouter,
+    /// The loaded images, for `layouter`.
+    shape_images: Arc<ShapeImages>,
     /// An update's lists, kept for the next.
     work: UpdateWork,
     generated_context: generated::ContextState,
