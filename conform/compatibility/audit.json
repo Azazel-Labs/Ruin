@@ -355,8 +355,20 @@
         "path()"
       ],
       "status": "subset",
-      "note": "Basic clip-path shapes; see clip-path accepted syntax.",
-      "evidence": "crates/ruin-css/src/style/props/values.rs"
+      "note": "Basic shapes, for clip-path, offset-path and shape-outside; see their accepted syntax.",
+      "evidence": "crates/ruin-css/src/style/props/shapes.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "xywh()",
+        "rect()",
+        "shape()"
+      ],
+      "status": "subset",
+      "note": "Basic shapes, for clip-path, offset-path and shape-outside. xywh() and rect() compute to the inset() they are. shape() has every command; an arc's sweep and size switch halfway as it mixes with another.",
+      "evidence": "crates/ruin-css/src/style/props/shapes.rs",
+      "module": "css-shapes"
     },
     {
       "kind": "function",
@@ -1562,7 +1574,10 @@
     "line-clamp": "none or a number of lines, on a block's own text; cut lines are dropped and the last kept ends in an ellipsis. Text in nested blocks isn't counted; no block-ellipsis string.",
     "-webkit-line-clamp": "The same as line-clamp, without needing display: -webkit-box (which is a warning).",
     "font-variant-numeric": "Turns on the OpenType features (lnum, onum, pnum, tnum, frac, afrc, ordn, zero) for the run; a font without one draws its default figures, as in browsers.",
-    "offset-path": "path(), ray(), circle(), ellipse(), inset(), polygon() and a <coord-box> alone, 2D. path() is in pixels from the box's own laid-out corner; shapes, rays and boxes are in the containing block's <coord-box> (the box holding it as paint finds it). url() is an error that says so; xywh() and rect() aren't parsed; svg elements inside an svg aren't placed (a warning). See design.md Status.",
+    "shape-outside": "Every basic shape and box, gradients, and images and SVG files by url(), stretched over the content box as the standard has it (Chrome and Safari keep a url()'s own size but on an img; object-fit isn't followed). Lines a whole number of rows tall start and end where Chrome's do; others may count up to a pixel more of the shape. The whole margin box is kept clear in a vertical writing mode. It doesn't animate. See design.md Status.",
+    "shape-margin": "Of every shape. It doesn't animate.",
+    "shape-image-threshold": "Of gradients and url() images. It doesn't animate.",
+    "offset-path": "path(), shape(), ray(), circle(), ellipse(), inset(), xywh(), rect(), polygon() and a <coord-box> alone, 2D. path() is in pixels from the box's own laid-out corner; shapes, rays and boxes are in the containing block's <coord-box> (the box holding it as paint finds it). url() is an error that says so; svg elements inside an svg aren't placed (a warning). See design.md Status.",
     "offset-distance": "Lengths and percentages of the path's length; closed paths wrap, open ones clamp, rays without contain don't. Transitions and keyframes repaint the box each frame (no restyle or layout).",
     "offset-rotate": "auto, reverse, an angle, or both. Transitions and keyframes interpolate the angle when both ends follow the path or neither does, and switch halfway otherwise.",
     "transform-box": "Boxes: content-box and fill-box are the content box, the others the border box. Svg shapes: fill-box (and content-box) is the bounding box, stroke-box (and border-box) that grown by half the stroke width without miters or caps, view-box the viewport.",

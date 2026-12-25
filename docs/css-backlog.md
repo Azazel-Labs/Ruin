@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 74% of the 552 at least half of them ship, and 54% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -24,7 +24,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Selectors:** `:buffering`, `:modal`, `:muted`, `:paused`, `:playing`, `:popover-open`, `:seeking`, `:stalled`, `:volume-locked`, `:autofill`, `:fullscreen`, `:future`, `:past`, `:picture-in-picture`
 - **Pseudo:** `::details-content`, `::first-letter`, `::first-line`, `::highlight()`, `::target-text`, `::grammar-error`, `::selection`, `::spelling-error`
 - **Sizing:** `contain-intrinsic-block-size`, `contain-intrinsic-height`, `contain-intrinsic-inline-size`, `contain-intrinsic-size`, `contain-intrinsic-width`
-- **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
 - **Tables:** `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`
@@ -220,17 +219,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `min-intrinsic-sizing`: property
 - `min-size`: property
 - `size`: property
-
-### Shapes (8, 4 everywhere, 2 most, 0 half)
-
-- `shape-image-threshold`: property, **everywhere**
-- `shape-margin`: property, **everywhere**
-- `shape-outside`: property, **everywhere**
-- `xywh()`: function, **everywhere**
-- `rect()`: function, **most** (in all four, not yet Baseline)
-- `shape()`: function, **most** (in all four, not yet Baseline)
-- `shape-inside`: property
-- `shape-padding`: property
 
 ### Shadow (6, 4 everywhere, 0 most, 1 half)
 
@@ -946,6 +934,11 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `border-boundary`: property
 - `shape`: descriptor in @media
+
+### Shapes (2, 0 everywhere, 0 most, 0 half)
+
+- `shape-inside`: property
+- `shape-padding`: property
 
 ### Window management (2, 0 everywhere, 0 most, 0 half)
 
