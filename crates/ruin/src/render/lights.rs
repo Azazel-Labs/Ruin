@@ -92,6 +92,11 @@ impl Lights {
         self.changed_from = 0;
     }
 
+    /// A backend has every color as it is now.
+    pub(crate) fn clear_writes(&mut self) {
+        self.changed_from = self.colors.len();
+    }
+
     /// Whether patches left it with more colors than it should have.
     pub(crate) fn outgrown(&self) -> bool {
         self.colors.len() > ROOM
@@ -173,12 +178,11 @@ impl RenderCore {
         !self.lights.colors.is_empty() || self.lights.effects
     }
 
-    /// The first color of the palette that changed since this was last asked, if any did: a backend copies it and
-    /// those after it to its texture.
-    pub fn take_lights_changed(&mut self) -> Option<usize> {
-        let (from, len) = (self.lights.changed_from, self.lights.colors.len());
-        self.lights.changed_from = len;
-        (from < len).then_some(from)
+    /// The first color of the palette that changed since [`RenderCore::clear_writes`], if any did: a backend copies it
+    /// and those after it to its texture.
+    pub fn lights_changed(&self) -> Option<usize> {
+        let from = self.lights.changed_from;
+        (from < self.lights.colors.len()).then_some(from)
     }
 
     /// Gives each transition through a color past white a place in the palette, which its record names: the shader

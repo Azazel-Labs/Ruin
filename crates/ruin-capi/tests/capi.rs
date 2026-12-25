@@ -8,6 +8,7 @@ use std::path::Path;
 use ruin_capi::density::*;
 use ruin_capi::document::*;
 use ruin_capi::drag::*;
+use ruin_capi::environment::*;
 use ruin_capi::ffi::*;
 use ruin_capi::input::*;
 use ruin_capi::records::*;
@@ -214,6 +215,52 @@ fn versions_are_given() {
         assert!(core.contains(entry) && !core.contains("register("), "{core}");
         assert!(bindings.contains("float4 fs(") && bindings.contains("register(b0, space0)"));
     }
+}
+
+/// A core that keeps light has its colors past white in a palette, with what changed since the writes were cleared, and
+/// the page is told that its screen shows them.
+#[test]
+fn a_core_that_keeps_light_has_a_palette() {
+    const PAGE: &str = "<style>@media (dynamic-range: high) { div { background: color(srgb-linear 4 0 0) } }</style>\
+                        <body><div style='width: 40px; height: 40px'>";
+    let (mut count, mut changed) = (7, 7);
+    // SAFETY: the handles are live until they're freed, and the pointers writable.
+    unsafe {
+        let doc = page(PAGE);
+        let core = ruin_core_new(8192);
+        assert_eq!(ruin_core_keep_light(core, true), RUIN_OK);
+        ruin_document_update(doc, 100, 100, 1.0);
+        assert_eq!(ruin_core_update(core, doc), RUIN_OK);
+        assert!(!ruin_core_has_light(core), "an SDR screen");
+        ruin_core_lights(core, &mut count, &mut changed);
+        assert_eq!((count, changed), (0, 0));
+
+        assert_eq!(ruin_document_set_high_dynamic_range(doc, true), RUIN_OK);
+        ruin_document_update(doc, 100, 100, 1.0);
+        assert_eq!(ruin_core_update(core, doc), RUIN_OK);
+        assert!(ruin_core_has_light(core));
+        let lights = ruin_core_lights(core, &mut count, &mut changed);
+        assert_eq!((count, changed), (1, 0));
+        let red = *lights;
+        // 4 times white, along sRGB's curve.
+        assert!(
+            (red.r - 1.825).abs() < 0.001 && (red.g, red.b, red.a) == (0.0, 0.0, 1.0),
+            "{red:?}"
+        );
+        assert_eq!(ruin_core_clear_writes(core), RUIN_OK);
+        ruin_core_lights(core, &mut count, &mut changed);
+        assert_eq!((count, changed), (1, 1), "nothing new");
+
+        // Clipped again, and built afresh.
+        assert_eq!(ruin_core_keep_light(core, false), RUIN_OK);
+        assert_eq!(ruin_core_update(core, doc), RUIN_OK);
+        assert!(!ruin_core_has_light(core));
+        ruin_core_free(core);
+        ruin_document_free(doc);
+    }
+    assert!(text(ruin_shader_wgsl_hdr()).contains("var lights: texture_2d<f32>"));
+    assert!(text(ruin_fx_shader_wgsl_hdr()).contains("const HDR: bool = true;"));
+    assert!(text(ruin_shader_hlsl_bindings()).contains("float4 ruin_light(uint i)"));
 }
 
 #[test]

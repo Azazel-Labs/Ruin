@@ -137,6 +137,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
         "goat-garden.html",
         include_str!("../../../../../examples/goat-garden.html"),
     ),
+    ("glow.html", include_str!("../../../../../examples/glow.html")),
     ("blend.html", include_str!("../../../../../examples/blend.html")),
     (
         "flex-cards.html",

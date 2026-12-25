@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
-use ruin::gpu::wgpu;
+use ruin::gpu::{HdrOutput, wgpu};
 use wasm_bindgen::prelude::*;
 use web_sys::{HtmlCanvasElement, OffscreenCanvas};
 
@@ -58,20 +58,23 @@ pub fn last_panic() -> Option<String> {
 /// Makes a [`Playground`] that draws into `canvas`, a canvas in the page, with WebGPU, or on the CPU where the
 /// browser has no WebGPU (see [`Playground::renderer`]); with WebGPU, the inspector draws into `overlay`, a
 /// canvas over the pane.
+///
+/// `hdr` keeps colors brighter than white: `true` where the screen shows them (`dynamic-range: high`, which a worker
+/// can't ask), `false` where they only glow. Left out, the page is clipped at white, as in most browsers.
 #[wasm_bindgen]
-pub fn playground(canvas: HtmlCanvasElement, overlay: HtmlCanvasElement) -> Playground {
-    Playground::open(Target::Element(canvas), Target::Element(overlay))
+pub fn playground(canvas: HtmlCanvasElement, overlay: HtmlCanvasElement, hdr: Option<bool>) -> Playground {
+    Playground::open(Target::Element(canvas), Target::Element(overlay), hdr)
 }
 
 /// Makes a [`Playground`] that draws into `canvas`, an offscreen canvas a worker was handed: the page's canvas
-/// shows what's drawn into it. The inspector draws into `overlay` the same way.
+/// shows what's drawn into it. The inspector draws into `overlay` the same way, and `hdr` is as for [`playground`].
 #[wasm_bindgen]
-pub fn playground_offscreen(canvas: OffscreenCanvas, overlay: OffscreenCanvas) -> Playground {
-    Playground::open(Target::Offscreen(canvas), Target::Offscreen(overlay))
+pub fn playground_offscreen(canvas: OffscreenCanvas, overlay: OffscreenCanvas, hdr: Option<bool>) -> Playground {
+    Playground::open(Target::Offscreen(canvas), Target::Offscreen(overlay), hdr)
 }
 
 impl Playground {
-    fn open(target: Target, overlay: Target) -> Playground {
+    fn open(target: Target, overlay: Target, hdr: Option<bool>) -> Playground {
         std::panic::set_hook(Box::new(|info| {
             let message = info.to_string();
             web_sys::console::error_1(&message.as_str().into());
@@ -84,7 +87,7 @@ impl Playground {
         let lost = Arc::new(AtomicBool::new(false));
         let flag = lost.clone();
         wasm_bindgen_futures::spawn_local(async move {
-            let gpu = Gpu::open(target, overlay, flag).await;
+            let gpu = Gpu::open(target, overlay, hdr, flag).await;
             *started.borrow_mut() = Some(gpu);
         });
         Playground {
@@ -257,6 +260,11 @@ impl Playground {
         let start = now();
         page.doc
             .set_media_resolution(ruin::MediaResolution::dppx(scale).ok_or("scale must be positive and finite")?);
+        // The CPU clips at white, so the page is told of more only once the GPU draws it.
+        page.doc.set_media_screen(ruin::document::MediaScreen {
+            high_dynamic_range: self.gpu.as_ref().is_ok_and(|gpu| gpu.hdr.is_some()),
+            ..page.doc.media_screen()
+        });
         let damage = page.update(width, height, time);
         // The page can't read a clock in here: the frame history (and the inspector's recorder) gets the update's
         // time from this one.
@@ -464,6 +472,8 @@ struct Gpu {
     queue: wgpu::Queue,
     /// The format Ruin draws in: the surface's, without sRGB encoding.
     view_format: wgpu::TextureFormat,
+    /// Where the page keeps colors past white: what brings them to the canvas.
+    hdr: Option<HdrOutput>,
     screen: Screen,
     /// The inspector's canvas, or why there's none.
     overlay: Result<Surface, String>,
@@ -489,7 +499,7 @@ struct Gpu {
 }
 
 impl Gpu {
-    async fn open(canvas: Target, overlay: Target, lost: Arc<AtomicBool>) -> Result<Gpu, String> {
+    async fn open(canvas: Target, overlay: Target, hdr: Option<bool>, lost: Arc<AtomicBool>) -> Result<Gpu, String> {
         if !wgpu::util::is_browser_webgpu_supported().await {
             return Err("this browser has no WebGPU".into());
         }
@@ -531,6 +541,10 @@ impl Gpu {
             .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
             .or_else(|| caps.formats.first().copied())
             .ok_or("the canvas has no formats")?;
+        // Past white, a canvas is a float one, for the browser to show as bright as the screen gets.
+        let floats = caps.color_spaces(HdrOutput::PAGE_FORMAT);
+        let bright = hdr == Some(true) && floats.contains(wgpu::SurfaceColorSpaces::EXTENDED_SRGB);
+        let format = if bright { HdrOutput::PAGE_FORMAT } else { format };
         let view_format = format.remove_srgb_suffix();
         let config = wgpu::SurfaceConfiguration {
             // Copies out too, so a backdrop filter blurs what's under it; and in, so the frame kept from the last
@@ -558,7 +572,11 @@ impl Gpu {
             } else {
                 vec![view_format]
             },
-            color_space: wgpu::SurfaceColorSpace::Auto,
+            color_space: if bright {
+                wgpu::SurfaceColorSpace::ExtendedSrgb
+            } else {
+                wgpu::SurfaceColorSpace::Auto
+            },
         };
         surface.configure(&device, &config);
         // The inspector's canvas, on the same device, in the same format; see-through around the panel, so the
@@ -584,7 +602,17 @@ impl Gpu {
             Err(e) => Err(format!("no WebGPU canvas for the inspector: {e}")),
         };
         // The CPU draws the page until every pipeline is compiled.
-        let mut screen = compiled_ahead(&device, || Screen::new(&device, view_format)).await;
+        let (mut screen, hdr) = compiled_ahead(&device, || match hdr {
+            Some(_) => {
+                let mut output = HdrOutput::new(&device, view_format);
+                if bright {
+                    output.set_display(crate::BROWSER_HDR);
+                }
+                (Screen::hdr(&device), Some(output))
+            }
+            None => (Screen::new(&device, view_format), None),
+        })
+        .await;
         // The page's frame is kept, and drawn again only where it changes.
         screen.renderer.set_retained(true);
         let timestamps = screen.renderer.set_gpu_timing(&queue, true);
@@ -599,6 +627,7 @@ impl Gpu {
             device,
             queue,
             view_format,
+            hdr,
             screen,
             overlay,
             overlay_screens: [None, None],
@@ -642,10 +671,15 @@ impl Gpu {
         let Some(texture) = self.page.texture(&self.device, size)? else {
             return Ok(false);
         };
-        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
+        let shown = texture.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.view_format),
             ..Default::default()
         });
+        // Past white, the page is drawn into a texture of its own, which is then brought to the canvas.
+        let target = match &mut self.hdr {
+            Some(hdr) => hdr.page(&self.device, size).clone(),
+            None => shown.clone(),
+        };
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ruin web frame"),
         });
@@ -666,6 +700,11 @@ impl Gpu {
                     });
             }
             None => self.screen.renderer.render(&mut encoder, &target),
+        }
+        if let Some(hdr) = &mut self.hdr {
+            // A canvas may hold anything.
+            let light = canvases.is_some() || self.screen.renderer.has_light();
+            hdr.render(&self.device, &self.queue, &mut encoder, &shown, light);
         }
         self.queue.submit([encoder.finish()]);
         if !self.submitted {

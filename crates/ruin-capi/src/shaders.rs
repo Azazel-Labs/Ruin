@@ -13,20 +13,27 @@
 //!   the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry
 //!   point, or flips the viewport.
 //!
+//! A core that keeps colors past white (`ruin_core_keep_light`) is drawn with shaders of its own, into float targets: the
+//! WGSL that ends with `_hdr`, or the HLSL compiled with `RUIN_HDR` defined as 1.
+//!
 //! Every string here is valid for as long as the library is loaded, and NUL-terminated.
 
 use std::sync::LazyLock;
+
+use ruin::render::shaders::{Blend, hdr, hdr_fx};
 
 use crate::ffi::{RuinStr, guard};
 
 /// Paint shader sources, each with a NUL byte after it.
 static SHADER: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::render::SHADER));
+static SHADER_HDR: LazyLock<String> = LazyLock::new(|| format!("{}\0", hdr(Blend::Srgb)));
 static SHADER_CORE: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::render::SHADER_CORE));
 const SHADER_HLSL: &str = concat!(include_str!("../shaders/ruin_paint.hlsl"), "\0");
 const SHADER_HLSL_BINDINGS: &str = concat!(include_str!("../shaders/ruin_paint_bindings.hlsl"), "\0");
 
 /// Effect shader sources, each with a NUL byte after it.
 static FX_SHADER: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::fx::SHADER));
+static FX_SHADER_HDR: LazyLock<String> = LazyLock::new(|| format!("{}\0", hdr_fx(Blend::Srgb)));
 static FX_SHADER_CORE: LazyLock<String> = LazyLock::new(|| format!("{}\0", ruin::fx::SHADER_CORE));
 const FX_SHADER_HLSL: &str = concat!(include_str!("../shaders/ruin_fx.hlsl"), "\0");
 const FX_SHADER_HLSL_BINDINGS: &str = concat!(include_str!("../shaders/ruin_fx_bindings.hlsl"), "\0");
@@ -41,6 +48,14 @@ fn source(s: &'static str) -> RuinStr {
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_shader_wgsl() -> RuinStr {
     source(SHADER.as_str())
+}
+
+/// [`ruin_shader_wgsl`] for a core that keeps colors past white ([`ruin_core_keep_light`](crate::render::ruin_core_keep_light)),
+/// into a float target: with the palette of them at [`RUIN_BINDING_LIGHTS`](crate::records::RUIN_BINDING_LIGHTS).
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
+pub extern "C" fn ruin_shader_wgsl_hdr() -> RuinStr {
+    source(SHADER_HDR.as_str())
 }
 
 /// The paint shader's math in WGSL, without bindings or entry points.
@@ -70,6 +85,14 @@ pub extern "C" fn ruin_shader_hlsl_bindings() -> RuinStr {
 #[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_fx_shader_wgsl() -> RuinStr {
     source(FX_SHADER.as_str())
+}
+
+/// [`ruin_fx_shader_wgsl`] for a core that keeps colors past white
+/// ([`ruin_core_keep_light`](crate::render::ruin_core_keep_light)), into a float target.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
+pub extern "C" fn ruin_fx_shader_wgsl_hdr() -> RuinStr {
+    source(FX_SHADER_HDR.as_str())
 }
 
 /// The effect shader's math in WGSL, without its binding or entry points.

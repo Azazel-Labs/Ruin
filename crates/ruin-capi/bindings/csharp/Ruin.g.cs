@@ -3086,6 +3086,19 @@ namespace Ruin
     }
 
     /// <summary>
+    /// A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on
+    /// past 1 along its curve.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinLight
+    {
+        public float r;
+        public float g;
+        public float b;
+        public float a;
+    }
+
+    /// <summary>
     /// The root target's size and the page pixel at its top-left corner.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -3149,6 +3162,7 @@ namespace Ruin
         public const int RuinHostPlace = 80;
         public const int RuinEffectPlace = 32;
         public const int RuinColor = 16;
+        public const int RuinLight = 16;
         public const int RuinView = 16;
         public const int RuinAtlasStats = 48;
     }
@@ -3521,6 +3535,9 @@ namespace Ruin
         //   `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The
         //   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
         //   the fragment stage.
+        //   A core that keeps colors past white (`ruin_core_keep_light`) has one more, `RUIN_BINDING_LIGHTS`: a word whose alpha
+        //   is 1 names a color of that texture by its other 24 bits, and `ruin_light(i)` reads it, straight and sRGB-encoded, on
+        //   past 1 along its curve.
         // - Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.
         // - Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture, and
         //   `RUIN_BINDING_PICTURE_SAMPLER`, a sampler that filters linearly and clamps at the edges.
@@ -3745,6 +3762,17 @@ namespace Ruin
         /// The image atlas' binding: a 2D float texture (RGBA8 unorm), read with `textureLoad`.
         /// </summary>
         public const uint RUIN_BINDING_IMAGES = 6;
+
+        /// <summary>
+        /// The binding of the colors past white (`ruin_core_lights`), for a core that keeps them: a 2D float texture (RGBA32
+        /// float, unfilterable), `RUIN_LIGHTS_WIDTH` texels wide, read with `textureLoad` by both stages.
+        /// </summary>
+        public const uint RUIN_BINDING_LIGHTS = 7;
+
+        /// <summary>
+        /// The colors in a row of the texture at `RUIN_BINDING_LIGHTS`.
+        /// </summary>
+        public const uint RUIN_LIGHTS_WIDTH = 256;
 
         /// <summary>
         /// In `RUIN_GROUP_LAYER`: the texture a composite draws (a layer's, what a mask masks, a rounded canvas').
@@ -5601,6 +5629,17 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStatus ruin_document_set_screen_kind(RuinDocument* doc, RuinUpdateRate update, [MarshalAs(UnmanagedType.U1)] bool round);
+
+        /// <summary>
+        /// Says whether the screen shows colors brighter than white, for `@media (dynamic-range: high)`: at first it doesn't. Say
+        /// so too where they only glow, as the page may then use them. See
+        /// `ruin_core_keep_light`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_high_dynamic_range(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool on);
 
         /// <summary>
         /// Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that
@@ -11777,6 +11816,44 @@ namespace Ruin
         public static extern RuinImageStats ruin_core_image_stats(RuinCore* core);
 
         /// <summary>
+        /// Keeps colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, for a float target, rather than clip them
+        /// to it, which it does at first. The page is then drawn with the HDR shaders
+        /// (`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and
+        /// `ruin_core_lights` in a texture at `RUIN_BINDING_LIGHTS`. What the target holds is
+        /// for the host to bloom, tone map and show. The next `ruin_core_update` builds the frame again. It doesn't change what
+        /// `@media (dynamic-range: high)` answers: `ruin_document_set_high_dynamic_range` does.
+        ///
+        /// Safety:
+        /// `core` is null or a live core.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_core_keep_light(RuinCore* core, [MarshalAs(UnmanagedType.U1)] bool on);
+
+        /// <summary>
+        /// Whether anything drawn is brighter than white, so there's something to bloom: only a core that keeps light says so
+        /// (`ruin_core_keep_light`). A host's own canvases and textures may be all the same.
+        ///
+        /// Safety:
+        /// `core` is null or a live core.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_core_has_light(RuinCore* core);
+
+        /// <summary>
+        /// The colors brighter than white, their count at `count`, and at `changed` the first that changed since
+        /// `ruin_core_clear_writes`: copy it and those after it to the texture at
+        /// `RUIN_BINDING_LIGHTS`, color `i` to texel (`i % 256`, `i / 256`); it's `count` when none did.
+        /// There are at most 65536, so a texture 256 texels square holds all there can be. One that's replaced for a bigger is
+        /// written whole. They're valid until the core changes, or it's cleared.
+        ///
+        /// Safety:
+        /// `core` is null or a live core; `count` and `changed` are null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinLight* ruin_core_lights(RuinCore* core, nuint* count, nuint* changed);
+
+        /// <summary>
         /// Forgets the glyphs and paths the atlas holds, for a page whose fonts changed. A core given another document
         /// does this by itself.
         ///
@@ -12040,6 +12117,9 @@ namespace Ruin
         //   the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry
         //   point, or flips the viewport.
         //
+        // A core that keeps colors past white (`ruin_core_keep_light`) is drawn with shaders of its own, into float targets: the
+        // WGSL that ends with `_hdr`, or the HLSL compiled with `RUIN_HDR` defined as 1.
+        //
         // Every string here is valid for as long as the library is loaded, and NUL-terminated.
 
         /// <summary>
@@ -12048,6 +12128,13 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_shader_wgsl();
+
+        /// <summary>
+        /// `ruin_shader_wgsl` for a core that keeps colors past white (`ruin_core_keep_light`),
+        /// into a float target: with the palette of them at `RUIN_BINDING_LIGHTS`.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_shader_wgsl_hdr();
 
         /// <summary>
         /// The paint shader's math in WGSL, without bindings or entry points.
@@ -12073,6 +12160,13 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern RuinStr ruin_fx_shader_wgsl();
+
+        /// <summary>
+        /// `ruin_fx_shader_wgsl` for a core that keeps colors past white
+        /// (`ruin_core_keep_light`), into a float target.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_fx_shader_wgsl_hdr();
 
         /// <summary>
         /// The effect shader's math in WGSL, without its binding or entry points.

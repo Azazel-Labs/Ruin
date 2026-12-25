@@ -15,8 +15,9 @@
 //
 // Options: --site DIR, --software (WebGPU on SwiftShader, for a machine with no GPU), --crash (then ends the
 // browser's GPU process under the first sample, which must draw again by itself), --out target/web-draws (where the
-// screenshots go), --secs 180 (how long a sample may take to draw: software compiles shaders slowly). Needs Chrome
-// (CHROME names it, if it's not in the usual place), and to build, wasm-bindgen at the version pages.yml uses.
+// screenshots go), --secs 180 (how long a sample may take to draw: software compiles shaders slowly), --query hdr=screen
+// (what the address asks of the playground: a float canvas, say, read as if clipped at white). Needs Chrome (CHROME names it, if
+// it's not in the usual place), and to build, wasm-bindgen at the version pages.yml uses.
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -30,6 +31,7 @@ const option = (name, fallback) => {
   const i = args.indexOf(name);
   return i < 0 ? fallback : args.splice(i, 2)[1];
 };
+const query = option("--query", "");
 const out = path.resolve(option("--out", path.join(root, "target", "web-draws")));
 const secs = Number(option("--secs", "180"));
 const exported = option("--site", null);
@@ -141,7 +143,8 @@ const readCanvas = async (behind) => {
       if (!texture) return;
       self.afterFrame = null;
       const { width, height, format } = texture;
-      const row = Math.ceil((width * 4) / 256) * 256;
+      const pixel = format === "rgba16float" ? 8 : 4;
+      const row = Math.ceil((width * pixel) / 256) * 256;
       const usage = GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ;
       const buffer = device.createBuffer({ size: row * height, usage });
       const encoder = device.createCommandEncoder();
@@ -149,17 +152,26 @@ const readCanvas = async (behind) => {
       device.queue.submit([encoder.finish()]);
       // A device that's gone maps nothing.
       buffer.mapAsync(GPUMapMode.READ).then(
-        () => resolve({ buffer, width, height, row, bgra: format.startsWith("bgra") }), () => resolve(null));
+        () => resolve({ buffer, width, height, row, pixel, bgra: format.startsWith("bgra") }), () => resolve(null));
     };
   });
   const copy = await Promise.race([drawn, new Promise((r) => setTimeout(r, 30000))]);
   if (!copy) return null;
-  const { buffer, width, height, row, bgra } = copy;
-  const from = new Uint8Array(buffer.getMappedRange());
+  const { buffer, width, height, row, pixel, bgra } = copy;
+  let from = new Uint8Array(buffer.getMappedRange());
+  if (pixel === 8) {
+    // Half floats, as an 8-bit canvas would have them: clipped at white.
+    const halves = new Uint16Array(from.buffer);
+    from = new Uint8ClampedArray(halves.length);
+    for (let i = 0; i < halves.length; i++) {
+      const h = halves[i], e = (h >> 10) & 31, m = (h & 1023) / 1024;
+      from[i] = (h >> 15 ? -255 : 255) * (e ? 2 ** (e - 15) * (1 + m) : 2 ** -14 * m);
+    }
+  }
   const image = new ImageData(width, height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const i = y * row + x * 4, o = (y * width + x) * 4;
+      const i = (y * row) / (pixel / 4) + x * 4, o = (y * width + x) * 4;
       // Premultiplied, over the color.
       const through = (255 - from[i + 3]) / 255;
       for (let k = 0; k < 3; k++) image.data[o + k] = from[i + (bgra ? 2 - k : k)] + behind[k] * through;
@@ -335,7 +347,7 @@ try {
     if (software) {
       await page.call("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     }
-    await page.call("Page.navigate", { url: `${origin}/#${name}` });
+    await page.call("Page.navigate", { url: `${origin}/${query && "?" + query}#${name}` });
     let why = await drawn(page, name, ["WebGPU"]).catch((e) => e.message);
     if (!why && page.errors.length) why = `it logged errors:\n    ${page.errors.join("\n    ")}`;
     if (why) failures.push(`${name}: ${why}`);
