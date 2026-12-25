@@ -91,3 +91,13 @@ impl Skips {
         self.sizes.get(&node).map(|s| if axis == 0 { s.0 } else { s.1 })
     }
 }
+
+impl crate::style::Styles {
+    /// Whether `node` is in a box whose content is left out, so that it has no box of its own.
+    pub fn in_skipped(&self, tree: &crate::dom::Tree, node: NodeId) -> bool {
+        self.skipping
+            && tree
+                .ancestors(node)
+                .any(|a| self.get(a).is_some_and(|s| self.skips.skips(a, s)))
+    }
+}

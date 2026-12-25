@@ -6,7 +6,7 @@
 use crate::dom::{ElementState, NodeId, NodeKind, USERS};
 use crate::hash::FastMap;
 use crate::layout::Rect;
-use crate::style::computed::{Display, Position, Visibility};
+use crate::style::computed::{ComputedStyle, ContentVisibility, Display, Position, Visibility};
 
 use crate::document::Document;
 
@@ -337,9 +337,11 @@ impl Document {
             .styles
             .get(node)
             .is_some_and(|s| s.visibility == Visibility::Visible && s.display != Display::None)
+            // What `content-visibility: hidden` leaves out isn't there; `auto`'s is laid out once it's focused.
             && !self.tree.ancestors(node).any(|a| {
+                let left_out = |s: &ComputedStyle| s.content_visibility() == ContentVisibility::Hidden;
                 self.tree.element(a).is_some_and(|e| t.replaced.contains(&Some(e.tag)))
-                    || frame.styles.get(a).is_some_and(|s| s.display == Display::None)
+                    || frame.styles.get(a).is_some_and(|s| s.display == Display::None || left_out(s))
             })
     }
 
@@ -732,6 +734,7 @@ impl Document {
     /// don't move it. Returns where it is then (once any `scroll-behavior: smooth` glide is over), as
     /// [`Document::element_rect`] has it, for a host that scrolls the page to show it too.
     pub fn scroll_into_view(&mut self, node: NodeId) -> Option<Rect> {
+        let node = self.reveal_later(node)?;
         let mut rect = self.element_rect(node)?;
         let fixed = |doc: &Document, n: NodeId| {
             doc.current

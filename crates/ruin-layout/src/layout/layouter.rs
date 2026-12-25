@@ -80,6 +80,8 @@ pub struct Splice<'a> {
     pub parents: &'a [NodeId],
     /// The nodes removed, every one of their subtrees', with the ids they had: their slots may hold new nodes now.
     pub removed: &'a [NodeId],
+    /// Elements whose content may be left out now, or put back ([`Styles::skips`]): those it's so of are made again.
+    pub turned: &'a [NodeId],
 }
 
 /// What [`Built::lane`] works in: each changed text's new paragraph (laid out here first, and swapped with the

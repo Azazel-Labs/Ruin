@@ -63,6 +63,12 @@ impl Selections {
         self.users.iter().any(Option::is_some)
     }
 
+    /// The elements each selection of something starts and ends in.
+    pub(crate) fn ends(&self) -> impl Iterator<Item = (NodeId, NodeId)> + '_ {
+        let some = self.users.iter().flatten().filter(|s| !s.is_empty());
+        some.map(|s| (s.anchor.owner, s.focus.owner))
+    }
+
     /// `user`'s selection.
     pub(crate) fn of(&self, user: User) -> Option<PageSelection> {
         self.users[user.index()]

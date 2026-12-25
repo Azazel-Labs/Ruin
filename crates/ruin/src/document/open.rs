@@ -150,6 +150,7 @@ impl Document {
             selections: Default::default(),
             touch_tools: Default::default(),
             page_scroll: (0.0, 0.0),
+            skip: Default::default(),
             clipboard: None,
             timing: Default::default(),
             history: Default::default(),

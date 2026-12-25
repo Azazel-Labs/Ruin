@@ -172,6 +172,7 @@ impl Document {
     /// it's seen. A fixed box the host places itself with [`Document::set_translate`] is on the page, and scrolls
     /// with it. Whole device pixels keep a fixed box's text sharp.
     pub fn set_page_scroll(&mut self, x: f32, y: f32) {
+        self.skip.paged = true;
         if self.page_scroll != (x, y) {
             self.page_scroll = (x, y);
             self.follow_page();

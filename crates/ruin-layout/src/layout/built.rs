@@ -192,6 +192,7 @@ impl Built {
         for &n in splice.removed {
             self.forget(n, engine);
         }
+        let turned = self.turned(tree, styles, engine, splice.turned);
         if self.dead * 2 > self.boxes.len() {
             return false;
         }
@@ -226,6 +227,29 @@ impl Built {
         let existing_boxes = b.built.boxes.len();
         b.built.boxes.take_anchor_clash();
         let mut ok = true;
+        // Boxes whose content is left out now, or put back, are made again in the places they had.
+        for (n, flow) in turned {
+            // One in a line of text is in its content too, which only building it again changes.
+            let parent = b.built.boxes.parent(flow);
+            let boxed = |&p: &crate::flow::NodeId| matches!(b.built.boxes.kind(p), Kind::Element(_));
+            let Some(parent) = parent.filter(boxed) else {
+                ok = false;
+                break;
+            };
+            let Some(made) = b.element(n) else {
+                ok = false;
+                break;
+            };
+            kids.clear();
+            kids.extend(
+                b.built
+                    .boxes
+                    .kids_of(parent)
+                    .iter()
+                    .map(|&k| if k == flow { made } else { k }),
+            );
+            b.built.boxes.set_children(parent, &kids);
+        }
         'parents: for &(_, p) in &parents {
             // What isn't laid out has no children to make: an element not rendered, or a replaced element's (an
             // svg's drawing).
@@ -244,9 +268,15 @@ impl Built {
                 continue;
             }
             let Some(flow) = b.built.info[p.index()].flow else {
+                if styles.in_skipped(tree, p) {
+                    continue;
+                }
                 ok = false;
                 break;
             };
+            if b.built.info[p.index()].skipped {
+                continue;
+            }
             // An earlier ancestor splice may have built this whole subtree, including generated
             // markers. Its queued descendant splice is already satisfied, even for a text box.
             if u64::from(flow) as usize >= existing_boxes {
