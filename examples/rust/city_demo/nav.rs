@@ -390,7 +390,7 @@ impl Car {
     pub fn drive(&mut self, roads: &Roads, dt: f32, most: f32, steer: f32, route: Option<&Route>) -> Vec<u32> {
         let class = roads.ways[roads.edges[self.edge as usize].way as usize].class;
         let to = class.speed() * most;
-        let pull = if to > self.speed { 1.4 } else { 4.5 };
+        let pull = if to > self.speed { 2.2 } else { 4.5 };
         self.speed += (to - self.speed).clamp(-pull * dt, pull * dt);
         self.gone += self.speed * dt;
         let mut passed = Vec::new();

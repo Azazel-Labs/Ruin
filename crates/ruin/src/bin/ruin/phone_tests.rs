@@ -231,12 +231,10 @@ fn the_island_map_fits_a_phone() {
         );
         page.click(page.middle("me"));
         page.steps(90);
-        let blip = drawn(&mut page, "blip").into_iter().find(|r| {
-            let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-            x > size.0 * 0.3 && x < size.0 * 0.7 && y > h * 0.25 && y < h * 0.7
-        });
-        let (x, y) = blip.map_or((size.0 / 2.0, h / 2.0), |r| (r.x + r.w / 2.0, r.y + r.h / 2.0));
-        page.click((x, y));
+        page.click(page.middle("sort-0"));
+        page.steps(2);
+        page.click(page.middle("listed-1"));
+        page.click(page.middle("sort-0"));
         page.steps(60);
         assert!(page.on("card"), "{size:?}");
         panels_fit(

@@ -196,4 +196,4 @@ pub const REGIONS: [(&str, P, &str); 20] = [
 ];
 
 /// Where the player's car starts: by the north end of the bridge over the bay.
-pub const START: P = [357.0, -4.0];
+pub const START: P = [357.0, 6.0];
