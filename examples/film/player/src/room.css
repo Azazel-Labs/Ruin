@@ -1,0 +1,73 @@
+/* What the scenes need on a screen wider than 16 by 9, where up to 300 pixels show on each side of their stage: a
+   backdrop that goes on into them, and nothing in sight that waits off the stage. Each part is for the scene it names
+   (see `make_room` in film.rs). */
+
+/* == all == Every scene. The stage lets what is on it reach out, and the wipes are as wide as the screen. */
+body { overflow: visible; }
+.stage { overflow: visible; }
+.wipe { left: -400px; width: 2080px; }
+@keyframes open { from { translate: 0 0; } to { translate: 2120px 0; } }
+@keyframes shut { from { translate: -2120px 0; } to { translate: 0 0; } }
+
+/* == 0-button == The dots go on. */
+.stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+
+/* == 1-hatch == So does the ground. */
+.ground { left: -340px; width: 1960px; }
+
+/* == 2-family == The blueprint comes from further away, and reaches the edge. */
+.blue::before { content: ""; position: absolute; left: -360px; top: 0; width: 360px; height: 720px; background: linear-gradient(rgba(255, 255, 255, .17) 2px, transparent 2px) 0 0 / 40px 40px, linear-gradient(90deg, rgba(255, 255, 255, .17) 2px, transparent 2px) 0 0 / 40px 40px, #2342c9; }
+@keyframes slide { from { translate: -1000px 0; } to { translate: 0 0; } }
+
+/* == 3-dress == The rules wait above the screen. */
+@keyframes rule { 0% { translate: 900px -480px; rotate: 26deg; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .5, 1) } 24.14%, 89.66% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: 0 105px; scale: .35 .2; opacity: 0 } }
+@keyframes tries { 0% { translate: 500px -480px; rotate: 20deg; opacity: 1; animation-timing-function: cubic-bezier(.3, .3, .5, 1) } 21.87% { translate: -560px 0; rotate: -10deg; opacity: 1; animation-timing-function: cubic-bezier(.2, .5, .5, 1) } 29.69%, 40.62% { translate: -470px -70px; rotate: 22deg; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .4, 1) } 64.06%, 87.5% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: 0 110px; scale: .35 .2; opacity: 0 } }
+@keyframes every { 0% { translate: 900px -480px; rotate: 26deg; scale: 1; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .5, 1) } 16.67%, 90.48% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: 0 105px; scale: .35 .2; opacity: 0 } }
+@keyframes head { 0% { translate: 800px -480px; rotate: 26deg; opacity: 1; animation-timing-function: cubic-bezier(.3, .4, .5, 1) } 33.33%, 77.78% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; animation-timing-function: ease-in } 100% { translate: -160px 130px; scale: .35 .2; opacity: 0 } }
+
+/* == 4-territory == The dots go on. The grips and the browser's boxes wait further out. */
+.stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+@keyframes gl { 0%, 75% { translate: -590px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: 180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: 277px 0 } }
+@keyframes gr { 0%, 75% { translate: 590px 0; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 77.08%, 78.75% { translate: 0 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 82.08%, 88.33% { translate: -180px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1) } 91.67%, 100% { translate: -277px 0 } }
+@keyframes down { 0% { translate: 1360px 0; animation-timing-function: cubic-bezier(.3, 0, .5, 1); } 18%, 84% { translate: 0 0; animation-timing-function: cubic-bezier(.6, 0, .9, .5); } 100% { translate: 0 -720px; } }
+
+/* == 5-queue == The wall and the floor go on. */
+.wall { left: -384px; width: 2048px; }
+.floor { left: -384px; width: 2048px; }
+
+/* == 6-press == So does the belt. */
+.belt { left: -398px; width: 2200px; }
+
+/* == 7-mirror == So do the cliffs. */
+.cl { left: -320px; width: 780px; }
+.cl b { left: 364px; }
+.cr { width: 800px; }
+.cr b { right: 364px; }
+
+/* == 9-ruler == So does the squared paper. */
+.lines { inset: 0 -320px; }
+.big { width: 1700px; }
+
+/* == 10-quads == So do the pixels. */
+.field, .awake, .work { inset: 0 -312px; }
+
+/* == 11-shadow == The inner box waits further out. */
+@keyframes inn { from { translate: 1240px -60px; rotate: 14deg; } }
+
+/* == 16-window == What leaves goes all the way, and what comes starts from there. */
+@keyframes off { to { translate: -1650px 0; } }
+@keyframes come { from { translate: 1650px 0; } }
+
+/* == 19-hush == The floor goes on, and the pointer waits further out. */
+.floor { left: -340px; width: 1960px; }
+@keyframes tip { 0%, 38.32% { translate: 1640px 640px; } 41.12% { translate: 1230px 600px; } 43.23% { translate: 1230px 600px; } 46.04% { translate: 1090px 640px; } 48.14% { translate: 1090px 640px; } 50.95% { translate: 940px 590px; } 53.06% { translate: 940px 590px; animation-timing-function: ease-in-out; } 58.01%, 87.11% { translate: 690px 480px; } 94.17%, 100% { translate: 760px 780px; } }
+
+/* == 20-again == The dots go on. */
+.stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+
+/* == 21-migrate == The sky, the hills and the last card go on, and the flock flies out of sight. */
+.sky { inset: 0 -320px; }
+.hills { left: -620px; width: 2520px; }
+@keyframes flock { from { translate: -1330px 60px; } to { translate: 1720px -78px; } }
+.end::before { content: ""; position: absolute; inset: 0 -320px; background: var(--cream); }
+@keyframes iris { from { --iris: 0px; } to { --iris: 1130px; } }
