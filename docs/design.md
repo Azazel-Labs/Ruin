@@ -2892,7 +2892,7 @@ differences, not a claim of complete browser compatibility. The
   An `img`, `svg` or `canvas` with `content-visibility: hidden` still draws what it is. A page that
   says `auto` and is drawn whole (no host scrolling it) has all of it laid out, but for what its scroll containers
   don't show. An animation in what's left out still counts as running, `contain-intrinsic-size` changes at once
-  rather than animating, and there's no `contentvisibilityautostatechange` event. Ctrl+A selects the text laid out.
+  rather than animating, and there's no `contentvisibilityautostatechange` event. While a whole page is selected, all of it is laid out.
 - **Scroll anchoring:** along the block axis of horizontal writing alone. Only boxes are anchors, not lines of text: in
   one long paragraph partly in view, the paragraph's top stays. A scroll container that snaps isn't anchored, and nor is
   a page laid out whole again (a resize of a page with viewport units, a new style sheet).

@@ -265,6 +265,10 @@ impl Document {
     /// them or between its ends, and those holding what's to be scrolled to.
     pub(crate) fn kept_shown(&self) -> Vec<NodeId> {
         let mut out = Vec::new();
+        if self.selections.whole() {
+            // All of it, for what's in it to be selected.
+            out.extend(self.tree.descendants(self.tree.root()));
+        }
         let mut keep = |n: NodeId| {
             if self.tree.get(n).is_some() {
                 out.push(n);
@@ -377,9 +381,12 @@ impl Document {
         self.tree.ancestors(node).find(|&a| frame.layout.box_index(a).is_some())
     }
 
-    /// Scrolls to what [`Document::scroll_into_view`] was asked for while what it's in was left out, now that it's
-    /// laid out. Returns whether anything moved.
+    /// Scrolls to what [`Document::scroll_into_view`] was asked for while what it's in was left out, and selects the
+    /// rest of a page selected whole, now that they're laid out. Returns whether anything changed.
     pub(crate) fn reveal_skipped(&mut self) -> bool {
+        if self.selections.whole() && self.select_whole() {
+            return true;
+        }
         let Some(n) = self.skip.reveal.take_if(|_| self.current.is_some()) else {
             return false;
         };

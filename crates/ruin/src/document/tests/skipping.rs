@@ -483,6 +483,38 @@ fn a_selection_keeps_what_it_covers() {
     assert_eq!(doc.page_selection(User::FIRST), Some(text));
 }
 
+/// Ctrl+A selects what's left out too, which a copy then has, until something else is selected.
+#[test]
+fn selecting_the_whole_page_selects_what_is_left_out() {
+    let css = "<style>p { user-select: text }</style>";
+    let mut doc = Document::from_html("all.html", &(css.to_owned() + &long_page(60, AUTO)));
+    step(&mut doc, |_| {});
+    step(&mut doc, |d| {
+        d.key_down(User::FIRST, Key::SelectAll, false);
+    });
+    let words = |doc: &Document| {
+        doc.page_selection(User::FIRST)
+            .map_or(0, |t| t.matches("words").count())
+    };
+    assert_eq!(words(&doc), 60);
+    let list = id(&doc, "list");
+    step(&mut doc, |d| {
+        d.scroll_to(list, (0.0, 1500.0));
+    });
+    assert_eq!(words(&doc), 60);
+    // A click selects nothing: the page is left out again.
+    let r = doc.element_rect(list).unwrap();
+    let pointer = Pointer::mouse(r.x + 200.0, r.y + 5.0);
+    let button = Button::Primary;
+    step(&mut doc, |d| {
+        d.input(User::FIRST, Input::PointerDown { pointer, button });
+        d.input(User::FIRST, Input::PointerUp { pointer, button });
+    });
+    step(&mut doc, |_| {});
+    assert_eq!(words(&doc), 0);
+    assert!(work(&doc).1 < 60, "{:?}", work(&doc));
+}
+
 /// Sections with no guess at their height all start in view: the page says so once, where a guess would help.
 #[test]
 fn sections_whose_height_nothing_guesses_are_told_of() {
