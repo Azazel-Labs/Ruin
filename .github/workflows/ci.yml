@@ -628,6 +628,31 @@ jobs:
           echo "$DXC"
           DXC="$DXC" bash scripts/check-hlsl.sh
 
+  # The bench is a workspace of its own that uses Ruin as an app does. The careful checks before a release measure the last
+  # release with its scenes too, so they must build with that one as well.
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bench
+      - run: cargo check --manifest-path bench/Cargo.toml --locked
+      - name: Check its scenes with the last release
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/bench/target
+        run: |
+          last="$(python3 -B scripts/careful/common.py)"
+          git worktree add "$RUNNER_TEMP/last" "$last"
+          bench/history/overlay.sh . "$RUNNER_TEMP/last" "$last"
+          cd "$RUNNER_TEMP/last/bench"
+          cargo check || { python3 "$GITHUB_WORKSPACE/bench/history/fixes.py" retry "$GITHUB_WORKSPACE" .. && cargo check; }
+
   msrv:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -652,7 +677,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
-      playdate, gba, pebble, c-api, hlsl, msrv]
+      playdate, gba, pebble, c-api, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
