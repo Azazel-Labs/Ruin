@@ -57,7 +57,7 @@ impl AccessMirror {
             return None;
         }
         let revision = doc.access_revision();
-        let tree = doc.access_tree(user);
+        let tree = doc.access_tree(user).selects_apart(doc);
         // Another page's nodes have the same ids, and are none of the same things.
         let before = self.sent.take().filter(|(_, at)| at.same_document(revision));
         let before = before.as_ref().map(|(t, _)| t);
@@ -366,7 +366,7 @@ fn write_string(out: &mut String, s: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::document::Viewport;
+    use crate::document::{AccessAction, Viewport};
 
     const SIZE: Viewport = Viewport {
         width: 400.0,
@@ -424,6 +424,45 @@ mod tests {
         assert!(n("t").contains(r#""aria-placeholder":"Yours""#));
         assert!(n("s").contains(r#""aria-live":"polite","aria-atomic":"true""#));
         assert!(node(&d, &json, "plain").is_none(), "a span is only its text");
+    }
+
+    #[test]
+    fn a_select_is_its_value_and_a_list_while_its_open() {
+        let mut d = doc(
+            "<body><label>Size <select id=s><option id=a>Small<option id=b selected>Large</select></label><p id=p>x</p></body>",
+        );
+        let mut m = AccessMirror::default();
+        let json = m.update(&d, User::FIRST).unwrap();
+        let select = node(&d, &json, "s").unwrap();
+        assert!(select.contains(r#""in":[]"#) && select.contains(r#""role":"combobox","text":"Large""#));
+        assert!(node(&d, &json, "a").is_none(), "a closed one's options aren't read");
+
+        let [s, a, b] = ["s", "a", "b"].map(|id| d.element_by_id(id).unwrap());
+        d.access_action(User::FIRST, s, AccessAction::Expand);
+        d.update(SIZE);
+        let json = m.update(&d, User::FIRST).unwrap();
+        let list = d.picker_of(s).unwrap().to_bits();
+        let select = node(&d, &json, "s").unwrap();
+        assert!(select.contains(&format!(
+            r#""aria-controls":"{list}","aria-activedescendant":"{}""#,
+            b.to_bits()
+        )));
+        assert!(json.contains(&format!(
+            r#"{{"id":"{list}","in":["{}","{}"],"#,
+            a.to_bits(),
+            b.to_bits()
+        )));
+        assert!(
+            node(&d, &json, "a")
+                .unwrap()
+                .contains(r#""role":"option","text":"Small""#)
+        );
+
+        d.access_action(User::FIRST, a, AccessAction::Click);
+        d.update(SIZE);
+        let json = m.update(&d, User::FIRST).unwrap();
+        assert!(node(&d, &json, "s").unwrap().contains(r#""text":"Small""#));
+        assert!(json.contains(&format!(r#""{list}""#)) && json.contains(r#""removed":[""#));
     }
 
     #[test]

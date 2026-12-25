@@ -32,6 +32,9 @@ release.
 - **Orca, a real screen reader**, on Linux with its speech written down (`scripts/orca.sh`): in Chrome it reads names,
   states and values as Tab moves, reads on with its own cursor, clicks a button from there, and says a live region that
   changed. In Ruin's window, in Godot and in Bevy, it reads the same page. Orca found four things to fix that Chrome's tree didn't show.
+- `scripts/orca-check.sh` compares what Orca says of a page in Ruin's window and in Chrome with what's written in `scripts/orca/`:
+  the same each time here. The nightly has it as a job that fails nothing yet, as it has never run on GitHub's machines. It found
+  that a closed select was read on the web as all of its options, and an open one's weren't a list: both are fixed.
 - The C# bindings' tests run Unity's `PageReader.cs` over the real library, with a stand-in for Unity's API that has its rules:
   what's read, that nodes stay the same ones as the page changes, presses, steps, focus both ways, and a game with nodes of
   its own.
@@ -72,6 +75,7 @@ release.
 ## Next
 
 1. Hand the tree to Unreal, whose support is experimental.
-2. Unity's web builds could use `ruin_access.js` with the C API's tree: `AccessMirror::update` needs a C function that returns
-   its JSON.
-3. `scripts/orca.sh` in the nightly, comparing what Orca says of a page with a list that a person has approved.
+2. A person who uses a screen reader reads `scripts/orca/*.txt`: they're what Orca says now, approved by nobody but me. Once
+   the nightly's job has passed for a while, take its `continue-on-error` away.
+3. An engine's web build (Unity's, Godot's) could read the page through `ruin_access.js`, given a C function that returns
+   `AccessMirror::update`'s JSON. None of the samples builds for the web with the C library yet, so there's nothing to try it in.

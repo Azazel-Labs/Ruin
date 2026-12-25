@@ -712,6 +712,11 @@ impl Document {
         mirrors.iter().find(|&&(o, _)| o == option).map(|&(_, m)| m)
     }
 
+    /// Select `node`'s open list.
+    pub(crate) fn picker_of(&self, node: NodeId) -> Option<NodeId> {
+        self.selects.list[self.select_index(node)?].picker
+    }
+
     /// The option of select `node` that its keys are on, while it's open or a list box.
     pub(crate) fn active_option(&self, node: NodeId) -> Option<NodeId> {
         let s = &self.selects.list[self.select_index(node)?];

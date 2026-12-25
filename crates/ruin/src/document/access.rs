@@ -17,7 +17,7 @@
 use std::fmt::Write as _;
 
 use crate::dom::{ElementState, NodeId, NodeKind};
-use crate::hash::FastMap;
+use crate::hash::{FastMap, FastSet};
 use crate::layout::Rect;
 use crate::style::computed::{ContentVisibility, Visibility};
 
@@ -342,6 +342,50 @@ impl AccessTree {
             removed,
             focus: self.focus != before.focus,
         }
+    }
+
+    /// The tree as ARIA has a page's selects, for a browser: a `combobox` is read by its value, so what's in one isn't
+    /// read. A closed one's options go, and an open one's are in a `listbox` after it, the list that's drawn.
+    pub(crate) fn selects_apart(mut self, doc: &Document) -> AccessTree {
+        let selects: Vec<NodeId> = self.with_role(Role::ComboBox).map(|n| n.node).collect();
+        for select in selects {
+            let Some(at) = self.index.get(&select).map(|&i| i as usize) else {
+                continue;
+            };
+            if doc.is_open(select).is_none() {
+                continue;
+            }
+            let options = std::mem::take(&mut self.nodes[at].children);
+            let parent = self.nodes[at].parent;
+            if let Some(picker) = doc.picker_of(select)
+                && let Some(up) = parent.and_then(|p| self.index.get(&p)).map(|&i| i as usize)
+            {
+                for o in &options {
+                    let i = self.index[o] as usize;
+                    self.nodes[i].parent = Some(picker);
+                }
+                let mut list = doc.blank_node(picker, Role::ListBox, self.nodes[up].node);
+                list.name = self.nodes[at].name.clone();
+                list.bounds = doc.drawn_rect(picker);
+                list.children = options;
+                self.nodes[at].controls = vec![picker];
+                let after = self.nodes[up].children.iter().position(|&c| c == select);
+                self.nodes[up].children.insert(after.map_or(0, |i| i + 1), picker);
+                self.nodes.insert(at + 1, list);
+            } else {
+                // Each comes after the one it's in.
+                let mut gone: FastSet<NodeId> = options.into_iter().collect();
+                self.nodes.retain(|n| {
+                    let goes = gone.contains(&n.node) || n.parent.is_some_and(|p| gone.contains(&p));
+                    if goes {
+                        gone.insert(n.node);
+                    }
+                    !goes
+                });
+            }
+            self.index = self.nodes.iter().zip(0..).map(|(n, i)| (n.node, i)).collect();
+        }
+        self
     }
 
     /// The tree as indented text, a line a node: its role, name, value and states, as `- button "Save"
