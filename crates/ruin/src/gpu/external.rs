@@ -6,39 +6,8 @@ use std::sync::Arc;
 use super::*;
 use ruin::paint::image::{Format, Image, Texels};
 
-pub(crate) struct Picture {
-    /// The texture, when the renderer made it (a picture's, a 3D view's, or an image's reference) rather than the host.
-    pub(crate) owned: Option<wgpu::Texture>,
-    pub(crate) bind: wgpu::BindGroup,
-}
-
 /// A picture to fill: its id, its host's key, the blocks it's made of, and the image with the mip level of it.
 type Fill = (u32, Option<u64>, Option<Format>, Arc<Image>, u32);
-
-/// The group 2 binding of the picture `view` shows, called `label`.
-pub(crate) fn picture_bind(
-    device: &wgpu::Device,
-    shared: &Pipelines,
-    view: &wgpu::TextureView,
-    label: &str,
-) -> wgpu::BindGroup {
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
-        layout: &shared.layout2,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::TextureView(view),
-        }],
-    })
-}
-
-/// The label of the binding picture `id` draws with.
-pub(crate) fn bind_label(id: u32, key: Option<u64>) -> String {
-    match key {
-        Some(key) => format!("ruin image texture {key:#x}"),
-        None => format!("ruin picture {id}"),
-    }
-}
 
 /// Whether `texture` is one [`Renderer::set_texture`] binds: 2D, single-layer, single-sampled, with `TEXTURE_BINDING`
 /// usage, and RGBA8, BGRA8, RGB10A2, RGBA16 float or BC1, 2, 3 or 7. Its size, and how the images using it say it's read,
@@ -181,7 +150,7 @@ impl Renderer {
     /// the new ones.
     pub(crate) fn sync_pictures(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
         for id in self.core.texture_drops() {
-            if let Some(t) = self.pictures.remove(id).and_then(|p| p.owned) {
+            if let Some(t) = self.pictures.remove(&self.core, *id) {
                 self.retired.texture(t);
             }
         }
@@ -282,13 +251,14 @@ impl Renderer {
                 mip_level_count: Some(1),
                 ..Default::default()
             });
-            let bind = picture_bind(device, &self.shared, &view, &bind_label(id, key));
             let owned = owned.then_some(texture);
-            let was = self.pictures.insert(id, Picture { owned, bind });
-            if let Some(t) = was.and_then(|p| p.owned) {
+            let (binding, core) = (&self.shared.pictures, &self.core);
+            let was = self.pictures.insert(device, binding, core, (id, key), (owned, view));
+            if let Some(t) = was {
                 self.retired.texture(t);
             }
         }
+        self.pictures.bind_pages(device, &self.shared.pictures);
         let drew = encoder3d.is_some();
         if let Some(encoder) = encoder3d {
             queue.submit([encoder.finish()]);

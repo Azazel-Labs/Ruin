@@ -2271,6 +2271,10 @@ fn image_color(v: Varyings, point: vec2<f32>) -> vec4<f32> {
     if (flags & IMAGE_PIXELATED) != 0u {
         q = vec2(pixelated(u.x, (flags >> 16u) & 0xffu), pixelated(u.y, flags >> 24u));
     }
+    // A picture's own texture, as it is: the GPU blends the four texels around itself.
+    if v.tail.z != 0u && (flags & (IMAGE_READ | IMAGE_REPEAT_X | IMAGE_REPEAT_Y)) == 0u {
+        return ruin_picture(vec2<f32>(base) + clamp(q + 0.5, vec2(0.5), vec2<f32>(size) - 0.5), v.tail.z);
+    }
     let i = floor(q);
     let f = q - i;
     let k = vec2<i32>(i);

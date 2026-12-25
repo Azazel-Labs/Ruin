@@ -1,8 +1,9 @@
 # CSS compatibility inventory
 
 The [online report](https://azazel-labs.github.io/Ruin/conform/#compatibility)
-lists missing features as well as implemented subsets. Layout fixture pass rates
-are separate: they compare boxes, not CSS coverage, painting, text, or interaction.
+lists missing features as well as implemented subsets. The results of the standards'
+own tests (web-platform-tests) and of the layout pages, on the same page, are separate:
+neither measures CSS coverage.
 
 ## Scope and sources
 

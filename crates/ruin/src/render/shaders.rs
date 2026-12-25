@@ -104,6 +104,14 @@ pub const PAINT: ShaderSet = ShaderSet {
     ],
 };
 
+/// [`PAINT`] for a GPU that binds many pictures at once.
+pub const PAINT_BINDLESS: ShaderSet = ShaderSet {
+    name: "paint_bindless",
+    wgsl: crate::render::SHADER_BINDLESS,
+    linear_wgsl: Some(crate::render::SHADER_BINDLESS_LINEAR),
+    entries: PAINT.entries,
+};
+
 /// The effects' shader ([`crate::fx`]).
 pub const FX: ShaderSet = ShaderSet {
     name: "fx",
@@ -138,7 +146,7 @@ pub const FILL: ShaderSet = ShaderSet {
 };
 
 /// Every shader the wgpu renderer draws with.
-pub const SHADERS: [ShaderSet; 4] = [PAINT, FX, VIEW3D, FILL];
+pub const SHADERS: [ShaderSet; 5] = [PAINT, PAINT_BINDLESS, FX, VIEW3D, FILL];
 
 #[cfg(test)]
 mod tests {
