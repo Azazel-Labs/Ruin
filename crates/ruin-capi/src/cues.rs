@@ -1,5 +1,7 @@
 //! UI cues, for the host's sounds: what a user's input did, once each, kept until taken. See `ruin::Cue`.
 
+#![cfg_attr(abi, values(RuinCueKind = RUIN_CUE_*))]
+
 use crate::document::{RuinDocument, RuinNode, handle_of};
 use crate::events::nav_code;
 use crate::ffi::{Fail, RuinStatus, with, with_status};
@@ -29,8 +31,10 @@ pub struct RuinCue {
     /// Whose input it was, from 1.
     pub user: u32,
     /// What happened: `RUIN_CUE_*`.
+    #[cfg_attr(abi, values(RuinCueKind))]
     pub kind: u32,
     /// For [`RUIN_CUE_BLOCKED`], the way, a `RUIN_NAV_*` operation; zero otherwise.
+    #[cfg_attr(abi, values(RuinNavKey))]
     pub toward: u32,
     /// Zero.
     pub reserved: u32,
@@ -62,6 +66,7 @@ pub unsafe extern "C" fn ruin_document_set_cues(doc: *mut RuinDocument, on: bool
 ///
 /// `doc` is null or a live document, and `out` null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_document_take_cue(doc: *mut RuinDocument, out: *mut RuinCue) -> bool {
     // SAFETY: the caller promises a live handle and writable output where non-null.
     unsafe {

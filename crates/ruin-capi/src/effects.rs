@@ -3,6 +3,8 @@
 //! than once per frame (including CPU rendering). They may call ruin_fx_* during paint, but must not
 //! re-enter document/core functions, retain borrowed arguments, throw exceptions or longjmp across Rust.
 
+#![cfg_attr(abi, values(RuinEffectKind = RUIN_EFFECT_*))]
+
 use std::ffi::c_char;
 use std::ffi::c_void;
 
@@ -33,6 +35,7 @@ pub struct RuinEffectValue {
 #[derive(Clone, Copy, Debug)]
 pub struct RuinEffectParam {
     pub name: RuinStr,
+    #[cfg_attr(abi, values(RuinEffectKind))]
     pub kind: u32,
     pub default_value: RuinEffectValue,
 }
@@ -44,6 +47,7 @@ pub struct RuinEffectParam {
 /// # Safety
 /// `doc` is live and exclusive; the string views are readable for this call.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(kind = RuinEffectKind))]
 pub unsafe extern "C" fn ruin_document_set_effect_input(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -122,13 +126,16 @@ pub struct RuinEffectFrame {
 
 /// Maximum distance past the element's border box the effect draws, in CSS pixels, including glow.
 /// Must return a finite nonnegative value. Inputs are borrowed only until this callback returns.
+#[cfg_attr(abi, called(later, any_thread))]
 pub type RuinEffectReach =
     Option<unsafe extern "C" fn(inputs: *const RuinEffectValue, count: usize, data: *mut c_void) -> f32>;
 /// Builds shapes and returns RUIN_OK on success. Arguments are borrowed only for this callback.
+#[cfg_attr(abi, called(later, any_thread))]
 pub type RuinEffectPaint =
     Option<unsafe extern "C" fn(fx: *mut RuinFx, frame: *const RuinEffectFrame, data: *mut c_void) -> RuinStatus>;
 /// Optional final release of host data. Called once when the last registration/frame reference dies,
 /// possibly on another thread, after all callbacks using it have returned. Never unwind through Rust.
+#[cfg_attr(abi, called(once, any_thread))]
 pub type RuinEffectRelease = Option<unsafe extern "C" fn(data: *mut c_void)>;
 
 struct ForeignEffect {
@@ -267,6 +274,7 @@ pub(crate) fn identifier(name: &str) -> bool {
 /// doc is null or live and exclusive. Name and params are readable for their lengths. Callbacks and data
 /// remain live until release and obey this module's deterministic, concurrent, thread-safe callback contract.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(release))]
 pub unsafe extern "C" fn ruin_document_register_effect(
     doc: *mut RuinDocument,
     name: RuinStr,

@@ -4,6 +4,9 @@
 //! `ruin_view3d_end`, each taking the style last given to `ruin_view3d_style`. A frame recorded the same as the
 //! last repaints nothing.
 
+#![cfg_attr(abi, values(RuinLength3dUnit = RUIN_LENGTH3D_*, RuinRound3dKind = RUIN_ROUND3D_*))]
+#![cfg_attr(abi, values(RuinOrient3d = RUIN_ORIENT3D_*, RuinFit3dKind = RUIN_FIT3D_*))]
+
 use crate::document::{RuinDocument, RuinNode};
 use crate::effect_shapes::color;
 use crate::ffi::{Fail, RUIN_ERROR_STATE, RuinStatus, put, utf8, with_status};
@@ -65,6 +68,7 @@ pub struct RuinVec3 {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinLength3d {
     pub value: f32,
+    #[cfg_attr(abi, values(RuinLength3dUnit))]
     pub unit: u32,
 }
 
@@ -87,6 +91,7 @@ pub struct RuinCamera {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinFit3d {
+    #[cfg_attr(abi, values(RuinFit3dKind))]
     pub kind: u32,
     pub center: RuinVec3,
     pub radius: f32,
@@ -122,11 +127,13 @@ pub struct RuinStyle3d {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinRound3d {
+    #[cfg_attr(abi, values(RuinRound3dKind))]
     pub kind: u32,
     pub center: RuinVec3,
     pub radius: RuinLength3d,
     pub from_deg: f32,
     pub sweep_deg: f32,
+    #[cfg_attr(abi, values(RuinOrient3d))]
     pub orient: u32,
     pub normal: RuinVec3,
 }

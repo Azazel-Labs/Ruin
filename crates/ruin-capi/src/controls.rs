@@ -10,6 +10,7 @@ use crate::ffi::with;
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(-1))]
 pub unsafe extern "C" fn ruin_document_checked(doc: *mut RuinDocument, node: RuinNode) -> i32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -78,6 +79,7 @@ pub unsafe extern "C" fn ruin_document_select_option(doc: *mut RuinDocument, opt
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(-1))]
 pub unsafe extern "C" fn ruin_document_option_selected(doc: *mut RuinDocument, option: RuinNode) -> i32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -116,6 +118,7 @@ pub unsafe extern "C" fn ruin_document_set_option_selected(
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(-1))]
 pub unsafe extern "C" fn ruin_document_is_open(doc: *mut RuinDocument, node: RuinNode) -> i32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -133,6 +136,7 @@ pub unsafe extern "C" fn ruin_document_is_open(doc: *mut RuinDocument, node: Rui
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(-1))]
 pub unsafe extern "C" fn ruin_document_indeterminate(doc: *mut RuinDocument, node: RuinNode) -> i32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

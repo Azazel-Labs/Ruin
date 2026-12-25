@@ -157,6 +157,7 @@ pub unsafe extern "C" fn ruin_document_create_text(
 /// `doc` is null or a live document; `html` points to `len` readable bytes; `out` is null or has room for `cap`
 /// nodes; `count` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, count(out = cap), total(out = count))]
 pub unsafe extern "C" fn ruin_document_insert_html(
     doc: *mut RuinDocument,
     parent: RuinNode,

@@ -3,6 +3,9 @@
 //! entry, a console's or a phone's): docs/guide.md maps each mode to them. Ruin's on-screen keyboard follows the
 //! same hints. And which keyboard a user types on: the host's, or Ruin's own.
 
+#![cfg_attr(abi, values(RuinInputMode = RUIN_INPUT_MODE_*, RuinEnterKey = RUIN_ENTER_KEY_*))]
+#![cfg_attr(abi, values(RuinCapitalize = RUIN_CAPITALIZE_*, RuinKeyboardMode = RUIN_KEYBOARD_*))]
+
 use ruin::{Capitalize, EnterKey, InputMode, KeyboardMode, TextInputHints};
 
 use crate::document::{RuinDocument, RuinNode};
@@ -61,10 +64,13 @@ pub const RUIN_CAPITALIZE_CHARACTERS: u32 = 4;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RuinInputHints {
     /// The keys it wants: [`RUIN_INPUT_MODE_TEXT`] and the rest.
+    #[cfg_attr(abi, values(RuinInputMode))]
     pub mode: u32,
     /// What its Enter key says and does: [`RUIN_ENTER_KEY_DEFAULT`] and the rest.
+    #[cfg_attr(abi, values(RuinEnterKey))]
     pub enter: u32,
     /// When letters start capitalized: [`RUIN_CAPITALIZE_DEFAULT`] and the rest.
+    #[cfg_attr(abi, values(RuinCapitalize))]
     pub capitalize: u32,
     /// Whether the keyboard may correct and suggest words.
     pub autocorrect: bool,
@@ -206,6 +212,7 @@ const KEYBOARDS: [KeyboardMode; 2] = [KeyboardMode::Host, KeyboardMode::OnScreen
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(mode = RuinKeyboardMode))]
 pub unsafe extern "C" fn ruin_document_set_keyboard_mode(doc: *mut RuinDocument, user: u32, mode: u32) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -226,6 +233,7 @@ pub unsafe extern "C" fn ruin_document_set_keyboard_mode(doc: *mut RuinDocument,
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(returns = RuinKeyboardMode))]
 pub unsafe extern "C" fn ruin_document_keyboard_mode(doc: *mut RuinDocument, user: u32) -> u32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

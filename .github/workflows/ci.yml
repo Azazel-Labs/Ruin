@@ -501,9 +501,10 @@ jobs:
       - name: Build it for the watch's chip
         run: ./device.sh
 
-  # The C API: the committed ruin.h (and Ruin.g.cs) must be what ruin-capi-gen writes, it must compile as C99 and
-  # C++, the C example, linked against the static library, must draw every frame as Ruin's CPU renderer does, and
-  # the C# bindings must compile and pass their tests against the shared library (the runner has .NET).
+  # The C API: the committed ruin.h, its description ruin.abi.json and the bindings made of it must be what
+  # ruin-capi-gen writes, the header must compile as C99 and C++, the C example, linked against the static library,
+  # must draw every frame as Ruin's CPU renderer does, and the C# and Lua bindings must pass their tests against the
+  # shared library (the runner has .NET). The Lua sample's window is LÖVE's, on a display that isn't there.
   c-api:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -513,7 +514,7 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Check that include/ruin.h is current
+      - name: Check that the header and the bindings are current
         run: cargo run --locked -p ruin-capi-gen -- --check
       - run: cargo build --release --locked -p ruin-capi
       - name: Build the C# bindings and run their tests
@@ -524,6 +525,15 @@ jobs:
         run: |
           dotnet build crates/ruin-capi/bindings/csharp
           dotnet run --project crates/ruin-capi/bindings/csharp/tests -p:SkipCargo=true
+      - name: Test the Lua bindings and run their samples
+        env:
+          RUIN_CAPI_LIB: ${{ github.workspace }}/target/release/libruin_capi.so
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit love xvfb
+          luajit crates/ruin-capi/bindings/lua/tests/run.lua
+          luajit examples/lua/shop.lua
+          xvfb-run -a love examples/lua/love --check
       - name: Compile the header as C++
         run: |
           echo '#include "ruin.h"' | g++ -x c++ -std=c++11 -Wall -Wextra -Werror -pedantic -fsyntax-only -Icrates/ruin-capi/include -

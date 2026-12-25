@@ -20,6 +20,7 @@ pub struct RuinSite {
     pub file: *const c_char,
     pub line: u32,
     pub column: u32,
+    #[cfg_attr(abi, optional)]
     pub function: *const c_char,
 }
 
@@ -92,6 +93,7 @@ pub unsafe extern "C" fn ruin_document_set_site(doc: *mut RuinDocument, node: Ru
 ///
 /// `doc` is null or a live document; `line` and `column` are null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(line, column), returns(optional))]
 pub unsafe extern "C" fn ruin_document_site(
     doc: *mut RuinDocument,
     node: RuinNode,

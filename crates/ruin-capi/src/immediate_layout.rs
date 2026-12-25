@@ -479,6 +479,7 @@ pub unsafe extern "C" fn ruin_ui_menu(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(fraction))]
 pub unsafe extern "C" fn ruin_ui_split_h(
     ui: *mut RuinUi,
     id: RuinStr,
@@ -504,6 +505,7 @@ pub unsafe extern "C" fn ruin_ui_split_h(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(fraction))]
 pub unsafe extern "C" fn ruin_ui_split_v(
     ui: *mut RuinUi,
     id: RuinStr,

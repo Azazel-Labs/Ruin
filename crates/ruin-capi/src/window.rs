@@ -62,6 +62,7 @@ fn f_key(n: i32) -> RuinStr {
 /// The UI Events name of GLFW key `key` (`GLFW_KEY_ESCAPE` gives `"Escape"`, `GLFW_KEY_A` gives `"a"`), or an
 /// empty string. The keypad's keys name what they type with Num Lock on.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_key_name_glfw(key: i32) -> RuinStr {
     guard(RuinStr::EMPTY, || {
         Ok(match key {
@@ -109,6 +110,7 @@ const SDL_SCANCODE_MASK: u32 = 1 << 30;
 /// The UI Events name of SDL keycode `key` (an `SDL_Keycode`, SDL 2's or SDL 3's: `SDLK_ESCAPE` gives
 /// `"Escape"`, `SDLK_A` gives `"a"`), or an empty string. SDL's keycodes follow the layout, so the name does too.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_key_name_sdl(key: u32) -> RuinStr {
     guard(RuinStr::EMPTY, || {
         Ok(match key {
@@ -159,6 +161,7 @@ pub extern "C" fn ruin_key_name_sdl(key: u32) -> RuinStr {
 /// The UI Events name of Win32 virtual key `vk` (`VK_ESCAPE` gives `"Escape"`, `'A'` gives `"a"`), or an empty
 /// string. The punctuation keys (`VK_OEM_1` and the rest) name what they type on a US layout.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(forever), fails(never))]
 pub extern "C" fn ruin_key_name_win32(vk: u32) -> RuinStr {
     guard(RuinStr::EMPTY, || {
         Ok(match vk {
@@ -223,6 +226,7 @@ pub extern "C" fn ruin_key_name_win32(vk: u32) -> RuinStr {
 ///
 /// `source` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(source = RuinDensitySource), out(source), host(window))]
 pub unsafe extern "C" fn ruin_screen_density_for_window(window: *mut c_void, source: *mut u32) -> f32 {
     let screen = guard(None, || Ok(ruin::screen::of_native_window(window)));
     let (density, from) = match screen {

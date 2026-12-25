@@ -3,6 +3,8 @@
 //! Positions given to and taken from a document are in the target's pixels, as given to `ruin_document_update`:
 //! CSS pixels times its scale. Strings returned by a document stay valid until the next call on it.
 
+#![cfg_attr(abi, values(RuinOutcome = RUIN_OUTCOME_*, RuinOrigin = RUIN_ORIGIN_*))]
+
 use std::ffi::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -280,6 +282,7 @@ pub struct RuinResponse {
     /// wasn't taken.
     pub taken: bool,
     /// What it did that's the host's to act on: [`RUIN_OUTCOME_IGNORED`] and the rest.
+    #[cfg_attr(abi, values(RuinOutcome))]
     pub outcome: u32,
     /// The node the outcome names, or [`RUIN_NO_NODE`].
     pub node: RuinNode,
@@ -316,6 +319,7 @@ pub(crate) const FAILED: RuinResponse = RuinResponse {
 ///
 /// `html` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub unsafe extern "C" fn ruin_document_from_html(html: *const c_char, len: usize) -> *mut RuinDocument {
     guard(std::ptr::null_mut(), || {
         // SAFETY: the caller promises `len` readable bytes at `html`.
@@ -332,6 +336,7 @@ pub unsafe extern "C" fn ruin_document_from_html(html: *const c_char, len: usize
 ///
 /// `path` points to `len` readable bytes (to a NUL byte, for `RUIN_NUL`).
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub unsafe extern "C" fn ruin_document_open(path: *const c_char, len: usize) -> *mut RuinDocument {
     guard(std::ptr::null_mut(), || {
         // SAFETY: the caller promises `len` readable bytes at `path`.
@@ -413,6 +418,7 @@ pub const RUIN_ORIGIN_AUTHOR: u32 = 2;
 ///
 /// `doc` is null or a live document; `name` and `css` point to as many readable bytes as their lengths say.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(origin = RuinOrigin))]
 pub unsafe extern "C" fn ruin_document_set_stylesheet_origin(
     doc: *mut RuinDocument,
     name: *const c_char,
@@ -475,6 +481,7 @@ pub unsafe extern "C" fn ruin_document_load_image(
 /// `doc` is null or a live document; `src` points to as many readable bytes as `src_len` says, and `pixels` to
 /// `width * height * 4`.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, count(pixels = width * height * 4))]
 pub unsafe extern "C" fn ruin_document_set_image_rgba(
     doc: *mut RuinDocument,
     src: *const c_char,
@@ -572,6 +579,7 @@ pub unsafe extern "C" fn ruin_document_is_animating(doc: *mut RuinDocument) -> b
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(RUIN_DAMAGE_ERROR))]
 pub unsafe extern "C" fn ruin_document_update(
     doc: *mut RuinDocument,
     width: u32,
@@ -596,6 +604,7 @@ pub unsafe extern "C" fn ruin_document_update(
 ///
 /// `doc` is null or a live document; `width` and `height` are null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(width, height))]
 pub unsafe extern "C" fn ruin_document_page_size(
     doc: *mut RuinDocument,
     width: *mut f32,
@@ -704,6 +713,7 @@ pub unsafe extern "C" fn ruin_document_set_class(
 /// `doc` is null or a live document; `name` and `value` (when not null) point to as many readable bytes as their
 /// lengths say.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, optional(value))]
 pub unsafe extern "C" fn ruin_document_set_attr(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -838,6 +848,7 @@ pub struct RuinImage {
 ///
 /// `doc` is null or a live document; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_document_render_cpu(doc: *mut RuinDocument, out: *mut RuinImage) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live, and `out` null or writable.
     unsafe {
@@ -870,6 +881,7 @@ pub unsafe extern "C" fn ruin_document_render_cpu(doc: *mut RuinDocument, out: *
 /// # Safety
 /// `doc` is null or live and exclusively used; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_document_render_cpu_over(
     doc: *mut RuinDocument,
     background: u32,

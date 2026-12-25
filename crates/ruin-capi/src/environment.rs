@@ -109,6 +109,7 @@ pub unsafe extern "C" fn ruin_document_set_media_screen(doc: *mut RuinDocument, 
 /// # Safety
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails("the defaults"))]
 pub unsafe extern "C" fn ruin_document_media_screen(doc: *mut RuinDocument) -> RuinMediaScreen {
     // SAFETY: the caller promises doc is null or live.
     unsafe {
@@ -221,6 +222,7 @@ pub unsafe extern "C" fn ruin_document_set_env_variables(
 /// # Safety
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails("the defaults"))]
 pub unsafe extern "C" fn ruin_document_env_variables(doc: *mut RuinDocument) -> RuinEnvVariables {
     // SAFETY: the caller promises doc is null or live.
     unsafe {

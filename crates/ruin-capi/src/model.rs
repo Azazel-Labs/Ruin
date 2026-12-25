@@ -3,6 +3,8 @@
 //! the document. Free the model when finished. Its last document edits remain. Callbacks are synchronous;
 //! do not reenter the model/document, throw exceptions or longjmp through Ruin. Models cannot cross threads.
 
+#![cfg_attr(abi, values(RuinValueKind = RUIN_VALUE_*))]
+
 use crate::document::{RuinDocument, RuinNode};
 use crate::ffi::{
     Fail, Handle, RUIN_ERROR_FORMAT, RUIN_ERROR_PANIC, RUIN_ERROR_STATE, RUIN_OK, RuinStatus, RuinStr, free, keep,
@@ -19,6 +21,7 @@ use std::rc::Rc;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct RuinModelValue {
+    #[cfg_attr(abi, values(RuinValueKind))]
     pub kind: u32,
     pub boolean: bool,
     pub number: f64,
@@ -68,6 +71,7 @@ impl RuinModelValue {
 /// document. Bind once; use a new model for a new/reloaded document or new markup. Values support text, attribute,
 /// class, visibility and field bindings; lists (`ruin_model_set_list`) are what `data-for` copies its element for; and
 /// markup calls the host's own functions (`ruin_model_function`) and handlers (`ruin_model_handler`).
+#[cfg_attr(abi, thread(owner))]
 pub struct RuinModel {
     pub(crate) model: Model,
     pub(crate) binds: Bindings,
@@ -96,6 +100,7 @@ impl Handle for RuinModel {
 /// # Safety
 /// `doc` is null or live and exclusively used. Keep all model calls on this thread.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned), free_before(doc))]
 pub unsafe extern "C" fn ruin_model_new(doc: *mut RuinDocument) -> *mut RuinModel {
     // SAFETY: the caller provides a live, exclusively used document.
     unsafe {
@@ -162,6 +167,7 @@ pub unsafe extern "C" fn ruin_model_set(model: *mut RuinModel, name: RuinStr, va
 /// # Safety
 /// `model` is null or live and exclusive on its owning thread; name is readable; `out` is writable or null.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_model_get(model: *mut RuinModel, name: RuinStr, out: *mut RuinModelValue) -> RuinStatus {
     // SAFETY: the caller supplies an exclusive model, readable name, and writable output.
     unsafe {

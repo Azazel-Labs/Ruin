@@ -67,7 +67,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   the wgpu releases it has been tested with: let a new one in once `cargo test -p ruin --features precompiled-linear
   --test gpu precompiled` passes with it on Windows. No other `unsafe` goes there.
   `crates/ruin-capi/include/ruin.h` is generated from that crate's sources: after changing its public items, run
-  `cargo run -p ruin-capi-gen` and commit the header (a test and CI fail when it's stale).
+  `cargo run -p ruin-capi-gen` and commit what it writes: the header, `ruin.abi.json` beside it, and the C# and Lua
+  bindings made of that (a test and CI fail when one is stale). When it says that a function needs a note, such as
+  which way a pointer goes, add the `#[cfg_attr(abi, ...)]` it names (`crates/ruin-capi/gen/src/notes.rs`): don't guess.
 - **Users add one crate, `ruin`.** It has a module for each stage (`crates/ruin/src/<module>`, its tests in
   `tests/<module>` and examples in `examples/<module>`), and features add what not everyone needs: `wgpu` the GPU
   renderer, `window` the window, `im`, `widgets` and the rest the front ends, `cli` the `ruin` command (its binary,

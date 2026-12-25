@@ -1,6 +1,8 @@
 //! UI that belongs to one player: the `player` attribute, and what another player's mouse, touch and keyboard
 //! may do there. Gamepads always play as their own player.
 
+#![cfg_attr(abi, values(RuinPlayerInput = RUIN_PLAYER_INPUT_*))]
+
 use ruin::PlayerInput;
 
 use crate::document::{RuinDocument, RuinNode};
@@ -27,6 +29,7 @@ const MODES: [PlayerInput; 3] = [PlayerInput::Shared, PlayerInput::Follow, Playe
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(mode = RuinPlayerInput))]
 pub unsafe extern "C" fn ruin_document_set_player_input(doc: *mut RuinDocument, mode: u32) -> RuinStatus {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {
@@ -46,6 +49,7 @@ pub unsafe extern "C" fn ruin_document_set_player_input(doc: *mut RuinDocument, 
 ///
 /// `doc` is null or a live document.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, values(returns = RuinPlayerInput))]
 pub unsafe extern "C" fn ruin_document_player_input(doc: *mut RuinDocument) -> u32 {
     // SAFETY: the caller promises `doc` is null or live.
     unsafe {

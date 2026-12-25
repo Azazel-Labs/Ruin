@@ -135,6 +135,7 @@ pub struct RuinNavigation {
 /// Makes a browser showing an empty page (`about:blank`), whose requests the host answers. Returns null on a
 /// failure.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub extern "C" fn ruin_browser_new() -> *mut RuinBrowser {
     guard(std::ptr::null_mut(), || {
         let mut browser = Browser::queued();
@@ -171,6 +172,7 @@ pub unsafe extern "C" fn ruin_browser_free(browser: *mut RuinBrowser) {
 ///
 /// `browser` is null or a live browser.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(borrowed))]
 pub unsafe extern "C" fn ruin_browser_document(browser: *mut RuinBrowser) -> *mut RuinDocument {
     // SAFETY: the caller promises `browser` is null or live.
     unsafe { with(browser, std::ptr::null_mut(), |b| Ok(b.page)) }
@@ -457,6 +459,7 @@ pub unsafe extern "C" fn ruin_browser_fail(
 /// Answers a browser's requests from any thread, and from several at once: a network callback, a worker. The
 /// browser takes the answers at its next [`ruin_browser_poll`]. Make one with [`ruin_browser_responder`], and
 /// free it with [`ruin_responder_free`]; it may outlive its browser, whose answers are then dropped.
+#[cfg_attr(abi, thread(any))]
 pub struct RuinResponder {
     responder: Responder,
 }
@@ -467,6 +470,7 @@ pub struct RuinResponder {
 ///
 /// `browser` is null or a live browser.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, returns(owned))]
 pub unsafe extern "C" fn ruin_browser_responder(browser: *mut RuinBrowser) -> *mut RuinResponder {
     // SAFETY: the caller promises `browser` is null or live.
     unsafe {

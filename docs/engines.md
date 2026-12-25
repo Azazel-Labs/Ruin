@@ -25,6 +25,7 @@ a 900-line hand port of the WGSL.
 The same API is there for C#: `cargo run -p ruin-capi-gen` writes P/Invoke bindings of everything in `ruin.h`,
 `crates/ruin-capi/bindings/csharp/Ruin.g.cs`, beside the header, and CI tests them against the library. See
 [csharp.md](csharp.md), and [examples/unity](../examples/unity/README.md) for a Unity component that shows a page.
+There's [Lua](lua.md) too, and [a JSON description](other-languages.md) to make a wrapper for any other language from.
 
 ## The four steps, in an engine's terms
 

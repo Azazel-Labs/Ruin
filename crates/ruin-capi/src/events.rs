@@ -5,6 +5,10 @@
 //! between the input and the next `ruin_document_update`, which starts the next frame's list. Animation events
 //! are the last update's, until the next.
 
+#![cfg_attr(abi, values(RuinEventKind = RUIN_EVENT_*, RuinSceneEventKind = RUIN_SCENE_*, RuinNavKey = RUIN_NAV_*))]
+#![cfg_attr(abi, values(RuinTransitionEventKind = RUIN_TRANSITION_*, RuinAnimationEventKind = RUIN_ANIMATION_*))]
+#![cfg_attr(abi, values(RuinPseudo = RUIN_PSEUDO_*))]
+
 use std::ffi::c_char;
 
 use ruin::{AnimationEventKind, EventKind, SceneEvent};
@@ -132,6 +136,7 @@ pub struct RuinEvent {
     /// look up from it for what matters. It may have been removed since, and then names nothing.
     pub node: RuinNode,
     /// What happened: [`RUIN_EVENT_ACTIVATED`] and the rest.
+    #[cfg_attr(abi, values(RuinEventKind))]
     pub kind: u32,
     /// Whose input it was, from 1, as `ruin_document_set_input_user` numbers them.
     pub user: u32,
@@ -143,6 +148,7 @@ pub struct RuinEvent {
     pub dropped: u32,
     /// For [`RUIN_EVENT_KEY`], a `RUIN_NAV_*` operation; for [`RUIN_EVENT_NAV_BLOCKED`], the way it was blocked;
     /// zero otherwise.
+    #[cfg_attr(abi, values(RuinNavKey))]
     pub key: u32,
     /// For [`RUIN_EVENT_KEY`], whether Shift was held.
     pub shift: u32,
@@ -163,6 +169,7 @@ pub struct RuinEvent {
     /// For [`RUIN_EVENT_SCENE`], the scene's node, as `ruin_scene_add` gave it, and what happened to it: a
     /// `RUIN_SCENE_*` event.
     pub scene_node: u64,
+    #[cfg_attr(abi, values(RuinSceneEventKind))]
     pub scene_event: u32,
     /// For [`RUIN_EVENT_CUSTOM`], its name, as `text` is held: UTF-8 bytes owned by the document, not
     /// NUL-terminated.
@@ -227,6 +234,7 @@ pub const RUIN_TRANSITION_OTHER: u32 = 255;
 pub struct RuinTransitionEvent {
     pub node: RuinNode,
     /// RUIN_TRANSITION_RUN, START, END, CANCEL or OTHER.
+    #[cfg_attr(abi, values(RuinTransitionEventKind))]
     pub kind: u32,
     /// Active seconds, excluding delay.
     pub elapsed: f32,
@@ -235,6 +243,7 @@ pub struct RuinTransitionEvent {
     pub property: *const c_char,
     pub property_len: usize,
     /// RUIN_PSEUDO_NONE, BEFORE, AFTER, MARKER, BEFORE_MARKER or AFTER_MARKER.
+    #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
 }
 
@@ -252,6 +261,7 @@ pub unsafe extern "C" fn ruin_document_transition_event_count(doc: *mut RuinDocu
 /// # Safety
 /// `doc` is null or live; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_document_transition_event(
     doc: *mut RuinDocument,
     index: usize,
@@ -316,6 +326,7 @@ pub struct RuinAnimationEvent {
     /// The element it animates, or the originating element of an animated pseudo-element.
     pub node: RuinNode,
     /// What happened: [`RUIN_ANIMATION_START`] and the rest.
+    #[cfg_attr(abi, values(RuinAnimationEventKind))]
     pub kind: u32,
     /// Seconds of it played then, not counting its delay (CSS's `elapsedTime`).
     pub elapsed: f32,
@@ -325,6 +336,7 @@ pub struct RuinAnimationEvent {
     pub name_len: usize,
     /// The generated target: [`RUIN_PSEUDO_NONE`], [`RUIN_PSEUDO_BEFORE`], [`RUIN_PSEUDO_AFTER`],
     /// [`RUIN_PSEUDO_MARKER`], [`RUIN_PSEUDO_BEFORE_MARKER`] or [`RUIN_PSEUDO_AFTER_MARKER`].
+    #[cfg_attr(abi, values(RuinPseudo))]
     pub pseudo: u32,
 }
 
@@ -365,6 +377,7 @@ pub unsafe extern "C" fn ruin_document_event_count(doc: *mut RuinDocument) -> us
 ///
 /// `doc` is null or a live document; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usize, out: *mut RuinEvent) -> bool {
     // SAFETY: the caller promises `doc` is null or live, and `out` null or writable.
     unsafe {
@@ -484,6 +497,7 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
 ///
 /// `doc` is null or a live document; `across` and `down` are each null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, out(across, down))]
 pub unsafe extern "C" fn ruin_document_fraction_in(
     doc: *mut RuinDocument,
     node: RuinNode,
@@ -526,6 +540,7 @@ pub unsafe extern "C" fn ruin_document_animation_event_count(doc: *mut RuinDocum
 ///
 /// `doc` is null or a live document; `out` is null or writable.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_document_animation_event(
     doc: *mut RuinDocument,
     index: usize,

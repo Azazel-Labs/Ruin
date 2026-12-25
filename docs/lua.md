@@ -1,0 +1,122 @@
+# Ruin from Lua
+
+A page shows a plain Lua table. Change the table, and the page follows. This is
+[the shop](../examples/lua/shop.lua) of [Values in markup](binding.md):
+
+```lua
+local ruin = require "ruin"
+
+local game = {
+    name = "Ada",
+    gold = 25,
+    shop = { { name = "Lamp", price = 12 }, { name = "Map", price = 40 } },
+}
+
+local page = ruin.open "examples/binding/shop.html"
+page:bind {
+    state = game,
+    -- {{money(gold)}} shows what this returns.
+    functions = {
+        money = function(gold) return gold .. " g" end,
+    },
+    -- data-on-activated="buy(i)" calls this. Markup counts rows from 0, and Lua from 1.
+    handlers = {
+        buy = function(i)
+            local item = table.remove(game.shop, i + 1)
+            game.gold = game.gold - item.price
+        end,
+    },
+}
+
+page:update(400, 300) -- once a frame
+```
+
+It's for **LuaJIT**, which LÖVE, OpenResty and many games run. There's nothing to compile: two Lua files and Ruin's
+library. PUC Lua (5.1 to 5.5) has no `ffi`, so it can't load them.
+
+## Trying it
+
+From the repository's root, with [LuaJIT](https://luajit.org):
+
+```sh
+cargo build --release -p ruin-capi
+RUIN_CAPI_LIB=target/release/libruin_capi.so luajit examples/lua/shop.lua
+```
+
+And in [LÖVE](https://love2d.org) 11, where the same shop is in a window with the game's own drawing over it:
+
+```sh
+RUIN_CAPI_LIB=$PWD/target/release/libruin_capi.so love examples/lua/love
+```
+
+The library is `ruin_capi.dll` on Windows and `libruin_capi.dylib` on macOS.
+
+## In your own game
+
+Copy `ruin.lua` and `ruin_native.lua` from [crates/ruin-capi/bindings/lua](../crates/ruin-capi/bindings/lua) to where
+`require` finds them, and put the library where the system finds libraries, or its path in `RUIN_CAPI_LIB`. Use all three
+from the same release: `require "ruin"` stops if the library's version is another one.
+
+## Pages
+
+`ruin.open(path)` opens an HTML file, and `ruin.page(html)` makes a page from text. Then:
+
+| | |
+|---|---|
+| `page:bind { state, functions, handlers }` | Connects the markup to Lua, once |
+| `page:set_time(seconds)` | The clock its animations run on, before each update |
+| `page:update(width, height, scale)` | Calls the handlers, shows the state, and lays the page out. Returns whether it looks different |
+| `page:draw()` | An image: `width`, `height`, `pixels` (RGBA, for `ffi.copy`), `size` in bytes, and `image:bytes()` as a string |
+| `page:mouse_moved(x, y)`, `mouse_pressed(x, y, button)`, `mouse_released(x, y, button)`, `mouse_left()`, `wheel(dx, dy)` | The mouse, in the target's pixels |
+| `page:key(key, down, options)`, `page:type(text)` | The keyboard, with a browser's names for keys: `"Enter"`, `"ArrowLeft"` |
+| `page:pad_button(index, down)`, `page:pad_axis(index, value)` | A gamepad |
+| `page:click(id)`, `page:text(id)`, `page:rect(id)` | An element, by its `id`: handy in tests |
+| `page:diagnostics()` | What's wrong with the page's HTML and CSS |
+| `page:problems()` | What went wrong in your functions |
+| `page:is_animating()` | Whether it changes by itself as time goes on |
+| `page:free()` | Frees it now. Lua's garbage collector does it otherwise |
+
+The input calls return whether the page took it, so that a click on a button doesn't also fire a gun.
+
+A failure is a Lua error at the line of your code that made the call.
+
+## The state
+
+- A number, a string or a boolean is a value: `{{gold}}`.
+- A table with string keys is a record: `{{hero.name}}`.
+- An array is a list, for `data-for="item in shop"`, of records or of plain values.
+- `nil` shows as nothing.
+- What the user types into a field with `data-value="name"` is written into `state.name`.
+
+Every name the page uses must be in the table when you call `bind`, an empty table for an empty list. A name keeps its
+kind: a list stays a list. Functions in the table are left out, and so are tables inside records.
+
+[Values in markup](binding.md) has everything that markup can say.
+
+## The rest of the C API
+
+`ruin_native.lua` declares all of [`ruin.h`](../crates/ruin-capi/include/ruin.h). `ruin.C` is the library, `ruin.K` its
+constants, and `page.doc` the page's `RuinDocument`:
+
+```lua
+local C, K = ruin.C, ruin.K
+C.ruin_document_set_class(page.doc, page:element "menu", "open", #"open", true)
+```
+
+LuaJIT has limits of its own there:
+
+- It can't make a callback that takes a struct by value. That's three of them, all for docking: `RuinDockPanel`,
+  `RuinDockTabMenu` and `RuinDockMayClose`.
+- A callback that Ruin calls from another thread crashes LuaJIT. In `ruin.abi.json` those say `"threads": "any"`.
+- A function that makes Ruin call you back can't be compiled: give it to `jit.off`, as `ruin.lua` does.
+- An element is a 64-bit number, so compare one with `==`, and use `tostring(node)` as a table's key.
+
+## Why LuaJIT's FFI
+
+A C module would work with PUC Lua too. But it has to be compiled for each version of Lua and each system, while the FFI
+takes the declarations as they are and calls them faster. Most games that have Lua have LuaJIT.
+
+## How it's made
+
+`cargo run -p ruin-capi-gen` writes `ruin_native.lua` from [`ruin.abi.json`](../crates/ruin-capi/include/ruin.abi.json), in the
+same run that writes `ruin.h`. [Another language](other-languages.md) can be made the same way.

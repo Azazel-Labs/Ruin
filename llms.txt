@@ -45,7 +45,7 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [A window an app owns](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-an-app-owns): Ruin in a window you made yourself
 - [An Android app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-android-app): drawn whole by Ruin
 - [An iOS app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-ios-app): the same
-- [Values in markup](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md): `{{gold}}`, lists and calls to the app in a page, from Rust, C, C# or a script
+- [Values in markup](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md): `{{gold}}`, lists and calls to the app in a page, from Rust, C, C#, Lua or a script
 - [Input](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/input.md): passing on mouse, touch, keys and gamepads, and knowing which the UI took
 - [Rust API](https://docs.rs/ruin/latest/ruin/): every module and type, on docs.rs
 - [What Ruin supports, as JSON](https://azazel-labs.github.io/Ruin/spec.json): the newest code's `ruin spec`, with nothing to install
@@ -60,6 +60,8 @@ The guide is long: fetch it once and search it by heading. The links to its part
 - [macroquad](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/macroquad/README.md): a `RuinPage` to update and draw in your loop
 - [C and C++](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#embedding-from-c): one library and one header, [`ruin.h`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.h), with [a whole backend in C](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/main.c)
 - [C#](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/csharp.md): bindings of the whole C API
+- [Lua](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/lua.md): for LuaJIT and LÖVE, a page that shows a plain Lua table, and the whole C API
+- [Any other language](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/other-languages.md): the C API as JSON, [`ruin.abi.json`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.abi.json), to generate a wrapper from
 - [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer
 - [Small devices](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/small/README.md): pages compiled ahead for chips with too little memory for all of Ruin
 

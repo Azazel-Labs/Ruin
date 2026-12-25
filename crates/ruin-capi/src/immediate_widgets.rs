@@ -38,6 +38,7 @@ impl RuinDragSpec {
 
 /// Default drag settings: speed 0.01, unbounded, three decimal places.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(never))]
 pub extern "C" fn ruin_ui_drag_defaults() -> RuinDragSpec {
     let s = DragSpec::default();
     RuinDragSpec {
@@ -136,6 +137,7 @@ pub unsafe extern "C" fn ruin_ui_html(ui: *mut RuinUi, text: RuinStr) -> RuinUiR
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_checkbox(ui: *mut RuinUi, label: RuinStr, current: *mut bool) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
@@ -151,6 +153,7 @@ pub unsafe extern "C" fn ruin_ui_checkbox(ui: *mut RuinUi, label: RuinStr, curre
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_toggle(ui: *mut RuinUi, label: RuinStr, current: *mut bool) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
@@ -166,6 +169,7 @@ pub unsafe extern "C" fn ruin_ui_toggle(ui: *mut RuinUi, label: RuinStr, current
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_radio(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -186,6 +190,7 @@ pub unsafe extern "C" fn ruin_ui_radio(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_slider(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -310,6 +315,7 @@ pub unsafe extern "C" fn ruin_ui_search(ui: *mut RuinUi, label: RuinStr, text: *
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_drag(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -332,6 +338,7 @@ pub unsafe extern "C" fn ruin_ui_drag(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_drag_int(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -353,6 +360,7 @@ pub unsafe extern "C" fn ruin_ui_drag_int(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current), count(current = 2))]
 pub unsafe extern "C" fn ruin_ui_vec2(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -377,6 +385,7 @@ pub unsafe extern "C" fn ruin_ui_vec2(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current), count(current = 3))]
 pub unsafe extern "C" fn ruin_ui_vec3(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -401,6 +410,7 @@ pub unsafe extern "C" fn ruin_ui_vec3(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current), count(current = 4))]
 pub unsafe extern "C" fn ruin_ui_vec4(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -425,6 +435,7 @@ pub unsafe extern "C" fn ruin_ui_vec4(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current), count(current = 3))]
 pub unsafe extern "C" fn ruin_ui_color3(ui: *mut RuinUi, label: RuinStr, current: *mut f32) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
@@ -444,6 +455,7 @@ pub unsafe extern "C" fn ruin_ui_color3(ui: *mut RuinUi, label: RuinStr, current
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current), count(current = 4))]
 pub unsafe extern "C" fn ruin_ui_color(ui: *mut RuinUi, label: RuinStr, current: *mut f32) -> RuinUiResponse {
     // SAFETY: the caller supplies the scoped builder and readable/writable arguments described above.
     unsafe {
@@ -487,6 +499,7 @@ pub unsafe extern "C" fn ruin_ui_plot_lines(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_combo(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -513,6 +526,7 @@ pub unsafe extern "C" fn ruin_ui_combo(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_list_box(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -539,6 +553,7 @@ pub unsafe extern "C" fn ruin_ui_list_box(
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_tabs(
     ui: *mut RuinUi,
     label: RuinStr,
@@ -610,6 +625,7 @@ pub unsafe extern "C" fn ruin_ui_menu_item(ui: *mut RuinUi, label: RuinStr, shor
 /// `ui` is the current callback's builder. Strings and arrays are readable for their lengths; value
 /// pointers are aligned and exclusively writable for the call. No pointers are retained.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, inout(current))]
 pub unsafe extern "C" fn ruin_ui_menu_check(
     ui: *mut RuinUi,
     label: RuinStr,

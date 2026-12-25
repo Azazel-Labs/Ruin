@@ -19,6 +19,7 @@ use ruin::bind::{Data, Record, Value};
 /// `model` is null or live and exclusively used on its owning thread. `fields` and `values` are readable for their
 /// counts (or null with a count of 0), and so are the strings in them for their lengths.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, count(values = row_count * field_count))]
 pub unsafe extern "C" fn ruin_model_set_list(
     model: *mut RuinModel,
     name: RuinStr,
@@ -89,6 +90,7 @@ pub unsafe extern "C" fn ruin_model_set_list_value(
 /// # Safety
 /// `model` is null or live and exclusive on its owning thread; the names are readable; `out` is writable or null.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, required(out))]
 pub unsafe extern "C" fn ruin_model_get_list_value(
     model: *mut RuinModel,
     name: RuinStr,
@@ -135,6 +137,7 @@ pub unsafe extern "C" fn ruin_model_list_len(model: *mut RuinModel, name: RuinSt
 /// # Safety
 /// As `ruin_model_set_list`: `fields` and `values` are both readable for `field_count`.
 #[unsafe(no_mangle)]
+#[cfg_attr(abi, count(fields = field_count, values = field_count))]
 pub unsafe extern "C" fn ruin_model_set_record(
     model: *mut RuinModel,
     name: RuinStr,
