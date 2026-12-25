@@ -244,8 +244,9 @@ impl State {
                 stack.pop().expect("paired context traversal")
             };
             // A scroll button reads the counters its element has, and changes none.
-            for which in BUTTONS..if enter { PARTS } else { BUTTONS } {
-                if let Some(part) = &input.parts[which] {
+            let buttons = if enter { &input.parts[BUTTONS..] } else { &[] };
+            for (which, part) in (BUTTONS..).zip(buttons) {
+                if let Some(part) = part {
                     let text = if hidden {
                         String::new()
                     } else {
