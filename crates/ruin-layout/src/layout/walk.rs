@@ -29,6 +29,9 @@ pub(crate) struct Walk<'a> {
     /// that they don't reach the page's bottom (see [`clips_page`]).
     pub(crate) depth: u32,
     pub(crate) clipped: bool,
+    /// Whether a box that moved holds what's being read out again (see [`Walk::reread`]): something in it that's
+    /// still where it was on the page is elsewhere in that box, which it may be drawn from the corner of.
+    pub(crate) carried: bool,
     /// The multi-column box whose content is being moved into its columns, if one is (see [`Walk::place_in_columns`]).
     pub(crate) cols: Option<Cols>,
     /// Where the next text read out goes in the result's texts. A whole readout writes over the last one's,
@@ -593,7 +596,8 @@ impl Walk<'_> {
                 if check && !self.clipped && !fixed {
                     self.was = self.was.max(b.rect.bottom() + margin);
                 }
-                if !check && (b.rect != rect || b.border != border || b.padding != padding) {
+                let carries = (b.rect.x, b.rect.y) != (rect.x, rect.y);
+                if !check && (self.carried || b.rect != rect || b.border != border || b.padding != padding) {
                     (b.rect, b.border, b.padding) = (rect, border, padding);
                     moved.push(dom);
                 }
@@ -624,6 +628,8 @@ impl Walk<'_> {
                 }
                 let back = self.enter(dom);
                 self.clipped |= fixed;
+                let carried = self.carried;
+                self.carried |= carries;
                 let ok = if let Kind::TextBox(_, leaf) = boxes.kind(node) {
                     let leaf = leaf as usize;
                     let at = self.out.boxes[index].children.start as usize;
@@ -652,6 +658,7 @@ impl Walk<'_> {
                         .all(|&k| self.reread(k, (rect.x, rect.y), check, moved, texts))
                 };
                 (self.depth, self.clipped) = back;
+                self.carried = carried;
                 ok
             }
         }
@@ -692,7 +699,7 @@ impl Walk<'_> {
             new.align,
             new.align_width,
         );
-        if now != was {
+        if now != was || self.carried {
             texts.push(t);
         }
         true

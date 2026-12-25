@@ -565,6 +565,7 @@ impl Layouter {
             was: 0.0,
             depth: 0,
             clipped: false,
+            carried: false,
             cols: None,
             claims: Claims::default(),
             texts: read_out,
@@ -572,7 +573,7 @@ impl Layouter {
         };
         ok = ok
             && tops.iter().all(|top| {
-                (walk.depth, walk.clipped) = (top.depth, top.clipped);
+                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
                 walk.reread(top.node, top.origin, true, moved, texts)
             });
         // An automatic page height is the lowest bottom of all (see [`Built::compute`]). It stays what it was,
@@ -585,7 +586,7 @@ impl Layouter {
         }
         if ok {
             for top in &tops {
-                (walk.depth, walk.clipped) = (top.depth, top.clipped);
+                (walk.depth, walk.clipped, walk.carried) = (top.depth, top.clipped, false);
                 walk.reread(top.node, top.origin, false, moved, texts);
             }
             if b.viewport.auto_height {

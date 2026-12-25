@@ -236,7 +236,7 @@ impl Boxes {
             None if self.tables.is_empty() => None,
             None => self.tables.remove(&n),
         };
-        self.tables_stale |= [&t, &old].into_iter().flatten().any(|t| t.collapse);
+        self.tables_stale |= !self.collapsed.is_empty() || [&t, &old].into_iter().flatten().any(|t| t.collapse);
         if old.is_some() && old != t {
             self.mark_dirty(n);
         }
