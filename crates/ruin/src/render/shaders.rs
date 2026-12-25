@@ -117,21 +117,13 @@ pub const PAINT_BINDLESS: ShaderSet = ShaderSet {
 /// The paint shader's WGSL for an HDR renderer ([`crate::render::RenderCore::keep_light`]), into a float target that
 /// blends as `blend` says: [`PAINT`]'s, but that its colors may be past white. It has one binding more, the palette of
 /// those ([`crate::render::RenderCore::lights`]), an unfilterable float texture at 7 in group 0. It's made of the other
-/// the first time it's asked for, so a program that draws none has no second copy of it.
-/// `bindless` gives [`PAINT_BINDLESS`]'s.
+/// the first time it's asked for, so a program that draws none has no second copy of it. With `bindless` it's
+/// [`PAINT_BINDLESS`]'s.
 pub fn hdr(blend: Blend, bindless: bool) -> &'static str {
-    static SRGB: OnceLock<String> = OnceLock::new();
-    static LINEAR: OnceLock<String> = OnceLock::new();
-    static MANY: OnceLock<String> = OnceLock::new();
-    static MANY_LINEAR: OnceLock<String> = OnceLock::new();
-    let (set, made) = match (blend, bindless) {
-        (Blend::Srgb, false) => (&PAINT, &SRGB),
-        (Blend::Linear, false) => (&PAINT, &LINEAR),
-        (Blend::Srgb, true) => (&PAINT_BINDLESS, &MANY),
-        (Blend::Linear, true) => (&PAINT_BINDLESS, &MANY_LINEAR),
-    };
-    made.get_or_init(|| {
-        let lit = set
+    static MADE: [OnceLock<String>; 4] = [const { OnceLock::new() }; 4];
+    MADE[usize::from(bindless) * 2 + usize::from(blend == Blend::Linear)].get_or_init(|| {
+        let paint = if bindless { PAINT_BINDLESS } else { PAINT };
+        let lit = paint
             .source(blend)
             .replacen("const HDR: bool = false;", "const HDR: bool = true;", 1)
             .replacen("unpack4x8unorm(c)", "ruin_light(c)", 1);
@@ -214,13 +206,16 @@ mod tests {
     /// Every color the shader reads, it reads in one place, which an HDR renderer's reads elsewhere.
     #[test]
     fn an_hdr_shader_reads_every_color_from_its_palette() {
-        for blend in [Blend::Srgb, Blend::Linear] {
-            for (set, bindless) in [(PAINT, false), (PAINT_BINDLESS, true)] {
-                assert_eq!(set.source(blend).matches("unpack4x8unorm(").count(), 1);
-                let lit = hdr(blend, bindless);
-                assert!(lit.contains("const HDR: bool = true;") && !lit.contains("const HDR: bool = false;"));
-                assert_eq!(lit.matches("ruin_light(").count(), 2);
-            }
+        for (blend, bindless) in [Blend::Srgb, Blend::Linear]
+            .map(|b| [(b, false), (b, true)])
+            .as_flattened()
+        {
+            let (blend, bindless) = (*blend, *bindless);
+            assert_eq!(PAINT.source(blend).matches("unpack4x8unorm(").count(), 1);
+            let lit = hdr(blend, bindless);
+            assert_eq!(lit.contains("binding_array"), bindless);
+            assert!(lit.contains("const HDR: bool = true;") && !lit.contains("const HDR: bool = false;"));
+            assert_eq!(lit.matches("ruin_light(").count(), 2);
             assert!(hdr_fx(blend).contains("const HDR: bool = true;"));
         }
     }

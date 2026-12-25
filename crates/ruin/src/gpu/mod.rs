@@ -455,13 +455,13 @@ impl Renderer {
         if device.adapter_info().device_type == wgpu::DeviceType::Cpu {
             core.set_plain_run(0);
         }
-        if shared.pictures.many {
-            core.set_textures_at_once(crate::render::TEXTURES_AT_ONCE);
-        }
         let lights = shared.hdr.then(|| {
             core.keep_light(true);
             lights::Palette::new(device, 0)
         });
+        if shared.pictures.many {
+            core.set_textures_at_once(crate::render::TEXTURES_AT_ONCE);
+        }
         core.set_blocks(device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC));
         let buffer = |b: Buffer, label, usage| GpuBuffer::new(device, label, usage, core.capacity(b));
         let buffers = [

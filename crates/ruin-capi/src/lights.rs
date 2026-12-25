@@ -23,7 +23,7 @@ const _: () = assert!(size_of::<RuinLight>() == 16);
 /// to it, which it does at first. The page is then drawn with the HDR shaders
 /// ([`ruin_shader_wgsl_hdr`](crate::shaders::ruin_shader_wgsl_hdr), or the HLSL with `RUIN_HDR` defined as 1), and
 /// [`ruin_core_lights`] in a texture at [`RUIN_BINDING_LIGHTS`](crate::records::RUIN_BINDING_LIGHTS). What the target holds is
-/// for the host to bloom, tone map and show. The next [`ruin_core_update`] builds the frame again. It doesn't change what
+/// for the host to bloom, tone map and show. The next [`ruin_core_update`](crate::render::ruin_core_update) builds the frame again. It doesn't change what
 /// `@media (dynamic-range: high)` answers: [`ruin_document_set_high_dynamic_range`](crate::environment::ruin_document_set_high_dynamic_range) does.
 ///
 /// # Safety
@@ -54,7 +54,7 @@ pub unsafe extern "C" fn ruin_core_has_light(core: *mut RuinCore) -> bool {
 }
 
 /// The colors brighter than white, their count at `count`, and at `changed` the first that changed since
-/// [`ruin_core_clear_writes`]: copy it and those after it to the texture at
+/// [`ruin_core_clear_writes`](crate::render::ruin_core_clear_writes): copy it and those after it to the texture at
 /// [`RUIN_BINDING_LIGHTS`](crate::records::RUIN_BINDING_LIGHTS), color `i` to texel (`i % 256`, `i / 256`); it's `count` when none did.
 /// There are at most 65536, so a texture 256 texels square holds all there can be. One that's replaced for a bigger is
 /// written whole. They're valid until the core changes, or it's cleared.

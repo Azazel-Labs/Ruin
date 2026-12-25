@@ -74,8 +74,13 @@ impl Shaders {
                 source: match self.set.name {
                     "fx" if self.hdr => crate::gpu::parsed::hdr_fx(self.blend),
                     "fx" => crate::gpu::parsed::fx(self.blend),
-                    name if self.hdr => crate::gpu::parsed::hdr(self.blend, name == PAINT_BINDLESS.name),
-                    name => crate::gpu::parsed::paint(self.blend, name == PAINT_BINDLESS.name),
+                    name => {
+                        let many = name == PAINT_BINDLESS.name;
+                        match self.hdr {
+                            true => crate::gpu::parsed::hdr(self.blend, many),
+                            false => crate::gpu::parsed::paint(self.blend, many),
+                        }
+                    }
                 }
                 .source(),
             })

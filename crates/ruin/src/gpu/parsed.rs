@@ -24,20 +24,11 @@ pub(crate) fn paint(blend: Blend, bindless: bool) -> &'static Parsed {
     }
 }
 
-/// The paint shader an HDR renderer draws with ([`shaders::hdr`]), and the one that chooses among many pictures' textures
-/// when `bindless` is.
+/// The paint shader an HDR renderer draws with ([`shaders::hdr`]).
 pub(crate) fn hdr(blend: Blend, bindless: bool) -> &'static Parsed {
-    static SRGB: OnceLock<Parsed> = OnceLock::new();
-    static LINEAR: OnceLock<Parsed> = OnceLock::new();
-    static MANY: OnceLock<Parsed> = OnceLock::new();
-    static MANY_LINEAR: OnceLock<Parsed> = OnceLock::new();
-    match (blend, bindless) {
-        (Blend::Srgb, false) => &SRGB,
-        (Blend::Linear, false) => &LINEAR,
-        (Blend::Srgb, true) => &MANY,
-        (Blend::Linear, true) => &MANY_LINEAR,
-    }
-    .get_or_init(|| Parsed::new(shaders::hdr(blend, bindless)))
+    static MADE: [OnceLock<Parsed>; 4] = [const { OnceLock::new() }; 4];
+    MADE[usize::from(bindless) * 2 + usize::from(blend == Blend::Linear)]
+        .get_or_init(|| Parsed::new(shaders::hdr(blend, bindless)))
 }
 
 /// The effects' shader an HDR renderer draws with ([`shaders::hdr_fx`]).
