@@ -144,6 +144,21 @@ fn focus_play(ready: On<RuinReady>, mut pages: Query<&mut RuinPage>) {
 
 Each gamepad can be a player of its own: put `RuinPlayer(2)` on its entity.
 
+[Touch controls](../../docs/touch-controls.md) on a page are a gamepad too. From the first touch on one there's an entity
+with a `Gamepad`, a `RuinTouchPad` and the `RuinPlayer` whose thumbs they are, so a system that reads `Query<&Gamepad>`
+plays with them as it is. The right thumb's `look` is a distance, not a stick, so ask the page for it:
+
+```rust
+fn turn(mut pages: Query<&mut RuinPage>, mut camera: Single<&mut Transform, With<Camera3d>>) {
+    for mut page in &mut pages {
+        if let Some(doc) = page.doc_mut() {
+            let (x, _) = doc.take_look(User::FIRST);
+            camera.rotate_y(-x * 0.005);
+        }
+    }
+}
+```
+
 `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad the player
 uses, or the key when they go back to the keyboard and mouse, on a HUD that leaves the gamepad to the game too.
 
