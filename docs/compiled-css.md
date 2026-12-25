@@ -14,7 +14,7 @@ Both are the same missing thing: declarations as a value, made once, that a rule
 | | made by | held by | what it is |
 |---|---|---|---|
 | Compiled rules | `css! { .a { width: 4px } }`, `include_css!("app.css")` | a document's sheets | `&'static CompiledSheet`: text, and the parsed sheet as bytes |
-| A style value | `style! { width: 4px }`, `InlineStyle::parse(text)`, `InlineStyle::of([Decl::Width(..)])` | any number of elements, by `Document::set_style` | `InlineStyle`: a shared list of parsed declarations |
+| A style value | `style! { height: 4px; width: {health}% }`, `InlineStyle::parse(text)`, `InlineStyle::of([Decl::Width(..)])` | any number of elements, by `Document::set_style` | `InlineStyle`: a shared list of parsed declarations |
 
 A rule's braces and an `InlineStyle` are the same type inside, `Arc<[Declaration]>`, and the same bytes in the program.
 So whatever makes one faster to read, smaller or typed does it for both.
@@ -47,10 +47,18 @@ Each is easy to change until it's released.
   style value. Several things that each turn a look on and off are classes.
 - **Setting an equal one does nothing.** `set_style` compares the declarations (at once when it's the same value), so an
   app can set one every frame, as immediate mode would.
+- **`style!` takes the program's values in braces,** `width: {health}%`, rather than a constructor for each property
+  (`InlineStyle::new().width(percent(health))`). It's the CSS people know, every property has it the day it's added, and
+  `Decl`, Ruin's own parsed form, needn't be what apps write. The declarations with no value in them are still compiled.
+  One with a value is written out and parsed when the style is made, which costs 0.24 µs more than making its `Decl` by
+  hand: too little for an API of its own. The macro checks the property and what's around the value. What
+  the value turns out to be is checked as the program runs, and a bad one is reported by the document.
 
 ## What works
 
-- `css!`, `include_css!` (one file or several, from the calling file, an error saying `app.css:12:3`) and `style!`.
+- `css!`, `include_css!` (one file or several, from the calling file, an error saying `app.css:12:3`) and `style!`, with
+  values or without.
+- The inspector says which declarations the program set, apart from the attribute's.
 - Everything a sheet holds: rules and nesting, layers, `@media`, `@container`, `@keyframes`, `@property`,
   `@counter-style`, `@font-face`, `@position-try`, `calc()`, anchor functions, custom properties.
 - Ruin's own sheets for components (the theme, the flavors, the inspector's panel) are compiled.
@@ -71,11 +79,18 @@ Medians in a release build, for Ruin's component theme (1,221 declarations, 44 K
 
 - **The program grows.** The HUD's sheet adds 118 KB to a stripped program: 34 KB of rules and 84 KB for the reader, which
   is there once however many sheets there are. A program with no compiled sheet stays as it was. The component themes are
-  compiled, so everyone with `components` pays for the reader. On the web that may be a poor trade: if the release's
-  `web` limit objects, the themes can stay text there (one line, `THEME_SHEET` in `components/mod.rs`).
-- **A style value is a small gain by itself.** 500 calls that each change a bar's width take 69 µs with `set_style` and
-  103 µs through the attribute, and the frame after costs the same (about 1.3 ms). What it adds is mostly that nothing is
-  written as text, and typed values for `ui!` and immediate mode to build on.
+  compiled, so everyone with `components` pays for the reader. Ruin's web build grows by 150 KB, 0.9%, of the 5% that a
+  release allows. If that's too much, the themes can stay text there (one line, `THEME_SHEET` in `components/mod.rs`).
+- **A style value is a small gain.** Changing the width of 500 bars, for each bar: the time to set it, and with the
+  update that follows.
+
+  | | only the width | with a height and a gradient beside it |
+  |---|---|---|
+  | `set_attr` with `style`, its text formatted | 0.15 µs, 2.6 µs in all | 0.15 µs, 4.0 µs in all |
+  | `style!` with the width in braces | 0.35 µs, 2.6 µs in all | 0.51 µs, 3.3 µs in all |
+  | `InlineStyle::of` the `Decl` | 0.11 µs, 2.3 µs in all | |
+
+  So the declarations that don't change are what it saves.
 
 ## How it's tested
 
@@ -83,7 +98,8 @@ Medians in a release build, for Ruin's component theme (1,221 declarations, 44 K
   the parser calls the check in a test build. A new property's own tests cover its bytes.
 - The same for every `.css` file and `<style>` in `examples/` and in Ruin.
 - The HUD's page draws the same with its sheet compiled, when it's replaced too, and in three documents at once.
-- `set_style` draws what the same `style` attribute draws, live and in a fresh frame.
+- `set_style` draws what the same `style` attribute draws, live and in a fresh frame, on one thread and on four, and on
+  svg and MathML elements.
 
 ## Not tested
 
@@ -91,23 +107,28 @@ Medians in a release build, for Ruin's component theme (1,221 declarations, 44 K
   x86, and `ruin` with `components` compiles for the web.)
 - On Windows and macOS, and on a GPU: only Linux in the cloud so far. CI hasn't run on this branch.
 - In an editor. rust-analyzer may not say where a file is; `include_css!` then gives the text alone, unchecked.
-- `set_style` in a document with split work, on MathML, and in the frame recorder.
 - The C API, which has neither yet.
 
 ## What's next
 
-1. **Land it in two pieces:** the compiled sheets, then `set_style`. Each has its change note here.
-2. **`ui!` and immediate mode write values.** `style:width = percent(x)` writes text into the `style` attribute at each
-   change; it can be a `Decl` made straight from the number, in a style value. `style:margin = "0 auto"` can be a `style!`
-   that every copy shares. Immediate mode's sliders, bars and lists set `style` in about 20 places.
-3. **Constructors for values.** `InlineStyle::of` takes `Decl`s, which are Ruin's own parsed form: complete, but long to
-   write, and they change as properties are added. Before it's public, a small set: `InlineStyle::new().width(px(4.0))`,
-   with the lengths `ui!` has.
-4. **The inspector says where they're from.** It reports a style value's declarations as inline, and shows the attribute.
-5. **The user-agent sheet compiled,** as every document's first sheet. It's read before `ruin-macros` exists, so its bytes
-   would be a file in the repository, written by a command and checked by a test as `ruin.h` is.
-6. **The text left out,** for a device or a web page that counts bytes: a feature that keeps the strings the rules need
+1. **Land it in three pieces:** the `:state()` fix (the branch's first commit), the compiled sheets, then `set_style`.
+   Each has its change notes here. The touch controls branch (`claude/project-thread-nomdmk`) has the same `:state()`
+   fix, as `eb8de7fc`. Keep the one here: it's by itself and can land today. Then drop that one, and its note
+   `states-in-a-second-document.fix.md`, from the other branch. The code of the two is the same, so if that branch lands
+   first, drop this one instead.
+2. **The text left out,** for a device or a web page that counts bytes: a feature that keeps the strings the rules need
    and drops the rest. Diagnostics then say the sheet and not the line.
-7. **The rules' index.** Reading a sheet leaves the index of its selectors to make, which is now a good part of a
-   document's first frame. It's the same each time, so it could be written too.
-8. **C:** `RuinStyle`, made from text once, shared and freed by the host, and `ruin_document_set_style`.
+
+## Looked at, and left
+
+These were on the plan until they were measured.
+
+- **`ui!` and immediate mode writing values.** `style:width = percent(x)` writes text into the `style` attribute. A
+  `style!` would save nothing for one property and about a sixth for an element with more, as above, and pages, tests and
+  selectors that read the attribute would no longer find it. An app with hundreds of such elements can use `set_style`.
+- **The rules' index, written with the rules.** Making it takes 23 to 27 µs for the big sheets, of 530 to 740 µs for a
+  first frame with one. Most of the rest is reading the sheet and shaping the first text.
+- **The user-agent sheet compiled.** Its text takes 0.3 ms to parse, once: later documents share it while one is open.
+  It would put the 84 KB reader in every program, for 0.24 ms of its start.
+- **C.** A `RuinStyle` that the host makes and frees saves as little as it does in Rust, and is one more thing to free. A
+  host that wants it can say so: `ruin_document_set_attr` with `style` does the same today.

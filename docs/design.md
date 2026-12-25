@@ -2674,7 +2674,7 @@ and child-index paths; the typed-front-end work is incomplete.
 | Shared events (E1) | Implemented: readers use their own cursors instead of draining each other's events. |
 | Restyle-root set (P1) | Implemented. |
 | Element kinds | Planned typed primitive kinds rather than repeated tag-name classification. |
-| Style handles | Prototype: `Document::set_style` takes an `InlineStyle`, a shared value rather than a document-scoped handle, from `style!`, text or `Decl`s ([plan](compiled-css.md)). Short constructors, C and the front ends' use of it are planned. |
+| Style handles | Prototype: `Document::set_style` takes an `InlineStyle`, a shared value rather than a document-scoped handle, from `style!` (with the program's values in braces), text or `Decl`s ([plan](compiled-css.md)). |
 | Typed geometry/effect updates | `set_effect_input` and its C equivalent are implemented. General typed plot-point updates remain. |
 | Typed components | Planned named-part specifications; current `Component::parts` stores child-index paths. Shared behavior already exists in `ruin::components`. |
 | C front ends | Markup/tree editing and immediate-mode building are implemented. Full Rust API/widget parity is not claimed. |
