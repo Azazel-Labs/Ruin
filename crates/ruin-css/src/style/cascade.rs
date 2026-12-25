@@ -29,7 +29,7 @@ use crate::style::token::{Tok, tokenize};
 use crate::style::values::Root;
 
 /// A matched rule's index keeps the [`PseudoElement`] its selector styles above this bit.
-const KIND_SHIFT: u32 = 29;
+const KIND_SHIFT: u32 = 28;
 const RULE_BITS: u32 = (1 << KIND_SHIFT) - 1;
 
 /// Where a rule's selector is, plus what orders it.
@@ -57,6 +57,9 @@ pub struct RuleIndex {
     by_class: FastMap<Atom, Vec<Entry>>,
     by_tag: FastMap<Atom, Vec<Entry>>,
     universal: Vec<Entry>,
+    /// The user agent's rules for scroll buttons and markers, for every element: tried only for one that an
+    /// author's rule gives such a box.
+    parts: Vec<Entry>,
     /// What selectors test in compounds other than their subject (`.dark p` tests `dark` there): a change to
     /// one of these on an element can change its descendants' styles.
     ancestor_classes: FastSet<Atom>,
@@ -111,6 +114,7 @@ impl Default for RuleIndex {
             by_class: FastMap::default(),
             by_tag: FastMap::default(),
             universal: Vec::new(),
+            parts: Vec::new(),
             ancestor_classes: FastSet::default(),
             ancestor_ids: FastSet::default(),
             ancestor_attrs: FastSet::default(),
@@ -285,6 +289,10 @@ impl RuleIndex {
                         selector: xi as u32,
                         key: (origin, sel.specificity, order),
                     };
+                    if origin == 0 && sel.element.has_state() {
+                        index.parts.push(e);
+                        continue;
+                    }
                     index.selector_dependencies(sel);
                     let s = sel.subject();
                     keys.clear();
@@ -723,6 +731,46 @@ impl Styles {
     }
 }
 
+/// The element that scroll button, marker group or marker `node` is of, and which of its boxes that is; `None` for any
+/// other node.
+pub fn scroll_part(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
+    let owner = tree.scroll_part_of(node)?;
+    let is = |p: PseudoElement| part_box(tree, owner, p as u32) == Some(node);
+    let kinds = [PseudoElement::ScrollMarkerGroup, PseudoElement::ScrollMarker];
+    (kinds.into_iter())
+        .chain(PseudoElement::SCROLL_BUTTONS)
+        .find(|&p| is(p))
+        .map(|p| (owner, p))
+}
+
+/// Element `node`'s scroll button, marker group or marker that is `pseudo`, once it's made.
+pub fn scroll_part_box(tree: &Tree, node: NodeId, pseudo: PseudoElement) -> Option<NodeId> {
+    (pseudo.has_state() && pseudo != PseudoElement::ScrollButtons)
+        .then(|| part_box(tree, node, pseudo as u32))
+        .flatten()
+}
+
+/// The box of `node` that rules of `kind` for a scroll button, marker group or marker are for, once it's made.
+fn part_box(tree: &Tree, node: NodeId, kind: u32) -> Option<NodeId> {
+    use crate::dom::Side;
+    if kind == PseudoElement::ScrollMarker as u32 {
+        return tree.scroll_marker(node);
+    }
+    let b = tree.beside(node)?;
+    let toward = |side: Side| b.buttons[b.sides.iter().position(|s| *s == side)?];
+    match kind {
+        k if k == PseudoElement::ScrollMarkerGroup as u32 => b.group,
+        k if k == PseudoElement::ScrollButtonUp as u32 => toward(Side::Up),
+        k if k == PseudoElement::ScrollButtonRight as u32 => toward(Side::Right),
+        k if k == PseudoElement::ScrollButtonDown as u32 => toward(Side::Down),
+        k if k == PseudoElement::ScrollButtonLeft as u32 => toward(Side::Left),
+        k => PseudoElement::SCROLL_BUTTONS
+            .iter()
+            .position(|b| *b as u32 == k)
+            .and_then(|slot| b.buttons[slot]),
+    }
+}
+
 /// Whether an element with this style takes part in counters or quotes: it changes a counter, is a list item, or
 /// has generated boxes that do or that show one.
 fn counted(s: &ComputedStyle) -> bool {
@@ -730,7 +778,9 @@ fn counted(s: &ComputedStyle) -> bool {
         return true;
     }
     s.generated.as_deref().is_some_and(|g| {
-        g.before.iter().chain(g.after.iter()).chain(g.marker.iter()).any(|p| {
+        let marker = g.scroll.as_deref().and_then(|s| s.marker.as_ref());
+        let boxes = g.before.iter().chain(&g.after).chain(&g.marker).chain(marker);
+        boxes.into_iter().any(|p| {
             if p.counters.is_some() || p.display.is_list_item() {
                 return true;
             }

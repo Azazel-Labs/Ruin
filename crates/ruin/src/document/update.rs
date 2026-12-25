@@ -84,6 +84,13 @@ impl Document {
             }
             damage = self.joined(damage, Self::update_pass, viewport);
         }
+        // Scroll buttons and markers show where their scroll containers are, as this layout and scroll has them.
+        for _ in 0..carousel::PASSES {
+            if damage == Damage::None && !self.carousels.stale || !self.sync_carousels() {
+                break;
+            }
+            damage = self.joined(damage, Self::update_pass, viewport);
+        }
         if self.sync_deferred_focus() | self.sync_navigation_focus() {
             damage = self.joined(damage, Self::update_pass, viewport);
         }
@@ -332,6 +339,7 @@ impl Document {
         // Generated boxes follow their elements' new styles; one made or taken away is a splice.
         if !frame.styles.generated.is_empty()
             || self.tree.has_generated()
+            || self.tree.has_beside()
             || !self.generated_context.owners().is_empty()
         {
             let restyled: Vec<NodeId> = changes.iter().map(|c| c.node).collect();
@@ -374,6 +382,7 @@ impl Document {
                         .generated_owners()
                         .flat_map(|n| self.tree.generated(n).into_iter().flatten()),
                 )
+                .chain(self.tree.scroll_parts())
                 .collect()
         } else {
             Vec::new()
@@ -576,6 +585,8 @@ impl Document {
         let size = (viewport.width, viewport.height);
         // What paint has to redo: the restyled elements, and what moved.
         nodes.extend(changes.iter().map(|c| c.node));
+        self.carousels
+            .styled(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
         self.looks
             .sync(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
         // What's drawn in an svg is painted with the svg's box (in a document with one).
@@ -1137,7 +1148,10 @@ impl Document {
                     &mut diagnostics,
                 )
             };
-            let owners: Vec<NodeId> = self.tree.generated_owners().collect();
+            let owners: Vec<NodeId> = (self.tree.generated_owners())
+                .chain(self.tree.beside_owners())
+                .chain(self.tree.scroll_markers().map(|(n, _)| n))
+                .collect();
             let mut quotes = generated::ContextState::default();
             generated::sync(
                 &mut self.tree,
@@ -1200,6 +1214,7 @@ impl Document {
                     tree.generated_owners()
                         .flat_map(|n| tree.generated(n).into_iter().flatten()),
                 )
+                .chain(tree.scroll_parts())
                 .filter(|&n| styles.get(n).is_some())
                 .collect();
             nodes.extend(
@@ -1235,6 +1250,7 @@ impl Document {
                         tree.generated_owners()
                             .flat_map(|n| tree.generated(n).into_iter().flatten()),
                     )
+                    .chain(tree.scroll_parts())
                     .filter_map(|n| {
                         let old = before.styles.get(n)?;
                         let new = styles.get(n)?;
@@ -1450,6 +1466,8 @@ impl Document {
         let looks = looks::Looks::find(&self.tree, &styles);
         self.look_diagnostics(&looks, &styles, &mut diagnostics);
         if live {
+            self.carousels
+                .styled(&self.tree, &styles, self.tree.descendants(self.tree.root()));
             self.looks.set_nodes(looks);
         }
         let frame = Frame {

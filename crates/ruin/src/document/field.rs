@@ -1047,6 +1047,9 @@ impl Document {
             if let Some(e) = self.tree.element(n) {
                 let tag = Some(e.tag);
                 if (tag == button || (tag == a && href.is_some_and(|h| e.attr(h).is_some()))) && self.is_focusable(n) {
+                    if tag == a {
+                        self.follow_target_link(n);
+                    }
                     return KeyOutcome::Activated(n);
                 }
             }

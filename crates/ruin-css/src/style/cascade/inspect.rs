@@ -179,12 +179,25 @@ fn pseudo(kind: u32) -> PseudoElement {
         3 => PseudoElement::Marker,
         4 => PseudoElement::BeforeMarker,
         5 => PseudoElement::AfterMarker,
+        6 => PseudoElement::ScrollMarkerGroup,
+        7 => PseudoElement::ScrollMarker,
+        8 => PseudoElement::ScrollButtonUp,
+        9 => PseudoElement::ScrollButtonRight,
+        10 => PseudoElement::ScrollButtonDown,
+        11 => PseudoElement::ScrollButtonLeft,
+        12 => PseudoElement::ScrollButtonBlockStart,
+        13 => PseudoElement::ScrollButtonInlineStart,
+        14 => PseudoElement::ScrollButtonInlineEnd,
+        15 => PseudoElement::ScrollButtonBlockEnd,
         _ => PseudoElement::None,
     }
 }
 
 fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
     tree.element(node)?;
+    if let Some(part) = scroll_part(tree, node) {
+        return Some(part);
+    }
     if !tree.is_generated(node) {
         return Some((node, PseudoElement::None));
     }
@@ -281,6 +294,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
             .as_ref()?
             .marker
             .as_ref()?,
+        part => style.generated.as_ref()?.scroll.as_ref()?.of(part)?,
     }
     .clone();
     Some(CascadeReport {

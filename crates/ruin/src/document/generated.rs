@@ -6,6 +6,7 @@ use super::*;
 mod children;
 mod context;
 mod counters;
+mod scroll;
 use crate::dom::Element;
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
@@ -39,14 +40,16 @@ pub(crate) fn sync(
     media: &Media,
 ) {
     profiling::scope!("ruin generated content");
-    if styles.generated.is_empty() && !tree.has_generated() && context.owners().is_empty() {
+    if styles.generated.is_empty() && !tree.has_generated() && !tree.has_beside() && context.owners().is_empty() {
         context.clear();
         return;
     }
     context.sync(tree, atoms, styles, structural);
     let mut owners = std::mem::take(&mut styles.generated);
     owners.extend_from_slice(context.owners());
-    owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None, None, None]));
+    owners.extend(restyled.iter().filter(|&&n| {
+        tree.generated(n) != [None, None, None] || tree.beside(n).is_some() || tree.scroll_marker(n).is_some()
+    }));
     owners.sort_unstable();
     owners.dedup();
     // Generated descendants are synchronized through their authored origin below, never twice.
@@ -77,6 +80,7 @@ pub(crate) fn sync(
             }
         }
     }
+    sync.scroll_parts(&owners, structural);
     owners.clear();
     styles.generated = owners;
 }
@@ -98,6 +102,26 @@ impl Sync<'_, '_> {
         part: usize,
         want: Option<&ComputedStyle>,
     ) -> Option<NodeId> {
+        let have = self.tree.generated(owner)[which];
+        self.put(have, origin, part, want, owner, TAGS[which], |tree, node| {
+            tree.set_generated(owner, which, node)
+        })
+    }
+
+    /// Makes, restyles or takes away one generated box, `have` until now, so it's as `want`: `origin`'s, its
+    /// text `part` of the texts counters and quotes make, laid out in `holder`. `place` puts a new one, `tag`, in
+    /// the tree.
+    #[allow(clippy::too_many_arguments)]
+    fn put(
+        &mut self,
+        have: Option<NodeId>,
+        origin: NodeId,
+        part: usize,
+        want: Option<&ComputedStyle>,
+        holder: NodeId,
+        tag: &str,
+        place: impl FnOnce(&mut Tree, NodeId),
+    ) -> Option<NodeId> {
         let Self {
             tree,
             atoms,
@@ -106,7 +130,6 @@ impl Sync<'_, '_> {
             context,
             media,
         } = self;
-        let have = tree.generated(owner)[which];
         let old_image = have
             .and_then(|n| tree.node(n).first_child())
             .and_then(|n| styles.get(n));
@@ -154,19 +177,16 @@ impl Sync<'_, '_> {
             }
             tree.remove(n);
             if let Some(c) = changed.as_mut() {
-                c.splices.parent(owner);
+                c.splices.parent(holder);
             }
         }
         if let (Some(style), Some(text)) = (want, text) {
-            let e = tree.create(
-                NodeKind::Element(Element::new(atoms.intern(TAGS[which]))),
-                Span::default(),
-            );
+            let e = tree.create(NodeKind::Element(Element::new(atoms.intern(tag))), Span::default());
             children::sync(tree, atoms, styles, e, &text, image.as_ref(), changed);
-            tree.set_generated(owner, which, e);
+            place(tree, e);
             styles.set_own(e, style);
             if let Some(c) = changed.as_mut() {
-                c.splices.parent(owner);
+                c.splices.parent(holder);
                 c.changes.push(StyleChange {
                     node: e,
                     layout: true,
@@ -187,9 +207,8 @@ fn content_text(tree: &Tree, atoms: &Atoms, owner: NodeId, content: &Content) ->
     for part in parts.iter() {
         match part {
             ContentPart::Text(s) => out.push_str(s),
-            ContentPart::Quote(_) | ContentPart::Counter(_) => {
-                unreachable!("context-dependent content is resolved in document order")
-            }
+            // Resolved in document order (see `context`), but for a scroll button's, which has no place in it.
+            ContentPart::Quote(_) | ContentPart::Counter(_) | ContentPart::Alt(_) => {}
             ContentPart::Attr(name) => {
                 if let Some(a) = atoms.get(name)
                     && let Some(v) = tree.element(owner).and_then(|e| e.attr(a))

@@ -402,6 +402,27 @@ impl<'a> Cascader<'a> {
             // A rule whose selectors match twice applies once, at its most specific selector; keys sort so the
             // later duplicate wins, which is the same declarations either way.
             // A rule for a pseudo-element joins the set with its kind in the rule's top bits.
+            if sel.element.has_state() {
+                if matches_indexed(sel, tree, node, &self.ma, [e.sheet, e.rule, e.selector])
+                    && container.is_none_or(|group| {
+                        let (containers, truths) = (&sheet.containers, &mut s.truths);
+                        crate::style::container::holds(containers, group, tree, node, true, &index.containers, truths)
+                    })
+                {
+                    #[cfg(feature = "inspect")]
+                    let trace = self.trace.as_mut();
+                    parts_matched(
+                        sel,
+                        tree,
+                        node,
+                        (e.sheet, e.rule),
+                        &mut s.matched,
+                        #[cfg(feature = "inspect")]
+                        trace,
+                    );
+                }
+                continue;
+            }
             let rule = e.rule | (sel.element as u32) << KIND_SHIFT;
             let duplicate = last_rule == Some((e.sheet, rule));
             if duplicate {
@@ -435,6 +456,28 @@ impl<'a> Cascader<'a> {
                     s.matched.push((e.sheet, rule));
                 }
             }
+        }
+        // One with a scroll button or marker of an author's has the user agent's rules for them, before those.
+        if s.matched
+            .iter()
+            .any(|&(_, r)| r >> KIND_SHIFT >= PseudoElement::ScrollMarkerGroup as u32)
+        {
+            let own = s.matched.len();
+            for e in &index.parts {
+                let sel = &sheets[e.sheet as usize].rules[e.rule as usize].selectors[e.selector as usize];
+                #[cfg(feature = "inspect")]
+                let trace = self.trace.as_mut();
+                parts_matched(
+                    sel,
+                    tree,
+                    node,
+                    (e.sheet, e.rule),
+                    &mut s.matched,
+                    #[cfg(feature = "inspect")]
+                    trace,
+                );
+            }
+            s.matched.rotate_left(own);
         }
         // Kept for the next restyle, as one of the sets elements have.
         let set = match s.matched_ids.get(&s.matched[..]) {
@@ -506,7 +549,7 @@ impl<'a> Cascader<'a> {
                 k if k == PseudoElement::Marker as u32 => g[2],
                 k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
                 k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
-                _ => None,
+                k => part_box(tree, owner, k),
             }
         };
         let sampled = !styles.custom_samples.is_empty()
@@ -514,7 +557,8 @@ impl<'a> Cascader<'a> {
                 || tree.generated(node).iter().flatten().any(|&g| {
                     styles.custom_samples.contains_key(&g)
                         || tree.generated(g)[2].is_some_and(|m| styles.custom_samples.contains_key(&m))
-                }));
+                })
+                || (6..16).any(|k| part_box(tree, node, k).is_some_and(|n| styles.custom_samples.contains_key(&n))));
         let slot = if s.no_share || sampled {
             None
         } else if let Some(inline) = inline {
@@ -659,10 +703,10 @@ impl<'a> Cascader<'a> {
         // The declarations of the rules for the element (kind 0) or for one of its pseudo-elements.
         let layers = &self.index.layers;
         let containers = &self.index.containers;
-        let decls_of = |kind: u32| {
+        let decls_in = |kinds: [u32; 2]| {
             matched
                 .iter()
-                .filter(move |&&(_, r)| r >> KIND_SHIFT == kind)
+                .filter(move |&&(_, r)| kinds.contains(&(r >> KIND_SHIFT)))
                 .flat_map(|&(s, r)| {
                     let sheet = &sheets[s as usize];
                     let rule = &sheet.rules[(r & RULE_BITS) as usize];
@@ -673,6 +717,7 @@ impl<'a> Cascader<'a> {
                     rule.declarations.iter().map(move |d| (sheet.source, d, true, scope))
                 })
         };
+        let decls_of = |kind: u32| decls_in([kind; 2]);
         // SVG presentation attributes are author declarations with lower precedence than author rules.
         // Keep their origin through rollback; applying them directly would make `revert` unable to remove them.
         let mut presentation_decls = Vec::new();
@@ -766,9 +811,11 @@ impl<'a> Cascader<'a> {
         style.set_layout_item_of(parent_style);
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
         // and are displayed.
-        if style.display.is_list_item() || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
-            let mut generate = |kind: u32, parent: &ComputedStyle, marker: bool| {
-                if !marker && !matched.iter().any(|&(_, r)| r >> KIND_SHIFT == kind) {
+        let marker_group = style.snap().markers != crate::style::computed::MarkerGroup::None && style.is_scroller();
+        if style.display.is_list_item() || marker_group || matched.iter().any(|&(_, r)| r >> KIND_SHIFT != 0) {
+            let mut generate = |kinds: [u32; 2], parent: &ComputedStyle, role: Role| {
+                let (kind, marker) = (kinds[0], role == Role::Marker);
+                if role == Role::Box && !matched.iter().any(|&(_, r)| kinds.contains(&(r >> KIND_SHIFT))) {
                     return None;
                 }
                 // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
@@ -786,7 +833,7 @@ impl<'a> Cascader<'a> {
                 cascade_into(
                     &mut pseudo,
                     parent,
-                    || decls_of(kind),
+                    || decls_in(kinds),
                     style_root,
                     self.viewport,
                     &mut work,
@@ -813,29 +860,77 @@ impl<'a> Cascader<'a> {
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 pseudo.set_layout_item_of(parent);
+                if role == Role::Group {
+                    // It's only as big as it says, so markers never move the page about (`contain: size !important`
+                    // of the user agent's), and has nothing of its own in it.
+                    (pseudo.contain.inline_size, pseudo.contain.block_size) = (true, true);
+                    pseudo.content = Content::Parts(Arc::from([]));
+                    if pseudo.display == Display::Inline {
+                        pseudo.display = Display::Block;
+                    }
+                }
                 ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
                     && pseudo.display != Display::None)
                     .then_some(pseudo)
             };
-            let mut before = generate(PseudoElement::Before as u32, &style, false);
-            let mut after = generate(PseudoElement::After as u32, &style, false);
-            let marker = generate(PseudoElement::Marker as u32, &style, true);
+            let mut before = generate([PseudoElement::Before as u32; 2], &style, Role::Box);
+            let mut after = generate([PseudoElement::After as u32; 2], &style, Role::Box);
+            let marker = generate([PseudoElement::Marker as u32; 2], &style, Role::Marker);
             for (pseudo, kind) in [
                 (&mut before, PseudoElement::BeforeMarker),
                 (&mut after, PseudoElement::AfterMarker),
             ] {
                 if let Some(pseudo) = pseudo
-                    && let Some(marker) = generate(kind as u32, pseudo, true)
+                    && let Some(marker) = generate([kind as u32; 2], pseudo, Role::Marker)
                 {
                     pseudo.generated = Some(Arc::new(Generated {
                         before: None,
                         after: None,
                         marker: Some(marker),
+                        scroll: None,
                     }));
                 }
             }
             if before.is_some() || after.is_some() || marker.is_some() {
-                style.generated = Some(Arc::new(Generated { before, after, marker }));
+                style.generated = Some(Arc::new(Generated {
+                    before,
+                    after,
+                    marker,
+                    scroll: None,
+                }));
+            }
+            // A scroll container's buttons and marker group, and an element's marker in one, inherit from the
+            // element too, though they're beside it.
+            let part = |kind: u32| {
+                matched
+                    .iter()
+                    .any(|&(s, r)| r >> KIND_SHIFT == kind && sheets[s as usize].origin != Origin::UserAgent)
+            };
+            if (6..16).any(part) || marker_group {
+                let mut parts = crate::style::computed::ScrollParts::default();
+                if style.is_scroller() && style.display != Display::None {
+                    let sides = crate::style::computed::scroll_sides(&style);
+                    for (slot, side) in sides.into_iter().enumerate() {
+                        let logical = PseudoElement::scroll_button(slot) as u32;
+                        let physical = PseudoElement::ScrollButtonUp as u32 + side as u32;
+                        if part(logical) || part(physical) {
+                            parts.buttons[slot] = generate([logical, physical], &style, Role::Box);
+                        }
+                    }
+                    if marker_group {
+                        let kind = PseudoElement::ScrollMarkerGroup as u32;
+                        parts.group = generate([kind; 2], &style, Role::Group);
+                    }
+                }
+                let kind = PseudoElement::ScrollMarker as u32;
+                if part(kind) {
+                    parts.marker = generate([kind; 2], &style, Role::Box);
+                }
+                if parts != crate::style::computed::ScrollParts::default() {
+                    let mut g = style.generated.as_deref().cloned().unwrap_or_default();
+                    g.scroll = Some(Box::new(parts));
+                    style.generated = Some(Arc::new(g));
+                }
             }
         }
         // Svg text doesn't draw decoration lines: one an svg element declares is reported.
@@ -935,6 +1030,46 @@ impl<'a> Cascader<'a> {
         }
         self.scratch.fresh = Some(style);
         Styled::Fresh(slot)
+    }
+}
+
+/// What a generated box is, for how its style is made.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    /// One made when it has content: `::before`, `::scroll-button()`.
+    Box,
+    /// A list item's `::marker`.
+    Marker,
+    /// A scroll container's `::scroll-marker-group`, made whatever its content.
+    Group,
+}
+
+/// Adds rule `(sheet, rule)` to `matched` for each scroll button or marker of `node` whose state meets selector
+/// `sel`, which matched the element.
+fn parts_matched(
+    sel: &Selector,
+    tree: &Tree,
+    node: NodeId,
+    (sheet, rule): (u32, u32),
+    matched: &mut Vec<(u32, u32)>,
+    #[cfg(feature = "inspect")] mut trace: Option<&mut inspect::Trace>,
+) {
+    for &kind in sel.element.kinds() {
+        let entry = (sheet, rule | kind << KIND_SHIFT);
+        if matched.contains(&entry) {
+            continue;
+        }
+        if !sel.part.is_empty() {
+            let part = part_box(tree, node, kind);
+            if !sel.part.iter().all(|t| t.holds(tree, part)) {
+                continue;
+            }
+        }
+        #[cfg(feature = "inspect")]
+        if let Some(trace) = trace.as_mut() {
+            trace.matched(sheet, rule, kind, sel.specificity);
+        }
+        matched.push(entry);
     }
 }
 

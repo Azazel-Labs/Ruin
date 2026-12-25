@@ -17,6 +17,7 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
         PseudoElement::Marker => generated[2],
         PseudoElement::BeforeMarker => tree.generated(generated[0]?)[2],
         PseudoElement::AfterMarker => tree.generated(generated[1]?)[2],
+        part => crate::style::cascade::scroll_part_box(tree, target.node, part),
     }
 }
 

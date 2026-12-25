@@ -122,6 +122,7 @@ mod events;
 mod transition_events;
 #[cfg(feature = "event-trace")]
 pub use event_trace::{EventTrace, TRACE_CAPACITY, TraceEvent, TraceRecord, TraceSnapshot};
+mod carousel;
 mod extent;
 mod field;
 mod focus;
@@ -293,6 +294,8 @@ pub struct Document {
     /// An update's lists, kept for the next.
     work: UpdateWork,
     generated_context: generated::ContextState,
+    /// Scroll buttons, markers and initial targets.
+    carousels: carousel::Carousels,
     /// What an attribute change restyles for, kept for the next.
     features: Vec<Feature>,
     /// Each user's pointer and focus.

@@ -303,6 +303,14 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         Marker => RUIN_PSEUDO_MARKER,
         BeforeMarker => RUIN_PSEUDO_BEFORE_MARKER,
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
+        ScrollMarkerGroup => RUIN_PSEUDO_SCROLL_MARKER_GROUP,
+        ScrollMarker => RUIN_PSEUDO_SCROLL_MARKER,
+        ScrollButtonBlockStart => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START,
+        ScrollButtonInlineStart => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START,
+        ScrollButtonInlineEnd => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END,
+        ScrollButtonBlockEnd => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END,
+        // Only selectors name buttons by their side of the page, or all at once.
+        ScrollButtonUp | ScrollButtonRight | ScrollButtonDown | ScrollButtonLeft | ScrollButtons => RUIN_PSEUDO_NONE,
     }
 }
 /// The element itself animates.
@@ -317,6 +325,15 @@ pub const RUIN_PSEUDO_MARKER: u32 = 3;
 pub const RUIN_PSEUDO_BEFORE_MARKER: u32 = 4;
 /// The marker of an element's generated after list item.
 pub const RUIN_PSEUDO_AFTER_MARKER: u32 = 5;
+/// A scroll container's `::scroll-marker-group`.
+pub const RUIN_PSEUDO_SCROLL_MARKER_GROUP: u32 = 6;
+/// The element's `::scroll-marker`.
+pub const RUIN_PSEUDO_SCROLL_MARKER: u32 = 7;
+/// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
+pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START: u32 = 12;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START: u32 = 13;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END: u32 = 14;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END: u32 = 15;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.

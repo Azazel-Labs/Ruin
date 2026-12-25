@@ -120,6 +120,7 @@ impl Document {
             extents_stale: true,
             work: UpdateWork::default(),
             generated_context: generated::ContextState::default(),
+            carousels: carousel::Carousels::default(),
             features: Vec::new(),
             media: Media::default(),
             web_fonts: Default::default(),

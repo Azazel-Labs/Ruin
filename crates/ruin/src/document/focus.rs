@@ -243,6 +243,11 @@ impl Document {
             return;
         }
         n.state.set(state, after != 0);
+        // A scroll button or marker is styled with the element it's of.
+        if let Some(owner) = self.tree.scroll_part_of(node) {
+            self.queue_restyle(owner, false);
+            return;
+        }
         self.restyle_from(node, &[crate::style::Feature::State]);
     }
 
@@ -299,6 +304,9 @@ impl Document {
     /// `None` when it can't be focused at all (it's disabled, or nothing makes it focusable). A negative one can
     /// be focused by the pointer or a script, but isn't in the Tab order.
     pub(crate) fn tab_index(&self, node: NodeId, t: &Tags) -> Option<i32> {
+        if let Some(index) = self.scroll_part_tab(node) {
+            return index;
+        }
         let e = self.tree.element(node)?;
         let attr = |name: Option<crate::dom::Atom>| name.and_then(|n| e.attr(n));
         if attr(t.disabled).is_some() {
@@ -504,6 +512,45 @@ impl Document {
         }
     }
 
+    /// Lets go of scroll buttons and markers that users pointed at, pressed or focused and that are gone since: a
+    /// style took them away. What was around them stops matching `:hover`, `:active` and `:focus-within` too.
+    pub(crate) fn forget_gone_boxes(&mut self) {
+        for i in 1..=USERS {
+            let user = User(i);
+            let u = self.users[user.index()];
+            let gone = |n: Option<NodeId>| n.is_some_and(|n| self.tree.get(n).is_none());
+            if ![u.hovered, u.pressed, u.space_pressed, u.focused, u.press_target]
+                .into_iter()
+                .any(gone)
+            {
+                continue;
+            }
+            let live = |n: Option<NodeId>| n.filter(|&n| self.tree.get(n).is_some());
+            let kept = UserInput {
+                hovered: live(u.hovered),
+                pressed: live(u.pressed),
+                space_pressed: live(u.space_pressed),
+                focused: live(u.focused),
+                press_target: live(u.press_target),
+                ..u
+            };
+            self.users[user.index()] = kept;
+            let all: Vec<NodeId> = self.tree.descendants(self.tree.root()).collect();
+            for (of, state) in [
+                ([kept.hovered, None], ElementState::HOVER),
+                ([kept.pressed, kept.space_pressed], ElementState::ACTIVE),
+                ([kept.focused, None], ElementState::FOCUS_WITHIN),
+            ] {
+                for &n in &all {
+                    self.set_user_state(n, user, state, false);
+                }
+                for n in of {
+                    self.set_user_chain(n, user, state, true);
+                }
+            }
+        }
+    }
+
     /// Turns off (`on` false, before `node` is moved) or on again (after) the states users hold on `node`'s
     /// ancestors from inside it: `:hover`, `:active` and `:focus-within`. What's inside keeps its own.
     pub(crate) fn chain_above(&mut self, node: NodeId, on: bool) {
@@ -564,7 +611,7 @@ impl Document {
         // From where the focused element is in the order; one out of it (tabindex -1) is where it is in the
         // document.
         let from: Option<TabKey> = self.focused(user).and_then(|f| {
-            let at = self.tree.descendants(root).position(|n| n == f)?;
+            let at = self.tree.focus_order(root).position(|n| n == f)?;
             let i = self.tab_index(f, &t).unwrap_or(0);
             Some(if i > 0 { (false, i, at) } else { (true, 0, at) })
         });
@@ -583,7 +630,7 @@ impl Document {
         let radios = self.grouped_radios();
         // The stop of each group of radio buttons so far, and whether it's checked.
         let mut stops: FastMap<_, (bool, TabKey, NodeId)> = FastMap::default();
-        for (at, n) in self.tree.descendants(root).enumerate() {
+        for (at, n) in self.tree.focus_order(root).enumerate() {
             if !matches!(self.tree.node(n).kind, NodeKind::Element(_)) {
                 continue;
             }
@@ -662,7 +709,7 @@ impl Document {
             return Some(back);
         }
         let mut best: Option<((f32, f32), NodeId)> = None;
-        for n in self.tree.descendants(self.tree.root()) {
+        for n in self.tree.focus_order(self.tree.root()) {
             if n == from || !can(self, n) {
                 continue;
             }
@@ -896,6 +943,11 @@ impl Document {
         {
             return KeyOutcome::Pressed;
         }
+        if let Some(n) = focused
+            && let Some(out) = self.scroll_tab_key(user, n, key)
+        {
+            return out;
+        }
         match key {
             Key::ContextMenu => self.keyboard_context_menu(user),
             Key::Tab => self
@@ -918,14 +970,18 @@ impl Document {
             },
             // Inside `navkeys="dpad"`, Enter (a pad's confirm button) toggles a checkbox or radio button.
             Key::Enter => match focused {
-                Some(n) if focused_tag == Some(t.button) || focused_tag == Some(t.a) => KeyOutcome::Activated(n),
+                Some(n) if self.is_scroll_control(n) => self.activate_scroll_part(n).unwrap_or(KeyOutcome::Pressed),
+                Some(n) if focused_tag == Some(t.button) || focused_tag == Some(t.a) => {
+                    self.follow_target_link(n);
+                    KeyOutcome::Activated(n)
+                }
                 Some(n) if self.is_check(n) && self.nav_keys(n) == NavKeys::Dpad => {
                     self.activate_control(n).unwrap_or(KeyOutcome::Activated(n))
                 }
                 _ => KeyOutcome::Ignored,
             },
             Key::Space => match focused {
-                Some(n) if focused_tag == Some(t.button) || self.is_check(n) => {
+                Some(n) if focused_tag == Some(t.button) || self.is_check(n) || self.is_scroll_control(n) => {
                     let u = &mut self.users[user.index()];
                     if u.space_pressed != Some(n) {
                         u.space_pressed = Some(n);

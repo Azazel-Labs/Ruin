@@ -137,5 +137,5 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.content != b.content
         || a.quotes != b.quotes
         || a.counters != b.counters
-        || a.generated != b.generated
+        || !Generated::same_inside(a.generated.as_deref(), b.generated.as_deref())
 }
