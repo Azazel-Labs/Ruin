@@ -175,6 +175,9 @@ pub struct Timelines {
     pub view_axis: Arc<[TimelineAxis]>,
     pub view_inset: Arc<[Inset]>,
     pub scope: TimelineScope,
+    /// The triggers it names (`timeline-trigger`), and the names of triggers it scopes (`trigger-scope`).
+    pub triggers: super::TimelineTriggers,
+    pub trigger_scope: TimelineScope,
 }
 
 impl Default for Timelines {
@@ -186,6 +189,8 @@ impl Default for Timelines {
             view_axis: Arc::from([TimelineAxis::Block]),
             view_inset: Arc::from([[None, None]]),
             scope: TimelineScope::None,
+            triggers: super::TimelineTriggers::default(),
+            trigger_scope: TimelineScope::None,
         }
     }
 }

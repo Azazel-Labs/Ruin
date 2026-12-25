@@ -293,3 +293,19 @@ pub(super) fn timing(
     }
     Some((timing, held))
 }
+
+/// Whether `driven`'s timeline is in its range now, both ends in it; `None` while the timeline is inactive.
+pub(super) fn within(
+    media: &Media,
+    styles: &Styles,
+    layout: &LayoutResult,
+    viewport: (f32, f32),
+    node: NodeId,
+    driven: &Driven,
+) -> Option<bool> {
+    let m = measure(media, layout, styles, viewport, driven.source.as_ref()?)?;
+    let ctx = styles.get(node)?.length_ctx(styles.root, viewport);
+    let range = driven.raw.range;
+    let (from, to) = (m.edge(range.0, false, &ctx), m.edge(range.1, true, &ctx));
+    Some((from..=to).contains(&m.offset))
+}

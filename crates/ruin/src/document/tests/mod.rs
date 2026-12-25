@@ -137,6 +137,7 @@ mod touch_scroll;
 mod trail;
 mod transforms3d;
 mod tree_counting;
+mod triggers;
 mod vector_effect;
 mod viewport_height;
 mod views3d;

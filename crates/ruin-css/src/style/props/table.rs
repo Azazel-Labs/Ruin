@@ -886,6 +886,53 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("view-timeline-axis", "motion", "[block | inline | x | y]#"),
     p("view-timeline-inset", "motion", "[[auto | <length-percentage>]{1,2}]#"),
     p("timeline-scope", "motion", "none | all | <dashed-ident>#"),
+    p(
+        "animation-trigger",
+        "motion",
+        "[none | [<dashed-ident> <animation-action>+]+]# where <animation-action> = none | play | play-once | play-forwards | play-backwards | pause | reset | replay",
+    ),
+    p(
+        "timeline-trigger",
+        "motion",
+        "none | [<'timeline-trigger-name'> <'timeline-trigger-source'> [<'timeline-trigger-activation-range'> [/ <'timeline-trigger-active-range'>]?]?]#",
+    ),
+    p("timeline-trigger-name", "motion", "[none | <dashed-ident>]#"),
+    p(
+        "timeline-trigger-source",
+        "motion",
+        "[auto | none | <dashed-ident> | scroll([<scroller> || <axis>]?) | view([<axis> || <'view-timeline-inset'>]?)]#",
+    ),
+    p(
+        "timeline-trigger-activation-range",
+        "motion",
+        "[<'timeline-trigger-activation-range-start'> <'timeline-trigger-activation-range-end'>?]#",
+    ),
+    p(
+        "timeline-trigger-activation-range-start",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-activation-range-end",
+        "motion",
+        "[normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range",
+        "motion",
+        "[<'timeline-trigger-active-range-start'> <'timeline-trigger-active-range-end'>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range-start",
+        "motion",
+        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p(
+        "timeline-trigger-active-range-end",
+        "motion",
+        "[auto | normal | <length-percentage> | <timeline-range-name> <length-percentage>?]#",
+    ),
+    p("trigger-scope", "motion", "none | all | <dashed-ident>#"),
     p("nav-up", "interaction", "auto | <id> [current | root | <target-name>]?"),
     p(
         "nav-right",

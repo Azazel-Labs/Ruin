@@ -181,6 +181,16 @@ pub enum Decl {
     ViewTimelineAxis(Arc<[crate::style::animation::TimelineAxis]>),
     ViewTimelineInset(Arc<[crate::style::animation::Inset]>),
     TimelineScope(crate::style::animation::TimelineScope),
+    AnimationTrigger(Arc<[Arc<[crate::style::animation::AnimationTrigger]>]>),
+    /// `none` entries are `None`.
+    TimelineTriggerName(Arc<[Option<Arc<str>>]>),
+    TimelineTriggerSource(Arc<[crate::style::animation::AnimationTimeline]>),
+    TimelineTriggerActivationStart(Arc<[crate::style::animation::RangeEdge]>),
+    TimelineTriggerActivationEnd(Arc<[crate::style::animation::RangeEdge]>),
+    /// `auto` entries are `None`.
+    TimelineTriggerActiveStart(Arc<[Option<crate::style::animation::RangeEdge>]>),
+    TimelineTriggerActiveEnd(Arc<[Option<crate::style::animation::RangeEdge>]>),
+    TriggerScope(crate::style::animation::TimelineScope),
     Transform(Arc<[TransformFn]>),
     TransformOrigin(Length, Length),
     Perspective(Option<Length>),

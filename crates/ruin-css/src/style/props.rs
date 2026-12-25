@@ -25,6 +25,7 @@ mod table;
 mod text_box;
 mod text_spacing;
 mod timeline;
+mod trigger;
 mod values;
 mod wide;
 mod wide_values;
