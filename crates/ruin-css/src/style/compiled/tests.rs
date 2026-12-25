@@ -80,8 +80,14 @@ fn the_user_agent_sheet_and_a_big_one_read_back() {
 
 #[test]
 fn numbers_keep_their_bits() {
-    for v in [
+    for v in (0..=255).map(|v| v as f32 / 255.0).chain([
         0.0,
+        0.25,
+        0.07,
+        2.55,
+        2.56,
+        252.0,
+        253.0,
         -0.0,
         1.0,
         254.0,
@@ -93,7 +99,7 @@ fn numbers_keep_their_bits() {
         f32::NAN,
         f32::MIN_POSITIVE,
         1e9,
-    ] {
+    ]) {
         let mut w = Writer::new("");
         v.write(&mut w);
         let mut atoms = Atoms::default();

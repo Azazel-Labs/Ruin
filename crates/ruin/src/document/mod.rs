@@ -159,6 +159,7 @@ mod scenes3d;
 mod select;
 mod small_text;
 mod snap;
+mod styles;
 mod stylesheet;
 mod svg;
 mod svg_image;

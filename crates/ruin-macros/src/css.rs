@@ -12,8 +12,8 @@
 //! which CSS never means, and joined again. A sheet that's one string literal is taken as it is, and checked.
 
 use crate::dom::{Atoms, Diagnostic, SourceId};
-use crate::style::compiled;
 use crate::style::sheet::{Origin, parse_sheet};
+use crate::style::{compiled, inline};
 use proc_macro::{Delimiter, Span, TokenStream, TokenTree};
 use proc_macro2::{Literal, TokenStream as TokenStream2};
 use quote::{quote, quote_spanned};
@@ -21,27 +21,29 @@ use quote::{quote, quote_spanned};
 /// `krate; the sheet`: a `&'static CompiledSheet` of the crate at `krate`.
 pub fn expand(input: TokenStream) -> TokenStream {
     let (krate, input) = split_crate(input);
-    let mut sheet = Sheet::default();
-    match syn::parse::<syn::LitStr>(input.clone()) {
-        Ok(lit) => {
-            sheet.text = lit.value();
-            sheet.pieces.push((0, lit.span().unwrap()));
-        }
-        Err(_) => sheet.stream(input),
-    }
+    let sheet = Sheet::of(input);
     let text = &sheet.text;
     let (value, diags) = compile(&krate, text, quote!(#text));
-    let errors = diags.iter().map(|d| {
-        let span = proc_macro2::Span::from(sheet.span_at(d.span.start));
-        let mut message = message(d);
-        if sheet.pieces.len() == 1 {
-            // One string: say where in it.
-            let line = text[..d.span.start as usize].matches('\n').count() + 1;
-            message = format!("line {line} of the sheet: {message}");
-        }
-        quote_spanned!(span=> ::core::compile_error!(#message);)
-    });
-    quote_spanned!(proc_macro2::Span::call_site()=> { #(#errors)* #value }).into()
+    sheet.finish(value, &diags)
+}
+
+/// `krate; declarations`: a `&'static CompiledStyle` of the crate at `krate`.
+pub fn expand_style(input: TokenStream) -> TokenStream {
+    let (krate, input) = split_crate(input);
+    let sheet = Sheet::of(input);
+    let text = &sheet.text;
+    let mut diags = Vec::new();
+    let (extra, declarations, version) = match inline::write_inline(text, &mut diags) {
+        Ok(w) if diags.is_empty() => (w.extra, w.rules, w.version),
+        _ => (String::new(), Vec::new(), ""),
+    };
+    let declarations = Literal::byte_string(&declarations);
+    let value = quote! {{
+        static STYLE: #krate::style::CompiledStyle =
+            #krate::style::CompiledStyle::new(#text, #extra, #declarations, #version);
+        &STYLE
+    }};
+    sheet.finish(value, &diags)
 }
 
 /// `krate; "a.css", "b.css"`: [`expand`] of files, found from the one the macro is called in, one after another.
@@ -153,6 +155,35 @@ struct Sheet {
 }
 
 impl Sheet {
+    /// What a macro was given: CSS as Rust's tokens, or as one string.
+    fn of(input: TokenStream) -> Sheet {
+        let mut sheet = Sheet::default();
+        match syn::parse::<syn::LitStr>(input.clone()) {
+            Ok(lit) => {
+                sheet.text = lit.value();
+                sheet.pieces.push((0, lit.span().unwrap()));
+            }
+            Err(_) => sheet.stream(input),
+        }
+        sheet
+    }
+
+    /// `value`, with an error for each of `diags` where it was written.
+    fn finish(&self, value: TokenStream2, diags: &[Diagnostic]) -> TokenStream {
+        let text = &self.text;
+        let errors = diags.iter().map(|d| {
+            let span = proc_macro2::Span::from(self.span_at(d.span.start));
+            let mut message = message(d);
+            if self.pieces.len() == 1 {
+                // One string: say where in it.
+                let line = text[..d.span.start as usize].matches('\n').count() + 1;
+                message = format!("line {line} of the sheet: {message}");
+            }
+            quote_spanned!(span=> ::core::compile_error!(#message);)
+        });
+        quote_spanned!(proc_macro2::Span::call_site()=> { #(#errors)* #value }).into()
+    }
+
     fn stream(&mut self, input: TokenStream) {
         let tokens: Vec<TokenTree> = input.into_iter().collect();
         let mut i = 0;

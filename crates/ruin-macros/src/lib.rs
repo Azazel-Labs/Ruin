@@ -69,6 +69,12 @@ pub fn css(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     css::expand(input)
 }
 
+/// See `ruin::style!`, which tells it where the crate is.
+#[proc_macro]
+pub fn style(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    css::expand_style(input)
+}
+
 /// See `ruin::include_css!`, which tells it where the crate is.
 #[proc_macro]
 pub fn include_css(input: proc_macro::TokenStream) -> proc_macro::TokenStream {

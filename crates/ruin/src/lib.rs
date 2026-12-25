@@ -106,7 +106,7 @@ pub mod gpu;
 mod css;
 #[cfg(feature = "components")]
 #[doc(hidden)]
-pub use ruin_macros::{css as __css, include_css as __include_css};
+pub use ruin_macros::{css as __css, include_css as __include_css, style as __style};
 
 #[cfg(any(feature = "window", feature = "window-software"))]
 pub mod window;

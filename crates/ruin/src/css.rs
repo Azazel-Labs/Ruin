@@ -1,4 +1,5 @@
-//! [`css!`](crate::css!) and [`include_css!`](crate::include_css!): style sheets compiled with the program.
+//! [`css!`](crate::css!) and [`include_css!`](crate::include_css!), style sheets compiled with the program, and
+//! [`style!`](crate::style!), one element's declarations.
 
 /// A style sheet written as CSS, checked and parsed as your program compiles:
 /// `css! { .quest { display: flex; gap: 10px } }`. It's a [`&'static CompiledSheet`](ruin::style::CompiledSheet), for
@@ -57,5 +58,26 @@ macro_rules! css {
 macro_rules! include_css {
     ($($path:literal),+ $(,)?) => {
         $crate::__include_css! { $crate; $($path),+ }
+    };
+}
+
+/// Declarations for one element, checked and parsed as your program compiles, for
+/// [`Document::set_style`](ruin::Document::set_style): `style! { width: 40px; color: red }`. It's what a `style`
+/// attribute says, written as [`css!`](crate::css!) writes a sheet, and it's a
+/// [`&'static CompiledStyle`](ruin::style::CompiledStyle): any number of elements share its declarations.
+///
+/// ```
+/// let mut doc = ruin::Document::from_html("app", "<p id=note>Saved</p>");
+/// let note = doc.element_by_id("note").unwrap();
+/// doc.set_style(note, ruin::style! { color: #ffd166; padding: 0 1.5 em; opacity: 0.8 });
+/// ```
+///
+/// ```compile_fail
+/// let style = ruin::style! { colour: red }; // error: unknown property `colour`
+/// ```
+#[macro_export]
+macro_rules! style {
+    ($($declarations:tt)*) => {
+        $crate::__style! { $crate; $($declarations)* }
     };
 }

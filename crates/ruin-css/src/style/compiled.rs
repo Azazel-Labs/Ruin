@@ -20,7 +20,7 @@ use crate::style::sheet::{Origin, StyleSheet};
 use wire::{Reader, Wire, Writer};
 
 /// The version of the parser and the format: bytes from another are left alone, and the text parsed.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub(super) const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A style sheet parsed when the program was compiled, which `ruin::css!` makes. It's the sheet's text too, as a
 /// `&str`, wherever one is asked for.
@@ -30,6 +30,9 @@ pub struct CompiledSheet {
     extra: &'static str,
     rules: &'static [u8],
     version: &'static str,
+    /// Reads the rules. From here, so that a program with no compiled sheet has no reader in it: what takes a sheet
+    /// takes text too, and calls only this.
+    read: fn(&CompiledSheet, SourceId, &mut Atoms) -> StyleSheet,
 }
 
 impl CompiledSheet {
@@ -46,6 +49,7 @@ impl CompiledSheet {
             extra,
             rules,
             version,
+            read: |s, source, atoms| read_from(s.text, s.extra, s.rules, source, atoms),
         }
     }
 
@@ -66,10 +70,7 @@ impl CompiledSheet {
         if self.version != VERSION || origin == Origin::UserAgent {
             return None;
         }
-        let mut r = Reader::new(self.rules, source, atoms);
-        r.strings(self.text, self.extra);
-        let mut sheet = StyleSheet::read(&mut r);
-        debug_assert!(r.at_end(), "a compiled sheet has more than was read");
+        let mut sheet = (self.read)(self, source, atoms);
         sheet.origin = origin;
         Some(sheet)
     }
@@ -159,11 +160,16 @@ pub struct Written {
 /// `Err` with what it can't write, which no parsed sheet has.
 #[doc(hidden)]
 pub fn write(text: &str, sheet: &StyleSheet, atoms: &Atoms) -> Result<Written, &'static str> {
+    seal(text, atoms, sheet)
+}
+
+/// `value`, of `text`, with the strings it has and the names in `atoms`, for [`read_from`].
+pub(super) fn seal(text: &str, atoms: &Atoms, value: &impl Wire) -> Result<Written, &'static str> {
     let mut w = Writer::new(text);
     // The names first: a selector has its names' places in the list.
     w.count(atoms.len() as u32);
     atoms.names().for_each(|name| w.str(name));
-    sheet.write(&mut w);
+    value.write(&mut w);
     if let Some(what) = w.refused {
         return Err(what);
     }
@@ -181,6 +187,21 @@ pub fn write(text: &str, sheet: &StyleSheet, atoms: &Atoms) -> Result<Written, &
         rules: head.out,
         version: VERSION,
     })
+}
+
+/// What [`seal`] was given.
+pub(super) fn read_from<T: Wire>(
+    text: &'static str,
+    extra: &'static str,
+    data: &'static [u8],
+    source: SourceId,
+    atoms: &mut Atoms,
+) -> T {
+    let mut r = Reader::new(data, source, atoms);
+    r.strings(text, extra);
+    let value = T::read(&mut r);
+    debug_assert!(r.at_end(), "compiled CSS has more than was read");
+    value
 }
 
 impl Wire for StyleSheet {

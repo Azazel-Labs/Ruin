@@ -90,12 +90,18 @@ fn a_compiled_sheet_draws_the_page_its_text_draws() {
         assert_eq!(frame.display_list, expected.display_list);
         assert_eq!(format!("{:?}", doc.diagnostics()), format!("{:?}", text.diagnostics()));
     }
-    let doc = &mut docs[0];
-    doc.set_stylesheet("hud.css", ".gone { color: red }");
-    assert_ne!(doc.frame(viewport()).display_list, expected.display_list);
-    doc.set_stylesheet("hud.css", compiled);
-    step(doc, |_| {});
-    assert_eq!(doc.frame(viewport()).display_list, expected.display_list);
+    // Replaced and put back, both ways alike: what changes can transition.
+    let [doc, ..] = &mut docs;
+    for (a, b) in [
+        (Css::Text(".gone { color: red }"), Css::Text(".gone { color: red }")),
+        (Css::Text(&css), compiled.into()),
+    ] {
+        text.set_stylesheet("hud.css", a);
+        doc.set_stylesheet("hud.css", b);
+        step(doc, |_| {});
+        text.update(viewport());
+        assert_eq!(doc.frame(viewport()).display_list, text.frame(viewport()).display_list);
+    }
 }
 
 /// Origins other than the author's are the document's to give: a user's reads as an author's does, and the user

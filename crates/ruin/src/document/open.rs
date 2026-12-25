@@ -417,6 +417,12 @@ impl Document {
                 });
             }
         }
+        for (n, style) in self.tree.inline_styles() {
+            let span = self.tree.node(n).span;
+            urls(style.declarations(), &mut |src, _, border| {
+                want(src, self.page, span, border)
+            });
+        }
         if let Some(style) = self.atoms.get("style") {
             for n in self.tree.descendants(self.tree.root()) {
                 let Some(text) = self

@@ -28,10 +28,12 @@ pub(crate) struct Writer<'a> {
     span: u32,
     /// What it was given that a parsed sheet never has.
     pub(super) refused: Option<&'static str>,
+    /// Whether a length it was given is in a container unit.
+    pub(crate) container_units: bool,
 }
 
 impl<'a> Writer<'a> {
-    pub(super) fn new(text: &'a str) -> Self {
+    pub(crate) fn new(text: &'a str) -> Self {
         Writer {
             out: Vec::new(),
             text,
@@ -40,6 +42,7 @@ impl<'a> Writer<'a> {
             ids: FastMap::default(),
             span: 0,
             refused: None,
+            container_units: false,
         }
     }
 
@@ -92,7 +95,7 @@ pub(crate) struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    pub(super) fn new(data: &'static [u8], source: SourceId, atoms: &'a mut Atoms) -> Self {
+    pub(crate) fn new(data: &'static [u8], source: SourceId, atoms: &'a mut Atoms) -> Self {
         Reader {
             data,
             at: 0,
@@ -265,12 +268,23 @@ macro_rules! signed {
 }
 signed! { i16 i32 }
 
-/// Small whole numbers, as most are, as a varint; the rest as their bits.
+/// The fractions sheets have most, each with the byte that says a numerator follows: a color's channel, from its
+/// two digits, and two decimals.
+const FRACTIONS: [(u8, f32); 2] = [(253, 255.0), (254, 100.0)];
+
+/// Small whole numbers, as most are, as one byte, the usual fractions as two, and the rest as their bits after 255.
 impl Wire for f32 {
     fn write(&self, w: &mut Writer<'_>) {
-        let whole = *self as i32;
-        if (0..255).contains(&whole) && (whole as f32).to_bits() == self.to_bits() {
-            w.out.push(whole as u8);
+        // `v` in a byte below `end`, when over `of` it's this number to the bit.
+        let over = |of: f32, end: f32| {
+            let v = (self * of).round();
+            // Through the byte, which has no negative zero.
+            ((0.0..end).contains(&v) && (f32::from(v as u8) / of).to_bits() == self.to_bits()).then_some(v as u8)
+        };
+        if let Some(whole) = over(1.0, 253.0) {
+            w.out.push(whole);
+        } else if let Some((tag, v)) = FRACTIONS.iter().find_map(|&(tag, of)| Some((tag, over(of, 256.0)?))) {
+            w.out.extend([tag, v]);
         } else {
             w.out.push(255);
             w.out.extend(self.to_bits().to_le_bytes());
@@ -279,12 +293,13 @@ impl Wire for f32 {
     #[inline]
     fn read(r: &mut Reader<'_>) -> Self {
         match r.byte() {
+            whole @ ..253 => f32::from(whole),
             255 => {
                 let bits = r.data[r.at..r.at + 4].try_into().expect("four bytes");
                 r.at += 4;
                 f32::from_bits(u32::from_le_bytes(bits))
             }
-            whole => f32::from(whole),
+            tag => f32::from(r.byte()) / FRACTIONS[usize::from(tag - 253)].1,
         }
     }
 }

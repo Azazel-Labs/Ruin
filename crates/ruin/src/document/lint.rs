@@ -119,6 +119,9 @@ impl Document {
         let mut labels = Vec::new();
         for n in self.tree.descendants(self.tree.root()) {
             let Some(e) = self.tree.element(n) else { continue };
+            for d in self.tree.inline_style(n).map_or(&[][..], |s| s.declarations()) {
+                names.read(&d.decl, self.page, self.tree.node(n).span);
+            }
             if let Some(a) = attr(n, "style") {
                 for d in &crate::style::parse_inline(&a.value, self.page, a.value_span.start, &mut Vec::new()) {
                     names.read(&d.decl, self.page, d.span);

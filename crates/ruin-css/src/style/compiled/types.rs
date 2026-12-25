@@ -671,8 +671,8 @@ mod values {
     use super::wire;
     use crate::style::values::{
         BgImage, BgRepeat, BgSize, Breadth, Color, ColorValue, FilterFn, Gradient, GradientKind, GradientStop,
-        GridArea, GridAreas, GridLine, Length, LengthAuto, NamedLine, RadialSize, Repeat, Shadow, Size, Track,
-        TrackSize, TransformFn,
+        GridArea, GridAreas, GridLine, LengthAuto, NamedLine, RadialSize, Repeat, Shadow, Size, Track, TrackSize,
+        TransformFn,
     };
 
     wire! {
@@ -682,10 +682,6 @@ mod values {
         }
         enum LengthAuto { Auto, Length(a) }
         enum Size { Auto, None, Length(a), MinContent, MaxContent, FitContent, Stretch, Content }
-        enum Length {
-            Px(a), Percent(a), Em(a), Rem(a), Vw(a), Vh(a), Vmin(a), Vmax(a), Lh(a), Rlh(a), Cqw(a), Cqh(a),
-            Cqmin(a), Cqmax(a), Calc(a),
-        }
         enum Track { Single(a), Repeat(a, b), Names(a) }
         struct GridAreas { rows, columns, areas }
         enum TrackSize { MinMax(a, b), FitContent(a) }

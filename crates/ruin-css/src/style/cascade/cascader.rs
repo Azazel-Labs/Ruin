@@ -3,7 +3,7 @@
 use super::rollback::Scope;
 use super::*;
 use crate::style::layers::Placement;
-use crate::style::only_colors_differ;
+use crate::style::{InlineStyle, only_colors_differ};
 
 /// Matches and cascades one element at a time.
 pub(crate) struct Cascader<'a> {
@@ -359,10 +359,11 @@ impl<'a> Cascader<'a> {
     }
 
     /// Whether an element has declarations of its own (see [`Matched::own`]).
-    pub(crate) fn own_declarations(&self, element: &crate::dom::Element) -> bool {
+    pub(crate) fn own_declarations(&self, node: NodeId, element: &crate::dom::Element) -> bool {
         let s = &self.scratch;
         (!s.svg_tags.is_empty() && s.svg_tags.contains(&element.tag))
             || element.attr(self.style_attr).is_some()
+            || self.tree.inline_style(node).is_some()
             || self.list_hints.applies(element)
             || element.namespace == Namespace::MathMl
     }
@@ -372,7 +373,7 @@ impl<'a> Cascader<'a> {
     pub(crate) fn match_rules(&mut self, node: NodeId) -> bool {
         let (tree, sheets, index) = (self.tree, self.sheets, self.index);
         let element = tree.element(node).expect("an element");
-        let own = self.own_declarations(element);
+        let own = self.own_declarations(node, element);
         let s = &mut self.scratch;
         s.candidates.clear();
         if let Some(id) = element.id
@@ -490,6 +491,7 @@ impl<'a> Cascader<'a> {
             Some(_) => None,
             None => Some(""),
         };
+        let block = element.and_then(|_| tree.inline_style(node));
         // The size container units are of: what's in a query container reads its size.
         let cq = crate::style::container::units(
             &self.index.containers,
@@ -529,6 +531,9 @@ impl<'a> Cascader<'a> {
             if !inline.is_empty() {
                 inline.hash(&mut h);
             }
+            if let Some(block) = block {
+                block.address().hash(&mut h);
+            }
             parent.0.hash(&mut h);
             let root = (styles.root.font_size.to_bits(), styles.root.line_height.to_bits());
             root.hash(&mut h);
@@ -556,6 +561,7 @@ impl<'a> Cascader<'a> {
                     && (set != NO_SET || e.matched == s.matched)
                     && e.inline.len() == inline.len()
                     && (inline.is_empty() || e.inline == inline)
+                    && e.block.as_ref().map(InlineStyle::address) == block.map(InlineStyle::address)
             });
             if let Some(e) = found {
                 e.used = s.shared_clock;
@@ -583,6 +589,7 @@ impl<'a> Cascader<'a> {
             }
             e.inline.clear();
             e.inline.push_str(inline);
+            e.block = block.cloned();
             let gone = [e.parent.replace(parent), e.style.take()];
             styles.retain(parent);
             for id in gone.into_iter().flatten() {
@@ -645,6 +652,7 @@ impl<'a> Cascader<'a> {
             );
             found.into_iter().for_each(|d| ctx.report(d));
         }
+        *container_units |= block.is_some_and(InlineStyle::container_units);
         let Scratch {
             matched,
             presentation,
@@ -710,7 +718,8 @@ impl<'a> Cascader<'a> {
                     )
                 }))
                 .chain(decls_of(0).filter(|d| d.3.origin == Origin::Author))
-                .chain(inline_decls.iter().map(|d| {
+                // The `style` attribute's come last, and so win.
+                .chain(block.map_or(&[][..], InlineStyle::declarations).iter().chain(&inline_decls).map(|d| {
                     (
                         source,
                         d,

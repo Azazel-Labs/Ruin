@@ -16,6 +16,7 @@ pub mod container;
 pub mod corner;
 pub mod counters;
 pub mod font_face;
+pub mod inline;
 mod layers;
 pub mod lists;
 #[doc(hidden)]
@@ -42,6 +43,7 @@ pub use cascade::{
 };
 pub use compiled::{CompiledSheet, Css};
 pub use computed::ComputedStyle;
+pub use inline::{CompiledStyle, InlineStyle};
 pub use recolor::only_colors_differ;
 pub use sheet::{Origin, SharedSheet, StyleSheet, parse_inline, parse_sheet, parse_sheet_shared, read_sheet_shared};
 
