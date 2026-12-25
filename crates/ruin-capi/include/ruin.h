@@ -1724,6 +1724,28 @@ RuinStatus ruin_document_set_touch_adjustment(RuinDocument *doc, bool on);
 // `doc` is null or a live document.
 bool ruin_document_touch_adjustment(RuinDocument *doc);
 
+// Turns the menu a right click opens in a text field on (the default) or off: Cut, Copy, Paste and Select all, on a page
+// with the native style (`ruin:native`) alone. What the user picks comes back as the keys' outcomes do.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStatus ruin_document_set_edit_menu(RuinDocument *doc, bool on);
+
+// Whether a right click in a text field opens a menu (see `ruin_document_set_edit_menu`); false for a null or
+// unusable document.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_edit_menu(RuinDocument *doc);
+
+// Closes the menu the input user's right click opened in a text field, and says whether there was one. An app that
+// answers `RUIN_EVENT_CONTEXT_MENU` with a menu of its own calls this before the next update: the field's is then
+// never seen.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_close_edit_menu(RuinDocument *doc);
+
 // `inches` on the glass of the document's screen, in CSS pixels, as near as its density is known.
 //
 // Safety:

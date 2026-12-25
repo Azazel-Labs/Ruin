@@ -31,6 +31,7 @@ impl Document {
         self.page_scroll = old.page_scroll;
         self.set_page_scrollbar(old.page_scrollbar());
         self.set_touch_selection(old.touch_selection());
+        self.set_edit_menu(old.edit_menu());
         self.set_platform(old.platform());
         self.keep_playing_from(old);
         self.set_touch_adjustment(old.touch_adjustment());

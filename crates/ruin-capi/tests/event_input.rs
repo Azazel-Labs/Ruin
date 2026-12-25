@@ -139,3 +139,42 @@ fn a_touch_beside_a_small_button_is_adjusted_onto_it() {
         assert!(!ruin_document_touch_adjustment(std::ptr::null_mut()));
     }
 }
+
+#[test]
+fn c_closes_or_turns_off_a_fields_right_click_menu() {
+    let page = std::env::temp_dir().join(format!("ruin-edit-menu-{}.html", std::process::id()));
+    let html = "<head><link rel=stylesheet href='ruin:native'></head><body><input id=i value=Ada></body>";
+    std::fs::write(&page, html).unwrap();
+    let page = page.to_str().unwrap().to_owned();
+    // SAFETY: the document lives until it's freed; the literals are valid.
+    unsafe {
+        let doc = ruin_document_open(page.as_ptr().cast(), page.len());
+        assert!(!doc.is_null());
+        std::fs::remove_file(&page).unwrap();
+        ruin_document_update(doc, 400, 300, 1.0);
+        let i = ruin_document_element(doc, c"i".as_ptr(), RUIN_NUL);
+        let mut r = RuinRect::default();
+        assert_eq!(ruin_document_element_rect(doc, i, &mut r), RUIN_OK);
+        let press = RuinPointerEvent {
+            phase: RUIN_PHASE_DOWN,
+            kind: RUIN_POINTER_MOUSE,
+            button: RUIN_BUTTON_SECONDARY,
+            id: 0,
+            x: r.x + r.width / 2.0,
+            y: r.y + r.height / 2.0,
+            pressure: 0.5,
+            time: -1.0,
+        };
+        assert!(ruin_document_edit_menu(doc));
+        assert!(ruin_document_pointer_event(doc, &press).taken);
+        assert!(ruin_document_close_edit_menu(doc));
+        assert!(!ruin_document_close_edit_menu(doc));
+        assert_eq!(ruin_document_set_edit_menu(doc, false), RUIN_OK);
+        assert!(!ruin_document_edit_menu(doc));
+        ruin_document_pointer_event(doc, &press);
+        assert!(!ruin_document_close_edit_menu(doc));
+        ruin_document_free(doc);
+        assert!(!ruin_document_edit_menu(std::ptr::null_mut()));
+        assert_eq!(ruin_document_set_edit_menu(std::ptr::null_mut(), true), RUIN_ERROR_NULL);
+    }
+}

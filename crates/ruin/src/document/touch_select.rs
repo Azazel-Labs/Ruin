@@ -6,14 +6,16 @@
 //! The handles and the menu are elements of the page's, two `ruin-handle`s and a `ruin-edit-menu` of
 //! `ruin-edit-item`s per user, made the first time they're needed and styled with CSS like any other (the native
 //! style gives them the system's look). Only what a touch selected has them: a mouse and a keyboard have their own
-//! ways, and changing the selection any other way takes them down.
+//! ways, and changing the selection any other way takes them down. In the native style a mouse's way is that menu too:
+//! see [`context`].
 
 use crate::dom::{NodeId, NodeKind, Span, USERS};
 use crate::layout::Rect;
 
 use super::select::PageSelection;
-use super::{Document, Event, EventKind, FocusFrom, Key, KeyOutcome, Selection, User};
+use super::{Document, Event, EventKind, FocusFrom, Key, KeyOutcome, Platform, Selection, User};
 
+mod context;
 #[cfg(test)]
 mod tests;
 
@@ -45,12 +47,24 @@ impl Edit {
         }
     }
 
-    fn label(self) -> &'static str {
+    /// The custom property a page says it in its own words with.
+    fn property(self) -> &'static str {
+        match self {
+            Edit::Cut => "--ruin-edit-cut",
+            Edit::Copy => "--ruin-edit-copy",
+            Edit::Paste => "--ruin-edit-paste",
+            Edit::SelectAll => "--ruin-edit-select-all",
+        }
+    }
+
+    /// What it says otherwise, as `platform` writes it.
+    fn label(self, platform: Option<Platform>) -> &'static str {
         match self {
             Edit::Cut => "Cut",
             Edit::Copy => "Copy",
             Edit::Paste => "Paste",
-            Edit::SelectAll => "Select all",
+            Edit::SelectAll if matches!(platform, None | Some(Platform::Windows | Platform::Android)) => "Select all",
+            Edit::SelectAll => "Select All",
         }
     }
 }
@@ -92,6 +106,10 @@ struct Shown {
     word: Selected,
     /// From the finger dragging a handle to the end of the selection it moves.
     grab: (f32, f32),
+    /// Where a right click opened the menu, on the page. There are no handles then.
+    context: Option<(f32, f32)>,
+    /// The menu's item the mouse or the keys are on, by its place in [`Edit::ALL`].
+    active: Option<usize>,
 }
 
 /// Every user's touch selection.
@@ -101,6 +119,10 @@ pub(crate) struct TouchTools {
     shown: [Option<Shown>; USER_COUNT],
     /// Whether it's turned off: see [`Document::set_touch_selection`].
     off: bool,
+    /// Whether a right click opens no menu: see [`Document::set_edit_menu`].
+    menu_off: bool,
+    /// Whether Space just chose an item: the character that key goes on to type isn't the field's.
+    spaced: [bool; USER_COUNT],
 }
 
 /// What lifting a finger (or a mouse's button) now would do with the clipboard: see
@@ -208,9 +230,9 @@ impl Document {
         let what = if let Some(field) = self.field_around(target) {
             let was = self.focused(user);
             self.focus_at(user, x, y);
-            let Some(e) = self.selection(user).filter(|e| e.field == field) else {
+            if self.selection(user).is_none_or(|e| e.field != field) {
                 return false;
-            };
+            }
             self.clear_page_selection(user);
             if self.focused(user) != was && self.events.enabled() {
                 self.emit_event(Event {
@@ -219,9 +241,7 @@ impl Document {
                     kind: EventKind::Focused,
                 });
             }
-            let on_text = self.value(field).is_some_and(|v| !v.is_empty())
-                && self.field_mark(field, e.caret).is_some_and(|m| (m.x - x).abs() <= m.h);
-            if on_text {
+            if self.on_field_text(user, x) {
                 self.select_word(user, self.field_is_password(field));
             }
             self.selection(user).map(Selected::Field)
@@ -239,8 +259,20 @@ impl Document {
             menu: false,
             word: what,
             grab: (0.0, 0.0),
+            context: None,
+            active: None,
         });
         what.is_some()
+    }
+
+    /// Whether `x` on the page is by `user`'s caret, just put as near it as the field's text goes: on the text, not past it.
+    fn on_field_text(&self, user: User, x: f32) -> bool {
+        self.selection(user).is_some_and(|e| {
+            self.value(e.field).is_some_and(|v| !v.is_empty())
+                && self
+                    .field_mark(e.field, e.caret)
+                    .is_some_and(|m| (m.x - x).abs() <= m.h)
+        })
     }
 
     /// The finger that selected a word dragged on to page point (`x`, `y`): the selection runs from that word to the
@@ -308,6 +340,7 @@ impl Document {
     /// `user` tapped at page point (`x`, `y`): on the text a touch selected, its menu goes or comes back, and that's
     /// all the tap does (`true`). Anywhere else, text selected on the page no longer is.
     pub(super) fn tap_touch_selection(&mut self, user: User, x: f32, y: f32) -> bool {
+        self.close_edit_menu(user);
         let on = self.touch_tools.shown[user.index()].is_some_and(|s| match s.what {
             Selected::Field(e) => {
                 let r = e.range();
@@ -426,11 +459,27 @@ impl Document {
         if u != user.index() {
             return Some(KeyOutcome::Ignored);
         }
-        let what = self.touch_tools.shown[u]?.what;
+        self.choose_edit(user, i)
+    }
+
+    /// Does what item `i` of `user`'s open menu says. The keys can choose one before the next update has made the
+    /// menu's elements.
+    fn choose_edit(&mut self, user: User, i: usize) -> Option<KeyOutcome> {
+        let u = user.index();
+        let Shown { what, context, .. } = self.touch_tools.shown[u]?;
+        if !self.edits(what)[i] {
+            return Some(KeyOutcome::Pressed);
+        }
+        if context.is_some() {
+            self.touch_tools.shown[u] = None;
+        }
         Some(match (Edit::ALL[i], what) {
             (Edit::SelectAll, Selected::Field(e)) => {
                 let len = self.value(e.field).map_or(0, str::len);
                 self.select(user, 0, len);
+                if context.is_some() {
+                    return Some(KeyOutcome::Caret(e.field));
+                }
                 self.keep_shown(user)
             }
             (Edit::SelectAll, Selected::Page(_)) => {
@@ -466,7 +515,8 @@ impl Document {
             Selected::Field(e) => {
                 let len = self.value(e.field).map_or(0, str::len);
                 let copies = !e.range().is_empty() && !self.field_is_password(e.field);
-                [copies, copies, true, e.range() != (0..len)]
+                let edits = self.attr(e.field, "readonly").is_none();
+                [copies && edits, copies, edits, e.range() != (0..len)]
             }
             Selected::Page(s) => [false, true, false, self.whole_page_selection() != Some(s)],
         }
@@ -504,20 +554,16 @@ impl Document {
             if !same {
                 self.touch_tools.shown[u] = None;
             }
-            let Some(s) = self.touch_tools.shown[u] else {
+            if self.touch_tools.shown[u].is_none() {
                 if let Some(t) = self.touch_tools.tools[u] {
                     self.hide_touch_tools(t);
                 }
                 continue;
-            };
+            }
             if self.touch_tools.tools[u].is_none() {
                 self.touch_tools.tools[u] = Some(self.make_touch_tools(user));
             }
-            if let Some(t) = self.touch_tools.tools[u] {
-                for (n, on) in t.items.into_iter().zip(self.edits(s.what)) {
-                    self.set_attr(n, "hidden", (!on).then_some(""));
-                }
-            }
+            self.mark_edits(u);
         }
     }
 
@@ -540,7 +586,7 @@ impl Document {
         let items = Edit::ALL.map(|edit| {
             let attrs = [("data-action", edit.name()), ("role", "menuitem")];
             let item = self.new_element(menu, "ruin-edit-item", &attrs);
-            let label = self.tree.create(NodeKind::Text(edit.label().into()), Span::default());
+            let label = self.tree.create(NodeKind::Text("".into()), Span::default());
             self.tree.append(item, label);
             item
         });
@@ -573,6 +619,7 @@ impl Document {
                 let mid = m.y + m.h / 2.0;
                 // Not one whose end a scroll container has scrolled out of sight.
                 let seen = !caret
+                    && s.context.is_none()
                     && self.shown_within(nodes[i], page).is_some_and(|r| {
                         (r.x - 2.0..=r.right() + 2.0).contains(&m.x) && (r.y..=r.bottom()).contains(&mid)
                     });
@@ -583,8 +630,15 @@ impl Document {
                 moved |= self.set_class(handle, "on", seen);
             }
             let place = (s.menu && !self.touch_moving(user))
-                .then(|| self.menu_place(t.menu, view, marks, nodes))
+                .then(|| match s.context {
+                    Some(at) => self.context_place(t.menu, view, at),
+                    None => self.menu_place(t.menu, view, marks, nodes),
+                })
                 .flatten();
+            // A page whose style doesn't have the menu has none open.
+            if s.context.is_some() && place.is_none() {
+                self.touch_tools.shown[u] = None;
+            }
             if let Some(at) = place {
                 moved |= self.set_translate(t.menu, Some(at));
             }

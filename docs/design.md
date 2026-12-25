@@ -2543,6 +2543,9 @@ classes a page names its parts with) followed by the system's own sheet, all in 
   and animation setting.
 - A drop-down's menu opens where its system has it: with the chosen option where the select shows it on Windows and
   the Mac (`Document::place_pickers`), and under the select elsewhere.
+- A right click in a text field opens the menu a touch selection has, where the click was (`touch_select/context.rs`):
+  Cut, Copy, Paste and Select all, only with the native style, and never Cut or Copy in a password. The page or the app
+  can turn it off or show its own.
 - The safe areas are read through `env()`, which the host sets.
 - The widgets of `ruin::im` and `ruin::widgets` keep their flavors.
 

@@ -311,3 +311,36 @@ fn keyboard_context_requests_open_without_a_pointer_and_restore_each_invoker() {
         assert_eq!(doc.focused(two), Some(after));
     }
 }
+
+/// The native style has a menu of its own in a text field: an app's for the same click takes its place.
+#[test]
+fn an_apps_menu_on_a_field_replaces_the_native_one() {
+    let (mut doc, mut cx) = mounted();
+    doc.use_native_style();
+    let (mut own, mut name) = (true, String::from("Ada"));
+    let mut frame = |doc: &mut Document, own: bool| {
+        let mut built = (None, false);
+        cx.frame(doc, |ui| {
+            let field = ui.input_text("Name", &mut name).node();
+            built.0 = Some(field);
+            if own {
+                built.1 = ui.context_menu(field, |ui| ui.menu_item("Mine", "")).is_some();
+            }
+        });
+        update(doc);
+        built
+    };
+    for _ in 0..2 {
+        let (field, _) = (0..3).map(|_| frame(&mut doc, own)).last().unwrap();
+        let input = (doc.tree().descendants(field.unwrap()))
+            .find(|&n| doc.tag_name(n) == Some("input"))
+            .unwrap();
+        let r = doc.drawn_rect(input).unwrap();
+        let pointer = Pointer::mouse(r.x + 5.0, r.y + r.h / 2.0);
+        let button = crate::document::Button::Secondary;
+        doc.input(User::FIRST, Input::PointerDown { pointer, button });
+        assert_eq!(frame(&mut doc, own).1, own);
+        assert_eq!(doc.close_edit_menu(User::FIRST), !own, "only one of them");
+        own = false;
+    }
+}

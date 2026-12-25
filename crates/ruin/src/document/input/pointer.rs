@@ -322,6 +322,7 @@ impl Document {
         }
         self.users[user.index()].pointer = Some((p.x, p.y));
         let mut r = self.hover_pointer(user);
+        self.point_at_edit(user, p.x, p.y);
         let dragged = match t.drag {
             Drag::Thumb(node, vertical) => Some((node, vertical)),
             _ => None,
@@ -695,13 +696,16 @@ impl Document {
         let at = (p.x, p.y);
         let touch = p.kind == PointerKind::Touch;
         if button != Button::Primary {
-            // Not the page's: no context menu or autoscroll. Taken over its elements.
+            // Not the page's: no autoscroll. Taken over its elements.
             if !touch {
                 self.users[u].pointer = Some(at);
                 self.hover_pointer(user);
             }
             let over = self.under(user, p.x, p.y);
-            return Response::over(over.is_some_and(|n| !self.fills_page(n)));
+            // But a field's, with the native style: not one the app draws, whose place isn't the page's to put a menu.
+            let opens = button == Button::Secondary && !self.aims(user);
+            let menu = !touch && self.press_edit_menu(user, over, at, opens);
+            return Response::over(menu || over.is_some_and(|n| !self.fills_page(n)));
         }
         let origin = self.under(user, p.x, p.y);
         // One aimed at an element is on nothing else drawn there: no scrollbar, handle or text.

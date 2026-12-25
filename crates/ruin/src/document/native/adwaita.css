@@ -145,7 +145,11 @@
   /* What a finger selected, on a touch screen: white on dark whatever the page's scheme, as GNOME has it. */
   ruin-edit-menu { border: none; border-radius: 15px; background: rgb(0 0 6 / 0.9); color: white; box-shadow: 0 0 1px rgb(255 255 255 / 0.1); font-family: inherit; font-size: 0.9167rem; line-height: 1.25rem }
   ruin-edit-item { border-radius: 9px }
-  ruin-edit-item:is(:hover, :active) { background: rgb(255 255 255 / 0.1) }
+  ruin-edit-item:is(.active, :active) { background: rgb(255 255 255 / 0.1) }
+  ruin-edit-menu.context { padding: 6px; background: var(--native-popover); color: var(--native-text); box-shadow: 0 0 0 1px rgb(0 0 6 / 0.05), 0 1px 5px 1px rgb(0 0 6 / 0.09), 0 2px 14px 3px rgb(0 0 6 / 0.05) }
+  ruin-edit-menu.context > ruin-edit-item { padding: 6px 12px }
+  ruin-edit-menu.context > ruin-edit-item.active { background: var(--native-hover) }
+  ruin-edit-menu.context > ruin-edit-item:active { background: var(--native-pressed) }
 
   /* The sidebar: with its names where there's room for them, and icons alone where there isn't. */
   body:has(.native-tabs) { padding-left: 60px }

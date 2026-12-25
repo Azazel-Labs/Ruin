@@ -818,6 +818,10 @@ impl Document {
 
     /// What [`Document::key_down`] does, before `:nav-blocked` and the cues are worked out.
     pub(crate) fn key_down_outcome(&mut self, user: User, key: Key, shift: bool) -> KeyOutcome {
+        // A menu open over everything takes them first.
+        if let Some(out) = self.edit_menu_key(user, key) {
+            return out;
+        }
         // An element the app defined takes the keys its behavior takes.
         if let Some(out) = self.behavior_key(user, key, shift) {
             return out;

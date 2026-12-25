@@ -180,6 +180,8 @@ impl Ui<'_> {
         if let Some(at) = asked {
             st.open = true;
             st.pos = at;
+            // This one, not a text field's own.
+            self.doc.close_edit_menu(self.cx.user);
             self.cx.menu_nav.defer(
                 self.cx.user,
                 Focus::Edge {

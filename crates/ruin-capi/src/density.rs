@@ -134,6 +134,48 @@ pub unsafe extern "C" fn ruin_document_touch_adjustment(doc: *mut RuinDocument) 
     unsafe { with(doc, false, |d| Ok(d.doc.touch_adjustment())) }
 }
 
+/// Turns the menu a right click opens in a text field on (the default) or off: Cut, Copy, Paste and Select all, on a page
+/// with the native style (`ruin:native`) alone. What the user picks comes back as the keys' outcomes do.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_set_edit_menu(doc: *mut RuinDocument, on: bool) -> RuinStatus {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with_status(doc, |d| {
+            d.doc.set_edit_menu(on);
+            Ok(())
+        })
+    }
+}
+
+/// Whether a right click in a text field opens a menu (see [`ruin_document_set_edit_menu`]); false for a null or
+/// unusable document.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_edit_menu(doc: *mut RuinDocument) -> bool {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe { with(doc, false, |d| Ok(d.doc.edit_menu())) }
+}
+
+/// Closes the menu the input user's right click opened in a text field, and says whether there was one. An app that
+/// answers `RUIN_EVENT_CONTEXT_MENU` with a menu of its own calls this before the next update: the field's is then
+/// never seen.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_document_close_edit_menu(doc: *mut RuinDocument) -> bool {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe { with(doc, false, |d| Ok(d.doc.close_edit_menu(d.user))) }
+}
+
 /// `inches` on the glass of the document's screen, in CSS pixels, as near as its density is known.
 ///
 /// # Safety

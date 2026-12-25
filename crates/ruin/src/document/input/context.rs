@@ -30,6 +30,7 @@ impl Document {
                 kind: EventKind::ContextMenu { x, y, keyboard: true },
             });
         }
+        self.key_edit_menu(user);
         KeyOutcome::Pressed
     }
 }

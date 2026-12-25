@@ -697,6 +697,7 @@ impl Document {
             Input::PointerLeave(p) => self.pointer_gone(user, p, false),
             Input::PointerCancel(p) => self.pointer_gone(user, p, true),
             Input::Wheel { dx, dy } => {
+                self.close_edit_menu(user);
                 let at = self.users[user.index()].pointer;
                 // An element the app defined takes the wheel before what it's in scrolls.
                 if let Some((x, y)) = at
@@ -729,7 +730,11 @@ impl Document {
                 r
             }
             Input::Gesture(g) => self.gesture(user, g, (0.0, 0.0)),
-            Input::Key(k) => self.key_event(user, k),
+            Input::Key(k) => {
+                self.edit_menu_space(user, "");
+                self.key_event(user, k)
+            }
+            Input::Text(text) if self.edit_menu_space(user, text) => Response::taken(KeyOutcome::Pressed),
             Input::Nav { key, down, shift } => self.nav(user, key, down, shift, false),
             Input::Text(text) => match self.committed_text(user, text) {
                 KeyOutcome::Ignored => Response::IGNORED,
@@ -739,6 +744,7 @@ impl Document {
             Input::Pad { button, down } => self.pad_button(user, button, down),
             Input::Axis { axis, value } => self.pad_axis(user, axis, value),
             Input::Blur => {
+                self.close_edit_menu(user);
                 self.blur(user);
                 self.cancel_drag(user);
                 Response::IGNORED

@@ -158,7 +158,9 @@
   /* What a finger selected, on a touch screen beside the Mac. */
   ruin-edit-menu { border: none; border-radius: 12px; background: var(--native-menu); color: var(--native-text); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 10px 30px rgb(0 0 0 / 0.25); font-family: inherit; font-size: 0.8125rem; line-height: 1rem }
   ruin-edit-item { border-radius: 6px }
-  ruin-edit-item:is(:hover, :active) { background: var(--native-selected); color: white }
+  ruin-edit-item:is(.active, :active) { background: var(--native-selected); color: white }
+  ruin-edit-menu.context { padding: 5px }
+  ruin-edit-menu.context > ruin-edit-item { padding: 4px 12px }
 
   /* The sidebar: with its names where there's room for them, and icons alone where there isn't. */
   body:has(.native-tabs) { padding-left: 76px }

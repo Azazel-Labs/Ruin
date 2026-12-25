@@ -149,8 +149,10 @@ impl Ui {
         let back = self.var(Some(on));
         let restore = back.clone();
         let shared = self.shared.clone();
-        self.on(on, move |_, e| match e.kind {
+        self.on(on, move |doc, e| match e.kind {
             EventKind::ContextMenu { x, y, keyboard } => {
+                // This one, not a text field's own.
+                doc.close_edit_menu(e.user);
                 // A menu attached to a container restores the focused descendant that invoked it.
                 let invoker = if keyboard { e.node } else { on };
                 restore.set(Some(invoker));

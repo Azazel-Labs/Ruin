@@ -319,6 +319,9 @@ float ruin_document_screen_density(RuinDocument *doc, uint32_t *source);
 RuinStatus ruin_document_set_input_distances(RuinDocument *doc, float drag, float touch_slop, float multi_click);
 RuinStatus ruin_document_set_touch_adjustment(RuinDocument *doc, bool on);
 bool ruin_document_touch_adjustment(RuinDocument *doc);
+RuinStatus ruin_document_set_edit_menu(RuinDocument *doc, bool on);
+bool ruin_document_edit_menu(RuinDocument *doc);
+bool ruin_document_close_edit_menu(RuinDocument *doc);
 float ruin_document_inches(RuinDocument *doc, float inches);
 bool ruin_edid_size_mm(const uint8_t *edid, size_t len, float *mm);
 

@@ -138,7 +138,14 @@
   /* What a finger selected, on a touch screen. */
   ruin-edit-menu { border: 1px solid var(--native-line); border-radius: 5px; background: var(--native-page); color: var(--native-text); box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); font-family: inherit; font-size: 0.8333rem; line-height: 1.125rem }
   ruin-edit-item { border-radius: 5px }
-  ruin-edit-item:is(:hover, :active) { background: var(--native-tint) }
+  ruin-edit-item:is(.active, :active) { background: var(--native-tint) }
+  ruin-edit-menu.context > ruin-edit-item { display: flex; gap: 24px; padding: 5px 8px; border: 1px solid transparent }
+  ruin-edit-menu.context > ruin-edit-item[hidden] { display: none }
+  ruin-edit-menu.context > ruin-edit-item:is(.active, :active) { border-color: var(--native-accent) }
+  ruin-edit-menu.context > ruin-edit-item::after { content: var(--ruin-edit-ctrl, "Ctrl") "+X"; margin-left: auto; color: var(--native-dim) }
+  ruin-edit-menu.context > [data-action="copy"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+C" }
+  ruin-edit-menu.context > [data-action="paste"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+V" }
+  ruin-edit-menu.context > [data-action="select-all"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+A" }
 
   /* The sidebar: with its names where there's room for them, and icons alone where there isn't. */
   body:has(.native-tabs) { padding-left: 64px }

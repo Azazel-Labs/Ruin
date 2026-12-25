@@ -1079,6 +1079,9 @@ A switch is `<input type="checkbox" role="switch">`. The style is in a cascade l
 the page's own wins, and its colors are custom properties: `:root { --native-accent: #c2410c }` is a brand's accent on
 every system. Its sizes are in `rem`, so the root's font size is the user's text size.
 
+A right click in a text field opens the system's Cut, Copy and Paste menu. [Turning it off or showing your
+own](input.md) is a line of CSS or one call.
+
 The accent the user picked is the CSS color `AccentColor`, and what's drawn over it `AccentColorText`, in any page:
 `background: AccentColor; color: AccentColorText`. They have the shade that shows on the element's color scheme.
 

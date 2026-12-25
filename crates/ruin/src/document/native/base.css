@@ -50,6 +50,10 @@
   .native-tabs { position: fixed; z-index: 1; display: flex; box-sizing: border-box }
   .native-tabs a { display: flex; align-items: center; justify-content: center; color: inherit; text-decoration: none }
 
+  /* The menu a right click opens in a field: a list, where a touch selection's is a bar. */
+  ruin-edit-menu.context { flex-direction: column; min-width: 8rem }
+  ruin-edit-menu.context > ruin-edit-item[aria-disabled="true"] { background: transparent; opacity: 0.4 }
+
   input[role="switch"] { flex: none; box-sizing: border-box; margin: 0; border: none; justify-content: flex-start }
   input[role="switch"] > ruin-check { visibility: visible; margin: 0; border: none; transform: none }
   @media (prefers-reduced-motion: reduce) {

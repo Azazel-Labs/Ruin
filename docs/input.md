@@ -157,9 +157,33 @@ The clock drives the wait, so call `doc.set_time` each frame while `doc.is_anima
 The handles and the menu are elements at the end of `html`, styled as any other: `ruin-handle` (`data-end="start"` or
 `"end"`, `--ruin-line` the height of the text's line, its drop a `::before` in the element's `color`) and
 `ruin-edit-menu` with `ruin-edit-item`s (`data-action="cut"`, `copy`, `paste`, `select-all`), each with the user's
-number in `data-user`. `ruin:native` gives them the system's look. The labels are in English. A host that lays its
+number in `data-user`. `ruin:native` gives them the system's look. The menu's words are English unless the page has its
+own, in custom properties of `html`, where `:lang()` can pick them:
+
+```css
+html:lang(de) {
+  --ruin-edit-cut: "Ausschneiden"; --ruin-edit-copy: "Kopieren"; --ruin-edit-paste: "Einfügen";
+  --ruin-edit-select-all: "Alles auswählen"; --ruin-edit-ctrl: "Strg";
+}
+```
+
+`--ruin-edit-ctrl` is the Ctrl key, which the native style's right-click menu names on Windows and KDE. From code, set
+the page's `lang` attribute, or give it a style sheet with the words. A host that lays its
 page out taller than its window and scrolls it says how far with `doc.set_page_scroll(x, y)`, so the menu goes where
 it's seen and `position: fixed` boxes stay where they are in the window, and `doc.set_touch_selection(false)` turns it all off.
+
+**The right-click menu in text fields.** On a page with [the native style](guide.md#the-native-style), a right click in a
+text field opens a menu with Cut, Copy, Paste and Select all, as the system's own fields do; so do Context Menu and
+Shift+F10, under the caret. A click on what's selected keeps it, and elsewhere moves the caret first, or on a Mac selects
+the word. The mouse, the arrow keys, Enter and Space choose, and Escape, the wheel or a press elsewhere closes it. A
+password never offers Cut or Copy, and a `readonly` field only what doesn't change it. Other pages have no such menu,
+and nor does a field the app draws itself (`appearance: host(name)`) for a click it gives with `doc.point_on`.
+
+It's the `ruin-edit-menu` above with class `context`, its unavailable items `aria-disabled="true"` and the one picked
+`active`. A page turns it off with `ruin-edit-menu.context { display: none }`, and a host with `doc.set_edit_menu(false)`
+(`ruin_document_set_edit_menu` from C). An app with a menu of its own opens it on `EventKind::ContextMenu` as ever, and
+calls `doc.close_edit_menu(user)` (`ruin_document_close_edit_menu`) before the next update, so the field's never shows;
+`ruin::im`'s and `ruin::widgets`' context menus do that themselves.
 
 Pass the system's touchpad gestures, if it has them, as `Input::Gesture` (a pan, scale and rotation about a
 point), and the wheel as `Input::Wheel` in CSS pixels, positive down. The pointer's cursor is `doc.cursor(user)`,
@@ -264,8 +288,8 @@ libraries already have both; the bundled window maps winit's. Then send what the
   view, clamped to the viewport. This preserves pointer state, and lets menus suppress stationary hover
   while keyboard navigation is active. `Key::ContextMenu` is the equivalent semantic navigation operation.
   C exports the origin in `RuinEvent.keyboard`; `RUIN_NAV_CONTEXT_MENU` names the navigation key.
-  Use the regenerated header. No built-in operating-system context menu is supplied; the host/front end
-  handles the request. [Menu input](menus.md) describes focus restoration and modifier/repeat rules.
+  Use the regenerated header. The only built-in context menu is the one text fields have in the native style; the host/front end
+  handles every other request. [Menu input](menus.md) describes focus restoration and modifier/repeat rules.
 
 If your engine has its own key names, `Input::Nav { key, down, shift }` takes Ruin's (`Key::Tab`,
 `Key::WordLeft`, `Key::Copy`, …) directly.

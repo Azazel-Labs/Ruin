@@ -392,3 +392,33 @@ fn a_submenu_opens_leftward_when_the_view_has_no_room_on_the_right() {
         "{file:?} {recent:?}"
     );
 }
+
+/// The native style has a menu of its own in a text field: an app's for the same click takes its place.
+#[test]
+fn an_apps_menu_on_a_field_replaces_the_native_one() {
+    let (mut doc, mut ui) = mounted();
+    doc.use_native_style();
+    let root = ui.root();
+    let name = ui.var(String::from("Ada"));
+    let fields = ["Mine", "Native"].map(|label| ui.field(&mut doc, root, label, &name));
+    let popup = ui.context_menu(&mut doc, root, fields[0]);
+    ui.menu_item(&mut doc, popup, "Mine", "", |_| {});
+    settle(&mut doc, &mut ui);
+    for (field, own) in fields.into_iter().zip([true, false]) {
+        let input = (doc.tree().descendants(field))
+            .find(|&n| doc.tag_name(n) == Some("input"))
+            .unwrap();
+        let r = doc.drawn_rect(input).unwrap();
+        let pointer = Pointer::mouse(r.x + 5.0, r.y + r.h / 2.0);
+        let button = crate::document::Button::Secondary;
+        doc.input(User::FIRST, Input::PointerDown { pointer, button });
+        settle(&mut doc, &mut ui);
+        assert_eq!(has_class(&doc, popup, "open"), own);
+        assert_eq!(doc.close_edit_menu(User::FIRST), !own, "only one of them");
+        doc.input(
+            User::FIRST,
+            Input::Key(crate::document::KeyEvent::down("Escape", "Escape")),
+        );
+        settle(&mut doc, &mut ui);
+    }
+}

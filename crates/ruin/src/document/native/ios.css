@@ -103,7 +103,7 @@
     font-family: -apple-system, system-ui, sans-serif; font-size: 0.9375rem; line-height: 1.25rem; letter-spacing: -0.015em;
   }
   ruin-edit-item { padding: 12px 14px; border-radius: 16px }
-  ruin-edit-item:active { background: var(--native-pressed) }
+  ruin-edit-item:is(.active, :active) { background: var(--native-pressed) }
 
   html:has(.native-tabs) { scroll-padding: calc(env(safe-area-inset-top) + 50px) 0 83px }
   .native-tabs {

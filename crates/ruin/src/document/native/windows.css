@@ -178,7 +178,15 @@
     box-shadow: 0 8px 16px light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.26)); font-family: inherit; font-size: 0.875rem; line-height: 1.25rem;
   }
   ruin-edit-item { border-radius: 4px }
-  ruin-edit-item:is(:hover, :active) { background: var(--native-subtle) }
+  ruin-edit-item:is(.active, :active) { background: var(--native-subtle) }
+  /* A field's shows only what does something, with its keys. */
+  ruin-edit-menu.context { padding: 2px 0 }
+  ruin-edit-menu.context > ruin-edit-item { display: flex; gap: 24px; margin: 2px 5px; padding: 5px 11px 7px }
+  ruin-edit-menu.context > ruin-edit-item[aria-disabled="true"], ruin-edit-menu.context > ruin-edit-item[hidden] { display: none }
+  ruin-edit-menu.context > ruin-edit-item::after { content: var(--ruin-edit-ctrl, "Ctrl") "+X"; margin-left: auto; color: var(--native-dim); font-size: 0.75rem }
+  ruin-edit-menu.context > [data-action="copy"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+C" }
+  ruin-edit-menu.context > [data-action="paste"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+V" }
+  ruin-edit-menu.context > [data-action="select-all"]::after { content: var(--ruin-edit-ctrl, "Ctrl") "+A" }
 
   /* The pane of sections: with its names where there's room for them, and icons alone where there isn't. */
   body:has(.native-tabs) { padding-left: 88px }
