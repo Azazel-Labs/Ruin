@@ -27,6 +27,7 @@ TYPES = {
     "Callable": ("Callable", ".AsCallable()"),
     "Vector2": ("Vector2", ".AsVector2()"),
     "Rect2": ("Rect2", ".AsRect2()"),
+    "Option<Gd<Texture2D>>": ("Texture2D?", ".As<Texture2D>()"),
     "Option<Gd<SubViewport>>": ("SubViewport?", ".As<SubViewport>()"),
 }
 

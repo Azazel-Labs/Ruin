@@ -39,6 +39,7 @@ struct Draw {
 @group(0) @binding(8) var<storage, read> colors: array<u32>;
 @group(1) @binding(0) var layer: texture_2d<f32>;
 @group(1) @binding(1) var mask_layer: texture_2d<f32>;
+@group(2) @binding(0) var picture: texture_2d<f32>;
 
 var<immediate> draw: Draw;
 
@@ -67,7 +68,11 @@ fn ruin_atlas(p: vec2<i32>) -> f32 {
     return textureLoad(atlas, vec2(p.x, p.y & 4095), p.y >> 12u, 0).r;
 }
 
+// The picture's own texture, bound for the draw, or for 0 the image atlas.
 fn ruin_image(p: vec2<i32>, source: u32) -> vec4<f32> {
+    if source != 0u {
+        return textureLoad(picture, p, 0);
+    }
     return textureLoad(images, p, 0);
 }
 

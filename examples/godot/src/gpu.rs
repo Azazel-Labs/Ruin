@@ -13,9 +13,11 @@ use godot::prelude::*;
 use ruin::render::{Buffer, GLOBALS_STRIDE, PassItem, RenderCore, Shading};
 
 use crate::shader::{Kind, SHADERS};
+use pictures::Pictures;
 use programs::{Made, Program};
 
 mod backdrop;
+pub mod pictures;
 pub mod programs;
 
 /// The usage of every render target, the root's and the layers': the same bits give the same framebuffer
@@ -54,6 +56,8 @@ struct Pen {
     program: Option<Kind>,
     /// The layer and mask textures the program's group 1 binds.
     layers: Option<(Rid, Rid)>,
+    /// The picture's texture bound at group 2.
+    picture: Option<Rid>,
 }
 
 /// The paint shader's bindings in group 0, by [`Buffer`] (None: a texture or no binding).
@@ -92,6 +96,8 @@ pub struct Gpu {
     sets: [Option<Rid>; SHADERS.len()],
     /// Group 1 (layer, mask) of the paint programs, by the program and the textures it binds.
     layer_sets: Vec<((Kind, Rid, Rid), Rid)>,
+    /// Pictures' own textures, and the game's that pages draw from.
+    pub pictures: Pictures,
     max_texture: u32,
     /// The texture that shows the root target in Godot's canvas.
     pub texture: Gd<Texture2Drd>,
@@ -143,6 +149,7 @@ impl Gpu {
             targets: Vec::new(),
             sets: [None; SHADERS.len()],
             layer_sets: Vec::new(),
+            pictures: Pictures::default(),
             max_texture,
             texture: Texture2Drd::new_gd(),
             skipped_hosts: 0,
@@ -177,9 +184,9 @@ impl Gpu {
     }
 
     /// Whether [`Gpu::draw`] would draw another picture than the one in the root target, after [`Gpu::upload`]. Over a
-    /// scene it always may, as the scene's picture changes without the page's.
+    /// scene it always may, as the scene's picture changes without the page's, and so may a texture of the game's in it.
     pub fn is_stale(&self) -> bool {
-        !self.drawn || self.drew_scene || self.scene.is_some()
+        !self.drawn || self.drew_scene || self.scene.is_some() || self.pictures.draws_the_games()
     }
 
     /// Uploads what the core wrote since last time, for a page of `size` pixels, which `changed` when it shows something
@@ -187,7 +194,8 @@ impl Gpu {
     pub fn upload(&mut self, core: &mut RenderCore, size: (u32, u32), changed: bool) {
         let waiting = core.writes().next().is_some()
             || core.atlas_writes().next().is_some()
-            || core.image_writes().next().is_some();
+            || core.image_writes().next().is_some()
+            || core.texture_writes().next().is_some();
         if !changed && !waiting && self.has_root((size.0.max(1), size.1.max(1))) {
             return;
         }
@@ -407,6 +415,7 @@ impl Gpu {
             &images,
             self.max_texture,
         );
+        self.copy_pictures(core);
     }
 
     fn write_buffer(&mut self, (buffer, offset, bytes): (Buffer, u64, Vec<u8>)) {
@@ -508,6 +517,7 @@ impl Gpu {
             globals: 0,
             program: None,
             layers: None,
+            picture: None,
         }
     }
 
@@ -587,24 +597,28 @@ impl Gpu {
                     }
                 };
                 enter(&mut self.rd, &mut pen);
-                for item in &pass.items {
+                for item in core.whole_draw_items(i) {
                     match item {
-                        PassItem::Instances(range) => self.draw_instances(&mut pen, core, range.clone()),
+                        PassItem::Instances(range) => self.draw_instances(&mut pen, core, range, self.empty),
+                        PassItem::Textured(id, range) => {
+                            let picture = self.picture(id);
+                            self.draw_instances(&mut pen, core, range, picture);
+                        }
                         PassItem::Layer(child, instance) => {
-                            let Some(layer) = self.pass_texture(core, *child) else {
+                            let Some(layer) = self.pass_texture(core, child) else {
                                 continue;
                             };
-                            self.draw_layer(&mut pen, core, *instance, (layer, self.empty));
+                            self.draw_layer(&mut pen, core, instance, (layer, self.empty));
                         }
                         PassItem::Masked(content, mask, instance) => {
-                            let Some(layer) = self.pass_texture(core, *content) else {
+                            let Some(layer) = self.pass_texture(core, content) else {
                                 continue;
                             };
                             let mask = mask.and_then(|m| self.pass_texture(core, m)).unwrap_or(self.empty);
-                            self.draw_layer(&mut pen, core, *instance, (layer, mask));
+                            self.draw_layer(&mut pen, core, instance, (layer, mask));
                         }
                         PassItem::Effect(e) => {
-                            let Some(place) = core.effect_place(i, *e) else {
+                            let Some(place) = core.effect_place(i, e) else {
                                 continue;
                             };
                             let Some([x, y, w, h]) = keep_to(place.scissor, t, root_size) else {
@@ -628,16 +642,13 @@ impl Gpu {
                             // What's under it is drawn (the list is open, so a clearing target is cleared): the
                             // list closes for the copy and the filter passes, and opens again over what it holds.
                             self.rd.draw_list_end();
-                            self.draw_backdrop(core, t, i, *k);
+                            self.draw_backdrop(core, t, i, k);
                             pen = self.begin(framebuffer, false);
                             enter(&mut self.rd, &mut pen);
                         }
                         PassItem::Host(_) => self.skipped_hosts += 1,
-                        // Only `RenderCore::draw_items` trims draws; a pass's own items are whole.
-                        PassItem::Trimmed(..) => unreachable!("a pass's items have no trimmed draws"),
-                        PassItem::Image(_, _) => panic!(
-                            "Godot's adapter has no external image registration; use decoded images or the wgpu/Lumina texture hook"
-                        ),
+                        // Only `RenderCore::draw_items` trims draws; these are whole.
+                        PassItem::Trimmed(..) => unreachable!("these items have no trimmed draws"),
                     }
                 }
             }
@@ -656,25 +667,26 @@ impl Gpu {
         self.rd.draw_list_bind_uniform_set(pen.list, set, 0);
         pen.program = Some(kind);
         pen.layers = None;
+        pen.picture = None;
     }
 
-    /// Draws the instances in `range`, each run with its program.
-    fn draw_instances(&mut self, pen: &mut Pen, core: &RenderCore, range: Range<u32>) {
+    /// Draws the instances in `range`, each run with its program, those with a picture of its own from `picture`.
+    fn draw_instances(&mut self, pen: &mut Pen, core: &RenderCore, range: Range<u32>, picture: Rid) {
         let mut runs = std::mem::take(&mut self.runs);
         core.runs(range, &mut runs);
         for (run, shading) in runs.drain(..) {
-            self.draw_run(pen, shading, run, (self.empty, self.empty));
+            self.draw_run(pen, shading, run, (self.empty, self.empty), picture);
         }
         self.runs = runs;
     }
 
     /// Draws instance `k`, a layer's, which reads `layers`: its texture and its mask's.
     fn draw_layer(&mut self, pen: &mut Pen, core: &RenderCore, k: u32, layers: (Rid, Rid)) {
-        self.draw_run(pen, core.shading(k as usize), k..k + 1, layers);
+        self.draw_run(pen, core.shading(k as usize), k..k + 1, layers, self.empty);
     }
 
-    /// One paint draw: the instances `run`, with `shading` and the textures `layers`.
-    fn draw_run(&mut self, pen: &mut Pen, shading: Shading, run: Range<u32>, layers: (Rid, Rid)) {
+    /// One paint draw: the instances `run`, with `shading` and the textures `layers` and `picture`.
+    fn draw_run(&mut self, pen: &mut Pen, shading: Shading, run: Range<u32>, layers: (Rid, Rid), picture: Rid) {
         if run.is_empty() {
             return;
         }
@@ -684,6 +696,11 @@ impl Gpu {
             let set = self.layer_set(kind, layers);
             self.rd.draw_list_bind_uniform_set(pen.list, set, 1);
             pen.layers = Some(layers);
+        }
+        if pen.picture != Some(picture) && self.program(kind).pictures {
+            let set = self.picture_set(kind, picture);
+            self.rd.draw_list_bind_uniform_set(pen.list, set, 2);
+            pen.picture = Some(picture);
         }
         // Only a plain run has no hollow to go around, so it needs a quad's vertices and not the ring's.
         let vertices = if shading == Shading::Plain { 0..4 } else { 4..14 };
@@ -722,6 +739,7 @@ impl Drop for Gpu {
                 self.rd.free_rid(rid);
             }
         }
+        self.free_pictures();
         let targets: Vec<Target> = self.targets.drain(..).chain(self.root.take()).collect();
         for t in targets {
             self.free_target(t);

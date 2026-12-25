@@ -21,6 +21,7 @@ mod selftest;
 mod shader;
 mod surface;
 mod sync;
+mod textures;
 mod view;
 
 struct RuinExtension;

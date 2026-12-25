@@ -94,7 +94,7 @@ impl Page {
         doc.set_jobs(crate::jobs::pool());
         let renderer = match gpu.then(Gpu::new) {
             Some(Ok(gpu)) => Renderer::Gpu {
-                synced: Box::new(Synced::new(gpu.max_texture())),
+                synced: Box::new(Synced::new(gpu.max_texture(), gpu.reads_blocks())),
                 gpu: Box::new(gpu),
                 meanwhile: None,
             },

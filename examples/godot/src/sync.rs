@@ -11,10 +11,13 @@ pub struct Synced {
 }
 
 impl Synced {
-    /// A core whose textures may be `max_texture` texels on a side.
-    pub fn new(max_texture: u32) -> Synced {
+    /// A core whose textures may be `max_texture` texels on a side, and of blocks (BC1 to BC7) if the graphics card reads
+    /// them.
+    pub fn new(max_texture: u32, blocks: bool) -> Synced {
+        let mut core = RenderCore::new(max_texture);
+        core.set_blocks(blocks);
         Synced {
-            core: RenderCore::new(max_texture),
+            core,
             list: ScaledList::new(),
         }
     }

@@ -21,7 +21,7 @@ use std::sync::Weak;
 
 /// A picture drawn from a level no longer than this on either side shares the image atlas; any other has a texture of
 /// its own.
-pub(crate) const ICON_SIDE: u32 = 128;
+pub(crate) const ICON_SIDE: u32 = 64;
 
 /// The bit of a texture's id that says its texels are the host's, or drawn on the GPU: they may change without the
 /// page changing.
@@ -497,7 +497,7 @@ impl RenderCore {
     }
 
     /// Caps the bytes of GPU memory pictures may take, [`IMAGE_BUDGET`] to begin with, at four a texel: the textures of
-    /// their own, each just the size of the mip level it draws from, and the image atlas, which pictures drawn at 128
+    /// their own, each just the size of the mip level it draws from, and the image atlas, which pictures drawn at 64
     /// texels a side or less share (it takes at most half of this). Where a page's pictures don't fit, the biggest are
     /// drawn from smaller mip levels, softer, until they do. A host's own textures don't count.
     ///

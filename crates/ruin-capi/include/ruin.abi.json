@@ -1,6 +1,6 @@
 {
  "format": 1,
- "abi_version": 23,
+ "abi_version": 24,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [
@@ -12,7 +12,7 @@
      "kind": "constant",
      "name": "RUIN_ABI_VERSION",
      "type": "u32",
-     "value": 23,
+     "value": 24,
      "docs": "The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader\ncontract changes incompatibly. Compare it with `ruin_abi_version`."
     }
    ]
@@ -145,7 +145,7 @@
   },
   {
    "name": "records",
-   "docs": "The backend's contract: what the buffers hold, what the shader reads from them, and the numbers it reads.\n\nA backend owns nine buffers (`RUIN_BUFFER_INSTANCES` to `RUIN_BUFFER_EFFECT_GLOBALS`), an atlas texture,\nan image atlas texture and the layer passes' textures. After each `ruin_core_update` (and `ruin_core_set_view`, `ruin_core_set_time`)\nit:\n\n1. makes each buffer at least `ruin_core_capacity` bytes, replacing a smaller one (its contents are written\n   whole after any growth, so the new one can start empty), and the atlas texture a 2D array of\n   `ruin_core_atlas_layers` layers `ruin_core_atlas_size` texels square, R8 unorm (one replaced for another size\n   starts empty, and the core sends every mask again; one with more layers of the same size starts with the old\n   one's layers copied into its first), and, once `ruin_core_image_writes` has any, the image atlas texture `ruin_core_image_atlas_size` texels square, RGBA8\n   unorm (likewise);\n2. copies `ruin_core_atlas_writes` (rows of `width` bytes, tightly packed, into layer `layer`), `ruin_core_image_writes` (rows of\n   `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), then calls\n   `ruin_core_clear_writes`;\n3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target\n   format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);\n4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,\n   begun at its start even when all it holds is a host canvas, with the viewport the target's size from its\n   top-left corner. A layer target is cleared to transparent (a backend that opens a target at its first draw\n   must still clear it). Target 0 is loaded, so the page draws over what the engine drew there, or cleared to a\n   backdrop of the host's own (white, as a browser's) when nothing is: the page's canvas color, when it has\n   one, is pass 0's first instance, not a clear. In each, it draws the passes whose `target` it is (but not\n   those whose `composited` is 2: a backdrop item draws those),\n   from the last pass to the first (pass 0 is target 0's only pass), each with its globals at\n   `globals_offset`, and, for layer targets, the scissor its rectangle (`offset`, `size`). A pass draws its\n   items in order:\n\n   - `RUIN_ITEM_INSTANCES`: instances `first` to `end` of the paint pipeline, with a 1 by 1 texture as\n     both the layer and the mask texture;\n   - `RUIN_ITEM_IMAGE`: instances `first` to `end`, with the host texture named by `texture` as the image\n     source. Restore the image atlas afterwards. It uses the same paint shader and premultiplied blending;\n   - `RUIN_ITEM_LAYER`: instance `first` alone, with pass `pass`'s target texture as the layer texture\n     (skipped when that pass has no texture: it isn't composited);\n   - `RUIN_ITEM_MASKED`: instance `first` alone, with pass `pass`'s target texture as the layer texture and\n     pass `mask_pass`'s as the mask texture (a 1 by 1 transparent texture when it's `RUIN_NO_PASS` or\n     wasn't composited);\n   - `RUIN_ITEM_HOST`: the host's own drawing for canvas `index`, placed by `ruin_core_host_place`: the\n     render pass is ended for it and begun again after, keeping what's drawn (load, not clear);\n   - `RUIN_ITEM_EFFECT`: effect `index`'s shapes with the effect pipeline (below), placed\n     by `ruin_core_effect_place`, then back to the paint pipeline and the pass's bindings and scissor;\n   - `RUIN_ITEM_BACKDROP`: a backdrop filter, over all that's drawn in the target by then (the engine's\n     drawing too). The render pass is ended (begun first if it wasn't, so a target that clears is cleared);\n     the rectangle `ruin_core_backdrop_copy` gives for backdrop `index` is copied from this pass's target\n     texture into pass `pass`'s texture (cleared to transparent first, unless the copy covers its rectangle);\n     then passes `first_pass` to `end_pass` are drawn in order, each as a layer target is, a render pass of\n     its own into its own texture; and the render pass is begun again, keeping what's drawn. A target that\n     can't be copied from leaves the copy transparent: the glass shows nothing under it.\n\nThe paint pipeline draws four vertices per instance, as a triangle strip, blended with premultiplied alpha (src\nfactor one, dst factor one minus src alpha, for color and alpha) into a non-sRGB RGBA target: Ruin blends in\nsRGB, as browsers do, so the hardware mustn't convert. No depth or stencil. Its shader is math that reads\nrecords through accessors (`shaders`), and what each one reads is the contract:\n\n- the vertex math's `Instance`: `rect` and `head` from record `instance` of `RUIN_BUFFER_INSTANCES`\n  (`RuinInstance`, `RUIN_INSTANCE_STRIDE` bytes each), and `color` from `RUIN_BUFFER_COLORS`\n  (`RUIN_COLOR_STRIDE` bytes each), with the vertex's number, 0 to 3;\n- `ruin_globals()`: the pass's `RuinGlobals`, `RUIN_GLOBALS_SIZE` bytes at its `globals_offset` in\n  `RUIN_BUFFER_GLOBALS`;\n- `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)` and `ruin_cold(i)`: record `i` of `RUIN_BUFFER_CLIPS`,\n  `RUIN_BUFFER_STOPS`, `RUIN_BUFFER_XFORMS` and `RUIN_BUFFER_COLDS` (`RuinClip`, `RuinStop`,\n  `RuinXform`, `RuinCold`; the transition records that follow the colds are read as colds);\n- `ruin_atlas(p)`: the red of texel (`p.x`, `p.y & 4095`) in layer `p.y >> 12` of the atlas\n  (`RUIN_ATLAS_LAYER_ROWS`); `ruin::image(p, source)`: texel `p` of the image atlas (a 1 by 1\n  texture before there's one). Uniform backends ignore `source`. A backend using\n  `ruin_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`\n  after `ruin_vertex`; IMAGE instances select their external source or the atlas,\n  and FIELD glyphs always select the image atlas. The fragment accessor uses that\n  selector with the backend's non-uniform texture indexing annotation;\n- `ruin_layer(p, source)` and `ruin_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).\n  Uniform backends ignore `source`. With `ruin_core_pass_items_bindless`, resolve\n  `ruin_core_texture_sources` into the same primary selector in `Varyings.tail.z`:\n  LAYER, BLUR and HOST select their source pass target, IMAGE its image, FIELD the\n  atlas. MASKED keeps its per-draw layer selector and separate mask binding. The\n  layer accessor also annotates non-uniform indexing. Neither selector changes\n  pass order, target offsets or when a late backdrop pass is rendered.\n\n`ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A\nbackend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,\n`ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and\n`ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the\nruns `ruin_core_runs` cuts them into, each with the pipeline its `RuinRun` names. The frame is the same.\n\nEvery texel is read whole, at an integer position inside its texture: no sampler, no filtering.\n\nThe wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a\nregister's number is the binding and its space the group):\n\n- Vertex buffer 0 is `RUIN_BUFFER_INSTANCES`, stepped per instance: a `float32x4` at location\n  `RUIN_LOCATION_RECT` (offset 0) and a `uint32x4` at `RUIN_LOCATION_HEAD` (offset 16). Vertex buffer 1\n  is `RUIN_BUFFER_COLORS`, stepped per instance: a `uint32` at `RUIN_LOCATION_COLOR`. In HLSL the\n  locations are semantics `LOC0` to `LOC2`.\n- Group `RUIN_GROUP_PAINT`: `RUIN_BINDING_GLOBALS` is `RUIN_BUFFER_GLOBALS`, a uniform buffer bound\n  `RUIN_GLOBALS_SIZE` bytes at a time at a dynamic offset; `RUIN_BINDING_CLIPS`,\n  `RUIN_BINDING_STOPS`, `RUIN_BINDING_XFORMS` and `RUIN_BINDING_COLDS` are read-only storage buffers;\n  `RUIN_BINDING_ATLAS` is the atlas, a 2D array float texture (an array even with one layer), and\n  `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The\n  uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by\n  the fragment stage.\n- Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.\n\nThe effect pipeline draws six vertices per instance, as a triangle list, blended as the paint pipeline is. Its\n`Inst` is record `instance` of `RUIN_BUFFER_EFFECTS` (`RuinFxInstance`, `RUIN_FX_INSTANCE_STRIDE`\nbytes each), and `ruin_fx_globals()` is the effect's `RuinFxGlobals`, `RUIN_FX_GLOBALS_SIZE` bytes at\nits offset in `RUIN_BUFFER_EFFECT_GLOBALS`. With wgpu's binding: vertex buffer 0, stepped per instance, a\n`uint32x4` at location 0 and four `float32x4` at locations 1 to 4; group 0's binding\n`RUIN_FX_BINDING_GLOBALS` a uniform buffer at a dynamic offset.\n\nBoth vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a\nVulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or\nflips its viewport. A backend that draws on the CPU, as `examples/c/main.c` does, reads the records below.\n\nThe records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a\n`uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel\n(0, 0) at the page's top-left corner.",
+   "docs": "The backend's contract: what the buffers hold, what the shader reads from them, and the numbers it reads.\n\nA backend owns nine buffers (`RUIN_BUFFER_INSTANCES` to `RUIN_BUFFER_EFFECT_GLOBALS`), an atlas texture,\nan image atlas texture, pictures' textures and the layer passes' textures. After each `ruin_core_update` (and `ruin_core_set_view`, `ruin_core_set_time`)\nit:\n\n1. makes each buffer at least `ruin_core_capacity` bytes, replacing a smaller one (its contents are written\n   whole after any growth, so the new one can start empty), and the atlas texture a 2D array of\n   `ruin_core_atlas_layers` layers `ruin_core_atlas_size` texels square, R8 unorm (one replaced for another size\n   starts empty, and the core sends every mask again; one with more layers of the same size starts with the old\n   one's layers copied into its first), and, once `ruin_core_image_writes` has any, the image atlas texture `ruin_core_image_atlas_size` texels square, RGBA8\n   unorm (likewise);\n2. copies `ruin_core_atlas_writes` (rows of `width` bytes, tightly packed, into layer `layer`), `ruin_core_image_writes` (rows of\n   `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the\n   textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of\n   `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the\n   host's own texture, used as it is), then calls `ruin_core_clear_writes`;\n3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target\n   format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);\n4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,\n   begun at its start even when all it holds is a host canvas, with the viewport the target's size from its\n   top-left corner. A layer target is cleared to transparent (a backend that opens a target at its first draw\n   must still clear it). Target 0 is loaded, so the page draws over what the engine drew there, or cleared to a\n   backdrop of the host's own (white, as a browser's) when nothing is: the page's canvas color, when it has\n   one, is pass 0's first instance, not a clear. In each, it draws the passes whose `target` it is (but not\n   those whose `composited` is 2: a backdrop item draws those),\n   from the last pass to the first (pass 0 is target 0's only pass), each with its globals at\n   `globals_offset`, and, for layer targets, the scissor its rectangle (`offset`, `size`). A pass draws its\n   items in order:\n\n   - `RUIN_ITEM_INSTANCES`: instances `first` to `end` of the paint pipeline, with a 1 by 1 texture as\n     both the layer and the mask texture;\n   - `RUIN_ITEM_IMAGE`: instances `first` to `end`, with the texture of id `texture`\n     (`ruin_core_texture_writes`) as the picture. It's bound beside the image atlas, which stays;\n   - `RUIN_ITEM_LAYER`: instance `first` alone, with pass `pass`'s target texture as the layer texture\n     (skipped when that pass has no texture: it isn't composited);\n   - `RUIN_ITEM_MASKED`: instance `first` alone, with pass `pass`'s target texture as the layer texture and\n     pass `mask_pass`'s as the mask texture (a 1 by 1 transparent texture when it's `RUIN_NO_PASS` or\n     wasn't composited);\n   - `RUIN_ITEM_HOST`: the host's own drawing for canvas `index`, placed by `ruin_core_host_place`: the\n     render pass is ended for it and begun again after, keeping what's drawn (load, not clear);\n   - `RUIN_ITEM_EFFECT`: effect `index`'s shapes with the effect pipeline (below), placed\n     by `ruin_core_effect_place`, then back to the paint pipeline and the pass's bindings and scissor;\n   - `RUIN_ITEM_BACKDROP`: a backdrop filter, over all that's drawn in the target by then (the engine's\n     drawing too). The render pass is ended (begun first if it wasn't, so a target that clears is cleared);\n     the rectangle `ruin_core_backdrop_copy` gives for backdrop `index` is copied from this pass's target\n     texture into pass `pass`'s texture (cleared to transparent first, unless the copy covers its rectangle);\n     then passes `first_pass` to `end_pass` are drawn in order, each as a layer target is, a render pass of\n     its own into its own texture; and the render pass is begun again, keeping what's drawn. A target that\n     can't be copied from leaves the copy transparent: the glass shows nothing under it.\n\nThe paint pipeline draws four vertices per instance, as a triangle strip, blended with premultiplied alpha (src\nfactor one, dst factor one minus src alpha, for color and alpha) into a non-sRGB RGBA target: Ruin blends in\nsRGB, as browsers do, so the hardware mustn't convert. No depth or stencil. Its shader is math that reads\nrecords through accessors (`shaders`), and what each one reads is the contract:\n\n- the vertex math's `Instance`: `rect` and `head` from record `instance` of `RUIN_BUFFER_INSTANCES`\n  (`RuinInstance`, `RUIN_INSTANCE_STRIDE` bytes each), and `color` from `RUIN_BUFFER_COLORS`\n  (`RUIN_COLOR_STRIDE` bytes each), with the vertex's number, 0 to 3;\n- `ruin_globals()`: the pass's `RuinGlobals`, `RUIN_GLOBALS_SIZE` bytes at its `globals_offset` in\n  `RUIN_BUFFER_GLOBALS`;\n- `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)` and `ruin_cold(i)`: record `i` of `RUIN_BUFFER_CLIPS`,\n  `RUIN_BUFFER_STOPS`, `RUIN_BUFFER_XFORMS` and `RUIN_BUFFER_COLDS` (`RuinClip`, `RuinStop`,\n  `RuinXform`, `RuinCold`; the transition records that follow the colds are read as colds);\n- `ruin_atlas(p)`: the red of texel (`p.x`, `p.y & 4095`) in layer `p.y >> 12` of the atlas\n  (`RUIN_ATLAS_LAYER_ROWS`); `ruin_image(p, source)`: texel `p` of the image atlas (a 1 by 1\n  texture before there's one) when `source` is 0, or else of the item's picture. A backend using\n  `ruin_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`\n  after `ruin_vertex`; IMAGE instances select their external source or the atlas,\n  and FIELD glyphs always select the image atlas. The fragment accessor uses that\n  selector with the backend's non-uniform texture indexing annotation;\n- `ruin_layer(p, source)` and `ruin_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).\n  Uniform backends ignore `source`. With `ruin_core_pass_items_bindless`, resolve\n  `ruin_core_texture_sources` into the same primary selector in `Varyings.tail.z`:\n  LAYER, BLUR and HOST select their source pass target, IMAGE its image, FIELD the\n  atlas. MASKED keeps its per-draw layer selector and separate mask binding. The\n  layer accessor also annotates non-uniform indexing. Neither selector changes\n  pass order, target offsets or when a late backdrop pass is rendered.\n\n`ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A\nbackend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,\n`ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and\n`ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the\nruns `ruin_core_runs` cuts them into, each with the pipeline its `RuinRun` names. The frame is the same.\n\nEvery texel is read whole, at an integer position inside its texture: no sampler, no filtering.\n\nThe wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a\nregister's number is the binding and its space the group):\n\n- Vertex buffer 0 is `RUIN_BUFFER_INSTANCES`, stepped per instance: a `float32x4` at location\n  `RUIN_LOCATION_RECT` (offset 0) and a `uint32x4` at `RUIN_LOCATION_HEAD` (offset 16). Vertex buffer 1\n  is `RUIN_BUFFER_COLORS`, stepped per instance: a `uint32` at `RUIN_LOCATION_COLOR`. In HLSL the\n  locations are semantics `LOC0` to `LOC2`.\n- Group `RUIN_GROUP_PAINT`: `RUIN_BINDING_GLOBALS` is `RUIN_BUFFER_GLOBALS`, a uniform buffer bound\n  `RUIN_GLOBALS_SIZE` bytes at a time at a dynamic offset; `RUIN_BINDING_CLIPS`,\n  `RUIN_BINDING_STOPS`, `RUIN_BINDING_XFORMS` and `RUIN_BINDING_COLDS` are read-only storage buffers;\n  `RUIN_BINDING_ATLAS` is the atlas, a 2D array float texture (an array even with one layer), and\n  `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The\n  uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by\n  the fragment stage.\n- Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.\n- Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture.\n\nThe effect pipeline draws six vertices per instance, as a triangle list, blended as the paint pipeline is. Its\n`Inst` is record `instance` of `RUIN_BUFFER_EFFECTS` (`RuinFxInstance`, `RUIN_FX_INSTANCE_STRIDE`\nbytes each), and `ruin_fx_globals()` is the effect's `RuinFxGlobals`, `RUIN_FX_GLOBALS_SIZE` bytes at\nits offset in `RUIN_BUFFER_EFFECT_GLOBALS`. With wgpu's binding: vertex buffer 0, stepped per instance, a\n`uint32x4` at location 0 and four `float32x4` at locations 1 to 4; group 0's binding\n`RUIN_FX_BINDING_GLOBALS` a uniform buffer at a dynamic offset.\n\nBoth vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a\nVulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or\nflips its viewport. A backend that draws on the CPU, as `examples/c/main.c` does, reads the records below.\n\nThe records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a\n`uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel\n(0, 0) at the page's top-left corner.",
    "items": [
     {
      "kind": "enum",
@@ -349,10 +349,10 @@
     },
     {
      "kind": "constant",
-     "name": "RUIN_IMAGE_ATLAS_BUDGET",
+     "name": "RUIN_IMAGE_BUDGET",
      "type": "u64",
-     "value": 67108864,
-     "docs": "The bytes the image atlas may take to begin with (see `ruin_core_set_image_atlas_budget`): 64 MiB, a texture\n4096 texels square."
+     "value": 268435456,
+     "docs": "The bytes pictures may take on the GPU to begin with (see `ruin_core_set_image_budget`): 256 MiB."
     },
     {
      "kind": "constant",
@@ -388,6 +388,13 @@
      "type": "u32",
      "value": 1,
      "docs": "The paint shader's bind group of the textures a composite reads."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_GROUP_PICTURE",
+     "type": "u32",
+     "value": 2,
+     "docs": "The paint shader's bind group of the picture a `RUIN_ITEM_IMAGE` draws."
     },
     {
      "kind": "constant",
@@ -451,6 +458,13 @@
      "type": "u32",
      "value": 1,
      "docs": "In `RUIN_GROUP_LAYER`: the mask's texture, for `RUIN_ITEM_MASKED`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_BINDING_PICTURE",
+     "type": "u32",
+     "value": 0,
+     "docs": "In `RUIN_GROUP_PICTURE`: the picture's texture, a 2D float texture read with `textureLoad`."
     },
     {
      "kind": "constant",
@@ -556,7 +570,7 @@
      "name": "RUIN_KIND_IMAGE",
      "type": "u32",
      "value": 11,
-     "docs": "A rounded rectangle filled with an image level from the image atlas. `RuinCold::aux0` is the image's tile:\nits origin (x, y) and texels per pixel (z, w); `RuinCold::aux1` is the level's top-left texel in the image\natlas (u in the low 16 bits, v in the high), its size (width low, height high), and its flags\n(`RUIN_IMAGE_NEAREST` and the rest). A texel is `floor((p - origin) * texels)` for the nearest, or\nbilinear between the four around `(p - origin) * texels - 0.5`; clamped to the level, or wrapped on an axis that\nrepeats."
+     "docs": "A rounded rectangle filled with an image level from the image atlas, or, when `RuinCold::tracks` isn't 0, from the\npicture's texture of that id (`ruin_core_texture_writes`). `RuinCold::aux0` is the image's tile:\nits origin (x, y) and texels per pixel (z, w); `RuinCold::aux1` is the level's top-left texel in the image\natlas (u in the low 16 bits, v in the high), its size (width low, height high), and its flags\n(`RUIN_IMAGE_NEAREST` and the rest). A texel is `floor((p - origin) * texels)` for the nearest, or\nbilinear between the four around `(p - origin) * texels - 0.5`; clamped to the level, or wrapped on an axis that\nrepeats."
     },
     {
      "kind": "constant",
@@ -824,6 +838,65 @@
      "value": 256,
      "docs": "An image's flag in `aux1[2]`: the following cold record's `radii[0..2]` are its tile gaps,\nas for `RUIN_GRADIENT_TILE_GAPS`. Spaced axes clamp image texels at each copy's edge."
     },
+    {
+     "kind": "constant",
+     "name": "RUIN_IMAGE_STRAIGHT",
+     "type": "u32",
+     "value": 2048,
+     "docs": "An image's flag in `aux1[2]`: its texels' colors aren't multiplied by their alpha yet."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_IMAGE_LINEAR",
+     "type": "u32",
+     "value": 4096,
+     "docs": "An image's flag in `aux1[2]`: its texels are linear light, as an sRGB texture is read."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_IMAGE_OPAQUE",
+     "type": "u32",
+     "value": 8192,
+     "docs": "An image's flag in `aux1[2]`: its texels' alpha is 1, whatever they hold."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_IMAGE_GRAY",
+     "type": "u32",
+     "value": 16384,
+     "docs": "An image's flag in `aux1[2]`: its texels are gray, as red says."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXEL_RGBA8",
+     "type": "u32",
+     "value": 0,
+     "docs": "What a picture's texture is made of (`RuinTextureWrite`): RGBA8 unorm."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXEL_BC1",
+     "type": "u32",
+     "value": 1,
+     "docs": "BC1 blocks, 8 bytes each. Every block format is read as unorm, not sRGB."
+    },
+    {"kind": "constant", "name": "RUIN_TEXEL_BC2", "type": "u32", "value": 2, "docs": "BC2 blocks, 16 bytes each."},
+    {"kind": "constant", "name": "RUIN_TEXEL_BC3", "type": "u32", "value": 3, "docs": "BC3 blocks, 16 bytes each."},
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXEL_BC4",
+     "type": "u32",
+     "value": 4,
+     "docs": "BC4 blocks, 8 bytes each: one channel, red."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXEL_BC5",
+     "type": "u32",
+     "value": 5,
+     "docs": "BC5 blocks, 16 bytes each: two channels, red and green."
+    },
+    {"kind": "constant", "name": "RUIN_TEXEL_BC7", "type": "u32", "value": 7, "docs": "BC7 blocks, 16 bytes each."},
     {
      "kind": "constant",
      "name": "RUIN_SHADOW_SEAM_UNDERLAY",
@@ -1259,7 +1332,7 @@
      "name": "RUIN_ITEM_IMAGE",
      "type": "u32",
      "value": 6,
-     "docs": "Draw `first..end` using `texture` as the image texture, then restore the image atlas."
+     "docs": "Instances `first` to `end`, with the picture's texture of id `texture` bound beside the image atlas."
     },
     {
      "kind": "constant",
@@ -1280,7 +1353,7 @@
      "name": "RuinPassItem",
      "docs": "One thing a pass draws, in order.",
      "size": {"64": 32, "32": 32},
-     "align": {"64": 8, "32": 8},
+     "align": {"64": 4, "32": 4},
      "size_asserted": true,
      "fields": [
       {
@@ -1317,10 +1390,11 @@
       {"name": "end", "type": "u32", "offset": {"64": 20, "32": 20}, "docs": "One past the last instance it draws."},
       {
        "name": "texture",
-       "type": "u64",
+       "type": "u32",
        "offset": {"64": 24, "32": 24},
-       "docs": "For RUIN_ITEM_IMAGE, the opaque nonzero key passed to ruin_document_set_image_texture; else zero."
-      }
+       "docs": "For `RUIN_ITEM_IMAGE`, and a `RUIN_ITEM_TRIMMED` that's a picture with a texture of its own, that texture's\nid (`ruin_core_texture_writes`); else 0."
+      },
+      {"name": "reserved", "type": "u32", "offset": {"64": 28, "32": 28}, "docs": "Padding: 0."}
      ]
     },
     {
@@ -1417,36 +1491,35 @@
     {
      "kind": "struct",
      "name": "RuinImageSource",
-     "docs": "One external image's opaque texture key, indexed by its global paint instance.\nOther image instances sample the image atlas. The host resolves these keys to\nits own texture descriptors; Ruin never treats a key as a descriptor index.",
-     "size": {"64": 16, "32": 16},
-     "align": {"64": 8, "32": 8},
+     "docs": "The id of the texture (`ruin_core_texture_writes`) that the picture at a global paint instance draws from.\nOther image instances sample the image atlas. An id isn't a descriptor's index: the backend resolves it.",
+     "size": {"64": 8, "32": 8},
+     "align": {"64": 4, "32": 4},
      "size_asserted": true,
      "fields": [
-      {"name": "texture", "type": "u64", "offset": {"64": 0, "32": 0}},
-      {"name": "instance", "type": "u32", "offset": {"64": 8, "32": 8}},
-      {"name": "reserved", "type": "u32", "offset": {"64": 12, "32": 12}, "docs": "Zero."}
+      {"name": "texture", "type": "u32", "offset": {"64": 0, "32": 0}},
+      {"name": "instance", "type": "u32", "offset": {"64": 4, "32": 4}}
      ]
     },
     {
      "kind": "struct",
      "name": "RuinTextureSource",
-     "docs": "A primary texture for an image or unmasked composite, indexed by global paint instance.\nResolve `texture` as a host key when `pass` is RUIN_NO_PASS; otherwise resolve the\ncomposited pass's target (including late backdrop passes). Masks keep per-draw bindings.",
-     "size": {"64": 16, "32": 16},
-     "align": {"64": 8, "32": 8},
+     "docs": "A primary texture for an image or unmasked composite, indexed by global paint instance.\nResolve `texture` as a picture's texture when `pass` is RUIN_NO_PASS; otherwise resolve the\ncomposited pass's target (including late backdrop passes). Masks keep per-draw bindings.",
+     "size": {"64": 12, "32": 12},
+     "align": {"64": 4, "32": 4},
      "size_asserted": true,
      "fields": [
       {
        "name": "texture",
-       "type": "u64",
+       "type": "u32",
        "offset": {"64": 0, "32": 0},
-       "docs": "Opaque external image key, or zero for a layer source."
+       "docs": "A picture's texture's id (`ruin_core_texture_writes`), or zero for a layer source."
       },
-      {"name": "instance", "type": "u32", "offset": {"64": 8, "32": 8}},
+      {"name": "instance", "type": "u32", "offset": {"64": 4, "32": 4}},
       {
        "name": "pass",
        "type": "u32",
-       "offset": {"64": 12, "32": 12},
-       "docs": "Source layer pass, or RUIN_NO_PASS for an external image."
+       "offset": {"64": 8, "32": 8},
+       "docs": "Source layer pass, or RUIN_NO_PASS for a picture."
       }
      ]
     },
@@ -1506,6 +1579,21 @@
      ]
     },
     {
+     "kind": "enum",
+     "name": "RuinTexelFormat",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_TEXEL_RGBA8",
+      "RUIN_TEXEL_BC1",
+      "RUIN_TEXEL_BC2",
+      "RUIN_TEXEL_BC3",
+      "RUIN_TEXEL_BC4",
+      "RUIN_TEXEL_BC5",
+      "RUIN_TEXEL_BC7"
+     ]
+    },
+    {
      "kind": "flags",
      "name": "RuinBorderFlags",
      "type": "u32",
@@ -1561,7 +1649,11 @@
       "RUIN_IMAGE_CUT",
       "RUIN_IMAGE_PIXELATED",
       "RUIN_IMAGE_GLYPH",
-      "RUIN_IMAGE_GAPS"
+      "RUIN_IMAGE_GAPS",
+      "RUIN_IMAGE_STRAIGHT",
+      "RUIN_IMAGE_LINEAR",
+      "RUIN_IMAGE_OPAQUE",
+      "RUIN_IMAGE_GRAY"
      ]
     },
     {
@@ -2185,9 +2277,30 @@
    "docs": "Engine-owned texture sources for markup images, backgrounds and nine-slice borders.",
    "items": [
     {
+     "kind": "constant",
+     "name": "RUIN_TEXTURE_STRAIGHT",
+     "type": "u32",
+     "value": 1,
+     "docs": "A texture's texels aren't multiplied by their alpha (`ruin_document_set_image_texture_as`)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXTURE_LINEAR",
+     "type": "u32",
+     "value": 2,
+     "docs": "A texture is read as linear light: it's in an sRGB format, or a float one (`ruin_document_set_image_texture_as`)."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TEXTURE_OPAQUE",
+     "type": "u32",
+     "value": 4,
+     "docs": "A texture is opaque whatever its alpha holds, as many a render target is (`ruin_document_set_image_texture_as`)."
+    },
+    {
      "kind": "function",
      "name": "ruin_document_set_image_texture",
-     "docs": "Associates an image address with an opaque nonzero host texture key and its dimensions. All img/src,\nbackground-image/url and border-image references use it, including sprite fragments. RUIN_ITEM_IMAGE\ndraws name this key: bind its texture in place of the image atlas, draw, then restore the atlas.\nThe texture must be single-sampled 2D, the given dimensions, with premultiplied sRGB-encoded RGBA and a\nnon-sRGB view. The host owns its lifetime, synchronizes writes before draws, and resolves MSAA first.\nUpdating texture contents needs no document update. Resize by replacing the source and binding together.\nOptional straight-alpha RGBA8 reference pixels are copied for CPU rendering; pass null and zero for\ntransparent CPU output. No GPU readback or atlas upload occurs. Unknown texture keys must be reported by\nthe host backend. This changes the pass-item ABI: recompile backends against the generated header.\n# Safety\n`doc` is live and exclusive; src and reference bytes are readable for this call.",
+     "docs": "Has the image address `src` draw from a texture of the host's own, such as a render target, named by an opaque nonzero\nkey: every img/src, background-image, mask and border-image that says `src`, sprites included. It draws as any\npicture does, with object-fit, corners, clips and filters, and is never copied: `ruin_core_texture_writes` hands the\nbackend the key, and the items that draw it name that write's id.\n\nThe texture is single-sampled 2D, `width` by `height`, with premultiplied sRGB-encoded RGBA read as it is (a\nnon-sRGB view); `ruin_document_set_image_texture_as` takes others. The host owns it, synchronizes writes to it before\ndraws, and resolves MSAA first. What's in it may change every frame without a document update. Resize it by calling this\nagain as the new texture is bound.\n\nThe optional reference, `width * height` straight-alpha RGBA8 pixels, is copied for the CPU renderer; pass null and\nzero for nothing there.\n# Safety\n`doc` is live and exclusive; src and reference bytes are readable for this call.",
      "params": [
       {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
       {"name": "src", "type": "RuinStr", "is": "string", "null": "empty"},
@@ -2205,6 +2318,37 @@
       {"name": "reference_len", "type": "usize", "is": "count", "of": ["reference"]}
      ],
      "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_image_texture_as",
+     "docs": "`ruin_document_set_image_texture` for a texture with `levels` mip levels, the full one included, and texels of\nanother kind: `flags` is 0 or `RUIN_TEXTURE_STRAIGHT`, `RUIN_TEXTURE_LINEAR` and `RUIN_TEXTURE_OPAQUE`, or'ed. A\ntexture drawn smaller than it is draws from the mip level that suits its size\n(`RuinTextureWrite::level`).\n# Safety\n`doc` is live and exclusive; src and reference bytes are readable for this call.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "src", "type": "RuinStr", "is": "string", "null": "empty"},
+      {"name": "width", "type": "u32"},
+      {"name": "height", "type": "u32"},
+      {"name": "texture", "type": "u64"},
+      {"name": "levels", "type": "u32"},
+      {"name": "flags", "type": "u32"},
+      {
+       "name": "reference",
+       "type": {"pointer": "u8", "const": true},
+       "is": "array",
+       "count": "reference_len",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "reference_len", "type": "usize", "is": "count", "of": ["reference"]}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "flags",
+     "name": "RuinTextureFlags",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_TEXTURE_STRAIGHT", "RUIN_TEXTURE_LINEAR", "RUIN_TEXTURE_OPAQUE"]
     }
    ]
   },
@@ -10553,6 +10697,101 @@
     },
     {
      "kind": "struct",
+     "name": "RuinTextureWrite",
+     "docs": "A picture's texture to make and fill, or a host's to draw from (`ruin_core_texture_writes`).",
+     "size": {"64": 48, "32": 40},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {
+       "name": "id",
+       "type": "u32",
+       "offset": {"64": 0, "32": 0},
+       "docs": "What names it in `RuinPassItem::texture`. An id is never used again for another picture, but a host's or a 3D\nview's may come again, for a new picture of it."
+      },
+      {
+       "name": "width",
+       "type": "u32",
+       "offset": {"64": 4, "32": 4},
+       "docs": "Its size in texels. A texture of blocks has whole ones, so its size is these rounded up to fours."
+      },
+      {"name": "height", "type": "u32", "offset": {"64": 8, "32": 8}},
+      {
+       "name": "format",
+       "type": "u32",
+       "values": "RuinTexelFormat",
+       "offset": {"64": 12, "32": 12},
+       "docs": "`RUIN_TEXEL_RGBA8`, premultiplied and sRGB-encoded, or the blocks it's made of."
+      },
+      {
+       "name": "key",
+       "type": "u64",
+       "offset": {"64": 16, "32": 16},
+       "docs": "The host's key for a texture of its own (`ruin_document_set_image_texture`), else 0: draw from the host's\ntexture itself, through a view of mip level `level` alone. The pixels are only for when it has none."
+      },
+      {"name": "level", "type": "u32", "offset": {"64": 24, "32": 24}, "docs": "The mip level of the picture."},
+      {"name": "reserved", "type": "u32", "offset": {"64": 28, "32": 28}, "docs": "Padding: 0."},
+      {
+       "name": "pixels",
+       "type": {"pointer": "u8", "const": true},
+       "is": "array",
+       "count": "len",
+       "null": "empty",
+       "offset": {"64": 32, "32": 32},
+       "docs": "The texels, or the blocks, in rows from the top, tightly packed: `len` bytes."
+      },
+      {"name": "len", "type": "usize", "is": "count", "of": ["pixels"], "offset": {"64": 40, "32": 36}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinImageStats",
+     "docs": "How much GPU memory pictures take (`ruin_core_image_stats`).",
+     "size": {"64": 48, "32": 48},
+     "align": {"64": 8, "32": 8},
+     "size_asserted": true,
+     "fields": [
+      {
+       "name": "bytes",
+       "type": "u64",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The bytes of pictures' own textures. Those a host made aren't counted."
+      },
+      {
+       "name": "spare_bytes",
+       "type": "u64",
+       "offset": {"64": 8, "32": 8},
+       "docs": "Of those, the bytes of the ones nothing on the page draws, kept for a while."
+      },
+      {
+       "name": "atlas_bytes",
+       "type": "u64",
+       "offset": {"64": 16, "32": 16},
+       "docs": "The bytes of the image atlas, which icons share."
+      },
+      {
+       "name": "budget",
+       "type": "u64",
+       "offset": {"64": 24, "32": 24},
+       "docs": "The most bytes all of it may take (`ruin_core_set_image_budget`)."
+      },
+      {
+       "name": "textures",
+       "type": "u32",
+       "offset": {"64": 32, "32": 32},
+       "docs": "How many textures of pictures' own there are, and how many of them nothing on the page draws."
+      },
+      {"name": "spare", "type": "u32", "offset": {"64": 36, "32": 36}},
+      {
+       "name": "longest_side",
+       "type": "u32",
+       "offset": {"64": 40, "32": 40},
+       "docs": "The longest side a picture is drawn from: less than the core's largest texture when the page's pictures don't\nfit the budget, and the biggest draw softer."
+      },
+      {"name": "reserved", "type": "u32", "offset": {"64": 44, "32": 44}, "docs": "Padding: 0."}
+     ]
+    },
+    {
+     "kind": "struct",
      "name": "RuinPass",
      "docs": "One drawing pass: the root target's (pass 0), or a layer's, a mask's, what a mask masks, or a rounded canvas'.",
      "size": {"64": 64, "32": 64},
@@ -10904,6 +11143,48 @@
     },
     {
      "kind": "function",
+     "name": "ruin_core_texture_writes",
+     "docs": "The textures to make and fill for pictures with one of their own, in order, and their count at `count`: every picture\nbigger than an icon has one, just the size of the mip level it's drawn from. Each has one mip level. A write for an\nid the backend has a texture for replaces what's in it. Do `ruin_core_texture_drops` first. Good until the next call\nthat changes the core, or of this function.\n\n# Safety\n\n`core` is null or a live core; `count` is null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinTextureWrite", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_texture_drops",
+     "docs": "The ids of the pictures' textures nothing draws any more, to let go of once the frames that drew with them are done,\nand their count at `count`. One may be an id the backend never made a texture for.\n\n# Safety\n\n`core` is null or a live core; `count` is null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "u32", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_set_blocks",
+     "docs": "Says whether the backend's GPU reads block-compressed textures (BC1 to BC7), which it doesn't to begin with: pictures\nmade of blocks then come as they are (`RuinTextureWrite::format`) rather than decoded, at a quarter of the memory or\nless.\n\n# Safety\n\n`core` is null or a live core.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "read", "type": "bool"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_core_clear_writes",
      "docs": "Forgets the writes waiting, once the backend copied them.\n\n# Safety\n\n`core` is null or a live core.",
      "params": [{"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"}],
@@ -10970,7 +11251,7 @@
     {
      "kind": "function",
      "name": "ruin_core_pass_items_batched",
-     "docs": "Optional texture-array drawing: adjacent image/instance runs with contiguous\nindices become one RUIN_ITEM_INSTANCES run. No draw order or other boundary changes.\nThe returned count can differ from RuinPass.item_count. Shares scratch storage\nwith both other pass-item getters; calling any invalidates all returned arrays.\n\nUse only when the backend supports and enables non-uniform sampled-image indexing\nand supplies a per-instance image selector to its shader. Resolve every key from\nruin_core_image_sources, default other image instances to the atlas, and keep all\nsampled textures alive through GPU completion. The ordinary function remains the\nfallback for backends that bind one image texture per draw.\n\n# Safety\n`core` is null or a live core; `count` is null or writable.",
+     "docs": "Optional texture-array drawing: adjacent image/instance runs with contiguous\nindices become one RUIN_ITEM_INSTANCES run. No draw order or other boundary changes.\nThe returned count can differ from RuinPass.item_count. Shares scratch storage\nwith both other pass-item getters; calling any invalidates all returned arrays.\n\nUse only when the backend supports and enables non-uniform sampled-image indexing\nand supplies a per-instance image selector to its shader. Resolve every texture from\nruin_core_image_sources, default other image instances to the atlas, and keep all\nsampled textures alive through GPU completion. The ordinary function remains the\nfallback for backends that bind one image texture per draw.\n\n# Safety\n`core` is null or a live core; `count` is null or writable.",
      "params": [
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "pass", "type": "u32"},
@@ -11063,7 +11344,7 @@
     {
      "kind": "function",
      "name": "ruin_core_image_sources",
-     "docs": "External image instances and opaque texture keys. Other images use the atlas.\nRefresh the backend's resolved table after core changes or texture-registration\nchanges. Valid until a core mutation or the next call to this function.\n\n# Safety\n`core` is null or a live core; `count` is null or writable.",
+     "docs": "The instances of pictures with a texture of their own, and its id. Other images use the atlas.\nRefresh the backend's resolved table after core changes or texture-registration\nchanges. Valid until a core mutation or the next call to this function.\n\n# Safety\n`core` is null or a live core; `count` is null or writable.",
      "params": [
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
@@ -11177,8 +11458,8 @@
     },
     {
      "kind": "function",
-     "name": "ruin_core_set_image_atlas_budget",
-     "docs": "Caps the bytes the image atlas may take, four a texel,\n`RUIN_IMAGE_ATLAS_BUDGET` to begin with: past it, the pages of\nimages a frame doesn't draw are let go of, least recently used first, and an image bigger than the whole atlas\ndraws from a smaller mip level.\n\n# Safety\n\n`core` is null or a live core.",
+     "name": "ruin_core_set_image_budget",
+     "docs": "Caps the bytes pictures may take on the GPU, `RUIN_IMAGE_BUDGET` to begin with:\ntheir own textures and the image atlas. Where a page's pictures don't fit, the biggest are drawn from smaller mip\nlevels, softer, until they do. A host's own textures don't count.\n\n# Safety\n\n`core` is null or a live core.",
      "params": [
       {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
       {"name": "bytes", "type": "u64"}
@@ -11208,6 +11489,13 @@
      "docs": "How the image atlas is doing: its `masks` count image levels.\n\n# Safety\n\n`core` is null or a live core.",
      "params": [{"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"}],
      "returns": {"type": "RuinAtlasStats", "failure": "zero"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_image_stats",
+     "docs": "How much GPU memory pictures take.\n\n# Safety\n\n`core` is null or a live core.",
+     "params": [{"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "RuinImageStats", "failure": "zero"}
     },
     {
      "kind": "function",

@@ -184,3 +184,41 @@ fn what_sharing_the_image_atlas_costs_and_saves() {
         }
     }
 }
+
+/// What the GPU's memory gives a texture of each size: prints it, on a backend that says (Direct3D 12 and Vulkan).
+#[test]
+#[ignore = "a measurement"]
+fn what_a_texture_takes() {
+    let Some(gpu) = gpu() else { return };
+    println!("{:?}", gpu.device.adapter_info());
+    for (format, texel) in [
+        (wgpu::TextureFormat::Rgba8Unorm, 4),
+        (wgpu::TextureFormat::Bc7RgbaUnorm, 1),
+    ] {
+        if !(gpu.device.features()).contains(format.required_features()) {
+            continue;
+        }
+        for side in [8u32, 16, 32, 48, 64, 72, 96, 128, 144, 192, 256] {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("measured"),
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            let report = gpu.device.generate_allocator_report();
+            let taken = report.and_then(|r| r.allocations.iter().find(|a| a.name.contains("measured")).map(|a| a.size));
+            println!("{format:?} {side}x{side}: {} bytes of pixels, takes {taken:?}", side * side * texel);
+            drop(texture);
+            gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        }
+    }
+}

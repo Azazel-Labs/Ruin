@@ -64,7 +64,7 @@ impl Gpu {
                 .done();
             for item in &p.items {
                 match item {
-                    PassItem::Instances(range) => self.draw_instances(&mut pen, core, range.clone()),
+                    PassItem::Instances(range) => self.draw_instances(&mut pen, core, range.clone(), self.empty),
                     PassItem::Layer(child, instance) => {
                         let Some(layer) = self.pass_texture(core, *child) else {
                             continue;

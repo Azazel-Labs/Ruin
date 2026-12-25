@@ -9,7 +9,7 @@ use godot::classes::control::{CursorShape, FocusMode, MouseFilter};
 use godot::classes::node::InternalMode;
 use godot::classes::notify::ControlNotification;
 use godot::classes::{Control, IControl, InputEvent, InputEventMouse, InputEventMouseButton};
-use godot::classes::{RenderingServer, SubViewport};
+use godot::classes::{RenderingServer, SubViewport, Texture2D};
 use godot::global::MouseButton;
 use godot::prelude::*;
 use ruin::{Input, KeyboardMode, Pointer, User};
@@ -20,6 +20,7 @@ use crate::input;
 use crate::keyboard::Keyboard;
 use crate::page::{Happened, Page};
 use crate::surface::Surface;
+use crate::textures::Textures;
 
 /// Shows an HTML/CSS page drawn by Ruin, sized to the control, and sends it the control's mouse, keyboard and
 /// gamepad input. Input the page doesn't take goes on to the rest of the scene.
@@ -55,6 +56,7 @@ pub struct RuinView {
     /// Markup given to `load_html` in place of the file, and the folder its links are read from.
     markup: Option<(String, String)>,
     pub(crate) data: PageData,
+    textures: Textures,
     pub(crate) open: Option<Page>,
     /// `page` or `markup` is to be opened before the page is next used.
     unopened: bool,
@@ -84,6 +86,7 @@ impl IControl for RuinView {
             keyboard: Keyboard::default(),
             markup: None,
             data: PageData::default(),
+            textures: Textures::default(),
             open: None,
             unopened: false,
             announce: false,
@@ -192,6 +195,22 @@ impl RuinView {
         self.page_mut().is_some()
     }
 
+    /// Draws `texture` wherever the page draws the picture `src`: an `<img src>`, or a `url()` in its styles. Any
+    /// `Texture2D` does, such as a SubViewport's `get_texture()`: it's drawn from as it is, never copied, so what a camera
+    /// draws into it shows on the page each frame, with the page's corners, fits and filters. Say `transparent` for a
+    /// viewport whose background is. It stays for the pages opened after this one; `null` takes it back.
+    ///
+    /// With `gpu` off, the page shows the texture as it was when it was given.
+    #[func]
+    pub fn set_image_texture(
+        &mut self,
+        src: GString,
+        texture: Option<Gd<Texture2D>>,
+        #[opt(default = false)] transparent: bool,
+    ) {
+        self.textures.set(src.to_string(), texture, transparent);
+    }
+
     /// Makes this the page on `host`, a control of a language that can't inherit this class: an internal child of
     /// it that shows on it and takes its input. Signals are the host's then, by their names in PascalCase.
     #[func(rename = _attach)]
@@ -219,6 +238,7 @@ impl RuinView {
         if let Some(gpu) = page.gpu() {
             gpu.scene = scene;
         }
+        self.textures.flush(page);
         let wrong = self.data.flush(&mut page.doc);
         let drew = page.frame(pixels, scale, time);
         let cursor = input::cursor_shape(page.cursor());
@@ -362,6 +382,7 @@ impl RuinView {
             // The old page's texture goes with it.
             self.open = None;
             self.data.close();
+            self.textures.close();
             self.surface.draw(&[], Vector2::ZERO, Color::WHITE, true);
             let opened = match &self.markup {
                 Some((html, base)) => Ok(Page::from_markup(html, base, self.gpu)),

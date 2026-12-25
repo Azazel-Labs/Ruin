@@ -31,6 +31,8 @@ pub struct Program {
     pub pipeline: Rid,
     /// Whether it reads the layer and mask textures (group 1).
     pub layers: bool,
+    /// Whether it reads a picture's texture (group 2).
+    pub pictures: bool,
 }
 
 /// The programs that are made, by [`Kind`].
@@ -233,6 +235,7 @@ impl Programs {
                     shader: rid,
                     pipeline,
                     layers: shader.binds(1),
+                    pictures: shader.binds(2),
                 })
             }
             made => made,

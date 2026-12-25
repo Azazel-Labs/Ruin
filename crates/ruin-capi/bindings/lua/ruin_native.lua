@@ -102,6 +102,8 @@ typedef struct RuinCore RuinCore;
 typedef struct RuinSize RuinSize;
 typedef struct RuinBufferWrite RuinBufferWrite;
 typedef struct RuinAtlasWrite RuinAtlasWrite;
+typedef struct RuinTextureWrite RuinTextureWrite;
+typedef struct RuinImageStats RuinImageStats;
 typedef struct RuinPass RuinPass;
 typedef struct RuinHostPlace RuinHostPlace;
 typedef struct RuinEffectPlace RuinEffectPlace;
@@ -199,7 +201,8 @@ struct RuinPassItem {
     uint32_t index;
     uint32_t first;
     uint32_t end;
-    uint64_t texture;
+    uint32_t texture;
+    uint32_t reserved;
 };
 struct RuinTrim {
     uint32_t instance;
@@ -212,12 +215,11 @@ struct RuinRun {
     uint32_t shading;
 };
 struct RuinImageSource {
-    uint64_t texture;
+    uint32_t texture;
     uint32_t instance;
-    uint32_t reserved;
 };
 struct RuinTextureSource {
-    uint64_t texture;
+    uint32_t texture;
     uint32_t instance;
     uint32_t pass;
 };
@@ -267,6 +269,7 @@ RuinStatus ruin_document_render_cpu_over(RuinDocument *doc, uint32_t background,
 void ruin_image_free(RuinImage *image);
 
 RuinStatus ruin_document_set_image_texture(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, const uint8_t *reference, size_t reference_len);
+RuinStatus ruin_document_set_image_texture_as(RuinDocument *doc, RuinStr src, uint32_t width, uint32_t height, uint64_t texture, uint32_t levels, uint32_t flags, const uint8_t *reference, size_t reference_len);
 
 struct RuinPointerEvent {
     uint32_t phase;
@@ -1038,6 +1041,27 @@ struct RuinAtlasWrite {
     const uint8_t *pixels;
     size_t len;
 };
+struct RuinTextureWrite {
+    uint32_t id;
+    uint32_t width;
+    uint32_t height;
+    uint32_t format;
+    uint64_t key;
+    uint32_t level;
+    uint32_t reserved;
+    const uint8_t *pixels;
+    size_t len;
+};
+struct RuinImageStats {
+    uint64_t bytes;
+    uint64_t spare_bytes;
+    uint64_t atlas_bytes;
+    uint64_t budget;
+    uint32_t textures;
+    uint32_t spare;
+    uint32_t longest_side;
+    uint32_t reserved;
+};
 struct RuinPass {
     int32_t bounds[4];
     uint32_t offset[2];
@@ -1107,6 +1131,9 @@ uint32_t ruin_core_atlas_layers(RuinCore *core);
 const RuinAtlasWrite *ruin_core_atlas_writes(RuinCore *core, size_t *count);
 uint32_t ruin_core_image_atlas_size(RuinCore *core);
 const RuinAtlasWrite *ruin_core_image_writes(RuinCore *core, size_t *count);
+const RuinTextureWrite *ruin_core_texture_writes(RuinCore *core, size_t *count);
+const uint32_t *ruin_core_texture_drops(RuinCore *core, size_t *count);
+RuinStatus ruin_core_set_blocks(RuinCore *core, bool read);
 RuinStatus ruin_core_clear_writes(RuinCore *core);
 bool ruin_core_is_prepared(RuinCore *core);
 const RuinSize *ruin_core_targets(RuinCore *core, size_t *count);
@@ -1129,10 +1156,11 @@ RuinStatus ruin_core_set_view(RuinCore *core, uint32_t width, uint32_t height, f
 RuinView ruin_core_view(RuinCore *core);
 RuinStatus ruin_core_set_time(RuinCore *core, double seconds);
 RuinStatus ruin_core_set_atlas_budget(RuinCore *core, uint64_t bytes);
-RuinStatus ruin_core_set_image_atlas_budget(RuinCore *core, uint64_t bytes);
+RuinStatus ruin_core_set_image_budget(RuinCore *core, uint64_t bytes);
 RuinStatus ruin_core_set_layer_budget(RuinCore *core, uint64_t texels);
 RuinAtlasStats ruin_core_atlas_stats(RuinCore *core);
 RuinAtlasStats ruin_core_image_atlas_stats(RuinCore *core);
+RuinImageStats ruin_core_image_stats(RuinCore *core);
 RuinStatus ruin_core_forget_glyphs(RuinCore *core);
 uint64_t ruin_core_uploaded(RuinCore *core);
 
@@ -1203,7 +1231,7 @@ RuinStatus ruin_browser_add_font(RuinBrowser *browser, const char *family, size_
 ]]
 
 return {
-    RUIN_ABI_VERSION = 23,
+    RUIN_ABI_VERSION = 24,
     RUIN_OK = 0,
     RUIN_ERROR_NULL = 1,
     RUIN_ERROR_UTF8 = 2,
@@ -1239,12 +1267,13 @@ return {
     RUIN_RING_FIRST_VERTEX = 4,
     RUIN_FX_VERTICES_PER_INSTANCE = 6,
     RUIN_ATLAS_BUDGET = 67108864,
-    RUIN_IMAGE_ATLAS_BUDGET = 67108864,
+    RUIN_IMAGE_BUDGET = 268435456,
     RUIN_LAYER_BUDGET = 33554432,
     RUIN_ATLAS_PAGE = 256,
     RUIN_ATLAS_LAYER_ROWS = 4096,
     RUIN_GROUP_PAINT = 0,
     RUIN_GROUP_LAYER = 1,
+    RUIN_GROUP_PICTURE = 2,
     RUIN_BINDING_GLOBALS = 0,
     RUIN_BINDING_CLIPS = 1,
     RUIN_BINDING_STOPS = 2,
@@ -1254,6 +1283,7 @@ return {
     RUIN_BINDING_IMAGES = 6,
     RUIN_BINDING_LAYER = 0,
     RUIN_BINDING_MASK_LAYER = 1,
+    RUIN_BINDING_PICTURE = 0,
     RUIN_FX_BINDING_GLOBALS = 0,
     RUIN_LOCATION_RECT = 0,
     RUIN_LOCATION_HEAD = 1,
@@ -1308,6 +1338,17 @@ return {
     RUIN_IMAGE_PIXELATED = 512,
     RUIN_IMAGE_GLYPH = 1024,
     RUIN_IMAGE_GAPS = 256,
+    RUIN_IMAGE_STRAIGHT = 2048,
+    RUIN_IMAGE_LINEAR = 4096,
+    RUIN_IMAGE_OPAQUE = 8192,
+    RUIN_IMAGE_GRAY = 16384,
+    RUIN_TEXEL_RGBA8 = 0,
+    RUIN_TEXEL_BC1 = 1,
+    RUIN_TEXEL_BC2 = 2,
+    RUIN_TEXEL_BC3 = 3,
+    RUIN_TEXEL_BC4 = 4,
+    RUIN_TEXEL_BC5 = 5,
+    RUIN_TEXEL_BC7 = 7,
     RUIN_SHADOW_SEAM_UNDERLAY = 1,
     RUIN_TRACK_ANIMATION = 65536,
     RUIN_TRACK_RADIUS = 131072,
@@ -1357,6 +1398,9 @@ return {
     RUIN_ORIGIN_USER_AGENT = 0,
     RUIN_ORIGIN_USER = 1,
     RUIN_ORIGIN_AUTHOR = 2,
+    RUIN_TEXTURE_STRAIGHT = 1,
+    RUIN_TEXTURE_LINEAR = 2,
+    RUIN_TEXTURE_OPAQUE = 4,
     RUIN_BUTTON_PRIMARY = 0,
     RUIN_BUTTON_SECONDARY = 1,
     RUIN_BUTTON_MIDDLE = 2,
@@ -1623,8 +1667,8 @@ return {
         RuinPassItem = { 32, 32 },
         RuinTrim = { 20, 20 },
         RuinRun = { 12, 12 },
-        RuinImageSource = { 16, 16 },
-        RuinTextureSource = { 16, 16 },
+        RuinImageSource = { 8, 8 },
+        RuinTextureSource = { 12, 12 },
         RuinResponse = { 24, 24 },
         RuinRect = { 16, 16 },
         RuinImage = { 24, 16 },
@@ -1681,6 +1725,8 @@ return {
         RuinSize = { 8, 8 },
         RuinBufferWrite = { 32, 24 },
         RuinAtlasWrite = { 40, 28 },
+        RuinTextureWrite = { 48, 40 },
+        RuinImageStats = { 48, 48 },
         RuinPass = { 64, 64 },
         RuinHostPlace = { 80, 80 },
         RuinEffectPlace = { 32, 32 },

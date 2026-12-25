@@ -407,6 +407,10 @@ fn the_contract_matches_the_shaders() {
         ("IMAGE_GAPS", RUIN_IMAGE_GAPS),
         ("IMAGE_PIXELATED", RUIN_IMAGE_PIXELATED),
         ("IMAGE_GLYPH", RUIN_IMAGE_GLYPH),
+        ("IMAGE_STRAIGHT", RUIN_IMAGE_STRAIGHT),
+        ("IMAGE_LINEAR", RUIN_IMAGE_LINEAR),
+        ("IMAGE_OPAQUE", RUIN_IMAGE_OPAQUE),
+        ("IMAGE_GRAY", RUIN_IMAGE_GRAY),
         ("FADES", RUIN_CLIP_FADES),
         ("ANIMATION", RUIN_TRACK_ANIMATION),
     ] {
@@ -424,13 +428,14 @@ fn the_contract_matches_the_shaders() {
         ("images", RUIN_GROUP_PAINT, RUIN_BINDING_IMAGES),
         ("layer", RUIN_GROUP_LAYER, RUIN_BINDING_LAYER),
         ("mask_layer", RUIN_GROUP_LAYER, RUIN_BINDING_MASK_LAYER),
+        ("picture", RUIN_GROUP_PICTURE, RUIN_BINDING_PICTURE),
     ] {
         assert!(
             bindings.contains(&(group, binding, name.to_string())),
             "{name} isn't at {group}/{binding}: {bindings:?}"
         );
     }
-    assert_eq!(bindings.len(), 9, "{bindings:?}");
+    assert_eq!(bindings.len(), 10, "{bindings:?}");
     for (location, field) in [
         (RUIN_LOCATION_RECT, "rect"),
         (RUIN_LOCATION_HEAD, "head"),
@@ -898,7 +903,7 @@ fn images_load_draw_and_reach_the_image_atlas() {
         ruin_document_update(doc, 400, 240, 1.0);
         let core = ruin_core_new(8192);
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);
-        assert_eq!(ruin_core_set_image_atlas_budget(core, 512 * 512 * 4), RUIN_OK);
+        assert_eq!(ruin_core_set_image_budget(core, 512 * 512 * 4), RUIN_OK);
         assert_eq!(ruin_core_update(core, doc), RUIN_OK);
         let size = ruin_core_image_atlas_size(core);
         assert!((RUIN_ATLAS_PAGE..=512).contains(&size), "{size}");

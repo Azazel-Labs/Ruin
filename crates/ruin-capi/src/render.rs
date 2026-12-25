@@ -9,8 +9,10 @@
 
 mod frames;
 
+use std::borrow::Cow;
 use std::ops::Range;
 
+use ruin::image::Format;
 use ruin::render::{PassItem, RenderCore, Shading, TextureSource};
 use ruin::{Damage, ListChange, ScaledList};
 
@@ -20,7 +22,8 @@ use crate::records::{
     RUIN_GLOBALS_STRIDE, RUIN_ITEM_BACKDROP, RUIN_ITEM_EFFECT, RUIN_ITEM_HOST, RUIN_ITEM_IMAGE, RUIN_ITEM_INSTANCES,
     RUIN_ITEM_LAYER, RUIN_ITEM_MASKED, RUIN_ITEM_TRIMMED, RUIN_NO_PASS, RUIN_SHADING_CLIPPED,
     RUIN_SHADING_CLIPPED_FILTER, RUIN_SHADING_FILTER, RUIN_SHADING_PAGE, RUIN_SHADING_PATH, RUIN_SHADING_PLAIN,
-    RUIN_SHADING_SHAPED, RuinBuffer, RuinImageSource, RuinPassItem, RuinRun, RuinTextureSource, RuinTrim,
+    RUIN_SHADING_SHAPED, RUIN_TEXEL_BC1, RUIN_TEXEL_BC2, RUIN_TEXEL_BC3, RUIN_TEXEL_BC4, RUIN_TEXEL_BC5,
+    RUIN_TEXEL_BC7, RUIN_TEXEL_RGBA8, RuinBuffer, RuinImageSource, RuinPassItem, RuinRun, RuinTextureSource, RuinTrim,
     buffer_number, buffer_of,
 };
 
@@ -43,6 +46,9 @@ pub struct RuinCore {
     writes: Vec<RuinBufferWrite>,
     atlas_writes: Vec<RuinAtlasWrite>,
     image_writes: Vec<RuinAtlasWrite>,
+    texture_writes: Vec<RuinTextureWrite>,
+    /// The texels of those writes that the picture itself doesn't hold.
+    texels: Vec<Vec<u8>>,
     targets: Vec<RuinSize>,
     items: Vec<RuinPassItem>,
     trims: Vec<RuinTrim>,
@@ -96,6 +102,53 @@ pub struct RuinAtlasWrite {
     pub layer: u32,
     pub pixels: *const u8,
     pub len: usize,
+}
+
+/// A picture's texture to make and fill, or a host's to draw from ([`ruin_core_texture_writes`]).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct RuinTextureWrite {
+    /// What names it in [`RuinPassItem::texture`]. An id is never used again for another picture, but a host's or a 3D
+    /// view's may come again, for a new picture of it.
+    pub id: u32,
+    /// Its size in texels. A texture of blocks has whole ones, so its size is these rounded up to fours.
+    pub width: u32,
+    pub height: u32,
+    /// [`RUIN_TEXEL_RGBA8`](crate::records::RUIN_TEXEL_RGBA8), premultiplied and sRGB-encoded, or the blocks it's made of.
+    #[cfg_attr(abi, values(RuinTexelFormat))]
+    pub format: u32,
+    /// The host's key for a texture of its own (`ruin_document_set_image_texture`), else 0: draw from the host's
+    /// texture itself, through a view of mip level `level` alone. The pixels are only for when it has none.
+    pub key: u64,
+    /// The mip level of the picture.
+    pub level: u32,
+    /// Padding: 0.
+    pub reserved: u32,
+    /// The texels, or the blocks, in rows from the top, tightly packed: `len` bytes.
+    pub pixels: *const u8,
+    pub len: usize,
+}
+
+/// How much GPU memory pictures take ([`ruin_core_image_stats`]).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RuinImageStats {
+    /// The bytes of pictures' own textures. Those a host made aren't counted.
+    pub bytes: u64,
+    /// Of those, the bytes of the ones nothing on the page draws, kept for a while.
+    pub spare_bytes: u64,
+    /// The bytes of the image atlas, which icons share.
+    pub atlas_bytes: u64,
+    /// The most bytes all of it may take ([`ruin_core_set_image_budget`]).
+    pub budget: u64,
+    /// How many textures of pictures' own there are, and how many of them nothing on the page draws.
+    pub textures: u32,
+    pub spare: u32,
+    /// The longest side a picture is drawn from: less than the core's largest texture when the page's pictures don't
+    /// fit the budget, and the biggest draw softer.
+    pub longest_side: u32,
+    /// Padding: 0.
+    pub reserved: u32,
 }
 
 /// One drawing pass: the root target's (pass 0), or a layer's, a mask's, what a mask masks, or a rounded canvas'.
@@ -234,6 +287,7 @@ const _: () = assert!(size_of::<RuinEffectPlace>() == 32);
 const _: () = assert!(size_of::<RuinColor>() == 16);
 const _: () = assert!(size_of::<RuinView>() == 16);
 const _: () = assert!(size_of::<RuinAtlasStats>() == 48);
+const _: () = assert!(size_of::<RuinImageStats>() == 48);
 
 /// Makes a render core whose textures are at most `max_texture` texels on a side: the GPU's largest 2D texture
 /// (8192 is safe nearly everywhere). Returns null on a failure.
@@ -253,6 +307,8 @@ pub extern "C" fn ruin_core_new(max_texture: u32) -> *mut RuinCore {
             writes: Vec::new(),
             atlas_writes: Vec::new(),
             image_writes: Vec::new(),
+            texture_writes: Vec::new(),
+            texels: Vec::new(),
             targets: Vec::new(),
             items: Vec::new(),
             trims: Vec::new(),
@@ -491,6 +547,101 @@ pub unsafe extern "C" fn ruin_core_image_writes(core: *mut RuinCore, count: *mut
     }
 }
 
+/// The textures to make and fill for pictures with one of their own, in order, and their count at `count`: every picture
+/// bigger than an icon has one, just the size of the mip level it's drawn from. Each has one mip level. A write for an
+/// id the backend has a texture for replaces what's in it. Do [`ruin_core_texture_drops`] first. Good until the next call
+/// that changes the core, or of this function.
+///
+/// # Safety
+///
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_core_texture_writes(core: *mut RuinCore, count: *mut usize) -> *const RuinTextureWrite {
+    // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
+    unsafe {
+        put(count, 0);
+        with(core, std::ptr::null(), |c| {
+            let RuinCore {
+                core,
+                texture_writes,
+                texels,
+                ..
+            } = c;
+            texture_writes.clear();
+            texels.clear();
+            for w in core.texture_writes() {
+                // What's lent is the picture's own, which the core holds on to until the writes are cleared.
+                let (pixels, len) = match w.bytes() {
+                    Cow::Borrowed(b) => (b.as_ptr(), b.len()),
+                    Cow::Owned(b) => {
+                        let lent = (b.as_ptr(), b.len());
+                        texels.push(b);
+                        lent
+                    }
+                };
+                texture_writes.push(RuinTextureWrite {
+                    id: w.id,
+                    width: w.width,
+                    height: w.height,
+                    format: match w.format {
+                        None => RUIN_TEXEL_RGBA8,
+                        Some(Format::Bc1 | Format::Bc1Opaque) => RUIN_TEXEL_BC1,
+                        Some(Format::Bc2) => RUIN_TEXEL_BC2,
+                        Some(Format::Bc3) => RUIN_TEXEL_BC3,
+                        Some(Format::Bc4) => RUIN_TEXEL_BC4,
+                        Some(Format::Bc5) => RUIN_TEXEL_BC5,
+                        Some(Format::Bc7) => RUIN_TEXEL_BC7,
+                    },
+                    key: w.key.unwrap_or(0),
+                    level: w.level,
+                    reserved: 0,
+                    pixels,
+                    len,
+                });
+            }
+            put(count, texture_writes.len());
+            Ok(texture_writes.as_ptr())
+        })
+    }
+}
+
+/// The ids of the pictures' textures nothing draws any more, to let go of once the frames that drew with them are done,
+/// and their count at `count`. One may be an id the backend never made a texture for.
+///
+/// # Safety
+///
+/// `core` is null or a live core; `count` is null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_core_texture_drops(core: *mut RuinCore, count: *mut usize) -> *const u32 {
+    // SAFETY: the caller promises `core` is null or live, and `count` null or writable.
+    unsafe {
+        put(count, 0);
+        with(core, std::ptr::null(), |c| {
+            let drops = c.core.texture_drops();
+            put(count, drops.len());
+            Ok(drops.as_ptr())
+        })
+    }
+}
+
+/// Says whether the backend's GPU reads block-compressed textures (BC1 to BC7), which it doesn't to begin with: pictures
+/// made of blocks then come as they are ([`RuinTextureWrite::format`]) rather than decoded, at a quarter of the memory or
+/// less.
+///
+/// # Safety
+///
+/// `core` is null or a live core.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_core_set_blocks(core: *mut RuinCore, read: bool) -> RuinStatus {
+    // SAFETY: the caller promises `core` is null or live.
+    unsafe {
+        with_status(core, |c| {
+            c.core.set_blocks(read);
+            Ok(())
+        })
+    }
+}
+
 /// Forgets the writes waiting, once the backend copied them.
 ///
 /// # Safety
@@ -623,7 +774,7 @@ pub unsafe extern "C" fn ruin_core_pass_items(
 /// with both other pass-item getters; calling any invalidates all returned arrays.
 ///
 /// Use only when the backend supports and enables non-uniform sampled-image indexing
-/// and supplies a per-instance image selector to its shader. Resolve every key from
+/// and supplies a per-instance image selector to its shader. Resolve every texture from
 /// ruin_core_image_sources, default other image instances to the atlas, and keep all
 /// sampled textures alive through GPU completion. The ordinary function remains the
 /// fallback for backends that bind one image texture per draw.
@@ -784,11 +935,11 @@ unsafe fn pass_items(core: *mut RuinCore, pass: u32, count: *mut usize, batched:
                     ..RuinPassItem::default()
                 };
                 match *item {
-                    PassItem::Image(ref image, instance) => RuinPassItem {
+                    PassItem::Textured(id, ref r) => RuinPassItem {
                         kind: RUIN_ITEM_IMAGE,
-                        first: instance,
-                        end: instance + 1,
-                        texture: image.texture_key().expect("external texture"),
+                        first: r.start,
+                        end: r.end,
+                        texture: id,
                         ..none
                     },
                     PassItem::Instances(ref r) => RuinPassItem {
@@ -809,6 +960,7 @@ unsafe fn pass_items(core: *mut RuinCore, pass: u32, count: *mut usize, batched:
                             first: instance,
                             end: instance + 1,
                             index: k as u32,
+                            texture: core.texture_of(instance).unwrap_or(0),
                             ..none
                         }
                     }
@@ -868,7 +1020,7 @@ pub unsafe extern "C" fn ruin_core_instance_count(core: *mut RuinCore) -> u32 {
     unsafe { with(core, 0, |c| Ok(c.core.instance_count())) }
 }
 
-/// External image instances and opaque texture keys. Other images use the atlas.
+/// The instances of pictures with a texture of their own, and its id. Other images use the atlas.
 /// Refresh the backend's resolved table after core changes or texture-registration
 /// changes. Valid until a core mutation or the next call to this function.
 ///
@@ -881,12 +1033,11 @@ pub unsafe extern "C" fn ruin_core_image_sources(core: *mut RuinCore, count: *mu
         put(count, 0);
         with(core, std::ptr::null(), |c| {
             c.image_sources.clear();
-            c.image_sources
-                .extend(c.core.image_sources().map(|(instance, texture)| RuinImageSource {
-                    texture,
-                    instance,
-                    reserved: 0,
-                }));
+            c.image_sources.extend(
+                c.core
+                    .image_sources()
+                    .map(|(instance, texture)| RuinImageSource { texture, instance }),
+            );
             put(count, c.image_sources.len());
             Ok(c.image_sources.as_ptr())
         })
@@ -1160,20 +1311,19 @@ pub unsafe extern "C" fn ruin_core_set_atlas_budget(core: *mut RuinCore, bytes: 
     }
 }
 
-/// Caps the bytes the image atlas may take, four a texel,
-/// [`RUIN_IMAGE_ATLAS_BUDGET`](crate::records::RUIN_IMAGE_ATLAS_BUDGET) to begin with: past it, the pages of
-/// images a frame doesn't draw are let go of, least recently used first, and an image bigger than the whole atlas
-/// draws from a smaller mip level.
+/// Caps the bytes pictures may take on the GPU, [`RUIN_IMAGE_BUDGET`](crate::records::RUIN_IMAGE_BUDGET) to begin with:
+/// their own textures and the image atlas. Where a page's pictures don't fit, the biggest are drawn from smaller mip
+/// levels, softer, until they do. A host's own textures don't count.
 ///
 /// # Safety
 ///
 /// `core` is null or a live core.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ruin_core_set_image_atlas_budget(core: *mut RuinCore, bytes: u64) -> RuinStatus {
+pub unsafe extern "C" fn ruin_core_set_image_budget(core: *mut RuinCore, bytes: u64) -> RuinStatus {
     // SAFETY: the caller promises `core` is null or live.
     unsafe {
         with_status(core, |c| {
-            c.core.set_image_atlas_budget(bytes);
+            c.core.set_image_budget(bytes);
             Ok(())
         })
     }
@@ -1218,6 +1368,31 @@ pub unsafe extern "C" fn ruin_core_image_atlas_stats(core: *mut RuinCore) -> Rui
     unsafe {
         with(core, RuinAtlasStats::default(), |c| {
             Ok(stats(c.core.image_atlas_stats()))
+        })
+    }
+}
+
+/// How much GPU memory pictures take.
+///
+/// # Safety
+///
+/// `core` is null or a live core.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ruin_core_image_stats(core: *mut RuinCore) -> RuinImageStats {
+    // SAFETY: the caller promises `core` is null or live.
+    unsafe {
+        with(core, RuinImageStats::default(), |c| {
+            let s = c.core.image_stats();
+            Ok(RuinImageStats {
+                bytes: s.bytes,
+                spare_bytes: s.spare_bytes,
+                atlas_bytes: s.atlas_bytes,
+                budget: s.budget,
+                textures: s.textures as u32,
+                spare: s.spare as u32,
+                longest_side: s.longest_side,
+                reserved: 0,
+            })
         })
     }
 }

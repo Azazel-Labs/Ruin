@@ -153,6 +153,17 @@ public partial class RuinPage
         CallView(Native.IsPageLoaded).AsBool();
 
     /// <summary>
+    /// Draws <paramref name="texture"/> wherever the page draws the picture <paramref name="src"/>: an <c>&lt;img src&gt;</c>, or a <c>url()</c> in its styles. Any
+    /// <c>Texture2D</c> does, such as a SubViewport's <c>get_texture()</c>: it's drawn from as it is, never copied, so what a camera
+    /// draws into it shows on the page each frame, with the page's corners, fits and filters. Say <paramref name="transparent"/> for a
+    /// viewport whose background is. It stays for the pages opened after this one; <c>null</c> takes it back.
+    ///
+    /// With <see cref="Gpu"/> off, the page shows the texture as it was when it was given.
+    /// </summary>
+    public void SetImageTexture(string src, Texture2D? texture, bool transparent = false) =>
+        CallView(Native.SetImageTexture, src, texture, transparent);
+
+    /// <summary>
     /// Whether the page has an element with this <paramref name="id"/>.
     /// </summary>
     public bool HasElement(string id) =>
@@ -353,6 +364,7 @@ public partial class RuinPage
         public static readonly StringName ShowInspector = "show_inspector";
         public static readonly StringName LoadHtml = "load_html";
         public static readonly StringName IsPageLoaded = "is_page_loaded";
+        public static readonly StringName SetImageTexture = "set_image_texture";
         public static readonly StringName HasElement = "has_element";
         public static readonly StringName SetElementText = "set_element_text";
         public static readonly StringName GetElementText = "get_element_text";
