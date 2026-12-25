@@ -73,6 +73,16 @@ pub enum ViewerEvent {
         node: NodeId,
         details: Box<Details>,
     },
+    /// Which declarations the watched element's styles come from, in words ([`Watch::cascade`]), and for the one property
+    /// asked for the elements its value comes through, each with how.
+    Cascade {
+        page: u32,
+        node: NodeId,
+        text: String,
+        links: Vec<(NodeId, String)>,
+    },
+    /// What moves the watched element, in words ([`Watch::motion`]).
+    Motion { page: u32, node: NodeId, text: String },
     /// What [`Viewer::change`] or [`Viewer::undo`] asked for with that number is done.
     Changed { ask: u32, page: u32 },
     /// The element at the point that [`Viewer::pick`] asked for, with that ask's number.
@@ -271,6 +281,18 @@ impl Viewer {
             Tell::Element { page, node, details } => {
                 events.extend(node.map(|node| ViewerEvent::Element { page, node, details }));
             }
+            Tell::Cascade {
+                page,
+                node,
+                text,
+                links,
+            } => events.push(ViewerEvent::Cascade {
+                page,
+                node,
+                text,
+                links,
+            }),
+            Tell::Motion { page, node, text } => events.push(ViewerEvent::Motion { page, node, text }),
             Tell::Changed { page } => events.push(ViewerEvent::Changed { ask, page }),
             Tell::Picked { page, node } => events.push(ViewerEvent::Picked { ask, page, node }),
             Tell::Failed(why) => events.push(ViewerEvent::Failed { ask, why }),

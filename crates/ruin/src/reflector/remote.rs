@@ -317,6 +317,8 @@ impl RemoteInspector {
             elements: needs.elements,
             element: needs.element,
             mark: needs.mark,
+            cascade: needs.cascade.clone(),
+            motion: needs.motion,
         });
         self.needs = Needs {
             cost: crate::reflector::cost::CostWatch {
@@ -413,6 +415,13 @@ impl RemoteInspector {
             ViewerEvent::Element { page, node, details } if self.is_shown(page) => {
                 self.reflector.show_details(node, *details);
             }
+            ViewerEvent::Cascade {
+                page,
+                node,
+                text,
+                links,
+            } if self.is_shown(page) => self.reflector.show_cascade(node, text, links),
+            ViewerEvent::Motion { page, node, text } if self.is_shown(page) => self.reflector.show_motion(node, text),
             ViewerEvent::Picked { ask, node, .. } if self.picking == Some(ask) => {
                 self.picking = None;
                 if let Some(node) = node {
@@ -429,6 +438,8 @@ impl RemoteInspector {
             | ViewerEvent::Frames { .. }
             | ViewerEvent::Elements { .. }
             | ViewerEvent::Element { .. }
+            | ViewerEvent::Cascade { .. }
+            | ViewerEvent::Motion { .. }
             | ViewerEvent::Picked { .. } => {}
             ViewerEvent::Failed { ask, why } if self.changing == Some(ask) => {
                 self.changing = None;

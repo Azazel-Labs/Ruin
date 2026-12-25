@@ -232,6 +232,8 @@ fn it_leaves_out_the_sections_that_read_a_page_here() {
             [
                 sections::ELEMENTS,
                 sections::PROPERTIES,
+                sections::CASCADE,
+                sections::MOTION,
                 sections::DRAW,
                 sections::COST,
                 sections::PROBLEMS

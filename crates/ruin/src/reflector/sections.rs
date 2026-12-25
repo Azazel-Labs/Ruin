@@ -16,8 +16,8 @@ pub(crate) const PROBLEMS: &str = "Problems";
 /// Every section.
 pub(crate) const ALL: [&str; 8] = [ELEMENTS, PROPERTIES, CASCADE, EVENTS, MOTION, DRAW, COST, PROBLEMS];
 
-/// The sections that read the page itself, so can't show one on another device yet.
-const HERE_ONLY: [&str; 3] = [CASCADE, EVENTS, MOTION];
+/// The sections that can't show a page on another device yet.
+const HERE_ONLY: [&str; 1] = [EVENTS];
 
 /// From this wide (CSS pixels) the panel lays its sections out side by side; below [`NARROW_BELOW`] it stacks
 /// them again. The gap between keeps a width near the line from flipping back and forth.

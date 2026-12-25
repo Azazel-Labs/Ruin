@@ -9,6 +9,7 @@ use crate::paint::capture::{CaptureError, Reader, Writer};
 
 use super::{Abilities, Change, DeviceInfo, PageInfo, Refusal, Watch};
 use crate::document::NodeId;
+use crate::outline::cascade::CascadeAsk;
 use crate::outline::wire::{
     read_details, read_lines, read_node, read_strs, write_details, write_lines, write_node, write_strs,
 };
@@ -87,6 +88,18 @@ pub(crate) enum Tell {
         node: Option<NodeId>,
         details: Box<Details>,
     },
+    /// The watched element's cascade, and what moves it, in words.
+    Cascade {
+        page: u32,
+        node: NodeId,
+        text: String,
+        links: Vec<(NodeId, String)>,
+    },
+    Motion {
+        page: u32,
+        node: NodeId,
+        text: String,
+    },
     /// What was to be changed, or put back, is.
     Changed {
         page: u32,
@@ -122,6 +135,13 @@ impl Ask {
                 w.bool(watch.elements);
                 write_node(&mut w, watch.element);
                 w.bool(watch.mark);
+                w.bool(watch.cascade.is_some());
+                if let Some(ask) = &watch.cascade {
+                    w.bool(ask.ancestors);
+                    w.bool(ask.defaults);
+                    w.str(&ask.property);
+                }
+                w.bool(watch.motion);
             }
             Ask::Pick { page, at, painted } => {
                 start(&mut w, 4, number);
@@ -181,6 +201,16 @@ impl Ask {
                 elements: r.bool()?,
                 element: read_node(&mut r)?,
                 mark: r.bool()?,
+                cascade: if r.bool()? {
+                    Some(CascadeAsk {
+                        ancestors: r.bool()?,
+                        defaults: r.bool()?,
+                        property: r.str()?,
+                    })
+                } else {
+                    None
+                },
+                motion: r.bool()?,
             }),
             4 => {
                 let page = r.u32()?;
@@ -259,6 +289,28 @@ impl Tell {
                 focused,
             } => return elements(number, *page, lines, problems, *focused),
             Tell::Element { page, node, details } => return element(number, *page, *node, details),
+            Tell::Cascade {
+                page,
+                node,
+                text,
+                links,
+            } => {
+                start(&mut w, 11, number);
+                w.u32(*page);
+                write_node(&mut w, Some(*node));
+                w.str(text);
+                w.len(links.len());
+                for (node, label) in links {
+                    write_node(&mut w, Some(*node));
+                    w.str(label);
+                }
+            }
+            Tell::Motion { page, node, text } => {
+                start(&mut w, 12, number);
+                w.u32(*page);
+                write_node(&mut w, Some(*node));
+                w.str(text);
+            }
             Tell::Changed { page } => {
                 start(&mut w, 10, number);
                 w.u32(*page);
@@ -329,6 +381,23 @@ impl Tell {
                 node: read_node(&mut r)?,
             },
             10 => Tell::Changed { page: r.u32()? },
+            11 => {
+                let (page, node, text) = (r.u32()?, some_node(&mut r)?, r.str()?);
+                let n = r.len(12)?;
+                let link = |_| Ok((some_node(&mut r)?, r.str()?));
+                let links = (0..n).map(link).collect::<Result<_, CaptureError>>()?;
+                Tell::Cascade {
+                    page,
+                    node,
+                    text,
+                    links,
+                }
+            }
+            12 => Tell::Motion {
+                page: r.u32()?,
+                node: some_node(&mut r)?,
+                text: r.str()?,
+            },
             _ => return Ok((number, None)),
         };
         end(&r)?;
@@ -384,6 +453,10 @@ pub(crate) fn element(number: u32, page: u32, node: Option<NodeId>, details: &De
     write_node(&mut w, node);
     write_details(&mut w, details);
     w.bytes
+}
+
+fn some_node(r: &mut Reader<'_>) -> Result<NodeId, CaptureError> {
+    read_node(r)?.ok_or_else(|| r.error("an element without an id"))
 }
 
 fn start(w: &mut Writer, kind: u8, number: u32) {
