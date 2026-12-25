@@ -697,13 +697,8 @@ impl Document {
                         nodes.truncate(restyled);
                         texts.truncate(laid_out);
                     }
-                    self.anchoring.hold(
-                        &frame.layout,
-                        &mut self.media,
-                        &mut self.input.snapping,
-                        &mut self.page_scroll.1,
-                        nodes,
-                    );
+                    let (input, page) = (&mut self.input, &mut self.page_scroll);
+                    nodes.extend(self.anchoring.hold(&frame.layout, &mut self.media, input, page));
                     clamp_scrolls(
                         &self.tree,
                         &frame.styles,
@@ -754,14 +749,8 @@ impl Document {
                 None if (nodes.len() > boxes || !texts.is_empty())
                     && (self.extents_stale || !self.extents.is_empty() || self.anchoring.any()) =>
                 {
-                    let mut held = Vec::new();
-                    self.anchoring.hold(
-                        &frame.layout,
-                        &mut self.media,
-                        &mut self.input.snapping,
-                        &mut self.page_scroll.1,
-                        &mut held,
-                    );
+                    let (input, page) = (&mut self.input, &mut self.page_scroll);
+                    let held = self.anchoring.hold(&frame.layout, &mut self.media, input, page);
                     clamp_scrolls(
                         &self.tree,
                         &frame.styles,
@@ -773,7 +762,7 @@ impl Document {
                         self.extents_stale,
                         Some((boxes, texts.as_slice())),
                     );
-                    nodes.append(&mut held);
+                    nodes.extend(held);
                     self.extents_stale = false;
                 }
                 None => {}
