@@ -155,8 +155,10 @@ impl Page {
         let tree = self.tree();
         let words = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
         let want = words(text);
+        let owned = self.doc.owned();
         let says = |n: &AccessNode| {
-            n.name == want || (n.role != Role::StaticText && words(&self.doc.content_text(n.node, 8, false)) == want)
+            n.name == want
+                || (n.role != Role::StaticText && words(&self.doc.content_text(&owned, n.node, 8, false)) == want)
         };
         let Some(mut at) = tree.iter().skip(1).find(|n| says(n)) else {
             panic!("nothing says {text:?} on the page:\n{}", self.snapshot());

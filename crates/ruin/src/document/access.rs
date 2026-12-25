@@ -8,7 +8,8 @@
 //! content and `title`, states from the document's own (a checkbox's check, a select's choice, a slider's value)
 //! and from `aria-*` attributes. Elements that mean nothing more than their content (a `div`, a `span`) are left
 //! out, their content in their place, unless something about them needs them kept: a name, the focus, an
-//! action. Elements hidden from view, or by `aria-hidden="true"`, are left out with what's in them.
+//! action. Elements hidden from view, or by `aria-hidden="true"`, are left out with what's in them. What an element
+//! `aria-owns` is in it, after its own content, wherever it is on the page.
 //!
 //! The tree is built fresh from the live frame each call: [`AccessTree::changes`] says which nodes differ from
 //! an earlier one, for a host that sends a screen reader only what changed.
@@ -21,11 +22,14 @@ use crate::layout::Rect;
 use crate::style::computed::Visibility;
 
 use crate::document::{Document, FocusFrom, KeyOutcome, User};
+use own::Owned;
 
 #[cfg(feature = "access")]
 mod kit;
 pub(crate) mod lint;
+mod live;
 mod name;
+mod own;
 mod role;
 #[cfg(test)]
 mod tests;
@@ -33,6 +37,7 @@ mod tests;
 #[cfg(feature = "access")]
 pub use kit::{accesskit_id, from_accesskit_id, kit_role};
 pub use lint::MIN_TARGET;
+pub use live::{Announcement, Announcer};
 pub use role::{Role, role_names};
 
 /// A checked or pressed state that can be mixed: a checkbox's, a toggle button's.
@@ -44,10 +49,12 @@ pub enum Toggled {
     Mixed,
 }
 
-/// How a screen reader announces changes in a node's content: `aria-live`, or what an `alert`, `status` or `log`
-/// role implies.
+/// How a screen reader announces changes in a node's content: `aria-live`, or what an `alert`, `status`, `log`,
+/// `timer` or `marquee` role implies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Live {
+    /// Not at all, though what it's in is announced: `aria-live="off"`, a `timer`, a `marquee`.
+    Off,
     /// When the user is idle.
     Polite,
     /// At once, interrupting.
@@ -77,6 +84,12 @@ macro_rules! flags {
             #[inline]
             pub fn contains(self, other: $name) -> bool {
                 self.0 & other.0 == other.0
+            }
+
+            /// These flags and `other`'s.
+            #[inline]
+            pub const fn or(self, other: $name) -> $name {
+                $name(self.0 | other.0)
             }
 
             fn set(&mut self, flag: $name, on: bool) {
@@ -123,6 +136,18 @@ flags! {
         PROTECTED = 9,
         /// It's drawn outside every scroll container's view, or the page's: on the page, but not on screen.
         OFFSCREEN = 10,
+    }
+}
+
+flags! {
+    /// Which changes in a live region are announced: `aria-relevant`.
+    Relevant {
+        /// What's added.
+        ADDITIONS = 0,
+        /// What's taken out.
+        REMOVALS = 1,
+        /// Text that changes.
+        TEXT = 2,
     }
 }
 
@@ -185,7 +210,14 @@ pub struct AccessNode {
     /// An option's, a tab's, a row's.
     pub selected: Option<bool>,
     pub states: AccessStates,
+    /// How changes in it are announced; `None` when what it's in says so ([`Announcer`] follows this).
     pub live: Option<Live>,
+    /// Whether a change in it is announced with the rest of it (`aria-atomic`; an `alert`'s and a `status`'s is
+    /// unless the page says otherwise); `None` when what it's in says so, and in nothing that does, it isn't.
+    pub atomic: Option<bool>,
+    /// Which changes in it are announced (`aria-relevant`); `None` when what it's in says so, and in nothing that
+    /// does, additions and text are.
+    pub relevant: Option<Relevant>,
     /// Where it's drawn, in page pixels, with scrolling and transforms ([`Document::drawn_rect`]); `None` when it
     /// has no box (a text node's is its element's).
     pub bounds: Option<Rect>,
@@ -367,6 +399,8 @@ struct Walk {
     focused: Option<NodeId>,
     /// The viewport, for [`AccessStates::OFFSCREEN`].
     view: Rect,
+    /// The page's `aria-owns`.
+    owned: Owned,
 }
 
 impl Document {
@@ -382,13 +416,15 @@ impl Document {
         let walk = Walk {
             focused: self.focused(user),
             view,
+            owned: self.owned(),
         };
         let mut tree = AccessTree::default();
+        let owned = &walk.owned;
         let root = self.tree.root();
         tree.nodes.push(AccessNode {
             node: root,
             role: Role::Document,
-            name: self.page_title(),
+            name: self.page_title(owned),
             description: String::new(),
             value: None,
             placeholder: None,
@@ -400,6 +436,8 @@ impl Document {
             selected: None,
             states: AccessStates::default(),
             live: None,
+            atomic: None,
+            relevant: None,
             bounds: (view.w > 0.0).then_some(view),
             actions: Actions::default(),
             role_description: None,
@@ -418,8 +456,8 @@ impl Document {
         self.access_children(&walk, root, 0, &mut tree, &mut children);
         tree.nodes[0].children = children;
         tree.focus = walk.focused.and_then(|f| {
-            std::iter::once(f)
-                .chain(self.tree.ancestors(f))
+            owned
+                .chain(self, f)
                 .find(|n| tree.index.contains_key(n))
                 .filter(|&n| n != root || f == root)
         });
@@ -427,18 +465,18 @@ impl Document {
     }
 
     /// The `<title>`'s text.
-    fn page_title(&self) -> String {
+    fn page_title(&self, owned: &Owned) -> String {
         let title = self
             .tree
             .descendants(self.tree.root())
             .find(|&n| self.tag_name(n) == Some("title"));
-        title.map_or_else(String::new, |t| self.content_text(t, 0, true))
+        title.map_or_else(String::new, |t| self.content_text(owned, t, 0, true))
     }
 
     /// Adds what's in `node` to `tree`, under the node at `parent`, and lists what it added at the top in `out`.
     fn access_children(&self, walk: &Walk, node: NodeId, parent: usize, tree: &mut AccessTree, out: &mut Vec<NodeId>) {
         let select = self.select_shape(node).is_some();
-        for c in self.tree.children(node) {
+        for c in walk.owned.children(self, node) {
             if select && !matches!(self.tag_name(c), Some("option" | "optgroup")) {
                 continue;
             }
@@ -455,7 +493,7 @@ impl Document {
             if t.trim().is_empty() {
                 return;
             }
-            let (name, _) = self.access_name(node, Role::StaticText);
+            let (name, _) = self.access_name(&walk.owned, node, Role::StaticText);
             let mut n = self.blank_node(node, Role::StaticText, parent_id);
             n.name = name;
             n.bounds = self.tree.node(node).parent().and_then(|p| self.drawn_rect(p));
@@ -546,6 +584,8 @@ impl Document {
             selected: None,
             states: AccessStates::default(),
             live: None,
+            atomic: None,
+            relevant: None,
             bounds: None,
             actions: Actions::default(),
             role_description: None,
@@ -563,9 +603,9 @@ impl Document {
 
     fn element_node(&self, walk: &Walk, node: NodeId, role: Role, parent: NodeId) -> AccessNode {
         let mut n = self.blank_node(node, role, parent);
-        let (name, title_named) = self.access_name(node, role);
+        let (name, title_named) = self.access_name(&walk.owned, node, role);
         n.name = name;
-        n.description = self.access_description(node, title_named);
+        n.description = self.access_description(&walk.owned, node, title_named);
         let aria = |name: &str| self.attr(node, name).map(str::trim);
         let aria_true = |name: &str| aria(name).is_some_and(|v| v.eq_ignore_ascii_case("true"));
         let tag = self.tag_name(node).unwrap_or("");
@@ -580,7 +620,9 @@ impl Document {
             });
             n.placeholder = self.attr(node, "placeholder").map(name::collapse);
         } else if matches!(role, Role::ComboBox | Role::ListBox) {
-            n.value = self.selected_option(node).map(|o| self.content_text(o, 2, false));
+            n.value = self
+                .selected_option(node)
+                .map(|o| self.content_text(&walk.owned, o, 2, false));
         }
         n.range = self.access_range(node, tag);
         if let Some(t) = aria("aria-valuetext") {
@@ -657,13 +699,20 @@ impl Document {
         n.live = match aria("aria-live").map(str::to_ascii_lowercase).as_deref() {
             Some("polite") => Some(Live::Polite),
             Some("assertive") => Some(Live::Assertive),
-            Some(_) => None,
-            None => match role {
+            Some("off") => Some(Live::Off),
+            _ => match role {
                 Role::Alert => Some(Live::Assertive),
                 Role::Status | Role::Log => Some(Live::Polite),
+                Role::Timer | Role::Marquee => Some(Live::Off),
                 _ => None,
             },
         };
+        n.atomic = match aria("aria-atomic").and_then(toggled) {
+            Some(Toggled::True) => Some(true),
+            Some(Toggled::False) => Some(false),
+            _ => matches!(role, Role::Alert | Role::Status).then_some(true),
+        };
+        n.relevant = aria("aria-relevant").and_then(relevant);
 
         let token = |name: &str| aria(name).filter(|v| !v.is_empty()).map(str::to_ascii_lowercase);
         n.role_description = aria("aria-roledescription")
@@ -854,6 +903,7 @@ impl Document {
         let walk = Walk {
             focused: self.focused(user),
             view: Rect::default(),
+            owned: self.owned(),
         };
         let parent = self.tree.node(node).parent().unwrap_or(self.tree.root());
         Some(self.element_node(&walk, node, role, parent))
@@ -877,6 +927,25 @@ fn toggled(v: &str) -> Option<Toggled> {
         "mixed" => Some(Toggled::Mixed),
         _ => None,
     }
+}
+
+/// `aria-relevant`'s tokens; `None` when it has none that mean anything.
+fn relevant(v: &str) -> Option<Relevant> {
+    let mut out = Relevant::default();
+    for token in v.split_ascii_whitespace() {
+        match token.to_ascii_lowercase().as_str() {
+            "additions" => out.set(Relevant::ADDITIONS, true),
+            "removals" => out.set(Relevant::REMOVALS, true),
+            "text" => out.set(Relevant::TEXT, true),
+            "all" => {
+                for f in [Relevant::ADDITIONS, Relevant::REMOVALS, Relevant::TEXT] {
+                    out.set(f, true);
+                }
+            }
+            _ => {}
+        }
+    }
+    (out != Relevant::default()).then_some(out)
 }
 
 /// A number as a value attribute writes it: no `.0` on a whole number.

@@ -485,6 +485,18 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "aria-live",
         "How changes to the element's content are announced: `polite`, `assertive` or `off`",
     ),
+    (
+        "aria-atomic",
+        "`true`: a change in a live region is announced with the rest of the element, not on its own",
+    ),
+    (
+        "aria-relevant",
+        "Which changes in a live region are announced: `additions`, `removals`, `text` or `all`",
+    ),
+    (
+        "aria-owns",
+        "The `id`s of elements that belong in this one, though they're elsewhere on the page",
+    ),
     ("aria-level", "A heading's level, or a tree item's depth"),
     (
         "aria-valuenow",
@@ -532,9 +544,6 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
 /// ARIA attributes Ruin knows of but its accessibility tree doesn't carry yet: each is a `planned-attribute`
 /// warning.
 pub const PLANNED_ARIA: &[&str] = &[
-    "aria-atomic",
-    "aria-relevant",
-    "aria-owns",
     "aria-flowto",
     "aria-details",
     "aria-errormessage",

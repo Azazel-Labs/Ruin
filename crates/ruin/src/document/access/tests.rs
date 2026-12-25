@@ -162,3 +162,181 @@ fn selects_report_their_choice_and_open() {
         Some(true)
     );
 }
+
+#[test]
+fn owned_elements_are_in_their_owner() {
+    let d = doc(r#"<body><button id=open aria-expanded=true>File</button>
+        <div role=menu id=menu aria-label=File aria-owns="last first missing"><div role=menuitem>Open</div></div>
+        <ul id=away><li id=first role=menuitem>Save</li><li>Stays</li><li id=last role=menuitem>Quit</li></ul></body>"#);
+    let t = d.access_tree(User::FIRST);
+    assert_eq!(
+        t.snapshot(),
+        r#"- document
+  - button "File" [expanded]
+  - menu "File"
+    - menuitem "Open"
+    - menuitem "Quit"
+    - menuitem "Save"
+  - list
+    - listitem
+      - text "Stays"
+"#
+    );
+    // The nodes are in the tree's order, each once.
+    let last = d.element_by_id("last").unwrap();
+    assert_eq!(t.get(last).unwrap().parent, d.element_by_id("menu"));
+    assert_eq!(t.iter().filter(|n| n.node == last).count(), 1);
+}
+
+#[test]
+fn what_cant_be_owned_stays_where_it_is() {
+    // The first owner has it; nothing owns itself, what it's in, or what owns it; and neither a hidden owner nor one
+    // with nothing in it owns anything.
+    let d = doc(r#"<body>
+        <div role=group aria-label=A id=a aria-owns="b a"><p id=in>in A</p></div>
+        <div role=group aria-label=B id=b aria-owns="a c"></div>
+        <div role=group aria-label=D aria-owns="c"></div>
+        <div style="display:none" aria-owns="e"></div>
+        <button aria-owns="e">Go</button>
+        <div role=group aria-label=C id=c></div><div role=group aria-label=E id=e></div></body>"#);
+    assert_eq!(
+        d.access_tree(User::FIRST).snapshot(),
+        r#"- document
+  - group "A"
+    - paragraph
+      - text "in A"
+    - group "B"
+      - group "C"
+  - group "D"
+  - button "Go"
+  - group "E"
+"#
+    );
+}
+
+#[test]
+fn an_owned_elements_text_names_its_owner() {
+    let d = doc(r#"<body><a href="x" id=l aria-owns=more>Read</a><p>Now <span id=more>more</span></p></body>"#);
+    let t = d.access_tree(User::FIRST);
+    assert_eq!(t.get(d.element_by_id("l").unwrap()).unwrap().name, "Read more");
+}
+
+/// What the live regions of a page say after each edit.
+struct Heard {
+    doc: Document,
+    announcer: crate::document::Announcer,
+}
+
+impl Heard {
+    fn new(html: &str) -> Heard {
+        let mut h = Heard {
+            doc: doc(html),
+            announcer: Default::default(),
+        };
+        assert!(h.after(|_| {}).is_empty());
+        h
+    }
+
+    fn after(&mut self, edit: impl FnOnce(&mut Document)) -> Vec<String> {
+        edit(&mut self.doc);
+        self.doc.update(viewport());
+        let said = self.announcer.update(&self.doc.access_tree(User::FIRST));
+        said.into_iter()
+            .map(|a| format!("{:?}{} {}", a.live, if a.removed { " removed" } else { "" }, a.text))
+            .collect()
+    }
+
+    fn text(&mut self, id: &str, text: &str) -> Vec<String> {
+        self.after(|d| {
+            let n = d.element_by_id(id).unwrap();
+            d.set_text(n, text);
+        })
+    }
+}
+
+#[test]
+fn live_regions_say_what_changed() {
+    let mut h = Heard::new(
+        r#"<body><p id=plain>a</p><div role=log id=log><p>Anna: hi</p></div>
+        <div role=status aria-label=Cart><b id=n>2</b> items</div><p role=alert id=alert></p>
+        <div aria-live=polite><span id=x>x</span> <span id=y>y</span> <i aria-live=off id=off>1</i></div>
+        <div role=timer><b id=t>10</b></div></body>"#,
+    );
+    // Nothing changed, or nothing in a live region.
+    assert!(h.after(|_| {}).is_empty());
+    assert!(h.text("plain", "b").is_empty());
+    assert!(h.text("off", "2").is_empty());
+    assert!(h.text("t", "9").is_empty());
+    // A log says what's added.
+    let add = |d: &mut Document| {
+        let log = d.element_by_id("log").unwrap();
+        d.insert_html(log, None, "<p>Ben: yo</p><p>Anna: bye</p>").unwrap();
+    };
+    assert_eq!(h.after(add), ["Polite Ben: yo Anna: bye"]);
+    // A status is atomic: all of it, with its label.
+    assert_eq!(h.text("n", "3"), ["Polite Cart 3 items"]);
+    // Another region says only what changed.
+    assert_eq!(h.text("y", "why"), ["Polite why"]);
+    // One edit, two regions, in the page's order.
+    let both = |d: &mut Document| {
+        let (n, x) = (d.element_by_id("n").unwrap(), d.element_by_id("x").unwrap());
+        d.set_text(n, "4");
+        d.set_text(x, "ex");
+    };
+    assert_eq!(h.after(both), ["Polite Cart 4 items", "Polite ex"]);
+    // Text taken out says nothing, unless the region says it does.
+    assert!(h.text("x", "").is_empty());
+}
+
+#[test]
+fn a_live_region_that_comes_later_is_announced() {
+    let mut h = Heard::new("<body><div id=toasts></div></body>");
+    let toast = |d: &mut Document| {
+        let at = d.element_by_id("toasts").unwrap();
+        d.insert_html(at, None, "<div role=alert id=low>Low <b>fuel</b></div>")
+            .unwrap();
+    };
+    assert_eq!(h.after(toast), ["Assertive Low fuel"]);
+    let gone = |d: &mut Document| {
+        let n = d.element_by_id("low").unwrap();
+        d.remove(n).unwrap();
+    };
+    assert!(h.after(gone).is_empty());
+}
+
+#[test]
+fn relevant_and_busy_choose_what_is_said_and_when() {
+    let mut h = Heard::new(
+        r#"<body><ul aria-live=polite aria-relevant="removals additions" id=who><li id=a>Anna</li><li id=b>Ben</li></ul>
+        <div role=log id=log><p id=line>one</p></div></body>"#,
+    );
+    let leave = |d: &mut Document| {
+        let n = d.element_by_id("a").unwrap();
+        d.remove(n).unwrap();
+    };
+    assert_eq!(h.after(leave), ["Polite removed Anna"]);
+    assert!(h.text("b", "Benny").is_empty());
+    let busy = |on: Option<&'static str>| {
+        move |d: &mut Document| {
+            let n = d.element_by_id("log").unwrap();
+            d.set_attr(n, "aria-busy", on);
+        }
+    };
+    assert!(h.after(busy(Some("true"))).is_empty());
+    assert!(h.text("line", "two").is_empty());
+    assert!(h.text("line", "three").is_empty());
+    assert_eq!(h.after(busy(None)), ["Polite three"]);
+}
+
+#[test]
+fn what_isnt_displayed_isnt_in_the_tree() {
+    let mut d = doc(r#"<style>.gone { display: none }</style><body><button id=a>A</button>
+        <button style="display: none">B</button><div class=gone><button>C</button> text</div>
+        <button hidden>D</button><p>E<span class=gone>F</span></p></body>"#);
+    let tree = "- document\n  - button \"A\"\n  - paragraph\n    - text \"E\"\n";
+    assert_eq!(d.access_tree(User::FIRST).snapshot(), tree);
+    let a = d.element_by_id("a").unwrap();
+    d.set_attr(a, "class", Some("gone"));
+    d.update(viewport());
+    assert!(!d.access_tree(User::FIRST).snapshot().contains('A'));
+}

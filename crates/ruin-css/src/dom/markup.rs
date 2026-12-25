@@ -1396,7 +1396,7 @@ mod tests {
             r#"<div role="dialog" aria-label="Settings" aria-modal="true"><p role="status" aria-live="polite">ok</p></div>"#,
         );
         assert!(codes(&m).is_empty(), "{:?}", m.diagnostics);
-        let (m, _) = parse_str(r#"<div role="dialgo" aria-owns="x"><span role="button presentation">a</span></div>"#);
+        let (m, _) = parse_str(r#"<div role="dialgo" aria-flowto="x"><span role="button presentation">a</span></div>"#);
         assert_eq!(codes(&m), ["unknown-role", "planned-attribute"]);
         assert!(m.diagnostics[0].message.contains("dialgo"));
     }
