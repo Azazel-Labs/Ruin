@@ -1,0 +1,27 @@
+# Ruin on Android
+
+An app's settings, written in HTML and CSS ([`native.html`](../native.html)) and drawn whole by Ruin. The page has one
+style, [`ruin:native`](../../docs/guide.md#the-native-style), which is Material on Android: the same page looks like an
+iPhone's [on an iPhone](../ios/README.md). It keeps clear of the phone's bars, and follows its dark theme and text size.
+It runs in Google's emulator, and hasn't run on a real phone yet.
+
+<img src="settings.webp" width="300" alt="The app in the emulator: a finger turns Skip silence on and Wi-Fi only off, and drags the volume down and up. The phone's dark theme comes on and the page follows, the settings go back, and so does the theme">
+
+## Running it
+
+You need the Android SDK and NDK. With a phone or an emulator connected:
+
+```sh
+rustup target add aarch64-linux-android     # x86_64-linux-android for the emulator on a PC
+cargo xtask android --run
+```
+
+## How it's made
+
+[`src/lib.rs`](src/lib.rs) is all there is to the app: it opens the page, uses the phone's own fonts, draws only when
+something changes, and closes on the back gesture. [An Android app](../../docs/guide.md#an-android-app) in the guide says
+what a real one needs.
+
+The animation is [`film/film.py`](film/film.py)'s, from an emulator with a screen of 720 by 1600.
+
+This is a workspace of its own, so Ruin's crates never depend on it. It isn't made or endorsed by Google.

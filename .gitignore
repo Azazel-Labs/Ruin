@@ -8,6 +8,9 @@
 /examples/installer/target
 /examples/installer/vm/out
 /examples/ios/target
+__pycache__/
+/examples/android/film/out
+/examples/ios/film/out
 /examples/rhai/target
 /bench/thorvg/subprojects/*/
 /bench/thorvg/subprojects/.wraplock

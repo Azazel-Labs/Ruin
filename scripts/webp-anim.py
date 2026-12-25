@@ -20,7 +20,7 @@ import io
 import pathlib
 import struct
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 # A block as WebP's own macroblocks, so a written one never shares its color with one left out.
 BLOCK = 16
@@ -124,6 +124,9 @@ parser.add_argument("--lossless", action="store_true")
 parser.add_argument("--skip", type=int, default=0, help="frames to leave out at the start")
 parser.add_argument("--size", help="the clip's size, like 960x540: the frames' own unless given")
 parser.add_argument("--scale", type=int, default=1, help="how many pixels wide and high each pixel becomes")
+parser.add_argument("--finger", type=int, help="a finger's radius, and draws it grey, to show on a phone's white page")
+parser.add_argument("--steady", type=int, default=0, metavar="N",
+                    help="keeps each pixel until it changes by more than N of 255: takes out a video recording's noise")  # fmt: skip
 args = parser.parse_args()
 
 paths = sorted(p for p in args.frames.iterdir() if p.suffix in (".png", ".ppm"))
@@ -137,13 +140,20 @@ for path in paths:
     frames.append(frame.resize(size, Image.Resampling.BOX) if size and frame.size != size else frame)
 if args.scale > 1:
     frames = [f.resize((f.width * args.scale, f.height * args.scale), Image.Resampling.NEAREST) for f in frames]
+for i in range(1, len(frames) if args.steady else 0):
+    before, now = frames[i - 1], frames[i]
+    r, g, b = ImageChops.difference(before, now).split()
+    # A pixel that changed takes its neighbors with it, so that no edge is left half old.
+    changed = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda d: 255 * (d > args.steady))
+    frames[i] = Image.composite(now, before, changed.filter(ImageFilter.MaxFilter(5)))
 fingers = args.frames / "fingers.txt"
 if fingers.exists():
     # Drawn four times as large, for smooth edges.
-    r, over = 11 * args.scale, 4
+    r, over = (args.finger or 11) * args.scale, 4
+    fill = (110, 110, 120, 120) if args.finger else (255, 255, 255, 110)
     dot = Image.new("RGBA", (2 * r * over, 2 * r * over))
     ImageDraw.Draw(dot).ellipse(
-        (over, over, (2 * r - 1) * over, (2 * r - 1) * over), (255, 255, 255, 110), (255, 255, 255, 230), over * args.scale
+        (over, over, (2 * r - 1) * over, (2 * r - 1) * over), fill, (255, 255, 255, 230), over * args.scale
     )
     dot = dot.resize((2 * r, 2 * r), Image.Resampling.LANCZOS)
     for line in fingers.read_text().splitlines():

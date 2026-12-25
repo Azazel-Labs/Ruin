@@ -259,8 +259,8 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
   crown. It has run in Apple's simulator, but not on a watch yet ([example](examples/apple-watch/README.md)).
 - **Platforms:** CI tests Ruin on Windows (x86-64 and ARM), macOS (Apple silicon and Intel), Linux (x86-64, 64-bit and
   32-bit ARM, glibc and musl) and the web. For iOS, Android, RISC-V Linux and FreeBSD it checks only that Ruin
-  compiles. [An Android app](docs/guide.md#an-android-app) can be drawn by Ruin whole, and so can [a Wear OS
-  one](docs/guide.md#a-watch-app).
+  compiles. Ruin can draw a whole app on [Android](examples/android/README.md) and [the iPhone](examples/ios/README.md),
+  in the phone's own look, and on [a Wear OS watch](examples/wear/README.md).
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
@@ -279,17 +279,24 @@ In four engines, each with a page over one of its own demos. Ruin draws the page
 
 The demos are their makers' own: each example's README says whose, under which license, and how to put the page over it.
 
-The four small ones, each recorded in its emulator or simulator:
+The small ones and the phones, each recorded in its emulator or simulator:
 
 <table>
-<tr><td width="31%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
+<tr><td width="53%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
 <b>Playdate</b></td>
-<td width="28%"><a href="examples/gba/README.md"><img src="examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
+<td width="47%"><a href="examples/gba/README.md"><img src="examples/gba/lantern-bay.webp" width="100%" alt="The menu in the emulator: the focus moves down the list, the difficulty goes to Hard, Easy and back to Normal, tips are turned off and on, the music goes up and down, and the list scrolls to its end and back"></a><br>
 <b>Game Boy Advance</b></td>
-<td width="25%"><a href="examples/esp32/README.md"><img src="examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
+</tr>
+</table>
+<table>
+<tr><td width="43%"><a href="examples/esp32/README.md"><img src="examples/esp32/thermostat.webp" width="100%" alt="The thermostat in the simulator: a finger taps + twice and holds it, from 21.5° to 25.5°, then picks Away, which stops the heating, Night, and Home again"></a><br>
 <b>ESP32-C3</b></td>
-<td width="16%"><a href="examples/pebble/README.md"><img src="examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
+<td width="28%"><a href="examples/pebble/README.md"><img src="examples/pebble/today.webp" width="100%" alt="The app in the emulator: a finger flicks the list up, taps water three times and starts the tea, which counts down, and the buttons go back up to the steps"></a><br>
 <b>Pebble Time 2</b></td>
+<td width="15%"><a href="examples/ios/README.md"><img src="examples/ios/settings.webp" width="100%" alt="An app's settings in the simulator: a finger flips two of them and drags the volume, and the page follows the phone's dark appearance"></a><br>
+<b>iPhone</b></td>
+<td width="14%"><a href="examples/android/README.md"><img src="examples/android/settings.webp" width="100%" alt="The same settings in the emulator, in Android's look: a finger flips two of them and drags the volume, and the page follows the phone's dark theme"></a><br>
+<b>Android</b></td>
 </tr>
 </table>
 

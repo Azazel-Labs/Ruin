@@ -1141,7 +1141,7 @@ fn android_main(app: AndroidApp) {
 }
 ```
 
-`cargo xtask android --run` builds [the sample](../examples/android), a page with [the native
+`cargo xtask android --run` builds [the sample](../examples/android/README.md), a page with [the native
 style](#the-native-style), and opens it on the phone or emulator that's connected.
 
 - Android takes the window's surface back when the app is hidden and gives another when it's shown again. The page
@@ -1173,7 +1173,7 @@ Not there yet: typing with a keyboard that composes words, as the window hears o
 An iOS app is a program with a `main`, as on a desktop, in a bundle with an `Info.plist`. `run_app` doesn't return there,
 as iOS ends its apps itself; an app that can't start prints why and stops.
 
-`cargo xtask ios --run`, on a Mac with Xcode, builds [the sample](../examples/ios), a page with [the native
+`cargo xtask ios --run`, on a Mac with Xcode, builds [the sample](../examples/ios/README.md), a page with [the native
 style](#the-native-style), and opens it in the simulator that's running. An app for a phone or the App Store wants a
 developer's signature, which Xcode gives it.
 
