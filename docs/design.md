@@ -2641,7 +2641,7 @@ announcements ([engines.md](engines.md#screen-readers)).
 
 What it leaves out: text runs are whole nodes, with no character bounds for a screen reader's caret, and on the web a
 field that's typed into isn't read letter by letter, as the text box over it is emptied after each word. A reader's cursor
-doesn't scroll what it reads into view in a list that scrolls. Of the engine samples, Godot's and Unity's hand the tree to
+doesn't scroll what it reads into view in a list that scrolls. Of the engine samples, Bevy's, Godot's and Unity's hand the tree to
 their engines. `aria-controls` isn't in the C API.
 
 ## Agent tooling
@@ -2753,7 +2753,7 @@ Rust widget call sites and richer diagnostic navigation.
 Bindless follow-ups are in [Bindless Advantage](#bindless-advantage), and missing controls are in [Tool controls and flavors](#tool-controls-and-flavors).
 
 Other open work includes seam coverage for adjacent independently antialiased shapes, more general paint-list
-splices, counter-style padding and image symbols, grapheme-aware editing, screen readers in the engine samples other than Godot's and Unity's
+splices, counter-style padding and image symbols, grapheme-aware editing, screen readers in the engine samples other than Bevy's, Godot's and Unity's
 (the C API has the tree for them), text read letter by letter by a screen reader, and mobile/console hosts. The [perf branch audit](perf-branch-audit.md) records which
 experiments were integrated, discarded or kept for revalidation; an old experiment is not a shipped feature.
 

@@ -6,7 +6,7 @@
 
 mod names;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use bevy::clipboard::{Clipboard, ClipboardRead};
 use bevy::input::ButtonState;
