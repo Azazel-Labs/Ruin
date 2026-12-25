@@ -11,6 +11,8 @@ fn ctx() -> LengthCtx {
         root_line_height: 0.0,
         viewport: (800.0, 600.0),
         container: (800.0, 600.0),
+        units: crate::style::values::FontUnits::DEFAULT,
+        root_units: crate::style::values::FontUnits::DEFAULT,
     }
 }
 

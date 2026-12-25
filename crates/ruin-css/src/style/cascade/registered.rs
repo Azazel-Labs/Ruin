@@ -176,7 +176,7 @@ pub(crate) fn finish<'d, I: Iterator<Item = (SourceId, &'d Declaration, bool, Sc
     root: Root,
     viewport: (f32, f32),
     matched: &impl Fn() -> I,
-    work: &mut Work<'_, '_>,
+    work: &mut Work<'_, '_, '_>,
 ) {
     let Late { relative, base } = late;
     let mut base = base;

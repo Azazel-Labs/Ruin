@@ -25,9 +25,8 @@ use crate::style::token::{Tok, Token, lowercase};
 /// and dynamic viewport units (`svh`, `lvw`, `dvmin` and so on) are the viewport's, which doesn't change with
 /// browser chrome here, and so are the logical ones (`vi`, `vb`) in horizontal writing. Container units are of
 /// the nearest query container's content box (`cqi` is `cqw` and `cqb` is `cqh` in horizontal writing), and of
-/// the viewport on an axis with none, as in CSS. `ex` and `ch` are half an `em`,
-/// `cap` 0.7 of one and `ic` one, as CSS has them when the font doesn't say (and their root forms, `rex` and so
-/// on, the same of a `rem`).
+/// the viewport on an axis with none, as in CSS. `ex`, `ch`, `cap` and `ic` are of the element's font, as
+/// [`FontUnits`] has it, and their root forms (`rex` and so on) of the root's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Length {
     Px(f32),
@@ -48,6 +47,19 @@ pub enum Length {
     Cqh(f32),
     Cqmin(f32),
     Cqmax(f32),
+    /// Of the height of the font's `x`.
+    Ex(f32),
+    /// Of the advance of the font's `0`.
+    Ch(f32),
+    /// Of the height of the font's capitals.
+    Cap(f32),
+    /// Of the advance of the font's `水`.
+    Ic(f32),
+    /// `ex`, `ch`, `cap` and `ic` of the root.
+    Rex(f32),
+    Rch(f32),
+    Rcap(f32),
+    Ric(f32),
     /// `calc()`, `min()`, `max()` or `clamp()` of more than one unit.
     Calc(Calc),
 }
@@ -73,6 +85,14 @@ impl Length {
             Length::Cqh(v) => v * ctx.container.1 / 100.0,
             Length::Cqmin(v) => v * ctx.container.0.min(ctx.container.1) / 100.0,
             Length::Cqmax(v) => v * ctx.container.0.max(ctx.container.1) / 100.0,
+            Length::Ex(v) => v * ctx.units.ex * ctx.font_size,
+            Length::Ch(v) => v * ctx.units.ch * ctx.font_size,
+            Length::Cap(v) => v * ctx.units.cap * ctx.font_size,
+            Length::Ic(v) => v * ctx.units.ic * ctx.font_size,
+            Length::Rex(v) => v * ctx.root_units.ex * ctx.root_font_size,
+            Length::Rch(v) => v * ctx.root_units.ch * ctx.root_font_size,
+            Length::Rcap(v) => v * ctx.root_units.cap * ctx.root_font_size,
+            Length::Ric(v) => v * ctx.root_units.ic * ctx.root_font_size,
             Length::Calc(c) => return c.to_px(ctx),
         })
     }
@@ -104,7 +124,15 @@ impl Length {
             | Length::Cqw(v)
             | Length::Cqh(v)
             | Length::Cqmin(v)
-            | Length::Cqmax(v) => v,
+            | Length::Cqmax(v)
+            | Length::Ex(v)
+            | Length::Ch(v)
+            | Length::Cap(v)
+            | Length::Ic(v)
+            | Length::Rex(v)
+            | Length::Rch(v)
+            | Length::Rcap(v)
+            | Length::Ric(v) => v,
         };
         match v >= 0.0 {
             true => Some(self),
@@ -145,13 +173,47 @@ pub struct LengthCtx {
     /// The size container units are of: the nearest query container's content box, or the viewport's size on an
     /// axis with none.
     pub container: (f32, f32),
+    /// What `ex`, `ch`, `cap` and `ic` are of the element's font.
+    pub units: FontUnits,
+    /// What `rex`, `rch`, `rcap` and `ric` are of the root's.
+    pub root_units: FontUnits,
 }
 
-/// The root element's sizes, which root-relative lengths (`rem`, `rlh`) are of.
+/// What a font's own units are, in em. The default is what CSS has for a font that doesn't say.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FontUnits {
+    /// The height of its `x`.
+    pub ex: f32,
+    /// The advance of its `0`.
+    pub ch: f32,
+    /// The height of its capitals.
+    pub cap: f32,
+    /// The advance of its `水`.
+    pub ic: f32,
+}
+
+impl FontUnits {
+    /// See [`FontUnits`].
+    pub const DEFAULT: FontUnits = FontUnits {
+        ex: 0.5,
+        ch: 0.5,
+        cap: 0.7,
+        ic: 1.0,
+    };
+}
+
+impl Default for FontUnits {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The root element's sizes, which root-relative lengths (`rem`, `rlh`, `rch`) are of.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Root {
     pub font_size: f32,
     pub line_height: f32,
+    pub units: FontUnits,
 }
 
 impl Default for Root {
@@ -159,6 +221,7 @@ impl Default for Root {
         Root {
             font_size: 16.0,
             line_height: 16.0 * crate::style::computed::NORMAL_LINE_HEIGHT,
+            units: FontUnits::DEFAULT,
         }
     }
 }
@@ -259,12 +322,14 @@ pub(crate) fn dimension(v: f32, unit: &str) -> Option<Length> {
         b"px" => Length::Px(v),
         b"em" => Length::Em(v),
         b"rem" => Length::Rem(v),
-        b"ex" | b"ch" => Length::Em(v * 0.5),
-        b"rex" | b"rch" => Length::Rem(v * 0.5),
-        b"cap" => Length::Em(v * 0.7),
-        b"rcap" => Length::Rem(v * 0.7),
-        b"ic" => Length::Em(v),
-        b"ric" => Length::Rem(v),
+        b"ex" => Length::Ex(v),
+        b"ch" => Length::Ch(v),
+        b"cap" => Length::Cap(v),
+        b"ic" => Length::Ic(v),
+        b"rex" => Length::Rex(v),
+        b"rch" => Length::Rch(v),
+        b"rcap" => Length::Rcap(v),
+        b"ric" => Length::Ric(v),
         b"lh" => Length::Lh(v),
         b"rlh" => Length::Rlh(v),
         b"vw" | b"svw" | b"lvw" | b"dvw" | b"vi" | b"svi" | b"lvi" | b"dvi" => Length::Vw(v),

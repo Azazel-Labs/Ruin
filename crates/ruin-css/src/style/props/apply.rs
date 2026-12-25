@@ -11,7 +11,20 @@ pub fn is_early(d: &Decl) -> bool {
         d,
         Decl::FontSize(_)
             | Decl::MathDepth(_)
-            | Decl::Wide("font-size" | "math-depth" | "direction" | "writing-mode", _)
+            // `ex`, `ch` and the like are of the font these choose.
+            | Decl::FontFamily(_)
+            | Decl::FontWeight(_)
+            | Decl::FontStyle(_)
+            | Decl::Wide(
+                "font-size"
+                    | "font-family"
+                    | "font-weight"
+                    | "font-style"
+                    | "math-depth"
+                    | "direction"
+                    | "writing-mode",
+                _
+            )
             | Decl::Direction(_)
             | Decl::WritingMode(_)
             | Decl::ColorAdjust(ColorAdjustDecl::AccentColor(_))
@@ -35,7 +48,7 @@ pub fn font_size(
         FontSizeValue::Larger => base * 1.2,
         FontSizeValue::Math => Math::size(base, parent.math.depth(), s.math.depth()),
         FontSizeValue::Length(l) => {
-            // `em`, `lh` and percentages are of the parent's font size and line height here.
+            // `em`, `lh`, `ex` and percentages are of the parent's font and line height here.
             let ctx = LengthCtx {
                 font_size: base,
                 line_height: parent.lh(),
@@ -43,6 +56,8 @@ pub fn font_size(
                 root_line_height: root.line_height,
                 viewport,
                 container: s.length_ctx(root, viewport).container,
+                units: parent.font_units(),
+                root_units: root.units,
             };
             l.resolve(base, &ctx)
         }

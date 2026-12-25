@@ -16,6 +16,8 @@ const CTX: LengthCtx = LengthCtx {
     root_line_height: 19.2,
     viewport: (100.0, 100.0),
     container: (100.0, 100.0),
+    units: crate::style::values::FontUnits::DEFAULT,
+    root_units: crate::style::values::FontUnits::DEFAULT,
 };
 
 #[test]

@@ -252,6 +252,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
             styles.root = Root {
                 font_size: style.font_size,
                 line_height: style.lh(),
+                units: style.font_units(),
             };
         }
         parent = styles.replace((parent != document).then_some(parent), style);

@@ -241,6 +241,25 @@ jobs:
           fi
           mkdir -p "$OUT"
           rustc -Vv > "$OUT/toolchain.txt"
+      # The profiling PC, which has a real graphics card, runs this same build (history/README.md, "A machine of your
+      # own"). It finds it by the commit, and takes only this workflow's.
+      - name: Pack the build for the profiling PC
+        id: pack
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+        run: |
+          pack="$RUNNER_TEMP/profiling"
+          mkdir -p "$pack/history"
+          cp ruin/bench/target/release/ruin-bench.exe ruin/bench/Cargo.lock "$pack/"
+          cp ruin/.bench-source "$pack/source"
+          cp harness/bench/history/*.py "$pack/history/"
+          if [ -n "${LOCK_ADJUSTED:-}" ]; then touch "$pack/lock-adjusted"; fi
+          echo "commit=$(git -C ruin rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.pack.outcome == 'success'
+        with:
+          name: profiling-${{ steps.pack.outputs.commit }}
+          path: ${{ runner.temp }}/profiling
+          retention-days: 30
       - name: Run every scene, three times
         if: runner.os == 'Linux'
         working-directory: ruin/bench

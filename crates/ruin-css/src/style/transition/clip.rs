@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::style::computed::{BasicShape, ClipPathValue, FillRule, ShapeRadius};
 use crate::style::path::PathNumbers;
-use crate::style::values::{Length, LengthCtx, Root};
+use crate::style::values::{FontUnits, Length, LengthCtx, Root};
 
 /// A length of a shape: pixels, a part of its percentage basis, and any math functions that aren't a sum of the two
 /// (`min(20px, 50%)`), each with a weight. Mixing lengths mixes each, as CSS's `calc()` of the two would.
@@ -95,6 +95,8 @@ impl ClipLength {
             root_line_height: 0.0,
             viewport: (0.0, 0.0),
             container: (0.0, 0.0),
+            units: FontUnits::DEFAULT,
+            root_units: FontUnits::DEFAULT,
         };
         let functions: f32 = self.functions.iter().map(|&(w, l)| w * l.resolve(basis, &ctx())).sum();
         self.px + self.fraction * basis + functions

@@ -328,6 +328,8 @@ impl GradientValue {
                         root_line_height: 0.0,
                         viewport: (0.0, 0.0),
                         container: (0.0, 0.0),
+                        units: crate::style::values::FontUnits::DEFAULT,
+                        root_units: crate::style::values::FontUnits::DEFAULT,
                     };
                     let radii = part.size.radii(part.circle, at(&part.center), (w, h), &ctx);
                     r = [r[0] + radii[0] * part.weight, r[1] + radii[1] * part.weight];

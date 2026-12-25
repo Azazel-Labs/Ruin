@@ -86,8 +86,11 @@ fn an_inline_box_in_the_middle_of_its_line() {
     let b = p.by_id("b").rect;
     let t = p.result.texts.iter().find(|t| t.content.has_boxes()).unwrap();
     let baseline = t.rect.y + t.paragraph.lines[0].baseline;
-    // Its middle half an x-height (a quarter em) above the baseline.
-    assert!(close(b.y + b.h / 2.0, baseline - 4.0), "{b:?} on {baseline}");
+    // Its middle half an x-height (Inter's is 0.546 of an em) above the baseline.
+    assert!(
+        close(b.y + b.h / 2.0, baseline - 0.546 / 2.0 * 16.0),
+        "{b:?} on {baseline}"
+    );
 }
 
 #[test]

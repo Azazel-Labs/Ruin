@@ -1,0 +1,86 @@
+# What in the film makes which sound (they're made in sound.rs).
+#
+#   @animation sound volume        each time an animation of this name starts, in any scene
+#   scene seconds sound volume     at a moment of a scene
+#
+# `cargo run --example soundtrack -- --list` lists the animations of each scene as they start.
+
+# From scene to scene.
+@shut whoosh 0.55
+@pin pop 0.8
+@here boing 0.6
+
+# Things that appear, land and leave.
+@pop pop 0.6
+@pop2 pop 0.6
+@pop-in pop 0.6
+@peek pop 0.5
+@rise boing 0.35
+@come whoosh 0.3
+@off whoosh 0.3
+@fly slide 0.6
+@fall slide 0.6
+@drop slide 0.6
+@hop step 0.6
+@hop2 step 0.6
+@kid pop 0.4
+@land step 0.7
+@stamp thud 0.7
+@thunk thud 0.45
+@dab tick 1
+@nope crack 0.4
+@dressed ding 0.35
+@quad thud 0.35
+@burst boing 0.6
+@saw tick 0.8
+@sweep tick 0.8
+@slide slide 0.5
+@roll slide 0.4
+
+# Feet.
+@step step 0.45
+@step2 step 0.45
+@step3 step 0.45
+@step4 step 0.45
+@step5 step 0.45
+
+# 0: the button drops in, and lands.
+0-button 3.2 slide 0.6
+0-button 3.65 thud 1
+0-button 3.75 boing 0.5
+
+# 1: the eggs.
+@wobble tick 0.8
+@hatch crack 1
+1-hatch 5.2 pop 0.8
+1-hatch 8.0 pop 0.8
+1-hatch 8.6 pop 0.8
+
+# 6: the press, and its printer.
+6-press 3.35 slide 0.5
+6-press 3.55 splat 1
+6-press 5.6 print 0.6
+6-press 6.7 print 0.8
+6-press 8.5 print 0.8
+6-press 10.3 print 0.8
+6-press 12.1 print 0.8
+@lay thud 0.35
+
+# 7: the change crosses over.
+@hot click 0.8
+@flash ding 0.6
+
+# 19: the mouse wakes one button.
+@lamp click 1
+19-hush 9.34 slide 0.3
+
+# 20: each step lights up in turn.
+@lit ding 0.35
+
+# 21: extraordinary.
+21-migrate 12.5 ding 0.8
+
+# 12-picture: the kinds leave upwards, a picture halves, the game drives in, and what nothing draws goes.
+12-picture 4.0 whoosh 0.3
+@bye whoosh 0.35
+@look slide 0.35
