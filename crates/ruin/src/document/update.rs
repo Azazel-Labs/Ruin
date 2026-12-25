@@ -843,10 +843,20 @@ impl Document {
         // Highlighted text is where it's laid out now: the texts whose highlights changed are drawn
         // again, and every text when the layout was made again (their indices may have moved).
         // Restyled, they may be drawn another way.
-        let lit = self.selections.any() || !self.marks.is_empty() || !self.media.highlights.is_empty();
+        let lit = self.selections.any()
+            || !self.fields.lit.is_empty()
+            || !self.marks.is_empty()
+            || !self.media.highlights.is_empty();
         if self.selections.stale || (lit && (relayout || restyled)) {
             self.selections.stale = false;
-            let now = highlight::highlights(&self.selections, &self.marks, &self.tree, &frame.layout, &frame.styles);
+            let now = highlight::highlights(
+                &self.selections,
+                &self.fields.lit,
+                &self.marks,
+                &self.tree,
+                &frame.layout,
+                &frame.styles,
+            );
             let changed = highlight::replace(now, &mut self.media.highlights, texts);
             if replaced && (changed || !self.media.highlights.is_empty()) {
                 patchable = false;
@@ -1375,7 +1385,14 @@ impl Document {
             );
         }
         // Selected text is highlighted; aside, afresh, the live highlights kept.
-        let lit = highlight::highlights(&self.selections, &self.marks, &self.tree, &layout, &styles);
+        let lit = highlight::highlights(
+            &self.selections,
+            &self.fields.lit,
+            &self.marks,
+            &self.tree,
+            &layout,
+            &styles,
+        );
         let kept_lit = if live {
             self.selections.stale = false;
             self.media.highlights = lit;

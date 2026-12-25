@@ -1,5 +1,5 @@
 use super::*;
-use crate::document::{Cmd, NodeId, User, Viewport};
+use crate::document::{Cmd, FocusFrom, NodeId, User, Viewport};
 use crate::paint::Paint;
 
 const VIEW: Viewport = Viewport {
@@ -222,4 +222,51 @@ fn a_highlight_cant_move_text() {
         "{:?}",
         doc.diagnostics()
     );
+}
+
+/// What's selected in a text field is drawn as the page's `::selection` says, and with the user's box without one.
+#[test]
+fn a_page_styles_what_is_selected_in_a_field() {
+    let css = "input, textarea { border: 0; padding: 0; margin: 0; color: #000 }
+               .on ::selection { color: #fff; background: #00f }
+               ruin-caret { display: none }";
+    let doc = &mut open(
+        css,
+        "<div id='d' class='on'><input id='i' value='hello'><input id='p' type='password' value='hello'>
+         <textarea id='a'>one two</textarea></div>",
+    );
+    let (i, p, a, d) = (id(doc, "i"), id(doc, "p"), id(doc, "a"), id(doc, "d"));
+    let user = User::FIRST;
+    let blue = Color::from_hex(0x00_00_ff);
+    let selected = |doc: &Document| fills(doc).iter().filter(|(c, w)| *c == blue && *w > 1.0).count();
+    let white = |doc: &Document| {
+        inks(doc)
+            .iter()
+            .filter(|(c, _)| *c == WHITE)
+            .map(|(_, n)| n)
+            .sum::<usize>()
+    };
+    let own_box = |doc: &Document| {
+        let tree = doc.tree();
+        tree.descendants(tree.root())
+            .filter(|&n| doc.tag_name(n) == Some("ruin-selection"))
+            .any(|n| tree.element(n).unwrap().has_class(doc.atoms().get("on").unwrap()))
+    };
+    for field in [i, p, a] {
+        step(doc, |d| d.focus(user, Some(field), FocusFrom::Keyboard));
+        step(doc, |d| d.select(user, 1, 4));
+        assert_eq!((selected(doc), white(doc), own_box(doc)), (1, 3, false));
+        step(doc, |d| d.select(user, 2, 4));
+        assert_eq!((selected(doc), white(doc)), (1, 2));
+        step(doc, |d| d.insert_text(user, "x"));
+        assert_eq!((selected(doc), white(doc)), (0, 0));
+    }
+    // Without the rule, the box; and with it again, not.
+    step(doc, |d| d.select(user, 0, 3));
+    step(doc, |doc| doc.set_class(d, "on", false));
+    assert_eq!((selected(doc), white(doc), own_box(doc)), (0, 0, true));
+    step(doc, |doc| doc.set_class(d, "on", true));
+    assert_eq!((selected(doc), white(doc), own_box(doc)), (1, 3, false));
+    step(doc, |d| d.focus(user, None, FocusFrom::Keyboard));
+    assert_eq!((selected(doc), white(doc)), (0, 0));
 }

@@ -21,6 +21,7 @@ use ruin_css::grapheme;
 
 use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Span, Tree, USERS};
 use crate::layout::{LayoutResult, Rect};
+use crate::style::selector::PseudoElement;
 
 use crate::document::characters::{self, backspace, floor, word_at};
 use crate::document::controls::{CONTROL_TYPES, Kind};
@@ -247,12 +248,22 @@ pub(crate) struct Fields {
     /// How many of the fields are text areas, and whether one's starting text changed since the last update.
     areas: usize,
     areas_stale: bool,
+    /// What users selected in fields whose page styles it with `::selection`, as last placed.
+    pub(crate) lit: Vec<Selected>,
+}
+
+/// Text a user selected in a field: bytes of what its text box shows.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Selected {
+    pub(crate) inner: NodeId,
+    pub(crate) user: usize,
+    pub(crate) range: Range<usize>,
 }
 
 impl Fields {
-    /// Whether an update has carets or keyboards to place.
+    /// Whether an update has carets, keyboards or selected text to place.
     pub(crate) fn placing(&self) -> bool {
-        self.edits.iter().any(Option::is_some)
+        !self.lit.is_empty() || self.edits.iter().any(Option::is_some)
     }
 }
 
@@ -827,7 +838,42 @@ impl Document {
         for u in 0..USER_COUNT {
             moved |= self.place_keyboard(u);
         }
+        let lit = self.selected_in_fields();
+        if lit != self.fields.lit {
+            self.fields.lit = lit;
+            self.selections.stale = true;
+            moved = true;
+        }
         moved
+    }
+
+    /// Whether the page styles what's selected in text box `inner`, with `::selection`: the text is drawn so then,
+    /// rather than under a `ruin-selection` box.
+    fn styles_selection(&self, inner: NodeId) -> bool {
+        self.current
+            .as_ref()
+            .and_then(|(f, _)| f.styles.get(inner))
+            .is_some_and(|s| s.highlight(PseudoElement::Selection).is_some())
+    }
+
+    /// What users have selected in the fields whose page styles it.
+    fn selected_in_fields(&self) -> Vec<Selected> {
+        let mut out = Vec::new();
+        for (user, e) in self.fields.edits.iter().enumerate() {
+            let Some((e, i)) = e.and_then(|e| Some((e, self.field_index(e.field)?))) else {
+                continue;
+            };
+            let f = &self.fields.list[i];
+            let r = e.range();
+            if !r.is_empty() && self.styles_selection(f.inner) {
+                out.push(Selected {
+                    inner: f.inner,
+                    user,
+                    range: Self::shown_at(f, r.start)..Self::shown_at(f, r.end),
+                });
+            }
+        }
+        out
     }
 
     /// Places field `i`'s marks; returns whether any moved, and whether a caret did.
@@ -901,6 +947,7 @@ impl Document {
             }
             moved |= self.set_class(m, "on", underline.is_some());
         }
+        let styled = self.styles_selection(inner);
         let mut carets = false;
         for (u, place) in places.iter().enumerate() {
             let Some((caret, x0, x1)) = *place else {
@@ -911,7 +958,7 @@ impl Document {
                 continue;
             };
             carets |= self.set_translate(m.caret, Some((caret, 0.0)));
-            let selected = x1 > x0;
+            let selected = x1 > x0 && !styled;
             if selected {
                 moved |= self.set_translate(m.selection, Some((x0, 0.0)));
                 let style = format!("width: {}px", x1 - x0);

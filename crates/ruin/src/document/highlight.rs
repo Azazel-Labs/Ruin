@@ -14,6 +14,7 @@ use crate::style::selector::PseudoElement;
 use crate::style::values::Color;
 
 use crate::document::Document;
+use crate::document::field::Selected;
 use crate::document::select::{self, COLORS, Selections};
 use crate::document::text_range::{Placer, TextRange};
 
@@ -139,14 +140,16 @@ fn over(own: Option<&HighlightStyle>, default: &HighlightStyle) -> HighlightStyl
 /// Works out what's highlighted in `layout`, in order of text and then from the lowest to the topmost.
 pub(crate) fn highlights(
     selections: &Selections,
+    fields: &[Selected],
     marks: &Marks,
     tree: &Tree,
     layout: &LayoutResult,
     styles: &Styles,
 ) -> Vec<Highlight> {
     let mut now = Vec::new();
-    // Highlights bytes `range` of text `i` as each element's rules for `kind` say, together where they agree.
-    let mut add = |i: usize, range: Range<usize>, kind: PseudoElement, default: &HighlightStyle| {
+    // Highlights bytes `range` of text `i` as each element's rules for `kind` say, together where they agree: of `any`
+    // text, or only what a user may select on the page.
+    let mut add = |i: usize, range: Range<usize>, kind: PseudoElement, any: bool, default: &HighlightStyle| {
         let first = now.len();
         let content = &layout.texts[i].content;
         for run in content.runs.iter() {
@@ -161,7 +164,7 @@ pub(crate) fn highlights(
             else {
                 continue;
             };
-            if kind == PseudoElement::Selection && !select::selectable_style(style) {
+            if !any && !select::selectable_style(style) {
                 continue;
             }
             let style = over(style.highlight(kind), default);
@@ -186,19 +189,25 @@ pub(crate) fn highlights(
             let default = default_style(m.kind);
             for r in &m.ranges {
                 for (i, range) in placer.place(r) {
-                    add(i, range, m.kind, &default);
+                    add(i, range, m.kind, true, &default);
                 }
             }
         }
     }
+    let users = |u: usize| HighlightStyle {
+        background: Some(Color::from_hex(COLORS[u]).with_alpha(0.35)),
+        ..HighlightStyle::default()
+    };
+    for f in fields {
+        if let Some(i) = layout.texts.iter().position(|t| t.owner == f.inner) {
+            add(i, f.range.clone(), PseudoElement::Selection, true, &users(f.user));
+        }
+    }
     for (u, s) in selections.each() {
-        let default = HighlightStyle {
-            background: Some(Color::from_hex(COLORS[u]).with_alpha(0.35)),
-            ..HighlightStyle::default()
-        };
+        let default = users(u);
         for (i, range) in select::ranges(layout, styles, s) {
             let range = range.start as usize..range.end as usize;
-            add(i, range, PseudoElement::Selection, &default);
+            add(i, range, PseudoElement::Selection, false, &default);
         }
     }
     now.sort_by_key(|h| h.text);
