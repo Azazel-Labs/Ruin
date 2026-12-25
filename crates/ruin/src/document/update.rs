@@ -1476,6 +1476,7 @@ impl Document {
         self.layout_diagnostics(if live { &self.layouter } else { &aside }, &styles, &mut diagnostics);
         let looks = looks::Looks::find(&self.tree, &styles);
         self.look_diagnostics(&looks, &styles, &mut diagnostics);
+        self.skip_diagnostics(&styles, &mut diagnostics);
         if live {
             self.looks.set_nodes(looks);
         }

@@ -991,7 +991,7 @@ out only those near the view:
 A post away from the view is a box of its own size and nothing more: what's in it isn't laid out or drawn, and changes
 to it wait until it's near. It's shown half a view before it scrolls into sight, and left out again a whole view after.
 One that has been laid out stays as tall as it was, and `contain-intrinsic-size` is a guess for one that hasn't. Give
-one, or every post is taken to be empty, so they're all in view at first. The guess needn't be good: as posts above the view turn out taller or shorter, the page scrolls with them, and
+one, or every post is taken to be empty, so they're all in view at first (the diagnostic `no-size-guess`). The guess needn't be good: as posts above the view turn out taller or shorter, the page scrolls with them, and
 what's being read stays where it is.
 
 What's left out is still on the page. Tab, `focus` and `scroll_into_view` reach it, a screen reader reads it, and what

@@ -451,3 +451,35 @@ fn a_selection_keeps_what_it_covers() {
     });
     assert_eq!(doc.page_selection(User::FIRST), Some(text));
 }
+
+/// Sections with no guess at their height all start in view: the page says so once, where a guess would help.
+#[test]
+fn sections_whose_height_nothing_guesses_are_told_of() {
+    let codes = |css: &str, wrap: &str| {
+        let html = format!(
+            "<style>.s {{ content-visibility: auto; {css} }}</style><div style='margin: 0; {wrap}'><p>One</p>
+            <p class='s' id='a'>Two</p> <p class='s'>Three</p><p class='s'>Four</p></div>"
+        );
+        let mut doc = Document::from_html("guess.html", &html);
+        doc.update(viewport());
+        let found = doc.current().unwrap().diagnostics.clone();
+        assert!(
+            found
+                .iter()
+                .all(|d| d.code == "no-size-guess" && d.message.contains("#a")),
+            "{found:?}"
+        );
+        found.len()
+    };
+    assert_eq!(codes("", ""), 1);
+    assert_eq!(codes("contain-intrinsic-size: auto none", ""), 1);
+    for css in [
+        "contain-intrinsic-size: 40px",
+        "contain-intrinsic-height: auto 40px",
+        "height: 40px",
+        "min-height: 40px",
+    ] {
+        assert_eq!(codes(css, ""), 0, "{css}");
+    }
+    assert_eq!(codes("", "display: grid; grid-auto-rows: 40px"), 0);
+}
