@@ -2,6 +2,7 @@
 
 #include "Engine/TextureRenderTarget2D.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/App.h"
 #include "Rendering/DrawElements.h"
 
 #include "RuinViewBase.h"
@@ -27,16 +28,19 @@ void SRuinView::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	{
 		return;
 	}
-	if (Start < 0.0)
+	// Slate's time is the real one, so that a page over a paused game still moves. With a fixed time step, as in a
+	// recording, a frame is a step long however long it took.
+	if (LastTick >= 0.0)
 	{
-		Start = InCurrentTime;
+		Clock += FApp::UseFixedTimeStep() ? FApp::GetFixedDeltaTime() : InCurrentTime - LastTick;
 	}
+	LastTick = InCurrentTime;
 	// Slate's units are CSS pixels; its scale (the DPI scale) is Ruin's pixels per CSS pixel.
 	const float Scale = FMath::Max(AllottedGeometry.Scale, 0.01f);
 	const FVector2D Local = AllottedGeometry.GetLocalSize();
 	const int32 Width = FMath::Max(1, FMath::RoundToInt(Local.X * Scale));
 	const int32 Height = FMath::Max(1, FMath::RoundToInt(Local.Y * Scale));
-	View->TickView(Width, Height, Scale, InCurrentTime - Start);
+	View->TickView(Width, Height, Scale, Clock);
 	Invalidate(EInvalidateWidgetReason::Paint);
 }
 

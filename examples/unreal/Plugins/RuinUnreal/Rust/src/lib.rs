@@ -10,7 +10,10 @@
 //! renderer.
 
 use ferreal::prelude::*;
-use ruin::{Button, Document, Input, KeyEvent, KeyOutcome, Modifiers, Pointer, Response, User, Viewport, WHEEL_LINE};
+use ruin::dom::NodeKind;
+use ruin::{
+    Button, Document, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, Pointer, Response, User, Viewport, WHEEL_LINE,
+};
 
 pub mod effects;
 pub mod frame;
@@ -127,6 +130,30 @@ impl RuinView {
             .as_ref()
             .and_then(|p| p.doc.element_by_id(id))
             .map_or(0, |n| n.to_bits())
+    }
+
+    /// Sets the text of the element with `id`. Returns whether the page has one, as the next two do.
+    #[uoverride]
+    fn set_element_text(&mut self, id: &str, text: &str) -> bool {
+        self.change(id, |doc, node| {
+            fill(doc, node, text);
+        })
+    }
+
+    /// Puts the class `name` on the element with `id`, or takes it off.
+    #[uoverride]
+    fn set_element_class(&mut self, id: &str, name: &str, on: bool) -> bool {
+        self.change(id, |doc, node| {
+            doc.set_class(node, name, on);
+        })
+    }
+
+    /// Sets an attribute of the element with `id`, `style` say. What it shows changes with the view's next frame.
+    #[uoverride]
+    fn set_element_attribute(&mut self, id: &str, name: &str, value: &str) -> bool {
+        self.change(id, |doc, node| {
+            doc.set_attr(node, name, Some(value));
+        })
     }
 
     /// Every frame the view is on screen: brings the page up to date for the view's size and clock, and draws
@@ -252,6 +279,32 @@ impl RuinView {
         };
         self.page = page;
         report
+    }
+}
+
+impl RuinView {
+    fn change(&mut self, id: &str, change: impl FnOnce(&mut Document, NodeId)) -> bool {
+        let Some(page) = &mut self.page else { return false };
+        let Some(node) = page.doc.element_by_id(id) else {
+            return false;
+        };
+        change(&mut page.doc, node);
+        true
+    }
+}
+
+/// Sets an element's text, giving it some when it had none.
+fn fill(doc: &mut Document, node: NodeId, text: &str) {
+    let tree = doc.tree();
+    let has_text = tree
+        .children(node)
+        .any(|n| tree.get(n).is_some_and(|n| matches!(n.kind, NodeKind::Text(_))));
+    if has_text {
+        doc.set_text(node, text);
+    } else if !text.is_empty() {
+        let escaped = text.replace('&', "&amp;").replace('<', "&lt;");
+        // The element is on the page, and text always parses.
+        let _ = doc.insert_html(node, None, &escaped);
     }
 }
 

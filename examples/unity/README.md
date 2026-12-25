@@ -41,6 +41,30 @@ With the Input System package installed and on (Project Settings > Player > Acti
 the component reads that. Otherwise it reads the old Input Manager and IMGUI's key events, which compiles in Unity 6 but
 hasn't been played: the tests need the Input System.
 
+### A HUD for Boat Attack
+
+<img src="boat-attack.webp" width="100%" alt="Four boats race between cliffs: the countdown ends, the order of the race changes as they overtake, and the map and the speedometer follow">
+
+A page over [Boat Attack](https://github.com/Unity-Technologies/BoatAttack), Unity's demo of its Universal Render Pipeline:
+your place, laps and time, the order of the race, a map drawn from the level's own waypoints, a speedometer, and a name
+over each rival. Clone the game's `release/6000.3` branch, then:
+
+```sh
+python examples/unity/BoatAttack/install.py path/to/BoatAttack
+```
+
+It adds Ruin's package, the page and [`RaceHud.cs`](BoatAttack/RaceHud.cs), which reads the game's `RaceManager`; the
+game's own scripts stay as they are. `--film` adds the script that raced for the clip.
+
+That branch is made for Unity 6000.3. The clip was recorded in 6000.7, which needs two changes to the game: in its four
+scripts that call `GetInstanceID()`, `GetEntityId().GetHashCode()` instead, and in `Skybox-Procedural-Universal.shader`,
+an `#include` of the Universal Render Pipeline's `Core.hlsl` before its `Lighting.hlsl`.
+
+Boat Attack is © 2018 Unity Technologies ApS, under the
+[Unity Companion License](https://unity.com/legal/licenses/unity-companion-license).
+
+### In your own game
+
 To use it in a game of your own, copy `Packages/com.azazel-labs.ruin` (after `sync.py`) into its `Packages`, add a
 `RuinOverlay` to a GameObject, set its page (a path under `StreamingAssets`), and handle `PageEvent`:
 

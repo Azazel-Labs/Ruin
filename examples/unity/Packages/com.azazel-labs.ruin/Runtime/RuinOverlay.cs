@@ -175,6 +175,8 @@ namespace Ruin.Unity
             }
         }
 
+        double clock, lastUpdate;
+
         float Scale => scale > 0 ? scale : Screen.dpi > 0 ? Screen.dpi / 96f : 1f;
 
         void Update()
@@ -186,7 +188,11 @@ namespace Ruin.Unity
             }
             uint width = (uint)Mathf.Max(Screen.width, 1);
             uint height = (uint)Mathf.Max(Screen.height, 1);
-            doc.SetTime(Time.realtimeSinceStartupAsDouble);
+            // Real time, so that a page over a paused game still moves. A recording has its own.
+            var now = Time.realtimeSinceStartupAsDouble;
+            clock += Time.captureDeltaTime > 0 ? Time.captureDeltaTime : now - lastUpdate;
+            lastUpdate = now;
+            doc.SetTime(clock);
             ChooseKeyboard(doc);
             ReadInput(doc, height);
 

@@ -55,6 +55,26 @@ It builds for Windows, Mac and Linux. On a phone, once Ferreal builds for one, t
 keyboard for the page's fields (`FSlateApplication::ShowVirtualKeyboard`), and on a console
 `Document::set_keyboard_mode` has them open Ruin's, which a gamepad types on.
 
+## A HUD for the Third Person template
+
+<img src="fight.webp" width="100%" alt="Manny fights three rivals at once: health bars drain, hits count up to a combo, and K.O. is stamped over the screen">
+
+A page over the Combat variant of Unreal's Third Person template: health bars for Manny and who they fight, a name and
+health over each enemy, combos, and a word where each blow lands. Make a C++ project from the template (Games, Third Person,
+Combat), then:
+
+```sh
+python examples/unreal/ThirdPerson/install.py path/to/YourGame
+```
+
+It names Ruin's plugin in the project and adds the page and [`RuinFightHud`](ThirdPerson/RuinFightHud.cpp), a world
+subsystem that reads the template's characters; the template's own code stays as it is, but for the modules in its
+`Build.cs`. Build the project, open `Lvl_Combat` and press Play. `--film` adds the class that fought for the clip.
+
+The game changes the page with `SetElementText`, `SetElementClass` and `SetElementAttribute`, each on an element found by
+its `id`. The template, its level and Manny are Epic Games', under the
+[Unreal Engine EULA](https://www.unrealengine.com/eula).
+
 ## Custom effects
 
 Implement `ruin::fx::effect::Effect` in Rust and register it with `Document::register_effect` for each page

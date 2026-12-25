@@ -46,6 +46,20 @@ It's a 3D scene with a page over it. The page's buttons hit and spin the cube, i
 anywhere else turns the camera. Edit [`assets/hud.html`](assets/hud.html) or [`assets/hud.css`](assets/hud.css) while
 it runs and the page changes, keeping what you typed.
 
+### Alien Cake Addict
+
+<img src="cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both">
+
+```sh
+cargo run --example cake
+```
+
+Bevy's own example game with a page over it: the score and how long the sugar lasts, a minimap, a tag that follows the
+cake and counts down to when it goes stale, and the game over screen. The rules are Bevy's, and
+[`hud.rs`](examples/cake/hud.rs) is all that the page adds. The game is from Bevy's
+[examples](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/showcase/alien_cake_addict.rs) (MIT or Apache-2.0),
+and its models are [Kenney](https://kenney.nl)'s (CC0). `RUIN_FILM=folder` recorded the clip.
+
 This crate is a workspace of its own, like the [Godot extension](../godot/README.md), because Bevy needs a newer Rust
 than Ruin does. It isn't on crates.io yet: depend on it by path or git.
 

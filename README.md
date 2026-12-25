@@ -262,6 +262,21 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
+In four engines, each with a page over one of its own demos. Ruin draws the page, and the game does the rest:
+
+<table>
+<tr><td width="50%"><a href="examples/unreal/README.md"><img src="examples/unreal/fight.webp" width="100%" alt="Manny fights three rivals at once: health bars drain, hits count up to a combo, and K.O. is stamped over the screen"></a><br>
+<b>Unreal Engine 5</b>, over the Third Person template</td>
+<td width="50%"><a href="examples/unity/README.md"><img src="examples/unity/boat-attack.webp" width="100%" alt="Four boats race between cliffs: the countdown ends, the order of the race changes as they overtake, and the map and the speedometer follow"></a><br>
+<b>Unity 6</b>, over Boat Attack</td></tr>
+<tr><td width="50%"><a href="examples/godot/README.md"><img src="examples/godot/shooter.webp" width="100%" alt="The player's robot fights red ones in a reactor hall: each has its health over its head, hits and kills are marked, and the radar turns with the camera"></a><br>
+<b>Godot 4</b>, over the Third Person Shooter demo</td>
+<td width="50%"><a href="examples/bevy/README.md"><img src="examples/bevy/cake.webp" width="100%" alt="An alien crosses a board of tiles to a cake before its tag counts down to nothing: the score pops up, the sugar bar fills, and the minimap follows both"></a><br>
+<b>Bevy</b>, over Alien Cake Addict</td></tr>
+</table>
+
+The demos are their makers' own: each example's README says whose, under which license, and how to put the page over it.
+
 The four small ones, each recorded in its emulator or simulator:
 
 <table>

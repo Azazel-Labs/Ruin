@@ -191,6 +191,30 @@ namespace Ruin
             }
         }
 
+        /// <summary>Puts a class on an element, or takes it off.</summary>
+        public void SetClass(ulong node, string name, bool on)
+        {
+            var bytes = Utf8.Bytes(name);
+            fixed (byte* p = bytes)
+            {
+                var status = RuinNative.ruin_document_set_class(Raw, node, p, (nuint)(bytes.Length - 1), on);
+                RuinException.Check(Keep(status), "ruin_document_set_class");
+            }
+        }
+
+        /// <summary>Sets an element's attribute, <c>style</c> say, or removes it with a null value.</summary>
+        public void SetAttribute(ulong node, string name, string value)
+        {
+            var names = Utf8.Bytes(name);
+            var values = value == null ? null : Utf8.Bytes(value);
+            fixed (byte* n = names, v = values)
+            {
+                var length = values == null ? 0 : (nuint)(values.Length - 1);
+                var status = RuinNative.ruin_document_set_attr(Raw, node, n, (nuint)(names.Length - 1), v, length);
+                RuinException.Check(Keep(status), "ruin_document_set_attr");
+            }
+        }
+
         /// <summary>A node's text, its descendants' joined.</summary>
         public string TextContent(ulong node) => Keep(RuinNative.ruin_document_text_content(Raw, node).ToString());
 

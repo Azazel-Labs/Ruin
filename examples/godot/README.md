@@ -26,6 +26,23 @@ the default (`--rendering-driver d3d12` works too on Windows).
 This crate is outside Ruin's workspace, like `bench/`: it has its own `Cargo.lock`, and `cargo build` at the
 repository root doesn't build it.
 
+## A HUD for Godot's Third Person Shooter
+
+<img src="shooter.webp" width="100%" alt="The player's robot fights red ones in a reactor hall: each has its health over its head, hits and kills are marked, and the radar turns with the camera">
+
+A page over Godot's [Third Person Shooter demo](https://github.com/godotengine/tps-demo): a tag with each robot's health
+over its head, a warning when one takes aim, a radar, hit markers, and what the gun has done. Clone the demo, then:
+
+```sh
+python examples/godot/shooter/install.py path/to/tps-demo
+```
+
+It adds Ruin's extension, the page and [`hud.gd`](shooter/hud.gd), which reads the demo's nodes, and lists the script as an
+autoload; the demo's own files stay as they are. `--film` adds the script that played for the clip.
+
+The demo is by Juan Linietsky, Fernando Miguel Calabró and the Godot community: its code is MIT, its models and
+textures [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), with materials from GameTextures.com.
+
 ## Adding it to your project
 
 ```sh

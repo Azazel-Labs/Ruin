@@ -47,7 +47,9 @@ private:
 #if RUIN_INSPECTOR
 	mutable FSlateBrush InspectorBrush;
 #endif
-	double Start = -1.0;
+	double LastTick = -1.0;
+	/** The page's time, in seconds. */
+	double Clock = 0.0;
 	/** A UTF-16 high surrogate waiting for its low half. */
 	TCHAR HighSurrogate = 0;
 };

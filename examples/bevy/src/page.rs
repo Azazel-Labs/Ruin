@@ -10,7 +10,8 @@ use bevy::platform::cell::SyncCell;
 use bevy::prelude::*;
 use bevy::time::Real;
 use bevy::window::{PrimaryWindow, RequestRedraw};
-use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, PointerAccuracy, Viewport};
+use ruin::dom::NodeKind;
+use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolution, NodeId, PointerAccuracy, Viewport};
 
 use crate::asset::{RuinHtml, report};
 use crate::input::PageInput;
@@ -156,7 +157,7 @@ impl RuinPage {
     /// Sets the text of the element with `id`. Returns whether there is one.
     pub fn set_text(&mut self, id: &str, text: &str) -> bool {
         self.with_element(id, |doc, node| {
-            doc.set_text(node, text);
+            fill(doc, node, text);
         })
     }
 
@@ -319,6 +320,21 @@ pub(crate) fn update_pages(
     // An app that only runs on events (Bevy's `WinitSettings::desktop_app`) keeps going while a page moves.
     if animating {
         redraw.write(RequestRedraw);
+    }
+}
+
+/// Sets an element's text, giving it some when it had none.
+fn fill(doc: &mut Document, node: NodeId, text: &str) {
+    let tree = doc.tree();
+    let has_text = tree
+        .children(node)
+        .any(|n| tree.get(n).is_some_and(|n| matches!(n.kind, NodeKind::Text(_))));
+    if has_text {
+        doc.set_text(node, text);
+    } else if !text.is_empty() {
+        let escaped = text.replace('&', "&amp;").replace('<', "&lt;");
+        // The element is on the page, and text always parses.
+        let _ = doc.insert_html(node, None, &escaped);
     }
 }
 

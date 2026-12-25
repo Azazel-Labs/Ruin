@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+<title>Boat Attack</title>
+<link rel="stylesheet" href="race.css">
+</head>
+<body>
+  <!-- Over each rival's boat: the game moves these there every frame. -->
+  <div class="tag" id="tag-1"><b id="tag-place-1">&nbsp;</b><span id="tag-name-1">&nbsp;</span><em id="tag-gap-1">&nbsp;</em></div>
+  <div class="tag" id="tag-2"><b id="tag-place-2">&nbsp;</b><span id="tag-name-2">&nbsp;</span><em id="tag-gap-2">&nbsp;</em></div>
+  <div class="tag" id="tag-3"><b id="tag-place-3">&nbsp;</b><span id="tag-name-3">&nbsp;</span><em id="tag-gap-3">&nbsp;</em></div>
+
+  <div class="top">
+    <div class="place"><b id="place">4</b><sup id="nth">th</sup></div>
+    <div class="lap"><small>Lap</small><div><b id="lap">1</b> / <span id="laps">3</span></div></div>
+    <div class="lap time"><small>Time</small><div id="time">0:00.0</div></div>
+  </div>
+
+  <!-- The order of the race: a row slides to its boat's place. -->
+  <div class="order">
+    <div class="row you" id="row-0"><b id="row-place-0">&nbsp;</b><i id="hull-0"></i><span id="name-0">&nbsp;</span><em id="gap-0">&nbsp;</em></div>
+    <div class="row" id="row-1"><b id="row-place-1">&nbsp;</b><i id="hull-1"></i><span id="name-1">&nbsp;</span><em id="gap-1">&nbsp;</em></div>
+    <div class="row" id="row-2"><b id="row-place-2">&nbsp;</b><i id="hull-2"></i><span id="name-2">&nbsp;</span><em id="gap-2">&nbsp;</em></div>
+    <div class="row" id="row-3"><b id="row-place-3">&nbsp;</b><i id="hull-3"></i><span id="name-3">&nbsp;</span><em id="gap-3">&nbsp;</em></div>
+  </div>
+
+  <!-- The track is drawn from the level's own waypoints. -->
+  <div class="map">
+    <svg viewBox="0 0 220 220"><path class="water" id="track-edge" d=""/><path class="course" id="track" d=""/></svg>
+    <i class="boat" id="boat-3"></i><i class="boat" id="boat-2"></i><i class="boat" id="boat-1"></i><i class="boat you" id="boat-0"></i>
+  </div>
+
+  <div class="dial">
+    <svg viewBox="0 0 240 240">
+      <path class="groove" pathLength="100" d="M49.3 190.7 A100 100 0 1 1 190.7 190.7"/>
+      <path class="speed" id="arc" pathLength="100" d="M49.3 190.7 A100 100 0 1 1 190.7 190.7"/>
+    </svg>
+    <div class="needle" id="needle"><i></i></div>
+    <div class="number"><b id="speed">0</b><span>km/h</span></div>
+  </div>
+
+  <div class="count" id="count-0">&nbsp;</div><div class="count" id="count-1">&nbsp;</div>
+  <div class="call" id="call-0">&nbsp;</div><div class="call" id="call-1">&nbsp;</div>
+</body>
+</html>

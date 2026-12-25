@@ -35,6 +35,9 @@ public:
 
 	virtual bool OpenPage(const FString& Path) { return false; }
 	virtual uint64 FindElement(const FString& Id) { return 0; }
+	virtual bool SetElementText(const FString& Id, const FString& Text) { return false; }
+	virtual bool SetElementClass(const FString& Id, const FString& Name, bool bOn) { return false; }
+	virtual bool SetElementAttribute(const FString& Id, const FString& Name, const FString& Value) { return false; }
 	virtual void TickView(int32 Width, int32 Height, float Scale, double Time) {}
 	virtual bool PointerInput(int32 Phase, float X, float Y, int32 Button) { return false; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }

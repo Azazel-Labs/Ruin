@@ -139,6 +139,7 @@ static unsafe class Program
 body { margin: 0; background: #202830; color: white; font-size: 16px; }
 button { width: 120px; height: 40px; }
 input { width: 200px; }
+.wide { width: 321px; }
 </style></head>
 <body>
 <button id=""go"">Go</button>
@@ -187,6 +188,16 @@ input { width: 200px; }
         Check(doc.TextContent(label) == text, doc.TextContent(label));
         Check(doc.Update(400, 300, 1.0f) != RuinDamage.None, "setting text redraws");
         Check(doc.TextContent(label) == text, doc.TextContent(label));
+        doc.SetClass(label, "wide", true);
+        doc.Update(400, 300, 1.0f);
+        Check(doc.ElementRect(label).width == 321, "a class styles the element");
+        doc.SetClass(label, "wide", false);
+        doc.SetAttribute(label, "style", "width: 123px");
+        doc.Update(400, 300, 1.0f);
+        Check(doc.ElementRect(label).width == 123, "the style attribute styles the element");
+        doc.SetAttribute(label, "style", null);
+        doc.Update(400, 300, 1.0f);
+        Check(doc.ElementRect(label).width != 123, "the attribute is gone");
         try
         {
             doc.SetText(ulong.MaxValue, "x");
