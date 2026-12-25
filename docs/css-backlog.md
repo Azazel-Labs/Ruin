@@ -5,7 +5,7 @@ Every CSS feature Ruin doesn't support yet, from the [compatibility report](http
 it when its status changes in `crates/ruin-css/src/style/props/table.rs` or `conform/compatibility/audit.json`,
 and CI fails when this file is out of date.
 
-Properties: 90% of the 432 every major browser ships are supported, 88% of the 460 most of them ship, 73% of the 552 at least half of them ship, and 53% of all 774.
+Properties: 91% of the 432 every major browser ships are supported, 89% of the 460 most of them ship, 74% of the 552 at least half of them ship, and 54% of all 774.
 
 Each entry says whether every major browser ships it (**everywhere**), most of them do (**most**: at least
 3 of Chrome, Edge, Firefox and Safari, naming the one that doesn't) or half of them do (**half**: 2 of
@@ -27,7 +27,6 @@ The gaps that ship in every major browser or in most of them, in one place: what
 - **Shapes:** `shape-image-threshold`, `shape-margin`, `shape-outside`, `xywh()`, `rect()`, `shape()`
 - **Shadow:** `::part()`, `::slotted()`, `:host`, `:host()`
 - **Filter effects:** `color-interpolation-filters`, `flood-color`, `flood-opacity`, `lighting-color`
-- **Tables:** `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`
 - **Forms:** `field-sizing`, `::file-selector-button`, `::placeholder`, `::checkmark`, `::picker-icon`, `::picker()`
 - **CSS 2:** `:first`, `:first-letter`, `:first-line`, `:left`, `:right`
 - **Page:** `page`, `@page`, `size` (@page), `page-orientation` (@page)
@@ -248,13 +247,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `flood-opacity`: property, **everywhere**
 - `lighting-color`: property, **everywhere**
 - `filter()`: function
-
-### Tables (4, 4 everywhere, 0 most, 0 half)
-
-- `border-collapse`: property, **everywhere**
-- `border-spacing`: property, **everywhere**
-- `caption-side`: property, **everywhere**
-- `empty-cells`: property, **everywhere**
 
 ### Forms (24, 3 everywhere, 3 most, 0 half)
 
@@ -1000,4 +992,3 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `@import` (at-rule): Load sheets with <link rel="stylesheet" href="..."> instead.
 - `||` (selector): Column combinators are not implemented.
 - `box-decoration-break` (property): an inline element's lines are sliced, each fragment drawing its background in its own box; clone would need line layout to give every fragment its own border and padding
-- `table-layout` (property): tables aren't supported; use display: grid
