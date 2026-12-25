@@ -39,6 +39,26 @@ const PARTS: &[Part] = &[
         argument: None,
         boxes: &["ruin-file-button"],
     },
+    Part {
+        name: "slider-track",
+        argument: None,
+        boxes: &["ruin-track"],
+    },
+    Part {
+        name: "slider-fill",
+        argument: None,
+        boxes: &["ruin-track", "ruin-fill"],
+    },
+    Part {
+        name: "slider-thumb",
+        argument: None,
+        boxes: &["ruin-track", "ruin-thumb"],
+    },
+    Part {
+        name: "color-swatch",
+        argument: None,
+        boxes: &["ruin-swatch"],
+    },
 ];
 
 /// The pseudo-elements Ruin supports, for its spec and its help.
@@ -62,6 +82,10 @@ pub const PSEUDO_ELEMENTS: &[&str] = &[
     "::picker(select)",
     "::picker-icon",
     "::file-selector-button",
+    "::slider-track",
+    "::slider-fill",
+    "::slider-thumb",
+    "::color-swatch",
     "::view-transition",
     "::view-transition-group()",
     "::view-transition-image-pair()",

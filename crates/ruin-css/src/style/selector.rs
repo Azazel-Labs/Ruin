@@ -55,11 +55,16 @@ pub enum Pseudo {
     Enabled,
     /// A checkbox or radio button that's checked, or a select's chosen option.
     Checked,
+    /// One of those that isn't.
+    Unchecked,
     /// A select whose options are open, or a dialog or popover that's shown.
     Open,
     /// A dialog over the page that keeps the user in it (`:modal`), and a popover that's shown (`:popover-open`).
     Modal,
     PopoverOpen,
+    /// A button or link with a user's interest (`interestfor`), and what it shows.
+    InterestSource,
+    InterestTarget,
     PlaceholderShown,
     /// Being dragged.
     Dragging,
@@ -137,9 +142,12 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("disabled", Pseudo::Disabled),
     ("enabled", Pseudo::Enabled),
     ("checked", Pseudo::Checked),
+    ("unchecked", Pseudo::Unchecked),
     ("open", Pseudo::Open),
     ("modal", Pseudo::Modal),
     ("popover-open", Pseudo::PopoverOpen),
+    ("interest-source", Pseudo::InterestSource),
+    ("interest-target", Pseudo::InterestTarget),
     ("placeholder-shown", Pseudo::PlaceholderShown),
     ("dragging", Pseudo::Dragging),
     ("drop", Pseudo::Drop),
@@ -253,6 +261,9 @@ impl Pseudo {
                 | Pseudo::Open
                 | Pseudo::Modal
                 | Pseudo::PopoverOpen
+                | Pseudo::InterestSource
+                | Pseudo::InterestTarget
+                | Pseudo::Unchecked
                 | Pseudo::PlaceholderShown
                 | Pseudo::Dragging
                 | Pseudo::Drop
@@ -1127,6 +1138,8 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Open => forms::open(n, e, &ma.forms),
             Pseudo::Modal => n.state.contains(ElementState::MODAL),
             Pseudo::PopoverOpen => n.state.contains(ElementState::POPOVER_OPEN),
+            Pseudo::InterestSource => n.state.contains(ElementState::INTEREST_SOURCE),
+            Pseudo::InterestTarget => n.state.contains(ElementState::INTEREST_TARGET),
             Pseudo::PlaceholderShown => n.state.contains(ElementState::PLACEHOLDER_SHOWN),
             Pseudo::Dragging => n.state.contains(ElementState::DRAGGING),
             Pseudo::Drop => n.state.contains(ElementState::DROP),

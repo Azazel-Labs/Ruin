@@ -182,6 +182,10 @@ impl ElementState {
     /// A scroll button whose scroll container can't scroll on that way (`::scroll-button():disabled`). An element
     /// is disabled by its attribute.
     pub const DISABLED: ElementState = ElementState(1 << 25);
+    /// A button or link that a user points at and that shows something (`:interest-source`), and what it shows
+    /// (`:interest-target`): see `interestfor`.
+    pub const INTEREST_SOURCE: ElementState = ElementState(1 << 26);
+    pub const INTEREST_TARGET: ElementState = ElementState(1 << 27);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {

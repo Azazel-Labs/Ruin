@@ -160,6 +160,7 @@ pub(super) fn expand(name: &'static str, keyword: CssWide, out: &mut Vec<Decl>) 
         "place-content" => &["align-content", "justify-content"],
         "place-items" => &["align-items", "justify-items"],
         "place-self" => &["align-self", "justify-self"],
+        "interest-delay" => &["interest-delay-start", "interest-delay-end"],
         "position-try" => &["position-try-order", "position-try-fallbacks"],
         "grid-template" => &["grid-template-rows", "grid-template-columns", "grid-template-areas"],
         "grid-area" => &["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"],
@@ -610,6 +611,14 @@ pub(super) fn apply(
         "text-emphasis-color" => decor!(emphasis_color),
         "text-emphasis-position" => decor!(emphasis_position),
         "caret-color" => decor!(caret_color),
+        "interest-delay-start" => {
+            let v = p.decor().interest_delay[0];
+            s.set_decor(|d| d.interest_delay[0] = v);
+        }
+        "interest-delay-end" => {
+            let v = p.decor().interest_delay[1];
+            s.set_decor(|d| d.interest_delay[1] = v);
+        }
         "visibility" => copy!(visibility),
         "object-fit" => copy!(object_fit),
         "object-position" => resolved!(object_position),

@@ -645,6 +645,7 @@ mod props_decl {
             ContainIntrinsic(a, b), OverflowAnchor(a), AnimationTrigger(a), TimelineTriggerName(a),
             TimelineTriggerSource(a), TimelineTriggerActivationStart(a), TimelineTriggerActivationEnd(a),
             TimelineTriggerActiveStart(a), TimelineTriggerActiveEnd(a), TriggerScope(a), FloatShape(a),
+            InterestDelayStart(a), InterestDelayEnd(a),
         }
         enum CssWide { Inherit, Initial, Unset, Revert, RevertLayer }
         enum FontSizeValue { Length(a), Px(a), Smaller, Larger, Math }
@@ -746,7 +747,8 @@ mod selector {
             PlaceholderShown, Dragging, Drop, DropActive, NavBlocked(a), FirstChild, LastChild, OnlyChild,
             Nth { a, b, last, of_type }, OnlyOfType, Root, Scope, Empty, AnyLink, Visited, Defined, Required,
             Optional, ReadWrite, ReadOnly, Default, Indeterminate, Valid, Invalid, UserValid, UserInvalid, InRange,
-            OutOfRange, Target, State(a), Modal, PopoverOpen, TargetPlace(a), ScopeRoot,
+            OutOfRange, Target, State(a), Modal, PopoverOpen, TargetPlace(a), ScopeRoot, Unchecked, InterestSource,
+            InterestTarget,
         }
     }
 }

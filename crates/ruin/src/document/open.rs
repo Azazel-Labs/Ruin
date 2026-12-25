@@ -143,6 +143,7 @@ impl Document {
             domain: None,
             fields: Default::default(),
             buttons: Default::default(),
+            interests: Default::default(),
             pickers: Default::default(),
             controls: Default::default(),
             definitions: Default::default(),

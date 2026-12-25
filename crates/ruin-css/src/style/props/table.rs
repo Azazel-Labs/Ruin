@@ -854,6 +854,9 @@ pub const PROPERTIES: &[PropSpec] = &[
     inh("pointer-events", "interaction", "auto | none"),
     inh("user-select", "interaction", "auto | none | text"),
     inh("caret-color", "interaction", "auto | <color>"),
+    inh("interest-delay", "interaction", "[normal | <time [0s,∞]>]{1,2}"),
+    inh("interest-delay-start", "interaction", "normal | <time [0s,∞]>"),
+    inh("interest-delay-end", "interaction", "normal | <time [0s,∞]>"),
     p(
         "touch-action",
         "interaction",

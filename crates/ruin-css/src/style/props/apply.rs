@@ -393,6 +393,8 @@ pub fn apply(s: &mut ComputedStyle, d: &Decl, parent: &ComputedStyle, root: Root
         Decl::TextEmphasisColor(v) => s.set_decor(|d| d.emphasis_color = *v),
         Decl::TextEmphasisPosition(v) => s.set_decor(|d| d.emphasis_position = *v),
         Decl::CaretColor(v) => s.set_decor(|d| d.caret_color = *v),
+        Decl::InterestDelayStart(v) => s.set_decor(|d| d.interest_delay[0] = *v),
+        Decl::InterestDelayEnd(v) => s.set_decor(|d| d.interest_delay[1] = *v),
         Decl::TextDecorationThickness(v) => {
             s.text_decoration_thickness = match *v {
                 DecorationThickness::Length(l) => {

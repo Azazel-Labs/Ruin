@@ -1312,7 +1312,10 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "text-emphasis-style"
         | "text-emphasis-color"
         | "text-emphasis-position"
-        | "caret-color" => decor::parse(name, i, out)?,
+        | "caret-color"
+        | "interest-delay"
+        | "interest-delay-start"
+        | "interest-delay-end" => decor::parse(name, i, out)?,
         "text-transform" => {
             if let Some(Tok::Ident(v)) = i.peek()
                 && matches!(lowercase(v).as_str(), "full-width" | "full-size-kana")

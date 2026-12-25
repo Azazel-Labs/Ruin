@@ -156,6 +156,7 @@ pub use looks::{ControlTrack, HostControl, LookChange, Pointing};
 mod marks;
 mod native;
 pub use native::{NATIVE_STYLE, Platform};
+mod interest;
 mod navigation;
 mod open;
 mod overlays;
@@ -340,6 +341,8 @@ pub struct Document {
     controls: controls::Controls,
     /// The inputs a user presses: `type="submit"`, `"file"` and their kin.
     buttons: buttons::InputButtons,
+    /// What each user points at that shows something (`interestfor`).
+    interests: interest::Interests,
     /// The calendars and color pickers of inputs that have been opened.
     pickers: pickers::Pickers,
     /// The elements the app defined ([`Document::define_element`]).

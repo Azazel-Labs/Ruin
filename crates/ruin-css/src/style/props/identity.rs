@@ -211,6 +211,8 @@ impl Decl {
             Self::TextEmphasisColor(..) => "text-emphasis-color",
             Self::TextEmphasisPosition(..) => "text-emphasis-position",
             Self::CaretColor(..) => "caret-color",
+            Self::InterestDelayStart(..) => "interest-delay-start",
+            Self::InterestDelayEnd(..) => "interest-delay-end",
             Self::Visibility(..) => "visibility",
             Self::ObjectFit(..) => "object-fit",
             Self::ObjectPosition(..) => "object-position",

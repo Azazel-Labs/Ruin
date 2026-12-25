@@ -4,7 +4,7 @@
 <title>Booking</title>
 <style>
   /* A booking form of native parts and no code: a date with its calendar, a color picker, a file button, fields that
-     grow with their text, a popover beside its button and a modal dialog, whose footer's buttons are outside the
+     grow with their text, a popover beside its button, which pointing at it shows too, and a modal dialog, whose footer's buttons are outside the
      form they submit and reset (form="booking"). */
   :root { --ink: #1f2430; --dim: #6b7280; --line: #d5d9e2; --hot: #c2410c; accent-color: #c2410c }
   * { box-sizing: border-box }
@@ -61,6 +61,8 @@
     width: 230px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff;
     color: var(--ink); box-shadow: 0 8px 24px rgb(31 36 48 / 18%);
   }
+  /* The calendar's and the color's own box, which Ruin makes: its parts take any style too. */
+  ruin-picker { border-color: var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(31 36 48 / 18%) }
   dialog {
     width: 340px; max-width: 90%; padding: 22px 24px; border: none; border-radius: 14px; background: #fff; color: var(--ink);
     box-shadow: 0 20px 60px rgb(31 36 48 / 35%);
@@ -91,7 +93,7 @@
       <legend>At the table</legend>
       <label><input type="checkbox" checked> By the window</label>
       <label><input type="checkbox" id="diet"> Someone has allergies
-        <button type="button" class="help" id="why" popovertarget="allergies" aria-label="About allergies">?</button></label>
+        <button type="button" class="help" id="why" popovertarget="allergies" interestfor="allergies" aria-label="About allergies">?</button></label>
     </fieldset>
     <div class="row">
       <label><span class="name">Flowers</span><input id="flowers" type="color" value="#e4572e"></label>

@@ -267,6 +267,13 @@ impl Document {
         {
             return d;
         }
+        // The hint it shows when it's pointed at says it too.
+        if let Some(n) = self.hint_of(node) {
+            let t = collapse(&self.content_text(n, DEPTH, true));
+            if !t.is_empty() {
+                return t;
+            }
+        }
         if title_named {
             return String::new();
         }

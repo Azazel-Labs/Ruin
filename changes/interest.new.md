@@ -1,0 +1,2 @@
+**Tooltips with no code.** `interestfor="id"` on a button or link shows the popover it names while it's pointed at or has the focus, as Chrome does: `interest-delay` says after how long, and `:interest-source` and `:interest-target` match the two.
+- `::slider-track`, `::slider-fill` and `::slider-thumb` style a range input's parts, `::color-swatch` a color input's, and `:unchecked` matches a checkbox, radio button or option that isn't checked.
