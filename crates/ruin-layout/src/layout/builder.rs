@@ -466,7 +466,7 @@ impl Builder<'_> {
                 info.display = Some(style.display);
                 info.marker_position = style.marker;
                 info.white_space = Some(style.white_space);
-                info.floated = style.float != Float::None;
+                info.floated = lifted_out(style);
                 info.text_box_trim = style.text_box.trim;
                 info.leaves = first_leaf..self.built.leaves.len() as u32;
                 self.built.vertical |= style.writing_mode.is_vertical();
@@ -529,7 +529,7 @@ impl Builder<'_> {
             info.display = Some(style.display);
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
-            info.floated = style.float != Float::None;
+            info.floated = lifted_out(style);
             info.text_box_trim = style.text_box.trim;
             info.leaves = first_leaf..self.built.leaves.len() as u32;
             self.built.vertical |= style.writing_mode.is_vertical();
@@ -868,7 +868,7 @@ impl Builder<'_> {
             info.display = Some(style.display);
             info.marker_position = style.marker;
             info.white_space = Some(style.white_space);
-            info.floated = style.float != Float::None;
+            info.floated = lifted_out(style);
         }
         // What's in an inline box is its own, not the text's, as is a replaced element's, and a table's part.
         if style.display == Display::None

@@ -371,7 +371,19 @@ impl Boxes {
             .map(|(&n, _)| n)
             .collect();
         tables.sort_unstable_by_key(|&n| u64::from(n));
-        self.collapsed.retain(|n, _| tables.contains(n));
+        // Those that did and don't now give their cells the borders they have of their own.
+        let before: Vec<NodeId> = self.collapsed.keys().copied().filter(|n| !tables.contains(n)).collect();
+        for n in before {
+            self.collapsed.remove(&n);
+            if self.is_table(n) {
+                for cell in Grid::of(self, n).cells {
+                    if let Some(t) = self.table(cell.node) {
+                        let widths = t.edges.map(|e| e.width);
+                        self.set_border(cell.node, widths);
+                    }
+                }
+            }
+        }
         for n in tables {
             let grid = Grid::of(self, n);
             let c = Collapsed::of(self, n, &grid);

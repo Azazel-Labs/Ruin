@@ -236,7 +236,7 @@ impl Boxes {
             None if self.tables.is_empty() => None,
             None => self.tables.remove(&n),
         };
-        self.tables_stale |= (t.as_ref()).or(old.as_ref()).is_some_and(|t| t.collapse);
+        self.tables_stale |= [&t, &old].into_iter().flatten().any(|t| t.collapse);
         if old.is_some() && old != t {
             self.mark_dirty(n);
         }
@@ -249,6 +249,11 @@ impl Boxes {
             return None;
         }
         self.tables.get(&n)
+    }
+
+    /// Whether there are no tables.
+    pub(crate) fn tables_empty(&self) -> bool {
+        self.tables.is_empty()
     }
 
     pub(crate) fn part(&self, n: NodeId) -> Option<Part> {

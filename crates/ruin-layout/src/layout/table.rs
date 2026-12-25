@@ -131,15 +131,43 @@ impl Boxes {
             // Laid out without being asked, a row is its table's to lay out again.
             self.mark_dirty(n);
         }
-        // The anonymous ones in it have what it inherits.
+        self.restyle_anonymous(n, style);
+    }
+
+    /// Gives the anonymous cells and tables in box `n` what they inherit from `style`, its element's.
+    fn restyle_anonymous(&mut self, n: crate::flow::NodeId, style: &ComputedStyle) {
+        // Those in its text are an inline element's in it.
+        if matches!(self.kind(n), Kind::TextBox(..)) {
+            return;
+        }
         for i in 0..self.kids_of(n).len() {
             let k = self.kids_of(n)[i];
             if matches!(self.kind(k), Kind::Anon)
                 && let Some(part) = self.part(k)
             {
                 self.set_table(k, Some(TableBox::anonymous(part, style)));
+                self.set_style(k, anonymous_style(part, style));
+                self.restyle_anonymous(k, style);
             }
         }
+    }
+
+    /// Whether box `n` has an anonymous cell or table right in it.
+    pub(crate) fn holds_anonymous(&self, n: crate::flow::NodeId) -> bool {
+        !self.tables_empty() && self.kids_of(n).iter().any(|&k| matches!(self.kind(k), Kind::Anon))
+    }
+}
+
+/// The `ruin::flow` style of an anonymous `part` of a table in an element styled `style`.
+fn anonymous_style(part: Part, style: &ComputedStyle) -> crate::flow::Style {
+    crate::flow::Style {
+        display: crate::flow::Display::FlowRoot,
+        direction: match style.direction {
+            TextDirection::Ltr => crate::flow::Direction::Ltr,
+            TextDirection::Rtl => crate::flow::Direction::Rtl,
+        },
+        item_is_table: part == Part::Table,
+        ..crate::flow::Style::DEFAULT
     }
 }
 
@@ -311,16 +339,7 @@ impl Builder<'_> {
         part: Part,
         kids: &[crate::flow::NodeId],
     ) -> crate::flow::NodeId {
-        let ts = crate::flow::Style {
-            display: crate::flow::Display::FlowRoot,
-            direction: match style.direction {
-                TextDirection::Ltr => crate::flow::Direction::Ltr,
-                TextDirection::Rtl => crate::flow::Direction::Rtl,
-            },
-            item_is_table: part == Part::Table,
-            ..crate::flow::Style::DEFAULT
-        };
-        let n = self.built.boxes.node(ts, Kind::Anon, kids);
+        let n = self.built.boxes.node(anonymous_style(part, style), Kind::Anon, kids);
         self.built.boxes.set_table(n, Some(TableBox::anonymous(part, style)));
         n
     }

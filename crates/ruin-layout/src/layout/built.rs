@@ -438,7 +438,7 @@ impl Built {
                             != self.boxes.frag_of(n).columns.is_some()
                         || info.display != Some(style.display)
                         || info.white_space != Some(style.white_space)
-                        || info.floated != (style.float != Float::None)
+                        || info.floated != lifted_out(style)
                         || info.flex_text != flex_text
                         || info.text_box_trim != style.text_box.trim
                         || info.trim_chain
@@ -456,6 +456,10 @@ impl Built {
                         return false;
                     }
                     if let Some(l) = info.leaf {
+                        // An anonymous table in the text has the direction of the element it's in, which isn't kept.
+                        if self.boxes.holds_anonymous(self.leaves[l as usize].node) {
+                            return false;
+                        }
                         dirty.push(l);
                     }
                     self.moved = true;

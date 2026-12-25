@@ -14,8 +14,8 @@ pub(crate) struct NodeInfo {
     pub(crate) display: Option<Display>,
     /// Whitespace mode can create or remove previously omitted text leaves, changing tree topology.
     pub(crate) white_space: Option<WhiteSpace>,
-    /// Whether it was floated when laid out (a float is block-level whatever its display).
-    pub(crate) floated: bool,
+    /// What made it a box whatever its display when it was laid out.
+    pub(crate) floated: LiftedOut,
     /// The text leaf holding it, for inline content.
     pub(crate) leaf: Option<u32>,
     /// The leaves made while building its box: its own and its descendants'.

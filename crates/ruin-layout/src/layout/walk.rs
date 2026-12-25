@@ -848,6 +848,28 @@ pub(crate) fn joins_runs(s: &ComputedStyle) -> bool {
     (s.display.is_inline() || s.display.is_inline_box()) && s.float == Float::None && !s.position.out_of_flow()
 }
 
+/// What makes an element a box out of the text it's in, whatever its display.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum LiftedOut {
+    #[default]
+    No,
+    Floated,
+    /// It's inline or floated, but out of flow.
+    Positioned,
+}
+
+/// Whether an element with style `s` is block-level whatever its display, and so in no text.
+pub(crate) fn lifted_out(s: &ComputedStyle) -> LiftedOut {
+    let floated = s.float != Float::None;
+    if s.position.out_of_flow() && (floated || s.display.is_inline() || s.display.is_inline_box()) {
+        LiftedOut::Positioned
+    } else if floated {
+        LiftedOut::Floated
+    } else {
+        LiftedOut::No
+    }
+}
+
 impl Replaced {
     /// Whether element `node`, styled `s`, is inline content (see [`joins_runs`]): an image with a table part's
     /// `display` is inline too.

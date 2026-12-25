@@ -22,13 +22,15 @@ impl Boxes {
             self.nodes[index(n)].widths = Widths::None;
             // While there are floats a block in another's formatting context isn't cached (see
             // [`View::child_layout`]), so an empty one says nothing of the boxes holding it; nor does a
-            // multi-column box, whose layouts aren't cached, or a box in a formula, whose root keeps them.
+            // multi-column box, whose layouts aren't cached, a box in a formula, whose root keeps them, or a table,
+            // whose layouts aren't cached when it goes by its cells' baselines.
             if matches!(self.clear_cache(index(n)), crate::flow::ClearState::AlreadyEmpty)
                 && !first
                 && self.floaters == 0
                 && self.multicol(n).is_none()
                 && !self.is_math(n)
                 && !self.placed_by_table(n)
+                && !self.is_table(n)
             {
                 break;
             }
