@@ -12,12 +12,11 @@ use crate::dom::NodeId;
 use crate::layout::basic_shape::{circle, corner_radii, ellipse, inset_box};
 use crate::layout::{BoxLayout, Rect};
 use crate::style::computed::{self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue};
-use crate::style::corner;
 use crate::style::path::PathNumbers;
 use crate::style::shape::ShapePath;
 use crate::style::transition::image::{ImageValue, SoleImage};
 use crate::style::transition::{Animatable, AnimatedValue};
-use crate::style::values::{Gradient, Length, LengthCtx};
+use crate::style::values::{Gradient, LengthCtx};
 
 use crate::paint::fallback::Fallback;
 use crate::paint::index::{BoxCmds, Edit};

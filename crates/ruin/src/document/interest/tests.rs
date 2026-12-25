@@ -131,7 +131,7 @@ fn escape_and_a_press_close_it_until_the_pointer_comes_back() {
 fn the_focus_from_a_keyboard_shows_it_too_and_its_text_describes_the_button() {
     let mut doc = open();
     let [a, tip] = ["a", "tip"].map(|n| id(&doc, n));
-    assert_eq!(doc.access_description(a, false), "Saves");
+    assert_eq!(doc.access_description(&doc.owned(), a, false), "Saves");
     doc.focus(U, Some(a), FocusFrom::Keyboard);
     at(&mut doc, 0.0);
     assert_eq!(at(&mut doc, 0.3), [true, false]);

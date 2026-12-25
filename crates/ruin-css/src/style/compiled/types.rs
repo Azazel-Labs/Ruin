@@ -478,7 +478,7 @@ mod font_face {
     wire! {
         struct FontFaceRule { media, layer, family, sources, weight, italic, ranges, display, source, span, settings }
         struct FaceSettings {
-            width, slant, named_instance, variations, features, size_adjust, ascent, descent, line_gap,
+            width, slant, named_instance, variations, features, size_adjust, ascent, descent, line_gap, language,
         }
         enum FontSource { Url(a), Local(a) }
         enum FontDisplay { Auto, Block, Swap, Fallback, Optional }
@@ -661,7 +661,7 @@ mod props_font_controls {
     wire! {
         enum FontControl {
             Variations(a), Width(a), OpticalSizing(a), SynthesisWeight(a), SynthesisStyle(a), SynthesisSmallCaps(a),
-            SizeAdjust(a), Palette(a), Alternates(a), Emoji(a),
+            SizeAdjust(a), Palette(a), Alternates(a), Emoji(a), LanguageOverride(a), Language(a),
         }
     }
 }

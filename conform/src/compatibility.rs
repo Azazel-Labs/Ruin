@@ -64,7 +64,7 @@ mod tests {
             ("list-style-image", "subset"),
             ("list-style-position", "subset"),
             ("list-style", "subset"),
-            ("table-layout", "excluded"),
+            ("table-layout", "subset"),
             ("-webkit-align-items", "excluded"),
             ("perspective", "subset"),
             ("transform-style", "subset"),
