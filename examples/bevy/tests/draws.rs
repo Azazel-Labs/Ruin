@@ -18,7 +18,7 @@ use bevy::render::renderer::RenderDevice;
 use bevy::render::sync_world::RenderEntity;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
-use bevy_ruin::{Blend, RuinPage, RuinPlugin};
+use bevy_ruin::{Blend, PageImage, RuinPage, RuinPlugin};
 
 /// A side of the picture: its rows are 256 bytes, which a readback doesn't pad.
 const SIZE: u32 = 64;
@@ -465,4 +465,82 @@ fn the_inspector_is_over_its_page() {
     assert!(page.expect("the page").inspector_shown());
     show(&mut scene, false);
     scene.expect(&[((14, 14), [255, 128, 0]), (corner, SCENE)]);
+}
+
+/// A camera's render target on a page, and an image with straight alpha and a mip level: what's in them now shows, with
+/// nothing told to the page, and a target made anew at another size does too.
+#[test]
+fn the_games_images_are_pictures_on_a_page() {
+    let mut scene = scene(
+        "<img src=\"game\" style=\"position: absolute; left: 4px; top: 4px; width: 32px; height: 32px\">
+         <div style=\"left: 40px; top: 40px; width: 16px; height: 16px; background: url(still) 0 0 / 16px 16px\"></div>",
+    );
+    let target = |size: u32| {
+        let mut image = Image::new_target_texture(size, size, TextureFormat::Rgba8UnormSrgb, None);
+        // Its alpha is the camera's clear color's, and doesn't count.
+        image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+        image
+    };
+    let world = scene.app.world_mut();
+    let game = world.resource_mut::<Assets<Image>>().add(target(48));
+    let look = |color: [u8; 3]| Camera {
+        order: -1,
+        clear_color: Color::srgba_u8(color[0], color[1], color[2], 255).into(),
+        ..default()
+    };
+    let eye = world
+        .spawn((
+            Camera2d,
+            look([200, 40, 90]),
+            Tonemapping::None,
+            RenderTarget::Image(game.clone().into()),
+        ))
+        .id();
+    // Half-clear green in its big level, blue in the one of half the size, which is drawn.
+    let texels = |c: [u8; 4], n: usize| std::iter::repeat_n(c, n).flatten();
+    let mut still = Image::new(
+        wgpu::Extent3d {
+            width: 32,
+            height: 32,
+            depth_or_array_layers: 1,
+        },
+        wgpu::TextureDimension::D2,
+        texels([0, 255, 0, 128], 32 * 32).collect(),
+        TextureFormat::Rgba8Unorm,
+        bevy::asset::RenderAssetUsages::RENDER_WORLD,
+    );
+    still.texture_descriptor.mip_level_count = 2;
+    still.data = Some(
+        texels([0, 255, 0, 128], 32 * 32)
+            .chain(texels([0, 0, 255, 128], 16 * 16))
+            .collect(),
+    );
+    let still = world.resource_mut::<Assets<Image>>().add(still);
+    let id = scene.page;
+    let page = |scene: &mut Scene, src: &str, image: PageImage| {
+        let mut page = scene.app.world_mut().get_mut::<RuinPage>(id).expect("the page");
+        page.set_image(src, image);
+    };
+    page(&mut scene, "game", game.clone().into());
+    page(&mut scene, "still", still.into());
+    let half = [SCENE[0] / 2, SCENE[1] / 2, SCENE[2] / 2 + 128];
+    scene.expect(&[((20, 20), [200, 40, 90]), ((48, 48), half), ((20, 48), SCENE)]);
+
+    let paint = |scene: &mut Scene, color: [u8; 3]| {
+        let mut camera = scene.app.world_mut().get_mut::<Camera>(eye).expect("the camera");
+        camera.clear_color = look(color).clear_color;
+    };
+    // Only the picture's contents change.
+    paint(&mut scene, [10, 220, 60]);
+    scene.expect(&[((20, 20), [10, 220, 60]), ((48, 48), half)]);
+
+    // The window was resized, say.
+    let mut images = scene.app.world_mut().resource_mut::<Assets<Image>>();
+    images.insert(&game, target(80)).expect("its place");
+    paint(&mut scene, [90, 60, 250]);
+    scene.expect(&[((20, 20), [90, 60, 250]), ((34, 34), [90, 60, 250]), ((48, 48), half)]);
+
+    let mut page = scene.app.world_mut().get_mut::<RuinPage>(id).expect("the page");
+    page.remove_image("game");
+    scene.expect(&[((20, 20), SCENE), ((48, 48), half)]);
 }

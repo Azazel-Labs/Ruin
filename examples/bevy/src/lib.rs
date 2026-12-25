@@ -38,6 +38,7 @@ mod input;
 #[cfg(feature = "inspector")]
 mod inspect;
 mod page;
+mod picture;
 mod render;
 mod window;
 
@@ -52,6 +53,7 @@ pub use asset::{RuinHtml, RuinHtmlLoader};
 pub use event::RuinEvent;
 pub use input::{PageInput, RuinPlayer, UiInput, gamepad_free, keyboard_free, pointer_free};
 pub use page::{RuinPage, RuinReady};
+pub use picture::PageImage;
 pub use render::DrawPages;
 pub use ruin::paint::Blend;
 pub use ruin::{self, Document, EventKind, FocusFrom, NodeId, User};

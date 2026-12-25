@@ -86,6 +86,18 @@ A `RuinPage` is a component, on an entity of its own. Despawn the entity and the
 asset has loaded; `RuinReady` is triggered on the page's entity when it has, and again after a reload, whose elements
 have new `NodeId`s.
 
+### The game's images on a page
+
+A Bevy `Image` can be a picture on the page, one a camera draws into among them:
+
+```rust
+page.set_image("minimap", target.clone()); // <img src="minimap">, or url(minimap) in the page's styles
+```
+
+The page draws from the image's texture itself, which is never copied, so what the camera draws shows each frame, with the page's
+corners, fits, masks and filters. Give the camera an `order` before the page's. For a target whose alpha counts, give a `PageImage` with
+`transparent`. It stays when the page's files change, and `remove_image` takes it back.
+
 ## Events
 
 What players do comes back as `RuinEvent`: the page, the user, the element and its `id`, and Ruin's `EventKind`. Read
@@ -205,6 +217,5 @@ draws pages over a camera's picture and checks the colors. That one needs a GPU.
 - WebGL2, which has no storage buffers. Bevy on the web needs its `webgpu` feature.
 - Pages on objects in the world. A camera that draws to an image can have a page, but nothing maps the mouse onto it:
   call `doc_mut()?.input(...)` with positions of your own.
-- A Bevy camera inside a page's element, for a character preview, say.
 - `bevy_picking` doesn't know about pages: gate its systems with `pointer_free`.
 - Files dropped on the window.

@@ -16,6 +16,7 @@ use ruin::{Damage, Document, EventCursor, FrameDelta, MediaInput, MediaResolutio
 
 use crate::asset::{RuinHtml, report};
 use crate::input::PageInput;
+use crate::picture::{Bound, PageImage, Pictures};
 
 /// A page of HTML and CSS over a camera's viewport.
 ///
@@ -33,6 +34,7 @@ pub struct RuinPage {
     /// Which input it takes.
     pub input: PageInput,
     asset: Option<Handle<RuinHtml>>,
+    pictures: Pictures,
     /// A `Document` is `Send` but not `Sync`, so it's only ever reached through `&mut`.
     live: SyncCell<Option<Live>>,
 }
@@ -63,6 +65,8 @@ pub(crate) struct Drawn {
     pub animating: bool,
     /// Physical pixels to a CSS one, at the last update; none for one that wasn't shown.
     pub scale: Option<f32>,
+    /// The game's images on the page, kept as they are now for the renderer.
+    pub images: Vec<Bound>,
     /// Which document it is, of all so far: the renderer lets go of the last one's glyphs when it changes.
     pub generation: u64,
     /// The number of the last update, when what the renderer does with it is to come back in `noted`.
@@ -122,6 +126,7 @@ impl RuinPage {
             visible: true,
             input: PageInput::default(),
             asset,
+            pictures: Pictures::default(),
             live: SyncCell::new(doc.map(Live::new)),
         }
     }
@@ -191,6 +196,22 @@ impl RuinPage {
         })
     }
 
+    /// Draws a Bevy image wherever the page draws the picture `src`: an `img`'s `src`, or a `url()` in its styles. The page
+    /// draws from its texture as it is, so what a camera draws into a render target shows on the page each frame, with the
+    /// page's corners, fits and filters. It stays when the page's files change.
+    ///
+    /// ```ignore
+    /// page.set_image("map", map_target.clone());
+    /// ```
+    pub fn set_image(&mut self, src: &str, image: impl Into<PageImage>) {
+        self.pictures.set(src, image.into());
+    }
+
+    /// Takes back what [`RuinPage::set_image`] gave for `src`.
+    pub fn remove_image(&mut self, src: &str) {
+        self.pictures.remove(src);
+    }
+
     /// Opens Ruin's inspector over the page, or closes it, from the next update on: for a debug menu, say. Ctrl+Shift+W
     /// does it for the page under the mouse.
     #[cfg(feature = "inspector")]
@@ -228,6 +249,7 @@ impl Drawn {
             waiting: false,
             animating: false,
             scale: None,
+            images: Vec::new(),
             generation: MADE.fetch_add(1, Ordering::Relaxed),
             frame: None,
             noted: None,
@@ -338,7 +360,7 @@ pub(crate) fn update_pages(
     mut pages: Query<(Entity, &mut RuinPage)>,
     cameras: Query<(Entity, &Camera, &RenderTarget)>,
     primary: Query<Entity, With<PrimaryWindow>>,
-    time: Res<Time<Real>>,
+    (time, images): (Res<Time<Real>>, Option<Res<Assets<Image>>>),
     drawing: Option<Res<Drawing>>,
     mut redraw: MessageWriter<RequestRedraw>,
     #[cfg(feature = "inspector")] mut inspectors: NonSendMut<crate::inspect::Inspectors>,
@@ -372,6 +394,8 @@ pub(crate) fn update_pages(
             doc.set_media_resolution(resolution);
         }
         doc.set_time(time.elapsed_secs_f64());
+        page.pictures.tell(doc, live.drawn.generation, images.as_deref());
+        page.pictures.list(images.as_deref(), &mut live.drawn.images);
         let size = place.rect.size().as_vec2() / place.scale;
         let view = Viewport {
             width: size.x,

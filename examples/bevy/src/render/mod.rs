@@ -11,13 +11,16 @@ use bevy::camera::{CameraOutputMode, MsaaWriteback};
 use bevy::core_pipeline::schedule::{Core2d, Core2dSystems, Core3d, Core3dSystems};
 use bevy::core_pipeline::upscaling::upscaling;
 use bevy::ecs::entity::EntityHashMap;
+use bevy::ecs::system::SystemParam;
 use bevy::platform::cell::SyncCell;
 use bevy::platform::collections::HashMap;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::camera::ExtractedCamera;
+use bevy::render::render_asset::{ExtractedAssets, RenderAssets};
 use bevy::render::renderer::{RenderAdapter, RenderContext, RenderDevice, RenderQueue, ViewQuery};
 use bevy::render::sync_world::MainEntity;
+use bevy::render::texture::GpuImage;
 use bevy::render::view::{ExtractedView, ResolvedCompositingSpace, ViewTarget};
 use bevy::render::{ExtractSchedule, MainWorld, Render, RenderStartup, RenderSystems};
 use bevy::tasks::futures::check_ready;
@@ -29,6 +32,7 @@ use ruin::render::PassItem;
 use ruin::{FrameDelta, Mirror};
 
 use crate::page::{Drawn, Place, RuinPage};
+use crate::picture::Bound;
 use composite::{Composite, Dest, Pass, Step, Target};
 
 /// What pages are drawn in. An sRGB format is one the GPU blends in linear light.
@@ -110,6 +114,9 @@ struct Page {
     /// The viewport, in the camera's picture.
     rect: URect,
     animating: bool,
+    /// The game's images on it, and the textures of them its renderer has, by their keys.
+    images: Vec<Bound>,
+    bound: HashMap<u64, wgpu::Texture>,
     renderer: Option<Renderer>,
     /// Its renderer is [`DEEP_FORMAT`]'s.
     deep: bool,
@@ -262,6 +269,7 @@ fn forget_device(mut gpu: ResMut<Gpu>, mut cameras: ResMut<Cameras>, mut pages: 
     cameras.0.clear();
     for page in pages.0.get().values_mut() {
         page.renderer = None;
+        page.bound.clear();
     }
 }
 
@@ -299,6 +307,7 @@ impl Page {
         // Once more after the last of an animation, for where it ended.
         self.dirty |= self.animating || drawn.animating;
         self.animating = drawn.animating;
+        self.images.clone_from(&drawn.images);
         if let Some(note) = self.note.take() {
             drawn.noted = Some(note);
         }
@@ -318,6 +327,57 @@ impl Page {
             self.forget = true;
         }
     }
+
+    /// Gives the renderer the textures of the game's images, those that are there. Before the renderer takes the page's
+    /// change, so what's new in it draws from them at once.
+    fn bind_images(&mut self, textures: &Textures, queue: &RenderQueue) {
+        let Some(renderer) = &mut self.renderer else { return };
+        let images = &self.images;
+        self.bound.retain(|key, _| {
+            let kept = images.iter().any(|b| b.key == *key);
+            if !kept {
+                // Taking one back can't fail.
+                let _ = renderer.set_texture(queue, *key, None);
+            }
+            kept
+        });
+        for b in images {
+            let Some(image) = textures.images.as_ref().and_then(|i| i.get(b.image)) else {
+                continue;
+            };
+            let texture: &wgpu::Texture = &image.texture;
+            if self.bound.get(&b.key) == Some(texture) {
+                continue;
+            }
+            if let Err(e) = renderer.set_texture(queue, b.key, Some(texture.clone())) {
+                error!("An image can't be on a Ruin page: {e}");
+            }
+            self.bound.insert(b.key, texture.clone());
+            self.dirty = true;
+        }
+    }
+
+    /// Whether it draws an image of the game's that may have changed since the last frame.
+    fn shows_change(&self, textures: &Textures) -> bool {
+        let changed = |b: &Bound| b.live || (textures.changed.as_ref()).is_some_and(|c| c.modified.contains(&b.image));
+        if !self.images.iter().any(changed) {
+            return false;
+        }
+        let Some(renderer) = &self.renderer else { return false };
+        let core = renderer.core();
+        let ids: Vec<u32> = (core.textures())
+            .filter(|t| (self.images.iter()).any(|b| Some(b.key) == t.key && changed(b)))
+            .map(|t| t.id)
+            .collect();
+        core.image_sources().any(|(_, id)| ids.contains(&id))
+    }
+}
+
+/// Bevy's images on the GPU, and which of them changed this frame.
+#[derive(SystemParam)]
+struct Textures<'w> {
+    images: Option<Res<'w, RenderAssets<GpuImage>>>,
+    changed: Option<Res<'w, ExtractedAssets<GpuImage>>>,
 }
 
 /// Uploads what changed.
@@ -326,9 +386,8 @@ fn prepare(
     mut cameras: ResMut<Cameras>,
     mut pages: ResMut<Pages>,
     mut gpu: ResMut<Gpu>,
-    device: Res<RenderDevice>,
-    queue: Res<RenderQueue>,
-    adapter: Res<RenderAdapter>,
+    (device, queue, adapter): (Res<RenderDevice>, Res<RenderQueue>, Res<RenderAdapter>),
+    textures: Textures,
 ) {
     cameras
         .0
@@ -352,7 +411,9 @@ fn prepare(
             page.renderer = gpu.first(false, &device, &adapter).map(Renderer::sibling);
             page.deep = false;
             page.stale = true;
+            page.bound.clear();
         }
+        page.bind_images(&textures, &queue);
         let Some(renderer) = &mut page.renderer else { continue };
         let Mirror { list, glyphs } = &mut page.mirror;
         if std::mem::take(&mut page.forget) {
@@ -380,13 +441,15 @@ fn prepare(
         if !page.shown {
             continue;
         }
+        page.dirty |= page.shows_change(&textures);
+        let Some(renderer) = &page.renderer else { continue };
         if let Some(camera) = page.camera.and_then(|c| cameras.0.get_mut(&c)) {
             camera.shown.push((*panel, page.order, *entity));
             camera.glass |= reads_under(renderer);
         }
     }
     for camera in cameras.0.values_mut() {
-        share_texture(camera, pages, &mut gpu, &device, &queue, &adapter);
+        share_texture(camera, pages, &mut gpu, &device, &queue, &adapter, &textures);
     }
 }
 
@@ -398,6 +461,7 @@ fn share_texture(
     device: &RenderDevice,
     queue: &RenderQueue,
     adapter: &RenderAdapter,
+    textures: &Textures,
 ) {
     camera.shown.sort_unstable();
     // The camera's viewport, which every page of it covers.
@@ -424,10 +488,13 @@ fn share_texture(
         if page.deep != camera.deep
             && let Some(first) = gpu.first(camera.deep, device, adapter)
         {
-            let mut renderer = first.sibling();
+            page.renderer = Some(first.sibling());
+            page.bound.clear();
+            page.bind_images(textures, queue);
             let Mirror { list, glyphs } = &mut page.mirror;
-            renderer.prepare(device.wgpu_device(), queue, list, glyphs);
-            page.renderer = Some(renderer);
+            if let Some(renderer) = &mut page.renderer {
+                renderer.prepare(device.wgpu_device(), queue, list, glyphs);
+            }
             page.deep = camera.deep;
             page.dirty = true;
         }
