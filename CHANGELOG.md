@@ -164,6 +164,8 @@ the engine reads them.
 - Breaking: `set_image_atlas_budget` is `set_image_budget`, `Options::image_atlas_budget` is `image_budget`, `IMAGE_ATLAS_BUDGET` is `IMAGE_BUDGET`, and in C `ruin_core_set_image_atlas_budget` is `ruin_core_set_image_budget` and `RUIN_IMAGE_ATLAS_BUDGET` is `RUIN_IMAGE_BUDGET`. It holds all the memory pictures take, not one shared texture's, so it's 256 MiB unless you say otherwise. `RenderFallback::ExternalImage` is gone, as an engine's texture no longer makes the page build its draws again.
 - Breaking: `MediaScreen`, which is `Screen` in ruin-css, gains `update` and `round`. Code that writes out every field
   adds `..MediaScreen::default()`.
+- Breaking: in Rust, `RunSpacing` gains `nowrap` and `ends_at_break`: give both `false` where you build one yourself. `SpaceHandling` has `HangAtWraps` and `BreakWords` has `Letters`, for `white-space: pre-wrap` and `word-break: break-all`: a `match` on every one of them needs an arm for each.
+- Breaking: a `<br>`, or a newline kept by `white-space: pre` and the like, at the end of a block adds no empty line below it, as CSS says. A page that made room with one writes two, or a margin.
 - Breaking: values that the CSS standard refuses are errors now, as browsers refuse them, where Ruin took or guessed at them: a negative `width`, `height`, `flex-basis`, `border-width`, `outline-width` or shadow blur, a percentage as a border's width, `rgb(100%, 0, 0)` and the like that mix numbers with percentages between commas, and `border: 1px 2px solid`. The message names the value: write one the property takes, or take the declaration out.
 - Breaking: `overflow-x: hidden` alone makes `overflow-y` compute to `auto`, as CSS says, so a box that's too short for what's in it scrolls down instead of cutting it. Write `overflow: hidden` to cut both ways, or `overflow-x: clip` to cut across alone.
 - Breaking: a border image that is a gradient with `border-image-width: auto` is as wide as its slices, as in browsers, where it was as wide as the border. Leave `border-image-width` out, or set it to 1, for the border's width.
@@ -371,6 +373,10 @@ the engine reads them.
 - Text on the Game Boy Advance, the ESP32, the Pebble, the Playdate and electronic paper is kerned and evenly spaced:
   the page compiler for small devices places small letters by quarters of a pixel where the screen has soft edges, and
   elsewhere picks the best whole number of pixels between each two.
+- White space follows the CSS standard more closely: a `white-space: nowrap` element in a paragraph that wraps stays
+  on one line, `pre-wrap` counts the spaces before a line break toward the width, a no-break space at the end of a
+  line is kept, `word-break: break-all` no longer starts a line with a space, text that doesn't wrap sits beside a
+  float instead of over it, and a tab passes over a stop less than half a `ch` away.
 - `linear-gradient(to top right, ...)` and the other corners are aimed so that the middle color runs through the other two corners, as CSS says. On a box that isn't square it was drawn at 45 degrees.
 - A `background-image` set after `background: no-repeat`, or after any `background` with a position, size or repeat and no image, keeps them.
 - A property that inherits `currentColor` gets each element's own `color`, not its parent's: `border-color: inherit` in a red element is red.
