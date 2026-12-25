@@ -95,8 +95,17 @@ impl<'a> Builder<'a> {
             let Some(owner) = self.styles.get(line.owner) else {
                 continue;
             };
-            // A row that's collapsed still has the borders its edges come to.
-            if owner.visibility == Visibility::Hidden {
+            // A row that's collapsed still has the borders its edges come to. A table isn't collapsed but hidden, with
+            // what it holds.
+            let shown = match owner.visibility {
+                Visibility::Visible => true,
+                Visibility::Hidden => false,
+                Visibility::Collapse => self
+                    .styles
+                    .get(b.node)
+                    .is_some_and(|t| t.visibility == Visibility::Visible),
+            };
+            if !shown {
                 continue;
             }
             let color = owner.border_color[usize::from(line.side)].resolve(owner.color);
@@ -138,11 +147,11 @@ pub(crate) fn bordered_tables(tree: &Tree, layout: &LayoutResult, nodes: &[NodeI
     let mark = |n: NodeId| layout.box_index(n).and_then(|i| layout.table_mark(i));
     let mut more: Vec<NodeId> = nodes
         .iter()
-        .filter(|&&n| {
-            matches!(
-                mark(n),
-                Some(TableMark::Part { .. } | TableMark::Cell { bordered: false, .. })
-            )
+        .filter(|&&n| match mark(n) {
+            Some(TableMark::Part { .. } | TableMark::Cell { bordered: false, .. }) => true,
+            Some(_) => false,
+            // A cell in a collapsed row has no box, and its border may show all the same.
+            None => tree.ancestors(n).next().is_some_and(|p| mark(p).is_some()),
         })
         .filter_map(|&n| {
             let table = tree
