@@ -28,6 +28,7 @@ static unsafe class Program
         Run("every function is exported", () => Exports(loaded));
         Run("the structs are the sizes Rust asserts", Sizes);
         Run("a click on a button activates it", Click);
+        Run("touch controls are a gamepad", Touches);
         Run("text set is read back", Text);
         Run("typing edits a text field", Typing);
         Run("markup shows a model's values and lists", Markup);
@@ -175,6 +176,33 @@ input { width: 200px; }
         Check(doc.Events().Length == 0, "the log empties at the update");
         var outside = doc.PointerDown(390, 290);
         Check(outside.taken == 0, "the body doesn't take a press");
+    }
+
+    static void Touches()
+    {
+        using var doc = Document.FromHtml("<body style=\"margin: 0\">"
+            + "<div touch-control=\"left-stick\" touch-dead-zone=\"0\" style=\"width: 100px; height: 100px\"></div>"
+            + "<div touch-control=\"south look\" style=\"width: 100px; height: 100px\"></div>");
+        doc.Update(400, 300, 2);
+        void Finger(uint phase, ulong id, float x, float y)
+        {
+            var e = new RuinPointerEvent { phase = phase, kind = RUIN_POINTER_TOUCH, id = id, x = x, y = y, time = -1 };
+            ruin_document_pointer_event(doc.Raw, &e);
+        }
+        Finger(RUIN_PHASE_DOWN, 1, 100, 100);
+        Finger(RUIN_PHASE_MOVE, 1, 150, 100);
+        Check(!doc.TakeTouchTick(), "a stick is no press");
+        Finger(RUIN_PHASE_DOWN, 2, 100, 250);
+        Finger(RUIN_PHASE_MOVE, 2, 110, 246);
+        var pad = doc.TouchPad(1);
+        Check(pad.buttons == 1 && pad.left_x == 0.5f && pad.left_y == 0, "the stick and the button");
+        Check(doc.TakeLook(1) == (10, -4), "looking around");
+        Check(doc.TakeTouchTick() && !doc.TakeTouchTick(), "one tick");
+        Finger(RUIN_PHASE_UP, 1, 0, 0);
+        Finger(RUIN_PHASE_UP, 2, 0, 0);
+        Check(!doc.TouchAway, "shown");
+        doc.SetPlayingWith(1, RUIN_PAD_XBOX);
+        Check(doc.TouchAway, "put away for a gamepad");
     }
 
     static void Text()

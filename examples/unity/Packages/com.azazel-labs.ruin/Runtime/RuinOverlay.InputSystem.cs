@@ -146,10 +146,13 @@ namespace Ruin.Unity
         Gamepad shownPad;
         Document shownOn;
 
+        // The gamepad in the player's hands: the one used last, but for the page's own touch controls.
+        Gamepad CurrentPad => IsTouch(Gamepad.current) ? shownPad : Gamepad.current;
+
         // The page shows the buttons of the gamepad used last.
         void ShowPad(Document doc)
         {
-            var pad = Gamepad.current;
+            var pad = CurrentPad;
             if (pad != null && (!pad.added || !pad.enabled))
             {
                 pad = null;
@@ -171,7 +174,7 @@ namespace Ruin.Unity
             ShowPad(doc);
             foreach (var pad in Gamepad.all)
             {
-                if (!pad.enabled)
+                if (!pad.enabled || IsTouch(pad))
                 {
                     continue;
                 }
@@ -193,8 +196,8 @@ namespace Ruin.Unity
                 PadButton(doc, 15, pad.dpad.right);
             }
             // The standard mapping's y is down; Unity's is up.
-            var current = Gamepad.current;
-            bool on = current != null && current.enabled;
+            var current = CurrentPad;
+            bool on = current != null && current.added && current.enabled;
             Vector2 left = on ? current.leftStick.ReadValue() : Vector2.zero;
             Vector2 right = on ? current.rightStick.ReadValue() : Vector2.zero;
             Axis(doc, 0, left.x);
