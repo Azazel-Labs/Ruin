@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, the whole way</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 23 seconds. All six steps, one after the other. */
+  body { background: var(--cream) radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }
+  .path { top: -12px; } .way::before { animation: draw 1s linear .6s both; }
+  @keyframes draw { from { transform: scaleX(0); } }
+  .way .stop { animation: pop-in .4s var(--boing) calc(.6s + var(--i) * .15s) both; } .way .screen { animation: pop-in .4s var(--boing) 1.5s both; }
+  .way .stop i { animation: lit .4s linear calc(2.9s + var(--i) * 2.55s) both; }
+  @keyframes lit { to { background-color: var(--tomato); color: var(--paper); } }
+  .got { position: absolute; left: 340px; top: 76px; width: 600px; height: 340px; box-sizing: border-box; border: 6px solid var(--ink); border-radius: 28px; background: var(--paper); box-shadow: 9px 9px 0 var(--ink); animation: pop-in .4s var(--boing) 2.6s both; }
+  .s { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; animation: show .2s linear var(--at) both, gone .2s linear var(--end) forwards; }
+  .s .tag { font-size: 64px; font-weight: 900; letter-spacing: -.04em; } .s .tag i { font-style: normal; color: var(--tomato); }
+  .btn { position: relative; width: 300px; height: 116px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; font-size: 46px; }
+  .btn.play.body { border-width: 5px; border-radius: 34px; box-shadow: 9px 9px 0 var(--ink); }
+  .bare { border: 4px solid #8a8273; background: var(--bare); color: #4b463d; }
+  .lines { position: absolute; left: 136px; top: 98px; width: 316px; height: 132px; box-sizing: border-box; border: 4px dashed var(--cobalt); }
+  .lines b { position: absolute; left: 0; right: 0; top: -44px; text-align: center; font-size: 26px; color: var(--cobalt); } .lines b + b { left: 336px; right: auto; top: 44px; }
+  .ls { width: 330px; } .ls div { margin: 9px 0; padding: 7px 18px 9px; border: 4px solid var(--ink); border-radius: 12px; font-size: 26px; font-weight: 800; background: var(--paper); animation: slide .3s var(--out) calc(var(--at) + sibling-index() * .18s) both; }
+  @keyframes slide { from { opacity: 0; translate: -60px 0; } }
+  .twin { display: flex; gap: 60px; align-items: center; } .twin .ls { width: 210px; } .twin .ls div { font-size: 21px; padding: 4px 12px 6px; margin: 7px 0; } .twin .new { background: var(--mustard); }
+  .grid { position: absolute; inset: 0; background: linear-gradient(rgba(20, 20, 20, .16) 2px, transparent 2px) 0 0 / 21px 21px, linear-gradient(90deg, rgba(20, 20, 20, .16) 2px, transparent 2px) 0 0 / 21px 21px; border-radius: 22px; animation: gone .6s linear 18.2s forwards; }
+  @keyframes show { from { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="path way"><div class="stop" style="--i: 0"><i>1</i><b>Document</b></div><div class="stop" style="--i: 1"><i>2</i><b>Style</b></div><div class="stop" style="--i: 2"><i>3</i><b>Layout</b></div><div class="stop" style="--i: 3"><i>4</i><b>Paint</b></div><div class="stop" style="--i: 4"><i>5</i><b>Mirror</b></div><div class="stop" style="--i: 5"><i>6</i><b>Draw</b></div><svg class="screen" viewBox="0 0 84 72"><path d="M6 4 H78 V52 H6 Z M42 52 V66 M24 67 H60"/></svg></div>
+    <div class="got"><div class="s" style="--at: 2.8s; --end: 5.35s"><div class="tag">&lt;button&gt;<i>Play</i></div></div><div class="s" style="--at: 5.35s; --end: 7.9s"><div class="btn play body">Play</div></div><div class="s" style="--at: 7.9s; --end: 10.45s"><div class="btn play body">Play</div><div class="lines"><b>150</b><b>58</b></div></div><div class="s" style="--at: 10.45s; --end: 13s"><div class="ls"><div style="--at: 10.5s">shadow</div><div style="--at: 10.5s">box</div><div style="--at: 10.5s">border</div><div style="--at: 10.5s">the word Play</div></div></div><div class="s" style="--at: 13s; --end: 15.55s"><div class="twin"><div class="ls"><div style="--at: 13s">shadow</div><div class="new" style="--at: 13s">box</div><div style="--at: 13s">border</div><div style="--at: 13s">the word Play</div></div><div class="ls"><div style="--at: 13.4s">shadow</div><div class="new" style="--at: 13.4s">box</div><div style="--at: 13.4s">border</div><div style="--at: 13.4s">the word Play</div></div></div></div><div class="s" style="--at: 15.55s; --end: 99s"><div class="grid"></div><div class="btn play body">Play</div></div></div>
+    <div class="say" style="--at: .7s; --for: 1.8s"><span>So, the whole way, once more.</span></div>
+    <div class="say" style="--at: 2.8s; --for: 2.4s"><span>The document says what there is.</span></div>
+    <div class="say" style="--at: 5.35s; --for: 2.4s"><span>Style says how it looks.</span></div>
+    <div class="say" style="--at: 7.9s; --for: 2.4s"><span>Layout says where it goes.</span></div>
+    <div class="say" style="--at: 10.45s; --for: 2.4s"><span>Paint says what to draw, and in what order.</span></div>
+    <div class="say" style="--at: 13s; --for: 2.4s"><span>The mirror takes only what changed.</span></div>
+    <div class="say" style="--at: 15.55s; --for: 2.75s"><span>And every pixel does its own small sum.</span></div>
+    <div class="say" style="--at: 18.9s; --for: 3s"><span>And there it is: a button.</span></div>
+    <div class="wipe open" style="background: #f3ede2"></div>
+    <div class="wipe shut" style="background: #ffc531; --at: 22.65s"></div>
+  </div>
+</body>
+</html>

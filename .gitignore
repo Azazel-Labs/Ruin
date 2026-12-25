@@ -6,6 +6,7 @@
 /.worktrees
 /examples/android/target
 /examples/car/target
+/examples/film/player/target
 /examples/installer/target
 /examples/terminal/target
 /examples/installer/vm/out

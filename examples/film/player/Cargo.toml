@@ -1,0 +1,55 @@
+[package]
+name = "ruin-film-player"
+description = "The secret life of a button, playing live: every scene and sound in one WebAssembly file, drawn by Ruin"
+version = "0.0.0"
+edition = "2024"
+license = "MIT-0"
+publish = false
+
+# A workspace of its own, as it's built for the web only. Its tests run on any computer.
+[workspace]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ruin = { path = "../../../crates/ruin", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The GPU's renderer, where the browser has WebGPU. The CPU's starts at once, and works wherever WebAssembly does.
+ruin = { path = "../../../crates/ruin", default-features = false, features = ["wgpu"] }
+# The version Ruin's own web build has, which the wasm-bindgen tool must match.
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4.80"
+web-sys = { version = "0.3.107", features = [
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "AudioScheduledSourceNode",
+    "CanvasRenderingContext2d",
+    "GainNode",
+    "HtmlCanvasElement",
+    "ImageData",
+    "console",
+] }
+
+[lints]
+workspace = true
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "fat"
+panic = "abort"
+strip = "debuginfo"
+
+# Scenes are drawn in the tests: slow without this.
+[profile.dev]
+opt-level = 1

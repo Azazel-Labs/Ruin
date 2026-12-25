@@ -98,7 +98,10 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
   entry, and its nightly job installs with `cargo xtask sdks install` rather than an address of its own.
 - `bench/` is a workspace of its own: Dear ImGui and egui are its dependencies only, never the crates'. Its
   `--smoke` run prints allocations and bytes, which don't depend on the machine, so it's fine to run locally.
-- Timing and profiling run on CI runners, never on a developer machine.
+- Timing and profiling run on CI runners, never on a developer machine. GitHub's have no real graphics card, so
+  their times don't settle a question about the GPU: the profiling PC's do, once it's on, for commits on `main`
+  (bench/history/README.md, "A machine of your own"). Never register a self-hosted runner with this repository,
+  which is public.
 - Ruin's stages are marked with `profiling::scope!("ruin ...")` (docs/profiling.md). A new stage, or a slow path one can
   fall into, gets one, but not what runs for every box or glyph. `ruin-css` has none, as
   `ruin-macros` runs it too: mark where it's called.

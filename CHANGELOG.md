@@ -182,6 +182,10 @@ the engine reads them.
   `raw-window-handle`: an audio plugin's, or one of SDL's, GLFW's or your own.
 - [Values in markup](docs/binding.md) is a guide to all of it: every operator, what counts as true, when things run
   again, what it can't do, and one shop page run by whole programs in Rust and C and by a Rhai script.
+- Ruin has a film about itself: "The secret life of a button" follows one button through every step from HTML to
+  pixels, in nine narrated minutes. Ruin draws each scene as you watch, on [a page you can
+  play](https://azazel-labs.github.io/Ruin/film/), and the whole of it, with the narrator, the sounds and the player,
+  packs into one HTML file (`examples/film`).
 - C and C# programs say whether the screen is round and how often it's redrawn, for `@media (shape)` and `(update)`,
   with `ruin_document_set_screen_kind`.
 - A car's control knob works in Ruin's window on Android Automotive OS. Turned, it goes from one control of the page
@@ -338,6 +342,8 @@ the engine reads them.
   it's gone.
 - Where one solid of a 3D view is in front of another, `View3d::pick` and `Document::pick3d` give the one in front.
   They gave the one recorded last, even when it was hidden.
+- Pictures take less work a pixel on the GPU when they don't repeat, as nearly none do: a page of photos draws in 16
+  to 19% less time on a software GPU.
 - A page with more pictures than the image atlas has room for (64 MB) shows them all, the biggest softer, where the
   last ones were left out before.
 - `ruin playground` opens at once, and draws on the CPU until the GPU is ready. Without a graphics card on Windows it could take over a minute to answer.
@@ -347,6 +353,9 @@ the engine reads them.
   plays them: with Unity's `Time.captureFramerate` or Recorder, or Unreal's fixed time step.
 - In a browser, Save in the inspector and in the performance overlay downloads the recording or the frame. It said the
   operation wasn't supported.
+- Text on the Game Boy Advance, the ESP32, the Pebble, the Playdate and electronic paper is kerned and evenly spaced:
+  the page compiler for small devices places small letters by quarters of a pixel where the screen has soft edges, and
+  elsewhere picks the best whole number of pixels between each two.
 - `linear-gradient(to top right, ...)` and the other corners are aimed so that the middle color runs through the other two corners, as CSS says. On a box that isn't square it was drawn at 45 degrees.
 - A `background-image` set after `background: no-repeat`, or after any `background` with a position, size or repeat and no image, keeps them.
 - A property that inherits `currentColor` gets each element's own `color`, not its parent's: `border-color: inherit` in a red element is red.

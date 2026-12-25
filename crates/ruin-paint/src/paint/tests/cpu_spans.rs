@@ -812,6 +812,8 @@ fn moving_bands_draw_as_one() {
         root_line_height: 19.2,
         viewport: (400.0, 400.0),
         container: (400.0, 400.0),
+        units: crate::style::values::FontUnits::DEFAULT,
+        root_units: crate::style::values::FontUnits::DEFAULT,
     };
     let matrix = |m| AnimatedValue::Transform(Ops::of(&[TransformFn::Matrix(m)], (0.0, 0.0), &ctx).value());
     let track = |property, from, to| Track {

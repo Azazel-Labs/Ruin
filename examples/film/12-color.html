@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: gradients</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 11.8 seconds. A gradient is a strip of colors, and each pixel works out how far along it is. */
+  body { background: #f3ede2; }
+  .strip { position: absolute; left: 240px; top: 190px; width: 800px; height: 74px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 14px; background: linear-gradient(90deg, #ff4f2b, #ffc531 40%, #1fc58e 70%, #2348ff); box-shadow: 6px 6px 0 var(--ink); }
+  .strip s { position: absolute; top: 0; bottom: 0; width: 3px; background: rgba(20, 20, 20, .25); left: calc(sibling-index() * 5%); }
+  .needle { position: absolute; top: 272px; left: 0; width: 0; height: 0; animation: along 11.8s linear both; z-index: 5; }
+  .needle::before { content: ""; position: absolute; left: -13px; top: -92px; width: 20px; height: 84px; border: 5px solid var(--ink); border-radius: 8px; }
+  @keyframes along { 0%, 28.81% { translate: 260px 0; animation-timing-function: ease-in-out } 38.98% { translate: 560px 0; animation-timing-function: ease-in-out } 49.15% { translate: 800px 0; animation-timing-function: ease-in-out } 55.93%, 100% { translate: 460px 0 } }
+  .pill { position: absolute; left: 240px; top: 350px; width: 800px; height: 200px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 100px; background: linear-gradient(90deg, #ff4f2b, #ffc531 40%, #1fc58e 70%, #2348ff); animation: pop-in .45s var(--boing) 1.6s both, gone .3s linear 6.4s forwards; }
+  .who { --c: transparent; left: -30px; top: 420px; font-size: 60px; outline: 5px solid var(--ink); animation: along 11.8s linear both, show .3s linear 2.6s both, gone .3s linear 6.4s forwards; }
+  .shape { position: absolute; top: 340px; width: 220px; height: 220px; box-sizing: border-box; border: 5px solid var(--ink); }
+  .lin { left: 240px; border-radius: 24px; background: linear-gradient(90deg, #ff4f2b, #ffc531 40%, #1fc58e 70%, #2348ff); }
+  .rad { left: 530px; border-radius: 24px; background: radial-gradient(circle closest-side, #ff4f2b, #ffc531 40%, #1fc58e 70%, #2348ff); }
+  .con { left: 820px; border-radius: 24px; background: conic-gradient(#ff4f2b, #ffc531 40%, #1fc58e 70%, #2348ff); }
+  .shape u { position: absolute; background: var(--ink); height: 5px; border-radius: 3px; transform-origin: 0 50%; }
+  .lin u { left: 0; top: 102px; width: 130px; animation: grow .7s var(--out) 7.3s both; } .rad u { left: 105px; top: 102px; width: 80px; rotate: -35deg; animation: grow .7s var(--out) 8.2s both; }
+  .con u { left: 105px; top: 102px; width: 96px; rotate: -90deg; animation: spin 1.2s ease-in-out 9.1s both; }
+  @keyframes grow { from { transform: scaleX(0); } } @keyframes spin { to { rotate: 60deg; } }
+  @keyframes show { from { opacity: 0; } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="strip"><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s><s></s></div><div class="needle"></div><div class="pill"></div><div class="cell who"></div>
+    <div class="shape lin pop" style="--at: 6.9s"><u></u></div><div class="shape rad pop" style="--at: 7.8s"><u></u></div><div class="shape con pop" style="--at: 8.7s"><u></u></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw</b><p>gradients</p></div>
+    <div class="say" style="--at: .7s; --for: 2.4s"><span>A gradient is a strip of colors.</span></div>
+    <div class="say" style="--at: 3.4s; --for: 3s"><span>Each pixel asks: how far along am I?</span></div>
+    <div class="say" style="--at: 6.9s; --for: 4.1s"><span>Across, out from the middle, or around. One strip does for all.</span></div>
+    <div class="wipe open" style="background: #f3ede2"></div>
+    <div class="wipe shut" style="background: #bfe9d3; --at: 11.45s"></div>
+  </div>
+</body>
+</html>
