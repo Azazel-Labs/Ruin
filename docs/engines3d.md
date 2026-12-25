@@ -22,6 +22,10 @@ wgpu renderer alone.
   frames in three setups match the CPU's.
 - **Godot:** the extension's `gpu/views.rs` draws the passes with `RenderingDevice`, and it has run in Godot 4.7.2. `RuinView` has
   methods and a signal for scenes, in GDScript and C#. `examples/godot/project/scene3d.tscn` shows one.
+- **Unreal:** the plugin's `RuinViews.cpp` adds a pass a view to the render graph, and a page can show a scene from C++
+  (`SetElementScene` and four more). It hasn't been built in Unreal yet. `examples/unreal/offline` runs the plugin's selftest without
+  it: the plugin's own Rust, C++ and shaders over a stand-in for the engine. All 59 frames match the CPU's, 7 of them of 3D views
+  and the other 52 of what the plugin drew before.
 - **Scene files:** `SceneFile`, `Document::load_scene3d`, `ruin_scene_load`.
 - **A fix:** faded models no longer show the far sides of their blocks on the GPU.
 
@@ -36,10 +40,13 @@ Godot 4.7.2 ran on the same lavapipe with Vulkan: all its self-tests pass, with 
 with one sample a pixel and with four). Five mistakes made on purpose each fail them: triangles facing the wrong way, no hidden lines,
 faded models drawn solid, lines that write depth, and too few samples.
 
+Unreal's stand-in was tried with thirteen mistakes made on purpose, in the views' passes and in how the page reads them. Twelve fail
+it. The one that doesn't is a buffer kept after nothing draws from it, which only wastes memory.
+
 Not tested:
 
-- Any engine but Godot. Unity's part is written but hasn't been opened in Unity: what that has to show is listed under "Without
-  Unity" in [its README](../examples/unity/README.md#without-unity). Unreal still gets each view's picture from the CPU.
+- Any engine but Godot. Unity's part and Unreal's are written but haven't been opened in either. What each has to show is listed in
+  its README: [without Unity](../examples/unity/README.md#without-unity), [without Unreal](../examples/unreal/README.md#without-unreal).
 - Godot on Direct3D 12 and Metal, where the winding, the depth and the resolve go through its other drivers; with 8 samples,
   which lavapipe doesn't have; an exported game; and Godot 4.4 to 4.6. `godot --path project res://selftest.tscn --rendering-driver
   d3d12` checks the first.
@@ -62,7 +69,9 @@ Not tested:
   far sides of faded spheres itself, and depth hides the rest.
 - Godot's views have the samples of the project's MSAA 3D setting, which is off by default. Its shader reads the uniforms from a
   storage buffer, as the page's shaders do there, so a view is one draw list with no sets made for each model.
-- In Godot a scene comes as markup from the script, not from a file the page names, until pages have `<scene>`.
+- Unreal's draws take vertex buffers with vertex declarations, not raw buffers as its page does: then one pass names all a view's
+  buffers to the render graph. It has views of four samples a pixel, or one, which every graphics card it runs on has.
+- In Godot and Unreal a scene comes as markup from the game, not from a file the page names, until pages have `<scene>`.
 - The sample backend is a workspace of its own, so the C API never depends on a GPU API.
 - Scene files are markup, not JSON ([why](scene3d.md#questions-and-what-settled-them)).
 
@@ -71,9 +80,10 @@ Not tested:
 1. **Run Godot's self-test on Windows with Direct3D 12**, and on a Mac.
 2. **Open the Unity sample and run its tests.** `python examples/unity/sync.py`, then the Test Runner's
    `ViewsInThreeDimensionsAreDrawnTheSame`, on Direct3D 11, 12 and Vulkan.
-3. **Unreal draws the passes.** It needs the eight pipelines and a pass a view, beside its paint shader. It's the last engine that
-   gets pictures.
-4. **Timelines** in the scene model, then in files, then `<scene>` in a page.
-5. **glTF models** read into scene nodes, and textures on meshes.
-6. **Smaller gaps in C:** where a scene point lands on the view (`project3d`), reading a scene node's values back, a brush for
+3. **Build the Unreal plugin and run its selftest** (`-RuinSelftest`, in [its README](../examples/unreal/README.md#the-selftest)). If
+   something doesn't compile it should be in `RuinViews.cpp`, and the README lists what it relies on.
+4. **Run the two offline checks in the nightly.** They need dxc with SPIR-V, .NET 8 and Mesa's lavapipe, and take a few minutes.
+5. **Timelines** in the scene model, then in files, then `<scene>` in a page.
+6. **glTF models** read into scene nodes, and textures on meshes.
+7. **Smaller gaps in C:** where a scene point lands on the view (`project3d`), reading a scene node's values back, a brush for
    voxels of the host's own, one call for many places of a model, and classes for Lua and Python.

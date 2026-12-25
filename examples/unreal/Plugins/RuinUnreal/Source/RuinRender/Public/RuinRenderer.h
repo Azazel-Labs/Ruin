@@ -46,6 +46,40 @@ namespace RuinItem
 	constexpr uint32 NoPass = MAX_uint32;
 }
 
+/** The 3D views of a frame to draw again, and what's new in the buffers they're drawn from (ruin::render::Passes3d). */
+struct RUINRENDER_API FRuinViewFrame
+{
+	/** The bytes of every write, each a multiple of 4. */
+	TArray<uint8> Bytes;
+	/** Size bytes at At in Bytes, to Offset in Buffer, which is made BufferSize bytes big the first time. Writes never overlap. */
+	struct FWrite
+	{
+		uint32 Buffer;
+		uint32 BufferSize;
+		/** Whether it holds indices, of 32 bits, or else vertices and instances. */
+		bool bIndex;
+		uint32 Offset;
+		uint32 Size;
+		uint32 At;
+	};
+	TArray<FWrite> Writes;
+	/** Buffers nothing draws with any more, let go of before the writes. An id never comes again. */
+	TArray<uint32> Drops;
+	/** The cameras and places the draws name, forty numbers each. */
+	TArray<float> Uniforms;
+	/**
+	 * For each view `picture, width, height, samples, draw count`, and ten numbers per draw: `pipeline, uniforms, vertices'
+	 * buffer, byte they start at, instances' buffer (or 0), byte they start at, instance count, indices' buffer, first index,
+	 * index count`.
+	 */
+	TArray<uint32> Passes;
+
+	void AddWrite(uint32 Buffer, uint32 BufferSize, bool bIndex, uint32 Offset, TConstArrayView<uint8> Data);
+};
+
+/** The buffers 3D views are drawn from, by Ruin's ids for them. They stay on the graphics card between frames. */
+using FRuinViewBuffers = TMap<uint32, TRefCountPtr<FRDGPooledBuffer>>;
+
 /** One frame of a RenderCore, from the game thread to the render thread: what to grow, what to copy, what to draw. */
 struct RUINRENDER_API FRuinFrame
 {
@@ -95,6 +129,8 @@ struct RUINRENDER_API FRuinFrame
 	TArray<FPictureWrite> PictureWrites;
 	/** Pictures whose textures nothing draws any more, let go of before the writes (RenderCore::texture_drops). */
 	TArray<uint32> PictureDrops;
+	/** The 3D views to draw, each into the picture it's shown as. */
+	FRuinViewFrame Views;
 	/** A texture of the game's: the reference follows it as it's made again, but shows a new one only some commands later. */
 	struct FGameTexture
 	{
@@ -123,7 +159,7 @@ struct RUINRENDER_API FRuinFrame
 	void AddBufferWrite(uint32 Buffer, uint64 Offset, TConstArrayView<uint8> Data);
 	void AddTexelWrite(bool bImage, uint32 Layer, uint32 X, uint32 Y, uint32 Width, uint32 Height, TConstArrayView<uint8> Pixels);
 	void AddPictureWrite(uint32 Id, FIntPoint Extent, EPixelFormat Format, uint64 Key, TConstArrayView<uint8> Pixels);
-	/** The bytes of buffer, texel and picture writes the frame copies. */
+	/** The bytes of buffer, texel, picture and 3D views' writes the frame copies. */
 	uint64 UploadBytes() const;
 };
 
@@ -155,6 +191,8 @@ public:
 
 	/** Canvases not handled by a registered renderer, since this backend was made. */
 	uint32 Unsupported() const { return UnsupportedItems; }
+	/** The 3D views drawn since this backend was made. Render thread only, for tests. */
+	uint32 ViewsDrawn() const { return DrawnViews; }
 	/** Render thread only; used by the native presentation selftest. */
 	bool HasSurfaceDraw() const { return bSurfaceDrawn; }
 	bool HasTextureDraw() const { return bTextureDrawn; }
@@ -165,17 +203,20 @@ private:
 	uint64 BufferSizes[RuinBuffer::Count] = {};
 	TRefCountPtr<IPooledRenderTarget> Atlas;
 	TRefCountPtr<IPooledRenderTarget> Images;
-	/** A picture's own texture, or the key of the game's that it reads, and the size it's read at. */
+	/** A picture's own texture, the one a 3D view was drawn into, or the key of the game's that it reads, and the size it's read at. */
 	struct FPicture
 	{
 		FTextureRHIRef Texture;
+		TRefCountPtr<IPooledRenderTarget> View;
 		uint64 Key = 0;
 		FIntPoint Extent = FIntPoint::ZeroValue;
 	};
 	TMap<uint32, FPicture> Pictures;
+	FRuinViewBuffers ViewBuffers;
 	/** The 1 by 1 transparent texture an item without a picture, layer or mask binds. */
 	TRefCountPtr<IPooledRenderTarget> Empty;
 	uint32 UnsupportedItems = 0;
+	uint32 DrawnViews = 0;
 	bool bSurfaceDrawn = false;
 	bool bTextureDrawn = false;
 };
