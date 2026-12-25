@@ -916,7 +916,7 @@ jobs:
   # GitHub starts nothing when a run ends that its own token started, as a release's checks are: this starts the Gauntlet
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
-    needs: [changed, test, software, playdate, arm32, musl, library, installer, gba, esp32, pebble, package, ios,
+    needs: [changed, test, software, playdate, arm32, musl, library, installer, gba, esp32, epaper, pebble, package, ios,
       wear, car, godot, engines]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
