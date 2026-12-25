@@ -63,6 +63,15 @@ pub const RUIN_EVENT_NAV_BLOCKED: u32 = 18;
 /// An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):
 /// `name` says which, and `text` carries its detail.
 pub const RUIN_EVENT_CUSTOM: u32 = 19;
+/// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
+pub const RUIN_EVENT_OPENED: u32 = 20;
+/// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
+pub const RUIN_EVENT_HIDDEN: u32 = 21;
+/// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
+/// [`RUIN_EVENT_CLOSE`] follows.
+pub const RUIN_EVENT_CANCEL: u32 = 22;
+/// A dialog closed: `ruin_document_dialog_return_value` has what with.
+pub const RUIN_EVENT_CLOSE: u32 = 23;
 /// For [`RUIN_EVENT_SCENE`]: the primary button (or a touch) went down on the node, at `x`, `y`.
 pub const RUIN_SCENE_PRESS: u32 = 0;
 /// For [`RUIN_EVENT_SCENE`]: the pointer moved to `x`, `y` with the button still down on the node it pressed.
@@ -303,6 +312,7 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         Marker => RUIN_PSEUDO_MARKER,
         BeforeMarker => RUIN_PSEUDO_BEFORE_MARKER,
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
+        Backdrop => RUIN_PSEUDO_BACKDROP,
         FirstLetter => RUIN_PSEUDO_FIRST_LETTER,
         // The rest have no box of their own to animate.
         _ => RUIN_PSEUDO_NONE,
@@ -322,6 +332,8 @@ pub const RUIN_PSEUDO_BEFORE_MARKER: u32 = 4;
 pub const RUIN_PSEUDO_AFTER_MARKER: u32 = 5;
 /// The element's `::first-letter` animates.
 pub const RUIN_PSEUDO_FIRST_LETTER: u32 = 6;
+/// The `::backdrop` of a modal dialog or popover.
+pub const RUIN_PSEUDO_BACKDROP: u32 = 8;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.
@@ -436,6 +448,10 @@ pub unsafe extern "C" fn ruin_document_event(doc: *mut RuinDocument, index: usiz
                     ev.key = nav_code(*toward);
                     RUIN_EVENT_NAV_BLOCKED
                 }
+                EventKind::Toggle { open: true } => RUIN_EVENT_OPENED,
+                EventKind::Toggle { open: false } => RUIN_EVENT_HIDDEN,
+                EventKind::Cancel => RUIN_EVENT_CANCEL,
+                EventKind::Close => RUIN_EVENT_CLOSE,
                 EventKind::ContextMenu { x, y, keyboard } => {
                     ev.keyboard = (*keyboard).into();
                     (ev.x, ev.y) = (x * s, y * s);

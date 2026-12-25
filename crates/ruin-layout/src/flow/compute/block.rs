@@ -379,6 +379,8 @@ struct BlockItem {
 
     /// The position style of the item
     position: Position,
+    /// Whether it's in the top layer
+    top_layer: bool,
     /// The `direction` style of the item (used to resolve `self-start`/`self-end`)
     direction: Direction,
     /// The `align-self` style of the item (used to derive the static position of out-of-flow items)
@@ -922,6 +924,7 @@ fn compute_inner(
                 node: item.node_id,
                 order: item.order,
                 position: item.position,
+                top_layer: item.top_layer,
                 static_position: Point {
                     x: AxisStaticPosition::from_alignment(justify_self, inline_area, direction.is_rtl()),
                     y: AxisStaticPosition::from_alignment(align_self, block_area, false),

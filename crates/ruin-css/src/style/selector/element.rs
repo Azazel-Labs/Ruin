@@ -5,12 +5,13 @@ use crate::dom::{Atom, Atoms};
 use crate::style::token::{Tok, Token, lowercase, name_eq, name_value};
 
 /// The names of the pseudo-elements without arguments, and whether one colon does (as before there were two).
-const NAMES: [(&str, PseudoElement, bool); 9] = [
+const NAMES: [(&str, PseudoElement, bool); 10] = [
     ("before", PseudoElement::Before, true),
     ("after", PseudoElement::After, true),
     ("marker", PseudoElement::Marker, false),
     ("first-letter", PseudoElement::FirstLetter, true),
     ("first-line", PseudoElement::FirstLine, true),
+    ("backdrop", PseudoElement::Backdrop, false),
     ("selection", PseudoElement::Selection, false),
     ("target-text", PseudoElement::TargetText, false),
     ("spelling-error", PseudoElement::SpellingError, false),
@@ -133,10 +134,10 @@ pub(super) fn parse(
     Err(err(
         toks[i].span,
         format!("{name} isn't a pseudo-element Ruin supports"),
-        Some(
-            "Ruin supports ::before, ::after, ::marker, ::before::marker, ::after::marker, ::selection, \
-             ::first-letter, ::first-line, ::highlight(), ::target-text, ::spelling-error and ::grammar-error; use a real element for anything else",
-        ),
+        Some(&format!(
+            "Ruin supports {}; use a real element for anything else",
+            super::PSEUDO_ELEMENTS.join(", ")
+        )),
     ))
 }
 
@@ -152,10 +153,11 @@ impl PseudoElement {
             PseudoElement::AfterMarker => 5,
             PseudoElement::FirstLetter => 6,
             PseudoElement::FirstLine => 7,
-            PseudoElement::Selection => 8,
-            PseudoElement::TargetText => 9,
-            PseudoElement::SpellingError => 10,
-            PseudoElement::GrammarError => 11,
+            PseudoElement::Backdrop => 8,
+            PseudoElement::Selection => 20,
+            PseudoElement::TargetText => 21,
+            PseudoElement::SpellingError => 22,
+            PseudoElement::GrammarError => 23,
             PseudoElement::Highlight(_) => HIGHLIGHTS,
         }
     }
@@ -218,4 +220,4 @@ impl PseudoElement {
 }
 
 /// The code of the first name given to `::highlight()`; the others' come after it.
-pub(crate) const HIGHLIGHTS: u32 = 12;
+pub(crate) const HIGHLIGHTS: u32 = 24;

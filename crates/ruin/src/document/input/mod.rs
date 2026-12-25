@@ -1106,6 +1106,10 @@ impl Document {
         let Some(node) = self.hovered(user) else {
             return "default";
         };
+        let at = self.users[user.index()].pointer;
+        if let Some(cursor) = at.and_then(|at| self.resize_cursor(node, at)) {
+            return cursor;
+        }
         let styles = self.current.as_ref().map(|(f, _)| &f.styles);
         let set = styles.and_then(|s| s.get(node)).map(|s| &*s.cursor);
         match set {

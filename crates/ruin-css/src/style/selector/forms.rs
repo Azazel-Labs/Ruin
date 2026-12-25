@@ -19,6 +19,8 @@ pub struct FormAtoms {
     textarea: Atom,
     button: Atom,
     option: Atom,
+    dialog: Atom,
+    open: Atom,
     form: Atom,
     type_name: Atom,
     required: Atom,
@@ -62,6 +64,8 @@ impl FormAtoms {
             textarea: get("textarea"),
             button: get("button"),
             option: get("option"),
+            dialog: get("dialog"),
+            open: get("open"),
             form: get("form"),
             type_name: get("type"),
             required: get("required"),
@@ -74,6 +78,11 @@ impl FormAtoms {
             custom: Vec::new(),
         }
     }
+}
+
+/// `:open`: a select showing its picker, or a dialog with its `open` attribute.
+pub(super) fn open(n: &crate::dom::Node, e: &Element, fa: &FormAtoms) -> bool {
+    n.state.contains(ElementState::OPEN) || (e.tag == fa.dialog && e.attr(fa.open).is_some())
 }
 
 /// What an `input` is, by its `type`, as far as these tests tell kinds apart.

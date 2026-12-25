@@ -828,3 +828,44 @@ fn classic_scrollbars_keep_room_for_their_bars() {
         assert_eq!((r.w, r.h), (50.0, 50.0), "{style}");
     }
 }
+
+/// `scrollbar-gutter: stable` keeps the scrollbar's room whether or not the box scrolls, and `both-edges` as much on
+/// the other side; not where scrollbars lie over the content, nor in a box that has none.
+#[test]
+fn a_gutter_keeps_room_for_a_scrollbar() {
+    let html = |css: &str| {
+        format!(
+            "<style>body {{ margin: 0 }} #a {{ width: 100px; height: 50px; {css} }}</style><body><div id=\"a\"><p id=\"in\">x</p></div></body>"
+        )
+    };
+    let cases = [
+        ("overflow: auto", (0.0, 100.0)),
+        ("overflow: auto; scrollbar-gutter: stable", (0.0, 85.0)),
+        ("overflow: hidden; scrollbar-gutter: stable", (0.0, 85.0)),
+        ("overflow: auto; scrollbar-gutter: stable both-edges", (15.0, 70.0)),
+        (
+            "overflow: auto; scrollbar-gutter: stable both-edges; padding: 0 5px",
+            (20.0, 70.0),
+        ),
+        ("overflow: auto; scrollbar-gutter: stable; direction: rtl", (15.0, 85.0)),
+        (
+            "overflow: auto; scrollbar-gutter: stable; scrollbar-width: none",
+            (0.0, 100.0),
+        ),
+        ("scrollbar-gutter: stable", (0.0, 100.0)),
+        ("overflow: clip; scrollbar-gutter: stable", (0.0, 100.0)),
+    ];
+    for (css, want) in cases {
+        let mut doc = Document::from_html("gutter.html", &html(css));
+        assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
+        let inside = |doc: &mut Document| {
+            doc.update(viewport());
+            let r = doc.element_rect(doc.element_by_id("in").unwrap()).unwrap();
+            (r.x, r.w)
+        };
+        let overlaid = inside(&mut doc);
+        assert_eq!(overlaid.1, 100.0, "{css}: scrollbars over the content");
+        doc.set_scrollbar_width(15.0);
+        assert_eq!(inside(&mut doc), want, "{css}");
+    }
+}

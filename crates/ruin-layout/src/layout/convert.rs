@@ -631,6 +631,9 @@ pub(crate) fn style_to_flow(
             if s.line_clamp.is_some() {
                 c |= crate::flow::Contain::FLOATS_OUT;
             }
+            if s.overlay.is_on() {
+                c |= crate::flow::Contain::TOP_LAYER;
+            }
             c
         },
         // An absolutely positioned box isn't floated (CSS 2.2 9.7).

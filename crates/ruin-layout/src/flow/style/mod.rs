@@ -174,6 +174,7 @@ pub trait CoreStyle {
         ContainingBlockClaims {
             absolute: self.position().is_positioned(),
             fixed: false,
+            top_layer: false,
         }
     }
 

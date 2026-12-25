@@ -110,6 +110,9 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("overflow-x", "box", "visible | hidden | clip | scroll | auto"),
     p("overflow-y", "box", "visible | hidden | clip | scroll | auto"),
     p("scrollbar-width", "box", "auto | thin | none"),
+    p("scrollbar-gutter", "box", "auto | stable && both-edges?"),
+    p("resize", "box", "none | both | horizontal | vertical | block | inline"),
+    p("field-sizing", "box", "fixed | content"),
     p(
         "scroll-snap-type",
         "box",

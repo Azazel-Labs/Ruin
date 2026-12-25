@@ -13,9 +13,10 @@ use crate::document::Document;
 use crate::document::focus::{KeyOutcome, User};
 
 /// The boxes a text area makes in itself, which aren't content of its.
-const PARTS: [&str; 5] = [
+const PARTS: [&str; 6] = [
     "ruin-default",
     "ruin-text",
+    "ruin-placeholder",
     "ruin-caret",
     "ruin-selection",
     "ruin-preedit",

@@ -126,7 +126,7 @@
     font-size: 0.9167rem; line-height: 1.25rem;
   }
   textarea { background: light-dark(#ffffff, #1d1d20); box-shadow: 0 0 0 1px var(--native-line) }
-  :is(input, textarea):placeholder-shown ruin-text { color: var(--native-dim) }
+  :is(input, textarea)::placeholder { color: var(--native-dim) }
   .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) { flex: none; width: 220px; margin-left: auto; background: var(--native-control); text-align: left }
 
   .native-row > select { margin-left: auto; padding: 5px 0; background: transparent }

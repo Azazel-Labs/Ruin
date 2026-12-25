@@ -59,12 +59,30 @@ head, title, meta, link, style, script, [hidden] { display: none }
 [dir="ltr"] { direction: ltr }
 :dragging { position: relative; z-index: 2147483647 }
 html, body, div, section, header, footer, nav, main, aside, article, form,
-address, blockquote, figure, figcaption, dl, dt, dd,
+address, blockquote, figure, figcaption, dl, dt, dd, dialog,
 ul, ol, li, p, pre, h1, h2, h3, h4, h5, h6, hr { display: block }
 body { margin: 8px }
 q::before { content: open-quote }
 q::after { content: close-quote }
 html, button, input, select, textarea { user-select: none }
+dialog {
+  position: absolute; inset-inline: 0; width: fit-content; height: fit-content; margin: auto; padding: 1em;
+  border: 1px solid #767676; border-radius: 4px; background-color: #fff; color: #000;
+}
+dialog:not([open]) { display: none }
+dialog:modal {
+  position: fixed; inset-block: 0; max-width: calc(100% - 38px); max-height: calc(100% - 38px); overflow: auto;
+  overlay: auto;
+}
+dialog::backdrop, [popover]::backdrop { position: fixed; inset: 0 }
+dialog::backdrop { background-color: rgba(0, 0, 0, 0.1) }
+[popover] {
+  position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; padding: 0.25em;
+  border: 1px solid #767676; overflow: auto; background-color: #fff; color: #000;
+}
+[popover]:not(:popover-open, dialog[open]) { display: none }
+[popover]:popover-open { overlay: auto }
+[popover]:popover-open::backdrop { pointer-events: none; background-color: transparent }
 p, pre, h1, h2, h3, h4, h5, h6, li, label { user-select: text }
 p, pre, ul, ol { margin: 1em 0 }
 pre { white-space: pre }
@@ -118,17 +136,16 @@ input {
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
 textarea {
-  display: inline-block; height: 2.4em; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
+  display: inline-block; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
   border: 1px solid #767676; border-radius: 2px; background-color: #fff; color: #000; font-size: 13.333px;
   line-height: 1.2; cursor: text;
 }
 textarea:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 textarea:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
-textarea:placeholder-shown ruin-text { color: #757575 }
 textarea > ruin-text { white-space: pre-wrap; overflow-wrap: break-word }
 textarea ruin-caret, textarea ruin-selection { bottom: auto; height: 1.2em }
 ruin-default { display: none }
-input:placeholder-shown ruin-text { color: #757575 }
+ruin-placeholder { color: #757575 }
 input[type="checkbox"], input[type="radio"] {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px;
   margin: 3px 3px 3px 4px; padding: 0 !important; cursor: default; overflow: visible;
@@ -188,7 +205,8 @@ ruin-arrow {
   border: solid; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none;
 }
 ruin-picker {
-  display: block; position: fixed; left: 0; top: 0; z-index: 2147483647; box-sizing: border-box; max-height: 300px;
+  display: block; position: fixed; left: 0; top: 0; overlay: auto; z-index: 2; box-sizing: border-box;
+  max-height: 300px;
   overflow-y: auto; padding: 2px 0; border: 1px solid #767676; border-radius: 3px; background-color: #fff;
   color: #000; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); white-space: pre;
 }
@@ -223,7 +241,7 @@ ruin-caret[data-user="6"] { background-color: #e06a1b } ruin-selection[data-user
 ruin-caret[data-user="7"] { background-color: #1aa3b3 } ruin-selection[data-user="7"] { background-color: rgba(26, 163, 179, 0.35) }
 ruin-caret[data-user="8"] { background-color: #d6458f } ruin-selection[data-user="8"] { background-color: rgba(214, 69, 143, 0.35) }
 ruin-handle {
-  display: block; position: absolute; left: 0; top: 0; z-index: 2147483646; width: 40px; height: 36px;
+  display: block; position: absolute; left: 0; top: 0; overlay: auto; z-index: 1; width: 40px; height: 36px;
   --ruin-line: 1.2em; margin-top: var(--ruin-line); color: #2f6fdf; cursor: default; visibility: hidden;
 }
 ruin-handle[data-end="start"] { margin-left: -34px }
@@ -247,7 +265,7 @@ ruin-handle[data-user="8"] { color: #d6458f }
 }
 [touch-control]:state(moved) { translate: var(--touch-move-x) var(--touch-move-y); scale: var(--touch-scale) }
 ruin-edit-menu {
-  display: flex; position: absolute; left: 0; top: 0; z-index: 2147483647; box-sizing: border-box; padding: 4px;
+  display: flex; position: absolute; left: 0; top: 0; overlay: auto; z-index: 2; box-sizing: border-box; padding: 4px;
   border-radius: 8px; background-color: #26282c; color: #fff; font-size: 14px; line-height: 20px; white-space: nowrap;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); cursor: default; visibility: hidden;
 }
@@ -256,7 +274,7 @@ ruin-edit-item { display: block; padding: 10px 12px; border-radius: 5px }
 ruin-edit-item[hidden] { display: none }
 ruin-edit-item:active { background-color: #44474d }
 ruin-keyboard {
-  display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; z-index: 2147483647;
+  display: flex; flex-direction: column; gap: 4px; position: absolute; left: 0; top: 0; overlay: auto; z-index: 2;
   box-sizing: border-box; max-width: 100%; padding: 6px; border-radius: 6px; background-color: #26282c; color: #fff;
   font-size: 14px; line-height: 1.2; visibility: hidden;
 }
@@ -458,7 +476,8 @@ mod tests {
     // 1528: `corner-shape`'s four corners, in one group.
     // 1544: axes, width, optical size, synthesis, size adjustment and palette, all in one inherited group, and the
     // angle of an `oblique`.
-    const SIZE_BOUND: usize = 1544;
+    // 1552: `overlay`, with the bytes of `field-sizing`, `resize` and `scrollbar-gutter`.
+    const SIZE_BOUND: usize = 1552;
 
     #[test]
     fn user_agent_sheet_is_clean() {

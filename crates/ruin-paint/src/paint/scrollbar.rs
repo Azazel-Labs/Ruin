@@ -49,8 +49,10 @@ pub fn scrollbars(
         } else {
             (range.0, offset.0)
         };
-        // Where both are, neither goes into the corner.
-        scrollbar(vertical, padding, if x && y { t } else { 0.0 }, offset, range, t)
+        // Where both are, neither goes into the corner; nor into the grip there.
+        let corner = if x && y { t } else { 0.0 };
+        let short = resize_grip(padding, style).map_or(corner, |g| corner.max(g.w));
+        scrollbar(vertical, padding, short, offset, range, t)
     };
     [y.then(|| bar(true)).flatten(), x.then(|| bar(false)).flatten()]
 }
@@ -75,6 +77,37 @@ fn scrollbar(vertical: bool, view: Rect, short: f32, offset: f32, range: f32, t:
         Rect::new(lane.x + i + at, lane.y + i, len, t - 2.0 * i)
     };
     Some(Scrollbar { vertical, lane, thumb })
+}
+
+/// How big the corner a user resizes a box by is, across and down.
+const GRIP: f32 = 15.0;
+
+/// The corner that resizes a box with padding box `padding`, by its `resize`: the bottom one where its lines end. `None`
+/// for a box that isn't a scroll container, or that nothing resizes.
+pub fn resize_grip(padding: Rect, style: &ComputedStyle) -> Option<Rect> {
+    if style.resize == Resize::None || !style.clips() || padding.w < GRIP || padding.h < GRIP {
+        return None;
+    }
+    let x = match style.direction {
+        TextDirection::Ltr => padding.x + padding.w - GRIP,
+        TextDirection::Rtl => padding.x,
+    };
+    Some(Rect::new(x, padding.y + padding.h - GRIP, GRIP, GRIP))
+}
+
+/// The commands that draw `grip`: six dots in the triangle against the corner, the scrollbar's thumb's color.
+fn grip_cmds(cmds: &mut Vec<Cmd>, grip: Rect, style: &ComputedStyle) {
+    let color = style
+        .scrollbar_color
+        .map_or(THUMB, |(thumb, _)| thumb.resolve(style.color));
+    for (across, up) in [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (0, 2)] {
+        let (dx, dy) = (3.0 + 4.0 * across as f32, 3.0 + 4.0 * up as f32);
+        let x = match style.direction {
+            TextDirection::Ltr => grip.x + grip.w - dx - 2.0,
+            TextDirection::Rtl => grip.x + dx,
+        };
+        cmds.push(bar_part(Rect::new(x, grip.y + grip.h - dy - 2.0, 2.0, 2.0), 0.0, color));
+    }
 }
 
 /// How scrollbars that come and go are drawn, as a system has them: thin until the mouse is over their lane, and not at
@@ -119,6 +152,9 @@ pub(crate) fn scrollbar_cmds(cmds: &mut Vec<Cmd>, node: NodeId, padding: Rect, m
         if let Some(bar) = bar {
             bar_cmds(cmds, bar, style, media.bars.map(|look| (look, shown)));
         }
+    }
+    if let Some(grip) = resize_grip(padding, style) {
+        grip_cmds(cmds, grip, style);
     }
 }
 

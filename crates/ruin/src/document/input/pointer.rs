@@ -71,6 +71,8 @@ enum Drag {
     Tool(NodeId),
     /// A mouse or pen dragging this scroll container's thumb, vertical or not (its [`Track::grab`]).
     Thumb(NodeId, bool),
+    /// A mouse or pen dragging the corner that resizes this element ([`Track::corner`]).
+    Resize(NodeId),
     /// A pointer moving this slider.
     Range(NodeId),
     /// A pointer pressing this element the app defined, whose [`crate::document::Behavior`] took the press.
@@ -103,6 +105,8 @@ struct Track {
     list_scroll: f32,
     /// How far along a thumb it took it, in pixels from the thumb's start, while it drags one.
     grab: f32,
+    /// How far from the corner of the element it resizes it took it, across and down.
+    corner: (f32, f32),
     /// Whether its touch only stopped a fling: it's no tap.
     stopped_fling: bool,
     /// How fast the fling its touch stopped was going, and when it did.
@@ -251,6 +255,7 @@ impl Document {
             list_started: false,
             list_scroll: 0.0,
             grab: 0.0,
+            corner: (0.0, 0.0),
             stopped_fling: false,
             caught: ((0.0, 0.0), 0.0),
             held: None,
@@ -347,6 +352,10 @@ impl Document {
             } else {
                 self.drag_thumb(node, vertical, (p.x, p.y), t.grab);
             }
+            r.taken = true;
+        }
+        if let Drag::Resize(node) = t.drag {
+            self.drag_corner(node, (p.x - t.corner.0, p.y - t.corner.1));
             r.taken = true;
         }
         if let Drag::Range(node) = t.drag {
@@ -554,6 +563,7 @@ impl Document {
             | Drag::SelectText
             | Drag::Tool(_)
             | Drag::Thumb(..)
+            | Drag::Resize(_)
             | Drag::Gesture
             | Drag::Done
             | Drag::Lift(_)
@@ -707,6 +717,7 @@ impl Document {
         }
         // An open select's list closes when a press lands outside it.
         self.close_selects_outside(target);
+        self.close_overlays_outside(user, target, pressed_at.0, pressed_at.1);
         // Where the touch really is says what it may scroll.
         let allowed = self.touch_action_of(origin);
         let t = &mut self.input.pointers.tracks[i];
@@ -796,6 +807,12 @@ impl Document {
         self.users[u].pointer = Some(at);
         self.hover_pointer(user);
         self.drop_touch_tools(user);
+        if !aimed && let Some((node, corner)) = self.grip_at(origin, at) {
+            let t = &mut self.input.pointers.tracks[i];
+            t.drag = Drag::Resize(node);
+            t.corner = corner;
+            return Response::taken(KeyOutcome::Pressed);
+        }
         if !aimed && let Some((node, bar)) = self.bar_at(origin, at) {
             return self.press_scrollbar(i, node, bar, at);
         }

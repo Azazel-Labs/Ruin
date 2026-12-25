@@ -112,6 +112,7 @@ pub(crate) fn generate_item_list(
                 overflow,
                 scrollbar_width: child_style.scrollbar_width(),
                 position,
+                top_layer: contain.intersects(Contain::TOP_LAYER),
                 direction: child_style.direction(),
                 align_self: child_style.align_self(),
                 justify_self: child_style.justify_self(),

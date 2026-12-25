@@ -139,6 +139,7 @@ impl Document {
             controls: Default::default(),
             definitions: Default::default(),
             selects: Default::default(),
+            overlays: Default::default(),
             target: None,
             input: Default::default(),
             events: Default::default(),

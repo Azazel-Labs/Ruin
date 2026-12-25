@@ -21,6 +21,7 @@ use ruin_css::grapheme;
 
 use crate::dom::{Atom, Diagnostic, ElementState, NodeId, NodeKind, SourceId, Span, Tree, USERS};
 use crate::layout::{LayoutResult, Rect};
+use crate::style::computed::FieldSizing;
 use crate::style::selector::PseudoElement;
 
 use crate::document::characters::{self, backspace, floor, word_at};
@@ -108,6 +109,8 @@ struct Field {
     carets: [f32; USER_COUNT],
     /// A `textarea`: its value has lines, and its marks are placed on them.
     multiline: bool,
+    /// The text node its `ruin-placeholder` shows its placeholder in, once it has had one.
+    placeholder: Option<NodeId>,
     /// A text area's: each editing user's caret's line's top and height, in pixels from the text box's top.
     rows: [(f32, f32); USER_COUNT],
     /// Whether a user has edited it (a text area's value no longer follows its starting text).
@@ -134,6 +137,7 @@ impl Field {
             preedit: Preedit::default(),
             carets: [0.0; USER_COUNT],
             multiline,
+            placeholder: None,
             rows: [(0.0, 0.0); USER_COUNT],
             dirty: false,
             reveal: false,
@@ -487,9 +491,17 @@ impl Document {
             .then(|| self.attr(node, "placeholder"))
             .flatten();
         let shows_placeholder = placeholder.is_some();
-        if let Some(p) = placeholder {
-            shown.push_str(p);
-        } else if f.password {
+        // In an inline box of its own after the value, for `::placeholder` to style: the caret keeps the field's color.
+        let placeholder = placeholder.unwrap_or("").to_string();
+        let holder = match f.placeholder {
+            None if shows_placeholder => Some(self.make_placeholder(i)),
+            made => made,
+        };
+        if let Some(holder) = holder {
+            self.set_text(holder, &placeholder);
+        }
+        let f = &self.fields.list[i];
+        if f.password {
             shown.extend(grapheme::all(&f.value).map(|_| DOT));
         } else if composing {
             let at = f.preedit.at;
@@ -503,6 +515,24 @@ impl Document {
         self.fields.shown = shown;
         self.set_state(node, ElementState::PLACEHOLDER_SHOWN, shows_placeholder);
         self.check_validity(node);
+    }
+
+    /// Makes the box field `i` shows its placeholder in, and returns its text node.
+    fn make_placeholder(&mut self, i: usize) -> NodeId {
+        let (inner, value) = (self.fields.list[i].inner, self.fields.list[i].text);
+        let made = self.build_element("ruin-placeholder", &[]);
+        let text = self.tree.create(NodeKind::Text("".into()), Span::default());
+        self.tree.append(made, text);
+        // Before the carets.
+        match self.tree.node(value).next_sibling() {
+            Some(next) => self.tree.insert_before(next, made),
+            None => self.tree.append(inner, made),
+        }
+        if self.current.is_some() && self.tree.is_inside(inner, self.tree.root()) {
+            self.added(inner, made, false);
+        }
+        self.fields.list[i].placeholder = Some(text);
+        text
     }
 
     /// Where byte `at` of field `f`'s value is in what it shows: a composition shown at `at` comes after it.
@@ -924,16 +954,22 @@ impl Document {
             places[u] = Some((caret.round(), x0, x1));
         }
         // The followed caret in view, with room for it at the end, and no further than the text needs.
+        // A field as wide as its text (`field-sizing: content`) has the one at its end in its padding.
+        let by_text = frame
+            .styles
+            .get(f.node)
+            .is_some_and(|s| s.field_sizing == FieldSizing::Content);
+        let room = if by_text && end <= width + 0.5 { 0.0 } else { 1.0 };
         let mut scroll = f.scroll;
         if let Some((c, _, _)) = f.follow.and_then(|u| places[u.index()]) {
-            if c + 1.0 - scroll > width {
-                scroll = c + 1.0 - width;
+            if c + room - scroll > width {
+                scroll = c + room - width;
             }
             if c < scroll {
                 scroll = c;
             }
         }
-        let scroll = scroll.min(end + 1.0 - width).max(0.0).round();
+        let scroll = scroll.min(end + room - width).max(0.0).round();
         let inner = f.inner;
         let marks = f.marks;
         let mark = f.preedit.mark;
@@ -1008,6 +1044,7 @@ impl Document {
     pub fn activate(&mut self, user: User, node: NodeId) -> KeyOutcome {
         let out = self.activate_of(user, node);
         self.user_changed(out);
+        self.act_on(user, out);
         out
     }
 

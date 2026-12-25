@@ -156,7 +156,7 @@
     padding-bottom: 5px; border-bottom: 2px solid var(--native-accent); outline: none; background: light-dark(#ffffff, rgb(30 30 30 / 0.7));
   }
   :is(input, textarea):disabled { color: var(--native-off) }
-  :is(input, textarea):placeholder-shown ruin-text { color: var(--native-dim) }
+  :is(input, textarea)::placeholder { color: var(--native-dim) }
   .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) {
     flex: none; width: 220px; margin-left: auto; border: 1px solid var(--native-edge); border-bottom-color: var(--native-strong); background: var(--native-control); text-align: left;
   }

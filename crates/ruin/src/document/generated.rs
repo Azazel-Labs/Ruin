@@ -8,14 +8,22 @@ mod context;
 mod counters;
 mod letters;
 mod lines;
-use crate::dom::Element;
+use crate::dom::{BACKDROP, Element};
 use crate::style::StyleChange;
 use crate::style::computed::{Content, ContentPart};
 pub(crate) use context::State as ContextState;
 use edit::Splices;
 
-/// Generated slots, in storage order: before, after, marker, first letter, first line. Render order puts the marker first.
-const TAGS: [&str; 5] = ["::before", "::after", "::marker", "::first-letter", "::first-line"];
+/// Generated slots, in storage order: before, after, marker, first letter, first line, backdrop. Render order puts the
+/// marker first.
+const TAGS: [&str; crate::dom::GENERATED] = [
+    "::before",
+    "::after",
+    "::marker",
+    "::first-letter",
+    "::first-line",
+    "::backdrop",
+];
 
 /// What making generated boxes changed, for an update to take in. A fresh frame needs none of it.
 pub(crate) struct Changed<'a> {
@@ -48,7 +56,11 @@ pub(crate) fn sync(
     context.sync(tree, atoms, styles, structural);
     let mut owners = std::mem::take(&mut styles.generated);
     owners.extend_from_slice(context.owners());
-    owners.extend(restyled.iter().filter(|&&n| tree.generated(n) != [None; 5]));
+    owners.extend(
+        restyled
+            .iter()
+            .filter(|&&n| tree.generated(n) != [None; crate::dom::GENERATED]),
+    );
     owners.sort_unstable();
     owners.dedup();
     // Generated descendants are synchronized through their authored origin below, never twice.
@@ -67,13 +79,17 @@ pub(crate) fn sync(
     };
     for &owner in &owners {
         let generated = sync.styles.get(owner).and_then(|s| s.generated.clone());
-        for which in 0..3 {
+        // The letter's and the line's slots are filled below.
+        for which in [0, 1, 2, BACKDROP] {
             let want = generated.as_deref().and_then(|g| match which {
                 0 => g.before.as_ref(),
                 1 => g.after.as_ref(),
-                _ => g.marker.as_ref(),
+                2 => g.marker.as_ref(),
+                _ => g.backdrop.as_ref(),
             });
-            if let Some(node) = sync.one(owner, owner, which, which, want)
+            // A marker of `::before` and of `::after` are parts 3 and 4.
+            let part = if which == BACKDROP { 5 } else { which };
+            if let Some(node) = sync.one(owner, owner, which, part, want)
                 && which < 2
             {
                 let marker = want

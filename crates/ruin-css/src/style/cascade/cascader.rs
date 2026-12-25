@@ -2,7 +2,7 @@
 
 use super::rollback::Scope;
 use super::*;
-use crate::dom::LETTER;
+use crate::dom::{BACKDROP, LETTER};
 use crate::style::layers::Placement;
 use crate::style::{InlineStyle, only_colors_differ};
 
@@ -509,6 +509,7 @@ impl<'a> Cascader<'a> {
                 k if k == PseudoElement::After.code() => g[1],
                 k if k == PseudoElement::Marker.code() => g[2],
                 k if k == PseudoElement::FirstLetter.code() => g[LETTER],
+                k if k == PseudoElement::Backdrop.code() => g[BACKDROP],
                 k if k == PseudoElement::BeforeMarker.code() => g[0].and_then(|b| tree.generated(b)[2]),
                 k if k == PseudoElement::AfterMarker.code() => g[1].and_then(|a| tree.generated(a)[2]),
                 _ => None,
@@ -520,7 +521,9 @@ impl<'a> Cascader<'a> {
                     styles.custom_samples.contains_key(&g)
                         || tree.generated(g)[2].is_some_and(|m| styles.custom_samples.contains_key(&m))
                 }));
-        let slot = if s.no_share || sampled {
+        // One over the page has a place there of its own.
+        let raised = tree.top_layer_place(node);
+        let slot = if s.no_share || sampled || raised.is_some() {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -775,6 +778,7 @@ impl<'a> Cascader<'a> {
         self.index.font_values.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
+        style.finish_overlay(raised);
         // A custom layout's item: its custom properties are its inputs (see `ComputedStyle::custom_layout`).
         style.set_layout_item_of(parent_style);
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
@@ -788,6 +792,10 @@ impl<'a> Cascader<'a> {
                 // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
                 // cascading it for each was a second cascade per element.
                 if marker && !parent.display.is_list_item() {
+                    return None;
+                }
+                // Only what's over the page has a backdrop.
+                if kind == PseudoElement::Backdrop as u32 && !parent.overlay.is_on() {
                     return None;
                 }
                 let mut pseudo = ComputedStyle::inherit(parent);
@@ -828,6 +836,12 @@ impl<'a> Cascader<'a> {
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 pseudo.set_layout_item_of(parent);
+                // A backdrop needs no content, and is fixed under what it's for.
+                if kind == PseudoElement::Backdrop.code() {
+                    pseudo.content = Content::Parts([].into());
+                    pseudo.overlay = parent.overlay.backdrop();
+                    pseudo.finish_overlay(None);
+                }
                 (matches!(element, PseudoElement::FirstLetter | PseudoElement::FirstLine)
                     || (matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
                         && pseudo.display != Display::None)
@@ -836,6 +850,7 @@ impl<'a> Cascader<'a> {
             let mut before = generate(PseudoElement::Before.code(), &style, false);
             let mut after = generate(PseudoElement::After.code(), &style, false);
             let marker = generate(PseudoElement::Marker.code(), &style, true);
+            let backdrop = generate(PseudoElement::Backdrop.code(), &style, false);
             for (pseudo, kind) in [
                 (&mut before, PseudoElement::BeforeMarker),
                 (&mut after, PseudoElement::AfterMarker),
@@ -849,6 +864,7 @@ impl<'a> Cascader<'a> {
                         marker: Some(marker),
                         first_letter: None,
                         first_line: None,
+                        backdrop: None,
                     }));
                 }
             }
@@ -856,7 +872,12 @@ impl<'a> Cascader<'a> {
             let mut of_text = |e: PseudoElement| block.then(|| generate(e.code(), &style, false)).flatten();
             let first_letter = of_text(PseudoElement::FirstLetter);
             let first_line = of_text(PseudoElement::FirstLine);
-            if before.is_some() || after.is_some() || marker.is_some() || first_letter.is_some() || first_line.is_some()
+            if before.is_some()
+                || after.is_some()
+                || marker.is_some()
+                || first_letter.is_some()
+                || first_line.is_some()
+                || backdrop.is_some()
             {
                 style.generated = Some(Arc::new(Generated {
                     before,
@@ -864,6 +885,7 @@ impl<'a> Cascader<'a> {
                     marker,
                     first_letter,
                     first_line,
+                    backdrop,
                 }));
             }
         }

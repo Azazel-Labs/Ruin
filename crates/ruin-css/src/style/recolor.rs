@@ -160,6 +160,10 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         text_box,
         touch_action,
         scrollbar_width,
+        scrollbar_gutter,
+        resize,
+        field_sizing,
+        overlay,
         overscroll,
         scrollbar_color,
         color_adjust: _,
@@ -319,6 +323,10 @@ pub fn only_colors_differ(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && *text_box == b.text_box
         && *touch_action == b.touch_action
         && *scrollbar_width == b.scrollbar_width
+        && *scrollbar_gutter == b.scrollbar_gutter
+        && *resize == b.resize
+        && *field_sizing == b.field_sizing
+        && *overlay == b.overlay
         && *overscroll == b.overscroll
         && *scrollbar_color == b.scrollbar_color
         && *svg == b.svg

@@ -99,6 +99,7 @@ pub fn compute_root_layout(
             node: root,
             order: 0,
             position,
+            top_layer: false,
             static_position: Point {
                 x: AxisStaticPosition {
                     area: Line { start, end },
