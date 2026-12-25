@@ -304,7 +304,7 @@ fn keyframes_border_images_are_wanted() {
         list.cmds.iter().any(|c| matches!(c, Cmd::Image { .. }))
     };
     assert!(!drawn(&doc));
-    step(&mut doc, |d| _ = d.set_image("a.png", picture([255, 0, 0, 255], 9)));
+    step(&mut doc, |d| d.set_image("a.png", picture([255, 0, 0, 255], 9)));
     assert!(drawn(&doc));
 }
 
@@ -313,13 +313,13 @@ fn keyframes_border_images_are_wanted() {
 fn important_parts_stay() {
     let css = "p { background: linear-gradient(90deg, red, blue) no-repeat; background-size: 10px 10px }
         @keyframes k { from { background-position: 0 0 } to { background-position: 40px 20px } }
-        @keyframes m { from { mask: linear-gradient(#000, #000) 0 0 / 10px } to { mask: linear-gradient(#000, #000) 20px 0 / 10px } }";
+        @keyframes m { from { mask-size: 10px; mask-position: 0 0 } to { mask-size: 10px; mask-position: 20px 0 } }";
     let styles = [
         "animation: k 1s linear; background-position-x: 3px !important",
         "background-position: 3px 10px",
         "animation: k 1s linear; background-position: 3px 4px !important",
         "background-position: 3px 4px",
-        "mask-repeat: no-repeat; animation: m 1s linear; mask-position: 5px 0 !important",
+        "mask: linear-gradient(#000, #000) no-repeat; animation: m 1s linear; mask-position: 5px 0 !important",
         "mask: linear-gradient(#000, #000) 5px 0 / 10px no-repeat",
     ];
     let image = row(css, &styles, &[], 0.5);
@@ -331,12 +331,14 @@ fn important_parts_stay() {
 /// Added places move on from where the box has them (`animation-composition`).
 #[test]
 fn places_are_added() {
-    let css =
-        "p { background: linear-gradient(90deg, red, blue) no-repeat 5px 5px / 10px 10px; animation-composition: add }
+    let css = "p { background: linear-gradient(90deg, red, blue) no-repeat 5px 5px / 10px 10px }
         @keyframes k { from { background-position: 0 0 } to { background-position: 20px 10px } }";
     let image = row(
         css,
-        &["animation: k 1s linear add", "background-position: 15px 10px"],
+        &[
+            "animation: k 1s linear; animation-composition: add",
+            "background-position: 15px 10px",
+        ],
         &[],
         0.5,
     );
