@@ -4240,6 +4240,124 @@
    ]
   },
   {
+   "name": "dialogs",
+   "docs": "Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does\nwithout the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and\n`RUIN_EVENT_CLOSE` say when.",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_document_show_modal",
+     "docs": "Opens dialog `node` over the whole page for `user` (1 to 8), who and every other user can use nothing else until it\ncloses: it matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. Returns whether it opened:\nnot when it was open, or isn't a `dialog`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_dialog",
+     "docs": "Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. Returns whether\nit opened.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_close_dialog",
+     "docs": "Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`\nthen says; null leaves what it said. Returns whether it was open.\n\n# Safety\n\n`doc` is null or a live document; `value` is null or points to as many readable bytes as its length says.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "value",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "value_len",
+       "null": "none"
+      },
+      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_dialog_return_value",
+     "docs": "What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until\nthe next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_is_modal",
+     "docs": "Whether `node` is a dialog that's open and holds the users in it (`:modal`).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_popover",
+     "docs": "Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`\nis what it's shown for, which has the focus back when it closes, or `RUIN_NO_NODE`. Returns whether it opened.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "invoker", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_hide_popover",
+     "docs": "Hides popover `node`, and those shown from it. Returns whether it was open.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_toggle_popover",
+     "docs": "Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's open. Returns whether\nit's open now.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "invoker", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_is_popover_open",
+     "docs": "Whether `node` is a popover that's open (`:popover-open`).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    }
+   ]
+  },
+  {
    "name": "domain",
    "docs": "Each user's focus, and focus domains: documents that share it, apart from those that keep their own.",
    "items": [
@@ -4443,6 +4561,34 @@
      "type": "u32",
      "value": 19,
      "docs": "An event of the host's or the page's own, raised by `ruin_document_emit` (or `Document::emit` from Rust):\n`name` says which, and `text` carries its detail."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_OPENED",
+     "type": "u32",
+     "value": 20,
+     "docs": "A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_HIDDEN",
+     "type": "u32",
+     "value": 21,
+     "docs": "A dialog or popover isn't open any more: by the same, Escape, or a press outside it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_CANCEL",
+     "type": "u32",
+     "value": 22,
+     "docs": "A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A\n`RUIN_EVENT_CLOSE` follows."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_EVENT_CLOSE",
+     "type": "u32",
+     "value": 23,
+     "docs": "A dialog closed: `ruin_document_dialog_return_value` has what with."
     },
     {
      "kind": "constant",
@@ -4936,6 +5082,13 @@
      "docs": "The marker of an element's generated after list item."
     },
     {
+     "kind": "constant",
+     "name": "RUIN_PSEUDO_BACKDROP",
+     "type": "u32",
+     "value": 6,
+     "docs": "The `::backdrop` of a modal dialog or popover."
+    },
+    {
      "kind": "struct",
      "name": "RuinAnimationEvent",
      "docs": "Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and\n`animationcancel`.",
@@ -5081,6 +5234,10 @@
       "RUIN_EVENT_SCENE",
       "RUIN_EVENT_NAV_BLOCKED",
       "RUIN_EVENT_CUSTOM",
+      "RUIN_EVENT_OPENED",
+      "RUIN_EVENT_HIDDEN",
+      "RUIN_EVENT_CANCEL",
+      "RUIN_EVENT_CLOSE",
       "RUIN_EVENT_OTHER"
      ]
     },
@@ -5168,7 +5325,209 @@
       "RUIN_PSEUDO_AFTER",
       "RUIN_PSEUDO_MARKER",
       "RUIN_PSEUDO_BEFORE_MARKER",
-      "RUIN_PSEUDO_AFTER_MARKER"
+      "RUIN_PSEUDO_AFTER_MARKER",
+      "RUIN_PSEUDO_BACKDROP"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "forms",
+   "docs": "What's wrong with a form that `ruin_document_is_valid` says isn't filled in\nas it asks, putting it back, and its files. What sending it does is the host's.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_NONE",
+     "type": "u32",
+     "value": 0,
+     "docs": "Nothing's wrong with the control's value, or it isn't one that's checked."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_VALUE_MISSING",
+     "type": "u32",
+     "value": 1,
+     "docs": "It's `required`, and empty, unchecked or not chosen."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_BAD_INPUT",
+     "type": "u32",
+     "value": 2,
+     "docs": "It isn't a number, or a date or time as `type` has them."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_TYPE_MISMATCH",
+     "type": "u32",
+     "value": 3,
+     "docs": "It isn't an e-mail address, or a URL."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_PATTERN_MISMATCH",
+     "type": "u32",
+     "value": 4,
+     "docs": "It doesn't match its `pattern`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_TOO_SHORT",
+     "type": "u32",
+     "value": 5,
+     "docs": "It's shorter than its `minlength`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_RANGE_UNDERFLOW",
+     "type": "u32",
+     "value": 6,
+     "docs": "It's under its `min`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_RANGE_OVERFLOW",
+     "type": "u32",
+     "value": 7,
+     "docs": "It's over its `max`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_STEP_MISMATCH",
+     "type": "u32",
+     "value": 8,
+     "docs": "It isn't one of its `step`s."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_CUSTOM",
+     "type": "u32",
+     "value": 9,
+     "docs": "The host says so, with `ruin_document_set_custom_validity`."
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_why_invalid",
+     "docs": "What's wrong with control `node`'s value, one of `RUIN_INVALID_NONE` and the rest, for the host to say in words.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "u32", "values": "RuinInvalid", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_report_validity",
+     "docs": "Whether `node`, a form or a control, is filled in as it asks, showing `user` (1 to 8) when it isn't: each control\nthat isn't matches `:user-invalid`, and the first takes the focus.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_custom_validity",
+     "docs": "Says that control `node` is invalid whatever its value, with `message` to tell why; an empty one takes that back.\nReturns whether that's new.\n\n# Safety\n\n`doc` is null or a live document; `message` points to as many readable bytes as its length says.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "message", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["message"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_custom_validity",
+     "docs": "What the host last said is wrong with control `node`. Empty when it said nothing. Valid until the next call on the\ndocument.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_reset_form",
+     "docs": "Puts the controls of form `node` back to what the page says, as its `type=\"reset\"` button does. Each that changed is a\n`RUIN_EVENT_EDITED` of `user`'s in the event log. Returns whether any did.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_choose_files",
+     "docs": "Gives `<input type=\"file\">` `node` the `count` files `user` chose, by the path or name the host has for each: what to\ncall once the host's own file dialog, opened when the input was activated, answers. None empties it. Returns whether\nthey changed.\n\n# Safety\n\n`doc` is null or a live document; `files` points to `count` readable strings, each readable for its length.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "files",
+       "type": {"pointer": "RuinStr", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["files"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_file_count",
+     "docs": "How many files are chosen in `<input type=\"file\">` `node`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_file",
+     "docs": "The file at `index` of those chosen in `<input type=\"file\">` `node`, as the host gave it. Empty past the last. Valid\nuntil the next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "index", "type": "usize"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "enum",
+     "name": "RuinInvalid",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_INVALID_NONE",
+      "RUIN_INVALID_VALUE_MISSING",
+      "RUIN_INVALID_BAD_INPUT",
+      "RUIN_INVALID_TYPE_MISMATCH",
+      "RUIN_INVALID_PATTERN_MISMATCH",
+      "RUIN_INVALID_TOO_SHORT",
+      "RUIN_INVALID_RANGE_UNDERFLOW",
+      "RUIN_INVALID_RANGE_OVERFLOW",
+      "RUIN_INVALID_STEP_MISMATCH",
+      "RUIN_INVALID_CUSTOM"
      ]
     }
    ]

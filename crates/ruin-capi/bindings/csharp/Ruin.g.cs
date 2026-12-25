@@ -5535,6 +5535,108 @@ namespace Ruin
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_document_set_target(RuinDocument* doc, ulong node);
 
+        // dialogs -------------------------------------------------------------------------------------------------
+        //
+        // Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does
+        // without the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and
+        // `RUIN_EVENT_CLOSE` say when.
+
+        /// <summary>
+        /// Opens dialog `node` over the whole page for `user` (1 to 8), who and every other user can use nothing else until it
+        /// closes: it matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. Returns whether it opened:
+        /// not when it was open, or isn't a `dialog`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_show_modal(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. Returns whether
+        /// it opened.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_show_dialog(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`
+        /// then says; null leaves what it said. Returns whether it was open.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `value` is null or points to as many readable bytes as its length says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_close_dialog(RuinDocument* doc, uint user, ulong node, byte* value, nuint value_len);
+
+        /// <summary>
+        /// What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until
+        /// the next call on the document.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_dialog_return_value(RuinDocument* doc, ulong node);
+
+        /// <summary>
+        /// Whether `node` is a dialog that's open and holds the users in it (`:modal`).
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_modal(RuinDocument* doc, ulong node);
+
+        /// <summary>
+        /// Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`
+        /// is what it's shown for, which has the focus back when it closes, or `RUIN_NO_NODE`. Returns whether it opened.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_show_popover(RuinDocument* doc, uint user, ulong node, ulong invoker);
+
+        /// <summary>
+        /// Hides popover `node`, and those shown from it. Returns whether it was open.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_hide_popover(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's open. Returns whether
+        /// it's open now.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_toggle_popover(RuinDocument* doc, uint user, ulong node, ulong invoker);
+
+        /// <summary>
+        /// Whether `node` is a popover that's open (`:popover-open`).
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_is_popover_open(RuinDocument* doc, ulong node);
+
         // domain --------------------------------------------------------------------------------------------------
         //
         // Each user's focus, and focus domains: documents that share it, apart from those that keep their own.
@@ -5711,6 +5813,27 @@ namespace Ruin
         /// `name` says which, and `text` carries its detail.
         /// </summary>
         public const uint RUIN_EVENT_CUSTOM = 19;
+
+        /// <summary>
+        /// A dialog or popover opened: by `ruin_document_show_modal` and its kin, or a button that names it.
+        /// </summary>
+        public const uint RUIN_EVENT_OPENED = 20;
+
+        /// <summary>
+        /// A dialog or popover isn't open any more: by the same, Escape, or a press outside it.
+        /// </summary>
+        public const uint RUIN_EVENT_HIDDEN = 21;
+
+        /// <summary>
+        /// A dialog is closing because the user pressed Escape or outside it, not by one of its buttons. A
+        /// `RUIN_EVENT_CLOSE` follows.
+        /// </summary>
+        public const uint RUIN_EVENT_CANCEL = 22;
+
+        /// <summary>
+        /// A dialog closed: `ruin_document_dialog_return_value` has what with.
+        /// </summary>
+        public const uint RUIN_EVENT_CLOSE = 23;
 
         /// <summary>
         /// For `RUIN_EVENT_SCENE`: the primary button (or a touch) went down on the node, at `x`, `y`.
@@ -5971,6 +6094,11 @@ namespace Ruin
         public const uint RUIN_PSEUDO_AFTER_MARKER = 5;
 
         /// <summary>
+        /// The `::backdrop` of a modal dialog or popover.
+        /// </summary>
+        public const uint RUIN_PSEUDO_BACKDROP = 6;
+
+        /// <summary>
         /// Turns the event log on or off. Turning it off drops what's logged.
         ///
         /// Safety:
@@ -6031,6 +6159,144 @@ namespace Ruin
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.U1)]
         public static extern bool ruin_document_animation_event(RuinDocument* doc, nuint index, RuinAnimationEvent* @out);
+
+        // forms ---------------------------------------------------------------------------------------------------
+        //
+        // What's wrong with a form that `ruin_document_is_valid` says isn't filled in
+        // as it asks, putting it back, and its files. What sending it does is the host's.
+
+        /// <summary>
+        /// Nothing's wrong with the control's value, or it isn't one that's checked.
+        /// </summary>
+        public const uint RUIN_INVALID_NONE = 0;
+
+        /// <summary>
+        /// It's `required`, and empty, unchecked or not chosen.
+        /// </summary>
+        public const uint RUIN_INVALID_VALUE_MISSING = 1;
+
+        /// <summary>
+        /// It isn't a number, or a date or time as `type` has them.
+        /// </summary>
+        public const uint RUIN_INVALID_BAD_INPUT = 2;
+
+        /// <summary>
+        /// It isn't an e-mail address, or a URL.
+        /// </summary>
+        public const uint RUIN_INVALID_TYPE_MISMATCH = 3;
+
+        /// <summary>
+        /// It doesn't match its `pattern`.
+        /// </summary>
+        public const uint RUIN_INVALID_PATTERN_MISMATCH = 4;
+
+        /// <summary>
+        /// It's shorter than its `minlength`.
+        /// </summary>
+        public const uint RUIN_INVALID_TOO_SHORT = 5;
+
+        /// <summary>
+        /// It's under its `min`.
+        /// </summary>
+        public const uint RUIN_INVALID_RANGE_UNDERFLOW = 6;
+
+        /// <summary>
+        /// It's over its `max`.
+        /// </summary>
+        public const uint RUIN_INVALID_RANGE_OVERFLOW = 7;
+
+        /// <summary>
+        /// It isn't one of its `step`s.
+        /// </summary>
+        public const uint RUIN_INVALID_STEP_MISMATCH = 8;
+
+        /// <summary>
+        /// The host says so, with `ruin_document_set_custom_validity`.
+        /// </summary>
+        public const uint RUIN_INVALID_CUSTOM = 9;
+
+        /// <summary>
+        /// What's wrong with control `node`'s value, one of `RUIN_INVALID_NONE` and the rest, for the host to say in words.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern uint ruin_document_why_invalid(RuinDocument* doc, ulong node);
+
+        /// <summary>
+        /// Whether `node`, a form or a control, is filled in as it asks, showing `user` (1 to 8) when it isn't: each control
+        /// that isn't matches `:user-invalid`, and the first takes the focus.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_report_validity(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Says that control `node` is invalid whatever its value, with `message` to tell why; an empty one takes that back.
+        /// Returns whether that's new.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `message` points to as many readable bytes as its length says.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_set_custom_validity(RuinDocument* doc, ulong node, byte* message, nuint len);
+
+        /// <summary>
+        /// What the host last said is wrong with control `node`. Empty when it said nothing. Valid until the next call on the
+        /// document.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_custom_validity(RuinDocument* doc, ulong node);
+
+        /// <summary>
+        /// Puts the controls of form `node` back to what the page says, as its `type="reset"` button does. Each that changed is a
+        /// `RUIN_EVENT_EDITED` of `user`'s in the event log. Returns whether any did.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_reset_form(RuinDocument* doc, uint user, ulong node);
+
+        /// <summary>
+        /// Gives `&lt;input type="file"&gt;` `node` the `count` files `user` chose, by the path or name the host has for each: what to
+        /// call once the host's own file dialog, opened when the input was activated, answers. None empties it. Returns whether
+        /// they changed.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document; `files` points to `count` readable strings, each readable for its length.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_choose_files(RuinDocument* doc, uint user, ulong node, RuinStr* files, nuint count);
+
+        /// <summary>
+        /// How many files are chosen in `&lt;input type="file"&gt;` `node`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern nuint ruin_document_file_count(RuinDocument* doc, ulong node);
+
+        /// <summary>
+        /// The file at `index` of those chosen in `&lt;input type="file"&gt;` `node`, as the host gave it. Empty past the last. Valid
+        /// until the next call on the document.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStr ruin_document_file(RuinDocument* doc, ulong node, nuint index);
 
         // cues ----------------------------------------------------------------------------------------------------
         //

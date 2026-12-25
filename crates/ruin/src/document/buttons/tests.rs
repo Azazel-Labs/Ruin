@@ -133,7 +133,7 @@ fn a_screen_reader_says_what_input_buttons_are() {
     let [f, i, s] = ["f", "i", "s"].map(|n| id(&doc, n));
     doc.choose_files(User::FIRST, f, &["cat.png"]);
     let tree = doc.access_tree(User::FIRST);
-    let said = |n| tree.nodes.iter().find(|a| a.node == n).map(|a| (a.role, a.name.clone()));
+    let said = |n| tree.get(n).map(|a| (a.role, a.name.clone()));
     assert_eq!(said(f), Some((Role::Button, "Picture Choose file cat.png".into())));
     assert_eq!(said(i), Some((Role::Button, "Go".into())));
     assert_eq!(said(s), Some((Role::Button, "Submit".into())));

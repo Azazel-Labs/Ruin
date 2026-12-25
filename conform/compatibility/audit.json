@@ -1276,7 +1276,7 @@
         ":user-invalid"
       ],
       "status": "subset",
-      "note": "Constraint validation of required (text fields, text areas, checkboxes, radio groups, and selects with nothing or a placeholder chosen), type=email (with multiple) and type=url syntax, a number field's value being a number within min, max and step, and minlength once a user edits. Disabled, readonly and non-submit button controls aren't validated; a form is :invalid while one of its controls is. pattern isn't checked (no regular expressions), nor maxlength's tooLong, custom validity, or fieldset. :user-valid and :user-invalid show once a user changes a checkbox, radio button, slider or select, or leaves a text field they changed; there's no form submission or reset to show or clear them.",
+      "note": "Constraint validation of required (text fields, text areas, checkboxes, radio groups, files, and selects with nothing or a placeholder chosen), type=email (with multiple) and type=url syntax, pattern (a linear-time engine without lookaround and backreferences), numbers, dates and times within min, max and step, minlength once a user edits, and Document::set_custom_validity. Disabled controls (a disabled fieldset's too), readonly ones and non-submit buttons aren't validated; a form is :invalid while one of its controls is. maxlength's tooLong and the form attribute aren't read. :user-valid and :user-invalid show once a user changes a checkbox, radio button, slider or select, or leaves a text field they changed, or Document::report_validity; resetting the form clears them.",
       "evidence": "crates/ruin/src/document/field/validity.rs"
     },
     {
@@ -1286,8 +1286,56 @@
         ":out-of-range"
       ],
       "status": "subset",
-      "note": "Number fields with a min or max that reads as a number, and sliders, which are always in range as their value is clamped. No date or time inputs.",
+      "note": "Number, date and time fields with a min or max that reads as one, and sliders, which are always in range as their value is clamped.",
       "evidence": "crates/ruin/src/document/field/validity.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        ":modal",
+        ":popover-open"
+      ],
+      "status": "subset",
+      "note": "Dialogs opened with Document::show_modal or command=show-modal, and open popovers. No fullscreen elements.",
+      "evidence": "crates/ruin/src/document/overlays.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::backdrop"
+      ],
+      "status": "subset",
+      "note": "A box behind each modal dialog and open popover, over everything under it. It doesn't stay for an exit transition.",
+      "evidence": "crates/ruin/src/document/overlays.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::placeholder"
+      ],
+      "status": "subset",
+      "note": "The placeholder of an input or textarea, in an inline box of its own: every property applies, where browsers limit them.",
+      "evidence": "crates/ruin-css/src/style/selector/parts.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::checkmark",
+        "::picker()",
+        "::picker-icon"
+      ],
+      "status": "subset",
+      "note": "The mark of a checkbox or radio button, a select's open list (select alone) and its arrow, whatever appearance says: base-select isn't needed. option::checkmark matches nothing, as an option has no mark.",
+      "evidence": "crates/ruin-css/src/style/selector/parts.rs"
+    },
+    {
+      "kind": "selector",
+      "names": [
+        "::file-selector-button"
+      ],
+      "status": "subset",
+      "note": "The button of an input type=file, which the host opens its own dialog for.",
+      "evidence": "crates/ruin-css/src/style/selector/parts.rs"
     },
     {
       "kind": "selector",
@@ -1650,7 +1698,7 @@
     },
     {
       "name": "Overlay scrollbars",
-      "note": "Scrollbars are drawn over the content by default, as on macOS and phones, and reserve no space. Document::set_scrollbar_width keeps room for classic ones (Windows, Linux) beside overflow: scroll, but overflow: auto takes none even once its content overflows, and scrollbar-gutter is unsupported.",
+      "note": "Scrollbars are drawn over the content by default, as on macOS and phones, and reserve no space. Document::set_scrollbar_width keeps room for classic ones (Windows, Linux) beside overflow: scroll, but overflow: auto takes none even once its content overflows, unless scrollbar-gutter: stable keeps it.",
       "evidence": "docs/design.md"
     },
     {

@@ -74,9 +74,13 @@ pub mod classes;
 
 pub mod controls;
 
+pub mod dialogs;
+
 pub mod domain;
 
 pub mod events;
+
+pub mod forms;
 
 pub mod cues;
 
