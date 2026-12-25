@@ -16,6 +16,7 @@ uses Ruin's C API through the generated C# bindings ([docs/csharp.md](../../docs
   - `Runtime/RuinPainter.cs`: draws a page on the GPU (see [Drawing](#drawing)), with the shaders in
     `Runtime/Resources/Ruin`. `Runtime/RuinViews.cs` draws the page's 3D views for it.
   - `Runtime/RuinOverlay.Inspector.cs`: Ruin's inspector over the page (see [Inspector](#inspector)).
+  - `Runtime/RuinOverlay.Touch.cs`: the page's touch controls as a gamepad
   - `Runtime/VirtualInput.cs`: a mouse, keyboard, touch screen and gamepad that aren't there, for tests of a game's UI
     (see [Testing](#testing)).
   - `Runtime/RuinKeys.cs`: Unity's keys as the UI Events names Ruin takes.
@@ -118,6 +119,11 @@ Anything else in the C API is a `RuinNative` call with `overlay.Document.Raw`.
 - `<img src="pad:south">` shows [that button](../../docs/input.md#pictures-of-the-buttons) as it is on the gamepad in use, or
   its key for the keyboard and mouse. A page that leaves the gamepad to the game (`gamepad` off) is told with
   `Document.SetPlayingWith`.
+- [Touch controls](../../docs/touch-controls.md), the page's elements with a `touch-control`, are a gamepad of the Input
+  System's, "Ruin touch controls", from the first touch on one: the game's actions and `Gamepad.current` have them, a frame
+  after the touch, as Unity's own on-screen controls are. `overlay.TakeLook()` is what a camera turns by, and the `TouchTick`
+  event is when to tick the phone's motor. The old Input Manager can't be given input: read `overlay.TouchPad` there. They
+  hide while the player uses a gamepad or a keyboard. (Not yet run in Unity.)
 - Losing the window's focus blurs the page, so what was pressed is let go unclicked.
 
 - A text field opens the system's own keyboard on a phone or a tablet, of the kind the field asks for, and its Done key
