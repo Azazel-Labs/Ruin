@@ -5917,6 +5917,156 @@
    ]
   },
   {
+   "name": "marks",
+   "docs": "Parts of the page's text: found, highlighted and marked for the page's rules to style, and followed to from a\nlink's fragment.",
+   "items": [
+    {
+     "kind": "struct",
+     "name": "RuinTextRange",
+     "docs": "A stretch of a document's text, from one place to another after it, as a DOM `Range` is: byte `start_at` of the\ntext of `start` (a text node, or an element for all the text in it) to byte `end_at` of that of `end`. It's of the\ntext as the document has it, before white space collapses or `text-transform` applies.",
+     "size": {"64": 32, "32": 32},
+     "align": {"64": 8, "32": 8},
+     "fields": [
+      {"name": "start", "type": "RuinNode", "offset": {"64": 0, "32": 0}},
+      {"name": "start_at", "type": "usize", "offset": {"64": 8, "32": 8}},
+      {"name": "end", "type": "RuinNode", "offset": {"64": 16, "32": 16}},
+      {"name": "end_at", "type": "usize", "offset": {"64": 24, "32": 24}}
+     ]
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_MARK_MISSPELLED",
+     "type": "u32",
+     "value": 0,
+     "docs": "What a spelling checker found: `::spelling-error`, a wavy red underline unless the page says otherwise."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_MARK_UNGRAMMATICAL",
+     "type": "u32",
+     "value": 1,
+     "docs": "What a grammar checker found: `::grammar-error`, a wavy green underline unless the page says otherwise."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_MARK_TARGET",
+     "type": "u32",
+     "value": 2,
+     "docs": "What a link leads to: `::target-text`. `ruin_document_follow_fragment` sets it too."
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_find_text",
+     "docs": "Finds `text` on the page as last updated, in order, for `ruin_document_highlight` to show: in any case, its white\nspace matching any, across inline elements but not from one block to the next. Text that isn't laid out, is hidden\nor is generated isn't found. Writes up to `cap` of them to `out`, and how many there are to `count`: ask with a\nnull `out` first to know, or again with more room.\n\n# Safety\n\n`doc` is null or a live document; `text` points to `len` readable bytes; `out` is null or has room for `cap`;\n`count` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "text", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["text"]},
+      {
+       "name": "out",
+       "type": {"pointer": "RuinTextRange"},
+       "is": "array",
+       "count": "cap",
+       "total": "count",
+       "direction": "out",
+       "null": "skipped"
+      },
+      {"name": "cap", "type": "usize", "is": "count", "of": ["out"]},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_highlight",
+     "docs": "Highlights `ranges` (`count` of them) of the page's text as its rules for `::highlight(name)` say, in place of what\nwas highlighted under that name; null with 0 takes the highlight away. One of a higher `priority` is drawn over\nthose of a lower where they overlap, and of two alike the one first set later: 0 will do. Nothing is laid out\nagain. Returns whether it changed.\n\n# Safety\n\n`doc` is null or a live document; `name` points to `name_len` readable bytes; `ranges` is null or points to `count`\nreadable ranges.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "name",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "name_len",
+       "null": "empty"
+      },
+      {"name": "name_len", "type": "usize", "is": "count", "of": ["name"]},
+      {"name": "priority", "type": "i32"},
+      {
+       "name": "ranges",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["ranges"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_mark_text",
+     "docs": "Marks `ranges` (`count` of them) of the page's text as what a spelling or grammar checker found or a link leads to\n(`mark`: `RUIN_MARK_MISSPELLED` and the rest), in place of what was marked so; null with 0 takes the marks away.\nReturns whether it changed.\n\n# Safety\n\n`doc` is null or a live document; `ranges` is null or points to `count` readable ranges.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "mark", "type": "u32", "values": "RuinTextMark"},
+      {
+       "name": "ranges",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["ranges"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_follow_fragment",
+     "docs": "Goes where a link's `fragment` leads (what's after the address's `#`), once the page is updated: makes the element\nit names the page's `:target`, or marks the text it quotes (`:~:text=start,end`) for `::target-text`, and scrolls\nthe containers it's in to show it. Writes where that is to `out`, in target pixels, for a host that scrolls the page\nto show it too. Returns false when it leads nowhere: a host goes to the top of the page for an empty one, or `top`.\nThe target and marks of a fragment followed before are gone either way.\n\n# Safety\n\n`doc` is null or a live document; `fragment` points to `len` readable bytes; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "fragment",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "len",
+       "null": "empty"
+      },
+      {"name": "len", "type": "usize", "is": "count", "of": ["fragment"]},
+      {"name": "out", "type": {"pointer": "RuinRect"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_scroll_text_into_view",
+     "docs": "Scrolls the containers `range` is in to show its first line, such as the next of what `ruin_document_find_text`\nfound. Writes where that is to `out`, in target pixels, for a host that scrolls the page to show it too. Returns\nfalse when it isn't drawn, or `range` is null.\n\n# Safety\n\n`doc` is null or a live document; `range` is null or readable; `out` is null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {
+       "name": "range",
+       "type": {"pointer": "RuinTextRange", "const": true},
+       "is": "value",
+       "direction": "in",
+       "null": "refused"
+      },
+      {"name": "out", "type": {"pointer": "RuinRect"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinTextMark",
+     "type": "u32",
+     "in_c": false,
+     "constants": ["RUIN_MARK_MISSPELLED", "RUIN_MARK_UNGRAMMATICAL", "RUIN_MARK_TARGET"]
+    }
+   ]
+  },
+  {
    "name": "window",
    "docs": "## A host's window\n\nHelp for a host that has a window of its own. The UI Events name of a key from GLFW's, SDL's or Win32's codes,\nfor `ruin_document_key`; and the density of the screen a native window\nis on, for `ruin_document_set_screen_density`.\n\nA key's name is what it means on a US layout: GLFW and Win32 name keys by where they are, so `;` on a layout\nthat puts another character there comes back as `\";\"`. Shortcuts care about letters, which come back lower\ncase. What a key types is sent as text, from the system's character events, with\n`ruin_document_text`. Every name is valid for as long as the library\nis loaded, and NUL-terminated; a code with no name gives an empty string.",
    "items": [

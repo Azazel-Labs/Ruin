@@ -56,6 +56,7 @@ typedef struct RuinAnimationEvent RuinAnimationEvent;
 typedef struct RuinCue RuinCue;
 typedef struct RuinInputHints RuinInputHints;
 typedef struct RuinTextInput RuinTextInput;
+typedef struct RuinTextRange RuinTextRange;
 typedef struct RuinString RuinString;
 typedef struct RuinIm RuinIm;
 typedef struct RuinUi RuinUi;
@@ -561,6 +562,18 @@ RuinResponse ruin_document_compose(RuinDocument *doc, const char *text, size_t l
 bool ruin_document_text_input(RuinDocument *doc, RuinTextInput *out);
 RuinResponse ruin_document_commit_text(RuinDocument *doc, const char *value, size_t len, bool submit);
 RuinStr ruin_document_cursor(RuinDocument *doc);
+
+struct RuinTextRange {
+    RuinNode start;
+    size_t start_at;
+    RuinNode end;
+    size_t end_at;
+};
+RuinStatus ruin_document_find_text(RuinDocument *doc, const char *text, size_t len, RuinTextRange *out, size_t cap, size_t *count);
+bool ruin_document_highlight(RuinDocument *doc, const char *name, size_t name_len, int32_t priority, const RuinTextRange *ranges, size_t count);
+bool ruin_document_mark_text(RuinDocument *doc, uint32_t mark, const RuinTextRange *ranges, size_t count);
+bool ruin_document_follow_fragment(RuinDocument *doc, const char *fragment, size_t len, RuinRect *out);
+bool ruin_document_scroll_text_into_view(RuinDocument *doc, const RuinTextRange *range, RuinRect *out);
 
 RuinStr ruin_key_name_glfw(int32_t key);
 RuinStr ruin_key_name_sdl(uint32_t key);
@@ -1561,6 +1574,9 @@ return {
     RUIN_PLAYER_INPUT_SHARED = 0,
     RUIN_PLAYER_INPUT_FOLLOW = 1,
     RUIN_PLAYER_INPUT_OWNER = 2,
+    RUIN_MARK_MISSPELLED = 0,
+    RUIN_MARK_UNGRAMMATICAL = 1,
+    RUIN_MARK_TARGET = 2,
     RUIN_NO_SELECTION = ffi.cast("size_t", -1),
     RUIN_LOG_DEBUG = 0,
     RUIN_LOG_INFO = 1,
@@ -1689,6 +1705,7 @@ return {
         RuinCue = { 24, 24 },
         RuinInputHints = { 16, 16 },
         RuinTextInput = { 56, 56 },
+        RuinTextRange = { 32, 32 },
         RuinUiResponse = { 16, 16 },
         RuinPropsView = { 16, 12 },
         RuinProp = { 48, 24 },

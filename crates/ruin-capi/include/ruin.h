@@ -3394,6 +3394,88 @@ RuinResponse ruin_document_commit_text(RuinDocument *doc, const char *value, siz
 // `doc` is null or a live document.
 RuinStr ruin_document_cursor(RuinDocument *doc);
 
+// marks ---------------------------------------------------------------------------------------------------------------
+//
+// Parts of the page's text: found, highlighted and marked for the page's rules to style, and followed to from a
+// link's fragment.
+
+// A stretch of a document's text, from one place to another after it, as a DOM `Range` is: byte `start_at` of the
+// text of `start` (a text node, or an element for all the text in it) to byte `end_at` of that of `end`. It's of the
+// text as the document has it, before white space collapses or `text-transform` applies.
+typedef struct RuinTextRange {
+    RuinNode start;
+    size_t start_at;
+    RuinNode end;
+    size_t end_at;
+} RuinTextRange;
+
+// What a spelling checker found: `::spelling-error`, a wavy red underline unless the page says otherwise.
+#define RUIN_MARK_MISSPELLED 0u
+
+// What a grammar checker found: `::grammar-error`, a wavy green underline unless the page says otherwise.
+#define RUIN_MARK_UNGRAMMATICAL 1u
+
+// What a link leads to: `::target-text`. `ruin_document_follow_fragment` sets it too.
+#define RUIN_MARK_TARGET 2u
+
+// Finds `text` on the page as last updated, in order, for `ruin_document_highlight` to show: in any case, its white
+// space matching any, across inline elements but not from one block to the next. Text that isn't laid out, is hidden
+// or is generated isn't found. Writes up to `cap` of them to `out`, and how many there are to `count`: ask with a
+// null `out` first to know, or again with more room.
+//
+// Safety:
+// `doc` is null or a live document; `text` points to `len` readable bytes; `out` is null or has room for `cap`;
+// `count` is null or writable.
+RuinStatus ruin_document_find_text(
+    RuinDocument *doc,
+    const char *text,
+    size_t len,
+    RuinTextRange *out,
+    size_t cap,
+    size_t *count);
+
+// Highlights `ranges` (`count` of them) of the page's text as its rules for `::highlight(name)` say, in place of what
+// was highlighted under that name; null with 0 takes the highlight away. One of a higher `priority` is drawn over
+// those of a lower where they overlap, and of two alike the one first set later: 0 will do. Nothing is laid out
+// again. Returns whether it changed.
+//
+// Safety:
+// `doc` is null or a live document; `name` points to `name_len` readable bytes; `ranges` is null or points to `count`
+// readable ranges.
+bool ruin_document_highlight(
+    RuinDocument *doc,
+    const char *name,
+    size_t name_len,
+    int32_t priority,
+    const RuinTextRange *ranges,
+    size_t count);
+
+// Marks `ranges` (`count` of them) of the page's text as what a spelling or grammar checker found or a link leads to
+// (`mark`: `RUIN_MARK_MISSPELLED` and the rest), in place of what was marked so; null with 0 takes the marks away.
+// Returns whether it changed.
+//
+// Safety:
+// `doc` is null or a live document; `ranges` is null or points to `count` readable ranges.
+bool ruin_document_mark_text(RuinDocument *doc, uint32_t mark, const RuinTextRange *ranges, size_t count);
+
+// Goes where a link's `fragment` leads (what's after the address's `#`), once the page is updated: makes the element
+// it names the page's `:target`, or marks the text it quotes (`:~:text=start,end`) for `::target-text`, and scrolls
+// the containers it's in to show it. Writes where that is to `out`, in target pixels, for a host that scrolls the page
+// to show it too. Returns false when it leads nowhere: a host goes to the top of the page for an empty one, or `top`.
+// The target and marks of a fragment followed before are gone either way.
+//
+// Safety:
+// `doc` is null or a live document; `fragment` points to `len` readable bytes; `out` is null or writable.
+bool ruin_document_follow_fragment(RuinDocument *doc, const char *fragment, size_t len, RuinRect *out);
+
+// Scrolls the containers `range` is in to show its first line, such as the next of what `ruin_document_find_text`
+// found. Writes where that is to `out`, in target pixels, for a host that scrolls the page to show it too. Returns
+// false when it isn't drawn, or `range` is null.
+//
+// Safety:
+// `doc` is null or a live document; `range` is null or readable; `out` is null or writable.
+bool ruin_document_scroll_text_into_view(RuinDocument *doc, const RuinTextRange *range, RuinRect *out);
+
 // window --------------------------------------------------------------------------------------------------------------
 //
 // ## A host's window

@@ -88,6 +88,8 @@ pub mod players;
 
 pub mod text;
 
+pub mod marks;
+
 pub mod window;
 
 pub mod strings;
