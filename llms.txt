@@ -1,0 +1,78 @@
+# Ruin
+
+> Ruin is a Rust crate, `ruin`, that draws UI for games and apps from HTML and CSS, from immediate-mode Rust (like Dear ImGui) or from retained widgets. It runs in a window of its own or inside an engine (Bevy, Godot, Unity, Unreal, macroquad, or any other through a C API), on the GPU or the CPU. It is not a browser: it supports a subset of HTML and CSS, runs no JavaScript, and reports everything it can't use.
+
+This file is for coding agents building something with Ruin. To work on Ruin itself, read AGENTS.md in its repository instead.
+
+### Start
+
+```sh
+cargo add ruin --features window             # a Rust app with a window; each feature is described in the guide
+cargo install ruin --features cli,inspector  # the `ruin` command, which checks and draws pages with no app
+```
+
+```rust
+use ruin::{Document, Viewport};
+
+let mut doc = Document::from_html("page.html", r#"<body><p style="color: teal">Hello</p></body>"#);
+assert!(doc.diagnostics().is_empty());
+let frame = doc.frame(Viewport { width: 320.0, height: 200.0, auto_height: false });
+let image = doc.render(&frame, 1.0);
+assert_eq!((image.width, image.height), (320, 200));
+```
+
+### Check your work
+
+Don't assume that CSS which works in a browser works here. Look it up, then let Ruin tell you:
+
+- `ruin spec` prints everything Ruin supports as JSON: elements, attributes, selectors, units, at-rules, and each property with the values it takes. `left_out` names what to use instead of some that aren't supported. It's long, so search it for the name you need. `ruin::spec_json()` returns the same from Rust.
+- `ruin check page.html` lists every problem in a page, with its line and usually a fix, and exits with 1 on an error. `--json` is for programs. `Document::diagnostics()` returns the same from Rust. Read the warnings too: most are something Ruin ignored.
+- `ruin render page.html -o page.png` draws the page, so you can look at it. `ruin dump page.html` prints where each box and line of text went.
+- `ruin::test::Page` tests a page as its users use it: it finds controls by role and name, clicks, types and presses keys, with no window or GPU.
+
+### Versions
+
+Ruin releases often, and its API still changes between versions. The links below are to the newest code, on `main`, which may be ahead of the version you have. The `ruin` crate has a copy of this file (`llms.txt`, beside its `Cargo.toml`) whose links are to its own version. If yours has none, put the version's tag (such as `v0.218.0`) in place of `main` in a link.
+
+## Documentation
+
+The guide is long: fetch it once and search it by heading. The links to its parts name the heading.
+
+- [Guide](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md): everything about building with Ruin
+- [What it supports](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#what-it-supports): the markup, selectors and CSS, in words
+- [From Rust](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#from-rust): the crate's features, changing a live page, events, lists and elements of your own
+- [Immediate mode](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#immediate-mode): `ruin::im`
+- [A window an app owns](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#a-window-an-app-owns): Ruin in a window you made yourself
+- [An Android app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-android-app): drawn whole by Ruin
+- [An iOS app](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#an-ios-app): the same
+- [Values in markup](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/binding.md): `{{gold}}`, lists and calls to the app in a page, from Rust, C, C# or a script
+- [Input](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/input.md): passing on mouse, touch, keys and gamepads, and knowing which the UI took
+- [Rust API](https://docs.rs/ruin/latest/ruin/): every module and type, on docs.rs
+- [What Ruin supports, as JSON](https://azazel-labs.github.io/Ruin/spec.json): the newest code's `ruin spec`, with nothing to install
+- [Changelog](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/CHANGELOG.md): what changed in each version, and what to do about what breaks
+
+## Engines
+
+- [Bevy](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/bevy/README.md): a plugin with a `RuinPage` component
+- [Godot 4](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/godot/README.md): a `RuinView` node, and `RuinPage` for C#
+- [Unity 6](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unity/README.md): a component that shows a page over the game
+- [Unreal Engine 5](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/unreal/README.md): a `URuinView`
+- [macroquad](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/macroquad/README.md): a `RuinPage` to update and draw in your loop
+- [C and C++](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/guide.md#embedding-from-c): one library and one header, [`ruin.h`](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/crates/ruin-capi/include/ruin.h), with [a whole backend in C](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/c/main.c)
+- [C#](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/csharp.md): bindings of the whole C API
+- [An engine of your own](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/docs/engines.md): drawing Ruin with your own renderer
+- [Small devices](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/small/README.md): pages compiled ahead for chips with too little memory for all of Ruin
+
+## Samples
+
+Every page here opens without a single diagnostic, so its markup and CSS are safe to copy from. There are many more in [examples/](https://github.com/Azazel-Labs/Ruin/tree/main/examples), and a person can try them [in a browser](https://azazel-labs.github.io/Ruin/).
+
+- [dashboard.html](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/dashboard.html): an app's page, with [its style sheet](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/dashboard.css)
+- [settings.html](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/settings.html): a settings screen
+- [input.html](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/input.html): text fields and other form controls
+- [controls.html](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/controls.html): controls an app defines itself, in [controls_demo.rs](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/rust/controls_demo.rs)
+- [hud.html](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/hud.html): a game's HUD and pause menu, kept up to date by [hud_demo.rs](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/rust/hud_demo.rs)
+- [im_demo.rs](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/rust/im_demo.rs): immediate mode
+- [widgets_demo.rs](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/rust/widgets_demo.rs): retained widgets, with the `ui!` macro
+- [editor_demo.rs](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/rust/editor_demo.rs): an editor with docked panels, trees and menus
+- [servers_demo.rs](https://raw.githubusercontent.com/Azazel-Labs/Ruin/main/examples/rust/servers_demo.rs): a list of 250,000 rows

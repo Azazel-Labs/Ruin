@@ -17,6 +17,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **Layout matches the browser.** `conform/` lays out pages Chrome measured and compares every box (see the
   Conformance section of docs/guide.md). A change that makes a listed case fail breaks `cargo test`; when a change makes
   more pass, run `cargo run -p ruin-conform --release -- --bless` and commit `conform/passing.txt` with it.
+- **[`llms.txt`](llms.txt) is for agents that use Ruin,** as this file is for those that work on it. A new engine
+  integration, or a chapter of the guide they'd need, gets a line there. `scripts/llms.py` checks its links, commands and
+  features in CI; Pages publishes it, and the crate carries a copy.
 - **The examples check clean.** `ruin::document`'s tests open every `examples/*.html` and fail on any diagnostic, and CI
   renders them.
 

@@ -3,8 +3,9 @@ name: Pages
 # Publishes the playground on GitHub Pages: the samples to edit, drawn by Ruin in the browser (ruin-web built
 # for wasm32-unknown-unknown and wrapped by wasm-bindgen: one page kept between frames, drawn with WebGPU where
 # the browser has it, in a worker that owns the canvas: the export writes ruin_host.js, which runs it, beside
-# index.html) beside the browser's own drawing of the same markup, the conformance report at conform/, and
-# the performance history at history/ (a static page that reads the bench-data branch as it loads).
+# index.html) beside the browser's own drawing of the same markup, the conformance report at conform/,
+# the performance history at history/ (a static page that reads the bench-data branch as it loads), and llms.txt, the
+# index a coding agent reads, with `ruin spec` as spec.json.
 
 on:
   push:
@@ -63,6 +64,12 @@ jobs:
           EOF
       - name: Add the performance history page
         run: mkdir -p site/history && cp bench/history/page/index.html site/history/index.html
+      # What a coding agent using Ruin reads: the index, and the supported subset it links to.
+      - name: Add llms.txt and what Ruin supports
+        run: |
+          cargo run --locked -p ruin --features cli,inspector -- spec > site/spec.json
+          cp llms.txt site/llms.txt
+          python3 scripts/llms.py --site site
       - name: Validate the published compatibility report
         run: |
           node --test conform/compatibility/view.test.cjs

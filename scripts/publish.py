@@ -13,9 +13,12 @@ compiles ruin-paint's reader of a scene's styles so its macros read one as ruin 
 compiles ruin's shaders, and the `ruin` command builds in the playground's pages from examples/. So each crate is
 packed as cargo packs it, unpacked into a folder outside the checkout, given copies of those files with its paths pointed at them, and published from there. The folder is deleted
 after; the repository never holds the copies. Each crate needs a readme for its page on crates.io, and the relative links
-in ruin's, the repository's README, are pointed at the repository at the release's tag.
+in ruin's, the repository's README, are pointed at the repository at the release's tag. ruin also carries llms.txt, the
+index for coding agents that use it, its links pointed at the same tag.
 """
 import argparse, os, re, shutil, subprocess, sys, tarfile, tempfile, urllib.error, urllib.request
+
+import llms
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIT = r'"((?:[^"\\]|\\.)*)"'
@@ -210,6 +213,8 @@ def main():
             folders[pkg] = unpack(pkg, ver, stage)
             if pkg == "ruin":
                 leave_out_pictures(folders[pkg])
+                with open(os.path.join(folders[pkg], "llms.txt"), "w", encoding="utf-8", newline="") as f:
+                    f.write(llms.pinned(llms.read(), ver))
             bring_in(folders[pkg], os.path.join(ROOT, "crates", pkg))
             readme(folders[pkg], pkg, ver)
         if keep:

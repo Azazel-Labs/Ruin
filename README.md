@@ -41,7 +41,7 @@ that does only the work a change needs: a hover repaints one button, a counter r
 idle frame costs a fraction of a microsecond.
 
 It also tells you exactly what it can't do. Every property it ignores and every value it can't read is a
-diagnostic with a line, a column and a fix, so you (or your coding agent) learn what works by being told
+diagnostic with a line, a column and a fix, so you (or [your coding agent](llms.txt)) learn what works by being told
 instead of guessing.
 
 ## Who and Why???
