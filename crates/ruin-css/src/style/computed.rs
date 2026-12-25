@@ -51,6 +51,7 @@ pub use user_select::UserSelect;
 pub use writing::{TextCombine, TextOrientation, WritingMode};
 
 use crate::style::anchor::{AnchorName, AnchorScope, PositionArea, PositionVisibility, TryOption, TryOrder};
+use crate::style::corner;
 use crate::style::values::{
     BgImage, BgRepeat, BgSize, Color, ColorValue, FilterFn, GridAreas, GridLine, Length, LengthAuto, LengthCtx, Root,
     Shadow, Size, Track, TrackSize, TransformFn,
@@ -681,7 +682,11 @@ pub struct ComputedStyle {
     pub border_width: Sides<Length>,
     pub border_style: Sides<BorderStyle>,
     pub border_color: Sides<ColorValue>,
+    /// The corners' radii across, a percentage of the box's width; [`ComputedStyle::corner`] has both.
     pub border_radius: Corners<Length>,
+    /// Their radii down, a percentage of the box's height, once one was given apart from its radius across (after a
+    /// `/`, or as a longhand's second value); `None` while each is as written across.
+    pub border_radius_down: Option<Arc<Corners<Length>>>,
     pub box_shadow: Arc<[Shadow]>,
     /// The outline: a ring `outline_offset` outside the border box, taking no room. `auto` is solid.
     pub outline_width: Length,
@@ -1045,6 +1050,7 @@ impl ComputedStyle {
             border_style: [BorderStyle::None; 4],
             border_color: [ColorValue::CurrentColor; 4],
             border_radius: [zero; 4],
+            border_radius_down: None,
             box_shadow: Arc::from([]),
             outline_width: Length::Px(3.0),
             outline_style: BorderStyle::None,
@@ -1256,6 +1262,40 @@ impl ComputedStyle {
             LineHeight::Number(n) => n * self.font_size,
             LineHeight::Px(px) => px,
         }
+    }
+
+    /// Corner `k`'s radii, across and down (from the top left, clockwise).
+    pub fn corner(&self, k: usize) -> [Length; 2] {
+        let across = self.border_radius[k];
+        [across, self.border_radius_down.as_ref().map_or(across, |d| d[k])]
+    }
+
+    /// Sets corner `k`'s radii, across and down.
+    pub fn set_corner(&mut self, k: usize, [across, down]: [Length; 2]) {
+        if self.border_radius_down.is_some() || across != down {
+            let mut all = self
+                .border_radius_down
+                .as_deref()
+                .copied()
+                .unwrap_or(self.border_radius);
+            all[k] = down;
+            self.border_radius[k] = across;
+            self.border_radius_down = (all != self.border_radius).then(|| Arc::new(all));
+        } else {
+            self.border_radius[k] = across;
+        }
+    }
+
+    /// The corners' radii of a box `w` by `h`, as given: before those that overlap are reduced ([`corner::fit`]).
+    #[inline]
+    pub fn corners(&self, (w, h): (f32, f32), ctx: &LengthCtx) -> Corners<f32> {
+        std::array::from_fn(|k| match (self.border_radius[k], &self.border_radius_down) {
+            (Length::Px(v), None) => v.max(0.0),
+            _ => {
+                let [x, y] = self.corner(k);
+                corner::animated([x.resolve(w, ctx), y.resolve(h, ctx)])
+            }
+        })
     }
 
     /// The relative-length context of this element.

@@ -303,7 +303,7 @@ pub struct ClipPart {
 pub enum ExactShape {
     /// An ellipse, by its center and radii.
     Ellipse { center: vector::Point, radii: [f32; 2] },
-    /// A rectangle with circular corners.
+    /// A rectangle with rounded corners.
     Rounded(RRect),
     /// A polygon through its points, closed. One with more than [`cpu::MAX_EXACT_EDGES`] edges is drawn from its
     /// mask.
@@ -359,24 +359,24 @@ impl ExactShape {
             ExactShape::Rounded(s) => {
                 let r = s.rect;
                 let (x0, y0, x1, y1) = (r.x, r.y, r.right(), r.bottom());
-                let [tl, tr, br, bl] = s.radii.map(|v| v.max(0.0));
+                let [tl, tr, br, bl] = s.radii.map(corner::radii);
                 let k = 1.0 - KAPPA;
-                b.move_to([x0 + tl, y0]);
-                b.line_to([x1 - tr, y0]);
-                if tr > 0.0 {
-                    b.cubic_to([x1 - tr * k, y0], [x1, y0 + tr * k], [x1, y0 + tr]);
+                b.move_to([x0 + tl[0], y0]);
+                b.line_to([x1 - tr[0], y0]);
+                if tr[0] > 0.0 {
+                    b.cubic_to([x1 - tr[0] * k, y0], [x1, y0 + tr[1] * k], [x1, y0 + tr[1]]);
                 }
-                b.line_to([x1, y1 - br]);
-                if br > 0.0 {
-                    b.cubic_to([x1, y1 - br * k], [x1 - br * k, y1], [x1 - br, y1]);
+                b.line_to([x1, y1 - br[1]]);
+                if br[0] > 0.0 {
+                    b.cubic_to([x1, y1 - br[1] * k], [x1 - br[0] * k, y1], [x1 - br[0], y1]);
                 }
-                b.line_to([x0 + bl, y1]);
-                if bl > 0.0 {
-                    b.cubic_to([x0 + bl * k, y1], [x0, y1 - bl * k], [x0, y1 - bl]);
+                b.line_to([x0 + bl[0], y1]);
+                if bl[0] > 0.0 {
+                    b.cubic_to([x0 + bl[0] * k, y1], [x0, y1 - bl[1] * k], [x0, y1 - bl[1]]);
                 }
-                b.line_to([x0, y0 + tl]);
-                if tl > 0.0 {
-                    b.cubic_to([x0, y0 + tl * k], [x0 + tl * k, y0], [x0 + tl, y0]);
+                b.line_to([x0, y0 + tl[1]]);
+                if tl[0] > 0.0 {
+                    b.cubic_to([x0, y0 + tl[1] * k], [x0 + tl[0] * k, y0], [x0 + tl[0], y0]);
                 }
                 b.close();
             }
@@ -1169,7 +1169,7 @@ impl Cmd {
     /// (see [`DisplayList::scaled`]).
     pub(crate) fn scaled(&self, s: f32) -> Cmd {
         let r = |r: Rect| Rect::new(r.x * s, r.y * s, r.w * s, r.h * s);
-        let rr = |q: RRect| RRect::new(r(q.rect), q.radii.map(|v| v * s));
+        let rr = |q: RRect| RRect::new(r(q.rect), q.radii.map(|v| corner::scale(v, s)));
         let p = |v: [f32; 2]| [v[0] * s, v[1] * s];
         match self {
             Cmd::AnimatedShadow(shadow) => Cmd::AnimatedShadow(Arc::new(shadow.scaled(s))),

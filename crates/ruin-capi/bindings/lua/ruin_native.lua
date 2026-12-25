@@ -1194,7 +1194,7 @@ RuinStatus ruin_browser_add_font(RuinBrowser *browser, const char *family, size_
 ]]
 
 return {
-    RUIN_ABI_VERSION = 22,
+    RUIN_ABI_VERSION = 23,
     RUIN_OK = 0,
     RUIN_ERROR_NULL = 1,
     RUIN_ERROR_UTF8 = 2,

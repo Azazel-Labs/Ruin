@@ -14,6 +14,19 @@ pub(super) const ROUNDED_LIMIT: f64 = 65_536.0;
 /// every bit (15 whole bits and 8 fractional fit in an `f32`'s 24).
 pub(super) const EXACT_LIMIT: f32 = 16_384.0;
 
+/// How far in from the sides `s`'s corners reach, across and down, as `coverage`'s `edge` takes them.
+pub(super) fn corner_box(s: &RRect) -> [f64; 2] {
+    let most = s.radii.map(corner::radii).into_iter();
+    let most = most.fold([f64::NEG_INFINITY; 2], |a, b| {
+        [a[0].max(f64::from(b[0])), a[1].max(f64::from(b[1]))]
+    });
+    if s.is_elliptical() {
+        return most;
+    }
+    let half = (f64::from(s.rect.w) / 2.0).min(f64::from(s.rect.h) / 2.0);
+    most.map(|r| r.min(half))
+}
+
 /// The pixels `a..b` of row `y`, within `reg`, that [`coverage`] finds `s` covers exactly whole, drawn through
 /// `xf`. It finds them only through a transform that only moves, and may leave out pixels that are covered
 /// whole; `a >= b` when it finds none.
@@ -51,19 +64,14 @@ pub(crate) fn interior(s: &RRect, xf: &Xf, y: usize, reg: Region) -> (usize, usi
     }
     let (left, top) = (f64::from(r.x), f64::from(r.y));
     let (right, bottom) = (f64::from(r.right()), f64::from(r.bottom()));
-    let half = (f64::from(r.w) / 2.0).min(f64::from(r.h) / 2.0);
-    let corner = s
-        .radii
-        .iter()
-        .fold(f64::NEG_INFINITY, |m, &v| m.max(f64::from(v)))
-        .min(half);
+    let [across, down] = corner_box(s);
     // The pixel's center, in the box's coordinates.
     let cy = y as f64 + 0.5 - f64::from(ey);
     if !(cy >= top + MARGIN && cy <= bottom - MARGIN) {
         return NONE;
     }
-    let corners = cy < top + corner || cy > bottom - corner;
-    let inset = if corners { corner.max(MARGIN) } else { MARGIN };
+    let corners = cy < top + down || cy > bottom - down;
+    let inset = if corners { across.max(MARGIN) } else { MARGIN };
     // Centers `x + 0.5 - ex` from `left + inset` to `right - inset`.
     let (Some(a), Some(b)) = (
         whole_pixel(left + inset + f64::from(ex) - 0.5, true),

@@ -1534,11 +1534,11 @@
     "text-decoration": "Includes thickness and resets omitted longhands. Same-kind nested lines keep the innermost declaration rather than stacking. Placement uses the first decorated run's font, moved by the decorating element's text-underline-offset and text-underline-position; SVG decoration and decoration shadows remain unsupported. See docs/text-decorations.md.",
     "text-underline-offset": "auto, lengths and percentages of the font size, from the baseline (auto position), the font's underline (from-font) or the text's under edge (under); the decorating element's, as thickness is. No animation.",
     "caret-color": "auto or a color, for the caret of the user focused in the field; other editing users' carets keep their own colors.",
-    "border-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
-    "border-top-left-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
-    "border-top-right-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
-    "border-bottom-right-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
-    "border-bottom-left-radius": "Circular corners only; elliptical pairs/slash syntax and height-relative percentage radii are missing. Percentages resolve against width. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-top-left-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-top-right-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-bottom-right-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
+    "border-bottom-left-radius": "One radius or two. Each corner has independent transition/keyframe timing; samples combine before overlap reduction.",
     "list-style": "Resets type, position and image longhands; none disambiguation and CSS-wide keywords. Native list integration is local work under validation; see docs/lists.md.",
     "list-style-type": "All 55 published predefined names, custom @counter-style references, literal strings and five string symbols() systems. Shared definitions support author overrides, live alias/fallback dependencies and directional disclosure markers. Required ranges, glyph choices and browser differences are documented. Padding, speech, image symbols and newer draft/ready-made styles remain missing. Local dependency gate remains; see docs/predefined-counters.md.",
     "list-style-position": "Inside inline markers; detached outside markers aligned to the first principal baseline. Inline list-items use inside placement. Tall outside markers do not enlarge the principal line.",
@@ -1651,11 +1651,6 @@
     {
       "name": "Overlay scrollbars",
       "note": "Scrollbars are drawn over the content by default, as on macOS and phones, and reserve no space. Document::set_scrollbar_width keeps room for classic ones (Windows, Linux) beside overflow: scroll, but overflow: auto takes none even once its content overflows, and scrollbar-gutter is unsupported.",
-      "evidence": "docs/design.md"
-    },
-    {
-      "name": "Circular border radii",
-      "note": "One circular radius per corner; percentages resolve against width. CSS elliptical pairs, slash syntax and independent height-relative percentage radii are missing. Independent longhand timing, keyframes and events are implemented; sampled corners are combined before overlap reduction. Pixel-radius browser fixtures cover timing, not full elliptical rendering parity.",
       "evidence": "docs/design.md"
     },
     {

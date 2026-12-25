@@ -26,6 +26,7 @@ use crate::style::computed::{
     FontStyle, GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
     TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, stacks,
 };
+use crate::style::corner;
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
 use crate::style::transition::{Animatable, LayoutSample, LayoutValue};
 use crate::style::values::{
@@ -113,7 +114,8 @@ impl Rect {
     }
 }
 
-/// A rectangle with circular corner radii, `[top-left, top-right, bottom-right, bottom-left]`.
+/// A rectangle with rounded corners, `[top-left, top-right, bottom-right, bottom-left]`: each a circle's radius, or
+/// negative for an ellipse's two, which [`corner::radii`] reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RRect {
     pub rect: Rect,
@@ -128,19 +130,26 @@ impl RRect {
 
     #[inline]
     pub fn is_rect(&self) -> bool {
-        self.radii.iter().all(|&r| r <= 0.0)
+        self.radii == [0.0; 4]
     }
 
-    /// Shrinks by `[top, right, bottom, left]`, shrinking each radius by its larger neighboring side.
+    /// Whether any corner is an ellipse's (see [`corner`]).
+    #[inline]
+    pub fn is_elliptical(&self) -> bool {
+        corner::elliptical(&self.radii)
+    }
+
+    /// Shrinks by `[top, right, bottom, left]`, shrinking each radius by its larger neighboring side, or an ellipse's
+    /// each by its own.
     pub fn inset(&self, s: [f32; 4]) -> RRect {
         let r = self.radii;
         RRect {
             rect: self.rect.inset(s),
             radii: [
-                (r[0] - s[3].max(s[0])).max(0.0),
-                (r[1] - s[1].max(s[0])).max(0.0),
-                (r[2] - s[1].max(s[2])).max(0.0),
-                (r[3] - s[3].max(s[2])).max(0.0),
+                corner::grow(r[0], [-s[3], -s[0]]),
+                corner::grow(r[1], [-s[1], -s[0]]),
+                corner::grow(r[2], [-s[1], -s[2]]),
+                corner::grow(r[3], [-s[3], -s[2]]),
             ],
         }
     }
@@ -153,7 +162,7 @@ impl RRect {
             (self.rect.w + 2.0 * d).max(0.0),
             (self.rect.h + 2.0 * d).max(0.0),
         );
-        let radii = self.radii.map(|r| if r > 0.0 { (r + d).max(0.0) } else { 0.0 });
+        let radii = self.radii.map(|r| corner::grow(r, [d; 2]));
         RRect { rect, radii }
     }
 

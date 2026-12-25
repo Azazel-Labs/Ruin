@@ -2,7 +2,7 @@
 //! before it is painted over, pixel for pixel, so a band ([`super::band`]) needn't draw it: what's all under such
 //! boxes isn't drawn, and runs under them are left out.
 
-use super::span::{MARGIN, interior};
+use super::span::{MARGIN, corner_box, interior};
 use super::*;
 
 impl Region {
@@ -127,9 +127,8 @@ pub(crate) fn whole_rect(s: &RRect, xf: &Xf, reg: Region) -> Option<Region> {
     let inset = match s.is_rect() {
         true => 0.0,
         false => {
-            let half = (f64::from(r.w) / 2.0).min(f64::from(r.h) / 2.0);
-            let corner = s.radii.iter().fold(0.0f64, |m, &v| m.max(f64::from(v))).min(half);
-            corner.max(MARGIN) - 0.5
+            // Not past the middle, where the row this starts from is.
+            corner_box(s)[1].min(f64::from(r.h) / 2.0).max(MARGIN) - 0.5
         }
     };
     let row = |v: f64| v.clamp(0.0, reg.y1 as f64) as usize;

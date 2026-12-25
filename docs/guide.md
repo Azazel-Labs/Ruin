@@ -456,7 +456,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `-webkit-text-fill-color`, `-webkit-text-stroke-color`, `background-color`, `border-color`, `opacity`, `transform`, `offset-distance`, `offset-rotate`,
   `clip-path`, `box-shadow`, `border-radius`, `filter`, `backdrop-filter` and `text-shadow`. Border-color longhands have independent
   clocks, delays, keyframes and events; corner-radius longhands do too. Shorthands keep one timing-list position.
-  Corners are sampled together before overlap reduction; elliptical radius pairs remain unsupported.
+  Corners are sampled together before overlap reduction, each with its two radii.
   `-webkit-text-stroke-width` and `nav-up/right/down/left` also animate discretely; transitions require
   `allow-discrete`. Width switches repaint text; routes are sampled during input. Incompatible shadow/filter
   pairs also transition with `allow-discrete`. For eligible GPU tracks, a clock-only frame uploads four bytes, plus 64 for each transform

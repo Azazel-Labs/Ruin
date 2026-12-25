@@ -1,6 +1,7 @@
 //! Corner lengths retained until paint knows each border box, including inline fragments.
 
 use super::{AnimatedValue, Track};
+use crate::style::corner;
 use crate::style::values::{Length, LengthCtx};
 use std::sync::Arc;
 
@@ -10,7 +11,8 @@ use std::sync::Arc;
 pub enum RadiusValue {
     Pixels([f32; 4]),
     Lengths {
-        lengths: [Length; 4],
+        /// Each corner's radii, across and down.
+        lengths: [[Length; 2]; 4],
         context: LengthCtx,
     },
     Mix {
@@ -21,13 +23,16 @@ pub enum RadiusValue {
 }
 
 impl RadiusValue {
-    pub fn resolve(&self, width: f32) -> [f32; 4] {
+    /// The corners of a box `w` by `h`, an ellipse's two radii in one number ([`corner`]).
+    pub fn resolve(&self, (w, h): (f32, f32)) -> [f32; 4] {
         match self {
             Self::Pixels(r) => *r,
-            Self::Lengths { lengths, context } => lengths.map(|v| v.resolve(width, context).max(0.0)),
+            Self::Lengths { lengths, context } => {
+                lengths.map(|[x, y]| corner::animated([x.resolve(w, context), y.resolve(h, context)]))
+            }
             Self::Mix { from, to, progress } => {
-                let (a, b) = (from.resolve(width), to.resolve(width));
-                std::array::from_fn(|i| (a[i] + (b[i] - a[i]) * progress).max(0.0))
+                let (a, b) = (from.resolve((w, h)), to.resolve((w, h)));
+                std::array::from_fn(|i| corner::mix(a[i], b[i], *progress))
             }
         }
     }
@@ -52,7 +57,7 @@ impl RadiusValue {
 pub fn for_box(track: &Track, rect: [f32; 4], mask: u8, baseline: [f32; 4]) -> Track {
     let lower = |v: &AnimatedValue| {
         let values = match v {
-            AnimatedValue::RadiusLengths(r) => r.resolve(rect[2]),
+            AnimatedValue::RadiusLengths(r) => r.resolve((rect[2], rect[3])),
             AnimatedValue::Radii(r) => *r,
             _ => return v.clone(),
         };

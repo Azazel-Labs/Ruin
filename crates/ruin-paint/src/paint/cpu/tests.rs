@@ -652,7 +652,8 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
         let mut y = start + step * 0.5;
         let mut value = 0.0;
         for _ in 0..4 {
-            value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * gaussian(y, sigma) * step;
+            value +=
+                rounded_box_shadow_x(p[0], p[1] - y, sigma, [corner, corner, 1.0], half) * gaussian(y, sigma) * step;
             y += step;
         }
         value
@@ -674,7 +675,7 @@ fn shadow_samples_along_straight_sides_share_their_crossing() {
                     let mut x = -reach;
                     while x < w + reach {
                         let want = each([0.0, 0.0], [w, h], [x, y], sigma, corner);
-                        let got = rounded_box_shadow([0.0, 0.0], [w, h], [x, y], sigma, corner);
+                        let got = rounded_box_shadow([0.0, 0.0], [w, h], [x, y], sigma, [corner; 2]);
                         assert!(
                             (got - want).abs() < 1e-5,
                             "{w}x{h} r{corner} s{sigma} at ({x}, {y}): {got} != {want}"
@@ -706,7 +707,8 @@ fn shadows_sample_along_their_longer_side() {
         let mut y = start + step * 0.5;
         let mut value = 0.0;
         for _ in 0..n {
-            value += rounded_box_shadow_x(p[0], p[1] - y, sigma, corner, half) * gaussian(y, sigma) * step;
+            value +=
+                rounded_box_shadow_x(p[0], p[1] - y, sigma, [corner, corner, 1.0], half) * gaussian(y, sigma) * step;
             y += step;
         }
         value
@@ -721,8 +723,8 @@ fn shadows_sample_along_their_longer_side() {
             while y < h + reach {
                 let mut x = -reach;
                 while x < w + reach {
-                    let wide = rounded_box_shadow([0.0, 0.0], [w, h], [x, y], sigma, corner);
-                    let tall = rounded_box_shadow([0.0, 0.0], [h, w], [y, x], sigma, corner);
+                    let wide = rounded_box_shadow([0.0, 0.0], [w, h], [x, y], sigma, [corner; 2]);
+                    let tall = rounded_box_shadow([0.0, 0.0], [h, w], [y, x], sigma, [corner; 2]);
                     assert!(
                         (wide - tall).abs() < 1e-6,
                         "r{corner} s{sigma} at ({x}, {y}): {wide} != {tall}"

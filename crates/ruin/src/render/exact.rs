@@ -15,6 +15,15 @@ pub(crate) const MASK_CLIP: f32 = -1.0;
 /// parts and is `radii[2]` stops long (`exact_clip` in paint.wgsl).
 pub(crate) const EXACT_CLIP: f32 = -2.0;
 
+impl ClipRecord {
+    /// Whether it's a clip path's, whose radii aren't corners (an ellipse's corner is negative too, but neither of the
+    /// two that mark one).
+    #[inline]
+    pub(crate) fn is_path(&self) -> bool {
+        self.radii[3] == MASK_CLIP || self.radii[3] == EXACT_CLIP
+    }
+}
+
 /// A program part's kinds, in bits 0 and 1 of its first stop's word (paint.wgsl `PART_POLYGON`, ...).
 const PART_EMPTY: u32 = 0;
 const PART_POLYGON: u32 = 1;

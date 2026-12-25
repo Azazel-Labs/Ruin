@@ -42,6 +42,7 @@ pub(crate) use span::interior;
 use crate::hash::FastMap;
 
 use crate::style::computed::BlendMode;
+use crate::style::corner;
 use crate::style::values::Color;
 use crate::text::{
     FIELD_EM, FontId, GlyphField, GlyphSource, OutlineSegment, draws_from_fields, field_coverage, glyph_field,

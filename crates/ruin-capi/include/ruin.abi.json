@@ -1,6 +1,6 @@
 {
  "format": 1,
- "abi_version": 22,
+ "abi_version": 23,
  "library": "ruin_capi",
  "features": [{"name": "browser", "symbol": "RUIN_FEATURE_BROWSER"}],
  "modules": [
@@ -12,7 +12,7 @@
      "kind": "constant",
      "name": "RUIN_ABI_VERSION",
      "type": "u32",
-     "value": 22,
+     "value": 23,
      "docs": "The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader\ncontract changes incompatibly. Compare it with `ruin_abi_version`."
     }
    ]
@@ -940,7 +940,7 @@
        "name": "radii",
        "type": {"array": "f32", "length": 4},
        "offset": {"64": 0, "32": 0},
-       "docs": "The corner radii: top left, top right, bottom right, bottom left (each corner circular, at most half the\nrectangle's shorter side). A layer's, a blur's or a masked composite's are where its texture's rectangle starts: the\nlayer's top-left texel in x, y and, for a masked composite, the mask's in z, w. A glyph painted with a\npath gradient has the matrix to the gradient's unit space here, its translation in `aux0` z, w."
+       "docs": "The corner radii: top left, top right, bottom right, bottom left. A corner is a circle's, at most half the\nrectangle's shorter side, or, negative, an ellipse's, with two lengths in the float's bits: across, bits 16 to\n30 less 128, and down, bits 0 to 13, both in units of 4 to the power of bits 14 and 15, over 64, pixels. A layer's, a blur's or a masked composite's are where its texture's rectangle starts: the\nlayer's top-left texel in x, y and, for a masked composite, the mask's in z, w. A glyph painted with a\npath gradient has the matrix to the gradient's unit space here, its translation in `aux0` z, w."
       },
       {
        "name": "aux0",
@@ -1045,7 +1045,7 @@
        "name": "radii",
        "type": {"array": "f32", "length": 4},
        "offset": {"64": 16, "32": 16},
-       "docs": "The clip's corner radii, as `RuinCold::radii`. `radii[3] < 0` marks a clip path. -1: its mask is in the\natlas at corner x, y, filtered bilinearly. -2: it's covered exactly by its clip program, in\n`RUIN_BUFFER_STOPS` from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see `RuinStop`);\na part that is a path has its own program after its header (the shader's `clip_path_coverage`)."
+       "docs": "The clip's corner radii, as `RuinCold::radii`. `radii[3]` of -1 or -2, which no\ncorner has, marks a clip path. -1: its mask is in the\natlas at corner x, y, filtered bilinearly. -2: it's covered exactly by its clip program, in\n`RUIN_BUFFER_STOPS` from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see `RuinStop`);\na part that is a path has its own program after its header (the shader's `clip_path_coverage`)."
       },
       {
        "name": "bounds",
@@ -8694,7 +8694,7 @@
        "name": "radii",
        "type": {"array": "f32", "length": 4},
        "offset": {"64": 16, "32": 16},
-       "docs": "Top-left, top-right, bottom-right, bottom-left circular radii."
+       "docs": "Top-left, top-right, bottom-right, bottom-left radii: of a corner with two, the shorter."
       },
       {"name": "time", "type": "f64", "offset": {"64": 32, "32": 32}},
       {"name": "seed", "type": "u32", "offset": {"64": 40, "32": 40}},
@@ -10550,7 +10550,7 @@
        "name": "radii",
        "type": {"array": "f32", "length": 4},
        "offset": {"64": 44, "32": 44},
-       "docs": "Its corner radii, top left, top right, bottom right, bottom left (drawing into a texture of its own when\nrounded, which Ruin composites with them)."
+       "docs": "Its corner radii, top left, top right, bottom right, bottom left: of a corner with two, the shorter (drawing\ninto a texture of its own when rounded, which Ruin composites with them)."
       },
       {
        "name": "scissor",

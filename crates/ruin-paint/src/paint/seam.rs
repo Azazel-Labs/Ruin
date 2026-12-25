@@ -36,8 +36,14 @@ impl SeamUnderlay {
             (c.x - b.x, b.bottom() - c.bottom()),
         ];
         let radii = std::array::from_fn(|k| {
-            // A corner r at (dx, dy) lies inside R when R-r <= dx+dy+sqrt(2dxdy).
             let (dx, dy) = (inward[k].0.max(0.0), inward[k].1.max(0.0));
+            let (own, bound) = (self.child.radii[k], self.bound.radii[k]);
+            if own < 0.0 || bound < 0.0 {
+                // An ellipse's corner lies inside a longer one's about the same center.
+                let (own, bound) = (corner::radii(own), corner::radii(bound));
+                return corner::corner([own[0].max(bound[0] - dx), own[1].max(bound[1] - dy)]);
+            }
+            // A corner r at (dx, dy) lies inside R when R-r <= dx+dy+sqrt(2dxdy).
             self.child.radii[k]
                 .max(self.bound.radii[k] - (dx + dy + (2.0 * dx * dy).sqrt()))
                 .max(0.0)
@@ -164,8 +170,8 @@ fn grown_child(child: RRect, pad: RRect, clips: bool) -> Option<RRect> {
     let radii = std::array::from_fn(|k| {
         let (a, s) = sides[k];
         let own = child.radii[k];
-        if own > 0.0 && (touch[a] || touch[s]) {
-            own + 1.0
+        if touch[a] || touch[s] {
+            corner::grow(own, [1.0; 2])
         } else {
             own
         }

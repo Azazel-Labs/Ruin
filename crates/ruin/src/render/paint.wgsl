@@ -610,26 +610,111 @@ fn radius_ratio(sum: f32, side: f32) -> f32 {
     return 1.0;
 }
 
-// A square corner stays square when an outset expands a rounded box (paint RRect::outset).
-// Arithmetic keeps this common source valid in HLSL 2018, HLSL 2021 and Slang too.
-fn outset_radii(r: vec4<f32>, spread: f32) -> vec4<f32> {
-    return max(r + spread, vec4(0.0)) * sign(max(r, vec4(0.0)));
+// The smallest unit an ellipse's radii are packed in, a 64th of a pixel, and how far a corner's two may differ and
+// still be a circle's (ruin-css's corner.rs).
+const RADIUS_UNIT: f32 = 0.015625;
+const RADIUS_SAME: f32 = 0.0078125;
+
+// Four corners' radii across and down.
+struct Corners {
+    x: vec4<f32>,
+    y: vec4<f32>,
 }
 
-fn sampled_radii(k: u32) -> vec4<f32> {
+// Whether any of four corners is an ellipse's. A circle's is its radius; an ellipse's is negative, its two radii
+// packed in one number (corner.rs `pack`): bits 16 to 30 its radius across plus 128, bits 0 to 13 its radius down, in
+// units of a 64th of a pixel times 1, 4, 16 or 64 by bits 14 and 15.
+fn elliptical(r: vec4<f32>) -> bool {
+    return min(min(r.x, r.y), min(r.z, r.w)) < 0.0;
+}
+
+// In arithmetic from here, not selects: this common source stays valid in HLSL 2018, HLSL 2021 and Slang too. The 0/1
+// masks keep each number exact.
+fn radii_unit(bits: vec4<u32>) -> vec4<f32> {
+    return RADIUS_UNIT * vec4<f32>(vec4(1u) << (((bits >> vec4(14u)) & vec4(3u)) * vec4(2u)));
+}
+
+// Four corners' radii across, and down (corner.rs `radii`).
+fn radii_x(r: vec4<f32>) -> vec4<f32> {
+    let bits = bitcast<vec4<u32>>(r);
+    let across = vec4<f32>((bits >> vec4(16u)) & vec4(0x7fffu)) - vec4(128.0);
+    return max(r, vec4(0.0)) + across * radii_unit(bits) * (vec4(1.0) - step(vec4(0.0), r));
+}
+
+fn radii_y(r: vec4<f32>) -> vec4<f32> {
+    let bits = bitcast<vec4<u32>>(r);
+    let down = vec4<f32>(bits & vec4(0x3fffu));
+    return max(r, vec4(0.0)) + down * radii_unit(bits) * (vec4(1.0) - step(vec4(0.0), r));
+}
+
+// Four ellipses' corners, packed (corner.rs `pack`).
+fn corner_pairs(x: vec4<f32>, y: vec4<f32>) -> vec4<f32> {
+    let need = max(x / 32511.0, y / 16383.0);
+    let s = step(vec4(RADIUS_UNIT), need);
+    let t = step(vec4(4.0 * RADIUS_UNIT), need);
+    let u = step(vec4(16.0 * RADIUS_UNIT), need);
+    let unit = RADIUS_UNIT * (vec4(1.0) + 3.0 * s + 12.0 * t + 48.0 * u);
+    let across = vec4<u32>(clamp(floor(x / unit + 0.5), vec4(1.0), vec4(32511.0))) + vec4(128u);
+    let down = vec4<u32>(clamp(floor(y / unit + 0.5), vec4(1.0), vec4(16383.0)));
+    return bitcast<vec4<f32>>(vec4(0x80000000u) | (across << vec4(16u)) | (vec4<u32>(s + t + u) << vec4(14u)) | down);
+}
+
+// Four corners with radii c in one number each, square where either is 0, a circle's where they're the same and at
+// most `half` (corner.rs `fit`).
+fn joined_corners(c: Corners, half: f32) -> vec4<f32> {
+    let circle = step(abs(c.x - c.y), vec4(0.0)) * step(c.x, vec4(half + RADIUS_SAME));
+    let round = vec4(1.0) - step(min(c.x, c.y), vec4(RADIUS_UNIT));
+    return c.x * circle + corner_pairs(c.x, c.y) * round * (vec4(1.0) - circle);
+}
+
+// Corners r with radii longer by dx across and dy down, or shorter. A square corner stays square, and a circle's a
+// circle's while it grows alike both ways (corner.rs `grow`).
+fn grown_radii(r: vec4<f32>, dx: vec4<f32>, dy: vec4<f32>) -> vec4<f32> {
+    if all(r == vec4(0.0)) {
+        return r;
+    }
+    let circles = max(r + min(dx, dy), vec4(0.0)) * sign(r);
+    if !elliptical(r) && all(abs(dx - dy) <= vec4(RADIUS_SAME)) {
+        return circles;
+    }
+    let x = radii_x(r) + dx;
+    let y = radii_y(r) + dy;
+    let round = (vec4(1.0) - step(min(x, y), vec4(RADIUS_UNIT))) * abs(sign(r));
+    let circle = step(abs(dx - dy), vec4(RADIUS_SAME)) * step(vec4(0.0), r);
+    return circles * circle + corner_pairs(x, y) * round * (vec4(1.0) - circle);
+}
+
+// A square corner stays square when an outset expands a rounded box (paint RRect::outset).
+fn outset_radii(r: vec4<f32>, spread: f32) -> vec4<f32> {
+    return grown_radii(r, vec4(spread), vec4(spread));
+}
+
+// Corners r drawn s times as big (corner.rs `scale`).
+fn scaled_radii(r: vec4<f32>, s: f32) -> vec4<f32> {
+    if !elliptical(r) {
+        return r * s;
+    }
+    let circle = step(vec4(0.0), r);
+    return max(r, vec4(0.0)) * s + corner_pairs(radii_x(r) * s, radii_y(r) * s) * (vec4(1.0) - circle);
+}
+
+fn sampled_radii(k: u32) -> Corners {
     let tr = track_mix(k);
     let a = bitcast<vec4<f32>>(tr.a);
-    return max(a + (bitcast<vec4<f32>>(tr.b) - a) * tr.e, vec4(0.0));
+    let b = bitcast<vec4<f32>>(tr.b);
+    let x = radii_x(a);
+    let y = radii_y(a);
+    return Corners(max(x + (radii_x(b) - x) * tr.e, vec4(0.0)), max(y + (radii_y(b) - y) * tr.e, vec4(0.0)));
 }
 
-// Radius interpolation happens before reducing overlapping corners (paint `used_radii`). The binding's
+// Radius interpolation happens before reducing overlapping corners (corner.rs `fit`). The binding's
 // base rectangle is the border box; backgrounds and clips may use an inset of it.
 // Step 0 samples the shared radius track; steps 1-4 replace one corner each from its own track when it has one.
 // One sampling call site in a loop, not five inlined ones: FXC inlines every call, and each sample carries the
 // easing solvers. The 0/1 mask keeps the merge exact (r * 1 + s * 0, never a vector-of-bool select or mix).
-fn bound_radii(binding_index: u32) -> vec4<f32> {
+fn bound_radii(binding_index: u32) -> Corners {
     let corners = track_extra(binding_index).aux1;
-    var r = vec4(0.0);
+    var r = Corners(vec4(0.0), vec4(0.0));
     for (var n = 0u; n < 5u; n++) {
         let c = n - 1u;
         var k = track(binding_index).head.y;
@@ -639,25 +724,26 @@ fn bound_radii(binding_index: u32) -> vec4<f32> {
             mask = vec4(f32(c == 0u), f32(c == 1u), f32(c == 2u), f32(c == 3u));
         }
         if n == 0u || k != 0u {
-            r = r * (vec4(1.0) - mask) + sampled_radii(k) * mask;
+            let now = sampled_radii(k);
+            r.x = r.x * (vec4(1.0) - mask) + now.x * mask;
+            r.y = r.y * (vec4(1.0) - mask) + now.y * mask;
         }
     }
     return r;
 }
 
-fn track_radii(k: u32, r: vec4<f32>, base: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
-    let sums = vec4(r.x + r.y, r.y + r.z, r.z + r.w, r.w + r.x);
+fn track_radii(k: u32, r: Corners, base: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
+    let sums = vec4(r.x.x + r.x.y, r.y.y + r.y.z, r.x.z + r.x.w, r.y.w + r.y.x);
     let sides = base.zwzw;
     let ratios = vec4(radius_ratio(sums.x, sides.x), radius_ratio(sums.y, sides.y),
         radius_ratio(sums.z, sides.z), radius_ratio(sums.w, sides.w));
     let f = min(min(ratios.x, ratios.y), min(ratios.z, ratios.w));
     let inset = vec4(rect.y - base.y, base.x + base.z - rect.x - rect.z,
         base.y + base.w - rect.y - rect.w, rect.x - base.x);
-    let reduced = max(r * f - vec4(max(inset.w, inset.x), max(inset.y, inset.x),
-        max(inset.y, inset.z), max(inset.w, inset.z)), vec4(0.0));
     let mask = bitcast<vec4<u32>>(track_extra(k).radii).x;
-    let kept = vec4<f32>((vec4(mask) >> vec4(0u, 1u, 2u, 3u)) & vec4(1u));
-    return reduced * sign(r) * kept;
+    let kept = vec4<f32>((vec4(mask) >> vec4(0u, 1u, 2u, 3u)) & vec4(1u)) * f;
+    let reduced = joined_corners(Corners(r.x * kept, r.y * kept), min(base.z, base.w) * 0.5);
+    return inset_radii(reduced, inset);
 }
 
 // The box, in the item's own coordinates (x0 y0 x1 y1), inside which an item of `kind` draws nothing: a border's
@@ -681,21 +767,25 @@ fn hollow(kind: u32, v: Varyings) -> vec4<f32> {
         let hole = v.aux0;
         let hr = bitcast<vec4<f32>>(v.aux1);
         inner = vec4(hole.xy + reach, max(hole.zw - 2.0 * reach, vec2(0.0)));
-        r = vec4(max(max(hr.x, hr.y), max(hr.z, hr.w)));
+        let hx = radii_x(hr);
+        let hy = radii_y(hr);
+        r = vec4(max(max(max(hx.x, hx.y), max(hx.z, hx.w)), max(max(hy.x, hy.y), max(hy.z, hy.w))));
     } else {
         return vec4(0.0);
     }
     // Clear of the rounded corners across or down, or in from every side to where each corner's curve is at 45
     // degrees, whichever leaves most.
-    let across = vec4(inner.x + max(r.x, r.w), inner.y, inner.x + inner.z - max(r.y, r.z), inner.y + inner.w);
-    let down = vec4(inner.x, inner.y + max(r.x, r.y), inner.x + inner.z, inner.y + inner.w - max(r.z, r.w));
+    let rx = radii_x(r);
+    let ry = radii_y(r);
+    let across = vec4(inner.x + max(rx.x, rx.w), inner.y, inner.x + inner.z - max(rx.y, rx.z), inner.y + inner.w);
+    let down = vec4(inner.x, inner.y + max(ry.x, ry.y), inner.x + inner.z, inner.y + inner.w - max(ry.z, ry.w));
     let a = max(across.zw - across.xy, vec2(0.0));
     let d = max(down.zw - down.xy, vec2(0.0));
     var h = down;
     if a.x * a.y >= d.x * d.y {
         h = across;
     }
-    return hollow_round(inner, r, h);
+    return hollow_round(inner, rx, ry, h);
 }
 
 // Whether a radial fill gradient's clear ends can cut its quad: it has a ramp header saying where it's clear, and
@@ -821,16 +911,17 @@ fn cut_area(b: vec4<f32>, e: vec4<f32>) -> f32 {
     return out;
 }
 
-// The rectangle inside `inner`, whose corners are rounded by r, in from each side by its corners' curves at 45
+// The rectangle inside `inner`, whose corners are rounded by rx across and ry down, in from each side by its corners' curves at 45
 // degrees (1 - 1/sqrt(2) of the larger radius), or h when that leaves more: a round dial's shadow then skips the
 // square inside its circle, rather than only the band between its corners (stats.rs `hollow`).
-fn hollow_round(inner: vec4<f32>, r: vec4<f32>, h: vec4<f32>) -> vec4<f32> {
-    let k = r * (1.0 - 0.70710678);
+fn hollow_round(inner: vec4<f32>, rx: vec4<f32>, ry: vec4<f32>, h: vec4<f32>) -> vec4<f32> {
+    let kx = rx * (1.0 - 0.70710678);
+    let ky = ry * (1.0 - 0.70710678);
     let round = vec4(
-        inner.x + max(k.x, k.w),
-        inner.y + max(k.x, k.y),
-        inner.x + inner.z - max(k.y, k.z),
-        inner.y + inner.w - max(k.z, k.w),
+        inner.x + max(kx.x, kx.w),
+        inner.y + max(ky.x, ky.y),
+        inner.x + inner.z - max(kx.y, kx.z),
+        inner.y + inner.w - max(ky.z, ky.w),
     );
     let o = max(round.zw - round.xy, vec2(0.0));
     let e = max(h.zw - h.xy, vec2(0.0));
@@ -922,7 +1013,7 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
         if (track(k).head.x & RADIUS_TRACK) != 0u {
             let radii_now = bound_radii(binding_index);
             if kind == HOST {
-                out.radii = track_radii(k, radii_now, base, bitcast<vec4<f32>>(binding.b)) * bitcast<f32>(binding.head.w);
+                out.radii = scaled_radii(track_radii(k, radii_now, base, bitcast<vec4<f32>>(binding.b)), bitcast<f32>(binding.head.w));
             } else if kind == SHADOW && (rest.tail.w & SEAM_UNDERLAY) != 0u {
                 // Seam underlay: constrain the grown child's corners to its animated parent.
                 let bound = bitcast<vec4<f32>>(binding.b);
@@ -933,6 +1024,12 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                 let dy = vec4(lo.y, lo.y, hi.y, hi.y);
                 let own = track_extra(binding_index).radii;
                 out.radii = max(max(own, radii - dx - dy - sqrt(2.0 * dx * dy)), vec4(0.0));
+                if elliptical(own) || elliptical(radii) {
+                    // Those with an ellipse about its bound's center (seam.rs `SeamUnderlay::shape`).
+                    let round = step(vec4(0.0), min(own, radii));
+                    let c = Corners(max(radii_x(own), radii_x(radii) - dx), max(radii_y(own), radii_y(radii) - dy));
+                    out.radii = out.radii * round + joined_corners(c, 1e9) * (vec4(1.0) - round);
+                }
                 out.aux1 = bitcast<vec4<u32>>(track_radii(k, radii_now, base, rest.aux0));
             } else if kind == SHADOW {
                 let radii = track_radii(k, radii_now, base, base);
@@ -1243,6 +1340,9 @@ fn encoded(c: vec4<f32>) -> vec4<f32> {
 // Distance from p to a rounded rectangle's edge (negative inside) in x, and the edge's outward normal there in
 // yz: along an axis by a side, out from the corner's center by a corner (cpu.rs `edge`).
 fn edge(rect: vec4<f32>, radii: vec4<f32>, p: vec2<f32>) -> vec3<f32> {
+    if elliptical(radii) {
+        return elliptical_edge(rect, radii, p);
+    }
     let h = rect.zw * 0.5;
     let q0 = p - (rect.xy + h);
     var r: f32;
@@ -1264,6 +1364,33 @@ fn edge(rect: vec4<f32>, radii: vec4<f32>, p: vec2<f32>) -> vec3<f32> {
         return vec3(d, s.x, 0.0);
     }
     return vec3(d, 0.0, s.y);
+}
+
+// `edge` of a box with an ellipse's corner: the edge p is farthest out from, or least far in from, of its sides and
+// of the ellipse of each corner whose box p is in, going on past the sides (cpu coverage.rs `elliptical_edge`).
+fn elliptical_edge(rect: vec4<f32>, radii: vec4<f32>, p: vec2<f32>) -> vec3<f32> {
+    let h = rect.zw * 0.5;
+    let c = p - (rect.xy + h);
+    let q = abs(c) - h;
+    var out = vec3(q.y, 0.0, select(1.0, -1.0, c.y < 0.0));
+    if q.x > q.y {
+        out = vec3(q.x, select(1.0, -1.0, c.x < 0.0), 0.0);
+    }
+    let rx = radii_x(radii);
+    let ry = radii_y(radii);
+    for (var k = 0u; k < 4u; k++) {
+        let r = vec2(rx[k], ry[k]);
+        let s = vec2(select(-1.0, 1.0, k == 1u || k == 2u), select(-1.0, 1.0, k >= 2u));
+        // From the corner's center.
+        let u = s * c - h + r;
+        if r.x > 0.0 && u.x > 0.0 && u.y > 0.0 {
+            let e = ellipse_edge(vec2(0.0), r, u);
+            if e.x > out.x {
+                out = vec3(e.x, s * e.yz);
+            }
+        }
+    }
+    return out;
 }
 
 // How much of a pixel's square lies inside a straight edge d pixels from its center (negative inside) whose
@@ -1288,7 +1415,7 @@ fn edge_coverage(d: f32, n: vec2<f32>) -> f32 {
 
 // How much of the pixel whose top-left corner is p a rounded rectangle covers.
 fn coverage(rect: vec4<f32>, radii: vec4<f32>, p: vec2<f32>) -> f32 {
-    if all(radii <= vec4(0.0)) {
+    if all(radii == vec4(0.0)) {
         let w = clamp(min(p.x + 1.0, rect.x + rect.z) - max(p.x, rect.x), 0.0, 1.0);
         let h = clamp(min(p.y + 1.0, rect.y + rect.w) - max(p.y, rect.y), 0.0, 1.0);
         return w * h;
@@ -1298,32 +1425,31 @@ fn coverage(rect: vec4<f32>, radii: vec4<f32>, p: vec2<f32>) -> f32 {
 }
 
 // How much of device pixel p a rounded rectangle in transform x's coordinates covers (cpu.rs `coverage`): the
-// distance and normal carried into device pixels through the inverse's transpose.
+// distance and normal carried into device pixels through the inverse's transpose, or in perspective through its
+// Jacobian there (cpu `projective_coverage`). One call to each of `coverage` and `edge`, as FXC inlines every one.
 fn coverage_x(rect: vec4<f32>, radii: vec4<f32>, x: u32, p: vec2<f32>) -> f32 {
-    if x == 0u {
-        return coverage(rect, radii, p);
-    }
-    let f = xform(x);
-    if f.t.w == 0.0 {
-        return coverage(rect, radii, p - f.t.xy);
-    }
-    if f.t.w == PROJECTIVE {
-        // The distance divided by how many local units a device pixel is along the normal (cpu
-        // `projective_coverage`).
-        let fr = frame(f, p + 0.5);
-        if fr.w <= 0.0 {
-            return 0.0;
+    var q = p;
+    if x != 0u {
+        let f = xform(x);
+        if f.t.w != 0.0 {
+            var l = vec2(0.0);
+            var j = f.im;
+            if f.t.w == PROJECTIVE {
+                let fr = frame(f, p + 0.5);
+                if fr.w <= 0.0 {
+                    return 0.0;
+                }
+                l = fr.l;
+                j = fr.j;
+            } else {
+                l = local(x, p + 0.5);
+            }
+            let e = edge(rect, radii, l);
+            return affine_edge_coverage(e.x, vec2(j.x * e.y + j.y * e.z, j.z * e.y + j.w * e.z));
         }
-        let pe = edge(rect, radii, fr.l);
-        let pg = vec2(fr.j.x * pe.y + fr.j.y * pe.z, fr.j.z * pe.y + fr.j.w * pe.z);
-        let plen = sqrt(pg.x * pg.x + pg.y * pg.y);
-        if !(plen > 0.0) {
-            return 0.0;
-        }
-        return edge_coverage(pe.x / plen, pg / plen);
+        q = p - f.t.xy;
     }
-    let e = edge(rect, radii, local(x, p + 0.5));
-    return affine_edge_coverage(e.x, vec2(f.im.x * e.y + f.im.y * e.z, f.im.z * e.y + f.im.w * e.z));
+    return coverage(rect, radii, q);
 }
 
 // `edge_coverage` of an edge d local units from a pixel's center, where g is how fast that distance changes across
@@ -1368,14 +1494,13 @@ fn fill_coverage(rect: vec4<f32>, radii: vec4<f32>, flags: u32, x: u32, p: vec2<
 // A square canvas fills its integer scissor directly. A retained canvas pass at an animation's square
 // endpoint must do the same; rounded/transformed clips or a fade still require geometric coverage.
 fn host_masked(radii: vec4<f32>, alpha: f32, clip: u32) -> bool {
-    if alpha < 1.0 || max(max(radii.x, radii.y), max(radii.z, radii.w)) > 0.0 { return true; }
+    if alpha < 1.0 || any(radii != vec4(0.0)) { return true; }
     var i = clip;
     while i != 0u {
         let k = ruin_clip(i);
         if (k.flags & FADES) == 0u {
-            if k.radii.w < 0.0 || (k.xform != 0u && xform(k.xform).t.w != 0.0) { return true; }
-            let r = k.radii;
-            if max(max(r.x, r.y), max(r.z, r.w)) > 0.0 { return true; }
+            // Rounded, or a clip path.
+            if any(k.radii != vec4(0.0)) || (k.xform != 0u && xform(k.xform).t.w != 0.0) { return true; }
         }
         i = k.parent;
     }
@@ -1390,14 +1515,19 @@ fn clip_holds(k: Clip, b: vec4<f32>) -> bool {
     var lo = b.xy;
     var hi = b.zw;
     var r = vec4(k.rect.xy, k.rect.xy + k.rect.zw);
-    var s = k.radii;
-    if k.radii.w < 0.0 {
+    var sx = radii_x(k.radii);
+    var sy = radii_y(k.radii);
+    if k.radii.w == MASK_CLIP {
+        return false;
+    }
+    if k.radii.w == EXACT_CLIP {
         // A polygon holds what's inside the box inside it.
-        if k.radii.w > -1.5 || (k.flags & INSCRIBED) == 0u {
+        if (k.flags & INSCRIBED) == 0u {
             return false;
         }
         r = polygon_box(k);
-        s = vec4(0.0);
+        sx = vec4(0.0);
+        sy = vec4(0.0);
     }
     if k.xform != 0u {
         let f = xform(k.xform);
@@ -1410,7 +1540,9 @@ fn clip_holds(k: Clip, b: vec4<f32>) -> bool {
             // whole, and each corner's square as big as the largest radius through the larger scale.
             let a = vec4(f.m.x * r.x, f.m.w * r.y, f.m.x * r.z, f.m.w * r.w) + f.t.xyxy;
             r = vec4(min(a.xy, a.zw), max(a.xy, a.zw));
-            s = vec4(max(max(s.x, s.y), max(s.z, s.w)) * max(abs(f.m.x), abs(f.m.w)));
+            let most = max(sx, sy);
+            sx = vec4(max(max(most.x, most.y), max(most.z, most.w)) * max(abs(f.m.x), abs(f.m.w)));
+            sy = sx;
         } else {
             return false;
         }
@@ -1419,10 +1551,10 @@ fn clip_holds(k: Clip, b: vec4<f32>) -> bool {
         return false;
     }
     // Clear of each corner's square: top left, top right, bottom right, bottom left.
-    return (s.x <= 0.0 || lo.x >= r.x + s.x || lo.y >= r.y + s.x)
-        && (s.y <= 0.0 || hi.x <= r.z - s.y || lo.y >= r.y + s.y)
-        && (s.z <= 0.0 || hi.x <= r.z - s.z || hi.y <= r.w - s.z)
-        && (s.w <= 0.0 || lo.x >= r.x + s.w || hi.y <= r.w - s.w);
+    return (sx.x <= 0.0 || lo.x >= r.x + sx.x || lo.y >= r.y + sy.x)
+        && (sx.y <= 0.0 || hi.x <= r.z - sx.y || lo.y >= r.y + sy.y)
+        && (sx.z <= 0.0 || hi.x <= r.z - sx.z || hi.y <= r.w - sy.z)
+        && (sx.w <= 0.0 || lo.x >= r.x + sx.w || hi.y <= r.w - sy.w);
 }
 
 // Whether every clip quad b (whole device pixels) is drawn in, from record `clip` out, holds it whole
@@ -1450,9 +1582,9 @@ fn clip_coverage(clip: u32, p: vec2<f32>, paths: bool) -> f32 {
         let k = ruin_clip(i);
         if (k.flags & FADES) != 0u {
             // A fade, which doesn't clip.
-        } else if k.radii.w < -1.5 {
+        } else if k.radii.w == EXACT_CLIP {
             c *= exact_clip(k, p, paths);
-        } else if k.radii.w < 0.0 {
+        } else if k.radii.w == MASK_CLIP {
             c *= clip_mask(k, p);
         } else {
             c *= coverage_x(k.rect, k.radii, k.xform, p);
@@ -1476,6 +1608,11 @@ fn clip_mask(k: Clip, p: vec2<f32>) -> f32 {
     let bottom = mix(mask_texel(base, size, i + vec2(0.0, 1.0)), mask_texel(base, size, i + 1.0), f.x);
     return mix(top, bottom, f.y);
 }
+
+// A clip record's radii.w when it's a clip path (exact.rs): from its mask in the atlas, or covered exactly. No corner's
+// is either, an ellipse's never being a whole power of two.
+const MASK_CLIP: f32 = -1.0;
+const EXACT_CLIP: f32 = -2.0;
 
 // A clip path's part kinds in its program (exact.rs `PART_POLYGON`, ...), in bits 0 and 1 of its first stop's
 // word, and its flags: the even-odd rule in bit 2, a polygon that's a cut in bit 3 (covered edge by edge, a stop
@@ -1753,14 +1890,9 @@ fn ellipse_edge(c: vec2<f32>, r: vec2<f32>, p: vec2<f32>) -> vec3<f32> {
     return vec3(k1 * (k1 - 1.0) / k2, g / k2);
 }
 
-// Shrinks by [top, right, bottom, left], shrinking each radius by its larger neighboring side.
+// Shrinks by [top, right, bottom, left], each corner's radii by its neighboring sides (paint RRect::inset).
 fn inset_radii(r: vec4<f32>, s: vec4<f32>) -> vec4<f32> {
-    return max(vec4(
-        r.x - max(s.w, s.x),
-        r.y - max(s.y, s.x),
-        r.z - max(s.y, s.z),
-        r.w - max(s.w, s.z),
-    ), vec4(0.0));
+    return grown_radii(r, -s.wyyw, -s.xxzz);
 }
 
 // Evan Wallace, "Fast Rounded Rectangle Shadows" (2015): exact along x through erf, four samples along y.
@@ -1782,9 +1914,10 @@ fn gaussian(x: f32, sigma: f32) -> f32 {
     return exp(-(x * x) / (2.0 * sigma * sigma)) / (2.5066283 * sigma);
 }
 
-fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: f32, half: vec2<f32>) -> f32 {
-    let delta = min(half.y - corner - abs(y), 0.0);
-    let curved = half.x - corner + sqrt(max(corner * corner - delta * delta, 0.0));
+// `corner` is every corner's radii, across and down, and the first over the second.
+fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: vec3<f32>, half: vec2<f32>) -> f32 {
+    let delta = min(half.y - corner.y - abs(y), 0.0);
+    let curved = half.x - corner.x + sqrt(max(corner.y * corner.y - delta * delta, 0.0)) * corner.z;
     let k = 0.70710678 / sigma;
     let lo = 0.5 + 0.5 * erf((x - curved) * k);
     let hi = 0.5 + 0.5 * erf((x + curved) * k);
@@ -1795,8 +1928,16 @@ fn shadow_value(rect: vec4<f32>, radii: vec4<f32>, sigma: f32, x: u32, p: vec2<f
     if sigma < 0.05 {
         return coverage_x(rect, radii, x, p);
     }
-    let corner = min(max(max(radii.x, radii.y), max(radii.z, radii.w)), min(rect.z, rect.w) * 0.5);
+    // Every corner as its longest, across and down (cpu coverage.rs `shadow_value`).
+    let across = radii_x(radii);
+    let down = radii_y(radii);
+    var most = vec2(max(max(across.x, across.y), max(across.z, across.w)), max(max(down.x, down.y), max(down.z, down.w)));
     var half = rect.zw * 0.5;
+    if elliptical(radii) {
+        most = min(most, half);
+    } else {
+        most = vec2(min(most.x, min(half.x, half.y)));
+    }
     var q = local(x, p + 0.5) - (rect.xy + half);
     // Sampled along its longer side, crossed exactly along its shorter: more of the samples then lie along a
     // straight side, sharing a crossing, and more reach no farther than the box, taking fixed weights (cpu
@@ -1804,7 +1945,10 @@ fn shadow_value(rect: vec4<f32>, radii: vec4<f32>, sigma: f32, x: u32, p: vec2<f
     if half.x > half.y {
         half = half.yx;
         q = q.yx;
+        most = most.yx;
     }
+    var corner = vec3(most, 1.0);
+    if most.x != most.y { corner.z = most.x / most.y; }
     let low = q.y - half.y;
     let high = q.y + half.y;
     let start = clamp(-3.0 * sigma, low, high);
@@ -1812,7 +1956,7 @@ fn shadow_value(rect: vec4<f32>, radii: vec4<f32>, sigma: f32, x: u32, p: vec2<f
     let step = (end - start) / 4.0;
     // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
     // for all of those, weighed together (cpu coverage.rs `rounded_box_shadow`). Beside the box it's all four.
-    let flat = half.y - corner;
+    let flat = half.y - most.y;
     // With the blur's whole reach inside the box's height, the samples sit at -2.25, -0.75, 0.75 and 2.25 blurs
     // and weigh the same at any blur: no exp.
     let whole = start == -3.0 * sigma && end == 3.0 * sigma;

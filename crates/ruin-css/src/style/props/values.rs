@@ -459,26 +459,11 @@ pub(crate) fn clip_path(i: &mut Input<'_, '_>) -> Option<ClipPathValue> {
     let mut a = i.args()?;
     let shape = match lowercase(f).as_str() {
         "inset" => {
-            let lengths = |a: &mut Input<'_, '_>| {
-                let mut v = Vec::with_capacity(4);
-                while v.len() < 4
-                    && let Some(l) = a.length()
-                {
-                    v.push(l);
-                }
-                Some(match v[..] {
-                    [a] => [a, a, a, a],
-                    [a, b] => [a, b, a, b],
-                    [a, b, c] => [a, b, c, b],
-                    [a, b, c, d] => [a, b, c, d],
-                    _ => return None,
-                })
-            };
-            let insets = lengths(&mut a)?;
+            let insets = up_to_four(&mut a, true)?;
             let radii = if a.eat_ident("round") {
-                lengths(&mut a)?
+                corner_pairs(&mut a)?
             } else {
-                [Length::ZERO; 4]
+                [[Length::ZERO; 2]; 4]
             };
             BasicShape::Inset { insets, radii }
         }
@@ -633,6 +618,36 @@ pub(crate) fn four<'t, 'a, T: Copy>(
     })
 }
 
+/// One to four lengths, as many as there are before something else, for the sides or corners as CSS spreads them;
+/// `negative` says whether they may be below 0.
+fn up_to_four(i: &mut Input<'_, '_>, negative: bool) -> Option<[Length; 4]> {
+    let mut v = Vec::with_capacity(4);
+    while v.len() < 4 {
+        let math = i.at_math();
+        let Some(l) = i.length() else { break };
+        v.push(if negative { l } else { at_least_zero(l, math)? });
+    }
+    Some(match v[..] {
+        [a] => [a, a, a, a],
+        [a, b] => [a, b, a, b],
+        [a, b, c] => [a, b, c, b],
+        [a, b, c, d] => [a, b, c, d],
+        _ => return None,
+    })
+}
+
+/// `border-radius`'s value, and `inset()`'s after `round`: each corner's radii, across and down. Those down come after
+/// a `/`, and are as those across without one.
+pub(crate) fn corner_pairs(i: &mut Input<'_, '_>) -> Option<[[Length; 2]; 4]> {
+    let across = up_to_four(i, false)?;
+    let down = if i.eat(Tok::Delim('/')) {
+        up_to_four(i, false)?
+    } else {
+        across
+    };
+    Some(std::array::from_fn(|k| [across[k], down[k]]))
+}
+
 /// A length in SVG's user units: a CSS length, or a bare number of pixels.
 pub(crate) fn user_length(i: &mut Input<'_, '_>) -> Option<Length> {
     match i.peek()? {
@@ -662,7 +677,11 @@ pub(crate) fn scroll_margin(i: &mut Input<'_, '_>) -> Option<Length> {
 /// has it (when it's known only at layout, by `max(0, ...)`).
 pub(crate) fn non_negative(i: &mut Input<'_, '_>) -> Option<Length> {
     let math = i.at_math();
-    let l = i.length()?;
+    at_least_zero(i.length()?, math)
+}
+
+/// `l` when it isn't below 0, which a math function's result (`math`) is raised to.
+fn at_least_zero(l: Length, math: bool) -> Option<Length> {
     let v = match l {
         Length::Calc(c) => return c.at_least_zero(),
         Length::Px(v)

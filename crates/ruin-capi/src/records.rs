@@ -453,8 +453,9 @@ pub struct RuinInstance {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RuinCold {
-    /// The corner radii: top left, top right, bottom right, bottom left (each corner circular, at most half the
-    /// rectangle's shorter side). A layer's, a blur's or a masked composite's are where its texture's rectangle starts: the
+    /// The corner radii: top left, top right, bottom right, bottom left. A corner is a circle's, at most half the
+    /// rectangle's shorter side, or, negative, an ellipse's, with two lengths in the float's bits: across, bits 16 to
+    /// 30 less 128, and down, bits 0 to 13, both in units of 4 to the power of bits 14 and 15, over 64, pixels. A layer's, a blur's or a masked composite's are where its texture's rectangle starts: the
     /// layer's top-left texel in x, y and, for a masked composite, the mask's in z, w. A glyph painted with a
     /// path gradient has the matrix to the gradient's unit space here, its translation in `aux0` z, w.
     pub radii: [f32; 4],
@@ -528,7 +529,8 @@ pub struct RuinClip {
     /// a masked clip path's mask size is in z, w; an exact clip path's rectangle is where it reaches, past which
     /// its inverted parts cover nothing.
     pub rect: [f32; 4],
-    /// The clip's corner radii, as [`RuinCold::radii`]. `radii[3] < 0` marks a clip path. -1: its mask is in the
+    /// The clip's corner radii, as [`RuinCold::radii`]. `radii[3]` of -1 or -2, which no
+    /// corner has, marks a clip path. -1: its mask is in the
     /// atlas at corner x, y, filtered bilinearly. -2: it's covered exactly by its clip program, in
     /// [`RUIN_BUFFER_STOPS`] from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see [`RuinStop`]);
     /// a part that is a path has its own program after its header (the shader's `clip_path_coverage`).

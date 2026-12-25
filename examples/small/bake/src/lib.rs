@@ -160,6 +160,7 @@ impl Baked {
             }
         });
         let edge = border.iter().position(|&w| w > 0);
+        assert!(s.border_radius_down.is_none(), "a corner has one radius here");
         let radius = len(s.border_radius[0]);
         self.radii.extend([radius, (radius - border[3]).max(0)]);
         let color = |c| self.format.color(c);

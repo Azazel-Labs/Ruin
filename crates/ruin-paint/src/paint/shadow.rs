@@ -58,7 +58,7 @@ impl AnimatedShadow {
         let rr = |r: RRect| {
             RRect::new(
                 Rect::new(r.rect.x * scale, r.rect.y * scale, r.rect.w * scale, r.rect.h * scale),
-                r.radii.map(|v| v * scale),
+                r.radii.map(|v| corner::scale(v, scale)),
             )
         };
         Self {

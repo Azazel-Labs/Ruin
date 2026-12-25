@@ -5,6 +5,7 @@
 
 use crate::paint::vector::{self, FillRule, PathStyle, Point, Polylines, Transform};
 use crate::paint::{Brush, ClipPath, Cmd, DisplayList, NodeId, PaintIndex, PathGradient, RRect};
+use crate::style::corner;
 
 /// Whether `p`, in the command's coordinates, is in what `path`, drawn with `style` through `t` (from its
 /// coordinates to the command's), covers: its outline flattened, dashed and stroked as it's drawn.
@@ -204,9 +205,9 @@ fn rrect_contains(r: &RRect, p: Point) -> bool {
         (x0, y1, 1.0, -1.0),
     ];
     corners.iter().zip(r.radii).all(|(&(cx, cy, sx, sy), rad)| {
-        let (ox, oy) = (cx + sx * rad, cy + sy * rad);
-        let (dx, dy) = ((ox - p[0]) * sx, (oy - p[1]) * sy);
-        !(rad > 0.0 && dx > 0.0 && dy > 0.0 && dx * dx + dy * dy > rad * rad)
+        let [rx, ry] = corner::radii(rad);
+        let (dx, dy) = (rx - (p[0] - cx) * sx, ry - (p[1] - cy) * sy);
+        !(rad != 0.0 && dx > 0.0 && dy > 0.0 && (dx / rx).powi(2) + (dy / ry).powi(2) > 1.0)
     })
 }
 

@@ -67,7 +67,7 @@ fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> b
         return false;
     }
     let cold = colds.get(hot.more as usize);
-    let plain = |c: &Cold| c.radii.iter().all(|r| r.is_finite() && *r >= 0.0) && c.aux1[0] == 0;
+    let plain = |c: &Cold| c.radii.iter().all(|r| r.is_finite()) && c.aux1[0] == 0;
     // Joined sides cover whole the pixels whose centers are inside them (a big path's pieces, path.rs `pieces`).
     let joined = |c: &Cold| c.radii == [0.0; 4] && c.aux1[0] & !(15 * FILL_JOIN_TOP) == 0;
     match hot.kind & KIND {
@@ -78,7 +78,7 @@ fn opaque_rect(hot: &Hot, color: u32, colds: &[Cold], stops: &[StopRecord]) -> b
             // between two of its stops.
             let shaped = |c: &Cold| {
                 let flags = REPEATING | TILED | TILE_X | TILE_Y | GRADIENT_RAMP;
-                c.radii.iter().all(|r| r.is_finite() && *r >= 0.0) && c.aux1[0] & !flags == 0
+                c.radii.iter().all(|r| r.is_finite()) && c.aux1[0] & !flags == 0
             };
             let Some(c) = cold.filter(|c| hot.more != 0 && shaped(c)) else {
                 return false;
@@ -500,7 +500,7 @@ impl RenderCore {
         let [x, y, w, h] = hot.rect;
         // Rounded, what's inside its corners.
         let radius = match self.cpu_colds.get(hot.more as usize) {
-            Some(c) if hot.more != 0 => c.radii.iter().fold(0.0f32, |m, r| m.max(*r)),
+            Some(c) if hot.more != 0 => c.radii.iter().fold(0.0f32, |m, &r| m.max(corner::longest(r))),
             _ => 0.0,
         };
         let inset = if radius > 0.0 {

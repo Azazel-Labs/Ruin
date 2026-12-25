@@ -1231,8 +1231,7 @@ impl Build {
             let clips = c.flags & FADES == 0;
             if clips
                 && (c.flags & RADIUS_CLIP != 0
-                    || c.radii.iter().any(|&r| r > 0.0)
-                    || c.radii[3] < 0.0
+                    || c.radii != [0.0; 4]
                     || !moves_only_at(&self.xf_info, c.xform as usize))
             {
                 return true;

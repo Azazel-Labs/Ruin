@@ -6,9 +6,6 @@ use super::*;
 const PAGE: &str = include_str!("../../../../../docs/fixtures/clip-path-animation-oracle.html");
 const ORACLE: &str = include_str!("../../../../../docs/fixtures/clip-path-animation-oracle.txt");
 
-/// Corners with two radii, which `inset()` doesn't take yet.
-const ELLIPTICAL: &str = "inset-elliptical";
-
 /// What Chrome says of `name` at `key`.
 fn chrome(name: &str, key: &str) -> &'static str {
     ORACLE
@@ -27,7 +24,6 @@ fn cases(indent: &str) -> Vec<[&'static str; 3]> {
     PAGE.lines()
         .filter_map(|l| l.strip_prefix(indent)?.strip_prefix("['")?.strip_suffix("'],"))
         .map(|l| l.split("', '").collect::<Vec<_>>().try_into().unwrap())
-        .filter(|&[name, ..]: &[&'static str; 3]| name != ELLIPTICAL)
         .collect()
 }
 
@@ -77,7 +73,7 @@ fn assert_alike(doc: &mut Document, pairs: &[(String, String, String)], what: &s
 #[test]
 fn keyframes_mix_shapes_as_chrome_does() {
     let cases = cases("  ");
-    assert_eq!(cases.len(), 26, "every case is read");
+    assert_eq!(cases.len(), 27, "every case is read");
     for t in ["0.25", "0.5", "0.75"] {
         let mut css = String::new();
         let rows: Vec<_> = cases

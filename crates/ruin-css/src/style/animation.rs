@@ -465,7 +465,7 @@ pub fn stops(
             |s| {
                 relative |= property
                     .radius_corner()
-                    .is_some_and(|c| s.border_radius[c].has_percent());
+                    .is_some_and(|c| s.corner(c).iter().any(|l| l.has_percent()));
                 AnimatedValues::of(s).resolved(property, size, &s.length_ctx(root, viewport))
             },
         )?;

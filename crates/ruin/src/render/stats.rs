@@ -524,19 +524,20 @@ impl RenderCore {
                 ];
                 let r = cold.radii;
                 let inset = [
-                    r[0] - w[3].max(w[0]),
-                    r[1] - w[1].max(w[0]),
-                    r[2] - w[1].max(w[2]),
-                    r[3] - w[3].max(w[2]),
+                    corner::grow(r[0], [-w[3], -w[0]]),
+                    corner::grow(r[1], [-w[1], -w[0]]),
+                    corner::grow(r[2], [-w[1], -w[2]]),
+                    corner::grow(r[3], [-w[3], -w[2]]),
                 ];
-                (inner, inset.map(|v| v.max(0.0)))
+                (inner, inset)
             }
             SHADOW => (cold.aux0, cold.aux1.map(f32::from_bits)),
             RADIAL => return self.device_hollow(k, radial_hole(&cold, &self.cpu_stops)?),
             INSET => {
                 // The hole five blurs in, clear of its largest corner: less than `INSET_CLEAR` is left there.
                 let (h, reach) = (cold.aux0, 5.0 * cold.param);
-                let r = cold.aux1.map(f32::from_bits).into_iter().fold(0.0f32, f32::max);
+                let r = cold.aux1.map(|r| corner::longest(f32::from_bits(r)));
+                let r = r.into_iter().fold(0.0f32, f32::max);
                 let inner = [
                     h[0] + reach,
                     h[1] + reach,
@@ -547,25 +548,27 @@ impl RenderCore {
             }
             _ => return None,
         };
+        let r = r.map(corner::radii);
+        let (rx, ry) = (r.map(|r| r[0]), r.map(|r| r[1]));
         let across = [
-            inner[0] + r[0].max(r[3]),
+            inner[0] + rx[0].max(rx[3]),
             inner[1],
-            inner[0] + inner[2] - r[1].max(r[2]),
+            inner[0] + inner[2] - rx[1].max(rx[2]),
             inner[1] + inner[3],
         ];
         let down = [
             inner[0],
-            inner[1] + r[0].max(r[1]),
+            inner[1] + ry[0].max(ry[1]),
             inner[0] + inner[2],
-            inner[1] + inner[3] - r[2].max(r[3]),
+            inner[1] + inner[3] - ry[2].max(ry[3]),
         ];
         // Or in from every side to where each corner's curve is at 45 degrees (paint.wgsl `hollow_round`).
-        let c = r.map(|v| v * (1.0 - std::f32::consts::FRAC_1_SQRT_2));
+        let [cx, cy] = [rx, ry].map(|r| r.map(|v| v * (1.0 - std::f32::consts::FRAC_1_SQRT_2)));
         let round = [
-            inner[0] + c[0].max(c[3]),
-            inner[1] + c[0].max(c[1]),
-            inner[0] + inner[2] - c[1].max(c[2]),
-            inner[1] + inner[3] - c[2].max(c[3]),
+            inner[0] + cx[0].max(cx[3]),
+            inner[1] + cy[0].max(cy[1]),
+            inner[0] + inner[2] - cx[1].max(cx[2]),
+            inner[1] + inner[3] - cy[2].max(cy[3]),
         ];
         let size = |h: [f32; 4]| (h[2] - h[0]).max(0.0) * (h[3] - h[1]).max(0.0);
         let mut h = if size(across) >= size(down) { across } else { down };
@@ -1069,13 +1072,13 @@ pub(crate) fn moved_by(xforms: &[XformRecord], x: u32) -> Option<[f32; 2]> {
 pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], stops: &[StopRecord], b: [f32; 4]) -> bool {
     let (mut lo, mut hi) = ([b[0], b[1]], [b[2], b[3]]);
     let mut r = [c.rect[0], c.rect[1], c.rect[0] + c.rect[2], c.rect[1] + c.rect[3]];
-    let mut radii = c.radii;
-    if c.radii[3] < 0.0 {
+    let mut radii = c.radii.map(corner::radii);
+    if c.is_path() {
         // A polygon holds what's inside the box inside it.
         let Some(inside) = polygon_box(c, stops) else {
             return false;
         };
-        (r, radii) = (inside, [0.0; 4]);
+        (r, radii) = (inside, [[0.0; 2]; 4]);
     }
     if c.xform != 0 {
         let f = xform_record_in(xforms, c.xform);
@@ -1093,8 +1096,8 @@ pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], stops: &[StopRe
                 f.m[3] * r[3] + f.t[1],
             ];
             r = [a[0].min(a[2]), a[1].min(a[3]), a[0].max(a[2]), a[1].max(a[3])];
-            let most = radii[0].max(radii[1]).max(radii[2].max(radii[3]));
-            radii = [most * f.m[0].abs().max(f.m[3].abs()); 4];
+            let most = radii.into_iter().flatten().fold(0.0f32, f32::max);
+            radii = [[most * f.m[0].abs().max(f.m[3].abs()); 2]; 4];
         } else {
             return false;
         }
@@ -1104,10 +1107,10 @@ pub(crate) fn clip_holds(c: &ClipRecord, xforms: &[XformRecord], stops: &[StopRe
     }
     // Clear of each corner's square: top left, top right, bottom right, bottom left.
     let [tl, tr, br, bl] = radii;
-    (tl <= 0.0 || lo[0] >= r[0] + tl || lo[1] >= r[1] + tl)
-        && (tr <= 0.0 || hi[0] <= r[2] - tr || lo[1] >= r[1] + tr)
-        && (br <= 0.0 || hi[0] <= r[2] - br || hi[1] <= r[3] - br)
-        && (bl <= 0.0 || lo[0] >= r[0] + bl || hi[1] <= r[3] - bl)
+    (tl[0] <= 0.0 || lo[0] >= r[0] + tl[0] || lo[1] >= r[1] + tl[1])
+        && (tr[0] <= 0.0 || hi[0] <= r[2] - tr[0] || lo[1] >= r[1] + tr[1])
+        && (br[0] <= 0.0 || hi[0] <= r[2] - br[0] || hi[1] <= r[3] - br[1])
+        && (bl[0] <= 0.0 || lo[0] >= r[0] + bl[0] || hi[1] <= r[3] - bl[1])
 }
 
 /// The box inside clip path `c`'s lone polygon, in its transform's coordinates, from the end of its program among

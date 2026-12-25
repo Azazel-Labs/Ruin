@@ -246,7 +246,7 @@ impl DrawTable {
                     ClipKind::Exact
                 } else if cmd == NONE && i > 0 {
                     ClipKind::Bounds
-                } else if c.radii.iter().any(|&r| r > 0.0) {
+                } else if c.radii != [0.0; 4] {
                     ClipKind::Rounded
                 } else {
                     ClipKind::Rect
@@ -663,16 +663,17 @@ impl ClipInfo {
         // Clear of each corner's square: top left, top right, bottom right, bottom left.
         let [tl, tr, br, bl] = self.radii;
         let clear = |r: f32, left: bool, top: bool| {
-            r <= 0.0
+            let [x, y] = corner::radii(r);
+            r == 0.0
                 || if left {
-                    raw[0] >= rect[0] + r
+                    raw[0] >= rect[0] + x
                 } else {
-                    raw[2] <= rect[2] - r
+                    raw[2] <= rect[2] - x
                 }
                 || if top {
-                    raw[1] >= rect[1] + r
+                    raw[1] >= rect[1] + y
                 } else {
-                    raw[3] <= rect[3] - r
+                    raw[3] <= rect[3] - y
                 }
         };
         clear(tl, true, true) && clear(tr, false, true) && clear(br, false, false) && clear(bl, true, false)

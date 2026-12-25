@@ -598,12 +598,16 @@ pub(crate) fn attach_tracks(
         }
         if t.property.radius_corner().is_some() {
             let ctx = style.length_ctx(styles.root, viewport);
-            let baseline = |width| style.border_radius.map(|v| v.resolve(width, &ctx).max(0.0));
+            let baseline = |size| style.corners(size, &ctx);
             if let Some(i) = layout.box_index(t.node) {
                 let o = PaintIndex::origin(layout, index.boxes[i].space);
                 let r = layout.boxes[i].rect;
-                list.tracks[k] =
-                    crate::style::transition::radius::for_box(t, [r.x - o.0, r.y - o.1, r.w, r.h], 15, baseline(r.w));
+                list.tracks[k] = crate::style::transition::radius::for_box(
+                    t,
+                    [r.x - o.0, r.y - o.1, r.w, r.h],
+                    15,
+                    baseline((r.w, r.h)),
+                );
                 if let Some(c) = bc.and_then(|b| b.clip()) {
                     tie(&mut now, c, k);
                 }
@@ -646,7 +650,7 @@ pub(crate) fn attach_tracks(
                             t,
                             [rect.x, rect.y, rect.w, rect.h],
                             mask,
-                            baseline(rect.w),
+                            baseline((rect.w, rect.h)),
                         ));
                         let first = range.start + start as usize;
                         for c in first..range.start + end as usize {

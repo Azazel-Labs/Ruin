@@ -498,7 +498,7 @@ impl RenderCore {
             target_size: size,
             origin,
             rect: [r.x - origin.0, r.y - origin.1, r.w, r.h],
-            radii: self.host_radii(slot),
+            radii: self.host_radii(slot).map(corner::round),
             scissor: [sx0, sy0, sx1 - sx0, sy1 - sy0],
         })
     }

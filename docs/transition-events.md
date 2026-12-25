@@ -73,5 +73,5 @@ fresh frames for solid, dashed, dotted and double borders at two scales, includi
 48 longhand notifications. Tests compare the events and render static reference frames from every sampled
 set, including overlapping corners. Separate tests cover one-corner reversal, a static corner changing while
 another animates, C/inspector reports and independent percentage keyframes across inline fragment resizing.
-Ruin still draws circular corners with width-relative percentages; elliptical CSS radii remain outside this
-coverage. See the geometry limits in [Animation](design.md#animation).
+Corners with two radii are compared with Chrome in [a fixture of their own](fixtures/corner-shapes-oracle.html). See
+[Animation](design.md#animation) for how they're kept.

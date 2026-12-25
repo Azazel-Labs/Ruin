@@ -533,13 +533,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
             .enumerate()
             .for_each(|(s, v)| out.push(Decl::BorderColor(s, v))),
         "border-radius" => {
-            let v = four(i, non_negative)?;
-            if i.eat(Tok::Delim('/')) {
-                return Err(Some(DeclError::UnsupportedValue {
-                    reason: "elliptical corners (`/`) aren't supported; give one radius per corner",
-                }));
-            }
             // border-radius goes clockwise from top-left, like the sides from top.
+            let v = corner_pairs(i).ok_or(None)?;
             v.into_iter()
                 .enumerate()
                 .for_each(|(c, l)| out.push(Decl::BorderRadius(c, l)));
@@ -552,7 +547,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                 "bottom-left" => 3,
                 _ => return Err(None),
             };
-            push(out, Decl::BorderRadius(corner, non_negative(i).ok_or(None)?));
+            let across = non_negative(i).ok_or(None)?;
+            let down = if i.at_end() {
+                across
+            } else {
+                non_negative(i).ok_or(None)?
+            };
+            push(out, Decl::BorderRadius(corner, [across, down]));
         }
         _ if name.starts_with("border-") => {
             let rest = &name[7..];

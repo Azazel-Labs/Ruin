@@ -116,7 +116,7 @@ pub unsafe extern "C" fn ruin_document_clear_effect_input(
 #[derive(Clone, Copy, Debug)]
 pub struct RuinEffectFrame {
     pub rect: RuinRect,
-    /// Top-left, top-right, bottom-right, bottom-left circular radii.
+    /// Top-left, top-right, bottom-right, bottom-left radii: of a corner with two, the shorter.
     pub radii: [f32; 4],
     pub time: f64,
     pub seed: u32,

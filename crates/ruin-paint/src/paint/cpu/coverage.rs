@@ -214,7 +214,7 @@ pub fn host_shape(xf: &Xf, shape: &RRect) -> RRect {
     let b = vector::bounds(&xf.fwd, [r.x, r.y, r.right(), r.bottom()]);
     RRect::new(
         crate::paint::Rect::new(b[0], b[1], b[2] - b[0], b[3] - b[1]),
-        shape.radii.map(|v| v * xf.scale),
+        shape.radii.map(|v| corner::scale(v, xf.scale)),
     )
 }
 
@@ -283,6 +283,13 @@ pub(crate) fn coverage_row(s: &RRect, xf: &Xf, y: usize, x0: usize, out: &mut [f
             let fx = x as f32 - ex;
             let w = ((fx + 1.0).min(right) - fx.max(r.x)).clamp(0.0, 1.0);
             *o = w * h;
+        }
+        return;
+    }
+    if s.is_elliptical() {
+        for (x, o) in (x0..).zip(out.iter_mut()) {
+            let (d, n) = elliptical_edge(s, x as f32 - ex + 0.5, fy + 0.5);
+            *o = edge_coverage(d, n);
         }
         return;
     }
@@ -412,8 +419,11 @@ pub(crate) fn edge_coverage(d: f32, n: [f32; 2]) -> f32 {
 }
 
 /// Distance from (x, y) to a rounded rectangle's edge (negative inside), and the edge's outward normal there:
-/// along an axis by a side, out from the corner's center by a corner.
+/// along an axis by a side, out from the corner's center by a corner. As paint.wgsl's `edge`.
 pub(crate) fn edge(s: &RRect, x: f32, y: f32) -> (f32, [f32; 2]) {
+    if s.is_elliptical() {
+        return elliptical_edge(s, x, y);
+    }
     let r = s.rect;
     let (hw, hh) = (r.w / 2.0, r.h / 2.0);
     let (px, py) = (x - (r.x + hw), y - (r.y + hh));
@@ -435,6 +445,34 @@ pub(crate) fn edge(s: &RRect, x: f32, y: f32) -> (f32, [f32; 2]) {
     if qx > qy { (d, [sx, 0.0]) } else { (d, [0.0, sy]) }
 }
 
+/// [`edge`] of a box with an ellipse's corner: the edge that (x, y) is farthest out from, or least far in from, of its
+/// sides and of the ellipse of each corner whose box (x, y) is in, going on past the sides. Corners may pass the box's
+/// middle, and two opposite ones cross. As paint.wgsl's `elliptical_edge`.
+#[cold]
+fn elliptical_edge(s: &RRect, x: f32, y: f32) -> (f32, [f32; 2]) {
+    let r = s.rect;
+    let (hw, hh) = (r.w / 2.0, r.h / 2.0);
+    let (px, py) = (x - (r.x + hw), y - (r.y + hh));
+    let (qx, qy) = (px.abs() - hw, py.abs() - hh);
+    let (sx, sy) = (if px < 0.0 { -1.0 } else { 1.0 }, if py < 0.0 { -1.0 } else { 1.0 });
+    let mut out = if qx > qy { (qx, [sx, 0.0]) } else { (qy, [0.0, sy]) };
+    for (k, [sx, sy]) in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+        .into_iter()
+        .enumerate()
+    {
+        let [rx, ry] = corner::radii(s.radii[k]);
+        // From the corner's center.
+        let (qx, qy) = (sx * px - hw + rx, sy * py - hh + ry);
+        if rx > 0.0 && qx > 0.0 && qy > 0.0 {
+            let (d, n) = ellipse_edge([0.0; 2], [rx, ry], [qx, qy]);
+            if d > out.0 {
+                out = (d, [sx * n[0], sy * n[1]]);
+            }
+        }
+    }
+    out
+}
+
 /// The least of an inset shadow that's drawn (`INSET_CLEAR` in paint.wgsl): less moves no 8-bit channel by half a
 /// step. Five blurs inside its hole, the four samples down the blur ([`shadow_value`]) leave under a 600th, so the
 /// GPU leaves that middle out of the inset's ring and doesn't shade it at all.
@@ -446,11 +484,15 @@ pub(crate) fn shadow_value(shape: &RRect, sigma: f32, xf: &Xf, x: usize, y: usiz
         return coverage(shape, xf, x, y);
     }
     let r = shape.rect;
-    let corner = shape
-        .radii
-        .iter()
-        .fold(0.0f32, |a, &b| a.max(b))
-        .min(r.w.min(r.h) / 2.0);
+    // Every corner as its longest, across and down.
+    let corner = if shape.is_elliptical() {
+        let most = shape.radii.map(corner::radii).into_iter();
+        let most = most.fold([0.0f32; 2], |a, b| [a[0].max(b[0]), a[1].max(b[1])]);
+        [most[0].min(r.w / 2.0), most[1].min(r.h / 2.0)]
+    } else {
+        let most = shape.radii.iter().fold(0.0f32, |a, &b| a.max(b));
+        [most.min(r.w.min(r.h) / 2.0); 2]
+    };
     rounded_box_shadow([r.x, r.y], [r.right(), r.bottom()], local(xf, x, y), sigma, corner)
 }
 
@@ -489,16 +531,23 @@ pub(crate) fn dot_coverage(along: f32, across: f32, w: f32, len: f32, scale: f32
     ((r - (dx * dx + dy * dy).sqrt()) * scale + 0.5).clamp(0.0, 1.0)
 }
 
-pub(crate) fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: f32, half: [f32; 2]) -> f32 {
-    let delta = (half[1] - corner - y.abs()).min(0.0);
-    let curved = half[0] - corner + (corner * corner - delta * delta).max(0.0).sqrt();
+/// `corner` is every corner's radii, across and down, and the first over the second.
+pub(crate) fn rounded_box_shadow_x(x: f32, y: f32, sigma: f32, corner: [f32; 3], half: [f32; 2]) -> f32 {
+    let delta = (half[1] - corner[1] - y.abs()).min(0.0);
+    let curved = half[0] - corner[0] + (corner[1] * corner[1] - delta * delta).max(0.0).sqrt() * corner[2];
     let k = std::f32::consts::FRAC_1_SQRT_2 / sigma;
     let lo = 0.5 + 0.5 * erf((x - curved) * k);
     let hi = 0.5 + 0.5 * erf((x + curved) * k);
     hi - lo
 }
 
-pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 2], sigma: f32, corner: f32) -> f32 {
+pub(crate) fn rounded_box_shadow(
+    lower: [f32; 2],
+    upper: [f32; 2],
+    point: [f32; 2],
+    sigma: f32,
+    mut corner: [f32; 2],
+) -> f32 {
     let center = [(lower[0] + upper[0]) / 2.0, (lower[1] + upper[1]) / 2.0];
     let mut half = [(upper[0] - lower[0]) / 2.0, (upper[1] - lower[1]) / 2.0];
     let mut p = [point[0] - center[0], point[1] - center[1]];
@@ -508,7 +557,10 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
     if half[0] > half[1] {
         half.swap(0, 1);
         p.swap(0, 1);
+        corner.swap(0, 1);
     }
+    let [across, down] = corner;
+    let corner = [across, down, if across == down { 1.0 } else { across / down }];
     let low = p[1] - half[1];
     let high = p[1] + half[1];
     let start = (-3.0 * sigma).clamp(low, high);
@@ -516,7 +568,7 @@ pub(crate) fn rounded_box_shadow(lower: [f32; 2], upper: [f32; 2], point: [f32; 
     let step = (end - start) / 4.0;
     // A sample along the box's straight sides crosses it as any other there does: one crossing (two erf) stands
     // for all of those, weighed together (paint.wgsl `shadow_value`). Beside the box it's all four.
-    let flat = half[1] - corner;
+    let flat = half[1] - down;
     // With the blur's whole reach inside the box's height, the samples sit at -2.25, -0.75, 0.75 and 2.25 blurs
     // and weigh the same at any blur: no exp.
     let whole = start == -3.0 * sigma && end == 3.0 * sigma;

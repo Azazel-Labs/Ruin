@@ -83,7 +83,7 @@ impl ClipLength {
 /// What a clip path is, apart from its lengths: two mix when theirs are the same.
 #[derive(Clone, Debug, PartialEq)]
 enum Form {
-    /// Its insets, then its radii.
+    /// Its insets, then each corner's radii, across and down.
     Inset,
     /// Its radius, then its center.
     Circle,
@@ -114,7 +114,7 @@ impl ClipValue {
             return of(Form::Fixed(value.clone()), &[]);
         };
         match &**shape {
-            BasicShape::Inset { insets, radii } => of(Form::Inset, &[*insets, *radii].concat()),
+            BasicShape::Inset { insets, radii } => of(Form::Inset, &[insets, radii.as_flattened()].concat()),
             BasicShape::Circle {
                 radius: ShapeRadius::Length(r),
                 at,
@@ -190,7 +190,7 @@ impl ClipValue {
             Form::Fixed(v) => return v.clone(),
             Form::Inset => BasicShape::Inset {
                 insets: [at(0, h), at(1, w), at(2, h), at(3, w)],
-                radii: std::array::from_fn(|k| radius(4 + k, w)),
+                radii: std::array::from_fn(|k| [radius(4 + 2 * k, w), radius(5 + 2 * k, h)]),
             },
             Form::Circle => BasicShape::Circle {
                 radius: ShapeRadius::Length(radius(0, w.hypot(h) / std::f32::consts::SQRT_2)),

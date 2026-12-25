@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use super::span::{EXACT_LIMIT, columns, exact};
+use super::span::{EXACT_LIMIT, columns, corner_box, exact, interior};
 use super::*;
 
 /// Pixels `a..b` of a row, each covered `cov`.
@@ -119,6 +119,13 @@ pub(crate) fn flat(s: &RRect, xf: &Xf, y: usize, reg: Region) -> Runs {
         runs.push(a, b, h);
         return runs;
     }
+    if s.is_elliptical() {
+        let (a, b) = interior(s, xf, y, reg);
+        if a < b {
+            runs.push(a, b, 1.0);
+        }
+        return runs;
+    }
     // A rounded box: `edge`'s distance is to the top or bottom side, along the axis, wherever the pixel's center
     // is no nearer a side than the top or bottom and not in a corner's square. Across each half of the box that
     // holds for an interval of pixels, as how far a center is from the middle shrinks, then grows, with `x`.
@@ -172,6 +179,11 @@ pub(crate) fn middle(s: &RRect, xf: &Xf, y: usize) -> Option<[u32; 2]> {
     // `qx` is less still; no corner's square reaches a row where `qy <= 0`.
     let (hw, hh) = (r.w / 2.0, r.h / 2.0);
     let py = (fy + 0.5) - (r.y + hh);
+    if s.is_elliptical() {
+        // Clear of every corner's box, on either side of the middle, and of the top and bottom.
+        let down = corner_box(s)[1].max(0.5) as f32;
+        return (py.abs() - hh + down <= 0.0).then_some([0; 2]);
+    }
     let corners = if py < 0.0 { [0, 1] } else { [3, 2] };
     let mut key = [0; 2];
     for (k, corner) in corners.into_iter().enumerate() {

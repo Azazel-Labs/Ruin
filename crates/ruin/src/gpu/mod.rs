@@ -112,8 +112,8 @@ pub struct HostDraw<'a> {
     pub origin: (f32, f32),
     /// The canvas's content box in target pixels: x, y, width, height. Set it as the viewport.
     pub rect: [f32; 4],
-    /// Its corner radii, `[top-left, top-right, bottom-right, bottom-left]`. Ruin rounds the corners when it
-    /// composites a canvas's own texture, so the host can ignore them.
+    /// Its corner radii, `[top-left, top-right, bottom-right, bottom-left]`: of a corner with two, the shorter. Ruin
+    /// rounds the corners when it composites a canvas's own texture, so the host can ignore them.
     pub radii: [f32; 4],
     /// The target pixels the host may change: x, y, width, height. Set it as the scissor: outside it is the
     /// rest of the page.

@@ -31,6 +31,8 @@ const fn inh(name: &'static str, group: &'static str, syntax: &'static str) -> P
 }
 
 pub(crate) const LEN: &str = "<length> | <percentage>";
+/// A corner's radius, or its two: across, then down.
+pub(crate) const RADIUS: &str = "[<length> | <percentage>]{1,2}";
 pub(crate) const LEN_AUTO: &str = "<length> | <percentage> | auto";
 pub(crate) const SIZE: &str = "<length> | <percentage> | auto | min-content | max-content | fit-content | stretch";
 pub(crate) const MAX_SIZE: &str = "<length> | <percentage> | none | min-content | max-content | fit-content | stretch";
@@ -324,11 +326,15 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("border-right-color", "paint", "<color>"),
     p("border-bottom-color", "paint", "<color>"),
     p("border-left-color", "paint", "<color>"),
-    p("border-radius", "paint", "[<length> | <percentage>]{1,4}"),
-    p("border-top-left-radius", "paint", LEN),
-    p("border-top-right-radius", "paint", LEN),
-    p("border-bottom-right-radius", "paint", LEN),
-    p("border-bottom-left-radius", "paint", LEN),
+    p(
+        "border-radius",
+        "paint",
+        "[<length> | <percentage>]{1,4} [/ [<length> | <percentage>]{1,4}]?",
+    ),
+    p("border-top-left-radius", "paint", RADIUS),
+    p("border-top-right-radius", "paint", RADIUS),
+    p("border-bottom-right-radius", "paint", RADIUS),
+    p("border-bottom-left-radius", "paint", RADIUS),
     p("border-block", "paint", "<length> || <border-style> || <color>"),
     p("border-inline", "paint", "<length> || <border-style> || <color>"),
     p("border-block-start", "paint", "<length> || <border-style> || <color>"),
@@ -353,10 +359,10 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("border-block-end-color", "paint", "<color>"),
     p("border-inline-start-color", "paint", "<color>"),
     p("border-inline-end-color", "paint", "<color>"),
-    p("border-start-start-radius", "paint", LEN),
-    p("border-start-end-radius", "paint", LEN),
-    p("border-end-start-radius", "paint", LEN),
-    p("border-end-end-radius", "paint", LEN),
+    p("border-start-start-radius", "paint", RADIUS),
+    p("border-start-end-radius", "paint", RADIUS),
+    p("border-end-start-radius", "paint", RADIUS),
+    p("border-end-end-radius", "paint", RADIUS),
     p(
         "box-shadow",
         "paint",

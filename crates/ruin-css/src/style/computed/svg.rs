@@ -130,10 +130,10 @@ pub enum MaskType {
 /// of its diagonal over the square root of 2.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BasicShape {
-    /// Insets from the top, right, bottom and left, and the corner radii from the top left on.
+    /// Insets from the top, right, bottom and left, and the corner radii, across and down, from the top left on.
     Inset {
         insets: [Length; 4],
-        radii: [Length; 4],
+        radii: [[Length; 2]; 4],
     },
     Circle {
         radius: ShapeRadius,

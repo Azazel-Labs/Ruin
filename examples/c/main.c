@@ -425,8 +425,64 @@ static void device_bounds(uint32_t x, float b[4]) {
     b[3] = hi[1] + 1.0f;
 }
 
+/* A corner's radii, across and down: r's own, or, of a negative one, the two packed in it (RuinCold's radii). */
+static void corner_radii(float r, float out[2]) {
+    out[0] = out[1] = r;
+    if (r < 0.0f) {
+        uint32_t bits;
+        memcpy(&bits, &r, sizeof bits);
+        float unit = (float)(1u << (2 * (bits >> 14 & 3u))) / 64.0f;
+        out[0] = (float)((bits >> 16 & 0x7fffu) - 128u) * unit;
+        out[1] = (float)(bits & 0x3fffu) * unit;
+    }
+}
+
+/* Two radii in one number, as corner_radii reads them. */
+static float corner_pair(float x, float y) {
+    float need = fmaxf(x / 32511.0f, y / 16383.0f) * 64.0f;
+    uint32_t step = (need >= 1.0f) + (need >= 4.0f) + (need >= 16.0f);
+    float unit = (float)(1u << (2 * step)) / 64.0f;
+    uint32_t across = (uint32_t)fminf(fmaxf(floorf(x / unit + 0.5f), 1.0f), 32511.0f);
+    uint32_t down = (uint32_t)fminf(fmaxf(floorf(y / unit + 0.5f), 1.0f), 16383.0f);
+    uint32_t bits = 0x80000000u | (across + 128u) << 16 | step << 14 | down;
+    float r;
+    memcpy(&r, &bits, sizeof r);
+    return r;
+}
+
+static float ellipse_edge(const float c[2], const float r[2], float px, float py, float n[2]);
+
+/* `edge` of a box with a corner of two radii: the edge the point is farthest out from, or least far in from, of its
+ * sides and of the ellipse of each corner whose box it's in. */
+static float elliptical_edge(const float rect[4], const float radii[4], float px, float py, float n[2]) {
+    float hx = rect[2] * 0.5f, hy = rect[3] * 0.5f;
+    float cx = px - (rect[0] + hx), cy = py - (rect[1] + hy);
+    float qx = fabsf(cx) - hx, qy = fabsf(cy) - hy;
+    float d = fmaxf(qx, qy);
+    n[0] = qx > qy ? (cx < 0.0f ? -1.0f : 1.0f) : 0.0f;
+    n[1] = qx > qy ? 0.0f : (cy < 0.0f ? -1.0f : 1.0f);
+    for (int k = 0; k < 4; k++) {
+        float r[2], e[2], center[2] = {0.0f, 0.0f};
+        float sx = k == 1 || k == 2 ? 1.0f : -1.0f, sy = k >= 2 ? 1.0f : -1.0f;
+        corner_radii(radii[k], r);
+        float ux = sx * cx - hx + r[0], uy = sy * cy - hy + r[1];
+        if (r[0] > 0.0f && ux > 0.0f && uy > 0.0f) {
+            float at = ellipse_edge(center, r, ux, uy, e);
+            if (at > d) {
+                d = at;
+                n[0] = sx * e[0];
+                n[1] = sy * e[1];
+            }
+        }
+    }
+    return d;
+}
+
 /* Distance from (px, py) to a rounded rectangle's edge (negative inside), and the edge's outward normal there. */
 static float edge(const float rect[4], const float radii[4], float px, float py, float n[2]) {
+    if (radii[0] < 0.0f || radii[1] < 0.0f || radii[2] < 0.0f || radii[3] < 0.0f) {
+        return elliptical_edge(rect, radii, px, py, n);
+    }
     float hx = rect[2] * 0.5f, hy = rect[3] * 0.5f;
     float qx0 = px - (rect[0] + hx), qy0 = py - (rect[1] + hy);
     float r = qx0 < 0.0f ? (qy0 < 0.0f ? radii[0] : radii[3]) : (qy0 < 0.0f ? radii[1] : radii[2]);
@@ -463,7 +519,7 @@ static float edge_coverage(float d, const float n[2]) {
 
 /* How much of the pixel whose top-left corner is (px, py) a rounded rectangle covers. */
 static float coverage(const float rect[4], const float radii[4], float px, float py) {
-    if (radii[0] <= 0.0f && radii[1] <= 0.0f && radii[2] <= 0.0f && radii[3] <= 0.0f) {
+    if (radii[0] == 0.0f && radii[1] == 0.0f && radii[2] == 0.0f && radii[3] == 0.0f) {
         float w = fminf(fmaxf(fminf(px + 1.0f, rect[0] + rect[2]) - fmaxf(px, rect[0]), 0.0f), 1.0f);
         float h = fminf(fmaxf(fminf(py + 1.0f, rect[1] + rect[3]) - fmaxf(py, rect[1]), 0.0f), 1.0f);
         return w * h;
@@ -779,10 +835,10 @@ static float clip_coverage(uint32_t clip, float px, float py) {
         RuinClip k = clip_at(i);
         if (k.flags & RUIN_CLIP_FADES) {
             /* A fade, which doesn't clip. */
-        } else if (k.radii[3] < -1.5f) {
+        } else if (k.radii[3] == -2.0f) {
             /* A clip path covered exactly by its program (-2). */
             c *= exact_clip(&k, px, py);
-        } else if (k.radii[3] < 0.0f) {
+        } else if (k.radii[3] == -1.0f) {
             /* A clip path from its mask (-1). */
             /* One too big for the atlas is kept at a lower resolution, radii[2] pixels a side to a texel. */
             float l[2], sc = fmaxf(k.radii[2], 1.0f);
@@ -956,11 +1012,23 @@ static float fade_of(uint32_t c) {
     return a;
 }
 
+/* A corner's radii shorter by x across and y down: a circle's stays one when they're the same. */
+static float inset_corner(float r, float x, float y) {
+    if (r >= 0.0f && fabsf(x - y) <= 1.0f / 128.0f) {
+        return fmaxf(r - fmaxf(x, y), 0.0f);
+    }
+    float c[2];
+    corner_radii(r, c);
+    c[0] -= x;
+    c[1] -= y;
+    return c[0] > 1.0f / 64.0f && c[1] > 1.0f / 64.0f ? corner_pair(c[0], c[1]) : 0.0f;
+}
+
 static void inset_radii(const float r[4], const float s[4], float out[4]) {
-    out[0] = fmaxf(r[0] - fmaxf(s[3], s[0]), 0.0f);
-    out[1] = fmaxf(r[1] - fmaxf(s[1], s[0]), 0.0f);
-    out[2] = fmaxf(r[2] - fmaxf(s[1], s[2]), 0.0f);
-    out[3] = fmaxf(r[3] - fmaxf(s[3], s[2]), 0.0f);
+    out[0] = inset_corner(r[0], s[3], s[0]);
+    out[1] = inset_corner(r[1], s[1], s[0]);
+    out[2] = inset_corner(r[2], s[1], s[2]);
+    out[3] = inset_corner(r[3], s[3], s[2]);
 }
 
 /* A local unit is `scale` device pixels: the dot's edge is antialiased over a device pixel. */

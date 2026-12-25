@@ -415,7 +415,7 @@ fn shorthands_expand() {
     assert!(parse_str("width", "content").is_err());
     assert_eq!(
         parse_str("border-top-left-radius", "4px").unwrap(),
-        [Decl::BorderRadius(0, Length::Px(4.0))]
+        [Decl::BorderRadius(0, [Length::Px(4.0); 2])]
     );
     assert_eq!(parse_str("border-left-color", "red").unwrap().len(), 1);
 }
@@ -526,7 +526,7 @@ fn clip_paths_take_urls_and_shapes() {
         shape("inset(10px 20% round 4px)"),
         BasicShape::Inset {
             insets: [px(10.0), pc(20.0), px(10.0), pc(20.0)],
-            radii: [px(4.0); 4]
+            radii: [[px(4.0); 2]; 4]
         }
     );
     assert_eq!(

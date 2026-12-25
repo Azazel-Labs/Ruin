@@ -240,17 +240,17 @@ impl Build {
             let c = &self.clips[i as usize];
             if c.flags & FADES == 0 {
                 let t = moved_by(&self.xforms, c.xform)?;
-                if c.radii[3] < 0.0 {
+                if c.is_path() {
                     return None;
                 }
-                let [tl, tr, br, bl] = c.radii.map(|r| r.max(0.0));
+                let [tl, tr, br, bl] = c.radii.map(corner::radii);
                 let (x0, y0) = (c.rect[0] + t[0], c.rect[1] + t[1]);
                 let (x1, y1) = (x0 + c.rect[2], y0 + c.rect[3]);
                 let (inward, outward) = (|v: f32, o: f32| v.ceil() - o, |v: f32, o: f32| v.floor() - o);
-                xs.extend([inward(x0, d[0]), inward(x0 + tl.max(bl), d[0])]);
-                xs.extend([outward(x1 - tr.max(br), d[0]), outward(x1, d[0])]);
-                ys.extend([inward(y0, d[1]), inward(y0 + tl.max(tr), d[1])]);
-                ys.extend([outward(y1 - br.max(bl), d[1]), outward(y1, d[1])]);
+                xs.extend([inward(x0, d[0]), inward(x0 + tl[0].max(bl[0]), d[0])]);
+                xs.extend([outward(x1 - tr[0].max(br[0]), d[0]), outward(x1, d[0])]);
+                ys.extend([inward(y0, d[1]), inward(y0 + tl[1].max(tr[1]), d[1])]);
+                ys.extend([outward(y1 - br[1].max(bl[1]), d[1]), outward(y1, d[1])]);
                 chain.push(c);
             }
             i = c.parent;

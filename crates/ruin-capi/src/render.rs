@@ -140,8 +140,8 @@ pub struct RuinHostPlace {
     pub origin: [f32; 2],
     /// The canvas' border box in the target's pixels: x, y, width, height.
     pub rect: [f32; 4],
-    /// Its corner radii, top left, top right, bottom right, bottom left (drawing into a texture of its own when
-    /// rounded, which Ruin composites with them).
+    /// Its corner radii, top left, top right, bottom right, bottom left: of a corner with two, the shorter (drawing
+    /// into a texture of its own when rounded, which Ruin composites with them).
     pub radii: [f32; 4],
     /// The target pixels it may draw: x, y, width, height. Set it as the scissor.
     pub scissor: [u32; 4],

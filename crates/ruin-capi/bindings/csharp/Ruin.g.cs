@@ -188,8 +188,9 @@ namespace Ruin
     public unsafe partial struct RuinCold
     {
         /// <summary>
-        /// The corner radii: top left, top right, bottom right, bottom left (each corner circular, at most half the
-        /// rectangle's shorter side). A layer's, a blur's or a masked composite's are where its texture's rectangle starts: the
+        /// The corner radii: top left, top right, bottom right, bottom left. A corner is a circle's, at most half the
+        /// rectangle's shorter side, or, negative, an ellipse's, with two lengths in the float's bits: across, bits 16 to
+        /// 30 less 128, and down, bits 0 to 13, both in units of 4 to the power of bits 14 and 15, over 64, pixels. A layer's, a blur's or a masked composite's are where its texture's rectangle starts: the
         /// layer's top-left texel in x, y and, for a masked composite, the mask's in z, w. A glyph painted with a
         /// path gradient has the matrix to the gradient's unit space here, its translation in `aux0` z, w.
         /// </summary>
@@ -310,7 +311,8 @@ namespace Ruin
         public fixed float rect[4];
 
         /// <summary>
-        /// The clip's corner radii, as `RuinCold::radii`. `radii[3] &lt; 0` marks a clip path. -1: its mask is in the
+        /// The clip's corner radii, as `RuinCold::radii`. `radii[3]` of -1 or -2, which no
+        /// corner has, marks a clip path. -1: its mask is in the
         /// atlas at corner x, y, filtered bilinearly. -2: it's covered exactly by its clip program, in
         /// `RUIN_BUFFER_STOPS` from stop `radii[0]`, of `radii[1]` parts and `radii[2]` stops (see `RuinStop`);
         /// a part that is a path has its own program after its header (the shader's `clip_path_coverage`).
@@ -2009,7 +2011,7 @@ namespace Ruin
         public RuinRect rect;
 
         /// <summary>
-        /// Top-left, top-right, bottom-right, bottom-left circular radii.
+        /// Top-left, top-right, bottom-right, bottom-left radii: of a corner with two, the shorter.
         /// </summary>
         public fixed float radii[4];
         public double time;
@@ -2458,8 +2460,8 @@ namespace Ruin
         public fixed float rect[4];
 
         /// <summary>
-        /// Its corner radii, top left, top right, bottom right, bottom left (drawing into a texture of its own when
-        /// rounded, which Ruin composites with them).
+        /// Its corner radii, top left, top right, bottom right, bottom left: of a corner with two, the shorter (drawing
+        /// into a texture of its own when rounded, which Ruin composites with them).
         /// </summary>
         public fixed float radii[4];
 
@@ -2675,7 +2677,7 @@ namespace Ruin
         /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
         /// contract changes incompatibly. Compare it with `ruin_abi_version`.
         /// </summary>
-        public const uint RUIN_ABI_VERSION = 22;
+        public const uint RUIN_ABI_VERSION = 23;
 
         // ffi -----------------------------------------------------------------------------------------------------
         //

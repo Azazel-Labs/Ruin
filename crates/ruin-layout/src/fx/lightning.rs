@@ -8,6 +8,7 @@
 //! [`Lightning`] is the crackle as an [`Effect`] a page names in CSS, once the app registers it.
 
 use crate::layout::RRect;
+use crate::style::corner;
 use crate::style::values::Color;
 
 use crate::fx::effect::{Effect, Frame, Inputs, Param};
@@ -274,7 +275,7 @@ type Piece = (f32, Option<([f32; 2], f32, f32)>, [f32; 2], [f32; 2]);
 pub fn outline_point(shape: &RRect, s: f32) -> ([f32; 2], [f32; 2]) {
     let r = shape.rect;
     let max_r = r.w.min(r.h) / 2.0;
-    let [tl, tr, br, bl] = shape.radii.map(|x| x.clamp(0.0, max_r));
+    let [tl, tr, br, bl] = shape.radii.map(|x| corner::round(x).clamp(0.0, max_r));
     let quarter = std::f32::consts::FRAC_PI_2;
     // The outline's pieces in order: an edge's length, or a corner's (with its center and starting angle).
     let pieces: [Piece; 8] = [
@@ -340,7 +341,7 @@ pub fn crackle(fx: &mut Fx, shape: &RRect, time: f64, seed: u32, style: &Crackle
         let flicker = 0.75 + 0.15 * (t * 23.0).sin() + 0.1 * (t * 37.0 + 1.3).sin();
         let c = style.bolt.color;
         let r = shape.rect;
-        let radius = shape.radii.iter().copied().fold(0.0, f32::max);
+        let radius = shape.radii.iter().map(|&r| corner::round(r)).fold(0.0, f32::max);
         let stroke = Stroke::new(1.0, Color::rgba(c.r, c.g, c.b, c.a * style.aura * flicker))
             .glow(style.bolt.glow * 1.2, 0.8)
             .add();

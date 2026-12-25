@@ -13,6 +13,7 @@ use crate::layout::{BoxLayout, Rect};
 use crate::style::computed::{
     self, BasicShape, ClipPathValue, ComputedStyle, MaskBox, MaskMode, MaskValue, ShapeRadius,
 };
+use crate::style::corner;
 use crate::style::transition::{Animatable, AnimatedValue};
 use crate::style::values::{Length, LengthCtx};
 
@@ -49,17 +50,11 @@ pub(crate) fn inset_box(insets: &[Length; 4], r: Rect, ctx: &LengthCtx) -> [f32;
     [x0, y0, x1, y1]
 }
 
-/// Corner radii (top left on) of a `w` by `h` box in a reference box `of` wide, which percentages are of, scaled down
+/// Corner radii (top left on) of a `w` by `h` box in reference box `of`, which percentages are of, scaled down
 /// together where neighbors would overlap, as CSS does.
-pub(crate) fn corner_radii(radii: &[Length; 4], of: f32, w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
-    let r = radii.map(|l| l.resolve(of, ctx).max(0.0));
-    let mut f: f32 = 1.0;
-    for (sum, side) in [(r[0] + r[1], w), (r[1] + r[2], h), (r[2] + r[3], w), (r[3] + r[0], h)] {
-        if sum > side && sum > 0.0 {
-            f = f.min(side / sum);
-        }
-    }
-    r.map(|v| v * f)
+pub(crate) fn corner_radii(radii: &[[Length; 2]; 4], of: Rect, w: f32, h: f32, ctx: &LengthCtx) -> [f32; 4] {
+    let radii = radii.map(|[x, y]| corner::animated([x.resolve(of.w, ctx), y.resolve(of.h, ctx)]));
+    corner::fit(radii, (w, h))
 }
 
 /// A circle's center and radius in `r`.
@@ -100,7 +95,7 @@ pub(crate) fn shape_part(shape: &BasicShape, r: Rect, ctx: &LengthCtx) -> ClipPa
         BasicShape::Inset { insets, radii } => {
             let [x0, y0, x1, y1] = inset_box(insets, r, ctx);
             let (w, h) = (x1 - x0, y1 - y0);
-            ExactShape::Rounded(RRect::new(Rect::new(x0, y0, w, h), corner_radii(radii, r.w, w, h, ctx)))
+            ExactShape::Rounded(RRect::new(Rect::new(x0, y0, w, h), corner_radii(radii, r, w, h, ctx)))
         }
         BasicShape::Circle { radius, at } => {
             let (center, radius) = circle(*radius, *at, r, ctx);
@@ -257,7 +252,7 @@ impl Builder<'_> {
                         let (w, h) = (x1 - x0, y1 - y0);
                         Cmd::PushClip(RRect::new(
                             Rect { x: x0, y: y0, w, h },
-                            corner_radii(radii, r.w, w, h, &ctx),
+                            corner_radii(radii, r, w, h, &ctx),
                         ))
                     }
                     BasicShape::Circle { radius, at } => {

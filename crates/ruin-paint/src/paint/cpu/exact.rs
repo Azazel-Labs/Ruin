@@ -46,7 +46,7 @@ pub enum ExactGeom {
         radii: [f32; 2],
         to_shape: Option<Transform>,
     },
-    /// A rectangle with circular corners, in the coordinates `to_shape` takes the page's to.
+    /// A rectangle with rounded corners, in the coordinates `to_shape` takes the page's to.
     Rounded { shape: RRect, to_shape: Option<Transform> },
     /// Any other path, covered from its edges: its program from the page's coordinates.
     Program(Arc<PathProgram>),
@@ -204,7 +204,7 @@ impl ExactClip<'_> {
                 if !(r.w > 0.0 && r.h > 0.0) {
                     return ExactGeom::Empty;
                 }
-                let radii = s.radii.map(|v| v.max(0.0));
+                let radii = s.radii;
                 if !(along_axes && (s.is_rect() || t[0].abs() == t[3].abs())) {
                     return ExactGeom::Rounded {
                         shape: RRect::new(r, radii),
@@ -213,7 +213,7 @@ impl ExactClip<'_> {
                 }
                 let [x0, y0] = vector::apply(t, [r.x, r.y]);
                 let [x1, y1] = vector::apply(t, [r.right(), r.bottom()]);
-                let mut radii = radii.map(|v| v * t[0].abs());
+                let mut radii = radii.map(|v| corner::scale(v, t[0].abs()));
                 // Mirrored, the corners trade places.
                 if t[0] < 0.0 {
                     radii = [radii[1], radii[0], radii[3], radii[2]];

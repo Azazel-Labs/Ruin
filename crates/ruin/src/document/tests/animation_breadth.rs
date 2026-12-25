@@ -73,10 +73,13 @@ fn inline_radius_tracks_resolve_each_fragment_and_leave_nested_decorations_alone
             );
             let expected = still.frame(vp);
             assert!(still.diagnostics().is_empty(), "{:?}", still.diagnostics());
-            assert_eq!(
-                doc.render(&frame, 1.5),
-                still.render(&expected, 1.5),
-                "static CSS {direction} at {t}"
+            // An ellipse's corners are kept to a 64th of a pixel, at both ends and between them.
+            let (actual, expected) = (doc.render(&frame, 1.5), still.render(&expected, 1.5));
+            let error = (actual.pixels.iter().zip(&expected.pixels)).map(|(a, b)| a.abs_diff(*b));
+            let error = error.max().unwrap_or(0);
+            assert!(
+                error <= 4,
+                "static CSS {direction} at {t}: maximum channel error {error}"
             );
         }
         // A relayout changes the fragment widths and count; new bindings must match a fresh frame.

@@ -143,7 +143,7 @@ impl RenderCore {
             let s = if e.scale > 0.0 { e.scale } else { 1.0 };
             let mut r = h.shape.rect;
             (r.x, r.y, r.w, r.h) = (r.x / s, r.y / s, r.w / s, r.h / s);
-            let shape = RRect::new(r, radii.map(|v| v / s));
+            let shape = RRect::new(r, radii.map(|v| corner::scale(v, 1.0 / s)));
             e.call.paint(&mut self.fx, shape, seconds);
             let alpha = self
                 .records

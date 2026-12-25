@@ -109,12 +109,12 @@ fn apply_animated(cmd: &Cmd, track: &Track, value: AnimatedValue) -> Cmd {
 
 /// Corners of an inset or outset of the animated border box. Square corners remain square on an outset.
 fn radius_at(r: [f32; 4], [x, y, w, h]: [f32; 4], rect: Rect, mask: u8) -> [f32; 4] {
-    let r = used_radii(r, (w, h));
+    let r = corner::fit(r, (w, h));
     let s = [rect.y - y, x + w - rect.right(), y + h - rect.bottom(), rect.x - x];
-    let inset = [s[3].max(s[0]), s[1].max(s[0]), s[1].max(s[2]), s[3].max(s[2])];
+    let inset = [[s[3], s[0]], [s[1], s[0]], [s[1], s[2]], [s[3], s[2]]];
     std::array::from_fn(|i| {
-        if r[i] > 0.0 && mask & (1 << i) != 0 {
-            (r[i] - inset[i]).max(0.0)
+        if mask & (1 << i) != 0 {
+            corner::grow(r[i], inset[i].map(|v| -v))
         } else {
             0.0
         }

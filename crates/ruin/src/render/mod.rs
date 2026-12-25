@@ -130,6 +130,7 @@ use crate::paint::{
     Tile, fit,
 };
 use crate::style::computed::BlendMode;
+use crate::style::corner;
 use crate::style::transition::{AnimatedValue, Easing, StepPosition, Track};
 use crate::style::values::Color;
 use crate::text::{FontId, GlyphSource};

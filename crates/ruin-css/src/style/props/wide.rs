@@ -432,10 +432,10 @@ pub(super) fn apply(
             let i = side(name);
             s.border_color[i] = value!(p.border_color[i]);
         }
-        "border-top-left-radius" => s.border_radius[0] = value!(p.border_radius[0]),
-        "border-top-right-radius" => s.border_radius[1] = value!(p.border_radius[1]),
-        "border-bottom-right-radius" => s.border_radius[2] = value!(p.border_radius[2]),
-        "border-bottom-left-radius" => s.border_radius[3] = value!(p.border_radius[3]),
+        "border-top-left-radius" => s.set_corner(0, value!(p.corner(0))),
+        "border-top-right-radius" => s.set_corner(1, value!(p.corner(1))),
+        "border-bottom-right-radius" => s.set_corner(2, value!(p.corner(2))),
+        "border-bottom-left-radius" => s.set_corner(3, value!(p.corner(3))),
         "outline-width" => resolved!(outline_width),
         "outline-style" => copy!(outline_style),
         "outline-color" => resolved!(outline_color),

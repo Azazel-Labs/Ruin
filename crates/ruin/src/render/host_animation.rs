@@ -81,7 +81,7 @@ impl RenderCore {
         ) else {
             unreachable!()
         };
-        shape.radii.map(|r| r * f32::from_bits(binding.head[3]))
+        shape.radii.map(|r| corner::scale(r, f32::from_bits(binding.head[3])))
     }
 
     pub(crate) fn host_radius_topology_changed(&self, list: &DisplayList) -> bool {

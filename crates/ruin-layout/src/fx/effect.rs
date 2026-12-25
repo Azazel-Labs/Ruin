@@ -48,6 +48,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::layout::RRect;
+use crate::style::corner;
 use crate::style::token::tokenize;
 use crate::style::transition::{Easing, mix_color};
 use crate::style::values::{Color, Input, LengthCtx};
@@ -71,7 +72,7 @@ pub trait Effect: Send + Sync + 'static {
 
 /// What an [`Effect`] draws a frame from.
 pub struct Frame<'a> {
-    /// The element's border box and corner radii, in page pixels.
+    /// The element's border box and corner radii, in page pixels: of a corner with two, the shorter.
     pub shape: RRect,
     /// The document's time, in seconds.
     pub time: f64,
@@ -476,7 +477,10 @@ impl Call {
     }
 
     /// Draws its frame at `time` around `shape` (page pixels) into `fx`, adding to what's there.
-    pub fn paint(&self, fx: &mut Fx, shape: RRect, time: f64) {
+    ///
+    /// Of a corner with two radii, an effect gets the shorter: its shapes' corners are circles'.
+    pub fn paint(&self, fx: &mut Fx, mut shape: RRect, time: f64) {
+        shape.radii = shape.radii.map(corner::round);
         self.with_inputs_at(time, |inputs| {
             self.registered.effect.paint(
                 fx,

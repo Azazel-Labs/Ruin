@@ -845,7 +845,7 @@ impl Raster {
         let r = shape.rect;
         let page = RRect::new(
             crate::paint::Rect::new(r.x / s, r.y / s, r.w / s, r.h / s),
-            shape.radii.map(|v| v / s),
+            shape.radii.map(|v| corner::scale(v, 1.0 / s)),
         );
         let Some(reg) = self.device_region(call.bounds(&page).map(|v| v * s)) else {
             return;

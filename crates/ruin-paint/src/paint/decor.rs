@@ -133,29 +133,20 @@ pub(crate) fn px(l: Length, ctx: &LengthCtx) -> f32 {
     l.to_px(ctx).unwrap_or(0.0)
 }
 
-/// Used corner radii: percentages of the width, scaled down together when neighbors would overlap.
+/// Used corner radii: percentages of the width across and the height down, scaled down together when neighbors would
+/// overlap.
 pub(crate) fn radii(style: &ComputedStyle, rect: Rect, ctx: &LengthCtx) -> [f32; 4] {
     // Square corners (most boxes) are the same in any box.
-    if style
-        .border_radius
-        .iter()
-        .all(|l| matches!(l, Length::Px(v) if *v <= 0.0))
+    if style.border_radius_down.is_none()
+        && style
+            .border_radius
+            .iter()
+            .all(|l| matches!(l, Length::Px(v) if *v <= 0.0))
     {
         return [0.0; 4];
     }
-    let r = map4(style.border_radius, |l| l.resolve(rect.w, ctx).max(0.0));
-    used_radii(r, (rect.w, rect.h))
-}
-
-/// Reduce all corner radii together when adjacent corners overlap, after animation interpolation.
-pub(crate) fn used_radii(r: [f32; 4], (w, h): (f32, f32)) -> [f32; 4] {
-    let mut f: f32 = 1.0;
-    for (sum, side) in [(r[0] + r[1], w), (r[1] + r[2], h), (r[2] + r[3], w), (r[3] + r[0], h)] {
-        if sum > side && sum > 0.0 {
-            f = f.min(side / sum);
-        }
-    }
-    map4(r, |v| v * f)
+    let size = (rect.w, rect.h);
+    corner::fit(style.corners(size, ctx), size)
 }
 
 /// Gives back the room of a list well past what it holds (a first build's guess, or a list that shrank), keeping an

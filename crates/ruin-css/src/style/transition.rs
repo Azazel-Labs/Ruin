@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crate::dom::NodeId;
 
 use crate::style::computed::{ComputedStyle, Geometry, SvgGeometry};
+use crate::style::corner;
 use crate::style::values::{Color, Length, LengthCtx, TransformFn};
 
 #[cfg(test)]
@@ -638,7 +639,8 @@ pub enum AnimatedValue {
     Navigation(Option<crate::style::navigation::NavigationTarget>),
     /// A transform, about the origin (a track's [`Track::pivot`] moves it to the element's `transform-origin`).
     Transform(TransformValue),
-    /// Corner lengths in CSS pixels; overlap reduction follows interpolation.
+    /// Corners in CSS pixels, an ellipse's two radii in one number ([`corner`]); overlap reduction follows
+    /// interpolation.
     /// A styled longhand repeats its value; paint fills the other corners with static baselines
     /// before the command binding combines all independently animated corners.
     Radii([f32; 4]),
@@ -669,7 +671,7 @@ impl AnimatedValue {
         match *self {
             Self::TextStrokeWidth(v) => Self::TextStrokeWidth(v * scale),
             Self::Transform(t) => Self::Transform(t.scaled(scale)),
-            Self::Radii(r) => Self::Radii(r.map(|v| v * scale)),
+            Self::Radii(r) => Self::Radii(r.map(|v| corner::scale(v, scale))),
             Self::Shadows(ref shadows) => Self::Shadows(shadow::scaled(shadows, scale)),
             Self::ShadowItem(item) => Self::ShadowItem(item.scaled(scale)),
             Self::Filters(ref values) => Self::Filters(filter::scaled(values, scale)),
@@ -693,7 +695,7 @@ impl AnimatedValue {
             }
             (AnimatedValue::Transform(a), AnimatedValue::Transform(b)) => AnimatedValue::Transform(a.mix(*b, e)),
             (AnimatedValue::Radii(a), AnimatedValue::Radii(b)) => {
-                AnimatedValue::Radii(std::array::from_fn(|k| (a[k] + (b[k] - a[k]) * e).max(0.0)))
+                AnimatedValue::Radii(std::array::from_fn(|k| corner::mix(a[k], b[k], e)))
             }
             (AnimatedValue::RadiusLengths(a), AnimatedValue::RadiusLengths(b)) => {
                 AnimatedValue::RadiusLengths(radius::RadiusValue::mix(a, b, e))
@@ -915,7 +917,8 @@ pub struct AnimatedValues {
     pub geometry: Option<Arc<SvgGeometry>>,
     /// As written: its lengths are resolved against the element's box ([`Ops::of`]).
     pub transform: Arc<[TransformFn]>,
-    pub border_radius: [Length; 4],
+    /// Each corner's radii, across and down.
+    pub border_radius: [[Length; 2]; 4],
     pub box_shadow: Arc<[crate::style::values::Shadow]>,
     pub text_shadow: Arc<[crate::style::values::Shadow]>,
     pub filter: Arc<[crate::style::values::FilterFn]>,
@@ -962,7 +965,7 @@ impl AnimatedValues {
                 std::borrow::Cow::Borrowed(_) => style.transform.clone(),
                 std::borrow::Cow::Owned(all) => Arc::from(all),
             },
-            border_radius: style.border_radius,
+            border_radius: std::array::from_fn(|k| style.corner(k)),
             box_shadow: style.box_shadow.clone(),
             text_shadow: style.text_shadow.clone(),
             filter: style.filter.clone(),
@@ -1078,12 +1081,13 @@ impl AnimatedValues {
             )));
         }
         if let Some(corner) = p.radius_corner() {
-            let length = self.border_radius[corner];
-            if !length.has_percent() {
-                return Some(AnimatedValue::Radii([length.resolve(0.0, ctx).max(0.0); 4]));
+            let lengths = self.border_radius[corner];
+            if !lengths.iter().any(|l| l.has_percent()) {
+                let radii = lengths.map(|l| l.resolve(0.0, ctx));
+                return Some(AnimatedValue::Radii([corner::animated(radii); 4]));
             }
             Some(AnimatedValue::RadiusLengths(Arc::new(radius::RadiusValue::Lengths {
-                lengths: [length; 4],
+                lengths: [lengths; 4],
                 context: *ctx,
             })))
         } else if p.is_filter() {

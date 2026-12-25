@@ -96,7 +96,8 @@ pub fn motion_transform(
                 .map_or([0.0; 4], |(h, hs)| {
                     let hctx = hs.length_ctx(styles.root, viewport);
                     let inset = (cb.x - h.rect.x).max(cb.y - h.rect.y);
-                    hs.border_radius.map(|l| (l.resolve(h.rect.w, &hctx) - inset).max(0.0))
+                    hs.corners((h.rect.w, h.rect.h), &hctx)
+                        .map(|r| corner::grow(r, [-inset; 2]))
                 });
             let (geometry, closed) = path_geometry(path, m, radii, cb, r, &ctx)?;
             let mut lines = vector::Polylines::default();
@@ -216,7 +217,7 @@ fn path_geometry(
                 }
                 BasicShape::Inset { insets, radii } => {
                     let [x0, y0, x1, y1] = inset_box(insets, cb, ctx);
-                    let radii = corner_radii(radii, cb.w, x1 - x0, y1 - y0, ctx);
+                    let radii = corner_radii(radii, cb, x1 - x0, y1 - y0, ctx);
                     rounded(&mut p, Rect::new(x0, y0, x1 - x0, y1 - y0), radii);
                 }
                 BasicShape::Polygon { points, .. } => {
@@ -235,19 +236,19 @@ fn path_geometry(
     Some((p.finish(), true))
 }
 
-/// A rectangle with circular corners `radii` (top left on), from the left end of its top edge clockwise.
+/// A rectangle with corners `radii` (top left on), from the left end of its top edge clockwise.
 fn rounded(p: &mut vector::PathBuilder, r: Rect, radii: [f32; 4]) {
-    let [tl, tr, br, bl] = radii;
+    let [tl, tr, br, bl] = radii.map(corner::radii);
     let (x1, y1) = (r.x + r.w, r.y + r.h);
-    p.move_to([r.x + tl, r.y]);
-    p.line_to([x1 - tr, r.y]);
-    p.arc_to(tr, tr, 0.0, false, true, [x1, r.y + tr]);
-    p.line_to([x1, y1 - br]);
-    p.arc_to(br, br, 0.0, false, true, [x1 - br, y1]);
-    p.line_to([r.x + bl, y1]);
-    p.arc_to(bl, bl, 0.0, false, true, [r.x, y1 - bl]);
-    p.line_to([r.x, r.y + tl]);
-    p.arc_to(tl, tl, 0.0, false, true, [r.x + tl, r.y]);
+    p.move_to([r.x + tl[0], r.y]);
+    p.line_to([x1 - tr[0], r.y]);
+    p.arc_to(tr[0], tr[1], 0.0, false, true, [x1, r.y + tr[1]]);
+    p.line_to([x1, y1 - br[1]]);
+    p.arc_to(br[0], br[1], 0.0, false, true, [x1 - br[0], y1]);
+    p.line_to([r.x + bl[0], y1]);
+    p.arc_to(bl[0], bl[1], 0.0, false, true, [r.x, y1 - bl[1]]);
+    p.line_to([r.x, r.y + tl[1]]);
+    p.arc_to(tl[0], tl[1], 0.0, false, true, [r.x + tl[0], r.y]);
     p.close();
 }
 

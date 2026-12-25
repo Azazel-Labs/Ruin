@@ -3,6 +3,7 @@
 use super::clip::ClipValue;
 use super::{AnimatedValue, LayoutValue};
 use crate::style::animation::Composite;
+use crate::style::corner;
 use crate::style::values::Color;
 
 /// `over`, a keyframe's value, combined with `under`, the element's own, as `composite` says. Values that don't
@@ -19,7 +20,7 @@ pub fn compose(under: &AnimatedValue, over: &AnimatedValue, composite: Composite
         (AnimatedValue::Opacity(a), AnimatedValue::Opacity(b)) => AnimatedValue::Opacity((a + b).clamp(0.0, 1.0)),
         (AnimatedValue::TextStrokeWidth(a), AnimatedValue::TextStrokeWidth(b)) => AnimatedValue::TextStrokeWidth(a + b),
         (AnimatedValue::Radii(a), AnimatedValue::Radii(b)) => {
-            AnimatedValue::Radii(std::array::from_fn(|k| (a[k] + b[k]).max(0.0)))
+            AnimatedValue::Radii(std::array::from_fn(|k| corner::sum(a[k], 1.0, b[k], 1.0)))
         }
         (AnimatedValue::Layout(a), AnimatedValue::Layout(b)) => AnimatedValue::Layout(add_layout(a, b)),
         (AnimatedValue::SvgLength(a), AnimatedValue::SvgLength(b)) => AnimatedValue::SvgLength(add_layout(a, b)),
