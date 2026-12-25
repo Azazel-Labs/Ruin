@@ -61,7 +61,7 @@ impl Shaped {
     }
 
     /// The box's outline `rect` draws, inside its border box or around it, clockwise.
-    pub(crate) fn contour(&self, rect: Rect) -> Vec<Point> {
+    pub(crate) fn contour(&self, rect: Rect) -> Contour {
         let o = self.outer.rect;
         let inset = [
             rect.y - o.y,
@@ -74,7 +74,7 @@ impl Shaped {
 
     /// The contour of `rect` as a path.
     pub(crate) fn path(&self, rect: Rect) -> Path {
-        closed([&self.contour(rect)[..]])
+        closed([&self.contour(rect)])
     }
 
     /// Clips to the contour of `rect`.
@@ -86,7 +86,33 @@ impl Shaped {
     fn clip_around(&self, rect: Rect, reach: [f32; 4]) -> Cmd {
         let [x0, y0, x1, y1] = reach;
         let all = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-        clip([part(&all, ClipOp::Union), part(&self.contour(rect), ClipOp::Subtract)])
+        clip([
+            part(&Contour::of(all), ClipOp::Union),
+            part(&self.contour(rect), ClipOp::Subtract),
+        ])
+    }
+}
+
+/// A box's outline: the loops around what it covers, clockwise, more than one where corners turned inwards cut it in two.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Contour {
+    loops: Vec<Vec<Point>>,
+    /// Halfway along each corner's curve, from the top left.
+    halves: [Point; 4],
+}
+
+impl Contour {
+    fn of(points: impl Into<Vec<Point>>) -> Contour {
+        Contour {
+            loops: vec![points.into()],
+            halves: [[0.0; 2]; 4],
+        }
+    }
+
+    fn moved(mut self, x: f32, y: f32) -> Contour {
+        let points = self.loops.iter_mut().flatten().chain(&mut self.halves);
+        points.for_each(|p| *p = [p[0] + x, p[1] + y]);
+        self
     }
 }
 
@@ -98,20 +124,21 @@ fn clip<const N: usize>(parts: [ClipPart; N]) -> Cmd {
     })
 }
 
-/// The shape through `points`, combined with those before it by `op`; covered from its edges when it has few.
-fn part(points: &[Point], op: ClipOp) -> ClipPart {
-    let path = if points.len() <= cpu::MAX_EXACT_EDGES {
-        ClipPart::exact(ExactShape::Polygon(Arc::from(points)), FillRule::NonZero)
-    } else {
-        ClipPart::new(Arc::new(closed([points])), FillRule::NonZero)
+/// The shape `shape` outlines, combined with those before it by `op`; covered from its edges when it has few.
+fn part(shape: &Contour, op: ClipOp) -> ClipPart {
+    let part = match &shape.loops[..] {
+        [points] if points.len() <= cpu::MAX_EXACT_EDGES => {
+            ClipPart::exact(ExactShape::Polygon(Arc::from(&points[..])), FillRule::NonZero)
+        }
+        _ => ClipPart::new(Arc::new(closed([shape])), FillRule::NonZero),
     };
-    ClipPart { op, ..path }
+    ClipPart { op, ..part }
 }
 
-/// A path through each of `shapes`' points, closed.
-fn closed<const N: usize>(shapes: [&[Point]; N]) -> Path {
+/// A path along each of `shapes`.
+fn closed<const N: usize>(shapes: [&Contour; N]) -> Path {
     let mut b = PathBuilder::new();
-    for points in shapes {
+    for points in shapes.iter().flat_map(|s| &s.loops) {
         if points.len() > 2 {
             b.polyline(points, true);
         }
@@ -230,12 +257,11 @@ impl Builder<'_> {
                     // The box grown by the spread, moved by the offset.
                     let grown = shaped.outer.outset((r.w - from.w) * 0.5).rect;
                     let (dx, dy) = (r.x - grown.x, r.y - grown.y);
-                    let mut points = shaped.contour(grown);
-                    points.iter_mut().for_each(|p| *p = [p[0] + dx, p[1] + dy]);
+                    let shadow = shaped.contour(grown).moved(dx, dy);
                     let pad = 3.0 * sigma + 1.0;
                     let reach = [r.x - pad, r.y - pad, r.right() + pad, r.bottom() + pad];
                     self.cmds.push(shaped.clip_around(clip_out.rect, reach));
-                    self.blurred(filled(closed([&points]), color), sigma);
+                    self.blurred(filled(closed([&shadow]), color), sigma);
                     self.cmds.push(Cmd::PopClip);
                 }
                 Cmd::InsetShadow {
@@ -248,13 +274,12 @@ impl Builder<'_> {
                     let spread = (r.w - hole.rect.w) * 0.5;
                     let grown = RRect::new(r, [0.0; 4]).outset(-spread).rect;
                     let (dx, dy) = (hole.rect.x - grown.x, hole.rect.y - grown.y);
-                    let mut points = shaped.contour(grown);
-                    points.iter_mut().for_each(|p| *p = [p[0] + dx, p[1] + dy]);
+                    let hole = shaped.contour(grown).moved(dx, dy);
                     let pad = 3.0 * sigma + 1.0;
                     let (x0, y0, x1, y1) = (r.x - pad, r.y - pad, r.right() + pad, r.bottom() + pad);
-                    let around = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+                    let around = Contour::of([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
                     self.cmds.push(shaped.clip(r));
-                    self.blurred(filled(closed([&around, &points]), color), sigma);
+                    self.blurred(filled(closed([&around, &hole]), color), sigma);
                     self.cmds.push(Cmd::PopClip);
                 }
                 c => self.cmds.push(c),
@@ -278,12 +303,7 @@ impl Builder<'_> {
     /// The ring between the contours of `outer` and of `outer` inset by `widths`, each side in its color and dashes.
     fn shaped_border(&mut self, shaped: &Shaped, outer: Rect, widths: [f32; 4], colors: [Rgba8; 4], dash: [Dash; 4]) {
         let outside = shaped.contour(outer);
-        let hole = outer.inset(widths);
-        let inside = if hole.w > 0.0 && hole.h > 0.0 {
-            shaped.contour(hole)
-        } else {
-            Vec::new()
-        };
+        let inside = shaped.contour(outer.inset(widths));
         // The sides drawn, each with the others that look as it does.
         let shown = |k: usize| widths[k] > 0.0 && !colors[k].is_transparent();
         let alike = |a: usize, b: usize| {
@@ -300,45 +320,30 @@ impl Builder<'_> {
             return;
         }
         let mut parts = vec![part(&outside, ClipOp::Union)];
-        if !inside.is_empty() {
+        if !inside.loops.is_empty() {
             parts.push(part(&inside, ClipOp::Subtract));
         }
         self.cmds.push(Cmd::PushClipPath(ClipPath {
             parts: Arc::from(parts),
             transform: IDENTITY,
         }));
-        let all = [
-            [outer.x - 1.0, outer.y - 1.0],
-            [outer.right() + 1.0, outer.y - 1.0],
-            [outer.right() + 1.0, outer.bottom() + 1.0],
-            [outer.x - 1.0, outer.bottom() + 1.0],
-        ];
-        let solid = (0..4).all(|k| !shown(k) || dash[k] == Dash::Solid);
-        // Solid sides that hide what's under them are drawn over the first's color, so no seam shows between two.
-        let under = solid && (0..4).all(|k| widths[k] <= 0.0 || colors[k].0 >> 24 == 255);
-        if whole || under {
-            self.side(
-                shaped,
-                outer,
-                widths,
-                first,
-                closed([&all]),
-                colors[first].color(),
-                dash[first],
-            );
-        }
-        if !whole {
-            let wedges = wedges(outer, widths);
-            for k in 0..4 {
-                if !shown(k) || (under && same(k)) {
-                    continue;
-                }
+        if whole {
+            self.dashes(shaped, outer, widths[first], colors[first].color(), dash[first]);
+        } else {
+            let joints = [0, 1, 2, 3].map(|c| [outside.halves[c], inside.halves[c]]);
+            // Where two sides that hide what's under them meet, the one drawn first reaches under the other, so no
+            // seam shows between them.
+            let opaque = |k: usize| shown(k) && dash[k] == Dash::Solid && colors[k].0 >> 24 == 255;
+            let under = |k: usize, next: usize| next > k && opaque(k) && opaque(next);
+            for k in (0..4).filter(|&k| shown(k)) {
+                let over = [under(k, (k + 3) % 4), under(k, (k + 1) % 4)];
+                let wedge = Contour::of(wedge(&joints, k, over));
                 let color = colors[k].color();
                 if dash[k] == Dash::Solid {
-                    self.cmds.push(filled(closed([&wedges[k]]), color));
+                    self.cmds.push(filled(closed([&wedge]), color));
                 } else {
-                    self.cmds.push(clip([part(&wedges[k], ClipOp::Union)]));
-                    self.side(shaped, outer, widths, k, closed([&all]), color, dash[k]);
+                    self.cmds.push(clip([part(&wedge, ClipOp::Union)]));
+                    self.dashes(shaped, outer, widths[k], color, dash[k]);
                     self.cmds.push(Cmd::PopClip);
                 }
             }
@@ -346,22 +351,20 @@ impl Builder<'_> {
         self.cmds.push(Cmd::PopClip);
     }
 
-    /// What side `k` of a border is drawn with, inside a clip to it: `all` filled, or its dashes along the middle of the
-    /// ring.
-    #[allow(clippy::too_many_arguments)]
-    fn side(&mut self, shaped: &Shaped, outer: Rect, widths: [f32; 4], k: usize, all: Path, color: Color, dash: Dash) {
-        if dash == Dash::Solid {
-            self.cmds.push(filled(all, color));
-            return;
-        }
-        let w = widths[k];
-        let middle = shaped.contour(outer.inset(widths.map(|w| w * 0.5)));
-        let length: f32 = (0..middle.len())
-            .map(|i| {
-                let (a, b) = (middle[i], middle[(i + 1) % middle.len()]);
-                (b[0] - a[0]).hypot(b[1] - a[1])
+    /// Dashes along the middle of a border `w` wide.
+    fn dashes(&mut self, shaped: &Shaped, outer: Rect, w: f32, color: Color, dash: Dash) {
+        let middle = shaped.contour(outer.inset([w * 0.5; 4]));
+        let length: f32 = middle
+            .loops
+            .iter()
+            .map(|l| {
+                let next = l.iter().cycle().skip(1);
+                l.iter()
+                    .zip(next)
+                    .map(|(a, b)| (b[0] - a[0]).hypot(b[1] - a[1]))
+                    .sum::<f32>()
             })
-            .sum();
+            .fold(0.0, f32::max);
         // A whole number of dashes around, as near their lengths as that allows.
         let (on, step, cap) = match dash {
             Dash::Dotted => (0.0, 2.0 * w, LineCap::Round),
@@ -380,27 +383,29 @@ impl Builder<'_> {
     }
 }
 
-/// The part of a border box each side of its border takes: its corners are split from the outer corner through the
-/// inner one, and what's inside where the lines meet.
-fn wedges(r: Rect, [t, rt, b, l]: [f32; 4]) -> [[Point; 4]; 4] {
-    let (tl, tr) = ([r.x, r.y], [r.right(), r.y]);
-    let (bl, br) = ([r.x, r.bottom()], [r.right(), r.bottom()]);
-    // How far along the lines from both ends of a side meet: across the box, and down it.
-    let far = |side: f32, sum: f32| if sum > 0.0 { side / sum } else { f32::INFINITY };
-    let k = far(r.w, l + rt).min(far(r.h, t + b));
-    let k = if k.is_finite() { k } else { 0.0 };
-    let meet = [
-        [r.x + l * k, r.y + t * k],
-        [r.right() - rt * k, r.y + t * k],
-        [r.right() - rt * k, r.bottom() - b * k],
-        [r.x + l * k, r.bottom() - b * k],
-    ];
-    [
-        [tl, tr, meet[1], meet[0]],
-        [tr, br, meet[2], meet[1]],
-        [br, bl, meet[3], meet[2]],
-        [bl, tl, meet[0], meet[3]],
-    ]
+/// The part of a ring that side `k` of its border takes: up to the line across it halfway through each corner beside
+/// it, `[outside, inside]` it, and past that by a pixel where `over` says that what's beyond is drawn over it.
+fn wedge(joints: &[[Point; 2]; 4], k: usize, over: [bool; 2]) -> [Point; 4] {
+    const FAR: f32 = 1e4;
+    let ends = [(k, over[0], -1.0), ((k + 1) % 4, over[1], 1.0)].map(|(c, over, side)| {
+        let [p, q] = joints[c];
+        let (mut dx, mut dy) = (q[0] - p[0], q[1] - p[1]);
+        let l = dx.hypot(dy);
+        if l > 1e-3 {
+            (dx, dy) = (dx / l, dy / l);
+        } else {
+            // No border at that corner.
+            (dx, dy) = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)][c];
+        }
+        // Clockwise, what's on is to the left of the way in.
+        let by = if over { side } else { 0.0 };
+        let (ox, oy) = (dy * by, -dx * by);
+        [
+            [p[0] - dx * FAR + ox, p[1] - dy * FAR + oy],
+            [q[0] + dx + ox, q[1] + dy + oy],
+        ]
+    });
+    [ends[0][0], ends[1][0], ends[1][1], ends[0][1]]
 }
 
 /// A box's radii, already fitted to its sides ([`corner::fit`]), reduced further where corners turned inwards would
@@ -495,10 +500,8 @@ fn grown(r: f32, by: f32, coverage: f32) -> f32 {
 /// The outline of the box with border box `outer` and corners `shapes` at `rect`, which is it inset by `inset` (top,
 /// right, bottom, left; less than nothing outside it), clockwise from the top right corner. CSS Borders 4's border
 /// contour path.
-fn contour(outer: &RRect, shapes: CornerShapes, rect: Rect, inset: [f32; 4]) -> Vec<Point> {
-    if !(rect.w > 0.0 && rect.h > 0.0) {
-        return Vec::new();
-    }
+fn contour(outer: &RRect, shapes: CornerShapes, rect: Rect, inset: [f32; 4]) -> Contour {
+    let mut out = Contour::default();
     // Each corner from the side before it, clockwise, to the one after: which it is, its point, the ways along those
     // sides away from it, and whether the first is across.
     let (x0, y0, x1, y1) = (rect.x, rect.y, rect.right(), rect.bottom());
@@ -523,18 +526,22 @@ fn contour(outer: &RRect, shapes: CornerShapes, rect: Rect, inset: [f32; 4]) -> 
             ([ry, rx], [dx, dy])
         };
         let Some(cut) = cut(shapes[k].0, [a, b], [i, j]) else {
+            out.halves[k] = corner_at;
             return vec![corner_at];
         };
-        cut.into_iter()
-            .map(|[u, v]| {
-                let (u, v) = (u - j, v - i);
-                [
-                    corner_at[0] + back[0] * u + on[0] * v,
-                    corner_at[1] + back[1] * u + on[1] * v,
-                ]
-            })
-            .collect()
+        let place = |[u, v]: Point| {
+            let (u, v) = (u - j, v - i);
+            [
+                corner_at[0] + back[0] * u + on[0] * v,
+                corner_at[1] + back[1] * u + on[1] * v,
+            ]
+        };
+        out.halves[k] = place(cut.half);
+        cut.points.into_iter().map(place).collect()
     });
+    if !(rect.w > 0.0 && rect.h > 0.0) {
+        return out;
+    }
     // Two corners that meet are cut where they cross.
     for k in 0..4 {
         let n = (k + 1) % 4;
@@ -545,23 +552,50 @@ fn contour(outer: &RRect, shapes: CornerShapes, rect: Rect, inset: [f32; 4]) -> 
         if (start[0] - end[0]) * on[0] + (start[1] - end[1]) * on[1] >= 0.0 {
             continue;
         }
-        let crossing = (1..runs[k].len()).rev().find_map(|i| {
-            (1..runs[n].len())
-                .find_map(|j| crossing([runs[k][i - 1], runs[k][i]], [runs[n][j - 1], runs[n][j]]).map(|p| (i, j, p)))
-        });
-        if let Some((i, j, p)) = crossing {
+        if let Some(&(i, j, p)) = crossings(&runs[k], &runs[n]).last() {
             runs[k].truncate(i);
             runs[k].push(p);
-            runs[n].drain(..j);
+            runs[n].splice(..j, [p]);
+        } else if shapes[at[k].0].0 < 0.0 && shapes[at[n].0].0 < 0.0 {
+            // Between them, they take all of it.
+            return out;
         }
     }
-    let mut points = runs.concat();
+    // Two across from each other that meet leave a part on either side.
+    let [a, b, c, d] = &runs;
+    let across = |[from, turn, to, back]: [&[Point]; 4]| {
+        let met = crossings(turn, back);
+        let (&(i, j, p), &(k, l, q)) = (met.first()?, met.last()?);
+        let one = [from, &turn[..i], &[p], &back[j..]].concat();
+        let other = [&turn[k..], to, &back[..l], &[q]].concat();
+        Some(vec![one, other])
+    };
+    out.loops = across([a, b, c, d])
+        .or_else(|| across([b, c, d, a]))
+        .unwrap_or_else(|| vec![runs.concat()]);
     // What's left of a corner past the sides is cut along them.
-    for (axis, limit, less) in [(0, x0, false), (0, x1, true), (1, y0, false), (1, y1, true)] {
-        points = cut_along(&points, axis, limit, less);
+    for points in &mut out.loops {
+        for (axis, limit, less) in [(0, x0, false), (0, x1, true), (1, y0, false), (1, y1, true)] {
+            *points = cut_along(points, axis, limit, less);
+        }
+        points.dedup_by(|a, b| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4);
     }
-    points.dedup_by(|a, b| (a[0] - b[0]).abs() < 1e-4 && (a[1] - b[1]).abs() < 1e-4);
-    points
+    out.loops.retain(|l| l.len() > 2);
+    out
+}
+
+/// Where the lines through points `a` and `b` cross, in order along `a`: after which point of each, counted from 1,
+/// and the point.
+fn crossings(a: &[Point], b: &[Point]) -> Vec<(usize, usize, Point)> {
+    let mut out = Vec::new();
+    for i in 1..a.len() {
+        for j in 1..b.len() {
+            if let Some(p) = crossing([a[i - 1], a[i]], [b[j - 1], b[j]]) {
+                out.push((i, j, p));
+            }
+        }
+    }
+    out
 }
 
 /// Where segments `a` and `b` cross.
@@ -599,13 +633,19 @@ fn cut_along(points: &[Point], axis: usize, limit: f32, less: bool) -> Vec<Point
     out
 }
 
+/// A corner's curve, and the point halfway along it.
+struct Cut {
+    points: Vec<Point>,
+    half: Point,
+}
+
 /// How far a curve's points may be from it between them, in pixels.
 const TOLERANCE: f32 = 0.02;
 
 /// The curve a corner is cut along, in from its border box's corner: `u` back along the side it starts on and `v`
 /// along the one it ends on. `k` is its shape, `[a, b]` how long it is along them, and it's moved in by `i` from the
 /// first side and `j` from the second. `None` when nothing of the corner is cut.
-fn cut(k: f32, [a, b]: [f32; 2], [i, j]: [f32; 2]) -> Option<Vec<Point>> {
+fn cut(k: f32, [a, b]: [f32; 2], [i, j]: [f32; 2]) -> Option<Cut> {
     if !(a > 0.0 && b > 0.0) || k == f32::INFINITY {
         return None;
     }
@@ -694,13 +734,18 @@ fn cut(k: f32, [a, b]: [f32; 2], [i, j]: [f32; 2]) -> Option<Vec<Point>> {
         })
         .flatten();
     let inner = [start[0], end[1]];
+    let mut half = [0.5 * (start[0] + end[0]), 0.5 * (start[1] + end[1])];
     if let Some(p) = cross {
+        half = p;
         out.push(p);
     } else if k == f32::NEG_INFINITY {
+        half = inner;
         out.extend([start, inner, end]);
     } else if k > 0.0 || k <= -1.0 {
         let n = CornerShape(k).exponent();
         let from = if k < 0.0 { [end[0], start[1]] } else { inner };
+        let middle = 0.5f32.powf(1.0 / n);
+        half = map(from, middle, middle);
         for s in 0..=steps {
             let (sin, cos) = (std::f32::consts::FRAC_PI_2 * s as f32 / steps as f32).sin_cos();
             out.push(map(from, sin.max(0.0).powf(2.0 / n), cos.max(0.0).powf(2.0 / n)));
@@ -708,6 +753,8 @@ fn cut(k: f32, [a, b]: [f32; 2], [i, j]: [f32; 2]) -> Option<Vec<Point>> {
     } else if k < 0.0 {
         let tangents = ([-n0[1], n0[0]], [-n1[1], n1[0]]);
         let from = line(start, tangents.0, end, tangents.1).map_or(start, |(p, _)| p);
+        let middle = 1.0 - std::f32::consts::FRAC_1_SQRT_2;
+        half = map(from, middle, middle);
         for s in 0..=steps {
             // An ellipse's quarter between the two tangents.
             let (sin, cos) = (std::f32::consts::FRAC_PI_2 * s as f32 / steps as f32).sin_cos();
@@ -718,7 +765,7 @@ fn cut(k: f32, [a, b]: [f32; 2], [i, j]: [f32; 2]) -> Option<Vec<Point>> {
     }
     out.push(miter1);
     out.dedup_by(|a, b| (a[0] - b[0]).abs() < 1e-5 && (a[1] - b[1]).abs() < 1e-5);
-    Some(out)
+    Some(Cut { points: out, half })
 }
 
 #[cfg(test)]

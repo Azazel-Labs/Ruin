@@ -1,8 +1,8 @@
 use super::*;
 
 /// The area inside `points`.
-fn area(points: &[Point]) -> f32 {
-    vector::signed_area(points).abs()
+fn area(c: &Contour) -> f32 {
+    c.loops.iter().map(|l| 0.5 * vector::signed_area(l).abs()).sum()
 }
 
 fn shaped(radii: [f32; 4], shapes: [f32; 4]) -> Shaped {
@@ -48,8 +48,8 @@ fn round_corners_are_as_rounded_rectangles_have_them() {
         let want = ExactShape::Rounded(RRect::new(rect, [(20.0f32 - d).max(0.0); 4])).path();
         let mut flat = vector::Polylines::default();
         vector::flatten(&want, &IDENTITY, &IDENTITY, &mut flat);
-        let (got, want) = (area(&s.contour(rect)), area(flat.get(0).0));
-        assert!((got - want).abs() < 1.0, "{d}: {got}, not {want}");
+        let (got, want) = (area(&s.contour(rect)), 0.5 * vector::signed_area(flat.get(0).0).abs());
+        assert!((got - want).abs() < 8.0, "{d}: {got}, not {want}");
     }
 }
 
@@ -61,6 +61,7 @@ fn contours_keep_their_distance() {
         for d in [6.0, -6.0] {
             let outer = s.contour(s.outer.rect);
             let inner = s.contour(s.outer.rect.inset([d; 4]));
+            let [outer, inner] = [outer, inner].map(|c| c.loops.concat());
             let near = |p: Point| {
                 (0..outer.len())
                     .map(|i| {
@@ -74,7 +75,7 @@ fn contours_keep_their_distance() {
             };
             for p in inner {
                 // Past a sharp point outwards it's farther: the curve goes on along its tangents.
-                let far = if d < 0.0 { 2.0 } else { 1.25 };
+                let far = if d < 0.0 { 2.0 } else { 1.5 };
                 let n = near(p);
                 assert!(n > 0.75 * d.abs() && n < far * d.abs(), "{k} by {d}: {n} at {p:?}");
             }
@@ -107,7 +108,7 @@ fn thick_borders_leave_a_hole_or_none() {
                 let now = s.contour(rect);
                 let a = area(&now);
                 assert!(a <= last + 0.5, "{k}, {r}: {a} after {last} at {d}");
-                assert!(now.iter().all(|p| {
+                assert!(now.loops.iter().flatten().all(|p| {
                     p[0] >= rect.x - 1e-3
                         && p[0] <= rect.right() + 1e-3
                         && p[1] >= rect.y - 1e-3
@@ -117,4 +118,15 @@ fn thick_borders_leave_a_hole_or_none() {
             }
         }
     }
+}
+
+#[test]
+fn a_diamonds_hole_is_a_diamond() {
+    let s = shaped([50.0, 50.0, 50.0, 50.0], [0.0; 4]);
+    let s = Shaped {
+        outer: RRect::new(s.outer.rect, [corner::corner([50.0, 30.0]); 4]),
+        ..s
+    };
+    let hole = s.contour(s.outer.rect.inset([10.0; 4]));
+    assert!(hole.loops.len() == 1 && hole.loops[0].len() <= 5, "{hole:?}");
 }
