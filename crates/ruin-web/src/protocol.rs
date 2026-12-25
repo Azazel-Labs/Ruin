@@ -102,8 +102,9 @@ pub enum Message {
         action: String,
         value: String,
     },
-    /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page.
-    Scroll { x: f32, y: f32 },
+    /// How far the pane showing the page is scrolled, in CSS pixels: where the inspector's overlay is on the page. And
+    /// how much of that the pane scrolled because a drawing's `shift` said to (see [`crate::drawn_json`]).
+    Scroll { x: f32, y: f32, shifted: f32 },
     /// What the pane couldn't scroll by of what a drawing gave it, in CSS pixels: the page is at its end that way
     /// (see [`ruin::Document::page_stopped`]).
     Stopped { x: f32, y: f32 },
@@ -285,7 +286,7 @@ impl Message {
                 action,
                 value,
             } => w.tag("accessdo").num(user).num(node).text(action).text(value),
-            Message::Scroll { x, y } => w.tag("scroll").num(x).num(y),
+            Message::Scroll { x, y, shifted } => w.tag("scroll").num(x).num(y).num(shifted),
             Message::Stopped { x, y } => w.tag("stopped").num(x).num(y),
             Message::Density {
                 css_px_per_inch,
@@ -431,6 +432,7 @@ impl Message {
             "scroll" => Message::Scroll {
                 x: r.num()?,
                 y: r.num()?,
+                shifted: r.num()?,
             },
             "stopped" => Message::Stopped {
                 x: r.num()?,
