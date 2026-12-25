@@ -320,6 +320,9 @@ ui! { &mut ui, &mut doc, app; [volume, muted, players]
 - **The web:** the same renderer as WebAssembly, on WebGPU where the browser has it
   ([playground](https://azazel-labs.github.io/Ruin/)).
 
+[`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and
+[`docs/input.md`](docs/input.md) wiring up its input.
+
 In four engines, each with a page over one of its own demos. Ruin draws the page, and the game does the rest:
 
 <table>
@@ -334,6 +337,39 @@ In four engines, each with a page over one of its own demos. Ruin draws the page
 </table>
 
 The demos are their makers' own: each example's README says whose, under which license, and how to put the page over it.
+
+## Skeuomorphic controls, made of your game's meshes
+
+A page's controls don't have to be on the page. In [Cold Berth](examples/unreal/README.md#cold-berth), an Unreal sample,
+the store is a hologram, and two of its controls are things on the counter: a lever that dims it and a big button that buys.
+
+<a href="examples/unreal/README.md#cold-berth"><img src="examples/unreal/cold-berth-counter.webp" width="100%" alt="A pilot in a dark ship walks up to a counter and a store opens over it as a hologram. By gamepad, the lever on the counter lights up and is pulled one way and the other, and the hologram brightens and dims with it; then the big yellow button is pressed: it sinks, turns green, and the rounds are bought"></a>
+
+The lever and the button are Unreal's own meshes, with its lights and shadows on them. They are also a plain slider and a
+plain button in the store's HTML:
+
+```html
+<style>
+  @property --in { syntax: "<number>"; inherits: false; initial-value: 0; }
+  #dimmer { appearance: host(lever); }
+  #pay { appearance: host(big-button); transition: --in 70ms; }
+  #pay:active { --in: 1; }
+</style>
+<input id="dimmer" type="range" min="25" max="160" data-value="light">
+<button id="pay" data-on-activated="deal()">Buy</button>
+```
+
+- **Ruin has the control.** `appearance: host(...)` tells it to paint nothing there. It still keeps the slider's value and
+  handles hover, press, focus, the mouse and the gamepad, and calls the game when the button is pressed.
+- **Unreal has the object.** The lever swings as the slider's value changes, and the mouse can take hold of the mesh itself.
+- **CSS has the feel.** How fast the button sinks, and how it glows when it's focused, pressed or costs too much, are custom
+  properties with transitions, which Unreal reads as they change.
+
+The lights down the pilot's spine work the same way: they're meshes on the suit, lit by a page that shows health. [How to
+make your own](examples/unreal/README.md#controls-the-game-draws) takes a component and a few lines of C++, and
+[any engine](docs/engines.md#controls-the-engine-draws) can do the same through Ruin's API.
+
+## On devices, large and small
 
 The small ones, the phones, the watches, a car and a headset, each recorded in its emulator or simulator:
 
@@ -383,12 +419,11 @@ And on Linux with no desktop at all, where the page has the whole screen, the ke
 
 <a href="examples/installer/README.md"><img src="examples/installer/installer.webp" width="100%" alt="An operating system's installer in a virtual machine: from a text sign-in prompt to the page, where a mouse picks the German keyboard and a disk, a name and a password are typed, a bar fills as it installs, and the sign-in prompt is back"></a>
 
+To start an app of your own:
+
 ```sh
 cargo add ruin --features window,im,widgets
 ```
-
-[`docs/engines.md`](docs/engines.md) walks through putting Ruin in an engine of your own, and
-[`docs/input.md`](docs/input.md) wiring up its input.
 
 ## Tried by humans
 
