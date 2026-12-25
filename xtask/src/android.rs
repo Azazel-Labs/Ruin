@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{ran, said};
+use crate::{ran, said, version};
 
 /// The sample app, built when no other is named.
 const SAMPLE: &str = "examples/android";
@@ -91,6 +91,21 @@ pub(crate) fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     Ok(())
 }
 
+/// Where the Android SDK is: where it says, where Android Studio puts it, or in the folder for SDKs.
+pub(crate) fn root(sdks: Option<&Path>) -> Option<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let studio = match std::env::consts::OS {
+        "windows" => env("LOCALAPPDATA").map(|d| d.join("Android").join("Sdk")),
+        "macos" => env("HOME").map(|d| d.join("Library").join("Android").join("sdk")),
+        _ => env("HOME").map(|d| d.join("Android").join("Sdk")),
+    };
+    let ours = sdks.map(|d| d.join("android-sdk"));
+    [env("ANDROID_HOME"), env("ANDROID_SDK_ROOT"), studio, ours]
+        .into_iter()
+        .flatten()
+        .find(|d| d.is_dir())
+}
+
 /// The parts of the Android SDK a build needs, the newest installed of each.
 struct Sdk {
     root: PathBuf,
@@ -103,23 +118,12 @@ struct Sdk {
 
 impl Sdk {
     fn find() -> Result<Sdk, String> {
-        let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let root = env("ANDROID_HOME")
-            .or_else(|| env("ANDROID_SDK_ROOT"))
-            .or_else(|| env("LOCALAPPDATA").map(|d| d.join("Android").join("Sdk")))
-            .or_else(|| {
-                let home = env("HOME")?;
-                Some(match std::env::consts::OS {
-                    "macos" => home.join("Library").join("Android").join("sdk"),
-                    _ => home.join("Android").join("Sdk"),
-                })
-            })
-            .filter(|d| d.is_dir())
-            .ok_or("no Android SDK: install Android Studio, or set ANDROID_HOME to where the SDK is")?;
+        let sdks = crate::sdks::folder();
+        let root = root(sdks.as_deref()).ok_or("no Android SDK: `cargo xtask sdks install android` gets it")?;
         let newest = |part: &str| {
             newest(&root.join(part)).ok_or_else(|| {
                 format!(
-                    "the Android SDK in {} has no {part}: add it with sdkmanager",
+                    "the Android SDK in {} has no {part}: `cargo xtask sdks install android` adds it",
                     root.display()
                 )
             })
@@ -148,20 +152,13 @@ fn program(name: &str) -> String {
 }
 
 /// The folder in `dir` with the highest version for a name (`36.0.0`, `android-36`).
-fn newest(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn newest(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_dir())
         .max_by_key(|p| version(&p.file_name().unwrap_or_default().to_string_lossy()))
-}
-
-/// The numbers in a name, to compare as numbers: 9 is older than 10.
-fn version(name: &str) -> Vec<u32> {
-    name.split(|c: char| !c.is_ascii_digit())
-        .filter_map(|n| n.parse().ok())
-        .collect()
 }
 
 /// Builds the app in `app` for `abi`, and returns its APK and its package's name.
@@ -228,28 +225,44 @@ fn build(sdk: &Sdk, app: &Path, abi: &Abi) -> Result<(PathBuf, String), String> 
         .arg(&bare)
         .arg(&aligned))?;
     let apk = out.join("app.apk");
-    ran(Command::new("java")
+    let java = crate::sdks::java().ok_or("no Java: `cargo xtask sdks install java` gets it")?;
+    ran(Command::new(java.join("bin").join(program("java")))
         .arg("-jar")
         .arg(sdk.build_tools.join("lib").join("apksigner.jar"))
         .arg("sign")
         .arg("--ks")
-        .arg(debug_key()?)
+        .arg(debug_key(&java)?)
         .args(["--ks-pass", "pass:android", "--out"])
         .arg(&apk)
         .arg(&aligned))?;
     Ok((apk, package.to_owned()))
 }
 
-/// The key Android's tools sign apps with while they're being made. It's the same everywhere but for its owner, and
-/// its password is no secret: a store takes no app signed with it.
-fn debug_key() -> Result<PathBuf, String> {
+/// The key Android's tools sign apps with while they're being made, which is made here if they never did. It's the same
+/// everywhere but for its owner, and its password is no secret: a store takes no app signed with it.
+fn debug_key(java: &Path) -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .ok_or("no home directory")?;
-    let key = Path::new(&home).join(".android").join("debug.keystore");
-    key.is_file()
-        .then_some(key)
-        .ok_or_else(|| "no ~/.android/debug.keystore: Android Studio makes one with the first app it builds".into())
+    let dir = Path::new(&home).join(".android");
+    let key = dir.join("debug.keystore");
+    if !key.is_file() {
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        ran(Command::new(java.join("bin").join(program("keytool")))
+            .args(["-genkeypair", "-keystore"])
+            .arg(&key)
+            .args([
+                "-storepass",
+                "android",
+                "-keypass",
+                "android",
+                "-alias",
+                "androiddebugkey",
+            ])
+            .args(["-keyalg", "RSA", "-keysize", "2048", "-validity", "10000"])
+            .args(["-dname", "CN=Android Debug,O=Android,C=US"]))?;
+    }
+    Ok(key)
 }
 
 /// The quoted value after `name` in `xml`.
@@ -271,12 +284,6 @@ mod tests {
         assert!(parse("--fast").is_err());
         assert!(parse("one two").is_err());
         assert!(abi("mips").is_err());
-    }
-
-    #[test]
-    fn a_later_version_is_newer_than_an_earlier_one_with_a_bigger_digit() {
-        assert!(version("android-36") > version("android-9"));
-        assert!(version("30.0.16248370") > version("29.1.99999999"));
     }
 
     #[test]

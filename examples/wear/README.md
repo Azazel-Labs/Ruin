@@ -10,7 +10,8 @@ A watch app drawn by Ruin: the time here, and in ten cities under it. The page i
 - While nobody uses the watch, its screen dims and the page is outlines on black (`@media (update: slow)`).
 - It draws when the minute turns or it's touched, and not in between.
 
-With a watch or an emulator connected, and the Android SDK and NDK installed:
+You need the Android SDK and NDK, which [`cargo xtask sdks`](../../CONTRIBUTING.md#the-sdks) gets with `install wear`;
+add `--extras` for an emulator. With a watch or an emulator connected:
 
 ```sh
 rustup target add armv7-linux-androideabi     # many watches; aarch64-linux-android for 64-bit ones

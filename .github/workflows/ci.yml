@@ -69,6 +69,8 @@ jobs:
       - name: Install the screen and input libraries
         run: sudo apt-get update && sudo apt-get install -y libinput-dev libudev-dev libseat-dev libxkbcommon-dev
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Test `cargo xtask`, and that its list of SDKs has the versions used here
+        run: cargo test -p xtask --locked
       # Each of ruin's features must build on its own, and it must with none.
       - name: Build each of ruin's features alone
         run: |

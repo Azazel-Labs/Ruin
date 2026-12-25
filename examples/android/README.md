@@ -9,10 +9,11 @@ It runs in Google's emulator, and hasn't run on a real phone yet.
 
 ## Running it
 
-You need the Android SDK and NDK. With a phone or an emulator connected:
+You need the Android SDK and NDK, and Rust's target for Android.
+[`cargo xtask sdks`](../../CONTRIBUTING.md#the-sdks) gets what's missing. With a phone or an emulator connected:
 
 ```sh
-rustup target add aarch64-linux-android     # x86_64-linux-android for the emulator on a PC
+cargo xtask sdks install android     # and --extras for Android's emulator, with a phone to run in it
 cargo xtask android --run
 ```
 

@@ -21,7 +21,8 @@ painter, about 114 KB with everything in it. It lays out, draws and sends to the
 | D/C | GPIO 3 | | |
 
 Reset and the backlight go to 3.3 V. [`board/diagram.json`](board/diagram.json) is the same wiring for Wokwi. With the
-board plugged in and [espflash](https://github.com/esp-rs/espflash) installed:
+board plugged in and [espflash](https://github.com/esp-rs/espflash) installed, which
+[`cargo xtask sdks`](../../CONTRIBUTING.md#the-sdks) does with `install esp32`:
 
 ```sh
 rustup target add riscv32imc-unknown-none-elf

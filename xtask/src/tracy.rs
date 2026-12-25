@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+use crate::get;
+
 /// The Tracy that `tracy-client` in Cargo.toml is the client of (its README has the table): a viewer of another
 /// version can't connect. Change the two together, and [`archive`]'s checksums with them.
 const VERSION: &str = "0.14.0";
@@ -127,68 +129,14 @@ fn fetch(root: &Path) -> Result<PathBuf, String> {
     let zip = dir.join(name);
     let url = format!("https://github.com/wolfpld/tracy/releases/download/v{VERSION}/{name}");
     eprintln!("Downloading Tracy {VERSION}: {url}");
-    let mut curl = Command::new("curl");
-    curl.args(["--fail", "--location", "--progress-bar", "--retry", "3", "--output"])
-        .arg(&zip)
-        .arg(&url);
-    wait(start(&mut curl)?, "curl")?;
-    let found = checksum(&zip)?;
-    if found != sha256 {
-        _ = std::fs::remove_file(&zip);
-        return Err(format!(
-            "{name}'s SHA-256 is {found}, not {sha256}: nothing was unpacked"
-        ));
-    }
-    // Unpacked aside, so a folder of the version's name is a whole one.
-    let aside = dir.join("unpacking");
-    _ = std::fs::remove_dir_all(&aside);
-    std::fs::create_dir_all(&aside).map_err(io)?;
-    wait(start(&mut unzip(&zip, &aside))?, "unpacking")?;
-    _ = std::fs::remove_dir_all(&tools);
-    std::fs::rename(&aside, &tools).map_err(io)?;
+    get::download(&url, &zip)?;
+    get::verify(&zip, sha256)?;
+    get::unpack(&zip, &tools)?;
     _ = std::fs::remove_file(&zip);
     if !tool(&tools, "tracy-profiler").exists() {
         return Err(format!("{name} has no tracy-profiler in it: see {}", tools.display()));
     }
     Ok(tools)
-}
-
-fn unzip(zip: &Path, to: &Path) -> Command {
-    let mut cmd;
-    if cfg!(target_os = "linux") {
-        cmd = Command::new("unzip");
-        cmd.arg("-q").arg(zip).arg("-d").arg(to);
-    } else {
-        // Windows' own tar and macOS's read zips; another on the PATH (Git's) may not.
-        let windows = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32").join("tar.exe"));
-        cmd = Command::new(windows.unwrap_or_else(|| "tar".into()));
-        // -P unpacks through a link, as `target` can be; the archive is the one its checksum says.
-        cmd.arg("-xPf").arg(zip).arg("-C").arg(to);
-    }
-    cmd
-}
-
-/// A file's SHA-256, by the system's own tool.
-fn checksum(file: &Path) -> Result<String, String> {
-    let (program, before, after): (_, &[&str], &[&str]) = match std::env::consts::OS {
-        "windows" => ("certutil", &["-hashfile"], &["SHA256"]),
-        "macos" => ("shasum", &["-a", "256"], &[]),
-        _ => ("sha256sum", &[], &[]),
-    };
-    let out = Command::new(program)
-        .args(before)
-        .arg(file)
-        .args(after)
-        .output()
-        .map_err(|e| format!("{program}: {e}"))?;
-    hash_in(&String::from_utf8_lossy(&out.stdout)).ok_or_else(|| format!("{program} printed no checksum"))
-}
-
-/// The SHA-256 in what a checksum tool printed: its one word of 64 hex digits.
-fn hash_in(text: &str) -> Option<String> {
-    text.split_whitespace()
-        .find(|w| w.len() == 64 && w.bytes().all(|b| b.is_ascii_hexdigit()))
-        .map(str::to_ascii_lowercase)
 }
 
 fn tool(dir: &Path, name: &str) -> PathBuf {
@@ -224,21 +172,6 @@ mod tests {
         assert_eq!(a.view, ["examples/map.html", "--one-thread", "--seconds"]);
         assert!(args("--seconds 5").is_err());
         assert!(args("--sideways").is_err());
-    }
-
-    #[test]
-    fn checksums_are_found_in_each_tools_words() {
-        let hash = "ab".repeat(32);
-        for text in [
-            format!(
-                "SHA256 hash of a.zip:\r\n{}\r\nCertUtil: done.\r\n",
-                hash.to_uppercase()
-            ),
-            format!("{hash}  target/tracy/a.zip\n"),
-        ] {
-            assert_eq!(hash_in(&text), Some(hash.clone()));
-        }
-        assert_eq!(hash_in("CertUtil: The system cannot find the file"), None);
     }
 
     /// The viewer speaks only to its own version's client.

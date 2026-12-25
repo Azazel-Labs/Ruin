@@ -9,15 +9,15 @@ all there is to the app around them.
 - It turns dark at night with the car.
 - The car covers it while driving, and the game is still there when it parks, or when the app is opened again.
 
-With the car emulator running, and the Android SDK and NDK installed:
+You need the Android SDK and NDK, which [`cargo xtask sdks`](../../CONTRIBUTING.md#the-sdks) gets with
+`install car --extras`, with the emulator and a car for it. With that car running:
 
 ```sh
-rustup target add x86_64-linux-android
 cargo xtask android --run examples/car
 ```
 
 `cargo test`, in this folder, plays the game on a PC and measures its page against Google's sizes for cars.
-[`check.py`](check.py) plays the app in the emulator. Android Studio makes that emulator from its Automotive images.
+[`check.py`](check.py) plays the app in the emulator.
 
 [The guide](../../docs/guide.md#a-cars-screen) says what Google asks of an app for cars. Nobody has tried this one in a
 real car yet.

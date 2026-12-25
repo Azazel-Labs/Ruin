@@ -12,7 +12,8 @@ painter that draws grays as dots, 62 KB with everything in it. It lays out and d
 
 ## Running it
 
-You need the [Playdate SDK](https://play.date/dev/) and Rust's parts for building the standard library:
+You need the [Playdate SDK](https://play.date/dev/) and Rust's parts for building the standard library.
+[`cargo xtask sdks`](../../CONTRIBUTING.md#the-sdks) says which of them you have:
 
 ```sh
 rustup component add rust-src llvm-tools

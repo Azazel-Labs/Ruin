@@ -21,6 +21,25 @@ cargo run -p ruin --features cli --release -- view examples/input.html
 cargo run -p ruin --features cli --release -- playground
 ```
 
+### The SDKs
+
+The samples for phones, watches, consoles, small chips and game engines need their platform's SDK. Only the ones you want
+to run: Ruin itself needs none.
+
+```sh
+cargo xtask sdks                                    # what each needs, and what's on this machine; it changes nothing
+cargo xtask sdks install android godot --to FOLDER  # get what's missing for these two; with no names, for all
+cargo xtask sdks update                             # newer versions of the older ones
+```
+
+It says what it will download and how much room that takes before it does, and remembers the folder. Unity, Unreal Engine,
+Xcode and the Playdate's installers are the vendor's own, so it says where to get them. `cargo xtask` finds Android's tools
+in the folder by itself. For the samples' own scripts, `eval "$(cargo xtask sdks env)"` tells a shell where the rest are
+(`cargo xtask help` has PowerShell's). The nightly installs from the same list,
+[`xtask/src/sdks/list.rs`](xtask/src/sdks/list.rs).
+
+### Checking it
+
 Before you open a pull request:
 
 ```sh

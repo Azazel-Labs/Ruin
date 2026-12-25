@@ -2,7 +2,9 @@
 //! machine has (cargo, curl, tar) and no crates, so they build in a moment.
 
 mod android;
+mod get;
 mod ios;
+mod sdks;
 mod tracy;
 
 use std::process::{Command, ExitCode};
@@ -33,6 +35,7 @@ cargo xtask TASK
         --seconds N       stop recording after N seconds (and close the page)
 
   For example:  cargo xtask tracy examples/map.html
+
 ";
 
 fn main() -> ExitCode {
@@ -40,12 +43,13 @@ fn main() -> ExitCode {
     let done = match args.next().as_deref() {
         Some("android") => android::run(args),
         Some("ios") => ios::run(args),
+        Some("sdks") => sdks::run(args),
         Some("tracy") => tracy::run(args),
         None | Some("help" | "-h" | "--help") => {
-            print!("{HELP}");
+            print!("{HELP}{}", sdks::HELP);
             Ok(())
         }
-        Some(other) => Err(format!("no task '{other}'\n\n{HELP}")),
+        Some(other) => Err(format!("no task '{other}'\n\n{HELP}{}", sdks::HELP)),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -74,4 +78,34 @@ pub(crate) fn said(cmd: &mut Command) -> Result<String, String> {
         return Err(format!("{name}: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The numbers in a name, to compare as numbers: 9 is older than 10.
+pub(crate) fn version(name: &str) -> Vec<u32> {
+    name.split(|c: char| !c.is_ascii_digit())
+        .filter_map(|n| n.parse().ok())
+        .collect()
+}
+
+/// Whether version `a` is newer than `b`. One that says less is no older: 5.8 is as good as 5.8.0.
+pub(crate) fn newer(a: &str, b: &str) -> bool {
+    let (mut a, mut b) = (version(a), version(b));
+    let parts = a.len().max(b.len());
+    a.resize(parts, 0);
+    b.resize(parts, 0);
+    a > b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_compare_as_numbers() {
+        assert!(newer("android-36", "android-9"));
+        assert!(newer("30.0.16248370", "29.1.99999999"));
+        assert!(newer("6000.7.1f1", "6000.7.0f9"));
+        assert!(!newer("5.8", "5.8.0"));
+        assert!(!newer("22", "22.11.0"));
+    }
 }

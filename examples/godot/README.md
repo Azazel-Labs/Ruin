@@ -11,7 +11,8 @@ buttons are wired to GDScript through the `activated` signal. The same scene in 
 
 ## Building and running
 
-You need Rust 1.93 or newer and Godot 4.4 or newer (tested with 4.7.2).
+You need Rust 1.93 or newer and Godot 4.4 or newer (tested with 4.7.2, which
+[`cargo xtask sdks`](../../CONTRIBUTING.md#the-sdks) gets with `install godot`).
 
 ```sh
 cd examples/godot

@@ -90,6 +90,9 @@ has the plan, the subset and the milestones; read it before changing what Ruin s
 - **No Rust file over 1500 lines.** Split a long file into modules by what its parts do, and move a big test
   block to its own `tests.rs`. `scripts/long-files.py` checks this in CI; the files that were longer when the limit
   came in are listed in `scripts/long-files.txt` and may only shrink.
+- **The SDKs samples need are in one list,** `xtask/src/sdks/list.rs`, with their versions, addresses and checksums:
+  `cargo xtask sdks` checks and installs from it, and so does the nightly. A sample for a new platform or engine gets an
+  entry, and its nightly job installs with `cargo xtask sdks install` rather than an address of its own.
 - `bench/` is a workspace of its own: Dear ImGui and egui are its dependencies only, never the crates'. Its
   `--smoke` run prints allocations and bytes, which don't depend on the machine, so it's fine to run locally.
 - Timing and profiling run on CI runners, never on a developer machine.

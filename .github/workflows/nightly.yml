@@ -227,8 +227,6 @@ jobs:
         shell: bash
         working-directory: examples/playdate
     env:
-      SDK: 3.1.2
-      SDK_SHA256: 7e3d912611e82f79007afd2a3a9e68a19c8bfc7025b5f761805f21368470d793
       # crankstart, Panic's API as safe Rust, uses features Rust hasn't finished.
       RUSTC_BOOTSTRAP: 1
     steps:
@@ -246,12 +244,10 @@ jobs:
       - name: Get Panic's SDK
         id: sdk
         continue-on-error: ${{ endsWith(github.ref_name, 'next') }}
+        working-directory: .
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.tar.gz" \
-            "https://download.panic.com/playdate_sdk/Linux/PlaydateSDK-$SDK.tar.gz"
-          echo "$SDK_SHA256  $RUNNER_TEMP/sdk.tar.gz" | sha256sum -c
-          tar -xzf "$RUNNER_TEMP/sdk.tar.gz" -C "$RUNNER_TEMP"
-          echo "PLAYDATE_SDK_PATH=$RUNNER_TEMP/PlaydateSDK-$SDK" >> "$GITHUB_ENV"
+          cargo xtask sdks install playdate-sdk --to "$RUNNER_TEMP/sdks" --yes --accept playdate-sdk
+          cargo xtask sdks env --github
       - name: Draw the pictures to compare with
         run: cargo test --locked
       - if: steps.sdk.outcome == 'failure'
@@ -537,12 +533,10 @@ jobs:
             echo "::notice::The ESP32-C3 program wasn't run in Wokwi: there's no WOKWI_CLI_TOKEN secret here"
             exit 0
           fi
-          export WOKWI_CLI="$RUNNER_TEMP/wokwi-cli"
-          curl -fsSL --retry 3 -o "$WOKWI_CLI" \
-            https://github.com/wokwi/wokwi-cli/releases/download/v0.29.1/wokwi-cli-linuxstatic-x64
-          echo "3c9d6da007d008a3822ab468318037285440055132c59fd659d7306e40f14258  $WOKWI_CLI" | sha256sum -c
-          chmod +x "$WOKWI_CLI"
-          python3 wokwi.py
+          cd ../..
+          cargo xtask sdks install wokwi-cli --to "$RUNNER_TEMP/sdks" --yes
+          eval "$(cargo xtask sdks env)"
+          python3 examples/esp32/wokwi.py
       - if: steps.wokwi.outcome == 'failure'
         run: echo "::warning::The ESP32-C3 program failed in Wokwi's simulator, or Wokwi did"
       - uses: actions/upload-artifact@v7
@@ -564,9 +558,6 @@ jobs:
     defaults:
       run:
         working-directory: examples/pebble
-    env:
-      PEBBLE_TOOL: 5.5.1
-      PEBBLE_SDK: "4.44"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -576,20 +567,18 @@ jobs:
         with:
           workspaces: examples/pebble
       # Kept between runs, so Pebble's servers aren't asked for it every night.
-      - id: sdk
-        uses: actions/cache@v5
+      - uses: actions/cache@v5
         with:
           path: ~/.local/share/pebble-sdk
-          key: pebble-sdk-${{ env.PEBBLE_TOOL }}-${{ env.PEBBLE_SDK }}
-      - name: Install Pebble's tool, and what its emulator needs
+          key: pebble-sdk-${{ hashFiles('xtask/src/sdks/list.rs') }}
+      - name: Install what Pebble's emulator needs
         run: |
           sudo apt-get update
           sudo apt-get install -y libsdl2-2.0-0 libglib2.0-0 libpixman-1-0 zlib1g libsndio7.0
           pipx install uv
-          uv tool install --python 3.13 "pebble-tool==$PEBBLE_TOOL"
-      - name: Install Pebble's SDK
-        if: steps.sdk.outputs.cache-hit != 'true'
-        run: pebble sdk install "$PEBBLE_SDK" </dev/null
+      - name: Install Pebble's tool and SDK
+        working-directory: .
+        run: cargo xtask sdks install pebble --yes
       - name: Draw the screens to expect
         run: cargo test --locked
       - name: Build the app
@@ -643,11 +632,6 @@ jobs:
           workspaces: |
             .
             examples/wear
-      - name: Make a key to sign the app with
-        run: |
-          mkdir -p ~/.android
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - run: cargo xtask android examples/wear --abi armeabi-v7a
       - run: cargo xtask android examples/wear --abi x86_64
       - name: Run its page's tests
@@ -660,7 +644,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image='system-images;android-36;android-wear-signed;x86_64'
-          "$tools/sdkmanager" --install emulator "$image" < /dev/null > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
+          cargo xtask sdks install android-emulator android-watch-image --yes > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd --name wear --package "$image" --device wearos_large_round
           sed -i 's/^hw.lcd.circular=.*/hw.lcd.circular=true/; s/^hw.rotaryInput=.*/hw.rotaryInput=yes/; s/^hw.ramSize=.*/hw.ramSize=2048/' \
@@ -713,11 +697,6 @@ jobs:
           cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
-      - name: Make a key to sign the app with
-        run: |
-          mkdir -p ~/.android
-          keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - run: cargo xtask android --abi x86_64 examples/car
       - name: Start the car
         run: |
@@ -727,7 +706,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image='system-images;android-36.1;android-automotive;x86_64'
-          "$tools/sdkmanager" --install emulator "$image" < /dev/null > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
+          cargo xtask sdks install android-emulator android-car-image --yes > sdkmanager.log || { tail -20 sdkmanager.log; exit 1; }
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | "$tools/avdmanager" create avd --name car --package "$image" --device automotive_1408p_landscape_with_google_apis
           nohup "$ANDROID_HOME/emulator/emulator" -avd car -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 \
@@ -762,7 +741,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      GODOT: 4.7.2-stable
       DOTNET_NOLOGO: 1
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
     defaults:
@@ -779,16 +757,10 @@ jobs:
       - name: Install lavapipe and Xvfb
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb xauth libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0
       - name: Download Godot
-        working-directory: ${{ runner.temp }}
+        working-directory: .
         run: |
-          name="Godot_v${GODOT}_mono_linux_x86_64"
-          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT"
-          curl --fail --location --retry 3 -O "$from/$name.zip"
-          curl --fail --location --retry 3 -O "$from/SHA512-SUMS.txt"
-          sha512sum --check --ignore-missing SHA512-SUMS.txt
-          unzip -q "$name.zip"
-          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
-          ln -s "$RUNNER_TEMP/$name/Godot_v${GODOT}_mono_linux.x86_64" "$name/godot"
+          cargo xtask sdks install godot --to "$RUNNER_TEMP/sdks" --yes
+          cargo xtask sdks env --github
       - name: Build and test the extension
         run: cargo build --locked && cargo test --locked
       - name: Build the C#
@@ -798,15 +770,15 @@ jobs:
         run: |
           mkdir -p project/.godot
           echo "res://ruin.gdextension" > project/.godot/extension_list.cfg
-          timeout 300 godot --headless --path project --import
+          timeout 300 "$GODOT" --headless --path project --import
       - name: Use a page from GDScript and from C#
         run: |
-          timeout 300 godot --headless --path project res://api-selftest.tscn
-          timeout 300 godot --headless --path project res://csharp-selftest.tscn
+          timeout 300 "$GODOT" --headless --path project res://api-selftest.tscn
+          timeout 300 "$GODOT" --headless --path project res://csharp-selftest.tscn
       - name: Draw pages with Godot's renderer
-        run: timeout 900 xvfb-run -a godot --path project --rendering-driver vulkan res://selftest.tscn
+        run: timeout 900 xvfb-run -a "$GODOT" --path project --rendering-driver vulkan res://selftest.tscn
       - name: Open the inspector over a page
-        run: timeout 600 xvfb-run -a godot --path project --rendering-driver vulkan res://inspector-selftest.tscn
+        run: timeout 600 xvfb-run -a "$GODOT" --path project --rendering-driver vulkan res://inspector-selftest.tscn
 
   # The other samples that put Ruin in an engine, each a workspace of its own that nothing else here builds.
   engines:
