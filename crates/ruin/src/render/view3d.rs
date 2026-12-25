@@ -248,10 +248,12 @@ fn runs(ranges: &mut Vec<Range<u32>>) -> Vec<Range<u32>> {
     out
 }
 
+/// A shape's or a chunk's hash, its vertices and its indices.
+type Wanted<'a, const N: usize> = (u64, &'a [[u32; N]], &'a [u32]);
+
 impl<const N: usize> Arena3d<N> {
-    /// Holds `want` (hashes and chunks' vertices and indices, a shape each): chunks whose shapes are gone are freed, then each new one
-    /// put. When more than half the room is free it's all packed again.
-    fn sync(&mut self, want: &[(u64, &[[u32; N]], &[u32])]) {
+    /// Holds `want`: chunks whose shapes are gone are freed, then each new one put. When more than half the room is free it's all packed again.
+    fn sync(&mut self, want: &[Wanted<'_, N>]) {
         let keep: HashSet<u64> = want.iter().map(|&(h, ..)| h).collect();
         let mut freed = false;
         self.by_hash.retain(|h, p| {

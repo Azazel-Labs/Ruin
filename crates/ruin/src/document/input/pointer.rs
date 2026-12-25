@@ -762,7 +762,7 @@ impl Document {
                     self.settle_later(n, self.media.scroll_offset(n));
                 }
                 // It starts by moving nothing, for a page to know that the press it ends was no tap.
-                self.log_gesture(user, crate::document::Gesture::at(p.x, p.y));
+                self.log_gesture(user, Gesture::at(p.x, p.y));
                 return Response::over(true);
             }
             // A touch catches what's still scrolling: the user's flings, and a box under it on its way to a snap

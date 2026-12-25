@@ -540,14 +540,6 @@ impl Roads {
             }
         }
     }
-
-    /// How many edges no route reaches.
-    pub fn lost(&self) -> usize {
-        self.edges
-            .iter()
-            .filter(|e| self.at[e.ends[0] as usize].is_empty())
-            .count()
-    }
 }
 
 /// The node at `p`: one within reach of it, or a new one.

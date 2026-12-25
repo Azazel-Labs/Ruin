@@ -351,10 +351,4 @@ impl Models {
             }
         }
     }
-
-    /// The tiles that are made, for tests.
-    #[cfg(test)]
-    pub fn made(&self) -> (usize, usize) {
-        (self.ground.len(), self.built.len())
-    }
 }
