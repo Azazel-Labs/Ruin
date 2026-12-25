@@ -607,9 +607,8 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
 /// The attributes that are checks: see the comment at the top of the page.
 const CHECKS: [&str; 5] = ["data-size", "data-at", "data-color", "data-ink", "data-hit"];
 
-/// The checks the page's elements carry.
-/// Draws a model in the 3D view: a mesh with colors of its own, recorded once at half the size it's placed at. Two names
-/// are pinned over its middle, one ranked over the other.
+/// Draws a model in the 3D view: a mesh with colors of its own, recorded once at half the size it's placed at and turned
+/// the other way round. Two names are pinned over its middle, one ranked over the other.
 fn models(doc: &mut Document) {
     use ruin::document::view3d::{Camera, Color, Mesh, Model3d};
     let view = id(doc, "models");
@@ -617,14 +616,14 @@ fn models(doc: &mut Document) {
     let half = |x: f32| [[x, -4.0, 0.0], [x + 4.0, -4.0, 0.0], [x + 4.0, 4.0, 0.0], [x, 4.0, 0.0]];
     let points: Vec<[f32; 3]> = half(-4.0).into_iter().chain(half(0.0)).collect();
     let triangles = vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]];
-    let colors = [[green; 4], [blue; 4]].concat();
+    let colors = [[blue; 4], [green; 4]].concat();
     let mesh = std::sync::Arc::new(Mesh::new(points, triangles).colors(colors));
     let model = Model3d::record(|d| {
         d.no_stroke().fill(Color::WHITE).mesh(&mesh);
     });
     doc.set_camera(view, Camera::look_at([0.0, 0.0, 5.0], [0.0; 3]).fov_deg(90.0));
     doc.draw3d(view, |d| {
-        d.model(&model).stretch([2.0, 2.0, 1.0]);
+        d.model(&model).stretch([2.0, 2.0, 1.0]).turn([0.0, 0.0, 1.0], 180.0);
     });
     let names: Vec<NodeId> = (doc.tree().children(view))
         .filter(|&n| doc.tree().element(n).is_some())
@@ -635,6 +634,7 @@ fn models(doc: &mut Document) {
     }
 }
 
+/// The checks the page's elements carry.
 fn check_tiles(doc: &Document, image: &Image, failures: &mut Vec<String>) {
     let tree = doc.tree();
     let mut checked = 0;
