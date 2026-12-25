@@ -1001,9 +1001,10 @@ function askedByReader(node, action, value) {
 }
 
 // The browser's focus goes where Ruin's is, if the page has the keyboard: to an element's own, else to the canvas.
-function followFocus() {
+// `node` is where Ruin says it went, ahead of the mirror's next update.
+function followFocus(node) {
   if (!mirror || typing || !ours(document.activeElement)) return;
-  if (!mirror.focus() && document.activeElement !== drawn()) drawn()?.focus({ preventScroll: true });
+  if (!mirror.focus(node) && document.activeElement !== drawn()) drawn()?.focus({ preventScroll: true });
 }
 
 // The inspector: the panel `ruin view` and `ruin record` open with Ctrl+Shift+W, drawn by Ruin into a canvas of
@@ -1195,7 +1196,8 @@ function answer(r) {
     if (lifted && r.tap) return;
     lifted = false;
     tap = r.tap ?? null;
-    setTyping(r.typing);
+    setTyping(r.typing, r.focus);
+    followFocus(r.focus);
   }
 }
 
@@ -1247,12 +1249,13 @@ function clipAtLift() {
 // Puts the text box over the field being typed into, at its caret, with the field's keyboard hints (inputmode,
 // enterkeyhint, autocapitalize, autocorrect) so a phone's keyboard shows the right keys; with no field, the
 // canvas has the keyboard.
-function setTyping(t) {
+function setTyping(t, focus) {
   typing = t;
   if (!t) {
-    // The canvas takes the keyboard before the text box hides: a focused element hidden drops the focus, which
+    // The canvas, or what a screen reader reads the focus from (at once: it says where the focus rests first), takes the keyboard before the text box hides: a focused element hidden drops the focus, which
     // would read as the keyboard gone elsewhere and let go of the press that moved it (a click on a button
     // while typing in a field).
+    followFocus(focus);
     if (document.activeElement === ime) drawn()?.focus({ preventScroll: true });
     ime.hidden = true;
     mirror?.typeIn(null);
@@ -1273,7 +1276,7 @@ function setTyping(t) {
   Object.assign(ime.style, {
     left: left + "px", top: cy + "px", height: ch + "px", width: Math.max(1, t.x + t.width - left) + "px",
   });
-  mirror?.typeIn(ime);
+  mirror?.typeIn(ime, t.node);
   if (document.activeElement !== ime) ime.focus({ preventScroll: true });
 }
 

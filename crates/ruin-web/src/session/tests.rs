@@ -595,7 +595,10 @@ fn screen_readers_get_the_page_and_act_on_it() {
     };
     let r = s.message(&ask(name, "focus", ""), 3.13).unwrap();
     assert!(
-        r.contains(r##""outcome":"focused","target":"input#name""##) && r.contains(r#""typing":{"#),
+        r.contains(r##""outcome":"focused","target":"input#name""##)
+            && r.contains(r#""typing":{"#)
+            && r.contains(&format!(r#""node":"{name}""#))
+            && r.contains(&format!(r#""focus":"{name}""#)),
         "{r}"
     );
     assert!(frame(&mut s, 3.14).unwrap().contains(&format!(r#""focus":"{name}""#)));

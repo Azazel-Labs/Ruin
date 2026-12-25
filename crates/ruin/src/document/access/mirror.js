@@ -37,8 +37,8 @@ export class AccessMirror {
     // Ruin's focus, and whether the browser's is being moved there.
     this.focused = null;
     this.moving = false;
-    // The text box that stands in for the field being typed into, and the field's element.
-    this.box = null;
+    // The text box that stands in for the field being typed into, that field, and the one it has the place of.
+    this.box = this.typing = null;
     this.boxed = this.boxHad = this.boxText = this.boxAttrs = null;
     this.pressed = -Infinity;
     this.ended = new AbortController();
@@ -122,14 +122,22 @@ export class AccessMirror {
       const n = this.nodes.get(id);
       if (!n) continue;
       if (this.boxed === id) this.unbox();
-      n.el.remove();
+      (n.around ?? n.el).remove();
       this.nodes.delete(id);
     }
-    if (update.full && update.nodes.length) this.layer.append(this.nodes.get(update.nodes[0].id).el);
+    if (update.full && update.nodes.length) this.layer.append(this.outer(update.nodes[0].id));
     this.focused = update.focus;
-    if (this.box) this.typeIn(this.box);
+    // Another page's field, if any.
+    if (update.full) this.typing = update.focus;
+    if (this.box) this.typeIn(this.box, this.typing);
     // What had the focus went, or moved in the page, which takes it away.
     if (had) this.focus();
+  }
+
+  // What's put in a node's parent for it: its element, or what's around that.
+  outer(id) {
+    const n = this.nodes.get(id);
+    return n && (n.around ?? n.el);
   }
 
   set(n) {
@@ -137,14 +145,16 @@ export class AccessMirror {
     if (!was) {
       const el = document.createElement("div");
       el.id = this.prefix + n.id;
-      was = { el, attrs: {}, role: null, text: null, field: false };
+      was = { el, around: null, attrs: {}, role: null, text: null, field: false };
       this.nodes.set(n.id, was);
+      // A field's text box has its place in this, which stays (see typeIn).
+      if (n.field) (was.around = document.createElement("div")).append(el);
     }
     const { el } = was;
     const [x, y, w, h] = n.at ?? [0, 0, 0, 0];
     const place = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
     if (was.place !== place) el.style.cssText = was.place = place;
-    if (this.boxed !== n.id) this.name(was, n);
+    this.name(was, n);
     Object.assign(was, { attrs: n.attrs, role: n.role, field: n.field });
     // Only on what takes one: a reader calls everything with a listener "clickable".
     if (n.click || n.field) el.addEventListener("click", this.onClick);
@@ -176,12 +186,11 @@ export class AccessMirror {
     const was = this.nodes.get(n.id), { el } = was;
     el.classList.toggle("leaf", !n.in.length);
     if (!n.in.length) {
-      const text = this.boxed === n.id ? null : n.text;
-      if (was.text !== null && text !== null && el.firstChild?.nodeType === 3) {
+      if (was.text !== null && n.text !== null && el.firstChild?.nodeType === 3) {
         // The same text node: a live region announces what changed in it.
-        if (el.firstChild.data !== text) el.firstChild.data = text;
-      } else if (was.text !== text || el.firstChild) {
-        el.textContent = text ?? "";
+        if (el.firstChild.data !== n.text) el.firstChild.data = n.text;
+      } else if (was.text !== n.text || el.firstChild) {
+        el.textContent = n.text ?? "";
       }
       was.text = n.text;
       return;
@@ -190,7 +199,7 @@ export class AccessMirror {
     was.text = null;
     let next = null;
     for (let i = n.in.length - 1; i >= 0; i--) {
-      const child = this.nodes.get(n.in[i])?.el;
+      const child = this.outer(n.in[i]);
       if (!child) continue;
       if (child.parentNode !== el || child.nextSibling !== next) {
         // Moved, not taken out and put in, where the browser can: it keeps the focus.
@@ -203,10 +212,12 @@ export class AccessMirror {
 
   // Has the browser's focus on the element with Ruin's. Call it when Ruin's moves, or when the canvas gets the keyboard,
   // and only then: it takes the keyboard from whatever has it. False when Ruin's focus is on nothing here, or on a field
-  // with a text box of its own.
-  focus() {
-    const el = this.focused !== null && this.boxed === null && this.nodes.get(this.focused)?.el;
-    if (!el || !el.hasAttribute("tabindex")) return false;
+  // with a text box of its own. `node`, where the host knows it already, is the one Ruin's went to, or null.
+  focus(node = this.focused) {
+    this.focused = node;
+    const was = node !== null && this.nodes.get(node);
+    if (!was || !("tabindex" in was.attrs) || this.boxed === node) return false;
+    const { el } = was;
     if (document.activeElement !== el) {
       this.moving = true;
       el.focus({ preventScroll: true });
@@ -215,23 +226,25 @@ export class AccessMirror {
     return true;
   }
 
-  // The field with Ruin's focus is typed into in `box`, a text box of the host's (an `<input>` it keeps over the field,
-  // for input methods and a phone's keyboard): it's read in the field's place, by the field's name. `null`: none is.
-  typeIn(box) {
-    const field = box && this.focused !== null ? this.nodes.get(this.focused) : null;
+  // Field `node`, Ruin's focus if it isn't given, is typed into in `box`, a text box of the host's (an `<input>` it
+  // keeps over the field, for input methods and a phone's keyboard): it's read in the field's place, by the field's name.
+  // Call it before the box gets the focus, so that it's read there from the first. `null`: none is typed into.
+  typeIn(box, node = this.focused) {
+    const field = box && node !== null ? this.nodes.get(node) : null;
+    this.typing = box ? node : null;
     if (!box || !field?.field) {
       this.unbox();
       this.box = box;
       return;
     }
-    if (this.boxed !== this.focused) {
+    if (this.boxed !== node) {
       this.unbox();
-      this.boxed = this.focused;
-      const { el, attrs } = field;
-      for (const name of [...Object.keys(attrs), "role"]) el.removeAttribute(name);
-      el.textContent = "";
+      this.boxed = node;
+      // Only what has no role of its own changes: a reader would take the box, focused in the same moment, for gone
+      // with an element that became something else around it.
+      field.el.hidden = true;
       box.id ||= this.prefix + "box";
-      el.setAttribute("aria-owns", box.id);
+      field.around?.setAttribute("aria-owns", box.id);
     }
     this.box = box;
     // What the box has of its own, to give back.
@@ -263,8 +276,7 @@ export class AccessMirror {
     }
     this.boxHad = this.boxText = this.boxAttrs = null;
     if (!was) return;
-    was.el.removeAttribute("aria-owns");
-    this.name({ el: was.el, attrs: {} }, was);
-    was.el.textContent = was.text ?? "";
+    was.around?.removeAttribute("aria-owns");
+    was.el.hidden = false;
   }
 }

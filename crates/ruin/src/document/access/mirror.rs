@@ -317,8 +317,9 @@ fn write_attrs(attrs: &mut Attrs<'_>, tree: &AccessTree, n: &AccessNode, field: 
     attrs.flag("aria-multiselectable", s(AccessStates::MULTISELECTABLE));
     attrs.flag("aria-modal", s(AccessStates::MODAL));
     attrs.flag("aria-busy", s(AccessStates::BUSY));
-    // Ruin moves the focus itself: an element takes it, but isn't a stop of the browser's own.
-    attrs.maybe("tabindex", s(AccessStates::FOCUSABLE).then_some("-1"));
+    // A stop of the browser's own too. Ruin has the Tabs pressed on its page, but a reader's cursor takes the browser's
+    // focus away as it reads, and the next Tab goes on from there.
+    attrs.maybe("tabindex", s(AccessStates::FOCUSABLE).then_some("0"));
     attrs.maybe(
         "aria-live",
         n.live.map(|l| match l {
@@ -412,7 +413,7 @@ mod tests {
         assert!(n("g").contains(r#""at":[10,100,200,50]"#), "{}", n("g"));
         assert!(n("v").contains(r#""at":[5,7,100,20]"#), "{}", n("v"));
         assert!(n("v").contains(
-            r#""attrs":{"aria-label":"Volume","aria-valuenow":"4","aria-valuemin":"0","aria-valuemax":"10","aria-valuetext":"four","tabindex":"-1"}"#
+            r#""attrs":{"aria-label":"Volume","aria-valuenow":"4","aria-valuemin":"0","aria-valuemax":"10","aria-valuetext":"four","tabindex":"0"}"#
         ), "{}", n("v"));
         let g = d.element_by_id("g").unwrap().to_bits();
         assert!(n("b").ends_with(&format!(

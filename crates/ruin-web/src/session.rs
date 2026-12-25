@@ -507,10 +507,13 @@ fn reply_json_typing(page: &Page, user: User, r: &ruin::Response, typing: &str) 
     let mut json = crate::response_json_typing(doc, user, r, typing);
     json.pop();
     json.push_str(&format!(
-        ",\"user\":{},\"player\":{},\"tap\":{}",
+        ",\"user\":{},\"player\":{},\"tap\":{},\"focus\":{}",
         user.number(),
         doc.acting_as(user).number(),
-        crate::tap_json(doc, user)
+        crate::tap_json(doc, user),
+        // Ahead of the mirror's next update, so that the browser's focus goes straight there.
+        doc.focused(User::FIRST)
+            .map_or_else(|| "null".to_string(), |n| format!("\"{}\"", n.to_bits()))
     ));
     match doc.clipboard_under_tap(doc.acting_as(user)) {
         Some(ruin::ClipboardTap::Copy(text)) => {

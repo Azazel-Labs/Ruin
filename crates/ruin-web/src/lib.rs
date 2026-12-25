@@ -384,7 +384,7 @@ pub(crate) fn response_json_typing(doc: &Document, user: User, r: &Response, typ
 /// Where the field `user` is typing into is, as JSON (`null` for none): its box, its caret (x, y, height), the
 /// keyboard it wants (`mode`, `enter`, `capitalize`, `autocorrect`, `secret`, `multiline`: see
 /// [`ruin::TextInputHints`]) and its value, for a browser's text box to go over it and a phone to show the
-/// right keyboard.
+/// right keyboard; and its `node`, as the screen readers' mirror has it.
 pub(crate) fn typing_json(doc: &Document, user: User) -> String {
     text_input_json(doc, doc.text_input(doc.acting_as(user)))
 }
@@ -403,7 +403,7 @@ fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
             format!(
                 "{{\"x\":{},\"y\":{},\"width\":{},\"height\":{},\"caret\":[{},{},{}],\"mode\":\"{}\",\
                  \"enter\":\"{}\",\"capitalize\":\"{}\",\"autocorrect\":{},\"secret\":{},\"multiline\":{},\
-                 \"value\":{}}}",
+                 \"value\":{},\"node\":\"{}\"}}",
                 b.x,
                 b.y,
                 b.w,
@@ -417,7 +417,8 @@ fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
                 h.autocorrect,
                 h.secret,
                 h.multiline,
-                samples::json_string(doc.value(t.field).unwrap_or(""))
+                samples::json_string(doc.value(t.field).unwrap_or("")),
+                t.field.to_bits()
             )
         },
     )
