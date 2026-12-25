@@ -763,7 +763,9 @@ mod tests {
         let params = Params::parse(&parse_query("width=900&height=600&cpu=1").unwrap()).unwrap();
         for (name, html) in SAMPLES {
             let html = inline_links(html);
-            assert!(!html.contains("<link"), "{name} still links a file");
+            // Ruin's own sheets are no files.
+            let own = html.matches("<link rel=\"stylesheet\" href=\"ruin:").count();
+            assert_eq!(html.matches("<link").count(), own, "{name} still links a file");
             let r = render(&html, &params, None).unwrap();
             assert!(!r.diagnostics.contains("\"error\""), "{name}: {}", r.diagnostics);
         }
