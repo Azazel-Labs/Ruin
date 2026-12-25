@@ -157,6 +157,7 @@ namespace Ruin.Unity
         {
             StopInput();
             CloseKeyboard();
+            CloseAccess();
             model?.Dispose();
             model = null;
             Document?.Dispose();
@@ -223,6 +224,7 @@ namespace Ruin.Unity
             drawnWidth = width;
             drawnHeight = height;
             DrawInspector(doc);
+            SyncAccess(doc);
         }
 
         // Writes the model's changes to the page, binding it to the page the first time.

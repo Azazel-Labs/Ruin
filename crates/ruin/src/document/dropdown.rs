@@ -689,6 +689,47 @@ impl Document {
         Some(self.selects.list[i].picked.contains(&option))
     }
 
+    /// The `ruin-option` drawn for `option` in an open select or a list box.
+    pub(crate) fn option_drawn(&self, option: NodeId) -> Option<NodeId> {
+        let i = self.select_of_option(option)?;
+        let mirrors = &self.selects.list[i].mirrors;
+        mirrors.iter().find(|&&(o, _)| o == option).map(|&(_, m)| m)
+    }
+
+    /// The option of select `node` that its keys are on, while it's open or a list box.
+    pub(crate) fn active_option(&self, node: NodeId) -> Option<NodeId> {
+        let s = &self.selects.list[self.select_index(node)?];
+        let active = s.active.or(s.chosen());
+        active.filter(|_| s.list || s.picker.is_some())
+    }
+
+    /// Whether `option` is one of a select's that can't be chosen.
+    pub(crate) fn is_disabled_option(&self, option: NodeId) -> bool {
+        self.select_of_option(option)
+            .is_some_and(|i| self.option_disabled(option) || self.attr(self.selects.list[i].node, "disabled").is_some())
+    }
+
+    /// Chooses `option` for a screen reader, which finds the option itself and not the `ruin-option` drawn for it:
+    /// as a click on that would, but with no key to hold, so a `multiple` select's goes on or off by itself. `None`
+    /// when it isn't an option of a select.
+    pub(crate) fn activate_option(&mut self, option: NodeId) -> Option<KeyOutcome> {
+        let i = self.select_of_option(option)?;
+        let s = &self.selects.list[i];
+        let (node, list) = (s.node, s.list);
+        let on = !(s.multiple && s.picked.contains(&option));
+        let changed = self.pick(i, option, on);
+        if list {
+            self.set_active(i, Some(option));
+        } else {
+            self.close_select(i);
+        }
+        Some(if changed {
+            KeyOutcome::Edited(node)
+        } else {
+            KeyOutcome::Pressed
+        })
+    }
+
     /// Whether `node` is a closed drop-down (a select that isn't a list box, with its list shut).
     pub(crate) fn closed_drop_down(&self, node: NodeId) -> bool {
         self.select_index(node)

@@ -5,6 +5,7 @@
   "description": "Pages written in HTML and CSS as a game's UI: Ruin's C API through its generated C# bindings, drawn on the GPU with Ruin's own shaders, or by its CPU renderer where the GPU can't.",
   "unity": "2022.3",
   "dependencies": {
+    "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.imgui": "1.0.0",
     "com.unity.modules.unitywebrequest": "1.0.0"
   }
