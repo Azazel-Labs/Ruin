@@ -108,6 +108,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	FVector PointInWorld(const FVector2D& Point) const;
 
+	/** The point of the page a place in the world is in front of or behind, in CSS pixels. Beside the panel, it's off the page. */
+	UFUNCTION(BlueprintPure, Category = "Ruin")
+	FVector2D PagePoint(const FVector& Place) const;
+
+	/** Has the page's next frame even if nobody sees the panel. Call it each frame that something shows what the page says. */
+	UFUNCTION(BlueprintCallable, Category = "Ruin")
+	void KeepUp() { bUsed = true; }
+
 	/** The pointer, at a point of the page in CSS pixels. Each returns whether the page took it. */
 	bool PointerMove(const FVector2D& Point);
 	bool PointerButton(const FVector2D& Point, int32 Button, bool bDown);

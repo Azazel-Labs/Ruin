@@ -354,6 +354,8 @@ A look nobody claims is drawn by Ruin as any other control, with an `undrawn-loo
 to a page that replaces this one with `ruin_document_keep_state_from`. [`examples/c/looks.c`](../examples/c/looks.c) pulls a
 lever, clicks a button and reads a gauge, and is tested in CI.
 
+In Unreal, `URuinControlComponent` does all of it from an actor's meshes: [Controls the game draws](../examples/unreal/README.md#controls-the-game-draws).
+
 ### Engine textures as images
 
 `ruin_document_set_image_texture` associates an image address with a nonzero 64-bit host key and dimensions.

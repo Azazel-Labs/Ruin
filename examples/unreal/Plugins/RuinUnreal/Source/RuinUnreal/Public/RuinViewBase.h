@@ -48,6 +48,12 @@ public:
 	virtual bool NameHandler(const FString& Name) { return false; }
 	virtual bool FocusElement(const FString& Id) { return false; }
 	virtual TArray<float> DrawnRect(const FString& Id) { return {}; }
+	virtual void DrawControl(const FString& Id, bool bOn) {}
+	virtual TArray<float> ControlState(const FString& Id) { return {}; }
+	virtual TArray<float> CustomValue(const FString& Id, const FString& Name) { return {}; }
+	virtual bool PointOn(const FString& Id, float Across, float Down, int32 Phase, int32 Button) { return false; }
+	virtual void PlaceControl(const FString& Id, float X, float Y, float Width, float Height) {}
+	virtual TArray<float> TrackAt(const TArray<float>& Track, const TArray<float>& Ray) { return {}; }
 	virtual void TickView(int32 Width, int32 Height, float Scale, double Time) {}
 	virtual bool PointerInput(int32 Phase, float X, float Y, int32 Button) { return false; }
 	virtual bool WheelInput(float Dx, float Dy) { return false; }

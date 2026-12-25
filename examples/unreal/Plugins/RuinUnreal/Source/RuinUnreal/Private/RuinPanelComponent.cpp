@@ -300,6 +300,15 @@ FVector URuinPanelComponent::PointInWorld(const FVector2D& Point) const
 	return GetComponentTransform().TransformPosition(Place(Point.X / FMath::Max(PageSize.X, 1) - 0.5, Point.Y / FMath::Max(PageSize.Y, 1) - 0.5));
 }
 
+FVector2D URuinPanelComponent::PagePoint(const FVector& Place) const
+{
+	const FVector P = GetComponentTransform().InverseTransformPosition(Place);
+	const double Angle = FMath::DegreesToRadians((double)Curve);
+	const double Radius = FMath::Abs(Angle) < 1e-3 ? 0 : Width / Angle;
+	const double U = Radius == 0 ? -P.Y / Width : FMath::Atan2(-P.Y / Radius, 1 - P.X / Radius) / Angle;
+	return FVector2D((U + 0.5) * PageSize.X, (-P.Z / GetHeight() + 0.5) * PageSize.Y);
+}
+
 bool URuinPanelComponent::PointerMove(const FVector2D& Point)
 {
 	PointerAt = Point;

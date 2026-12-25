@@ -13,12 +13,15 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use ferreal::prelude::*;
+use ruin::document::Pointing;
 use ruin::dom::NodeKind;
+use ruin::layout::Rect;
 use ruin::{
     Button, Document, FocusFrom, Input, KeyEvent, KeyOutcome, Modifiers, NodeId, PadAxis, PadButton, Pointer, Response,
     User, Viewport, WHEEL_LINE,
 };
 
+mod controls;
 pub mod data;
 pub mod effects;
 pub mod frame;
@@ -27,6 +30,7 @@ mod inspector;
 pub mod keys;
 pub mod selftest;
 
+use controls::Controls;
 use data::PageData;
 use frame::Surface;
 
@@ -87,6 +91,8 @@ pub struct RuinView {
     page: Option<Box<Page>>,
     /// Rust state: the game's values for the page's markup, and the handlers it calls.
     data: PageData,
+    /// Rust state: the elements the game draws itself.
+    controls: Controls,
 }
 
 /// An open page and what draws it.
@@ -222,6 +228,71 @@ impl RuinView {
             .map_or_else(Vec::new, |r| vec![r.x, r.y, r.w, r.h])
     }
 
+    /// Says the game draws the element with `id` itself, as its `appearance: host(...)` lets it, or doesn't any more.
+    /// It's laid out and works as before; Ruin paints nothing of it. It holds for the pages the view opens later too.
+    /// `URuinControlComponent` calls this and the next five.
+    #[uoverride]
+    fn draw_control(&mut self, id: &str, on: bool) {
+        self.controls.draw(id, on);
+    }
+
+    /// What an element the game draws is like: its value from 0 to 1 (-1 without one) and what's true of it, added up
+    /// (1 hovered, 2 pressed, 4 focused, 8 with the focus shown, 16 checked, 32 disabled, 64 dragged by its value).
+    /// Empty when there's no such element to draw now.
+    #[uoverride]
+    fn control_state(&self, id: &str) -> Vec<f32> {
+        self.page
+            .as_ref()
+            .and_then(|p| controls::state(&p.doc, id))
+            .map_or_else(Vec::new, Vec::from)
+    }
+
+    /// A custom property of an element, as it is this frame of a transition: a number, or a color's red, green, blue
+    /// and alpha from 0 to 1, sRGB-encoded. Empty for neither.
+    #[uoverride]
+    fn custom_value(&self, id: &str, name: &str) -> Vec<f32> {
+        self.page
+            .as_ref()
+            .map_or_else(Vec::new, |p| controls::custom(&p.doc, id, name))
+    }
+
+    /// The pointer on an element the game draws, as the game's own trace has it: `across` and `down` it, each from 0 to
+    /// 1. `phase` 0 moved, 1 a button down, 2 a button up, 3 gone; no `id` is on nothing. `button` is as in
+    /// `pointer_input`. Returns whether the page took it.
+    #[uoverride]
+    fn point_on(&mut self, id: &str, across: f32, down: f32, phase: i32, button: i32) -> bool {
+        let Some(page) = &mut self.page else { return false };
+        let node = page.doc.element_by_id(id);
+        let button = button_of(button);
+        let what = match phase {
+            1 => Pointing::Press(button),
+            2 => Pointing::Release(button),
+            3 => Pointing::Cancel,
+            _ => Pointing::Move,
+        };
+        let response = page.doc.point_on(User::FIRST, node, (across, down), what);
+        page.act(Some(response));
+        response.taken
+    }
+
+    /// Where an element the game draws is seen, in the page's CSS pixels, on the page or beside it: the arrow keys and
+    /// the d-pad go by it.
+    #[uoverride]
+    fn place_control(&mut self, id: &str, x: f32, y: f32, width: f32, height: f32) {
+        if let Some(page) = &mut self.page
+            && let Some(node) = page.doc.element_by_id(id)
+        {
+            page.doc.place_control(node, Some(Rect::new(x, y, width, height)));
+        }
+    }
+
+    /// The fraction, across and down, a ray points at of a track (`FRuinTrack::Numbers`): its start and direction, then
+    /// the fraction the control is at now.
+    #[uoverride]
+    fn track_at(&self, track: &[f32], ray: &[f32]) -> Vec<f32> {
+        controls::track_at(track, ray).map_or_else(Vec::new, Vec::from)
+    }
+
     /// Every frame the view is on screen: brings the page up to date for the view's size and clock, and draws
     /// it. `width` and `height` are pixels; `scale` is pixels per CSS pixel (Slate's DPI scale).
     #[uoverride]
@@ -242,11 +313,17 @@ impl RuinView {
         if std::mem::take(&mut page.changed) || wrote {
             page.load_images();
         }
-        let damage = page.doc.update(Viewport {
+        let viewport = Viewport {
             width: size.0 as f32 / scale,
             height: size.1 as f32 / scale,
             auto_height: false,
-        });
+        };
+        let mut damage = page.doc.update(viewport);
+        if self.controls.claim(&mut page.doc) {
+            // Before it's drawn: what the game draws never shows on the page.
+            page.doc.update(viewport);
+            damage = ruin::Damage::Full;
+        }
         #[cfg(feature = "inspector")]
         let changed = damage != ruin::Damage::None;
         page.surface.follow(&mut page.doc, damage, scale, size);
@@ -267,13 +344,7 @@ impl RuinView {
     fn pointer_input(&mut self, phase: i32, x: f32, y: f32, button: i32) -> bool {
         let Some(mut page) = self.page.take() else { return false };
         let pointer = Pointer::mouse(x, y);
-        let button = match button {
-            1 => Button::Secondary,
-            2 => Button::Middle,
-            3 => Button::Back,
-            4 => Button::Forward,
-            _ => Button::Primary,
-        };
+        let button = button_of(button);
         let input = match phase {
             1 => Input::PointerDown { pointer, button },
             2 => Input::PointerUp { pointer, button },
@@ -397,6 +468,17 @@ impl RuinView {
         change(&mut page.doc, node);
         page.changed = true;
         true
+    }
+}
+
+/// A pointer's button by its number, 0 to 4: primary, secondary, middle, back, forward.
+fn button_of(button: i32) -> Button {
+    match button {
+        1 => Button::Secondary,
+        2 => Button::Middle,
+        3 => Button::Back,
+        4 => Button::Forward,
+        _ => Button::Primary,
     }
 }
 

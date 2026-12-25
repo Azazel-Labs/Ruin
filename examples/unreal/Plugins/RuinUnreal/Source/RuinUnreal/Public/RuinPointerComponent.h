@@ -1,5 +1,6 @@
-// What a player points at Ruin panels in the world with. Put it on the player's pawn or controller. Each frame it finds the
-// panel its ray meets first, with nothing in the way, and moves the pointer of that panel's page.
+// What a player points at Ruin panels and controls in the world with. Put it on the player's pawn or controller. Each frame
+// it finds the panel its ray meets first, with nothing in the way, or the control (URuinControlComponent) that is in the way,
+// and moves the pointer of its page.
 
 #pragma once
 
@@ -8,6 +9,7 @@
 #include "InputCoreTypes.h"
 #include "RuinPointerComponent.generated.h"
 
+class URuinControlComponent;
 class URuinPanelComponent;
 
 UENUM(BlueprintType)
@@ -36,7 +38,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
 	float Reach = 500;
 
-	/** What a panel can be behind. */
+	/** What a panel can be behind, and how a control is hit. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ruin")
 	TEnumAsByte<ECollisionChannel> Blocking = ECC_Visibility;
 
@@ -55,13 +57,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Ruin")
 	URuinPanelComponent* GetPanel() const { return Over.Get(); }
 
+	/** The control the game draws that it points at, if any. */
+	UFUNCTION(BlueprintPure, Category = "Ruin")
+	URuinControlComponent* GetControl() const { return On.Get(); }
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	bool FindRay(FVector& OutStart, FVector& OutDirection) const;
+	/** The first thing in the way, no further than Distance. */
+	bool TraceTo(const FVector& Start, const FVector& Direction, float Distance, FHitResult& Hit) const;
 
 	TWeakObjectPtr<URuinPanelComponent> Over;
+	TWeakObjectPtr<URuinControlComponent> On;
 	FVector2D At = FVector2D::ZeroVector;
 	FVector RayStart = FVector::ZeroVector;
 	FVector RayDirection = FVector::ForwardVector;

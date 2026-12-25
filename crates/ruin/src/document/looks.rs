@@ -192,6 +192,13 @@ impl Document {
         self.media.looks.contains(name)
     }
 
+    /// The look `node` asks for (`appearance: host(name)`), as the last update has it, whether the app draws it or not:
+    /// what to claim to draw that element.
+    pub fn look_of(&self, node: NodeId) -> Option<&str> {
+        let (frame, _) = self.current.as_ref()?;
+        frame.styles.get(node)?.look().map(|l| &**l)
+    }
+
     /// The looks the app draws, in no order.
     pub fn claimed_looks(&self) -> impl Iterator<Item = &str> {
         self.media.looks.iter().map(|l| &**l)

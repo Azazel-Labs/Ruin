@@ -82,6 +82,44 @@ screen, or a ray you give it (a motion controller's, say), with nothing in the w
 Value)` take Unreal's own names, so the d-pad and the left stick move the focus, the right stick scrolls and the bottom
 button presses.
 
+## Controls the game draws
+
+A control of the page can be a thing in the world: a lever, a button under a glass cover, a gauge. The page asks for that
+with `appearance: host(...)`, and `URuinControlComponent` is what's seen and touched of it. Ruin paints nothing of the
+element, and does the rest: its value, hover, press and focus, the keyboard and gamepad, `data-value` and the handlers.
+
+```html
+<style>
+  @property --glow { syntax: "<number>"; inherits: false; initial-value: 0; }
+  #throttle { appearance: host(brass-lever); --glow: 2; transition: --glow .15s; }
+  #throttle:hover, #throttle:focus-visible { --glow: 9; }
+</style>
+<input id="throttle" type="range" data-value="throttle" aria-label="Throttle">
+```
+
+```cpp
+Lever = CreateDefaultSubobject<URuinControlComponent>(TEXT("Lever"));
+Lever->Element = TEXT("throttle");
+Lever->Panel = Panel;                             // the owner's first panel when it isn't set; SetView for a page on no panel
+Lever->Track = FRuinTrack::Arc(Knob, FVector::ZeroVector, FVector::RightVector, 70);  // where the knob is at 0, its hinge, how far it swings
+Handle->SetupAttachment(Lever);                   // what's under it is its picture, and what the pointer hits
+
+Lever->Carry(Handle);                             // goes along the track with the value (in BeginPlay)
+Lever->DriveMaterial(TEXT("--glow"), TEXT("Strength"));  // a number is a scalar parameter, a color a vector
+```
+
+`Carry`, `DriveMaterial`, `DriveBone` (a poseable mesh's), `DriveSequence` (a Level Sequence is at its start at 0 and its end
+at 1) and `Drive` (a function of yours) each follow `"value"`, which goes from 0 to 1, or a custom property, transitions and
+animations included. So how a control answers, and how fast, stays in the CSS.
+
+The same `URuinPointerComponent` finds it: a control is hit where the pointer's line trace hits a mesh under it. For
+something simpler to hit than the mesh, put a box under it and give that the collision. One mesh with many controls on it
+isn't under any: give each control `HitOn` and the `HitBone` that's its own. A pointer of the game's own calls
+`PointerMove(Start, Direction)`, `PointerButton` and `PointerLeave`. The d-pad gets to it too, by where it is around the panel.
+
+A gauge is an element with `role="meter"` and `aria-valuenow`. When its element leaves the page (`data-if`), what's under the
+control is hidden.
+
 ## The game's values in the page
 
 Give the page values by name, and its markup shows them, as [docs/binding.md](../../docs/binding.md) says:
@@ -250,7 +288,8 @@ channel. The test logs one line with each frame's numbers, `RUIN SELFTEST: PASS 
 Automation must require the `RUIN SELFTEST: PASS` report; the editor can return status 0 even when
 the game requests a failing exit status.
 
-It also points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad.
+It also points at pages on panels in the world, flat and curved, and presses their buttons with the pointer and a gamepad, and
+works a lever, a button and a gauge that the game draws.
 
 The 41 main comparisons also replay each page into larger RGBA8 and BGRA8 surfaces with an offset, an interior
 host clip and existing background pixels. They compare against a replay with the same clip/background at the
