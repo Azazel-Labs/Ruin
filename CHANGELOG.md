@@ -139,6 +139,11 @@ the engine reads them.
 - Breaking: the inner edge of a rounded border whose sides differ in width curves as CSS says, with two radii, and a corner longer than half its box isn't cut short when its neighbors leave it room.
 - Breaking: `RRect::radii` and the C API's `RuinCold` and `RuinClip` `radii` can hold a negative number, an ellipse's two radii, which `ruin::style::corner::radii` and `ruin.h` say how to read. A renderer of your own that reads them needs it to draw such corners, and tells a clip path by a `radii[3]` of exactly -1 or -2, not by one below 0. `RUIN_ABI_VERSION` is 23. The renderers Ruin comes with, and its HLSL, are done.
 - Breaking: `ComputedStyle::border_radius` is the radii across; `ComputedStyle::border_radius_down` has the ones down where they differ. `BasicShape::Inset` has two lengths a corner in `radii`, and `Decl::BorderRadius` two.
+- Breaking: `Length` has `Ex`, `Ch`, `Cap`, `Ic` and their root forms, `Rex`, `Rch`, `Rcap` and `Ric`. `LengthCtx`
+  gains `units` and `root_units`, `Root` gains `units`, and `ComputedStyle` gains `measured`: give them
+  `FontUnits::DEFAULT`, or `None`, where you build one yourself. `CascadeInput` gains `fonts`, which measures a
+  style's font: pass `None` to keep these units at a fixed part of an `em`. A page that sized something in `ch` or
+  `ex` to look right at half an `em` needs `0.5em` instead.
 - Breaking: `MediaScreen` has another field, `grid`, which says the screen is a grid of characters, as a terminal is,
   for `@media (grid)`. Code that writes out every field of `MediaScreen` adds `grid: false`, or ends in
   `..MediaScreen::default()`.
@@ -308,6 +313,9 @@ the engine reads them.
   changes the rest in place.
 - The CPU renderer can draw only what changed when things come and go on a page (`Renderer::render_spliced`), instead of
   the whole page.
+- `ex`, `ch`, `cap` and `ic` are measured from the element's font, as in browsers: `width: 20ch` holds twenty digits
+  in any font. They were half, half, 0.7 and one `em` whatever the font. `vertical-align: middle` uses the font's own
+  x-height too.
 - A page with buttons or fields between its blocks resizes about as fast as before they sat in text (0.217.0 had made
   it nearly twice as slow): resizing allocates nothing again, and a grid of cards with a button in each lays each card
   out once and widens it in place.
