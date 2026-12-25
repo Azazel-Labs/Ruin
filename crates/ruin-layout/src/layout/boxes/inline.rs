@@ -53,6 +53,8 @@ impl<M: Measure> View<'_, M> {
             },
         );
         if inputs.run_mode == RunMode::PerformLayout {
+            // In a cell, its table moves them after.
+            self.boxes.forget_shift(n);
             let padding = style.padding.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
             let border = style.border.resolve_or_zero(inputs.parent_size, |_, _| 0.0);
             let width = (output.size.width - padding.left - padding.right - border.left - border.right).max(0.0);

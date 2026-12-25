@@ -451,7 +451,10 @@ impl Built {
                     }
                     let replaced = Replaced::new(atoms, self.scrollbar);
                     if let Some(t) = info.flow
-                        && replaced.table_part(tree, styles, n) != self.boxes.part(t)
+                        && (replaced.table_part(tree, styles, n) != self.boxes.part(t)
+                            // In a table it's in an anonymous cell, or out of flow in none.
+                            || (style.position.out_of_flow() != self.boxes.out_of_flow(t)
+                                && self.boxes.parent(t).is_some_and(|p| self.boxes.part(p).is_some())))
                     {
                         return false;
                     }
