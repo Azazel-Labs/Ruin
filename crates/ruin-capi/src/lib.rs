@@ -86,6 +86,8 @@ pub mod pads;
 
 pub mod players;
 
+pub mod touch;
+
 pub mod text;
 
 pub mod window;

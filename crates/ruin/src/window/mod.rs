@@ -556,6 +556,8 @@ impl Page {
         #[cfg(feature = "access")]
         self.access.act(&mut self.doc);
         if self.make.is_some() || app.is_some() {
+            // A touch control may have let go with no input, as when the app hid it.
+            self.app.touch_controls(&self.doc);
             let mut frame = AppFrame {
                 time: now,
                 pointer: self.cursor.map(|c| self.on_page(c)),

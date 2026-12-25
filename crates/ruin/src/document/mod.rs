@@ -74,7 +74,7 @@ pub use field::{Capitalize, EnterKey, InputMode, KeyboardLayout, KeyboardMode, S
 pub use focus::{FocusFrom, Key, KeyOutcome, User};
 pub use input::{
     Button, Clipboard, Gesture, Input, KeyEvent, Modifiers, PadAxis, PadButton, Pointer, PointerKind, Response, Stick,
-    TapArea, TextInput, WHEEL_LINE,
+    TOUCH_STYLE, TapArea, TextInput, TouchEvent, TouchEventKind, TouchPad, TouchPadChange, TouchPlace, WHEEL_LINE,
 };
 pub use pads::{PadKind, PlayingWith};
 pub use players::PlayerInput;

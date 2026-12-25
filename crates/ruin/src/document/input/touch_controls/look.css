@@ -1,0 +1,89 @@
+/* The touch controls' look, which a page links to as `ruin:touch`: see docs/touch-controls.md. All of it is in `:where()`,
+   so any rule of the page's wins over it. A control's `::before` is a stick's ring or a d-pad's cross, and its `::after`
+   the thumb; the element's own content is the page's. */
+
+:where([touch-control]) {
+  --touch-size: 64px;
+  --touch-color: rgb(16 20 30 / 38%);
+  --touch-edge: rgb(255 255 255 / 55%);
+  --touch-lit: rgb(255 255 255 / 60%);
+  --touch-ink: #fff;
+  box-sizing: border-box;
+  color: var(--touch-ink);
+}
+
+/* Buttons: round, and lit past the finger that covers them while they're held. */
+:where([touch-control]:not([touch-control~="left-stick"], [touch-control~="right-stick"], [touch-control~="dpad"],
+    [touch-control="look"], [touch-control="gestures"], [touch-control="look gestures"], [touch-control="gestures look"])) {
+  display: flex; align-items: center; justify-content: center;
+  width: var(--touch-size); height: var(--touch-size); margin: 0; padding: 0;
+  border: 2px solid var(--touch-edge); border-radius: 50%; background: var(--touch-color);
+  font: 600 calc(var(--touch-size) * 0.3) / 1 system-ui, sans-serif; text-align: center;
+  transition: background-color 160ms, box-shadow 160ms, scale 160ms;
+}
+:where([touch-control]:active:not([touch-control~="left-stick"], [touch-control~="right-stick"], [touch-control~="dpad"],
+    [touch-control="look"], [touch-control="gestures"], [touch-control="look gestures"], [touch-control="gestures look"])) {
+  background: var(--touch-lit); box-shadow: 0 0 0 10px rgb(255 255 255 / 22%); scale: calc(0.94 * var(--touch-scale));
+  transition-duration: 0s;
+}
+
+/* A stick: its ring is `--touch-size` across, in the middle of the element or where the finger went down. */
+:where([touch-control~="left-stick"], [touch-control~="right-stick"], [touch-control~="dpad"]) {
+  --touch-size: 132px; position: relative; width: var(--touch-size); height: var(--touch-size);
+}
+:where([touch-control~="left-stick"], [touch-control~="right-stick"])::before {
+  content: ""; position: absolute; box-sizing: border-box; pointer-events: none;
+  left: calc(50% - var(--touch-size) / 2); top: calc(50% - var(--touch-size) / 2);
+  width: var(--touch-size); height: var(--touch-size);
+  border: 2px solid var(--touch-edge); border-radius: 50%; background: var(--touch-color);
+  translate: var(--touch-origin-x) var(--touch-origin-y); opacity: 0.6; transition: opacity 160ms;
+}
+:where([touch-control~="left-stick"], [touch-control~="right-stick"])::after {
+  content: ""; position: absolute; box-sizing: border-box; pointer-events: none;
+  left: calc(50% - var(--touch-size) * 0.22); top: calc(50% - var(--touch-size) * 0.22);
+  width: calc(var(--touch-size) * 0.44); height: calc(var(--touch-size) * 0.44);
+  border-radius: 50%; background: var(--touch-lit); box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+  translate: calc(var(--touch-origin-x) + var(--touch-x) * var(--touch-size) / 2)
+    calc(var(--touch-origin-y) + var(--touch-y) * var(--touch-size) / 2);
+  opacity: 0.6; transition: opacity 160ms;
+}
+:where([touch-control~="left-stick"], [touch-control~="right-stick"]):active::before,
+:where([touch-control~="left-stick"], [touch-control~="right-stick"]):active::after { opacity: 1 }
+:where([touch-control]:state(full))::before { border-color: var(--touch-ink); box-shadow: 0 0 0 6px rgb(255 255 255 / 18%) }
+
+/* A d-pad: a cross whose arms light by the way it's held, and an arrow on each. */
+:where([touch-control~="dpad"]) { --up: transparent; --down: transparent; --left: transparent; --right: transparent }
+:where([touch-control~="dpad"]:state(up)) { --up: var(--touch-lit) }
+:where([touch-control~="dpad"]:state(down)) { --down: var(--touch-lit) }
+:where([touch-control~="dpad"]:state(left)) { --left: var(--touch-lit) }
+:where([touch-control~="dpad"]:state(right)) { --right: var(--touch-lit) }
+:where([touch-control~="dpad"])::before {
+  content: ""; position: absolute; pointer-events: none;
+  left: calc(50% - var(--touch-size) / 2); top: calc(50% - var(--touch-size) / 2);
+  width: var(--touch-size); height: var(--touch-size);
+  background:
+    linear-gradient(var(--up), var(--up)) 50% 0 / 34% 33% no-repeat,
+    linear-gradient(var(--down), var(--down)) 50% 100% / 34% 33% no-repeat,
+    linear-gradient(var(--left), var(--left)) 0 50% / 33% 34% no-repeat,
+    linear-gradient(var(--right), var(--right)) 100% 50% / 33% 34% no-repeat,
+    var(--touch-color);
+  clip-path: polygon(37% 0, 63% 0, 67% 4%, 67% 33%, 96% 33%, 100% 37%, 100% 63%, 96% 67%, 67% 67%, 67% 96%, 63% 100%,
+    37% 100%, 33% 96%, 33% 67%, 4% 67%, 0 63%, 0 37%, 4% 33%, 33% 33%, 33% 4%);
+}
+:where([touch-control~="dpad"])::after {
+  content: ""; position: absolute; pointer-events: none;
+  left: calc(50% - var(--touch-size) / 2); top: calc(50% - var(--touch-size) / 2);
+  width: var(--touch-size); height: var(--touch-size); background: var(--touch-ink); opacity: 0.8;
+  clip-path: polygon(50% 50%, 50% 9%, 58% 20%, 42% 20%, 50% 9%, 50% 50%, 91% 50%, 80% 58%, 80% 42%, 91% 50%, 50% 50%,
+    50% 91%, 42% 80%, 58% 80%, 50% 91%, 50% 50%, 9% 50%, 20% 42%, 20% 58%, 9% 50%);
+}
+
+/* While players move the controls about. */
+:where([touch-control]:state(editing)) { outline: 2px dashed var(--touch-edge); outline-offset: 4px }
+
+/* What can't be used now isn't there to be missed. */
+:where([touch-control][disabled]) { opacity: 0.35 }
+
+@media (prefers-reduced-motion: reduce) {
+  :where([touch-control]), :where([touch-control])::before, :where([touch-control])::after { transition: none }
+}

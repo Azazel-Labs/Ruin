@@ -55,6 +55,9 @@ typedef struct RuinTransitionEvent RuinTransitionEvent;
 typedef struct RuinAnimationEvent RuinAnimationEvent;
 typedef struct RuinCue RuinCue;
 typedef struct RuinInputHints RuinInputHints;
+typedef struct RuinTouchPad RuinTouchPad;
+typedef struct RuinTouchEvent RuinTouchEvent;
+typedef struct RuinTouchPlace RuinTouchPlace;
 typedef struct RuinTextInput RuinTextInput;
 typedef struct RuinString RuinString;
 typedef struct RuinIm RuinIm;
@@ -547,6 +550,42 @@ uint32_t ruin_document_player_input(RuinDocument *doc);
 uint32_t ruin_document_acting_as(RuinDocument *doc, uint32_t user);
 RuinStatus ruin_document_set_acting_as(RuinDocument *doc, uint32_t user, uint32_t player);
 uint32_t ruin_document_player_of(RuinDocument *doc, RuinNode node);
+
+struct RuinTouchPad {
+    uint32_t buttons;
+    float left_x;
+    float left_y;
+    float right_x;
+    float right_y;
+};
+struct RuinTouchEvent {
+    RuinNode node;
+    uint32_t user;
+    uint32_t kind;
+    float x;
+    float y;
+    float dx;
+    float dy;
+    float scale;
+    float rotation;
+    uint32_t button;
+    uint32_t count;
+    uint32_t toward;
+    uint32_t reserved;
+};
+struct RuinTouchPlace {
+    RuinNode node;
+    float x;
+    float y;
+    float scale;
+    uint32_t reserved;
+};
+bool ruin_document_touch_pad(RuinDocument *doc, uint32_t user, RuinTouchPad *out);
+bool ruin_document_take_look(RuinDocument *doc, uint32_t user, float *dx, float *dy);
+bool ruin_document_take_touch_event(RuinDocument *doc, RuinTouchEvent *out);
+RuinStatus ruin_document_set_touch_editing(RuinDocument *doc, bool on);
+bool ruin_document_touch_place(RuinDocument *doc, size_t index, RuinTouchPlace *out);
+RuinStatus ruin_document_set_touch_place(RuinDocument *doc, RuinNode node, float x, float y, float scale);
 
 struct RuinTextInput {
     RuinNode field;
@@ -1561,6 +1600,15 @@ return {
     RUIN_PLAYER_INPUT_SHARED = 0,
     RUIN_PLAYER_INPUT_FOLLOW = 1,
     RUIN_PLAYER_INPUT_OWNER = 2,
+    RUIN_TOUCH_DOWN = 0,
+    RUIN_TOUCH_UP = 1,
+    RUIN_TOUCH_PAD_DOWN = 2,
+    RUIN_TOUCH_PAD_UP = 3,
+    RUIN_TOUCH_TAP = 4,
+    RUIN_TOUCH_LONG_PRESS = 5,
+    RUIN_TOUCH_SWIPE = 6,
+    RUIN_TOUCH_GESTURE = 7,
+    RUIN_TOUCH_OTHER = 255,
     RUIN_NO_SELECTION = ffi.cast("size_t", -1),
     RUIN_LOG_DEBUG = 0,
     RUIN_LOG_INFO = 1,
@@ -1688,6 +1736,9 @@ return {
         RuinAnimationEvent = { 40, 32 },
         RuinCue = { 24, 24 },
         RuinInputHints = { 16, 16 },
+        RuinTouchPad = { 20, 20 },
+        RuinTouchEvent = { 56, 56 },
+        RuinTouchPlace = { 24, 24 },
         RuinTextInput = { 56, 56 },
         RuinUiResponse = { 16, 16 },
         RuinPropsView = { 16, 12 },

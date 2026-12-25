@@ -106,6 +106,7 @@ impl Document {
         damage = self.joined(damage, Self::paint_page_bar, viewport);
         self.sync_look_warnings();
         self.sync_transition_events();
+        self.drop_gone_touch_controls();
         if self.timing.on {
             self.timing.last.total = total.elapsed();
         }
@@ -284,8 +285,9 @@ impl Document {
         if !self.media.properties.is_empty()
             || !self.animating.custom().is_empty()
             || !frame.styles.custom_samples.is_empty()
+            || !self.input.touch.at_rest()
         {
-            let samples = property::samples(&self.media, &self.animating);
+            let samples = property::samples(&self.media, &self.animating, &self.input.touch);
             let resampled = property::changed(&frame.styles.custom_samples, &samples, &self.tree);
             frame.styles.custom_samples = samples;
             property::Restyle {
@@ -452,8 +454,9 @@ impl Document {
         if !self.media.properties.is_empty()
             || !self.animating.custom().is_empty()
             || !frame.styles.custom_samples.is_empty()
+            || !self.input.touch.at_rest()
         {
-            let samples = property::samples(&self.media, &self.animating);
+            let samples = property::samples(&self.media, &self.animating, &self.input.touch);
             let resampled = property::changed(&frame.styles.custom_samples, &samples, &self.tree);
             frame.styles.custom_samples = samples;
             if !resampled.is_empty() {
@@ -1114,7 +1117,7 @@ impl Document {
         aside.set_scrollbar_width(self.layouter.scrollbar_width());
         aside.set_layouts(self.layouter.layouts().clone());
         // Custom properties' transitions and animations at the clock's time, live or fresh.
-        let samples = property::samples(&self.media, &self.animating);
+        let samples = property::samples(&self.media, &self.animating, &self.input.touch);
         // `@container` queries answer from the last layout: until a layout leaves every container answering as the
         // styles it was made with assumed, what's in a container whose answers changed is styled and laid out again.
         let mut passes = 0;
@@ -1257,7 +1260,7 @@ impl Document {
                 &from,
             );
             let mut animated = Vec::new();
-            let resampled = property::samples(&self.media, &self.animating);
+            let resampled = property::samples(&self.media, &self.animating, &self.input.touch);
             let roots = property::changed(&styles.custom_samples, &resampled, &self.tree);
             styles.custom_samples = resampled;
             if !roots.is_empty() {

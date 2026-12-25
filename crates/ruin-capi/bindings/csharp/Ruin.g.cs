@@ -1440,6 +1440,126 @@ namespace Ruin
         public const int RuinInputHints = 16;
     }
 
+    // touch -------------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// What a player's touch controls hold down, as a gamepad has it, from `ruin_document_touch_pad`.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTouchPad
+    {
+        /// <summary>
+        /// The buttons held, a bit for each: `1 &lt;&lt; index`, by its index on the standard layout (0 is the bottom face button).
+        /// </summary>
+        public uint buttons;
+
+        /// <summary>
+        /// The left stick, from -1 to 1, right and down positive.
+        /// </summary>
+        public float left_x;
+        public float left_y;
+
+        /// <summary>
+        /// The right stick.
+        /// </summary>
+        public float right_x;
+        public float right_y;
+    }
+
+    /// <summary>
+    /// Something a finger did on a touch control, from `ruin_document_take_touch_event`. What its kind doesn't say is zero.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTouchEvent
+    {
+        /// <summary>
+        /// The control: the element with the `touch-control`.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// The player whose control it is, from 1.
+        /// </summary>
+        public uint user;
+
+        /// <summary>
+        /// What happened: `RUIN_TOUCH_*`.
+        /// </summary>
+        public uint kind;
+
+        /// <summary>
+        /// Where, on the page.
+        /// </summary>
+        public float x;
+        public float y;
+
+        /// <summary>
+        /// How far a gesture panned, or how fast a swipe went.
+        /// </summary>
+        public float dx;
+        public float dy;
+
+        /// <summary>
+        /// A gesture's scale, as a factor, and its turn, in degrees clockwise.
+        /// </summary>
+        public float scale;
+        public float rotation;
+
+        /// <summary>
+        /// The gamepad's button, by its index on the standard layout.
+        /// </summary>
+        public uint button;
+
+        /// <summary>
+        /// How many taps in a row this makes.
+        /// </summary>
+        public uint count;
+
+        /// <summary>
+        /// The way of a swipe, a `RUIN_NAV_*` arrow.
+        /// </summary>
+        public uint toward;
+
+        /// <summary>
+        /// Zero.
+        /// </summary>
+        public uint reserved;
+    }
+
+    /// <summary>
+    /// Where a player put a touch control, from where its page has it: see `ruin_document_set_touch_editing`.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe partial struct RuinTouchPlace
+    {
+        /// <summary>
+        /// The control. Save the place by its `id`, which outlives this run.
+        /// </summary>
+        public ulong node;
+
+        /// <summary>
+        /// How far it's moved right and down.
+        /// </summary>
+        public float x;
+        public float y;
+
+        /// <summary>
+        /// How large it is, over the page's size.
+        /// </summary>
+        public float scale;
+
+        /// <summary>
+        /// Zero.
+        /// </summary>
+        public uint reserved;
+    }
+
+    public static partial class RuinSizes
+    {
+        public const int RuinTouchEvent = 56;
+        public const int RuinTouchPlace = 24;
+    }
+
     // text --------------------------------------------------------------------------------------------------------
 
     /// <summary>
@@ -6436,6 +6556,121 @@ namespace Ruin
         /// </summary>
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern uint ruin_document_player_of(RuinDocument* doc, ulong node);
+
+        // touch ---------------------------------------------------------------------------------------------------
+        //
+        // Touch game controls: what a page's `touch-control` elements (docs/touch-controls.md) do, for a host that gives the
+        // document its touches. Lengths are in target pixels.
+
+        /// <summary>
+        /// The control is held now. A tick of the phone's motor goes well with it.
+        /// </summary>
+        public const uint RUIN_TOUCH_DOWN = 0;
+
+        /// <summary>
+        /// The control is let go of.
+        /// </summary>
+        public const uint RUIN_TOUCH_UP = 1;
+
+        /// <summary>
+        /// The gamepad's button `button` went down, whichever controls hold it.
+        /// </summary>
+        public const uint RUIN_TOUCH_PAD_DOWN = 2;
+
+        /// <summary>
+        /// The gamepad's button `button` came up.
+        /// </summary>
+        public const uint RUIN_TOUCH_PAD_UP = 3;
+
+        /// <summary>
+        /// A tap on a `gestures` area, at `x`, `y`: the `count`th in a row there, from 1.
+        /// </summary>
+        public const uint RUIN_TOUCH_TAP = 4;
+
+        /// <summary>
+        /// A finger lay still on a `gestures` area for half a second, at `x`, `y`.
+        /// </summary>
+        public const uint RUIN_TOUCH_LONG_PRESS = 5;
+
+        /// <summary>
+        /// A flick across a `gestures` area `toward` an arrow's way, `dx` and `dy` pixels a second.
+        /// </summary>
+        public const uint RUIN_TOUCH_SWIPE = 6;
+
+        /// <summary>
+        /// Two fingers on a `gestures` area, their middle at `x`, `y`, panned by `dx` and `dy`, spread by `scale` and turned by
+        /// `rotation`.
+        /// </summary>
+        public const uint RUIN_TOUCH_GESTURE = 7;
+
+        /// <summary>
+        /// Something newer than this header knows.
+        /// </summary>
+        public const uint RUIN_TOUCH_OTHER = 255;
+
+        /// <summary>
+        /// What the touch controls of `user` (1 to 8) hold down now, into `out`, for the game to read each frame as it does a
+        /// gamepad. False when `user` isn't one.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document, and `out` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_touch_pad(RuinDocument* doc, uint user, RuinTouchPad* @out);
+
+        /// <summary>
+        /// How far the fingers of `user` (1 to 8) moved on their `look` controls since this was last asked, into `dx` and `dy`:
+        /// what a camera turns by. False when `user` isn't one.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document, and `dx` and `dy` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_take_look(RuinDocument* doc, uint user, float* dx, float* dy);
+
+        /// <summary>
+        /// Takes the oldest thing a finger did on the touch controls into `out`: false when none is left. They're kept across
+        /// updates until taken; past 256, the oldest go.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document, and `out` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_take_touch_event(RuinDocument* doc, RuinTouchEvent* @out);
+
+        /// <summary>
+        /// Lets the players move and resize the touch controls that have an `id`, or stops it: while it's on, a finger drags a
+        /// control, a second one resizes it, and none of them plays.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_touch_editing(RuinDocument* doc, [MarshalAs(UnmanagedType.U1)] bool on);
+
+        /// <summary>
+        /// The `index`th control the players moved or resized, into `out`: false past the last. For the game to save, a set for
+        /// each shape of screen it plays on.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document, and `out` null or writable.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool ruin_document_touch_place(RuinDocument* doc, nuint index, RuinTouchPlace* @out);
+
+        /// <summary>
+        /// Puts touch control `node` `x` and `y` from where its page has it, `scale` times as large: what was saved. 0, 0 and 1
+        /// put it back. Fails with RUIN_ERROR_RANGE for a control with no `id`.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern RuinStatus ruin_document_set_touch_place(RuinDocument* doc, ulong node, float x, float y, float scale);
 
         // text ----------------------------------------------------------------------------------------------------
         //

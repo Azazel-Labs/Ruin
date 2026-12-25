@@ -45,6 +45,8 @@ mod samples;
 #[cfg(test)]
 mod samples3d_tests;
 #[cfg(test)]
+mod touch_tests;
+#[cfg(test)]
 mod widgets_sample_tests;
 
 struct Args {

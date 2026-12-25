@@ -132,6 +132,7 @@ impl Page {
     /// Takes in what an input did: prints what's the window's to act on, scrolls to
     /// what was focused and scrolls the page by what nothing on it took.
     pub(super) fn respond(&mut self, r: Response) {
+        self.app.touch_controls(&self.doc);
         let doc = &self.doc;
         let log = self.options.log_events;
         match r.outcome {

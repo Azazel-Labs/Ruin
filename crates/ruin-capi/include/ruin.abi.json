@@ -5769,6 +5769,257 @@
    ]
   },
   {
+   "name": "touch",
+   "docs": "Touch game controls: what a page's `touch-control` elements (docs/touch-controls.md) do, for a host that gives the\ndocument its touches. Lengths are in target pixels.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_DOWN",
+     "type": "u32",
+     "value": 0,
+     "docs": "The control is held now. A tick of the phone's motor goes well with it."
+    },
+    {"kind": "constant", "name": "RUIN_TOUCH_UP", "type": "u32", "value": 1, "docs": "The control is let go of."},
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_PAD_DOWN",
+     "type": "u32",
+     "value": 2,
+     "docs": "The gamepad's button `button` went down, whichever controls hold it."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_PAD_UP",
+     "type": "u32",
+     "value": 3,
+     "docs": "The gamepad's button `button` came up."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_TAP",
+     "type": "u32",
+     "value": 4,
+     "docs": "A tap on a `gestures` area, at `x`, `y`: the `count`th in a row there, from 1."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_LONG_PRESS",
+     "type": "u32",
+     "value": 5,
+     "docs": "A finger lay still on a `gestures` area for half a second, at `x`, `y`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_SWIPE",
+     "type": "u32",
+     "value": 6,
+     "docs": "A flick across a `gestures` area `toward` an arrow's way, `dx` and `dy` pixels a second."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_GESTURE",
+     "type": "u32",
+     "value": 7,
+     "docs": "Two fingers on a `gestures` area, their middle at `x`, `y`, panned by `dx` and `dy`, spread by `scale` and turned by\n`rotation`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_TOUCH_OTHER",
+     "type": "u32",
+     "value": 255,
+     "docs": "Something newer than this header knows."
+    },
+    {
+     "kind": "struct",
+     "name": "RuinTouchPad",
+     "docs": "What a player's touch controls hold down, as a gamepad has it, from `ruin_document_touch_pad`.",
+     "size": {"64": 20, "32": 20},
+     "align": {"64": 4, "32": 4},
+     "fields": [
+      {
+       "name": "buttons",
+       "type": "u32",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The buttons held, a bit for each: `1 << index`, by its index on the standard layout (0 is the bottom face button)."
+      },
+      {
+       "name": "left_x",
+       "type": "f32",
+       "offset": {"64": 4, "32": 4},
+       "docs": "The left stick, from -1 to 1, right and down positive."
+      },
+      {"name": "left_y", "type": "f32", "offset": {"64": 8, "32": 8}},
+      {"name": "right_x", "type": "f32", "offset": {"64": 12, "32": 12}, "docs": "The right stick."},
+      {"name": "right_y", "type": "f32", "offset": {"64": 16, "32": 16}}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinTouchEvent",
+     "docs": "Something a finger did on a touch control, from `ruin_document_take_touch_event`. What its kind doesn't say is zero.",
+     "size": {"64": 56, "32": 56},
+     "align": {"64": 8, "32": 8},
+     "size_asserted": true,
+     "fields": [
+      {
+       "name": "node",
+       "type": "RuinNode",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The control: the element with the `touch-control`."
+      },
+      {"name": "user", "type": "u32", "offset": {"64": 8, "32": 8}, "docs": "The player whose control it is, from 1."},
+      {
+       "name": "kind",
+       "type": "u32",
+       "values": "RuinTouchKind",
+       "offset": {"64": 12, "32": 12},
+       "docs": "What happened: `RUIN_TOUCH_*`."
+      },
+      {"name": "x", "type": "f32", "offset": {"64": 16, "32": 16}, "docs": "Where, on the page."},
+      {"name": "y", "type": "f32", "offset": {"64": 20, "32": 20}},
+      {
+       "name": "dx",
+       "type": "f32",
+       "offset": {"64": 24, "32": 24},
+       "docs": "How far a gesture panned, or how fast a swipe went."
+      },
+      {"name": "dy", "type": "f32", "offset": {"64": 28, "32": 28}},
+      {
+       "name": "scale",
+       "type": "f32",
+       "offset": {"64": 32, "32": 32},
+       "docs": "A gesture's scale, as a factor, and its turn, in degrees clockwise."
+      },
+      {"name": "rotation", "type": "f32", "offset": {"64": 36, "32": 36}},
+      {
+       "name": "button",
+       "type": "u32",
+       "offset": {"64": 40, "32": 40},
+       "docs": "The gamepad's button, by its index on the standard layout."
+      },
+      {"name": "count", "type": "u32", "offset": {"64": 44, "32": 44}, "docs": "How many taps in a row this makes."},
+      {
+       "name": "toward",
+       "type": "u32",
+       "values": "RuinNavKey",
+       "offset": {"64": 48, "32": 48},
+       "docs": "The way of a swipe, a `RUIN_NAV_*` arrow."
+      },
+      {"name": "reserved", "type": "u32", "offset": {"64": 52, "32": 52}, "docs": "Zero."}
+     ]
+    },
+    {
+     "kind": "struct",
+     "name": "RuinTouchPlace",
+     "docs": "Where a player put a touch control, from where its page has it: see `ruin_document_set_touch_editing`.",
+     "size": {"64": 24, "32": 24},
+     "align": {"64": 8, "32": 8},
+     "size_asserted": true,
+     "fields": [
+      {
+       "name": "node",
+       "type": "RuinNode",
+       "offset": {"64": 0, "32": 0},
+       "docs": "The control. Save the place by its `id`, which outlives this run."
+      },
+      {"name": "x", "type": "f32", "offset": {"64": 8, "32": 8}, "docs": "How far it's moved right and down."},
+      {"name": "y", "type": "f32", "offset": {"64": 12, "32": 12}},
+      {
+       "name": "scale",
+       "type": "f32",
+       "offset": {"64": 16, "32": 16},
+       "docs": "How large it is, over the page's size."
+      },
+      {"name": "reserved", "type": "u32", "offset": {"64": 20, "32": 20}, "docs": "Zero."}
+     ]
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_touch_pad",
+     "docs": "What the touch controls of `user` (1 to 8) hold down now, into `out`, for the game to read each frame as it does a\ngamepad. False when `user` isn't one.\n\n# Safety\n\n`doc` is null or a live document, and `out` null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "out", "type": {"pointer": "RuinTouchPad"}, "is": "value", "direction": "out", "null": "refused"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_take_look",
+     "docs": "How far the fingers of `user` (1 to 8) moved on their `look` controls since this was last asked, into `dx` and `dy`:\nwhat a camera turns by. False when `user` isn't one.\n\n# Safety\n\n`doc` is null or a live document, and `dx` and `dy` null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "dx", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "refused"},
+      {"name": "dy", "type": {"pointer": "f32"}, "is": "value", "direction": "out", "null": "refused"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_take_touch_event",
+     "docs": "Takes the oldest thing a finger did on the touch controls into `out`: false when none is left. They're kept across\nupdates until taken; past 256, the oldest go.\n\n# Safety\n\n`doc` is null or a live document, and `out` null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "out", "type": {"pointer": "RuinTouchEvent"}, "is": "value", "direction": "out", "null": "refused"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_touch_editing",
+     "docs": "Lets the players move and resize the touch controls that have an `id`, or stops it: while it's on, a finger drags a\ncontrol, a second one resizes it, and none of them plays.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "on", "type": "bool"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_touch_place",
+     "docs": "The `index`th control the players moved or resized, into `out`: false past the last. For the game to save, a set for\neach shape of screen it plays on.\n\n# Safety\n\n`doc` is null or a live document, and `out` null or writable.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "index", "type": "usize"},
+      {"name": "out", "type": {"pointer": "RuinTouchPlace"}, "is": "value", "direction": "out", "null": "refused"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_touch_place",
+     "docs": "Puts touch control `node` `x` and `y` from where its page has it, `scale` times as large: what was saved. 0, 0 and 1\nput it back. Fails with RUIN_ERROR_RANGE for a control with no `id`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "x", "type": "f32"},
+      {"name": "y", "type": "f32"},
+      {"name": "scale", "type": "f32"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "enum",
+     "name": "RuinTouchKind",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_TOUCH_DOWN",
+      "RUIN_TOUCH_UP",
+      "RUIN_TOUCH_PAD_DOWN",
+      "RUIN_TOUCH_PAD_UP",
+      "RUIN_TOUCH_TAP",
+      "RUIN_TOUCH_LONG_PRESS",
+      "RUIN_TOUCH_SWIPE",
+      "RUIN_TOUCH_GESTURE",
+      "RUIN_TOUCH_OTHER"
+     ]
+    }
+   ]
+  },
+  {
    "name": "text",
    "docs": "Fonts and typing: font faces added from memory, an input method's composition, the field the user types into\n(for a system keyboard or a console's text prompt), and the mouse pointer to show.",
    "items": [

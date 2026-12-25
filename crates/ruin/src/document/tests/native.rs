@@ -43,6 +43,7 @@ fn the_link_gets_the_look_of_the_system_without_reading_a_file() {
     let doc = Document::from_html("page.html", PAGE);
     assert_eq!(doc.platform(), Platform::here());
     assert!(doc.wanted_stylesheets().is_empty(), "a host isn't asked for it");
+    assert!(doc.has_native_style(), "and it's there for one that reads no files");
 }
 
 #[test]

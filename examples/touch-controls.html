@@ -1,0 +1,133 @@
+<!doctype html>
+<html>
+<head>
+<title>Touch controls</title>
+<meta name="viewport" content="width=device-width, viewport-fit=cover">
+<link rel="stylesheet" href="ruin:touch">
+<style>
+  /* A small game for thumbs: the left one moves, the right one looks around, jumps, runs and throws. Each control is
+     an element with a `touch-control`, placed and colored here as the rest of the page is, and drawn by `ruin:touch`.
+     touch_demo.rs is the game: it reads the controls as it would a gamepad. The menu changes how the left one works,
+     what they all look like, and lets a player drag them about. A mouse works them too. */
+  :root { --gold: oklch(84% 0.15 85); --night: oklch(20% 0.04 265) }
+  body {
+    margin: 0; height: 100vh; overflow: hidden; color: #fff; font: 14px system-ui, sans-serif; user-select: none;
+    background: linear-gradient(oklch(52% 0.09 255), oklch(80% 0.07 60) 52%, oklch(34% 0.05 265) 52%);
+  }
+  #world { position: absolute; inset: 0 }
+
+  /* The area each thumb has; the stick floats to wherever it lands. */
+  #move { position: absolute; left: 0; bottom: 0; width: 42%; height: 72%; --touch-size: 128px }
+  #move[touch-origin="fixed"], #move[touch-control="dpad"] {
+    width: var(--touch-size); height: var(--touch-size);
+    left: max(36px, env(safe-area-inset-left)); bottom: max(32px, env(safe-area-inset-bottom));
+  }
+  #look { position: absolute; right: 0; top: 0; width: 58%; height: 100% }
+
+  /* The right thumb's buttons, on an arc round where it rests. */
+  .thumb { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)) }
+  .thumb button { position: absolute }
+  .thumb svg { width: 46%; height: 46%; pointer-events: none }
+  /* For a mouse: a finger on a control hovers nothing. */
+  .thumb button:hover { --touch-edge: #fff }
+  #throw { right: 0; bottom: 34px; --touch-size: 86px }
+  #jump { right: 102px; bottom: 0; --touch-size: 68px }
+  #run { right: 92px; bottom: 88px; --touch-size: 56px }
+  #pause { position: absolute; right: max(18px, env(safe-area-inset-right)); top: 14px; --touch-size: 44px }
+  #pause i { width: 4px; height: 15px; margin: 0 2px; border-radius: 1px; background: currentColor }
+
+  /* What the game tells, out of the thumbs' way. */
+  .score {
+    position: absolute; left: 50%; top: 14px; translate: -50% 0; display: flex; gap: 18px; padding: 7px 18px;
+    border-radius: 20px; background: rgb(12 16 30 / 0.45); font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .score span { display: flex; align-items: center; gap: 7px }
+  .score i { width: 11px; height: 11px; background: var(--gold); rotate: 45deg; border-radius: 2px }
+  .score .hits i { background: oklch(70% 0.19 25); border-radius: 50% }
+  .aim { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid rgb(255 255 255 / 0.8); border-radius: 50% }
+  .aim.on { border-color: var(--gold); scale: 1.3 }
+  .tip { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; color: rgb(255 255 255 / 0.75); font-size: 12px; white-space: nowrap; transition: opacity 600ms }
+  .tip.gone { opacity: 0 }
+
+  /* Three looks, of the custom properties `ruin:touch` draws with. A page can also style any control itself. */
+  .neon [touch-control] { --touch-color: oklch(25% 0.09 290 / 0.55); --touch-edge: oklch(78% 0.17 200); --touch-lit: oklch(72% 0.24 340 / 0.85); --touch-ink: oklch(92% 0.08 200) }
+  .neon .thumb button { border-radius: 28%; box-shadow: 0 0 14px oklch(78% 0.17 200 / 0.5) }
+  .candy [touch-control] { --touch-color: oklch(74% 0.16 255 / 0.9); --touch-edge: #fff; --touch-lit: oklch(88% 0.13 95) }
+  .candy #jump { --touch-color: oklch(72% 0.17 150 / 0.95) }
+  .candy #throw { --touch-color: oklch(68% 0.2 25 / 0.95) }
+  .candy .thumb button { border-width: 4px; box-shadow: 0 4px 0 rgb(0 0 0 / 0.25) }
+
+  .menu {
+    display: none; position: absolute; inset: 0; align-items: center; justify-content: center;
+    background: rgb(8 10 22 / 0.6); backdrop-filter: blur(6px);
+  }
+  .paused .menu { display: flex }
+  .paused .thumb, .paused #pause, .paused #move, .paused .tip, .paused .aim { visibility: hidden }
+  .card { width: min(560px, 92vw); padding: 18px 22px; border-radius: 18px; background: oklch(24% 0.04 265 / 0.95); border: 1px solid rgb(255 255 255 / 0.12) }
+  h1 { margin: 0 0 12px; font-size: 18px }
+  .pick { display: flex; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; align-items: center }
+  .pick b { width: 58px; font-weight: 500; color: rgb(255 255 255 / 0.65) }
+  .pick label { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 11px; background: rgb(255 255 255 / 0.08) }
+  .pick input { position: absolute; opacity: 0; width: 1px; height: 1px }
+  .pick label:has(:checked) { background: var(--gold); color: var(--night); font-weight: 600 }
+  .row { display: flex; gap: 8px }
+  .plain { flex: 1; min-height: 46px; font: 600 14px system-ui, sans-serif; color: #fff; border: 0; border-radius: 11px; background: rgb(255 255 255 / 0.14) }
+  .plain.main { background: oklch(62% 0.17 255) }
+  .plain:hover { background: rgb(255 255 255 / 0.2) }
+  .plain.main:hover { background: oklch(67% 0.17 255) }
+  .plain:active { background: rgb(255 255 255 / 0.3) }
+
+  /* While the controls are dragged about: the game waits, and a bar says how. */
+  .arrange { display: none; position: absolute; left: 50%; top: 14px; translate: -50% 0; width: 330px; padding: 14px; border-radius: 16px; background: oklch(24% 0.04 265 / 0.92); text-align: center }
+  .arrange p { margin: 0 0 12px; line-height: 1.4 }
+  .arranging .arrange { display: block }
+  .arranging .aim, .arranging .tip, .arranging .score { visibility: hidden }
+
+  @media (orientation: portrait) {
+    #move { width: 50%; height: 42% }
+    #look { width: 100%; height: 100% }
+  }
+</style>
+</head>
+<body>
+  <div id="world"></div>
+  <!-- The area to look around in comes first, so that what's over it is touched before it. -->
+  <div id="look" touch-control="look gestures"></div>
+  <div id="move" touch-control="left-stick" touch-origin="floating"></div>
+  <div class="thumb">
+    <button id="run" touch-control="west" touch-toggle aria-label="Run"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l7 7-7 7M13 5l7 7-7 7"/></svg></button>
+    <button id="jump" touch-control="south" aria-label="Jump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button>
+    <button id="throw" touch-control="right-trigger look" aria-label="Throw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+  </div>
+  <button id="pause" touch-control="start" aria-label="Pause"><i></i><i></i></button>
+
+  <div class="aim" id="aim"></div>
+  <div class="score"><span><i></i><b id="gems">0</b></span><span class="hits"><i></i><b id="hits">0</b></span></div>
+  <div class="tip" id="tip">Left thumb moves, right thumb looks. Pinch to zoom, double tap to look ahead.</div>
+
+  <div class="menu">
+    <div class="card">
+      <h1>Paused</h1>
+      <div class="pick"><b>Move</b>
+        <label><input type="radio" name="move" id="m-floating" checked>Floats</label>
+        <label><input type="radio" name="move" id="m-follow">Follows</label>
+        <label><input type="radio" name="move" id="m-fixed">Stays put</label>
+        <label><input type="radio" name="move" id="m-dpad">D-pad</label>
+      </div>
+      <div class="pick"><b>Look</b>
+        <label><input type="radio" name="theme" id="t-glass" checked>Glass</label>
+        <label><input type="radio" name="theme" id="t-neon">Neon</label>
+        <label><input type="radio" name="theme" id="t-candy">Candy</label>
+      </div>
+      <div class="row">
+        <button class="plain" id="arrange">Arrange controls</button>
+        <button class="plain main" id="resume">Play</button>
+      </div>
+    </div>
+  </div>
+  <div class="arrange">
+    <p>Drag a control to move it. Put a second finger down to resize it.</p>
+    <div class="row"><button class="plain" id="reset">Start over</button><button class="plain main" id="done">Done</button></div>
+  </div>
+</body>
+</html>
