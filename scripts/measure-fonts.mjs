@@ -61,7 +61,7 @@ const halves = ({ box, width, data }) => [0.25, 0.75].map((x) => {
 
 const withRules = (size) => (src, [rules, style]) => `<!doctype html><style>
   @font-face { font-family: F; src: ${src} }
-  ${rules}
+  ${rules.replaceAll("url(f.ttf)", src)}
   body { margin: 0; background: #fff }
   #t { position: absolute; left: 100px; top: 150px; font: ${size}px F; ${style} }
   </style><div id=t>a</div>`;
@@ -78,6 +78,7 @@ const suites = [
     read: ink,
   },
   { cases: "axes/alternates.txt", font: "axes/Axes.ttf", page: withRules(100), read: ink },
+  { cases: "axes/matching.txt", font: "axes/Axes.ttf", page: withRules(100), read: ink },
   { cases: "palettes/cases.txt", font: "palettes/Palettes.ttf", page: withRules(40), read: halves },
 ];
 

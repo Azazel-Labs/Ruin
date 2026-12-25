@@ -166,6 +166,7 @@ fn a_mark_stays_with_the_letter_made_small() {
 }
 
 const ALTERNATES: &str = include_str!("../../../fonts/axes/alternates.txt");
+const MATCHING: &str = include_str!("../../../fonts/axes/matching.txt");
 const PALETTES: &str = include_str!("../../../fonts/palettes/cases.txt");
 const PALETTE_FONT: &[u8] = include_bytes!("../../../fonts/palettes/Palettes.ttf");
 
@@ -195,9 +196,9 @@ fn cases(list: &str) -> impl Iterator<Item = (&str, bool, &str, &str, &str)> {
 }
 
 #[test]
-fn named_alternates_are_drawn_as_chrome_draws_them() {
+fn named_alternates_and_a_familys_nearest_faces_are_drawn_as_chrome_draws_them() {
     let mut wrong = Vec::new();
-    for (line, differs, rules, style, chrome) in cases(ALTERNATES) {
+    for (line, differs, rules, style, chrome) in cases(ALTERNATES).chain(cases(MATCHING)) {
         let chrome: Vec<f32> = chrome
             .split(|c: char| c == '|' || c.is_whitespace())
             .filter_map(|t| t.parse().ok())

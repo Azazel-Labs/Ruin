@@ -71,7 +71,11 @@ impl<'a> FontAsk<'a> {
     pub(crate) fn want(&self) -> Want {
         Want {
             weight: self.weight,
-            italic: self.style.leans(),
+            // An upright face is nearer to a slight lean than an italic is.
+            italic: match self.style {
+                FontStyle::Oblique(d) => d.unsigned_abs() >= 11,
+                style => style.leans(),
+            },
             width: self.controls.width,
         }
     }
@@ -216,7 +220,7 @@ impl Face {
                 let (lo, hi) = self.widths();
                 at.push((a.tag, ask.controls.width.clamp(lo, hi.max(lo))));
             }
-            if leans && !self.info.italic {
+            if leans {
                 // `slnt` counts to the left.
                 if let Some(a) = traits.axis(b"slnt") {
                     let (lo, hi) = self.settings.slant.unwrap_or((-a.max, -a.min));
@@ -226,8 +230,8 @@ impl Face {
                     };
                     let angle = angle.clamp(lo, hi.max(lo));
                     at.push((a.tag, -angle));
-                    leaned = angle != 0.0;
-                } else if let Some(a) = traits.axis(b"ital").filter(|a| a.max >= 1.0) {
+                    leaned |= angle != 0.0;
+                } else if let Some(a) = traits.axis(b"ital").filter(|a| a.max >= 1.0 && !self.info.italic) {
                     at.push((a.tag, 1.0));
                     leaned = true;
                 }
