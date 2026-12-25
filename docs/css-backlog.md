@@ -70,7 +70,7 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Pseudo:** `::interest-button`
 - **Sizing:** `frame-sizing`, `interpolate-size`, `calc-size()`
 - **Shadow:** `:host-context()`
-- **Overflow:** `scroll-axis-lock`, `::scroll-button()`, `::scroll-marker`, `::scroll-marker-group`
+- **Overflow:** `scroll-axis-lock`
 - **Values:** `if()`, `integrity()`, `type()`
 - **Inline:** `initial-letter`
 - **Images:** `object-view-box`, `type()`
@@ -323,15 +323,12 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `d`: property, **most** (not Safari)
 - `path-length`: property
 
-### Overflow (23, 3 everywhere, 0 most, 4 half)
+### Overflow (20, 3 everywhere, 0 most, 1 half)
 
 - `overflow-block`: property, **everywhere**
 - `overflow-inline`: property, **everywhere**
 - `scrollbar-gutter`: property, **everywhere**
 - `scroll-axis-lock`: property, **half** (Chrome and Edge)
-- `::scroll-button()`: selector, **half** (Chrome and Edge)
-- `::scroll-marker`: selector, **half** (Chrome and Edge)
-- `::scroll-marker-group`: selector, **half** (Chrome and Edge)
 - `overflow-clip-margin`: property
 - `block-ellipsis`: property
 - `continue`: property
