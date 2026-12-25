@@ -3,14 +3,14 @@
 @font-face { font-family: Ahem; src: url(../../conform/fonts/Ahem.ttf) }
 body { margin: 0 }
 .case { width: 300px; font: 10px/20px Ahem; margin-bottom: 40px }
-.case > .f { width: 100px; height: 100px }
+.case .f { width: 100px; height: 100px }
 </style>
 <pre id="result">Running</pre>
 <script>
 // Where each line starts and ends beside a float with a shape: 60 words of one 10px letter, in a 300px wide block, set
 // from the side the float is on so that its edge shows. Captured in shape-outside-oracle.txt, a line for each case: its
-// name, then every line's left and right edge and its top. A case is its name, the float's side, the float's style and
-// the block's.
+// name, then every line's left and right edge and its top. A case is its name, the float's side, the float's style, the
+// block's and another float's. One whose name starts with `in-text` has its float after the text's 20th word.
 const cases = [
   ['none', 'left', ''],
   ['circle', 'left', 'shape-outside: circle()'],
@@ -79,6 +79,11 @@ const cases = [
   ['gradient-radial', 'left', 'shape-outside: radial-gradient(circle, #000 40px, transparent 40px)'],
   ['gradient-radial-margin', 'left', 'margin: 20px; shape-outside: radial-gradient(circle, #000 30px, transparent 30px); shape-margin: 10px'],
   ['gradient-clear', 'left', 'shape-outside: linear-gradient(transparent, transparent)'],
+  ['in-text-plain', 'left', ''],
+  ['in-text', 'left', 'shape-outside: circle()'],
+  ['in-text-right', 'right', 'shape-outside: polygon(0 0, 100% 0, 100% 100%)'],
+  ['in-text-margin', 'left', 'margin: 10px; shape-outside: ellipse(30px 40px); shape-margin: 5px'],
+  ['in-text-lowered', 'left', 'width: 220px; shape-outside: circle(50px at 0 50px)'],
   ['image', 'left', 'shape-outside: url(steps.png)'],
   ['image-right', 'right', 'shape-outside: url(steps.png)'],
   ['image-threshold', 'left', 'shape-outside: url(steps.png); shape-image-threshold: .6'],
@@ -132,9 +137,13 @@ window.done = loaded.then(() => document.fonts.load('10px Ahem')).then(async () 
     if (second) el.children[1].style.cssText = second;
     document.body.append(el);
     if (named !== style) await frame().then(frame);
-    const text = el.querySelector('p').firstChild, box = el.getBoundingClientRect();
-    const rows = [];
-    for (let i = 0; i < text.length; i += 2) {
+    const p = el.querySelector('p'), box = el.getBoundingClientRect();
+    if (name.startsWith('in-text')) {
+      p.firstChild.splitText(40);
+      p.insertBefore(el.children[0], p.lastChild);
+    }
+    const texts = [...p.childNodes].filter(n => n.nodeType === 3), rows = [];
+    for (const [text, i] of texts.flatMap(t => Array.from({length: Math.ceil(t.length / 2)}, (_, k) => [t, 2 * k]))) {
       const range = document.createRange();
       range.setStart(text, i);
       range.setEnd(text, i + 1);

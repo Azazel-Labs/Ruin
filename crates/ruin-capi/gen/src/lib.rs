@@ -70,7 +70,7 @@ pub fn outputs(crate_dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
     let blend = read("ruin/src/render/blend_srgb.wgsl")?;
     let paint = shaders::core_hlsl(
         &(read("ruin/src/render/paint.wgsl")? + &read("ruin/src/render/paths.wgsl")?),
-        &(read("ruin/src/render/paint_wgpu.wgsl")? + &blend),
+        &(read("ruin/src/render/paint_wgpu.wgsl")? + &read("ruin/src/render/picture_one.wgsl")? + &blend),
         PAINT,
         "RUIN_PAINT_HLSL",
     )?;

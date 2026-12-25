@@ -69,6 +69,12 @@ test('every real property and pseudo-class appears, while gaps remain visible', 
     assert.match(rows.find(r => r.name === name).note, /Complex-selector lists/);
   }
   assert.match(html, /does not measure CSS feature coverage/);
+  assert.match(html, /web-platform-tests/);
+  if (report.standard) {
+    const {tests, pass, parts} = report.standard;
+    assert.equal(parts.reduce((n, p) => n + p.tests, 0), tests);
+    assert.equal(parts.reduce((n, p) => n + p.pass, 0), pass);
+  }
   assert.match(html, /Known behavior differences and limits/);
 });
 

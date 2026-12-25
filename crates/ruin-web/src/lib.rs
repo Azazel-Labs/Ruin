@@ -21,7 +21,8 @@ use ruin::{
     ListChange, Modifiers, Pointer, PointerKind, Response, ScaledList, ScreenDensity, User, Viewport,
 };
 
-#[path = "../../ruin/src/bin/ruin/samples.rs"]
+#[cfg_attr(feature = "samples", path = "../../ruin/src/bin/ruin/samples.rs")]
+#[cfg_attr(not(feature = "samples"), path = "no_samples.rs")]
 #[allow(dead_code)]
 mod samples;
 
@@ -741,7 +742,7 @@ pub fn draw_on_cpu<'a>(page: &'a mut Page, canvas: &Canvas, damage: &Damage) -> 
     Some(page.cpu.render(list, page.doc.engine_mut(), changed))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "samples"))]
 mod tests;
 
 /// A CPU renderer drawing pages on white, as a browser does.

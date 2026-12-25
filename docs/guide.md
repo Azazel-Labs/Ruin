@@ -389,7 +389,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `float: left | right` and `clear` (blocks and formatting contexts
   go around floats, and text wraps around them: around a float's whole box, or with `shape-outside` its shape, which is
   a circle, a polygon, a path, the box's rounded corners or what's opaque of a gradient or an image, `shape-margin`
-  away), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
+  away; one in the middle of text goes beside the line it's met in), `contain: layout | paint | style | size | inline-size | content | strict` (size containment sizes a box as if it were empty in those axes, then lays its content out in that size), and `container-type: size | inline-size`, `container-name` and the `container` shorthand, which make a box a query container for `@container` (with style containment and size containment in the axes it answers). A change inside an absolutely positioned box with a set width and
   height lays out that box alone, however much else the page holds. A scroll container (`overflow: scroll` or `auto`) scrolls by
   rewriting one GPU transform, however much it holds, and hit testing follows it; only the children near its view
   are drawn. Its scrollbars overlay its content and a mouse drags them (`scrollbar-width: auto | thin | none`,
@@ -2337,6 +2337,10 @@ in a browser; solid colors, gradients, blend modes and the filters that change c
 you clear to and what you draw into a canvas are linear light too. On the CPU, `ruin::paint::cpu::render_blended`
 draws the same.
 
+When you make the wgpu device yourself, ask for the features `ruin::gpu::wanted_features(&adapter)` gives and the limits
+`ruin::gpu::wanted_limits(&adapter)` gives, or at least as much. Ruin then binds many pictures at once where the GPU can,
+so a page with thousands of them takes a few draws. Without them each picture is a draw of its own, which looks the same.
+
 On Direct3D 12, Ruin's shaders can be compiled as your program builds instead of as it starts:
 
 ```sh
@@ -2567,30 +2571,8 @@ committed copy is stale. The same run writes its bindings for C# ([csharp.md](cs
 
 ## Conformance
 
-[`conform/`](../conform) holds 1,717 test pages that Chrome laid out, from Taffy's fixtures: block, flexbox, grid,
-floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,800 cases in
-all. Ruin lays out every page and compares the border box of every element with Chrome's, to the pixel:
-
-```sh
-cargo run -p ruin-conform --release              # tables by group and variant, and what blocks the most cases
-cargo run -p ruin-conform --release -- --fails   # every case that doesn't match
-```
-
-It writes `target/conform/index.html`, a page to browse the results in: pass rates by group and variant, the
-warnings on the most failing cases, a searchable [CSS compatibility inventory](../conform/compatibility/README.md),
-and each case with Chrome's boxes drawn over Ruin's. The inventory includes missing and excluded properties,
-accepted value subsets, selectors, at-rules, functions, descriptors and grammar definitions from a pinned W3C
-Webref snapshot, plus separate Ruin additions and behavior differences. The fixture pass rate measures layout
-boxes only, not overall CSS compatibility. CI runs it on every push, with the tables in the run's summary and the page as an artifact.
-The formulas in [`conform/math/`](../conform/math) are Ruin's own pages, one for each thing MathML lays out, which
-`node scripts/measure-math.mjs` has Chrome lay out in the font Ruin sets formulas in. Some never pass, as Chrome
-differs there from MathML Core (see Math in design.md's Status), and boxes may be 0.7px out, as Chrome rounds
-letters' ink to whole pixels of the screen.
-[`conform/passing.txt`](../conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
-passing; `--bless` lists the ones that pass now.
-
-**The standard's own tests.** Chrome has mistakes too, so what's right comes from
-[web-platform-tests](https://github.com/web-platform-tests/wpt), which browser makers share. Most of its CSS tests are
+**The standards' own tests.** What's right comes from the web's standards, and browser makers share one set of tests for
+them, [web-platform-tests](https://github.com/web-platform-tests/wpt). Most of its CSS tests are
 two pages that the specification says must look the same (or must not), the second written with simpler features. Those
 that need no JavaScript, about 21,000, run in Ruin:
 
@@ -2608,6 +2590,37 @@ gave, which tell a feature it says it hasn't got from a mistake. To see whether 
 [wpt.fyi](https://wpt.fyi). [`wpt/passing.txt`](../conform/wpt/passing.txt) lists those that pass: the nightly run fails
 when one stops, and `--bless` lists the ones that pass now. A few pass for the wrong reason, as when neither page shows
 what Ruin lacks: when a change to something else makes such a one fail, `--bless` is right.
+
+Pages runs them again each time `main` changes, for the README's badge and the
+[results by part of CSS](https://azazel-labs.github.io/Ruin/conform/#standards) on the site. For a page like that of your
+own, give the layout pages' report the counts of a whole run:
+
+```sh
+cargo run -p ruin-conform --release -- --standard target/wpt/standard.json
+```
+
+**Layout pages.** [`conform/`](../conform) also holds 1,717 test pages from Taffy's fixtures: block, flexbox, grid,
+floats and more, each in four variants (border-box or content-box, left-to-right or right-to-left), 6,800 cases in
+all. They come with the boxes a browser (Chrome) measured, and Ruin compares the border box of every element with those,
+to the pixel. They take seconds, so every push runs them:
+
+```sh
+cargo run -p ruin-conform --release              # tables by group and variant, and what blocks the most cases
+cargo run -p ruin-conform --release -- --fails   # every case that doesn't match
+```
+
+It writes `target/conform/index.html`, a page to browse the results in: pass rates by group and variant, the
+warnings on the most failing cases, a searchable [CSS compatibility inventory](../conform/compatibility/README.md),
+and each case with the expected boxes drawn over Ruin's. The inventory includes missing and excluded properties,
+accepted value subsets, selectors, at-rules, functions, descriptors and grammar definitions from a pinned W3C
+Webref snapshot, plus separate Ruin additions and behavior differences. The fixture pass rate measures layout
+boxes only, not overall CSS compatibility. CI runs it with the tables in the run's summary and the page as an artifact.
+The formulas in [`conform/math/`](../conform/math) are Ruin's own pages, one for each thing MathML lays out, which
+`node scripts/measure-math.mjs` has Chrome lay out in the font Ruin sets formulas in. Some never pass, as Chrome
+differs there from MathML Core (see Math in design.md's Status), and boxes may be 0.7px out, as Chrome rounds
+letters' ink to whole pixels of the screen.
+[`conform/passing.txt`](../conform/passing.txt) lists the cases that pass, and `cargo test` fails when one stops
+passing; `--bless` lists the ones that pass now.
 
 **Lottie.** [`conform/lottie/`](../conform/lottie) holds small Lottie files written for the suite, each about one
 feature ([`cases.txt`](../conform/lottie/cases.txt) lists them with the frames compared and what they cover).

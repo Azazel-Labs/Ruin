@@ -18,8 +18,9 @@ what it does for a page in docs/guide.md, and `examples/shapes.html` shows it.
   as strips of up to a pixel, in step with the lines. Lines of one height come out exact. A line taller than the others may
   count up to a pixel more of the shape. No change to Glyphux was needed.
 - **The standard, where Chrome isn't it.** `padding-box`, `content-box` and `margin-box` corners, the margin below a path,
-  and an image stretched over a box of another size (Firefox does that too; Chrome and Safari keep the image's own size,
-  but on an `img`). The test has these eight cases by hand (`by_the_standard`).
+  an image stretched over a box of another size (Firefox does that too; Chrome and Safari keep the image's own size,
+  but on an `img`), and the line that a float after some text is met in, which Chrome runs over the shape. The test has
+  these eleven cases by hand (`by_the_standard`).
 - **`xywh()` and `rect()` become `inset()`** as they're read, which is what they compute to. Nothing after the parser knows
   them.
 - **`BasicShape` gained `Shape` and `Decl` gained `FloatShape`,** which breaks code that matches on all of either: there's a
@@ -29,7 +30,7 @@ what it does for a page in docs/guide.md, and `examples/shapes.html` shows it.
 
 ## Checked here
 
-- 87 floats beside Chrome 159's (docs/fixtures/shape-outside-oracle.html), line by line, and 38 pairs of clip paths halfway
+- 92 floats beside Chrome 159's (docs/fixtures/shape-outside-oracle.html), line by line, and 38 pairs of clip paths halfway
   through a transition. `examples/shapes.html` breaks its lines where Chrome does.
 - The tests of `ruin` (1,226), `ruin-css` (458), `ruin-layout` (391) and `ruin-paint` (289), the smoke test with two new tiles, the
   layout conformance pages, and the compatibility report's. Clippy adds no warnings.
@@ -53,6 +54,5 @@ what it does for a page in docs/guide.md, and `examples/shapes.html` shows it.
 2. Transition and animate `shape-outside`, `shape-margin` and `shape-image-threshold`. The mixing is there, as `clip-path`
    uses it. What's missing is a layout track for it, as `width` has.
 3. `object-fit` and `object-position` for the shape of an `img`, as Chrome has them.
-4. The rest of G14: floats inside inline elements, and `float: inline-start | inline-end`. Then shapes in vertical writing
-   modes.
+4. The rest of G14: `float: inline-start | inline-end`. Then shapes in vertical writing modes.
 5. `border-shape`, which most of `shape()` is there for once `corner-shape` lands.

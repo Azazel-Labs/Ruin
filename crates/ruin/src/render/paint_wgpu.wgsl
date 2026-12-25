@@ -14,8 +14,7 @@
 @group(1) @binding(0) var layer: texture_2d<f32>;
 // A mask's layer, for what it masks (MASKED).
 @group(1) @binding(1) var mask_layer: texture_2d<f32>;
-// The picture being drawn that has a texture of its own (textures.rs).
-@group(2) @binding(0) var picture: texture_2d<f32>;
+// Group 2 has the pictures with textures of their own: one at a time or many (picture_one.wgsl, picture_many.wgsl).
 
 fn ruin_globals() -> Globals {
     return g;
@@ -41,14 +40,6 @@ fn ruin_cold(i: u32) -> Cold {
 // `ATLAS_LAYER_ROWS`).
 fn ruin_atlas(p: vec2<i32>) -> f32 {
     return textureLoad(atlas, vec2(p.x, p.y & 4095), p.y >> 12u, 0).r;
-}
-
-// A texel of the picture's texture that source names, bound for the draw, or of the image atlas, which 0 names.
-fn ruin_image(p: vec2<i32>, source: u32) -> vec4<f32> {
-    if source != 0u {
-        return textureLoad(picture, p, 0);
-    }
-    return textureLoad(images, p, 0);
 }
 
 // The texture of the layer or host canvas being drawn.

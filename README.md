@@ -3,7 +3,7 @@
 <p align="center">
   <!-- Try it, and the proof -->
   <a href="https://azazel-labs.github.io/Ruin/"><img alt="Try it in your browser" src="https://img.shields.io/badge/try_it-in_your_browser-ff8a3d?logo=webassembly&logoColor=white"></a>
-  <a href="https://azazel-labs.github.io/Ruin/conform/"><img alt="Layout cases that match Chrome" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FRuin%2Fconform%2Fbadge.json"></a>
+  <a href="https://azazel-labs.github.io/Ruin/conform/#standards"><img alt="Web standards tests that Ruin passes" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fazazel-labs.github.io%2FRuin%2Fconform%2Fbadge.json"></a>
   <a href="https://azazel-labs.github.io/Ruin/history/"><img alt="Performance history" src="https://img.shields.io/badge/perf-measured_every_release-8a63d2"></a>
   <br>
   <!-- What it works with -->
@@ -36,11 +36,11 @@
   <a href="#put-it-in-your-engine">Put it in your engine</a> ·
   <a href="#tried-by-humans">Tried by humans</a> ·
   <a href="#fast-and-measured">Fast</a> ·
-  <a href="https://azazel-labs.github.io/Ruin/conform/#compatibility">CSS compatibility</a>
+  <a href="#web-standards">Web standards</a>
 </p>
 
 **Ruin** is a UI system for games and apps. You write HTML and CSS, or Rust in immediate mode, or retained
-widgets, or all three on one page. Ruin lays the page out the way Chrome does, draws it on the GPU, and after
+widgets, or all three on one page. Ruin lays the page out by the rules of CSS, draws it on the GPU, and after
 that does only the work a change needs: a hover repaints one button, a counter reshapes one line of text, and an
 idle frame costs a fraction of a microsecond.
 
@@ -84,8 +84,9 @@ tried a real gamepad or Steam Deck yet. Got one? [Tell us how it went](https://d
 - 🔗 **Markup that calls your code.** `{{money(gold)}}` shows what your function answers, and
   `data-on-activated="buy(item.id)"` calls your handler, in Rust, C, C#, Lua, Godot or a script
   ([how](docs/binding.md)).
-- 📐 **Layout that matches the browser.** Flexbox, grid, floats, positioning and inline text are checked box by
-  box against Chrome on 6,900 cases, on every push, and more than 99% of them match.
+- 📐 **Layout by the web's own standards.** Flexbox, grid, floats, positioning and inline text, held to the tests that
+  browser makers share. Ruin passes nearly half of the 21,317 CSS tests that need no JavaScript
+  ([what they cover](#web-standards)).
 - ⚡ **Fast, and fast every frame.** Only what a change reaches is restyled, laid out or repainted. Transitions,
   keyframes and 3D flips run on the GPU's clock with nothing laid out again. An idle frame takes less than a
   microsecond.
@@ -126,7 +127,7 @@ typing, and recorded frame by frame.
 
 <table>
 <tr><td colspan="2"><img src="docs/readme/layout.webp" width="100%" alt="Three profile cards side by side; the page narrows and they wrap to two in a row, then stack one above another at a phone's width, and widen back into a row, their text wrapping again at each width"><br>
-<b>Layout that matches the browser</b>: flex wrapping, grids and text laid out again at every width, checked box by box against Chrome (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#flex-cards.html">▶ live</a>).</td></tr>
+<b>Layout by the rules of CSS</b>: flex wrapping, grids and text laid out again at every width (<a href="examples/flex-cards.html"><code>flex-cards.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#flex-cards.html">▶ live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/dashboard.webp" width="100%" alt="A dark dashboard of stat tiles, a page list and a bar chart whose bars rise and fall live; the window narrows and the grid goes from four columns to two, then to one at a phone's width with the chart moved to the top, and widens back"><br>
 <b>Responsive grids</b>: media queries, spans and <code>order</code> move a live dashboard from four columns to one, its bars animating on the GPU throughout (<a href="examples/grid-dashboard.html"><code>grid-dashboard.html</code></a>, <a href="https://azazel-labs.github.io/Ruin/#grid-dashboard.html">▶ live</a>).</td></tr>
 <tr><td colspan="2"><img src="docs/readme/table.webp" width="100%" alt="A table of 100,000 assets: the rows fling past and back, a click on Size sorts them ascending and another descending, the Name column is dragged wider, typing glacier_peak filters them to 761 rows, and a row is picked; the status bar counts the rows and names the sort and the pick"><br>
@@ -478,11 +479,20 @@ GitHub-hosted Linux runner (AMD EPYC 9V45), losses included:
 The [performance history](https://azazel-labs.github.io/Ruin/history/) has every release on every runner,
 stage by stage, and [`bench/`](bench/README.md) explains how each scene is measured.
 
-## CSS compatibility
+## Web standards
+
+Browser makers share one set of tests for the web's standards, [web-platform-tests](https://github.com/web-platform-tests/wpt).
+Ruin runs its CSS tests that need no JavaScript: each is a page that must come out the same, pixel for pixel, as a second
+page written with simpler CSS. On December 25, 2026 Ruin passed **10,348 of 21,317**, or 49%. That's 710 of 933 for
+flexbox, 339 of 487 for backgrounds and 491 of 1,678 for grid. The tests cover all of CSS, and so also what Ruin lacks,
+such as vertical text and page breaks.
+
+The [results for each part of CSS](https://azazel-labs.github.io/Ruin/conform/#standards) come from a new run each time
+`main` changes, and a nightly check fails when a test that passed no longer does.
 
 The [compatibility report](https://azazel-labs.github.io/Ruin/conform/#compatibility) lists every CSS property,
 selector, at-rule and function the W3C defines, whether Ruin supports it, and whether every major browser ships
-it. It's rebuilt from `main` on every push, next to the layout conformance results.
+it.
 
 ## Learn more
 
@@ -500,5 +510,5 @@ it. It's rebuilt from `main` on every push, next to the layout conformance resul
 [MIT-0](LICENSE): use it for anything, no attribution required. The built-in Inter font is under the SIL Open
 Font License ([`crates/ruin/fonts/Inter-OFL.txt`](crates/ruin/fonts/Inter-OFL.txt)), as is STIX Two Math, which
 formulas are set in ([`crates/ruin/fonts/STIXTwoMath-OFL.txt`](crates/ruin/fonts/STIXTwoMath-OFL.txt)). The
-conformance pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
+layout test pages are Taffy's, under its MIT license ([`conform/taffy/LICENSE`](conform/taffy/LICENSE)), and
 their Ahem font is in the public domain ([`conform/fonts/COPYING`](conform/fonts/COPYING)).

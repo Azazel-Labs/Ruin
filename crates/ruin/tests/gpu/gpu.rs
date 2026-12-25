@@ -10,6 +10,7 @@ mod background_space;
 mod big_blurs;
 mod big_clips;
 mod big_text;
+mod bindless;
 mod border_colors;
 mod border_gradient;
 mod canvases;

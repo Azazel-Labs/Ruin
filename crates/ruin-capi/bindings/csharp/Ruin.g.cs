@@ -2768,7 +2768,7 @@ namespace Ruin
         /// The version of the C API: it changes whenever a function, a struct, a constant or the renderer's shader
         /// contract changes incompatibly. Compare it with `ruin_abi_version`.
         /// </summary>
-        public const uint RUIN_ABI_VERSION = 24;
+        public const uint RUIN_ABI_VERSION = 25;
 
         // ffi -----------------------------------------------------------------------------------------------------
         //
@@ -2923,6 +2923,8 @@ namespace Ruin
         //   after `ruin_vertex`; IMAGE instances select their external source or the atlas,
         //   and FIELD glyphs always select the image atlas. The fragment accessor uses that
         //   selector with the backend's non-uniform texture indexing annotation;
+        // - `ruin_picture(p, source)`: the item's picture at `p`, in texels, blended between the four around. The HLSL has
+        //   one made of `ruin_image`, unless you define `RUIN_PICTURE` and your own, which samples the texture linearly once;
         // - `ruin_layer(p, source)` and `ruin_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).
         //   Uniform backends ignore `source`. With `ruin_core_pass_items_bindless`, resolve
         //   `ruin_core_texture_sources` into the same primary selector in `Varyings.tail.z`:
@@ -2954,7 +2956,8 @@ namespace Ruin
         //   uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by
         //   the fragment stage.
         // - Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.
-        // - Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture.
+        // - Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture, and
+        //   `RUIN_BINDING_PICTURE_SAMPLER`, a sampler that filters linearly and clamps at the edges.
         //
         // The effect pipeline draws six vertices per instance, as a triangle list, blended as the paint pipeline is. Its
         // `Inst` is record `instance` of `RUIN_BUFFER_EFFECTS` (`RuinFxInstance`, `RUIN_FX_INSTANCE_STRIDE`
@@ -3188,9 +3191,14 @@ namespace Ruin
         public const uint RUIN_BINDING_MASK_LAYER = 1;
 
         /// <summary>
-        /// In `RUIN_GROUP_PICTURE`: the picture's texture, a 2D float texture read with `textureLoad`.
+        /// In `RUIN_GROUP_PICTURE`: the picture's texture, a 2D float texture that can be filtered.
         /// </summary>
         public const uint RUIN_BINDING_PICTURE = 0;
+
+        /// <summary>
+        /// In `RUIN_GROUP_PICTURE`: the sampler the picture is read with, which filters linearly and clamps at the edges.
+        /// </summary>
+        public const uint RUIN_BINDING_PICTURE_SAMPLER = 1;
 
         /// <summary>
         /// The effect shader's binding of `RUIN_BUFFER_EFFECT_GLOBALS`, in group 0: a uniform buffer with a dynamic

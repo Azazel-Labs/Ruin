@@ -25,10 +25,16 @@ pub(super) enum Scene {
     Resize,
     /// A grid of Lottie spinners, all turning.
     Spinners,
+    /// One photo across the whole window.
+    Photo,
+    /// A window full of photos' thumbnails.
+    Thumbnails,
+    /// A window full of pictures about as small as any that have a texture each.
+    Covers,
 }
 
 impl Scene {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::Idle,
         Self::Redraw,
         Self::Hover,
@@ -36,6 +42,9 @@ impl Scene {
         Self::Scroll,
         Self::Resize,
         Self::Spinners,
+        Self::Photo,
+        Self::Thumbnails,
+        Self::Covers,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -46,6 +55,9 @@ impl Scene {
             Self::Scroll => "scroll",
             Self::Resize => "resize",
             Self::Spinners => "spinners",
+            Self::Photo => "photo",
+            Self::Thumbnails => "thumbnails",
+            Self::Covers => "covers",
         }
     }
     pub fn title(self) -> &'static str {
@@ -57,7 +69,25 @@ impl Scene {
             Self::Scroll => "Scroll",
             Self::Resize => "Resize",
             Self::Spinners => "Spinners",
+            Self::Photo => "One photo",
+            Self::Thumbnails => "Thumbnails",
+            Self::Covers => "Covers",
         }
+    }
+    /// The pictures it's made of, in a window of `scale` device pixels per CSS pixel; `None` for a scene without any.
+    pub(super) fn pictures(self, scale: f32) -> Option<Pictures> {
+        let (size, file) = match self {
+            Self::Photo => ((1280.0, HEIGHT), (2560, 1440)),
+            Self::Thumbnails => ((120.0, 90.0), (480, 360)),
+            Self::Covers => ((COVER as f32 / scale, COVER as f32 / scale), (COVER, COVER)),
+            _ => return None,
+        };
+        let (across, down) = ((1280.0 / size.0).floor(), (HEIGHT / size.1).ceil());
+        Some(Pictures {
+            count: (across * down) as usize,
+            size,
+            file,
+        })
     }
     pub(super) fn width(self, frame: usize) -> f32 {
         if self == Self::Resize && frame.is_multiple_of(2) {
@@ -66,6 +96,40 @@ impl Scene {
             1280.0
         }
     }
+}
+
+/// A cover's side in device pixels, whatever the scale: past 64 a side, a picture has a texture of its own rather than a
+/// place on the sheet of icons.
+const COVER: u32 = 66;
+
+/// The pictures that fill a scene's window, each from a file of its own.
+#[derive(Clone, Copy)]
+pub(super) struct Pictures {
+    pub count: usize,
+    /// Each one's size on the page, in CSS pixels.
+    size: (f32, f32),
+    /// Each file's, in its own pixels.
+    file: (u32, u32),
+}
+
+/// Picture `k`: colors that change slowly across it, with grain over them as a photo has, so that a graphics card can't
+/// compress it to nothing.
+#[cfg(ruin_pictures)]
+fn picture(k: usize, (w, h): (u32, u32)) -> std::sync::Arc<ruin::image::Image> {
+    let mut grain = 0x9e37_79b9_u32 ^ k as u32;
+    let mut pixels = Vec::with_capacity(w as usize * h as usize * 4);
+    for y in 0..h {
+        for x in 0..w {
+            grain ^= grain << 13;
+            grain ^= grain >> 17;
+            grain ^= grain << 5;
+            let hue = k as u32 * 37 % 128;
+            let slow = [x * 160 / w + hue / 2, y * 160 / h + 32, 160 - hue];
+            let [r, g, b] = slow.map(|c| (c + (grain & 15)) as u8);
+            pixels.extend_from_slice(&[r, g, b, 255]);
+        }
+    }
+    std::sync::Arc::new(ruin::image::Image::from_premultiplied_rgba8(w, h, pixels).expect("a picture's pixels"))
 }
 
 /// Where frame `frame` is in time: the spinners turn once a second at 60 frames a second.
@@ -118,8 +182,8 @@ pub(super) struct RuinApp {
     gpu: Option<(ruin_wgpu::Renderer, Target)>,
 }
 
-/// The scene's page.
-fn page(scene: Scene) -> String {
+/// The scene's page, for a window of `scale` device pixels per CSS pixel.
+fn page(scene: Scene, scale: f32) -> String {
     let mut html = String::from(
         r#"<style>
 body{margin:0;padding:16px;min-height:100vh;box-sizing:border-box;background:#f4f5f7;color:#1c2030;font-family:Inter;font-size:14px}
@@ -144,6 +208,17 @@ button:hover{background:#dce6fa}
             html.push_str(r#"<lottie src="spinner.json" loop></lottie>"#);
         }
         html.push_str("</div>");
+    } else if let Some(Pictures { count, size, .. }) = scene.pictures(scale) {
+        write!(
+            html,
+            "<style>body{{padding:0}} #pictures{{display:flex;flex-wrap:wrap}} img{{width:{}px;height:{}px}}</style><div id=\"pictures\">",
+            size.0, size.1
+        )
+        .unwrap();
+        for k in 0..count {
+            write!(html, r#"<img src="picture-{k}">"#).unwrap();
+        }
+        html.push_str("</div>");
     } else {
         html.push_str("<div id=\"grid\">");
         for (i, text) in labels.iter().enumerate() {
@@ -155,23 +230,32 @@ button:hover{background:#dce6fa}
     html
 }
 
-/// The scene's document, with the spinner it names.
-fn open(scene: Scene) -> Result<Document, String> {
-    let mut doc = Document::from_html("rendered-bench.html", &page(scene));
+/// The scene's document, with the spinner or the pictures it names.
+fn open(scene: Scene, scale: f32) -> Result<Document, String> {
+    let mut doc = Document::from_html("rendered-bench.html", &page(scene, scale));
     if scene == Scene::Spinners {
         doc.set_animation("spinner.json", SPINNER_JSON)
             .map_err(|e| format!("the spinner doesn't parse: {e}"))?;
+    }
+    #[cfg(ruin_pictures)]
+    if let Some(pictures) = scene.pictures(scale) {
+        for k in 0..pictures.count {
+            doc.set_image(&format!("picture-{k}"), picture(k, pictures.file));
+        }
     }
     Ok(doc)
 }
 
 impl RuinApp {
     /// Why Ruin can't run `scene` in this version, if it can't: an API it lacks, or a page it doesn't read whole.
-    pub fn unavailable(scene: Scene) -> Option<String> {
+    pub fn unavailable(scene: Scene, scale: f32) -> Option<String> {
+        if scene.pictures(scale).is_some() && !cfg!(ruin_pictures) {
+            return Some("no pictures from pixels (Document::set_image, ruin::image)".into());
+        }
         if scene == Scene::Scroll && !cfg!(all(ruin_virtual_list, ruin_scroll)) {
             return Some("no virtual lists (VirtualList) or scroll containers".into());
         }
-        let mut doc = match open(scene) {
+        let mut doc = match open(scene, scale) {
             Ok(doc) => doc,
             Err(why) => return Some(why),
         };
@@ -181,7 +265,7 @@ impl RuinApp {
 
     pub fn new(scene: Scene, scale: f32, device: Option<&Device>) -> Self {
         let labels = labels();
-        let mut doc = open(scene).expect("the scene's page");
+        let mut doc = open(scene, scale).expect("the scene's page");
         doc.update(viewport(1280.0));
         let buttons = (0..COUNT).filter_map(|i| doc.element_by_id(&format!("b{i}"))).collect();
         let scroller = doc.element_by_id("list").unwrap_or(doc.tree().root());
@@ -190,7 +274,13 @@ impl RuinApp {
             (scene == Scene::Scroll).then(|| ruin::VirtualList::new(&mut doc, scroller, ROWS).expect("virtual rows"));
         let gpu = device.map(|d| {
             let mut renderer = ruin_wgpu::Renderer::new(&d.device, ruin_wgpu::wgpu::TextureFormat::Rgba8Unorm);
-            compat::gpu_window(&mut renderer);
+            if scene.pictures(scale).is_some() {
+                // Drawn whole every frame, as while something moves across them: nothing on the page changes, and a
+                // window that keeps its frame would only copy it.
+                compat::gpu_backdrop(&mut renderer);
+            } else {
+                compat::gpu_window(&mut renderer);
+            }
             (renderer, Target::new(d))
         });
         Self {
@@ -278,6 +368,8 @@ impl RuinApp {
             target.gpu.finish(encoder);
         } else {
             let changed = match &self.damage {
+                // As on the GPU, drawn whole.
+                _ if self.scene.pictures(self.scale).is_some() => None,
                 Damage::None => Some(&[][..]),
                 Damage::Paint(ranges) => Some(ranges.as_slice()),
                 _ => None,
@@ -300,7 +392,7 @@ impl RuinApp {
     }
 
     pub fn verify_layout(&self) {
-        if !matches!(self.scene, Scene::Scroll | Scene::Spinners) {
+        if !matches!(self.scene, Scene::Scroll | Scene::Spinners) && self.scene.pictures(self.scale).is_none() {
             assert_eq!(self.buttons.len(), COUNT);
             let cell = (self.width - 32.0 - 6.0 * (COLS - 1) as f32) / COLS as f32;
             for &button in &self.buttons {
@@ -314,8 +406,30 @@ impl RuinApp {
         }
     }
 
+    /// That the GPU draws many pictures at once where the device can, and each by itself where it can't: what the two
+    /// libraries of the scenes of pictures compare.
+    #[cfg(ruin_bindless)]
+    fn verify_draws(&self) {
+        if let Some((renderer, target)) = &self.gpu
+            && let Some(Pictures { count, .. }) = self.scene.pictures(self.scale)
+        {
+            let draws = renderer.core().draw_items(0).count();
+            let expected = if target.gpu.many_pictures {
+                1..=count.div_ceil(ruin::render::TEXTURES_AT_ONCE as usize) + 1
+            } else {
+                count..=count + 1
+            };
+            assert!(
+                expected.contains(&draws),
+                "{count} pictures in {draws} draws, not {expected:?}"
+            );
+        }
+    }
+
     pub fn verify(&mut self) {
         self.verify_layout();
+        #[cfg(ruin_bindless)]
+        self.verify_draws();
         let frame = self.doc.frame(viewport(self.width));
         assert_eq!(
             frame.display_list,

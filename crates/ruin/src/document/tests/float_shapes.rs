@@ -23,10 +23,21 @@ fn cases() -> impl Iterator<Item = [&'static str; 5]> {
 }
 
 fn page(side: &str, float: &str, block: &str, second: &str) -> Document {
+    page_with(side, float, block, second, 0)
+}
+
+/// [`page`], its float after so many of the text's words, or before the text.
+fn page_with(side: &str, float: &str, block: &str, second: &str, after: usize) -> Document {
     let float = float.replace('"', "'");
     let second = match second {
         "" => String::new(),
         style => format!("<div style=\"{style}\"></div>"),
+    };
+    let float = format!("<span id=\"f\" class=\"f\" style=\"float: {side}; {float}\"></span>");
+    let words = |n: usize| "x ".repeat(n);
+    let text = match after {
+        0 => format!("{float}{second}<p>{}</p>", words(60).trim_end()),
+        n => format!("<p>{}{float}{}</p>", words(n), words(60 - n).trim_end()),
     };
     let mut doc = Document::from_html(
         "shape.html",
@@ -37,9 +48,7 @@ fn page(side: &str, float: &str, block: &str, second: &str) -> Document {
              .f {{ width: 100px; height: 100px }}
              p {{ margin: 0 }}
              </style></head><body>
-             <div class=\"case\" style=\"text-align: {side}; {block}\"><div id=\"f\" class=\"f\"
-             style=\"float: {side}; {float}\"></div>{second}<p>{}</p></div></body></html>",
-            vec!["x"; 60].join(" ")
+             <div class=\"case\" style=\"text-align: {side}; {block}\">{text}</div></body></html>"
         ),
     );
     assert!(doc.diagnostics().is_empty(), "{float}: {:?}", doc.diagnostics());
@@ -94,7 +103,8 @@ fn lines(doc: &mut Document) -> Vec<[f32; 3]> {
 
 /// Where Chrome 159 isn't what CSS Shapes says: a box's corners are as round as its border box's whichever box it is,
 /// the margin of a shape Chrome draws stops short below it, and an image keeps its own size in a box of another (but an
-/// `img`'s), where Firefox stretches it as the standard has it. These are the edge of the shape beside each line, by
+/// `img`'s), where Firefox stretches it as the standard has it. And the line that a float is met in isn't narrowed by its shape,
+/// so its text covers the float. These are the edge of the shape beside each line, by
 /// hand.
 fn by_the_standard(name: &str) -> Option<&'static [f32]> {
     Some(match name {
@@ -109,6 +119,10 @@ fn by_the_standard(name: &str) -> Option<&'static [f32]> {
         // 1.6 wide and 0.6 tall for each pixel, and 0.2 and 0.9.
         "image-stretched" => &[64.0, 128.0, 160.0, 0.0],
         "image-shrunk" => &[8.0, 12.0, 16.0, 20.0, 20.0],
+        "in-text" => &[0.0, 90.0, 98.98, 100.0, 98.98, 90.0],
+        "in-text-right" => &[10.0, 10.0, 10.0, 10.0, 30.0],
+        // Its radii are 35 and 45, and its middle 60 from the float's margin box's edges.
+        "in-text-margin" => &[0.0, 76.03, 91.35, 95.0, 95.0, 91.35],
         // In the middle of the box.
         "image-svg-wide" => &[92.0, 105.0, 100.0, 88.0, 77.0, 0.0],
         _ => return None,
@@ -121,7 +135,8 @@ fn lines_go_around_shapes_as_in_chrome() {
     let mut seen = 0;
     for [name, side, float, block, second] in cases() {
         seen += 1;
-        let got = lines(&mut page(side, float, block, second));
+        let after = if name.starts_with("in-text") { 20 } else { 0 };
+        let got = lines(&mut page_with(side, float, block, second, after));
         if let Some(edges) = by_the_standard(name) {
             // An image is blended over up to a pixel as it's stretched.
             let near = if name.starts_with("image") { 1.0 } else { 0.1 };

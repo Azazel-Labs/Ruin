@@ -185,6 +185,21 @@ pub(crate) trait Measure {
     /// How tall leaf `kind`'s lines are, but for what's taller in them: the first of its text's.
     fn line_height(&mut self, kind: Kind) -> f32;
 
+    /// The byte offsets in leaf `kind`'s text of the floats in it, which are its last children, in order.
+    fn floats(&mut self, kind: Kind) -> Option<std::sync::Arc<[u32]>>;
+
+    /// The line of leaf `kind`'s text that a float at byte `at` is met in: see [`Leaf::line_at`].
+    ///
+    /// [`Leaf::line_at`]: crate::layout::leaf::Leaf::line_at
+    fn line_at(
+        &mut self,
+        kind: Kind,
+        boxes: &[crate::text::InlineBox],
+        width: f32,
+        bands: &[crate::text::Band],
+        at: usize,
+    ) -> Option<crate::layout::leaf::LineAt>;
+
     /// Clears exclusions retained for painting before reusing a layout without surrounding floats.
     fn clear_bands(&mut self, kind: Kind);
 
@@ -278,15 +293,17 @@ where
                 let mut bands = std::mem::take(&mut self.boxes.bands);
                 bands.clear();
                 self.float_bands(n, &inputs, ctx, &mut bands);
-                let output = self.inline_layout(n, inputs, &bands);
+                let output = self.inline_layout(n, inputs, &mut bands, Some(ctx));
                 self.boxes.bands = bands;
                 return output;
             }
-            if inputs.run_mode == RunMode::PerformLayout {
-                self.measure.clear_bands(self.boxes.nodes[index(n)].kind);
+            // Floats in its own text narrow its lines wherever it is.
+            let kind = self.boxes.nodes[index(n)].kind;
+            if inputs.run_mode == RunMode::PerformLayout && self.measure.floats(kind).is_none() {
+                self.measure.clear_bands(kind);
             }
             return crate::flow::compute_cached_layout(self, n, inputs, |tree, n, inputs| {
-                tree.inline_layout(n, inputs, &[])
+                tree.inline_layout(n, inputs, &mut Vec::new(), None)
             });
         }
         // A leaf asked its width alone answers only that (see `Leaf::measure`), which `ruin::flow`'s cache would give
@@ -411,7 +428,7 @@ where
 {
     /// Where the floats in leaf `n`'s block formatting context (`ctx`, its own block's) narrow its lines, from
     /// its content box's top left, into `out`.
-    fn float_bands(
+    pub(crate) fn float_bands(
         &mut self,
         n: NodeId,
         inputs: &LayoutInput,
