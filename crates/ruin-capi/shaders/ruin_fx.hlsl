@@ -34,7 +34,12 @@ struct Vary {
     nointerpolation float4 dash : LOC4;
 };
 
-static const bool HDR = false;
+// Whether colors go past white, for a core that keeps them (ruin_core_keep_light): define RUIN_HDR as 1 before this file
+// if it does.
+#ifndef RUIN_HDR
+#define RUIN_HDR 0
+#endif
+static const bool HDR = RUIN_HDR != 0;
 static const float LIGHT = 7.0;
 static const uint SEGMENT = 0u;
 static const uint DISC = 1u;

@@ -155,7 +155,12 @@ struct TileSamples {
     int _end_pad_0;
 };
 
-static const bool HDR = false;
+// Whether colors go past white, for a core that keeps them (ruin_core_keep_light): define RUIN_HDR as 1 before this file
+// if it does.
+#ifndef RUIN_HDR
+#define RUIN_HDR 0
+#endif
+static const bool HDR = RUIN_HDR != 0;
 static const uint FILL = 0u;
 static const uint LINEAR = 1u;
 static const uint RADIAL = 2u;
@@ -297,6 +302,9 @@ float4 ruin_layer(int2 p, uint source);
 float4 ruin_mask_layer(int2 p);
 float4 ruin_picture(float2 p, uint source);
 float4 ruin_image(int2 p, uint source);
+#if RUIN_HDR
+float4 ruin_light(uint i);
+#endif
 
 // Whether the target blends in linear light: define RUIN_LINEAR_BLEND as 1 before this file if it does.
 #ifndef RUIN_LINEAR_BLEND
@@ -992,6 +1000,11 @@ Mix track_mix(uint k_3)
 float4 premul(uint c_2)
 {
     float4 v_50 = (float4(c_2 & 0xFF, c_2 >> 8 & 0xFF, c_2 >> 16 & 0xFF, c_2 >> 24) / 255.0);
+#if RUIN_HDR
+    if (c_2 >> 24 == 1u) {
+        v_50 = ruin_light(c_2 & 0xFFFFFFu);
+    }
+#endif
     return float4((v_50.xyz * v_50.w), v_50.w);
 }
 

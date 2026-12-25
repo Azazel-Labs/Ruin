@@ -537,6 +537,16 @@ const RuinAnnouncement *ruin_document_access_announcements(RuinDocument *doc, ui
 uint32_t ruin_document_access_action(RuinDocument *doc, uint32_t user, RuinNode node, uint32_t action, const char *value, size_t len);
 RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
 
+bool ruin_document_show_modal(RuinDocument *doc, uint32_t user, RuinNode node);
+bool ruin_document_show_dialog(RuinDocument *doc, uint32_t user, RuinNode node);
+bool ruin_document_close_dialog(RuinDocument *doc, uint32_t user, RuinNode node, const char *value, size_t value_len);
+RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
+bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
+bool ruin_document_show_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+bool ruin_document_hide_popover(RuinDocument *doc, uint32_t user, RuinNode node);
+bool ruin_document_toggle_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+bool ruin_document_is_popover_open(RuinDocument *doc, RuinNode node);
+
 RuinFocusDomain *ruin_focus_domain_new(void);
 void ruin_focus_domain_free(RuinFocusDomain *domain);
 bool ruin_focus_domain_is_focused(const RuinFocusDomain *domain, uint32_t user);
@@ -588,6 +598,15 @@ bool ruin_document_event(RuinDocument *doc, size_t index, RuinEvent *out);
 RuinStatus ruin_document_fraction_in(RuinDocument *doc, RuinNode node, float x, float y, float *across, float *down);
 size_t ruin_document_animation_event_count(RuinDocument *doc);
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
+
+uint32_t ruin_document_why_invalid(RuinDocument *doc, RuinNode node);
+bool ruin_document_report_validity(RuinDocument *doc, uint32_t user, RuinNode node);
+bool ruin_document_set_custom_validity(RuinDocument *doc, RuinNode node, const char *message, size_t len);
+RuinStr ruin_document_custom_validity(RuinDocument *doc, RuinNode node);
+bool ruin_document_reset_form(RuinDocument *doc, uint32_t user, RuinNode node);
+bool ruin_document_choose_files(RuinDocument *doc, uint32_t user, RuinNode node, const RuinStr *files, size_t count);
+size_t ruin_document_file_count(RuinDocument *doc, RuinNode node);
+RuinStr ruin_document_file(RuinDocument *doc, RuinNode node, size_t index);
 
 struct RuinCue {
     RuinNode node;
@@ -1893,6 +1912,16 @@ return {
     RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START = 16,
     RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END = 17,
     RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END = 18,
+    RUIN_INVALID_NONE = 0,
+    RUIN_INVALID_VALUE_MISSING = 1,
+    RUIN_INVALID_BAD_INPUT = 2,
+    RUIN_INVALID_TYPE_MISMATCH = 3,
+    RUIN_INVALID_PATTERN_MISMATCH = 4,
+    RUIN_INVALID_TOO_SHORT = 5,
+    RUIN_INVALID_RANGE_UNDERFLOW = 6,
+    RUIN_INVALID_RANGE_OVERFLOW = 7,
+    RUIN_INVALID_STEP_MISMATCH = 8,
+    RUIN_INVALID_CUSTOM = 9,
     RUIN_CUE_MOVE = 0,
     RUIN_CUE_BLOCKED = 1,
     RUIN_CUE_CONFIRM = 2,

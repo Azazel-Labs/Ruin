@@ -145,7 +145,7 @@
   },
   {
    "name": "records",
-   "docs": "The backend's contract: what the buffers hold, what the shader reads from them, and the numbers it reads.\n\nA backend owns nine buffers (`RUIN_BUFFER_INSTANCES` to `RUIN_BUFFER_EFFECT_GLOBALS`), an atlas texture,\nan image atlas texture, pictures' textures and the layer passes' textures. After each `ruin_core_update` (and `ruin_core_set_view`, `ruin_core_set_time`)\nit:\n\n1. makes each buffer at least `ruin_core_capacity` bytes, replacing a smaller one (its contents are written\n   whole after any growth, so the new one can start empty), and the atlas texture a 2D array of\n   `ruin_core_atlas_layers` layers `ruin_core_atlas_size` texels square, R8 unorm (one replaced for another size\n   starts empty, and the core sends every mask again; one with more layers of the same size starts with the old\n   one's layers copied into its first), and, once `ruin_core_image_writes` has any, the image atlas texture `ruin_core_image_atlas_size` texels square, RGBA8\n   unorm (likewise);\n2. copies `ruin_core_atlas_writes` (rows of `width` bytes, tightly packed, into layer `layer`), `ruin_core_image_writes` (rows of\n   `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the\n   textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of\n   `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the\n   host's own texture, used as it is; one with no pixels is a 3D view the backend draws, after\n   `ruin_core_set_draws_3d`), then calls `ruin_core_clear_writes`;\n3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target\n   format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);\n4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,\n   begun at its start even when all it holds is a host canvas, with the viewport the target's size from its\n   top-left corner. A layer target is cleared to transparent (a backend that opens a target at its first draw\n   must still clear it). Target 0 is loaded, so the page draws over what the engine drew there, or cleared to a\n   backdrop of the host's own (white, as a browser's) when nothing is: the page's canvas color, when it has\n   one, is pass 0's first instance, not a clear. In each, it draws the passes whose `target` it is (but not\n   those whose `composited` is 2: a backdrop item draws those),\n   from the last pass to the first (pass 0 is target 0's only pass), each with its globals at\n   `globals_offset`, and, for layer targets, the scissor its rectangle (`offset`, `size`). A pass draws its\n   items in order:\n\n   - `RUIN_ITEM_INSTANCES`: instances `first` to `end` of the paint pipeline, with a 1 by 1 texture as\n     both the layer and the mask texture;\n   - `RUIN_ITEM_IMAGE`: instances `first` to `end`, with the texture of id `texture`\n     (`ruin_core_texture_writes`) as the picture. It's bound beside the image atlas, which stays;\n   - `RUIN_ITEM_LAYER`: instance `first` alone, with pass `pass`'s target texture as the layer texture\n     (skipped when that pass has no texture: it isn't composited);\n   - `RUIN_ITEM_MASKED`: instance `first` alone, with pass `pass`'s target texture as the layer texture and\n     pass `mask_pass`'s as the mask texture (a 1 by 1 transparent texture when it's `RUIN_NO_PASS` or\n     wasn't composited);\n   - `RUIN_ITEM_HOST`: the host's own drawing for canvas `index`, placed by `ruin_core_host_place`: the\n     render pass is ended for it and begun again after, keeping what's drawn (load, not clear);\n   - `RUIN_ITEM_EFFECT`: effect `index`'s shapes with the effect pipeline (below), placed\n     by `ruin_core_effect_place`, then back to the paint pipeline and the pass's bindings and scissor;\n   - `RUIN_ITEM_BACKDROP`: a backdrop filter, over all that's drawn in the target by then (the engine's\n     drawing too). The render pass is ended (begun first if it wasn't, so a target that clears is cleared);\n     the rectangle `ruin_core_backdrop_copy` gives for backdrop `index` is copied from this pass's target\n     texture into pass `pass`'s texture (cleared to transparent first, unless the copy covers its rectangle);\n     then passes `first_pass` to `end_pass` are drawn in order, each as a layer target is, a render pass of\n     its own into its own texture; and the render pass is begun again, keeping what's drawn. A target that\n     can't be copied from leaves the copy transparent: the glass shows nothing under it.\n\nThe paint pipeline draws four vertices per instance, as a triangle strip, blended with premultiplied alpha (src\nfactor one, dst factor one minus src alpha, for color and alpha) into a non-sRGB RGBA target: Ruin blends in\nsRGB, as browsers do, so the hardware mustn't convert. No depth or stencil. Its shader is math that reads\nrecords through accessors (`shaders`), and what each one reads is the contract:\n\n- the vertex math's `Instance`: `rect` and `head` from record `instance` of `RUIN_BUFFER_INSTANCES`\n  (`RuinInstance`, `RUIN_INSTANCE_STRIDE` bytes each), and `color` from `RUIN_BUFFER_COLORS`\n  (`RUIN_COLOR_STRIDE` bytes each), with the vertex's number, 0 to 3;\n- `ruin_globals()`: the pass's `RuinGlobals`, `RUIN_GLOBALS_SIZE` bytes at its `globals_offset` in\n  `RUIN_BUFFER_GLOBALS`;\n- `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)` and `ruin_cold(i)`: record `i` of `RUIN_BUFFER_CLIPS`,\n  `RUIN_BUFFER_STOPS`, `RUIN_BUFFER_XFORMS` and `RUIN_BUFFER_COLDS` (`RuinClip`, `RuinStop`,\n  `RuinXform`, `RuinCold`; the transition records that follow the colds are read as colds);\n- `ruin_atlas(p)`: the red of texel (`p.x`, `p.y & 4095`) in layer `p.y >> 12` of the atlas\n  (`RUIN_ATLAS_LAYER_ROWS`); `ruin_image(p, source)`: texel `p` of the image atlas (a 1 by 1\n  texture before there's one) when `source` is 0, or else of the item's picture. A backend using\n  `ruin_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`\n  after `ruin_vertex`; IMAGE instances select their external source or the atlas,\n  and FIELD glyphs always select the image atlas. The fragment accessor uses that\n  selector with the backend's non-uniform texture indexing annotation;\n- `ruin_picture(p, source)`: the item's picture at `p`, in texels, blended between the four around. The HLSL has\n  one made of `ruin_image`, unless you define `RUIN_PICTURE` and your own, which samples the texture linearly once;\n- `ruin_layer(p, source)` and `ruin_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).\n  Uniform backends ignore `source`. With `ruin_core_pass_items_bindless`, resolve\n  `ruin_core_texture_sources` into the same primary selector in `Varyings.tail.z`:\n  LAYER, BLUR and HOST select their source pass target, IMAGE its image, FIELD the\n  atlas. MASKED keeps its per-draw layer selector and separate mask binding. The\n  layer accessor also annotates non-uniform indexing. Neither selector changes\n  pass order, target offsets or when a late backdrop pass is rendered.\n\n`ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A\nbackend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,\n`ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and\n`ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the\nruns `ruin_core_runs` cuts them into, each with the pipeline its `RuinRun` names. The frame is the same.\n\nEvery texel is read whole, at an integer position inside its texture: no sampler, no filtering.\n\nThe wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a\nregister's number is the binding and its space the group):\n\n- Vertex buffer 0 is `RUIN_BUFFER_INSTANCES`, stepped per instance: a `float32x4` at location\n  `RUIN_LOCATION_RECT` (offset 0) and a `uint32x4` at `RUIN_LOCATION_HEAD` (offset 16). Vertex buffer 1\n  is `RUIN_BUFFER_COLORS`, stepped per instance: a `uint32` at `RUIN_LOCATION_COLOR`. In HLSL the\n  locations are semantics `LOC0` to `LOC2`.\n- Group `RUIN_GROUP_PAINT`: `RUIN_BINDING_GLOBALS` is `RUIN_BUFFER_GLOBALS`, a uniform buffer bound\n  `RUIN_GLOBALS_SIZE` bytes at a time at a dynamic offset; `RUIN_BINDING_CLIPS`,\n  `RUIN_BINDING_STOPS`, `RUIN_BINDING_XFORMS` and `RUIN_BINDING_COLDS` are read-only storage buffers;\n  `RUIN_BINDING_ATLAS` is the atlas, a 2D array float texture (an array even with one layer), and\n  `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The\n  uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by\n  the fragment stage.\n- Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.\n- Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture, and\n  `RUIN_BINDING_PICTURE_SAMPLER`, a sampler that filters linearly and clamps at the edges.\n\nThe effect pipeline draws six vertices per instance, as a triangle list, blended as the paint pipeline is. Its\n`Inst` is record `instance` of `RUIN_BUFFER_EFFECTS` (`RuinFxInstance`, `RUIN_FX_INSTANCE_STRIDE`\nbytes each), and `ruin_fx_globals()` is the effect's `RuinFxGlobals`, `RUIN_FX_GLOBALS_SIZE` bytes at\nits offset in `RUIN_BUFFER_EFFECT_GLOBALS`. With wgpu's binding: vertex buffer 0, stepped per instance, a\n`uint32x4` at location 0 and four `float32x4` at locations 1 to 4; group 0's binding\n`RUIN_FX_BINDING_GLOBALS` a uniform buffer at a dynamic offset.\n\nBoth vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a\nVulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or\nflips its viewport. A backend that draws on the CPU, as `examples/c/main.c` does, reads the records below.\n\nThe records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a\n`uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel\n(0, 0) at the page's top-left corner.",
+   "docs": "The backend's contract: what the buffers hold, what the shader reads from them, and the numbers it reads.\n\nA backend owns nine buffers (`RUIN_BUFFER_INSTANCES` to `RUIN_BUFFER_EFFECT_GLOBALS`), an atlas texture,\nan image atlas texture, pictures' textures and the layer passes' textures. After each `ruin_core_update` (and `ruin_core_set_view`, `ruin_core_set_time`)\nit:\n\n1. makes each buffer at least `ruin_core_capacity` bytes, replacing a smaller one (its contents are written\n   whole after any growth, so the new one can start empty), and the atlas texture a 2D array of\n   `ruin_core_atlas_layers` layers `ruin_core_atlas_size` texels square, R8 unorm (one replaced for another size\n   starts empty, and the core sends every mask again; one with more layers of the same size starts with the old\n   one's layers copied into its first), and, once `ruin_core_image_writes` has any, the image atlas texture `ruin_core_image_atlas_size` texels square, RGBA8\n   unorm (likewise);\n2. copies `ruin_core_atlas_writes` (rows of `width` bytes, tightly packed, into layer `layer`), `ruin_core_image_writes` (rows of\n   `width * 4` bytes) and `ruin_core_writes` in order (a later write may cover an earlier one), lets go of the\n   textures `ruin_core_texture_drops` names once the GPU is done with them, makes and fills one for each of\n   `ruin_core_texture_writes` (a picture bigger than an icon has a texture of its own; a write with a `key` is the\n   host's own texture, used as it is; one with no pixels is a 3D view the backend draws, after\n   `ruin_core_set_draws_3d`), then calls `ruin_core_clear_writes`;\n3. makes a texture of each of `ruin_core_targets`' sizes for the layer passes to draw into, in the target\n   format, after any update that rebuilt the passes (it may simply do so whenever the sizes change);\n4. draws the targets from the last to the first, then its own target (target 0): each is one render pass,\n   begun at its start even when all it holds is a host canvas, with the viewport the target's size from its\n   top-left corner. A layer target is cleared to transparent (a backend that opens a target at its first draw\n   must still clear it). Target 0 is loaded, so the page draws over what the engine drew there, or cleared to a\n   backdrop of the host's own (white, as a browser's) when nothing is: the page's canvas color, when it has\n   one, is pass 0's first instance, not a clear. In each, it draws the passes whose `target` it is (but not\n   those whose `composited` is 2: a backdrop item draws those),\n   from the last pass to the first (pass 0 is target 0's only pass), each with its globals at\n   `globals_offset`, and, for layer targets, the scissor its rectangle (`offset`, `size`). A pass draws its\n   items in order:\n\n   - `RUIN_ITEM_INSTANCES`: instances `first` to `end` of the paint pipeline, with a 1 by 1 texture as\n     both the layer and the mask texture;\n   - `RUIN_ITEM_IMAGE`: instances `first` to `end`, with the texture of id `texture`\n     (`ruin_core_texture_writes`) as the picture. It's bound beside the image atlas, which stays;\n   - `RUIN_ITEM_LAYER`: instance `first` alone, with pass `pass`'s target texture as the layer texture\n     (skipped when that pass has no texture: it isn't composited);\n   - `RUIN_ITEM_MASKED`: instance `first` alone, with pass `pass`'s target texture as the layer texture and\n     pass `mask_pass`'s as the mask texture (a 1 by 1 transparent texture when it's `RUIN_NO_PASS` or\n     wasn't composited);\n   - `RUIN_ITEM_HOST`: the host's own drawing for canvas `index`, placed by `ruin_core_host_place`: the\n     render pass is ended for it and begun again after, keeping what's drawn (load, not clear);\n   - `RUIN_ITEM_EFFECT`: effect `index`'s shapes with the effect pipeline (below), placed\n     by `ruin_core_effect_place`, then back to the paint pipeline and the pass's bindings and scissor;\n   - `RUIN_ITEM_BACKDROP`: a backdrop filter, over all that's drawn in the target by then (the engine's\n     drawing too). The render pass is ended (begun first if it wasn't, so a target that clears is cleared);\n     the rectangle `ruin_core_backdrop_copy` gives for backdrop `index` is copied from this pass's target\n     texture into pass `pass`'s texture (cleared to transparent first, unless the copy covers its rectangle);\n     then passes `first_pass` to `end_pass` are drawn in order, each as a layer target is, a render pass of\n     its own into its own texture; and the render pass is begun again, keeping what's drawn. A target that\n     can't be copied from leaves the copy transparent: the glass shows nothing under it.\n\nThe paint pipeline draws four vertices per instance, as a triangle strip, blended with premultiplied alpha (src\nfactor one, dst factor one minus src alpha, for color and alpha) into a non-sRGB RGBA target: Ruin blends in\nsRGB, as browsers do, so the hardware mustn't convert. No depth or stencil. Its shader is math that reads\nrecords through accessors (`shaders`), and what each one reads is the contract:\n\n- the vertex math's `Instance`: `rect` and `head` from record `instance` of `RUIN_BUFFER_INSTANCES`\n  (`RuinInstance`, `RUIN_INSTANCE_STRIDE` bytes each), and `color` from `RUIN_BUFFER_COLORS`\n  (`RUIN_COLOR_STRIDE` bytes each), with the vertex's number, 0 to 3;\n- `ruin_globals()`: the pass's `RuinGlobals`, `RUIN_GLOBALS_SIZE` bytes at its `globals_offset` in\n  `RUIN_BUFFER_GLOBALS`;\n- `ruin_clip(i)`, `ruin_stop(i)`, `ruin_xform(i)` and `ruin_cold(i)`: record `i` of `RUIN_BUFFER_CLIPS`,\n  `RUIN_BUFFER_STOPS`, `RUIN_BUFFER_XFORMS` and `RUIN_BUFFER_COLDS` (`RuinClip`, `RuinStop`,\n  `RuinXform`, `RuinCold`; the transition records that follow the colds are read as colds);\n- `ruin_atlas(p)`: the red of texel (`p.x`, `p.y & 4095`) in layer `p.y >> 12` of the atlas\n  (`RUIN_ATLAS_LAYER_ROWS`); `ruin_image(p, source)`: texel `p` of the image atlas (a 1 by 1\n  texture before there's one) when `source` is 0, or else of the item's picture. A backend using\n  `ruin_core_pass_items_batched` writes its resolved selector to `Varyings.tail.z`\n  after `ruin_vertex`; IMAGE instances select their external source or the atlas,\n  and FIELD glyphs always select the image atlas. The fragment accessor uses that\n  selector with the backend's non-uniform texture indexing annotation;\n- `ruin_picture(p, source)`: the item's picture at `p`, in texels, blended between the four around. The HLSL has\n  one made of `ruin_image`, unless you define `RUIN_PICTURE` and your own, which samples the texture linearly once;\n- `ruin_layer(p, source)` and `ruin_mask_layer(p)`: texel `p` of the item's layer and mask textures (above).\n  Uniform backends ignore `source`. With `ruin_core_pass_items_bindless`, resolve\n  `ruin_core_texture_sources` into the same primary selector in `Varyings.tail.z`:\n  LAYER, BLUR and HOST select their source pass target, IMAGE its image, FIELD the\n  atlas. MASKED keeps its per-draw layer selector and separate mask binding. The\n  layer accessor also annotates non-uniform indexing. Neither selector changes\n  pass order, target offsets or when a late backdrop pass is rendered.\n\n`ruin_fragment` draws every instance, and is big: slow to compile for some compilers, and to run on some GPUs. A\nbackend can make a pipeline of each of the smaller fragment functions instead (`ruin_plain_fragment`,\n`ruin_page_fragment`, `ruin_path_fragment`, `ruin_filter_fragment`, `ruin_clipped_fragment` and\n`ruin_clipped_filter_fragment`, all with the same vertex math and bindings), and draw an item's instances as the\nruns `ruin_core_runs` cuts them into, each with the pipeline its `RuinRun` names. The frame is the same.\n\nEvery texel is read whole, at an integer position inside its texture: no sampler, no filtering.\n\nThe wgpu renderer binds them this way, and so do the WGSL shader's entry points and the HLSL bindings (a\nregister's number is the binding and its space the group):\n\n- Vertex buffer 0 is `RUIN_BUFFER_INSTANCES`, stepped per instance: a `float32x4` at location\n  `RUIN_LOCATION_RECT` (offset 0) and a `uint32x4` at `RUIN_LOCATION_HEAD` (offset 16). Vertex buffer 1\n  is `RUIN_BUFFER_COLORS`, stepped per instance: a `uint32` at `RUIN_LOCATION_COLOR`. In HLSL the\n  locations are semantics `LOC0` to `LOC2`.\n- Group `RUIN_GROUP_PAINT`: `RUIN_BINDING_GLOBALS` is `RUIN_BUFFER_GLOBALS`, a uniform buffer bound\n  `RUIN_GLOBALS_SIZE` bytes at a time at a dynamic offset; `RUIN_BINDING_CLIPS`,\n  `RUIN_BINDING_STOPS`, `RUIN_BINDING_XFORMS` and `RUIN_BINDING_COLDS` are read-only storage buffers;\n  `RUIN_BINDING_ATLAS` is the atlas, a 2D array float texture (an array even with one layer), and\n  `RUIN_BINDING_IMAGES` the image atlas, a 2D float texture. The\n  uniform and the storage buffers are read by both the vertex and the fragment stage; the textures only by\n  the fragment stage.\n  A core that keeps colors past white (`ruin_core_keep_light`) has one more, `RUIN_BINDING_LIGHTS`: a word whose alpha\n  is 1 names a color of that texture by its other 24 bits, and `ruin_light(i)` reads it, straight and sRGB-encoded, on\n  past 1 along its curve.\n- Group `RUIN_GROUP_LAYER`: `RUIN_BINDING_LAYER` and `RUIN_BINDING_MASK_LAYER`, 2D float textures.\n- Group `RUIN_GROUP_PICTURE`: `RUIN_BINDING_PICTURE`, the 2D float texture of a `RUIN_ITEM_IMAGE`'s picture, and\n  `RUIN_BINDING_PICTURE_SAMPLER`, a sampler that filters linearly and clamps at the edges.\n\nThe effect pipeline draws six vertices per instance, as a triangle list, blended as the paint pipeline is. Its\n`Inst` is record `instance` of `RUIN_BUFFER_EFFECTS` (`RuinFxInstance`, `RUIN_FX_INSTANCE_STRIDE`\nbytes each), and `ruin_fx_globals()` is the effect's `RuinFxGlobals`, `RUIN_FX_GLOBALS_SIZE` bytes at\nits offset in `RUIN_BUFFER_EFFECT_GLOBALS`. With wgpu's binding: vertex buffer 0, stepped per instance, a\n`uint32x4` at location 0 and four `float32x4` at locations 1 to 4; group 0's binding\n`RUIN_FX_BINDING_GLOBALS` a uniform buffer at a dynamic offset.\n\nBoth vertex shaders give clip space with +y up, as Direct3D, Metal and wgpu take it; Vulkan's has +y down, so a\nVulkan backend negates y in its entry point (the HLSL bindings do when `RUIN_CLIP_Y_DOWN` is defined) or\nflips its viewport. A backend that draws on the CPU, as `examples/c/main.c` does, reads the records below.\n\nThe records' sizes are asserted in Rust and in the header; colors are straight-alpha RGBA8 packed in a\n`uint32_t`, red in the low byte. Positions are in device pixels: CSS pixels times the scale, with page pixel\n(0, 0) at the page's top-left corner.",
    "items": [
     {
      "kind": "enum",
@@ -444,6 +444,20 @@
      "type": "u32",
      "value": 6,
      "docs": "The image atlas' binding: a 2D float texture (RGBA8 unorm), read with `textureLoad`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_BINDING_LIGHTS",
+     "type": "u32",
+     "value": 7,
+     "docs": "The binding of the colors past white (`ruin_core_lights`), for a core that keeps them: a 2D float texture (RGBA32\nfloat, unfilterable), `RUIN_LIGHTS_WIDTH` texels wide, read with `textureLoad` by both stages."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_LIGHTS_WIDTH",
+     "type": "u32",
+     "value": 256,
+     "docs": "The colors in a row of the texture at `RUIN_BINDING_LIGHTS`."
     },
     {
      "kind": "constant",
@@ -3604,6 +3618,16 @@
     },
     {
      "kind": "function",
+     "name": "ruin_document_set_high_dynamic_range",
+     "docs": "Says whether the screen shows colors brighter than white, for `@media (dynamic-range: high)`: at first it doesn't. Say\nso too where they only glow, as the page may then use them. See\n`ruin_core_keep_light`.\n\n# Safety\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "on", "type": "bool"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
      "name": "ruin_document_set_env_variables",
      "docs": "Supplies `env()`'s variables. The next update restyles what reads `env()` when they changed. A value that\nisn't finite returns `RUIN_ERROR_RANGE` and changes nothing.\n\n# Safety\n`doc` is null or a live document.",
      "params": [
@@ -5175,6 +5199,124 @@
    ]
   },
   {
+   "name": "dialogs",
+   "docs": "Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does\nwithout the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and\n`RUIN_EVENT_CLOSE` say when.",
+   "items": [
+    {
+     "kind": "function",
+     "name": "ruin_document_show_modal",
+     "docs": "Opens dialog `node` over the whole page for `user` (1 to 8), who and every other user can use nothing else until it\ncloses: it matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. Returns whether it opened:\nnot when it was open, or isn't a `dialog`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_dialog",
+     "docs": "Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. Returns whether\nit opened.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_close_dialog",
+     "docs": "Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`\nthen says; null leaves what it said. Returns whether it was open.\n\n# Safety\n\n`doc` is null or a live document; `value` is null or points to as many readable bytes as its length says.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "value",
+       "type": {"pointer": "char", "const": true},
+       "is": "string",
+       "count": "value_len",
+       "null": "none"
+      },
+      {"name": "value_len", "type": "usize", "is": "count", "of": ["value"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_dialog_return_value",
+     "docs": "What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until\nthe next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_is_modal",
+     "docs": "Whether `node` is a dialog that's open and holds the users in it (`:modal`).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_show_popover",
+     "docs": "Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`\nis what it's shown for, which has the focus back when it closes, or `RUIN_NO_NODE`. Returns whether it opened.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "invoker", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_hide_popover",
+     "docs": "Hides popover `node`, and those shown from it. Returns whether it was open.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_toggle_popover",
+     "docs": "Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's open. Returns whether\nit's open now.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "invoker", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_is_popover_open",
+     "docs": "Whether `node` is a popover that's open (`:popover-open`).\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    }
+   ]
+  },
+  {
    "name": "domain",
    "docs": "Each user's focus, and focus domains: documents that share it, apart from those that keep their own.",
    "items": [
@@ -6182,6 +6324,207 @@
       "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START",
       "RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END",
       "RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "forms",
+   "docs": "What's wrong with a form that `ruin_document_is_valid` says isn't filled in\nas it asks, putting it back, and its files. What sending it does is the host's.",
+   "items": [
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_NONE",
+     "type": "u32",
+     "value": 0,
+     "docs": "Nothing's wrong with the control's value, or it isn't one that's checked."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_VALUE_MISSING",
+     "type": "u32",
+     "value": 1,
+     "docs": "It's `required`, and empty, unchecked or not chosen."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_BAD_INPUT",
+     "type": "u32",
+     "value": 2,
+     "docs": "It isn't a number, or a date or time as `type` has them."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_TYPE_MISMATCH",
+     "type": "u32",
+     "value": 3,
+     "docs": "It isn't an e-mail address, or a URL."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_PATTERN_MISMATCH",
+     "type": "u32",
+     "value": 4,
+     "docs": "It doesn't match its `pattern`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_TOO_SHORT",
+     "type": "u32",
+     "value": 5,
+     "docs": "It's shorter than its `minlength`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_RANGE_UNDERFLOW",
+     "type": "u32",
+     "value": 6,
+     "docs": "It's under its `min`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_RANGE_OVERFLOW",
+     "type": "u32",
+     "value": 7,
+     "docs": "It's over its `max`."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_STEP_MISMATCH",
+     "type": "u32",
+     "value": 8,
+     "docs": "It isn't one of its `step`s."
+    },
+    {
+     "kind": "constant",
+     "name": "RUIN_INVALID_CUSTOM",
+     "type": "u32",
+     "value": 9,
+     "docs": "The host says so, with `ruin_document_set_custom_validity`."
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_why_invalid",
+     "docs": "What's wrong with control `node`'s value, one of `RUIN_INVALID_NONE` and the rest, for the host to say in words.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "u32", "values": "RuinInvalid", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_report_validity",
+     "docs": "Whether `node`, a form or a control, is filled in as it asks, showing `user` (1 to 8) when it isn't: each control\nthat isn't matches `:user-invalid`, and the first takes the focus.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_set_custom_validity",
+     "docs": "Says that control `node` is invalid whatever its value, with `message` to tell why; an empty one takes that back.\nReturns whether that's new.\n\n# Safety\n\n`doc` is null or a live document; `message` points to as many readable bytes as its length says.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "message", "type": {"pointer": "char", "const": true}, "is": "string", "count": "len", "null": "empty"},
+      {"name": "len", "type": "usize", "is": "count", "of": ["message"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_custom_validity",
+     "docs": "What the host last said is wrong with control `node`. Empty when it said nothing. Valid until the next call on the\ndocument.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_reset_form",
+     "docs": "Puts the controls of form `node` back to what the page says, as its `type=\"reset\"` button does. Each that changed is a\n`RUIN_EVENT_EDITED` of `user`'s in the event log. Returns whether any did.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_choose_files",
+     "docs": "Gives `<input type=\"file\">` `node` the `count` files `user` chose, by the path or name the host has for each: what to\ncall once the host's own file dialog, opened when the input was activated, answers. None empties it. Returns whether\nthey changed.\n\n# Safety\n\n`doc` is null or a live document; `files` points to `count` readable strings, each readable for its length.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "user", "type": "u32"},
+      {"name": "node", "type": "RuinNode"},
+      {
+       "name": "files",
+       "type": {"pointer": "RuinStr", "const": true},
+       "is": "array",
+       "count": "count",
+       "direction": "in",
+       "null": "empty"
+      },
+      {"name": "count", "type": "usize", "is": "count", "of": ["files"]}
+     ],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_file_count",
+     "docs": "How many files are chosen in `<input type=\"file\">` `node`.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"}
+     ],
+     "returns": {"type": "usize", "failure": 0}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_document_file",
+     "docs": "The file at `index` of those chosen in `<input type=\"file\">` `node`, as the host gave it. Empty past the last. Valid\nuntil the next call on the document.\n\n# Safety\n\n`doc` is null or a live document.",
+     "params": [
+      {"name": "doc", "type": {"pointer": "RuinDocument"}, "is": "handle", "null": "refused"},
+      {"name": "node", "type": "RuinNode"},
+      {"name": "index", "type": "usize"}
+     ],
+     "returns": {
+      "type": "RuinStr",
+      "is": "string",
+      "null": "empty",
+      "valid": {"until": "next_call", "on": "doc"},
+      "failure": "zero"
+     }
+    },
+    {
+     "kind": "enum",
+     "name": "RuinInvalid",
+     "type": "u32",
+     "in_c": false,
+     "constants": [
+      "RUIN_INVALID_NONE",
+      "RUIN_INVALID_VALUE_MISSING",
+      "RUIN_INVALID_BAD_INPUT",
+      "RUIN_INVALID_TYPE_MISMATCH",
+      "RUIN_INVALID_PATTERN_MISMATCH",
+      "RUIN_INVALID_TOO_SHORT",
+      "RUIN_INVALID_RANGE_UNDERFLOW",
+      "RUIN_INVALID_RANGE_OVERFLOW",
+      "RUIN_INVALID_STEP_MISMATCH",
+      "RUIN_INVALID_CUSTOM"
      ]
     }
    ]
@@ -12948,6 +13291,20 @@
     },
     {
      "kind": "struct",
+     "name": "RuinLight",
+     "docs": "A color of the palette a core that keeps light past white has (`ruin_core_lights`): straight alpha, sRGB-encoded, on\npast 1 along its curve.",
+     "size": {"64": 16, "32": 16},
+     "align": {"64": 4, "32": 4},
+     "size_asserted": true,
+     "fields": [
+      {"name": "r", "type": "f32", "offset": {"64": 0, "32": 0}},
+      {"name": "g", "type": "f32", "offset": {"64": 4, "32": 4}},
+      {"name": "b", "type": "f32", "offset": {"64": 8, "32": 8}},
+      {"name": "a", "type": "f32", "offset": {"64": 12, "32": 12}}
+     ]
+    },
+    {
+     "kind": "struct",
      "name": "RuinView",
      "docs": "The root target's size and the page pixel at its top-left corner.",
      "size": {"64": 16, "32": 16},
@@ -13454,6 +13811,40 @@
     },
     {
      "kind": "function",
+     "name": "ruin_core_keep_light",
+     "docs": "Keeps colors brighter than white (`color(srgb-linear 4 2 1)`) as they are, for a float target, rather than clip them\nto it, which it does at first. The page is then drawn with the HDR shaders\n(`ruin_shader_wgsl_hdr`, or the HLSL with `RUIN_HDR` defined as 1), and\n`ruin_core_lights` in a texture at `RUIN_BINDING_LIGHTS`. What the target holds is\nfor the host to bloom, tone map and show. The next `ruin_core_update` builds the frame again. It doesn't change what\n`@media (dynamic-range: high)` answers: `ruin_document_set_high_dynamic_range` does.\n\n# Safety\n\n`core` is null or a live core.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "on", "type": "bool"}
+     ],
+     "returns": {"type": "RuinStatus", "is": "status"}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_has_light",
+     "docs": "Whether anything drawn is brighter than white, so there's something to bloom: only a core that keeps light says so\n(`ruin_core_keep_light`). A host's own canvases and textures may be all the same.\n\n# Safety\n\n`core` is null or a live core.",
+     "params": [{"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"}],
+     "returns": {"type": "bool", "failure": false}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_core_lights",
+     "docs": "The colors brighter than white, their count at `count`, and at `changed` the first that changed since\n`ruin_core_clear_writes`: copy it and those after it to the texture at\n`RUIN_BINDING_LIGHTS`, color `i` to texel (`i % 256`, `i / 256`); it's `count` when none did.\nThere are at most 65536, so a texture 256 texels square holds all there can be. One that's replaced for a bigger is\nwritten whole. They're valid until the core changes, or it's cleared.\n\n# Safety\n\n`core` is null or a live core; `count` and `changed` are null or writable.",
+     "params": [
+      {"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"},
+      {"name": "count", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"},
+      {"name": "changed", "type": {"pointer": "usize"}, "is": "value", "direction": "out", "null": "skipped"}
+     ],
+     "returns": {
+      "type": {"pointer": "RuinLight", "const": true},
+      "is": "array",
+      "count": "count",
+      "valid": {"until": "next_call", "on": "core"},
+      "failure": null
+     }
+    },
+    {
+     "kind": "function",
      "name": "ruin_core_forget_glyphs",
      "docs": "Forgets the glyphs and paths the atlas holds, for a page whose fonts changed. A core given another document\ndoes this by itself.\n\n# Safety\n\n`core` is null or a live core.",
      "params": [{"name": "core", "type": {"pointer": "RuinCore"}, "is": "handle", "null": "refused"}],
@@ -13889,12 +14280,19 @@
   },
   {
    "name": "shaders",
-   "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
+   "docs": "## Shaders\n\nThe paint and effect shaders, for a backend to compile. Each is its math and its bindings:\n\n- The math reads records only through `ruin_*` functions (`ruin_clip(i)`, `ruin_atlas(p)`, ...) that it\n  declares and the bindings define, and is entered through `ruin_vertex` and `ruin_fragment`\n  (`ruin_fx_vertex`, `ruin_fx_fragment`). It comes in WGSL, and in HLSL that naga translates from the WGSL\n  (so the two can't drift), which compiles with dxc (HLSL 2018 and 2021, DXIL and SPIR-V) and with Slang.\n- The bindings define those functions from buffers and textures, and hold the entry points. The ones given\n  here bind as the wgpu renderer does; an engine with its own way to fetch records (bindless, buffer addresses)\n  writes its own and keeps the math. Compile the math and then the bindings as one source.\n- The vertex math's position has +y up, as Direct3D, Metal and wgpu want. Vulkan's clip space has +y down:\n  the HLSL bindings negate it when `RUIN_CLIP_Y_DOWN` is defined; an engine's own negates it in its entry\n  point, or flips the viewport.\n\nA core that keeps colors past white (`ruin_core_keep_light`) is drawn with shaders of its own, into float targets: the\nWGSL that ends with `_hdr`, or the HLSL compiled with `RUIN_HDR` defined as 1.\n\nEvery string here is valid for as long as the library is loaded, and NUL-terminated.",
    "items": [
     {
      "kind": "function",
      "name": "ruin_shader_wgsl",
      "docs": "The paint shader in WGSL, whole: its math and the wgpu renderer's bindings and entry points (`vs`, `fs`), as\n`records` describes them.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_shader_wgsl_hdr",
+     "docs": "`ruin_shader_wgsl` for a core that keeps colors past white (`ruin_core_keep_light`),\ninto a float target: with the palette of them at `RUIN_BINDING_LIGHTS`.",
      "params": [],
      "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
     },
@@ -13923,6 +14321,13 @@
      "kind": "function",
      "name": "ruin_fx_shader_wgsl",
      "docs": "The effect shader in WGSL, whole, for `RUIN_ITEM_EFFECT`.",
+     "params": [],
+     "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
+    },
+    {
+     "kind": "function",
+     "name": "ruin_fx_shader_wgsl_hdr",
+     "docs": "`ruin_fx_shader_wgsl` for a core that keeps colors past white\n(`ruin_core_keep_light`), into a float target.",
      "params": [],
      "returns": {"type": "RuinStr", "is": "string", "null": "empty", "valid": {"until": "unloaded"}}
     },

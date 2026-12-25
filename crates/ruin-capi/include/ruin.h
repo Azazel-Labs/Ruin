@@ -3120,6 +3120,73 @@ uint32_t ruin_document_access_action(
 // `doc` is null or a live document.
 RuinStatus ruin_document_access_stop(RuinDocument *doc, uint32_t user);
 
+// dialogs -------------------------------------------------------------------------------------------------------------
+//
+// Dialogs and popovers: `<dialog>` and `popover` elements opened over the page, as a `<button>` that names them does
+// without the host. With the event log on, `RUIN_EVENT_OPENED`, `RUIN_EVENT_HIDDEN`, `RUIN_EVENT_CANCEL` and
+// `RUIN_EVENT_CLOSE` say when.
+
+// Opens dialog `node` over the whole page for `user` (1 to 8), who and every other user can use nothing else until it
+// closes: it matches `:modal`, `::backdrop` covers the rest, and the focus goes into it. Returns whether it opened:
+// not when it was open, or isn't a `dialog`.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_show_modal(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Opens dialog `node` where it is in the page, which stays usable, and moves `user`'s focus into it. Returns whether
+// it opened.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_show_dialog(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Closes dialog `node`, giving the focus back to what had it. `value` is what `ruin_document_dialog_return_value`
+// then says; null leaves what it said. Returns whether it was open.
+//
+// Safety:
+// `doc` is null or a live document; `value` is null or points to as many readable bytes as its length says.
+bool ruin_document_close_dialog(RuinDocument *doc, uint32_t user, RuinNode node, const char *value, size_t value_len);
+
+// What dialog `node` was last closed with: the `value` of the button that did it, or what the host gave. Valid until
+// the next call on the document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStr ruin_document_dialog_return_value(RuinDocument *doc, RuinNode node);
+
+// Whether `node` is a dialog that's open and holds the users in it (`:modal`).
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_is_modal(RuinDocument *doc, RuinNode node);
+
+// Shows popover `node`, an element with `popover`, over the page, closing the others it takes the place of. `invoker`
+// is what it's shown for, which has the focus back when it closes, or `RUIN_NO_NODE`. Returns whether it opened.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_show_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+
+// Hides popover `node`, and those shown from it. Returns whether it was open.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_hide_popover(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Shows popover `node` when it's hidden, for `invoker` or `RUIN_NO_NODE`, and hides it when it's open. Returns whether
+// it's open now.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_toggle_popover(RuinDocument *doc, uint32_t user, RuinNode node, RuinNode invoker);
+
+// Whether `node` is a popover that's open (`:popover-open`).
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_is_popover_open(RuinDocument *doc, RuinNode node);
+
 // domain --------------------------------------------------------------------------------------------------------------
 //
 // Each user's focus, and focus domains: documents that share it, apart from those that keep their own.
@@ -3558,6 +3625,96 @@ size_t ruin_document_animation_event_count(RuinDocument *doc);
 // Safety:
 // `doc` is null or a live document; `out` is null or writable.
 bool ruin_document_animation_event(RuinDocument *doc, size_t index, RuinAnimationEvent *out);
+
+// forms ---------------------------------------------------------------------------------------------------------------
+//
+// What's wrong with a form that `ruin_document_is_valid` says isn't filled in
+// as it asks, putting it back, and its files. What sending it does is the host's.
+
+// Nothing's wrong with the control's value, or it isn't one that's checked.
+#define RUIN_INVALID_NONE 0u
+
+// It's `required`, and empty, unchecked or not chosen.
+#define RUIN_INVALID_VALUE_MISSING 1u
+
+// It isn't a number, or a date or time as `type` has them.
+#define RUIN_INVALID_BAD_INPUT 2u
+
+// It isn't an e-mail address, or a URL.
+#define RUIN_INVALID_TYPE_MISMATCH 3u
+
+// It doesn't match its `pattern`.
+#define RUIN_INVALID_PATTERN_MISMATCH 4u
+
+// It's shorter than its `minlength`.
+#define RUIN_INVALID_TOO_SHORT 5u
+
+// It's under its `min`.
+#define RUIN_INVALID_RANGE_UNDERFLOW 6u
+
+// It's over its `max`.
+#define RUIN_INVALID_RANGE_OVERFLOW 7u
+
+// It isn't one of its `step`s.
+#define RUIN_INVALID_STEP_MISMATCH 8u
+
+// The host says so, with `ruin_document_set_custom_validity`.
+#define RUIN_INVALID_CUSTOM 9u
+
+// What's wrong with control `node`'s value, one of `RUIN_INVALID_NONE` and the rest, for the host to say in words.
+//
+// Safety:
+// `doc` is null or a live document.
+uint32_t ruin_document_why_invalid(RuinDocument *doc, RuinNode node);
+
+// Whether `node`, a form or a control, is filled in as it asks, showing `user` (1 to 8) when it isn't: each control
+// that isn't matches `:user-invalid`, and the first takes the focus.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_report_validity(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Says that control `node` is invalid whatever its value, with `message` to tell why; an empty one takes that back.
+// Returns whether that's new.
+//
+// Safety:
+// `doc` is null or a live document; `message` points to as many readable bytes as its length says.
+bool ruin_document_set_custom_validity(RuinDocument *doc, RuinNode node, const char *message, size_t len);
+
+// What the host last said is wrong with control `node`. Empty when it said nothing. Valid until the next call on the
+// document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStr ruin_document_custom_validity(RuinDocument *doc, RuinNode node);
+
+// Puts the controls of form `node` back to what the page says, as its `type="reset"` button does. Each that changed is a
+// `RUIN_EVENT_EDITED` of `user`'s in the event log. Returns whether any did.
+//
+// Safety:
+// `doc` is null or a live document.
+bool ruin_document_reset_form(RuinDocument *doc, uint32_t user, RuinNode node);
+
+// Gives `<input type="file">` `node` the `count` files `user` chose, by the path or name the host has for each: what to
+// call once the host's own file dialog, opened when the input was activated, answers. None empties it. Returns whether
+// they changed.
+//
+// Safety:
+// `doc` is null or a live document; `files` points to `count` readable strings, each readable for its length.
+bool ruin_document_choose_files(RuinDocument *doc, uint32_t user, RuinNode node, const RuinStr *files, size_t count);
+
+// How many files are chosen in `<input type="file">` `node`.
+//
+// Safety:
+// `doc` is null or a live document.
+size_t ruin_document_file_count(RuinDocument *doc, RuinNode node);
+
+// The file at `index` of those chosen in `<input type="file">` `node`, as the host gave it. Empty past the last. Valid
+// until the next call on the document.
+//
+// Safety:
+// `doc` is null or a live document.
+RuinStr ruin_document_file(RuinDocument *doc, RuinNode node, size_t index);
 
 // cues ----------------------------------------------------------------------------------------------------------------
 //

@@ -61,7 +61,6 @@ float4 ruin_picture(float2 p, uint source)
     ruin_picture_texture.GetDimensions(size.x, size.y);
     return ruin_picture_texture.SampleLevel(ruin_picture_sampler, p / size, 0);
 }
-}
 #endif
 
 #if RUIN_HDR
