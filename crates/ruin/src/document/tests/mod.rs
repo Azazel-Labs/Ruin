@@ -173,8 +173,21 @@ fn step(doc: &mut Document, change: impl FnOnce(&mut Document)) -> Damage {
     assert_eq!(live, fresh, "after {damage:?}");
     // A splice says everything that changed: the list before, spliced, is the list now.
     if let (Damage::Splice(edit), Some(mut spliced)) = (&damage, before) {
+        // And drawing only what it says is as drawing it all: tried on small pages, as it draws each three times.
+        let mut kept = (size.0 * size.1 < 800.0 * 200.0).then(crate::paint::cpu::Renderer::new);
+        if let Some(kept) = &mut kept {
+            kept.render(&spliced, doc.engine_mut(), None);
+        }
         spliced.splice_scaled(&live, edit, 1.0);
         assert_eq!(spliced, live, "after {damage:?}");
+        if let Some(kept) = &mut kept {
+            let image = kept.render_spliced(&live, doc.engine_mut(), edit).clone();
+            let mut fresh = crate::paint::cpu::Renderer::new();
+            assert!(
+                image == *fresh.render(&live, doc.engine_mut(), None),
+                "the picture after {damage:?}"
+            );
+        }
     }
     damage
 }

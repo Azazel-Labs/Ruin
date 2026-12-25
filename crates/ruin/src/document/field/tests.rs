@@ -366,12 +366,31 @@ fn on_screen_keyboards_type_for_their_user() {
 #[test]
 fn damage_joins() {
     let one = |r: Range<usize>| Damage::Paint(std::iter::once(r).collect());
-    assert_eq!(join(Damage::None, one(1..2)), one(1..2));
-    assert_eq!(join(one(5..8), Damage::Full), Damage::Full);
+    assert_eq!(join(Damage::None, one(1..2), 9), one(1..2));
+    assert_eq!(join(one(5..8), Damage::Full, 9), Damage::Full);
     assert_eq!(
-        join(Damage::Paint(vec![5..8, 1..2]), Damage::Paint(vec![7..9, 3..4])),
+        join(Damage::Paint(vec![5..8, 1..2]), Damage::Paint(vec![7..9, 3..4]), 9),
         Damage::Paint(vec![1..2, 3..4, 5..9])
     );
+}
+
+/// What changed before commands were cut and added moves with them, and two splices are one.
+#[test]
+fn damage_joins_through_splices() {
+    let one = |r: Range<usize>| -> Vec<_> { std::iter::once(r).collect() };
+    // Of a list 6 long, command 2 is cut and another takes its place, and command 5 changes.
+    let mut next = Splice::redrawn(one(2..3));
+    next.change(&one(5..6));
+    let Damage::Splice(joined) = join(Damage::Paint(one(1..4)), Damage::Splice(next.clone()), 6) else {
+        panic!("a splice");
+    };
+    assert_eq!((joined.cut(), joined.added()), (&*one(2..3), &*one(2..3)));
+    assert_eq!(joined.changed(), [1..2, 3..4, 5..6], "what was cut is gone");
+    let Damage::Splice(twice) = join(Damage::Splice(joined), Damage::Splice(next), 6) else {
+        panic!("a splice");
+    };
+    assert_eq!((twice.cut(), twice.added()), (&*one(2..3), &*one(2..3)));
+    assert_eq!(twice.changed(), [1..2, 3..4, 5..6]);
 }
 
 /// A field's text is centered in it top to bottom, as in browsers, though the field is a block taller than it.

@@ -105,6 +105,11 @@ impl Kinds {
         }
     }
 
+    /// The next list's commands aren't in the last one's places: they're all counted.
+    pub(super) fn forget(&mut self) {
+        self.of.clear();
+    }
+
     /// Counts a command of kinds `k` in (`by` 1) or out (-1).
     fn take(&mut self, k: u8, by: i32) {
         for (bit, count) in self.count.iter_mut().enumerate() {

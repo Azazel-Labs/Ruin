@@ -216,4 +216,15 @@ impl Holes {
             (Err(_), None) => {}
         }
     }
+
+    /// Follows the commands to where `edit` moved them, without the holes of those it cut.
+    pub(super) fn splice(&mut self, edit: &crate::paint::Splice) {
+        self.0.retain_mut(|(i, _)| match edit.moved(*i as usize) {
+            Some(to) => {
+                *i = to as u32;
+                true
+            }
+            None => false,
+        });
+    }
 }

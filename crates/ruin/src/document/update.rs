@@ -82,10 +82,10 @@ impl Document {
             if !self.sync_containers() {
                 break;
             }
-            damage = field::join(damage, self.update_pass(viewport));
+            damage = self.joined(damage, Self::update_pass, viewport);
         }
         if self.sync_deferred_focus() | self.sync_navigation_focus() {
-            damage = field::join(damage, self.update_pass(viewport));
+            damage = self.joined(damage, Self::update_pass, viewport);
         }
         // Carets and on-screen keyboards go where the text and fields were laid out, an open select's list
         // under it, and labels pinned in 3D views where their points are seen: translates, painted by a second pass with nothing to restyle or lay out but a selection's
@@ -101,9 +101,9 @@ impl Document {
         let fits = self.sync_fits();
         let pins = self.place_pins();
         if marks || pickers || tools || pins || scenes || fits {
-            damage = field::join(damage, self.update_pass(viewport));
+            damage = self.joined(damage, Self::update_pass, viewport);
         }
-        damage = field::join(damage, self.paint_page_bar(viewport));
+        damage = self.joined(damage, Self::paint_page_bar, viewport);
         self.sync_look_warnings();
         self.sync_transition_events();
         if self.timing.on {
@@ -115,6 +115,13 @@ impl Document {
             self.history.finish(self.media.time, cmds);
         }
         damage
+    }
+
+    /// Runs another `pass` of an update that changed `before` so far: what both changed.
+    fn joined(&mut self, before: Damage, pass: fn(&mut Self, Viewport) -> Damage, viewport: Viewport) -> Damage {
+        let after = pass(self, viewport);
+        let now = self.current.as_ref().map_or(0, |f| f.0.display_list.cmds.len());
+        field::join(before, after, now)
     }
 
     pub(crate) fn update_pass(&mut self, viewport: Viewport) -> Damage {

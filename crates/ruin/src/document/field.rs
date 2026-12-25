@@ -22,7 +22,7 @@ use crate::layout::{LayoutResult, Rect};
 
 use crate::document::controls::{CONTROL_TYPES, Kind};
 use crate::document::focus::{KeyOutcome, User};
-use crate::document::{Damage, Document, Frame};
+use crate::document::{Damage, Document, Frame, Splice};
 
 pub use hints::{Capitalize, EnterKey, InputMode, TextInputHints};
 pub(crate) use hints::{hint_problems, is_hint_attr};
@@ -839,8 +839,13 @@ impl Document {
                 let selection = self.new_element(inner, "ruin-selection", &[("data-user", &n)]);
                 let more = self.more_marks(i, &n);
                 let caret = self.new_element(inner, "ruin-caret", &[("data-user", &n)]);
-                self.restructured();
                 let m = Marks { caret, selection, more };
+                for mark in std::iter::once(selection)
+                    .chain(more.into_iter().flatten())
+                    .chain([caret])
+                {
+                    self.added(inner, mark, false);
+                }
                 self.fields.list[i].marks[u] = Some(m);
                 m
             }
@@ -1127,17 +1132,22 @@ fn push_clean(out: &mut String, text: &str, room: usize, lines: bool) {
     }
 }
 
-/// Two updates' damage as one.
-pub(crate) fn join(a: Damage, b: Damage) -> Damage {
+/// Two updates' damage as one, the list being `now` commands long after both.
+pub(crate) fn join(a: Damage, b: Damage, now: usize) -> Damage {
     match (a, b) {
         (Damage::Full, _) | (_, Damage::Full) => Damage::Full,
         (Damage::None, d) | (d, Damage::None) => d,
-        // What changed after a splice is in the list as it is now; what changed before one isn't.
+        // What changed after a splice is in the list as it is now; what changed before one is where that moved it.
         (Damage::Splice(mut s), Damage::Paint(b)) => {
             s.change(&b);
             Damage::Splice(s)
         }
-        (Damage::Paint(_) | Damage::Splice(_), Damage::Splice(_)) => Damage::Full,
+        (Damage::Splice(s), Damage::Splice(next)) => Damage::Splice(follow(s, &next, now)),
+        (Damage::Paint(a), Damage::Splice(next)) => {
+            let mut s = Splice::default();
+            s.change(&a);
+            Damage::Splice(follow(s, &next, now))
+        }
         (Damage::Paint(mut a), Damage::Paint(b)) => {
             a.extend(b);
             a.sort_by_key(|r| r.start);
@@ -1151,6 +1161,21 @@ pub(crate) fn join(a: Damage, b: Damage) -> Damage {
             Damage::Paint(out)
         }
     }
+}
+
+/// `first` followed by `next`, with what each changed in place: what `first` did and `next` cut is gone.
+fn follow(mut first: Splice, next: &Splice, now: usize) -> Splice {
+    let changed = first.changed().iter().flat_map(|r| r.clone());
+    let mut kept: Vec<Range<usize>> = Vec::new();
+    for i in changed.filter_map(|i| next.moved(i)) {
+        match kept.last_mut() {
+            Some(last) if last.end == i => last.end += 1,
+            _ => kept.push(i..i + 1),
+        }
+    }
+    first.then(next, now);
+    first.change(&kept);
+    first
 }
 
 mod area;

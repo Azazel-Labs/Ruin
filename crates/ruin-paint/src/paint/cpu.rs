@@ -26,6 +26,7 @@ mod runs;
 mod scroll;
 mod span;
 mod spare;
+mod splice;
 mod viewport;
 
 pub use coverage::*;
@@ -208,6 +209,8 @@ pub struct Renderer {
     open: Vec<bool>,
     /// Where what changed was and is, to draw again ([`disjoint`]).
     rects: Vec<Region>,
+    /// For a list that was spliced, where what it lost was ([`Renderer::render_spliced`]).
+    gone: Option<Vec<Region>>,
     /// Where the last drawing wrote the image ([`Renderer::redrawn`]).
     written: Vec<Region>,
     /// The threads big drawings are split across ([`band`]), and the rasters drawing their bands.
@@ -378,6 +381,7 @@ impl Renderer {
         }
         // What's drawn other than in bands may move what's drawn, without working the groups out again.
         let grouped = std::mem::take(&mut self.grouped);
+        let gone = self.gone.take();
         match changed.filter(|_| same) {
             None => {
                 self.written.push(Region::all(w, h));
@@ -489,6 +493,10 @@ impl Renderer {
                 // places alone, rather than in all they span.
                 self.rects.clear();
                 let mut apart = true;
+                for &was in gone.iter().flatten() {
+                    dirty = Region::union(dirty, Some(was));
+                    self.rects.push(was);
+                }
                 // Nothing nesting but clips, transforms and opacity, none of them changed, each command that changed
                 // is measured inside those around it alone, as the walk below would. Where transforms put what they
                 // hold is as last noted, so it's this drawing's no more than that one's.
@@ -501,7 +509,7 @@ impl Renderer {
                     }
                 }
                 // A transform that moved what it holds by whole pixels: its pixels are moved, not drawn again.
-                let mut shift = match bandable && !plain {
+                let mut shift = match bandable && !plain && gone.is_none() {
                     true => scroll::Shift::find(list, &self.changed, (&self.placed, drawing), &mut self.opened),
                     false => None,
                 };
