@@ -1552,7 +1552,7 @@
     "background-position-x": "center or an optional left/right edge with an offset, per layer; the logical -inline/-block forms are unsupported.",
     "background-position-y": "center or an optional top/bottom edge with an offset, per layer; the logical -inline/-block forms are unsupported.",
     "background-repeat": "repeat, no-repeat, round, space and repeat-x/y, per axis and per layer. Space preserves whole copies with equal gaps; fewer than two copies uses background-position. Shared CPU/GPU tiling stays one draw per layer; affine gap filtering uses projected pixel footprints.",
-    "display": "Block and inline list-item / flow-root combinations are implemented locally under validation. No contents or table layout. Inline, inline-block, inline-flex and inline-grid are accepted.",
+    "display": "Block and inline list-item / flow-root combinations are implemented locally under validation. No contents. Inline, inline-block, inline-flex, inline-grid, inline-table and every table display are accepted; collapsed borders are drawn over the cells' content. See docs/tables.md.",
     "position": "sticky is missing.",
     "white-space": "A shorthand of white-space-collapse and text-wrap-mode. pre-line collapses spaces/tabs and preserves newlines across inline runs. pre preserves trailing-space widths; break-spaces wraps after preserved spaces and uses those widths for intrinsic sizing. Preserved tabs reach tab-size stops. Conditional pre-wrap hanging and full mixed-inline/bidi whitespace handling remain incomplete.",
     "word-break": "keep-all aliases normal.",

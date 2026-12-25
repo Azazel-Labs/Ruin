@@ -228,10 +228,10 @@ card.css:4:3: error[unknown-property]: `colr` isn't a property Ruin knows
   4 |   colr: #333;
     |   ^^^^
   help: did you mean `color`?
-card.css:5:3: warning[unsupported-property]: `table-layout` isn't supported and is ignored
-  5 |   table-layout: fixed;
-    |   ^^^^^^^^^^^^
-  help: tables aren't supported; use display: grid
+card.css:5:3: warning[unsupported-property]: `-webkit-box-orient` isn't supported and is ignored
+  5 |   -webkit-box-orient: vertical;
+    |   ^^^^^^^^^^^^^^^^^^
+  help: legacy box layout isn't supported; line-clamp works on a block without it
 card.css:9:3: warning[planned-property]: `animation` is planned for M3 and ignored until then
   9 |   animation: pulse 2s infinite;
     |   ^^^^^^^^^
@@ -319,7 +319,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
 - **Markup:** an HTML-shaped document with lowercase tags, closed elements and quoted attributes. It's stricter than
   HTML so that a mistake is reported where it is. End tags HTML lets a page leave out (`li`, `option`, `p`, `dt`,
   `dd`, `tr`, `td`, `th`) are read as HTML reads them, so `<li>a<li>b` is two items, with a warning. Block containers (`div`, `section`, `header`, `nav`, `main`, …),
-  text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, …), lists, `button`, `input`, `canvas` (where your engine
+  text (`p`, `pre`, `h1`–`h6`, `span`, `b`, `i`, `code`, `a`, `br`, …), lists, tables, `button`, `input`, `canvas` (where your engine
   draws, see below), `<style>`, `<link rel="stylesheet">` and `style` attributes. An element of the app's own is
   named as a custom element is, with a hyphen in it (`<my-knob steps="5">`): it's taken, with any attribute,
   without a diagnostic, and styled by its tag. `ruin-` names are Ruin's, so `<ruin-knob>` is unknown.
@@ -358,6 +358,10 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   counters, `::marker`, inside/outside placement, `list-style` and its type/position/image longhands.
   URL images fall back to text until loaded; gradients use the CSS Lists draft's one-em default size.
   Marker text paint transitions/keyframes and nested `::before::marker` / `::after::marker` work. See [status and browser differences](lists.md).
+- **Tables:** `<table>` with its captions, columns, row groups, `colspan` and `rowspan`, or `display: table` and the rest
+  of its family on any element; `border-collapse`, `border-spacing`, `caption-side`, `empty-cells`,
+  `table-layout: auto | fixed` and `visibility: collapse`. Columns are as wide as what's in them needs. See
+  [tables](tables.md).
 - **Layout:** `display: block | flow-root | flex | grid | inline-block | inline-flex | inline-grid | ruby | ruby-text | math | none` and `display: layout(<name>)`, a layout the app defines (see [Custom layouts](#custom-layouts)) (inline boxes sit on their line's baseline), sizes (with `fit-content` and `stretch`) and limits, `box-sizing`, margins, padding, gaps, every
   flex and alignment property (with `safe` and `unsafe`, and `flex-wrap: balance` with `flex-line-count`), `order` for flex and grid items, grid templates with `repeat()`, `minmax()` and `fr`, named lines and areas (`grid-template-areas`, `grid-template`,
   `grid-area`), implicit track sizes, line placement and spans, `direction: ltr | rtl` (and the `dir` attribute: rows,
