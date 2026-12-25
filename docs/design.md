@@ -3211,10 +3211,9 @@ differences, not a claim of complete browser compatibility. The
 - **Tables:** laid out as CSS Tables 3 says, and as browsers do where it leaves things open; see
   [Tables](tables.md) for how. Borders that cells share are drawn over what's in the cells, not under it, and a
   transition of one's color jumps to its end. A table with no element of its own (cells put straight in a block) never
-  shares borders. Columns in a table with `table-layout: fixed` count a percentage without the cells' padding, a caption
-  is clipped with its table's `overflow`, content of a cell that covers a collapsed row or column isn't clipped to what's
-  left of it, and corners aren't rounded on a table whose borders collapse. A table's direction and vertical writing
-  modes together are little tested. HTML's `rules` and `frame` attributes aren't taken.
+  shares borders. A caption is clipped with its table's `overflow`, and corners aren't rounded on a table whose borders
+  collapse. Tables in vertical writing modes are little tested, and their shared borders are drawn in the wrong places.
+  HTML's `rules` and `frame` attributes aren't taken.
 - **Web fonts:** `@font-face` URLs are relative to the page, not to the sheet that names them. `local()`
   sources are passed over, as on a machine without the font. `font-display` is read, but every value draws the
   next font until the file loads and the face after, as `swap` does. `font-style: oblique` draws the face as

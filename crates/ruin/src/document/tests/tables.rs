@@ -10,7 +10,7 @@ const STYLE: &str = "body { margin: 0; font-size: 14px } td, th { padding: 2px 4
     .dash { border-bottom: 3px dashed blue !important } .hidden { border-style: hidden !important }
     .red { background: #fcc } .blue { color: blue; border-color: #00f !important } .big { font-size: 22px }
     .middle { vertical-align: middle } .bottom { vertical-align: bottom } .base { vertical-align: baseline }
-    .gone { visibility: collapse } .none { display: none } .block { display: block } .row { display: table-row }
+    .gone { visibility: collapse } .shown { visibility: visible } .none { display: none } .block { display: block } .row { display: table-row }
     .cell { display: table-cell } .noempty { empty-cells: hide } .rel { position: relative; top: 2px }
     .clip { overflow: hidden } .faded { opacity: 0.5 } .half { width: 50% } .padded { padding: 9px }
     .outlined { outline: 2px solid green } .rtl { direction: rtl } .abs { position: absolute } .float { float: left }
@@ -35,10 +35,10 @@ const PAGES: [&str; 5] = [
      <td>d</td></tr></table>",
 ];
 
-const CLASSES: [&str; 33] = [
+const CLASSES: [&str; 34] = [
     "collapse", "loose", "fixed", "wide", "tall", "under", "thick", "dash", "hidden", "red", "blue", "big", "middle",
     "bottom", "base", "gone", "none", "block", "row", "cell", "noempty", "rel", "clip", "faded", "half", "padded",
-    "outlined", "rtl", "abs", "float", "fill", "red", "blue",
+    "outlined", "rtl", "abs", "float", "fill", "red", "blue", "shown",
 ];
 
 /// Every element in the body.

@@ -1245,6 +1245,7 @@ css/CSS2/floats-clear/margin-collapse-121.xht
 css/CSS2/floats-clear/margin-collapse-122.xht
 css/CSS2/floats-clear/margin-collapse-123.xht
 css/CSS2/floats-clear/margin-collapse-125.xht
+css/CSS2/floats-clear/margin-collapse-134.xht
 css/CSS2/floats-clear/margin-collapse-135.xht
 css/CSS2/floats-clear/margin-collapse-142.xht
 css/CSS2/floats-clear/margin-collapse-157.xht
@@ -2748,6 +2749,7 @@ css/CSS2/normal-flow/inline-replaced-width-017.xht
 css/CSS2/normal-flow/inline-table-003.xht
 css/CSS2/normal-flow/inline-table-height-001.xht
 css/CSS2/normal-flow/inline-table-height-002.xht
+css/CSS2/normal-flow/inline-table-valign-001.xht
 css/CSS2/normal-flow/inline-table-width-001a.xht
 css/CSS2/normal-flow/inline-table-width-001b.xht
 css/CSS2/normal-flow/inline-table-width-002a.xht
@@ -3914,6 +3916,7 @@ css/CSS2/tables/border-collapse-006.html
 css/CSS2/tables/border-collapse-applies-to-016.xht
 css/CSS2/tables/border-collapse-offset-001.xht
 css/CSS2/tables/border-collapse-offset-002.xht
+css/CSS2/tables/border-collapse-visibility-collapse-001.tentative.html
 css/CSS2/tables/border-collapse-visibility-collapse-002.tentative.html
 css/CSS2/tables/border-conflict-element-001a.xht
 css/CSS2/tables/border-conflict-element-001b.xht
@@ -3968,6 +3971,13 @@ css/CSS2/tables/fixed-table-layout-020.xht
 css/CSS2/tables/fixed-table-layout-021.xht
 css/CSS2/tables/fixed-table-layout-022.xht
 css/CSS2/tables/fixed-table-layout-023.xht
+css/CSS2/tables/fixed-table-layout-025.xht
+css/CSS2/tables/fixed-table-layout-026.xht
+css/CSS2/tables/fixed-table-layout-027.xht
+css/CSS2/tables/fixed-table-layout-028.xht
+css/CSS2/tables/fixed-table-layout-029.xht
+css/CSS2/tables/fixed-table-layout-030.xht
+css/CSS2/tables/fixed-table-layout-031.xht
 css/CSS2/tables/height-table-cell-001.xht
 css/CSS2/tables/height-width-inline-table-001.xht
 css/CSS2/tables/height-width-inline-table-001a.xht
@@ -8558,6 +8568,7 @@ css/css-tables/collapsed-border-large-rowgroup-001.html
 css/css-tables/collapsed-border-large-rowgroup-002.html
 css/css-tables/collapsed-border-overflow-001.html
 css/css-tables/collapsed-border-overflow-002.html
+css/css-tables/collapsed-border-overflow-003.html
 css/css-tables/collapsed-border-overflow-004.html
 css/css-tables/collapsed-border-overflow-006.html
 css/css-tables/collapsed-border-paint-phase-002.html
@@ -8567,10 +8578,12 @@ css/css-tables/collapsed-border-vertical-lr-rtl-overflow.html
 css/css-tables/collapsed-border-vertical-rtl-overflow.html
 css/css-tables/colspan-004.html
 css/css-tables/empty-table-height.html
+css/css-tables/fixed-table-layout-collapsed-border-rtl-001.html
 css/css-tables/fixed-table-layout-collapsed-border-rtl-002.html
 css/css-tables/height-distribution/extra-height-given-to-all-row-groups-001.html
 css/css-tables/height-distribution/extra-height-given-to-all-row-groups-002.html
 css/css-tables/height-distribution/extra-height-given-to-all-row-groups-005.html
+css/css-tables/height-distribution/percentage-sizing-of-table-cell-007.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-children-002.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-children-003.html
 css/css-tables/height-distribution/percentage-sizing-of-table-cell-children-004.html
@@ -8601,6 +8614,7 @@ css/css-tables/table-as-item-cell-percentage-001.html
 css/css-tables/table-as-item-cell-percentage-002.html
 css/css-tables/table-as-item-cell-percentage-003.html
 css/css-tables/table-as-item-cell-percentage-004.html
+css/css-tables/table-cell-baseline-static-position.html
 css/css-tables/table-cell-inline-size-box-sizing-quirks.html
 css/css-tables/table-cell-overflow-explicit-height-001.html
 css/css-tables/table-height-distribution-with-border-spacing.html
@@ -8631,6 +8645,8 @@ css/css-tables/tentative/section-no-tbody-percent-distribution.html
 css/css-tables/th-text-align.html
 css/css-tables/visibility-collapse-border-spacing-001.html
 css/css-tables/visibility-collapse-border-spacing-002.html
+css/css-tables/visibility-collapse-colspan-003.html
+css/css-tables/visibility-collapse-rowspan-005.html
 css/css-tables/visibility-hidden-collapsed-borders.html
 css/css-tables/whitespace-001.html
 css/css-tables/zero-rowspan-001.html
