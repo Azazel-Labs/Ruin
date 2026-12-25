@@ -685,9 +685,17 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 #triggers i { height: 40px; background: #f00; animation: 0.1s linear both; }
 #triggers .go { animation-name: trigger-go; animation-trigger: --trigger-in play; }
 #triggers .wait { animation-name: trigger-wait; animation-trigger: --trigger-out play; }
+/* The test clicks the button: .tap plays, .turn has gone there, and .key still waits for a key nobody presses. */
+#event-triggers { position: relative; }
+#event-triggers button { position: absolute; inset: 0; border: none; background: none; event-trigger: --tapped click(), --turned click() / click(), --typed keypress("q"); }
+#event-triggers i { height: 30px; background: #f00; animation: 0.1s linear both; }
+#event-triggers .tap { animation-name: trigger-go; animation-trigger: --tapped replay; }
+#event-triggers .turn { animation-name: trigger-go; animation-trigger: --turned play-forwards play-backwards; }
+#event-triggers .key { animation-name: trigger-wait; animation-trigger: --typed play; }
 </style>
 <div class="t" id="carousel" data-color="56 20 #00aa00; 56 50 #0000ff; 14 78 #ffcc00; 46 78 #ffcc00; 78 78 #00aa00"><div class="items"><i></i><i class="start"></i><i class="last"></i></div></div>
 <div class="t" id="triggers"><i class="go" data-color="c #00aa00"></i><i class="wait" data-color="c #0000ff"></i></div>
+<div class="t" id="event-triggers"><i class="tap" data-color="c #00aa00"></i><i class="turn" data-color="c #00aa00"></i><i class="key" data-color="c #0000ff"></i><button></button></div>
 <!-- carousels: end -->
 </body>
 </html>

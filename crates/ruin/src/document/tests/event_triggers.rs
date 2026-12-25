@@ -1,8 +1,8 @@
-//! Animation Triggers: animations that wait for something to scroll into view or for input, and what each action
-//! does to them, every step drawing as a fresh frame does.
+//! Animations that input starts (`event-trigger`), and that a page its host scrolls does, every step drawing as a fresh
+//! frame does. What Chrome measured of `timeline-trigger` is in `triggers.rs`.
 
 use super::*;
-use crate::document::{Button, Input, Pointer};
+use crate::document::{Button, Input, KeyEvent, Pointer};
 use crate::style::transition::AnimatedValue;
 
 /// A list 100 pixels tall of 500 pixels of content (it scrolls 400), with `body` in it after the content's first 300
@@ -376,4 +376,28 @@ fn a_triggered_animation_reports_its_events() {
     assert_eq!(events(&doc), [(Start, 1.0)]);
     at(&mut doc, 5.0);
     assert_eq!(events(&doc), [(End, 0.0)]);
+}
+
+/// A key is what's focused's, and with nothing focused the body's, as in a browser.
+#[test]
+fn a_key_with_nothing_focused_is_the_bodys() {
+    let css = "body { event-trigger: --q keypress('q') } #f { event-trigger: --x keypress('x') }
+        #s, #t { animation: show 1s linear both }
+        #s { animation-trigger: --q play } #t { animation-trigger: --x play }";
+    let mut doc = page(css, r#"<i id="s">1</i><i id="t">2</i>"#);
+    let both = |doc: &Document| ["s", "t"].map(|of| opacity(doc, of).unwrap());
+    let key = |doc: &mut Document, key: &str| {
+        step(doc, |d| _ = d.input(User::FIRST, Input::Key(KeyEvent::down(key, ""))));
+    };
+    key(&mut doc, "x");
+    at(&mut doc, 0.25);
+    assert_eq!(both(&doc), [0.0, 0.0]);
+    key(&mut doc, "q");
+    at(&mut doc, 0.5);
+    assert_eq!(both(&doc), [0.25, 0.0]);
+    let f = id(&doc, "f");
+    step(&mut doc, |d| _ = d.focus(User::FIRST, Some(f), FocusFrom::Keyboard));
+    key(&mut doc, "x");
+    at(&mut doc, 0.75);
+    assert_eq!(both(&doc), [0.5, 0.25]);
 }

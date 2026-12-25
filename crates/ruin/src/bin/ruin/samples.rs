@@ -117,6 +117,7 @@ pub const SAMPLES: &[(&str, &str)] = &[
     ),
     ("menu.html", include_str!("../../../../../examples/menu.html")),
     ("carousels.html", include_str!("../../../../../examples/carousels.html")),
+    ("triggers.html", include_str!("../../../../../examples/triggers.html")),
     ("gamepad.html", include_str!("../../../../../examples/gamepad.html")),
     ("anchors.html", include_str!("../../../../../examples/anchors.html")),
     ("music.html", include_str!("../../../../../examples/music.html")),
@@ -409,8 +410,8 @@ pub fn group(name: &str) -> &'static str {
         "title-screen.html" | "hero.html" | "carousel-3d.html" | "radar.html" | "library.html" | "heroes.html"
         | "character.html" | "store.html" | "map.html" | "journal.html" | "achievements.html" | "leaderboard.html"
         | "squad.html" | "loadout.html" | "settings.html" | "players.html" | "headset.html" | "menu.html"
-        | "carousels.html" | "gamepad.html" | "anchors.html" | "city.html" | "controls.html" | "newspaper.html"
-        | "combat-text.html" | "loot.html" | "visual-novel.html" | "voxels.html" => "Game screens",
+        | "carousels.html" | "triggers.html" | "gamepad.html" | "anchors.html" | "city.html" | "controls.html"
+        | "newspaper.html" | "combat-text.html" | "loot.html" | "visual-novel.html" | "voxels.html" => "Game screens",
         "music.html" | "dashboard.html" | "grid-dashboard.html" | "molecule.html" | "orbits.html" | "notebook.html" => {
             "App screens"
         }

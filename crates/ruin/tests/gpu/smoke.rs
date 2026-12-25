@@ -464,6 +464,11 @@ fn drive(doc: &mut Document, failures: &mut Vec<String>) {
     t += 0.05;
     tick(doc, t);
 
+    // A click that animations wait for (event-trigger).
+    click(doc, center(doc, id(doc, "event-triggers")));
+    t += 0.05;
+    tick(doc, t);
+
     // A wheel over a scroller whose background scrolls with its content (background-attachment: local).
     let local = id(doc, "bg-local");
     let (x, y) = center(doc, local);

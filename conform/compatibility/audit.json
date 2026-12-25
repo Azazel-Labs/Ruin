@@ -89,6 +89,7 @@
         "timeline-trigger",
         "timeline-trigger-name",
         "timeline-trigger-source",
+        "timeline-trigger-range",
         "timeline-trigger-activation-range",
         "timeline-trigger-activation-range-start",
         "timeline-trigger-activation-range-end",
@@ -98,8 +99,39 @@
         "trigger-scope"
       ],
       "status": "subset",
-      "note": "One timeline a trigger, not a list. A view() trigger with no scroll container around it, on a page its host scrolls, is always active. Event triggers are missing.",
+      "note": "One timeline a trigger, not a list.",
       "evidence": "crates/ruin/src/document/animate/trigger.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
+        "event-trigger",
+        "event-trigger-name",
+        "event-trigger-source"
+      ],
+      "status": "subset",
+      "note": "No browser has these to compare with. As the draft has it, an event counts only for the element it happened to; a click is also its button's or link's.",
+      "evidence": "crates/ruin/src/document/input/trigger.rs"
+    },
+    {
+      "kind": "function",
+      "module": "animation-triggers",
+      "names": [
+        "click()",
+        "dblclick()",
+        "pointerenter()",
+        "pointerleave()",
+        "pointerdown()",
+        "pointerup()",
+        "keypress()",
+        "focusin()",
+        "focusout()",
+        "input()",
+        "change()"
+      ],
+      "status": "subset",
+      "note": "click() isn't heard for a checkbox changed by keyboard or gamepad, and keypress() hears keys that type something and Enter.",
+      "evidence": "crates/ruin/src/document/input/trigger.rs"
     },
     {
       "kind": "selector",

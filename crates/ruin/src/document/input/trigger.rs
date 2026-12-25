@@ -70,7 +70,7 @@ impl Document {
             self.trigger_event(at, E::PointerDown);
         }
         if let Some(key) = pressed_key(input) {
-            let to = self.focused(user).or_else(|| self.root_element());
+            let to = self.focused(user).or_else(|| self.unfocused_target());
             self.trigger_event(to, E::KeyPress([key.into()].into()));
         }
         match outcome {
@@ -183,11 +183,13 @@ impl Document {
         }
     }
 
-    /// The document's root element.
-    fn root_element(&self) -> Option<NodeId> {
-        self.tree
-            .children(self.tree.root())
-            .find(|&n| self.tree.element(n).is_some())
+    /// What keys go to with nothing focused: the body, or the root element of a page without one.
+    fn unfocused_target(&self) -> Option<NodeId> {
+        self.body().or_else(|| {
+            self.tree
+                .children(self.tree.root())
+                .find(|&n| self.tree.element(n).is_some())
+        })
     }
 }
 

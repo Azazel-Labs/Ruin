@@ -528,9 +528,18 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `-start` and `-end`). A second action is what happens as it stops: `play-forwards play-backwards` turns the
   animation round. The actions are `play`, `play-once`, `play-forwards`, `play-backwards`, `pause`, `reset`, `replay`
   and `none`. Once started, an animation plays by the clock, so it costs what any animation does.
-  `trigger-scope` keeps names apart in repeated parts, as `timeline-scope` does. A trigger with no scroll container
-  around it counts as in view, so what waits for it still shows. Events that start animations (`event-trigger`) aren't
-  there yet. See the story and the challenges in `examples/carousels.html`.
+  `trigger-scope` keeps names apart in repeated parts, as `timeline-scope` does. On a page its host scrolls, `view()`
+  follows what the host says of that (`Document::set_page_scroll`). See the story and the challenges in
+  `examples/carousels.html`.
+- **Animations that input starts:** with `event-trigger: --claim click()` on a button, any element's
+  `animation-trigger: --claim replay` plays its animation at each click, with no code. A second list of events ends what
+  the first starts: `event-trigger: --lift pointerenter() focusin() / pointerleave() focusout()` with
+  `play-forwards play-backwards` lifts a card and puts it back from wherever it had got to, and `click() / click()`
+  takes turns. The events are `click()`, `dblclick()`, `pointerenter()`, `pointerleave()`, `pointerdown()`,
+  `pointerup()`, `keypress()` (any key that types something and Enter, or `keypress("a b")` those two), `focusin()`,
+  `focusout()`, `input()` and `change()`. As the draft has it, an event is only the element's it happened to, not
+  those around it; a click is also its button's or link's. Several users' input counts alike. No browser has these yet.
+  See `examples/triggers.html`.
 - **Text entry:** `<input>` (`value`, `placeholder`, `maxlength`, `type="password"`) is a one-line text field
   that up to eight users edit apart, even the same field at once: each has their own caret and selection, in
   their own color, and one user's typing shifts the others' carets rather than moving them. Arrow keys, Home,
