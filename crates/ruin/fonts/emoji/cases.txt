@@ -1,0 +1,62 @@
+# The color Chrome draws an emoji of Emoji.ttf in, in text that's #f0f, by `font-variant-emoji`: ruin::document's tests
+# draw every line here and compare. `node scripts/measure-fonts.mjs` writes what's after `=>`; the rest is written by hand.
+#
+# [!]style | text => the color most of it is in, a digit each for red, green and blue
+#
+# A plain font has the characters too: the page's next family for Chrome, a fallback font for Ruin.
+# Drawn as text it's the text's color; as an emoji it's another. A line that starts with `!` is one Ruin draws otherwise:
+# say why above it.
+
+ | 1 => #f00
+ | a => #f0f
+ | &#x2764; => #00f
+ | &#x26ab; => #f0f
+ | &#x1f600; => #0a0
+ | &#x2764;&#xfe0e; => #f0f
+ | &#x2764;&#xfe0f; => #00f
+ | &#x1f600;&#xfe0e; => #f0f
+ | &#x1f44d;&#x1f3fd; => #0a0
+font-variant-emoji: normal | 1 => #f00
+font-variant-emoji: normal | a => #f0f
+font-variant-emoji: normal | &#x2764; => #00f
+font-variant-emoji: normal | &#x26ab; => #f0f
+font-variant-emoji: normal | &#x1f600; => #0a0
+font-variant-emoji: normal | &#x2764;&#xfe0e; => #f0f
+font-variant-emoji: normal | &#x2764;&#xfe0f; => #00f
+font-variant-emoji: normal | &#x1f600;&#xfe0e; => #f0f
+font-variant-emoji: normal | &#x1f44d;&#x1f3fd; => #0a0
+font-variant-emoji: text | 1 => #f0f
+font-variant-emoji: text | a => #f0f
+font-variant-emoji: text | &#x2764; => #f0f
+font-variant-emoji: text | &#x26ab; => #f0f
+font-variant-emoji: text | &#x1f600; => #f0f
+font-variant-emoji: text | &#x2764;&#xfe0e; => #f0f
+font-variant-emoji: text | &#x2764;&#xfe0f; => #00f
+font-variant-emoji: text | &#x1f600;&#xfe0e; => #f0f
+font-variant-emoji: text | &#x1f44d;&#x1f3fd; => #f0f
+font-variant-emoji: emoji | 1 => #f00
+font-variant-emoji: emoji | a => #f0f
+font-variant-emoji: emoji | &#x2764; => #00f
+font-variant-emoji: emoji | &#x26ab; => #f0f
+font-variant-emoji: emoji | &#x1f600; => #0a0
+font-variant-emoji: emoji | &#x2764;&#xfe0e; => #f0f
+font-variant-emoji: emoji | &#x2764;&#xfe0f; => #00f
+font-variant-emoji: emoji | &#x1f600;&#xfe0e; => #f0f
+font-variant-emoji: emoji | &#x1f44d;&#x1f3fd; => #0a0
+font-variant-emoji: unicode | 1 => #f0f
+font-variant-emoji: unicode | a => #f0f
+font-variant-emoji: unicode | &#x2764; => #f0f
+font-variant-emoji: unicode | &#x26ab; => #f0f
+font-variant-emoji: unicode | &#x1f600; => #0a0
+font-variant-emoji: unicode | &#x2764;&#xfe0e; => #f0f
+font-variant-emoji: unicode | &#x2764;&#xfe0f; => #00f
+font-variant-emoji: unicode | &#x1f600;&#xfe0e; => #f0f
+font-variant-emoji: unicode | &#x1f44d;&#x1f3fd; => #0a0
+# Chrome draws the parts of a keycap apart in this font, which lists no variation sequences; Ruin the one glyph it has for it.
+! | 1&#xfe0f;&#x20e3; => #f00
+!font-variant-emoji: text | 1&#xfe0f;&#x20e3; => #f00
+font-variant: emoji | &#x2764; => #00f
+font-variant: small-caps text | &#x1f600; => #f0f
+font-variant-emoji: text; font: 100px E, P | &#x1f600; => #0a0
+font-variant-emoji: text; font-variant: normal | &#x1f600; => #0a0
+font-variant-emoji: text emoji | &#x1f600; => #0a0

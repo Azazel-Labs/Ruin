@@ -42,7 +42,7 @@ fn everything() {
     doc.define_element("my-tag", tag).unwrap();
     doc.claim_look("smoke-switch");
     let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
-    for file in ["NotoSansArabic.ttf", "NotoSansHebrew.ttf"] {
+    for file in ["NotoSansArabic.ttf", "NotoSansHebrew.ttf", "emoji/Plain.ttf"] {
         let bytes = std::fs::read(fonts.join(file)).unwrap();
         let font = FallbackFont::new(bytes);
         assert!(doc.add_fallback_font(&font), "{file}: not added");

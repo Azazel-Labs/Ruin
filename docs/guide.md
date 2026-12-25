@@ -755,7 +755,8 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   Windows' font has no flags of countries and draws their letters. Every kind of color
   font works (`COLR`, `SVG `, `sbix`, `CBDT`), the iPhone's own included. Ruin has no emoji built in: without a color font they're the plain font's or
   blank. An emoji is as see-through as its text's color, and has no `-webkit-text-stroke`; one in a Lottie animation or on
-  text in a 3D scene is its plain outline.
+  text in a 3D scene is its plain outline. `font-variant-emoji` says whether characters that can be either are drawn as
+  text or as emoji, where the text itself doesn't say (with U+FE0E or U+FE0F).
 - **Values:** every CSS length unit (`px`, `%`, `em`, `rem`, `ex`, `ch`, `lh`, `rlh`, `vw`, `vh`, `vmin`, `vmax` and
   their small, large and dynamic forms, the container units, `cm`, `mm`, `in`, `pt`, `pc`, `Q`), `calc()`, `min()`, `max()`
   and `clamp()` of them, percentages included, and custom properties with `var(--name, fallback)`. Math works on

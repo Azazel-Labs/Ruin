@@ -1235,7 +1235,8 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         | "font-variant-caps"
         | "font-variant-position"
         | "font-variant-east-asian"
-        | "font-variant-alternates" => font_features::parse(name, i, out)?,
+        | "font-variant-alternates"
+        | "font-variant-emoji" => font_features::parse(name, i, out)?,
         "font-variation-settings"
         | "font-width"
         | "font-stretch"

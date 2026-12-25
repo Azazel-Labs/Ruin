@@ -355,6 +355,7 @@ impl Builder<'_> {
                                 r.range.end = b;
                             }
                             _ => s.runs.push(TextRun {
+                                emoji: style.font_controls().emoji,
                                 features: crate::layout::font_features(style, choice.font, self.engine),
                                 line_height: None,
                                 range: a..b,

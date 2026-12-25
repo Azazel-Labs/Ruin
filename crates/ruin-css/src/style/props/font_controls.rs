@@ -16,6 +16,7 @@ pub enum FontControl {
     SizeAdjust(FontSizeAdjust),
     Palette(FontPalette),
     Alternates(FontAlternates),
+    Emoji(FontVariantEmoji),
 }
 
 /// The width keywords, in percent.
@@ -48,6 +49,7 @@ impl FontControl {
             FontControl::SizeAdjust(_) => "font-size-adjust",
             FontControl::Palette(_) => "font-palette",
             FontControl::Alternates(_) => "font-variant-alternates",
+            FontControl::Emoji(_) => "font-variant-emoji",
         }
     }
 
@@ -67,6 +69,7 @@ impl FontControl {
             FontControl::SizeAdjust(v) => c.size_adjust = v,
             FontControl::Palette(v) => c.palette = v,
             FontControl::Alternates(v) => c.alternates = v,
+            FontControl::Emoji(v) => c.emoji = v,
         });
     }
 
@@ -79,6 +82,7 @@ impl FontControl {
             FontControl::SizeAdjust(v) => *v == FontSizeAdjust::None,
             FontControl::Palette(v) => *v == FontPalette::Normal,
             FontControl::Alternates(v) => *v == FontAlternates::default(),
+            FontControl::Emoji(v) => *v == FontVariantEmoji::Normal,
         }
     }
 }
@@ -95,6 +99,7 @@ pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool
         "font-size-adjust" => |c, p| c.size_adjust = p.size_adjust,
         "font-palette" => |c, p| c.palette.clone_from(&p.palette),
         "font-variant-alternates" => |c, p| c.alternates.clone_from(&p.alternates),
+        "font-variant-emoji" => |c, p| c.emoji = p.emoji,
         _ => return false,
     };
     if s.font_control.is_some() || p.font_control.is_some() {

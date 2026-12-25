@@ -923,6 +923,7 @@ impl Builder<'_> {
             },
             spacing: spacing::run_spacing(style),
             letter_spacing: style.letter_spacing,
+            emoji: style.font_controls().emoji,
             features: font_features(style, choice.font, self.engine),
             line_height: match style.line_height {
                 crate::style::computed::LineHeight::Normal => None,
@@ -1264,6 +1265,7 @@ impl InlineBuilder {
             if start < end {
                 let s = &self.styles[style as usize];
                 let run = |range: Range<usize>, inline_box, tab: bool| TextRun {
+                    emoji: s.emoji,
                     features: s.features.clone(),
                     line_height: s.line_height,
                     edges: if edges.is_empty() { [0.0; 2] } else { edged(&range) },

@@ -9,6 +9,7 @@ mod trim;
 pub(super) fn run(e: &mut TextEngine, text: &str, size: f32) -> Vec<TextRun> {
     let f = e.choose(&[Arc::from("sans-serif")], 400, false).font;
     vec![TextRun {
+        emoji: Default::default(),
         features: Default::default(),
         line_height: None,
         range: 0..text.len(),
@@ -638,6 +639,7 @@ fn finds_installed_families_only_when_asked() {
     // Text in it lays out with its glyphs.
     let text = "Installed";
     let runs = [TextRun {
+        emoji: Default::default(),
         features: Default::default(),
         line_height: None,
         range: 0..text.len(),

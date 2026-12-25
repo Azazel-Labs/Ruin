@@ -109,13 +109,13 @@ fn kerning_and_each_variant_parse_their_own_grammar() {
 #[test]
 fn font_variant_and_font_shorthands_expand_and_reset() {
     let normal = parse_str("font-variant", "normal").unwrap();
-    assert_eq!(normal.len(), 6);
+    assert_eq!(normal.len(), 7);
     let none = parse_str("font-variant", "none").unwrap();
     assert_eq!(none[0], Decl::FontVariantLigatures(FontVariantLigatures::NONE));
     assert_eq!(&none[1..], &normal[1..]);
     let mixed = parse_str(
         "font-variant",
-        "ruby super historical-forms all-small-caps tabular-nums no-contextual",
+        "ruby super historical-forms all-small-caps text tabular-nums no-contextual",
     )
     .unwrap();
     assert_eq!(
@@ -127,9 +127,11 @@ fn font_variant_and_font_shorthands_expand_and_reset() {
             Decl::FontVariantNumeric(FontVariantNumeric::TABULAR_NUMS),
             Decl::FontVariantEastAsian(FontVariantEastAsian::RUBY),
             alternates(true, &[]),
+            Decl::FontControl(FontControl::Emoji(FontVariantEmoji::Text)),
         ]
     );
     for bad in [
+        "text emoji",
         "none small-caps",
         "normal ruby",
         "small-caps all-small-caps",
@@ -147,8 +149,8 @@ fn font_variant_and_font_shorthands_expand_and_reset() {
         assert!(font.contains(reset));
     }
     assert!(parse_str("font", "small-caps small-caps 16px serif").is_err());
-    assert_eq!(parse_str("font-variant", "inherit").unwrap().len(), 6);
-    assert_eq!(parse_str("font", "inherit").unwrap().len(), 18);
+    assert_eq!(parse_str("font-variant", "inherit").unwrap().len(), 7);
+    assert_eq!(parse_str("font", "inherit").unwrap().len(), 19);
 }
 
 fn alternates(historical: bool, named: &[(AlternateKind, &str)]) -> Decl {

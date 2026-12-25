@@ -219,6 +219,7 @@ pub struct RunStyle {
     pub synthetic_italic: bool,
     pub spaces: crate::text::SpaceHandling,
     pub letter_spacing: f32,
+    pub emoji: crate::style::computed::FontVariantEmoji,
     /// Its resolved OpenType feature settings.
     pub features: crate::text::FontFeatures,
     /// In pixels; `None` for `normal`, the natural height of each font its text is drawn in.

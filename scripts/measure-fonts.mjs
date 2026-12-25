@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Has headless Chrome draw every line of the lists of cases in crates/ruin/fonts/axes and crates/ruin/fonts/palettes,
+// Has headless Chrome draw every line of the lists of cases in crates/ruin/fonts/axes, palettes and emoji,
 // text in a test font with a page's rules and a style, and writes what it measured after the line's `=>`: see their tops.
 //
 //   node scripts/measure-fonts.mjs            measures every line
@@ -59,6 +59,19 @@ const halves = ({ box, width, data }) => [0.25, 0.75].map((x) => {
   return `#${[...data.slice(at, at + 3)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }).join(" ");
 
+// The color most of what's drawn is in, by its red, green and blue's first digits: `none` for nothing.
+const color = ({ width, height, data }) => {
+  const counts = new Map();
+  for (let i = 0; i < width * height * 4; i += 4) {
+    const name = `#${[...data.slice(i, i + 3)].map((v) => (v >> 4).toString(16)).join("")}`;
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  counts.delete("#fff");
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
+};
+
+const url = (font) => `url(data:font/ttf;base64,${fs.readFileSync(path.join(fonts, font)).toString("base64")})`;
+
 const withRules = (size) => (src, [rules, style]) => `<!doctype html><style>
   @font-face { font-family: F; src: ${src} }
   ${rules.replaceAll("url(f.ttf)", src)}
@@ -80,6 +93,17 @@ const suites = [
   { cases: "axes/alternates.txt", font: "axes/Axes.ttf", page: withRules(100), read: ink },
   { cases: "axes/matching.txt", font: "axes/Axes.ttf", page: withRules(100), read: ink },
   { cases: "palettes/cases.txt", font: "palettes/Palettes.ttf", page: withRules(40), read: halves },
+  {
+    cases: "emoji/cases.txt",
+    font: "emoji/Emoji.ttf",
+    page: (src, [style, text]) => `<!doctype html><style>
+      @font-face { font-family: E; src: ${src} }
+      @font-face { font-family: P; src: ${url("emoji/Plain.ttf")} }
+      body { margin: 0; background: #fff }
+      #t { position: absolute; left: 100px; top: 150px; font: 100px E, P; color: #f0f; ${style} }
+      </style><div id=t>${text}</div>`,
+    read: color,
+  },
 ];
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ruin-fonts-"));
@@ -113,7 +137,7 @@ const { frameTree } = await call("Page.getFrameTree");
 let changed = 0;
 for (const { cases, font, page, read } of suites) {
   const file = path.join(fonts, cases);
-  const src = `url(data:font/ttf;base64,${fs.readFileSync(path.join(fonts, font)).toString("base64")})`;
+  const src = url(font);
   const lines = fs.readFileSync(file, "utf8").split("\n");
   for (const [i, line] of lines.entries()) {
     if (!line.includes("=>") || line.startsWith("#")) continue;

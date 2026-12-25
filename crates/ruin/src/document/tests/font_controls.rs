@@ -285,3 +285,61 @@ fn a_live_change_of_palette_or_alternates_matches_a_fresh_frame() {
     image.over(crate::style::values::Color::WHITE);
     assert_eq!(image.pixel(110, 170), [128, 0, 0, 255]);
 }
+
+const EMOJI: &str = include_str!("../../../fonts/emoji/cases.txt");
+const EMOJI_FONT: &[u8] = include_bytes!("../../../fonts/emoji/Emoji.ttf");
+const PLAIN_FONT: &[u8] = include_bytes!("../../../fonts/emoji/Plain.ttf");
+
+/// `text` in the emoji font, in a color none of its emoji are.
+fn emoji_page(style: &str, text: &str) -> Document {
+    let html = format!(
+        "<style>@font-face {{ font-family: E; src: url(e.ttf) }}
+        body {{ margin: 0 }}
+        #t {{ position: absolute; left: 100px; top: 150px; font: 100px E; color: #f0f; {style} }}
+        </style><div id='t'>{text}</div>"
+    );
+    let mut doc = Document::from_html("emoji.html", &html);
+    doc.load_fonts_with(|_| Ok(EMOJI_FONT.to_vec()));
+    doc.add_fallback_font(&crate::text::FallbackFont::new(PLAIN_FONT.to_vec()));
+    doc
+}
+
+#[test]
+fn emoji_are_drawn_as_chrome_draws_them() {
+    let mut wrong = Vec::new();
+    for (line, differs, style, text, chrome) in cases(EMOJI) {
+        let mut doc = emoji_page(style, text.trim());
+        let frame = doc.frame(viewport());
+        let mut counts = std::collections::BTreeMap::new();
+        for [r, g, b, a] in doc.render(&frame, 1.0).pixels.as_chunks::<4>().0 {
+            if *a == 255 {
+                *counts
+                    .entry(format!("#{:x}{:x}{:x}", r >> 4, g >> 4, b >> 4))
+                    .or_insert(0) += 1;
+            }
+        }
+        let ruin = counts.into_iter().max_by_key(|c| c.1).map_or("none".into(), |c| c.0);
+        assert_eq!(!doc.diagnostics().is_empty(), style.contains("text emoji"), "{line}");
+        if (ruin == chrome) == differs {
+            wrong.push(format!("{line}\n    Ruin: {ruin}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_live_change_of_how_emoji_are_drawn_matches_a_fresh_frame() {
+    let mut doc = emoji_page("", "1 \u{2764} <b>\u{1f600}</b>");
+    doc.update(viewport());
+    let t = doc.element_by_id("t").unwrap();
+    let mut pages = Vec::new();
+    for css in ["text", "emoji", "unicode", "text", "normal"] {
+        step(&mut doc, |d| {
+            d.set_attr(t, "style", Some(&format!("font-variant-emoji: {css}")));
+        });
+        let frame = doc.frame(viewport());
+        pages.push(doc.render(&frame, 1.0).pixels);
+    }
+    assert!(pages.windows(2).all(|p| p[0] != p[1]));
+    assert!(pages[0] == pages[3]);
+}

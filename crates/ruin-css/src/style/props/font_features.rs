@@ -124,6 +124,7 @@ struct Variants {
     numeric: FontVariantNumeric,
     east_asian: FontVariantEastAsian,
     alternates: FontAlternates,
+    emoji: FontVariantEmoji,
 }
 
 impl Variants {
@@ -152,6 +153,21 @@ impl Variants {
                 Ok(())
             };
         }
+        if matches!(name, "font-variant" | "font-variant-emoji") {
+            let emoji = match word {
+                "text" => FontVariantEmoji::Text,
+                "emoji" => FontVariantEmoji::Emoji,
+                "unicode" => FontVariantEmoji::Unicode,
+                _ => FontVariantEmoji::Normal,
+            };
+            if emoji != FontVariantEmoji::Normal {
+                return if std::mem::replace(&mut self.emoji, emoji) == FontVariantEmoji::Normal {
+                    Ok(())
+                } else {
+                    Err(None)
+                };
+            }
+        }
         if matches!(name, "font-variant" | "font-variant-numeric")
             && let Some((k, &(_, value))) = FontVariantNumeric::KEYWORDS
                 .iter()
@@ -176,6 +192,7 @@ impl Variants {
             Decl::FontVariantNumeric(self.numeric),
             Decl::FontVariantEastAsian(self.east_asian),
             Decl::FontControl(FontControl::Alternates(self.alternates)),
+            Decl::FontControl(FontControl::Emoji(self.emoji)),
         ] {
             if name == "font-variant" || decl.longhand_name() == name {
                 out.push(decl);

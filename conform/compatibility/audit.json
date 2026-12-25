@@ -36,7 +36,7 @@
         "font-variant-alternates"
       ],
       "status": "subset",
-      "note": "All implemented variant longhands reset together. font-variant-emoji remains outside the subset.",
+      "note": "All implemented variant longhands reset together.",
       "evidence": "crates/ruin-css/src/style/props/font_features.rs"
     },
     {

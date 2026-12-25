@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 
 use crate::hash::{FastHasher, FastMap};
-use crate::style::computed::{FontControls, FontStyle};
+use crate::style::computed::{FontControls, FontStyle, FontVariantEmoji};
 use crate::style::font_face::FaceSettings;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
@@ -245,6 +245,8 @@ pub struct TextRun {
     pub edges: [f32; 2],
     /// Whether preserved spaces hang, retain their width or wrap individually.
     pub spaces: SpaceHandling,
+    /// Which characters are drawn as emoji where the text doesn't say (CSS `font-variant-emoji`).
+    pub emoji: FontVariantEmoji,
     /// OpenType features it enables, disables or selects beyond the font's defaults.
     pub features: FontFeatures,
     /// How its words and tabs are spaced, and what a line broken at one of its soft hyphens ends with.
@@ -572,6 +574,10 @@ fn ascii_line(
     if run.spaces != SpaceHandling::Hang && text.ends_with(' ') {
         return false;
     }
+    // Digits may be emoji, or be drawn as text in a font that has them in color.
+    if run.emoji != FontVariantEmoji::Normal {
+        return false;
+    }
     // The built-in font is made the first time the general way lays out with it.
     let Some(font) = fonts.get(run.font.0 as usize) else {
         return false;
@@ -809,7 +815,7 @@ impl SharedFonts<'_> {
             trim(out);
             return true;
         }
-        if emoji::emoji(text).next().is_some() {
+        if emoji::emoji(text, |_| run.emoji).next().is_some() {
             return false;
         }
         // The general way, as the engine's, which also measures the pairs of characters the shortcut lacked.
@@ -1184,7 +1190,7 @@ fn shaped_key(text: &str, runs: &[TextRun], metrics: MetricBits, base_rtl: Optio
             [b.width, b.ascent, b.descent].map(f32::to_bits).hash(&mut h);
         }
         r.edges.map(f32::to_bits).hash(&mut h);
-        r.spaces.hash(&mut h);
+        (r.spaces, r.emoji).hash(&mut h);
         r.features.hash(&mut h);
         r.spacing.hash_into(&mut h);
         match r.vertical_align {

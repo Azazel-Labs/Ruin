@@ -78,6 +78,18 @@ pub enum PaletteBase {
     Dark,
 }
 
+/// `font-variant-emoji`: whether characters that are both, and don't say which, are drawn as emoji or as text.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FontVariantEmoji {
+    /// As the font has them, emoji where Unicode says so.
+    #[default]
+    Normal,
+    Text,
+    Emoji,
+    /// As Unicode says.
+    Unicode,
+}
+
 /// `font-variant-alternates`: other forms of a font's letters, by the names the page's `@font-feature-values` rules give
 /// them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -207,6 +219,7 @@ pub struct FontControls {
     pub palette: FontPalette,
     /// `font-variant-alternates`.
     pub alternates: FontAlternates,
+    pub emoji: FontVariantEmoji,
 }
 
 impl Default for FontControls {
@@ -221,6 +234,7 @@ impl Default for FontControls {
             size_adjust: FontSizeAdjust::None,
             palette: FontPalette::Normal,
             alternates: FontAlternates::default(),
+            emoji: FontVariantEmoji::Normal,
         }
     }
 }
