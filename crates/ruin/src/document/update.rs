@@ -630,11 +630,11 @@ impl Document {
         nodes.append(translated);
         nodes.append(repainted);
         // A view transition draws the page's boxes elsewhere than they're laid out, which a patch follows only while
-        // they stay as they are.
+        // they stay where they are.
         let viewing = self.media.view_transition.is_some();
-        let mut patchable = !viewing || (!relayout && changes.is_empty() && scrolled.is_empty());
+        let mut patchable = !viewing || !relayout;
         // Why the list is built again, if it is.
-        let mut why = None;
+        let mut why = (!patchable).then_some(Fallback::ViewTransition);
         // Whether the list took the layout's new shape in a splice, and what it did to the list, for a renderer to
         // splice in too (`None` when it can't: a layer came or went).
         let mut reshaped = false;
@@ -679,7 +679,7 @@ impl Document {
             // Texts that move nothing are laid out again in place; anything else makes a new layout, compared
             // with the old for what moved.
             let boxes = nodes.len();
-            match self.layouter.update(
+            let made = self.layouter.update(
                 &self.tree,
                 &self.atoms,
                 &frame.styles,
@@ -689,7 +689,12 @@ impl Document {
                 &mut frame.layout,
                 nodes,
                 texts,
-            ) {
+            );
+            // Text of another wording where nothing moves is patched during a view transition too.
+            if viewing && made.is_none() && nodes.len() == boxes && !resized && !spliced {
+                (patchable, why) = (true, None);
+            }
+            match made {
                 Some(layout) => {
                     replaced = true;
                     let old = std::mem::replace(&mut frame.layout, layout);

@@ -146,7 +146,7 @@ impl ViewTransition {
     }
 
     /// Whether `node` isn't drawn where it is in the page.
-    fn takes(&self, node: NodeId) -> bool {
+    pub(crate) fn takes(&self, node: NodeId) -> bool {
         node == self.overlay || self.shown.binary_search(&node).is_ok()
     }
 }

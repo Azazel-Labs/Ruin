@@ -317,3 +317,129 @@ fn wrong_selectors_are_errors() {
         assert!(all.iter().any(|d| d.message.contains(says)), "{rule}: {all:?}");
     }
 }
+
+#[test]
+fn a_page_that_changes_its_looks_meanwhile_is_patched() {
+    let mut doc = page(
+        ".name{view-transition-name:hero}.t:hover{background:#0f0}.lit{color:#c22}#s{height:40px;overflow:auto}",
+        "<div class='t name' id='a'>A</div><div class='t' id='b'>B</div><div id='s'><p>many</p><p>lines</p></div>",
+    );
+    step(&mut doc, |d| {
+        assert!(d.start_view_transition(&[]));
+        let a = id(d, "a");
+        d.set_attr(a, "style", Some("margin-left: 200px"));
+    });
+    step(&mut doc, |d| d.set_time(0.3));
+    let (a, b, s) = (id(&doc, "a"), id(&doc, "b"), id(&doc, "s"));
+    for (name, change) in [
+        (
+            "hover",
+            Box::new(move |d: &mut Document| d.set_hovered(User::FIRST, Some(b))) as Box<dyn Fn(&mut Document)>,
+        ),
+        ("text color", Box::new(move |d| _ = d.set_class(b, "lit", true))),
+        ("what travels", Box::new(move |d| _ = d.set_class(a, "lit", true))),
+        (
+            "text",
+            Box::new(move |d| {
+                let text = d.tree.children(b).next().unwrap();
+                d.set_text(text, "C");
+            }),
+        ),
+        ("scroll", Box::new(move |d| _ = d.scroll_to(s, (0.0, 12.0)))),
+    ] {
+        let damage = step(&mut doc, |d| change(d));
+        assert!(matches!(damage, Damage::Paint(_)), "{name}: {damage:?}");
+    }
+}
+
+/// Whatever happens to a page while it's in transitions, each frame is the one it'd be drawn afresh. `SEED=8` tries
+/// other changes.
+#[test]
+fn any_change_meanwhile_is_drawn_as_afresh() {
+    let mut seed = std::env::var("SEED").map_or(7u32, |s| s.parse().unwrap());
+    let mut random = move |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as usize % n
+    };
+    let rules = ".list{width:180px;height:120px;float:left}#one{overflow:auto}.t{width:auto;height:auto;transition:opacity .2s,transform .3s}\
+        .n0{view-transition-name:zero}.n1{view-transition-name:one}.me{view-transition-name:match-element}\
+        .red{background:#c22;color:#fff}.dim{opacity:.4}.iso{opacity:.7;isolation:isolate}.turn{transform:rotate(5deg)}\
+        .off{display:none}.big{padding:9px}.blur{filter:blur(2px)}.shy{visibility:hidden}.gone{opacity:0}\
+        .in{@starting-style{opacity:0}}.g{transition:layout .3s}";
+    let mut doc = page(
+        rules,
+        "<div class='list' id='one'></div><div class='list' id='two'></div>",
+    );
+    let lists = [id(&doc, "one"), id(&doc, "two")];
+    let classes = [
+        "red", "dim", "iso", "turn", "blur", "shy", "gone", "n0", "n1", "me", "off", "big", "in", "g",
+    ];
+    let mut items: Vec<NodeId> = Vec::new();
+    let mut time = 0.0;
+    let mut kinds = [0; 4];
+    for k in 0..240 {
+        let damage = step(&mut doc, |d| {
+            if random(14) == 0 {
+                d.start_view_transition(&[]);
+            }
+            for _ in 0..=random(3) {
+                let to = lists[random(2)];
+                match random(if k % 4 == 0 { 9 } else { 40 }) {
+                    0 if items.len() < 14 => {
+                        let html = format!("<div class='t'><b>{k}</b> item</div>");
+                        items.extend(d.insert_html(to, None, &html).unwrap());
+                    }
+                    1 if !items.is_empty() => {
+                        let n = items.swap_remove(random(items.len()));
+                        d.remove(n).unwrap();
+                    }
+                    2 if !items.is_empty() => d.move_node(items[random(items.len())], to, None).unwrap(),
+                    3 => _ = d.scroll_to(to, (0.0, random(60) as f32)),
+                    4..=6 if !items.is_empty() => {
+                        let n = items[random(items.len())];
+                        let text = d.tree.children(n).last().unwrap();
+                        d.set_text(text, [" item", " itme", " an item of more words"][random(3)]);
+                    }
+                    7 if random(20) == 0 => _ = d.skip_view_transition(),
+                    _ if !items.is_empty() => {
+                        let n = items[random(items.len())];
+                        // Mostly what's drawn otherwise where it is.
+                        let some = if k % 4 == 0 { classes.len() } else { 7 };
+                        let class = classes[random(some)];
+                        d.set_class(n, class, random(3) > 0);
+                    }
+                    _ => {}
+                }
+            }
+        });
+        if k > 60 {
+            eprintln!(
+                "{k} {} {} {:?}",
+                doc.in_view_transition(),
+                match &damage {
+                    Damage::Full => "full",
+                    Damage::None => "none",
+                    Damage::Paint(_) => "paint",
+                    _ => "splice",
+                },
+                doc.frame_history()
+                    .last()
+                    .map(|f| format!("{:?} {:?}", f.path, f.fallback))
+            );
+        }
+        kinds[match damage {
+            Damage::None => 0,
+            Damage::Paint(_) => 1,
+            Damage::Splice(_) => 2,
+            Damage::Full => 3,
+        }] += 1;
+        time += random(3) as f64 * 0.04;
+        step(&mut doc, |d| d.set_time(time));
+    }
+    assert!(
+        std::env::var_os("SEED").is_some() || kinds.iter().all(|&k| k > 2),
+        "{kinds:?}"
+    );
+}

@@ -90,7 +90,9 @@ What works, with tests:
 - `@starting-style`: `crates/ruin/src/document/tests/starting_style.rs`.
 - `transition: layout`: `tests/glide.rs`, among them 160 random edits whose every frame is the same as one drawn afresh.
 - View transitions: `tests/view_transition.rs`: the first frame is the old page to the pixel, the last the new one, and in between
-  the same on the CPU and the GPU (`crates/ruin/tests/gpu/view_transitions.rs`), as the clock alone moves it on.
+  the same on the CPU and the GPU (`crates/ruin/tests/gpu/view_transitions.rs`), as the clock alone moves it on. Random
+  changes to the page while transitions start, run and interrupt each other give the frames a fresh drawing gives
+  (550 seeds of 240 steps).
 - The smoke page has a tile for each, and `cargo run -p ruin --release --example armory` plays a game's screen with
   all three.
 
@@ -109,8 +111,9 @@ Known limits of `transition: layout`:
 
 Known limits of view transitions:
 
-- **A change to the page while one runs draws the whole list again** (`Damage::Full`). Ticks of the clock alone draw nothing
-  again. It should be patched: the page's part is the same as without a transition, and the rest is a tail.
+- **A new layout while one runs draws the whole list again** (`Damage::Full`, `Fallback::ViewTransition`), as does a box that
+  appears, disappears or changes its layers. Ticks of the clock draw nothing again, and hovers, colors, scrolling and
+  text of another wording that moves nothing are patched.
 - Each blended layer that something moves in is as big as what clips it, the window mostly. With dozens of names that's
   many full layers on the GPU: `layer_texels` should be bounded by the track's reach.
 - Its first update takes about three passes. The old one's commands are cloned.
@@ -130,7 +133,7 @@ Known limits of view transitions:
 In order of what it would give:
 
 1. A front end's shorthand: `data-view-transition` on a button of `ruin::bind`, a step of `ruin record`, Python's `Page`.
-2. Patch the page's part of the list while one runs, then measure it on the stress page in CI.
+2. Splice a new layout into the page's part of the list while one runs, then measure it on the stress page in CI.
 3. Bound the layers by what moves in them.
 4. **Things that leave.** `@starting-style` has things come in; what's taken out is gone at once. In CSS that's `transition: display
    allow-discrete`. For what's removed from the tree, a `Snapshot` could fade where it was: a view transition of one
