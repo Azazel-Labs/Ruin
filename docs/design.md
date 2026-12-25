@@ -1247,7 +1247,7 @@ Length syntax needs a separate qualification: `ex`, `cap`, `ch` and `ic` are mea
 style chooses (the ink of its `x` and `H`, the advances of its `0` and `水`), but `ch` in upright vertical text is still
 the advance across, and media and container queries take them of a font that doesn't say (0.5em, 0.7em, 0.5em and 1em),
 as a font with no such glyph is. On a character grid (`@media (grid)`) `ch` is a cell. The cascade asks for them through
-`CascadeInput::fonts`, once for each element whose font isn't its parent's. Small/large/dynamic viewport units share the one host viewport.
+`CascadeInput::fonts`, once for each element whose font, or its size, isn't its parent's. Small/large/dynamic viewport units share the one host viewport.
 Container units are of the nearest query container's content box on their axis, from the last layout (see
 Container queries), and of the viewport on an axis with none, as in CSS. Logical viewport and container axes map
 to width/height: accepting their names does not implement multiple viewport sizes or writing-mode-aware axes. See
