@@ -122,6 +122,35 @@ fn a_class_that_changes_direction_restyles_logical_sides() {
 }
 
 #[test]
+fn corner_shapes_cascade_by_corner_side_and_direction() {
+    use crate::style::corner::CornerShape as S;
+    let d = doc(
+        "<div id='a'></div><div id='b' dir='rtl'></div><div id='c'><p id='d'></p></div>",
+        "#a { corner-shape: bevel notch; corner-bottom-shape: scoop; corner-top-left-shape: superellipse(1.5) }
+         #b { direction: rtl; corner-start-start-shape: bevel; corner-inline-end-shape: notch squircle }
+         #c { corner-shape: bevel } #d { corner-shape: inherit; corner-top-shape: initial }",
+    );
+    let shapes = |id: &str| d.by_id(id).corner_shapes();
+    assert_eq!(shapes("a"), [S(1.5), S::NOTCH, S::SCOOP, S::SCOOP]);
+    assert_eq!(shapes("b"), [S::NOTCH, S::BEVEL, S::ROUND, S::SQUIRCLE]);
+    assert_eq!(shapes("d"), [S::ROUND, S::ROUND, S::BEVEL, S::BEVEL]);
+    let parse = |n: &str, v: &str| props::parse(n, &tokenize(v));
+    assert_eq!(parse("corner-shape", "round").unwrap().len(), 4);
+    for bad in [
+        "",
+        "circle",
+        "round bevel notch scoop square",
+        "superellipse()",
+        "superellipse(1px)",
+        "10px",
+    ] {
+        assert!(parse("corner-shape", bad).is_err(), "{bad}");
+    }
+    assert!(parse("corner-top-shape", "bevel notch round").is_err());
+    assert!(parse("corner-top-left-shape", "bevel notch").is_err());
+}
+
+#[test]
 fn logical_shorthands_parse() {
     let parse = |n: &str, v: &str| props::parse(n, &tokenize(v));
     // One value for both sides.

@@ -36,9 +36,15 @@ fn halves(image: &Image, y: usize) -> [f32; 2] {
 
 #[test]
 fn corners_are_shaped_as_chrome_shapes_them() {
+    assert_eq!(assert_as_chrome(ORACLE, 0.0), 16);
+}
+
+/// Every case of `oracle` drawn as Chrome draws it, but for `slack` of how much the rows around one differ: how many
+/// cases there are.
+pub(super) fn assert_as_chrome(oracle: &str, slack: f32) -> usize {
     let mut wrong = Vec::new();
     let mut cases = 0;
-    for line in ORACLE.lines().filter(|l| !l.is_empty()) {
+    for line in oracle.lines().filter(|l| !l.is_empty()) {
         let mut fields = line.split('|');
         let (name, css) = (fields.next().unwrap(), fields.next().unwrap());
         let mut doc = Document::from_html("corner.html", &page(css));
@@ -46,19 +52,26 @@ fn corners_are_shaped_as_chrome_shapes_them() {
         let frame = doc.frame(VP);
         let image = doc.render(&frame, 1.0);
         cases += 1;
-        for (row, want) in fields.enumerate() {
-            let want: Vec<f32> = want.split(' ').map(|v| v.parse().unwrap()).collect();
+        let rows: Vec<Vec<f32>> = fields
+            .map(|row| row.split(' ').map(|v| v.parse().unwrap()).collect())
+            .collect();
+        for (row, want) in rows.iter().enumerate() {
             let got = halves(&image, 10 + 4 * row);
             // Chrome's coverage of a curve that runs nearly along a row is up to two pixels short of the shape's own
             // (see `ellipses_cover_what_their_shape_does`).
-            let most = if (2..13).contains(&row) { 0.5 } else { 2.0 };
-            if off(got, &want) > most {
+            let around = [row.saturating_sub(1), (row + 1).min(rows.len() - 1)].map(|r| &rows[r]);
+            let turn = around[0]
+                .iter()
+                .zip(around[1])
+                .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+            let most = slack * turn + if (2..13).contains(&row) { 0.5 } else { 2.0 };
+            if off(got, want) > most {
                 wrong.push(format!("{name}, row {}: {got:.2?}, Chrome {want:?}", 10 + 4 * row));
             }
         }
     }
-    assert_eq!(cases, 16);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    cases
 }
 
 #[test]

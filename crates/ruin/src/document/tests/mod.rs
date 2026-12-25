@@ -114,6 +114,7 @@ mod scenes3d;
 mod scroll_animation;
 mod scroll_snap;
 mod scrolling;
+mod shaped_corners;
 mod shared_sheets;
 mod siblings;
 mod source_locations;

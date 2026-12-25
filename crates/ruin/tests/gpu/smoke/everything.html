@@ -640,6 +640,28 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="pad"><img src="pad:xbox/east" data-size="48 48" data-at="0 0" data-color="24 6 #24272d"><img src="pad:left-bumper" data-ink></div>
 <!-- gamepad buttons: end -->
+<!-- shaped corners and moving backgrounds: start -->
+<style>
+/* Each corner cut shows the green under it; what's kept is blue, and covers the red under that. */
+#shaped { background: #00aa00; }
+#shaped i { position: absolute; width: 40px; height: 40px; border-radius: 16px; background: #0000ff; }
+#shaped .bevel { left: 8px; top: 4px; corner-shape: bevel; }
+#shaped .notch { left: 64px; top: 4px; corner-shape: notch; overflow: hidden; background: none; }
+#shaped .notch b { display: block; height: 40px; background: #0000ff; }
+#shaped .squircle { left: 8px; top: 52px; corner-shape: superellipse(2); border: 6px solid #0000ff; background: #ffcc00; box-sizing: border-box; }
+#shaped .moved { left: 64px; top: 52px; animation: shaped 1s linear both; background: #0000ff; }
+@keyframes shaped { from { corner-shape: round; } to { corner-shape: scoop; } }
+#mixed i { width: 112px; height: 32px; animation: 4s linear -2s paused both; }
+#mixed .between { animation-name: between; }
+#mixed .faded { animation-name: faded; }
+#mixed .lighter { background: #00aa00; }
+#mixed .lighter b { display: block; height: 32px; background: #0000ff; mix-blend-mode: plus-lighter; }
+@keyframes between { from { background-image: linear-gradient(90deg, #000 50%, #00f 50%); } to { background-image: linear-gradient(90deg, #0a0 50%, #000 50%); } }
+@keyframes faded { from { background-image: linear-gradient(#00f, #00f); } to { background-image: radial-gradient(#0a0, #0a0); } }
+</style>
+<div class="t" id="shaped"><i class="bevel" data-color="3 3 #00aa00; 12 12 #0000ff; 36 36 #00aa00"></i><i class="notch" data-color="13 13 #00aa00; 19 3 #0000ff; 27 27 #00aa00"><b></b></i><i class="squircle" data-color="1 1 #00aa00; 5 5 #0000ff; c #ffcc00"></i><i class="moved" data-color="8 8 #00aa00; 14 14 #0000ff; 32 8 #00aa00"></i></div>
+<div class="t" id="mixed"><i class="between" data-color="20 16 #005500; 90 16 #000080"></i><i class="faded" data-color="c #005580"></i><i class="lighter"><b data-color="c #00aaff"></b></i></div>
+<!-- shaped corners and moving backgrounds: end -->
 <!-- a checkbox takes no padding: start -->
 <style>
 #check-pad input { width: 40px; height: 40px; margin: 4px; padding: 10px 12px; border: none; border-radius: 0; background: #f00; }
