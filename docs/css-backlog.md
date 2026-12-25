@@ -468,14 +468,13 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 
 - `will-change`: property, **everywhere**
 
-### Values (15, 0 everywhere, 3 most, 2 half)
+### Values (14, 0 everywhere, 3 most, 2 half)
 
 - `cross-origin()`: function, **most** (not Firefox)
 - `ident()`: function, **most** (not Safari)
 - `referrer-policy()`: function, **most** (not Firefox)
 - `integrity()`: function, **half** (Chrome and Edge)
 - `type()`: function, **half** (Chrome and Edge)
-- `random-item()`: function
 - `calc-interpolate()`: function
 - `calc-mix()`: function
 - `color-interpolate()`: function

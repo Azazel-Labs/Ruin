@@ -17,7 +17,7 @@ repository.
   exception is css-mixins' `--actual` and `--expected`, which are compared with each other.
 - Tests that read no style, such as those of parsing and CSSOM, aren't counted, and one that reads only properties Ruin
   doesn't have says so.
-- It's the cascade alone: there's no layout, so nothing that a size decides (`@container`), no `<link>` or `@import`,
-  and no animation.
+- It's the cascade alone: there's no layout, `<link>`, `@import` or animation. A size container is taken to be as
+  big as its style says, or 784px wide.
 - An `auto` size, which a browser says in pixels, is taken to be that of an empty block in the body.
 - `random()`'s numbers are each browser's own. Only what comes to one number (`random(100, 10)`, `fixed 0.5`) can pass.

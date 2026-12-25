@@ -17,7 +17,8 @@ limit its own rules, why it's built as it is, what it doesn't do yet, and what's
 li {
   --depth: calc(inherit(--depth, 0) + 1);
   color: if(style(--depth > 2): gray; media(prefers-contrast: more): black; else: #333);
-  rotate: random(-2deg, 2deg);
+    rotate: random(-2deg, 2deg);
+  width: attr(data-width px, 100px);
 }
 ```
 
@@ -27,11 +28,16 @@ li {
 | `if()` | The first value whose `style()`, `media()` or `supports()` test holds, with `not`, `and`, `or` and `else` |
 | `inherit(--name, fallback)` | The parent's value of a custom property; in a function, its caller's |
 | `@scope (start) to (end)` | Rules for what's inside `start` and not inside an `end` in it. The nearest start wins a tie |
+| `attr(name type, fallback)` | An attribute as a string, a number, a length or other unit, a color or another type |
 | `random(min, max, step)` | A number for each element that stays the same, or one shared by a name |
+| `random-item(key, a, b, ...)` | One of its items, in the same way |
+| `revert-rule` | The value the element's other rules give a property, as if this rule didn't set it |
+
+All of the functions work in `@keyframes` too, with the values of the element that plays them.
 
 ## Choices
 
-- **One evaluator for `if()`, `inherit()` and functions** (`style::cascade::calls`). A function's body has custom
+- **One evaluator for `if()`, `inherit()`, `attr()`, `random-item()` and functions** (`style::cascade::calls`). A function's body has custom
   properties of its own, and they may hold any of the others, so each call is a frame over its caller's, with the element
   at the bottom. Cycles are found through all of them together, as the standard's tests want.
 - **A call is worked out once, where it's written.** After an element's custom properties are cascaded, none has a call
@@ -41,6 +47,12 @@ li {
 - **A scope is a selector and a list of roots.** As the sheet is read, `img` in a scope becomes `:where(:scope) img`,
   as nesting is flattened, and matching tries it against each root the element is in. An element's roots are found
   once and remembered while its rules are matched. A sheet with no `@scope` skips all of it.
+- **An attribute can't give or choose a URL,** as the standard has it, so a page can't tell an attribute's value to a server. The
+  evaluator remembers that a value came from one until the declaration is done.
+- **`@container` in a function is asked when it's called,** of the containers the last layout had, as rules in one are.
+  A page with such a function lays out and styles again when an answer changes, as one with `@container` rules does.
+- **Keyframes are worked out for each element that plays them,** as its animation starts and when anything is styled again.
+  Keyframes with none of these in them cost one look at their text.
 - **`random()` is worked out, not drawn:** a hash of its name, the property and the element. Nothing has to be remembered,
   a restyle gives the same number, and a page looks the same in each test and recording. The standard has new numbers
   each time a page opens. A number that the host gives to the document would do that, and could default to today's.
@@ -55,29 +67,40 @@ styles the same pages. At the revision in `conform/wpt/revision.txt`:
 
 | | Pass | Of those that read a style Ruin has |
 |---|---|---|
-| `css-mixins/functions`, `css-values/if-*` and `inherit-*` | 427 | 490 |
-| `css-cascade/scope-*` and `at-scope-*` | 180 | 195 |
+| `css-mixins/functions`, `css-values/if-*` and `inherit-*` | 481 | 490 |
+| `css-values/attr-*` | 261 | 294 |
+| `css-cascade/scope-*` and `at-scope-*` | 181 | 195 |
+| `css-cascade/revert-rule-*` | 17 | 24 |
 
 Tests of parsing and CSSOM read no style, so they aren't counted: Ruin has no CSSOM. `random()`'s tests aren't counted
 either, as most compare numbers that each browser draws for itself. Those with one right answer (`random(100, 10)`,
 `fixed 0.5`) were compared, and those that differ have an infinite, `NaN` or unresolvable argument, or divide one
-percentage by another.
+percentage by another. Chrome doesn't have `random-item()` yet, so its tests can't be recorded: most of what they check is
+copied into `cascade/tests/random.rs`, and passes there.
 
-What fails: `attr()` as a substitution, `revert-rule`, `@container` in functions and scopes (the recording has no
-layout), `@import ... scope()`, `@starting-style`, and `display: table-cell` in `supports()`, as Ruin has no tables.
+What fails:
 
-Beside those, unit tests are in `style/function/tests.rs` and `style/cascade/tests/{calls,random}.rs`; a live document
-is compared with a fresh one as elements move in and out of scopes, and functions' inputs change
-(`document/tests/scoped.rs`); and the smoke test has a tile for functions, one for scopes and one for `random()`.
+- **Functions and `if()`:** `display: table-cell` in `supports()`, as Ruin has no tables (5), `revert-layer` and
+  `revert-rule` as a function's result (2), a `style()` container query (1), and a rule deleted by CSSOM (1).
+- **`attr()`:** an attribute's value followed through transitions, animations and `@starting-style` (about 13), units of
+  the font's own sizes, which the runner has no fonts for, and `type(<image>)` and `type(<url>)`.
+- **`@scope`:** `@import ... scope()` and `@starting-style`, which Ruin doesn't have at all, and what the runner can't do
+  (`<link>`, constructed sheets, animations).
+- **`revert-rule`:** a cycle with `revert-layer` (2, in a tentative test), and rules in a shadow tree (5).
+
+Beside those, unit tests are in `style/function/tests.rs` and `style/cascade/tests/{calls,layers,random}.rs`; a live document
+is compared with a fresh one as elements move in and out of scopes, and functions' inputs change,
+in rules and in keyframes (`document/tests/scoped.rs`); and the smoke test has a tile for each.
 
 ## Not done
 
 [design.md](design.md)'s Status section lists what differs from the standard. The larger ones:
 
-- None of it works in `@keyframes` or `@position-try`: a warning says so.
-- `attr()` isn't substituted, inside functions or out.
-- `@container` isn't allowed in a function's body, nor `scope()` on `@import`.
-- `random-item()`.
+- None of the functions work in `@position-try`: a warning says so.
+- `style()` queries in `@container`, in functions or out. `if(style())` does what they'd do for the element itself.
+- An attribute's value isn't followed through a transition or an animation, so one can still choose a URL that way.
+- `scope()` on `@import`, as Ruin has no `@import`.
+
 - The inspector points at a rule's place in its sheet, but doesn't say which `@scope` it's in, or that a nearer root won.
 
 Not measured: speed. No bench has a sheet that uses these, and those that don't should cost nothing more, which
@@ -89,7 +112,9 @@ The branch `claude/project-thread-552zwn` ([compiled-css.md](https://github.com/
 writes a parsed sheet into the program as bytes. Merging the two conflicts in one place, `style/mod.rs`, but then doesn't
 compile, by its design, until its list of types (`style/compiled/types.rs`) has what's new here:
 
-- `Function`, `Parameter` and `Local` in `style::function`, and `Scope` in `style::scope`.
+- `Function`, `Parameter` and `Local` in `style::function`, and `Scope` in `style::scope`. `Local::container` is a place in
+  the sheet's own containers, as a rule's is.
+- `CssWide::RevertRule`, and `Component::String` and `Item::String` for `@property`'s `<string>`.
 - `StyleSheet::functions` and `scopes`, `Rule::scope` and `Pseudo::ScopeRoot`. `Rule::scope` and `Scope::parent` are places
   in the sheet's own lists, so they need no change when read.
 - Not `StyleSheet::owner`: that's the element a `<style>` is in, which the document sets.
@@ -102,11 +127,11 @@ what it does today. If that shows up, both kinds of sheet would gain from keepin
 ## What's next
 
 1. **Run the Nightly and the bench on this branch,** then land it as the commits it has: functions, `if()` and `inherit()`,
-   then `@scope`, then `random()`. Each stands by itself. The notes in `changes/` are written.
+   then `@scope`, `random()`, `attr()`, `revert-rule`, `random-item()` and keyframes. Each stands by itself. The notes in `changes/` are written.
 2. **Join it with compiled sheets,** whichever lands second: the types above, and the round trip that branch does for every
    sheet the tests parse covers them.
-3. **`attr()` with types.** It's the largest group of failures here (27 tests), Chrome and Edge ship it, and the evaluator has the
-   place for it: one more call beside `inherit()`.
-4. **Calls in `@keyframes`,** worked out with the element's values as `var()` already is there.
+3. **Follow an attribute through transitions, animations and custom properties,** before `attr()` lands if pages Ruin opens
+   may be someone else's: a mark on the custom property that has it, kept as it's sampled.
+4. **`style()` in `@container`,** which has no use of its own yet but shares its tests with `if()`'s.
 5. **The inspector says which `@scope` a rule is in,** and which branch of an `if()` was taken.
-6. **`random-item()`,** which is `random()`'s key and hash with a list, and a host's seed for both.
+6. **A host's seed for `random()` and `random-item()`,** for new numbers each time a page opens.

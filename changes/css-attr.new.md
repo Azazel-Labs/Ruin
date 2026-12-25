@@ -1,0 +1,1 @@
+**`attr()` works in every property.** `width: attr(data-size px, 10px)` reads an attribute as a length, with a fallback; `number`, any unit and `type(<color>)` work too, and `@property` takes `<string>`. A URL can't come from an attribute.

@@ -230,7 +230,7 @@
         "sibling-count()"
       ],
       "status": "subset",
-      "note": "Counted among the parent's element children (1-based), for pseudo-elements from their element, wherever an integer, number or calc() goes; adding, removing or moving a child restyles its siblings. In an unregistered custom property they're counted on the element that reads it. Not supported in @keyframes and @position-try, which warn and point at a registered custom property.",
+      "note": "Counted among the parent's element children (1-based), for pseudo-elements from their element, wherever an integer, number or calc() goes; adding, removing or moving a child restyles its siblings. In an unregistered custom property they're counted on the element that reads it. Counted for each element that plays @keyframes too. Not supported in @position-try, which warns and points at a registered custom property.",
       "evidence": "crates/ruin-css/src/style/calc/tree.rs"
     },
     {
@@ -239,7 +239,16 @@
         "random()"
       ],
       "status": "subset",
-      "note": "A least, a most and a step, and every key: auto, --name, element-scoped, property-scoped, property-index-scoped, fixed and a computed ua- name. Its number is worked out from the key, the property and the element, so it's the same after a restyle and each time the page opens, where the specification draws it anew for each page. Between two calls of one function it isn't told apart. An infinite range or step doesn't come out as the specification says. Not supported in @keyframes and @position-try, which warn. random-item() is missing.",
+      "note": "A least, a most and a step, and every key: auto, --name, element-scoped, property-scoped, property-index-scoped, fixed and a computed ua- name, also in @keyframes. Its number is worked out from the key, the property and the element, so it's the same after a restyle and each time the page opens, where the specification draws it anew for each page. Between two calls of one function it isn't told apart. An infinite range or step doesn't come out as the specification says. Not supported in @position-try, which warns.",
+      "evidence": "crates/ruin-css/src/style/calc/random.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "random-item()"
+      ],
+      "status": "subset",
+      "note": "Picks one of its items by the keys random() takes, the same one after a restyle and each time the page opens; {} around an item with commas, and only the item picked is worked out. Not supported in @position-try, which warns.",
       "evidence": "crates/ruin-css/src/style/calc/random.rs"
     },
     {
@@ -248,7 +257,7 @@
         "if()"
       ],
       "status": "subset",
-      "note": "style(), media() and supports() tests with not, and, or and nesting, else and an empty value, in properties and custom properties. style() tests custom properties, with ranges; relative lengths in one are measured by the parent's font size. A media() test in a style attribute is read again when the viewport or the user's settings change. Not supported in @keyframes and @position-try, which warn.",
+      "note": "style(), media() and supports() tests with not, and, or and nesting, else and an empty value, in properties and custom properties. style() tests custom properties, with ranges; relative lengths in one are measured by the parent's font size. A media() test in a style attribute is read again when the viewport or the user's settings change. Not supported in @position-try, which warns.",
       "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
     },
     {
@@ -257,7 +266,7 @@
         "inherit()"
       ],
       "status": "subset",
-      "note": "The parent's value of a custom property, with a fallback, in properties and custom properties, and in a function's body its caller's. Not supported in @keyframes and @position-try, which warn.",
+      "note": "The parent's value of a custom property, with a fallback, in properties and custom properties, and in a function's body its caller's. Not supported in @position-try, which warns.",
       "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
     },
     {
@@ -393,8 +402,8 @@
         "attr()"
       ],
       "status": "subset",
-      "note": "String attribute lookup in generated content only; no typed attr() values or fallback argument.",
-      "evidence": "crates/ruin-css/src/style/props/parse.rs"
+      "note": "In any property: a string, number, every unit and type() of the syntaxes @property takes, with a fallback, for pseudo-elements from their element. A value an attribute gave or chose can't hold a URL. type(<image>), type(<url>) and transforms are errors. Attribute names are matched in lowercase and have no namespaces. That a value came from an attribute isn't followed through a transition or animation, or into an if() that tests a custom property. Not supported in @position-try, which warns.",
+      "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
     },
     {
       "kind": "function",
@@ -511,7 +520,7 @@
       ],
       "module": "css-mixins",
       "status": "subset",
-      "note": "Parameters with types, defaults and `returns`, local custom properties, calls in calls, {} around an argument with commas, and rules chosen by layer and source order. The body takes @media and @supports, not @container. Types that @property doesn't take in Ruin (<image>, <url>, <string> and transforms) are left unchecked, with a warning. attr() isn't substituted.",
+      "note": "Parameters with types, defaults and `returns`, local custom properties, calls in calls, {} around an argument with commas, and rules chosen by layer and source order. The body takes @media, @supports and @container's size queries, not style(). Types that @property doesn't take in Ruin (<image>, <url> and transforms) are left unchecked, with a warning.",
       "evidence": "crates/ruin-css/src/style/function.rs"
     },
     {
@@ -521,7 +530,7 @@
       ],
       "module": "css-mixins",
       "status": "subset",
-      "note": "The last one that applies, computed as the type that `returns` names. A result of revert-layer on a custom property doesn't roll it back.",
+      "note": "The last one that applies, computed as the type that `returns` names. A result of revert-layer or revert-rule on a custom property doesn't roll it back.",
       "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
     },
     {

@@ -917,9 +917,9 @@ has only the accepted value subset shown by `ruin spec`.
 Values include lengths and percentages, `fr` (grid), `auto`, numbers, angles and times; `calc()`, `min()`,
 `max()` and `clamp()`, the rest of CSS Values 4's math functions (stepped `round()`, `mod()`, `rem()`, the
 trigonometric functions, `pow()`, `sqrt()`, `hypot()`, `log()`, `exp()`, `abs()`, `sign()` and its constants)
-and Values 5's `progress()`, `sibling-index()`, `sibling-count()` and `random()`; colors as `#rgb`, `#rrggbb(aa)`, named colors, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` in CSS Color 4's predefined spaces, `color-mix()`, relative colors (`oklch(from var(--brand) calc(l + 0.1) c h)`), CSS Color 5's `alpha()` and `contrast-color()`, each converted to sRGB once as it's parsed and gamut mapped as CSS Color 4 maps it; `light-dark()` (colors and images) and `env()`, substituted as `var()` is, by the element's used color scheme (its `color-scheme` and the host's preference) and the host's environment variables;
-`var(--name, fallback)` and custom properties for theme tokens; `inherit(--name, fallback)`, `if()` with `style()`, `media()` and `supports()`, and functions the page writes with `@function`, whose rules an `@scope` limits to a part of the page as it does others (see [functions, conditions and scopes](css-functions-and-scope.md)). Every supported property also takes the CSS-wide
-keywords `inherit`, `initial`, `unset`, `revert` and `revert-layer`, alone as its value. Shorthands apply the keyword to each
+and Values 5's `progress()`, `sibling-index()`, `sibling-count()`, `random()` and `random-item()`; colors as `#rgb`, `#rrggbb(aa)`, named colors, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, `color()` in CSS Color 4's predefined spaces, `color-mix()`, relative colors (`oklch(from var(--brand) calc(l + 0.1) c h)`), CSS Color 5's `alpha()` and `contrast-color()`, each converted to sRGB once as it's parsed and gamut mapped as CSS Color 4 maps it; `light-dark()` (colors and images) and `env()`, substituted as `var()` is, by the element's used color scheme (its `color-scheme` and the host's preference) and the host's environment variables;
+`var(--name, fallback)` and custom properties for theme tokens; `inherit(--name, fallback)`, `attr()` with types, `if()` with `style()`, `media()` and `supports()`, and functions the page writes with `@function`, whose rules an `@scope` limits to a part of the page as it does others (see [functions, conditions and scopes](css-functions-and-scope.md)). Every supported property also takes the CSS-wide
+keywords `inherit`, `initial`, `unset`, `revert`, `revert-layer` and `revert-rule`, alone as its value. Shorthands apply the keyword to each
 longhand, in cascade order. `inherit` copies the parent's computed value (relative lengths become pixels,
 percentages remain percentages); `initial` restores the property's initial value; `unset` inherits inherited
 properties and initializes the others. On custom properties, `initial` removes the value, enabling a `var()`
@@ -946,7 +946,7 @@ These rules follow [CSS Cascade](https://www.w3.org/TR/css-cascade-5/#importance
 [CSS Animations](https://www.w3.org/TR/css-animations-1/#animations).
 
 The standard [`all` shorthand](https://www.w3.org/TR/css-cascade-5/#all-shorthand) accepts `initial`, `inherit`,
-`unset`, `revert` and `revert-layer`. It resets supported longhands, including Ruin additions, while preserving `direction`
+`unset`, `revert`, `revert-layer` and `revert-rule`. It resets supported longhands, including Ruin additions, while preserving `direction`
 and custom properties (`unicode-bidi`, also excepted by CSS, is not implemented). Its longhand set is derived
 once from the property registry, deduplicating aliases and overlapping shorthands. Priority, origin rollback
 and later declarations apply per longhand. `all: initial` also removes user-agent defaults such as a div's
@@ -962,9 +962,10 @@ precedence over rules of the same importance. Specificity and source order decid
 `revert-layer` removes the current layer for that property, including declarations between its normal and
 important positions. An important inline rollback removes inline styles and the animation origin while
 preserving stylesheet important declarations. Rollback can expose lower layers, SVG presentation hints or
-lower origins, then defaults to inheritance/initial values. Custom properties, pending `var()` values,
+lower origins, then defaults to inheritance/initial values. `revert-rule` removes its own rule's declarations of the
+property, normal and important, or the `style` attribute's. Custom properties, pending `var()` values,
 shorthands and pseudo-elements use the same resolver. Named `@keyframes` collisions follow normal origin,
-layer and source order. Inside a keyframe, `revert-layer` restores the underlying author value; `revert`
+layer and source order. Inside a keyframe, `revert-layer` and `revert-rule` restore the underlying author value; `revert`
 still rolls back the author origin.
 
 Layer order and winning animation names are indexed when sheets change. Element updates reuse those ranks;
@@ -1008,11 +1009,11 @@ A valid unresolved `var()` remains a supported declaration and is resolved at co
 per sheet with its layer and media group, as `@keyframes` and `@counter-style` are, and the last valid rule in
 cascade order (origin, layer, source order) wins; hosts register them with `Document::register_property`, which
 wins over the sheets. Syntaxes are `'*'`, the data types `<length>`, `<number>`, `<percentage>`,
-`<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>` and `<custom-ident>`, and
+`<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<string>` and `<custom-ident>`, and
 keywords, as `|` alternatives with `+` (space) and `#` (comma) multipliers. `syntax` and `inherits` are
 required, and `initial-value` is too unless the syntax is `'*'`; it must be computationally independent (no
 `em`, no `var()`). An invalid rule is dropped with `invalid-property-rule` (or `unsupported-property-syntax` for
-`<image>`, `<url>`, `<string>`, `<transform-function>` and `<transform-list>`); an unknown descriptor is a
+`<image>`, `<url>`, `<transform-function>` and `<transform-list>`); an unknown descriptor is a
 warning. Registered values are computed and stored as canonical text with the unregistered ones (lengths in px,
 angles in deg, times in s, colors as `rgb()`), so `var()` substitution reads both alike and unregistered pages
 pay nothing: the custom-property phase runs for an element only when it declares one, when what it inherits
@@ -3114,19 +3115,25 @@ differences, not a claim of complete browser compatibility. The
   10px))` works, since a length's math is evaluated at layout. Products of two dimensions and divisions by one
   (`calc(1px * 1px / 1px)`, `calc(10px / 1em)`) aren't supported: CSS's typed arithmetic is not. Results are
   worked out in `f64` and clamped to ±10⁹; NaN becomes 0. `sibling-index()` and `sibling-count()` aren't
-  supported in `@keyframes` and `@position-try`, where browsers count from the animated or positioned element (a
+  supported in `@position-try`, where browsers count from the positioned element (a
   warning says to set a registered custom property to them and read it there with `var()`).
-- **`random()`:** its number is worked out from its key, the property and the element's place in the document's
+- **`random()` and `random-item()`:** the number is worked out from its key, the property and the element's place in the document's
   storage, so a page looks the same each time it opens, where the standard draws new numbers for each page. An infinite
   range or step doesn't come out as the standard says, two calls of a function on one element share the numbers that
   the body draws, and an unregistered custom property's are drawn where it's read (register it for one number that
-  children share). `random-item()` isn't supported.
-- **`@function`, `if()` and `inherit()`:** they aren't supported in `@keyframes` and `@position-try`, nor is
-  `@container` in a function's body; each is a warning or an error. `attr()` isn't substituted, and a function's result
-  of `revert-layer` on a custom property doesn't roll it back. `style()` compares relative lengths by the parent's font
+  children share). Neither is supported in `@position-try`.
+- **`@function`, `if()`, `inherit()` and `attr()`:** they aren't supported in `@position-try` (a warning says so), nor is
+  `style()` in a function's `@container`. In `@keyframes`, one that comes to nothing leaves its declaration out, as a
+  `var()` does there; `ruin check` reports a function that isn't defined. A function's result of `revert-layer` or
+  `revert-rule` on a custom property doesn't roll it back. `style()` compares relative lengths by the parent's font
   size, and tests custom properties only. A parameter's type that `@property` doesn't take in Ruin is left unchecked,
   with a warning. A call that leaves out an argument with no default is invalid, as the standard's tests have it, where
   the draft's newest text gives the parameter no value.
+- **`attr()`:** names are matched in lowercase, without namespaces, and `type(<image>)`, `type(<url>)` and transform types
+  are errors. Ruin refuses a URL that an attribute gives or chooses in the value itself, but doesn't follow an attribute's
+  value through a transition or an animation, or into an `if()` that tests a custom property holding it.
+- **`revert-rule`:** one that meets a `revert-layer` of the layer it uncovers falls to what's under both, where the
+  standard's tentative tests have a cycle and the property unset.
 - **`@scope`:** `@import ... scope()` isn't supported. In one that's nested in a style rule, `@keyframes` and the like
   and an anonymous `@layer` are errors.
 - **Registered custom properties:** their transitions and animations cost a restyle of each animated element
@@ -3138,7 +3145,7 @@ differences, not a claim of complete browser compatibility. The
   find a cycle. Keyframe values substitute `var()` from the element's values without animations. Unregistered
   custom properties animate with keyframes (switching halfway) but transition only as custom effects' inputs,
   even with `allow-discrete`. `Document::register_property` replaces the host's earlier registration of a name
-  rather than failing as `CSS.registerProperty()` does. `<image>`, `<url>`, `<string>` and transform syntaxes
+  rather than failing as `CSS.registerProperty()` does. `<image>`, `<url>` and transform syntaxes
   aren't supported.
 
 - **A variable as a keyframe's easing:** `animation-timing-function: var(--ease)` in a keyframe eases by the element's

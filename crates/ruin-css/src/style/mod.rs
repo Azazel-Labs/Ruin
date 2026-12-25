@@ -409,7 +409,7 @@ pub fn spec_json() -> String {
             property::SUPPORTED
         ))
     );
-    out += "  \"substitutions\": [\"var(--name, fallback)\", \"env()\", \"light-dark()\", \"inherit(--name, fallback)\", \"if(style(--name: value): a; media(...): b; supports(...): c; else: d)\", \"--function(arguments)\", \"random(key?, min, max, step?)\", \"sibling-index()\", \"sibling-count()\"],\n";
+    out += "  \"substitutions\": [\"var(--name, fallback)\", \"env()\", \"light-dark()\", \"inherit(--name, fallback)\", \"if(style(--name: value): a; media(...): b; supports(...): c; else: d)\", \"--function(arguments)\", \"attr(name type?, fallback)\", \"random(key?, min, max, step?)\", \"random-item(key, item, ...)\", \"sibling-index()\", \"sibling-count()\"],\n";
     out += "  \"at_rules\": [\"@media\", \"@supports\", \"@layer\", \"@scope\", \"@function\", \"@container\", \"@keyframes\", \"@counter-style\", \"@property\", \"@font-face\"]\n}\n";
     out
 }
