@@ -149,6 +149,32 @@ fn scrolled_rows_move_their_pixels() {
     assert_eq!(moved, (8, 8), "pixels moved");
 }
 
+/// Rows that slide out past the page's edges, some drawn again beside those whose pixels move, draw only in the page.
+#[test]
+fn rows_that_slide_off_the_page_draw_in_it() {
+    let (content, mut engine) = rows();
+    let whole = RRect::new(Rect::new(0.0, 0.0, 400.0, 300.0), [0.0; 4]);
+    let (mut list, at) = page(&content, Vec::new(), whole, [1.0, 0.0, 0.0, 1.0, 20.0, 0.0]);
+    let offsets = [
+        [90.0, 0.0],
+        [130.0, 0.0],
+        [170.0, -20.0],
+        [30.0, -20.0],
+        [-60.0, -650.0],
+        [-90.0, -630.0],
+    ];
+    let moved = scroll_through(
+        &mut list,
+        at,
+        &offsets,
+        &mut |_| Vec::new(),
+        &mut engine,
+        "sliding rows",
+    );
+    // The two long jumps leave nothing to move.
+    assert_eq!(moved, (4, 4), "pixels moved");
+}
+
 /// What changes in the rows as they scroll is drawn again where it was, where its pixels moved and where it is;
 /// the rest moves.
 #[test]

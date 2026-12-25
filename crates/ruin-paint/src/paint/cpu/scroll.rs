@@ -183,9 +183,10 @@ impl Shift {
         true
     }
 
-    /// `b` where the pixels moved to, if they did.
+    /// `b` where the pixels moved to, if they did: pixels only move in the view, so what's past it (and the image's
+    /// edge) has none.
     pub(super) fn moved(&self, b: Region) -> Option<Region> {
-        moved(b, self.d?)
+        moved(b, self.d?)?.meet(self.view)
     }
 
     /// Where to move pixels to, and how far, once every command that changed is noted ([`Shift::moves`]), adding
