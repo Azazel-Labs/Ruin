@@ -85,8 +85,7 @@ The playground has drawn the sample in headless Chrome on SwiftShader each way, 
 what's in it, not how a screen shows it. The C API's palette has a test in `ruin-capi`. Its HLSL with `RUIN_HDR` compiles
 with glslang; CI's `hlsl` job is set to compile it with dxc too, and hasn't yet.
 
-The rest of the suite passes there but for `parity::examples_match_the_cpu_reference`, on `blend.html`, which fails on
-lavapipe in the same 893 pixels without any of this.
+The rest of the GPU suite passes there too.
 
 ## What needs a real machine
 
@@ -117,8 +116,11 @@ lavapipe in the same 893 pixels without any of this.
 
 1. **On an HDR display:** `ruin view examples/glow.html --hdr`, and tune `Bloom` and the tone curve by eye.
 2. **The playground with `?hdr` on the same display,** in Chrome and Safari, beside the window: they should match.
-3. **Bevy, then Unity and Unreal:** all three draw in linear light with a bloom of their own, so they need only the
-   `Blend::Linear` renderer, or its shaders, into the scene's float target.
+3. **The engines.** One that draws a page into its scene before its own bloom needs only the `Blend::Linear` renderer, or
+   its shaders, into the scene's float target. The Bevy plugin draws pages after the camera's post-processing, so there
+   it's a choice: draw pages with light before Bevy's bloom, which then blooms and tone maps the whole page, or keep them
+   where they are, with a bloom of their own from `HdrOutput`'s passes. The first looks best in a world, the second on a
+   HUD, so it's likely a setting of the page's.
 4. **HDR images:** PNG with cICP, and gain-map JPEGs.
 5. **`dynamic-range-limit` and `hdr-color()`:** both depend on the display's headroom, so the palette is where to
    apply them: each entry limited as it's written. `:root { dynamic-range-limit: standard }` would be a page's own switch.
