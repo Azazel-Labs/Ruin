@@ -98,7 +98,7 @@ export class Host {
     this.lastPost = 0;
     this.lastFrame = 0;
     this.shown = "";
-    // The CPU's drawing is copied into its canvas again, changed or not: the browser cleared the canvas.
+    // The next frame is drawn, or the CPU's copied into its canvas, changed or not: the browser cleared the canvas.
     this.repaint = false;
     // Frames are drawn when they're asked for, and handed over (see above), once one was.
     this.handOver = false;
@@ -225,7 +225,7 @@ export class Host {
     const ruin = offscreen ? m.playground_offscreen(gpu, overlay) : m.playground(gpu, overlay);
     this.module = m;
     this.ruin = ruin;
-    if (this.handOver) ruin.draw_changes_only();
+    if (this.handOver) ruin.hand_over();
     this.began = true;
     this.startedAt = performance.now();
     for (const font of this.fallbacks) ruin.add_fallback_font(font);
@@ -315,6 +315,11 @@ export class Host {
       this.comeBack();
       return "";
     }
+    // The frame drawn again though nothing changed, as a script that reads the GPU's own needs (web-draws.mjs).
+    if (message?.type === "redraw") {
+      this.reshow();
+      return "";
+    }
     if (message?.type === "tick") {
       if (this.ruin && !this.stopped) this.frame();
       this.post({ type: "ticked" });
@@ -368,8 +373,8 @@ export class Host {
     }
   }
 
-  // Draws a frame every display frame, as a game's or an app's UI does: one that changes nothing is an update
-  // with nothing to do. A worker has its own requestAnimationFrame in browsers that let it draw on a canvas; a
+  // Brings the page up to date every display frame, as a game's or an app's UI does: one that changes nothing is an
+  // update with nothing to do, and nothing is drawn. A worker has its own requestAnimationFrame in browsers that let it draw on a canvas; a
   // timer stands in where it hasn't, or where the browser stopped calling it back.
   run() {
     if (this.running || this.handOver || !this.ruin) return;
@@ -425,6 +430,7 @@ export class Host {
     const started = performance.now();
     let r;
     try {
+      if (this.repaint) ruin.redraw();
       this.takeFiles();
       r = JSON.parse(ruin.draw(this.clock()));
       this.fetchFiles();
@@ -469,7 +475,7 @@ export class Host {
     // At once when the page has to act on the frame: its size or renderer changed, it scrolled past the page,
     // or it has new diagnostics or notes. Else a few times a second.
     const i = r.inspector;
-    const shown = `${r.renderer} ${compiling} ${gpu} ${r.width}x${r.height}@${r.scale} ${r.notes.join("\n")} files ${this.fetching.size} ` +
+    const shown = `${r.renderer} ${compiling} ${gpu} ${r.width}x${r.height}@${r.scale} of ${r.page_height} ${r.notes.join("\n")} files ${this.fetching.size} ` +
       (i ? `inspector ${i.width}x${i.height} ${i.error}` : "");
     const acts = shown !== this.shown || r.unscrolled[0] || r.unscrolled[1] || r.diagnostics !== null || i?.opened;
     if (acts || now - this.lastPost >= STATUS_MS) {

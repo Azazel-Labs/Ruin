@@ -29,7 +29,7 @@
   main { flex: 1; display: flex; gap: 16px; padding: 0 22px 22px; min-height: 0 }
 
   .stage {
-    position: relative; flex: 1; min-width: 0; border-radius: 20px; overflow: hidden; cursor: grab;
+    position: relative; flex: 1; min-width: 0; border-radius: 20px; overflow: hidden; cursor: grab; touch-action: pan-y;
     background: radial-gradient(circle at 45% 45%, oklch(22% 0.03 268), oklch(10% 0.015 270) 75%);
     border: 1px solid oklch(100% 0 0 / 0.08);
     /* The scene reads these: the planet's color, and the picked moon's. */

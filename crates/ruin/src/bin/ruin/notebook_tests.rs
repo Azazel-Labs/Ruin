@@ -1,7 +1,7 @@
 //! The math notebook: what its formulas come to, read from the LaTeX as the cells read it, and the page driven as a
 //! user would drive it.
 
-use ruin::{FocusFrom, Input, Key, NodeId, User};
+use ruin::{Button, FocusFrom, Input, Key, NodeId, Pointer, User};
 
 use crate::samples::notebook_demo::math::{Formula, Kind, understand, written};
 use crate::samples::notebook_demo::typeset;
@@ -373,4 +373,45 @@ fn a_drag_moves_a_curve_and_turns_a_surface() {
     let eye = page.doc.view3d(solid).unwrap().camera.eye;
     drag(&mut page, solid);
     assert_ne!(page.doc.view3d(solid).unwrap().camera.eye, eye);
+}
+
+/// A finger drawn across a plot moves it as the mouse does, and one drawn down it scrolls the page past it.
+#[test]
+fn a_finger_across_a_plot_moves_it_and_one_down_it_scrolls() {
+    let mut page = Page::open("notebook.html");
+    let (line, flat, solid) = (nth(&page, "line", 0), nth(&page, "flat", 0), nth(&page, "solid", 0));
+    let swipe = |page: &mut Page, node: NodeId, (dx, dy): (f32, f32)| {
+        let r = page.doc.drawn_rect(node).unwrap();
+        let (x, y) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let mut scrolled = 0.0;
+        let button = Button::Primary;
+        for i in 0..=6u8 {
+            let part = f32::from(i) / 6.0;
+            let pointer = Pointer::touch(1, x + dx * part, y + dy * part).at_time(page.time);
+            page.step(|doc| {
+                let input = match i {
+                    0 => Input::PointerDown { pointer, button },
+                    _ => Input::PointerMove(pointer),
+                };
+                scrolled += doc.input(User::FIRST, input).unscrolled.1;
+            });
+        }
+        let pointer = Pointer::touch(1, x + dx, y + dy).at_time(page.time);
+        page.step(|doc| _ = doc.input(User::FIRST, Input::PointerUp { pointer, button }));
+        page.steps(2);
+        scrolled
+    };
+    let d = |page: &Page| page.doc.attr(line, "d").unwrap().to_string();
+    let eye = |page: &Page| page.doc.view3d(solid).unwrap().camera.eye;
+    let (before, looked) = (d(&page), eye(&page));
+    assert_eq!(swipe(&mut page, flat, (90.0, 6.0)), 0.0);
+    assert_eq!(swipe(&mut page, solid, (90.0, 6.0)), 0.0);
+    assert_ne!(d(&page), before);
+    assert_ne!(eye(&page), looked);
+    // Last, as a finger put down while the page coasts on only stops it.
+    let (before, looked) = (d(&page), eye(&page));
+    assert!(swipe(&mut page, flat, (4.0, -90.0)) > 60.0);
+    assert!(swipe(&mut page, solid, (4.0, -90.0)) > 60.0);
+    assert_eq!(d(&page), before);
+    assert_eq!(eye(&page), looked);
 }

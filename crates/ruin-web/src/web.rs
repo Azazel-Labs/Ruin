@@ -41,8 +41,8 @@ pub struct Playground {
     pixels: Vec<u8>,
     /// The inspector's last CPU drawing, straight-alpha RGBA, row by row.
     overlay_pixels: Vec<u8>,
-    /// The GPU draws only frames that differ from the last (see [`Playground::draw_changes_only`]).
-    changes_only: bool,
+    /// Its drawing is taken out of the canvas (see [`Playground::hand_over`]).
+    hand_over: bool,
 }
 
 /// The message of the panic that stopped this module, if one did.
@@ -95,7 +95,7 @@ impl Playground {
             session: Session::new(),
             pixels: Vec::new(),
             overlay_pixels: Vec::new(),
-            changes_only: false,
+            hand_over: false,
         }
     }
 
@@ -137,10 +137,18 @@ impl Playground {
         self.starting.is_some()
     }
 
-    /// Has the GPU draw only the frames that differ from the last, for a host that takes each drawing out of the
-    /// canvas, and `changed` say whether it drew. A page in the browser's own window is drawn every frame.
-    pub fn draw_changes_only(&mut self) {
-        self.changes_only = true;
+    /// Has the GPU draw the page whole, not only what shows of it in the pane, for a host that takes each drawing out
+    /// of the canvas and shows it somewhere of its own, and `changed` say whether it drew.
+    pub fn hand_over(&mut self) {
+        self.hand_over = true;
+    }
+
+    /// Has the GPU draw the next frame though nothing changed since the last, as it does no other: the browser may
+    /// have cleared the canvas.
+    pub fn redraw(&mut self) {
+        if let Ok(gpu) = &mut self.gpu {
+            gpu.stale = true;
+        }
     }
 
     /// Whether what the GPU drew is there to show. Not from its first frame on: a page may have the browser compile
@@ -237,9 +245,13 @@ impl Playground {
     pub fn draw(&mut self, time: f64) -> Result<String, String> {
         self.take_over();
         let Session {
-            page, pane, inspector, ..
+            page,
+            pane,
+            scroll,
+            inspector,
+            ..
         } = &mut self.session;
-        let pane = *pane;
+        let (pane, scroll) = (*pane, scroll.1);
         let (width, height, scale) = (pane.width, pane.height, pane.scale);
         let page = page.as_mut().ok_or("no page loaded")?;
         let start = now();
@@ -257,17 +269,23 @@ impl Playground {
         let start = now();
         let (canvas, renderer) = match &mut self.gpu {
             Ok(gpu) => {
-                let canvas = Canvas::new(width, size, height, scale, gpu.max_side);
+                // What shows of it: a page many screens tall would fill a phone's memory, and be drawn for nobody. (The
+                // CPU draws it whole, once: it would take longer to draw what shows again for each frame it scrolls.)
+                let canvas = if self.hand_over {
+                    Canvas::new(width, size, height, scale, gpu.max_side)
+                } else {
+                    Canvas::pane(width, size, height, scroll, scale, gpu.max_side)
+                };
                 gpu.screen.upload(&gpu.device, &gpu.queue, page, damage, canvas.scale);
                 // A page that moves differs each frame, and so does the frame after it stops.
                 let moves = page.is_animating() || page.canvases().is_some();
-                gpu.stale |= changed || moves || gpu.page.size() != (canvas.width, canvas.height);
-                if gpu.stale || !self.changes_only {
-                    let drew = gpu.present(&canvas, page.canvases(), time)?;
-                    gpu.stale = moves || !drew;
-                    if self.changes_only {
-                        changed = drew;
-                    }
+                gpu.stale |=
+                    changed || moves || gpu.top != canvas.top || gpu.page.size() != (canvas.width, canvas.height);
+                // A canvas keeps what it shows until it's drawn into again.
+                let drew = gpu.stale && gpu.present(&canvas, page.canvases(), time)?;
+                gpu.stale = moves || (gpu.stale && !drew);
+                if self.hand_over {
+                    changed = drew;
                 }
                 (canvas, "webgpu")
             }
@@ -453,6 +471,8 @@ struct Gpu {
     shows: Arc<AtomicBool>,
     /// Whether what's in the canvas isn't the page as it is.
     stale: bool,
+    /// The page's row at the top of what's in the canvas ([`Canvas::top`]).
+    top: u32,
     /// Frames are timed on the GPU with timestamp queries ([`ruin::gpu::Renderer::set_gpu_timing`]).
     timestamps: bool,
     /// Without them, the milliseconds from submitting the last frame finished to the GPU saying it's done, as
@@ -578,6 +598,7 @@ impl Gpu {
             submitted: false,
             shows: Arc::default(),
             stale: true,
+            top: 0,
             timestamps,
             latency: Arc::new(AtomicU64::new(f64::NAN.to_bits())),
             asked: None,
@@ -608,7 +629,8 @@ impl Gpu {
             return Ok(false);
         }
         let size = (canvas.width, canvas.height);
-        self.screen.renderer.set_view(size, (0.0, 0.0));
+        self.screen.renderer.set_view(size, (0.0, canvas.top as f32));
+        self.top = canvas.top;
         let Some(texture) = self.page.texture(&self.device, size)? else {
             return Ok(false);
         };

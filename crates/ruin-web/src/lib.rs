@@ -423,12 +423,16 @@ fn text_input_json(doc: &Document, input: Option<ruin::TextInput>) -> String {
     )
 }
 
-/// The size a page is drawn at, in device pixels, and the scale it's drawn at.
+/// The size a page is drawn at, in device pixels, the scale it's drawn at, and how much of the page that is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Canvas {
     pub width: u32,
     pub height: u32,
     pub scale: f32,
+    /// How much of the page is above what's drawn, in device pixels: 0 when it's drawn whole.
+    pub top: u32,
+    /// How far the pane scrolls over the page, in CSS pixels: what's drawn, and the rest of the page.
+    pub page_height: f32,
     /// Why it's smaller than asked, if it is.
     pub notes: Vec<String>,
 }
@@ -460,8 +464,22 @@ impl Canvas {
             width: ((width * s).round() as u32).clamp(1, max_side),
             height: (height.round() as u32).clamp(1, max_side),
             scale: s,
+            top: 0,
+            page_height: height / s,
             notes,
         }
+    }
+
+    /// The canvas for the part of the page that shows in the pane, scrolled down by `scroll` CSS pixels, the rest as
+    /// for [`Canvas::new`]. A page many screens tall costs what shows of it, and none is cut off. Scrolled past the
+    /// page's end, as when it just got shorter, it shows its end.
+    pub fn pane(width: f32, page: (f32, f32), pane_height: f32, scroll: f32, scale: f32, max_side: u32) -> Canvas {
+        let mut c = Canvas::new(width, (width, pane_height), pane_height, scale, max_side);
+        c.page_height = page.1.max(c.page_height);
+        let below = ((c.page_height * c.scale).round() - c.height as f32).max(0.0);
+        // A whole pixel, so the page is drawn the same wherever it's scrolled to.
+        c.top = (scroll * c.scale).round().clamp(0.0, below) as u32;
+        c
     }
 }
 
@@ -559,8 +577,8 @@ pub enum GpuTime {
     Latency(f64),
 }
 
-/// What a drawing is, as JSON on one line, for the playground's status line and problems list: the canvas, the
-/// renderer that drew it (`webgpu`, or `wasm` for the CPU), whether the frame changed anything (`changed`), how
+/// What a drawing is, as JSON on one line, for the playground's status line and problems list: the canvas, how far the
+/// pane scrolls over the page (`page_height`, in CSS pixels), the renderer that drew it (`webgpu`, or `wasm` for the CPU), whether the frame changed anything (`changed`), how
 /// long the update (`layout_ms`) and the drawing took, the GPU's time (`gpu_ms`, `gpu` `busy` or `latency`: see
 /// [`GpuTime`]; both `null` without one), whether it animates, what it scrolled past the page
 /// (`unscrolled`), the animation events since the last drawing (`animations`), and the diagnostics, `null` when
@@ -586,11 +604,12 @@ pub fn drawn_json(
         None => "null,\"gpu\":null".into(),
     };
     format!(
-        "{{\"width\":{},\"height\":{},\"scale\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
+        "{{\"width\":{},\"height\":{},\"scale\":{},\"page_height\":{},\"renderer\":\"{renderer}\",\"changed\":{changed},\"layout_ms\":{layout_ms:.3},\
          \"draw_ms\":{draw_ms:.3},\"gpu_ms\":{gpu},\"animating\":{},\"animations\":{},\"unscrolled\":[{},{}],\"notes\":[{}],\"diagnostics\":{},\"render\":{},\"inspector\":{inspector}}}",
         canvas.width,
         canvas.height,
         canvas.scale,
+        canvas.page_height,
         page.is_animating(),
         page.animations_json(),
         page.unscrolled.0,

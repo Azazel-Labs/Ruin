@@ -27,6 +27,8 @@ pub struct Pane {
 pub struct Session {
     pub page: Option<Page>,
     pub pane: Pane,
+    /// Where the pane is scrolled to, in CSS pixels.
+    pub scroll: (f32, f32),
     /// The inspector over the page, kept open when the page is loaded afresh.
     pub inspector: Inspector,
     on_screen_keyboard: bool,
@@ -51,6 +53,7 @@ impl Session {
                 height: 1.0,
                 scale: 1.0,
             },
+            scroll: (0.0, 0.0),
             inspector: Inspector::default(),
             on_screen_keyboard: false,
             density: ScreenDensity::UNKNOWN,
@@ -105,6 +108,7 @@ impl Session {
                 }
                 page.set_on_screen_keyboard(self.on_screen_keyboard);
                 page.doc.set_screen_density(self.density);
+                page.doc.set_page_scroll(self.scroll.0, self.scroll.1);
                 self.files.page_loaded(&mut page);
                 self.inspector.reload(self.page.as_ref().map(|p| &p.doc), &mut page.doc);
                 self.page = Some(page);
@@ -145,6 +149,7 @@ impl Session {
                 return None;
             }
             &Message::Scroll { x, y } => {
+                self.scroll = (x, y);
                 self.inspector.set_scroll(x, y);
                 if let Some(page) = &mut self.page {
                     page.doc.set_page_scroll(x, y);

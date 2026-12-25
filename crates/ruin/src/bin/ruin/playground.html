@@ -126,7 +126,7 @@ textarea {
 #view, #browser { flex: 1; min-height: 0 }
 /* The drawing is as wide as the pane, so it never scrolls sideways; the vertical scrollbar's room is kept
    whether or not it shows, so a page that grows taller doesn't narrow the pane and draw again. */
-#view { position: relative; overflow: hidden auto; scrollbar-gutter: stable; background: var(--panel) }
+#view { position: relative; overflow: hidden auto; overflow-anchor: none; scrollbar-gutter: stable; background: var(--panel) }
 /* The text box a field being typed into has over it, for the browser's input method and a phone's keyboard:
    there, but not seen. 16px keeps a phone from zooming in to it. */
 #ime {
@@ -138,8 +138,11 @@ textarea {
 #view img, #view canvas { display: block; background: repeating-conic-gradient(var(--line) 0 25%, transparent 0 50%) 0 0 / 16px 16px }
 /* A long press on the drawing is the page's, as a game's or an app's is: no selection, no callout, no menu. */
 #view canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+/* The GPU's canvas is the size of the pane, and Ruin draws the part of the page that shows in it: it stays put as the
+   pane scrolls over `#rest`, as tall as the rest of the page. The CPU's holds the page whole, and scrolls. */
+#view > canvas { position: sticky; top: 0 }
 /* The canvas drawn into until now, kept over the one in its place until that one is on the screen. */
-#view canvas.leaving { position: absolute; top: 0; left: 0; pointer-events: none }
+#view > canvas.leaving { position: absolute; left: 0; pointer-events: none }
 #view .empty { padding: 24px; color: var(--muted) }
 /* What the pane shows while Ruin starts, until its first frame takes its place: the download, then the start, with a
    bar that fills where the size is known and sweeps where it isn't. */
@@ -596,7 +599,7 @@ let filesLoading = 0;
 let compiling = false, gpuShows = false;
 let gpuCanvas = null, cpuCanvas = null, overlayGpu = null, overlayCpu = null;
 // The page and the pane Ruin was last told of.
-let loaded = "", sentSize = "";
+let loaded = "", sentSize = "", sentScroll = "";
 
 // A message for Ruin: its tag, then its fields after U+001F each; numbers as JavaScript writes them, flags as 1
 // or 0, and text with U+001B and U+001F escaped (as U+001B then 0, and U+001B then 1).
@@ -813,8 +816,7 @@ async function startInPage() {
 
 // What Ruin is told first, and the page.
 function greet() {
-  loaded = "";
-  sentSize = "";
+  loaded = sentSize = sentScroll = "";
   send(enc("osk", osk.checked));
   // A browser doesn't say how big the screen is: a finger's screen is a phone's, denser than a desktop's.
   send(enc("density", matchMedia("(pointer: coarse)").matches ? 150 : 96, "guessed"));
@@ -917,19 +919,29 @@ function drew(frames) {
   const canvas = r.renderer === "webgpu" ? gpuCanvas : cpuCanvas;
   fit(canvas, r, request());
   if (canvas.parentNode !== view) showCanvas(canvas);
+  // The page past the canvas, for the pane to scroll over: none when it's within a pixel, as `fit` has it.
+  const below = r.page_height - r.height / r.scale;
+  const rest = (below < 1 ? 0 : below) + "px";
+  if (restOfPage.style.height !== rest) restOfPage.style.height = rest;
   drewInspector(frames, r);
 }
+
+const restOfPage = document.createElement("div");
+restOfPage.id = "rest";
 
 // Shows `canvas` in the pane: in place of the one there, if there's one, whose keyboard focus it takes. A field being
 // typed into keeps it. The one there covers it for a few frames more, as a browser may show a canvas empty at first.
 function showCanvas(canvas) {
   const before = drawn();
   canvas.classList.remove("leaving");
+  canvas.style.top = "";
   canvas.setAttribute("aria-label", DRAWING);
   if (!before) {
-    view.replaceChildren(inspectorLayer, canvas, ime);
+    view.replaceChildren(inspectorLayer, canvas, restOfPage, ime);
     return;
   }
+  // Where it is now.
+  before.style.top = before.offsetTop + "px";
   before.after(canvas);
   if (document.activeElement === before) canvas.focus({ preventScroll: true });
   before.removeAttribute("aria-label");
@@ -978,7 +990,10 @@ if (BACKEND === "wasm") {
   view.addEventListener("scroll", () => sendScroll());
 }
 function sendScroll() {
-  send(enc("scroll", view.scrollLeft, view.scrollTop));
+  const at = enc("scroll", view.scrollLeft, view.scrollTop);
+  if (at === sentScroll) return;
+  sentScroll = at;
+  send(at);
 }
 
 // Shows the overlay canvas while the inspector is open or the perf overlay shown, at the pane's size, and what the
@@ -1070,6 +1085,8 @@ function scrollPane([dx, dy]) {
     owed[axis] = Math.abs(rest) < 1 ? rest : 0;
     left[axis] = rest - owed[axis];
   }
+  // Ruin draws what shows now: the browser's own event comes a frame later.
+  sendScroll();
   return left;
 }
 const touches = new Set();
@@ -1206,10 +1223,10 @@ function setTyping(t) {
 
 // A pointer's place on the page. While fingers are down they're on the page as the pane was scrolled when the
 // first came down, so the pane scrolling under a finger doesn't read as the finger moving.
-function pointerAt(e, canvas) {
-  const c = canvas.getBoundingClientRect();
-  const x = e.clientX - c.left, y = e.clientY - c.top;
-  return touchScroll === null ? [x, y] : [x + touchScroll[0] - view.scrollLeft, y + touchScroll[1] - view.scrollTop];
+function pointerAt(e) {
+  const pane = view.getBoundingClientRect();
+  const [left, top] = touchScroll ?? [view.scrollLeft, view.scrollTop];
+  return [e.clientX - pane.left - view.clientLeft + left, e.clientY - pane.top - view.clientTop + top];
 }
 
 function onPointer(phase, e) {
@@ -1236,7 +1253,7 @@ function onPointer(phase, e) {
   let events = phase === "move" && e.getCoalescedEvents ? e.getCoalescedEvents() : [];
   if (!events.length) events = [e];
   for (const p of events) {
-    const [x, y] = pointerAt(p, canvas);
+    const [x, y] = pointerAt(p);
     // A pen's eraser end has the eraser button (32) down, or is the button that changed (5).
     const eraser = p.pointerType === "pen" && ((p.buttons & 32) !== 0 || p.button === 5);
     send(enc("pointer", USER, phase, eraser ? "eraser" : p.pointerType || "mouse", p.pointerId, x, y, p.button,
@@ -1253,7 +1270,7 @@ function onWheel(e) {
   e.preventDefault();
   const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? view.clientHeight : 1;
   if (e.ctrlKey) {
-    const [x, y] = pointerAt(e, e.currentTarget);
+    const [x, y] = pointerAt(e);
     send(enc("gesture", USER, x, y, 0, 0, Math.exp(-e.deltaY * k / 100)));
   } else {
     send(enc("wheel", USER, e.deltaX * k, e.deltaY * k));
@@ -1374,7 +1391,7 @@ function onDrag(e) {
   const phase = { dragenter: "enter", dragover: "over", dragleave: "leave", drop: "drop" }[e.type];
   // Leaving for a point still on the canvas isn't leaving.
   if (phase === "leave" && e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
-  const [x, y] = pointerAt(e, e.currentTarget);
+  const [x, y] = pointerAt(e);
   const items = phase === "enter" || phase === "drop" ? dragItems(e.dataTransfer, phase === "drop") : "";
   const r = send(enc("drag", USER, phase, x, y, items));
   const taken = r === undefined ? dragTaken : !!(r && r.taken);

@@ -128,8 +128,8 @@ for (const name of samples) {
   const r = await evaluate(`window.check(${JSON.stringify(name)}, ${width}, ${height}, ${scale}, ${time}, ` +
     `${JSON.stringify(`${origin}/native/${path.basename(png)}`)}, ${ROUNDING})`);
   const share = r.off / r.total;
-  // The web canvas is as tall as the page, which the browser scrolls, where the native render is the pane: what
-  // both drew is compared, and a width that differs fails.
+  // The web's canvas is the pane, as the native render is, but on the CPU it's as tall as the page: what both drew is
+  // compared, and a width that differs fails.
   const ok = r.size[0] === r.nativeSize[0] && share <= MAX_OFF;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${(share * 100).toFixed(3)}% off by more than ${ROUNDING}, ` +
     `worst ${r.worst}${r.size[0] === r.nativeSize[0] ? "" : `, ${r.size[0]} wide on the web against ${r.nativeSize[0]}`}`);

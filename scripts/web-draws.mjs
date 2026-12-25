@@ -292,6 +292,8 @@ async function drawn(page, name, renderers, after = "") {
       why = `it still waits for its files (${now.status})`;
       continue;
     }
+    // Ruin draws only what changes: this frame is drawn once more, to be read.
+    if (software) setTimeout(() => page.evaluate(`ruin.send({ type: "redraw" }); void 0`).catch(() => {}), 200);
     const data = software
       ? page.workers.length && await page.evaluate(`(${readCanvas})(${JSON.stringify(BEHIND)})`, page.workers.at(-1))
         .catch((e) => (e.message.includes("the worker ended") ? null : Promise.reject(e)))
