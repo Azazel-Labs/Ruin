@@ -1,4 +1,4 @@
-# Ruin on the iPhone and iPad
+# Ruin on the iPhone, iPad and Vision Pro
 
 An app's settings, written in HTML and CSS ([`native.html`](../native.html)) and drawn whole by Ruin. The page has one
 style, [`ruin:native`](../../docs/guide.md#the-native-style), which is iOS's own look here: the same page is Material
@@ -16,8 +16,15 @@ rustup target add aarch64-apple-ios-sim     # x86_64-apple-ios on a Mac with an 
 cargo xtask ios --run
 ```
 
-It opens in Apple's Vision Pro simulator as it is, too: `xcrun simctl install` the bundle it names there. The Mac's pointer
-over the simulator is where the user looks, which lights up the control there, and a click is a pinch.
+## On an Apple Vision Pro
+
+The same app opens in a window there, unchanged. The control the user looks at lights up, and a pinch presses it or
+drags it. It has run in Apple's simulator, but not on a real Vision Pro yet.
+
+![The app in a window in a living room, in the simulator: each row lights up as it's looked at. Skip silence is turned on and Wi-Fi only off, the volume goes down and up, and both settings go back](vision.webp)
+
+With a Vision Pro simulator open, `xcrun simctl install` the bundle that `cargo xtask ios` names there. The Mac's
+pointer over the simulator is where the user looks, and a click is a pinch.
 
 ## How it's made
 
@@ -26,6 +33,7 @@ when something changes. [An iOS app](../../docs/guide.md#an-ios-app) in the guid
 developer's signature to run on a phone.
 
 The animation is [`film/film.sh`](film/film.sh)'s, made into a clip by [`film/cut.py`](film/cut.py), which draws the
-finger.
+finger. The Vision Pro's is [`vision/film.sh`](vision/film.sh)'s. The simulator takes its time to answer a pinch, so
+[`vision/cut.py`](vision/cut.py) shortens the stretches in which nothing moves.
 
 This is a workspace of its own, so Ruin's crates never depend on it. It isn't made or endorsed by Apple.

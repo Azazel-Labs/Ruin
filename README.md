@@ -65,7 +65,7 @@ One UI system for the HUD, the debug panels, the editor and the app, on whatever
 | 🌐 **The web** | [WebAssembly](https://azazel-labs.github.io/Ruin/), on WebGPU where the browser has it |
 | 🎮 **Game engines** | [Unreal](examples/unreal/README.md), [Unity](examples/unity/README.md), [Godot](examples/godot/README.md), [Bevy](examples/bevy/README.md), [macroquad](examples/macroquad/README.md), or [your own](docs/engines.md), from Rust or C |
 | ⌚ **Watches and cars** | [Wear OS](examples/wear/README.md), [Apple Watch](examples/apple-watch/README.md) and [Android Automotive](examples/car/README.md), by touch, crown or the car's own knob |
-| 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](docs/guide.md#an-ios-app), by eyes and a pinch |
+| 🥽 **Headsets** | [VR in the browser](docs/guide.md#in-a-headset), by controller, hand or a turn of the head, and an iPad app in a window on [Apple Vision Pro](examples/ios/README.md#on-an-apple-vision-pro), by eyes and a pinch |
 | 🎹 **Audio plugins** | [VST3 and CLAP](examples/audio-plugin/README.md), in the music app's own window, with knobs tied to the plugin's parameters |
 | 📟 **Terminals** | [In characters](examples/terminal/README.md), or in real pixels where the terminal shows images, over SSH too |
 | 🕹️ **Tiny things** | [Playdate](examples/playdate/README.md), [Game Boy Advance](examples/gba/README.md), [ESP32](examples/esp32/README.md), [Pebble](examples/pebble/README.md) and [electronic paper](examples/epaper/README.md): the page is compiled ahead of time, and the whole program is 53 to 130 KB |
@@ -328,7 +328,7 @@ In four engines, each with a page over one of its own demos. Ruin draws the page
 
 The demos are their makers' own: each example's README says whose, under which license, and how to put the page over it.
 
-The small ones, the phones, the watches and a car, each recorded in its emulator or simulator:
+The small ones, the phones, the watches, a car and a headset, each recorded in its emulator or simulator:
 
 <table>
 <tr><td width="34%"><a href="examples/playdate/README.md"><img src="examples/playdate/lantern-bay.webp" width="100%" alt="The menu in the simulator: the crank scrolls to the end of the list, White on black is turned on and off, and the crank scrolls back"></a><br>
@@ -357,6 +357,11 @@ The small ones, the phones, the watches and a car, each recorded in its emulator
 <b>Wear OS</b></td>
 <td width="24%"><a href="examples/apple-watch/README.md"><img src="examples/apple-watch/clock.webp" width="100%" alt="The same clock in the simulator: the crown scrolls down to Sydney, a tap puts it under the time, and another picks 24 hours"></a><br>
 <b>Apple Watch</b></td>
+</tr>
+</table>
+<table>
+<tr><td><a href="examples/ios/README.md#on-an-apple-vision-pro"><img src="examples/ios/vision.webp" width="100%" alt="The iPhone's settings in a window in a living room, in the simulator: each row lights up as it's looked at, pinches turn two of them on and off, and the volume is dragged"></a><br>
+<b>Apple Vision Pro</b>, where the iPhone's sample opens as it is</td>
 </tr>
 </table>
 

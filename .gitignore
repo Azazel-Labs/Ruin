@@ -13,6 +13,7 @@
 __pycache__/
 /examples/android/film/out
 /examples/ios/film/out
+/examples/ios/vision/out
 /examples/rhai/target
 /bench/thorvg/subprojects/*/
 /bench/thorvg/subprojects/.wraplock
