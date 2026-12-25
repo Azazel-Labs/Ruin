@@ -674,8 +674,8 @@ fn parse_keyframes(
                 }
                 // Custom properties animate: registered ones by their syntax, the others flipping halfway.
                 Decl::Custom(..) => kept.push(d),
-                // `font-size` animates as a custom property does, its sizes restyling the element.
-                Decl::FontSize(_) => kept.push(d),
+                // The font's animate as a custom property does, restyling the element.
+                decl if crate::style::transition::AnimatedFont::of_decl(decl).is_some() => kept.push(d),
                 decl if crate::style::transition::Animatable::ALL.iter().any(|p| p.set_by(decl)) => kept.push(d),
                 _ => {
                     let written = &text[(d.span.start - base) as usize..(d.span.end - base) as usize];
@@ -801,7 +801,7 @@ fn animated_help() -> String {
         .map(|p| p.name())
         .collect();
     format!(
-        "Ruin animates {}, `font-size` and custom properties (`--name`, registered with @property to interpolate)",
+        "Ruin animates {}, `font-size`, `font-weight`, `font-style`, `font-width`, `font-variation-settings` and custom properties (`--name`, registered with @property to interpolate)",
         names.join(", ")
     )
 }

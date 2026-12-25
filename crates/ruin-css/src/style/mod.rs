@@ -448,7 +448,8 @@ mod tests {
     // 1520: what the font's own units (`ex`, `ch`) are, shared by the elements in it.
     // 1536: axes, width, optical size, synthesis, size adjustment and palette, all in one inherited group, and the
     // angle of an `oblique`.
-    const SIZE_BOUND: usize = 1536;
+    // 1544: the weight, slant, width and axes a transition of them heads for, in one group.
+    const SIZE_BOUND: usize = 1544;
 
     #[test]
     fn user_agent_sheet_is_clean() {

@@ -388,9 +388,10 @@ pub enum TransitionProperty {
     /// that are parameters of a registered effect, typed by it (`ruin::fx::effect::Param`); `all` covers them
     /// too.
     Custom(Arc<str>),
-    /// `font-size`: it changes the size every length in `em` is measured against, so it runs like a registered
-    /// custom property: each frame's size is cascaded into the element, which is restyled and laid out again.
-    FontSize,
+    /// A font property, or all of them for `font`: they change what every length in `em` or `ch` is measured against and
+    /// the text of what's inside, so each runs like a registered custom property. Its value of the time is cascaded into
+    /// the element, which is restyled and laid out again.
+    Font(&'static [AnimatedFont]),
     /// A property Ruin doesn't animate: it changes at once. Its declaration is reported.
     Other(Arc<str>),
 }
@@ -413,7 +414,9 @@ impl TransitionBehavior {
     }
 }
 
+mod font;
 mod linear;
+pub use font::{AnimatedFont, FontAxes};
 pub use linear::LinearEasing;
 
 /// An easing function: how far along a transition is, from how far through its duration it is.
@@ -596,16 +599,18 @@ impl Transitions {
         self.timing(|q| matches!(q, TransitionProperty::Custom(n) if **n == *name))
     }
 
-    /// Whether the property list still covers a running `font-size` transition.
-    pub fn covers_font_size(&self) -> bool {
-        self.property
-            .iter()
-            .any(|q| matches!(q, TransitionProperty::All | TransitionProperty::FontSize))
+    /// Whether the property list still covers a running transition of `f`.
+    pub fn covers_font(&self, f: AnimatedFont) -> bool {
+        self.property.iter().any(|q| match q {
+            TransitionProperty::All => true,
+            TransitionProperty::Font(of) => of.contains(&f),
+            _ => false,
+        })
     }
 
-    /// How `font-size` transitions, if it does: as [`Transitions::of`].
-    pub fn of_font_size(&self) -> Option<Timing> {
-        self.timing(|q| matches!(q, TransitionProperty::FontSize))
+    /// How `f` transitions, if it does: as [`Transitions::of`].
+    pub fn of_font(&self, f: AnimatedFont) -> Option<Timing> {
+        self.timing(|q| matches!(q, TransitionProperty::Font(of) if of.contains(&f)))
     }
 
     /// The timing of the last entry that's `all` or `names`, if it runs for any time.
@@ -931,6 +936,9 @@ pub struct AnimatedValues {
     /// Pixels: drawn, and without a running transition or animation of it ([`ComputedStyle::font_size_base`]).
     pub font_size: f32,
     pub font_size_base: Option<f32>,
+    /// As the size: drawn, and without a running transition or animation of them.
+    pub font_axes: FontAxes,
+    pub font_axes_base: Option<Arc<FontAxes>>,
     /// Sizes, insets, margins, paddings, gaps and flex values, as written: their relative units are resolved
     /// with the element's context ([`AnimatedValues::resolved`]).
     pub layout: LayoutValues,
@@ -974,6 +982,8 @@ impl AnimatedValues {
             custom_base: style.custom_base.clone(),
             font_size: style.font_size,
             font_size_base: style.font_size_base,
+            font_axes: FontAxes::of(style),
+            font_axes_base: style.font_axes_base.clone(),
             layout: LayoutValues::of(style),
         }
     }

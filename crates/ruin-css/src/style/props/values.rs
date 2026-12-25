@@ -1,6 +1,7 @@
 //! Parsers for the values properties share: times, easings, shapes, positions, alignment, lines.
 
 use super::*;
+use crate::style::transition::AnimatedFont;
 
 /// A comma-separated list, none of it empty.
 pub(crate) fn comma_list<T>(
@@ -63,7 +64,7 @@ pub(crate) fn transition_property(name: &str) -> Option<TransitionProperty> {
     }
     Some(match name.as_ref() {
         "all" => TransitionProperty::All,
-        "font-size" => TransitionProperty::FontSize,
+        n if !AnimatedFont::set_by(n).is_empty() => TransitionProperty::Font(AnimatedFont::set_by(n)),
         n if !Animatable::shorthand(n).is_empty() => TransitionProperty::Many(Arc::from(Animatable::shorthand(n))),
         n => match Animatable::from_name(n) {
             Some(a) => TransitionProperty::One(a),

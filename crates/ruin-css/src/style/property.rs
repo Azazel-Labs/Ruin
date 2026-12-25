@@ -21,7 +21,7 @@ pub(crate) use rule::rule;
 pub use syntax::{Component, Multiplier, SUPPORTED, Syntax, SyntaxError, Term};
 pub use value::{Invalid, Item, Value};
 
-use crate::style::transition::Easing;
+use crate::style::transition::{AnimatedFont, Easing};
 
 /// A registered custom property.
 #[derive(Clone, Debug, PartialEq)]
@@ -212,7 +212,8 @@ impl Track {
 
     /// Its value at `time`: mixed, or flipped halfway (for values that don't interpolate).
     pub fn at(&self, time: f64) -> Value {
-        self.from.mix_or_flip(&self.to, self.progress(time))
+        let t = AnimatedFont::stepped(&self.name, self.progress(time));
+        self.from.mix_or_flip(&self.to, t)
     }
 
     pub fn end(&self) -> f64 {

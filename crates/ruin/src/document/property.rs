@@ -8,6 +8,7 @@
 use super::*;
 use crate::style::StyleChange;
 use crate::style::property::{Item, Registry, Sample, Samples, Track as PropertyTrack, Value};
+use crate::style::transition::{AnimatedFont, FontAxes, TransitionBehavior};
 
 /// The values at the clock's time of the running transitions of registered properties (`media.properties`) and
 /// of the keyframe animations of custom properties, by element (or generated box). An animation of a property
@@ -179,13 +180,16 @@ pub(crate) fn transition(
         let Some(style) = styles.get(node).filter(|_| rendered(tree, styles, node)) else {
             continue;
         };
-        font_size(media, node, was, style);
+        for &f in AnimatedFont::ALL {
+            font(f, media, node, was, style);
+        }
         if !registry.is_empty() {
             let before = was.custom_base.as_ref().unwrap_or(&was.custom);
             let after = style.custom_base.as_ref().unwrap_or(&style.custom);
-            // (`font-size`'s track is kept or stopped by [`font_size`].)
-            let covered =
-                |name: &str| name == FONT_SIZE || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name));
+            // (The font's tracks are kept or stopped by [`font`].)
+            let covered = |name: &str| {
+                AnimatedFont::named(name).is_some() || style.transitions.as_ref().is_some_and(|t| t.covers_custom(name))
+            };
             // A running track whose property no longer transitions stops.
             let lo = media.properties.partition_point(|t| t.node < node);
             let hi = lo + media.properties[lo..].partition_point(|t| t.node == node);
@@ -213,7 +217,7 @@ pub(crate) fn transition(
                 let timing = style.transitions.as_ref().and_then(|t| t.of_custom(&r.name));
                 let track = match (timing, start, to) {
                     (Some(tm), Some(start), Some(to)) if start != to => {
-                        let discrete = tm.behavior == crate::style::transition::TransitionBehavior::AllowDiscrete;
+                        let discrete = tm.behavior == TransitionBehavior::AllowDiscrete;
                         (discrete || start.interpolates(&to)).then(|| {
                             // Going back to where a running transition started takes as long as it took to get
                             // here (CSS's reversing shortening).
@@ -248,43 +252,51 @@ pub(crate) fn transition(
     }
     media.properties.retain(|t| {
         time < t.end()
-            && (&*t.name == FONT_SIZE || registry.get(&t.name).is_some())
+            && (AnimatedFont::named(&t.name).is_some() || registry.get(&t.name).is_some())
             && tree.get(t.node).is_some()
             && styles.get(t.node).is_some()
             && rendered(tree, styles, t.node)
     });
 }
 
-/// The name a `font-size` track goes by: it runs as a registered property's does, in pixels.
-pub(crate) const FONT_SIZE: &str = "font-size";
-
-/// Starts, turns or stops element `node`'s transition of `font-size`, which was `was`: its own size (what it has
-/// without a sample) is compared, as for registered properties.
-fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &ComputedStyle) {
+/// Starts, turns or stops element `node`'s transition of the font property `f`, of what was `was`: its own values (what
+/// it has without a sample) are compared, as for registered properties.
+fn font(f: AnimatedFont, media: &mut Media, node: NodeId, was: &AnimatedValues, style: &ComputedStyle) {
     let time = media.time;
     let at = media
         .properties
-        .binary_search_by(|t| (t.node, &*t.name).cmp(&(node, FONT_SIZE)));
+        .binary_search_by(|t| (t.node, &*t.name).cmp(&(node, f.name())));
     let transitions = style.transitions.as_ref();
-    if !transitions.is_some_and(|t| t.covers_font_size()) {
+    if !transitions.is_some_and(|t| t.covers_font(f)) {
         if let Ok(k) = at {
             media.properties.remove(k);
         }
         return;
     }
-    let before = was.font_size_base.unwrap_or(was.font_size);
-    let after = style.font_size_base.unwrap_or(style.font_size);
-    if before == after {
+    let px = |v: f32| Value::One(Item::Length(v));
+    let (before, to, drawn) = if f == AnimatedFont::Size {
+        (
+            px(was.font_size_base.unwrap_or(was.font_size)),
+            px(style.font_size_base.unwrap_or(style.font_size)),
+            px(was.font_size),
+        )
+    } else {
+        let own = style.font_axes_base.as_deref().map(|a| a.value(f));
+        (
+            was.font_axes_base.as_deref().unwrap_or(&was.font_axes).value(f),
+            own.unwrap_or_else(|| FontAxes::of(style).value(f)),
+            was.font_axes.value(f),
+        )
+    };
+    if before == to {
         return;
     }
     let running = at.ok().map(|k| &media.properties[k]);
-    let px = |v: f32| Value::One(Item::Length(v));
-    // From where it is: a running transition's size now, or the size the element had (drawn).
-    let start = running.map_or_else(|| px(was.font_size), |t| t.at(time));
-    let to = px(after);
+    // From where it is: a running transition's value now, or the one the element had (drawn).
+    let start = running.map_or(drawn, |t| t.at(time));
     let track = transitions
-        .and_then(|t| t.of_font_size())
-        .filter(|_| start != to)
+        .and_then(|t| t.of_font(f))
+        .filter(|tm| start != to && (tm.behavior == TransitionBehavior::AllowDiscrete || start.interpolates(&to)))
         .map(|tm| {
             // Going back to where a running transition started takes as long as it took to get here.
             let factor = match running {
@@ -294,7 +306,7 @@ fn font_size(media: &mut Media, node: NodeId, was: &AnimatedValues, style: &Comp
             let delay = if tm.delay < 0.0 { tm.delay * factor } else { tm.delay };
             PropertyTrack {
                 node,
-                name: Arc::from(FONT_SIZE),
+                name: Arc::from(f.name()),
                 from: start,
                 to,
                 start: time + f64::from(delay),

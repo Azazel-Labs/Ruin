@@ -14,7 +14,7 @@ mod custom;
 pub(crate) mod inspect;
 mod timeline;
 use crate::style::selector::PseudoElement;
-use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, Ops, Track};
+use crate::style::transition::{Animatable, AnimatedValue, AnimatedValues, FontAxes, Ops, Track};
 use crate::style::{ComputedStyle, StyleSheet, Styles};
 pub(crate) use custom::CustomTrack;
 use overlap::{Overlap, Wanted};
@@ -470,6 +470,21 @@ impl Animating {
                     timeline,
                     style.font_size_base.unwrap_or(style.font_size),
                     |v| crate::style::props::font_size(v, style, parent, cx.styles.root, cx.viewport),
+                    &mut custom,
+                );
+                let axes = style.font_axes_base.as_deref().cloned();
+                CustomTrack::font_axes(
+                    node,
+                    name,
+                    keyframes,
+                    &timing,
+                    timeline,
+                    &axes.unwrap_or_else(|| FontAxes::of(style)),
+                    |d| {
+                        let mut set = style.clone();
+                        crate::style::props::apply(&mut set, d, parent, cx.styles.root, cx.viewport);
+                        FontAxes::of(&set)
+                    },
                     &mut custom,
                 );
                 let span = timeline.span(time);
