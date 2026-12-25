@@ -621,3 +621,25 @@ fn a_translate_alone_rewrites_the_transform_alone() {
         d.set_text(b, "64");
     });
 }
+
+/// A box that grows from its right end as a number in it changes moves its left corner, which is where what's in it is
+/// drawn from: what comes after the number stays where it is on the page, so it's drawn at another place in the box.
+#[test]
+fn what_stays_in_a_box_that_moved_is_drawn_where_it_was() {
+    let html = r#"<html><head><style>
+        body { margin: 0; font: 16px/20px Inter }
+        .row { display: flex; justify-content: space-between; height: 32px }
+        #value { display: flex; gap: 8px }
+        .dot { width: 9px; height: 9px; background: #333 }
+    </style></head><body><div class="row"><div>Difficulty</div><div id="value"><div>&lt;</div><div id="level">Normal</div>
+        <div>&gt;</div><div class="dot"></div><div><i class="dot">a</i> b</div></div></div></body></html>"#;
+    let mut doc = Document::from_html("stays.html", html);
+    step(&mut doc, |_| {});
+    let level = doc.element_by_id("level").unwrap();
+    for text in ["Hard", "Easy", "Normal", "Impossible", "1"] {
+        let damage = step(&mut doc, |d| {
+            d.set_text(level, text);
+        });
+        assert!(matches!(damage, Damage::Paint(_)), "{text}: {damage:?}");
+    }
+}
