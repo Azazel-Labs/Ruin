@@ -25,6 +25,7 @@ the guide, the design and the change notes say what stays true.
 - Screen readers get buttons, links or tabs, with names from `content: "" / "The name"`.
 - Each step of the tests (`document/tests/carousel.rs`, `document/tests/triggers.rs`) is compared with a frame drawn from
   scratch, and what they expect was measured in Chrome 159 where Chrome has the feature.
+- A button's or marker's text can count (`content: counter(slide)`), and so can what a screen reader says for it.
 - C, C# and Lua name the new pseudo-elements in events (`RUIN_PSEUDO_SCROLL_MARKER` and the others).
 
 ## Choices that are easy to change
@@ -60,6 +61,9 @@ the guide, the design and the change notes say what stays true.
 ## Untested
 
 - A real gamepad, a real touchscreen and a real screen reader: the tests send their events, and nobody has held one.
+- (Tested on Linux here: Ruin's own tests, `ruin-css`, `ruin-layout`, `ruin-paint`, the C API, the command, the smoke test on the CPU and
+  a software GPU, conformance, which is unchanged, and clippy. On 2026-12-25 it merged with `main` at 56b83849 without conflicts, and the
+  first four pass there too.)
 - The whole GPU comparison suite: only the smoke test was drawn on a (software) GPU here. No drawing code changed.
 - macOS and Windows, and how fast it is on a CI runner. In a rough try here, scrolling a carousel with 100 markers took
   0.02 ms an update and one with 1,000 took 0.35 ms, against 0.002 and 0.006 ms without markers.
