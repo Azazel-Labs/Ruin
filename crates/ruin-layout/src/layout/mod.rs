@@ -68,6 +68,7 @@ pub use frame::Frame;
 pub use layouter::*;
 use leaf::*;
 use sizing::*;
+pub use spacing::small_caps;
 pub use walk::*;
 
 pub use crate::dom::SmallString;

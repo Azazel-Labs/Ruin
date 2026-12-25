@@ -3010,8 +3010,9 @@ differences, not a claim of complete browser compatibility. The
   a glyph that uses it; those glyphs take a transitioning color's end at once on the GPU. A capture keeps them as
   pictures 256 pixels to the em.
 - **Font features:** HTML and SVG text apply inherited feature settings to each run. `font-variant-caps`
-  requests the corresponding OpenType features only: missing small/petite capitals are not synthesized,
-  and petite caps do not fall back to small caps. `font-variant-position` likewise applies `subs`/`sups`
+  requests the corresponding OpenType features, and where a font has none, makes small capitals of its capitals at
+  0.7 of their size, petite ones being small ones then. A letter whose capital isn't one character as long in UTF-8 (`ß`)
+  is drawn as it is. `font-variant-position` applies `subs`/`sups`
   without synthetic scaling or baseline shifts. A font without the requested feature keeps its default glyphs.
   `font-variant-alternates` supports `historical-forms`; named alternate functions remain planned with
   `@font-feature-values` and produce warnings. The `@font-face` `font-feature-settings` descriptor still

@@ -162,3 +162,21 @@ fn first_lines_go_with_floats_letters_and_boxes() {
     let t = layout.texts.iter().find(|t| t.owner == e).unwrap();
     assert_eq!((t.paragraph.lines.len(), t.paragraph.clamped), (2, true));
 }
+
+/// Text in made small capitals is found, and copied, as it's written.
+#[test]
+fn small_capitals_leave_the_text_as_it_is() {
+    let mut doc = page("p { font-variant-caps: small-caps }", "<p id='p'>Some Text</p>");
+    doc.update(viewport());
+    let found = doc.find_text("text");
+    assert_eq!(found.len(), 1);
+    let (r, all) = (
+        doc.text_rects(&found[0]),
+        doc.element_rect(doc.element_by_id("p").unwrap()).unwrap(),
+    );
+    assert!(r[0].x > all.x + 20.0 && r[0].w > 20.0, "{r:?}");
+    let t = &doc.current().unwrap().layout.texts[0];
+    assert_eq!(&*t.content.text, "Some Text");
+    let sizes: Vec<bool> = t.paragraph.glyphs.iter().map(|g| g.size == 20.0).collect();
+    assert_eq!(sizes, [true, false, false, false, true, true, false, false, false]);
+}

@@ -480,6 +480,8 @@ impl TextEngine {
         let (mut ids, mut spans) = (std::mem::take(&mut self.ids), std::mem::take(&mut self.spans));
         ids.clear();
         spans.clear();
+        // The text as it's drawn: with the capitals small ones are made of.
+        let mut shown = Cow::Borrowed(text);
         for r in runs {
             let k = ids.iter().position(|&f| f == r.font).unwrap_or_else(|| {
                 ids.push(r.font);
@@ -502,8 +504,11 @@ impl TextEngine {
                     .get(r.font.0 as usize)
                     .map(|f| line_box(f, r.size, line_height)),
             };
+            let first = spans.len();
             self.push_spans(&mut spans, text, r, span);
+            self.make_small_caps(&mut spans, first, &mut shown, r);
         }
+        let text = &*shown;
         self.split_emoji(text, &mut ids, &mut spans);
         let fallback = self.instance(self.builtin, 400);
         // Each run's features over its own bytes (HarfBuzz's `tag[start:end]=value`), for this layout only.

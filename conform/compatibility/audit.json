@@ -22,11 +22,19 @@
     {
       "kind": "property",
       "names": [
-        "font-variant-caps",
+        "font-variant-caps"
+      ],
+      "status": "subset",
+      "note": "Applies the font's OpenType features, and makes small capitals of a font's capitals at 0.7 of their size where it has none; petite caps fall back to small caps. A letter whose capital is longer (a sharp s) is drawn as it is.",
+      "evidence": "crates/ruin-layout/src/text/small_caps.rs"
+    },
+    {
+      "kind": "property",
+      "names": [
         "font-variant-position"
       ],
       "status": "subset",
-      "note": "Applies the font's OpenType features only. Missing small/petite capitals and sub/superscripts are not synthesized; petite caps do not fall back to small caps. See design.md Status.",
+      "note": "Applies the font's OpenType features only. Missing sub/superscripts are not synthesized. See design.md Status.",
       "evidence": "crates/ruin-layout/src/layout/font_features.rs"
     },
     {

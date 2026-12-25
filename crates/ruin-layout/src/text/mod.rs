@@ -12,6 +12,7 @@
 
 pub use crate::hash::{Few, SmallString};
 
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
 
@@ -34,7 +35,9 @@ mod ink;
 #[cfg(feature = "math")]
 mod math;
 mod shaping;
+mod small_caps;
 mod system;
+mod tables;
 mod trim;
 mod woff2;
 
@@ -49,6 +52,7 @@ pub use glyphux_gpu::paragraph::{BreakWords, INLINE_BOX, InlineBox, SpaceHandlin
 pub use ink::{Crossings, crossings};
 #[cfg(feature = "math")]
 pub(crate) use math::{MathConstants, MathShape};
+pub use small_caps::SmallCaps;
 pub use system::describe_font;
 pub use trim::{FontEdges, LineTrim, TrimEdge};
 pub use woff2::font_file;
@@ -887,6 +891,8 @@ pub struct TextEngine {
     /// Each font's edges for trimming lines, and each glyph's ink from its baseline (NaNs for none), as they're
     /// asked for (see [`TextEngine::font_edges`] and [`TextEngine::glyph_ink`]).
     edges: FastMap<FontId, FontEdges>,
+    /// Whether each font asked has a feature (see `has_feature`).
+    features: FastMap<(FontId, [u8; 4]), bool>,
     inks: FastMap<(FontId, u32), [f32; 2]>,
     /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
     ink: FastMap<(FontId, u32, i32, i32), Crossings>,
@@ -1280,6 +1286,7 @@ impl TextEngine {
             fallbacks_tried: 0,
             installed: None,
             edges: FastMap::default(),
+            features: FastMap::default(),
             inks: FastMap::default(),
             ink: FastMap::default(),
             #[cfg(feature = "math")]

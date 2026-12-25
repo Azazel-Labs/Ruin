@@ -3,6 +3,7 @@ mod cells;
 mod distribute;
 mod features;
 mod line_metrics;
+mod small_caps;
 mod spacing;
 mod trim;
 

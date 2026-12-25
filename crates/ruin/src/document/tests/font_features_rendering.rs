@@ -104,8 +104,8 @@ fn equal_advance_feature_changes_repaint_and_restore_original_pixels() {
 }
 
 #[test]
-fn missing_caps_features_do_not_synthesize_outlines_or_change_text() {
-    // Inter has no smcp/c2sc/pcap/c2pc. Ruin documents feature-only caps, with no synthesis.
+fn missing_caps_are_made_of_capitals_and_leave_the_text() {
+    // Inter has no smcp/c2sc/pcap/c2pc: the letters are its capitals, smaller.
     for svg in [false, true] {
         let make = |css: &str| {
             let html = fixture::html(css, "aA", svg)
@@ -115,13 +115,23 @@ fn missing_caps_features_do_not_synthesize_outlines_or_change_text() {
         };
         let mut normal = make("");
         let frame = normal.frame(viewport());
-        let expected = normal.render(&frame, 1.0).pixels;
-        for caps in ["small-caps", "all-small-caps", "petite-caps", "all-petite-caps"] {
+        let plain = glyphs(&frame);
+        let mut inks = Vec::new();
+        for caps in ["small-caps", "petite-caps", "all-small-caps", "all-petite-caps"] {
             let mut doc = make(&format!("font-variant-caps:{caps}"));
             let actual = doc.frame(viewport());
             assert!(doc.diagnostics().is_empty());
-            assert_eq!(glyphs(&actual), glyphs(&frame), "{caps}, svg={svg}");
-            assert_eq!(doc.render(&actual, 1.0).pixels, expected, "{caps}, svg={svg}");
+            let made = glyphs(&actual);
+            // Both are the capital A, the first narrower than the `a` it's in place of.
+            assert_eq!((made[0].0, made[1].0), (plain[1].0, plain[1].0), "{caps}, svg={svg}");
+            assert!(made[1].1 < plain[1].1, "{caps}, svg={svg}");
+            let image = doc.render(&actual, 1.0);
+            inks.push(image.pixels.chunks_exact(4).map(|p| 255 - u64::from(p[1])).sum::<u64>());
         }
+        // The second is as big as it was, or small too.
+        assert!(
+            inks[0] == inks[1] && inks[1] > inks[2] && inks[2] == inks[3],
+            "svg={svg}: {inks:?}"
+        );
     }
 }

@@ -82,6 +82,21 @@ pub(crate) fn run_spacing(style: &ComputedStyle) -> crate::text::RunSpacing {
             // Without dictionaries, `auto` breaks only where `manual` does.
             Hyphens::Manual | Hyphens::Auto => Some(spacing.hyphenate_character.unwrap_or('\u{2010}')),
         },
+        caps: small_caps(style),
+    }
+}
+
+/// The small capitals `style`'s text is in.
+pub fn small_caps(style: &ComputedStyle) -> crate::text::SmallCaps {
+    use crate::style::computed::FontVariantCaps as C;
+    use crate::text::SmallCaps;
+    match style.font_variant_caps {
+        C::SMALL => SmallCaps::Small,
+        C::ALL_SMALL => SmallCaps::AllSmall,
+        C::PETITE => SmallCaps::Petite,
+        C::ALL_PETITE => SmallCaps::AllPetite,
+        C::UNICASE => SmallCaps::Unicase,
+        _ => SmallCaps::None,
     }
 }
 

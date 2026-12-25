@@ -678,7 +678,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `font-kerning`, `font-variant` and its `-ligatures`, `-caps`, `-position`, `-numeric`, `-east-asian` and
   `-alternates` longhands (`historical-forms` only for alternates). These inherit and work in HTML and SVG;
   explicit feature settings override the variants and kerning. Fonts must supply the requested OpenType
-  features: capitals and sub/superscripts are not synthesized. Named alternate functions need the planned
+  features, but for small capitals, which are made of a font's capitals when it has none. Named alternate functions need the planned
   `@font-feature-values` support and produce warnings. `font` resets these settings, including numeric variants.
   Ruby (`<ruby>` with `<rt>`, or `display: ruby` and `ruby-text`) sets annotations over their bases, or under them with
   `ruby-position: under`; `ruby-align` places or spreads the text of each column, and `ruby-merge` lays a ruby's

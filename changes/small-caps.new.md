@@ -1,0 +1,1 @@
+- `font-variant-caps` makes small capitals of a font's capitals when it has none of its own, as browsers do, and `petite-caps` uses a font's small capitals when it has no petite ones.

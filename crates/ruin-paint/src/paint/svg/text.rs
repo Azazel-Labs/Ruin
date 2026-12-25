@@ -354,7 +354,10 @@ impl Builder<'_> {
                             vertical_align: crate::text::VerticalAlign::default(),
                             edges: [0.0; 2],
                             spaces: Default::default(),
-                            spacing: Default::default(),
+                            spacing: crate::text::RunSpacing {
+                                caps: crate::layout::small_caps(style),
+                                ..Default::default()
+                            },
                         }),
                     }
                 }
