@@ -1,0 +1,52 @@
+# Branch note: 3D views from C and in engines
+
+What this branch adds, what was tested and what's left (December 25, 2026). Delete it when the branch lands: the lasting
+parts are in [guide.md](guide.md), [render3d.md](render3d.md) and [scene3d.md](scene3d.md).
+
+## What was missing
+
+C and the engines had scenes and the shapes of a frame, but not meshes, kept models or voxels. And an engine drew every 3D view on
+the CPU: its picture came as one texture, sent whole each time the camera moved, because the GPU's path was part of the
+wgpu renderer alone.
+
+## What works
+
+- **C:** `ruin_mesh3d_*`, `ruin_model3d_*`, `ruin_voxels_*`, drawn by `ruin_view3d_mesh`, `_model` and `_voxels` or put in a scene, with
+  `ruin_view3d_ray`, samples, and labels that make room. `examples/c/world.c` uses them.
+- **C#:** classes over them (`bindings/csharp/View3D.cs`).
+- **Engines on their own GPU:** `ruin_core_set_draws_3d` and `ruin_core_passes3d`, with the shader in WGSL and HLSL.
+  `examples/backend3d` draws them knowing the C API alone. A camera move in its village sends 1,760 bytes, where the picture
+  was 1,600,000.
+- **Scene files:** `SceneFile`, `Document::load_scene3d`, `ruin_scene_load`.
+- **A fix:** faded models no longer show the far sides of their blocks on the GPU.
+
+## What was tested, and what wasn't
+
+Tested on x86-64 Linux, the GPU's parts on Mesa's lavapipe (Vulkan on the CPU): TESTED
+
+Not tested:
+
+- Any engine. Unity, Unreal and Godot still get each view's picture from the CPU, as before.
+- The HLSL with dxc or fxc. glslang compiles all seven entry points; CI's shader check runs dxc on it.
+- A real GPU, and speed on one: only bytes sent were measured.
+- macOS, Windows and ARM.
+
+## Choices, all easy to change
+
+- Meshes, models and voxels have functions of their own rather than new fields in `RuinShape3d`, whose size is part of the ABI. All
+  of it only adds, so `RUIN_ABI_VERSION` stays 24.
+- A model is recorded by the calls that draw a frame, between `ruin_model3d_begin` and `_end`, and can hold other models.
+- Voxels are written and read as arrays, not by a callback for each. An index out of a mesh's points is refused, not skipped.
+- A backend asks once to draw views itself. One that doesn't is given pictures, so no engine breaks.
+- `ruin_core_passes3d` is called before `ruin_core_texture_writes`, which then has no pixels for those views.
+- The sample backend is a workspace of its own, so the C API never depends on a GPU API.
+- Scene files are markup, not JSON ([why](scene3d.md#questions-and-what-settled-them)).
+
+## Next
+
+1. **Unity, Unreal and Godot draw the passes.** Each needs the eight pipelines and a pass a view: Unity in `RuinPainter.cs`, where it
+   makes a texture for each write; Godot in `pictures.rs`; Unreal beside its paint shader. This is what players would notice.
+2. **Timelines** in the scene model, then in files, then `<scene>` in a page.
+3. **glTF models** read into scene nodes, and textures on meshes.
+4. **Smaller gaps in C:** where a scene point lands on the view (`project3d`), reading a scene node's values back, a brush for
+   voxels of the host's own, one call for many places of a model, and classes for Lua and Python.
