@@ -291,7 +291,7 @@ p, #box::before { animation: 1s linear 0s both paused; animation-delay: -1s; hei
 #[test]
 fn an_attribute_in_motion_chooses_no_url() {
     let page = |css: &str| {
-        let d = Document::from_html(
+        Document::from_html(
             "told.html",
             &format!(
                 r##"<style>
@@ -301,8 +301,7 @@ fn an_attribute_in_motion_chooses_no_url() {
 {css}
 </style><div id="a" data-n="40"><div id="b"></div></div>"##
             ),
-        );
-        d
+        )
     };
     let drawn = |d: &Document| {
         ["a", "b"].map(|n| {
