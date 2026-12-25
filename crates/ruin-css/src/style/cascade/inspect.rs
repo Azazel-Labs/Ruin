@@ -179,6 +179,7 @@ fn pseudo(kind: u32) -> PseudoElement {
         3 => PseudoElement::Marker,
         4 => PseudoElement::BeforeMarker,
         5 => PseudoElement::AfterMarker,
+        6 => PseudoElement::Backdrop,
         _ => PseudoElement::None,
     }
 }
@@ -191,7 +192,14 @@ fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
     let parent = tree.node(node).parent()?;
     let slot = tree.generated(parent).iter().position(|&n| n == Some(node))?;
     if !tree.is_generated(parent) {
-        return Some((parent, pseudo(slot as u32 + 1)));
+        return Some((
+            parent,
+            if slot == 3 {
+                PseudoElement::Backdrop
+            } else {
+                pseudo(slot as u32 + 1)
+            },
+        ));
     }
     let owner = tree.node(parent).parent()?;
     let outer = tree.generated(owner).iter().position(|&n| n == Some(parent))?;
@@ -262,6 +270,7 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
         PseudoElement::Before => style.generated.as_ref()?.before.as_ref()?,
         PseudoElement::After => style.generated.as_ref()?.after.as_ref()?,
         PseudoElement::Marker => style.generated.as_ref()?.marker.as_ref()?,
+        PseudoElement::Backdrop => style.generated.as_ref()?.backdrop.as_ref()?,
         PseudoElement::BeforeMarker => style
             .generated
             .as_ref()?

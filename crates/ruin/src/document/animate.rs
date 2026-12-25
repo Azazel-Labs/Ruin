@@ -65,7 +65,8 @@ pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement)
                         match i {
                             0 => PseudoElement::Before,
                             1 => PseudoElement::After,
-                            _ => PseudoElement::Marker,
+                            2 => PseudoElement::Marker,
+                            _ => PseudoElement::Backdrop,
                         },
                     )
                 }

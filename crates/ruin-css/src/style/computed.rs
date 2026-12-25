@@ -7,6 +7,7 @@ mod color_adjust;
 mod custom_layout;
 mod decor;
 mod font_features;
+mod form_box;
 mod image;
 mod look;
 mod mask;
@@ -27,6 +28,7 @@ pub use color_adjust::{ColorAdjust, ColorSchemes, DEFAULT_ACCENT, ForcedColorAdj
 pub use custom_layout::CustomLayoutUse;
 pub use decor::*;
 pub use font_features::*;
+pub use form_box::{FieldSizing, Overlay, Resize, ScrollbarGutter};
 pub use image::{ImageOrientation, ImageRendering, ObjectFit};
 pub use look::HostLook;
 pub use mask::{MaskBox, MaskComposite, MaskLayer, MaskMode};
@@ -416,13 +418,14 @@ pub enum Content {
     Parts(Arc<[ContentPart]>),
 }
 
-/// Generated `::before`, `::after` and `::marker` styles. A before/after list item holds its own
+/// Generated `::before`, `::after`, `::marker` and `::backdrop` styles. A before/after list item holds its own
 /// marker here too. Kept in the originating style so that restyling it updates all generated boxes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Generated {
     pub before: Option<ComputedStyle>,
     pub after: Option<ComputedStyle>,
     pub marker: Option<ComputedStyle>,
+    pub backdrop: Option<ComputedStyle>,
 }
 
 /// `text-fit`: whether a block's lines grow or shrink to fill their width once broken, which, and how far.
@@ -846,6 +849,12 @@ pub struct ComputedStyle {
     pub touch_action: TouchAction,
     /// The element's own `scrollbar-width` (not inherited).
     pub scrollbar_width: ScrollbarWidth,
+    /// `scrollbar-gutter`, `resize` and `field-sizing` (not inherited).
+    pub scrollbar_gutter: ScrollbarGutter,
+    pub resize: Resize,
+    pub field_sizing: FieldSizing,
+    /// Whether it's over the page, and where among what's there (not inherited): see [`Overlay`].
+    pub overlay: Overlay,
     /// `overscroll-behavior-x` and `-y` (not inherited; `-inline` and `-block` are whichever the writing mode makes
     /// its inline and block axes).
     pub overscroll: [OverscrollBehavior; 2],
@@ -1147,6 +1156,10 @@ impl ComputedStyle {
             text_box: TextBox::default(),
             touch_action: TouchAction::AUTO,
             scrollbar_width: ScrollbarWidth::Auto,
+            scrollbar_gutter: ScrollbarGutter::Auto,
+            resize: Resize::None,
+            field_sizing: FieldSizing::Fixed,
+            overlay: Overlay::NONE,
             overscroll: [OverscrollBehavior::Auto; 2],
             scrollbar_color: None,
             color_adjust: None,

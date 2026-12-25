@@ -257,6 +257,8 @@ pub enum Decl {
     ImageTint(Option<ColorValue>),
     /// `color-scheme`, `accent-color`, `print-color-adjust` or `forced-color-adjust`.
     ColorAdjust(ColorAdjustDecl),
+    /// `field-sizing`, `resize`, `scrollbar-gutter` or the user agent's `overlay`.
+    FormBox(FormBoxDecl),
     /// The user agent sheet's accent color for a control's part, or (`true`) the color that stands out on it.
     Accent(AccentTarget, bool),
     /// `None` for `none`.

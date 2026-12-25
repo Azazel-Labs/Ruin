@@ -1023,6 +1023,7 @@ impl Document {
     pub fn activate(&mut self, user: User, node: NodeId) -> KeyOutcome {
         let out = self.activate_of(user, node);
         self.user_changed(out);
+        self.act_on(user, out);
         out
     }
 

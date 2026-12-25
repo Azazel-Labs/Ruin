@@ -15,5 +15,5 @@ pub use diag::{Diagnostic, Severity, Source, SourceId, Sources, Span};
 pub use markup::{Markup, Status, StyleBlock, StyleLink, parse};
 pub use site::{CodeSite, SiteId};
 pub use tree::{
-    Attr, Classes, Dirty, Element, ElementState, Namespace, Node, NodeId, NodeKind, Tree, USERS, UserStates,
+    Attr, Classes, Dirty, Element, ElementState, GENERATED, Namespace, Node, NodeId, NodeKind, Tree, USERS, UserStates,
 };

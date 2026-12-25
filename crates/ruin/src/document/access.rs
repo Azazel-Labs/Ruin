@@ -615,7 +615,9 @@ impl Document {
         n.expanded = match self.is_open(node) {
             Some(open) if role == Role::ComboBox => Some(open),
             _ if tag == "details" => Some(self.attr(node, "open").is_some()),
-            _ => aria("aria-expanded").and_then(|v| toggled(v).map(|t| t == Toggled::True)),
+            _ => aria("aria-expanded")
+                .and_then(|v| toggled(v).map(|t| t == Toggled::True))
+                .or_else(|| self.invoked_open(node)),
         };
         n.selected = self
             .option_selected(node)
@@ -650,7 +652,7 @@ impl Document {
         );
         let multiple = self.select_shape(node).is_some_and(|(_, m)| m) || aria_true("aria-multiselectable");
         s.set(AccessStates::MULTISELECTABLE, multiple);
-        s.set(AccessStates::MODAL, aria_true("aria-modal"));
+        s.set(AccessStates::MODAL, aria_true("aria-modal") || self.is_modal(node));
         s.set(AccessStates::BUSY, aria_true("aria-busy"));
         s.set(AccessStates::PROTECTED, role == Role::PasswordInput);
 

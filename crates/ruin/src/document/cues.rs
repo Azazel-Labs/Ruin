@@ -112,12 +112,16 @@ impl Document {
     /// [`Document::key_down`] for a key that may be a held key's `repeat`: works out `:nav-blocked`, the
     /// blocked event and the cues of what it did.
     pub(crate) fn key_down_from(&mut self, user: User, key: Key, shift: bool, repeat: bool) -> KeyOutcome {
-        let out = self.key_down_outcome(user, key, shift);
+        let mut out = self.key_down_outcome(user, key, shift);
+        if out == KeyOutcome::Ignored && key == Key::Escape && self.escape_overlay(user) {
+            out = KeyOutcome::Pressed;
+        }
         match out {
             KeyOutcome::Blocked { node, toward, .. } => self.nav_hit(user, node, toward, repeat),
             _ => self.set_blocked(user, None),
         }
         self.user_changed(out);
+        self.act_on(user, out);
         self.cue_outcome(user, out);
         out
     }

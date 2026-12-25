@@ -164,9 +164,8 @@ impl Document {
                 e.id = new;
             }
             // `:disabled` and `:enabled` read it, and these the form-control and link pseudo-classes.
-            "disabled" | "href" | "required" | "readonly" | "checked" | "selected" | "type" | "min" | "max" => {
-                features.push(Feature::State)
-            }
+            "disabled" | "href" | "required" | "readonly" | "checked" | "selected" | "type" | "min" | "max"
+            | "open" => features.push(Feature::State),
             _ => {}
         }
         set_attr_value(self.tree.element_mut(node).expect("an element"), name_atom, value);
@@ -194,6 +193,10 @@ impl Document {
         }
         if name == "player" {
             self.pads_changed();
+        }
+        // An open dialog or popover without what lets it be open is closed.
+        if value.is_none() && matches!(name, "open" | "popover") {
+            self.overlay_attr_removed(node, name);
         }
         if matches!(name, "src" | "width" | "height")
             && self

@@ -15,6 +15,7 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
         PseudoElement::Before => generated[0],
         PseudoElement::After => generated[1],
         PseudoElement::Marker => generated[2],
+        PseudoElement::Backdrop => generated[3],
         PseudoElement::BeforeMarker => tree.generated(generated[0]?)[2],
         PseudoElement::AfterMarker => tree.generated(generated[1]?)[2],
     }

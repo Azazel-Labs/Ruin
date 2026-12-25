@@ -88,6 +88,7 @@ mod native;
 mod nav_cues;
 mod navigation;
 mod nesting;
+mod overlays;
 mod overscroll;
 mod page_defaults;
 mod page_scroll;

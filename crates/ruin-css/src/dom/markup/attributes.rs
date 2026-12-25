@@ -110,6 +110,45 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "Disables a control; matches `:disabled`, and can't be focused",
     ),
     (
+        "autofocus",
+        "The element in a `dialog` or popover that takes the focus as it opens, in place of the first that can",
+    ),
+    (
+        "open",
+        "Shows a `dialog`, without keeping the user in it (`Document::show_dialog`); matches `:open`",
+    ),
+    (
+        "closedby",
+        "What closes a `dialog` besides the app: `any` (Escape, or a press outside it), `closerequest` (Escape: what a modal one has) or `none`",
+    ),
+    (
+        "popover",
+        "Makes the element a popover, hidden until it's shown over everything (`:popover-open`): `auto` (Escape, a press outside and another popover close it), `hint` (it leaves `auto` ones open) or `manual` (only the app and its buttons close it)",
+    ),
+    ("popovertarget", "The `id` of the popover a button shows and hides"),
+    (
+        "popovertargetaction",
+        "What a `popovertarget` button does: `toggle`, `show` or `hide`",
+    ),
+    (
+        "commandfor",
+        "The `id` of the dialog or popover a button's `command` is for",
+    ),
+    (
+        "command",
+        "What a `commandfor` button does: `show-modal`, `close`, `request-close`, `show-popover`, `hide-popover`, `toggle-popover`, or a name of the app's own that starts with `--`",
+    ),
+    (
+        "method",
+        "`dialog` makes a form's submit buttons close the `dialog` it's in; Ruin sends no forms",
+    ),
+    ("formmethod", "A submit button's own `method`, in place of its form's"),
+    (
+        "novalidate",
+        "Lets a form's buttons close its `dialog` though a control in it is `:invalid`",
+    ),
+    ("formnovalidate", "`novalidate`, for one submit button"),
+    (
         "tabindex",
         "Makes an element focusable; 0 or more puts it in the Tab order too, positive values first in their order",
     ),

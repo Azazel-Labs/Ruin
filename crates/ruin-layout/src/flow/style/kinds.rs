@@ -122,6 +122,8 @@ pub struct ContainingBlockClaims {
     pub absolute: bool,
     /// Whether the node is the containing block for `position: fixed` boxes
     pub fixed: bool,
+    /// Whether the node holds the boxes of the top layer, as only the initial containing block does
+    pub top_layer: bool,
 }
 
 impl ContainingBlockClaims {
@@ -129,11 +131,13 @@ impl ContainingBlockClaims {
     pub const NONE: Self = Self {
         absolute: false,
         fixed: false,
+        top_layer: false,
     };
     /// Claims every out-of-flow box (the initial containing block)
     pub const ALL: Self = Self {
         absolute: true,
         fixed: true,
+        top_layer: true,
     };
 
     /// Whether the node is the containing block for a box with the given `position`
@@ -268,6 +272,8 @@ impl Contain {
     /// Not containment either: the box has a formatting context of its own, but its height doesn't grow to hold the
     /// floats in it, as one whose lines are clamped doesn't.
     pub const FLOATS_OUT: Contain = Contain(1 << 5);
+    /// Nor this: the box is in the top layer, so the initial containing block holds it, whatever it's in.
+    pub const TOP_LAYER: Contain = Contain(1 << 6);
     /// The containment implied by `contain: content` (`layout paint`, ignoring style containment)
     pub const CONTENT: Contain = Contain(Contain::LAYOUT.0 | Contain::PAINT.0);
 

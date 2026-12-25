@@ -1124,7 +1124,7 @@ pub(crate) fn perform_oof_layout(
     // to the work list (Blink-style re-sweep).
     let mut worklist: Vec<OofCandidate> = Vec::new();
     for candidate in candidates {
-        if claims.for_position(candidate.position) {
+        if candidate.claimed_by(claims) {
             worklist.push(*candidate);
         } else {
             unclaimed.push(*candidate);
@@ -1156,7 +1156,7 @@ pub(crate) fn perform_oof_layout(
         if !surfaced.is_empty() {
             surfaced.translate(location);
             for surfaced_candidate in surfaced.iter() {
-                if claims.for_position(surfaced_candidate.position) {
+                if surfaced_candidate.claimed_by(claims) {
                     worklist.push(*surfaced_candidate);
                 } else {
                     unclaimed.push(*surfaced_candidate);

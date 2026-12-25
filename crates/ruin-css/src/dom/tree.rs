@@ -169,6 +169,10 @@ impl ElementState {
     pub const NAV_BLOCKED_LEFT: ElementState = ElementState(524288);
     /// Blocked any way: the four `NAV_BLOCKED_*` states together.
     pub const NAV_BLOCKED: ElementState = ElementState(65536 | 131072 | 262144 | 524288);
+    /// A dialog open over the page that keeps the user in it (`:modal`).
+    pub const MODAL: ElementState = ElementState(1 << 20);
+    /// A popover that's shown (`:popover-open`).
+    pub const POPOVER_OPEN: ElementState = ElementState(1 << 21);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {
@@ -393,24 +397,29 @@ pub struct Tree {
     len: usize,
     /// How many of the live nodes are elements.
     elements: usize,
-    /// Elements' generated boxes, `::before` then `::after`: nodes whose parent is the element without being
+    /// Elements' generated boxes, `::before`, `::after`, `::marker` and `::backdrop`: nodes whose parent is the element without being
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
-    generated: FastMap<NodeId, [Option<NodeId>; 3]>,
+    generated: FastMap<NodeId, [Option<NodeId>; GENERATED]>,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
     pub(crate) states: FastMap<NodeId, Packed<Atom, 2>>,
+    /// The elements over the page and their places there ([`Tree::top_layer`]), from the lowest.
+    top_layer: Vec<(NodeId, u32)>,
     /// The tags the app defined ([`Tree::is_defined`]), for `:defined`.
     defined: Vec<Atom>,
     /// The elements a definition has filled in ([`Tree::is_upgraded`]): nothing until one is.
     upgraded: FastMap<NodeId, ()>,
 }
 
+/// How many generated boxes an element can have: see [`Tree::generated`].
+pub const GENERATED: usize = 4;
+
+/// Two of an element's generated boxes, those it has.
+type Pair = std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>;
+
 /// An element's children with its generated boxes around them: [`Tree::rendered`].
-pub type Rendered<'a> = std::iter::Chain<
-    std::iter::Chain<std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>, Children<'a>>,
-    std::option::IntoIter<NodeId>,
->;
+pub type Rendered<'a> = std::iter::Chain<std::iter::Chain<Pair, Children<'a>>, Pair>;
 
 impl Default for Tree {
     fn default() -> Self {
@@ -437,6 +446,7 @@ impl Tree {
             elements: 0,
             generated: FastMap::default(),
             states: FastMap::default(),
+            top_layer: Vec::new(),
             defined: Vec::new(),
             upgraded: FastMap::default(),
             sites: Sites::default(),
@@ -603,7 +613,7 @@ impl Tree {
             && let Some(slot) = slots.iter_mut().find(|s| **s == Some(id))
         {
             *slot = None;
-            if *slots == [None, None, None] {
+            if *slots == [None; GENERATED] {
                 self.generated.remove(&parent);
             }
             self.node_mut(id).parent = None;
@@ -653,6 +663,9 @@ impl Tree {
             }
             if !self.upgraded.is_empty() {
                 self.upgraded.remove(&n);
+            }
+            if !self.top_layer.is_empty() {
+                self.top_layer.retain(|&(t, _)| t != n);
             }
             self.free.push(n.index);
             self.len -= 1;
@@ -780,16 +793,16 @@ impl Tree {
         }
     }
 
-    /// Element `owner`'s generated boxes: its `::before`, `::after` and `::marker` (in slot order).
+    /// Element `owner`'s generated boxes: its `::before`, `::after`, `::marker` and `::backdrop` (in slot order).
     #[inline]
-    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; 3] {
+    pub fn generated(&self, owner: NodeId) -> [Option<NodeId>; GENERATED] {
         if self.generated.is_empty() {
-            return [None, None, None];
+            return [None; GENERATED];
         }
         self.generated.get(&owner).copied().unwrap_or_default()
     }
 
-    /// Makes detached node `node` element `owner`'s `::before` (`which` 0) or `::after` (1), or `::marker` (2): its parent is the
+    /// Makes detached node `node` element `owner`'s `::before` (`which` 0), `::after` (1), `::marker` (2) or `::backdrop` (3): its parent is the
     /// element, but it's in none of its lists of children. The slot must be empty.
     pub fn set_generated(&mut self, owner: NodeId, which: usize, node: NodeId) {
         self.detach(node);
@@ -798,6 +811,37 @@ impl Tree {
         slots[which] = Some(node);
         self.node_mut(node).parent = Some(owner);
         self.mark(owner, Dirty::LAYOUT | Dirty::PAINT);
+    }
+
+    /// The elements over the page (open modal dialogs and popovers), from the lowest, each with a number that says
+    /// where: the later one was opened, the higher. An element's `overlay` says whether it's drawn there.
+    #[inline]
+    pub fn top_layer(&self) -> &[(NodeId, u32)] {
+        &self.top_layer
+    }
+
+    /// Element `id`'s place over the page (see [`Tree::top_layer`]), if it's there.
+    #[inline]
+    pub fn top_layer_place(&self, id: NodeId) -> Option<u32> {
+        if self.top_layer.is_empty() {
+            return None;
+        }
+        self.top_layer.iter().find(|&&(n, _)| n == id).map(|&(_, at)| at)
+    }
+
+    /// Puts element `id` over the page, above what's there already. The caller restyles it.
+    pub fn raise_to_top_layer(&mut self, id: NodeId) {
+        self.top_layer.retain(|&(n, _)| n != id);
+        // From 1: see `Overlay`.
+        let at = self.top_layer.last().map_or(1, |&(_, at)| at + 1);
+        self.top_layer.push((id, at));
+    }
+
+    /// Takes element `id` from over the page. The caller restyles it. Returns whether it was there.
+    pub fn leave_top_layer(&mut self, id: NodeId) -> bool {
+        let before = self.top_layer.len();
+        self.top_layer.retain(|&(n, _)| n != id);
+        self.top_layer.len() != before
     }
 
     /// Whether any element has generated boxes.
@@ -833,15 +877,16 @@ impl Tree {
             .unwrap_or(id)
     }
 
-    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`.
+    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`,
+    /// then its `::backdrop`, which is out of flow.
     #[inline]
     pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker] = self.generated(id);
+        let [before, after, marker, backdrop] = self.generated(id);
         [marker, before]
             .into_iter()
             .flatten()
             .chain(self.children(id))
-            .chain(after)
+            .chain([after, backdrop].into_iter().flatten())
     }
 
     /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
@@ -853,15 +898,17 @@ impl Tree {
             return n.next_sibling;
         }
         let Some(p) = n.parent else { return n.next_sibling };
-        let [before, after, marker] = self.generated(p);
+        let [before, after, marker, backdrop] = self.generated(p);
         if marker == Some(id) {
-            before.or(self.node(p).first_child).or(after)
+            before.or(self.node(p).first_child).or(after).or(backdrop)
         } else if before == Some(id) {
-            self.node(p).first_child.or(after)
+            self.node(p).first_child.or(after).or(backdrop)
         } else if after == Some(id) {
+            backdrop
+        } else if backdrop == Some(id) {
             None
         } else {
-            n.next_sibling.or(after)
+            n.next_sibling.or(after).or(backdrop)
         }
     }
 

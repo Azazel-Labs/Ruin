@@ -161,7 +161,7 @@ pub(super) fn parse(
     }
     for part in items(toks) {
         let parsed = parse_one(part, atoms, depth + 1, warnings).and_then(|s| {
-            if s.element != PseudoElement::None {
+            if s.is_pseudo_element() {
                 Err(err(
                     part.first().map_or(span, |t| t.span),
                     format!("`:{name}()` takes selectors without pseudo-elements"),

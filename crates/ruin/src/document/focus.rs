@@ -413,6 +413,13 @@ impl Document {
                 continue;
             };
             if self.users[user.index()].focused == Some(node) && !self.focus_shown(node) {
+                // A dialog that just opened has another for it, if anything in it takes the focus.
+                let within = self.overlay_of(node);
+                let next = within.and_then(|o| self.overlay_focus(user, o, true, true));
+                if next.is_some() || within.is_some_and(|o| self.is_modal(o)) {
+                    changed |= self.move_focus(user, next, FocusFrom::Script);
+                    continue;
+                }
                 let old = old.filter(|&o| self.tree.element(o).is_some() && self.is_focusable(o));
                 changed |= self.move_focus(user, old, FocusFrom::Script);
             }
@@ -737,7 +744,7 @@ impl Document {
             doc.current
                 .as_ref()
                 .and_then(|(f, _)| f.styles.get(n))
-                .is_some_and(|s| s.position == Position::Fixed)
+                .is_some_and(|s| s.position == Position::Fixed || s.overlay.is_on())
         };
         // How much further a scroll container still gliding will go.
         let left = |doc: &Document, n: NodeId| {
@@ -1096,7 +1103,9 @@ impl Document {
         self.set_user_chain(pressed, user, ElementState::ACTIVE, true);
         if self.focused(user) == Some(n) {
             // A checkbox or radio button toggles, as a click does.
-            self.activate_control(n).unwrap_or(KeyOutcome::Activated(n))
+            let out = self.activate_control(n).unwrap_or(KeyOutcome::Activated(n));
+            self.act_on(user, out);
+            out
         } else {
             KeyOutcome::Ignored
         }

@@ -32,6 +32,10 @@ pub fn parse(name: &str, toks: &[Token<'_>]) -> Result<Vec<Decl>, DeclError> {
 
 /// [`parse`], appending to `out`, which an error leaves as it was.
 pub fn parse_onto(name: &str, toks: &[Token<'_>], out: &mut Vec<Decl>) -> Result<(), DeclError> {
+    if let Some(d) = form_box::parse_overlay(name, toks) {
+        out.push(d);
+        return Ok(());
+    }
     let spec = lookup(name)?;
     if let Some(keyword) = CssWide::parse(toks) {
         wide::expand(spec.name, keyword, out);
@@ -70,6 +74,9 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         return Ok(());
     }
     if color_adjust::parse(name, i, out)? {
+        return Ok(());
+    }
+    if form_box::parse(name, i, out)? {
         return Ok(());
     }
     if timeline::parse(name, i, out)? {

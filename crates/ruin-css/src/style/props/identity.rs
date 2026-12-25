@@ -207,6 +207,7 @@ impl Decl {
             Self::ImageOrientation(..) => "image-orientation",
             Self::ImageTint(..) => "image-tint",
             Self::ColorAdjust(d) => d.name(),
+            Self::FormBox(d) => d.name(),
             Self::Accent(target, _) => target.name(),
             Self::BorderImageSource(..) => "border-image-source",
             Self::BorderImageSlice(..) => "border-image-slice",

@@ -26,7 +26,8 @@ impl Document {
     /// [`Document::hit_test`] as if `skip`, and everything in it, weren't there: what's under an element being
     /// dragged.
     pub(crate) fn hit_test_without(&self, x: f32, y: f32, skip: Option<NodeId>) -> Option<NodeId> {
-        self.hit(x, y, skip, false)
+        // What's under a modal dialog is out of reach.
+        self.hit(x, y, skip, false).filter(|&n| !self.inert(n))
     }
 
     /// The innermost element drawn at a point of the live frame, as [`Document::hit_test`] finds it but counting

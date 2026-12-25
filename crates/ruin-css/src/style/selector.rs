@@ -22,6 +22,8 @@ mod has;
 pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
+mod parts;
+pub use parts::PSEUDO_ELEMENTS;
 mod forms;
 pub use forms::{FormAtoms, validity};
 pub(crate) use logical::SubjectKey;
@@ -47,8 +49,11 @@ pub enum Pseudo {
     Enabled,
     /// A checkbox or radio button that's checked, or a select's chosen option.
     Checked,
-    /// A select whose options are open.
+    /// A select whose options are open, or a dialog or popover that's shown.
     Open,
+    /// A dialog over the page that keeps the user in it (`:modal`), and a popover that's shown (`:popover-open`).
+    Modal,
+    PopoverOpen,
     PlaceholderShown,
     /// Being dragged.
     Dragging,
@@ -122,6 +127,8 @@ const PSEUDOS: &[(&str, Pseudo)] = &[
     ("enabled", Pseudo::Enabled),
     ("checked", Pseudo::Checked),
     ("open", Pseudo::Open),
+    ("modal", Pseudo::Modal),
+    ("popover-open", Pseudo::PopoverOpen),
     ("placeholder-shown", Pseudo::PlaceholderShown),
     ("dragging", Pseudo::Dragging),
     ("drop", Pseudo::Drop),
@@ -228,6 +235,8 @@ impl Pseudo {
                 | Pseudo::Enabled
                 | Pseudo::Checked
                 | Pseudo::Open
+                | Pseudo::Modal
+                | Pseudo::PopoverOpen
                 | Pseudo::PlaceholderShown
                 | Pseudo::Dragging
                 | Pseudo::Drop
@@ -371,6 +380,8 @@ pub enum PseudoElement {
     BeforeMarker = 4,
     /// `::after::marker` of a generated list item.
     AfterMarker = 5,
+    /// `::backdrop`, generated under an element over the page (a modal dialog, a popover), over the rest.
+    Backdrop = 6,
 }
 
 /// A complex selector, stored right to left: `parts[0]` is the subject, and `parts[i].1` says how `parts[i + 1]`
@@ -382,11 +393,18 @@ pub struct Selector {
     pub specificity: u32,
     /// What it styles: the subject itself or one of its supported generated pseudo-elements.
     pub element: PseudoElement,
+    /// Whether its subject is a control's box written as a pseudo-element (`::placeholder`): see [`parts`].
+    pub part: bool,
 }
 
 impl Selector {
     pub fn subject(&self) -> &Compound {
         &self.parts[0].0
+    }
+
+    /// Whether it styles a pseudo-element, which the lists of `:is()` and its kin can't name.
+    pub fn is_pseudo_element(&self) -> bool {
+        self.part || self.element != PseudoElement::None
     }
 }
 
@@ -440,8 +458,17 @@ fn parse_one(
     let mut i = 0;
     let (mut ids, mut classes, mut types) = (0u32, 0u32, 0u32);
     let mut element = PseudoElement::None;
+    // Whether a control's box was named: only pseudo-classes of it can follow.
+    let mut part = false;
     while i < toks.len() {
         let t = toks[i];
+        if part && t.tok != Tok::Colon {
+            return Err(err(
+                t.span,
+                "a pseudo-element must end its selector",
+                Some("only pseudo-classes can follow it: `input::file-selector-button:hover`"),
+            ));
+        }
         if element != PseudoElement::None {
             if matches!(element, PseudoElement::Before | PseudoElement::After)
                 && matches!(toks.get(i).map(|t| t.tok), Some(Tok::Colon))
@@ -534,8 +561,30 @@ fn parse_one(
                     Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "marker") => {
                         Some(PseudoElement::Marker)
                     }
+                    Some(Tok::Ident(n)) if double && crate::style::token::name_eq(n, "backdrop") => {
+                        Some(PseudoElement::Backdrop)
+                    }
                     _ => None,
                 };
+                if part && (double || named.is_some()) {
+                    return Err(err(t.span, "a pseudo-element must end its selector", None));
+                }
+                if double && let Some((boxes, next)) = parts::read(toks, at)? {
+                    // The control, then the boxes in it, each a child of the one before.
+                    for name in boxes {
+                        let left = std::mem::take(&mut cur);
+                        parts.push((
+                            left,
+                            pending.replace(Combinator::Child).unwrap_or(Combinator::Descendant),
+                        ));
+                        cur.tag = Some(atoms.intern(name));
+                    }
+                    part = true;
+                    types += 1;
+                    i = next;
+                    cur_empty = false;
+                    continue;
+                }
                 if let Some(e) = named {
                     element = e;
                     types += 1;
@@ -551,9 +600,10 @@ fn parse_one(
                     return Err(err(
                         t.span,
                         format!("{name} isn't a pseudo-element Ruin supports"),
-                        Some(
-                            "Ruin supports ::before, ::after, ::marker, ::before::marker and ::after::marker; use a real element for anything else",
-                        ),
+                        Some(&format!(
+                            "Ruin supports {}; use a real element for anything else",
+                            PSEUDO_ELEMENTS.join(", ")
+                        )),
                     ));
                 }
                 let (name, span) = match toks.get(i + 1) {
@@ -793,6 +843,7 @@ fn parse_one(
         parts,
         specificity: (ids.min(1023) << 20) | (classes.min(1023) << 10) | types.min(1023),
         element,
+        part,
     })
 }
 
@@ -987,7 +1038,9 @@ fn compound_matches(c: &Compound, tree: &Tree, node: NodeId, ma: &MatchAtoms, ke
             Pseudo::Disabled => e.attr(ma.forms.disabled).is_some(),
             Pseudo::Enabled => e.attr(ma.forms.disabled).is_none(),
             Pseudo::Checked => n.state.contains(ElementState::CHECKED),
-            Pseudo::Open => n.state.contains(ElementState::OPEN),
+            Pseudo::Open => forms::open(n, e, &ma.forms),
+            Pseudo::Modal => n.state.contains(ElementState::MODAL),
+            Pseudo::PopoverOpen => n.state.contains(ElementState::POPOVER_OPEN),
             Pseudo::PlaceholderShown => n.state.contains(ElementState::PLACEHOLDER_SHOWN),
             Pseudo::Dragging => n.state.contains(ElementState::DRAGGING),
             Pseudo::Drop => n.state.contains(ElementState::DROP),
@@ -1056,7 +1109,7 @@ mod tests {
         let mut a = Atoms::default();
         assert!(sel("a + > b", &mut a).is_err());
         assert!(
-            sel("p::placeholder", &mut a)
+            sel("p::selection", &mut a)
                 .unwrap_err()
                 .message
                 .contains("isn't a pseudo-element")

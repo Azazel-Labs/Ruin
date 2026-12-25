@@ -968,6 +968,11 @@ impl Boxes {
         self.style_at(n).position.is_out_of_flow()
     }
 
+    /// Whether box `n` is in the top layer, which the page alone holds.
+    pub(crate) fn top_layer(&self, n: NodeId) -> bool {
+        self.style_at(n).contain.intersects(crate::flow::Contain::TOP_LAYER)
+    }
+
     /// Box `n` is an empty field's text box whose line's baseline is `above` from the top of its content box, or
     /// (`None`) isn't.
     pub(crate) fn set_strut(&mut self, n: NodeId, above: Option<f32>) {

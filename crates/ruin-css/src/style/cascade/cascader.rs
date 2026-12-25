@@ -499,6 +499,7 @@ impl<'a> Cascader<'a> {
                 k if k == PseudoElement::Before as u32 => g[0],
                 k if k == PseudoElement::After as u32 => g[1],
                 k if k == PseudoElement::Marker as u32 => g[2],
+                k if k == PseudoElement::Backdrop as u32 => g[3],
                 k if k == PseudoElement::BeforeMarker as u32 => g[0].and_then(|b| tree.generated(b)[2]),
                 k if k == PseudoElement::AfterMarker as u32 => g[1].and_then(|a| tree.generated(a)[2]),
                 _ => None,
@@ -510,7 +511,9 @@ impl<'a> Cascader<'a> {
                     styles.custom_samples.contains_key(&g)
                         || tree.generated(g)[2].is_some_and(|m| styles.custom_samples.contains_key(&m))
                 }));
-        let slot = if s.no_share || sampled {
+        // One over the page has a place there of its own.
+        let raised = tree.top_layer_place(node);
+        let slot = if s.no_share || sampled || raised.is_some() {
             None
         } else if let Some(inline) = inline {
             let mut h = FastHasher::default();
@@ -756,6 +759,7 @@ impl<'a> Cascader<'a> {
         self.index.counter_styles.compute(&mut style);
         style.finish_decorations(style_root, self.viewport);
         style.finish_overflow();
+        style.finish_overlay(raised);
         // A custom layout's item: its custom properties are its inputs (see `ComputedStyle::custom_layout`).
         style.set_layout_item_of(parent_style);
         // `::before` and `::after` inherit from the element, and are kept in its style when they have content
@@ -768,6 +772,10 @@ impl<'a> Cascader<'a> {
                 // Only a list item has a marker: the user agent's `::marker` rule matches every element, and
                 // cascading it for each was a second cascade per element.
                 if marker && !parent.display.is_list_item() {
+                    return None;
+                }
+                // Only what's over the page has a backdrop.
+                if kind == PseudoElement::Backdrop as u32 && !parent.overlay.is_on() {
                     return None;
                 }
                 let mut pseudo = ComputedStyle::inherit(parent);
@@ -807,6 +815,12 @@ impl<'a> Cascader<'a> {
                 pseudo.finish_decorations(style_root, self.viewport);
                 pseudo.finish_overflow();
                 pseudo.set_layout_item_of(parent);
+                // A backdrop needs no content, and is fixed under what it's for.
+                if kind == PseudoElement::Backdrop as u32 {
+                    pseudo.content = Content::Parts([].into());
+                    pseudo.overlay = parent.overlay.backdrop();
+                    pseudo.finish_overlay(None);
+                }
                 ((matches!(pseudo.content, Content::Parts(_)) || pseudo.marker_image.is_some())
                     && pseudo.display != Display::None)
                     .then_some(pseudo)
@@ -814,6 +828,7 @@ impl<'a> Cascader<'a> {
             let mut before = generate(PseudoElement::Before as u32, &style, false);
             let mut after = generate(PseudoElement::After as u32, &style, false);
             let marker = generate(PseudoElement::Marker as u32, &style, true);
+            let backdrop = generate(PseudoElement::Backdrop as u32, &style, false);
             for (pseudo, kind) in [
                 (&mut before, PseudoElement::BeforeMarker),
                 (&mut after, PseudoElement::AfterMarker),
@@ -825,11 +840,17 @@ impl<'a> Cascader<'a> {
                         before: None,
                         after: None,
                         marker: Some(marker),
+                        backdrop: None,
                     }));
                 }
             }
-            if before.is_some() || after.is_some() || marker.is_some() {
-                style.generated = Some(Arc::new(Generated { before, after, marker }));
+            if before.is_some() || after.is_some() || marker.is_some() || backdrop.is_some() {
+                style.generated = Some(Arc::new(Generated {
+                    before,
+                    after,
+                    marker,
+                    backdrop,
+                }));
             }
         }
         // Svg text doesn't draw decoration lines: one an svg element declares is reported.

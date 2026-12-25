@@ -723,6 +723,7 @@ impl Document {
         }
         // An open select's list closes when a press lands outside it.
         self.close_selects_outside(target);
+        self.close_overlays_outside(user, target, pressed_at.0, pressed_at.1);
         // Where the touch really is says what it may scroll.
         let allowed = self.touch_action_of(origin);
         let t = &mut self.input.pointers.tracks[i];

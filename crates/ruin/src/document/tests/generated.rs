@@ -27,7 +27,7 @@ fn before_and_after_are_laid_out_around_the_children() {
     // They're the element's generated boxes, not its children.
     let p = doc.element_by_id("p").unwrap();
     assert_eq!(doc.tree().children(p).count(), 1);
-    let [before, after, _] = doc.tree().generated(p);
+    let [before, after, ..] = doc.tree().generated(p);
     let after = after.unwrap();
     assert_eq!(doc.tree().rendered(p).count(), 3);
     // Styled as the rules for them say, inheriting from the element.
@@ -89,7 +89,7 @@ fn generated_boxes_start_transition_and_stop_animation_tracks() {
     let event = &doc.animation_events()[0];
     assert_eq!(event.node, p);
     assert_eq!(event.pseudo, crate::style::selector::PseudoElement::After);
-    let [Some(before), Some(after), _] = doc.tree().generated(p) else {
+    let [Some(before), Some(after), ..] = doc.tree().generated(p) else {
         panic!("generated boxes")
     };
     assert!(

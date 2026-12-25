@@ -380,8 +380,12 @@ impl Document {
         visible && self.modal().is_none_or(|m| self.tree.is_inside(node, m))
     }
 
-    /// The last dialog of the page that's shown and keeps the user in it (`aria-modal="true"`).
+    /// The dialog that keeps the user in it: the topmost modal one, or the last of the page that's shown with
+    /// `aria-modal="true"`.
     fn modal(&self) -> Option<NodeId> {
+        if let Some(modal) = self.overlays.modal() {
+            return Some(modal);
+        }
         let name = self.atoms.get("aria-modal")?;
         let modal = |&n: &NodeId| {
             let value = self.tree.element(n).and_then(|e| e.attr(name));
