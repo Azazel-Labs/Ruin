@@ -10,6 +10,7 @@ members = [
     "crates/ruin-web",
     "crates/ruin-capi",
     "crates/ruin-capi/gen",
+    "crates/ruin-app",
     "conform",
     "xtask",
 ]
@@ -40,7 +41,9 @@ profiling = { version = "1.0.18", default-features = false }
 tracy-client = "0.18.5"
 smallvec = { version = "1.13", default-features = false }
 rayon = "1.11"
-glyphux-gpu = { version = "0.16.0", default-features = false, features = ["shaping"] }
+# The app API for other languages (ruin-app), and nothing else: it's under the MPL-2.0 (see deny.toml).
+uniffi = "0.33"
+glyphux-gpu = { version ="0.16.0", default-features = false, features = ["shaping"] }
 png = "0.18"
 gif = { version = "0.14", default-features = false, features = ["std"] }
 image-webp = "0.2"

@@ -7,6 +7,18 @@ file, [`ruin.abi.json`](../crates/ruin-capi/include/ruin.abi.json), made for a p
 Ruin's own bindings for [C#](csharp.md) and [Lua](lua.md) are written from that file and nothing else, so it has what a
 wrapper needs.
 
+For an app rather than an engine, there may be less to do. [`ruin-app`](../crates/ruin-app) is a small API of pages, values
+and a window, and [UniFFI](https://mozilla.github.io/uniffi-rs/) writes a wrapper of it for Swift, Kotlin and Ruby as it does
+for [Python](python.md#how-its-made):
+
+```sh
+cargo build --release -p ruin-app
+cargo run -p ruin-app --features bindgen --bin ruin-app-bindgen -- \
+  generate target/release/libruin_app.so --language swift --out-dir out
+```
+
+The rest of this page is about the whole C API.
+
 - [Making a wrapper](#making-a-wrapper)
 - [What's in the file](#whats-in-the-file)
 - [Types](#types)

@@ -641,6 +641,37 @@ jobs:
           name: c-example-frames
           path: ${{ runner.temp }}/frames-gcc
 
+  # The app API for other languages, and Python over it: its tests, and the sample from the installed package, in windows
+  # on a display that isn't there.
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # A screen for the windows, and the headers they read gamepads with.
+      - run: sudo apt-get update && sudo apt-get install -y libudev-dev xvfb xauth libxkbcommon-x11-0
+      - run: cargo test -p ruin-app --locked
+      - run: python3 crates/ruin-app/bindings/python/build.py --debug
+      - name: Test the package, with its windows
+        env:
+          RUIN_TEST_WINDOW: 1
+        run: xvfb-run -a python3 -m unittest discover -v crates/ruin-app/bindings/python/tests
+      - name: Install the package and run the sample
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install ./crates/ruin-app/bindings/python
+          xvfb-run -a "$RUNNER_TEMP/venv/bin/python" examples/python/shop.py --check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: python-shop
+          path: shop.png
+          if-no-files-found: ignore
+
   # The HLSL shaders ruin-capi-gen writes (ruin-capi's tests check they're what the WGSL makes) must compile with
   # their bindings, warnings as errors, as HLSL 2021 and 2018: dxc from the Windows SDK, so nothing to install.
   hlsl:
@@ -706,7 +737,7 @@ jobs:
   # again, once every other job is done (scripts/gauntlet.py).
   gauntlet:
     needs: [quality, dependencies, breaking, conformance, lottie, smoke, linux-console, arm, platforms, web,
-      playdate, gba, pebble, c-api, hlsl, bench, msrv]
+      playdate, gba, pebble, c-api, python, hlsl, bench, msrv]
     if: always() && github.actor == 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5

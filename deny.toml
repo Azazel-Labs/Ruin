@@ -31,6 +31,19 @@ allow = [
 exceptions = [
     # Mozilla's list of the web's root certificates, which the browser component's web fetcher checks sites against.
     { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+    # What writes the app API's bindings for other languages: ruin-app's alone, never the ruin crate's. The MPL asks for
+    # changes to its own files to be shared, and nothing of an app that uses it.
+    { crate = "uniffi", allow = ["MPL-2.0"] },
+    { crate = "uniffi_bindgen", allow = ["MPL-2.0"] },
+    { crate = "uniffi_core", allow = ["MPL-2.0"] },
+    { crate = "uniffi_internal_macros", allow = ["MPL-2.0"] },
+    { crate = "uniffi_macros", allow = ["MPL-2.0"] },
+    { crate = "uniffi_meta", allow = ["MPL-2.0"] },
+    { crate = "uniffi_parse_rs", allow = ["MPL-2.0"] },
+    { crate = "uniffi_pipeline", allow = ["MPL-2.0"] },
+    { crate = "uniffi_udl", allow = ["MPL-2.0"] },
+    # UniFFI's list of platforms, in the same tool. The exception only takes conditions of Apache-2.0 away.
+    { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
 ]
 
 [bans]
