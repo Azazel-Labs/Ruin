@@ -84,6 +84,7 @@ Document Shop
     Label Swords
   Button Buy
   TextInput Name
+    TextRun
   List
     ListItem
       Label One
@@ -156,5 +157,81 @@ fn what_a_reader_asks_for_is_input() {
     assert_eq!(
         to_window * accesskit::Point::new(10.0, 5.0),
         accesskit::Point::new(20.0, 10.0)
+    );
+}
+
+#[test]
+fn a_reader_follows_a_fields_caret() {
+    let mut game = read(1.0);
+    // The field's own runs, by their text, and the user's selection as places in them.
+    let text = |game: &mut Game| {
+        let field = entity(game, "name");
+        let world = game.app.world();
+        let runs: Vec<Entity> = world.get::<Children>(field).expect("its runs").iter().collect();
+        let place = |p: &accesskit::TextPosition| {
+            let run = runs
+                .iter()
+                .position(|e| e.to_bits() == p.node.0)
+                .expect("a run of its own");
+            (run, p.character_index)
+        };
+        let node = |e| world.get::<AccessibilityNode>(e).expect("a node");
+        let selection = node(field)
+            .text_selection()
+            .map(|s| (place(&s.anchor), place(&s.focus)));
+        let said: Vec<String> = runs
+            .iter()
+            .map(|&r| node(r).value().expect("text").to_owned())
+            .collect();
+        (said, selection, runs)
+    };
+    let (said, selection, first) = text(&mut game);
+    assert_eq!(
+        (said, selection),
+        (vec![String::new()], None),
+        "an empty field has an empty run"
+    );
+
+    let long = "word ".repeat(50);
+    let write = |game: &mut Game, text: &str| {
+        let mut page = page(game);
+        let doc = page.doc_mut().expect("its document");
+        let name = doc.element_by_id("name").expect("the field");
+        assert!(doc.set_value(name, text));
+    };
+    write(&mut game, &long);
+    game.app.update();
+    let (said, _, runs) = text(&mut game);
+    assert_eq!(said.concat(), long);
+    assert_eq!((runs.len(), runs[0]), (2, first[0]));
+
+    // A reader selects from the first run to the second.
+    let place = |run: usize, character_index| accesskit::TextPosition {
+        node: accesskit::NodeId(runs[run].to_bits()),
+        character_index,
+    };
+    let target = entity(&mut game, "name");
+    let to = accesskit::TextSelection {
+        anchor: place(0, 5),
+        focus: place(1, 10),
+    };
+    game.app
+        .world_mut()
+        .write_message(ActionRequest(accesskit::ActionRequest {
+            action: accesskit::Action::SetTextSelection,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: accesskit::NodeId(target.to_bits()),
+            data: Some(accesskit::ActionData::SetTextSelection(to)),
+        }));
+    game.app.update();
+    assert_eq!(text(&mut game).1, Some(((0, 5), (1, 10))));
+
+    write(&mut game, "Ann");
+    game.app.update();
+    let (said, _, now) = text(&mut game);
+    assert_eq!((said, now), (vec!["Ann".to_owned()], first));
+    assert!(
+        game.app.world().get_entity(runs[1]).is_err(),
+        "a run that's not needed goes"
     );
 }

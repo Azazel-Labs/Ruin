@@ -6,6 +6,7 @@
 //! another isn't read.
 
 mod node;
+mod text;
 
 use accesskit as ak;
 use bevy::a11y::{AccessibilityNode, AccessibilityRequested, ActionRequest};
@@ -14,7 +15,7 @@ use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
-use ruin::{AccessAction, AccessRevision, AccessTree, NodeId, User};
+use ruin::{AccessAction, AccessRevision, AccessText, AccessTree, NodeId, User};
 
 use crate::page::{Place, RuinPage};
 
@@ -31,6 +32,8 @@ pub(crate) struct Read {
     revision: AccessRevision,
     place: Place,
     entities: HashMap<NodeId, Entity>,
+    /// Those of its text fields' text.
+    runs: HashMap<NodeId, Vec<Entity>>,
 }
 
 impl Read {
@@ -94,9 +97,9 @@ fn follow(
     place: Place,
     commands: &mut Commands,
 ) -> Read {
-    let (was, mut entities) = match before {
-        Some(b) => (Some((b.tree, b.place)), b.entities),
-        None => (None, HashMap::default()),
+    let (was, mut entities, mut runs) = match before {
+        Some(b) => (Some((b.tree, b.place)), b.entities, b.runs),
+        None => (None, HashMap::default(), HashMap::default()),
     };
     let (changed, removed) = match &was {
         Some((was, _)) => {
@@ -124,16 +127,24 @@ fn follow(
         .filter_map(|&n| tree.get(n))
     {
         let id = |n| entities.get(&n).map(|e| ak::NodeId(e.to_bits()));
+        let mut k = node::node(&tree, n, transform, id);
+        if let Some(text) = &n.text {
+            let own = runs.entry(n.node).or_default();
+            let field = (page, n.node, entities[&n.node]);
+            follow_text(field, text, &mut k, own, commands);
+        }
         let mut entity = commands.entity(entities[&n.node]);
-        entity.insert(AccessibilityNode(node::node(&tree, n, transform, id)));
+        entity.insert(AccessibilityNode(k));
         let had = was.as_ref().and_then(|(was, _)| was.get(n.node)).map(|n| &n.children);
-        if had != Some(&n.children) {
+        if had.map_or(!n.children.is_empty(), |had| *had != n.children) {
             let children: Vec<Entity> = n.children.iter().map(|c| entities[c]).collect();
             entity.replace_children(&children);
         }
     }
     // After those that stay have moved out of them.
     for node in removed {
+        // A field's runs go with it, as they're in it.
+        runs.remove(&node);
         if let Some(entity) = entities.remove(&node) {
             commands.entity(entity).try_despawn();
         }
@@ -143,6 +154,32 @@ fn follow(
         revision,
         place,
         entities,
+        runs,
+    }
+}
+
+/// Makes `runs`, the entities of `field`'s text, what `text` is now, in `k`, the field's own node, too.
+fn follow_text(
+    (page, field, entity): (Entity, NodeId, Entity),
+    text: &AccessText,
+    k: &mut ak::Node,
+    runs: &mut Vec<Entity>,
+    commands: &mut Commands,
+) {
+    let now = text::runs(page, field, text);
+    for old in runs.drain(now.len().min(runs.len())..) {
+        commands.entity(old).try_despawn();
+    }
+    while runs.len() < now.len() {
+        runs.push(commands.spawn(ChildOf(entity)).id());
+    }
+    let ids: Vec<_> = runs.iter().map(|e| ak::NodeId(e.to_bits())).collect();
+    for (i, &run) in runs.iter().enumerate() {
+        let node = AccessibilityNode(text::node(text, &now, i, &ids));
+        commands.entity(run).insert((now[i], node));
+    }
+    if let Some(to) = text::selection(text, &now, &ids) {
+        k.set_text_selection(to);
     }
 }
 
@@ -160,6 +197,7 @@ fn follow_focus(read: &Read, focus: &mut ResMut<InputFocus>) {
 pub(crate) fn act(
     mut requests: MessageReader<ActionRequest>,
     nodes: Query<&RuinAccessNode>,
+    runs: Query<&text::Run>,
     mut pages: Query<&mut RuinPage>,
 ) {
     for request in requests.read() {
@@ -182,6 +220,12 @@ pub(crate) fn act(
             (ak::Action::ScrollIntoView, _) => AccessAction::ScrollIntoView,
             (ak::Action::Expand, _) => AccessAction::Expand,
             (ak::Action::Collapse, _) => AccessAction::Collapse,
+            (ak::Action::SetTextSelection, Some(ak::ActionData::SetTextSelection(to))) => {
+                match text::place(page, node, to, &runs) {
+                    Some(to) => AccessAction::Select(to),
+                    None => continue,
+                }
+            }
             _ => continue,
         };
         if let Ok(mut page) = pages.get_mut(page)

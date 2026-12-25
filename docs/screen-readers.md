@@ -21,7 +21,7 @@ release.
   compiled by Unity.
 - **Bevy**: `bevy_ruin` makes an entity with Bevy's `AccessibilityNode` for each thing on the page (`examples/bevy/src/access/`), in
   a feature that's on unless turned off.
-- **Text fields in Ruin's window**: the caret is told, so Orca says each letter, word and line that the arrow keys come to, in
+- **Text fields in Ruin's window and in Bevy**: the caret is told, so Orca says each letter, word and line that the arrow keys come to, in
   a field of one line and of several, and what's selected. Before, it said nothing as the caret moved, nor what was in a field.
 - **A select's options**: a reader couldn't choose one, in any host. Pressing an option closed the list with nothing chosen,
   as the option itself isn't what's drawn. Now it's chosen, it's where it's drawn, and the arrow keys' place in the list is

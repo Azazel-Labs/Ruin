@@ -109,6 +109,7 @@ pub(super) fn node(
         (Actions::SCROLL_INTO_VIEW, ak::Action::ScrollIntoView),
         (Actions::EXPAND, ak::Action::Expand),
         (Actions::COLLAPSE, ak::Action::Collapse),
+        (Actions::SELECT, ak::Action::SetTextSelection),
     ] {
         if n.actions.contains(has) {
             k.add_action(action);
