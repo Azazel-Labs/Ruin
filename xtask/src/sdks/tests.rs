@@ -124,6 +124,7 @@ fn every_sample_with_a_folder_is_in_the_list() {
         "audio-plugin",
         "binding",
         "c",
+        "film",
         "fonts",
         "lua",
         "lumina",
