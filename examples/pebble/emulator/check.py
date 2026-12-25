@@ -232,16 +232,34 @@ atexit.register(subprocess.run, ["pebble", "kill"], stdin=subprocess.DEVNULL, ca
 # The first command starts it.
 pebble("emu-time-format", "--format", "12h")
 log = open(work / "log.txt", "w+")
-logs = subprocess.Popen(
-    ["pebble", "logs", "--emulator", "emery", "--no-color"], stdin=subprocess.DEVNULL, stdout=log, stderr=log
-)
-atexit.register(logs.kill)
+logs = None
+
+
+def listen():
+    """Has what the app says written to the log."""
+    global logs
+    if logs:
+        logs.kill()
+    logs = subprocess.Popen(
+        ["pebble", "logs", "--emulator", "emery", "--no-color"], stdin=subprocess.DEVNULL, stdout=log, stderr=log
+    )
+
+
+listen()
+atexit.register(lambda: logs.kill())
 finger = Finger()
 
 # The day before: today starts with no water, whatever an earlier run drank.
 set_time(day=23)
-open_app()
-close_app()
+for _ in range(4):
+    open_app()
+    close_app()
+    if "main.c:" in (work / "log.txt").read_text(errors="replace"):
+        break
+    # Now and then Pebble's tool connects and hears nothing.
+    print("nothing heard from the app: listening again", flush=True)
+    listen()
+    time.sleep(3)
 set_time()
 pebble("emu-steps", 6240)
 pebble("emu-heart-rate", 72)
