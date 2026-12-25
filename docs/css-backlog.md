@@ -82,9 +82,9 @@ the ones above, as Chromium alone is most of the browsers in use.
 - **Gaps:** `column-rule-break`, `column-rule-inset`, `column-rule-inset-cap`, `column-rule-inset-cap-end`, `column-rule-inset-cap-start`, `column-rule-inset-end`, `column-rule-inset-junction`, `column-rule-inset-junction-end`, `column-rule-inset-junction-start`, `column-rule-inset-start`, `column-rule-visibility-items`, `row-rule`, `row-rule-break`, `row-rule-color`, `row-rule-inset`, `row-rule-inset-cap`, `row-rule-inset-cap-end`, `row-rule-inset-cap-start`, `row-rule-inset-end`, `row-rule-inset-junction`, `row-rule-inset-junction-end`, `row-rule-inset-junction-start`, `row-rule-inset-start`, `row-rule-style`, `row-rule-visibility-items`, `row-rule-width`, `rule`, `rule-break`, `rule-color`, `rule-inset`, `rule-inset-cap`, `rule-inset-end`, `rule-inset-junction`, `rule-inset-start`, `rule-overlap`, `rule-style`, `rule-visibility-items`, `rule-width`
 - **Animation triggers:** `animation-trigger`, `timeline-trigger`, `timeline-trigger-activation-range`, `timeline-trigger-activation-range-end`, `timeline-trigger-activation-range-start`, `timeline-trigger-active-range`, `timeline-trigger-active-range-end`, `timeline-trigger-active-range-start`, `timeline-trigger-name`, `timeline-trigger-source`, `trigger-scope`
 - **Mixins:** `type()`, `@function`, `result` (@function)
-- **Borders:** `border-shape`, `superellipse()`
 - **Display:** `reading-flow`, `reading-order`
 - **Multicol:** `column-height`, `column-wrap`
+- **Borders:** `border-shape`
 - **Scroll snap:** `scroll-initial-target`
 - **Navigation:** `:navigation-source`
 - **Color adjust:** `color-adjust` (Firefox and Safari)
@@ -641,10 +641,21 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `@mixin`: at-rule
 - `@private`: at-rule
 
-### Borders (44, 0 everywhere, 0 most, 2 half)
+### Display (3, 0 everywhere, 0 most, 2 half)
+
+- `reading-flow`: property, **half** (Chrome and Edge)
+- `reading-order`: property, **half** (Chrome and Edge)
+- `display-visibility`: property
+
+### Multicol (3, 0 everywhere, 0 most, 2 half)
+
+- `column-height`: property, **half** (Chrome and Edge)
+- `column-wrap`: property, **half** (Chrome and Edge)
+- `::column`: selector
+
+### Borders (43, 0 everywhere, 0 most, 1 half)
 
 - `border-shape`: property, **half** (Chrome and Edge)
-- `superellipse()`: function, **half** (Chrome and Edge)
 - `corner`: property
 - `corner-block-end`: property
 - `corner-block-start`: property
@@ -687,18 +698,6 @@ Modules with the most gaps every browser ships come first, then most browsers, t
 - `box-shadow-offset`: property
 - `box-shadow-position`: property
 - `box-shadow-spread`: property
-
-### Display (3, 0 everywhere, 0 most, 2 half)
-
-- `reading-flow`: property, **half** (Chrome and Edge)
-- `reading-order`: property, **half** (Chrome and Edge)
-- `display-visibility`: property
-
-### Multicol (3, 0 everywhere, 0 most, 2 half)
-
-- `column-height`: property, **half** (Chrome and Edge)
-- `column-wrap`: property, **half** (Chrome and Edge)
-- `::column`: selector
 
 ### Scroll snap (6, 0 everywhere, 0 most, 1 half)
 
