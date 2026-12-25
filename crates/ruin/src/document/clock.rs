@@ -66,6 +66,18 @@ impl Document {
             }
         }
         if seconds != before {
+            // Boxes on their way to where they're laid out are moved, and drawn again while their size runs.
+            for t in self.media.tracks.iter().filter(|t| t.property == Animatable::Place) {
+                let (was, now) = (t.at(before), t.at(seconds));
+                if was != now {
+                    self.translated.push(t.node);
+                    let size =
+                        |v: &AnimatedValue| matches!(*v, AnimatedValue::Place([_, _, w, h]) if (w, h) != (0.0, 0.0));
+                    if size(&was) || size(&now) {
+                        self.repainted.push(t.node);
+                    }
+                }
+            }
             // Paint samples these and rewrites the box: a text stroke's width, where on its motion path a box is,
             // and its clip path (an svg element's is painted again above).
             let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);

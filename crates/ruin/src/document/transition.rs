@@ -283,7 +283,15 @@ pub(crate) fn transition(
             return false;
         }
         let stays = t.animation.is_some()
-            || time < t.end()
+            // A box's way to where it's laid out is started and turned by the layout (see [`glide`]).
+            || t.property == Animatable::Place
+                && time < t.end()
+                && styles
+                    .get(t.node)
+                    .is_some_and(|s| s.transitions.as_ref().is_some_and(|tr| tr.covers(t.property)))
+                && (!restyled || rendered(tree, styles, t.node))
+            || t.property != Animatable::Place
+                && time < t.end()
                 && (!restyled
                     || styles.get(t.node).is_some_and(|s| {
                         let (_, values, shown) = match &mut element {

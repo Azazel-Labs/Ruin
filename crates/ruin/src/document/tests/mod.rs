@@ -57,6 +57,7 @@ mod font_size_animation;
 mod form_states;
 mod generated;
 mod geometry;
+mod glide;
 mod has;
 mod image_orientation;
 mod image_rendering;

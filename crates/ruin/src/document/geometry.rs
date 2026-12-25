@@ -39,7 +39,10 @@ impl Document {
     /// fill and its stroke are drawn, and a group of them is around all of theirs.
     pub fn drawn_rect(&self, node: NodeId) -> Option<Rect> {
         match self.laid_out_rect(node) {
-            Some(rect) => self.drawn_from(node, rect),
+            Some(rect) => {
+                let b = self.current()?.layout.box_of(node);
+                self.drawn_from(node, b.map_or(rect, |b| self.media.drawn_size(b)))
+            }
             None => {
                 let (svg, rect) = self.shapes_rect(node)?;
                 self.drawn_from(svg, rect)

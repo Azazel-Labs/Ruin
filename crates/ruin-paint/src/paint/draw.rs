@@ -11,8 +11,9 @@ impl<'a> Builder<'a> {
     #[inline]
     pub(crate) fn local(&self, b: &BoxLayout) -> BoxLayout {
         let (x, y) = self.origin;
+        let rect = self.media.drawn_size(b);
         BoxLayout {
-            rect: Rect::new(b.rect.x - x, b.rect.y - y, b.rect.w, b.rect.h),
+            rect: Rect::new(rect.x - x, rect.y - y, rect.w, rect.h),
             ..b.clone()
         }
     }

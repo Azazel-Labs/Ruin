@@ -75,6 +75,10 @@ pub enum Animatable {
     OffsetRotate,
     /// `clip-path`, two shapes of a kind mixed length by length ([`clip::ClipValue`]). Paint samples it each frame.
     ClipPath,
+    /// `layout`, Ruin's own: where layout put the element's box and how big it made it, whatever moved it. Not one of
+    /// [`Animatable::ALL`], as no declaration sets it and `all` doesn't take it in: a transition names it. Paint draws
+    /// the box from where it was to where it is ([`AnimatedValue::Place`]), and nothing is laid out again.
+    Place,
     // Layout properties, last, so an element's paint tracks come before them.
     Width,
     Height,
@@ -331,6 +335,7 @@ impl Animatable {
             "offset-distance" => Animatable::OffsetDistance,
             "offset-rotate" => Animatable::OffsetRotate,
             "clip-path" => Animatable::ClipPath,
+            "layout" => Animatable::Place,
             "border-top-left-radius" => Animatable::BorderTopLeftRadius,
             "border-top-right-radius" => Animatable::BorderTopRightRadius,
             "border-bottom-right-radius" => Animatable::BorderBottomRightRadius,
@@ -368,6 +373,7 @@ impl Animatable {
             Animatable::OffsetDistance => "offset-distance",
             Animatable::OffsetRotate => "offset-rotate",
             Animatable::ClipPath => "clip-path",
+            Animatable::Place => "layout",
             p => match p.geometry() {
                 Some(g) => g.name(),
                 None => layout::name(p),
@@ -566,6 +572,11 @@ impl Transitions {
     /// How `p` transitions, if it does: the last entry that names it (or `all`), when its duration and delay
     /// add up to more than nothing.
     pub fn of(&self, p: Animatable) -> Option<Timing> {
+        // `all` is every property of the element's, and where it's laid out isn't one.
+        if p == Animatable::Place {
+            let i = self.property.iter().rposition(|q| *q == TransitionProperty::One(p))?;
+            return self.timing_at(i);
+        }
         self.timing(|q| match q {
             TransitionProperty::One(a) => *a == p,
             TransitionProperty::Many(a) => a.contains(&p),
@@ -578,7 +589,7 @@ impl Transitions {
     /// affects newly started transitions; it does not cancel one already running.
     pub fn covers(&self, p: Animatable) -> bool {
         self.property.iter().any(|q| match q {
-            TransitionProperty::All => true,
+            TransitionProperty::All => p != Animatable::Place,
             TransitionProperty::One(a) => *a == p,
             TransitionProperty::Many(a) => a.contains(&p),
             _ => false,
@@ -614,6 +625,11 @@ impl Transitions {
             .property
             .iter()
             .rposition(|q| matches!(q, TransitionProperty::All) || names(q))?;
+        self.timing_at(i)
+    }
+
+    /// The timing of entry `i`, if it runs for any time.
+    fn timing_at(&self, i: usize) -> Option<Timing> {
         let at = |n: usize| i % n.max(1);
         let duration = self.duration.get(at(self.duration.len())).copied().unwrap_or(0.0);
         let delay = self.delay.get(at(self.delay.len())).copied().unwrap_or(0.0);
@@ -663,6 +679,9 @@ pub enum AnimatedValue {
     OffsetRotate(crate::style::computed::OffsetRotate),
     /// `clip-path`, its percentages left for paint, which knows the box.
     ClipPath(Arc<clip::ClipValue>),
+    /// How far a box is drawn from where it's laid out, across and down, and how much wider and taller than it's laid
+    /// out: a transition of `layout` goes from what it was to nothing.
+    Place([f32; 4]),
 }
 
 impl AnimatedValue {
@@ -721,6 +740,9 @@ impl AnimatedValue {
                 AnimatedValue::OffsetRotate(a.mix(b, e))
             }
             (AnimatedValue::ClipPath(a), AnimatedValue::ClipPath(b)) => AnimatedValue::ClipPath(a.mix(b, e)),
+            (AnimatedValue::Place(a), AnimatedValue::Place(b)) => {
+                AnimatedValue::Place(std::array::from_fn(|k| a[k] + (b[k] - a[k]) * e))
+            }
             _ => to.clone(),
         }
     }

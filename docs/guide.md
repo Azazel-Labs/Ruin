@@ -485,6 +485,16 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   frame restyles the element at its size of the time, so its `em` lengths, its text and the sizes its children
   inherit follow, and the page lays out again. `letter-spacing` doesn't animate; naming it, or any other property
   not listed here, in `transition-property` or a keyframe is a warning.
+  `layout` is a property of Ruin's own to transition: `.row { transition: layout 0.25s ease }` draws a box from where it
+  was, and as big as it was, to where a change laid it out, whatever the change was: rows sorted, filtered, inserted
+  or removed, a row moved to another list (`Document::move_node`), a sibling that grew, a class that turned a row into
+  a column, a text that changed. The page is laid out once, at its end, and each frame moves only the boxes on their
+  way. Each goes from where it's *seen*, so one turned back on its way goes from there, one in something else on its
+  way only makes up its own difference, and scrolling starts nothing. A box on its way to another size draws its
+  background, border, shadow and clip at the size it has now, and what it holds as it's laid out at the end: give what
+  it holds `layout` too, or `overflow: hidden`. Input meets boxes where they're drawn. `all` doesn't take it in, and
+  frames the clock lays out (a `width` transition beside it) or a new viewport start none. Browsers know no such property,
+  so there it does nothing and the rest of the `transition` holds.
   Custom properties registered with `@property` (below) transition and animate by their syntax: lengths,
   percentages, numbers, integers, angles, times, resolutions and colors interpolate (lists item by item), and
   every declaration that reads one with `var()` follows, a gradient's stops and angle included. Each update

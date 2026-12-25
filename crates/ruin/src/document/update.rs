@@ -577,6 +577,11 @@ impl Document {
         nodes.extend(changes.iter().map(|c| c.node));
         self.looks
             .sync(&self.tree, &frame.styles, changes.iter().map(|c| c.node));
+        // Boxes with a transition of `layout` go to where a change puts them from where they are.
+        let restyled = changes.iter().map(|c| c.node);
+        self.gliders.sync(&self.tree, &frame.styles, restyled);
+        let places =
+            (relayout && !resized && (spliced || sampled > 0)).then(|| self.gliders.places(&frame.layout, &self.media));
         // What's drawn in an svg is painted with the svg's box (in a document with one).
         if self.has_svg
             && let Some(svg) = self.atoms.get("svg")
@@ -698,6 +703,7 @@ impl Document {
                         None,
                     );
                     self.extents_stale = false;
+                    (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
                     // Rows added to a scroll container or taken out of it, and children added to or taken out of
                     // other boxes, are spliced into the list, with where they went, and what moved patched after.
                     if !patchable {
@@ -747,8 +753,9 @@ impl Document {
                         Some((boxes, texts.as_slice())),
                     );
                     self.extents_stale = false;
+                    (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes);
                 }
-                None => {}
+                None => (self.gliders).start(places, &mut self.media, &frame.styles, &frame.layout, nodes),
             }
             watch.lap(Stage::Layout);
             // Transform animations of percentages of boxes that changed size are worked out again, and
@@ -1397,6 +1404,14 @@ impl Document {
                 None,
                 &mut Vec::new(),
             );
+        }
+        if live {
+            self.gliders.find(&self.tree, &styles, &layout);
+            // Another viewport puts boxes elsewhere, and they're there.
+            let before = self.current.as_ref().filter(|(before, _)| before.viewport == viewport);
+            let places = before.map(|(before, _)| self.gliders.places(&before.layout, &self.media));
+            self.gliders
+                .start(places, &mut self.media, &styles, &layout, &mut Vec::new());
         }
         // Selected text is highlighted; aside, afresh, the live highlights kept.
         let mut lit = Vec::new();

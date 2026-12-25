@@ -172,6 +172,8 @@ pub(crate) fn track_value(v: &AnimatedValue) -> [u32; 4] {
         AnimatedValue::OffsetDistance(_) | AnimatedValue::OffsetRotate(_) => [0; 4],
         // Paint samples it and rewrites the clip.
         AnimatedValue::ClipPath(_) => [0; 4],
+        // Paint samples it and rewrites the box's transform, and what it draws where its size runs.
+        AnimatedValue::Place(_) => [0; 4],
         AnimatedValue::ShadowItem(s) => [s.value.x, s.value.y, s.value.blur, s.value.spread].map(f32::to_bits),
     }
 }

@@ -126,6 +126,7 @@ mod extent;
 mod field;
 mod focus;
 mod generated;
+mod glide;
 mod history;
 pub use history::{CAUSE_CAPACITY, FrameRecord, HISTORY_CAPACITY, PaintPath, RenderNote, RestyleCause, UpdateDetail};
 #[cfg(feature = "inspect")]
@@ -324,6 +325,8 @@ pub struct Document {
     density: density::Density,
     /// The controls the app draws: see [`Document::claim_look`].
     looks: looks::Looks,
+    /// The elements with a transition of `layout`.
+    gliders: glide::Gliders,
     /// The keyframe animations' state between updates.
     animating: animate::Animating,
     /// The custom properties the host registered (see [`Document::register_property`]).

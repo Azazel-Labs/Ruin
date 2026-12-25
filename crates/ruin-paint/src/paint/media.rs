@@ -1,6 +1,7 @@
 //! What a page draws from outside its markup: the clock, scroll offsets, offsets set from code, and the tracks that animate commands.
 
 use super::*;
+use crate::style::transition::AnimatedValue;
 
 /// How far a host moves a box, as CSS's `translate` property with lengths and percentages: pixels, plus shares of
 /// the box's own width and height. Painted alone, with nothing restyled or laid out (see
@@ -328,21 +329,50 @@ impl Media {
         self.scroll.get(&node).copied().unwrap_or_default()
     }
 
-    /// How far the host moved a box `w` by `h`, in pixels, if it did.
+    /// How far a box `w` by `h` is moved, in pixels, if it is: by the host, with its anchor, and on its way to where
+    /// it's laid out ([`Media::place`]).
     #[inline]
     pub fn translate(&self, node: NodeId, w: f32, h: f32) -> Option<(f32, f32)> {
         let host = self.translate.get(&node).map(|t| t.resolve(w, h));
-        match (host, self.follow.get(&node)) {
-            (host, None) => host,
-            (None, Some(&f)) => Some(f),
-            (Some((x, y)), Some(&(fx, fy))) => Some((x + fx, y + fy)),
+        let follow = self.follow.get(&node).copied();
+        let place = self.place(node).map(|[x, y, ..]| (x, y));
+        [host, follow, place]
+            .into_iter()
+            .flatten()
+            .reduce(|(x, y), (dx, dy)| (x + dx, y + dy))
+    }
+
+    /// Whether the host moves a box, or it follows its anchor, or is on its way to where it's laid out.
+    #[inline]
+    pub fn translated(&self, node: NodeId) -> bool {
+        self.translate.contains_key(&node)
+            || (!self.follow.is_empty() && self.follow.contains_key(&node))
+            || self.track(node, Animatable::Place).is_some()
+    }
+
+    /// How far from where it's laid out a box with a running transition of `layout` is drawn, across and down, and how
+    /// much wider and taller than it's laid out.
+    #[inline]
+    pub fn place(&self, node: NodeId) -> Option<[f32; 4]> {
+        match self.tracks[self.track(node, Animatable::Place)?].at(self.time) {
+            AnimatedValue::Place(p) => Some(p),
+            _ => None,
         }
     }
 
-    /// Whether the host moves a box, or it follows its anchor.
+    /// The border box of `b` as big as it's drawn: on its way to the size it's laid out at ([`Media::place`]), the
+    /// size it has now, at the least its borders. What it holds is as it's laid out.
     #[inline]
-    pub fn translated(&self, node: NodeId) -> bool {
-        self.translate.contains_key(&node) || (!self.follow.is_empty() && self.follow.contains_key(&node))
+    pub fn drawn_size(&self, b: &BoxLayout) -> Rect {
+        match self.place(b.node) {
+            Some([_, _, w, h]) => Rect::new(
+                b.rect.x,
+                b.rect.y,
+                (b.rect.w + w).max(b.border[1] + b.border[3]),
+                (b.rect.h + h).max(b.border[0] + b.border[2]),
+            ),
+            None => b.rect,
+        }
     }
 
     /// Whether `position-visibility` hides a box.
@@ -484,7 +514,11 @@ pub(crate) fn attach_tracks(
         if t.property.discrete()
             || matches!(
                 t.property,
-                Animatable::Color | Animatable::TextFillColor | Animatable::TextStrokeColor | Animatable::TextShadow
+                Animatable::Place
+                    | Animatable::Color
+                    | Animatable::TextFillColor
+                    | Animatable::TextStrokeColor
+                    | Animatable::TextShadow
             )
         {
             continue;

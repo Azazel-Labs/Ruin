@@ -145,6 +145,7 @@ impl Document {
             drags: Default::default(),
             density: Default::default(),
             looks: Default::default(),
+            gliders: Default::default(),
             animating: Default::default(),
             registered: Arc::from([]),
             selections: Default::default(),
