@@ -114,6 +114,12 @@ the engine reads them.
   number of layers grew, a host makes a bigger array and copies the old layers over (docs/engines.md).
 - Breaking: in Rust, `AtlasWrite` has a `layer`, and `AtlasStats` has `layers` and `max_layers`. A renderer of your own
   writes each `AtlasWrite` to its layer. `ATLAS_BUDGET` is 64 MiB, and was 16.
+- Breaking: a `<button>` has black text unless the page gives it a color, as in browsers. It took the page's text
+  color, so white text on a dark page made it unreadable on its own light gray. This can change how a page looks:
+  where you gave buttons a dark background but no color, add `button { color: inherit }`.
+- Breaking: `padding` on a checkbox or radio button does nothing, as in browsers. It squeezed their mark, so a page's
+  `input { padding: 10px }`, meant for its text fields, left its checkboxes stretched and looking unchecked. A switch
+  that used it to keep its knob off its ends gives its `ruin-check` a `margin` instead: `margin: 0 3px`.
 - Breaking: `Animatable` and `AnimatedValue` gain `ClipPath`, and `AnimatedValues` gains `clip_path`. A `match` on
   every one needs an arm for it: a renderer that reads tracks can ignore it, as the display list's clip already has
   its value.
@@ -192,6 +198,8 @@ the engine reads them.
 - In Unreal, `URuinView` changes a page by its elements' ids: `SetElementText`, `SetElementClass` and
   `SetElementAttribute`.
 - In C#, `Document` has `SetClass` and `SetAttribute`.
+- `Document::is_valid` says whether a form, or one of its controls, is filled in as it asks, for an app to check
+  before it sends what the form says; from C, `ruin_document_is_valid`, and so from C# and Lua.
 - Blank buttons to fill in: `pad:blank/button?label=P1`, in seven shapes, and `pad:mouse/4` for a mouse's extra buttons.
 - `doc.set_image("pad:playstation/south", image)` shows a picture of your own in place of Ruin's, such as a console
   maker's.
@@ -225,6 +233,10 @@ the engine reads them.
   folder you choose, for everything or for one platform.
 - `ruin check --deck` lays a page out on a Steam Deck's screen and warns about text under the 9 pixels high that
   Valve's review asks for, saying which size would do. From Rust it's `Document::small_text_lints`.
+- [Cold Berth](examples/unreal/README.md#cold-berth), an Unreal sample with no HUD on the screen: health is on the
+  suit's back, rounds over the rifle, and the store is a hologram with a real lever and button on its counter, all of
+  them Ruin pages. In the plugin, `UseGamepad()` tells a page which gamepad the player holds when the game keeps some
+  of its buttons, so that pictures such as `pad:left-bumper` are that gamepad's.
 - In Unreal, a page's slider can be a lever in the world, its button one a hand presses, and its gauge a needle or a
   row of lights: `URuinControlComponent` ([Controls the game
   draws](examples/unreal/README.md#controls-the-game-draws)). The page keeps the value, the focus, the gamepad and the
@@ -237,6 +249,8 @@ the engine reads them.
 - An Unreal view takes a gamepad: the d-pad and left stick move the focus, the right stick scrolls, and the bottom
   button presses. `FocusElement` moves the focus from the game, and `GetElementRect` says where an element is. An
   image named by a value or a change of the game's loads too, not only those the file names.
+- `ruin check` warns when checking a checkbox or radio button would show nothing (`unseen-mark`), as when a page's
+  rule for `input` gives it a background its mark is lost on. An app asks with `Document::mark_lints`.
 - `Model::data` names a value whose shape is only known as the program runs, `Data`: a list, a record or a plain value.
 - `Model::bind` turns the document's event log on when the page has two-way fields or handlers.
 - `ruin::document::EVENTS` has the names of events, for markup and scripts alike.
@@ -255,6 +269,8 @@ the engine reads them.
 - On Linux with X11, a window that Ruin draws on the CPU and that sleeps while nothing happens
   (`Options::event_driven`, `ruin view --event-driven`) shows its page at once. It stayed black until the page
   changed.
+- A page that starts at `<body>`, with no `<html>` tag, has the body's background color fill the page, as in browsers.
+  It stopped where the body's content did.
 - The CPU renderer no longer panics (`range end index out of range`) when something slides sideways past the page's
   edge by whole pixels, such as an animated panel leaving the screen.
 - An absolute or fixed box fades with a faded box it's in that isn't positioned, and disappears with one at `opacity:
@@ -283,6 +299,7 @@ the engine reads them.
 - A chart's line that changes every frame, as a slider moves it, is drawn in place. Its texture was made again each time, as big as the chart and nearly all empty, and it soon filled the glyph atlas, so the whole page was built again for almost every frame. Big thin strokes are drawn from their edges now, on the GPU and the CPU, with no texture.
 - The playground draws only the part of a page that's on the screen, and only when something changed. It drew the whole height of a page, every frame, which made long samples slow on phones: the notebook is five screens tall. Pages many screens tall are no longer cut off at the bottom, either.
 - A finger drawn across a plot in the notebook, or across the molecule, the orbits or the radar, moves it, where it did nothing before. A finger drawn up or down still scrolls the page.
+- Laying out text that changes every frame, such as a page of live numbers, no longer takes up to 1.6 times as long by chance of how the program was compiled.
 - Switching a theme on a page of many cards is about 2.4 times as fast as in 0.218, and resizing it about 1.5 times.
   0.185.0 had made both about 2.5 times slower. A frame that only changes colors now keeps what opaque boxes hide as
   it was, and working that out again passes over whatever no box drawn later comes near.
@@ -294,6 +311,7 @@ the engine reads them.
   They gave the one recorded last, even when it was hidden.
 - A page with more pictures than the image atlas has room for (64 MB) shows them all, the biggest softer, where the
   last ones were left out before.
+- `ruin playground` opens at once, and draws on the CPU until the GPU is ready. Without a graphics card on Windows it could take over a minute to answer.
 - Tab stops once in a group of radio buttons, at the checked one, as in browsers: with none checked, at the first, or
   at the last going back. It stopped at each of them.
 - In Unity and Unreal, a page's animations keep the game's pace in a recording that takes its frames slower than it
