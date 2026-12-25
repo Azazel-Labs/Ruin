@@ -25,7 +25,7 @@ fn main() {
             let (scene, into) = film::at(time);
             let mut names: Vec<&str> = Vec::new();
             for cue in &cues {
-                if let Cue::Animation(name) = cue
+                if let Cue::Animation(_, _, name) = cue
                     && !names.contains(&&name[..])
                 {
                     names.push(name);

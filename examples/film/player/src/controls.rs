@@ -57,7 +57,7 @@ struct Shown {
     bar: bool,
     time: String,
     words: &'static str,
-    /// The step the film is in, of its six.
+    /// The step the film is in, of its six and the way back.
     step: Option<usize>,
 }
 
@@ -82,9 +82,14 @@ impl Controls {
         let steps: String = film::steps()
             .enumerate()
             .map(|(i, scene)| {
-                let name = film::title(scene).split_once(": ").map_or("", |t| t.1);
+                // The six have a number, and the way back has none.
+                let title = film::title(scene);
+                let (number, name) = match title.split_once(": ") {
+                    Some((_, name)) => (format!("<b>{}</b>", i + 1), name),
+                    None => (String::new(), title),
+                };
                 let name = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
-                format!("<button class=\"step\" id=\"step-{i}\"><b>{}</b>{name}</button>", i + 1)
+                format!("<button class=\"step\" id=\"step-{i}\">{number}{name}</button>")
             })
             .collect();
         let html = include_str!("controls.html")

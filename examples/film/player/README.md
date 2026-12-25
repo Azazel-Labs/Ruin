@@ -30,7 +30,7 @@ The scenes and their lengths come from [`scenes.txt`](../scenes.txt), so a chang
 The scenes are 16 by 9. A screen wider than that, as a phone's is on its side, shows more of them at both sides:
 [`src/room.css`](src/room.css) has the backdrops go on there, and moves what waits off the stage further out, so a scene
 that gets something new at its edges may need a line in it. On a phone held upright the film is at the top, with its words
-and its six steps under it.
+and buttons for its six steps and the way back under it.
 
 The screen stays on while the film plays. The page asks the browser for that, and where it refuses, plays `awake.mp4`:
 fifteen minutes of black and silence, out of sight, which is what Safari goes by. It was made with

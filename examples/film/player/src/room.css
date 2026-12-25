@@ -44,6 +44,10 @@ body { overflow: visible; }
 .cr { width: 800px; }
 .cr b { right: 364px; }
 
+/* == 7-homes == Who listens and who draws come from further away, and go there. */
+@keyframes walkin { from { translate: -1120px 0; } }
+@keyframes walkout { to { translate: -1120px 0; } }
+
 /* == 9-ruler == So does the squared paper. */
 .lines { inset: 0 -320px; }
 .big { width: 1700px; }
@@ -61,6 +65,19 @@ body { overflow: visible; }
 /* == 19-hush == The floor goes on, and the pointer waits further out. */
 .floor { left: -340px; width: 1960px; }
 @keyframes tip { 0%, 38.32% { translate: 1640px 640px; } 41.12% { translate: 1230px 600px; } 43.23% { translate: 1230px 600px; } 46.04% { translate: 1090px 640px; } 48.14% { translate: 1090px 640px; } 50.95% { translate: 940px 590px; } 53.06% { translate: 940px 590px; animation-timing-function: ease-in-out; } 58.01%, 87.11% { translate: 690px 480px; } 94.17%, 100% { translate: 760px 780px; } }
+
+/* == 19-back == The hand waits further out. */
+@keyframes hand { 0%, 20% { translate: 1660px 380px; animation-timing-function: cubic-bezier(.2, .8, .3, 1) } 31.67%, 33.33% { translate: 1186px 530px; scale: 1 } 35% { translate: 1186px 534px; scale: .86 } 38.33% { translate: 1186px 530px; scale: 1 } 45%, 100% { translate: 1186px 530px } }
+
+/* == 19-door == The queue starts further out, and is as far as ever once it's on the stage. */
+.who { animation: queue 5.7s linear calc(var(--at) - .7s) both; }
+@keyframes queue { 0% { translate: -644px 0; } 100% { translate: 1180px 0; } }
+
+/* == 19-focus == The key comes from further away. */
+@keyframes enter { 0% { translate: 1640px 250px; scale: 1; animation-timing-function: cubic-bezier(.3, .6, .4, 1) } 25%, 48.08% { translate: 1122px 250px; scale: 1; animation-timing-function: cubic-bezier(.4, 0, .6, 1) } 57.69% { translate: 700px 60px; scale: 1.05; animation-timing-function: cubic-bezier(.4, 0, .8, .6) } 67.31% { translate: 272px 200px; scale: .5 } 71.15% { translate: 272px 200px; scale: 0 } 100% { translate: 272px 200px; scale: 0 } }
+
+/* == 19-event == So does the game. */
+@keyframes reader { from { translate: 1640px 440px; } to { translate: 1030px 440px; } }
 
 /* == 20-again == The dots go on. */
 .stage::before { content: ""; position: absolute; inset: 0 -320px; background: radial-gradient(circle, #cfc5b2 2.5px, transparent 3px) 0 0 / 40px 40px; }

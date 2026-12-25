@@ -38,6 +38,7 @@
   #words { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: clamp(24px, 7vw, 46px); line-height: 1.18; font-weight: 800; letter-spacing: -.025em; text-wrap: balance; overflow: hidden; }
   #steps { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
   .step { display: flex; align-items: center; justify-content: center; height: 48px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); font-size: 15px; font-weight: 800; }
+  .step:nth-child(7) { grid-column: 1 / -1; }
   .step b { margin-right: 6px; color: var(--tomato); font-weight: 900; }
   .step.on { background: var(--tomato); color: var(--paper); } .step.on b { color: var(--ink); }
   .step:active { translate: 2px 2px; box-shadow: 1px 1px 0 var(--ink); }
