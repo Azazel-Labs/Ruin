@@ -272,7 +272,7 @@ impl World {
             solid.tree(p, h - 0.05, high, !fir, green, roll(6) * 6.0);
             // Its shadow, a short way off to the side.
             let l = high * 0.42;
-            let y = h + 0.1;
+            let y = h + 0.24;
             let dark = color(0x1f2a33);
             let (r, way) = (high * 0.3, unit([-SUN[0], 0.0, -SUN[2]]));
             let across = [-way[2] * r, way[0] * r];
@@ -289,7 +289,7 @@ impl World {
         }
     }
 
-    /// The shadow of `p` on the ground, as if the ground were level.
+    /// The shadow of `p` on the ground, over the roads.
     fn shadow(&self, sheet: &mut Sheet, p: &Part) {
         let ground = self.land.height(p.at);
         let top = p.foot + p.high - ground;
@@ -300,8 +300,7 @@ impl World {
         let by = [-SUN[0] / SUN[1] * l, -SUN[2] / SUN[1] * l];
         let foot = corners(p, 0.0);
         let dark = color(0x1f2a33);
-        let y = ground + 0.12;
-        let at = |q: P| [q[0], y, q[1]];
+        let at = |q: P| [q[0], self.land.height(q).max(ground - 1.0) + 0.24, q[1]];
         let far = foot.map(|q| [q[0] + by[0], q[1] + by[1]]);
         // Where its top's shadow falls, and the ground between that and its foot.
         sheet.quad(far.map(at), [dark; 4]);
