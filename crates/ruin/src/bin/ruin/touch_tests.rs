@@ -23,7 +23,6 @@ impl Page {
         let name = "touch-controls.html";
         let html = samples::SAMPLES.iter().find(|(n, _)| *n == name).unwrap().1;
         let mut doc = samples::document(name, html);
-        doc.load_links_with(|href| Err(format!("{href} isn't Ruin's own")));
         assert!(doc.diagnostics().is_empty(), "{:?}", doc.diagnostics());
         let app = samples::app(name, &mut doc).expect("the game");
         let time = 1.0;

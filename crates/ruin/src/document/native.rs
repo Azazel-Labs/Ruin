@@ -153,7 +153,7 @@ impl Document {
         self.has_stylesheet(NATIVE_STYLE)
     }
 
-    /// Gives a page made without a `link` (built from Rust, or [`Document::from_html`]'s) the native style.
+    /// Gives a page made without a `link` (built from Rust, say) the native style.
     pub fn use_native_style(&mut self) {
         self.set_stylesheet(NATIVE_STYLE, sheet(self.platform));
     }
