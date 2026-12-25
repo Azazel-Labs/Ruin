@@ -41,6 +41,8 @@ pub struct Rule {
     pub media: Option<u32>,
     /// Innermost `@container` group in this sheet, if in one.
     pub container: Option<u32>,
+    /// Innermost `@scope` in this sheet, if in one.
+    pub scope: Option<u32>,
     /// Index into the sheet's layers, or its unlayered rules.
     pub layer: Option<u32>,
     pub selectors: Vec<Selector>,
@@ -72,6 +74,8 @@ pub struct StyleSheet {
     pub condition: Option<crate::style::media::QueryList>,
     pub origin: Origin,
     pub source: SourceId,
+    /// The `style` or `link` element it's of, whose parent an `@scope` without a selector is of.
+    pub owner: Option<crate::dom::NodeId>,
     pub rules: Vec<Rule>,
     /// First declarations, including empty ordering statements.
     pub layers: Vec<Layer>,
@@ -79,6 +83,8 @@ pub struct StyleSheet {
     pub media: Vec<crate::style::media::Group>,
     /// Its `@container` groups, nested ones after the groups they're in.
     pub containers: Vec<crate::style::container::Group>,
+    /// Its `@scope` rules, nested ones after those they're in.
+    pub scopes: Vec<crate::style::scope::Scope>,
     /// Whether it has a length in a container unit (`cqw` and so on) anywhere, so that its elements' styles
     /// follow their containers' sizes.
     pub container_units: bool,
@@ -135,18 +141,22 @@ fn parse_any_sheet(
     let mut layer_declarations = Vec::new();
     let mut media_groups = Vec::new();
     let mut container_groups = Vec::new();
+    // The nesting writes a scope around each run of rules it splits: one rule is one scope.
+    let mut scopes = Vec::new();
+    let mut scope_of = crate::hash::FastMap::default();
     let mut named_layers = crate::hash::FastMap::default();
     // Explicit stack: adversarial nesting must not consume the Rust call stack.
     let mut stack = Vec::new();
     let mut layer = None;
     let mut media = None;
     let mut container = None;
+    let mut scope = None;
     let mut limit = toks.len();
     let mut i = 0;
     let at = |span: Span| span.offset(base);
     loop {
         if i >= limit {
-            let Some((next, end, parent, parent_media, parent_container)) = stack.pop() else {
+            let Some((next, end, parent, parent_media, parent_container, parent_scope)) = stack.pop() else {
                 break;
             };
             i = next;
@@ -154,6 +164,7 @@ fn parse_any_sheet(
             layer = parent;
             media = parent_media;
             container = parent_container;
+            scope = parent_scope;
             continue;
         }
         match toks[i].tok {
@@ -198,7 +209,7 @@ fn parse_any_sheet(
                     }
                     let id = media_groups.len() as u32;
                     media_groups.push(crate::style::media::Group { parent: media, query });
-                    stack.push((end, limit, layer, media, container));
+                    stack.push((end, limit, layer, media, container, scope));
                     media = Some(id);
                     limit = close;
                     i = open + 1;
@@ -258,8 +269,56 @@ fn parse_any_sheet(
                     }
                     let id = container_groups.len() as u32;
                     container_groups.push(group);
-                    stack.push((end, limit, layer, media, container));
+                    stack.push((end, limit, layer, media, container, scope));
                     container = Some(id);
+                    limit = close;
+                    i = open + 1;
+                    continue;
+                }
+                if lower == "scope" {
+                    let open = header;
+                    if open >= end || !matches!(toks[open].tok, Tok::LBrace) {
+                        diags.push(
+                            Diagnostic::error("invalid-scope", source, at(span), "`@scope` needs a block")
+                                .with_help("write `@scope (.card) { ... }`"),
+                        );
+                        i = end;
+                        continue;
+                    }
+                    let id = match scope_of.get(&(span.start, scope)) {
+                        Some(&id) => id,
+                        None => {
+                            let id = crate::style::scope::prelude(&toks[i + 1..open], scope, span, atoms);
+                            let id = id.map(|s| {
+                                scopes.push(s);
+                                scopes.len() as u32 - 1
+                            });
+                            let id = id
+                                .map_err(|e| {
+                                    let mut d = Diagnostic::error(
+                                        "invalid-scope",
+                                        source,
+                                        at(e.span),
+                                        format!("{}; the `@scope`'s rules are ignored", e.message),
+                                    );
+                                    d.help = e.help;
+                                    diags.push(d);
+                                })
+                                .ok();
+                            scope_of.insert((span.start, scope), id);
+                            id
+                        }
+                    };
+                    let Some(id) = id else {
+                        i = end;
+                        continue;
+                    };
+                    let close = block_close.unwrap_or(limit);
+                    if close == limit {
+                        diags.push(unclosed_rule(source, at(toks[open].span)));
+                    }
+                    stack.push((end, limit, layer, media, container, scope));
+                    scope = Some(id);
                     limit = close;
                     i = open + 1;
                     continue;
@@ -282,7 +341,7 @@ fn parse_any_sheet(
                                     "`{` is never closed",
                                 ));
                             }
-                            stack.push((end, limit, layer, media, container));
+                            stack.push((end, limit, layer, media, container, scope));
                             limit = close;
                             i = open + 1;
                             continue;
@@ -330,7 +389,7 @@ fn parse_any_sheet(
                                         "`{` is never closed",
                                     ));
                                 }
-                                stack.push((end, limit, layer, media, container));
+                                stack.push((end, limit, layer, media, container, scope));
                                 layer = nested;
                                 limit = close;
                                 i = open + 1;
@@ -418,7 +477,7 @@ fn parse_any_sheet(
                     ),
                     _ => (
                         "unsupported-at-rule",
-                        "use supported style rules, @layer, @supports, @media, @container, @counter-style, @property, @keyframes, @position-try, @function or @font-face",
+                        "use supported style rules, @layer, @scope, @supports, @media, @container, @counter-style, @property, @keyframes, @position-try, @function or @font-face",
                     ),
                 };
                 diags.push(
@@ -469,6 +528,7 @@ fn parse_any_sheet(
                         rules.push(Rule {
                             media,
                             container,
+                            scope,
                             layer,
                             selectors,
                             declarations,
@@ -518,6 +578,7 @@ fn parse_any_sheet(
         condition: None,
         origin,
         source,
+        owner: None,
         rules,
         keyframes,
         counter_styles,
@@ -529,6 +590,7 @@ fn parse_any_sheet(
         layer_declarations,
         media: media_groups,
         containers: container_groups,
+        scopes,
         container_units,
     }
 }

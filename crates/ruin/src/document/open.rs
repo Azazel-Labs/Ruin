@@ -48,6 +48,7 @@ impl Document {
             );
             let (condition, media_diagnostics) = stylesheet::condition(&markup.tree, &atoms, block.node, page);
             sheet.condition = condition;
+            sheet.owner = Some(block.node);
             sheets.push(sheet);
             sheet_info.push(SheetInfo {
                 name: format!("{name}#style{i}"),

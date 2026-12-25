@@ -3,13 +3,17 @@
 //! `&` is its parent's selector list as `:is()`, which gives it the specificity CSS gives it; a nested selector
 //! without one is a descendant of the parent (`& .child`), or relative to it (`> .child` is `& > .child`).
 //! Declarations after a nested rule stay after it, in a rule of their own.
+//!
+//! What's in an `@scope` nests in its scope's root the same way: `&` there is `:where(:scope)`, and a selector with
+//! neither `&` nor `:scope` is of the root's descendants.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use crate::dom::{Diagnostic, SourceId, Span};
 
 use super::{at_rule_header_end, matching_brace, skip_statement, unclosed_rule};
-use crate::style::token::{Tok, Token, lowercase};
+use crate::style::token::{Tok, Token, lowercase, name_eq};
 
 /// How deep rules may nest: each level's selector holds its parent's, and `:is()` nests no deeper.
 const DEPTH: u32 = 30;
@@ -50,6 +54,11 @@ enum Block {
     Other,
 }
 
+/// Whether an at-rule is `@scope`.
+fn is_scope(name: &str) -> bool {
+    lowercase(name) == "scope"
+}
+
 /// Whether an at-rule's block holds rules.
 fn groups(name: &str) -> bool {
     matches!(lowercase(name).as_str(), "media" | "container" | "supports" | "layer")
@@ -66,6 +75,7 @@ fn nests(toks: &[Token<'_>]) -> bool {
                     Block::Style => return true,
                     Block::Other => Block::Other,
                     Block::Rules => match statement.map(|s| toks[s].tok) {
+                        Some(Tok::AtKeyword(name)) if is_scope(name) => return true,
                         Some(Tok::AtKeyword(name)) if groups(name) => Block::Rules,
                         Some(Tok::AtKeyword(_)) => Block::Other,
                         _ => Block::Style,
@@ -94,8 +104,10 @@ fn nests(toks: &[Token<'_>]) -> bool {
 /// outermost style rule, and the part of its block still to read.
 struct Frame<'a> {
     selector: Vec<Token<'a>>,
-    /// Each wrapping at-rule: its keyword, its `{` and its `}`, as indexes into the tokens.
-    wrappers: Vec<(usize, usize, usize)>,
+    /// Each wrapping at-rule: what's written from its keyword to its `{`, and the index of its `}` in the tokens.
+    wrappers: Vec<(Rc<[Token<'a>]>, usize)>,
+    /// Whether it's an `@scope`'s, rather than a style rule's.
+    scoped: bool,
     at: usize,
     end: usize,
     depth: u32,
@@ -114,12 +126,14 @@ impl<'a> Flattener<'_, 'a> {
     fn rule_list(&mut self) {
         let toks = self.toks;
         // The `}` of each group block being copied, and the end of the list around it.
-        let mut stack: Vec<(usize, usize)> = Vec::new();
+        let mut stack: Vec<(usize, usize, bool)> = Vec::new();
+        // Whether it's in an `@scope`, where declarations can be too.
+        let mut scoped = false;
         let mut limit = toks.len();
         let mut i = 0;
         loop {
             if i >= limit {
-                let Some((close, outer)) = stack.pop() else {
+                let Some((close, outer, outside)) = stack.pop() else {
                     break;
                 };
                 if close < toks.len() {
@@ -127,6 +141,7 @@ impl<'a> Flattener<'_, 'a> {
                 }
                 i = close + 1;
                 limit = outer;
+                scoped = outside;
                 continue;
             }
             match toks[i].tok {
@@ -139,15 +154,46 @@ impl<'a> Flattener<'_, 'a> {
                     if groups(name) && open < limit && toks[open].tok == Tok::LBrace {
                         let close = matching_brace(&toks[..limit], open);
                         self.out.extend_from_slice(&toks[i..=open]);
-                        stack.push((close, limit));
+                        stack.push((close, limit, scoped));
                         limit = close.min(limit);
                         i = open + 1;
+                    } else if is_scope(name) && open < limit && toks[open].tok == Tok::LBrace {
+                        let close = matching_brace(&toks[..limit], open);
+                        let outer = scoped.then(|| root(toks[i].span));
+                        self.out.extend(scope_header(&toks[i..=open], outer.as_deref(), scoped));
+                        stack.push((close, limit, scoped));
+                        limit = close.min(limit);
+                        i = open + 1;
+                        scoped = true;
                     } else {
                         let end = skip_statement(&toks[..limit], i).min(limit);
                         self.out.extend_from_slice(&toks[i..end]);
                         i = end;
                     }
                 }
+                _ if scoped => match item(toks, i, limit) {
+                    Item::Declaration(r) => {
+                        let selector = root(toks[i].span);
+                        i = r.end;
+                        self.rule(&selector, &toks[r]);
+                    }
+                    Item::Rule { prelude, open, close } => {
+                        if close == limit {
+                            self.unclosed(open);
+                        }
+                        i = close + 1;
+                        if let Some(selector) = self.resolve(&prelude, &root(toks[prelude.start].span), true) {
+                            self.style_rule(Frame {
+                                selector,
+                                wrappers: Vec::new(),
+                                scoped: false,
+                                at: open + 1,
+                                end: close,
+                                depth: 0,
+                            });
+                        }
+                    }
+                },
                 _ => {
                     let Some(open) = (i..limit).find(|&k| toks[k].tok == Tok::LBrace) else {
                         self.out.extend_from_slice(&toks[i..limit]);
@@ -169,6 +215,7 @@ impl<'a> Flattener<'_, 'a> {
                     self.style_rule(Frame {
                         selector,
                         wrappers: Vec::new(),
+                        scoped: false,
                         at: open + 1,
                         end: close,
                         depth: 0,
@@ -220,10 +267,24 @@ impl<'a> Flattener<'_, 'a> {
             let child = match toks[prelude.start].tok {
                 Tok::AtKeyword(name) if groups(name) && !anonymous_layer(&toks[prelude.clone()]) => {
                     let mut wrappers = frame.wrappers.clone();
-                    wrappers.push((prelude.start, open, close));
+                    wrappers.push((toks[prelude.start..=open].into(), close));
                     Frame {
                         selector: frame.selector.clone(),
                         wrappers,
+                        scoped: frame.scoped,
+                        at: open + 1,
+                        end: close,
+                        depth: frame.depth + 1,
+                    }
+                }
+                Tok::AtKeyword(name) if is_scope(name) => {
+                    let mut wrappers = frame.wrappers.clone();
+                    let header = scope_header(&toks[prelude.start..=open], Some(&frame.selector), frame.scoped);
+                    wrappers.push((header.into(), close));
+                    Frame {
+                        selector: root(toks[prelude.start].span),
+                        wrappers,
+                        scoped: true,
                         at: open + 1,
                         end: close,
                         depth: frame.depth + 1,
@@ -238,29 +299,21 @@ impl<'a> Flattener<'_, 'a> {
                             format!("`@{name}` can't nest in a style rule; it's ignored"),
                         )
                         .with_help(
-                            "nest `@media`, `@container`, `@supports` or a named `@layer`, or move it to the top level",
+                            "nest `@media`, `@container`, `@supports`, `@scope` or a named `@layer`, or move it to the top level",
                         ),
                     );
                     continue;
                 }
                 _ => {
-                    let Some(selector) = resolve(trim(&toks[prelude.clone()]), &frame.selector) else {
-                        self.diags.push(
-                            Diagnostic::error(
-                                "nested-selector-too-long",
-                                self.source,
-                                toks[prelude.start].span.offset(self.base),
-                                format!(
-                                    "with its parents' selectors this one is over {SELECTOR_TOKENS} tokens; it's ignored"
-                                ),
-                            )
-                            .with_help("use fewer `&`, or a class of its own"),
-                        );
+                    let (parent, scoped) = (frame.selector.clone(), frame.scoped);
+                    let Some(selector) = self.resolve(&prelude, &parent, scoped) else {
                         continue;
                     };
+                    let frame = frames.last().unwrap();
                     Frame {
                         selector,
                         wrappers: frame.wrappers.clone(),
+                        scoped: false,
                         at: open + 1,
                         end: close,
                         depth: frame.depth + 1,
@@ -269,6 +322,35 @@ impl<'a> Flattener<'_, 'a> {
             };
             frames.push(child);
         }
+    }
+
+    /// [`resolve`] of the rule with prelude `prelude`, reporting one that's too long.
+    fn resolve(&mut self, prelude: &Range<usize>, parent: &[Token<'a>], scoped: bool) -> Option<Vec<Token<'a>>> {
+        let toks = self.toks;
+        let found = resolve(trim(&toks[prelude.clone()]), parent, scoped);
+        if found.is_none() {
+            self.diags.push(
+                Diagnostic::error(
+                    "nested-selector-too-long",
+                    self.source,
+                    toks[prelude.start].span.offset(self.base),
+                    format!("with its parents' selectors this one is over {SELECTOR_TOKENS} tokens; it's ignored"),
+                )
+                .with_help("use fewer `&`, or a class of its own"),
+            );
+        }
+        found
+    }
+
+    /// Writes a rule of `selector`'s with the declarations `body`, if it has any.
+    fn rule(&mut self, selector: &[Token<'a>], body: &[Token<'a>]) {
+        if body.iter().all(|t| matches!(t.tok, Tok::Whitespace | Tok::Semicolon)) {
+            return;
+        }
+        self.out.extend_from_slice(selector);
+        self.out.push(synthetic(Tok::LBrace, body[0].span));
+        self.out.extend_from_slice(body);
+        self.out.push(synthetic(Tok::RBrace, body[body.len() - 1].span));
     }
 
     /// Reports the `{` at `open`, which has no `}`. The flat rules written for its block each have one, so the sheet
@@ -286,20 +368,59 @@ impl<'a> Flattener<'_, 'a> {
         if body.iter().all(|t| matches!(t.tok, Tok::Whitespace | Tok::Semicolon)) {
             return;
         }
-        let first = body[0].span;
         let last = body[body.len() - 1].span;
-        for &(keyword, open, _) in &frame.wrappers {
-            self.out.extend_from_slice(&toks[keyword..=open]);
+        for (header, _) in &frame.wrappers {
+            self.out.extend_from_slice(header);
         }
-        self.out.extend_from_slice(&frame.selector);
-        self.out.push(synthetic(Tok::LBrace, first));
-        self.out.extend_from_slice(body);
-        self.out.push(synthetic(Tok::RBrace, last));
-        for &(_, _, close) in frame.wrappers.iter().rev() {
+        self.rule(&frame.selector, body);
+        for &(_, close) in frame.wrappers.iter().rev() {
             let span = toks.get(close).map_or(last, |t| t.span);
             self.out.push(synthetic(Tok::RBrace, span));
         }
     }
+}
+
+/// The selector an `@scope`'s own declarations are of, and what `&` is there: `:where(:scope)`.
+fn root<'a>(span: Span) -> Vec<Token<'a>> {
+    [
+        Tok::Colon,
+        Tok::Function("where"),
+        Tok::Colon,
+        Tok::Ident("scope"),
+        Tok::RParen,
+    ]
+    .map(|tok| synthetic(tok, span))
+    .into()
+}
+
+/// An `@scope`'s `header`, from its keyword to its `{`, with its selectors as they're matched: where it starts is
+/// relative to `parent`, what it's nested in (another scope when `scoped`), and where it ends to its own root.
+fn scope_header<'a>(header: &[Token<'a>], parent: Option<&[Token<'a>]>, scoped: bool) -> Vec<Token<'a>> {
+    let mut out = Vec::with_capacity(header.len());
+    let mut i = 0;
+    let mut ending = false;
+    while i < header.len() {
+        out.push(header[i]);
+        if matches!(header[i].tok, Tok::Ident(w) if lowercase(w) == "to") {
+            ending = true;
+        }
+        if header[i].tok == Tok::LParen
+            && let Some(n) = top_level(&header[i + 1..], |t| t == Tok::RParen)
+        {
+            let list = trim(&header[i + 1..i + 1 + n]);
+            let own = root(header[i].span);
+            let resolved = match parent {
+                _ if ending => resolve(list, &own, true),
+                Some(parent) => resolve(list, parent, scoped),
+                None => None,
+            };
+            // One that's too long is as it's written, and an error where it has an `&`.
+            out.extend(resolved.unwrap_or_else(|| list.to_vec()));
+            i += n;
+        }
+        i += 1;
+    }
+    out
 }
 
 /// One item of a style rule's block.
@@ -350,8 +471,9 @@ fn anonymous_layer(prelude: &[Token<'_>]) -> bool {
 }
 
 /// The selector list of a rule nested in one of selector list `parent`, from what it's written as: each `&` is the
-/// parent, and a selector without one is relative to it. `None` when it would be over [`SELECTOR_TOKENS`] long.
-fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>]) -> Option<Vec<Token<'a>>> {
+/// parent, and a selector without one is relative to it; directly in an `@scope` (`scoped`), one with a `:scope` says
+/// itself where that is. `None` when it would be over [`SELECTOR_TOKENS`] long.
+fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>], scoped: bool) -> Option<Vec<Token<'a>>> {
     let single = top_level(parent, |t| t == Tok::Comma).is_none();
     let mut out = Vec::new();
     let mut parts = Vec::new();
@@ -368,6 +490,16 @@ fn resolve<'a>(nested: &[Token<'a>], parent: &[Token<'a>]) -> Option<Vec<Token<'
             out.push(synthetic(Tok::Comma, first.span));
         }
         let amps = part.iter().filter(|t| t.tok == Tok::Delim('&')).count();
+        let leads = matches!(first.tok, Tok::Delim('>' | '+' | '~'));
+        let placed = scoped
+            && !leads
+            && part
+                .windows(2)
+                .any(|t| t[0].tok == Tok::Colon && matches!(t[1].tok, Tok::Ident(n) if name_eq(n, "scope")));
+        if placed && amps == 0 {
+            out.extend_from_slice(part);
+            continue;
+        }
         if amps == 0 {
             // Relative to the parent: `.child` is `& .child`, and `> .child` is `& > .child`.
             parent_ref(&mut out, parent, single, first.span);
@@ -417,9 +549,9 @@ fn top_level(toks: &[Token<'_>], test: impl Fn(Tok<'_>) -> bool) -> Option<usize
     let mut depth = 0i32;
     for (k, t) in toks.iter().enumerate() {
         match t.tok {
+            tok if depth == 0 && test(tok) => return Some(k),
             Tok::LParen | Tok::Function(_) | Tok::LBracket => depth += 1,
             Tok::RParen | Tok::RBracket => depth -= 1,
-            tok if depth == 0 && test(tok) => return Some(k),
             _ => {}
         }
     }

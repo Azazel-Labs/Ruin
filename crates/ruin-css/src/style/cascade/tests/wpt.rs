@@ -109,6 +109,7 @@ fn check(reads: &[Vec<&str>]) -> Result<bool, String> {
         let (a, b) = (style, said.styles.get(at(&said, path)).unwrap());
         let mut b = b.clone();
         b.important = a.important.clone();
+        b.color_set = a.color_set;
         // Lengths of the element's own font size are kept as they're written.
         let lengths = |s: &ComputedStyle| s.length_ctx(d.styles.root, (800.0, 600.0));
         for (side, width) in b.border_width.iter_mut().enumerate() {
@@ -186,14 +187,9 @@ fn page(html: &str, extra: Option<(&str, &str)>) -> Doc {
     )];
     let style = atoms.intern("style");
     for b in &m.style_blocks {
-        sheets.push(parse_sheet(
-            &b.text,
-            SourceId(2),
-            0,
-            Origin::Author,
-            &mut atoms,
-            &mut diags,
-        ));
+        let mut sheet = parse_sheet(&b.text, SourceId(2), 0, Origin::Author, &mut atoms, &mut diags);
+        sheet.owner = Some(b.node);
+        sheets.push(sheet);
     }
     if let Some((path, css)) = extra {
         let mut d = Doc {

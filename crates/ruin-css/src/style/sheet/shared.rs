@@ -112,6 +112,8 @@ impl Parsed {
             layer_declarations: _,
             media: _,
             containers: _,
+            owner: _,
+            scopes,
             container_units: _,
             keyframes: _keyframes,
             counter_styles: _,
@@ -131,6 +133,13 @@ impl Parsed {
         if !map.is_identity() {
             for rule in rules {
                 selectors(&mut rule.selectors, &map);
+            }
+            for scope in scopes {
+                for list in scope.start.iter_mut().chain([&mut scope.end]) {
+                    let mut moved = list.to_vec();
+                    selectors(&mut moved, &map);
+                    *list = moved.into();
+                }
             }
         }
         sheet
