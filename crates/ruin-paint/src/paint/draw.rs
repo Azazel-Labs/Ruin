@@ -147,7 +147,7 @@ impl<'a> Builder<'a> {
             );
             index.boxes[i] = bc;
         }
-        let clip = style.clips();
+        let clip = tables::clips(self.layout, b, style);
         if clip {
             if let Some(index) = &mut self.index {
                 let bc = &mut index.boxes[i];
@@ -475,6 +475,10 @@ impl<'a> Builder<'a> {
     /// What a box's overflow clips its contents to: its padding box.
     pub(crate) fn clip_shape(&self, b: &BoxLayout, style: &ComputedStyle) -> RRect {
         let axes = style.clip_axes();
+        if axes == [false; 2] {
+            // A cell of a table that's cut (see [`clips`]).
+            return RRect::new(b.padding_box(), [0.0; 4]);
+        }
         if axes != [true; 2] {
             // Cut one way alone, the other goes on past anything drawn, and the corners aren't rounded.
             return RRect::new(clip_window(b.padding_box(), axes), [0.0; 4]);

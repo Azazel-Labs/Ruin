@@ -352,6 +352,8 @@ struct Placed {
     lined: bool,
     under: f32,
     align: CellAlign,
+    /// Whether it has a scroller as tall as it: that's nothing till the cell's height is known, and scrolls in it then.
+    scrolls: bool,
     /// What it was laid out as, when it was to find its height.
     output: Option<LayoutOutput>,
 }
@@ -814,7 +816,8 @@ impl<M: Measure> View<'_, M> {
             // Baselines are found by laying out.
             let by_baseline = align == CellAlign::Baseline;
             any |= by_baseline;
-            let (output, kept) = if perform || by_baseline {
+            let scrolls = self.scrolls_tall(cell.node);
+            let (output, kept) = if perform || by_baseline || scrolls {
                 let out = self.lay_out_cell(cell.node, width, None, table, false);
                 (out.clone(), Some(out))
             } else {
@@ -837,7 +840,10 @@ impl<M: Measure> View<'_, M> {
             let least = px(style.size.height.into_raw())
                 .unwrap_or(0.0)
                 .max(px(style.min_size.height.into_raw()).unwrap_or(0.0));
-            let natural = output.size.height;
+            let mut natural = output.size.height;
+            if scrolls {
+                natural = (natural - self.scrolled(cell.node)).max(0.0);
+            }
             let baseline = by_baseline.then(|| output.baselines.first.unwrap_or((natural - edges.bottom).max(0.0)));
             placed.push(Placed {
                 cell,
@@ -848,6 +854,7 @@ impl<M: Measure> View<'_, M> {
                 lined: output.baselines.first.is_some(),
                 under: edges.bottom,
                 align,
+                scrolls,
                 output: kept,
             });
         }
@@ -857,6 +864,38 @@ impl<M: Measure> View<'_, M> {
             self.boxes.baselines.remove(&n);
         }
         placed
+    }
+
+    /// The scrollers right in cell `k` that are a share of its height.
+    fn tall_scrollers(&self, k: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        self.boxes.kids_of(k).iter().copied().filter(|&c| {
+            let s = self.boxes.style_at(c);
+            s.overflow.y.is_scroll_container()
+                && matches!(asked(s.size.height), Asked::Share(_))
+                && !self.boxes.out_of_flow(c)
+        })
+    }
+
+    fn scrolls_tall(&self, k: NodeId) -> bool {
+        matches!(self.boxes.kind(k), Kind::Element(_) | Kind::Anon) && self.tall_scrollers(k).next().is_some()
+    }
+
+    /// How much of the height cell `k` was laid out with is its scrollers' content's.
+    fn scrolled(&self, k: NodeId) -> f32 {
+        let calc = |v, b| self.boxes.resolve_calc(v, b);
+        self.tall_scrollers(k)
+            .map(|c| {
+                let s = self.boxes.style_at(c);
+                let edges =
+                    (s.padding.resolve_or_zero(None, calc) + s.border.resolve_or_zero(None, calc)).vertical_axis_sum();
+                let least = match least_of(s) {
+                    Asked::Px(h) if s.box_sizing == crate::flow::BoxSizing::ContentBox => h + edges,
+                    Asked::Px(h) => h.max(edges),
+                    _ => edges,
+                };
+                (self.boxes.layout(c).size.height - least).max(0.0)
+            })
+            .sum()
     }
 
     /// Lays cell `k` out `width` wide, and `height` tall if it's known.

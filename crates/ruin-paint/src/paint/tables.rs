@@ -121,6 +121,15 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// Whether box `b` clips what overflows it, by its style or as a cell of a table with some of its room collapsed.
+pub(crate) fn clips(layout: &LayoutResult, b: &BoxLayout, style: &ComputedStyle) -> bool {
+    style.clips()
+        || layout.has_tables()
+            && layout
+                .box_index(b.node)
+                .is_some_and(|i| matches!(layout.table_mark(i), Some(TableMark::Cell { clipped: true, .. })))
+}
+
 /// `nodes` with the tables that draw the borders of the parts among them, in order, or `None` when there are none.
 pub(crate) fn bordered_tables(tree: &Tree, layout: &LayoutResult, nodes: &[NodeId]) -> Option<Vec<NodeId>> {
     if !layout.has_tables() {

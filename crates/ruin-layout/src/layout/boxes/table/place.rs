@@ -302,7 +302,10 @@ impl<M: Measure> View<'_, M> {
                     let rect = Rect::new(mirror(cx, cw), cy, cw, ch);
                     let gone = columns[c.col..c.col + c.across].iter().all(|t| t.gone)
                         || rows[c.row..c.row + c.down].iter().all(|t| t.gone);
-                    let mut own = self.place_table_cell(p, order, rect, from, &rows[r], gone, place, collapse);
+                    let clipped = columns[c.col..c.col + c.across].iter().any(|t| t.gone)
+                        || rows[c.row..c.row + c.down].iter().any(|t| t.gone);
+                    let mut own =
+                        self.place_table_cell(p, order, rect, from, &rows[r], (gone, clipped), place, collapse);
                     order += 1;
                     if gone {
                         continue;
@@ -370,7 +373,7 @@ impl<M: Measure> View<'_, M> {
         rect: Rect,
         from: Point<f32>,
         row: &rows::Track,
-        gone: bool,
+        (gone, clipped): (bool, bool),
         place: &Place,
         collapse: bool,
     ) -> OofCandidates {
@@ -379,20 +382,27 @@ impl<M: Measure> View<'_, M> {
         let mark = if gone {
             Some(TableMark::Unseen)
         } else {
-            (hidden || collapse).then_some(TableMark::Cell {
+            (hidden || collapse || clipped).then_some(TableMark::Cell {
                 drawn: !hidden,
                 bordered: !collapse,
+                clipped,
             })
         };
         self.boxes.mark_table(k, mark);
         let table = place.columns;
-        let own_height = matches!(asked(self.boxes.style_at(k).size.height), Asked::Px(_));
-        let definite = place.definite || row.fixed || own_height;
+        // A share of what isn't known is no height.
+        let definite = place.definite
+            || match asked(self.boxes.style_at(k).size.height) {
+                Asked::Px(_) => true,
+                Asked::Share(_) => false,
+                Asked::Auto => row.fixed || p.scrolls,
+            };
         let leaf = self.node(k).len == 0;
         let mut out = p.output.take().unwrap_or(LayoutOutput::HIDDEN);
         // Laid out already to find its height, it's as it was in a taller row, unless what's in it goes by that.
         let alike = leaf
-            || (self.boxes.hoisted_of(k).is_empty()
+            || (!p.scrolls
+                && self.boxes.hoisted_of(k).is_empty()
                 && (self.alike_unstretched(k) || ((rect.h - p.natural).abs() < 1e-3 && !definite)));
         let mut natural = p.natural;
         if !alike {

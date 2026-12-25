@@ -289,7 +289,7 @@ pub fn slide(
             match (unit.drawn, into_window(unit.reach, rect)) {
                 (true, false) => drop.push(u),
                 (false, true) => {
-                    fits &= !clips(layout, styles, unit.item);
+                    fits &= !clips_scrolled(layout, styles, unit.item);
                     draw.push(u);
                 }
                 _ => {}
@@ -929,7 +929,10 @@ fn diff(
         });
     }
     // What's drawn now holds no scroll container that clips: its window would be new.
-    if draw.iter().any(|&k| clips(new, b.styles, units[k as usize].item)) {
+    if draw
+        .iter()
+        .any(|&k| clips_scrolled(new, b.styles, units[k as usize].item))
+    {
         return Err(Fallback::NewWindow);
     }
     if !redrawn::settle(roots, index, units, map, draw, culled) {
@@ -940,10 +943,11 @@ fn diff(
 }
 
 /// Whether `item` is or holds a scroll container that clips: drawn, its window would be new.
-fn clips(l: &LayoutResult, styles: &Styles, item: Item) -> bool {
+fn clips_scrolled(l: &LayoutResult, styles: &Styles, item: Item) -> bool {
     let Item::Box(i) = item else { return false };
     let b = &l.boxes[i];
-    styles.get(b.node).is_some_and(|s| scrolls(s) && s.clips()) || l.children(b).iter().any(|&c| clips(l, styles, c))
+    styles.get(b.node).is_some_and(|s| scrolls(s) && s.clips())
+        || l.children(b).iter().any(|&c| clips_scrolled(l, styles, c))
 }
 
 /// Moves every command place in the index's drawn boxes (the first `boxes` of them), texts (the first `texts`)

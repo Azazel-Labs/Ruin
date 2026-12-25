@@ -21,8 +21,9 @@ pub enum TableMark {
     /// is drawn behind. `None` when they fill it.
     Part { cells: Option<Arc<[Rect]>> },
     /// A cell that doesn't draw its background and border as other boxes do: none at all (`empty-cells: hide`) unless
-    /// `drawn`, and no border of its own unless `bordered`.
-    Cell { drawn: bool, bordered: bool },
+    /// `drawn`, and no border of its own unless `bordered`. One that covers a collapsed row or column too is `clipped`:
+    /// what's in it stops at its edges, as part of its room is gone.
+    Cell { drawn: bool, bordered: bool, clipped: bool },
     /// A cell that isn't there: its column is collapsed.
     Unseen,
 }

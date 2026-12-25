@@ -1080,7 +1080,7 @@ impl PaintIndex {
 /// clip or mask, and not scrolled. When the box moves, its group's transform is all that changes in what it
 /// holds: a resize that moves every card in a grid rewrites each card's transform and border, not its text.
 pub(crate) fn groups(layout: &LayoutResult, b: &BoxLayout, style: &ComputedStyle) -> bool {
-    layout.children(b).len() >= 2 && !style.clips() && !scrolls(style)
+    layout.children(b).len() >= 2 && !tables::clips(layout, b, style) && !scrolls(style)
 }
 
 /// The origin of the group last asked about, kept for the boxes after it in the same one.
