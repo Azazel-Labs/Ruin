@@ -131,17 +131,16 @@ input {
 input:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 input:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
 textarea {
-  display: inline-block; height: 2.4em; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
+  display: inline-block; overflow-x: hidden; overflow-y: auto; padding: 2px 3px;
   border: 1px solid #767676; border-radius: 2px; background-color: #fff; color: #000; font-size: 13.333px;
   line-height: 1.2; cursor: text;
 }
 textarea:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 textarea:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
-textarea:placeholder-shown ruin-text { color: #757575 }
 textarea > ruin-text { white-space: pre-wrap; overflow-wrap: break-word }
 textarea ruin-caret, textarea ruin-selection { bottom: auto; height: 1.2em }
 ruin-default { display: none }
-input:placeholder-shown ruin-text { color: #757575 }
+ruin-placeholder { color: #757575 }
 input[type="checkbox"], input[type="radio"] {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px;
   margin: 3px 3px 3px 4px; padding: 0 !important; cursor: default; overflow: visible;

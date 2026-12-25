@@ -382,7 +382,7 @@ impl Document {
     }
 
     /// An option's (or a group's) text, its spaces collapsed as HTML collapses them.
-    fn text_of(&self, node: NodeId) -> String {
+    pub(crate) fn text_of(&self, node: NodeId) -> String {
         let mut out = String::new();
         for n in self.tree.descendants(node) {
             if let Some(t) = self.tree.node(n).text() {

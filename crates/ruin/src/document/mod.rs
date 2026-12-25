@@ -154,6 +154,7 @@ mod playback;
 mod players;
 mod preferences;
 mod property;
+mod resize;
 mod scaled;
 mod scene_input;
 mod scenes3d;

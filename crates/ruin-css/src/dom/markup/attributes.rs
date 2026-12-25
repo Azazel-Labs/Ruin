@@ -45,6 +45,10 @@ pub const ATTRIBUTES: &[(&str, &str)] = &[
         "How many rows of options a select shows; over 1, it's a list box (4 rows when `multiple` leaves it out)",
     ),
     (
+        "rows",
+        "How many lines a textarea shows where its `height` is `auto` (2 when left out)",
+    ),
+    (
         "label",
         "What an option shows in place of its text; an optgroup's heading",
     ),

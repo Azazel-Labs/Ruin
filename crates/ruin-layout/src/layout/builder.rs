@@ -1,6 +1,7 @@
 //! Building the box tree from the document: elements, replaced content, runs of inline text.
 
 use super::*;
+use crate::style::computed::{FieldSizing, ScrollbarGutter};
 use crate::style::math::Tag;
 
 pub(crate) struct Builder<'a> {
@@ -31,6 +32,14 @@ pub(crate) const LIKE: usize = 8;
 /// The character an inline box takes in its text: U+FFFC OBJECT REPLACEMENT CHARACTER.
 pub(crate) const OBJECT: char = '\u{fffc}';
 
+/// `length` in pixels, when it's not of its containing block's width.
+fn px(length: crate::flow::LengthPercentage) -> Option<f32> {
+    match length.expand() {
+        crate::flow::ExpandedLengthPercentage::Length(px) => Some(px),
+        _ => None,
+    }
+}
+
 /// A new box's `ruin::flow` style: its own, or the one another box has. (Made and moved once per box: boxing the
 /// style would allocate for every one.)
 #[allow(clippy::large_enum_variant)]
@@ -54,6 +63,7 @@ pub(crate) struct Replaced {
     pub(crate) viewbox: Option<Atom>,
     pub(crate) type_attr: Option<Atom>,
     pub(crate) textarea: Option<Atom>,
+    pub(crate) rows: Option<Atom>,
     pub(crate) button: Option<Atom>,
     pub(crate) select: Option<Atom>,
     pub(crate) ruin_text: Option<Atom>,
@@ -75,6 +85,7 @@ impl Replaced {
             viewbox: atoms.get("viewbox"),
             type_attr: atoms.get("type"),
             textarea: atoms.get("textarea"),
+            rows: atoms.get("rows"),
             button: atoms.get("button"),
             select: atoms.get("select"),
             ruin_text: atoms.get("ruin-text"),
@@ -88,6 +99,33 @@ impl Replaced {
             0.0
         } else {
             self.scrollbar
+        }
+    }
+
+    /// Keeps room in `style`'s box for its classic scrollbars, if it has them: beside what an `overflow: scroll` box
+    /// holds, and with `scrollbar-gutter: stable` whether or not it scrolls down, on both sides for `both-edges`.
+    fn gutters(&self, style: &ComputedStyle, t: &mut crate::flow::Style) {
+        t.scrollbar_width = self.gutter(style);
+        let holds = style.scrollbar_gutter != ScrollbarGutter::Auto && t.scrollbar_width > 0.0;
+        // A box that clips by `overflow: clip` alone is no scroll container, and has no scrollbars.
+        if !holds || !matches!(style.overflow_y, Overflow::Hidden | Overflow::Auto | Overflow::Scroll) {
+            return;
+        }
+        t.overflow.y = crate::flow::Overflow::Scroll;
+        if style.scrollbar_gutter == ScrollbarGutter::BothEdges {
+            let other = match style.direction {
+                TextDirection::Ltr => &mut t.padding.left,
+                TextDirection::Rtl => &mut t.padding.right,
+            };
+            if let Some(px) = px(*other) {
+                *other = crate::flow::LengthPercentage::length(px + t.scrollbar_width);
+                // Out of the width its style gives it, as the other side's is.
+                if t.box_sizing == crate::flow::BoxSizing::ContentBox
+                    && let Some(width) = t.size.width.into_option()
+                {
+                    t.size.width = crate::flow::Dimension::length((width - t.scrollbar_width).max(0.0));
+                }
+            }
         }
     }
 
@@ -123,6 +161,15 @@ impl Replaced {
             })
     }
 
+    /// Whether `node` is an `input` the user types into: neither a toggle nor a slider.
+    fn is_text_input(&self, tree: &Tree, node: NodeId) -> bool {
+        let slider = || {
+            let kind = self.type_attr.and_then(|a| tree.element(node)?.attr(a));
+            kind.is_some_and(|t| t.value.eq_ignore_ascii_case("range"))
+        };
+        self.is_input(tree, node) && !self.is_toggle(tree, node) && !slider()
+    }
+
     /// The width a form control takes where its `width` is `auto`, as in browsers: a text field's 150px, a
     /// textarea's 180px, a slider's 129px, a button's or a select's content. Like an `auto` width, it gives way
     /// where it would be stretched: in a column flex container or a grid (`item_stretches_auto_width`).
@@ -154,11 +201,37 @@ impl Replaced {
 
     /// Gives a form control whose `width` is `auto` its own ([`Replaced::control_width`]), marked to stretch as an
     /// `auto` one would. Every box of an element, its own or a text leaf of a button's, is styled through it.
-    pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, t: &mut crate::flow::Style) {
+    /// `field-sizing: content` gives a text field its text's width instead, and a text area its text's height too.
+    pub(crate) fn control_size(&self, tree: &Tree, node: NodeId, style: &ComputedStyle, t: &mut crate::flow::Style) {
+        let area = self.textarea.is_some() && tree.element(node).is_some_and(|e| Some(e.tag) == self.textarea);
+        let by_text = style.field_sizing == FieldSizing::Content && (area || self.is_text_input(tree, node));
+        if area && !by_text && t.size.height.is_auto() {
+            // As many lines as its `rows` says.
+            let rows = self
+                .rows
+                .and_then(|a| tree.element(node)?.attr(a))
+                .and_then(|r| r.value.trim().parse::<f32>().ok())
+                .filter(|&r| r >= 1.0)
+                .unwrap_or(2.0)
+                .floor();
+            // Those lines, whatever `box-sizing` says a height is of.
+            let around = match t.box_sizing {
+                crate::flow::BoxSizing::ContentBox => 0.0,
+                crate::flow::BoxSizing::BorderBox => [t.padding.top, t.padding.bottom, t.border.top, t.border.bottom]
+                    .into_iter()
+                    .filter_map(px)
+                    .sum(),
+            };
+            t.size.height = crate::flow::Dimension::length(rows * style.line_height_px(1.2) + around);
+        }
         if t.size.width.is_auto()
             && let Some(width) = self.control_width(tree, node)
         {
-            t.size.width = width;
+            t.size.width = if by_text {
+                crate::flow::Dimension::fit_content()
+            } else {
+                width
+            };
             // A checkbox or radio button keeps its 13px; any other control stretches as an `auto` width would.
             t.item_stretches_auto_width = !self.is_toggle(tree, node);
         }
@@ -223,12 +296,12 @@ impl Replaced {
         rel: &mut Relative,
     ) -> crate::flow::Style {
         let mut t = to_flow(style, ctx, node, rel, styles.layout_samples.of(node));
-        t.scrollbar_width = self.gutter(style);
+        self.gutters(style, &mut t);
         if self.is_img(tree, node) {
             self.img_size(tree, node, styles.natural_sizes.get(&node).copied(), &mut t);
             return t;
         }
-        self.control_size(tree, node, &mut t);
+        self.control_size(tree, node, style, &mut t);
         if self.is_input(tree, node)
             && matches!(t.display, crate::flow::Display::Block | crate::flow::Display::FlowRoot)
         {
@@ -425,8 +498,8 @@ impl Builder<'_> {
                 Some(like) => (Styled::Like(like), None),
                 None => {
                     let mut ts = to_flow(style, &ctx, node, &mut rel, samples);
-                    ts.scrollbar_width = self.replaced.gutter(style);
-                    self.replaced.control_size(self.tree, node, &mut ts);
+                    self.replaced.gutters(style, &mut ts);
+                    self.replaced.control_size(self.tree, node, style, &mut ts);
                     let tries = tries_of(style, &ts, &ctx, node, &mut rel);
                     self.built
                         .boxes

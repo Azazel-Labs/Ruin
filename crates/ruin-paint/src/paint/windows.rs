@@ -5,7 +5,8 @@ use super::*;
 /// Whether a box is a scroll container: its content moves inside its padding box, through a transform of its
 /// own (see [`scroll`]).
 pub fn scrolls(style: &ComputedStyle) -> bool {
-    style.overflow_x.scrolls() || style.overflow_y.scrolls()
+    // One a user can resize draws its grip where scrollbars go, though it clips and doesn't scroll.
+    style.overflow_x.scrolls() || style.overflow_y.scrolls() || (style.resize != Resize::None && style.clips())
 }
 
 /// The part of the page that a box with padding box `pad` shows its content in, clipping across and down as `axes` says:

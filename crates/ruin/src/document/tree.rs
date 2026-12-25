@@ -191,6 +191,10 @@ impl Document {
                 self.find_playing();
             }
         }
+        // How tall it is.
+        if name == "rows" && self.is_area(node) {
+            self.texts_changed.push(node);
+        }
         if name == "player" {
             self.pads_changed();
         }

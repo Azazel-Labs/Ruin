@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::document::{Button, Event, EventKind, Input, Pointer, User};
+use crate::style::values::Color;
 
 const VP: Viewport = Viewport {
     width: 200.0,
@@ -259,4 +260,37 @@ fn a_command_of_the_pages_own_is_an_event() {
         .iter()
         .any(|e| e.node == t && matches!(&e.kind, EventKind::Custom { name, .. } if &**name == "--spin"));
     assert!(spun, "{:?}", doc.events());
+}
+
+/// The parts of Ruin's controls that CSS has pseudo-elements for are styled by those, over the user agent's rules.
+#[test]
+fn parts_of_controls_are_styled_by_their_pseudo_elements() {
+    let mut doc = page(
+        r#"<style>input::checkmark { border-color: #f00 } input:checked::checkmark { opacity: 0.5 } select::picker(select) { background: #0f0 }
+           select::picker-icon { border-color: #00f } .plain::picker(select):hover { color: #fff }</style>
+           <input id="c" type="checkbox" checked><select id="s"><option>One</option><option>Two</option></select>"#,
+    );
+    let [c, s] = ["c", "s"].map(|n| id(&doc, n));
+    doc.activate(U, s);
+    doc.update(VP);
+    let style = |n: NodeId, tag: &str| {
+        let part = doc
+            .tree()
+            .descendants(n)
+            .find(|&c| doc.tag_name(c) == Some(tag))
+            .unwrap();
+        doc.current().unwrap().styles.get(part).unwrap()
+    };
+    let hex = |c: Color| [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
+    let check = style(c, "ruin-check");
+    assert_eq!(
+        (hex(check.border_color[1].resolve(check.color)), check.opacity),
+        ([255, 0, 0], 0.5)
+    );
+    assert_eq!(
+        hex(style(s, "ruin-picker").background_color.resolve(Color::BLACK)),
+        [0, 255, 0]
+    );
+    let icon = style(s, "ruin-arrow");
+    assert_eq!(hex(icon.border_color[1].resolve(icon.color)), [0, 0, 255]);
 }

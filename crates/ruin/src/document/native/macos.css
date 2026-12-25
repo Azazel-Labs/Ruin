@@ -127,7 +127,7 @@
   }
   :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea):focus { border-color: transparent; outline: 3px solid var(--native-focus); outline-offset: -1px }
   :is(input, textarea):disabled { color: var(--native-off) }
-  :is(input, textarea):placeholder-shown ruin-text { color: var(--native-dim) }
+  :is(input, textarea)::placeholder { color: var(--native-dim) }
   ruin-selection { background-color: light-dark(color-mix(in srgb, var(--native-accent) 30%, white), color-mix(in srgb, var(--native-accent) 35%, #606060)) }
   .native-row > input:not([type="checkbox"], [type="radio"], [type="range"]) {
     flex: none; width: 200px; margin-left: auto; border: 1px solid var(--native-line); background: light-dark(#ffffff, rgb(255 255 255 / 0.02)); text-align: left;
