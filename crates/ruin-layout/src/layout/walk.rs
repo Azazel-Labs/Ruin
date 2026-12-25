@@ -64,6 +64,8 @@ pub(crate) struct Claims {
     boxes: FastMap<crate::flow::NodeId, ()>,
     /// The stacking contexts they're in, up to what they're placed against.
     raised: FastMap<crate::flow::NodeId, ()>,
+    /// The out-of-flow boxes that fade with one they aren't drawn in (see [`LayoutResult::faded_with`]).
+    apart: FastMap<crate::flow::NodeId, ()>,
 }
 
 /// Why a box is read among those of another (see [`Walk::collect`]).
@@ -89,6 +91,11 @@ impl Claims {
     /// Whether box `n` is a stacking context that a box placed outside it is in.
     fn raised(&self, n: crate::flow::NodeId) -> bool {
         !self.raised.is_empty() && self.raised.contains_key(&n)
+    }
+
+    /// Whether out-of-flow box `n` fades with a stacking context it isn't drawn in.
+    fn apart(&self, n: crate::flow::NodeId) -> bool {
+        !self.apart.is_empty() && self.apart.contains_key(&n)
     }
 
     /// Takes the boxes that `n` draws, in the order they were found in.
@@ -334,6 +341,8 @@ impl Walk<'_> {
                         let holds = match boxes.kind(node) {
                             Kind::Document if self.root_holds_page(child, style) => Holds::WithPage,
                             Kind::Document => Holds::All,
+                            // What's in it fades with it.
+                            _ if self.claims.apart(child) => Holds::All,
                             _ => Holds::of(style, z.is_some()),
                         };
                         let r = self.collect(child, inner, holds);
@@ -441,27 +450,44 @@ impl Walk<'_> {
     /// stacking context inside it: one that's faded, blended, isolated, clipped by a path or masked, which holds no
     /// such box in layout but draws those in it, so that they fade with it. The innermost one draws it. Not when a
     /// box from there up to `node` clips or scrolls what's in it: that isn't to happen to a box that isn't
-    /// placed against it, so it's drawn in `node`, unfaded. Nor in columns, whose boxes are moved into place.
+    /// placed against it, so it's drawn in `node`, and fades by itself (see [`LayoutResult::faded_with`]). Nor in
+    /// columns, whose boxes are moved into place.
     fn claims_of(&mut self, node: crate::flow::NodeId, origin: (f32, f32)) {
         let boxes = self.boxes;
-        if self.cols.is_some() {
-            return;
-        }
+        let mut fading = Vec::new();
         for &child in boxes.hoisted_of(node) {
             let mut by = None;
+            // The boxes it's in that may fade, and how many of them are in the one that draws it.
+            fading.clear();
+            let (mut inside, mut faded) = (0, false);
             let mut up = boxes.parent(child);
             while let Some(n) = up.filter(|&n| n != node) {
                 if let Kind::Element(dom) | Kind::TextBox(dom, _) = boxes.kind(n)
                     && let Some(s) = self.styles.get(dom)
                 {
-                    if by.is_none() && stacks(s) {
-                        by = Some(n);
+                    if by.is_none() && stacks(s) && self.cols.is_none() {
+                        (by, inside) = (Some(n), fading.len());
+                    }
+                    if may_fade(s) {
+                        fading.push((dom, stacks(s)));
                     }
                     if by.is_some() && (s.clips() || boxes.multicol(n).is_some()) {
                         by = None;
                     }
                 }
                 up = boxes.parent(n);
+            }
+            if by.is_some() {
+                fading.truncate(inside);
+            }
+            if let Kind::Element(dom) | Kind::TextBox(dom, _) = boxes.kind(child) {
+                for &(n, now) in &fading {
+                    self.out.faded.push((dom, n));
+                    faded |= now;
+                }
+            }
+            if faded {
+                self.claims.apart.insert(child, ());
             }
             let Some(by) = by else { continue };
             self.claims.by.entry(by).or_default().push((child, origin));

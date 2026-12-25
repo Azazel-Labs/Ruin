@@ -121,6 +121,12 @@ impl Builder<'_> {
             }
             at = parent(n);
         }
+        // An out-of-flow box also takes on the opacity of those it's in but isn't drawn in.
+        for n in self.layout.faded_with(node) {
+            boxed = false;
+            opacity *= self.styles.get(n).map_or(1.0, |s| s.opacity);
+            fades |= self.fades(n);
+        }
         (opacity, fades, boxed)
     }
 
@@ -129,7 +135,7 @@ impl Builder<'_> {
     /// whatever gives a parent a box or takes it away draws the box again.
     #[inline]
     pub(crate) fn drawn_fade(&self, bc: &BoxCmds, node: NodeId, style: &ComputedStyle, fades: bool) -> (f32, bool) {
-        if !bc.has(BoxCmds::BOXED_PARENT) {
+        if !bc.has(BoxCmds::BOXED_PARENT) || self.layout.fades_apart() {
             return self.box_fade(node, style);
         }
         debug_assert_eq!(
@@ -169,8 +175,24 @@ pub(crate) fn held_boxes(tree: &Tree, layout: &LayoutResult, node: NodeId, out: 
     }
 }
 
-/// Opacity track `t` scaled by `k`: an inline element's transition, as a box it holds is faded by it, times the
-/// opacities around that it doesn't animate.
+/// The opacities box `node` is drawn with but for that of `but`: its own, those of the inline elements it's in, and those
+/// of the boxes it fades with though it isn't drawn in them.
+pub(crate) fn other_opacities(tree: &Tree, styles: &Styles, layout: &LayoutResult, node: NodeId, but: NodeId) -> f32 {
+    let of = |n: NodeId| styles.get(n).filter(|_| n != but).map_or(1.0, |s| s.opacity);
+    let inline = |n: &NodeId| layout.box_index(*n).is_none();
+    let spans = tree
+        .ancestors(node)
+        .take_while(inline)
+        .filter(|&n| styles.get(n).is_some_and(|s| s.display.is_inline()));
+    std::iter::once(node)
+        .chain(spans)
+        .chain(layout.faded_with(node))
+        .map(of)
+        .product()
+}
+
+/// Opacity track `t` scaled by `k`: an inline element's transition, or another box's, as a box that takes it on is
+/// faded by it, times the opacities around that it doesn't animate.
 pub(crate) fn scaled_opacity(t: &Track, k: f32) -> Track {
     use crate::style::transition::AnimatedValue;
     let scale = |v: &AnimatedValue| match v {

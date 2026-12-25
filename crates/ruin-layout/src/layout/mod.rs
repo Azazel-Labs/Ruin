@@ -24,7 +24,7 @@ use crate::style::Styles;
 use crate::style::computed::{
     AlignSafety, Aligned, BoxSizing, Clear, ComputedStyle, ContentAlign, Display, FlexDirection, FlexWrap, Float,
     FontStyle, GridAutoFlow, ItemAlign, LineBreak, Overflow, OverflowWrap, Position, TextAlign, TextDirection,
-    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, stacks,
+    TextTransform, VerticalAlign, WhiteSpace, WhiteSpaceCollapse, WordBreak, holds_fixed, may_fade, stacks,
 };
 use crate::style::corner;
 use crate::style::transition::layout::{MARGINS, PADDINGS, non_negative};
@@ -582,6 +582,9 @@ pub struct LayoutResult {
     /// [`LayoutResult::column_rules`]).
     rules: Vec<Rect>,
     columns: Vec<(u32, Range<u32>)>,
+    /// Out-of-flow boxes, each with a box that it's in and may fade with, though it isn't drawn in it: in order (see
+    /// [`LayoutResult::faded_with`]).
+    faded: Vec<(NodeId, NodeId)>,
     /// The lines and signs of formulas' boxes, by box index (see [`LayoutResult::math_marks`]).
     #[cfg(feature = "math")]
     math: Vec<(u32, Marks)>,
@@ -614,6 +617,39 @@ impl LayoutResult {
     pub fn box_index(&self, node: NodeId) -> Option<usize> {
         let i = (*self.by_node.get(node.index())?)? as usize;
         (self.boxes[i].node == node).then_some(i)
+    }
+
+    /// The boxes whose opacity box `node` takes on though it isn't drawn in them: those it's in that may fade, but
+    /// clip or scroll what's in them, or are in a box that does, or in columns, when `node` is out of flow and placed
+    /// against a box further out, which none of that happens to.
+    #[doc(hidden)]
+    pub fn faded_with(&self, node: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        let at = self.faded.partition_point(|&(n, _)| n < node);
+        self.faded[at..]
+            .iter()
+            .take_while(move |&&(n, _)| n == node)
+            .map(|&(_, by)| by)
+    }
+
+    /// The boxes that take on `node`'s opacity (see [`LayoutResult::faded_with`]).
+    #[doc(hidden)]
+    pub fn fades_too(&self, node: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        self.faded.iter().filter(move |&&(_, by)| by == node).map(|&(n, _)| n)
+    }
+
+    /// Whether any box takes on the opacity of one it isn't drawn in.
+    #[doc(hidden)]
+    pub fn fades_apart(&self) -> bool {
+        !self.faded.is_empty()
+    }
+
+    /// The boxes that take on the opacity of others in `new` than here.
+    #[doc(hidden)]
+    pub fn faded_otherwise<'a>(&'a self, new: &'a LayoutResult) -> impl Iterator<Item = NodeId> + 'a {
+        let (old, new) = (&self.faded, &new.faded);
+        let gone = old.iter().filter(|f| new.binary_search(f).is_err());
+        let came = new.iter().filter(|f| old.binary_search(f).is_err());
+        gone.chain(came).map(|&(n, _)| n)
     }
 }
 

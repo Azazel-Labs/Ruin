@@ -722,6 +722,11 @@ impl Document {
                         }
                         watch.lap(Stage::Paint);
                     }
+                    // Those faded by other boxes than they were, though drawn where they were.
+                    nodes.extend(
+                        old.faded_otherwise(&frame.layout)
+                            .filter(|&n| self.tree.get(n).is_some()),
+                    );
                     self.layouter.recycle(old);
                 }
                 // Boxes or texts laid out again in place: how far what they're in scrolls may have changed.

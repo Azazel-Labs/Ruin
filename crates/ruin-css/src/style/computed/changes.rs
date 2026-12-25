@@ -21,6 +21,14 @@ pub fn stacks(s: &ComputedStyle) -> bool {
         || s.animations.is_some()
 }
 
+/// Whether a box with this style is faded, or may come to be with its style as it is: its opacity is below 1, or
+/// animates or transitions (once it's on its way back to 1, that's what its style says already).
+pub fn may_fade(s: &ComputedStyle) -> bool {
+    s.opacity < 1.0
+        || s.animations.is_some()
+        || (s.transitions.as_ref()).is_some_and(|t| t.covers(crate::style::transition::Animatable::Opacity))
+}
+
 /// Whether a box with this style, positioned or not, is the containing block of the absolute and fixed boxes in it: a
 /// transform, a filter, an effect, or layout or paint containment makes it one.
 pub fn holds_fixed(s: &ComputedStyle) -> bool {
@@ -48,6 +56,7 @@ pub fn affects_layout(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         || a.position != b.position
         || a.z_index != b.z_index
         || stacks(a) != stacks(b)
+        || may_fade(a) != may_fade(b)
         || (a.has_transform() != b.has_transform())
         || (a.effect.is_some() != b.effect.is_some())
         || a.inset != b.inset

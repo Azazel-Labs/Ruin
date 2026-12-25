@@ -739,6 +739,7 @@ impl Built {
         out.by_node.resize(tree.capacity(), None);
         out.rules.clear();
         out.columns.clear();
+        out.faded.clear();
         #[cfg(feature = "math")]
         out.math.clear();
         flow.clear();
@@ -772,6 +773,7 @@ impl Built {
         let texts = walk.texts;
         out.texts.truncate(texts);
         out.top = top;
+        out.faded.sort_unstable();
         // Every paragraph on the page was just laid out: the engine can forget the rest.
         engine.trim();
         let doc_height = self.boxes.filled_height(self.doc);

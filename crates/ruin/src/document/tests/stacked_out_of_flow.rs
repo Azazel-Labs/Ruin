@@ -42,8 +42,11 @@ fn a_box_fades_and_is_cut_with_the_stacking_context_it_is_in() {
         ("isolation: isolate".into(), [0, 0]),
         ("filter: opacity(0.5)".into(), [128, 128]),
         ("opacity: 0.5; clip-path: inset(0 30px 0 0)".into(), [128, 255]),
-        // Nothing clips it but the box it's placed against.
+        // Nothing clips it but the box it's placed against, though it fades with what does.
         ("overflow: hidden; width: 5px".into(), [0, 0]),
+        ("opacity: 0.5; overflow: hidden; width: 5px".into(), [128, 128]),
+        ("opacity: 0; overflow: hidden".into(), [255, 255]),
+        ("opacity: 0.5; columns: 2".into(), [128, 128]),
     ];
     for position in ["absolute", "fixed"] {
         for (css, want) in &cases {
@@ -52,6 +55,79 @@ fn a_box_fades_and_is_cut_with_the_stacking_context_it_is_in() {
             let got = [red(&mut doc, 20, 20), red(&mut doc, 40, 20)];
             let off = got.iter().zip(want).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
             assert!(off <= 1, "{position} in {css}: {got:?}, not {want:?}");
+        }
+    }
+}
+
+#[test]
+fn a_box_fades_with_every_box_it_is_in() {
+    let cases = [
+        // The one that clips, and the one around it, which draws the box.
+        ("opacity: 0.5", "opacity: 0.5; overflow: hidden", 191),
+        // Around the faded one, which could draw it, one that clips.
+        ("overflow: hidden; height: 5px", "opacity: 0.5", 128),
+        ("overflow: hidden; height: 5px; opacity: 0.5", "opacity: 0.5", 191),
+        (
+            "overflow: scroll; height: 5px; opacity: 0.5",
+            "opacity: 0.5; columns: 3",
+            191,
+        ),
+    ];
+    for (outer, inner, want) in cases {
+        for (own, want) in [("", want), ("; opacity: 0.5", 255 - (255 - want) / 2)] {
+            let html = format!(
+                "<html><head><style>body {{ margin: 0; background: white }} #o {{ {outer} }} #i {{ {inner} }}
+                 #a {{ position: absolute; left: 10px; top: 10px }} #a {{ width: 40px; height: 40px{own} }}
+                 #z {{ position: relative; z-index: 3; width: 40px; height: 40px; background: black }}</style></head><body>
+                 <div id=\"o\"><div id=\"i\"><b id=\"a\"><div id=\"z\"></div></b></div></div></body></html>"
+            );
+            let mut doc = Document::from_html("nested.html", &html);
+            doc.update(VP);
+            let got = red(&mut doc, 20, 40);
+            assert!(got.abs_diff(want) <= 1, "{inner} in {outer}{own}: {got}, not {want}");
+        }
+    }
+}
+
+#[test]
+fn a_box_fades_in_and_out_with_the_box_it_is_in() {
+    for css in [
+        "",
+        "; overflow: hidden",
+        "; overflow: hidden; isolation: isolate",
+        "; columns: 2",
+    ] {
+        for own in ["", "opacity: 0.5"] {
+            let mut doc = page(
+                &format!("opacity: 0 }} #s {{ transition: opacity 1s linear{css}"),
+                "absolute",
+            );
+            let s = doc.element_by_id("s").unwrap();
+            let a = doc.element_by_id("a").unwrap();
+            doc.set_attr(a, "style", Some(own));
+            doc.update(VP);
+            let full = if own.is_empty() { 255.0 } else { 127.5 };
+            for (start, on) in [(0.0, false), (2.0, true)] {
+                doc.set_time(start);
+                doc.set_class(s, "on", on);
+                doc.update(VP);
+                for part in [0.25, 0.5, 1.5] {
+                    doc.set_time(start + part);
+                    doc.update(VP);
+                    let shown = if on { 1.0 - part } else { part }.clamp(0.0, 1.0) as f32;
+                    let (got, want) = (red(&mut doc, 20, 40), 255.0 - full * shown);
+                    assert!(
+                        (f32::from(got) - want).abs() <= 2.0,
+                        "{css} {own} on: {on} at {part}: {got}, not {want}"
+                    );
+                    let frame = doc.current().unwrap().clone();
+                    assert_eq!(
+                        frame.display_list,
+                        doc.frame(VP).display_list,
+                        "{css} {own} on: {on} at {part}"
+                    );
+                }
+            }
         }
     }
 }
@@ -75,6 +151,10 @@ fn changes_to_the_stacking_context_draw_as_a_fresh_frame_does() {
         "clip-path: inset(0 30px 0 0)",
         "animation: f 1s linear both",
         "opacity: 0.5; overflow: hidden",
+        "opacity: 0; overflow: hidden",
+        "opacity: 0.5; overflow: hidden; transition: opacity 1s linear",
+        "opacity: 0.5; columns: 2",
+        "animation: f 1s linear both; overflow: scroll",
     ] {
         let mut doc = page(&format!("{css}}} @keyframes f {{ from {{ opacity: 0 }}"), "absolute");
         let s = doc.element_by_id("s").unwrap();
@@ -106,6 +186,12 @@ fn changes_to_the_stacking_context_draw_as_a_fresh_frame_does() {
         check(&mut doc, "a background");
         doc.set_attr(s, "style", Some("margin-left: 5px"));
         check(&mut doc, "moved");
+        doc.set_attr(s, "style", Some("overflow: visible"));
+        check(&mut doc, "not clipping");
+        doc.set_attr(s, "style", Some("overflow: hidden; opacity: 0.2"));
+        check(&mut doc, "clipping, faded more");
+        doc.remove(a).unwrap();
+        check(&mut doc, "taken out");
     }
 }
 
@@ -122,7 +208,7 @@ fn a_box_keeps_its_place_when_what_draws_it_scrolls_or_clips() {
     doc.update(VP);
     assert_eq!(
         [red(&mut doc, 20, 12), red(&mut doc, 20, 45), red(&mut doc, 20, 55)],
-        [0, 0, 255]
+        [128, 128, 255]
     );
 }
 

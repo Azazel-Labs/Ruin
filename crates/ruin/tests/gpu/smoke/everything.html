@@ -485,6 +485,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 #faded-out i { display: block; width: 112px; height: 96px; background: #00aa00; }
 #faded-out i + i { opacity: 0; margin-top: -96px; }
 #faded-out i + i + i { opacity: 1; clip-path: inset(0 0 0 100%); }
+#faded-out i + i + i + i { opacity: 0; clip-path: none; overflow: hidden; }
 #faded-out b { position: absolute; left: 16px; top: 8px; width: 80px; height: 80px; background: #f00; }
 #button-text { color: #f00; }
 #button-text i { width: 60px; height: 40px; background: currentColor; }
@@ -503,7 +504,7 @@ html:has(> ruin-keyboard[data-user="2"][data-layout="dpad"]) #osk i { background
 <div class="t" id="clip-anim" data-color="24 48 #00aa00; 48 48 #00aa00; 72 48 #ffffff"><b></b></div>
 <div class="t" id="clip-mix" data-color="24 48 #ffffff; 56 48 #00aa00; 88 48 #ffffff"><b></b></div>
 <div class="t" id="z-zero" data-color="56 24 #00aa00; 56 72 #ffffff"><i style="z-index: 0"></i><i></i></div>
-<div class="t" id="faded-out" data-color="c #00aa00; 24 16 #00aa00"><i></i><i><b></b></i><i><b></b></i></div>
+<div class="t" id="faded-out" data-color="c #00aa00; 24 16 #00aa00"><i></i><i><b></b></i><i><b></b></i><i><b></b></i></div>
 <div class="t" id="button-text" data-color="36 24 #000000"><button><i></i></button></div>
 <div class="t" id="two-radii" data-color="20 10 #ffffff; 22 30 #00aa00; 56 10 #00aa00; 92 86 #ffffff"><i></i><b></b></div>
 <div class="t" id="motion-box" data-color="80 28 #00aa00; 80 14 #00aa00; 76 72 #ffffff">

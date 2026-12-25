@@ -89,7 +89,8 @@ pub fn patch(
     // A scroll moves the backgrounds tied to it, and a text change the backgrounds drawn through it.
     let tied_nodes = tied(index, tree, layout, nodes, texts);
     let nodes = tied_nodes.as_deref().unwrap_or(nodes);
-    // An inline element's opacity is that of the boxes it holds too (see `fade.rs`): they're patched with it.
+    // An inline element's opacity is that of the boxes it holds too (see `fade.rs`), and a box's that of those that fade
+    // with it from outside it: they're patched with it.
     let held_nodes = inline_held(tree, layout, styles, nodes);
     let nodes = held_nodes.as_deref().unwrap_or(nodes);
     let changed = Changed {
@@ -164,13 +165,16 @@ fn seamed_parents(index: &mut PaintIndex, tree: &Tree, nodes: &[NodeId]) -> Opti
     Some(all)
 }
 
-/// `nodes` with the boxes the inline elements among them hold (see [`fade::held_boxes`]), or `None` when they
-/// hold none.
+/// `nodes` with the boxes that take on the opacity of one of them: those the inline elements among them hold (see
+/// [`fade::held_boxes`]), and those that aren't drawn in the box they fade with. `None` when there are none.
 fn inline_held(tree: &Tree, layout: &LayoutResult, styles: &Styles, nodes: &[NodeId]) -> Option<Vec<NodeId>> {
     let mut held = Vec::new();
     for &n in nodes {
         if layout.box_index(n).is_none() && styles.get(n).is_some_and(|s| s.display.is_inline()) {
             fade::held_boxes(tree, layout, n, &mut held);
+        }
+        if layout.fades_apart() {
+            held.extend(layout.fades_too(n).filter_map(|n| layout.box_index(n)));
         }
     }
     if held.is_empty() {
