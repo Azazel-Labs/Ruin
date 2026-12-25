@@ -46,12 +46,10 @@ Fonts go from 47 gaps in `docs/css-backlog.md` to 10.
 - A character said to be text (U+FE0E, `font-variant-emoji: text`) leaves a color font for the built-in one or a fallback
   font, and stays in the color font when no other has it.
 
-## Merging `css-font-units`
+## Main
 
-It merges with main cleanly, and with `css-font-units` conflicts in `style/mod.rs` (the size bound) and
-`layout/builder.rs`. After resolving those: take the font in its `font_units` from `choose_for(style)` and `drawn_size`,
-count `FontControl` declarations as early in `apply.rs`, add `font_control` to its check that a font differs from its
-parent's, and drop the `!` from the `ex` and `ch` lines of `axes/cases.txt`.
+Main is merged in as of the font units (`f8932fe6`), after 0.219.0. `ex`, `ch`, `cap` and `ic`, and
+`vertical-align: middle`, are of the font an element's axes, width and size choose, at its adjusted size, as in Chrome.
 
 ## Next
 

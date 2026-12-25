@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 6: pictures</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 57.4 seconds. Pictures, one kind at a time. Tiny plain ones share a sheet. A photo has a texture of its own, at the one size it needs.
+     A packed one (BC7) stays packed there. A game's live texture is read in place, from the copy that fits, its colors converted if they are linear.
+     Every kind ends the same way: the four nearest colors, mixed. What nothing draws is given back. */
+  body { background: #bfe9d3; }
+  .kind { position: absolute; top: 210px; width: 230px; height: 230px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); overflow: hidden; }
+  .kinds { position: absolute; inset: 0; animation: up .45s cubic-bezier(.6, 0, .8, .5) 4s forwards; } @keyframes up { to { translate: 0 -760px; } }
+  .kinds .chip { top: 470px; font-size: 24px; }
+  .kind img { position: absolute; }
+  .grid { position: absolute; inset: 0; background: linear-gradient(#141414 2px, transparent 0) 0 0 / var(--g, 30px) var(--g, 30px), linear-gradient(90deg, #141414 2px, transparent 0) 0 0 / var(--g, 30px) var(--g, 30px); opacity: .55; }
+  .in { position: absolute; inset: 0; animation: come .5s var(--out) 4.1s both; } @keyframes come { from { translate: 0 760px; } }
+  .mem { position: absolute; left: 70px; top: 150px; width: 580px; height: 420px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 18px; background: #bcd0ff; box-shadow: 7px 7px 0 var(--ink); }
+  .mem > b { position: absolute; left: 24px; top: 12px; font-size: 20px; font-weight: 800; }
+  .tex { position: absolute; box-sizing: content-box; margin: -4px; border: 4px solid var(--ink); background: conic-gradient(#e2d9c8 25%, #f6f0e4 0 50%, #e2d9c8 0 75%, #f6f0e4 0) 0 0 / 30px 30px; animation: pop-in .4s var(--boing) var(--at) both; }
+  .tex > img { position: absolute; }
+  .tex .drop { animation: pop-in .35s var(--boing) var(--at) both; }
+  .part { position: absolute; inset: 0; animation: gone .3s linear var(--end) forwards; }
+  .part > img, .part > .pic { position: absolute; animation: pop-in .4s var(--boing) var(--at) both; }
+  .pic img { position: absolute; width: 100%; height: 100%; }
+  .ring { position: absolute; box-sizing: border-box; border: 6px solid var(--tomato); border-radius: 18px; animation: pop-in .35s var(--boing) var(--at) both; }
+  .fly { position: absolute; animation: fly .9s cubic-bezier(.5, 0, .3, 1) var(--at) both; }
+  @keyframes fly { from { translate: var(--from); opacity: 0; } 10% { opacity: 1; } }
+  .bar { position: absolute; left: 700px; height: 38px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 10px; transform-origin: 0 50%; animation: grow .6s var(--out) var(--at) both; }
+  @keyframes grow { from { transform: scaleX(0); } }
+  .lab { position: absolute; font-size: 21px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; animation: show .3s linear var(--at) both; }
+  @keyframes show { from { opacity: 0; } }
+  .pack { position: absolute; left: 700px; top: 250px; width: 150px; height: 150px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 14px; background: repeating-linear-gradient(45deg, #ff4f2b 0 12px, #8f3527 12px 24px); box-shadow: 6px 6px 0 var(--ink); }
+  .to { position: absolute; left: 872px; top: 317px; width: 44px; height: 8px; background: var(--ink); } .to::after { content: ""; position: absolute; right: -12px; top: -11px; border: 15px solid transparent; border-left: 20px solid var(--ink); border-right: 0; }
+  .block { position: absolute; left: 950px; top: 180px; width: 288px; height: 288px; overflow: hidden; outline: 5px solid var(--ink); }
+  .block img { position: absolute; left: -1440px; top: -1152px; width: 3456px; height: 3456px; image-rendering: pixelated; }
+  .block s { position: absolute; width: 72px; height: 72px; box-sizing: border-box; background: var(--ink); border: 1px solid #555; animation: gone .25s linear var(--at) forwards; }
+  .game { position: absolute; width: 360px; height: 220px; box-sizing: border-box; border: 5px solid var(--ink); border-radius: 16px; background: #6fc3ff; box-shadow: 7px 7px 0 var(--ink); overflow: hidden; }
+  .kind .game { border: 0; border-radius: 0; box-shadow: none; left: -70px; top: 0; } .half { transform: scale(.5); transform-origin: 0 0; } .fourth { transform: scale(.25); transform-origin: 0 0; }
+  .game > * { position: absolute; }
+  .sun { left: 250px; top: 24px; width: 54px; height: 54px; border-radius: 50%; background: #ffc531; }
+  .hill { left: -60px; bottom: -150px; width: 900px; height: 220px; border-radius: 110px; background: #1fc58e; animation: hill 9s linear infinite alternate; }
+  .hill.far { left: 60px; bottom: -116px; background: #17996e; animation-name: hill2; }
+  @keyframes hill { to { translate: -330px 0; } } @keyframes hill2 { to { translate: -120px 0; } }
+  .car { left: 120px; top: 138px; width: 82px; height: 30px; border: 5px solid var(--ink); border-radius: 14px 26px 8px 8px; background: var(--tomato); animation: bump .5s ease-in-out infinite alternate; }
+  .car::before, .car::after { content: ""; position: absolute; top: 17px; width: 16px; height: 16px; border: 5px solid var(--ink); border-radius: 50%; background: var(--paper); } .car::before { left: 4px; } .car::after { right: 4px; }
+  @keyframes bump { from { translate: 0 -4px; } }
+  .spot { position: absolute; width: 44px; height: 44px; box-sizing: border-box; border: 6px solid var(--paper); outline: 5px solid var(--ink); border-radius: 50%; animation: pop-in .35s var(--boing) var(--at) both; }
+  .look { position: absolute; inset: 0; animation: look 57.4s linear both; }
+  @keyframes look { 0%, 60.28% { translate: 0 0; animation-timing-function: ease-in-out } 62.37%, 100% { translate: 130px 60px } }
+  .ramp { position: absolute; left: 700px; width: 270px; height: 46px; box-sizing: border-box; border: 4px solid var(--ink); border-radius: 10px; }
+  .big { position: absolute; left: 700px; top: 130px; width: 470px; height: 440px; box-sizing: border-box; overflow: hidden; border: 5px solid var(--ink); border-radius: 18px; background: var(--paper); box-shadow: 7px 7px 0 var(--ink); animation: pop-in .45s var(--boing) 44.6s both, gone .3s linear 49.4s forwards; }
+  .big img { position: absolute; left: -2008px; top: -1676px; width: 4608px; height: 4608px; image-rendering: pixelated; }
+  .four { position: absolute; width: 192px; height: 192px; border: 6px solid var(--ink); box-sizing: border-box; left: 104px; top: 148px; animation: pop-in .35s var(--boing) 46.2s both; }
+  .bye { position: absolute; inset: 0; animation: bye .5s ease-in 51s forwards; } @keyframes bye { to { scale: .6; opacity: 0; } }
+  .hole { position: absolute; box-sizing: border-box; border: 4px dashed var(--ink); animation: pop-in .35s var(--boing) 51.1s both, gone .4s linear 52.9s forwards; }
+  .spare { position: absolute; inset: 0; animation: spare 57.4s linear both; }
+  @keyframes spare { 0%, 93.38% { opacity: 1 } 94.08%, 96.17% { opacity: .35 } 96.86%, 100% { opacity: 1 } }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="kinds"><div class="kind pop" style="left: 70px; --at: .6s"><img src="heart.png" alt="" style="left: 30px; top: 30px; width: 64px; height: 64px"><img src="dragon.png" alt="" style="left: 126px; top: 26px; width: 72px; height: 72px"><img src="platform.jpg" alt="" style="left: 24px; top: 134px; width: 78px; height: 44px"><img src="wren.png" alt="" style="left: 136px; top: 116px; width: 56px; height: 84px"></div><div class="chip pop" style="left: 70px; --at: .8s">icons</div><div class="kind pop" style="left: 365px; --at: 1.05s"><img src="office.jpg" alt="" style="left: -90px; top: 0px; width: 391px; height: 220px"></div><div class="chip pop" style="left: 365px; --at: 1.25s">photos</div><div class="kind pop" style="left: 660px; --at: 1.5s"><img src="dragon.png" alt="" style="left: 0px; top: 0px; width: 220px; height: 220px"><div class="grid" style="--g: 20px"></div></div><div class="chip pop" style="left: 660px; --at: 1.7s">packed</div><div class="kind pop" style="left: 955px; --at: 1.95s"><div class="game"><div class="sun"></div><div class="hill far"></div><div class="hill"></div><div class="car"></div></div></div><div class="chip pop" style="left: 955px; --at: 2.15s">a game</div></div>
+    <div class="in"><div class="mem"><b>the GPU’s memory</b>
+        <div class="tex" style="left: 24px; top: 54px; width: 130px; height: 130px; --at: 4.4s"><img src="heart.png" alt="" class="drop" style="left: 10px; top: 10px; width: 44px; height: 44px; --at: 5s"><img src="dragon.png" alt="" class="drop" style="left: 70px; top: 8px; width: 48px; height: 48px; --at: 5.3s"><img src="platform.jpg" alt="" class="drop" style="left: 8px; top: 82px; width: 50px; height: 28px; --at: 5.6s"><img src="wren.png" alt="" class="drop" style="left: 76px; top: 70px; width: 34px; height: 51px; --at: 5.9s"></div>
+        <div class="tex" style="left: 180px; top: 54px; width: 160px; height: 90px; --at: 13.8s"></div>
+        <div class="tex" style="left: 24px; top: 210px; width: 120px; height: 120px; --at: 23.6s"></div>
+        <div class="hole" style="left: 176px; top: 206px; width: 128px; height: 188px"></div><div class="bye"><div class="tex" style="left: 180px; top: 210px; width: 120px; height: 180px; --at: 8.6s"><img src="wren.png" alt="" style="left: 0px; top: 0px; width: 120px; height: 180px"></div></div>
+        <div class="spare"><div class="tex" style="left: 336px; top: 210px; width: 208px; height: 117px; --at: 9.2s"><img src="office.jpg" alt="" style="left: 0px; top: 0px; width: 208px; height: 117px"></div></div></div></div>
+    <div class="part" style="--end: 16.3s"><img src="platform.jpg" alt="" style="left: 690px; top: 200px; width: 320px; height: 180px; --at: 7.4s"><img src="platform.jpg" alt="" style="left: 1030px; top: 290px; width: 160px; height: 90px; --at: 10.9s"><img src="platform.jpg" alt="" style="left: 1030px; top: 400px; width: 80px; height: 45px; --at: 11.6s"><img src="platform.jpg" alt="" style="left: 1130px; top: 400px; width: 40px; height: 22px; --at: 12.1s"><div class="ring" style="left: 1020px; top: 280px; width: 180px; height: 110px; --at: 13.2s"></div></div>
+    <img class="fly" src="platform.jpg" alt="" style="left: 255px; top: 209px; width: 160px; height: 90px; --from: 775px 81px; --at: 13.9s">
+    <div class="part" style="--end: 27s"><div class="pic" style="left: 690px; top: 180px; width: 240px; height: 240px; --at: 16.8s"><img src="dragon.png" alt=""><div class="grid" style="--g: 30px"></div></div><div class="chip pop" style="left: 700px; top: 130px; --at: 17.4s">BC7</div><div class="pic" style="left: 950px; top: 300px; width: 120px; height: 120px; --at: 19.9s"><img src="dragon.png" alt=""><div class="grid" style="--g: 15px"></div></div><div class="pic" style="left: 1090px; top: 360px; width: 60px; height: 60px; --at: 20.5s"><img src="dragon.png" alt=""><div class="grid" style="--g: 15px"></div></div><div class="pic" style="left: 1170px; top: 390px; width: 30px; height: 30px; --at: 21s"><img src="dragon.png" alt=""><div class="grid" style="--g: 15px"></div></div><div class="ring" style="left: 942px; top: 292px; width: 136px; height: 136px; --at: 23s"></div>
+      <div class="bar" style="top: 450px; width: 400px; background: #f6f0e4; --at: 24.2s"></div><div class="lab" style="left: 1114px; top: 456px; --at: 24.4s">plain</div><div class="bar" style="top: 502px; width: 100px; background: var(--tomato); --at: 24.8s"></div><div class="lab" style="left: 814px; top: 508px; --at: 25s">packed</div></div>
+    <div class="fly" style="left: 99px; top: 365px; width: 120px; height: 120px; --from: 851px -65px; --at: 23.7s"><div class="pic"><img src="dragon.png" alt="" style="width: 120px; height: 120px"></div><div class="grid" style="--g: 15px"></div></div>
+    <div class="part" style="--end: 30.6s"><div class="pop" style="--at: 27.4s; position: absolute; inset: 0"><div class="pack"></div><div class="to"></div><div class="block"><img src="dragon-small.png" alt=""><s style="left: 0px; top: 0px; --at: 28s"></s><s style="left: 72px; top: 0px; --at: 28.09s"></s><s style="left: 144px; top: 0px; --at: 28.18s"></s><s style="left: 216px; top: 0px; --at: 28.27s"></s><s style="left: 0px; top: 72px; --at: 28.36s"></s><s style="left: 72px; top: 72px; --at: 28.45s"></s><s style="left: 144px; top: 72px; --at: 28.54s"></s><s style="left: 216px; top: 72px; --at: 28.63s"></s><s style="left: 0px; top: 144px; --at: 28.72s"></s><s style="left: 72px; top: 144px; --at: 28.81s"></s><s style="left: 144px; top: 144px; --at: 28.9s"></s><s style="left: 216px; top: 144px; --at: 28.99s"></s><s style="left: 0px; top: 216px; --at: 29.08s"></s><s style="left: 72px; top: 216px; --at: 29.17s"></s><s style="left: 144px; top: 216px; --at: 29.26s"></s><s style="left: 216px; top: 216px; --at: 29.35s"></s></div></div><div class="lab" style="left: 728px; top: 418px; --at: 27.7s">16 bytes</div><div class="lab" style="left: 1040px; top: 488px; --at: 28s">16 pixels</div><div class="lab" style="left: 700px; top: 540px; --at: 29.2s">A GPU that can’t read BC7 gets it unpacked.</div></div>
+    <div class="part" style="--end: 44.2s"><div class="pic" style="left: 700px; top: 170px; --at: 31s"><div class="game"><div class="sun"></div><div class="hill far"></div><div class="hill"></div><div class="car"></div></div></div>
+      <div class="pic" style="left: 1086px; top: 170px; --at: 37.3s"><div class="game half"><div class="sun"></div><div class="hill far"></div><div class="hill"></div><div class="car"></div></div></div><div class="pic" style="left: 1086px; top: 300px; --at: 37.8s"><div class="game fourth"><div class="sun"></div><div class="hill far"></div><div class="hill"></div><div class="car"></div></div></div>
+      <div class="lab" style="left: 702px; top: 402px; --at: 31.3s">the game’s own texture</div>
+      <div class="look"><div class="spot" style="left: 760px; top: 200px; --at: 34s"></div></div><div class="ring" style="left: 1074px; top: 158px; width: 200px; height: 134px; --at: 38.6s"></div>
+      <div class="ramp pop" style="top: 440px; --at: 40.7s; background: linear-gradient(90deg, rgb(0, 0, 0), rgb(13, 13, 13) 25%, rgb(55, 55, 55) 50%, rgb(133, 133, 133) 75%, rgb(255, 255, 255))"></div><div class="lab" style="left: 990px; top: 450px; --at: 40.9s">light, from the game</div>
+      <div class="ramp pop" style="top: 504px; --at: 41.9s; background: linear-gradient(90deg, #000, #fff)"></div><div class="lab" style="left: 990px; top: 514px; --at: 42.1s">color, for the page</div></div>
+    <div class="big"><img src="dragon-small.png" alt=""><div class="four"></div><div class="spot" style="left: 178px; top: 226px; --at: 46.8s"></div></div>
+    <div class="note" style="--at: .4s"><b><i>6</i> Draw</b><p>pictures, kind by kind</p></div>
+    <div class="say" style="--at: .7s; --for: 3.2s"><span>Pictures come in kinds, and each is kept its own way.</span></div>
+    <div class="say" style="--at: 4.6s; --for: 2.4s"><span>Tiny plain ones share one sheet.</span></div>
+    <div class="say" style="--at: 7.4s; --for: 2.8s"><span>A photo gets a place of its own.</span></div>
+    <div class="say" style="--at: 10.6s; --for: 2.4s"><span>Ruin halves it, and halves it again,</span></div>
+    <div class="say" style="--at: 13.2s; --for: 2.8s"><span>and sends only the size it needs.</span></div>
+    <div class="say" style="--at: 16.8s; --for: 2.6s"><span>Game art often comes packed,</span></div>
+    <div class="say" style="--at: 19.7s; --for: 2.9s"><span>with its smaller copies already made.</span></div>
+    <div class="say" style="--at: 22.9s; --for: 3.8s"><span>It goes over still packed, in a quarter of the room.</span></div>
+    <div class="say" style="--at: 27.4s; --for: 3s"><span>The GPU unpacks each square as it is read.</span></div>
+    <div class="say" style="--at: 31s; --for: 2.4s"><span>A game’s live picture is never copied.</span></div>
+    <div class="say" style="--at: 33.8s; --for: 3s"><span>Pixels read it in place, new every frame,</span></div>
+    <div class="say" style="--at: 37.2s; --for: 2.9s"><span>from the smaller copy that fits, if it has them.</span></div>
+    <div class="say" style="--at: 40.6s; --for: 3.3s"><span>And if it holds light, each pixel turns that into color.</span></div>
+    <div class="say" style="--at: 44.7s; --for: 4.4s"><span>Whatever the kind, a pixel mixes the four nearest colors.</span></div>
+    <div class="say" style="--at: 50s; --for: 2.8s"><span>Once nothing draws a picture, its room is given back.</span></div>
+    <div class="say" style="--at: 53.2s; --for: 3s"><span>A few wait a while, in case they return.</span></div>
+    <div class="wipe open" style="background: #bfe9d3"></div>
+    <div class="wipe shut" style="background: #ffc531; --at: 57.05s"></div>
+  </div>
+</body>
+</html>

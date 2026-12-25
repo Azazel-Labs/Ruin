@@ -98,12 +98,11 @@ font-feature-settings:'ss01' | font-feature-settings:'ss01' 0 | a => 50 100 | 20
 font-weight:600 900 | font-weight:400 | a => 50 100 | 20 30 45 74 | 1100
 font-weight:200 300 | font-weight:700 | a => 50 100 | 18 29 47 69 | 1152
 size-adjust:50% | font-size:200px | a => 50 100 | 20 30 45 70 | 1000
-# `ex` and `ch` are half an em in Ruin.
-!size-adjust:50% | padding-left:1em;padding-top:1ex;line-height:1 | a => 125 125 | 107 65 122 85 | 306
+size-adjust:50% | padding-left:1em;padding-top:1ex;line-height:1 | a => 125 125 | 107 65 122 85 | 306
  | font-size-adjust:ex-height 0.25 | a => 25 50 | 7 15 22 35 | 306
  | font-size-adjust:0 | a => 0 0 | Infinity Infinity -Infinity -Infinity | 0
  | font-size-adjust:0.25;font-size:40px;width:4em | a => 160 20 | 1 6 9 14 | 61
-!| font-size-adjust:0.25;padding-left:1ex;padding-top:1ch;line-height:1 | a => 50 124.98 | 32 65 47 85 | 306
+ | font-size-adjust:0.25;padding-left:1ex;padding-top:1ch;line-height:1 | a => 50 124.98 | 32 65 47 85 | 306
  | font-weight:700;letter-spacing:10px;font-stretch:condensed | aa => 95 100 | 20 30 80 76 | 1149
  | font-style:oblique -5deg | a => 50 100 | 20 30 45 70 | 1000
  | font-style:oblique 90deg | a => 50 100 | 20 30 55 70 | 999

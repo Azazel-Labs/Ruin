@@ -2,6 +2,7 @@
 //! and the font and glyph edges that takes.
 
 use super::*;
+use crate::style::values::FontUnits;
 
 /// Which of a paragraph's lines are trimmed, and to what: the first line's top to an over edge, the last line's
 /// bottom to an under edge. Trimmed lines are as tall as what's left: glyphs past the edge overflow the paragraph.
@@ -122,6 +123,36 @@ impl TextEngine {
         };
         self.edges.insert(font, edges);
         edges
+    }
+
+    /// What `ex`, `ch`, `cap` and `ic` are of the font `style` chooses, at the size it's drawn at, in em of the style's.
+    pub fn font_units(&mut self, style: &crate::style::ComputedStyle) -> FontUnits {
+        let font = self.choose_for(style).font;
+        let units = match self.units.get(&font) {
+            Some(u) => *u,
+            None => {
+                let edges = self.font_edges(font);
+                let units = FontUnits {
+                    ex: edges.x_height,
+                    ch: self.advance(font, '0').unwrap_or(FontUnits::DEFAULT.ch),
+                    cap: edges.cap_height,
+                    ic: self.advance(font, '水').unwrap_or(FontUnits::DEFAULT.ic),
+                };
+                self.units.insert(font, units);
+                units
+            }
+        };
+        let drawn = self.drawn_size(font, style);
+        if drawn == style.font_size {
+            return units;
+        }
+        let k = drawn / style.font_size;
+        FontUnits {
+            ex: units.ex * k,
+            ch: units.ch * k,
+            cap: units.cap * k,
+            ic: units.ic * k,
+        }
     }
 
     /// How far a glyph's outline reaches down and up from its baseline, in em with y up: `None` for a glyph that

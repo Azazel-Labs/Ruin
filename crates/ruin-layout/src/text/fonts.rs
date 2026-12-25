@@ -502,7 +502,7 @@ impl TextEngine {
     }
 
     /// How far on a line goes after `c` alone in `font`, in em; `None` where it hasn't got it.
-    fn advance(&mut self, font: FontId, c: char) -> Option<f32> {
+    pub(super) fn advance(&mut self, font: FontId, c: char) -> Option<f32> {
         let face = &self.fonts[font.0 as usize];
         face.glyph(c)?;
         Some(self.shaper.shape_line(face, c.encode_utf8(&mut [0; 4])).width)

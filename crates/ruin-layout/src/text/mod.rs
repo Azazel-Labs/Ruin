@@ -937,6 +937,8 @@ pub struct TextEngine {
     /// Each font's edges for trimming lines, and each glyph's ink from its baseline (NaNs for none), as they're
     /// asked for (see [`TextEngine::font_edges`] and [`TextEngine::glyph_ink`]).
     edges: FastMap<FontId, FontEdges>,
+    /// What the fonts' own units are, once asked for.
+    units: FastMap<FontId, crate::style::values::FontUnits>,
     inks: FastMap<(FontId, u32), [f32; 2]>,
     /// Where glyphs' ink crosses bands across them, by glyph and band (see [`TextEngine::ink_crossings`]).
     ink: FastMap<(FontId, u32, i32, i32), Crossings>,
@@ -1335,6 +1337,7 @@ impl TextEngine {
             fallbacks_tried: 0,
             installed: None,
             edges: FastMap::default(),
+            units: FastMap::default(),
             inks: FastMap::default(),
             ink: FastMap::default(),
             #[cfg(feature = "math")]

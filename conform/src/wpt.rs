@@ -38,20 +38,54 @@ const BROWSER_CSS: &str = "html { font-family: serif } img, svg, canvas { displa
      center, details, dialog, dir, fieldset, hgroup, legend, listing, menu, plaintext, search, summary, xmp { display: block }";
 
 /// Families the built-in font stands for, added as faces of [`whole_font`].
-const FAMILIES: [&str; 6] = ["serif", "sans-serif", "monospace", "system-ui", "arial", "helvetica"];
+const FAMILIES: [&str; 5] = ["serif", "sans-serif", "system-ui", "arial", "helvetica"];
+/// Those that [`monospaced`] stands for.
+const MONOSPACED: [&str; 3] = ["monospace", "courier", "courier new"];
+
+/// The big-endian 16 bits at byte `at` of `font`.
+fn u16_at(font: &[u8], at: usize) -> u16 {
+    u16::from_be_bytes([font[at], font[at + 1]])
+}
+
+/// Where the record and the data of `font`'s table `tag` start.
+fn table(font: &[u8], tag: &[u8; 4]) -> Option<(usize, usize)> {
+    let record = (0..usize::from(u16_at(font, 4)))
+        .map(|i| 12 + i * 16)
+        .find(|&r| &font[r..r + 4] == tag)?;
+    let at = u32::from_be_bytes([font[record + 8], font[record + 9], font[record + 10], font[record + 11]]);
+    Some((record, at as usize))
+}
+
+/// `font` with every glyph as wide as any other, five eighths of an em (10 pixels at 16), and none moved for the one
+/// beside it: tests put columns of `monospace` text against boxes sized in `ch`. A mark that takes no room still
+/// takes none.
+fn monospaced(font: &[u8]) -> Vec<u8> {
+    let mut font = font.to_vec();
+    let at = |tag| table(&font, tag);
+    let (Some(head), Some(hhea), Some(hmtx)) = (at(b"head"), at(b"hhea"), at(b"hmtx")) else {
+        return font;
+    };
+    // Kerning, under a name nothing reads.
+    let kerning = at(b"GPOS");
+    let wide = u16_at(&font, head.1 + 18) / 8 * 5;
+    for i in 0..usize::from(u16_at(&font, hhea.1 + 34)) {
+        let advance = hmtx.1 + i * 4;
+        if u16_at(&font, advance) != 0 {
+            font[advance..advance + 2].copy_from_slice(&wide.to_be_bytes());
+        }
+    }
+    if let Some((record, _)) = kerning {
+        font[record..record + 4].copy_from_slice(b"GPOR");
+    }
+    font
+}
 
 /// `font` with lines of whole pixels at the usual sizes: 1em over the baseline and a quarter under it. A browser rounds
 /// a font's ascent and descent; Ruin doesn't, so in a font whose lines are 19.36 pixels a test's box can be antialiased
 /// where its reference's isn't, over the same place.
 fn whole_font(font: &[u8]) -> Vec<u8> {
     let mut font = font.to_vec();
-    let u16_at = |f: &[u8], at: usize| u16::from_be_bytes([f[at], f[at + 1]]);
-    let table = |f: &[u8], tag: &[u8]| {
-        (0..usize::from(u16_at(f, 4)))
-            .map(|i| 12 + i * 16)
-            .find(|&r| &f[r..r + 4] == tag)
-            .map(|r| u32::from_be_bytes([f[r + 8], f[r + 9], f[r + 10], f[r + 11]]) as usize)
-    };
+    let table = |f: &[u8], tag: &[u8; 4]| Some(table(f, tag)?.1);
     let (Some(head), Some(hhea), Some(os2)) = (table(&font, b"head"), table(&font, b"hhea"), table(&font, b"OS/2"))
     else {
         return font;
@@ -79,6 +113,7 @@ struct Fonts {
     ahem: Vec<u8>,
     upright: Vec<u8>,
     italic: Vec<u8>,
+    mono: Vec<u8>,
 }
 
 impl Fonts {
@@ -87,6 +122,7 @@ impl Fonts {
             ahem: crate::ahem(&crate::home())?,
             upright: whole_font(ruin::text::INTER),
             italic: whole_font(ruin::text::INTER_ITALIC),
+            mono: whole_font(&monospaced(ruin::text::INTER)),
         })
     }
 
@@ -101,6 +137,9 @@ impl Fonts {
             for family in FAMILIES {
                 doc.add_font(family, font.clone(), info);
             }
+        }
+        for family in MONOSPACED {
+            doc.add_font(family, self.mono.clone(), FaceInfo::default());
         }
     }
 }
@@ -952,6 +991,20 @@ mod tests {
         for (id, height) in [("a", 20.0), ("b", 25.0)] {
             let node = doc.element_by_id(id).unwrap();
             assert_eq!(frame.layout.box_of(node).unwrap().rect.h, height);
+        }
+    }
+
+    #[test]
+    fn monospaced_text_is_as_wide_as_its_count_of_ch() {
+        let html = "<style>div { font-family: monospace; width: 7ch } b { font-weight: 400 }</style>
+            <div id=a></div><p><b id=b style='display: inline-block; font-family: monospace'>AVi. To</b></p>";
+        let mut doc = Document::from_html("t", html);
+        doc.set_stylesheet_with_origin("browser", BROWSER_CSS, Origin::User);
+        Fonts::load().unwrap().add_to(&mut doc);
+        let frame = doc.frame(VIEWPORT);
+        for id in ["a", "b"] {
+            let node = doc.element_by_id(id).unwrap();
+            assert_eq!(frame.layout.box_of(node).unwrap().rect.w, 70.0, "{id}");
         }
     }
 

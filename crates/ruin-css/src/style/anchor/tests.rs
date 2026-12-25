@@ -1,7 +1,7 @@
 use super::*;
 use crate::style::props::{Decl, parse};
 use crate::style::token::tokenize;
-use crate::style::values::{LengthAuto, LengthCtx, Size};
+use crate::style::values::{FontUnits, LengthAuto, LengthCtx, Size};
 
 const CTX: LengthCtx = LengthCtx {
     font_size: 20.0,
@@ -10,6 +10,8 @@ const CTX: LengthCtx = LengthCtx {
     root_line_height: 24.0,
     viewport: (800.0, 600.0),
     container: (800.0, 600.0),
+    units: FontUnits::DEFAULT,
+    root_units: FontUnits::DEFAULT,
 };
 
 fn decl(name: &str, value: &str) -> Option<Decl> {

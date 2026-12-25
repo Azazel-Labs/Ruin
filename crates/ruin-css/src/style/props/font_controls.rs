@@ -87,9 +87,9 @@ impl FontControl {
     }
 }
 
-/// Copies font control property `name` from `p` into `s`, for a CSS-wide keyword; false if it isn't one.
-pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool {
-    let copy: fn(&mut FontControls, &FontControls) = match name {
+/// What copies font control property `name`; `None` if it isn't one.
+fn copier(name: &str) -> Option<fn(&mut FontControls, &FontControls)> {
+    Some(match name {
         "font-variation-settings" => |c, p| c.variations.clone_from(&p.variations),
         "font-width" | "font-stretch" => |c, p| c.width = p.width,
         "font-optical-sizing" => |c, p| c.optical_sizing = p.optical_sizing,
@@ -100,8 +100,18 @@ pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool
         "font-palette" => |c, p| c.palette.clone_from(&p.palette),
         "font-variant-alternates" => |c, p| c.alternates.clone_from(&p.alternates),
         "font-variant-emoji" => |c, p| c.emoji = p.emoji,
-        _ => return false,
-    };
+        _ => return None,
+    })
+}
+
+/// Whether `name` is a font control property.
+pub(super) fn names(name: &str) -> bool {
+    copier(name).is_some()
+}
+
+/// Copies font control property `name` from `p` into `s`, for a CSS-wide keyword; false if it isn't one.
+pub(super) fn copy(name: &str, s: &mut ComputedStyle, p: &ComputedStyle) -> bool {
+    let Some(copy) = copier(name) else { return false };
     if s.font_control.is_some() || p.font_control.is_some() {
         s.set_font_controls(|c| copy(c, p.font_controls()));
     }

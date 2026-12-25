@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>The secret life of a button, 5: the mirror</title>
+<link rel="stylesheet" href="film.css">
+<style>
+  /* 13 seconds. A bird carries the one change over to the render thread's copy; a flash, and the two match again. */
+  body { background: #cfe0ff; }
+  .sky { position: absolute; inset: 0; background: #cfe0ff; }
+  .cloud { position: absolute; height: 54px; border-radius: 27px; background: #fff; animation: cloud 13s linear both; }
+  @keyframes cloud { to { translate: -50px 0; } }
+  .cliff { position: absolute; top: 500px; height: 260px; border: 4px solid var(--ink); }
+  .cliff b { position: absolute; top: 20px; font-size: 27px; font-weight: 900; letter-spacing: .02em; color: var(--paper); }
+  .cl { left: -20px; width: 480px; background: var(--tomato); border-radius: 0 34px 0 0; } .cl b { left: 64px; }
+  .cr { left: 820px; width: 500px; background: var(--mint); border-radius: 34px 0 0 0; } .cr b { right: 64px; color: var(--ink); }
+  .list { position: absolute; isolation: isolate; width: 206px; height: 226px; box-sizing: border-box; padding: 14px 16px; border: 4px solid var(--ink); border-radius: 12px; background: var(--paper); }
+  .list b { font-size: 16px; font-weight: 800; letter-spacing: .08em; color: var(--soft); }
+  .list p { position: relative; display: flex; align-items: center; gap: 12px; height: 32px; margin: 10px 0 0; font-size: 21px; font-weight: 800; }
+  .list p i { width: 46px; height: 26px; box-sizing: border-box; border-radius: 8px; }
+  .list .t { font-style: normal; font-size: 19px; font-weight: 900; }
+  .list .now { position: absolute; left: 0; animation: ink .3s var(--boing) var(--chg) both; }
+  @keyframes ink { from { transform: scale(0); } }
+  .hot::before { content: ""; position: absolute; left: -9px; top: -4px; width: 184px; height: 40px; border-radius: 10px; background: var(--mustard); z-index: -1; animation: hot 1.6s linear var(--chg) both; }
+  .list p { z-index: 0; }
+  @keyframes hot { 0% { opacity: 0; } 12%, 80% { opacity: 1; } 100% { opacity: 0; } }
+  .page { left: 60px; top: 270px; --chg: 6.6s; }
+  /* The same list the other way about: a real reflection. */
+  .glass { position: absolute; left: 936px; top: 196px; width: 270px; height: 304px; box-sizing: border-box; border: 12px solid #c98a1b; outline: 4px solid var(--ink); border-radius: 135px 135px 14px 14px; background: linear-gradient(120deg, #e8f3ff 0 40%, #fff 40% 52%, #e8f3ff 52% 60%, #fff 60% 64%, #d9eaff 64%); overflow: hidden; animation: arrive .6s var(--boing) 3.5s both; }
+  @keyframes arrive { from { transform: scale(0); } }
+  .glass { transform-origin: 50% 100%; }
+  .glass .list { left: 20px; top: 54px; width: 206px; background: none; border-color: transparent; --chg: 9.7s; }
+  .glass .list { transform: scaleX(-1); }
+  .flash { position: absolute; inset: 0; background: #fff; animation: flash .5s linear 9.59s both; }
+  @keyframes flash { 0% { opacity: 0; } 20% { opacity: .95; } 100% { opacity: 0; } }
+
+  .bird { position: absolute; left: 0; top: 0; width: 128px; height: 100px; offset-path: path("M300 330 C340 180 480 120 640 190 S 850 120 930 150"); offset-rotate: 0deg; offset-anchor: 50% 60%; animation: fly 4.2s linear 6.7s both; }
+  @keyframes fly { 0% { offset-distance: 0%; opacity: 0; } 6% { opacity: 1; } 68% { offset-distance: 100%; animation-timing-function: linear; } 78% { offset-distance: 100%; translate: 0 0; animation-timing-function: ease-in; } 100% { offset-distance: 100%; translate: 420px -260px; opacity: 1; } }
+  .wing { transform-origin: 62px 44px; animation: flap .13s ease-in-out infinite alternate; }
+  @keyframes flap { from { transform: scaleY(1) rotate(8deg); } to { transform: scaleY(-.7) rotate(-8deg); } }
+  .parcel { position: absolute; left: 4px; top: 82px; padding: 5px 11px 6px; border: 3px solid var(--ink); border-radius: 8px; background: var(--mustard); font-size: 18px; font-weight: 900; white-space: nowrap; animation: drop .28s ease-in 9.35s forwards; }
+  @keyframes drop { to { translate: 60px 120px; scale: .4; opacity: 0; } }
+  .page + .b { left: 292px; top: 398px; }
+  .page + .b .body { animation: blush .3s ease-out 6.4s both; }
+  @keyframes blush { from { background-color: #b9b0a0; } }
+
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="sky"></div>
+    <i class="cloud" style="left: 480px; top: 120px; width: 210px"></i><i class="cloud" style="left: 560px; top: 88px; width: 100px; height: 70px"></i><i class="cloud" style="left: 720px; top: 330px; width: 170px; height: 40px"></i>
+    <div class="cliff cl"><b>PAGE THREAD</b></div><div class="cliff cr"><b>RENDER THREAD</b></div>
+    <div class="list page"><b>DISPLAY LIST</b>
+        <p><i style="background: #141414"></i>shadow</p><p class="hot"><i class="was" style="background: #b9b0a0"></i><i class="now" style="background: #ff4f2b"></i>rectangle</p><p><i style="border: 3px solid #141414"></i>border</p><p><i class="t">Play</i>glyphs</p></div>
+    <div class="b play" style="--lx: 5px; --ly: -3px; --blink: -2s"><i class="eye l"></i><i class="eye r"></i><i class="leg l"></i><i class="leg r"></i><div class="body">Play</div></div>
+    <div class="glass"><div class="list "><b>DISPLAY LIST</b>
+        <p><i style="background: #141414"></i>shadow</p><p class="hot"><i class="was" style="background: #b9b0a0"></i><i class="now" style="background: #ff4f2b"></i>rectangle</p><p><i style="border: 3px solid #141414"></i>border</p><p><i class="t">Play</i>glyphs</p></div><div class="flash"></div></div>
+    <div class="bird"><svg viewBox="0 0 128 100" width="128" height="100"><path d="M8 52 L34 44 L30 64 Z" fill="#141414"/><ellipse cx="66" cy="54" rx="38" ry="28" fill="#fffaf2" stroke="#141414" stroke-width="4"/><circle cx="96" cy="36" r="19" fill="#fffaf2" stroke="#141414" stroke-width="4"/>
+      <path d="M113 34 L127 40 L112 45 Z" fill="#ff4f2b" stroke="#141414" stroke-width="3" stroke-linejoin="round"/><circle cx="101" cy="33" r="4.5" fill="#141414"/><rect x="80" y="12" width="32" height="10" rx="4" fill="#2348ff" stroke="#141414" stroke-width="3"/>
+      <g class="wing"><path d="M44 48 C40 20 54 4 74 2 C80 20 82 36 78 48 Z" fill="#d9e4ff" stroke="#141414" stroke-width="4" stroke-linejoin="round"/></g></svg><div class="parcel">1 change</div></div>
+
+
+    <div class="note" style="--at: 1s"><b><i>5</i> Mirror</b><p>a copy, kept up by its changes</p></div>
+    <div class="say" style="--at: .7s; --for: 2.5s"><span>The page works on one thread.</span></div>
+    <div class="say" style="--at: 3.4s; --for: 2.7s"><span>Drawing has its own copy of the list, on another.</span></div>
+    <div class="say" style="--at: 6.4s; --for: 1.6s"><span>When something changes,</span></div>
+    <div class="say" style="--at: 8.3s; --for: 2.1s"><span>only the change makes the trip.</span></div>
+    <div class="say" style="--at: 10.8s; --for: 1.7s"><span>And they match again.</span></div>
+    <div class="wipe open" style="background: #cfe0ff"></div>
+    <div class="wipe shut" style="background: #2348ff; --at: 12.65s"></div>
+  </div>
+</body>
+</html>

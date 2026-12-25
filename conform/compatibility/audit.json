@@ -1726,7 +1726,7 @@
     },
     {
       "name": "Font and container units",
-      "note": "ex/ch/cap/ic use fixed font-size ratios. Container units read the nearest query container from the last layout; small, large and dynamic viewport variants use the same host viewport.",
+      "note": "ex/ch/cap/ic are measured from the font, except in media queries; ch in upright vertical text is the horizontal advance. Container units read the nearest query container from the last layout; small, large and dynamic viewport variants use the same host viewport.",
       "evidence": "crates/ruin-css/src/style/values.rs"
     },
     {

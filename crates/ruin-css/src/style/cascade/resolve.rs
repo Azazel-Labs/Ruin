@@ -12,7 +12,7 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
     matched: impl Fn() -> I,
     root: Root,
     viewport: (f32, f32),
-    work: &mut Work<'_, '_>,
+    work: &mut Work<'_, '_, '_>,
 ) {
     // Custom properties first: everything after may refer to them. Registered ones are fixed up where the
     // inherited set needs it (a missing initial value, one that doesn't inherit), and running transitions and
@@ -248,7 +248,21 @@ pub(crate) fn cascade_into<'d, I: Iterator<Item = (SourceId, &'d Declaration, bo
         style.font_size = px.max(0.0);
     }
     if environment.screen.grid {
+        // All text is in cells here, half an em wide: what `ch` is with no font measured.
         crate::style::cells::snap_font(style);
+    } else if let Some(measure) = work.fonts.as_mut()
+        && (style.measured.is_none()
+            || style.font_weight != parent.font_weight
+            || style.font_style != parent.font_style
+            || style.font_family != parent.font_family
+            // A font may be drawn for its size, and at another.
+            || style.font_size != parent.font_size
+            || style.font_control != parent.font_control)
+    {
+        let units = measure(style);
+        if style.measured.as_deref() != Some(&units) {
+            style.measured = Some(Arc::new(units));
+        }
     }
     for d in resolved.iter().filter(|d| !props::is_early(&d.decl)) {
         props::apply(style, &d.decl, parent, root, viewport);
