@@ -172,7 +172,9 @@ as with Vulkan. On Direct3D 12, use DXC (Bevy's `statically-linked-dxc` feature,
 the laptop this was tried on. Or turn on this crate's `precompiled` feature, which compiles Ruin's shaders as the game
 builds: building then needs the Windows SDK, and the game needs no compiler for them.
 
-Pages are meant to come back when Bevy recovers from a lost GPU device; that hasn't been tested yet.
+When the GPU is lost (its driver crashed, or was updated), Bevy ends the game unless you ask it to make a new device,
+with a `RenderErrorHandler` that returns `RenderErrorPolicy::Recover` for `ErrorType::DeviceLost`. Pages then come back
+as they were. Bevy 0.20 itself panics if the GPU goes while a `Readback` is on its way.
 
 ## Tests
 

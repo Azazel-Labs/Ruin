@@ -10,9 +10,11 @@ use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::prelude::*;
 use bevy::render::RenderApp;
 use bevy::render::camera::ExtractedCamera;
+use bevy::render::error_handler::{ErrorType, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::gpu_readback::{Readback, ReadbackComplete};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::render_resource::{TextureFormat, TextureUsages};
+use bevy::render::renderer::RenderDevice;
 use bevy::render::sync_world::RenderEntity;
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
@@ -40,6 +42,8 @@ struct Scene {
     page: Entity,
     target: RenderTarget,
     picture: Picture,
+    /// What reads the picture back, every frame.
+    reads: Entity,
 }
 
 fn html(body: &str) -> String {
@@ -94,15 +98,17 @@ fn scene_blended(format: TextureFormat, blend: Blend, body: &str) -> Scene {
     let page = world.spawn(page).id();
     let picture = Picture::default();
     let out = picture.clone();
-    world
+    let reads = world
         .spawn(Readback::texture(image))
-        .observe(move |e: On<ReadbackComplete>| *out.lock().expect("the picture") = e.data.clone());
+        .observe(move |e: On<ReadbackComplete>| *out.lock().expect("the picture") = e.data.clone())
+        .id();
     Scene {
         app,
         camera,
         page,
         target,
         picture,
+        reads,
     }
 }
 
@@ -207,6 +213,48 @@ fn a_page_blends_in_linear_light_when_asked() {
     let page = RuinPage::from_html("page", &html(body)).on_camera(camera);
     scene.app.world_mut().spawn(page);
     scene.expect(&points);
+}
+
+/// A game that has Bevy make a new device when it loses the one it had: its page comes back as it was, and changes.
+#[test]
+fn a_page_comes_back_after_the_gpu_is_lost() {
+    let mut scene = scene("<div id=\"solid\"></div><div id=\"half\"></div><div id=\"glass\"></div>");
+    scene
+        .app
+        .insert_resource(RenderErrorHandler(|error, _, _| match error.ty {
+            ErrorType::DeviceLost => RenderErrorPolicy::Recover(default()),
+            _ => panic!("{error:?}"),
+        }));
+    let points = [
+        ((14, 46), [204, 153, 51]),
+        ((14, 14), [255, 128, 0]),
+        ((46, 14), [153, 179, 230]),
+        ((46, 46), SCENE),
+    ];
+    scene.expect(&points);
+    for other in [true, false] {
+        let lost = scene.app.world().resource::<RenderDevice>().clone();
+        let idle = || _ = lost.wgpu_device().poll(wgpu::PollType::wait_indefinitely());
+        // Bevy panics when a picture it reads back is lost on its way, and reads the next into a buffer of the lost
+        // device when it used one in its last ten frames.
+        let reads = scene.reads;
+        let read = scene.app.world_mut().entity_mut(reads).take::<Readback>();
+        for _ in 0..20 {
+            scene.app.update();
+            idle();
+        }
+        lost.wgpu_device().destroy();
+        // It hears of the loss.
+        idle();
+        scene.app.update();
+        scene.picture.lock().expect("the picture").clear();
+        scene.app.world_mut().entity_mut(reads).insert(read.expect("it reads"));
+        let page = scene.page;
+        let mut page = scene.app.world_mut().get_mut::<RuinPage>(page).expect("the page");
+        page.set_class("solid", "other", other);
+        let solid = if other { [0, 200, 100] } else { points[1].1 };
+        scene.expect(&[points[0], (points[1].0, solid), points[2], points[3]]);
+    }
 }
 
 #[test]
