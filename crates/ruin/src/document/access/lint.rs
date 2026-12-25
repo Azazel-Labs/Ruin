@@ -3,8 +3,9 @@
 //! [`Document::diagnostics`], as a page can be right without them.
 
 use crate::document::{Document, User};
-use crate::dom::NodeId;
 use crate::dom::diag::Diagnostic;
+use crate::dom::{NodeId, Tree};
+use crate::style::Styles;
 use crate::style::values::Color;
 
 use super::{AccessStates, Role};
@@ -100,40 +101,44 @@ impl Document {
         let style = frame.styles.get(el)?;
         let large = style.font_size >= 24.0 || (style.font_size >= 18.66 && style.font_weight >= 700);
         let need = if large { 3.0 } else { 4.5 };
-        // The backgrounds behind it, nearest first, until one's opaque; the page under them all is white.
-        let mut layers = Vec::new();
-        let mut at = Some(el);
-        while let Some(n) = at {
-            if let Some(s) = frame.styles.get(n) {
-                if s.background_image.is_some() {
-                    return None;
-                }
-                let c = s.background_color.resolve(s.color);
-                if c.a > 0.0 {
-                    layers.push(c);
-                    if c.a >= 1.0 {
-                        break;
-                    }
-                }
-            }
-            at = self.tree.node(n).parent();
-        }
-        let mut back = Color {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 1.0,
-        };
-        for c in layers.iter().rev() {
-            back = over(*c, back);
-        }
+        let back = backing(&self.tree, &frame.styles, el)?;
         let text = over(style.color, back);
         Some((contrast(text, back), need))
     }
 }
 
+/// The plain color behind what's in `el`: its background over those of the elements it's in, over a white page.
+/// `None` when one that shows is an image or a gradient.
+pub(crate) fn backing(tree: &Tree, styles: &Styles, el: NodeId) -> Option<Color> {
+    // Nearest first, until one's opaque.
+    let mut layers = Vec::new();
+    let mut at = Some(el);
+    while let Some(n) = at {
+        if let Some(s) = styles.get(n) {
+            if s.background_image.is_some() {
+                return None;
+            }
+            let c = s.background_color.resolve(s.color);
+            if c.a > 0.0 {
+                layers.push(c);
+                if c.a >= 1.0 {
+                    break;
+                }
+            }
+        }
+        at = tree.node(n).parent();
+    }
+    let white = Color {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: 1.0,
+    };
+    Some(layers.iter().rev().fold(white, |back, &c| over(c, back)))
+}
+
 /// `top` drawn over the opaque `under`.
-fn over(top: Color, under: Color) -> Color {
+pub(crate) fn over(top: Color, under: Color) -> Color {
     let a = top.a.clamp(0.0, 1.0);
     let mix = |t: f32, u: f32| t * a + u * (1.0 - a);
     Color {

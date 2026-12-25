@@ -64,11 +64,11 @@
   input[type="range"]:focus ruin-thumb { box-shadow: 0 0 0 5px oklch(from var(--gold) l c h / 0.35) }
 
   input.switch {
-    width: 40px; height: 22px; margin: 0; border-radius: 11px; justify-content: flex-start; padding: 0 3px;
+    width: 40px; height: 22px; margin: 0; border-radius: 11px; justify-content: flex-start;
     background: oklch(100% 0 0 / 0.12); border: 1px solid oklch(100% 0 0 / 0.18);
     transition: background-color 200ms;
     > ruin-check {
-      visibility: visible; width: 16px; height: 16px; margin: 0; border: none; border-radius: 50%; background: white;
+      visibility: visible; width: 16px; height: 16px; margin: 0 3px; border: none; border-radius: 50%; background: white;
       transition: transform 200ms ease-out;
     }
   }

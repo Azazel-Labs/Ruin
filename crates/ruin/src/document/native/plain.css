@@ -42,8 +42,8 @@
   .native-row > input[type="range"] { flex: none; width: 220px; margin-left: auto }
 
   input[role="switch"] {
-    width: 40px; height: 20px; padding: 0 3px; border-radius: 10px; background: var(--native-well); transition: background-color 120ms;
-    > ruin-check { width: 14px; height: 14px; border-radius: 7px; background: #ffffff; transition: transform 120ms }
+    width: 40px; height: 20px; border-radius: 10px; background: var(--native-well); transition: background-color 120ms;
+    > ruin-check { width: 14px; height: 14px; margin: 0 3px; border-radius: 7px; background: #ffffff; transition: transform 120ms }
   }
   input[role="switch"]:checked { background: var(--native-accent); > ruin-check { background: var(--native-on-accent); transform: translateX(20px) } }
 

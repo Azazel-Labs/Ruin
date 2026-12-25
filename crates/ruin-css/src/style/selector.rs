@@ -23,7 +23,7 @@ pub use has::{Has, leading as has_leading};
 mod logical;
 pub use logical::Logical;
 mod forms;
-pub use forms::FormAtoms;
+pub use forms::{FormAtoms, validity};
 pub(crate) use logical::SubjectKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

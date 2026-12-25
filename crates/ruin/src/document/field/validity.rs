@@ -12,6 +12,28 @@ use crate::document::Document;
 use crate::document::focus::KeyOutcome;
 
 impl Document {
+    /// Whether a form control, or a form with all its controls, is filled in as it asks: false where `:invalid`
+    /// matches, as HTML's `checkValidity()` answers. A control that's never validated (a disabled or read-only one,
+    /// a plain button) is valid. `None` when `node` is neither a control nor a `form`. A select whose options were
+    /// added or removed is judged again at the next update.
+    ///
+    /// Ruin has no form submission: a click activates an invalid form's button like any other. So ask here before
+    /// sending what the form says:
+    ///
+    /// ```
+    /// use ruin::Document;
+    ///
+    /// let page = r#"<form id="join"><input id="mail" type="email" required><button>Join</button></form>"#;
+    /// let mut doc = Document::from_html("join.html", page);
+    /// let [form, mail] = ["join", "mail"].map(|id| doc.element_by_id(id).unwrap());
+    /// assert_eq!(doc.is_valid(form), Some(false));
+    /// doc.set_value(mail, "ada@example.com");
+    /// assert_eq!(doc.is_valid(form), Some(true));
+    /// ```
+    pub fn is_valid(&self, node: NodeId) -> Option<bool> {
+        crate::style::selector::validity(&self.tree, node, &self.atoms)
+    }
+
     /// Re-reads whether form control `node` (a text field, checkbox, radio button, slider or select) meets its
     /// constraints, and shows it in its states; a form with `:valid` or `:invalid` rules is restyled when it
     /// changes.

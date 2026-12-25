@@ -38,6 +38,26 @@ pub unsafe extern "C" fn ruin_document_set_checked(doc: *mut RuinDocument, node:
     }
 }
 
+/// Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
+/// (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
+/// disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
+/// so ask this before sending what the form says.
+///
+/// # Safety
+///
+/// `doc` is null or a live document.
+#[unsafe(no_mangle)]
+#[cfg_attr(abi, fails(-1))]
+pub unsafe extern "C" fn ruin_document_is_valid(doc: *mut RuinDocument, node: RuinNode) -> i32 {
+    // SAFETY: the caller promises `doc` is null or live.
+    unsafe {
+        with(doc, -1, |d| {
+            let n = d.node(node)?;
+            Ok(d.doc.is_valid(n).map_or(-1, i32::from))
+        })
+    }
+}
+
 /// The option a select has chosen (the first, when it's `multiple`): [`RUIN_NO_NODE`] when it has none, or the
 /// node isn't a select.
 ///

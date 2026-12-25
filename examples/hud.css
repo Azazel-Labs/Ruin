@@ -600,14 +600,14 @@ ruin-picker > ruin-option.active { background: rgba(255, 181, 71, 0.85); color: 
 .row input[type="range"]:focus-visible { outline: none }
 .row input[type="range"]:focus ruin-thumb { box-shadow: 0 0 0 5px rgba(255, 181, 71, 0.35) }
 .row input.switch {
-  width: 42px; height: 22px; margin: 0; border-radius: 11px; justify-content: flex-start; padding: 0 3px;
+  width: 42px; height: 22px; margin: 0; border-radius: 11px; justify-content: flex-start;
   background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.18);
   transition: background-color 0.2s, border-color 0.2s;
 }
 .row input.switch:checked { background: rgba(255, 181, 71, 0.85); border-color: var(--gold) }
 .row input.switch:focus-visible { outline: none }
 .row input.switch > ruin-check {
-  visibility: visible; width: 16px; height: 16px; margin: 0; border: none; border-radius: 50%; background: #fff;
+  visibility: visible; width: 16px; height: 16px; margin: 0 3px; border: none; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); transform: translateX(0); transition: transform 0.2s ease-out;
 }
 .row input.switch:checked > ruin-check { transform: translateX(19px) }

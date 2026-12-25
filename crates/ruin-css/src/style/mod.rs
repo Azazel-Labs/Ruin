@@ -126,7 +126,7 @@ ruin-default { display: none }
 input:placeholder-shown ruin-text { color: #757575 }
 input[type="checkbox"], input[type="radio"] {
   display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 13px; height: 13px;
-  margin: 3px 3px 3px 4px; padding: 0; cursor: default; overflow: visible;
+  margin: 3px 3px 3px 4px; padding: 0 !important; cursor: default; overflow: visible;
 }
 input[type="radio"] { border-radius: 50% }
 input[type="checkbox"]:checked, input[type="radio"]:checked, input[type="checkbox"]:indeterminate {

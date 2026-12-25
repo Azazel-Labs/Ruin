@@ -5242,6 +5242,18 @@ namespace Ruin
         public static extern bool ruin_document_set_checked(RuinDocument* doc, ulong node, [MarshalAs(UnmanagedType.U1)] bool @checked);
 
         /// <summary>
+        /// Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
+        /// (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
+        /// disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
+        /// so ask this before sending what the form says.
+        ///
+        /// Safety:
+        /// `doc` is null or a live document.
+        /// </summary>
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern int ruin_document_is_valid(RuinDocument* doc, ulong node);
+
+        /// <summary>
         /// The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
         /// node isn't a select.
         ///

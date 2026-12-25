@@ -530,7 +530,13 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `step`, Page Up and Down by a tenth, Home and End to its ends. Each change is `KeyOutcome::Edited`;
   `Document::checked`, `set_checked`, `value`, `set_value` and `range` read and set them, from C too. `:checked`
   matches, and the marks are elements (`ruin-check`, `ruin-track`, `ruin-fill`, `ruin-thumb`) a page
-  restyles.
+  restyles. A page's rule for `input` reaches these too, with no `padding` on a checkbox or radio button, as in
+  browsers, but with its background and border, which browsers leave out: write a text field's look as
+  `input:not([type="checkbox"], [type="radio"], [type="range"])`. A switch keeps its knob off its ends with a `margin`
+  on `ruin-check`.
+- **Whether a form is filled in:** `Document::is_valid` answers for a control, or for a `<form>` and all its controls,
+  as `:valid` and `:invalid` do; `ruin_document_is_valid` from C. A click activates an invalid form's button like any
+  other, as Ruin sends no forms, so ask before the app acts on it.
 - **Drop-down lists:** `<select>` with `<option>`s (`value`, `label`, `selected`, `disabled`) and `<optgroup>`s.
   A click, Space or Enter opens its list (`:open`) under it, or over it when there's no room below, above
   everything and outside its scroll containers' clips; a click on an option, or Enter, chooses it, and Escape,
@@ -826,6 +832,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   (`unknown-grid-line`), a `label` whose `for` is no element's `id` (`unknown-label-target`), and a `font-family`
   with none of its fonts here, so its text is drawn in Inter (`font-not-found`; `serif` and `monospace` need
   `--system-fonts` or an `@font-face`). An app asks for them with `Document::lints`.
+- **Marks that can't be seen:** `ruin check` warns about a checkbox or radio button that shows nothing when it's checked
+  (`unseen-mark`): its mark is too close to the color the page put behind it, or has no room. It judges each as if it were
+  checked, and leaves out those that show it another way. An app asks with `Document::mark_lints`.
 - **Text on a Steam Deck:** `ruin check --deck` lays the page out on a Deck's screen, 1280 by 800, and warns about text whose
   capital letters are under 9 pixels high there (`small-text`), the least Valve's review of a game for the Deck takes: 12px
   text, in Inter. It counts transforms and zoom, and says which size would do. `--scale 1.5` checks the page as a game that

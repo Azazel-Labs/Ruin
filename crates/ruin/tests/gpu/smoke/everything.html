@@ -631,5 +631,12 @@ html:has(> ruin-handle[data-user="4"]):has(> ruin-edit-menu[data-user="4"] > rui
 </style>
 <div class="t" id="pad"><img src="pad:xbox/east" data-size="48 48" data-at="0 0" data-color="24 6 #24272d"><img src="pad:left-bumper" data-ink></div>
 <!-- gamepad buttons: end -->
+<!-- a checkbox takes no padding: start -->
+<style>
+#check-pad input { width: 40px; height: 40px; margin: 4px; padding: 10px 12px; border: none; border-radius: 0; background: #f00; }
+#check-pad ruin-check { width: 100%; height: 100%; margin: 0; border: none; border-radius: 0; background: #00aa00; transform: none; }
+</style>
+<div class="t" id="check-pad"><input type="checkbox" checked data-size="40 40" data-color="2 2 #00aa00"><input type="radio" checked data-size="40 40" data-color="2 2 #00aa00"></div>
+<!-- a checkbox takes no padding: end -->
 </body>
 </html>

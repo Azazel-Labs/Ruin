@@ -2443,6 +2443,15 @@ int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
 // `doc` is null or a live document.
 bool ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
 
+// Whether a form control, or a form with all its controls, is filled in as it asks: 1 when it is, 0 when it isn't
+// (`:invalid` matches), -1 for a node that's neither a control nor a `form`. A control that's never validated (a
+// disabled or read-only one, a plain button) is valid. A click activates an invalid form's button like any other,
+// so ask this before sending what the form says.
+//
+// Safety:
+// `doc` is null or a live document.
+int32_t ruin_document_is_valid(RuinDocument *doc, RuinNode node);
+
 // The option a select has chosen (the first, when it's `multiple`): `RUIN_NO_NODE` when it has none, or the
 // node isn't a select.
 //

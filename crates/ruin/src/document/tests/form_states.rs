@@ -168,6 +168,60 @@ fn typing_moves_fields_between_valid_and_invalid_as_a_fresh_frame_does() {
     assert_eq!(width(&d, go), 90.0, "the invalid control is gone");
 }
 
+/// The app is told what `:valid` and `:invalid` show, for every kind of control, before the first update too.
+#[test]
+fn is_valid_says_what_the_selectors_match() {
+    let mut d = Document::from_html(
+        "valid.html",
+        r#"<style>:valid { width: 111px } :invalid { width: 222px }
+        input, button, select, textarea, form, fieldset, p { display: block; width: 50px; padding: 0; border: 0 }</style>
+        <form id="outer">
+            <input id="mail" type="email" required value="nope"><input id="off" required disabled>
+            <input id="fixed" required readonly><input id="reset" type="reset"><button id="plain" type="button">x</button>
+            <button id="go">Go</button><textarea id="area" required>text</textarea><input id="range" type="range">
+            <select id="sel" required><option value="">Pick</option><option>Two</option></select>
+            <input id="c" type="checkbox" required><input id="r" type="radio" name="g" required checked>
+            <form><input required></form>
+        </form>
+        <form id="none"></form><p id="p">Hello</p>"#,
+    );
+    let ids = [
+        "outer", "mail", "off", "fixed", "reset", "plain", "go", "area", "range", "sel", "c", "r", "none", "p",
+    ];
+    let valid = |d: &Document| ids.map(|n| d.is_valid(id(d, n)));
+    let agrees = |d: &mut Document| {
+        d.update(viewport());
+        for n in ids {
+            let node = id(d, n);
+            // One that's never validated matches neither, and is valid.
+            let shown = match width(d, node) {
+                111.0 => [Some(true)].as_slice(),
+                222.0 => &[Some(false)],
+                _ => &[Some(true), None],
+            };
+            assert!(shown.contains(&d.is_valid(node)), "{n}: {:?}", d.is_valid(node));
+        }
+    };
+    let at_first = valid(&d);
+    let (yes, no) = (Some(true), Some(false));
+    assert_eq!(
+        at_first,
+        [no, no, yes, yes, yes, yes, yes, yes, yes, no, no, yes, yes, None]
+    );
+    agrees(&mut d);
+    assert_eq!(valid(&d), at_first);
+    // At once, before the next update.
+    let [mail, sel, c, outer] = ["mail", "sel", "c", "outer"].map(|n| id(&d, n));
+    d.set_value(mail, "ada@example.com");
+    d.set_value(sel, "Two");
+    assert_eq!(d.is_valid(outer), no);
+    d.set_checked(c, true);
+    assert_eq!(d.is_valid(outer), yes, "the form in it is its own");
+    agrees(&mut d);
+    d.remove(mail).unwrap();
+    assert_eq!(d.is_valid(mail), None, "it's gone");
+}
+
 const CHECKS: &str = r#"<style>
     body { margin: 0 }
     input { display: block; width: 20px; height: 20px; margin: 0 }

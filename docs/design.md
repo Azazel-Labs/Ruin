@@ -881,7 +881,7 @@ constraint validation of `required` (an empty text field, an unchecked checkbox,
 a select with nothing or its placeholder option chosen), `type="email"` (and `multiple` lists) and `type="url"`
 syntax, a number field's value being a number within `min`, `max` and `step`, and `minlength` when a user made the
 value. Disabled, `readonly`, and reset or plain buttons aren't candidates. A form is `:valid` or `:invalid` by the
-controls it owns (its descendants, but those of a nested form). `:user-valid` and `:user-invalid` add that a user
+controls it owns (its descendants, but those of a nested form), which `Document::is_valid` tells the app. `:user-valid` and `:user-invalid` add that a user
 changed the control: a checkbox, radio button, slider or select at once, a text field when the focus leaves it.
 `:in-range` and `:out-of-range` hold for number fields with a numeric `min` or `max`, and sliders (always in range).
 `:indeterminate` is a checkbox the host made so (`Document::set_indeterminate`), until a user toggles it, or a radio
@@ -3073,6 +3073,9 @@ differences, not a claim of complete browser compatibility. The
   animation switches discretely and repaints glyph coverage. SVG text uses separate SVG fill/stroke semantics.
 - **Generated content:** strings, `attr()` and quotation tokens work, including `<q>` and `contain:style` quote scoping. Scoped counters work. List markers and custom/predefined counter styles are implemented locally, subject to the dependency gate above. Generated image content, draft `quotes:match-parent` and counter/content/quotes animation remain missing. Automatic marks use pinned CLDR 48 data and can differ from a browser's typography; see [quotation marks](quotes.md).
 
+- **Checkboxes and radio buttons:** a page's background and border show on them, which browsers leave out while
+  `appearance` is `auto`; `padding` does nothing on either, as in browsers. `appearance: none`, which would let a page
+  pad them and take their mark away, is a warning. `ruin check` warns when the page's own colors hide the mark.
 - **Form validity:** `pattern` isn't checked (there's no regular expression engine), nor `maxlength`'s too-long
   state, custom validity, `fieldset`, the `form` attribute, or date and time inputs. `type="url"` checks a scheme,
   and a host for the schemes of the web, not every rule of URL parsing. A number field's text that isn't a number is

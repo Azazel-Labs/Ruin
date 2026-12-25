@@ -35,8 +35,24 @@ pub struct FormAtoms {
 
 impl FormAtoms {
     pub fn new(atoms: &mut Atoms) -> FormAtoms {
-        let mut get = |s| atoms.intern(s);
-        let mut f = FormAtoms {
+        let mut f = FormAtoms::with(|s| atoms.intern(s));
+        f.custom = atoms
+            .names()
+            .filter(|n| crate::dom::markup::is_custom_element_name(n))
+            .filter_map(|n| atoms.get(n))
+            .collect();
+        f
+    }
+
+    /// The names as they are in a table that's only read, for [`validity`]: one that isn't in it is an atom no
+    /// element has. `:defined` can't be told with these.
+    fn read(atoms: &Atoms) -> FormAtoms {
+        let unused = atoms.unused();
+        FormAtoms::with(|s| atoms.get(s).unwrap_or(unused))
+    }
+
+    fn with(mut get: impl FnMut(&str) -> Atom) -> FormAtoms {
+        FormAtoms {
             disabled: get("disabled"),
             a: get("a"),
             area: get("area"),
@@ -56,13 +72,7 @@ impl FormAtoms {
             max: get("max"),
             ruin_default: get("ruin-default"),
             custom: Vec::new(),
-        };
-        f.custom = atoms
-            .names()
-            .filter(|n| crate::dom::markup::is_custom_element_name(n))
-            .filter_map(|n| atoms.get(n))
-            .collect();
-        f
+        }
     }
 }
 
@@ -178,6 +188,18 @@ fn form_valid(tree: &Tree, node: NodeId, e: &Element, fa: &FormAtoms) -> Option<
         invalid
     });
     Some(!invalid)
+}
+
+/// Whether form control or form `node` meets its constraints, as HTML's `checkValidity()` answers: false where
+/// `:invalid` matches. A control that's never validated (disabled, say) meets them. `None` for anything else.
+#[doc(hidden)]
+pub fn validity(tree: &Tree, node: NodeId, atoms: &Atoms) -> Option<bool> {
+    let e = tree.element(node)?;
+    let fa = &FormAtoms::read(atoms);
+    if control(e, fa).is_none() {
+        return form_valid(tree, node, e, fa);
+    }
+    Some(candidate(e, fa).is_none() || !tree.node(node).state.contains(ElementState::INVALID))
 }
 
 /// Calls `f` with each element of form `form`'s, in tree order, until it returns true: nested forms and what's in

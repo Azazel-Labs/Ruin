@@ -89,6 +89,12 @@ impl Atoms {
         self.svg
     }
 
+    /// An atom that no name has yet, so nothing in the tree does either: what to compare with for a name that was
+    /// never interned. The next name interned takes it, so it's good only until then.
+    pub(crate) fn unused(&self) -> Atom {
+        Atom::at(self.names.len())
+    }
+
     /// The atom for `s` if it was ever interned: a selector naming a class no element has can't match.
     pub fn get(&self, s: &str) -> Option<Atom> {
         self.map.get(s).copied()

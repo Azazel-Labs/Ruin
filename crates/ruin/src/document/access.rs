@@ -24,7 +24,7 @@ use crate::document::{Document, FocusFrom, KeyOutcome, User};
 
 #[cfg(feature = "access")]
 mod kit;
-mod lint;
+pub(crate) mod lint;
 mod name;
 mod role;
 #[cfg(test)]

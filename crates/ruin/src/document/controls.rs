@@ -161,6 +161,14 @@ impl Document {
         self.show_control(i);
     }
 
+    /// Every checkbox and radio button, with its kind and its `ruin-check`, in the order they were made.
+    pub(crate) fn marks(&self) -> Vec<(NodeId, Kind, NodeId)> {
+        (self.controls.list.iter())
+            .filter(|c| c.kind != Kind::Range)
+            .map(|c| (c.node, c.kind, c.part))
+            .collect()
+    }
+
     /// Lets go of the controls whose nodes were removed from the tree.
     pub(crate) fn forget_controls(&mut self) {
         let tree = &self.tree;

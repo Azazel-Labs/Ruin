@@ -8,6 +8,7 @@ use ruin_capi::events::*;
 use ruin_capi::ffi::*;
 use ruin_capi::input::*;
 use ruin_capi::input_hints::*;
+use ruin_capi::markup::*;
 use ruin_capi::text::*;
 use ruin_capi::tree::*;
 
@@ -416,6 +417,29 @@ fn generated_animation_events_name_the_owner_and_pseudo_element() {
         }
         pseudos.sort_unstable();
         assert_eq!(pseudos, [RUIN_PSEUDO_BEFORE, RUIN_PSEUDO_AFTER]);
+        ruin_document_free(doc);
+    }
+}
+
+#[test]
+fn a_form_says_whether_its_filled_in() {
+    let doc = page(
+        r#"<body><form id="f"><input id="mail" type="email" required><button id="go">Join</button></form>
+        <p id="p">Hello</p></body>"#,
+        1.0,
+    );
+    // SAFETY: `doc` is live, and the strings are nul-terminated.
+    unsafe {
+        let [f, mail, go, p] = [c"f", c"mail", c"go", c"p"].map(|id| ruin_document_element(doc, id.as_ptr(), RUIN_NUL));
+        assert_eq!([f, mail, go, p].map(|n| ruin_document_is_valid(doc, n)), [0, 0, 1, -1]);
+        assert!(ruin_document_set_value(
+            doc,
+            mail,
+            c"ada@example.com".as_ptr(),
+            RUIN_NUL
+        ));
+        assert_eq!([f, mail].map(|n| ruin_document_is_valid(doc, n)), [1, 1]);
+        assert_eq!(ruin_document_is_valid(std::ptr::null_mut(), f), -1);
         ruin_document_free(doc);
     }
 }

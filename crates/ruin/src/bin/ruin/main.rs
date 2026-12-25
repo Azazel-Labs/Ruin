@@ -631,6 +631,7 @@ fn run(args: Args) -> Result<ExitCode, String> {
             diagnostics.extend(frame.diagnostics.iter().cloned());
             if args.command == "check" {
                 diagnostics.extend(doc.lints());
+                diagnostics.extend(doc.mark_lints(args.viewport));
             }
             if args.access {
                 doc.update(args.viewport);

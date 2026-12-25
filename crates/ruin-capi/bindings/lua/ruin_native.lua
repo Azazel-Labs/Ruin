@@ -446,6 +446,7 @@ RuinStr ruin_document_class_name(RuinDocument *doc, RuinClass class_id);
 
 int32_t ruin_document_checked(RuinDocument *doc, RuinNode node);
 bool ruin_document_set_checked(RuinDocument *doc, RuinNode node, bool checked);
+int32_t ruin_document_is_valid(RuinDocument *doc, RuinNode node);
 RuinNode ruin_document_selected_option(RuinDocument *doc, RuinNode node);
 bool ruin_document_select_option(RuinDocument *doc, RuinNode option);
 int32_t ruin_document_option_selected(RuinDocument *doc, RuinNode option);

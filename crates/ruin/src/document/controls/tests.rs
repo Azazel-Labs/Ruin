@@ -298,6 +298,43 @@ fn copies_of_inputs_hold_one_set_of_boxes() {
     assert_eq!(doc.checked(copy), Some(true));
 }
 
+/// A page's padding for its text fields leaves checkboxes and radio buttons as they are, as in browsers, however it's
+/// given; a slider and a text field take it.
+#[test]
+fn checkboxes_and_radio_buttons_take_no_padding() {
+    let boxes = |css: &str| {
+        let mut doc = Document::from_html(
+            "padded.html",
+            &format!(
+                "<style>@keyframes pad {{ from, to {{ padding: 9px }} }} {css}</style><body>\
+                 <input id=k type=checkbox checked><input id=r type=radio checked><input id=s type=range><input id=t>\
+                 </body>"
+            ),
+        );
+        step(&mut doc, |_| ());
+        step(&mut doc, |d| d.set_time(0.5));
+        ["k", "r", "s", "t"].map(|n| {
+            let n = id(&doc, n);
+            let r = doc.element_rect(n).unwrap();
+            let part = doc.element_rect(doc.tree().children(n).next().unwrap()).unwrap();
+            [r.w, r.h, part.w, part.h]
+        })
+    };
+    let plain = boxes("");
+    assert_eq!(plain[0][..2], [13.0, 13.0]);
+    for css in [
+        "input { padding: 10px 12px }",
+        "input { padding: 10px 12px !important }",
+        "input { padding-inline: 12px; padding-block-start: 5px }",
+        "input { animation: pad 1s infinite }",
+    ] {
+        let padded = boxes(css);
+        assert_eq!(padded[..2], plain[..2], "{css}");
+        assert_ne!(padded[2], plain[2], "{css}: a slider");
+        assert_ne!(padded[3], plain[3], "{css}: a text field");
+    }
+}
+
 /// A checkbox or radio button sits in its line, as in browsers, beside its label's text; and its mark sits where its
 /// style puts it (centered) whatever the control's display.
 #[test]

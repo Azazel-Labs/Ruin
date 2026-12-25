@@ -50,10 +50,10 @@
   .native-value { font-size: 0.875rem; color: var(--native-dim) }
 
   input[role="switch"] {
-    width: 52px; height: 32px; padding: 0 6px; border: 2px solid var(--native-line); border-radius: 16px; background: var(--native-well);
+    width: 52px; height: 32px; border: 2px solid var(--native-line); border-radius: 16px; background: var(--native-well);
     transition: background-color 150ms, border-color 150ms;
     > ruin-check {
-      width: 16px; height: 16px; border-radius: 12px; background: var(--native-line);
+      width: 16px; height: 16px; margin: 0 6px; border-radius: 12px; background: var(--native-line);
       transition: transform 250ms cubic-bezier(0.3, 1.4, 0.5, 1), width 150ms, height 150ms, background-color 150ms;
     }
   }
