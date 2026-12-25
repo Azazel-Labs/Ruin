@@ -129,3 +129,23 @@ fn style_queries_compare_by_type() {
     assert_eq!(width(&d, "a"), 1.0);
     assert_eq!(d.by_id("a").height, Size::Length(Length::Px(1.0)));
 }
+
+/// The sheet that docs/css-functions-and-scope.md opens with does what the page says.
+#[test]
+fn the_pages_example() {
+    let page = include_str!("../../../../../../docs/css-functions-and-scope.md");
+    let css = page.split("```css").nth(1).unwrap().split("```").next().unwrap();
+    let html = "<div class='card' id='card'><img id='in' src='a.png'><div class='content'><img id='out' src='a.png'>\
+        </div></div><ul><li id='one'>1<ul><li>2<ul><li id='three'>3</li></ul></li></ul></li></ul>";
+    let d = doc(html, css);
+    assert_eq!(d.diags, []);
+    let same = doc(
+        "<div id='a'></div><p id='b'></p>",
+        "#a { padding: 12px; border-radius: 8px } #b { color: gray }",
+    );
+    assert_eq!(d.by_id("card").padding, same.by_id("a").padding);
+    assert_eq!(d.by_id("in").border_radius, same.by_id("a").border_radius);
+    assert_ne!(d.by_id("out").border_radius, same.by_id("a").border_radius);
+    assert_eq!(d.by_id("three").color, same.by_id("b").color);
+    assert_ne!(d.by_id("one").color, same.by_id("b").color);
+}

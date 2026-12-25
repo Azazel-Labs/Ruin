@@ -290,9 +290,27 @@
       "names": [
         "random()"
       ],
-      "status": "planned",
-      "note": "Needs a cache keyed by element, property and name so a value stays the same across restyles; reported with a planned-value warning until then.",
-      "evidence": "crates/ruin-css/src/style/calc.rs"
+      "status": "subset",
+      "note": "A least, a most and a step, and every key: auto, --name, element-scoped, property-scoped, property-index-scoped, fixed and a computed ua- name. Its number is worked out from the key, the property and the element, so it's the same after a restyle and each time the page opens, where the specification draws it anew for each page. Between two calls of one function it isn't told apart. An infinite range or step doesn't come out as the specification says. Not supported in @keyframes and @position-try, which warn. random-item() is missing.",
+      "evidence": "crates/ruin-css/src/style/calc/random.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "if()"
+      ],
+      "status": "subset",
+      "note": "style(), media() and supports() tests with not, and, or and nesting, else and an empty value, in properties and custom properties. style() tests custom properties, with ranges; relative lengths in one are measured by the parent's font size. A media() test in a style attribute is read again when the viewport or the user's settings change. Not supported in @keyframes and @position-try, which warn.",
+      "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
+    },
+    {
+      "kind": "function",
+      "names": [
+        "inherit()"
+      ],
+      "status": "subset",
+      "note": "The parent's value of a custom property, with a fallback, in properties and custom properties, and in a function's body its caller's. Not supported in @keyframes and @position-try, which warn.",
+      "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
     },
     {
       "kind": "function",
@@ -590,6 +608,35 @@
       "status": "supported",
       "note": "At the top level, in groups and nested in style rules. An element first drawn (the page's first frame, added, or shown with what it's in) transitions from its style with these rules too, cascaded by the usual order; ::before and ::after boxes that appear do as well. Percentages in a transform are of the box it's laid out in.",
       "evidence": "crates/ruin/src/document/tests/starting_style.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@function"
+      ],
+      "module": "css-mixins",
+      "status": "subset",
+      "note": "Parameters with types, defaults and `returns`, local custom properties, calls in calls, {} around an argument with commas, and rules chosen by layer and source order. The body takes @media and @supports, not @container. Types that @property doesn't take in Ruin (<image>, <url>, <string> and transforms) are left unchecked, with a warning. attr() isn't substituted.",
+      "evidence": "crates/ruin-css/src/style/function.rs"
+    },
+    {
+      "kind": "descriptor",
+      "names": [
+        "result"
+      ],
+      "module": "css-mixins",
+      "status": "subset",
+      "note": "The last one that applies, computed as the type that `returns` names. A result of revert-layer on a custom property doesn't roll it back.",
+      "evidence": "crates/ruin-css/src/style/cascade/calls.rs"
+    },
+    {
+      "kind": "at-rule",
+      "names": [
+        "@scope"
+      ],
+      "status": "subset",
+      "note": "A start and an end (`to`), either or both left out, scopes in scopes and in style rules, declarations of its own, and ties between rules of the same specificity going to the nearest root. Without a start it's the parent of the sheet's `style` element. `@import ... scope()` isn't supported. Inside one that's nested in a style rule, @keyframes, @font-face and the like are errors.",
+      "evidence": "crates/ruin-css/src/style/scope.rs"
     },
     {
       "kind": "at-rule",
@@ -1406,8 +1453,8 @@
         ":scope"
       ],
       "status": "subset",
-      "note": "With no @scope and no query API, the scoping root is always the root element: :scope matches as :root does, with a class's specificity.",
-      "evidence": "crates/ruin-css/src/style/selector.rs"
+      "note": "In an @scope, the element that the scope starts at; elsewhere the root element, with a class's specificity. There's no query API to give another.",
+      "evidence": "crates/ruin-css/src/style/scope.rs"
     },
     {
       "kind": "selector",

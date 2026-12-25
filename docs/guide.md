@@ -366,7 +366,7 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `:nth-child(even of :not([hidden]))` to stripe only visible rows. `:has()` styles an element by what's inside or
   after it: `.card:has(> img)`, `form:has(input:invalid)`, `li:has(+ li.active)`.
   Links match `:any-link` and `:link` (`:visited` never does: there's no history), and `:empty`, `:defined`,
-  `:scope` (the root, as there's no `@scope`), `:target` (the host names it with `Document::set_target`, or `Document::follow_fragment` finds it from a link's fragment) and
+  `:scope` (where an `@scope` starts, and the root outside one), `:target` (the host names it with `Document::set_target`, or `Document::follow_fragment` finds it from a link's fragment) and
   `:dir(ltr)` / `:dir(rtl)` from `dir` attributes work. Form controls match `:required`, `:optional`,
   `:read-only`, `:read-write`, `:default`, `:checked` and `:indeterminate` (`Document::set_indeterminate`), and
   `:valid`, `:invalid`, `:user-valid`, `:user-invalid`, `:in-range` and `:out-of-range` by the constraints Ruin
@@ -899,7 +899,9 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   `sibling-count()` are where the element is among its parent's element children, so `width: calc(sibling-index()
   * 20px)` steps across a list and follows it as children come and go. A number, angle or time is worked out
   as the sheet is read, so the lengths in it must be absolute (`sign(1em - 10px)` is a length's sign only inside a
-  length). `random()` is planned. `@property`
+  length). `random(10px, 50px)` is a number for each element that stays the same
+  from then on; a third argument is its step, and a first one says who shares it (`random(--size, 10px, 50px)` is one
+  number for all that name `--size`; also `element-scoped`, `property-scoped` and `fixed 0.5`). `@property`
   registers a custom property with a `syntax` (`'*'`, `<length>`, `<number>`, `<percentage>`,
   `<length-percentage>`, `<color>`, `<angle>`, `<time>`, `<integer>`, `<resolution>`, `<custom-ident>` and
   keywords, joined with `|` and repeated with `+` or `#`), whether it `inherits`, and an `initial-value`: an
@@ -932,6 +934,15 @@ changed; the messages above are its input. [`vr.js`](../crates/ruin/src/bin/ruin
   as the commands that drew it, not as a picture of pixels, so it's sharp at any size. `Document::skip_view_transition`
   ends one (`cargo run -p ruin --release --example armory` writes the frames of one, and [view transitions](view-transitions.md)
   has the design).
+  `@scope (.card) to (.content) { img { ... } }` limits rules to what's inside each `.card` and not inside a
+  `.content` of it; `:scope` is the card. Of two rules as specific as each other, the one whose scope starts nearer
+  wins. Without a start, in a `<style>`, it's the element that has the `<style>`.
+  `@function --pad(--n <number>: 1) returns <length> { result: calc(var(--n) * 4px); }` names a value to reuse:
+  `padding: --pad(3)`. Its body can have custom properties of its own, `@media` and `@supports`. `if()` picks a value
+  where it's used, `color: if(style(--tone: warm): orange; media(width < 600px): black; else: gray)`, with
+  `supports()` too, and `inherit(--depth, 0)` is the parent's value of a custom property, so
+  `--depth: calc(inherit(--depth, 0) + 1)` counts how deep an element is. These work wherever `var()` does, except in
+  `@keyframes` and `@position-try`. See [functions, conditions and scopes](css-functions-and-scope.md).
   `@layer` supports ordering statements, named and anonymous blocks, nested layers and cross-sheet merging.
   Later layers win normally; earlier layers win with `!important`. Inline styles win at either importance.
   Layer rollback also works with variables, generated content and keyframes.

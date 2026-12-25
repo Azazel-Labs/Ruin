@@ -1,0 +1,1 @@
+Breaking: in Rust, `StyleSheet` gains `functions`, `scopes` and `owner`, `Rule` gains `scope`, and `Pseudo` gains `ScopeRoot`, which `:scope` is parsed to. Code that builds a sheet or a rule by its fields names the new ones (`Vec::new()` and `None`), and a `match` on every `Pseudo` needs an arm.
