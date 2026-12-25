@@ -277,6 +277,9 @@ the engine reads them.
   It stopped where the body's content did.
 - The CPU renderer no longer panics (`range end index out of range`) when something slides sideways past the page's
   edge by whole pixels, such as an animated panel leaving the screen.
+- An absolute or fixed box fades with a faded box it's in that clips or scrolls (`overflow: hidden`, say), or is in
+  columns, and disappears with one at `opacity: 0`, as the CSS standard says. It was drawn at full strength when it
+  was placed against a box further out.
 - An absolute or fixed box fades with a faded box it's in that isn't positioned, and disappears with one at `opacity:
   0`, as in browsers, where it was drawn at full strength. The same goes for a `clip-path`, a mask and
   `mix-blend-mode`.
@@ -324,6 +327,8 @@ the engine reads them.
   operation wasn't supported.
 - The inspector outlines a shape picked in an SVG, and says how big it is and where. It said `not drawn`.
   `Document::drawn_rect` finds such a shape, or a group of them, too.
+- In the playground on a phone, a quick swipe that starts on a text field only scrolls: it could open the keyboard
+  when Ruin answered a moment late.
 - A text field with uneven padding sat a pixel off its line until the next layout.
 - In a window, the inspector's Cost tab says why a frame was built again and for which element, as it did in the
   browser, and a captured frame says what the renderer did. An engine that draws on another thread can do the same
