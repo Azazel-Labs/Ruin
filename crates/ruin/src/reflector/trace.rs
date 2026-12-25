@@ -1,7 +1,11 @@
 //! Event history and controls shared by every inspector adapter.
 
-use crate::document::{Document, EventKind, EventTrace, NodeId, TraceEvent, TraceSnapshot};
+use crate::document::{Document, EventTrace, NodeId, TraceSnapshot};
+use crate::outline::events;
 use crate::widgets::{Ui, Var, ui};
+
+#[cfg(feature = "remote")]
+mod remote;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Line {
@@ -23,6 +27,9 @@ pub(crate) struct TraceView {
     selected: Var<Option<NodeId>>,
     last_selection: Option<NodeId>,
     last_filter: bool,
+    /// What a page on another device told of.
+    #[cfg(feature = "remote")]
+    heard: remote::Heard,
 }
 
 impl TraceView {
@@ -63,6 +70,8 @@ impl TraceView {
             selected,
             last_selection: None,
             last_filter: false,
+            #[cfg(feature = "remote")]
+            heard: remote::Heard::default(),
         }
     }
 
@@ -73,6 +82,12 @@ impl TraceView {
         self.paused.set(false);
         self.cleared = self.clear.peek();
         self.lines.set(Vec::new());
+    }
+
+    /// How many events are listed.
+    #[cfg(all(test, feature = "remote"))]
+    pub(crate) fn listed(&self) -> usize {
+        self.lines.with(Vec::len)
     }
 
     pub(crate) fn reset_if_foreign(&mut self, page: &Document) -> bool {
@@ -113,31 +128,11 @@ impl TraceView {
             .filter(|r| !filtered || selected.is_some() && r.element == selected)
             .map(|r| {
                 let node = r.element.filter(|&n| page.tree().element(n).is_some());
-                let detail = match &r.event {
-                    TraceEvent::Input(e) => format!("user {} {}", e.user.number(), describe(&e.kind)),
-                    TraceEvent::Animation(e) => {
-                        format!("animation {:?} {} {:?} ({:.3}s)", e.kind, e.name, e.pseudo, e.elapsed)
-                    }
-                    TraceEvent::Transition(e) => {
-                        format!(
-                            "transition {:?} {} {:?} ({:.3}s)",
-                            e.kind, e.property, e.pseudo, e.elapsed
-                        )
-                    }
-                };
+                let removed = if node.is_none() { " (removed)" } else { "" };
                 Line {
                     sequence: r.sequence,
                     node,
-                    label: format!(
-                        "#{} frame {} @ {:.3}s {} — {}{}{}",
-                        r.sequence,
-                        r.frame,
-                        r.time,
-                        detail,
-                        r.selector,
-                        if node.is_none() { " (removed)" } else { "" },
-                        if r.truncated { " [shortened]" } else { "" }
-                    ),
+                    label: format!("#{} {}{removed}", r.sequence, events::text(r)),
                 }
             })
             .collect();
@@ -152,14 +147,6 @@ impl TraceView {
         self.last_selection = selected;
         self.last_filter = filtered;
         true
-    }
-}
-
-fn describe(kind: &EventKind) -> String {
-    match kind {
-        EventKind::Text { text, .. } => format!("Text {text:?}"),
-        EventKind::TouchAdjusted { x, y } => format!("TouchAdjusted from ({x:.1}, {y:.1})"),
-        other => format!("{other:?}"),
     }
 }
 

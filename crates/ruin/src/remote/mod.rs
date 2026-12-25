@@ -56,7 +56,7 @@ pub use link::{Link, Pipe, pipe};
 pub use message::PROTOCOL;
 pub use tcp::{Listen, PORT, TcpHost, TcpLink};
 pub use viewer::{Viewer, ViewerEvent};
-pub use watch::Watch;
+pub use watch::{Happened, Watch};
 
 pub use crate::outline::cascade::CascadeAsk;
 pub use crate::outline::{BuiltBy, Details, Line, SourceLocation};

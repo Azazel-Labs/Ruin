@@ -131,7 +131,7 @@ mod on {
     pub(crate) fn run(args: &Args) -> Result<(), String> {
         use ruin::Document;
         use ruin::reflector::{RemoteEnd, RemoteInspector, full_site, open_in_editor};
-        use ruin::window::{AppFrame, FrameFn, Options, run_app};
+        use ruin::window::{AppFrame, AppInput, FrameFn, Options, run_app};
 
         let address = args
             .page
@@ -160,7 +160,11 @@ mod on {
                 inspector.prefer_page(&name);
             }
             let mut again: Option<std::sync::mpsc::Receiver<TcpLink>> = None;
-            Box::new(move |doc, _| {
+            Box::new(move |doc, frame| {
+                let escape = |i: &AppInput| matches!(i, AppInput::Key { key, down: true, .. } if key == "Escape");
+                if frame.input().iter().any(escape) {
+                    inspector.reflector().stop_picking();
+                }
                 inspector.update(doc);
                 match inspector.take_open_request() {
                     Some(Ok(site)) => {

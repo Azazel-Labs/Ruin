@@ -4,9 +4,10 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use crate::document::{Document, HISTORY_CAPACITY, NodeId, User};
+use crate::document::{Document, EventTrace, HISTORY_CAPACITY, NodeId, User};
 use crate::outline;
 use crate::outline::cascade::{self, CascadeAsk};
+use crate::outline::events;
 use crate::outline::motion::Motion;
 use crate::render::{FrameCosts, FrameReport, RenderCore};
 
@@ -46,6 +47,17 @@ pub struct Watch {
     pub cascade: Option<CascadeAsk>,
     /// What moves that element, in words, a few times a second while it does.
     pub motion: bool,
+    /// What happens in the page from now on: what input did, and animations and transitions as they start and end.
+    pub events: bool,
+}
+
+/// Something that happened in a page ([`Watch::events`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Happened {
+    /// The element it happened to, unless that was gone by then.
+    pub node: Option<NodeId>,
+    /// When, what, and the element as it was called then.
+    pub text: String,
 }
 
 /// A [`Watch`] on the device.
@@ -65,6 +77,39 @@ pub(super) struct Watching {
     cascade: Told,
     motion: Told,
     moves: Motion,
+    events: Option<Happening>,
+}
+
+/// The page's events, as they come.
+struct Happening {
+    trace: EventTrace,
+    /// The history's revision when it was last read, and the number of the event after the last one sent.
+    seen: u64,
+    next: u64,
+}
+
+impl Happening {
+    fn new(page: &mut Document) -> Happening {
+        let trace = page.trace_events();
+        let seen = trace.revision();
+        Happening { trace, seen, next: 0 }
+    }
+
+    /// The events since this was last asked, and how many before them are lost.
+    fn news(&mut self) -> Option<(u32, Vec<Happened>)> {
+        let now = self.trace.snapshot_since(Some(self.seen))?;
+        self.seen = now.revision;
+        let records = || now.records.iter().filter(|r| r.sequence >= self.next);
+        let missed = records().next()?.sequence - self.next;
+        let events = records()
+            .map(|r| Happened {
+                node: r.element,
+                text: events::text(r),
+            })
+            .collect();
+        self.next = now.records.last()?.sequence + 1;
+        Some((u32::try_from(missed).unwrap_or(u32::MAX), events))
+    }
 }
 
 /// Something sent again when it's another than before.
@@ -116,6 +161,7 @@ impl Watching {
                 cascade: Told::new(),
                 motion: Told::new(),
                 moves: Motion::default(),
+                events: None,
             },
         };
         if !what.frames {
@@ -143,6 +189,9 @@ impl Watching {
         if !what.motion {
             watching.moves = Motion::default();
         }
+        if !what.events {
+            watching.events = None;
+        }
         watching.number = number;
         watching.what = what;
         watching
@@ -156,6 +205,7 @@ impl Watching {
                 && ((self.what.cascade.is_some() && self.cascade.due(WORDS_EVERY))
                     || (self.what.motion && self.motion.due(WORDS_EVERY))))
             || (self.what.costs > 0 && self.since == u32::MAX)
+            || (self.what.events && self.events.as_ref().is_none_or(|e| e.seen != e.trace.revision()))
     }
 
     /// Takes in `page`'s update, which `changed` it or not.
@@ -171,6 +221,10 @@ impl Watching {
         }
         if self.what.frames {
             self.record(page);
+        }
+        // A page loaded anew has another history.
+        if self.what.events && !self.events.as_ref().is_some_and(|e| e.trace.is_for(page)) {
+            self.events = Some(Happening::new(page));
         }
         // What the link can't take yet is looked at when it can, as it is then.
         if channel.waiting() > 0 {
@@ -195,6 +249,10 @@ impl Watching {
             if self.element.news(&bytes) {
                 channel.push(bytes);
             }
+        }
+        if let Some((missed, events)) = self.events.as_mut().and_then(Happening::news) {
+            let page = self.what.page;
+            channel.push(Tell::Events { page, missed, events }.write(self.number));
         }
         // Of an element that's gone its details say so.
         let there = self.what.element.filter(|&n| page.tree().element(n).is_some());

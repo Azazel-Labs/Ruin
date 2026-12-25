@@ -441,6 +441,7 @@ fn messages_that_make_no_sense_are_refused_not_choked_on() {
             ..CascadeAsk::default()
         }),
         motion: true,
+        events: true,
     });
     assert_eq!(Ask::read(&ask.write(7)).unwrap(), (7, Some(ask.clone())));
     for b in spoiled(&ask.write(7), 3000) {

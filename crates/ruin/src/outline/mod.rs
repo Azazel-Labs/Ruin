@@ -9,6 +9,7 @@ use crate::style::computed::{Display, PointerEvents, Visibility};
 
 pub(crate) mod cascade;
 mod css;
+pub(crate) mod events;
 pub(crate) mod motion;
 mod source;
 #[cfg(feature = "remote")]
