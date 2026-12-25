@@ -13,7 +13,7 @@ examples/film/1-hatch.html` plays one.
 | [`step-2.html`](step-2.html) | 0:48.4 to 0:53.3 | Step 2's card: Style |
 | [`3-dress.html`](3-dress.html) | 0:53.3 to 1:11.8 | Each rule of the style sheet finds what it matches |
 | [`step-3.html`](step-3.html) | 1:11.8 to 1:16.8 | Step 3's card: Layout |
-| [`4-territory.html`](4-territory.html) | 1:16.8 to 1:40.8 | Layout measures, shares out the space, and lands where a browser does; and again when there's less room |
+| [`4-territory.html`](4-territory.html) | 1:16.8 to 1:40.8 | Layout measures, shares out the space, and lands where the web's standard says; and again when there's less room |
 | [`step-4.html`](step-4.html) | 1:40.8 to 1:46.5 | Step 4's card: Paint |
 | [`5-queue.html`](5-queue.html) | 1:46.5 to 2:03.5 | The drawing order, back to front, which `z-index` takes out of the tree's |
 | [`6-press.html`](6-press.html) | 2:03.5 to 2:20.5 | Paint turns a button into four things to draw |
@@ -86,7 +86,7 @@ the subtitles'.
 | 1:21.6 | First, each one is measured. |
 | 1:24.8 | That leaves some space over, |
 | 1:27.4 | which is shared out evenly. |
-| 1:30.5 | And that is just where a browser puts them. |
+| 1:30.5 | And that is just where the web’s own standard puts them. |
 | 1:35.1 | If the window gets narrower, |
 | 1:37.7 | it all happens again. |
 | 1:41.2 | Step four. Paint: what to draw, and in what order. |
