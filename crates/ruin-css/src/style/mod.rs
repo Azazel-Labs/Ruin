@@ -278,7 +278,9 @@ ruin-field {
   border-radius: 2px; line-height: 1.2; cursor: text;
 }
 ruin-field:focus { outline: 2px solid #2f6fdf; outline-offset: 0 }
-input:has(> ruin-picker-icon) { position: relative; padding-inline-end: 22px }
+input[type="date"], input[type="month"], input[type="week"], input[type="datetime-local"] {
+  position: relative; padding-inline-end: 22px;
+}
 ruin-picker-icon {
   display: block; position: absolute; inset-inline-end: 5px; top: calc(50% - 6px); box-sizing: border-box; width: 12px;
   height: 12px; border: 1.5px solid; border-top-width: 4px; border-radius: 2px; cursor: default;
