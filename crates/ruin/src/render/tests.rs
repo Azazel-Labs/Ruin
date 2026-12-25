@@ -1259,6 +1259,54 @@ fn images_through_one_core_on_a_small_budget_draw_what_fresh_cores_do() {
     assert!(core.image_atlas_stats().size <= 512);
 }
 
+/// More pictures than the image atlas has room for, as a tall phone's gallery has: every one is drawn, the big ones
+/// softer, the small ones as sharp as ever. A page with fewer has them all sharp again.
+#[test]
+fn pictures_that_do_not_all_fit_are_smaller_rather_than_left_out() {
+    let viewport = Viewport {
+        width: 2000.0,
+        height: 1000.0,
+        auto_height: false,
+    };
+    let mut doc = Document::from_html(
+        "gallery.html",
+        "<style>body { margin: 0 } img { float: left }</style><div id='most'></div><img src='small.png'><img src='0.png'>",
+    );
+    let most = doc.element_by_id("most").unwrap();
+    let rest: String = (1..9).map(|i| format!("<img src='{i}.png'>")).collect();
+    let rest = doc.insert_html(most, None, &rest).unwrap();
+    for i in 0..9 {
+        doc.set_image(&format!("{i}.png"), solid(300, 300, [20 * i, 90, 200]));
+    }
+    doc.set_image("small.png", solid(20, 20, [30, 160, 30]));
+    let mut core = RenderCore::new(8192);
+    core.set_image_atlas_budget(1024 * 1024 * 4);
+    let sizes = |core: &RenderCore| {
+        let drawn = core.cpu_hot.iter().filter(|h| h.kind & KIND == IMAGE);
+        let mut sizes: Vec<_> = drawn
+            .map(|h| core.cpu_colds[h.more as usize].aux1[1] & 0xffff)
+            .collect();
+        sizes.sort_unstable();
+        sizes
+    };
+    for _ in 0..2 {
+        doc.update(viewport);
+        let list = doc.current().unwrap().display_list.clone();
+        core.prepare(&list, doc.engine_mut());
+        assert!(!core.left_out());
+        assert_eq!(sizes(&core), [20, 150, 150, 150, 150, 150, 150, 150, 150, 150]);
+    }
+    for img in rest {
+        doc.remove(img).unwrap();
+    }
+    doc.update(viewport);
+    let list = doc.current().unwrap().display_list.clone();
+    core.prepare(&list, doc.engine_mut());
+    assert!(!core.left_out());
+    // Four pages of the 16 there are.
+    assert_eq!(sizes(&core), [20, 300]);
+}
+
 #[test]
 fn big_text_through_one_core_on_a_small_budget_draws_what_fresh_cores_do() {
     // Big glyphs draw from distance fields in the image atlas: each step brings new glyphs into a four-page atlas,

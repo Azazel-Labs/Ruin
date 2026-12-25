@@ -570,7 +570,10 @@ impl Build {
             return;
         }
         let mut s = image_sampling(image, region, tile, self.xf().scale, filter);
-        let limit = atlas.images.limit;
+        if self.patch.is_none() && image.texture_key().is_none() {
+            atlas.images.want(image, s.level);
+        }
+        let limit = atlas.images.side();
         let too_big = |level: u32| {
             let (w, h) = image.level_size(level);
             w > limit || h > limit

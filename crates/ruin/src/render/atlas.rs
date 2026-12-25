@@ -597,6 +597,14 @@ pub(crate) struct ImageAtlas {
     /// The biggest side it may grow to: a multiple of [`PAGE`], at most the backend's largest texture (see
     /// [`RenderCore::set_image_atlas_budget`]).
     pub(crate) limit: u32,
+    /// How many times the longest side an image may have in it is halved from the limit, for a page whose images don't
+    /// all fit even alone: they're drawn from smaller mip levels, the biggest first, so that none is left out.
+    pub(crate) halvings: u8,
+    /// While it's halved, the levels the build being made would draw from if it weren't, and their texels.
+    wanted: FastMap<(u64, u32), ()>,
+    wanted_texels: u64,
+    /// The texels of the last list tried without halving since it was halved: only fewer are worth another try.
+    pub(crate) tried: u64,
     /// Each image level's top-left texel (u in the low half, v in the high), by image id and level.
     pub(crate) slots: FastMap<(u64, u32), u32>,
     pub(crate) pending: Vec<ImagePending>,
@@ -611,11 +619,51 @@ impl ImageAtlas {
         ImageAtlas {
             packer: Packer::new(IMAGE_ATLAS_SIZE.min(limit)),
             limit,
+            halvings: 0,
+            wanted: FastMap::default(),
+            wanted_texels: 0,
+            tried: u64::MAX,
             slots: FastMap::default(),
             pending: Vec::new(),
             may_evict: false,
             clears: 0,
         }
+    }
+
+    /// The longest side an image may have in it.
+    pub(crate) fn side(&self) -> u32 {
+        self.limit >> self.halvings
+    }
+
+    /// Halves that, or goes back to the limit for `None`, and empties it. Returns whether images can be any smaller.
+    pub(crate) fn halve(&mut self, again: Option<()>) -> bool {
+        let halvings = again.map_or(0, |()| self.halvings + 1);
+        if self.limit >> halvings < 8 {
+            return false;
+        }
+        self.halvings = halvings;
+        self.clear();
+        true
+    }
+
+    /// Notes that a full build draws `image`, which it would from `level` if the longest side weren't halved.
+    pub(crate) fn want(&mut self, image: &Image, level: u32) {
+        if self.halvings > 0 && self.wanted.insert((image.id(), level), ()).is_none() {
+            let (w, h) = image.level_size(level);
+            self.wanted_texels += u64::from(w) * u64::from(h);
+        }
+    }
+
+    /// Whether the longest side is halved, and the images the last build drew may well fit without that: with half of the
+    /// atlas to spare, as they don't pack without gaps. It says so once for as many.
+    pub(crate) fn try_whole(&mut self) -> bool {
+        let may = self.halvings > 0
+            && self.wanted_texels * 2 <= u64::from(self.limit).pow(2)
+            && self.wanted_texels < self.tried;
+        if may {
+            self.tried = self.wanted_texels;
+        }
+        may
     }
 
     pub(crate) fn size(&self) -> u32 {
@@ -624,6 +672,8 @@ impl ImageAtlas {
 
     /// Starts a full build: a new stamp.
     pub(crate) fn begin(&mut self) {
+        self.wanted.clear();
+        self.wanted_texels = 0;
         self.packer.build = self.packer.build.wrapping_add(1);
     }
 

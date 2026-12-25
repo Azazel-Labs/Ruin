@@ -620,16 +620,20 @@ impl RenderCore {
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
         }
         // Images that found no room grow the image atlas; at its limit, it starts again with only this list's
-        // images. What doesn't fit even then is left out.
+        // images, and then with the biggest of them smaller, until all fit. Later, fewer images may fit whole again.
         let mut images_cleared = false;
-        while built.images_full {
-            if !self.atlas.images.grow() {
-                if images_cleared {
+        while built.images_full || self.atlas.images.try_whole() {
+            if !built.images_full {
+                self.atlas.images.halve(None);
+                images_cleared = true;
+            } else if !self.atlas.images.grow() {
+                if images_cleared && !self.atlas.images.halve(Some(())) {
                     break;
                 }
                 self.atlas.images.clear();
                 images_cleared = true;
             }
+            self.atlas.images.begin();
             self.atlas.start_build();
             self.atlas.images.may_evict = true;
             built = Build::run(list, &mut self.atlas, engine, &self.changing, built.spare());
@@ -637,6 +641,9 @@ impl RenderCore {
         self.atlas.may_evict = false;
         self.atlas.may_grow = false;
         self.atlas.images.may_evict = false;
+        if self.atlas.images.halvings == 0 {
+            self.atlas.images.tried = u64::MAX;
+        }
         self.left_out = built.full || built.images_full;
         let Build {
             mut hot,
@@ -923,6 +930,7 @@ impl RenderCore {
         self.atlas.fields.clear();
         self.atlas.emojis = Emojis::default();
         let images = &mut self.atlas.images;
+        images.halvings = 0;
         let start = IMAGE_ATLAS_SIZE.min(images.limit);
         if images.size() > start {
             images.resize(start);
@@ -966,10 +974,16 @@ impl RenderCore {
     /// is the biggest square of whole [`ATLAS_PAGE`] pages that fits, at most the backend's largest. It grows to
     /// that as a page needs, and once there, a build that runs out of room lets go of the pages of images nothing
     /// it draws uses, least recently used first; an image bigger than the texture draws from a smaller mip level.
+    /// Where the images of one frame don't all fit, the biggest are drawn from smaller mip levels too, softer, until they
+    /// do ([`RenderCore::left_out`] says if anything didn't).
     /// An atlas bigger than the new cap starts again, empty, at it, and the next draw prepares first.
     pub fn set_image_atlas_budget(&mut self, bytes: u64) {
         let limit = atlas_side(bytes / 4, self.atlas.max);
         let images = &mut self.atlas.images;
+        if images.halvings > 0 {
+            images.halve(None);
+            self.prepared = false;
+        }
         images.limit = limit;
         if images.size() > limit {
             images.resize(limit);
