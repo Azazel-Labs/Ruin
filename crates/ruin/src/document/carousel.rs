@@ -11,6 +11,7 @@ use super::*;
 use crate::document::access::Role;
 use crate::document::snap::pick;
 use crate::dom::{ElementState, Side};
+use crate::hash::{FastMap, FastSet};
 use crate::style::computed::SnapAlign;
 
 /// The most times an update styles these boxes again: a layout that a button's or marker's new look changes can
@@ -32,26 +33,36 @@ pub(crate) struct Carousels {
     sent: Vec<(NodeId, NodeId, (f32, f32))>,
     /// The elements with `scroll-target-group: auto`, and with `scroll-initial-target: nearest`, as last styled.
     link_groups: Vec<NodeId>,
-    initial: Vec<NodeId>,
+    initial: FastSet<NodeId>,
     /// The scroll containers put at their initial target and where; `None` once scrolled on from there.
     started: Vec<(NodeId, Option<(f32, f32)>)>,
+    /// Where everything was scrolled when the states were last worked out and nothing changed; `None` once something is
+    /// styled or laid out. What's painted on its own, as an animation is, leaves the states as they are.
+    settled: Option<FastMap<NodeId, (f32, f32)>>,
 }
 
 impl Carousels {
     /// Takes in the styles of `nodes`, which changed: which of them group links, and which are initial targets.
     pub(crate) fn styled(&mut self, tree: &Tree, styles: &Styles, nodes: impl Iterator<Item = NodeId>) {
         for n in nodes {
+            self.settled = None;
             let Some(s) = styles.get(n) else { continue };
             let snap = s.snap();
-            for (on, list) in [
-                (snap.target_group, &mut self.link_groups),
-                (snap.initial_target, &mut self.initial),
-            ] {
-                if on && !list.contains(&n) && tree.element(n).is_some() {
-                    list.push(n);
-                }
+            if !(snap.target_group || snap.initial_target) || tree.element(n).is_none() {
+                continue;
+            }
+            if snap.initial_target {
+                self.initial.insert(n);
+            }
+            if snap.target_group && !self.link_groups.contains(&n) {
+                self.link_groups.push(n);
             }
         }
+    }
+
+    /// Something was laid out: where things scroll to may differ.
+    pub(crate) fn laid_out(&mut self) {
+        self.settled = None;
     }
 }
 
@@ -66,8 +77,11 @@ impl Document {
     /// Works out which scroll buttons are disabled and which markers are current from the live frame, and puts scroll
     /// containers at their initial targets. Returns whether any state changed, for the update to style again.
     pub(crate) fn sync_carousels(&mut self) -> bool {
-        self.carousels.stale = false;
+        let stale = std::mem::take(&mut self.carousels.stale);
         if !self.tree.has_beside() && !self.carousels.any() {
+            return false;
+        }
+        if !stale && self.carousels.settled.as_ref() == Some(&self.media.scroll) {
             return false;
         }
         profiling::scope!("ruin scroll navigation");
@@ -99,7 +113,9 @@ impl Document {
                 changed |= self.mark_current(scroller, &marks, Some(group));
             }
         }
-        changed | self.mark_links()
+        changed |= self.mark_links();
+        self.carousels.settled = (!changed).then(|| self.media.scroll.clone());
+        changed
     }
 
     /// Before `node` and what's in it are removed: the scroll buttons, marker groups and markers of theirs that are
@@ -218,6 +234,14 @@ impl Document {
         }
     }
 
+    /// Whether `node` is a scroll container in the live frame: whether [`Document::scroll_range`] has one, without
+    /// measuring it.
+    fn is_scroll_box(&self, node: NodeId) -> bool {
+        self.current.as_ref().is_some_and(|(f, _)| {
+            f.styles.get(node).is_some_and(|s| s.is_scroller()) && f.layout.box_of(node).is_some()
+        })
+    }
+
     /// Element `target`, or the outermost scroll container it's in inside `scroller`.
     fn scrolled_by(&self, scroller: NodeId, target: NodeId) -> NodeId {
         let mut rep = target;
@@ -225,7 +249,7 @@ impl Document {
             if a == scroller {
                 break;
             }
-            if self.scroll_range(a).is_some() {
+            if self.is_scroll_box(a) {
                 rep = a;
             }
         }
@@ -462,7 +486,7 @@ impl Document {
         let scroller = self
             .tree
             .ancestors(first)
-            .find(|&a| self.scroll_range(a).is_some() && links.iter().all(|&(_, t)| self.tree.is_inside(t, a)))?;
+            .find(|&a| self.is_scroll_box(a) && links.iter().all(|&(_, t)| self.tree.is_inside(t, a)))?;
         Some((scroller, links))
     }
 
@@ -502,6 +526,13 @@ impl Document {
         if self.carousels.initial.is_empty() {
             return false;
         }
+        // Only scrolled since: those scrolled on from their targets aren't put back.
+        if self.carousels.settled.is_some() {
+            for (s, at) in &mut self.carousels.started {
+                *at = at.filter(|&at| at == self.media.scroll_offset(*s));
+            }
+            return false;
+        }
         let mut initial = std::mem::take(&mut self.carousels.initial);
         initial.retain(|&n| self.has_snap(n, |s| s.initial_target));
         let tree = &self.tree;
@@ -510,8 +541,9 @@ impl Document {
         let mut seen = Vec::new();
         for n in self.in_document_order(&initial) {
             // Its nearest scroll container alone, and that for the first of its targets.
-            let around = self.tree.ancestors(n).find(|&a| self.scroll_range(a).is_some());
-            let Some(s) = around else { continue };
+            let Some(s) = self.tree.ancestors(n).find(|&a| self.is_scroll_box(a)) else {
+                continue;
+            };
             if seen.contains(&s) {
                 continue;
             }
@@ -534,9 +566,9 @@ impl Document {
     }
 
     /// `nodes` as they come in the document.
-    fn in_document_order(&self, nodes: &[NodeId]) -> Vec<NodeId> {
+    fn in_document_order(&self, nodes: &FastSet<NodeId>) -> Vec<NodeId> {
         if nodes.len() < 2 {
-            return nodes.to_vec();
+            return nodes.iter().copied().collect();
         }
         let all = self.tree.descendants(self.tree.root());
         all.filter(|n| nodes.contains(n)).collect()

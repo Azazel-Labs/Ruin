@@ -319,7 +319,10 @@ impl Document {
     pub(crate) fn stop_snapping(&mut self, node: NodeId) {
         let s = &mut self.input.snapping;
         s.settling.retain(|t| t.node != node);
+        let gliding = s.glides.len();
         s.glides.retain(|g| g.node != node);
+        // It's headed nowhere now but where it is, which its scroll buttons and markers show.
+        self.carousels.stale |= s.glides.len() != gliding;
     }
 
     /// Moves the scroll containers on their way to a snap position on by `dt` seconds: those still for long

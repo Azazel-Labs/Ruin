@@ -52,5 +52,6 @@ the guide, the design and the change notes say what stays true.
 
 - A real gamepad, a real touchscreen and a real screen reader: the tests send their events, and nobody has held one.
 - The whole GPU comparison suite: only the smoke test was drawn on a (software) GPU here. No drawing code changed.
-- macOS and Windows, and how fast it is. A page with no carousel or trigger should cost one empty check an update.
-- Hundreds of markers in one group, and virtual lists with markers.
+- macOS and Windows, and how fast it is on a CI runner. In a rough try here, scrolling a carousel with 100 markers took
+  0.02 ms an update and one with 1,000 took 0.35 ms, against 0.002 and 0.006 ms without markers.
+- Virtual lists with markers: only the rows that are there have one, so a group would show markers for those alone.

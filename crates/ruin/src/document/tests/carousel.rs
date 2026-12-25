@@ -403,3 +403,23 @@ fn overflow_hidden_is_scrolled_by_its_style_and_the_app_alone() {
     });
     assert_eq!(doc.scroll_range(c), None);
 }
+
+/// The states are worked out again only when something was scrolled, styled or laid out: what's painted on its own, as an
+/// animation is, leaves them, and a glide that's stopped where it is doesn't.
+#[test]
+fn the_current_marker_follows_what_is_changed_between_scrolls() {
+    let mut doc = page("#c { scroll-behavior: smooth; scroll-snap-type: none } #s0.wide { flex-basis: 700px }");
+    let (c, s0) = (id(&doc, "c"), id(&doc, "s0"));
+    step(&mut doc, |d| _ = d.scroll_to(c, (600.0, 0.0)));
+    assert_eq!(current(&doc), [3], "where it's headed");
+    step(&mut doc, |d| d.set_time(0.02));
+    assert!(x(&doc) < 300.0);
+    step(&mut doc, |d| d.stop_snapping(c));
+    assert!(current(&doc)[0] < 2, "where it stopped");
+    step(&mut doc, |d| d.set_time(5.0));
+    step(&mut doc, |d| _ = d.scroll_set(c, (600.0, 0.0)));
+    assert_eq!(current(&doc), [3]);
+    // Nothing scrolls, but what's there moves along.
+    step(&mut doc, |d| _ = d.set_class(s0, "wide", true));
+    assert_eq!(current(&doc), [0]);
+}
