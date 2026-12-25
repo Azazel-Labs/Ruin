@@ -50,6 +50,7 @@ the guide, the design and the change notes say what stays true.
 ## Untested
 
 - A real gamepad, a real touchscreen and a real screen reader: the tests send their events, and nobody has held one.
+- The whole GPU comparison suite: only the smoke test was drawn on a (software) GPU here. No drawing code changed.
 - macOS and Windows, and how fast it is. A page with no carousel or trigger should cost one empty check an update.
 - Hundreds of markers in one group, and virtual lists with markers.
 
