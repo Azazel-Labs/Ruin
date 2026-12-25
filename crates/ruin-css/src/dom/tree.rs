@@ -174,6 +174,14 @@ impl ElementState {
     pub const MODAL: ElementState = ElementState(1 << 20);
     /// A popover that's shown (`:popover-open`).
     pub const POPOVER_OPEN: ElementState = ElementState(1 << 21);
+    /// A scroll marker, or a link of a `scroll-target-group`, whose target is what its scroll container is
+    /// scrolled to (`:target-current`), and one before it or after it in its group.
+    pub const TARGET_CURRENT: ElementState = ElementState(1 << 22);
+    pub const TARGET_BEFORE: ElementState = ElementState(1 << 23);
+    pub const TARGET_AFTER: ElementState = ElementState(1 << 24);
+    /// A scroll button whose scroll container can't scroll on that way (`::scroll-button():disabled`). An element
+    /// is disabled by its attribute.
+    pub const DISABLED: ElementState = ElementState(1 << 25);
 
     #[inline]
     pub fn contains(self, other: ElementState) -> bool {
@@ -333,7 +341,7 @@ pub struct Node {
     pub state: ElementState,
     /// Which users have the states in `state` that users have.
     pub users: UserStates,
-    parent: Option<NodeId>,
+    pub(super) parent: Option<NodeId>,
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
     prev_sibling: Option<NodeId>,
@@ -402,7 +410,9 @@ pub struct Tree {
     /// among its children, so the document's own structure never has them (see [`Tree::rendered`]).
     generated: FastMap<NodeId, [Option<NodeId>; GENERATED]>,
     /// What the `::first-letter` boxes among them come before, by the element each is in: [`Tree::set_first_letter`].
-    letters: FastMap<NodeId, Letter>,
+    pub(super) letters: FastMap<NodeId, Letter>,
+    /// Scroll containers' boxes beside them, and the markers in those ([`Tree::beside`]): nothing until one has some.
+    pub(super) parts: super::beside::Parts,
     /// Where code built nodes ([`Tree::site`]): nothing until a site is set.
     sites: Sites,
     /// Elements' custom states, as `:state()` matches them ([`Tree::custom_states`]): nothing until one is set.
@@ -439,36 +449,6 @@ pub const BACKDROP: usize = 5;
 /// How many generated boxes an element can have: see [`Tree::generated`].
 pub const GENERATED: usize = 6;
 
-/// Two of an element's generated boxes, those it has.
-type Pair = std::iter::Flatten<std::array::IntoIter<Option<NodeId>, 2>>;
-
-/// An element's children with its generated boxes around them: [`Tree::rendered`].
-#[derive(Clone)]
-pub struct Rendered<'a> {
-    nodes: std::iter::Chain<std::iter::Chain<Pair, Children<'a>>, Pair>,
-    /// The `::first-letter` box to come, and what it comes before.
-    letter: Option<(NodeId, NodeId)>,
-    /// What comes after the `::first-letter` box just given.
-    held: Option<NodeId>,
-}
-
-impl Iterator for Rendered<'_> {
-    type Item = NodeId;
-
-    #[inline]
-    fn next(&mut self) -> Option<NodeId> {
-        if self.held.is_some() {
-            return self.held.take();
-        }
-        let n = self.nodes.next()?;
-        if let Some((letter, _)) = self.letter.take_if(|l| l.1 == n) {
-            self.held = Some(n);
-            return Some(letter);
-        }
-        Some(n)
-    }
-}
-
 impl Default for Tree {
     fn default() -> Self {
         Tree::new()
@@ -494,6 +474,7 @@ impl Tree {
             elements: 0,
             generated: FastMap::default(),
             letters: FastMap::default(),
+            parts: super::beside::Parts::default(),
             states: FastMap::default(),
             top_layer: Vec::new(),
             defined: Vec::new(),
@@ -595,7 +576,7 @@ impl Tree {
     }
 
     #[inline]
-    fn node_mut(&mut self, id: NodeId) -> &mut Node {
+    pub(super) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.get_mut(id).expect("stale NodeId")
     }
 
@@ -626,6 +607,7 @@ impl Tree {
             None => self.node_mut(parent).first_child = Some(child),
         }
         self.node_mut(parent).last_child = Some(child);
+        self.carry_parts(child, parent);
         self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
     }
 
@@ -647,6 +629,7 @@ impl Tree {
             Some(p) => self.node_mut(p).next_sibling = Some(child),
             None => self.node_mut(parent).first_child = Some(child),
         }
+        self.carry_parts(child, parent);
         self.mark(parent, Dirty::LAYOUT | Dirty::PAINT);
     }
 
@@ -657,6 +640,9 @@ impl Tree {
             (n.parent, n.prev_sibling, n.next_sibling)
         };
         let Some(parent) = parent else { return };
+        if self.detach_part(id, parent) {
+            return;
+        }
         // A generated box leaves its slot, not a list of children.
         if !self.generated.is_empty()
             && let Some(slots) = self.generated.get_mut(&parent)
@@ -701,6 +687,7 @@ impl Tree {
                 stack.extend(slots.into_iter().flatten());
                 self.letters.remove(&n);
             }
+            self.remove_parts(n);
             let slot = &mut self.slots[n.index as usize];
             if let Some(Node {
                 kind: NodeKind::Element(_),
@@ -1029,53 +1016,6 @@ impl Tree {
             .last()
             .and_then(|g| self.node(g).parent)
             .unwrap_or(id)
-    }
-
-    /// What's rendered in element `id`, in order: its `::before`, its children and its `::after`, and a
-    /// `::first-letter` box before what has the letter. Then its `::backdrop`, which is out of flow.
-    #[inline]
-    pub fn rendered(&self, id: NodeId) -> Rendered<'_> {
-        let [before, after, marker, letter, _, backdrop] = self.generated(id);
-        Rendered {
-            nodes: [marker, before]
-                .into_iter()
-                .flatten()
-                .chain(self.children(id))
-                .chain([after, backdrop].into_iter().flatten()),
-            letter: letter.and_then(|l| Some((l, self.letters.get(&id)?.before))),
-            held: None,
-        }
-    }
-
-    /// What's rendered after `id` in its parent (see [`Tree::rendered`]): its next sibling, with the parent's
-    /// generated boxes first and last.
-    #[inline]
-    pub fn next_rendered(&self, id: NodeId) -> Option<NodeId> {
-        let n = self.node(id);
-        if self.generated.is_empty() {
-            return n.next_sibling;
-        }
-        let Some(p) = n.parent else { return n.next_sibling };
-        let [before, after, marker, letter, _, backdrop] = self.generated(p);
-        let before_letter = letter.and_then(|_| self.letters.get(&p)).map(|l| l.before);
-        if letter == Some(id) {
-            return before_letter;
-        }
-        let next = if marker == Some(id) {
-            before.or(self.node(p).first_child).or(after).or(backdrop)
-        } else if before == Some(id) {
-            self.node(p).first_child.or(after).or(backdrop)
-        } else if after == Some(id) {
-            backdrop
-        } else if backdrop == Some(id) {
-            None
-        } else {
-            n.next_sibling.or(after).or(backdrop)
-        };
-        if next.is_some() && next == before_letter {
-            return letter;
-        }
-        next
     }
 
     /// Whether `id` is `ancestor` or under it.

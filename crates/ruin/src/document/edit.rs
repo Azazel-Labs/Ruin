@@ -368,6 +368,7 @@ impl Document {
         self.select_content_changed(node);
         self.area_content_changed(node);
         self.release_inside(node);
+        self.release_scroll_parts(node);
         // What's removed is let go of by the next update; its styles now, as its ids' slots may take new nodes.
         if let Some(parent) = self.tree.node(node).parent() {
             self.splices.parent(parent);

@@ -314,7 +314,13 @@ fn pseudo_kind(pseudo: ruin::style::selector::PseudoElement) -> u32 {
         AfterMarker => RUIN_PSEUDO_AFTER_MARKER,
         Backdrop => RUIN_PSEUDO_BACKDROP,
         FirstLetter => RUIN_PSEUDO_FIRST_LETTER,
-        // The rest have no box of their own to animate.
+        ScrollMarkerGroup => RUIN_PSEUDO_SCROLL_MARKER_GROUP,
+        ScrollMarker => RUIN_PSEUDO_SCROLL_MARKER,
+        ScrollButtonBlockStart => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START,
+        ScrollButtonInlineStart => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START,
+        ScrollButtonInlineEnd => RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END,
+        ScrollButtonBlockEnd => RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END,
+        // The rest have no box of their own to animate, or only selectors name them.
         _ => RUIN_PSEUDO_NONE,
     }
 }
@@ -334,6 +340,15 @@ pub const RUIN_PSEUDO_AFTER_MARKER: u32 = 5;
 pub const RUIN_PSEUDO_FIRST_LETTER: u32 = 6;
 /// The `::backdrop` of a modal dialog or popover.
 pub const RUIN_PSEUDO_BACKDROP: u32 = 8;
+/// A scroll container's `::scroll-marker-group`.
+pub const RUIN_PSEUDO_SCROLL_MARKER_GROUP: u32 = 9;
+/// The element's `::scroll-marker`.
+pub const RUIN_PSEUDO_SCROLL_MARKER: u32 = 10;
+/// A scroll container's `::scroll-button()` to its block start, inline start, inline end and block end.
+pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_START: u32 = 15;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_START: u32 = 16;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_INLINE_END: u32 = 17;
+pub const RUIN_PSEUDO_SCROLL_BUTTON_BLOCK_END: u32 = 18;
 
 /// Where a keyframe animation got to, as CSS's `animationstart`, `animationiteration`, `animationend` and
 /// `animationcancel`.

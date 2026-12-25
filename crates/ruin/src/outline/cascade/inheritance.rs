@@ -15,7 +15,7 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
         PseudoElement::Before => generated[0],
         PseudoElement::After => generated[1],
         PseudoElement::Marker => generated[2],
-        PseudoElement::Backdrop => generated[3],
+        PseudoElement::Backdrop => generated[crate::dom::BACKDROP],
         PseudoElement::BeforeMarker => tree.generated(generated[0]?)[2],
         PseudoElement::AfterMarker => tree.generated(generated[1]?)[2],
         PseudoElement::FirstLetter => tree
@@ -23,8 +23,8 @@ fn node(page: &Document, target: CascadeTarget) -> Option<NodeId> {
             .find(|(_, _, l)| l.owner == target.node)
             .map(|(_, n, _)| n),
         PseudoElement::FirstLine => generated[crate::dom::LINE],
-        // The rest have no box of their own.
-        _ => None,
+        // The rest are scroll containers' boxes, or have none.
+        part => crate::style::cascade::scroll_part_box(tree, target.node, part),
     }
 }
 

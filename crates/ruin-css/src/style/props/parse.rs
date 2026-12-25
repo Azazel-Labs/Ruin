@@ -269,7 +269,13 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
         "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
             push(out, Decl::Padding(side(&name[8..]), non_negative(i).ok_or(None)?))
         }
-        "scroll-snap-type" | "scroll-snap-align" | "scroll-snap-stop" | "scroll-behavior" => snap::parse(name, i, out)?,
+        "scroll-snap-type"
+        | "scroll-snap-align"
+        | "scroll-snap-stop"
+        | "scroll-behavior"
+        | "scroll-marker-group"
+        | "scroll-target-group"
+        | "scroll-initial-target" => snap::parse(name, i, out)?,
         "scroll-padding"
         | "scroll-padding-top"
         | "scroll-padding-right"
@@ -1213,6 +1219,19 @@ pub(crate) fn parse_into(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>)
                         Tok::Str(s) => {
                             i.pos += 1;
                             parts.push(ContentPart::Text(unescape(s).into()));
+                        }
+                        // What a screen reader says in place of what came before.
+                        Tok::Delim('/') if !parts.is_empty() => {
+                            i.pos += 1;
+                            let (mut alt, start) = (String::new(), i.pos);
+                            while let Some(Tok::Str(s)) = i.peek() {
+                                i.pos += 1;
+                                alt += &unescape(s);
+                            }
+                            if i.pos == start || !i.at_end() {
+                                return Err(None);
+                            }
+                            parts.push(ContentPart::Alt(alt.as_str().into()));
                         }
                         Tok::Function(f) if crate::style::token::name_eq(f, "attr") => {
                             i.pos += 1;

@@ -1,17 +1,19 @@
 //! Pseudo-elements: which there are, how they're written, and what each can style.
 
-use super::{PseudoElement, SelectorError, err, logical};
+use super::{PseudoElement, SelectorError, err, logical, part};
 use crate::dom::{Atom, Atoms};
 use crate::style::token::{Tok, Token, lowercase, name_eq, name_value};
 
 /// The names of the pseudo-elements without arguments, and whether one colon does (as before there were two).
-const NAMES: [(&str, PseudoElement, bool); 10] = [
+const NAMES: [(&str, PseudoElement, bool); 12] = [
     ("before", PseudoElement::Before, true),
     ("after", PseudoElement::After, true),
     ("marker", PseudoElement::Marker, false),
     ("first-letter", PseudoElement::FirstLetter, true),
     ("first-line", PseudoElement::FirstLine, true),
     ("backdrop", PseudoElement::Backdrop, false),
+    ("scroll-marker-group", PseudoElement::ScrollMarkerGroup, false),
+    ("scroll-marker", PseudoElement::ScrollMarker, false),
     ("selection", PseudoElement::Selection, false),
     ("target-text", PseudoElement::TargetText, false),
     ("spelling-error", PseudoElement::SpellingError, false),
@@ -120,6 +122,7 @@ pub(super) fn parse(
                 )),
             };
         }
+        Some(Tok::Function(n)) if double && name_eq(n, "scroll-button") => return part::button(toks, at).map(Some),
         Some(Tok::Function(n)) => n,
         _ => "",
     };
@@ -154,6 +157,17 @@ impl PseudoElement {
             PseudoElement::FirstLetter => 6,
             PseudoElement::FirstLine => 7,
             PseudoElement::Backdrop => 8,
+            PseudoElement::ScrollMarkerGroup => 9,
+            PseudoElement::ScrollMarker => 10,
+            PseudoElement::ScrollButtonUp => 11,
+            PseudoElement::ScrollButtonRight => 12,
+            PseudoElement::ScrollButtonDown => 13,
+            PseudoElement::ScrollButtonLeft => 14,
+            PseudoElement::ScrollButtonBlockStart => 15,
+            PseudoElement::ScrollButtonInlineStart => 16,
+            PseudoElement::ScrollButtonInlineEnd => 17,
+            PseudoElement::ScrollButtonBlockEnd => 18,
+            PseudoElement::ScrollButtons => 19,
             PseudoElement::Selection => 20,
             PseudoElement::TargetText => 21,
             PseudoElement::SpellingError => 22,
@@ -170,6 +184,11 @@ impl PseudoElement {
         match code {
             4 => PseudoElement::BeforeMarker,
             5 => PseudoElement::AfterMarker,
+            11 => PseudoElement::ScrollButtonUp,
+            12 => PseudoElement::ScrollButtonRight,
+            13 => PseudoElement::ScrollButtonDown,
+            14 => PseudoElement::ScrollButtonLeft,
+            15..=18 => PseudoElement::SCROLL_BUTTONS[code as usize - 15],
             _ => NAMES
                 .iter()
                 .map(|&(_, e, _)| e)
@@ -211,6 +230,7 @@ impl PseudoElement {
             PseudoElement::BeforeMarker => "::before::marker".into(),
             PseudoElement::AfterMarker => "::after::marker".into(),
             PseudoElement::Highlight(_) => "::highlight()".into(),
+            e if e.has_state() && !NAMES.iter().any(|n| n.1 == e) => "::scroll-button()".into(),
             e => NAMES
                 .iter()
                 .find(|n| n.1 == e)

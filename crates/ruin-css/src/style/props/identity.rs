@@ -262,6 +262,9 @@ impl Decl {
             Self::ScrollSnapAlign(..) => "scroll-snap-align",
             Self::ScrollSnapStop(..) => "scroll-snap-stop",
             Self::ScrollBehavior(..) => "scroll-behavior",
+            Self::ScrollMarkerGroup(..) => "scroll-marker-group",
+            Self::ScrollTargetGroup(..) => "scroll-target-group",
+            Self::ScrollInitialTarget(..) => "scroll-initial-target",
             Self::ScrollPadding(side, ..) => [
                 "scroll-padding-top",
                 "scroll-padding-right",

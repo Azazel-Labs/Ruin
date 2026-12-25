@@ -81,7 +81,10 @@ impl Document {
         }
         match button {
             PadButton::South if down => {
-                if self.focused(user).is_some_and(|n| self.is_button(n)) {
+                if self
+                    .focused(user)
+                    .is_some_and(|n| self.is_button(n) || self.is_scroll_control(n))
+                {
                     self.input.pads[u].south = true;
                     return self.nav(user, Key::Space, true, false, false);
                 }

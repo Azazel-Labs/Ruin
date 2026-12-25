@@ -59,13 +59,17 @@ pub(crate) fn pick(
 /// The offset that aligns an area from `start` to `end` (in the scroll container's content, scroll margins
 /// included) with its snapport, `port_start` to `port_end` in the same coordinates at offset 0: `align` is 0 for
 /// `start`, 1 for `end` and 2 for `center`. Kept within `0..=range`.
-pub(crate) fn align(align: u8, [start, end]: [f32; 2], [port_start, port_end]: [f32; 2], range: f32) -> f32 {
-    let at = match align {
+pub(crate) fn align(align: u8, area: [f32; 2], port: [f32; 2], range: f32) -> f32 {
+    aligned(align, area, port).clamp(0.0, range.max(0.0))
+}
+
+/// [`align`], however far that is.
+pub(crate) fn aligned(align: u8, [start, end]: [f32; 2], [port_start, port_end]: [f32; 2]) -> f32 {
+    match align {
         0 => start - port_start,
         1 => end - port_end,
         _ => (start + end) / 2.0 - (port_start + port_end) / 2.0,
-    };
-    at.clamp(0.0, range.max(0.0))
+    }
 }
 
 #[cfg(test)]

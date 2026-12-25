@@ -47,6 +47,9 @@ pub(crate) struct Animating {
 }
 
 pub(crate) fn event_target(tree: &Tree, node: NodeId) -> (NodeId, PseudoElement) {
+    if let Some(part) = crate::style::cascade::scroll_part(tree, node) {
+        return part;
+    }
     tree.get(node)
         .and_then(|n| n.parent())
         .and_then(|parent| {

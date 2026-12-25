@@ -7,7 +7,7 @@
 //! there from the speed it had, and one that lands on the way holds it; a dragged thumb snaps when it's dropped.
 //! Each axis snaps on its own.
 
-mod pick;
+pub(crate) mod pick;
 
 use crate::document::Document;
 use crate::dom::NodeId;
@@ -226,6 +226,11 @@ impl Document {
         }
     }
 
+    /// Where scroll container `node` is gliding to, while it is.
+    pub(crate) fn gliding_to(&self, node: NodeId) -> Option<(f32, f32)> {
+        self.input.snapping.glide(node).map(|g| (g.to[0], g.to[1]))
+    }
+
     /// Glides scroll container `node` to `to`, from the speed `v`, at `rate` or as much faster as a throw at
     /// that speed needs to stop there without passing it.
     fn glide(&mut self, node: NodeId, to: (f32, f32), v: [f32; 2], rate: f32) {
@@ -250,6 +255,7 @@ impl Document {
             }
         }
         self.input.snapping.glides.push(g);
+        self.carousels.stale = true;
     }
 
     /// Glides scroll container `node`, if it snaps, to the snap position nearest where it is: a touch that held it

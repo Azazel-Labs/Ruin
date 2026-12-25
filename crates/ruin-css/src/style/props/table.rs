@@ -121,6 +121,13 @@ pub const PROPERTIES: &[PropSpec] = &[
     p("scroll-snap-align", "box", "[none | start | end | center]{1,2}"),
     p("scroll-snap-stop", "box", "normal | always"),
     p("scroll-behavior", "box", "auto | smooth"),
+    p(
+        "scroll-marker-group",
+        "box",
+        "none | [[before | after] || [links | tabs]]",
+    ),
+    p("scroll-target-group", "box", "none | auto"),
+    p("scroll-initial-target", "box", "none | nearest"),
     p("scroll-padding", "box", "[auto | <length-percentage>]{1,4}"),
     p("scroll-padding-top", "box", LEN_AUTO),
     p("scroll-padding-right", "box", LEN_AUTO),

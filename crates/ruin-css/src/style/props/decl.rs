@@ -325,6 +325,12 @@ pub enum Decl {
     ScrollSnapAlign([SnapAlign; 2]),
     /// `scroll-snap-stop`: whether it's `always`.
     ScrollSnapStop(bool),
+    /// `scroll-marker-group`: where the group is, and whether its markers are tabs.
+    ScrollMarkerGroup(MarkerGroup, bool),
+    /// `scroll-target-group`: whether it's `auto`.
+    ScrollTargetGroup(bool),
+    /// `scroll-initial-target`: whether it's `nearest`.
+    ScrollInitialTarget(bool),
     /// `scroll-behavior`: whether it's `smooth`.
     ScrollBehavior(bool),
     /// A side of `scroll-padding` (top, right, bottom, left): `None` is `auto`.

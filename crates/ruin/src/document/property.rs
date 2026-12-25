@@ -126,7 +126,11 @@ impl Restyle<'_> {
             diagnostics,
             changes,
         );
-        if !styles.generated.is_empty() || self.tree.has_generated() || !self.context.is_idle() {
+        if !styles.generated.is_empty()
+            || self.tree.has_generated()
+            || self.tree.has_beside()
+            || !self.context.is_idle()
+        {
             let restyled: Vec<NodeId> = changes[before..].iter().map(|c| c.node).collect();
             let (changed, structural) = match update {
                 Some((splices, texts, spliced)) => (

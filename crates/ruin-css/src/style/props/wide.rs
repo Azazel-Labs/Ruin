@@ -688,6 +688,18 @@ pub(super) fn apply(
             let v = p.snap().smooth;
             s.set_snap(|n| n.smooth = v);
         }
+        "scroll-marker-group" => {
+            let v = (p.snap().markers, p.snap().tabs);
+            s.set_snap(|n| (n.markers, n.tabs) = v);
+        }
+        "scroll-target-group" => {
+            let v = p.snap().target_group;
+            s.set_snap(|n| n.target_group = v);
+        }
+        "scroll-initial-target" => {
+            let v = p.snap().initial_target;
+            s.set_snap(|n| n.initial_target = v);
+        }
         "scroll-padding-top" | "scroll-padding-right" | "scroll-padding-bottom" | "scroll-padding-left" => {
             let i = side(&name[15..]);
             let v = p.snap().padding[i].map(|l| value!(l));

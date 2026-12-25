@@ -129,6 +129,14 @@ button {
 button:disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
 a[href] { color: #0000ee; text-decoration: underline }
 a:focus-visible, button:focus-visible { outline: 2px solid #2f6fdf; outline-offset: 1px }
+::scroll-button(*) {
+  display: inline-flex; box-sizing: border-box; align-items: center; justify-content: center;
+  padding: 1px 6px; border: 1px solid #767676; border-radius: 3px; background-color: #efefef;
+  color: #000; font-size: 13.333px; cursor: default; user-select: none;
+}
+::scroll-button(*):disabled { color: #6d6d6d; background-color: #f6f6f6; border-color: #c4c4c4 }
+::scroll-marker { color: #0000ee; text-decoration: underline; cursor: pointer; user-select: none }
+::scroll-button(*):focus-visible, ::scroll-marker:focus-visible { outline: 2px solid #2f6fdf; outline-offset: 1px }
 input {
   display: inline-block; overflow: hidden; padding: 2px 3px; border: 1px solid #767676; border-radius: 2px;
   background-color: #fff; color: #000; font-size: 13.333px; line-height: 1.2; cursor: text;

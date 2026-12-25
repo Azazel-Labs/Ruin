@@ -181,6 +181,9 @@ fn pseudo(kind: u32) -> PseudoElement {
 
 fn target(tree: &Tree, node: NodeId) -> Option<(NodeId, PseudoElement)> {
     tree.element(node)?;
+    if let Some(part) = scroll_part(tree, node) {
+        return Some(part);
+    }
     if !tree.is_generated(node) {
         return Some((node, PseudoElement::None));
     }
@@ -291,7 +294,8 @@ pub fn inspect(input: CascadeInput<'_>, node: NodeId) -> Option<CascadeReport> {
             .marker
             .as_ref()?,
         // The rest have no box to inspect.
-        _ => return None,
+        part if part.is_highlight() => return None,
+        part => style.generated.as_ref()?.scroll.as_ref()?.of(part)?,
     }
     .clone();
     Some(CascadeReport {
