@@ -67,22 +67,22 @@ impl Document {
         }
         if seconds != before {
             // Paint samples these and rewrites the box: a text stroke's width, where on its motion path a box is,
-            // and its clip path (an svg element's is painted again above).
+            // its clip path and its background's images (an svg element's is painted again above).
             let layout = self.current.as_ref().map(|(frame, _)| &frame.layout);
-            self.translated.extend(
-                self.media
-                    .tracks
-                    .iter()
-                    .filter(|t| match t.property {
-                        Animatable::TextStrokeWidth => true,
-                        Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => {
-                            layout.is_some_and(|l| l.box_index(t.node).is_some())
-                        }
-                        _ => false,
-                    })
-                    .filter(|t| t.at(before) != t.at(seconds))
-                    .map(|t| t.node),
-            );
+            let boxed = |t: &Track| layout.is_some_and(|l| l.box_index(t.node).is_some());
+            let sampled = self.media.tracks.iter().filter(|t| match t.property {
+                Animatable::TextStrokeWidth | Animatable::BackgroundImage => true,
+                Animatable::OffsetDistance | Animatable::OffsetRotate | Animatable::ClipPath => boxed(t),
+                _ => false,
+            });
+            for t in sampled.filter(|t| t.at(before) != t.at(seconds)) {
+                // An inline element's background is drawn with its text, which is drawn again whole.
+                if t.property == Animatable::BackgroundImage && !boxed(t) {
+                    self.repainted.push(t.node);
+                } else {
+                    self.translated.push(t.node);
+                }
+            }
         }
         self.advance_input(seconds, seconds - before);
     }

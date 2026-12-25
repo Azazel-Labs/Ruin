@@ -147,7 +147,11 @@ pub(super) fn parse(name: &str, i: &mut Input<'_, '_>, out: &mut Vec<Decl>) -> R
         "background-clip" => Decl::BackgroundClip(list(i, |i| keyword(i, BgClip::from_name))?),
         "background-origin" => Decl::BackgroundOrigin(list(i, |i| keyword(i, BgBox::from_name))?),
         "background-attachment" => Decl::BackgroundAttachment(list(i, |i| keyword(i, BgAttachment::from_name))?),
-        "background-blend-mode" => Decl::BackgroundBlendMode(list(i, |i| keyword(i, BlendMode::from_name))?),
+        "background-blend-mode" => Decl::BackgroundBlendMode(list(i, |i| {
+            keyword(i, |name| {
+                BlendMode::from_name(name).filter(|&m| m != BlendMode::PlusLighter)
+            })
+        })?),
         "background-position-x" | "background-position-y" => {
             let axis = usize::from(name.ends_with('y'));
             let mut all = Vec::new();

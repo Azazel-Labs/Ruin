@@ -275,7 +275,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
         _ => false,
     };
     match &g.kind {
-        GradientKind::Linear { angle, to_corner } => {
+        GradientKind::Linear { angle, to_corner, .. } => {
             let a = angle.to_radians();
             // Cardinal gradients are exactly horizontal or vertical. A trig approximation's tiny
             // cross-axis component can put different rows on opposite sides of the same hard stop.
@@ -313,31 +313,7 @@ pub(crate) fn gradient(g: &Gradient, rect: Rect, current: Color, ctx: &LengthCtx
                 rect.x + center.0.resolve(rect.w, ctx),
                 rect.y + center.1.resolve(rect.h, ctx),
             ];
-            let (l, r, t, b) = (c[0] - rect.x, rect.right() - c[0], c[1] - rect.y, rect.bottom() - c[1]);
-            let (sx, sy) = match size {
-                RadialSize::ClosestSide | RadialSize::ClosestCorner => (l.min(r), t.min(b)),
-                RadialSize::FarthestSide | RadialSize::FarthestCorner => (l.max(r), t.max(b)),
-                // Percentages of the gradient box's width and height.
-                RadialSize::Radii(x, y) => (x.resolve(rect.w, ctx).max(0.0), y.resolve(rect.h, ctx).max(0.0)),
-            };
-            let corner = matches!(size, RadialSize::ClosestCorner | RadialSize::FarthestCorner);
-            let radius = if let RadialSize::Radii(..) = size {
-                [sx, sy]
-            } else if *circle {
-                let r = if corner {
-                    sx.hypot(sy)
-                } else if matches!(size, RadialSize::ClosestSide) {
-                    sx.min(sy)
-                } else {
-                    sx.max(sy)
-                };
-                [r, r]
-            } else if corner {
-                // An ellipse through the corner with the side ratio kept.
-                [sx * std::f32::consts::SQRT_2, sy * std::f32::consts::SQRT_2]
-            } else {
-                [sx, sy]
-            };
+            let radius = size.radii(*circle, (c[0] - rect.x, c[1] - rect.y), (rect.w, rect.h), ctx);
             let len = radius[0].max(1e-3);
             let stops = stops(g, len, current, ctx);
             if too_fine(&stops, len.min(radius[1].max(1e-3))) {

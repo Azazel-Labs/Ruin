@@ -535,11 +535,35 @@ pub enum RadialSize {
     Radii(Length, Length),
 }
 
+impl RadialSize {
+    /// The radii, across and down, of a gradient of this size in a box `w` by `h`, centered at `(x, y)` in it.
+    /// Written ones are resolved with `ctx`.
+    pub fn radii(self, circle: bool, (x, y): (f32, f32), (w, h): (f32, f32), ctx: &LengthCtx) -> [f32; 2] {
+        let (l, r, t, b) = (x, w - x, y, h - y);
+        let [sx, sy] = match self {
+            RadialSize::ClosestSide | RadialSize::ClosestCorner => [l.min(r), t.min(b)],
+            RadialSize::FarthestSide | RadialSize::FarthestCorner => [l.max(r), t.max(b)],
+            RadialSize::Radii(x, y) => return [x.resolve(w, ctx).max(0.0), y.resolve(h, ctx).max(0.0)],
+        };
+        let corner = matches!(self, RadialSize::ClosestCorner | RadialSize::FarthestCorner);
+        match (circle, corner) {
+            (true, true) => [sx.hypot(sy); 2],
+            (true, false) if self == RadialSize::ClosestSide => [sx.min(sy); 2],
+            (true, false) => [sx.max(sy); 2],
+            // An ellipse through the corner with the side ratio kept.
+            (false, true) => [sx * std::f32::consts::SQRT_2, sy * std::f32::consts::SQRT_2],
+            (false, false) => [sx, sy],
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum GradientKind {
     /// Direction in degrees, CSS style: 0 points up, 90 right. With `to_corner` (45, 135, 225 or 315 then), it's
     /// toward that corner: turned with the box's shape, so the color halfway runs through the two corners beside it.
-    Linear { angle: f32, to_corner: bool },
+    /// `keyword` when it was written as a side or a corner (`to left`): on its way to another such, it turns the
+    /// short way, where two angles turn from the one to the other.
+    Linear { angle: f32, to_corner: bool, keyword: bool },
     Radial {
         circle: bool,
         size: RadialSize,

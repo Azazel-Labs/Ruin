@@ -1086,9 +1086,14 @@ impl<'a> Builder<'a> {
         if let Some(index) = &mut self.index {
             note(index, self.tree, self.styles, self.layout, node, style);
         }
-        let mut plan = self.bg_plan(node, style, shape, padding_shape, edges);
+        let now = self.images_now(node);
+        let count = match &now {
+            Some(now) => now.layers().len(),
+            None => style.background_image.as_ref().map_or(1, |l| l.len()),
+        };
+        let mut plan = self.bg_plan(node, style, shape, padding_shape, edges, count.max(1));
         let bg = self.bg_fill(node, style);
-        if bg.is_some() || style.background_image.is_some() {
+        if bg.is_some() || now.is_some() || style.background_image.is_some() {
             self.bg_open(&mut plan, node);
         }
         if let Some(bg) = bg {
@@ -1099,68 +1104,7 @@ impl<'a> Builder<'a> {
                 paint: Paint::Solid(bg),
             });
         }
-        // The image layers, the last at the bottom, each in its tile.
-        if let Some(layers) = &style.background_image {
-            // Under a border that hides what's under it, the fill stops inside it ([`Self::edge_shapes`]).
-            let ring = fill.rect != shape.rect;
-            for (k, layer) in layers.iter().enumerate().rev() {
-                self.bg_layer(&mut plan, node, Some(k));
-                let area = plan.area(k);
-                let clip = plan.clip(k);
-                match layer {
-                    BgImage::Gradient(g) => {
-                        let Some((rect, tile)) = layer_tile(style, k, area, ctx, None) else {
-                            continue;
-                        };
-                        // A gradient that fills the area it shows in is drawn without a tile.
-                        let plain = plan.plain(k);
-                        let tile = (rect != area || !plain && !contains(area, clip.map_or(shape.rect, |c| c.rect)))
-                            .then(|| {
-                                if ring && plain {
-                                    under_ring(tile, area, shape.rect)
-                                } else {
-                                    tile
-                                }
-                            });
-                        self.cmds.push(Cmd::Fill {
-                            joins: [false; 4],
-                            shape: clip.unwrap_or(fill),
-                            paint: gradient(g, rect, current, ctx, tile),
-                        });
-                    }
-                    BgImage::Url(src) => {
-                        let Some(sprite) = self.media.sprite(src, style.image_orientation) else {
-                            continue;
-                        };
-                        let natural = sprite.natural_size_in((area.w, area.h));
-                        let Some((_, tile)) = layer_tile(style, k, area, ctx, natural) else {
-                            continue;
-                        };
-                        let shape = clip.unwrap_or(shape);
-                        let bounds = tile.bounds(shape.rect);
-                        if bounds.w <= 0.0 || bounds.h <= 0.0 {
-                            continue;
-                        }
-                        if let Some(picture) = &sprite.picture {
-                            picture.draw(tile, shape, &mut self.cmds);
-                            continue;
-                        }
-                        let (image, region) = (sprite.image, sprite.region);
-                        let tint = border_image::tint(style);
-                        let filter = ImageFilter::of(style.image_rendering);
-                        self.cmds.push(Cmd::Image {
-                            image,
-                            region,
-                            tint,
-                            tile,
-                            shape,
-                            filter,
-                            joins: [false; 4],
-                        });
-                    }
-                }
-            }
-        }
+        self.bg_images(&mut plan, node, style, ctx, [shape, fill], now.as_deref());
         self.bg_close(&mut plan, node);
         if let Some(k) = shadow_track {
             shadow::animated_shadows(
@@ -1212,32 +1156,4 @@ pub(crate) fn plain(style: &ComputedStyle, border: [f32; 4]) -> bool {
         && style.backdrop_filter.is_empty()
         && !border.iter().any(|&w| w > 0.0)
         && style.background_color.resolve(style.color).is_transparent()
-}
-
-/// Whether `outer` holds all of `inner`.
-fn contains(outer: Rect, inner: Rect) -> bool {
-    inner.x >= outer.x && inner.y >= outer.y && inner.right() <= outer.right() && inner.bottom() <= outer.bottom()
-}
-
-/// Tile `tile` of a layer positioned in `area` (the padding box), taken on under an opaque border out to `outer`
-/// (the border box) on the axes it doesn't repeat on, where it ends at the area's edge: the border hides what's
-/// there, and the tile's own edge, on the border's inner edge, would each half cover the pixels there with it
-/// (what's under both showing through between).
-fn under_ring(mut tile: Tile, area: Rect, outer: Rect) -> Tile {
-    const ON: f32 = 1e-3;
-    let (lo, hi) = ([area.x, area.y], [area.right(), area.bottom()]);
-    let (out_lo, out_hi) = ([outer.x, outer.y], [outer.right(), outer.bottom()]);
-    for k in 0..2 {
-        if tile.repeat[k] {
-            continue;
-        }
-        if (tile.origin[k] + tile.size[k] - hi[k]).abs() < ON {
-            tile.size[k] += out_hi[k] - hi[k];
-        }
-        if (tile.origin[k] - lo[k]).abs() < ON {
-            tile.size[k] += lo[k] - out_lo[k];
-            tile.origin[k] = out_lo[k];
-        }
-    }
-    tile
 }
