@@ -30,6 +30,7 @@ mod gradient_repeat;
 mod held_clips;
 mod inline_fades;
 mod inset_rings;
+mod layer_motion;
 mod linear;
 mod linear_easing;
 mod lists;

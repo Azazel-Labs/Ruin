@@ -1087,7 +1087,8 @@ fn ruin_vertex(vi: u32, inst: Instance) -> Varyings {
                         out.tail.w |= LAYER_TINT;
                     }
                 }
-            } else if kind == LAYER {
+            } else if kind == LAYER || kind == MASKED {
+                // How opaque a layer is, a blended one's too (`MASKED_BLEND`).
                 let a = bitcast<f32>(tr.a.x);
                 out.tail.x = bitcast<u32>(clamp(a + (bitcast<f32>(tr.b.x) - a) * e, 0.0, 1.0));
             } else if kind == BORDER {
