@@ -6844,6 +6844,7 @@ math/rtl_row__border_box_ltr
 math/rtl_scripts__border_box_ltr
 math/semantics__border_box_ltr
 math/space__border_box_ltr
+math/space_ex_em__border_box_ltr
 math/style_displaystyle__border_box_ltr
 math/style_scriptlevel__border_box_ltr
 math/sub__border_box_ltr

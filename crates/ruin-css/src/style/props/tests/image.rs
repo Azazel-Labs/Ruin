@@ -52,6 +52,8 @@ fn object_position_takes_every_position_form() {
         root_line_height: 20.0,
         viewport: (800.0, 600.0),
         container: (800.0, 600.0),
+        units: FontUnits::DEFAULT,
+        root_units: FontUnits::DEFAULT,
     };
     match parse_str("object-position", "right 10px bottom 25%").unwrap()[..] {
         [Decl::ObjectPosition((x, y))] => {

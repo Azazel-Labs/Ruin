@@ -965,17 +965,18 @@ impl Builder<'_> {
         }
     }
 
+    /// The ascent, descent and line height of `s`'s text, in pixels.
+    fn line_metrics(&mut self, s: &ComputedStyle) -> (f32, f32, f32) {
+        let italic = s.font_style == FontStyle::Italic;
+        let font = self.engine.choose(&s.font_family, s.font_weight, italic).font;
+        let (ascent, descent, line) = self.engine.metrics(font);
+        (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
+    }
+
     /// An element's own `vertical-align` (`style`), against its parent's baseline and font (`parent`): for an
     /// inline box (`boxed`), with the shares of its height left to when it's sized; for an element of text, worked
     /// out in its own font.
     fn own_align(&mut self, style: &ComputedStyle, parent: &ComputedStyle, boxed: bool) -> RunAlign {
-        let mut metrics = |s: &ComputedStyle| {
-            let choice = self
-                .engine
-                .choose(&s.font_family, s.font_weight, s.font_style == FontStyle::Italic);
-            let (ascent, descent, line) = self.engine.metrics(choice.font);
-            (ascent * s.font_size, descent * s.font_size, s.line_height_px(line))
-        };
         let size = parent.font_size;
         let mut a = RunAlign::default();
         match style.vertical_align {
@@ -983,26 +984,28 @@ impl Builder<'_> {
             VerticalAlign::Sub => a.raise = -size / 5.0,
             VerticalAlign::Super => a.raise = size / 3.0,
             VerticalAlign::Px(px) => a.raise = px,
-            VerticalAlign::Percent(p) => a.raise = p / 100.0 * metrics(style).2,
-            // Half an x-height above the baseline, an x-height taken as half an em.
+            VerticalAlign::Percent(p) => a.raise = p / 100.0 * self.line_metrics(style).2,
+            // Half an x-height of the parent's font above the baseline.
             VerticalAlign::Middle => {
-                a.raise = 0.25 * size;
+                let italic = parent.font_style == FontStyle::Italic;
+                let font = self.engine.choose(&parent.font_family, parent.font_weight, italic).font;
+                a.raise = self.engine.font_edges(font).x_height / 2.0 * size;
                 a.ascent = -0.5;
                 a.descent = 0.5;
             }
             VerticalAlign::TextTop => {
-                a.raise = metrics(parent).0;
+                a.raise = self.line_metrics(parent).0;
                 a.ascent = -1.0;
             }
             VerticalAlign::TextBottom => {
-                a.raise = -metrics(parent).1;
+                a.raise = -self.line_metrics(parent).1;
                 a.descent = 1.0;
             }
             VerticalAlign::Top => a.edge = Edge::Top,
             VerticalAlign::Bottom => a.edge = Edge::Bottom,
         }
         if !boxed && (a.ascent != 0.0 || a.descent != 0.0) {
-            let (ascent, descent, _) = metrics(style);
+            let (ascent, descent, _) = self.line_metrics(style);
             a.raise += a.ascent * ascent + a.descent * descent;
             (a.ascent, a.descent) = (0.0, 0.0);
         }

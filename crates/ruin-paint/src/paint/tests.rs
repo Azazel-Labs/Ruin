@@ -107,6 +107,7 @@ pub(super) fn draw_on(
             index: &index,
             source: SourceId(0),
             viewport: (w, h),
+            fonts: None,
         },
         &mut diags,
     );
@@ -211,6 +212,7 @@ fn rebuilt_lists_match_a_fresh_build() {
                 index: &index,
                 source: SourceId(0),
                 viewport: (w, 400.0),
+                fonts: None,
             },
             &mut diags,
         );
@@ -489,6 +491,8 @@ fn gradient_stops_spread_evenly() {
         root_line_height: 19.2,
         viewport: (100.0, 100.0),
         container: (100.0, 100.0),
+        units: crate::style::values::FontUnits::DEFAULT,
+        root_units: crate::style::values::FontUnits::DEFAULT,
     };
     let g = Gradient {
         kind: GradientKind::Linear {

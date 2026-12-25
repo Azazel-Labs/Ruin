@@ -30,6 +30,7 @@ fn set_environment(d: &mut Doc, environment: Environment) {
                 index: &d.index,
                 source: SourceId(0),
                 viewport: (800.0, 600.0),
+                fonts: None,
             },
             &mut d.styles,
             &roots,
@@ -44,6 +45,7 @@ fn set_environment(d: &mut Doc, environment: Environment) {
             index: &d.index,
             source: SourceId(0),
             viewport: (800.0, 600.0),
+            fonts: None,
         },
         &mut Vec::new(),
     );
@@ -287,6 +289,7 @@ fn checked(html: &str, css: &str, checked: &[&str]) -> Doc {
             index: &d.index,
             source: SourceId(0),
             viewport: (800.0, 600.0),
+            fonts: None,
         },
         &mut d.diags,
     );

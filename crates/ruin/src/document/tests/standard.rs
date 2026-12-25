@@ -156,3 +156,41 @@ fn a_clamped_box_goes_beside_a_float() {
     let b = doc.element_by_id("b").unwrap();
     assert_eq!(doc.frame(VP).layout.box_of(b).unwrap().rect.h, 40.0);
 }
+
+#[test]
+fn ch_and_ex_are_the_fonts_own() {
+    let mut doc = Document::from_html(
+        "units.html",
+        "<style>:root{font-size:20px}div{width:10ch;height:10ex}span{display:inline-block}
+         .mono{font-family:monospace}.bold{font-weight:900}#r{width:calc(10rch + 1px);font-family:monospace}
+         #f{font-size:2ch;width:1em}</style>
+         <body><div id='a'></div><p><span id='at'>0000000000</span></p>
+         <div id='b' class='mono'></div><p class='mono'><span id='bt'>0000000000</span></p>
+         <div id='c' class='bold'></div><p class='bold'><span id='ct'>0000000000</span></p>
+         <div id='r'></div><div class='mono'><div id='f'></div></div></body>",
+    );
+    let wide = |doc: &mut Document, id: &str| {
+        let n = doc.element_by_id(id).unwrap();
+        doc.frame(VP).layout.box_of(n).unwrap().rect.w
+    };
+    let near = |a: f32, b: f32| (a - b).abs() < 0.1;
+    let [a, b, c] = ["a", "b", "c"].map(|id| {
+        let (of, text) = (wide(&mut doc, id), wide(&mut doc, &format!("{id}t")));
+        assert!(near(of, text), "{id}: {of} for {text}");
+        of
+    });
+    // Some machines' `monospace` is the font the rest is in.
+    assert!(a != c, "each font has its own: {a}, {c}");
+    // The root's, whatever the element's font, and a font size's is the parent's font's.
+    assert!(near(wide(&mut doc, "r"), a + 1.0));
+    assert!(near(wide(&mut doc, "f"), b / 5.0));
+    // A change of font moves them live as in a fresh frame.
+    let n = doc.element_by_id("a").unwrap();
+    doc.update(VP);
+    doc.set_class(n, "bold", true);
+    doc.update(VP);
+    let live = doc.current.as_ref().unwrap().0.layout.box_of(n).unwrap().rect;
+    let fresh = doc.frame(VP).layout.box_of(n).unwrap().rect;
+    assert_eq!(live, fresh);
+    assert!(near(live.w, c));
+}

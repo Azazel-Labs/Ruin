@@ -30,6 +30,7 @@
 
 <p align="center">
   <a href="https://azazel-labs.github.io/Ruin/"><b>Try it in your browser</b></a> ·
+  <a href="#how-it-works-by-a-button">How it works, the film</a> ·
   <a href="#see-it-in-action">See it in action</a> ·
   <a href="#write-it-your-way">Write it your way</a> ·
   <a href="#put-it-in-your-engine">Put it in your engine</a> ·
